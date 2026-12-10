@@ -231,6 +231,12 @@ pub async fn create(
 
     let operator_workspace = principal.workspace_id;
     let operator_member = principal.member_id;
+    let default_identity_seat_enabled = state.default_identity_seat_enabled;
+    let gateway_enabled = state.agent_gateway.enabled();
+    let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
+    let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
+    let claude_subscription_agents_enabled =
+        state.agent_port.config.claude_subscription_agents_enabled;
 
     // One transaction provisions the whole tenant. It opens under the operator's
     // home workspace so the identity snapshot passes RLS, then rebinds
@@ -282,6 +288,28 @@ pub async fn create(
                         ),
                 )
                 .await?;
+                // #6772: seat the default identity in the new tenant (the GUC is already rebound),
+                // then queue the new owner's first welcome — this path had no trigger for it. Off
+                // (`MOMO_DEFAULT_IDENTITY_SEAT`), the workspace is born exactly as before.
+                if default_identity_seat_enabled {
+                    momo_workspace_actions::team_ai::seat_default_identity_in_tx(
+                        conn,
+                        created.workspace_id,
+                        created.owner_member_id,
+                    )
+                    .await?;
+                    crate::routes::welcome::enqueue_welcome_kickoff_in_tx(
+                        conn,
+                        created.workspace_id,
+                        created.owner_member_id,
+                        gateway_enabled,
+                        hosted_delivery_enabled,
+                        subscription_agents_enabled,
+                        claude_subscription_agents_enabled,
+                        None,
+                    )
+                    .await?;
+                }
                 Ok(Ok(created))
             })
         })

@@ -338,6 +338,9 @@ services:
       # no-admin channel fallback notices. `:-` keeps existing stacks off without a new required
       # key. Read at start-up.
       MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED: ${MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-}
+      # #6772: seat the default identity (코메토) in each new workspace. ON by default; unset,
+      # blank or exact `true` keep it on, any other value turns it off. Read at start-up.
+      MOMO_DEFAULT_IDENTITY_SEAT: ${MOMO_DEFAULT_IDENTITY_SEAT:-}
       # ADR-0110: the ONLY authority for the realtime address handed to clients.
       # No default — a wrong guess silently points every client at nothing.
       MOMO_CENTRIFUGO_WS_URL: ${MOMO_CENTRIFUGO_WS_URL:?set MOMO_CENTRIFUGO_WS_URL}

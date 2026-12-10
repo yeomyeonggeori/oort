@@ -76,6 +76,7 @@ pub mod personal_link;
 pub mod presets;
 pub mod provider;
 pub mod quota;
+pub mod team_key;
 pub mod tier;
 pub mod vault_read;
 pub mod workspace;
@@ -190,6 +191,7 @@ pub use provider::{
     url_host, url_origin, validated_base_url, BaseUrlInvalid, ProviderConfig, ProviderMode,
 };
 pub use quota::{list_quota_snapshots, QuotaSnapshot};
+pub use team_key::team_key_opens;
 pub use tier::{
     cloud_acquisition_rejection, load_tier_policy, tier_target_allowed, upsert_tier_policy,
     validated_auto_target, validated_tier_mode, CloudAcquisitionRejected, TierPolicy, TierScope,

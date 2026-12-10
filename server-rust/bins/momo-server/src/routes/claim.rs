@@ -27,6 +27,13 @@
 //! Token lookup and consume live in `momo_auth::owner_claim`. Session rows are
 //! `mint_and_record_session_in_tx`. The audit row is `momo_db::audit::write_audit`.
 //!
+//! ## The default identity (#6772)
+//!
+//! An owner-bootstrap claim is the moment the instance's first workspace gets its first person, so
+//! the same transaction seats the default identity (`seat_default_identity_in_tx`) before the
+//! first-welcome job resolves its speaker. A reset claim seats nothing. Lock order stays
+//! membership lock → … → the workspace row → the team AI alias lock.
+//!
 //! ## One transaction, under the workspace's membership lock (#4636)
 //!
 //! The claim, the sweep of the member's other sessions (a reset), the audit row and
@@ -152,6 +159,7 @@ pub async fn claim(
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
+    let default_identity_seat_enabled = state.default_identity_seat_enabled;
     let jwt_secret = state.jwt_secret.clone();
 
     let claimed = with_tenant_tx(&state.pool, workspace_id, {
@@ -204,6 +212,17 @@ pub async fn claim(
                 )
                 .await?;
                 if outcome.claim_kind == momo_auth::CLAIM_KIND_OWNER_BOOTSTRAP {
+                    // #6772: the workspace's first owner has an account now — seat the default
+                    // identity before the welcome resolves its speaker, so the first welcome is
+                    // its. Idempotent, and a no-op for a workspace whose team AI was decided.
+                    if default_identity_seat_enabled {
+                        momo_workspace_actions::team_ai::seat_default_identity_in_tx(
+                            conn,
+                            workspace_id,
+                            outcome.member_id,
+                        )
+                        .await?;
+                    }
                     crate::routes::welcome::enqueue_welcome_kickoff_in_tx(
                         conn,
                         workspace_id,

@@ -1320,6 +1320,22 @@ pub fn work_item_handoff_notifications_enabled_from_env() -> bool {
     )
 }
 
+/// Environment variable letting an instance decline to seat the default identity (코메토) in the
+/// workspaces it creates (#6772).
+pub const DEFAULT_IDENTITY_SEAT_ENV: &str = "MOMO_DEFAULT_IDENTITY_SEAT";
+
+/// Parse `MOMO_DEFAULT_IDENTITY_SEAT` (#6772). Unset or blank = on (the shipped default), an exact
+/// `true` = on, anything else = off. Off means a new workspace is born exactly as before: no team
+/// AI member and no first-welcome job on the operator's create path.
+pub fn parse_default_identity_seat_enabled(raw: Option<&str>) -> bool {
+    subscription_agents_switch_on(raw)
+}
+
+/// #6772 — read the default-identity seat switch at start-up.
+pub fn default_identity_seat_enabled_from_env() -> bool {
+    parse_default_identity_seat_enabled(env(DEFAULT_IDENTITY_SEAT_ENV).as_deref())
+}
+
 /// ADR-0229 D3 · R19 (#6457) — read the channel archive/unarchive switch
 /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`). **Off by default** until 보3 lands: exact `true`
 /// (trimmed) opens both routes; unset, blank, `True`, `1`, `yes`, `false` and typos all
@@ -6149,6 +6165,18 @@ mod tests {
                 !parse_work_item_handoff_notifications_enabled(Some(off)),
                 "{off:?}"
             );
+        }
+    }
+
+    /// #6772: the default-identity seat ships on; only an operator's explicit non-`true` value turns
+    /// it off.
+    #[test]
+    fn default_identity_seat_switch_defaults_on_and_any_other_value_turns_it_off() {
+        assert!(parse_default_identity_seat_enabled(None));
+        assert!(parse_default_identity_seat_enabled(Some("")));
+        assert!(parse_default_identity_seat_enabled(Some(" true ")));
+        for off in ["false", "0", "off", "no", "TRUE", "True"] {
+            assert!(!parse_default_identity_seat_enabled(Some(off)), "{off:?}");
         }
     }
 
