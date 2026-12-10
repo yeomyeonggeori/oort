@@ -2,6 +2,7 @@ import {containsSecretKey} from '@momo/core/features/chat/secretKey';
 import {
   parseFailedSend,
   serializeFailedSend,
+  type StoredFailedSend,
 } from '@momo/core/features/connection/failedSendRecord';
 import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
@@ -165,6 +166,109 @@ export function readFailedSends(
       if (stored === null) continue;
       if (stored.row.authorMemberId.toLowerCase() !== authorMemberId.toLowerCase()) continue;
       out.push({row: stored.row, kind: stored.kind});
+    }
+    out.sort((a, b) => a.row.createdAtMs - b.row.createdAtMs);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+// ---- 보내기 줄의 저장소 (#6805) ---------------------------------------------------------------------------------------------------
+//
+// 코어의 보내기 줄(`sendQueueRunner.ts` `SendStore`)은 글을 **보낸 때부터** 여기에 남기고, 시도마다 다시 읽는다. 저장 규칙(비밀 키 거부 · 30일 · 50개 ·
+// 로그아웃 · 작성자 · 나간 대화의 하한)은 위와 같은 한 곳(`writeMap` · `pruned`)을 지난다. 다른 점은 둘이다: 한 건이 보내기 줄의 기록(`send`)을 함께
+// 싣고, 쓰기가 **받았는지를 돌려준다**. 받지 않았는데 받았다고 하면 줄이 다음 시도 전에 저장본이 사라졌다고 읽고 그 글을 멈춘다.
+// 줄의 열쇠는 `clientMsgId` 하나라 지도의 열쇠(워크스페이스:채널:글)를 끝 조각으로 찾는다(멱등 키는 uuid 라 겹치지 않는다).
+
+function keyOfId(map: FailedSendMap, clientMsgId: string): string | null {
+  const suffix = `:${clientMsgId.toLowerCase()}`;
+  for (const key of Object.keys(map)) {
+    if (key.endsWith(suffix)) return key;
+  }
+  return null;
+}
+
+/** 보내기 줄이 남긴 한 건(줄의 기록 포함). 없거나 읽을 수 없으면 `null`. */
+export function readStoredSend(clientMsgId: string): StoredFailedSend | null {
+  try {
+    const map = readMap();
+    const key = keyOfId(map, clientMsgId);
+    return key === null ? null : parseFailedSend(map[key]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 보내기 줄의 한 건을 남긴다(이미 있으면 갱신). 남겼으면 `true`. 남기지 않는 글(로그아웃 뒤 · 다른 사람의 글 · 나간 대화의 글 · 키 모양이 든 글 ·
+ * 저장소가 답하지 않음 · 정원에 밀림)이면 `false` 이고, 키 모양이 든 글은 있던 저장본도 지운다(`rememberFailedSend` 와 같다).
+ */
+export function writeStoredSend(
+  workspaceId: string,
+  entry: StoredFailedSend,
+  nowMs: number = Date.now(),
+): boolean {
+  const row = entry.row;
+  try {
+    if (closedForSignOut) return false;
+    if (openFor !== null && row.authorMemberId.toLowerCase() !== openFor) return false;
+    const left = leftChannelFloors.get(channelKey(workspaceId, row.channelId));
+    if (left !== undefined && row.createdAtMs <= left) return false;
+    if (containsSecretKey(row.body)) {
+      forgetFailedSend(workspaceId, row.channelId, row.clientMsgId);
+      return false;
+    }
+    const key = keyOf(workspaceId, row.channelId, row.clientMsgId);
+    const next = pruned(
+      {...readMap(), [key]: serializeFailedSend(row, entry.kind, entry.atMs, entry.send)},
+      nowMs,
+    );
+    writeMap(next);
+    return key in readMap();
+  } catch {
+    return false;
+  }
+}
+
+/** 보내기 줄이 끝낸 글(확정 · 지움 · 조용히 지움)을 지운다. */
+export function removeStoredSend(clientMsgId: string): void {
+  try {
+    const map = {...readMap()};
+    const key = keyOfId(map, clientMsgId);
+    if (key === null) return;
+    delete map[key];
+    writeMap(map);
+  } catch {
+    // 저장소가 답하지 않는다.
+  }
+}
+
+/**
+ * 이 워크스페이스(주면 이 채널)에 이 사람이 남긴 글, 줄의 기록과 함께 보낸 순서대로. 보내기 줄을 되살릴 때(세션이 설 때 · 채널을 열 때) 읽는다.
+ * 시한이 지난 항목은 읽는 김에 지운다.
+ */
+export function readStoredSends(
+  workspaceId: string,
+  authorMemberId: string,
+  channelId?: string,
+  nowMs: number = Date.now(),
+): StoredFailedSend[] {
+  try {
+    const map = readMap();
+    const live = pruned(map, nowMs);
+    if (Object.keys(live).length !== Object.keys(map).length) writeMap(live);
+    const prefix =
+      channelId === undefined
+        ? `${workspaceId.toLowerCase()}:`
+        : `${workspaceId.toLowerCase()}:${channelId.toLowerCase()}:`;
+    const out: StoredFailedSend[] = [];
+    for (const [key, raw] of Object.entries(live)) {
+      if (!key.startsWith(prefix)) continue;
+      const stored = parseFailedSend(raw);
+      if (stored === null) continue;
+      if (stored.row.authorMemberId.toLowerCase() !== authorMemberId.toLowerCase()) continue;
+      out.push(stored);
     }
     out.sort((a, b) => a.row.createdAtMs - b.row.createdAtMs);
     return out;

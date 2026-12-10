@@ -2,10 +2,74 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "Les membres IA que vous appelez avec @. Sélectionnez une ligne pour ouvrir le profil et l'historique de cet agent."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "Les résumés de canal et les nouveaux résumés de la mémoire d'équipe ne sont pas créés."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "Aucune AI n'est choisie pour les résumés."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "Reconnectez-vous dans Mes outils. Vous seul l'utilisez."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " est déconnecté."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "Vous pourrez le connecter plus tard depuis Aperçu ou Modèles et clés dans AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "Les Mac et serveurs où tourne Mon travail se trouvent dans les réglages."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Hôtes d'exécution de code"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Replier"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Autres connexions"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2777,6 +2841,74 @@ export const catalog: MessageCatalog = {
       "value": "Réveil envoyé"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "Télécharger à nouveau"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a été supprimé"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "Téléchargé"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "Enregistré dans Téléchargements"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "Téléchargements · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "Les propriétaires et les administrateurs peuvent en décider."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "Impossible de l’enregistrer. Réessayez dans un instant."
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de trancher cette demande."
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "Impossible de refuser. Réessayez dans un instant."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "Les invités ne peuvent pas trancher cette demande."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -2919,6 +3051,333 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.attachmentSave.savedToFiles": [
+    {
+      "type": 0,
+      "value": "Enregistré dans Fichiers"
+    }
+  ],
+  "mobile.attachmentSave.savedToPhotos": [
+    {
+      "type": 0,
+      "value": "Enregistré dans Photos"
+    }
+  ],
+  "mobile.attachmentSave.saving": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "mobile.attachmentSave.toFiles": [
+    {
+      "type": 0,
+      "value": "Enregistrer dans Fichiers"
+    }
+  ],
+  "mobile.attachmentSave.toPhotos": [
+    {
+      "type": 0,
+      "value": "Enregistrer dans Photos"
+    }
+  ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " téléchargé"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", téléchargement"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": ", réessayer"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", télécharger"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", téléchargé, ouvrir"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "Télécharger"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "Téléchargé"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "Téléchargement"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "Téléchargement "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "Session expirée, téléchargement impossible"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "Impossible de télécharger le fichier"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "Aucune app ne peut ouvrir ce fichier"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "Téléchargement impossible hors ligne"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le fichier"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer dans Fichiers"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer dans Photos"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le menu de partage"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "Espace insuffisant pour télécharger"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "Fichier introuvable ou accès refusé"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "Ouverture"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 0,
+      "value": "Ouvrir "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir Réglages"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "L’accès à Photos est désactivé"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 0,
+      "value": "Réessayer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 0,
+      "value": "Enregistrer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans Fichiers"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 0,
+      "value": "Enregistrer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans Photos"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "Partager"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 0,
+      "value": "Partager "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "Ouverture du menu de partage"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
@@ -3013,6 +3472,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vérifiez l'état de connexion sur votre Mac."
+    }
+  ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Modifier les réglages de l'app à la voix, le terminal de votre Mac et le travail lancé sur le téléphone se trouvent dans le groupe Moi seul de Modèles et clés."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "Mes trois réglages par défaut"
     }
   ],
   "myTools.disconnect.failedLogout": [
@@ -3229,6 +3700,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vérification de votre connexion."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Tout ce qui est ici est réservé à vous. Les agents d'équipe n'utilisent jamais vos abonnements."
     }
   ],
   "myTools.overview.toolChip": [
@@ -3857,6 +4334,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Télécharger l'application de bureau"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Connectez-vous depuis l'app de bureau. La connexion passe uniquement par les outils officiels installés sur votre Mac, pour que vos identifiants n'arrivent jamais dans le navigateur."
     }
   ],
   "myTools.web.openApp": [
@@ -5820,10 +6303,22 @@ export const catalog: MessageCatalog = {
       "value": "Ajoutez d'abord cet agent comme membre de ce canal."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "Vous pourrez le choisir une fois les membres vérifiés."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "Certains des canaux choisis ne peuvent pas être connectés pour le moment. Vérifiez à nouveau la liste."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier les membres du canal."
     }
   ],
   "timeline.approvalRole.agentEditor": [

@@ -512,6 +512,10 @@ describe("멤버: 받은 개인 키", () => {
     mount("mine", SEOYEON, { locale: enLocale, memberName: "Alex", memberHandle: "alex" });
     const list = await until("ai-my-personal-keys-list");
     expect(byId("ai-my-personal-keys")?.textContent).toContain("Personal keys received");
+    // 시안 10 H8: 공용 카드 면 · 「나만」 칩(에이전트 뜻) · 키 만들기는 보조 단추(화면의 주 단추는 로그인 하나).
+    expect(byId("ai-my-personal-keys")?.hasAttribute("data-ui-card")).toBe(true);
+    expect(byId("ai-my-personal-keys-scope")?.getAttribute("data-status-chip")).toBe("agent");
+    expect(byId("ai-my-personal-key-create-agent")?.className).not.toContain("bg-primary");
     expect(list.getAttribute("aria-label")).toBe("Personal keys received");
     expect(list.textContent).toContain("Active");
     expect(list.textContent).toContain("Revoked");

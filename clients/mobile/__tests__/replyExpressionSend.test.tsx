@@ -1,10 +1,11 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import 'react-native-url-polyfill/auto';
 import React, {useCallback} from 'react';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import {Keyboard, View} from 'react-native';
 import type {CatalogEmoji} from '@momo/core/features/emoji/catalog';
 import {sendMessage, sendThreadReply, type Message, type RosterMember} from '@momo/core/lib/api';
-import {NetworkError} from '@momo/core/lib/http';
+import {ApiError} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {createExpressionFixtureServer, type ExpressionFixtureRequest} from '@momo/core/features/expressions/fixtureServer';
 import {FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID} from '@momo/core/features/expressions/fixtures';
@@ -38,6 +39,10 @@ jest.mock('../src/features/conversation/failedSends', () => ({
   forgetFailedSend: jest.fn(),
   readFailedSends: jest.fn(() => []),
   rememberFailedSend: jest.fn(),
+  readStoredSend: jest.fn(() => null),
+  readStoredSends: jest.fn(() => []),
+  writeStoredSend: jest.fn(() => false),
+  removeStoredSend: jest.fn(),
 }));
 jest.mock('../src/features/emoji/catalog', () => ({loadPhoneEmojiCatalog: jest.fn()}));
 jest.mock('../src/features/expressions/ExpressionImage', () => {
@@ -286,7 +291,7 @@ describe('스레드 입력창 - 고르기 → 미리 보기 → 보내기 한 �
 
   it('첫째가 실패하면 둘째는 나가지 않는다 - 입력창은 비고(대화 입력창과 같은 규칙) 실패한 행 둘이 스레드에 남아, 둘째 행에서 다시 보내도 그림부터 같은 id 로 나간다', async () => {
     const store = await loadedStore();
-    reply.mockRejectedValueOnce(new NetworkError('unreachable', 15_000));
+    reply.mockRejectedValueOnce(new ApiError(422, 'rejected', 'invalid'));
     mountWith(store, <Thread />);
     await screen.findByTestId('composer-input');
     pickKk();
@@ -312,3 +317,6 @@ describe('스레드 입력창 - 고르기 → 미리 보기 → 보내기 한 �
     expect(live.repliesPending(ROOT_ID)).toEqual([]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

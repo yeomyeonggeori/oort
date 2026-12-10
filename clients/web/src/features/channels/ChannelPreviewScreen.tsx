@@ -256,7 +256,7 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
         actions={
           canBrowse ? (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={(event) => openBrowse({ opener: event.currentTarget })}
               data-testid="channel-preview-browse"

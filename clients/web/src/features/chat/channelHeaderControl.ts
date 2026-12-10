@@ -12,22 +12,41 @@ import { cn } from "@/design/lib/cn";
  * 요구한다), 선은 단추들이 서로 그리고 머리와 나뉘어 읽히게만 한다. 대비를 높이는 사용자(`prefers-contrast: more`)에게는
  * 3:1 선이 돌아온다. 텍스트 입력 그릇의 3:1 테두리 규칙은 그대로다.
  *
+ * #6680(QA 시안 12-09 Q4 + 12-10 「한 그릇에 담기」): 대화 머리 오른쪽의 돋보기 · 멤버 수 · 허들은
+ * **한 그릇**(`CHANNEL_HEADER_GROUP_CLASS`, `border-line` 1px + `rounded-md`) 안에 담고, ⋮는 그릇 밖 오른쪽에 선다.
+ * 그릇 안 단추(`grouped: true`)는 자체 테두리를 빼고 안쪽 높이 `h-control`(32px)로 맞춰 그릇 바깥 높이(34px)가
+ * 바깥 ⋮ 단추(34px)와 1px 오차 없이 나란히 선다.
+ *
  * 상태는 전부 토큰이다.
- *   · 쉼        `border-line` + 투명 면, `text-ink-muted`
+ *   · 쉼        단독 `border-line` + 투명 면, 그릇 안 테두리 없음 + 투명 면, `text-ink-muted`
  *   · hover     `bg-surface-hover`
  *   · 눌림      `active:bg-surface-pressed` + `.press`(scale)
  *   · 열림      `data-[state=open]`(메뉴·팝오버가 열려 있는 동안) hover 채움 + `text-ink`
- *   · 켜짐      `pressed`: 신호 면(`bg-accent-soft`)이 구분을 맡으므로 선은 투명이다(1px는 그대로 자리를 지킨다)
+ *   · 켜짐      `pressed`: 신호 면(`bg-accent-soft`)이 구분을 맡으므로 단독 선은 투명이다(1px는 그대로 자리를 지킨다)
  *   · 초점      `focus-visible:focus-ring`
  *
  * 이 클래스를 쓰는 단추는 전부 디자인 시스템 `Tooltip`으로 감싼다(네이티브 `title` 금지).
  * 툴팁은 **아래** 방향이다: 본문 판이 `overflow: clip`이고 머리 위쪽 여백(13)이 툴팁 높이보다 낮아 위로는
  * 잘린다(`ChatShell.header.test.ts`가 모든 사용처를 잰다).
  */
+/** 대화 머리 오른쪽 돋보기 · 멤버 수 · 허들을 한 번에 감싸는 가는 테두리 둥근 그릇(#6680). 툴팁이 잘리지 않게 `overflow-hidden`을 두지 않는다. */
+export const CHANNEL_HEADER_GROUP_CLASS =
+  "flex shrink-0 items-center gap-px rounded-md border border-line contrast-more:border-line-strong";
+
 export function channelHeaderControlClass(options?: {
   pressed?: boolean;
   wide?: boolean;
+  grouped?: boolean;
 }) {
+  if (options?.grouped) {
+    return cn(
+      "flex shrink-0 items-center justify-center rounded-md press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
+      options.wide ? "h-control gap-1 px-2 text-meta" : "size-control",
+      options.pressed
+        ? "bg-accent-soft text-signal-text active:bg-surface-pressed aria-disabled:active:bg-accent-soft"
+        : "text-ink-muted hover:bg-surface-hover active:bg-surface-pressed data-[state=open]:bg-surface-hover data-[state=open]:text-ink aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent"
+    );
+  }
   return cn(
     "flex shrink-0 items-center justify-center rounded-md border press focus-visible:focus-ring aria-disabled:cursor-default aria-disabled:active:transform-none",
     options?.wide ? "h-icon-button gap-1 px-2 text-meta" : "size-icon-button",

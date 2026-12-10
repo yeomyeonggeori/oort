@@ -68,10 +68,74 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "@로 부르는 AI 멤버예요. 줄을 누르면 그 에이전트의 프로필과 이력이 열려요."
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "채널 요약과 팀 기억의 새 요약을 만들지 않아요."
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "요약에 쓸 AI가 비어 있어요."
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "챙길 것"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "내 도구에서 다시 로그인하면 돼요. 나만 써요."
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 로그인이 풀렸어요."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "「내 작업」이 도는 맥 · 서버라 설정에 있어요."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "코드 실행 호스트"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "그 밖의 연결"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -12987,6 +13051,12 @@ export const catalog: MessageCatalog = {
       "value": "다시 다운로드"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "다시 받기"
+    }
+  ],
   "downloads.action.reveal": [
     {
       "type": 0,
@@ -13011,6 +13081,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 받기를 마쳤어요"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 파일이 지워졌어요"
     }
   ],
   "downloads.button.done": [
@@ -13092,6 +13172,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다운로드"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "내려받았어요"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "다운로드 폴더에 저장했어요"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "다운로드 폴더 · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
     }
   ],
   "downloads.error.folderFailed": [
@@ -13604,6 +13706,18 @@ export const catalog: MessageCatalog = {
       "value": "사진이나 링크로 가져오거나 AI와 만들 수 있어요"
     }
   ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "소유자와 관리자가 결정할 수 있어요."
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "등록하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
   "expressions.approval.composerOccupied": [
     {
       "type": 0,
@@ -13616,10 +13730,28 @@ export const catalog: MessageCatalog = {
       "value": "결정하지 못했어요. 권한과 새 미리보기를 확인하고 다시 시도해 주세요."
     }
   ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "이 요청을 결정할 권한이 없어요."
+    }
+  ],
   "expressions.approval.decline": [
     {
       "type": 0,
       "value": "거부하기"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "거부하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "게스트는 이 요청을 결정할 수 없어요."
     }
   ],
   "expressions.approval.label": [
@@ -18627,6 +18759,295 @@ export const catalog: MessageCatalog = {
       "value": "2자 이상 입력하면 찾기 시작해요."
     }
   ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 받았어요"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", 내려받는 중"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": ", 다시"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", 내려받기"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ", 받았어요, 열기"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "내려받기"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "받았어요"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "내려받는 중"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "내려받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "로그인이 끝나서 받지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "파일을 받지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "이 파일을 열 수 있는 앱이 없어요"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 받지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "파일을 열지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "파일에 저장하지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "사진에 저장하지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "공유 창을 열지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "저장 공간이 부족해서 받지 못했어요"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "파일을 찾을 수 없거나 볼 권한이 없어요"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "열기"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "여는 중"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 열기"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "사진 접근이 꺼져 있어요"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "다시"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 다시 시도"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 파일에 저장"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 사진에 저장"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "공유"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 공유"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "공유 창 여는 중"
+    }
+  ],
   "mobile.huddleBand.alone": [
     {
       "type": 1,
@@ -19451,6 +19872,18 @@ export const catalog: MessageCatalog = {
       "value": "로그인 상태는 내 맥에서 확인해요."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "말로 앱 설정 바꾸기 · 내 맥 터미널 · 폰에서 시작한 작업은 「모델과 키」의 「나만」 묶음에 있어요."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "내 기본값 셋"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -19665,6 +20098,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "로그인을 확인하고 있어요."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "여기 있는 것은 나만 써요. 팀 에이전트는 내 구독을 쓰지 않아요."
     }
   ],
   "myTools.overview.toolChip": [
@@ -20289,6 +20728,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "데스크탑 앱 받기"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 도구로만 로그인해요."
     }
   ],
   "myTools.web.openApp": [
@@ -35413,6 +35858,12 @@ export const catalog: MessageCatalog = {
       "value": "먼저 이 채널에 에이전트를 멤버로 추가해 주세요."
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "멤버를 확인한 뒤에 고를 수 있어요."
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
@@ -35459,6 +35910,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 작업은 승인이 필요해요."
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "채널 멤버를 확인하지 못했어요."
     }
   ],
   "timeline.approval.sending": [

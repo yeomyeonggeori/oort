@@ -7,6 +7,10 @@
   "downloads.action.open": "열기",
   "downloads.action.reveal": "Finder에서 보기",
   "downloads.action.redownload": "다시 다운로드",
+  "downloads.action.retryDownload": "다시 받기",
+  "downloads.card.downloaded": "내려받았어요",
+  "downloads.card.savedLocation": "다운로드 폴더에 저장했어요",
+  "downloads.card.savedLocationNamed": "다운로드 폴더 · {fileName}",
   "downloads.row.missing": "파일이 지워졌어요",
   "downloads.row.receiving": "{title} 받는 중",
   "downloads.row.actionLabel": "{title} {action}",
@@ -28,5 +32,6 @@
   "downloads.button.progressFailed": "다운로드, 받는 중 {activeCount, number}개, 받지 못한 파일이 있어요",
   "downloads.button.progressDone": "다운로드, 받는 중 {activeCount, number}개, 새로 받은 파일 {unseenCount, number}개",
   "downloads.announcement.finished": "{name} 받기를 마쳤어요",
-  "downloads.announcement.failed": "{name} 받지 못했어요"
+  "downloads.announcement.failed": "{name} 받지 못했어요",
+  "downloads.announcement.missing": "{name} 파일이 지워졌어요"
 }
