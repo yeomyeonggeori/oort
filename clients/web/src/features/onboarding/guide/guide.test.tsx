@@ -235,10 +235,12 @@ describe("표정 에셋 매핑은 한 곳이다", () => {
       .filter((file) => /assets\/brand\/kometto/.test(readFileSync(file, "utf8")))
       .map((file) => relative(srcRoot, file))
       .sort();
-    // KomettoMark is the S0 hero logo (not an expression); the mapping is the
-    // only other door. A new importer is a second mapping.
+    // KomettoMark is the S0 hero logo and DefaultIdentityFace is the default
+    // identity's avatar badge (#6826) — neither is an expression; the mapping
+    // is the only door for expressions. A new importer is a second mapping.
     expect(importers).toEqual([
       "design/brand/KomettoMark.tsx",
+      "features/common/DefaultIdentityFace.tsx",
       "features/onboarding/guide/komettoExpressions.ts",
     ]);
   });
