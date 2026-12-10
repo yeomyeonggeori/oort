@@ -143,5 +143,9 @@
   "myTools.installOnly.webNote": "Vérifiez l'état d'installation dans l'application de bureau.",
   "myTools.installOnly.grokGuide": "Ouvrir le guide officiel",
   "myTools.installOnly.geminiGuide": "Ouvrir le guide de clé API",
-  "myTools.installOnly.openFailed": "Impossible d'ouvrir le guide officiel dans le navigateur."
+  "myTools.installOnly.openFailed": "Impossible d'ouvrir le guide officiel dans le navigateur.",
+  "myTools.onlyMe.band": "Tout ce qui est ici est réservé à vous. Les agents d'équipe n'utilisent jamais vos abonnements.",
+  "myTools.web.loginBand": "Connectez-vous depuis l'app de bureau. La connexion passe uniquement par les outils officiels installés sur votre Mac, pour que vos identifiants n'arrivent jamais dans le navigateur.",
+  "myTools.defaults.title": "Mes trois réglages par défaut",
+  "myTools.defaults.detail": "Modifier les réglages de l'app à la voix, le terminal de votre Mac et le travail lancé sur le téléphone se trouvent dans le groupe Moi seul de Modèles et clés."
 }

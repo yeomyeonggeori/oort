@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "无法加载记忆状态，请稍后再试。",
   "aiHub.memory.errorRetry": "重试",
   "aiHub.memory.errorForbidden": "仅人类成员可查看团队记忆状态。",
-  "aiHub.memory.offlineCached": "当前离线，正在显示上次读取的记忆状态。"
+  "aiHub.memory.offlineCached": "当前离线，正在显示上次读取的记忆状态。",
+  "aiHub.agents.tagline": "用 @ 呼叫的 AI 成员。点击一行即可打开该智能体的资料和记录。",
+  "aiHub.external.collapse": "收起",
+  "aiHub.external.codeHostTitle": "代码运行主机",
+  "aiHub.external.codeHostSummary": "运行「我的工作」的 Mac 和服务器在设置里。",
+  "aiHub.external.listLabel": "其他连接"
 }

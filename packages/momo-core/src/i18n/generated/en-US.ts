@@ -68,10 +68,40 @@ export const catalog: MessageCatalog = {
       "value": "Activity"
     }
   ],
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "AI members you call with @. Select a row to open that agent's profile and history."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "You can connect later from Overview or Models and keys in AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "The Macs and servers where My work runs live in Settings."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Code run hosts"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Other connections"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -21594,6 +21624,18 @@ export const catalog: MessageCatalog = {
       "value": "Check login status on your Mac."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Changing app settings by voice, your Mac terminal and work started on your phone are in the Just me group of Models and keys."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "My three defaults"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -21808,6 +21850,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Checking your sign-in."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Everything here is just for you. Team agents never use your subscriptions."
     }
   ],
   "myTools.overview.toolChip": [
@@ -22432,6 +22480,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Get the desktop app"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Sign in from the desktop app. Sign-in only happens through the official tools installed on your Mac, so login details never reach the browser."
     }
   ],
   "myTools.web.openApp": [

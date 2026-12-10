@@ -2,10 +2,40 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "@で呼び出すAIメンバーです。行を選ぶとそのエージェントのプロフィールと履歴が開きます。"
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "後で接続する場合は、AI画面の「概要」または「モデルとキー」から接続できます。"
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "「自分の作業」が動くMac・サーバーなので設定にあります。"
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "コード実行ホスト"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "その他の接続"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2592,6 +2622,18 @@ export const catalog: MessageCatalog = {
       "value": "ログイン状態はMacで確認してください。"
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "話してアプリ設定を変える・Macのターミナル・スマホで始めた作業は「モデルとキー」の「自分だけ」グループにあります。"
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "自分の既定値3つ"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -2806,6 +2848,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ログインを確認しています。"
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "ここにあるものは自分だけが使います。チームのエージェントは自分のサブスクリプションを使いません。"
     }
   ],
   "myTools.overview.toolChip": [
@@ -3430,6 +3478,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "デスクトップアプリを入手"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "ログインはデスクトップアプリで行います。ログイン情報がブラウザに渡らないよう、Macにインストールした公式ツールだけでログインします。"
     }
   ],
   "myTools.web.openApp": [

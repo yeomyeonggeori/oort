@@ -109,7 +109,8 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 border-t border-line pt-3" data-testid={`${testId}-personal`} data-read={read}>
+    // 카드 안의 한 칸이다: 가는 선으로 가르지 않고 카드 안 사이(10)로만 떨어진다(시안 10 H8 · H9).
+    <div className="flex min-w-0 flex-col gap-2" data-testid={`${testId}-personal`} data-read={read}>
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col">
           <span

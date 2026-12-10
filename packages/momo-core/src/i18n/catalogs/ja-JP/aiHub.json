@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "メモリの状態を読み込めませんでした。しばらくしてからもう一度お試しください。",
   "aiHub.memory.errorRetry": "もう一度試す",
   "aiHub.memory.errorForbidden": "チームメモリの状態はメンバー本人のみ確認できます。",
-  "aiHub.memory.offlineCached": "オフラインのため、最後に取得したメモリの状態を表示しています。"
+  "aiHub.memory.offlineCached": "オフラインのため、最後に取得したメモリの状態を表示しています。",
+  "aiHub.agents.tagline": "@で呼び出すAIメンバーです。行を選ぶとそのエージェントのプロフィールと履歴が開きます。",
+  "aiHub.external.collapse": "閉じる",
+  "aiHub.external.codeHostTitle": "コード実行ホスト",
+  "aiHub.external.codeHostSummary": "「自分の作業」が動くMac・サーバーなので設定にあります。",
+  "aiHub.external.listLabel": "その他の接続"
 }

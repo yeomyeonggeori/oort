@@ -11,7 +11,12 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.agents.tagline",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.external.codeHostSummary",
+  "aiHub.external.codeHostTitle",
+  "aiHub.external.collapse",
+  "aiHub.external.listLabel",
   "aiHub.hero.agentBrainPair",
   "aiHub.hero.answeringTitle",
   "aiHub.hero.brainExternal",
@@ -2647,6 +2652,8 @@ export const messageKeys = [
   "myTools.card.registerHost",
   "myTools.card.retry",
   "myTools.card.webLoginNote",
+  "myTools.defaults.detail",
+  "myTools.defaults.title",
   "myTools.disconnect.failedLogout",
   "myTools.disconnect.failedSpawn",
   "myTools.disconnect.failedStillLoggedIn",
@@ -2683,6 +2690,7 @@ export const messageKeys = [
   "myTools.installOnly.openFailed",
   "myTools.installOnly.webNote",
   "myTools.login.checking",
+  "myTools.onlyMe.band",
   "myTools.overview.toolChip",
   "myTools.personal.aliasHint",
   "myTools.personal.aliasInvalid",
@@ -2776,6 +2784,7 @@ export const messageKeys = [
   "myTools.tool.grokMark",
   "myTools.tool.grokName",
   "myTools.web.getApp",
+  "myTools.web.loginBand",
   "myTools.web.openApp",
   "notifications.action.messagePlaceholder",
   "notifications.action.reply",
@@ -5493,7 +5502,12 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.agents.tagline": {},
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.external.codeHostSummary": {},
+  "aiHub.external.codeHostTitle": {},
+  "aiHub.external.collapse": {},
+  "aiHub.external.listLabel": {},
   "aiHub.hero.agentBrainPair": {
     "brain": "string",
     "name": "string"
@@ -9112,6 +9126,8 @@ export const argumentSpecs = {
   "myTools.card.registerHost": {},
   "myTools.card.retry": {},
   "myTools.card.webLoginNote": {},
+  "myTools.defaults.detail": {},
+  "myTools.defaults.title": {},
   "myTools.disconnect.failedLogout": {},
   "myTools.disconnect.failedSpawn": {},
   "myTools.disconnect.failedStillLoggedIn": {},
@@ -9148,6 +9164,7 @@ export const argumentSpecs = {
   "myTools.installOnly.openFailed": {},
   "myTools.installOnly.webNote": {},
   "myTools.login.checking": {},
+  "myTools.onlyMe.band": {},
   "myTools.overview.toolChip": {
     "status": "string",
     "tool": "string"
@@ -9262,6 +9279,7 @@ export const argumentSpecs = {
   "myTools.tool.grokMark": {},
   "myTools.tool.grokName": {},
   "myTools.web.getApp": {},
+  "myTools.web.loginBand": {},
   "myTools.web.openApp": {},
   "notifications.action.messagePlaceholder": {},
   "notifications.action.reply": {},
@@ -13094,7 +13112,12 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.agents.tagline": Record<string, never>;
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.external.codeHostSummary": Record<string, never>;
+  "aiHub.external.codeHostTitle": Record<string, never>;
+  "aiHub.external.collapse": Record<string, never>;
+  "aiHub.external.listLabel": Record<string, never>;
   "aiHub.hero.agentBrainPair": { brain: string; name: string };
   "aiHub.hero.answeringTitle": Record<string, never>;
   "aiHub.hero.brainExternal": Record<string, never>;
@@ -15730,6 +15753,8 @@ export interface MessageArgs {
   "myTools.card.registerHost": Record<string, never>;
   "myTools.card.retry": Record<string, never>;
   "myTools.card.webLoginNote": Record<string, never>;
+  "myTools.defaults.detail": Record<string, never>;
+  "myTools.defaults.title": Record<string, never>;
   "myTools.disconnect.failedLogout": Record<string, never>;
   "myTools.disconnect.failedSpawn": Record<string, never>;
   "myTools.disconnect.failedStillLoggedIn": Record<string, never>;
@@ -15766,6 +15791,7 @@ export interface MessageArgs {
   "myTools.installOnly.openFailed": Record<string, never>;
   "myTools.installOnly.webNote": Record<string, never>;
   "myTools.login.checking": Record<string, never>;
+  "myTools.onlyMe.band": Record<string, never>;
   "myTools.overview.toolChip": { status: string; tool: string };
   "myTools.personal.aliasHint": Record<string, never>;
   "myTools.personal.aliasInvalid": Record<string, never>;
@@ -15859,6 +15885,7 @@ export interface MessageArgs {
   "myTools.tool.grokMark": Record<string, never>;
   "myTools.tool.grokName": Record<string, never>;
   "myTools.web.getApp": Record<string, never>;
+  "myTools.web.loginBand": Record<string, never>;
   "myTools.web.openApp": Record<string, never>;
   "notifications.action.messagePlaceholder": Record<string, never>;
   "notifications.action.reply": Record<string, never>;

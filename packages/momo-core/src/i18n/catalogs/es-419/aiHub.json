@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "No se pudo cargar el estado de la memoria. Vuelve a intentarlo en unos momentos.",
   "aiHub.memory.errorRetry": "Reintentar",
   "aiHub.memory.errorForbidden": "Solo las personas del espacio pueden ver el estado de la memoria del equipo.",
-  "aiHub.memory.offlineCached": "Sin conexión. Se muestra el último estado de memoria recibido."
+  "aiHub.memory.offlineCached": "Sin conexión. Se muestra el último estado de memoria recibido.",
+  "aiHub.agents.tagline": "Miembros de IA que llamas con @. Selecciona una fila para abrir el perfil y el historial de ese agente.",
+  "aiHub.external.collapse": "Contraer",
+  "aiHub.external.codeHostTitle": "Hosts de ejecución de código",
+  "aiHub.external.codeHostSummary": "Las Mac y los servidores donde corre Mi trabajo están en Configuración.",
+  "aiHub.external.listLabel": "Otras conexiones"
 }

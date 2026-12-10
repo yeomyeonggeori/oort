@@ -2,10 +2,40 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "Les membres IA que vous appelez avec @. Sélectionnez une ligne pour ouvrir le profil et l'historique de cet agent."
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "Vous pourrez le connecter plus tard depuis Aperçu ou Modèles et clés dans AI."
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "Les Mac et serveurs où tourne Mon travail se trouvent dans les réglages."
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "Hôtes d'exécution de code"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "Replier"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "Autres connexions"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2817,6 +2847,18 @@ export const catalog: MessageCatalog = {
       "value": "Vérifiez l'état de connexion sur votre Mac."
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "Modifier les réglages de l'app à la voix, le terminal de votre Mac et le travail lancé sur le téléphone se trouvent dans le groupe Moi seul de Modèles et clés."
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "Mes trois réglages par défaut"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3031,6 +3073,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vérification de votre connexion."
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "Tout ce qui est ici est réservé à vous. Les agents d'équipe n'utilisent jamais vos abonnements."
     }
   ],
   "myTools.overview.toolChip": [
@@ -3659,6 +3707,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Télécharger l'application de bureau"
+    }
+  ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "Connectez-vous depuis l'app de bureau. La connexion passe uniquement par les outils officiels installés sur votre Mac, pour que vos identifiants n'arrivent jamais dans le navigateur."
     }
   ],
   "myTools.web.openApp": [

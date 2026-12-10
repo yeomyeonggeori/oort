@@ -2,28 +2,36 @@ import { AgentUsageLine, HiddenAgentUsage } from "@/features/settings/AgentUsage
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
+import { Bot, ChevronRight, Lock } from "lucide-react";
+import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { Card } from "@/design/ui/card";
+import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import {
   AI_AGENTS_PANE_COPY as COPY,
-  AI_HUB_COPY,
   aiHubSection,
   glossaryEntry,
 } from "@momo/core/features/ai/aiHubModel";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
-import { AiLogo, AiPill } from "@/features/settings/aiAccountsParts";
 import { useDirectory } from "@/features/workspace/useWorkspace";
-import { agentTableRows, type AgentStatusView, type AgentTableRow } from "./aiAgentsModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { agentTableRows, type AgentStatusTone, type AgentStatusView, type AgentTableRow } from "./aiAgentsModel";
 import { CreateAgentFlow } from "./CreateAgentFlow";
 
-const TH = "whitespace-nowrap px-3 py-2 text-left text-meta font-normal text-ink-muted";
-const TD = "px-0 py-1 align-top text-body text-ink group-data-wide:px-3 group-data-wide:py-3";
+// 관리 화면 줄(시안 10 H6 · H9): 줄 높이 바닥 52(얼굴 32 + 위아래 8 · 두 층 글 22 + 18), 좌우 14(`px-card`),
+// 이름 14 / 600 · 보조 12 흐림. 줄 사이는 카드 안의 옅은 선 하나다.
+const TH = "whitespace-nowrap px-card py-2 text-left text-meta font-normal text-ink-muted";
+const TD = "px-0 py-1 align-middle text-body text-ink group-data-wide:px-card group-data-wide:py-2";
+
+/** 표의 세 톤 → 공용 상태 칩의 뜻. 회색(`mute`)은 「보통」이다. */
+const CHIP_TONE: Record<AgentStatusTone, StatusChipTone> = { ok: "ok", warn: "warn", mute: "neutral" };
 
 /** 좁은 폭에서 표가 카드로 접힐 때만 보이는 칸 이름. 넓은 폭에서는 표 머리가 말한다. */
 function CellLabel({ children }: { children: string }) {
@@ -38,7 +46,10 @@ function StatusCell({ status }: { status: AgentStatusView | null }) {
   if (!status) return <span className="text-meta text-ink-muted">{COPY.statusUnknown}</span>;
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <AiPill tone={status.tone}>{status.label}</AiPill>
+      {/* `data-tone` 은 표의 세 톤(ok · warn · mute)을 그대로 남긴다: 칩의 뜻(`data-status-chip`)과 따로 읽는 시험이 있다. */}
+      <StatusChip tone={CHIP_TONE[status.tone]} data-tone={status.tone}>
+        {status.label}
+      </StatusChip>
       {status.detail && <span className="max-w-pane-md break-keep text-meta text-ink-muted">{status.detail}</span>}
     </div>
   );
@@ -47,34 +58,52 @@ function StatusCell({ status }: { status: AgentStatusView | null }) {
 function CallableCell({ row }: { row: AgentTableRow }) {
   const { callable, lockedForViewer } = row.labels;
   if (callable === null) return <span className="text-meta text-ink-muted">{COPY.unknownBrain}</span>;
+  // 한 사람만 부를 수 있으면 자물쇠(시안 10 H6). 호박색은 「내가」 부를 수 없을 때만이다.
+  const onePerson = row.classification.callableBy === "owner" || lockedForViewer;
   return (
-    <AiPill tone={lockedForViewer ? "warn" : "mute"}>
-      {lockedForViewer && <Lock aria-hidden="true" className="size-3 shrink-0" />}
+    <StatusChip
+      tone={lockedForViewer ? "warn" : "neutral"}
+      data-tone={lockedForViewer ? "warn" : "mute"}
+      icon={onePerson ? <Lock aria-hidden="true" /> : undefined}
+    >
       {callable}
       {lockedForViewer && <span className="sr-only"> · {COPY.locked}</span>}
-    </AiPill>
+    </StatusChip>
   );
 }
 
-function AgentRow({ row, highlighted }: { row: AgentTableRow; highlighted: boolean }) {
+function AgentRow({
+  row,
+  member,
+  highlighted,
+}: {
+  row: AgentTableRow;
+  member: RosterMember | null;
+  highlighted: boolean;
+}) {
   const { labels } = row;
+  // 줄 전체가 링크 하나다(시안 10 H6): 이름 링크의 `after` 상자가 줄(`relative`)을 덮는다. 칸의 글은 표 칸으로
+  // 그대로 읽히고, 누르는 곳은 어디든 그 에이전트를 사이드바 「에이전트」 화면에서 연다.
   return (
     <tr
       role="row"
-      className={cn("grid grid-cols-2 gap-x-4 border-b border-line py-3 group-data-wide:table-row group-data-wide:py-0", highlighted && "bg-accent-soft")}
+      className={cn(
+        "relative grid grid-cols-2 gap-x-4 px-card py-2 hover:bg-surface-hover group-data-wide:table-row group-data-wide:px-0 group-data-wide:py-0",
+        highlighted && "bg-accent-soft"
+      )}
       data-testid={`ai-agent-row-${row.handle}`}
       data-just-created={highlighted || undefined}
       data-locked={labels.lockedForViewer || undefined}
     >
       <th scope="row" role="rowheader" className={`${TD} col-span-2 pb-2 text-left font-normal group-data-wide:col-auto group-data-wide:whitespace-nowrap`}>
         <div className="flex min-w-0 items-center gap-3">
-          <AiLogo mark={row.mark} />
+          <MemberAvatar member={member} size="md" />
           <div className="flex min-w-0 flex-col">
             <Link
               to={`/agents?agent=${encodeURIComponent(row.id)}`}
               data-agent-link={row.id}
               data-testid={`ai-agent-link-${row.handle}`}
-              className="break-keep text-body font-semibold text-ink underline-offset-4 press hover:underline focus-visible:focus-ring group-data-wide:whitespace-nowrap"
+              className="break-keep text-label font-semibold text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:focus-ring group-data-wide:whitespace-nowrap"
             >
               {row.name}
             </Link>
@@ -97,7 +126,10 @@ function AgentRow({ row, highlighted }: { row: AgentTableRow; highlighted: boole
       </td>
       <td role="cell" className={`${TD} col-span-2 group-data-wide:col-auto group-data-wide:w-full`} data-testid={`ai-agent-status-${row.handle}`}>
         <CellLabel>{COPY.columns.status}</CellLabel>
-        <StatusCell status={row.status} />
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <StatusCell status={row.status} />
+          <ChevronRight aria-hidden="true" data-row-chevron="" className="size-4 shrink-0 text-ink-muted" />
+        </div>
       </td>
     </tr>
   );
@@ -107,8 +139,11 @@ function AgentRow({ row, highlighted }: { row: AgentTableRow; highlighted: boole
  * 「에이전트」 구획 (AIH-7, #3428). 에이전트마다 쓰는 AI · 부를 수 있는 사람 · 비용 · 상태를 한 표로 본다.
  * 칸의 문장은 전부 core `aiAgentLabels` 가 만든다(서버 값 → 라벨). 만들기는 종류를 고르는 창(`CreateAgentFlow`).
  */
-/** 이 폭(px) 이상일 때 표로, 아니면 카드로 접는다. 앞 네 열(한 줄)이 약 560px, 상태 열이 최소 약 400px 필요하다. */
-const TABLE_MIN_WIDTH = 960;
+/**
+ * 이 폭(px) 이상일 때 표로, 아니면 칸 이름을 단 두 칸 격자로 접는다. 상태 칸이 칩과 짧은 설명 한 줄이 되어
+ * (시안 10 H6) 앞 네 열(한 줄) 약 560px에 상태 칸 약 160px이면 선다.
+ */
+const TABLE_MIN_WIDTH = 720;
 
 /**
  * 창이 아니라 표 영역의 실제 폭으로 접는다(사이드바가 열려 있으면 같은 창 폭도 영역 폭이 다르다).
@@ -139,9 +174,26 @@ export function AiAgentsPane() {
   const offline = useOffline();
   const directory = useDirectory(workspaceId);
   const hosted = useQuery(hostedListQuery(workspaceId));
-  // 개요의 「에이전트 만들기」가 `?create=1` 로 와서 고르는 창을 바로 연다.
-  const [params] = useSearchParams();
+  const formatMessage = useFormatMessage();
+  // 개요 · 화면 머리의 「에이전트 만들기」가 `?create=1` 로 와서 고르는 창을 바로 연다. 이 탭에 이미 서 있을 때
+  // 머리 단추를 눌러도 열리도록 주소의 `create` 를 읽은 뒤 지운다(같은 주소로 다시 와도 또 열린다).
+  const [params, setParams] = useSearchParams();
   const [choosing, setChoosing] = useState(() => params.get("create") === "1");
+  const createAsked = params.get("create") === "1";
+  useEffect(() => {
+    if (!createAsked) return;
+    const button = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (button && button !== document.body) setOpener(button);
+    setChoosing(true);
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("create");
+        return next;
+      },
+      { replace: true }
+    );
+  }, [createAsked, setParams]);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const openChooser = (button: HTMLElement) => {
     setOpener(button);
@@ -163,6 +215,10 @@ export function AiAgentsPane() {
       ? []
       : agentTableRows(directory.directory.members, hosted.isPending ? null : (hosted.data ?? null), session.member.id);
 
+  const membersById = new Map(
+    (directory.isPending || directory.isError ? [] : directory.directory.members).map((m) => [m.id.toLowerCase(), m])
+  );
+
   const createdRowReady = createdId !== null && rows.some((r) => r.id.toLowerCase() === createdId);
   useEffect(() => {
     if (!createdRowReady) return;
@@ -180,23 +236,12 @@ export function AiAgentsPane() {
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="ai-hub-pane-agents">
       <HiddenAgentUsage workspaceId={workspaceId} />
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="text-display font-bold text-ink">{entry.term}</h2>
-          <p className="max-w-2xl break-keep text-body text-ink-muted">{AI_HUB_COPY.agentsPageTagline}</p>
-        </div>
-        {mayCreate && (
-          <Button
-            type="button"
-            size="sm"
-            className="tap-target"
-            onClick={(event) => openChooser(event.currentTarget)}
-            disabled={offline}
-            data-testid="ai-agents-create"
-          >
-            {COPY.create.button}
-          </Button>
-        )}
+      {/* 탭 머리 설명(시안 10 H6). 주 단추 「에이전트 만들기」는 화면 머리 하나뿐이다(같은 `?create=1` 로 이 창을 연다). */}
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="sr-only">{entry.term}</h2>
+        <p className="max-w-2xl break-keep text-label text-ink-muted" data-testid="ai-agents-tagline">
+          {formatMessage("aiHub.agents.tagline")}
+        </p>
       </div>
 
       {offline && <InlineBanner tone="neutral" message={COPY.offline} testId="ai-agents-offline" />}
@@ -214,21 +259,38 @@ export function AiAgentsPane() {
           testId="ai-agents-error"
         />
       ) : rows.length === 0 ? (
-        <EmptyInvite
-          headline={COPY.empty}
-          detail={mayCreate ? COPY.emptyCanCreate : COPY.emptyCannotCreate}
-          actions={
-            mayCreate ? (
-              <Button type="button" size="sm" className="tap-target" onClick={(event) => openChooser(event.currentTarget)} disabled={offline}>
-                {COPY.create.button}
-              </Button>
-            ) : undefined
-          }
-          className="px-0"
-          testId="ai-agents-empty"
-        />
+        // 빈 상태 카드(시안 10 H6 · H9): 아이콘 칸 44 · 한 줄 · 주 단추 하나. 위아래 28은 `py-control-sm`(28) 자를 빌린다.
+        <Card className="flex min-w-0 flex-col items-start gap-3 px-card py-control-sm" data-testid="ai-agents-empty-card">
+          <span
+            aria-hidden="true"
+            className="flex size-admin-hero-avatar shrink-0 items-center justify-center rounded-md bg-surface-muted text-ink [&_svg]:size-4"
+          >
+            <Bot />
+          </span>
+          <EmptyInvite
+            headline={COPY.empty}
+            detail={mayCreate ? COPY.emptyCanCreate : COPY.emptyCannotCreate}
+            actions={
+              mayCreate ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="tap-target"
+                  onClick={(event) => openChooser(event.currentTarget)}
+                  disabled={offline}
+                  data-testid="ai-agents-empty-create"
+                >
+                  {COPY.create.button}
+                </Button>
+              ) : undefined
+            }
+            className="p-0"
+            testId="ai-agents-empty"
+          />
+        </Card>
       ) : (
-        // 표가 폭보다 넓으면 이 상자 안에서만 가로로 민다(문서는 넘치지 않는다). 키보드로도 닿는다.
+        // 한 카드 안의 줄 표(시안 10 H6). 표가 폭보다 넓으면 이 상자 안에서만 가로로 민다(문서는 넘치지 않는다).
+        <Card className="min-w-0 overflow-hidden" data-testid="ai-agents-card">
         <div
           ref={layout.setEl}
           className="group min-w-0 overflow-x-auto focus-visible:focus-ring"
@@ -250,25 +312,20 @@ export function AiAgentsPane() {
                 <th scope="col" role="columnheader" className={TH}>{COPY.columns.status}</th>
               </tr>
             </thead>
-            <tbody role="rowgroup" className="block group-data-wide:table-row-group">
+            <tbody role="rowgroup" className="block divide-y divide-line group-data-wide:table-row-group">
               {rows.map((row) => (
-                <AgentRow key={row.id} row={row} highlighted={createdId !== null && row.id.toLowerCase() === createdId} />
+                <AgentRow
+                  key={row.id}
+                  row={row}
+                  member={membersById.get(row.id.toLowerCase()) ?? null}
+                  highlighted={createdId !== null && row.id.toLowerCase() === createdId}
+                />
               ))}
             </tbody>
           </table>
         </div>
+        </Card>
       )}
-
-      <p className="break-keep text-meta text-ink-muted">
-        {COPY.manageLine}{" "}
-        <Link
-          to="/agents"
-          className="underline underline-offset-4 press focus-visible:focus-ring"
-          data-testid="ai-hub-open-agent-list"
-        >
-          {COPY.manageLink}
-        </Link>
-      </p>
 
       <CreateAgentFlow open={choosing} onOpenChange={setChoosing} mayCreate={mayCreate}
         opener={opener}

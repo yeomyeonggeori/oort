@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "Could not load memory status. Please try again shortly.",
   "aiHub.memory.errorRetry": "Try again",
   "aiHub.memory.errorForbidden": "Only human members can view team memory status.",
-  "aiHub.memory.offlineCached": "Offline. Showing the last loaded memory status."
+  "aiHub.memory.offlineCached": "Offline. Showing the last loaded memory status.",
+  "aiHub.agents.tagline": "AI members you call with @. Select a row to open that agent's profile and history.",
+  "aiHub.external.collapse": "Collapse",
+  "aiHub.external.codeHostTitle": "Code run hosts",
+  "aiHub.external.codeHostSummary": "The Macs and servers where My work runs live in Settings.",
+  "aiHub.external.listLabel": "Other connections"
 }

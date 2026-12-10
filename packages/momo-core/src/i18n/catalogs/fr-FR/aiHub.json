@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "Impossible de charger l'état de la mémoire. Veuillez réessayer sous peu.",
   "aiHub.memory.errorRetry": "Réessayer",
   "aiHub.memory.errorForbidden": "Seuls les membres humains peuvent consulter l'état de la mémoire d'équipe.",
-  "aiHub.memory.offlineCached": "Hors ligne. Affichage du dernier état de mémoire reçu."
+  "aiHub.memory.offlineCached": "Hors ligne. Affichage du dernier état de mémoire reçu.",
+  "aiHub.agents.tagline": "Les membres IA que vous appelez avec @. Sélectionnez une ligne pour ouvrir le profil et l'historique de cet agent.",
+  "aiHub.external.collapse": "Replier",
+  "aiHub.external.codeHostTitle": "Hôtes d'exécution de code",
+  "aiHub.external.codeHostSummary": "Les Mac et serveurs où tourne Mon travail se trouvent dans les réglages.",
+  "aiHub.external.listLabel": "Autres connexions"
 }

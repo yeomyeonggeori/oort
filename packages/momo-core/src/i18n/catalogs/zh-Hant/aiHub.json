@@ -75,5 +75,10 @@
   "aiHub.memory.errorLoadFailed": "無法載入記憶狀態，請稍後再試。",
   "aiHub.memory.errorRetry": "重試",
   "aiHub.memory.errorForbidden": "僅人類成員可檢視團隊記憶狀態。",
-  "aiHub.memory.offlineCached": "目前離線，正在顯示上次讀取的記憶狀態。"
+  "aiHub.memory.offlineCached": "目前離線，正在顯示上次讀取的記憶狀態。",
+  "aiHub.agents.tagline": "用 @ 呼叫的 AI 成員。點選一列即可開啟該代理的個人資料與紀錄。",
+  "aiHub.external.collapse": "收合",
+  "aiHub.external.codeHostTitle": "程式碼執行主機",
+  "aiHub.external.codeHostSummary": "執行「我的工作」的 Mac 與伺服器在設定裡。",
+  "aiHub.external.listLabel": "其他連線"
 }
