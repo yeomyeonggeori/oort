@@ -2702,6 +2702,333 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.attachmentSave.savedToFiles": [
+    {
+      "type": 0,
+      "value": "已儲存到「檔案」"
+    }
+  ],
+  "mobile.attachmentSave.savedToPhotos": [
+    {
+      "type": 0,
+      "value": "已儲存到「照片」"
+    }
+  ],
+  "mobile.attachmentSave.saving": [
+    {
+      "type": 0,
+      "value": "正在儲存"
+    }
+  ],
+  "mobile.attachmentSave.toFiles": [
+    {
+      "type": 0,
+      "value": "儲存到「檔案」"
+    }
+  ],
+  "mobile.attachmentSave.toPhotos": [
+    {
+      "type": 0,
+      "value": "儲存到「照片」"
+    }
+  ],
+  "mobile.fileCard.announceDownloaded": [
+    {
+      "type": 0,
+      "value": "已下載 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.announceFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "mobile.fileCard.ariaDownloading": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "，正在下載"
+    }
+  ],
+  "mobile.fileCard.ariaFailed": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": "，重試"
+    }
+  ],
+  "mobile.fileCard.ariaIdle": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "，下載"
+    }
+  ],
+  "mobile.fileCard.ariaReady": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "，已下載，開啟"
+    }
+  ],
+  "mobile.fileCard.download": [
+    {
+      "type": 0,
+      "value": "下載"
+    }
+  ],
+  "mobile.fileCard.downloaded": [
+    {
+      "type": 0,
+      "value": "已下載"
+    }
+  ],
+  "mobile.fileCard.downloading": [
+    {
+      "type": 0,
+      "value": "正在下載"
+    }
+  ],
+  "mobile.fileCard.downloadingPercent": [
+    {
+      "type": 0,
+      "value": "正在下載 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "mobile.fileCard.failAuth": [
+    {
+      "type": 0,
+      "value": "登入已過期，無法下載"
+    }
+  ],
+  "mobile.fileCard.failDownload": [
+    {
+      "type": 0,
+      "value": "無法下載檔案"
+    }
+  ],
+  "mobile.fileCard.failNoApp": [
+    {
+      "type": 0,
+      "value": "沒有可開啟此檔案的 App"
+    }
+  ],
+  "mobile.fileCard.failOffline": [
+    {
+      "type": 0,
+      "value": "網路連線中斷，無法下載"
+    }
+  ],
+  "mobile.fileCard.failOpen": [
+    {
+      "type": 0,
+      "value": "無法開啟檔案"
+    }
+  ],
+  "mobile.fileCard.failSaveFiles": [
+    {
+      "type": 0,
+      "value": "無法儲存到「檔案」"
+    }
+  ],
+  "mobile.fileCard.failSavePhotos": [
+    {
+      "type": 0,
+      "value": "無法儲存到「照片」"
+    }
+  ],
+  "mobile.fileCard.failShare": [
+    {
+      "type": 0,
+      "value": "無法開啟分享選單"
+    }
+  ],
+  "mobile.fileCard.failStorage": [
+    {
+      "type": 0,
+      "value": "儲存空間不足，無法下載"
+    }
+  ],
+  "mobile.fileCard.failUnavailable": [
+    {
+      "type": 0,
+      "value": "找不到檔案或沒有檢視權限"
+    }
+  ],
+  "mobile.fileCard.open": [
+    {
+      "type": 0,
+      "value": "開啟"
+    }
+  ],
+  "mobile.fileCard.opening": [
+    {
+      "type": 0,
+      "value": "正在開啟"
+    }
+  ],
+  "mobile.fileCard.openNamed": [
+    {
+      "type": 0,
+      "value": "開啟 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.openSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定"
+    }
+  ],
+  "mobile.fileCard.photosDenied": [
+    {
+      "type": 0,
+      "value": "照片存取權限已關閉"
+    }
+  ],
+  "mobile.fileCard.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "mobile.fileCard.retryNamed": [
+    {
+      "type": 0,
+      "value": "重試 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.saveToFilesNamed": [
+    {
+      "type": 0,
+      "value": "將 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 儲存到「檔案」"
+    }
+  ],
+  "mobile.fileCard.saveToPhotosNamed": [
+    {
+      "type": 0,
+      "value": "將 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 儲存到「照片」"
+    }
+  ],
+  "mobile.fileCard.share": [
+    {
+      "type": 0,
+      "value": "分享"
+    }
+  ],
+  "mobile.fileCard.shareNamed": [
+    {
+      "type": 0,
+      "value": "分享 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.fileCard.sharing": [
+    {
+      "type": 0,
+      "value": "正在開啟分享選單"
+    }
+  ],
   "mobile.huddleBand.cancel": [
     {
       "type": 0,
