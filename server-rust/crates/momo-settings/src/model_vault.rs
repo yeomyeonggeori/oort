@@ -211,7 +211,8 @@ impl ModelOpenError {
 }
 
 /// Which ledger surface owns the sealed credential row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ModelCredentialPurpose {
     /// Instance-global `provider_link` singleton (server-config team primary key).
     InstanceTeamPrimary,
