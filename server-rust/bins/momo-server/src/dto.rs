@@ -8624,16 +8624,46 @@ pub struct CloudBoxReconcileResponse {
 // redact it, so a `{:?}` in a log line cannot print one.
 // ---------------------------------------------------------------------------
 
-/// `GET …/dev-access`: the workspace switch (D3) and what it means for the caller.
+/// `GET …/dev-access`: the workspace switch (D3), scope ceiling (증보 D16), and what
+/// they mean for the caller.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevAccessPolicyResponse {
-    /// `admins` | `members` | `off`. #4660 ships `admins` as a constant.
+    /// `admins` | `members` | `off` (absent in DB = `admins`).
     pub policy: &'static str,
+    /// Scopes currently allowed by the workspace ceiling (absent in DB = all `dev:` scopes).
+    /// Always includes `dev:identity`.
+    pub allowed_scopes: Vec<String>,
     /// The caller's role is one the switch admits, so the create button is live.
     pub can_create: bool,
-    /// Owner or admin: may list every member's credentials and revoke down the ladder.
+    /// Owner or admin: may update policy/cap, list every member's credentials and revoke down the ladder.
     pub can_manage_all: bool,
+}
+
+/// `PATCH …/dev-access` (ADR-0216 D3 · 증보 D16, #6695). Closed: any unknown key is a 400.
+///
+/// Both fields are optional, at least one must be provided, and an explicit `null` is a 400
+/// (never quietly treated as omitted or reset).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateDevAccessPolicyRequest {
+    /// `admins` | `members` | `off`. Omitted = unchanged; explicit `null` = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub policy: OptionalPatch<String>,
+    /// Allowed scope ceiling. Omitted = unchanged; explicit `null`, `[]`, missing
+    /// `dev:identity`, or unknown/reserved scope = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub allowed_scopes: OptionalPatch<Vec<String>>,
+}
+
+/// `PATCH …/dev-access` 200 response: the updated policy/cap and how many live
+/// developer token rows were revoked in the same transaction on narrowing.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDevAccessPolicyResponse {
+    pub policy: &'static str,
+    pub allowed_scopes: Vec<String>,
+    pub revoked_tokens: u64,
 }
 
 /// `POST …/dev-access/credentials` (D6-가). Closed: any other key is a 400.
@@ -8774,7 +8804,11 @@ pub struct DevAccessSelfResponse {
     pub tool: Option<String>,
     pub workspace_id: String,
     pub member_id: String,
+    /// Scopes granted to this credential (`dev:*`, always including `dev:identity`).
     pub scopes: Vec<String>,
+    /// Subset of `scopes` currently blocked by the workspace's scope ceiling (ADR-0216 증보 D16).
+    /// Empty when none of this credential's scopes are capped.
+    pub capped_scopes: Vec<String>,
     pub channel_restricted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,

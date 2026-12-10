@@ -785,6 +785,24 @@ mod tests {
         }
     }
 
+    /// ADR-0216 D3 · 증보 D16 (#6695): a signed work host is not a person's full app session
+    /// and cannot read or change the workspace developer-access switch or scope cap — with any
+    /// verb.
+    #[test]
+    fn a_signed_host_cannot_reach_dev_access_policy() {
+        let ws = Uuid::from_u128(1);
+        let path = format!("/v1/workspaces/{ws}/dev-access");
+        for method in [
+            Method::GET,
+            Method::PATCH,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+        ] {
+            assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+        }
+    }
+
     #[test]
     fn the_signed_body_ceiling_matches_swift() {
         assert_eq!(MAX_SIGNED_BODY_BYTES, 1_048_576);
