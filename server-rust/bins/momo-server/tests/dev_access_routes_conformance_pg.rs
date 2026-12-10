@@ -80,6 +80,7 @@ const SELF_KEYS: &[&str] = &[
     "workspaceId",
     "memberId",
     "scopes",
+    "cappedScopes",
     "channelRestricted",
     "deviceName",
     "createdAtMs",
@@ -1286,7 +1287,12 @@ async fn only_owners_and_admins_may_issue_under_the_default_policy() {
         expect_status(&view, 200, &format!("GET dev-access as {role}"));
         assert_eq!(
             view.json(),
-            json!({"policy": "admins", "canCreate": can_create, "canManageAll": can_manage_all}),
+            json!({
+                "policy": "admins",
+                "allowedScopes": momo_auth::DEV_SCOPES,
+                "canCreate": can_create,
+                "canManageAll": can_manage_all,
+            }),
             "the switch as seen by a {role}"
         );
     }

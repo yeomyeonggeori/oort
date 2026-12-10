@@ -42,9 +42,9 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::dev_token::{
-    envelope_workspace_id, issue_dev_login_in_tx, mint_dev_envelope, normalized_dev_scopes,
-    revoke_dev_lineage, DevAccessPolicy, DevIssueError, DevTool, IssuedDevLogin, NewDevLogin,
-    ACCESS_TTL_SECONDS,
+    envelope_workspace_id, issue_dev_login_with_policy_in_tx, mint_dev_envelope,
+    normalized_dev_scopes, revoke_dev_lineage, DevAccessPolicy, DevIssueError, DevTool,
+    IssuedDevLogin, NewDevLogin, WorkspaceDevAccessPolicy, ACCESS_TTL_SECONDS,
 };
 use crate::jwt::AuthError;
 use crate::token_store::lock_member_wide_sweep_in_tx;
@@ -232,21 +232,46 @@ pub enum DevLoginRefusal {
     /// The approved scopes are not a non-empty subset of the requested ones in the
     /// `dev:` vocabulary.
     InvalidApproval,
+    /// One or more approved scopes are disabled by the workspace's scope ceiling
+    /// (400 `dev_scope_capped`, ADR-0216 증보 D16).
+    ScopeCapped,
 }
 
-/// Record the human's **approval** and mint the one-time code.
-///
-/// The caller has already judged, in this transaction, that `member_id` is a live
-/// human admitted by the access switch, and has verified the member's current
-/// password. `approved_scopes` is normalized here (vocabulary, order, `dev:identity`
-/// always present) and must be ⊆ the request's scopes — the issued scopes can never
-/// exceed what the request named and the person chose.
+/// Record the human's **approval** and mint the one-time code (uncapped policy wrapper).
 pub async fn approve_dev_login_request_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
     claims: &DevLoginRequestClaims,
     approved_scopes: &[String],
+) -> Result<Result<DevLoginApproval, DevLoginRefusal>, sqlx::Error> {
+    approve_dev_login_request_with_policy_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        claims,
+        approved_scopes,
+        &WorkspaceDevAccessPolicy::default_unconfigured(),
+    )
+    .await
+}
+
+/// Record the human's **approval** and mint the one-time code against the workspace's
+/// full policy (switch + scope ceiling, ADR-0216 D6 · 증보 D16).
+///
+/// The caller has already judged, in this transaction, that `member_id` is a live
+/// human admitted by the access switch, and has verified the member's current
+/// password. `approved_scopes` is normalized here (vocabulary, order, `dev:identity`
+/// always present), must be ⊆ the request's scopes, and must fall inside
+/// `ws_policy`'s allowed scope ceiling — refusing with [`DevLoginRefusal::ScopeCapped`]
+/// otherwise as an independent domain wall.
+pub async fn approve_dev_login_request_with_policy_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    claims: &DevLoginRequestClaims,
+    approved_scopes: &[String],
+    ws_policy: &WorkspaceDevAccessPolicy,
 ) -> Result<Result<DevLoginApproval, DevLoginRefusal>, sqlx::Error> {
     if approved_scopes.is_empty() {
         return Ok(Err(DevLoginRefusal::InvalidApproval));
@@ -259,6 +284,9 @@ pub async fn approve_dev_login_request_in_tx(
         .all(|scope| claims.scp.iter().any(|requested| requested == scope))
     {
         return Ok(Err(DevLoginRefusal::InvalidApproval));
+    }
+    if !ws_policy.capped_scopes_for(&approved).is_empty() {
+        return Ok(Err(DevLoginRefusal::ScopeCapped));
     }
     let Ok(nonce) = Uuid::parse_str(&claims.jti) else {
         return Ok(Err(DevLoginRefusal::NotFound));
@@ -443,6 +471,25 @@ pub async fn redeem_dev_login_code_in_tx(
     locked: &DevLoginCodeLock,
     policy: DevAccessPolicy,
 ) -> Result<DevLoginRedeem, sqlx::Error> {
+    redeem_dev_login_code_with_policy_in_tx(
+        conn,
+        workspace_id,
+        locked,
+        &WorkspaceDevAccessPolicy::uncapped(policy),
+    )
+    .await
+}
+
+/// Redeem the locked code against a workspace's full policy (switch + scope
+/// ceiling, ADR-0216 D3 · 증보 D16). If either the switch or the scope ceiling
+/// now refuses the approved scopes, the code is burned (`revoked`) in this
+/// transaction.
+pub async fn redeem_dev_login_code_with_policy_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    locked: &DevLoginCodeLock,
+    ws_policy: &WorkspaceDevAccessPolicy,
+) -> Result<DevLoginRedeem, sqlx::Error> {
     if locked.status != "approved" || locked.expired {
         return Ok(DevLoginRedeem::NotRedeemable);
     }
@@ -454,22 +501,29 @@ pub async fn redeem_dev_login_code_in_tx(
         scopes: locked.approved_scopes.clone(),
         channel_ids: None,
     };
-    let issued =
-        match issue_dev_login_in_tx(conn, workspace_id, locked.member_id, &login, policy).await? {
-            Ok(issued) => issued,
-            Err(refusal) => {
-                sqlx::query(
-                    "UPDATE dev_login_authorization \
-                        SET status = 'revoked', updated_at = now() \
-                      WHERE workspace_id = $1 AND id = $2 AND status = 'approved'",
-                )
-                .bind(workspace_id)
-                .bind(locked.request_id)
-                .execute(&mut *conn)
-                .await?;
-                return Ok(DevLoginRedeem::Refused(refusal));
-            }
-        };
+    let issued = match issue_dev_login_with_policy_in_tx(
+        conn,
+        workspace_id,
+        locked.member_id,
+        &login,
+        ws_policy,
+    )
+    .await?
+    {
+        Ok(issued) => issued,
+        Err(refusal) => {
+            sqlx::query(
+                "UPDATE dev_login_authorization \
+                    SET status = 'revoked', updated_at = now() \
+                  WHERE workspace_id = $1 AND id = $2 AND status = 'approved'",
+            )
+            .bind(workspace_id)
+            .bind(locked.request_id)
+            .execute(&mut *conn)
+            .await?;
+            return Ok(DevLoginRedeem::Refused(refusal));
+        }
+    };
     let consumed = sqlx::query(
         "UPDATE dev_login_authorization \
             SET status = 'consumed', code_consumed_at = now(), session_id = $3, \
