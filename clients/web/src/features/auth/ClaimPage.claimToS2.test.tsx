@@ -8,6 +8,8 @@ import { ApiError, type LoginResponse, type Member } from "@momo/core/lib/api";
 import type { WorkspaceIdentity } from "@momo/core/features/settings/api";
 import { applyLogin, clearSession, getPersistedSession } from "@/lib/session";
 import { resetKickoffHoldForTests } from "@/features/welcome/firstRunGate";
+import { clearAllFirstAgentMarkers } from "@/features/welcome/firstAgentStore";
+import { ONBOARDING_DEVICE_SEEN_SLOT } from "@/features/welcome/onboardingFlowStore";
 import { peekFreshSignup } from "@/features/welcome/freshSignup";
 import { clearDurableForCurrentAccount, readDurable } from "@/features/onboarding/durableSlot";
 import {
@@ -151,6 +153,9 @@ beforeAll(async () => {
 beforeEach(() => {
   sessionStorage.clear();
   clearSession();
+  // 들어온 뒤 온보딩의 끝냄 표지는 localStorage에 남는다: 앞 시험이 끝낸 것이 다음 시험의 가입을 건너뛰게 하지 않게(#6725).
+  clearAllFirstAgentMarkers();
+  localStorage.removeItem(ONBOARDING_DEVICE_SEEN_SLOT);
   resetKickoffHoldForTests();
   releaseSessionRestore();
   clearOwnerOnboardingPending();
@@ -284,12 +289,23 @@ async function submitClaimFrom(host: HTMLElement) {
   });
 }
 
-/** S2 다음은 건너뛸 수 있는 팀 AI 단계다(#4945). 건너뛰면 서버에 쓰지 않고 셸로 간다. */
+/**
+ * S2 다음은 건너뛸 수 있는 팀 AI 단계다(#4945). 건너뛰면 서버에 쓰지 않고 세션을 넘긴다.
+ * 넘긴 다음에는 들어온 뒤의 온보딩이 셸보다 먼저 선다(#6725): 그 장을 끝내야 셸로 간다.
+ */
 async function skipTeamAiStage() {
   await waitForUi(() => {
     expect(document.querySelector('[data-testid="onboarding-team-ai-skip"]')).not.toBeNull();
   });
   click("onboarding-team-ai-skip");
+  await waitForUi(() => {
+    expect(document.querySelector('[data-testid="first-agent-stage"]')).not.toBeNull();
+  });
+  expect(document.querySelector('[data-testid="app-shell"]')).toBeNull();
+  await waitForUi(() => {
+    expect(document.querySelector('[data-testid="first-agent-continue"]')).not.toBeNull();
+  });
+  click("first-agent-continue");
 }
 
 async function submitS1() {
