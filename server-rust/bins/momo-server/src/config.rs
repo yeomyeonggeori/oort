@@ -114,6 +114,9 @@ pub struct Config {
     /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key reference,
     /// and wrap generation.
     pub model_vault: momo_settings::ModelVaultConfig,
+    /// ADR-0228 D4 금1 ②-1 (#6665) — internal-only origin and mutual auth key
+    /// for delegating model key sealing to `momo-agent-worker`.
+    pub model_vault_seal: ModelVaultSealClientConfig,
     /// ADR-0197 M1 (#3500) — the personal cloud box API switch. **Off unless the
     /// operator sets `MOMO_CLOUD_BOX_ENABLED=true`** (M5's per-workspace consent
     /// is a separate, later gate; this one keeps the whole surface unexposed).
@@ -1013,6 +1016,21 @@ impl AgentPortOauthConfig {
         self.issuer().map(|issuer| format!("{issuer}{path}"))
     }
 
+    /// ADR-0162 증보 11 OA2 — the absolute address of the Agent Port's protected-resource
+    /// metadata (RFC 9728 §3.1: the well-known prefix followed by the resource's path), which a
+    /// hosted-arm 401 points at with `resource_metadata`. Built from the operator's issuer alone,
+    /// like [`Self::resource`], so no request header can move it; `None` while the hosted arm is
+    /// closed (a dev-login-only server points at nothing).
+    pub fn protected_resource_metadata_url(&self) -> Option<String> {
+        self.issuer().map(|issuer| {
+            format!(
+                "{issuer}{}{}",
+                momo_mcp::oauth::PROTECTED_RESOURCE_WELL_KNOWN_PREFIX,
+                momo_auth::HOSTED_AGENT_PORT_AUDIENCE
+            )
+        })
+    }
+
     /// The registered client, or `None`. Unknown ids are indistinguishable from
     /// a disabled server.
     pub fn client(&self, client_id: &str) -> Option<&RegisteredOauthClient> {
@@ -1332,6 +1350,25 @@ pub fn channel_archive_enabled_from_env() -> bool {
 /// The parse, separated from the environment so the table is a test.
 fn channel_archive_gate_open(value: Option<&str>) -> bool {
     value.is_some_and(|value| value.trim() == "true")
+}
+
+/// Environment variable controlling the three-tier channel access layer
+/// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
+pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
+
+/// Parse `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` (#6646, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII
+/// whitespace) enables new direct-add read-tier grants and tier widening.
+/// While off, new grants and upgrades are refused (0 rows), already-stored
+/// tiers and revocations are preserved, and existing read paths stay unchanged.
+pub fn parse_channel_access_layer_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 (#6646) — read the channel access layer switch at start-up.
+pub fn channel_access_layer_enabled_from_env() -> bool {
+    parse_channel_access_layer_enabled(env(CHANNEL_ACCESS_LAYER_ENV).as_deref())
 }
 
 /// ADR-0221 (#6454) — read the group DM creation and rename switch
@@ -3190,6 +3227,97 @@ impl std::fmt::Debug for GithubAppSettings {
     }
 }
 
+/// Client settings for `momo-server`'s mutually-authenticated internal model
+/// vault seal calls to `momo-agent-worker` (ADR-0228 D4 금1 ②-1, #6665).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ModelVaultSealClientConfig {
+    /// `MODEL_VAULT_SEAL_ORIGIN` — bare `http(s)://<lowercase-host>[:port]`
+    /// pointing at `momo-agent-worker`'s private seal door.
+    pub origin: Option<String>,
+    /// `MODEL_VAULT_INTERNAL_AUTH_KEY` — mutual HMAC secret shared strictly
+    /// between `momo-server` and `momo-agent-worker`, distinct from
+    /// `PROVIDER_LINK_MASTER_KEY` and all other server root secrets. Never logged.
+    pub internal_auth_key: Option<String>,
+}
+
+impl std::fmt::Debug for ModelVaultSealClientConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ModelVaultSealClientConfig")
+            .field("origin", &self.origin)
+            .field(
+                "internal_auth_key_configured",
+                &self.internal_auth_key.is_some(),
+            )
+            .finish()
+    }
+}
+
+impl ModelVaultSealClientConfig {
+    pub fn from_lookup_os(
+        lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, ConfigError> {
+        let origin =
+            momo_settings::parse_seal_origin_os(lookup(momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV))
+                .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))?;
+        let internal_auth_key = momo_settings::parse_internal_auth_key_os(lookup(
+            momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+        ))
+        .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))?;
+        Ok(ModelVaultSealClientConfig {
+            origin,
+            internal_auth_key,
+        })
+    }
+
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup_os(|name| std::env::var_os(name))
+    }
+
+    /// Enforce key separation from `PROVIDER_LINK_MASTER_KEY` and every other
+    /// root secret held by `momo-server` (ADR-0228 D4).
+    pub fn boot_error(
+        &self,
+        jwt_secret: &str,
+        webhook: &WebhookSettings,
+        provider_link_master_key: Option<&str>,
+        github_app_master_key: Option<&str>,
+    ) -> Option<&'static str> {
+        let key = self.internal_auth_key.as_deref()?;
+        if let Err(other) = momo_settings::check_internal_auth_key_separation(
+            key,
+            provider_link_master_key,
+            &[
+                ("JWT_HMAC", Some(jwt_secret)),
+                (
+                    "OUTBOUND_WEBHOOK_MASTER_KEY",
+                    Some(webhook.outbound_master_key.as_str()),
+                ),
+                (
+                    "WEBHOOK_INGRESS_MASTER_KEY",
+                    Some(webhook.ingress_master_key.as_str()),
+                ),
+                ("GITHUB_APP_MASTER_KEY", github_app_master_key),
+            ],
+        ) {
+            return Some(match other {
+                "JWT_HMAC" => "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse JWT_HMAC",
+                "OUTBOUND_WEBHOOK_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY"
+                }
+                "WEBHOOK_INGRESS_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY"
+                }
+                "GITHUB_APP_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse GITHUB_APP_MASTER_KEY"
+                }
+                msg => msg,
+            });
+        }
+        None
+    }
+}
+
 /// `PLATFORM_ADMIN_EMAILS` → lowercased, comma-split, blanks dropped.
 fn platform_admin_emails_from_env() -> Vec<String> {
     env("PLATFORM_ADMIN_EMAILS")
@@ -3590,6 +3718,19 @@ impl Config {
         // falling back to defaults.
         let model_vault = model_vault_from_env()?;
 
+        // ADR-0228 D4 금1 ②-1 (#6665): parse internal seal door origin and
+        // mutual auth key strictly and refuse reuse of PROVIDER_LINK_MASTER_KEY
+        // or any other server root secret at boot.
+        let model_vault_seal = ModelVaultSealClientConfig::from_env()?;
+        if let Some(message) = model_vault_seal.boot_error(
+            &jwt_secret,
+            &webhook,
+            settings.provider_link_master_key.as_deref(),
+            github.master_key.as_deref(),
+        ) {
+            return Err(ConfigError::InvalidSecurity(message));
+        }
+
         // ADR-0146 개정 (#3022): a signature requirement nobody can meet.
         // Feed `device_keys.instance_id` from the exact same `MOMO_INSTANCE_ID`
         // parse as `model_vault` so server and worker share one installation id
@@ -3623,6 +3764,7 @@ impl Config {
             attachment_reclaim: AttachmentReclaimSettings::from_env(),
             device_keys,
             model_vault,
+            model_vault_seal,
             cloud_box: CloudBoxConfig::from_env(),
             // ADR-0149: never fatal. An instance that was not given the
             // Centrifugo publish credential keeps 휘발 신호 off and answers 503
@@ -6133,6 +6275,18 @@ mod tests {
         }
     }
 
+    /// ADR-0229 D3 (#6646): the channel access layer ships off and only exact
+    /// `"true"` opens it.
+    #[test]
+    fn channel_access_layer_switch_defaults_off_and_accepts_only_exact_true() {
+        assert!(!parse_channel_access_layer_enabled(None));
+        assert!(parse_channel_access_layer_enabled(Some("true")));
+        assert!(parse_channel_access_layer_enabled(Some(" true ")));
+        for off in ["", " ", "false", "0", "1", "TRUE", "True", "yes", "on"] {
+            assert!(!parse_channel_access_layer_enabled(Some(off)), "{off:?}");
+        }
+    }
+
     #[test]
     fn the_group_dm_switch_defaults_closed_and_opens_only_on_exact_true() {
         assert!(!group_dm_gate_open(None));
@@ -6182,6 +6336,73 @@ mod tests {
             assert!(
                 matches!(err, ConfigError::InvalidSecurity(_)) && msg.contains(env_key),
                 "expected InvalidSecurity naming {env_key}, got {msg}"
+            );
+        }
+    }
+
+    #[test]
+    fn model_vault_seal_client_config_validates_and_enforces_key_separation() {
+        let auth_key_owned = ["mv-auth-", &"a1b2".repeat(10)].concat();
+        let auth_key = auth_key_owned.as_str();
+        let master_key_owned = ["pl-master-", &"c3d4".repeat(10)].concat();
+        let master_key = master_key_owned.as_str();
+        let ok = ModelVaultSealClientConfig::from_lookup_os(|k| match k {
+            momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV => Some("http://agent-worker:8091".into()),
+            momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV => Some(auth_key.into()),
+            _ => None,
+        })
+        .expect("valid seal client config must pass");
+        assert_eq!(ok.origin.as_deref(), Some("http://agent-worker:8091"));
+        assert!(!format!("{ok:?}").contains(auth_key));
+
+        let webhook = WebhookSettings {
+            ingress_master_key: "ingress-webhook-master-key-6665-server-unique".to_string(),
+            outbound_master_key: "outbound-webhook-master-key-6665-server-unique".to_string(),
+            ..WebhookSettings::default()
+        };
+        assert!(ok
+            .boot_error(
+                "jwt-secret-distinct-6665",
+                &webhook,
+                Some(master_key),
+                Some("github-master-distinct-6665"),
+            )
+            .is_none());
+
+        // Reusing PROVIDER_LINK_MASTER_KEY refuses boot without echoing the value.
+        let reused = ModelVaultSealClientConfig {
+            origin: Some("http://agent-worker:8091".to_string()),
+            internal_auth_key: Some(master_key.to_string()),
+        };
+        let err = reused
+            .boot_error("jwt-secret-distinct-6665", &webhook, Some(master_key), None)
+            .expect("reusing PROVIDER_LINK_MASTER_KEY must fail boot");
+        assert!(err.contains("PROVIDER_LINK_MASTER_KEY"));
+        assert!(!err.contains(master_key));
+
+        // Bad origin / bad auth key refuses boot.
+        for (env_key, bad_val) in [
+            (
+                momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV,
+                "http://agent-worker:8091/path",
+            ),
+            (
+                momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV,
+                "http://user:pass@agent-worker:8091",
+            ),
+            (momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV, "short"),
+            (
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+                "${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}",
+            ),
+        ] {
+            let err = ModelVaultSealClientConfig::from_lookup_os(|k| {
+                (k == env_key).then(|| bad_val.into())
+            })
+            .expect_err("invalid seal client setting must refuse boot");
+            assert!(
+                matches!(err, ConfigError::InvalidSecurity(_)) && err.to_string().contains(env_key),
+                "expected InvalidSecurity naming {env_key}, got {err}"
             );
         }
     }

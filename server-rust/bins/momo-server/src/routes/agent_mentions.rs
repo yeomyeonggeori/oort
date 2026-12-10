@@ -2146,7 +2146,19 @@ async fn paused(
 }
 
 /// Test the ordinary invocation gates with only the proposed seat/room approval supplied.
+///
+/// Matches [`reprove_dm_admission_in_tx`] and migration 156's `hosted_connection_channel_ids`:
+/// a hosted runtime must have an active connection confirmed by the agent's owner, and a
+/// `hosted_dial_in` agent without any live connection is never invocable.
 pub(crate) fn dm_admission_invocable(agent: &MentionCandidate, send: &MentionSend<'_>) -> bool {
+    if agent.hosted_active_connection_id.is_some() && !agent.hosted_confirmed_by_owner {
+        return false;
+    }
+    if agent.config.get("execution_mode").and_then(Value::as_str) == Some("hosted_dial_in")
+        && agent.hosted_active_connection_id.is_none()
+    {
+        return false;
+    }
     matches!(delivery_gate(agent, send), DeliveryGate::Open { .. })
 }
 
@@ -2213,6 +2225,55 @@ pub(crate) async fn reprove_dm_admission_in_tx(
         &agent,
         &admission_send(state, ws, channel, requester, Uuid::nil(), 0, "", &attest),
     ))
+}
+
+/// Prove that `requester` may currently invoke **every** selected agent in
+/// `agent_ids` for group DM pre-admission (ADR-0221 D7).
+///
+/// Runs inside the creation transaction **before any write** so a single
+/// uninvocable agent (personal, non-owner `owner_only`/connector, paused,
+/// pending classification, stopped trial, disconnected/unconfirmed hosted,
+/// disabled subscription/hosted flag) refuses the entire creation uniformly
+/// with 0 rooms, 0 memberships, and 0 requests.
+///
+/// Returns the matched `MentionCandidate`s in the exact order of `agent_ids`
+/// when all pass, or `None` if any agent fails proof.
+pub(crate) async fn prove_group_dm_agents_in_tx(
+    conn: &mut PgConnection,
+    state: &crate::AppState,
+    ws: Uuid,
+    requester: Uuid,
+    agent_ids: &[Uuid],
+) -> Result<Option<Vec<MentionCandidate>>, DbError> {
+    if agent_ids.is_empty() {
+        return Ok(Some(Vec::new()));
+    }
+    let candidates = load_mention_candidates_in_tx(conn, ws, Uuid::nil()).await?;
+    let attest = state.cohosted.config.attest();
+    let send = admission_send(
+        state,
+        ws,
+        Uuid::nil(),
+        requester,
+        Uuid::nil(),
+        0,
+        "",
+        &attest,
+    );
+    let mut proved = Vec::with_capacity(agent_ids.len());
+    for &agent_id in agent_ids {
+        let Some(candidate) = candidates.iter().find(|c| c.member_id == agent_id) else {
+            return Ok(None);
+        };
+        let mut proposed = candidate.clone();
+        proposed.is_channel_member = true;
+        proposed.hosted_channel_approved = true;
+        if !dm_admission_invocable(&proposed, &send) {
+            return Ok(None);
+        }
+        proved.push(candidate.clone());
+    }
+    Ok(Some(proved))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2932,5 +2993,90 @@ mod tests {
         unique.dedup();
         assert_eq!(unique.len(), actions.len());
         assert_eq!(THREAD_REPLY_WAKE_REASON, Addressing::ThreadReply.as_label());
+    }
+
+    /// ADR-0221 D7 (#5391): `dm_admission_invocable` enforces owner-confirmed hosted
+    /// connections, `hosted_dial_in` liveness, personal-agent exclusion, owner-only
+    /// ownership, classification status, connector ownership, and paused state.
+    #[test]
+    fn dm_admission_invocable_enforces_hosted_owner_confirmation_and_d7_gates() {
+        let owner = Uuid::from_u128(1);
+        let stranger = Uuid::from_u128(2);
+        let conn_id = Uuid::from_u128(99);
+
+        let send_claude_off = |author: Uuid| MentionSend {
+            claude_subscription_agents_enabled: false,
+            ..send_for(author)
+        };
+
+        // Team managed agent: callable by anyone.
+        let team = candidate(Uuid::from_u128(101), "team");
+        assert!(dm_admission_invocable(&team, &send_for(stranger)));
+
+        // Paused team agent: refused.
+        let mut paused = team.clone();
+        paused.paused = true;
+        assert!(!dm_admission_invocable(&paused, &send_for(owner)));
+
+        // Hosted agent with active owner-confirmed connection: callable.
+        let mut hosted = team.clone();
+        hosted.hosted_delivery_disabled = true;
+        hosted.hosted_active_connection_id = Some(conn_id);
+        hosted.hosted_channel_approved = true;
+        hosted.hosted_confirmed_by_owner = true;
+        assert!(dm_admission_invocable(&hosted, &send_for(stranger)));
+
+        // Hosted agent whose active connection was NOT confirmed by owner: refused.
+        let mut hosted_unconfirmed = hosted.clone();
+        hosted_unconfirmed.hosted_confirmed_by_owner = false;
+        assert!(!dm_admission_invocable(
+            &hosted_unconfirmed,
+            &send_for(owner)
+        ));
+
+        // Hosted dial-in agent with no active connection row at all: refused.
+        let mut dial_in_offline = team.clone();
+        dial_in_offline.config = serde_json::json!({"execution_mode": "hosted_dial_in"});
+        assert!(!dm_admission_invocable(&dial_in_offline, &send_for(owner)));
+
+        // Owner-only agent (classified personal): callable by owner, refused for stranger.
+        let mut owner_only = team.clone();
+        owner_only.classification = Some(momo_agent::AgentClassification::Personal);
+        owner_only.classification_status = momo_agent::AgentClassificationStatus::Classified;
+        owner_only.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: true,
+            personal_agent: false,
+        });
+        assert!(dm_admission_invocable(&owner_only, &send_for(owner)));
+        assert!(!dm_admission_invocable(&owner_only, &send_for(stranger)));
+
+        // Personal agent: refused even for its own owner.
+        let mut personal = owner_only.clone();
+        personal.owner_only.as_mut().unwrap().personal_agent = true;
+        assert!(!dm_admission_invocable(&personal, &send_for(owner)));
+        assert!(!dm_admission_invocable(&personal, &send_for(stranger)));
+
+        // Claude subscription agent when claude_subscription_agents_enabled=false ("brain unavailable"): refused.
+        let mut claude_sub = hosted.clone();
+        claude_sub.classification = Some(momo_agent::AgentClassification::Personal);
+        claude_sub.classification_status = momo_agent::AgentClassificationStatus::Classified;
+        claude_sub.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            harness: momo_agent::SubscriptionHarness::ClaudeCode,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: false,
+            personal_agent: false,
+        });
+        assert!(!dm_admission_invocable(
+            &claude_sub,
+            &send_claude_off(owner)
+        ));
     }
 }

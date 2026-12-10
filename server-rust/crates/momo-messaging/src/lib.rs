@@ -224,13 +224,14 @@ pub use channel_preview::{
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
 pub use dm::{
-    canonical_participants, create_group_dm_in_tx, dm_lock_key, dm_participant_key,
+    canonical_participants, commit_group_dm_in_tx, dm_lock_key, dm_participant_key,
     group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
     normalize_group_dm_name, open_direct_message_in_tx, pick_stricter_group_dm_cap,
-    rename_group_dm_in_tx, validate_client_request_id, validate_direct_message_target,
-    validate_group_dm_recipient_count, CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid,
-    GroupDmCapExceeded, GroupDmCapKind, GroupDmCreationCaps, GroupDmSpecInvalid,
-    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+    prepare_group_dm_in_tx, rename_group_dm_in_tx, validate_client_request_id,
+    validate_direct_message_target, validate_group_dm_recipient_count, CommittedGroupDm,
+    DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded, GroupDmCapKind,
+    GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage, OpenedDirectMessage,
+    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
     DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
     DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,

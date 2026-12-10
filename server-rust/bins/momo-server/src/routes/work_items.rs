@@ -64,13 +64,13 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
-    agent_tenant_tx, epoch_ms, require_human, settle_db, workspace_scope, DbRejectable,
+    agent_tenant_tx, epoch_ms, require_human, workspace_scope, DbRejectable,
 };
 use crate::routes::work_item_handoffs::{
     active_channel_role_in_tx, close_pending_handoff_on_work_item_close_in_tx,
     is_eligible_work_item_assignee_in_tx, load_pending_handoffs_for_items_in_tx,
     lock_member_for_handoff_serialization_in_tx, lock_pending_handoff_for_item_in_tx,
-    may_reassign_work_item, resolve_handoff_and_release_questions_in_tx,
+    may_reassign_work_item, resolve_handoff_and_release_questions_in_tx, settle_work_item_db,
 };
 use crate::AppState;
 
@@ -267,7 +267,7 @@ pub async fn create(
     let caller = principal.member_id;
     let via_token = principal.token_id;
 
-    let row = settle_db(
+    let row = settle_work_item_db(
         "work_items.create",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -383,7 +383,7 @@ pub async fn get_one(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
-    let row = settle_db(
+    let row = settle_work_item_db(
         "work_items.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -430,7 +430,7 @@ pub async fn list(
             .ok_or_else(|| ApiError::bad_request("limit must be 1...100"))?,
     };
     let viewer = principal.member_id;
-    let (rows, mut pending_handoffs) = settle_db(
+    let (rows, mut pending_handoffs) = settle_work_item_db(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -495,7 +495,7 @@ pub async fn close(
     };
     let caller = principal.member_id;
     let via_token = principal.token_id;
-    let row = settle_db(
+    let row = settle_work_item_db(
         "work_items.close",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -571,7 +571,7 @@ pub async fn set_assignee(
         Uuid::parse_str(&request.member_id).map_err(|_| ApiError::bad_request(BAD_ASSIGNEE))?;
     let caller = principal.member_id;
     let via_token = principal.token_id;
-    let row = settle_db(
+    let row = settle_work_item_db(
         "work_items.set_assignee",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {

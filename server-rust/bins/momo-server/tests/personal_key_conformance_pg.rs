@@ -70,7 +70,7 @@ async fn start_server(pool: PgPool) -> String {
         subscription_agents_enabled: false,
         ..AgentPortConfig::default()
     });
-    serve_state_with_connect_info(state).await
+    serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await
 }
 
 struct World {

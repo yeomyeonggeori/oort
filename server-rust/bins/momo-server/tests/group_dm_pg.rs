@@ -30,7 +30,7 @@
 //! | `narrow_human_tokens_push_action_push_fetch_and_dev_cannot_create_or_rename_group_dm` (#6485 #6, #6547 #2) | add group DM routes to dev/push-action/push-fetch tables (door message check goes RED even if Layer 2 still returns 403) or remove `FullPersonSession` check in `create_group`/`rename_group` |
 //! | `concurrent_agent_admissions_hitting_10_member_cap_seat_one_and_refuse_other_with_409` (#6547 #3, #6585 #1, #6609) | remove `lock_room` in `routes::dm_agents::vote_in_tx` (waiters acquire `membership` write lock before `channel_seq` and hit trigger -> 500) or remove `dm_room_at_member_cap_in_tx` (losing request hits DB trigger -> 500 instead of 409) |
 //! | `search_and_unread_badge_skip_dm_is_group_when_last_readable_seq_nonzero` (#6547 #1) | revert `CASE WHEN COALESCE(cs.last_readable_seq, 0) = 0 ... THEN NOT dm_is_group(c)` back to unguarded `dm_is_group(c) AND ...` (`dm_is_group` call count jumps from 0 / 2 to 50+ / 2000+) |
-//! | `inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_other_dms` (#6585 #2) | revert `CASE WHEN ... THEN NOT dm_is_group(c)` in `inbox.rs` / `read_state.rs` / `dm.rs` / `channel.rs` (call counts jump across all rooms/items) or drop the hide guard / `c.kind = 'dm'` projection guard |
+//! | `inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_other_dms` (#6585 #2, #6693) | revert `CASE WHEN ... THEN NOT dm_is_group(c)` in `inbox.rs` / `read_state.rs` / `dm.rs` / `channel.rs` (call counts jump across all rooms/items), remove the `JOIN LATERAL (... LIMIT 1)` fence in `inbox.rs` (hash/merge join under `enable_nestloop = off` calls `dm_is_group` on unmatched empty DMs -> RED), or drop the hide guard / `c.kind = 'dm'` projection guard |
 //! | `group_dm_rate_limit_windows_replay_zero_cost_and_restart_db_hard_cap` (#5390 D2 ①·④·⑥) | drop `GroupDmCreateLimiter` hourly/daily front-end, drop `check_group_dm_db_window_caps_in_tx` (post-restart DB 1h/24h cap), consume budget on `clientRequestId` replay, or drop `rate_limit.exceeded` audit |
 //! | `group_dm_pair_24h_cap_survives_restart_and_leave_while_other_pairs_stay_open` (#5390 D2 ②·⑥) | drop `check_group_dm_pair_cap_in_tx` or filter out departed/archived memberships from the 24h pair count |
 //! | `group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_settled` (#5390 D2 ③·⑥) | drop `check_group_dm_pending_admission_rooms_in_tx` or count rows instead of distinct rooms |
@@ -668,11 +668,23 @@ async fn create_group_dm_recipient_bounds_and_uniform_404_and_agent_refusals() {
     }
     assert_eq!(w.dm_count(ws).await, 0);
 
-    // 0 humans (agents only) and any agent id -> uniform 400, 0 rooms / 0 memberships / 0 approvals.
+    // 0 humans (agents only) -> 400 (NoHumanRecipient); uninvocable agents -> uniform 400
+    // (byte-identical), 0 rooms / 0 memberships / 0 approvals (ADR-0221 D2 · D7, #5391).
+    let (st_no_human, body_no_human) = w
+        .call_json(
+            Method::POST,
+            &path,
+            &creator.token,
+            Some(&json!({
+                "memberIds": [team_agent, personal_agent],
+                "clientRequestId": format!("ag-no-human-{}", Uuid::new_v4().simple()),
+            })),
+        )
+        .await;
+    assert_eq!(st_no_human, 400, "0 humans (2 agents): {body_no_human}");
+
     let mut agent_bodies = BTreeSet::new();
     for (label, ids) in [
-        ("0 humans (2 agents)", vec![team_agent, personal_agent]),
-        ("team agent", vec![peers[0].id, team_agent]),
         ("personal agent", vec![peers[0].id, personal_agent]),
         ("owner-only agent", vec![peers[0].id, owner_only_agent]),
         ("paused agent", vec![peers[0].id, paused_agent]),
@@ -691,7 +703,7 @@ async fn create_group_dm_recipient_bounds_and_uniform_404_and_agent_refusals() {
     assert_eq!(
         agent_bodies.len(),
         1,
-        "all agent rejections must share identical response bytes: {agent_bodies:?}"
+        "all uninvocable agent rejections must share identical response bytes: {agent_bodies:?}"
     );
     assert_eq!(w.dm_count(ws).await, 0);
     assert_eq!(w.approval_count(ws).await, 0);
@@ -5523,6 +5535,45 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
     assert_eq!(st_other, 201, "{gdm_other}");
     let gdm_other_empty = uuid_field(&gdm_other, "/channel/id");
 
+    // 8. Noise workspace with 5 empty other-created group DMs (#6693): ensures
+    //    cross-workspace empty DMs are present in `channel`/`channel_seq` even
+    //    when this test runs standalone (matching full-suite DB state).
+    let ws_noise = w.workspace("gdm-lists-noise").await;
+    let noise_creator = w.human(ws_noise, "member", "다른공간만든이").await;
+    for _ in 0..5 {
+        let ch_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+             VALUES ($1, $2, 'dm', $3, $4)",
+        )
+        .bind(ch_id)
+        .bind(ws_noise)
+        .bind(format!("group:{ch_id}"))
+        .bind(noise_creator.id)
+        .execute(&w.su)
+        .await
+        .expect("seed noise workspace empty group DM");
+        sqlx::query(
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+             VALUES ($1, $2, 1, 0)",
+        )
+        .bind(ch_id)
+        .bind(ws_noise)
+        .execute(&w.su)
+        .await
+        .expect("seed noise workspace channel_seq");
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws_noise)
+        .bind(ch_id)
+        .bind(noise_creator.id)
+        .execute(&w.su)
+        .await
+        .expect("seed noise workspace membership");
+    }
+
     sqlx::query(
         "ANALYZE message, channel, channel_seq, membership, member, read_state, inbox_item",
     )
@@ -5605,6 +5656,99 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
     assert_eq!(
         bob_inbox_unread_calls, 0,
         "inbox_unread_count_in_tx across 1,200 readable items must call dm_is_group 0 times, got {bob_inbox_unread_calls}"
+    );
+
+    // #6693 join-order-invariance contract: with `enable_nestloop = off`, an
+    // unfenced `JOIN channel c LEFT JOIN channel_seq cs` plans `(c LEFT JOIN cs)`
+    // ahead of `inbox_item i` via hash/merge join and calls `dm_is_group(c)` on
+    // `dm_other_empty` / `gdm_other_empty` (and noise-workspace DMs if workspace
+    // pins are missing). With the `JOIN LATERAL (... LIMIT 1)` fence, both
+    // production queries still make 0 calls and return identical results.
+    let (bob_inbox_hash_page, bob_inbox_hash_calls) = {
+        let mut tx = w.su.begin().await.expect("begin inbox hash-join tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL enable_nestloop = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let page = list_inbox_in_tx(&mut tx, ws, bob.id, InboxFilter::All, None, 50, true)
+            .await
+            .expect("list_inbox_in_tx under enable_nestloop = off");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (page, after - base)
+    };
+    assert_eq!(
+        bob_inbox_hash_calls, 0,
+        "list_inbox_in_tx under enable_nestloop = off must still call dm_is_group 0 times, got {bob_inbox_hash_calls}"
+    );
+    assert_eq!(
+        bob_inbox_hash_page, bob_inbox_page,
+        "list_inbox_in_tx result (order, items, cursor, unread_count) must stay identical under alternate join order"
+    );
+
+    let (bob_inbox_unread_hash, bob_inbox_unread_hash_calls) = {
+        let mut tx = w.su.begin().await.expect("begin inbox unread hash-join tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL enable_nestloop = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let count = inbox_unread_count_in_tx(&mut tx, ws, bob.id, true)
+            .await
+            .expect("inbox_unread_count_in_tx under enable_nestloop = off");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (count, after - base)
+    };
+    assert_eq!(bob_inbox_unread_hash, bob_inbox_unread);
+    assert_eq!(
+        bob_inbox_unread_hash_calls, 0,
+        "inbox_unread_count_in_tx under enable_nestloop = off must still call dm_is_group 0 times, got {bob_inbox_unread_hash_calls}"
+    );
+
+    // Parity check under the real runtime NOBYPASSRLS role (`momo_app`).
+    let bob_app_inbox_page = with_tenant_tx(&w.app, ws, move |conn| {
+        let bob_id = bob.id;
+        Box::pin(async move {
+            list_inbox_in_tx(conn, ws, bob_id, InboxFilter::All, None, 50, true).await
+        })
+    })
+    .await
+    .expect("list_inbox_in_tx as momo_app");
+    assert_eq!(
+        bob_app_inbox_page, bob_inbox_page,
+        "list_inbox_in_tx under momo_app RLS must match superuser page"
     );
 
     // --- (b) Read state: list_read_state_projection ---
@@ -5842,7 +5986,7 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
         ELSE TRUE \
     END";
 
-    let measure_sql_calls = |sql: String| {
+    let measure_sql_calls_opts = |sql: String, disable_nestloop: bool| {
         let su = w.su.clone();
         async move {
             let mut tx = su.begin().await.expect("begin baseline compare tx");
@@ -5850,6 +5994,12 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
                 .execute(&mut *tx)
                 .await
                 .unwrap();
+            if disable_nestloop {
+                sqlx::query("SET LOCAL enable_nestloop = off")
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            }
             sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
                 .bind(ws.to_string())
                 .execute(&mut *tx)
@@ -5873,19 +6023,43 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
             (plan.join("\n"), after - base)
         }
     };
+    let measure_sql_calls = |sql: String| measure_sql_calls_opts(sql, false);
 
-    let inbox_sql = |pred: &str| {
+    let inbox_sql_unfenced = |pred: &str| {
         format!(
             "EXPLAIN (ANALYZE, BUFFERS) \
              SELECT count(*) FROM ( \
                SELECT 1 FROM inbox_item i \
-                 JOIN membership ms ON ms.channel_id = i.channel_id \
+                 JOIN membership ms ON ms.workspace_id = i.workspace_id \
+                  AND ms.channel_id = i.channel_id \
                   AND ms.member_id = i.member_id AND ms.left_at IS NULL \
-                 JOIN channel c ON c.id = i.channel_id \
+                 JOIN channel c ON c.workspace_id = i.workspace_id AND c.id = i.channel_id \
                  LEFT JOIN channel_seq cs ON cs.workspace_id = c.workspace_id AND cs.channel_id = c.id \
-                 JOIN message m ON m.id = i.message_id \
+                 JOIN message m ON m.workspace_id = i.workspace_id AND m.id = i.message_id \
                 WHERE i.workspace_id = $1 AND i.member_id = $2 \
                   AND {pred} \
+                  AND i.read_at IS NULL \
+                LIMIT 1001 \
+             ) capped"
+        )
+    };
+    let inbox_sql_fenced = |pred: &str| {
+        format!(
+            "EXPLAIN (ANALYZE, BUFFERS) \
+             SELECT count(*) FROM ( \
+               SELECT 1 FROM inbox_item i \
+                 JOIN membership ms ON ms.workspace_id = i.workspace_id \
+                  AND ms.channel_id = i.channel_id \
+                  AND ms.member_id = i.member_id AND ms.left_at IS NULL \
+                 JOIN LATERAL ( \
+                   SELECT c.id FROM channel c \
+                     LEFT JOIN channel_seq cs ON cs.workspace_id = $1 AND cs.channel_id = c.id \
+                    WHERE c.id = i.channel_id AND c.id = ms.channel_id AND c.workspace_id = $1 \
+                      AND {pred} \
+                    LIMIT 1 \
+                 ) c ON TRUE \
+                 JOIN message m ON m.workspace_id = i.workspace_id AND m.id = i.message_id \
+                WHERE i.workspace_id = $1 AND i.member_id = $2 \
                   AND i.read_at IS NULL \
                 LIMIT 1001 \
              ) capped"
@@ -5925,8 +6099,13 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
         )
     };
 
-    let (inbox_plan_before, inbox_calls_before) = measure_sql_calls(inbox_sql(OLD_PRED)).await;
-    let (inbox_plan_after, inbox_calls_after) = measure_sql_calls(inbox_sql(NEW_PRED)).await;
+    let (inbox_plan_before, inbox_calls_before) =
+        measure_sql_calls(inbox_sql_unfenced(OLD_PRED)).await;
+    let (inbox_plan_after, inbox_calls_after) = measure_sql_calls(inbox_sql_fenced(NEW_PRED)).await;
+    let (inbox_plan_unfenced_hash, inbox_calls_unfenced_hash) =
+        measure_sql_calls_opts(inbox_sql_unfenced(NEW_PRED), true).await;
+    let (inbox_plan_fenced_hash, inbox_calls_fenced_hash) =
+        measure_sql_calls_opts(inbox_sql_fenced(NEW_PRED), true).await;
     let (rs_plan_before, rs_calls_before) = measure_sql_calls(rs_sql(OLD_PRED)).await;
     let (rs_plan_after, rs_calls_after) = measure_sql_calls(rs_sql(NEW_PRED)).await;
     let (dm_plan_before, dm_calls_before) = measure_sql_calls(dm_sql(OLD_PRED)).await;
@@ -5941,7 +6120,9 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
 
     eprintln!(
         "\n=== #6585 INBOX BEFORE (dm_is_group calls = {inbox_calls_before}) ===\n{inbox_plan_before}\n\
-         === #6585 INBOX AFTER (dm_is_group calls = {inbox_calls_after}) ===\n{inbox_plan_after}\n\
+         === #6693 INBOX FENCED AFTER (dm_is_group calls = {inbox_calls_after}) ===\n{inbox_plan_after}\n\
+         === #6693 INBOX UNFENCED HASH-JOIN (dm_is_group calls = {inbox_calls_unfenced_hash}) ===\n{inbox_plan_unfenced_hash}\n\
+         === #6693 INBOX FENCED HASH-JOIN (dm_is_group calls = {inbox_calls_fenced_hash}) ===\n{inbox_plan_fenced_hash}\n\
          === #6585 READ_STATE BEFORE (dm_is_group calls = {rs_calls_before}) ===\n{rs_plan_before}\n\
          === #6585 READ_STATE AFTER (dm_is_group calls = {rs_calls_after}) ===\n{rs_plan_after}\n\
          === #6585 DM_LIST BEFORE (dm_is_group calls = {dm_calls_before}) ===\n{dm_plan_before}\n\
@@ -5955,6 +6136,14 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
         "baseline inbox unread query across 51 readable DMs should invoke dm_is_group at least 40 times, got {inbox_calls_before}"
     );
     assert_eq!(inbox_calls_after, 0);
+    assert!(
+        inbox_calls_unfenced_hash >= 2,
+        "without the LATERAL (... LIMIT 1) fence, hash/merge join evaluates dm_is_group on the 2 unmatched empty other DMs (>= 2), got {inbox_calls_unfenced_hash}"
+    );
+    assert_eq!(
+        inbox_calls_fenced_hash, 0,
+        "fenced inbox query must stay at 0 dm_is_group calls even with enable_nestloop = off, got {inbox_calls_fenced_hash}"
+    );
     assert!(
         rs_calls_before >= 75,
         "baseline read_state query should invoke dm_is_group across all 75 rooms, got {rs_calls_before}"
@@ -6045,6 +6234,47 @@ async fn inbox_read_state_dm_and_channel_lists_skip_dm_is_group_outside_empty_ot
     assert!(
         (2..=4).contains(&defense_calls),
         "defense-in-depth list_inbox_in_tx may call dm_is_group only on the 2 empty other DMs across items + unread_count (2..=4), got {defense_calls}"
+    );
+
+    let (defense_hash_page, defense_hash_calls) = {
+        let mut tx =
+            w.su.begin()
+                .await
+                .expect("begin inbox defense hash-join tx");
+        sqlx::query("SET LOCAL track_functions = 'all'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL enable_nestloop = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let base: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        let page = list_inbox_in_tx(&mut tx, ws, bob.id, InboxFilter::All, None, 10, true)
+            .await
+            .expect("list_inbox_in_tx defense-in-depth under enable_nestloop = off");
+        let after: i64 = sqlx::query_scalar(DM_IS_GROUP_XACT_CALLS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        (page, after - base)
+    };
+    assert_eq!(
+        defense_hash_page, defense_page,
+        "defense-in-depth inbox page must match under enable_nestloop = off"
+    );
+    assert!(
+        (2..=4).contains(&defense_hash_calls),
+        "defense-in-depth list_inbox_in_tx under enable_nestloop = off must stay within 2..=4 calls, got {defense_hash_calls}"
     );
 }
 
