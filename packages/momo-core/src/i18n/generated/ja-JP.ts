@@ -2328,6 +2328,12 @@ export const catalog: MessageCatalog = {
       "value": "パネルを狭く表示"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "決まった言葉だけ話します · AIをつなぐと目覚めます"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,

@@ -11800,6 +11800,12 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "정해진 말만 해요 · AI를 붙이면 깨어나요"
+    }
+  ],
   "directory.lifecycle.cancel": [
     {
       "type": 0,

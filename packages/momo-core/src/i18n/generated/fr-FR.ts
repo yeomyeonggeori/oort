@@ -2466,6 +2466,12 @@ export const catalog: MessageCatalog = {
       "value": "Rétrécir le panneau"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "Réponses prédéfinies uniquement · Connectez une IA pour le réveiller"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,

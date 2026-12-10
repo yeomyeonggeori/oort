@@ -56,7 +56,9 @@ import { deletedFoldSegments } from "@momo/core/features/timeline/deletedFold";
 import { attachmentPreviewLine } from "@momo/core/features/attachments/model";
 // 아바타의 계약도 코어가 갖는다 (진단 H-11): 어떤 주소를 이미지로 믿는가,
 // 무엇을 이니셜로 삼는가, 사람과 에이전트를 무엇으로 가르는가.
-import { avatarIdentity } from "@momo/core/features/workspace/avatar";
+import { AVATAR_SIZE, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
+import { useMessageAvatarSize } from "@/design/appearance/useMessageAvatarSize";
+import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
 // 코어의 간격 숫자를 클래스로 옮긴 다리. CSP가 인라인 스타일을 막아서 생긴 두 벌이고,
@@ -226,8 +228,14 @@ export function Avatar({
   member,
   className,
   testId = "row-avatar",
+  faceSize = AVATAR_SIZE,
 }: {
   member: RosterMember | null;
+  /**
+   * 그려지는 한 변(px). `className`으로 크기를 바꾸는 호출처는 **같은 값**을 여기에 넘긴다 — 기본 신원(코메토)의
+   * 그림 종류가 이 값으로 갈린다(32 이상 배지, 미만 작은 마크, #6826). 넘기지 않으면 기본 `size-8`(32)이다.
+   */
+  faceSize?: number;
   /** 같은 얼굴을 다른 자리(스레드 요약 줄의 겹친 얼굴)에서 세는 시험이 행 아바타와 섞이지 않게 한다. */
   testId?: string;
   /**
@@ -244,11 +252,15 @@ export function Avatar({
   // 상자(size-8)가 고정이라 이미지가 들어와도 자리는 움직이지 않는다.
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
+  const brandFace = defaultIdentityFace(member, identity, faceSize);
+  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
       aria-hidden="true"
       data-testid={testId}
       data-avatar-kind={identity.kind}
+      data-face-size={faceSize}
+      data-brand-face={brandFace ?? undefined}
       className={cn(
         // size-8 = AVATAR_SIZE(32). 두 값이 갈라지면 `avatarSize.test.ts`가 붉다.
         "flex size-8 items-center justify-center overflow-hidden text-meta font-semibold",
@@ -258,7 +270,10 @@ export function Avatar({
         avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
       )}
     >
-      {imageSrc !== null ? (
+      {brandFace !== null ? (
+        // 기본 신원(코메토)의 얼굴 — 틀 · 채움은 이 상자 그대로, 안쪽만 그림이다(#6826).
+        <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : imageSrc !== null ? (
         <img
           src={imageSrc}
           alt=""
@@ -438,6 +453,8 @@ export function MessageRow({
   /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
   showThought?: boolean;
 }) {
+  // 대화 밀도의 아바타 한 변(28 · 32 · 36) — `size-message-avatar`와 같은 값을 코어 표에서 읽어 얼굴 판정에 넘긴다(#6826).
+  const messageAvatarSize = useMessageAvatarSize();
   const entrance = useConversationEntrance(playEntrance, onEntranceConsumed);
   const [resending, setResending] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -1005,10 +1022,10 @@ export function MessageRow({
                 isAgent ? "rounded-sm" : "rounded-full"
               )}
             >
-              <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} />
+              <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
             </button>
           ) : (
-            <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} />
+            <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
           )
         ) : (
           <>

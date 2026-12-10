@@ -536,6 +536,36 @@ describe('a row says what state the agent is in', () => {
     expect(row).not.toHaveTextContent(/일시정지/);
   });
 
+  // #6826 (장면 K-10): 기본 신원(코메토)이 잠든 동안 목록 줄에 상태 글이 서고 행의 이름도 그것을 말한다. 깨어났거나
+  // 서버가 판정을 적지 않았으면 없다. 다른 에이전트 줄은 변화 0.
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ] as const)('기본 신원 asleep=%s → 잠든 상태 글 %s', async (asleep, shown) => {
+    installFetch({
+      roster: () =>
+        jsonResponse(200, {
+          members: ROSTER.map(member =>
+            member.id === HERMES
+              ? {...member, displayName: '코메토', handle: 'kometto', defaultIdentity: true, ...(asleep === undefined ? {} : {asleep})}
+              : member,
+          ),
+        }),
+    });
+    await openAgentsTab();
+    const sentence = '정해진 말만 해요 · AI를 붙이면 깨어나요';
+    const row = await waitFor(() => screen.getByTestId(`agent-row-${HERMES}`));
+    if (shown) {
+      expect(within(row).getByTestId(`agent-asleep-${HERMES}`)).toHaveTextContent(sentence);
+      expect(row.props.accessibilityLabel).toContain(sentence);
+    } else {
+      expect(within(row).queryByTestId(`agent-asleep-${HERMES}`)).toBeNull();
+      expect(row).not.toHaveTextContent(/정해진 말만/);
+    }
+    expect(screen.getByTestId(`agent-row-${KIM_AGENT}`)).not.toHaveTextContent(/정해진 말만/);
+  });
+
   it('says 상태를 볼 수 없음 when the roster does not carry the fact', async () => {
     // 예전에는 이 문장이 **403 때문에** 나왔다(에이전트당 한 번의 거절). 이제
     // 그 문장이 나오는 자리는 명부가 `paused`를 싣지 않는 서버 하나뿐이고,

@@ -2332,6 +2332,12 @@ export const catalog: MessageCatalog = {
       "value": "縮窄面板"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "只說預設的話 · 接上 AI 後就會醒來"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,

@@ -24,6 +24,7 @@
   "directory.profile.ownerLabel": "책임자",
   "directory.profile.ownerLine": "{name} 님이 관리",
   "directory.profile.ownerUnknown": "관리자 정보 없음",
+  "directory.defaultIdentity.asleep": "정해진 말만 해요 · AI를 붙이면 깨어나요",
   "directory.manage.heading": "관리",
   "directory.manage.hint": "{owner}·{admin}에게만 보여요",
   "directory.role.label": "역할",

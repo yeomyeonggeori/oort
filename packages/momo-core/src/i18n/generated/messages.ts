@@ -1624,6 +1624,7 @@ export const messageKeys = [
   "desktop.workSession.listTitle",
   "desktop.workSession.pageTitle",
   "directory.count.summary",
+  "directory.defaultIdentity.asleep",
   "directory.lifecycle.cancel",
   "directory.lifecycle.errorForbidden",
   "directory.lifecycle.errorLastOwner",
@@ -7833,6 +7834,7 @@ export const argumentSpecs = {
     "agents": "number",
     "people": "number"
   },
+  "directory.defaultIdentity.asleep": {},
   "directory.lifecycle.cancel": {},
   "directory.lifecycle.errorForbidden": {},
   "directory.lifecycle.errorLastOwner": {
@@ -15057,6 +15059,7 @@ export interface MessageArgs {
   "desktop.workSession.listTitle": Record<string, never>;
   "desktop.workSession.pageTitle": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
+  "directory.defaultIdentity.asleep": Record<string, never>;
   "directory.lifecycle.cancel": Record<string, never>;
   "directory.lifecycle.errorForbidden": Record<string, never>;
   "directory.lifecycle.errorLastOwner": { owner: string };

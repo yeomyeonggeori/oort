@@ -24,6 +24,7 @@
   "directory.profile.ownerLabel": "Owner",
   "directory.profile.ownerLine": "Managed by {name}",
   "directory.profile.ownerUnknown": "No owner on record",
+  "directory.defaultIdentity.asleep": "Scripted replies only · Connect AI to wake it up",
   "directory.manage.heading": "Manage",
   "directory.manage.hint": "Only people with the {owner} or {admin} role see this",
   "directory.role.label": "Role",

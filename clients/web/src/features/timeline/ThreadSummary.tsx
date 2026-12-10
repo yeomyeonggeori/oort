@@ -1,5 +1,5 @@
 import type { ThreadRollup } from "@momo/core/lib/api";
-import { threadSummary, threadSummaryCopy } from "@momo/core/features/timeline/threadSummary";
+import { THREAD_FACE_SIZE, threadSummary, threadSummaryCopy } from "@momo/core/features/timeline/threadSummary";
 import { cn } from "@/design/lib/cn";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -60,6 +60,7 @@ export function ThreadSummaryLine({
               testId="thread-face"
               member={memberFor(directory, id) ?? null}
               className={cn(FACE_CLASS, index > 0 && THREAD_FACE_OVERLAP_CLASS)}
+              faceSize={THREAD_FACE_SIZE.web}
             />
           ))}
         </span>

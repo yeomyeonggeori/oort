@@ -2474,6 +2474,12 @@ export const catalog: MessageCatalog = {
       "value": "Estrechar panel"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "Solo respuestas predefinidas · Conecta una IA para despertarlo"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
