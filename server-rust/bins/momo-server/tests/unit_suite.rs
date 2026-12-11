@@ -44,6 +44,8 @@ mod event_subscription_formats_gates;
 mod file_collections_gates;
 #[path = "unit_suite/installation_status_gates.rs"]
 mod installation_status_gates;
+#[path = "unit_suite/file_vault_originals_gates.rs"]
+mod file_vault_originals_gates;
 #[path = "unit_suite/permission_matrix_contract.rs"]
 mod permission_matrix_contract;
 #[path = "unit_suite/presence_activity_gates.rs"]

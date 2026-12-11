@@ -13830,6 +13830,331 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/file-vault/originals:
+    get:
+      tags: [attachments]
+      operationId: listVaultFileOriginals
+      summary: List active messageless workspace vault originals readable by the caller (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Workspace guests are refused with 403.
+        Returns only active messageless originals whose anchor channel the caller
+        currently belongs to as a non-guest human member. Totals and `nextCursor`
+        count readable originals only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: channelId
+          in: query
+          required: false
+          description: Filter by anchor channel UUID (readable channels only).
+          schema:
+            type: string
+            format: uuid
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [direct_upload, zip_extract, drive_copy]
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable vault originals and readable total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultFileOriginalListResponse"
+        "400":
+          description: Invalid filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch `file_collections` is off (`file_collections_disabled`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-vault/originals/{originalId}:
+    get:
+      tags: [attachments]
+      operationId: getVaultFileOriginal
+      summary: Read metadata for one messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections`. Readable only by a current
+        non-guest human member of the original's anchor channel. Non-members
+        (including workspace admins outside the anchor channel) and deleted
+        originals answer 404 `vault_original_not_found`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Readable vault original metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultFileOriginal"
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / outside anchor-channel visibility (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [attachments]
+      operationId: deleteVaultFileOriginal
+      summary: Delete one messageless workspace vault original and close all open references (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Allowed for the anchor channel's
+        non-guest uploader, an anchor channel admin/owner, or a workspace
+        admin/owner inside the anchor channel. Only when all three are absent
+        may an outside workspace admin delete via redacted fallback. Closes all
+        open collection references for that version and records one change-log
+        entry (actor, timestamp, version). Response never carries file name or
+        channel name.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Vault original deleted and open references closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteVaultFileOriginalResponse"
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not permitted to delete (`vault_original_delete_forbidden`), or primary deleter still present (`vault_original_delete_primary_present`), or not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / outside visibility (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-vault/originals/{originalId}/content:
+    get:
+      tags: [attachments]
+      operationId: getVaultFileOriginalContent
+      summary: Stream bytes for one readable messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections`. Authorizes current non-guest
+        anchor-channel membership before reading `Range` headers or Drive bytes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stored vault original bytes streamed from Drive.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Requested byte range of the vault original.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / not readable (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "416":
+          description: Unsatisfiable byte range on a readable vault original.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Drive archive refused credentials (`drive_access_denied`) or upstream failure (`drive_upstream_failed`, with `Retry-After`).
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Drive archive not configured (`drive_not_configured`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-vault/originals/{originalId}/deletion-check:
+    get:
+      tags: [attachments]
+      operationId: checkVaultFileOriginalDeletion
+      summary: Check deletion authority and confirmation preview for one messageless workspace vault original (ADR-0231 증보 #6249 나 · #6702).
+      description: >
+        A person's full app session only. Evaluates the exact same deletion
+        authority rules as `DELETE /file-vault/originals/{originalId}`. When
+        authorized via `workspace_admin_fallback` (all three primary deleters
+        absent), `fileName`, `anchorChannelId`, and `anchorChannelName` are
+        strictly omitted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Caller is permitted to delete this vault original.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultFileOriginalDeletionCheckResponse"
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not permitted to delete (`vault_original_delete_forbidden`), or primary deleter still present (`vault_original_delete_primary_present`), or not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / outside visibility (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/attachments/uploads:
     post:
       tags: [attachments]
@@ -20950,7 +21275,11 @@ components:
                 (#6648, `GET …/channels/{channelId}/files`,
                 `GET …/channels/{channelId}/file-collections`,
                 `GET …/file-collections`): 404 `file_collections_disabled`
-                (workspace switch `workspace.settings.file_collections` is off).
+                (workspace switch `workspace.settings.file_collections` is off);
+                ADR-0231 증보 #6249 (#6702, `…/file-vault/originals*`): 404
+                `file_collections_disabled`, 404 `vault_original_not_found`, 403
+                `vault_original_delete_forbidden`, 403
+                `vault_original_delete_primary_present`.
                 The approval receipt status `dev_cannot_decide` is a receipt's
                 `status`, not an `error.code`.
 
@@ -32003,10 +32332,50 @@ components:
         totalCapped:
           type: boolean
 
+    VaultFileOriginRef:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - source
+        - anchorChannelId
+        - versionNo
+        - publishedByMemberId
+        - publishedByActive
+        - publishedAtMs
+      description: Messageless workspace vault original metadata on a collection item (ADR-0231 증보 #6249 · #6702).
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [direct_upload, zip_extract, drive_copy]
+        anchorChannelId:
+          type: string
+          format: uuid
+        anchorChannelName:
+          type: string
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        publishedByMemberId:
+          type: string
+          format: uuid
+        publishedByActive:
+          type: boolean
+        publishedAtMs:
+          type: integer
+          format: int64
+
     FileCollectionItem:
       type: object
       additionalProperties: false
-      required: [id, collectionId, attachment, uploaderMemberId, addedByMemberId, addedAtMs, message]
+      required: [id, collectionId, attachment, uploaderMemberId, addedByMemberId, addedAtMs]
+      description: >
+        One authorized item inside a collection. Exactly one of `message` (chat message attachment)
+        or `vaultOriginal` (messageless workspace vault original) is present.
       properties:
         id:
           type: string
@@ -32032,6 +32401,124 @@ components:
           format: int64
         message:
           $ref: "#/components/schemas/FileMessageRef"
+        vaultOriginal:
+          $ref: "#/components/schemas/VaultFileOriginRef"
+
+    VaultFileOriginal:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - source
+        - anchorChannelId
+        - versionNo
+        - publishedByMemberId
+        - publishedByActive
+        - publishedAtMs
+        - attachment
+      description: One authorized messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [direct_upload, zip_extract, drive_copy]
+        anchorChannelId:
+          type: string
+          format: uuid
+        anchorChannelName:
+          type: string
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        publishedByMemberId:
+          type: string
+          format: uuid
+        publishedByActive:
+          type: boolean
+        publishedAtMs:
+          type: integer
+          format: int64
+        attachment:
+          $ref: "#/components/schemas/MessageAttachment"
+
+    VaultFileOriginalListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      description: Page response for `listVaultFileOriginals` (ADR-0231 증보 #6249 · #6702).
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultFileOriginal"
+        nextCursor:
+          type: string
+          nullable: true
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+
+    VaultFileOriginalDeletionCheckResponse:
+      type: object
+      additionalProperties: false
+      required: [originalId, versionNo, canDelete, mode, openReferenceCount]
+      description: >
+        Deletion eligibility and confirmation preview for `checkVaultFileOriginalDeletion`.
+        When `mode` is `workspace_admin_fallback`, `fileName`, `anchorChannelId`, and
+        `anchorChannelName` are strictly omitted.
+      properties:
+        originalId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        canDelete:
+          type: boolean
+        mode:
+          type: string
+          enum: [primary, workspace_admin_fallback]
+        openReferenceCount:
+          type: integer
+          format: int64
+          minimum: 0
+        fileName:
+          type: string
+        anchorChannelId:
+          type: string
+          format: uuid
+        anchorChannelName:
+          type: string
+
+    DeleteVaultFileOriginalResponse:
+      type: object
+      additionalProperties: false
+      required: [originalId, versionNo, deletedAtMs, closedReferenceCount, mode]
+      description: >
+        Response for `deleteVaultFileOriginal`. Deliberately omits file name and anchor channel name.
+      properties:
+        originalId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        deletedAtMs:
+          type: integer
+          format: int64
+        closedReferenceCount:
+          type: integer
+          format: int64
+          minimum: 0
+        mode:
+          type: string
+          enum: [primary, workspace_admin_fallback]
 
     FileCollection:
       type: object

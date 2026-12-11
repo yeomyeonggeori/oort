@@ -59,9 +59,9 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::attachment::{
-    decode_paged_attachments, link_attachments_in_tx, message_attachments_in_tx,
-    message_attachments_without_media_in_tx, AttachmentLinkRejected, MessageAttachment,
-    PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
+    decode_paged_attachments, link_attachments_for_message_send_in_tx, link_attachments_in_tx,
+    message_attachments_in_tx, message_attachments_without_media_in_tx, AttachmentLinkRejected,
+    MessageAttachment, PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
 };
 use crate::error::{MessagingError, ProvenanceRejected};
 use crate::interaction::{opening_stream_props, STREAM_PROPS_KEY};
@@ -1491,7 +1491,7 @@ where
     // attachment already linked — to this very message — and refuse a request
     // that had in fact succeeded.
     if !deduped && !attachment_ids.is_empty() {
-        if let Err(rejected) = link_attachments_in_tx(
+        if let Err(rejected) = link_attachments_for_message_send_in_tx(
             &mut *conn,
             workspace_id,
             channel_id,
