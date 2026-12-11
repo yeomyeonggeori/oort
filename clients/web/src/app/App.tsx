@@ -63,8 +63,8 @@ import { CliConsentRoute } from "@/features/cliLogin/CliConsentRoute";
 import { isCliConsentPath } from "@/features/cliLogin/cliConsentPath";
 import { restoreSession, type LoginResponse, type Member } from "@momo/core/lib/api";
 import { SessionNotice } from "@/app/SessionNotice";
-import { slotScopedName } from "@momo/core/lib/accountSet";
-import { hasPersistedSession, getCurrentSlot } from "@/lib/session";
+import { rowOf, slotScopedName } from "@momo/core/lib/accountSet";
+import { getAccountLedger, hasPersistedSession, getCurrentSlot } from "@/lib/session";
 import { clearSessionNotices } from "@/lib/sessionNotice";
 import { FirstAgentStage } from "@/features/welcome/FirstAgentStage";
 import { OnboardingFlow } from "@/features/welcome/OnboardingFlow";
@@ -313,6 +313,7 @@ export function App() {
         reauth={{
           serverBase: workspaceSwitch.serverBase,
           workspaceId: workspaceSwitch.workspaceId,
+          workspaceName: rowOf(getAccountLedger(), workspaceSwitch.targetSlot)?.workspaceName,
           onCancel: cancelWorkspaceReauth,
           onCompleted: completeWorkspaceReauth,
         }}

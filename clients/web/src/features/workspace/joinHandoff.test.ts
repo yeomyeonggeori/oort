@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   browserOpenHref,
   isSameServer,
+  joinTargetFromSignedInLink,
   opensInBrowser,
   pastesAfterLogout,
   probeServerReachable,
@@ -10,6 +11,32 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe("joinTargetFromSignedInLink (#6849, ADR-0227 I-9)", () => {
+  const HERE = "https://team.example.com";
+  const CODE = "Q".repeat(24);
+  it("초대 코드가 있으면 그 초대다(서버가 비었으면 지금 서버)", () => {
+    expect(joinTargetFromSignedInLink({ serverUrl: "", inviteCode: CODE }, HERE)).toEqual({
+      kind: "invite",
+      serverUrl: "",
+      inviteCode: CODE,
+    });
+    expect(joinTargetFromSignedInLink({ serverUrl: "https://other.example.com", inviteCode: CODE }, HERE)).toEqual({
+      kind: "invite",
+      serverUrl: "https://other.example.com",
+      inviteCode: CODE,
+    });
+  });
+  it("서버 주소만이면 다른 서버일 때만 대상이고, 지금 서버의 주소만 실린 링크 · 링크 없음은 창을 열지 않는다", () => {
+    expect(joinTargetFromSignedInLink({ serverUrl: "https://other.example.com", inviteCode: "" }, HERE)).toEqual({
+      kind: "server",
+      serverUrl: "https://other.example.com",
+    });
+    expect(joinTargetFromSignedInLink({ serverUrl: "https://Team.example.com/", inviteCode: "" }, HERE)).toBeNull();
+    expect(joinTargetFromSignedInLink({ serverUrl: "", inviteCode: "" }, HERE)).toBeNull();
+    expect(joinTargetFromSignedInLink(null, HERE)).toBeNull();
+  });
 });
 
 describe("isSameServer (#5785 수리 1회차)", () => {

@@ -33,6 +33,7 @@ import {
   revokeIssuedPair,
   type LoginResponse,
   type LogoutOptions,
+  redeemInvite,
   type SignOutOutcome,
 } from "@momo/core/lib/api";
 import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
@@ -1712,28 +1713,65 @@ export type AddAccountResult =
   | { kind: "full" };
 
 /**
+ * No account can be added on this device (ADR-0227 O-1: nine): no free slot and
+ * no line waiting for its own sign-in ("다시 로그인 필요" is restored in place).
+ * The one predicate both the add itself and the screen that offers it read.
+ */
+export function accountSlotsFull(ledger: AccountLedger | null = readLedger()): boolean {
+  const hasReauthSlot = ledger?.rows.some((row) => !row.removing && row.state === "reauth") ?? false;
+  return freeSlot(ledger) === null && !hasReauthSlot;
+}
+
+/**
  * Add an account by signing in (D8). The origin is admitted BEFORE anything is
  * sent (I-15), the sign-in goes out without touching the current account, and
  * only a sign-in that succeeded takes a slot and becomes current (I-8). A
  * failure throws the sign-in's own error and leaves no trace.
  */
-export async function addAccount(credentials: {
+export function addAccount(credentials: {
   email: string;
   password: string;
   workspace?: string;
   /** The server to sign in to; this device's server when absent. */
   server?: string;
 }): Promise<AddAccountResult> {
-  const base = credentials.server ?? apiBase();
-  const absolute = credentials.server ?? absoluteApiBase();
+  return addIssuedAccount(credentials.server, (base) =>
+    authenticate(credentials.email, credentials.password, credentials.workspace, base)
+  );
+}
+
+/**
+ * Add an account by redeeming an invite (D8 ②), the same steps as `addAccount`:
+ * the origin is admitted and a full device is refused BEFORE the join is sent
+ * (a join creates a member, which revoking the pair afterwards would not undo),
+ * and only a join that succeeded takes a slot and becomes current (I-8).
+ */
+export function addAccountByInvite(invite: {
+  code: string;
+  email: string;
+  password: string;
+  displayName?: string;
+  /** The server the invite belongs to; this device's server when absent. */
+  server?: string;
+}): Promise<AddAccountResult> {
+  return addIssuedAccount(invite.server, (base) =>
+    redeemInvite(invite.code, invite.email, invite.password, invite.displayName, base)
+  );
+}
+
+async function addIssuedAccount(
+  server: string | undefined,
+  issue: (base: string) => Promise<LoginResponse>
+): Promise<AddAccountResult> {
+  const base = server ?? apiBase();
+  const absolute = server ?? absoluteApiBase();
   // A sign-in not yet in the ledger (it was made before this build's first
   // reconcile) takes its line first, so it is never mistaken for a free slot 1.
   if (!readLedger()) reconcileWith(firstSlotProbe());
   const ledger = readLedger();
   admitAccountOrigin(ledger, absolute);
-  const hasReauthSlot = ledger?.rows.some((row) => !row.removing && row.state === "reauth") ?? false;
-  if (freeSlot(ledger) === null && !hasReauthSlot) return { kind: "full" };
-  const response = await authenticate(credentials.email, credentials.password, credentials.workspace, base);
+  if (accountSlotsFull(ledger)) return { kind: "full" };
+  const response = await issue(base);
   const origin = originOfBase(absolute);
   // Choose and reserve in one step (I-5): the reserved line is marked
   // "removing" until the sign-in is adopted, so no other add takes the number,

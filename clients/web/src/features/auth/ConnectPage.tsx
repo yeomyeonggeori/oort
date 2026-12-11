@@ -132,6 +132,8 @@ function pageHost(): string {
 export interface ConnectPageReauth {
   readonly serverBase: string;
   readonly workspaceId: string;
+  /** 이 기기 장부의 워크스페이스 이름(ADR-0227 D1). 칸은 이것을 보이고, 서버에는 `workspaceId`를 보낸다. */
+  readonly workspaceName?: string;
   readonly onCancel: () => void;
   readonly onCompleted: (
     result: Extract<AddAccountResult, { kind: "added" | "existing" }>
@@ -765,6 +767,8 @@ export function ConnectPage({
             }}
           />
           <div className="flex flex-col gap-2">
+            {/* 「다시 로그인」은 그 칸의 워크스페이스로만 받는다(ADR-0227 D7): 접어서 비우는 단추를 두지 않는다. */}
+            {!reauth && (
             <button
               type="button"
               onClick={() => {
@@ -782,22 +786,31 @@ export function ConnectPage({
             >
               {formatMessage(LOGIN_OTHER_WORKSPACE_LABEL_KEY)}
             </button>
+            )}
             {workspaceOpen && (
               <div id="connect-workspace-field">
                 <OnboardingFieldBlock
                   id="connect-workspace"
                   label={formatMessage(LOGIN_WORKSPACE_ID_LABEL_KEY)}
-                  hint={formatMessage("auth.signIn.workspaceNameHint", {
-                    defaultHint: formatMessage("auth.signIn.defaultWorkspaceHint"),
-                  })}
+                  hint={
+                    reauth
+                      ? formatMessage("auth.signIn.reauthWorkspaceHint")
+                      : formatMessage("auth.signIn.workspaceNameHint", {
+                          defaultHint: formatMessage("auth.signIn.defaultWorkspaceHint"),
+                        })
+                  }
                   hintId="connect-workspace-hint"
                 >
+                  {/* 「다시 로그인」(#6849): 날 ID가 아니라 이 기기 장부의 이름을 보이고 고칠 수 없다. 보내는 값은 그대로 ID다
+                      (장부의 이름은 영문 이름이 아니라서 로그인 칸이 받는 꼴이 아니다). 이름이 없으면 ID를 보인다. */}
                   <Input
                     id="connect-workspace"
                     ref={workspaceRef}
                     className={ONBOARDING_FIELD_CLASS}
-                    value={workspace}
+                    value={reauth ? (reauth.workspaceName?.trim() || workspace) : workspace}
+                    readOnly={reauth ? true : undefined}
                     onChange={(e) => {
+                      if (reauth) return;
                       setWorkspace(e.target.value);
                       if (failure && !failure.suggestSignIn) setFailure(null);
                     }}

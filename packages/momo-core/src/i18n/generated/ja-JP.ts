@@ -835,6 +835,12 @@ export const catalog: MessageCatalog = {
       "value": "別のワークスペースにサインイン"
     }
   ],
+  "auth.signIn.reauthWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "この端末でサインインしていたワークスペースです。再サインインのときは変更できません。"
+    }
+  ],
   "auth.signIn.tooManyAttempts": [
     {
       "type": 0,
@@ -6823,6 +6829,136 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新しいメッセージ"
+    }
+  ],
+  "workspace.add.accountBody": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " · 今のワークスペースはサインインしたままです。"
+    }
+  ],
+  "workspace.add.createdGuide": [
+    {
+      "type": 0,
+      "value": "ほかの人は招待リンクから参加します。「サインイン」を押すとパスワードを一度だけ確認します。"
+    }
+  ],
+  "workspace.add.emailHint": [
+    {
+      "type": 0,
+      "value": "そのワークスペースで使っているメールアドレスです。"
+    }
+  ],
+  "workspace.add.enterLater": [
+    {
+      "type": 0,
+      "value": "あとでサインイン"
+    }
+  ],
+  "workspace.add.enterPasswordHint": [
+    {
+      "type": 0,
+      "value": "今のワークスペースで使っているパスワードと同じです。新しいワークスペースのアカウントは同じパスワードで作成されました。"
+    }
+  ],
+  "workspace.add.enterTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にサインイン"
+    }
+  ],
+  "workspace.add.joinEmailHint": [
+    {
+      "type": 0,
+      "value": "このワークスペースで使うメールアドレスです。"
+    }
+  ],
+  "workspace.add.joinPasswordHint": [
+    {
+      "type": 0,
+      "value": "アカウントはワークスペースごとに別です。今のワークスペースのパスワードと違っても構いません。"
+    }
+  ],
+  "workspace.add.joinSubmit": [
+    {
+      "type": 0,
+      "value": "参加してサインイン"
+    }
+  ],
+  "workspace.add.linkBody": [
+    {
+      "type": 0,
+      "value": "受け取ったリンクから開きました。「続ける」を押すまで、何も追加・切り替えしません。"
+    }
+  ],
+  "workspace.add.linkTargetInvite": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "の招待リンクです。"
+    }
+  ],
+  "workspace.add.linkTargetServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "のアドレスです。"
+    }
+  ],
+  "workspace.add.linkTitle": [
+    {
+      "type": 0,
+      "value": "このワークスペースに参加しますか？"
+    }
+  ],
+  "workspace.add.passwordHint": [
+    {
+      "type": 0,
+      "value": "アカウントはワークスペースごとに別です。そのワークスペースのパスワードを入力してください。"
+    }
+  ],
+  "workspace.add.serverLabel": [
+    {
+      "type": 0,
+      "value": "サーバー"
+    }
+  ],
+  "workspace.add.signInLead": [
+    {
+      "type": 0,
+      "value": "ワークスペース名・メールアドレス・パスワードでサインインします。今のワークスペースはそのままです。"
+    }
+  ],
+  "workspace.add.signInTitle": [
+    {
+      "type": 0,
+      "value": "すでにアカウントがあります"
+    }
+  ],
+  "workspace.add.slugLabel": [
+    {
+      "type": 0,
+      "value": "英字名"
+    }
+  ],
+  "workspace.add.workspaceHint": [
+    {
+      "type": 0,
+      "value": "作成時に決めた英字名です。ワークスペースIDも使えます。"
     }
   ],
   "workspace.rail.reauthLabel": [
