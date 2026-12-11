@@ -401,8 +401,10 @@ mod tests {
         }
     }
 
-    /// The Agent Port's listing is byte-for-byte what it was: no `annotations` key on any
-    /// of its entries (ADR-0216 D12 — the Agent Port does not change).
+    /// The Agent Port's catalog rows carry no `annotations` (ADR-0216 D12), so a static
+    /// connection's listing is byte-for-byte what it was. ADR-0162 증보 11 OA4 adds the
+    /// read-only hint to an OAuth connection's view only, at listing time
+    /// (`tools::tests::an_oauth_listing_marks_exactly_the_reading_tools_read_only`).
     #[test]
     fn the_agent_port_listing_has_no_annotations_key() {
         for tool in TOOL_CATALOG.iter() {

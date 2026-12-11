@@ -48,9 +48,46 @@ psql_run() {
 }
 
 echo "[rls] using env file: ${ENV_FILE:-<none>}"
+
+# Tenant tables that are deliberately not FORCEd (#6811): one line per table,
+# `<table> <reason>`; blank lines and `#` comments are ignored. The SQL below
+# fails on a name that is not a public tenant table, on a floor table, and on a
+# table that already has FORCE. A missing file is an error (fail closed).
+RLS_FORCE_EXCEPTIONS_FILE=${RLS_FORCE_EXCEPTIONS_FILE:-$REPO_ROOT/infra/rust/sql/rls_force_exceptions.txt}
+if [ ! -f "$RLS_FORCE_EXCEPTIONS_FILE" ]; then
+  echo "[rls] missing exceptions file: $RLS_FORCE_EXCEPTIONS_FILE" >&2
+  exit 1
+fi
+RLS_FORCE_EXCEPTIONS=""
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    ''|'#'*) continue ;;
+  esac
+  name=${line%%[[:space:]]*}
+  reason=${line#"$name"}
+  reason=$(printf '%s' "$reason" | sed 's/^[[:space:]]*//')
+  case "$name" in
+    *[!a-z0-9_]*|[!a-z_]*)
+      echo "[rls] exceptions file: bad table name '$name'" >&2
+      exit 1
+      ;;
+  esac
+  if [ "$reason" = "" ]; then
+    echo "[rls] exceptions file: '$name' has no reason" >&2
+    exit 1
+  fi
+  case ",$RLS_FORCE_EXCEPTIONS," in
+    *",$name,"*)
+      echo "[rls] exceptions file: '$name' is listed twice" >&2
+      exit 1
+      ;;
+  esac
+  echo "[rls] FORCE exception: $name — $reason"
+  RLS_FORCE_EXCEPTIONS=${RLS_FORCE_EXCEPTIONS:+$RLS_FORCE_EXCEPTIONS,}$name
+done < "$RLS_FORCE_EXCEPTIONS_FILE"
 echo "[rls] preparing runtime roles and two-workspace fixture"
 
-psql_run <<'SQL'
+psql_run -v "rls_force_exceptions=$RLS_FORCE_EXCEPTIONS" <<'SQL'
 \echo [rls] create app/relay/worker/platform runtime roles
 DO $$
 BEGIN
@@ -130,24 +167,83 @@ BEGIN
   END IF;
 END $$;
 
-\echo [rls] assert FORCE RLS is enabled on tenant-critical tables
+\echo [rls] assert FORCE RLS on every tenant table (catalog-derived, #6811)
+-- The measured set is computed, not listed: every public table with a live
+-- workspace_id column, plus the frozen floor below (the tables this gate named
+-- by hand before #6811 — `workspace` is the tenant root and has no
+-- workspace_id). Do not extend the floor: a new tenant table is found by the
+-- catalog. A table that is deliberately not FORCEd goes in
+-- infra/rust/sql/rls_force_exceptions.txt with its reason, one per line.
+SELECT set_config('momo_verify_rls.force_exceptions', :'rls_force_exceptions', false)
+  AS rls_force_exceptions_loaded \gset
 DO $$
-DECLARE missing text;
+DECLARE
+  exceptions text[] := string_to_array(
+    current_setting('momo_verify_rls.force_exceptions'), ',');
+  floor_tables text[] := ARRAY[
+    'workspace', 'member', 'channel', 'membership', 'message',
+    'invite_code', 'work_session',
+    'file_collection', 'file_collection_item',
+    'agent_channel_read_grant', 'agent_channel_read_migration'];
+  bad text;
+  measured int;
 BEGIN
-  SELECT string_agg(v.relname, ', ' ORDER BY v.relname)
-    INTO missing
-    FROM (VALUES ('workspace'), ('member'), ('channel'), ('membership'), ('message'),
-                 ('invite_code'), ('work_session'),
-                 ('file_collection'), ('file_collection_item'),
-                 ('agent_channel_read_grant'), ('agent_channel_read_migration')) AS v(relname)
-                 ('invite_code'), ('work_session'), ('agent_team_memory_grant')) AS v(relname)
-    LEFT JOIN pg_class c ON c.relname = v.relname
+  -- An exception must name a public tenant table that exists, is not in the
+  -- floor, and is really not FORCEd (a stale line is an error, not a no-op).
+  SELECT string_agg(e.relname || CASE
+           WHEN c.oid IS NULL THEN ' (no such public table)'
+           WHEN e.relname = ANY (floor_tables) THEN ' (in the frozen floor; cannot be excepted)'
+           WHEN NOT EXISTS (SELECT 1 FROM pg_attribute a
+                             WHERE a.attrelid = c.oid AND a.attname = 'workspace_id'
+                               AND a.attnum > 0 AND NOT a.attisdropped)
+             THEN ' (has no workspace_id column)'
+           ELSE ' (already has RLS + FORCE; remove the stale exception)' END,
+           ', ' ORDER BY e.relname)
+    INTO bad
+    FROM unnest(exceptions) AS e(relname)
+    LEFT JOIN pg_class c
+      ON c.relname = e.relname
+     AND c.relnamespace = 'public'::regnamespace
+     AND c.relkind IN ('r', 'p')
    WHERE c.oid IS NULL
-      OR NOT c.relrowsecurity
-      OR NOT c.relforcerowsecurity;
-  IF missing IS NOT NULL THEN
-    RAISE EXCEPTION 'RLS/FORCE missing on: %', missing;
+      OR e.relname = ANY (floor_tables)
+      OR NOT EXISTS (SELECT 1 FROM pg_attribute a
+                      WHERE a.attrelid = c.oid AND a.attname = 'workspace_id'
+                        AND a.attnum > 0 AND NOT a.attisdropped)
+      OR (c.relrowsecurity AND c.relforcerowsecurity);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'rls_force_exceptions.txt has invalid entries: %', bad;
   END IF;
+
+  WITH target AS (
+    SELECT c.relname
+      FROM pg_class c
+     WHERE c.relnamespace = 'public'::regnamespace
+       AND c.relkind IN ('r', 'p')
+       AND EXISTS (SELECT 1 FROM pg_attribute a
+                    WHERE a.attrelid = c.oid AND a.attname = 'workspace_id'
+                      AND a.attnum > 0 AND NOT a.attisdropped)
+    UNION
+    SELECT unnest(floor_tables)
+  )
+  SELECT count(*) FILTER (WHERE NOT (t.relname = ANY (exceptions))),
+         string_agg(t.relname, ', ' ORDER BY t.relname)
+           FILTER (WHERE NOT (t.relname = ANY (exceptions))
+                     AND (c.oid IS NULL OR NOT c.relrowsecurity OR NOT c.relforcerowsecurity))
+    INTO measured, bad
+    FROM target t
+    LEFT JOIN pg_class c
+      ON c.relname = t.relname
+     AND c.relnamespace = 'public'::regnamespace
+     AND c.relkind IN ('r', 'p');
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'RLS/FORCE missing on: %', bad;
+  END IF;
+  -- The floor alone is 11 tables; a scan that saw fewer went blind.
+  IF measured < cardinality(floor_tables) THEN
+    RAISE EXCEPTION 'FORCE scan measured only % tables (floor is %)', measured, cardinality(floor_tables);
+  END IF;
+  RAISE NOTICE '[rls] FORCE RLS holds on % tenant tables (% excepted)', measured, cardinality(exceptions);
 END $$;
 
 \echo [rls] seed workspace A/B fixture as admin

@@ -23,7 +23,7 @@ Codex와 Claude Code는 같은 [AGENTS](../../AGENTS.md), [CURRENT_STATE](CURREN
 - **product-owner**: 방향·우선순위·ADR·출시 권한 결정.
 - **planner/orchestrator**: 기획, 범위 분해, 독립 검수, 후속 수정 지시, 상태 갱신. 제품·실행 도구 구현은 worker에 배정한다. 공용 운영 문서·검수 기록과 위 로컬 문구 수정은 planner가 작성한다.
 - **worker**: 한 이슈 구현과 관련 시험, PR, 인계. 머지·이슈 close·로드맵 재편성은 하지 않는다.
-- **integrator(momo-main)**: owner가 조율된 세션 하나가 맡는다. 순차 트랙 통합과 승인된 승격을 수행한다. 모델명이나 하네스명이 독점 권한을 만들지 않는다.
+- **integrator(momo-main)**: owner가 조율된 세션 하나가 맡는다. 순차 트랙 통합과 승인된 승격, 착륙 뒤 닫기 · 회수([momo-cleanup](../../.agents/skills/momo-cleanup/SKILL.md))를 수행한다. 모델명이나 하네스명이 독점 권한을 만들지 않는다.
 
 승인된 범위의 구현→검증→검수→필요 수정까지 계속한다. worker가 PR을 넘기면 orchestrator가 다음 단계로 이어간다. 이미 승인된 로컬 테스트·가역적 수정의 매 단계에서 다시 묻지 않는다. 새로운 제품 결정, 권한 밖 외부 변경, 해소되지 않은 소유권 충돌만 분리해 확인한다.
 
@@ -36,6 +36,7 @@ Codex와 Claude Code는 같은 [AGENTS](../../AGENTS.md), [CURRENT_STATE](CURREN
 | JOURNAL.md | 짧은 이력. 기존 항목 불변, 세션 종료에 한 일/열린 것/다음 |
 | STATUS.md | 2026-09-23 동결된 역사 기록. 새 증거는 PR 본문 |
 | ROADMAP·ADR·Issue/패킷 | 각각 계획·결정·수용기준의 정본 |
+| 마일스톤 · 이슈 머리 줄 | 승격 묶음과 칸의 표시(정의는 [PIPELINE](PIPELINE.md) §5, 꼴은 [momo-work-plan](../../.agents/skills/momo-work-plan/SKILL.md)). 발행·넘김에 갱신하고 `scripts/goal_ledger.py`로 센다([momo-progress](../../.agents/skills/momo-progress/SKILL.md)) |
 | `<git-common-dir>/oort-coordination/` | 같은 로컬 저장소의 워크트리/하네스가 공유하는 owner·중간 체크포인트. 유의미한 작업 경계에 저장 |
 
 로컬 기록은 `scripts/planning_session.py --help`로 관리한다. `integration` 범위는 통합자 한 명만 claim한다. 자기 이슈/기획 범위의 note에 owner/세션, source worktree/HEAD, 이슈·PR, 워커 run/PID/종료 파일, 마지막 검증, 다음 행동과 막힘을 적는다. checkpoint note는 현재 결과·다음 행동을 담은 완전한 스냅샷으로 교체한다. release/재claim은 마지막 checkpoint의 원래 HEAD를 보존한다. 시크릿·전체 로그를 넣지 않는다.
