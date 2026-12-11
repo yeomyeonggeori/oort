@@ -3487,12 +3487,12 @@ async fn archive_and_unarchive_reject_unauthorized_without_waiting_on_membership
 // ---------------------------------------------------------------------------
 // ADR-0229 R22 (#6666) — every listed write entry: refused while archived with zero stored change,
 // and the same request by the same member succeeds once the channel is restored. The cases are
-// keyed by the entry ids of docs/api/archived-channel-write-entries.json, and the test fails when
+// keyed by the entry ids of server-rust/crates/momo-messaging/archived-channel-write-entries.json, and the test fails when
 // the list names this test for an entry that has no case here.
 // ---------------------------------------------------------------------------
 
 const ARCHIVED_WRITE_ENTRIES: &str =
-    include_str!("../../../../docs/api/archived-channel-write-entries.json");
+    include_str!("../../../crates/momo-messaging/archived-channel-write-entries.json");
 
 /// What a write entry stored, read with the superuser so RLS does not hide anything.
 async fn archived_write_fingerprint(

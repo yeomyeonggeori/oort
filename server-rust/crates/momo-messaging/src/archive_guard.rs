@@ -4,7 +4,7 @@
 //! closes every path that would put something new into it: a message or thread reply (the
 //! message spine), an edit or streamed slice, a reaction added or taken off, a scheduled send,
 //! and an agent's answer. The list of entries and where each one is closed lives in
-//! `docs/api/archived-channel-write-entries.json`; a source scan reads that file and fails when a
+//! `server-rust/crates/momo-messaging/archived-channel-write-entries.json`; a source scan reads that file and fails when a
 //! write site appears that the list does not name.
 //!
 //! **Scope: `public` and `private` only.** `kind = 'dm'` rows also carry `archived_at`, with
@@ -67,10 +67,10 @@ pub async fn channel_archived_key_share_in_tx(
     Ok(archived.unwrap_or(false))
 }
 
-/// The entry list, as committed (`docs/api/archived-channel-write-entries.json`). Read by the source
+/// The entry list, as committed (`server-rust/crates/momo-messaging/archived-channel-write-entries.json`). Read by the source
 /// scan and the PG suite so the two cannot name different entries.
 pub const ARCHIVED_CHANNEL_WRITE_ENTRIES_JSON: &str =
-    include_str!("../../../../docs/api/archived-channel-write-entries.json");
+    include_str!("../archived-channel-write-entries.json");
 
 #[cfg(test)]
 mod tests {
@@ -217,7 +217,7 @@ mod tests {
             serde_json::from_value(scan["sites"].clone()).expect("sites");
         assert_eq!(
             found, listed,
-            "a write site changed: list it in docs/api/archived-channel-write-entries.json \
+            "a write site changed: list it in server-rust/crates/momo-messaging/archived-channel-write-entries.json \
              (and close it for an archived channel) before it ships"
         );
         // The one INSERT INTO message is the spine that refuses archived channels.
