@@ -1836,10 +1836,12 @@ async fn a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_workin
     };
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&name);
     std::fs::create_dir_all(&dir).unwrap();
-    // the database as the previous release left it: every migration but the first step (195) and
-    // the second (the CHECK, a later file)
+    // the database as the previous release left it: every migration before the first step (195).
+    // A later file can build on 195's column (214 indexes `message_seq`), so the files after 195
+    // join it when the first step is applied; the second step (the CHECK) stays out
     let mut second_step = None;
     let mut first_step = None;
+    let mut later_steps = Vec::new();
     for entry in std::fs::read_dir(default_migrations_dir()).unwrap() {
         let path = entry.unwrap().path();
         let file = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -1851,8 +1853,15 @@ async fn a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_workin
             first_step = Some((file, path));
             continue;
         }
-        if file.ends_with(".sql") {
+        let before_first_step = file
+            .split('_')
+            .next()
+            .and_then(|number| number.parse::<u32>().ok())
+            .is_some_and(|number| number < 195);
+        if file.ends_with(".sql") && before_first_step {
             std::fs::copy(&path, dir.join(&file)).unwrap();
+        } else if file.ends_with(".sql") {
+            later_steps.push((file, path));
         }
     }
     let (first_name, first_path) = first_step.expect("the first step is in the tree");
@@ -1936,6 +1945,9 @@ async fn a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_workin
     // the first step is applied over those rows: it fills the bound ones with their message's seq
     // and leaves the unbound one empty
     std::fs::copy(&first_path, dir.join(&first_name)).unwrap();
+    for (later_name, later_path) in &later_steps {
+        std::fs::copy(later_path, dir.join(later_name)).unwrap();
+    }
     run_migrations(&url, &dir, SeedMode::None).expect("the first step applies over existing rows");
     for (attachment, seq) in &old_bound {
         let filled: Option<i64> =

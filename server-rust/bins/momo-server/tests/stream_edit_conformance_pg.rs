@@ -1260,16 +1260,16 @@ async fn an_opening_post_can_mark_the_message_before_its_first_slice() {
         2,
         "two turns, two messages — the retry opened nothing new"
     );
-    // 실측: **3**, not 2. The spine bumps `channel_seq` in the same statement as
-    // the insert (a CTE `UPDATE … RETURNING` feeding `ON CONFLICT DO NOTHING`),
-    // so a deduped send spends a seq without leaving a row. That is the send
-    // path's own long-standing behaviour — the marker neither causes it nor
-    // changes it — and it is asserted here rather than glossed over so that a
-    // future change to it fails a test instead of surprising a reader.
+    // A deduped send spends no seq: since #6719 the send path locks
+    // `channel_seq`, inserts with `ON CONFLICT DO NOTHING` and advances
+    // `last_seq` only when a row was written (send_retry_idempotency_pg pins
+    // `last_seq == MAX(seq)` across retries). The marker neither causes nor
+    // changes that, and it is asserted here so a change to it fails a test
+    // instead of surprising a reader.
     assert_eq!(
         channel_last_seq(&su, fx.channel).await,
-        3,
-        "the retried open consumed a counter value and wrote no message"
+        2,
+        "the retried open consumed no counter value and wrote no message"
     );
 
     // Act 5 — the close is the one it always was: the marker a `POST` wrote is
