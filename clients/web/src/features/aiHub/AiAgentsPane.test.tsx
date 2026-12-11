@@ -91,14 +91,20 @@ function mount(path = "/ai/agents") {
   root = createRoot(host);
   act(() => {
     root?.render(
-      createElement(
-        MemoryRouter,
-        { initialEntries: [path] },
-        createElement(LocaleProvider, {
-          locale: koLocale,
-          children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane))),
-        })
-      )
+      englishMode
+        ? createElement(
+            MemoryRouter,
+            { initialEntries: [path] },
+            createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane)))
+          )
+        : createElement(
+            MemoryRouter,
+            { initialEntries: [path] },
+            createElement(LocaleProvider, {
+              locale: koLocale,
+              children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane))),
+            })
+          )
     );
   });
 }
@@ -119,12 +125,16 @@ const cell = (kind: string, handle: string) => {
   return td?.textContent?.replace(/\s+/g, " ").trim();
 };
 
+// 표의 칸은 코어 사전 키를 화면 언어로 푼다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
+/** 공급자 없이 그리면 번들된 영어다: 영어 화면 단정에서만 켠다. */
+let englishMode = false;
 beforeAll(async () => {
   act_.IS_REACT_ACT_ENVIRONMENT = true;
   koLocale = await koreanLocale();
   window.HTMLElement.prototype.scrollIntoView ??= () => undefined;
 });
 beforeEach(() => {
+  englishMode = false;
   envSlot.tauri = false;
   vi.mocked(fetchRoster).mockResolvedValue(ROSTER("owner"));
   vi.mocked(listHostedConnections).mockResolvedValue({ connections: [] } as never);
@@ -139,6 +149,37 @@ afterEach(() => {
   root = null;
   host = null;
   document.body.innerHTML = "";
+});
+
+describe("영어로 켠 명부 (#6831)", () => {
+  it("머리 · 칸 · 상태 · 만들기에 코어 AI 글의 한글이 0이다(이름은 라틴 글자)", async () => {
+    englishMode = true;
+    vi.mocked(fetchRoster).mockResolvedValue([
+      person(ME, "Jihu", "owner"),
+      person(OTHER, "Seoyeon", "member"),
+      bot("a1", "intern", { brain: "team_key", callableBy: "everyone" }),
+      bot("a2", "jihu-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: true, ...owned(ME, "Jihu") }),
+      bot("a3", "seoyeon-codex", { brain: "subscription", callableBy: "owner_only", hostOnline: false, ...owned(OTHER, "Seoyeon") }),
+      bot("a4", "jihu-key", { brain: "personal_key", callableBy: "owner_only", ...owned(ME, "Jihu") }),
+      bot("a5", "jihu-claude", {
+        brain: "subscription", callableBy: "owner_only", hostOnline: true, brainUnavailableReason: "claude_subscription_agent_paused", ...owned(ME, "Jihu"),
+      }),
+      bot("a6", "hermes", { brain: "external", callableBy: "everyone" }),
+    ]);
+    mount();
+    await until("ai-agents-table");
+    const pane = q("ai-hub-pane-agents");
+    const heads = [...document.querySelectorAll("thead th")].map((th) => th.textContent ?? "");
+    expect(heads).toEqual(["Agent", "AI used", "Who can call", "Cost", "Status"]);
+    const cells = [...document.querySelectorAll<HTMLElement>('[data-testid^="ai-agent-brain-"], [data-testid^="ai-agent-callable-"], [data-testid^="ai-agent-status-"]')].map(
+      (el) => el.textContent ?? ""
+    );
+    expect(cells.length).toBeGreaterThanOrEqual(18);
+    expect(pane?.querySelector("h2")?.textContent).toBe("Agents");
+    for (const text of [...heads, ...cells, pane?.querySelector("h2")?.textContent ?? "", pane?.querySelector("p")?.textContent ?? ""]) {
+      expect(text, text).not.toMatch(/[가-힣]/);
+    }
+  });
 });
 
 describe("표", () => {

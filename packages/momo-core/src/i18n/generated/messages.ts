@@ -11,6 +11,41 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.accounts.agentNamed",
+  "aiHub.accounts.claudeDrivePausedDetail",
+  "aiHub.accounts.desktopSubtitle",
+  "aiHub.accounts.line",
+  "aiHub.accounts.lineWithChip",
+  "aiHub.accounts.lineWithDetail",
+  "aiHub.accounts.myAgentsEmpty",
+  "aiHub.accounts.myAgentsFailed",
+  "aiHub.accounts.myAgentsHead",
+  "aiHub.accounts.myAgentsLoading",
+  "aiHub.accounts.myAgentsScope",
+  "aiHub.accounts.noAgent",
+  "aiHub.accounts.phoneApiKeyNote",
+  "aiHub.accounts.subscriptionHead",
+  "aiHub.accounts.subscriptionScope",
+  "aiHub.accounts.webApiKeyNote",
+  "aiHub.accounts.webSubtitle",
+  "aiHub.agents.active",
+  "aiHub.agents.columnAgent",
+  "aiHub.agents.columnBrain",
+  "aiHub.agents.columnCallable",
+  "aiHub.agents.columnCost",
+  "aiHub.agents.columnStatus",
+  "aiHub.agents.empty",
+  "aiHub.agents.emptyCanCreate",
+  "aiHub.agents.emptyCannotCreate",
+  "aiHub.agents.inactive",
+  "aiHub.agents.loadFailed",
+  "aiHub.agents.loading",
+  "aiHub.agents.locked",
+  "aiHub.agents.manageLine",
+  "aiHub.agents.offline",
+  "aiHub.agents.paused",
+  "aiHub.agents.statusUnknown",
+  "aiHub.agents.tableLabel",
   "aiHub.agents.tagline",
   "aiHub.attention.summaryUnsetDetail",
   "aiHub.attention.summaryUnsetTitle",
@@ -18,10 +53,110 @@ export const messageKeys = [
   "aiHub.attention.toolLoginDetail",
   "aiHub.attention.toolLoginExpired",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.create.audienceOperators",
+  "aiHub.create.denied",
+  "aiHub.create.description",
+  "aiHub.create.desktopHint",
+  "aiHub.create.externalDescription",
+  "aiHub.create.externalOff",
+  "aiHub.create.externalTitle",
+  "aiHub.create.pending",
+  "aiHub.create.serverOff",
+  "aiHub.create.teamDescription",
+  "aiHub.create.teamTitle",
+  "aiHub.create.unavailable",
+  "aiHub.create.webReason",
+  "aiHub.defaults.columnFeature",
+  "aiHub.defaults.columnServes",
+  "aiHub.defaults.columnUnset",
+  "aiHub.defaults.columnUses",
+  "aiHub.defaults.featureGuardrail",
+  "aiHub.defaults.featureLocalTerminal",
+  "aiHub.defaults.featureRemoteWork",
+  "aiHub.defaults.featureSummary",
+  "aiHub.defaults.featureTeamAgent",
+  "aiHub.defaults.footPersonal",
+  "aiHub.defaults.footTeam",
+  "aiHub.defaults.hintAppCommand",
+  "aiHub.defaults.hintGuardrail",
+  "aiHub.defaults.hintLocalTerminal",
+  "aiHub.defaults.hintRemoteWork",
+  "aiHub.defaults.hintSummary",
+  "aiHub.defaults.hintTeamAgent",
+  "aiHub.defaults.servesMe",
+  "aiHub.defaults.servesTeam",
+  "aiHub.defaults.unsetAppCommandNoKey",
+  "aiHub.defaults.unsetAppCommandTopKey",
+  "aiHub.defaults.unsetAskEachTime",
+  "aiHub.defaults.unsetMacDefaultLogin",
+  "aiHub.defaults.unsetOff",
+  "aiHub.defaults.unsetSummaryNoKey",
+  "aiHub.defaults.unsetSummaryTopKey",
+  "aiHub.defaults.unsetTeamAgentAbsent",
+  "aiHub.defaults.unsetTeamAgentMock",
+  "aiHub.defaults.unsetTeamAgentTopKey",
+  "aiHub.external.codeHostAction",
   "aiHub.external.codeHostSummary",
+  "aiHub.external.codeHostText",
   "aiHub.external.codeHostTitle",
   "aiHub.external.collapse",
   "aiHub.external.listLabel",
+  "aiHub.external.notFound",
+  "aiHub.external.permission",
+  "aiHub.externalRow.appsCount",
+  "aiHub.externalRow.appsDetail1",
+  "aiHub.externalRow.appsSettingsLine",
+  "aiHub.externalRow.appsSummary",
+  "aiHub.externalRow.appsTitle",
+  "aiHub.externalRow.externalAgentsCount",
+  "aiHub.externalRow.externalAgentsDetail1",
+  "aiHub.externalRow.externalAgentsDetail2",
+  "aiHub.externalRow.externalAgentsDetailLegacy",
+  "aiHub.externalRow.externalAgentsLegacy",
+  "aiHub.externalRow.externalAgentsSettingsLine",
+  "aiHub.externalRow.externalAgentsSummary",
+  "aiHub.externalRow.externalAgentsTitle",
+  "aiHub.externalRow.githubDetail1",
+  "aiHub.externalRow.githubDetail2",
+  "aiHub.externalRow.githubSummary",
+  "aiHub.externalRow.githubTitle",
+  "aiHub.externalRow.hostedBotInviteCount",
+  "aiHub.externalRow.hostedBotInviteSummary",
+  "aiHub.externalRow.hostedBotInviteTitle",
+  "aiHub.externalRow.incomingCount",
+  "aiHub.externalRow.incomingDetail1",
+  "aiHub.externalRow.incomingDetail2",
+  "aiHub.externalRow.incomingDetailLegacy",
+  "aiHub.externalRow.incomingLegacy",
+  "aiHub.externalRow.incomingSettingsLine",
+  "aiHub.externalRow.incomingSummary",
+  "aiHub.externalRow.incomingTitle",
+  "aiHub.externalRow.outgoingCount",
+  "aiHub.externalRow.outgoingDetail1",
+  "aiHub.externalRow.outgoingDetail2",
+  "aiHub.externalRow.outgoingDetailLegacy",
+  "aiHub.externalRow.outgoingLegacy",
+  "aiHub.externalRow.outgoingSettingsLine",
+  "aiHub.externalRow.outgoingSummary",
+  "aiHub.externalRow.outgoingTitle",
+  "aiHub.glossary.agentMeaning",
+  "aiHub.glossary.agentTerm",
+  "aiHub.glossary.callableByMeaning",
+  "aiHub.glossary.callableByTerm",
+  "aiHub.glossary.costMeaning",
+  "aiHub.glossary.costTerm",
+  "aiHub.glossary.defaultAiMeaning",
+  "aiHub.glossary.defaultAiTerm",
+  "aiHub.glossary.externalConnectionMeaning",
+  "aiHub.glossary.externalConnectionTerm",
+  "aiHub.glossary.myAiAccountMeaning",
+  "aiHub.glossary.myAiAccountTerm",
+  "aiHub.glossary.myWorkMeaning",
+  "aiHub.glossary.myWorkTerm",
+  "aiHub.glossary.personalKeyMeaning",
+  "aiHub.glossary.personalKeyTerm",
+  "aiHub.glossary.teamAiKeyMeaning",
+  "aiHub.glossary.teamAiKeyTerm",
   "aiHub.hero.agentBrainPair",
   "aiHub.hero.answeringTitle",
   "aiHub.hero.brainExternal",
@@ -36,6 +171,43 @@ export const messageKeys = [
   "aiHub.hero.operatorDecides",
   "aiHub.hero.otherAgents",
   "aiHub.hero.viewAgent",
+  "aiHub.hub.agentsPageTagline",
+  "aiHub.hub.defaultAiDescription",
+  "aiHub.hub.loginNotStored",
+  "aiHub.hub.phoneAccountsNotice",
+  "aiHub.hub.subtitle",
+  "aiHub.hub.webAccountsNotice",
+  "aiHub.labels.anyone",
+  "aiHub.labels.callableOnlyMe",
+  "aiHub.labels.callableOnlyOwnerCreator",
+  "aiHub.labels.callableOnlyOwnerNamed",
+  "aiHub.labels.costExternal",
+  "aiHub.labels.costOwnerCreator",
+  "aiHub.labels.costOwnerNamed",
+  "aiHub.labels.costTeam",
+  "aiHub.labels.external",
+  "aiHub.labels.externalSelfRun",
+  "aiHub.labels.macOff",
+  "aiHub.labels.macOffDetail",
+  "aiHub.labels.macOn",
+  "aiHub.labels.mentionLine",
+  "aiHub.labels.mentionLineStatus",
+  "aiHub.labels.mentionLineStatusFirst",
+  "aiHub.labels.myMacOn",
+  "aiHub.labels.mySubscription",
+  "aiHub.labels.mySubscriptionHarness",
+  "aiHub.labels.onlyMe",
+  "aiHub.labels.onlyOwnerCreator",
+  "aiHub.labels.onlyOwnerNamed",
+  "aiHub.labels.ownerSubscriptionCreator",
+  "aiHub.labels.ownerSubscriptionNamed",
+  "aiHub.labels.pausedDetail",
+  "aiHub.labels.personalKey",
+  "aiHub.labels.personalSubscription",
+  "aiHub.labels.personalSubscriptionHarness",
+  "aiHub.labels.teamAiKey",
+  "aiHub.labels.teamAiKeyProvider",
+  "aiHub.labels.teamKey",
   "aiHub.memory.actionOpenSettings",
   "aiHub.memory.actionViewMemory",
   "aiHub.memory.bannerPickAi",
@@ -65,20 +237,43 @@ export const messageKeys = [
   "aiHub.memory.whatControlsInSettings",
   "aiHub.memory.whatDmExcluded",
   "aiHub.memory.whatTitle",
+  "aiHub.mention.lockedHint",
+  "aiHub.mention.noticeAndOthers",
   "aiHub.modelsKeys.groupMineNote",
   "aiHub.modelsKeys.keyMore",
   "aiHub.modelsKeys.readOnlyFoot",
   "aiHub.modelsKeys.summaryRestingReason",
   "aiHub.modelsKeys.tableDescription",
   "aiHub.modelsKeys.tableTitle",
+  "aiHub.nav.agentsPageLine",
+  "aiHub.nav.movedToHub",
+  "aiHub.nav.openInAi",
+  "aiHub.nav.paneNote",
+  "aiHub.notice.composerNonOwnerCreator",
+  "aiHub.notice.composerNonOwnerNamed",
+  "aiHub.notice.composerPaused",
+  "aiHub.notice.hostOfflineCreator",
+  "aiHub.notice.hostOfflineMine",
+  "aiHub.notice.hostOfflineNamed",
+  "aiHub.notice.nonOwnerCreator",
+  "aiHub.notice.nonOwnerNamed",
+  "aiHub.notice.nonOwnerTeamCreator",
+  "aiHub.notice.nonOwnerTeamNamed",
+  "aiHub.notice.willNotAnswer",
   "aiHub.overview.agentsDescription",
   "aiHub.overview.callableEveryone",
   "aiHub.overview.callableOnePerson",
   "aiHub.overview.chipChecking",
   "aiHub.overview.chipDesktopOnly",
+  "aiHub.overview.chipEveryone",
+  "aiHub.overview.chipKindNotKnown",
   "aiHub.overview.chipKindUnknown",
+  "aiHub.overview.chipLoginNeeded",
   "aiHub.overview.chipNotConnected",
+  "aiHub.overview.chipOnlyMe",
+  "aiHub.overview.chipOperatorOnly",
   "aiHub.overview.chipReadFailed",
+  "aiHub.overview.chipReady",
   "aiHub.overview.countItems",
   "aiHub.overview.countPeople",
   "aiHub.overview.createAgent",
@@ -90,13 +285,52 @@ export const messageKeys = [
   "aiHub.overview.externalIncoming",
   "aiHub.overview.externalOutgoing",
   "aiHub.overview.modelsDescription",
+  "aiHub.overview.nextGoMyTools",
+  "aiHub.overview.nextLoginNeeded",
   "aiHub.overview.nudgeAction",
   "aiHub.overview.nudgeDetail",
   "aiHub.overview.nudgeTitle",
   "aiHub.overview.open",
+  "aiHub.overview.openAgents",
+  "aiHub.overview.openExternal",
+  "aiHub.overview.openMyTools",
   "aiHub.overview.openSection",
+  "aiHub.overview.openTeamKeys",
   "aiHub.overview.personalOnly",
+  "aiHub.overview.sharedByTeam",
   "aiHub.overview.statusListLabel",
+  "aiHub.overview.webNote",
+  "aiHub.personalKeys.columnCompany",
+  "aiHub.personalKeys.columnHolder",
+  "aiHub.personalKeys.columnIssuedAt",
+  "aiHub.personalKeys.columnStatus",
+  "aiHub.personalKeys.empty",
+  "aiHub.personalKeys.formAddressFixed",
+  "aiHub.personalKeys.formHolder",
+  "aiHub.personalKeys.formHolderPlaceholder",
+  "aiHub.personalKeys.formHolderRequired",
+  "aiHub.personalKeys.formKey",
+  "aiHub.personalKeys.formKeyCleared",
+  "aiHub.personalKeys.formKeyHint",
+  "aiHub.personalKeys.formKeyPlaceholder",
+  "aiHub.personalKeys.formKeyRequired",
+  "aiHub.personalKeys.formLabel",
+  "aiHub.personalKeys.formLabelHint",
+  "aiHub.personalKeys.formNoHolder",
+  "aiHub.personalKeys.formNoProviders",
+  "aiHub.personalKeys.formProvider",
+  "aiHub.personalKeys.formSubmit",
+  "aiHub.personalKeys.formSubmitting",
+  "aiHub.personalKeys.formTitle",
+  "aiHub.personalKeys.heading",
+  "aiHub.personalKeys.holderGone",
+  "aiHub.personalKeys.issue",
+  "aiHub.personalKeys.loadFailed",
+  "aiHub.personalKeys.operatorBody",
+  "aiHub.personalKeys.operatorOnly",
+  "aiHub.personalKeys.operatorScope",
+  "aiHub.personalKeys.revoke",
+  "aiHub.status.inquiry",
   "aiHub.tabs.agents",
   "aiHub.tabs.external",
   "aiHub.tabs.memory",
@@ -104,6 +338,41 @@ export const messageKeys = [
   "aiHub.tabs.myTools",
   "aiHub.tabs.navLabel",
   "aiHub.tabs.overview",
+  "aiHub.teamKeys.addKey",
+  "aiHub.teamKeys.agentsUnknown",
+  "aiHub.teamKeys.chainToggle",
+  "aiHub.teamKeys.checkFirst",
+  "aiHub.teamKeys.columnCompany",
+  "aiHub.teamKeys.columnKey",
+  "aiHub.teamKeys.columnStatus",
+  "aiHub.teamKeys.columnUsedBy",
+  "aiHub.teamKeys.emptyLine",
+  "aiHub.teamKeys.fallbackBadge",
+  "aiHub.teamKeys.featureAppCommand",
+  "aiHub.teamKeys.featureChannelSummary",
+  "aiHub.teamKeys.featureGreeting",
+  "aiHub.teamKeys.featureTeamAgent",
+  "aiHub.teamKeys.firstKeyBadge",
+  "aiHub.teamKeys.firstKeyNote",
+  "aiHub.teamKeys.keyNone",
+  "aiHub.teamKeys.keysHeading",
+  "aiHub.teamKeys.lastCheckUnknown",
+  "aiHub.teamKeys.mockLine",
+  "aiHub.teamKeys.modelsClaude",
+  "aiHub.teamKeys.modelsGpt",
+  "aiHub.teamKeys.noAnswerLine",
+  "aiHub.teamKeys.operatorOnly",
+  "aiHub.teamKeys.operatorOnlyNamed",
+  "aiHub.teamKeys.requestDm",
+  "aiHub.teamKeys.requestHeading",
+  "aiHub.teamKeys.requestHint",
+  "aiHub.teamKeys.requestNoOperator",
+  "aiHub.teamKeys.unknownAddress",
+  "aiHub.teamKeys.usedByMore",
+  "aiHub.teamKeys.usedByNobody",
+  "aiHub.teamKeys.usedByOne",
+  "aiHub.teamKeys.usedByTwo",
+  "aiHub.teamKeys.usedByUnknown",
   "app.runtimeBadge.desktopTitle",
   "app.runtimeBadge.webTitle",
   "app.shortcut.huddleMute",
@@ -4024,6 +4293,7 @@ export const messageKeys = [
   "search.state.shortHint",
   "search.state.shortHintMessages",
   "settings.agentUsage.cachedTokens",
+  "settings.agentUsage.clearHint",
   "settings.agentUsage.cost",
   "settings.agentUsage.costAtLeast",
   "settings.agentUsage.costUnreported",
@@ -4036,14 +4306,17 @@ export const messageKeys = [
   "settings.agentUsage.mineLine",
   "settings.agentUsage.offline",
   "settings.agentUsage.periodLine",
+  "settings.agentUsage.rangeUtc",
   "settings.agentUsage.reportNote",
   "settings.agentUsage.runs",
+  "settings.agentUsage.saving",
   "settings.agentUsage.selfReported",
   "settings.agentUsage.sharedLine",
   "settings.agentUsage.titleLine",
   "settings.agentUsage.tokens",
   "settings.agentUsage.tokensUnreported",
   "settings.agentUsage.unavailable",
+  "settings.agentUsage.unknownAgent",
   "settings.agentUsage.unpricedRuns",
   "settings.agentUsage.unreportedRuns",
   "settings.agentUsage.withMissingSubscription",
@@ -4165,6 +4438,31 @@ export const messageKeys = [
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
   "settings.appearance.wallpaperRejectUnsupported",
   "settings.appearance.wallpaperUseAsStill",
+  "settings.avatar.change",
+  "settings.avatar.changeAria",
+  "settings.avatar.changed",
+  "settings.avatar.conflict",
+  "settings.avatar.empty",
+  "settings.avatar.hint",
+  "settings.avatar.remove",
+  "settings.avatar.removeAria",
+  "settings.avatar.removeConfirm",
+  "settings.avatar.removed",
+  "settings.avatar.removeFailed",
+  "settings.avatar.removeQuestion",
+  "settings.avatar.removing",
+  "settings.avatar.removingStatus",
+  "settings.avatar.tooLarge",
+  "settings.avatar.tooOften",
+  "settings.avatar.typeInvalid",
+  "settings.avatar.unusable",
+  "settings.avatar.upload",
+  "settings.avatar.uploadAria",
+  "settings.avatar.uploaded",
+  "settings.avatar.uploadFailed",
+  "settings.avatar.uploading",
+  "settings.avatar.uploadingProgress",
+  "settings.avatar.uploadingProgressRemovable",
   "settings.bubble.adjustedNotice",
   "settings.bubble.apply",
   "settings.bubble.cornerLabel",
@@ -4218,6 +4516,139 @@ export const messageKeys = [
   "settings.connectionLog.updateCheckFailed",
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
+  "settings.copy.copied",
+  "settings.copy.failed",
+  "settings.copy.label",
+  "settings.deviceKeys.bindDelivered",
+  "settings.deviceKeys.bindHostOff",
+  "settings.deviceKeys.bindOtherHost",
+  "settings.deviceKeys.bindRefused",
+  "settings.deviceKeys.chipEndorsed",
+  "settings.deviceKeys.chipNotMacQr",
+  "settings.deviceKeys.chipNotQr",
+  "settings.deviceKeys.chipQrNeeded",
+  "settings.deviceKeys.chipRelinking",
+  "settings.deviceKeys.chipRelinkNeeded",
+  "settings.deviceKeys.chipSigning",
+  "settings.deviceKeys.chipUnregistered",
+  "settings.deviceKeys.chipUnsupported",
+  "settings.deviceKeys.chipWaiting",
+  "settings.deviceKeys.connectStart",
+  "settings.deviceKeys.daysAgo",
+  "settings.deviceKeys.description",
+  "settings.deviceKeys.endorsed",
+  "settings.deviceKeys.endorseFailed",
+  "settings.deviceKeys.endorseLead",
+  "settings.deviceKeys.endorsePanelAria",
+  "settings.deviceKeys.endorseStart",
+  "settings.deviceKeys.endorseTouchId",
+  "settings.deviceKeys.endorsing",
+  "settings.deviceKeys.fingerprintLabel",
+  "settings.deviceKeys.hostOff",
+  "settings.deviceKeys.hostOffDetail",
+  "settings.deviceKeys.hostOn",
+  "settings.deviceKeys.hostOnConfig",
+  "settings.deviceKeys.hostOnLatched",
+  "settings.deviceKeys.hostOnServer",
+  "settings.deviceKeys.hostOnUnreadable",
+  "settings.deviceKeys.hostResetBlocked",
+  "settings.deviceKeys.hostServerOnly",
+  "settings.deviceKeys.hostServerOnlyPinned",
+  "settings.deviceKeys.hostServerOnlyUnbound",
+  "settings.deviceKeys.hostServerOnlyUnpinned",
+  "settings.deviceKeys.hostSignatureTitle",
+  "settings.deviceKeys.hoursAgo",
+  "settings.deviceKeys.justNow",
+  "settings.deviceKeys.loading",
+  "settings.deviceKeys.localError",
+  "settings.deviceKeys.lockedRegister",
+  "settings.deviceKeys.lockedRelink",
+  "settings.deviceKeys.lockedUnsupported",
+  "settings.deviceKeys.minutesAgo",
+  "settings.deviceKeys.nameLabel",
+  "settings.deviceKeys.nameMatchesLink",
+  "settings.deviceKeys.nameNotInLinks",
+  "settings.deviceKeys.nameUnknown",
+  "settings.deviceKeys.nameUnverified",
+  "settings.deviceKeys.noFingerprint",
+  "settings.deviceKeys.noPhone",
+  "settings.deviceKeys.notMacQrDetail",
+  "settings.deviceKeys.notQrDetail",
+  "settings.deviceKeys.passwordHint",
+  "settings.deviceKeys.passwordLabel",
+  "settings.deviceKeys.phonesHeading",
+  "settings.deviceKeys.pinHostOff",
+  "settings.deviceKeys.pinNotYet",
+  "settings.deviceKeys.pinOk",
+  "settings.deviceKeys.pinOther",
+  "settings.deviceKeys.registeredAt",
+  "settings.deviceKeys.registeredAtLabel",
+  "settings.deviceKeys.registerFailed",
+  "settings.deviceKeys.registering",
+  "settings.deviceKeys.registerNeeded",
+  "settings.deviceKeys.registerStart",
+  "settings.deviceKeys.registerSubmit",
+  "settings.deviceKeys.registrationLost",
+  "settings.deviceKeys.relinkAction",
+  "settings.deviceKeys.relinkDetail",
+  "settings.deviceKeys.relinkDone",
+  "settings.deviceKeys.relinkDoneHostOff",
+  "settings.deviceKeys.relinkDoneOtherHost",
+  "settings.deviceKeys.relinkDoneRefused",
+  "settings.deviceKeys.relinkExplain",
+  "settings.deviceKeys.relinkFailed",
+  "settings.deviceKeys.relinkProgress",
+  "settings.deviceKeys.resend",
+  "settings.deviceKeys.resetAction",
+  "settings.deviceKeys.resetDeclined",
+  "settings.deviceKeys.resetDone",
+  "settings.deviceKeys.resetHint",
+  "settings.deviceKeys.resetKeptOn",
+  "settings.deviceKeys.revokeConfirm",
+  "settings.deviceKeys.revokedDelivered",
+  "settings.deviceKeys.revokedHostOff",
+  "settings.deviceKeys.revokedOtherHost",
+  "settings.deviceKeys.revokedRefused",
+  "settings.deviceKeys.revokeFailed",
+  "settings.deviceKeys.revokeHostToldServerNot",
+  "settings.deviceKeys.revokeLabel",
+  "settings.deviceKeys.revokeQuestion",
+  "settings.deviceKeys.revokeSignedServerNot",
+  "settings.deviceKeys.revoking",
+  "settings.deviceKeys.thisMac",
+  "settings.deviceKeys.title",
+  "settings.deviceKeys.unapprovableNotMacQr",
+  "settings.deviceKeys.unapprovableNotQr",
+  "settings.deviceKeys.unnamedPhone",
+  "settings.deviceLink.confirmNotUsed",
+  "settings.deviceLink.confirmRejected",
+  "settings.deviceLink.confirmSas",
+  "settings.deviceLink.connectedNamed",
+  "settings.deviceLink.copiedName",
+  "settings.deviceLink.copyName",
+  "settings.deviceLink.create",
+  "settings.deviceLink.createFailed",
+  "settings.deviceLink.creating",
+  "settings.deviceLink.embeddedCreating",
+  "settings.deviceLink.embeddedOffline",
+  "settings.deviceLink.expired",
+  "settings.deviceLink.humanOnly",
+  "settings.deviceLink.idle",
+  "settings.deviceLink.pending",
+  "settings.deviceLink.qrAria",
+  "settings.deviceLink.recreate",
+  "settings.deviceLink.remaining",
+  "settings.deviceLink.sasAria",
+  "settings.deviceLink.tooMany",
+  "settings.deviceLink.used",
+  "settings.deviceLink.usedByNamed",
+  "settings.devices.linkDescription",
+  "settings.devices.linkTitle",
+  "settings.devices.phoneRevokedDelivered",
+  "settings.devices.phoneRevokedHostOff",
+  "settings.devices.phoneRevokedOtherHost",
+  "settings.devices.phoneRevokedRefused",
+  "settings.devices.revokeSignFailed",
   "settings.font.defaultBadge",
   "settings.font.groupChineseSimplified",
   "settings.font.groupChineseTraditional",
@@ -4247,9 +4678,62 @@ export const messageKeys = [
   "settings.font.systemMonoDefault",
   "settings.font.systemMonoName",
   "settings.font.systemName",
+  "settings.invite.copyCard",
+  "settings.invite.copyCardDone",
+  "settings.invite.copyDeepLink",
+  "settings.invite.copyDeepLinkDone",
+  "settings.invite.createLabel",
+  "settings.invite.deepLink",
+  "settings.invite.description",
+  "settings.invite.emptyDetail",
+  "settings.invite.emptyHeadline",
+  "settings.invite.expires",
+  "settings.invite.expiresValue",
+  "settings.invite.expiryDays",
+  "settings.invite.expiryDetail",
+  "settings.invite.expiryLegend",
   "settings.invite.guestInvitesPaused",
+  "settings.invite.inviteCode",
+  "settings.invite.issuedHelp",
+  "settings.invite.issuedLead",
+  "settings.invite.issuedTitle",
+  "settings.invite.issueFailed",
+  "settings.invite.listDescription",
+  "settings.invite.listTitle",
+  "settings.invite.maxUsesHint",
+  "settings.invite.maxUsesInvalid",
+  "settings.invite.maxUsesLabel",
+  "settings.invite.newTitle",
+  "settings.invite.openMailDraft",
+  "settings.invite.operatorContact",
+  "settings.invite.operatorOnly",
   "settings.invite.roleDetailAdmin",
   "settings.invite.roleDetailMember",
+  "settings.invite.roleLegend",
+  "settings.invite.serverAddress",
+  "settings.invite.until",
+  "settings.invite.usedCount",
+  "settings.leaveWorkspace.confirm",
+  "settings.leaveWorkspace.description",
+  "settings.leaveWorkspace.label",
+  "settings.leaveWorkspace.leaving",
+  "settings.leaveWorkspace.question",
+  "settings.linkedDevices.current",
+  "settings.linkedDevices.currentReason",
+  "settings.linkedDevices.description",
+  "settings.linkedDevices.disconnect",
+  "settings.linkedDevices.disconnectConfirm",
+  "settings.linkedDevices.disconnecting",
+  "settings.linkedDevices.empty",
+  "settings.linkedDevices.forbidden",
+  "settings.linkedDevices.gone",
+  "settings.linkedDevices.linkedAt",
+  "settings.linkedDevices.loading",
+  "settings.linkedDevices.removed",
+  "settings.linkedDevices.revokeFailed",
+  "settings.linkedDevices.revokeQuestion",
+  "settings.linkedDevices.serverCurrentReason",
+  "settings.linkedDevices.title",
   "settings.memory.backToMemory",
   "settings.memory.backToMemoryAria",
   "settings.memory.backToPrevious",
@@ -4348,6 +4832,11 @@ export const messageKeys = [
   "settings.notifications.phoneDelaySaveFailed",
   "settings.notifications.threadReplyDescription",
   "settings.notifications.threadReplyName",
+  "settings.profile.accountDescription",
+  "settings.profile.accountTitle",
+  "settings.profile.description",
+  "settings.profile.displayNameLabel",
+  "settings.profile.handleLabel",
   "settings.profile.languageCurrent",
   "settings.profile.languageHint",
   "settings.profile.languageLabel",
@@ -4356,6 +4845,24 @@ export const messageKeys = [
   "settings.profile.languageReload",
   "settings.profile.languageRetry",
   "settings.profile.languageSystem",
+  "settings.profile.leaveTitle",
+  "settings.profile.loginTitle",
+  "settings.profile.logoutDescription",
+  "settings.profile.logoutLabel",
+  "settings.profile.memberIdLabel",
+  "settings.profile.save",
+  "settings.profile.title",
+  "settings.profile.workspaceIdLabel",
+  "settings.quota.checkedAgo",
+  "settings.quota.checkedJustNow",
+  "settings.quota.description",
+  "settings.quota.emptyDetail",
+  "settings.quota.emptyHeadline",
+  "settings.quota.notReported",
+  "settings.quota.outdated",
+  "settings.quota.remaining",
+  "settings.quota.resetPassed",
+  "settings.quota.title",
   "settings.sidebarColor.hint",
   "settings.sidebarColor.label",
   "settings.sidebarColor.loadError",
@@ -4497,6 +5004,85 @@ export const messageKeys = [
   "settings.updates.tooltipInstalling",
   "settings.updates.tooltipInstallingUnknown",
   "settings.updates.updateNow",
+  "settings.usage.allSettledNote",
+  "settings.usage.bucketLabel",
+  "settings.usage.bucketsSummary",
+  "settings.usage.budgetLimit",
+  "settings.usage.budgetNone",
+  "settings.usage.budgetPeriodStart",
+  "settings.usage.budgetReserved",
+  "settings.usage.budgetScope",
+  "settings.usage.budgetSpent",
+  "settings.usage.budgetTitle",
+  "settings.usage.byAgent",
+  "settings.usage.byAgentEmpty",
+  "settings.usage.byModel",
+  "settings.usage.byModelEmpty",
+  "settings.usage.description",
+  "settings.usage.emptyDetail",
+  "settings.usage.emptyHeadline",
+  "settings.usage.estimatedIncluded",
+  "settings.usage.estimatedTerm",
+  "settings.usage.inputTokens",
+  "settings.usage.outputTokens",
+  "settings.usage.partlyEstimatedNote",
+  "settings.usage.peakDay",
+  "settings.usage.peakMonth",
+  "settings.usage.peakWeek",
+  "settings.usage.periodLabel",
+  "settings.usage.settled",
+  "settings.usage.settledTerm",
+  "settings.usage.title",
+  "settings.usage.tokensLine",
+  "settings.usage.totalTitle",
+  "settings.usage.visibleScopeNote",
+  "settings.usage.widen",
+  "settings.workspace.avatarChange",
+  "settings.workspace.avatarHint",
+  "settings.workspace.avatarImageOnly",
+  "settings.workspace.avatarLabel",
+  "settings.workspace.avatarNone",
+  "settings.workspace.avatarOperatorOnly",
+  "settings.workspace.avatarReadonlyHint",
+  "settings.workspace.avatarTooLarge",
+  "settings.workspace.avatarUploadFailed",
+  "settings.workspace.avatarUploading",
+  "settings.workspace.createContact",
+  "settings.workspace.created",
+  "settings.workspace.createNameHint",
+  "settings.workspace.createSubmit",
+  "settings.workspace.createTitle",
+  "settings.workspace.generalDescription",
+  "settings.workspace.generalTitle",
+  "settings.workspace.idCopiedName",
+  "settings.workspace.idCopyName",
+  "settings.workspace.idLabel",
+  "settings.workspace.nameLabel",
+  "settings.workspace.nameSave",
+  "settings.workspace.ownerContact",
+  "settings.workspace.roleLabelsDescription",
+  "settings.workspace.roleLabelsOperatorOnly",
+  "settings.workspace.roleLabelsSave",
+  "settings.workspace.roleLabelsTitle",
+  "settings.workspace.slugLabel",
+  "settings.workspace.slugTaken",
+  "settings.workspace.unfurlDescription",
+  "settings.workspace.unfurlHint",
+  "settings.workspace.unfurlLabel",
+  "settings.workspace.unfurlOperatorOnly",
+  "settings.workspace.unfurlSaveError",
+  "settings.workspace.unfurlTitle",
+  "settings.workspace.unfurlTurningOff",
+  "settings.workspace.unfurlTurningOn",
+  "settings.workspace.welcomeAgent",
+  "settings.workspace.welcomeAgentDefault",
+  "settings.workspace.welcomeAgentHint",
+  "settings.workspace.welcomeDescription",
+  "settings.workspace.welcomeOperatorOnly",
+  "settings.workspace.welcomePrompt",
+  "settings.workspace.welcomeSave",
+  "settings.workspace.welcomeTitle",
+  "settings.workspace.workspaceNameLabel",
   "sidebar.action.acknowledge",
   "sidebar.action.closeChannelList",
   "sidebar.action.openChannelList",
@@ -5683,6 +6269,53 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.accounts.agentNamed": {
+    "name": "string"
+  },
+  "aiHub.accounts.claudeDrivePausedDetail": {},
+  "aiHub.accounts.desktopSubtitle": {},
+  "aiHub.accounts.line": {
+    "agent": "string",
+    "harness": "string"
+  },
+  "aiHub.accounts.lineWithChip": {
+    "agent": "string",
+    "chip": "string",
+    "harness": "string"
+  },
+  "aiHub.accounts.lineWithDetail": {
+    "detail": "string",
+    "line": "string"
+  },
+  "aiHub.accounts.myAgentsEmpty": {},
+  "aiHub.accounts.myAgentsFailed": {},
+  "aiHub.accounts.myAgentsHead": {},
+  "aiHub.accounts.myAgentsLoading": {},
+  "aiHub.accounts.myAgentsScope": {},
+  "aiHub.accounts.noAgent": {},
+  "aiHub.accounts.phoneApiKeyNote": {},
+  "aiHub.accounts.subscriptionHead": {},
+  "aiHub.accounts.subscriptionScope": {},
+  "aiHub.accounts.webApiKeyNote": {},
+  "aiHub.accounts.webSubtitle": {},
+  "aiHub.agents.active": {},
+  "aiHub.agents.columnAgent": {},
+  "aiHub.agents.columnBrain": {},
+  "aiHub.agents.columnCallable": {},
+  "aiHub.agents.columnCost": {},
+  "aiHub.agents.columnStatus": {},
+  "aiHub.agents.empty": {},
+  "aiHub.agents.emptyCanCreate": {},
+  "aiHub.agents.emptyCannotCreate": {},
+  "aiHub.agents.inactive": {},
+  "aiHub.agents.loadFailed": {},
+  "aiHub.agents.loading": {},
+  "aiHub.agents.locked": {},
+  "aiHub.agents.manageLine": {},
+  "aiHub.agents.offline": {},
+  "aiHub.agents.paused": {},
+  "aiHub.agents.statusUnknown": {},
+  "aiHub.agents.tableLabel": {},
   "aiHub.agents.tagline": {},
   "aiHub.attention.summaryUnsetDetail": {},
   "aiHub.attention.summaryUnsetTitle": {},
@@ -5692,10 +6325,120 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.create.audienceOperators": {},
+  "aiHub.create.denied": {},
+  "aiHub.create.description": {},
+  "aiHub.create.desktopHint": {},
+  "aiHub.create.externalDescription": {},
+  "aiHub.create.externalOff": {},
+  "aiHub.create.externalTitle": {},
+  "aiHub.create.pending": {},
+  "aiHub.create.serverOff": {},
+  "aiHub.create.teamDescription": {},
+  "aiHub.create.teamTitle": {},
+  "aiHub.create.unavailable": {},
+  "aiHub.create.webReason": {},
+  "aiHub.defaults.columnFeature": {},
+  "aiHub.defaults.columnServes": {},
+  "aiHub.defaults.columnUnset": {},
+  "aiHub.defaults.columnUses": {},
+  "aiHub.defaults.featureGuardrail": {},
+  "aiHub.defaults.featureLocalTerminal": {},
+  "aiHub.defaults.featureRemoteWork": {},
+  "aiHub.defaults.featureSummary": {},
+  "aiHub.defaults.featureTeamAgent": {},
+  "aiHub.defaults.footPersonal": {},
+  "aiHub.defaults.footTeam": {},
+  "aiHub.defaults.hintAppCommand": {},
+  "aiHub.defaults.hintGuardrail": {},
+  "aiHub.defaults.hintLocalTerminal": {},
+  "aiHub.defaults.hintRemoteWork": {},
+  "aiHub.defaults.hintSummary": {},
+  "aiHub.defaults.hintTeamAgent": {},
+  "aiHub.defaults.servesMe": {},
+  "aiHub.defaults.servesTeam": {},
+  "aiHub.defaults.unsetAppCommandNoKey": {},
+  "aiHub.defaults.unsetAppCommandTopKey": {},
+  "aiHub.defaults.unsetAskEachTime": {},
+  "aiHub.defaults.unsetMacDefaultLogin": {},
+  "aiHub.defaults.unsetOff": {},
+  "aiHub.defaults.unsetSummaryNoKey": {},
+  "aiHub.defaults.unsetSummaryTopKey": {},
+  "aiHub.defaults.unsetTeamAgentAbsent": {},
+  "aiHub.defaults.unsetTeamAgentMock": {},
+  "aiHub.defaults.unsetTeamAgentTopKey": {},
+  "aiHub.external.codeHostAction": {},
   "aiHub.external.codeHostSummary": {},
+  "aiHub.external.codeHostText": {},
   "aiHub.external.codeHostTitle": {},
   "aiHub.external.collapse": {},
   "aiHub.external.listLabel": {},
+  "aiHub.external.notFound": {},
+  "aiHub.external.permission": {},
+  "aiHub.externalRow.appsCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.appsDetail1": {},
+  "aiHub.externalRow.appsSettingsLine": {},
+  "aiHub.externalRow.appsSummary": {},
+  "aiHub.externalRow.appsTitle": {},
+  "aiHub.externalRow.externalAgentsCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.externalAgentsDetail1": {},
+  "aiHub.externalRow.externalAgentsDetail2": {},
+  "aiHub.externalRow.externalAgentsDetailLegacy": {},
+  "aiHub.externalRow.externalAgentsLegacy": {},
+  "aiHub.externalRow.externalAgentsSettingsLine": {},
+  "aiHub.externalRow.externalAgentsSummary": {},
+  "aiHub.externalRow.externalAgentsTitle": {},
+  "aiHub.externalRow.githubDetail1": {},
+  "aiHub.externalRow.githubDetail2": {},
+  "aiHub.externalRow.githubSummary": {},
+  "aiHub.externalRow.githubTitle": {},
+  "aiHub.externalRow.hostedBotInviteCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.hostedBotInviteSummary": {},
+  "aiHub.externalRow.hostedBotInviteTitle": {},
+  "aiHub.externalRow.incomingCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.incomingDetail1": {},
+  "aiHub.externalRow.incomingDetail2": {},
+  "aiHub.externalRow.incomingDetailLegacy": {},
+  "aiHub.externalRow.incomingLegacy": {},
+  "aiHub.externalRow.incomingSettingsLine": {},
+  "aiHub.externalRow.incomingSummary": {},
+  "aiHub.externalRow.incomingTitle": {},
+  "aiHub.externalRow.outgoingCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.outgoingDetail1": {},
+  "aiHub.externalRow.outgoingDetail2": {},
+  "aiHub.externalRow.outgoingDetailLegacy": {},
+  "aiHub.externalRow.outgoingLegacy": {},
+  "aiHub.externalRow.outgoingSettingsLine": {},
+  "aiHub.externalRow.outgoingSummary": {},
+  "aiHub.externalRow.outgoingTitle": {},
+  "aiHub.glossary.agentMeaning": {},
+  "aiHub.glossary.agentTerm": {},
+  "aiHub.glossary.callableByMeaning": {},
+  "aiHub.glossary.callableByTerm": {},
+  "aiHub.glossary.costMeaning": {},
+  "aiHub.glossary.costTerm": {},
+  "aiHub.glossary.defaultAiMeaning": {},
+  "aiHub.glossary.defaultAiTerm": {},
+  "aiHub.glossary.externalConnectionMeaning": {},
+  "aiHub.glossary.externalConnectionTerm": {},
+  "aiHub.glossary.myAiAccountMeaning": {},
+  "aiHub.glossary.myAiAccountTerm": {},
+  "aiHub.glossary.myWorkMeaning": {},
+  "aiHub.glossary.myWorkTerm": {},
+  "aiHub.glossary.personalKeyMeaning": {},
+  "aiHub.glossary.personalKeyTerm": {},
+  "aiHub.glossary.teamAiKeyMeaning": {},
+  "aiHub.glossary.teamAiKeyTerm": {},
   "aiHub.hero.agentBrainPair": {
     "brain": "string",
     "name": "string"
@@ -5713,6 +6456,68 @@ export const argumentSpecs = {
   "aiHub.hero.operatorDecides": {},
   "aiHub.hero.otherAgents": {},
   "aiHub.hero.viewAgent": {},
+  "aiHub.hub.agentsPageTagline": {},
+  "aiHub.hub.defaultAiDescription": {},
+  "aiHub.hub.loginNotStored": {},
+  "aiHub.hub.phoneAccountsNotice": {},
+  "aiHub.hub.subtitle": {},
+  "aiHub.hub.webAccountsNotice": {},
+  "aiHub.labels.anyone": {},
+  "aiHub.labels.callableOnlyMe": {},
+  "aiHub.labels.callableOnlyOwnerCreator": {},
+  "aiHub.labels.callableOnlyOwnerNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.costExternal": {},
+  "aiHub.labels.costOwnerCreator": {},
+  "aiHub.labels.costOwnerNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.costTeam": {},
+  "aiHub.labels.external": {},
+  "aiHub.labels.externalSelfRun": {},
+  "aiHub.labels.macOff": {},
+  "aiHub.labels.macOffDetail": {},
+  "aiHub.labels.macOn": {},
+  "aiHub.labels.mentionLine": {
+    "brain": "string",
+    "callable": "string"
+  },
+  "aiHub.labels.mentionLineStatus": {
+    "brain": "string",
+    "callable": "string",
+    "status": "string"
+  },
+  "aiHub.labels.mentionLineStatusFirst": {
+    "brain": "string",
+    "callable": "string",
+    "status": "string"
+  },
+  "aiHub.labels.myMacOn": {},
+  "aiHub.labels.mySubscription": {},
+  "aiHub.labels.mySubscriptionHarness": {
+    "harness": "string"
+  },
+  "aiHub.labels.onlyMe": {},
+  "aiHub.labels.onlyOwnerCreator": {},
+  "aiHub.labels.onlyOwnerNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.ownerSubscriptionCreator": {},
+  "aiHub.labels.ownerSubscriptionNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.pausedDetail": {},
+  "aiHub.labels.personalKey": {},
+  "aiHub.labels.personalSubscription": {},
+  "aiHub.labels.personalSubscriptionHarness": {
+    "harness": "string"
+  },
+  "aiHub.labels.teamAiKey": {},
+  "aiHub.labels.teamAiKeyProvider": {
+    "provider": "string"
+  },
+  "aiHub.labels.teamKey": {},
   "aiHub.memory.actionOpenSettings": {},
   "aiHub.memory.actionViewMemory": {},
   "aiHub.memory.bannerPickAi": {},
@@ -5747,12 +6552,67 @@ export const argumentSpecs = {
   "aiHub.memory.whatControlsInSettings": {},
   "aiHub.memory.whatDmExcluded": {},
   "aiHub.memory.whatTitle": {},
+  "aiHub.mention.lockedHint": {},
+  "aiHub.mention.noticeAndOthers": {
+    "count": "number",
+    "first": "string"
+  },
   "aiHub.modelsKeys.groupMineNote": {},
   "aiHub.modelsKeys.keyMore": {},
   "aiHub.modelsKeys.readOnlyFoot": {},
   "aiHub.modelsKeys.summaryRestingReason": {},
   "aiHub.modelsKeys.tableDescription": {},
   "aiHub.modelsKeys.tableTitle": {},
+  "aiHub.nav.agentsPageLine": {},
+  "aiHub.nav.movedToHub": {},
+  "aiHub.nav.openInAi": {},
+  "aiHub.nav.paneNote": {},
+  "aiHub.notice.composerNonOwnerCreator": {
+    "agent": "string",
+    "josa": "string",
+    "order": "string"
+  },
+  "aiHub.notice.composerNonOwnerNamed": {
+    "agent": "string",
+    "josa": "string",
+    "order": "string",
+    "owner": "string"
+  },
+  "aiHub.notice.composerPaused": {
+    "agent": "string",
+    "josa": "string",
+    "order": "string"
+  },
+  "aiHub.notice.hostOfflineCreator": {},
+  "aiHub.notice.hostOfflineMine": {},
+  "aiHub.notice.hostOfflineNamed": {
+    "owner": "string"
+  },
+  "aiHub.notice.nonOwnerCreator": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string"
+  },
+  "aiHub.notice.nonOwnerNamed": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string",
+    "owner": "string"
+  },
+  "aiHub.notice.nonOwnerTeamCreator": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string",
+    "team": "string"
+  },
+  "aiHub.notice.nonOwnerTeamNamed": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string",
+    "owner": "string",
+    "team": "string"
+  },
+  "aiHub.notice.willNotAnswer": {},
   "aiHub.overview.agentsDescription": {},
   "aiHub.overview.callableEveryone": {
     "count": "number"
@@ -5762,11 +6622,17 @@ export const argumentSpecs = {
   },
   "aiHub.overview.chipChecking": {},
   "aiHub.overview.chipDesktopOnly": {},
+  "aiHub.overview.chipEveryone": {},
+  "aiHub.overview.chipKindNotKnown": {},
   "aiHub.overview.chipKindUnknown": {
     "count": "number"
   },
+  "aiHub.overview.chipLoginNeeded": {},
   "aiHub.overview.chipNotConnected": {},
+  "aiHub.overview.chipOnlyMe": {},
+  "aiHub.overview.chipOperatorOnly": {},
   "aiHub.overview.chipReadFailed": {},
+  "aiHub.overview.chipReady": {},
   "aiHub.overview.countItems": {
     "count": "number"
   },
@@ -5788,17 +6654,56 @@ export const argumentSpecs = {
   "aiHub.overview.externalIncoming": {},
   "aiHub.overview.externalOutgoing": {},
   "aiHub.overview.modelsDescription": {},
+  "aiHub.overview.nextGoMyTools": {},
+  "aiHub.overview.nextLoginNeeded": {},
   "aiHub.overview.nudgeAction": {},
   "aiHub.overview.nudgeDetail": {},
   "aiHub.overview.nudgeTitle": {},
   "aiHub.overview.open": {},
+  "aiHub.overview.openAgents": {},
+  "aiHub.overview.openExternal": {},
+  "aiHub.overview.openMyTools": {},
   "aiHub.overview.openSection": {
     "title": "string"
   },
+  "aiHub.overview.openTeamKeys": {},
   "aiHub.overview.personalOnly": {},
+  "aiHub.overview.sharedByTeam": {},
   "aiHub.overview.statusListLabel": {
     "title": "string"
   },
+  "aiHub.overview.webNote": {},
+  "aiHub.personalKeys.columnCompany": {},
+  "aiHub.personalKeys.columnHolder": {},
+  "aiHub.personalKeys.columnIssuedAt": {},
+  "aiHub.personalKeys.columnStatus": {},
+  "aiHub.personalKeys.empty": {},
+  "aiHub.personalKeys.formAddressFixed": {},
+  "aiHub.personalKeys.formHolder": {},
+  "aiHub.personalKeys.formHolderPlaceholder": {},
+  "aiHub.personalKeys.formHolderRequired": {},
+  "aiHub.personalKeys.formKey": {},
+  "aiHub.personalKeys.formKeyCleared": {},
+  "aiHub.personalKeys.formKeyHint": {},
+  "aiHub.personalKeys.formKeyPlaceholder": {},
+  "aiHub.personalKeys.formKeyRequired": {},
+  "aiHub.personalKeys.formLabel": {},
+  "aiHub.personalKeys.formLabelHint": {},
+  "aiHub.personalKeys.formNoHolder": {},
+  "aiHub.personalKeys.formNoProviders": {},
+  "aiHub.personalKeys.formProvider": {},
+  "aiHub.personalKeys.formSubmit": {},
+  "aiHub.personalKeys.formSubmitting": {},
+  "aiHub.personalKeys.formTitle": {},
+  "aiHub.personalKeys.heading": {},
+  "aiHub.personalKeys.holderGone": {},
+  "aiHub.personalKeys.issue": {},
+  "aiHub.personalKeys.loadFailed": {},
+  "aiHub.personalKeys.operatorBody": {},
+  "aiHub.personalKeys.operatorOnly": {},
+  "aiHub.personalKeys.operatorScope": {},
+  "aiHub.personalKeys.revoke": {},
+  "aiHub.status.inquiry": {},
   "aiHub.tabs.agents": {},
   "aiHub.tabs.external": {},
   "aiHub.tabs.memory": {},
@@ -5806,6 +6711,54 @@ export const argumentSpecs = {
   "aiHub.tabs.myTools": {},
   "aiHub.tabs.navLabel": {},
   "aiHub.tabs.overview": {},
+  "aiHub.teamKeys.addKey": {},
+  "aiHub.teamKeys.agentsUnknown": {},
+  "aiHub.teamKeys.chainToggle": {},
+  "aiHub.teamKeys.checkFirst": {},
+  "aiHub.teamKeys.columnCompany": {},
+  "aiHub.teamKeys.columnKey": {},
+  "aiHub.teamKeys.columnStatus": {},
+  "aiHub.teamKeys.columnUsedBy": {},
+  "aiHub.teamKeys.emptyLine": {},
+  "aiHub.teamKeys.fallbackBadge": {},
+  "aiHub.teamKeys.featureAppCommand": {},
+  "aiHub.teamKeys.featureChannelSummary": {},
+  "aiHub.teamKeys.featureGreeting": {},
+  "aiHub.teamKeys.featureTeamAgent": {},
+  "aiHub.teamKeys.firstKeyBadge": {},
+  "aiHub.teamKeys.firstKeyNote": {},
+  "aiHub.teamKeys.keyNone": {},
+  "aiHub.teamKeys.keysHeading": {},
+  "aiHub.teamKeys.lastCheckUnknown": {},
+  "aiHub.teamKeys.mockLine": {},
+  "aiHub.teamKeys.modelsClaude": {},
+  "aiHub.teamKeys.modelsGpt": {},
+  "aiHub.teamKeys.noAnswerLine": {},
+  "aiHub.teamKeys.operatorOnly": {},
+  "aiHub.teamKeys.operatorOnlyNamed": {
+    "name": "string"
+  },
+  "aiHub.teamKeys.requestDm": {
+    "name": "string"
+  },
+  "aiHub.teamKeys.requestHeading": {},
+  "aiHub.teamKeys.requestHint": {},
+  "aiHub.teamKeys.requestNoOperator": {},
+  "aiHub.teamKeys.unknownAddress": {},
+  "aiHub.teamKeys.usedByMore": {
+    "count": "number",
+    "first": "string",
+    "second": "string"
+  },
+  "aiHub.teamKeys.usedByNobody": {},
+  "aiHub.teamKeys.usedByOne": {
+    "first": "string"
+  },
+  "aiHub.teamKeys.usedByTwo": {
+    "first": "string",
+    "second": "string"
+  },
+  "aiHub.teamKeys.usedByUnknown": {},
   "app.runtimeBadge.desktopTitle": {},
   "app.runtimeBadge.webTitle": {},
   "app.shortcut.huddleMute": {},
@@ -11115,6 +12068,7 @@ export const argumentSpecs = {
   "settings.agentUsage.cachedTokens": {
     "count": "number"
   },
+  "settings.agentUsage.clearHint": {},
   "settings.agentUsage.cost": {
     "cost": "string"
   },
@@ -11137,10 +12091,15 @@ export const argumentSpecs = {
   "settings.agentUsage.periodLine": {
     "line": "string"
   },
+  "settings.agentUsage.rangeUtc": {
+    "from": "string",
+    "to": "string"
+  },
   "settings.agentUsage.reportNote": {},
   "settings.agentUsage.runs": {
     "count": "number"
   },
+  "settings.agentUsage.saving": {},
   "settings.agentUsage.selfReported": {},
   "settings.agentUsage.sharedLine": {
     "line": "string"
@@ -11153,6 +12112,7 @@ export const argumentSpecs = {
   },
   "settings.agentUsage.tokensUnreported": {},
   "settings.agentUsage.unavailable": {},
+  "settings.agentUsage.unknownAgent": {},
   "settings.agentUsage.unpricedRuns": {
     "count": "number"
   },
@@ -11327,6 +12287,35 @@ export const argumentSpecs = {
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": {},
   "settings.appearance.wallpaperRejectUnsupported": {},
   "settings.appearance.wallpaperUseAsStill": {},
+  "settings.avatar.change": {},
+  "settings.avatar.changeAria": {},
+  "settings.avatar.changed": {},
+  "settings.avatar.conflict": {},
+  "settings.avatar.empty": {},
+  "settings.avatar.hint": {},
+  "settings.avatar.remove": {},
+  "settings.avatar.removeAria": {},
+  "settings.avatar.removeConfirm": {},
+  "settings.avatar.removed": {},
+  "settings.avatar.removeFailed": {},
+  "settings.avatar.removeQuestion": {},
+  "settings.avatar.removing": {},
+  "settings.avatar.removingStatus": {},
+  "settings.avatar.tooLarge": {},
+  "settings.avatar.tooOften": {},
+  "settings.avatar.typeInvalid": {},
+  "settings.avatar.unusable": {},
+  "settings.avatar.upload": {},
+  "settings.avatar.uploadAria": {},
+  "settings.avatar.uploaded": {},
+  "settings.avatar.uploadFailed": {},
+  "settings.avatar.uploading": {},
+  "settings.avatar.uploadingProgress": {
+    "percent": "string"
+  },
+  "settings.avatar.uploadingProgressRemovable": {
+    "percent": "string"
+  },
   "settings.bubble.adjustedNotice": {
     "input": "string",
     "used": "string"
@@ -11392,6 +12381,164 @@ export const argumentSpecs = {
   "settings.connectionLog.updateCheckFailed": {},
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
+  "settings.copy.copied": {},
+  "settings.copy.failed": {},
+  "settings.copy.label": {},
+  "settings.deviceKeys.bindDelivered": {},
+  "settings.deviceKeys.bindHostOff": {},
+  "settings.deviceKeys.bindOtherHost": {},
+  "settings.deviceKeys.bindRefused": {},
+  "settings.deviceKeys.chipEndorsed": {},
+  "settings.deviceKeys.chipNotMacQr": {},
+  "settings.deviceKeys.chipNotQr": {},
+  "settings.deviceKeys.chipQrNeeded": {},
+  "settings.deviceKeys.chipRelinking": {},
+  "settings.deviceKeys.chipRelinkNeeded": {},
+  "settings.deviceKeys.chipSigning": {},
+  "settings.deviceKeys.chipUnregistered": {},
+  "settings.deviceKeys.chipUnsupported": {},
+  "settings.deviceKeys.chipWaiting": {},
+  "settings.deviceKeys.connectStart": {},
+  "settings.deviceKeys.daysAgo": {
+    "count": "number"
+  },
+  "settings.deviceKeys.description": {},
+  "settings.deviceKeys.endorsed": {
+    "name": "string"
+  },
+  "settings.deviceKeys.endorseFailed": {},
+  "settings.deviceKeys.endorseLead": {},
+  "settings.deviceKeys.endorsePanelAria": {
+    "name": "string"
+  },
+  "settings.deviceKeys.endorseStart": {},
+  "settings.deviceKeys.endorseTouchId": {},
+  "settings.deviceKeys.endorsing": {},
+  "settings.deviceKeys.fingerprintLabel": {},
+  "settings.deviceKeys.hostOff": {},
+  "settings.deviceKeys.hostOffDetail": {},
+  "settings.deviceKeys.hostOn": {},
+  "settings.deviceKeys.hostOnConfig": {},
+  "settings.deviceKeys.hostOnLatched": {},
+  "settings.deviceKeys.hostOnServer": {},
+  "settings.deviceKeys.hostOnUnreadable": {},
+  "settings.deviceKeys.hostResetBlocked": {},
+  "settings.deviceKeys.hostServerOnly": {},
+  "settings.deviceKeys.hostServerOnlyPinned": {},
+  "settings.deviceKeys.hostServerOnlyUnbound": {},
+  "settings.deviceKeys.hostServerOnlyUnpinned": {},
+  "settings.deviceKeys.hostSignatureTitle": {},
+  "settings.deviceKeys.hoursAgo": {
+    "count": "number"
+  },
+  "settings.deviceKeys.justNow": {},
+  "settings.deviceKeys.loading": {},
+  "settings.deviceKeys.localError": {},
+  "settings.deviceKeys.lockedRegister": {},
+  "settings.deviceKeys.lockedRelink": {},
+  "settings.deviceKeys.lockedUnsupported": {},
+  "settings.deviceKeys.minutesAgo": {
+    "count": "number"
+  },
+  "settings.deviceKeys.nameLabel": {},
+  "settings.deviceKeys.nameMatchesLink": {},
+  "settings.deviceKeys.nameNotInLinks": {},
+  "settings.deviceKeys.nameUnknown": {},
+  "settings.deviceKeys.nameUnverified": {},
+  "settings.deviceKeys.noFingerprint": {},
+  "settings.deviceKeys.noPhone": {},
+  "settings.deviceKeys.notMacQrDetail": {},
+  "settings.deviceKeys.notQrDetail": {},
+  "settings.deviceKeys.passwordHint": {},
+  "settings.deviceKeys.passwordLabel": {},
+  "settings.deviceKeys.phonesHeading": {},
+  "settings.deviceKeys.pinHostOff": {},
+  "settings.deviceKeys.pinNotYet": {},
+  "settings.deviceKeys.pinOk": {},
+  "settings.deviceKeys.pinOther": {},
+  "settings.deviceKeys.registeredAt": {
+    "date": "string",
+    "relative": "string"
+  },
+  "settings.deviceKeys.registeredAtLabel": {},
+  "settings.deviceKeys.registerFailed": {},
+  "settings.deviceKeys.registering": {},
+  "settings.deviceKeys.registerNeeded": {},
+  "settings.deviceKeys.registerStart": {},
+  "settings.deviceKeys.registerSubmit": {},
+  "settings.deviceKeys.registrationLost": {},
+  "settings.deviceKeys.relinkAction": {},
+  "settings.deviceKeys.relinkDetail": {},
+  "settings.deviceKeys.relinkDone": {},
+  "settings.deviceKeys.relinkDoneHostOff": {},
+  "settings.deviceKeys.relinkDoneOtherHost": {},
+  "settings.deviceKeys.relinkDoneRefused": {},
+  "settings.deviceKeys.relinkExplain": {},
+  "settings.deviceKeys.relinkFailed": {},
+  "settings.deviceKeys.relinkProgress": {},
+  "settings.deviceKeys.resend": {},
+  "settings.deviceKeys.resetAction": {},
+  "settings.deviceKeys.resetDeclined": {},
+  "settings.deviceKeys.resetDone": {},
+  "settings.deviceKeys.resetHint": {},
+  "settings.deviceKeys.resetKeptOn": {},
+  "settings.deviceKeys.revokeConfirm": {},
+  "settings.deviceKeys.revokedDelivered": {},
+  "settings.deviceKeys.revokedHostOff": {},
+  "settings.deviceKeys.revokedOtherHost": {},
+  "settings.deviceKeys.revokedRefused": {},
+  "settings.deviceKeys.revokeFailed": {},
+  "settings.deviceKeys.revokeHostToldServerNot": {
+    "reason": "string"
+  },
+  "settings.deviceKeys.revokeLabel": {},
+  "settings.deviceKeys.revokeQuestion": {},
+  "settings.deviceKeys.revokeSignedServerNot": {
+    "reason": "string"
+  },
+  "settings.deviceKeys.revoking": {},
+  "settings.deviceKeys.thisMac": {},
+  "settings.deviceKeys.title": {},
+  "settings.deviceKeys.unapprovableNotMacQr": {},
+  "settings.deviceKeys.unapprovableNotQr": {},
+  "settings.deviceKeys.unnamedPhone": {},
+  "settings.deviceLink.confirmNotUsed": {},
+  "settings.deviceLink.confirmRejected": {},
+  "settings.deviceLink.confirmSas": {},
+  "settings.deviceLink.connectedNamed": {
+    "name": "string"
+  },
+  "settings.deviceLink.copiedName": {},
+  "settings.deviceLink.copyName": {},
+  "settings.deviceLink.create": {},
+  "settings.deviceLink.createFailed": {},
+  "settings.deviceLink.creating": {},
+  "settings.deviceLink.embeddedCreating": {},
+  "settings.deviceLink.embeddedOffline": {},
+  "settings.deviceLink.expired": {},
+  "settings.deviceLink.humanOnly": {},
+  "settings.deviceLink.idle": {},
+  "settings.deviceLink.pending": {},
+  "settings.deviceLink.qrAria": {},
+  "settings.deviceLink.recreate": {},
+  "settings.deviceLink.remaining": {
+    "seconds": "number"
+  },
+  "settings.deviceLink.sasAria": {
+    "sas": "string"
+  },
+  "settings.deviceLink.tooMany": {},
+  "settings.deviceLink.used": {},
+  "settings.deviceLink.usedByNamed": {
+    "name": "string"
+  },
+  "settings.devices.linkDescription": {},
+  "settings.devices.linkTitle": {},
+  "settings.devices.phoneRevokedDelivered": {},
+  "settings.devices.phoneRevokedHostOff": {},
+  "settings.devices.phoneRevokedOtherHost": {},
+  "settings.devices.phoneRevokedRefused": {},
+  "settings.devices.revokeSignFailed": {},
   "settings.font.defaultBadge": {},
   "settings.font.groupChineseSimplified": {},
   "settings.font.groupChineseTraditional": {},
@@ -11427,9 +12574,78 @@ export const argumentSpecs = {
   "settings.font.systemMonoDefault": {},
   "settings.font.systemMonoName": {},
   "settings.font.systemName": {},
+  "settings.invite.copyCard": {},
+  "settings.invite.copyCardDone": {},
+  "settings.invite.copyDeepLink": {},
+  "settings.invite.copyDeepLinkDone": {},
+  "settings.invite.createLabel": {},
+  "settings.invite.deepLink": {},
+  "settings.invite.description": {},
+  "settings.invite.emptyDetail": {},
+  "settings.invite.emptyHeadline": {},
+  "settings.invite.expires": {},
+  "settings.invite.expiresValue": {
+    "date": "string",
+    "max": "number"
+  },
+  "settings.invite.expiryDays": {
+    "days": "number"
+  },
+  "settings.invite.expiryDetail": {
+    "date": "string"
+  },
+  "settings.invite.expiryLegend": {},
   "settings.invite.guestInvitesPaused": {},
+  "settings.invite.inviteCode": {},
+  "settings.invite.issuedHelp": {},
+  "settings.invite.issuedLead": {},
+  "settings.invite.issuedTitle": {},
+  "settings.invite.issueFailed": {},
+  "settings.invite.listDescription": {},
+  "settings.invite.listTitle": {},
+  "settings.invite.maxUsesHint": {},
+  "settings.invite.maxUsesInvalid": {},
+  "settings.invite.maxUsesLabel": {},
+  "settings.invite.newTitle": {},
+  "settings.invite.openMailDraft": {},
+  "settings.invite.operatorContact": {},
+  "settings.invite.operatorOnly": {},
   "settings.invite.roleDetailAdmin": {},
   "settings.invite.roleDetailMember": {},
+  "settings.invite.roleLegend": {},
+  "settings.invite.serverAddress": {},
+  "settings.invite.until": {
+    "date": "string"
+  },
+  "settings.invite.usedCount": {
+    "max": "number",
+    "used": "number"
+  },
+  "settings.leaveWorkspace.confirm": {},
+  "settings.leaveWorkspace.description": {},
+  "settings.leaveWorkspace.label": {},
+  "settings.leaveWorkspace.leaving": {},
+  "settings.leaveWorkspace.question": {},
+  "settings.linkedDevices.current": {},
+  "settings.linkedDevices.currentReason": {},
+  "settings.linkedDevices.description": {},
+  "settings.linkedDevices.disconnect": {},
+  "settings.linkedDevices.disconnectConfirm": {},
+  "settings.linkedDevices.disconnecting": {},
+  "settings.linkedDevices.empty": {},
+  "settings.linkedDevices.forbidden": {},
+  "settings.linkedDevices.gone": {},
+  "settings.linkedDevices.linkedAt": {
+    "date": "string"
+  },
+  "settings.linkedDevices.loading": {},
+  "settings.linkedDevices.removed": {
+    "name": "string"
+  },
+  "settings.linkedDevices.revokeFailed": {},
+  "settings.linkedDevices.revokeQuestion": {},
+  "settings.linkedDevices.serverCurrentReason": {},
+  "settings.linkedDevices.title": {},
   "settings.memory.backToMemory": {},
   "settings.memory.backToMemoryAria": {},
   "settings.memory.backToPrevious": {},
@@ -11554,6 +12770,11 @@ export const argumentSpecs = {
   "settings.notifications.phoneDelaySaveFailed": {},
   "settings.notifications.threadReplyDescription": {},
   "settings.notifications.threadReplyName": {},
+  "settings.profile.accountDescription": {},
+  "settings.profile.accountTitle": {},
+  "settings.profile.description": {},
+  "settings.profile.displayNameLabel": {},
+  "settings.profile.handleLabel": {},
   "settings.profile.languageCurrent": {
     "languageName": "string"
   },
@@ -11564,6 +12785,29 @@ export const argumentSpecs = {
   "settings.profile.languageReload": {},
   "settings.profile.languageRetry": {},
   "settings.profile.languageSystem": {},
+  "settings.profile.leaveTitle": {},
+  "settings.profile.loginTitle": {},
+  "settings.profile.logoutDescription": {},
+  "settings.profile.logoutLabel": {},
+  "settings.profile.memberIdLabel": {},
+  "settings.profile.save": {},
+  "settings.profile.title": {},
+  "settings.profile.workspaceIdLabel": {},
+  "settings.quota.checkedAgo": {
+    "amount": "string",
+    "unit": "string"
+  },
+  "settings.quota.checkedJustNow": {},
+  "settings.quota.description": {},
+  "settings.quota.emptyDetail": {},
+  "settings.quota.emptyHeadline": {},
+  "settings.quota.notReported": {},
+  "settings.quota.outdated": {},
+  "settings.quota.remaining": {
+    "percent": "string"
+  },
+  "settings.quota.resetPassed": {},
+  "settings.quota.title": {},
   "settings.sidebarColor.hint": {},
   "settings.sidebarColor.label": {},
   "settings.sidebarColor.loadError": {},
@@ -11757,6 +13001,92 @@ export const argumentSpecs = {
   },
   "settings.updates.tooltipInstallingUnknown": {},
   "settings.updates.updateNow": {},
+  "settings.usage.allSettledNote": {},
+  "settings.usage.bucketLabel": {},
+  "settings.usage.bucketsSummary": {
+    "count": "string"
+  },
+  "settings.usage.budgetLimit": {},
+  "settings.usage.budgetNone": {},
+  "settings.usage.budgetPeriodStart": {},
+  "settings.usage.budgetReserved": {},
+  "settings.usage.budgetScope": {},
+  "settings.usage.budgetSpent": {},
+  "settings.usage.budgetTitle": {},
+  "settings.usage.byAgent": {},
+  "settings.usage.byAgentEmpty": {},
+  "settings.usage.byModel": {},
+  "settings.usage.byModelEmpty": {},
+  "settings.usage.description": {},
+  "settings.usage.emptyDetail": {},
+  "settings.usage.emptyHeadline": {},
+  "settings.usage.estimatedIncluded": {},
+  "settings.usage.estimatedTerm": {},
+  "settings.usage.inputTokens": {},
+  "settings.usage.outputTokens": {},
+  "settings.usage.partlyEstimatedNote": {},
+  "settings.usage.peakDay": {},
+  "settings.usage.peakMonth": {},
+  "settings.usage.peakWeek": {},
+  "settings.usage.periodLabel": {},
+  "settings.usage.settled": {},
+  "settings.usage.settledTerm": {},
+  "settings.usage.title": {},
+  "settings.usage.tokensLine": {
+    "input": "string",
+    "output": "string"
+  },
+  "settings.usage.totalTitle": {},
+  "settings.usage.visibleScopeNote": {},
+  "settings.usage.widen": {},
+  "settings.workspace.avatarChange": {},
+  "settings.workspace.avatarHint": {},
+  "settings.workspace.avatarImageOnly": {},
+  "settings.workspace.avatarLabel": {},
+  "settings.workspace.avatarNone": {},
+  "settings.workspace.avatarOperatorOnly": {},
+  "settings.workspace.avatarReadonlyHint": {},
+  "settings.workspace.avatarTooLarge": {},
+  "settings.workspace.avatarUploadFailed": {},
+  "settings.workspace.avatarUploading": {},
+  "settings.workspace.createContact": {},
+  "settings.workspace.created": {
+    "name": "string"
+  },
+  "settings.workspace.createNameHint": {},
+  "settings.workspace.createSubmit": {},
+  "settings.workspace.createTitle": {},
+  "settings.workspace.generalDescription": {},
+  "settings.workspace.generalTitle": {},
+  "settings.workspace.idCopiedName": {},
+  "settings.workspace.idCopyName": {},
+  "settings.workspace.idLabel": {},
+  "settings.workspace.nameLabel": {},
+  "settings.workspace.nameSave": {},
+  "settings.workspace.ownerContact": {},
+  "settings.workspace.roleLabelsDescription": {},
+  "settings.workspace.roleLabelsOperatorOnly": {},
+  "settings.workspace.roleLabelsSave": {},
+  "settings.workspace.roleLabelsTitle": {},
+  "settings.workspace.slugLabel": {},
+  "settings.workspace.slugTaken": {},
+  "settings.workspace.unfurlDescription": {},
+  "settings.workspace.unfurlHint": {},
+  "settings.workspace.unfurlLabel": {},
+  "settings.workspace.unfurlOperatorOnly": {},
+  "settings.workspace.unfurlSaveError": {},
+  "settings.workspace.unfurlTitle": {},
+  "settings.workspace.unfurlTurningOff": {},
+  "settings.workspace.unfurlTurningOn": {},
+  "settings.workspace.welcomeAgent": {},
+  "settings.workspace.welcomeAgentDefault": {},
+  "settings.workspace.welcomeAgentHint": {},
+  "settings.workspace.welcomeDescription": {},
+  "settings.workspace.welcomeOperatorOnly": {},
+  "settings.workspace.welcomePrompt": {},
+  "settings.workspace.welcomeSave": {},
+  "settings.workspace.welcomeTitle": {},
+  "settings.workspace.workspaceNameLabel": {},
   "sidebar.action.acknowledge": {},
   "sidebar.action.closeChannelList": {},
   "sidebar.action.openChannelList": {},
@@ -13542,6 +14872,41 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.accounts.agentNamed": { name: string };
+  "aiHub.accounts.claudeDrivePausedDetail": Record<string, never>;
+  "aiHub.accounts.desktopSubtitle": Record<string, never>;
+  "aiHub.accounts.line": { agent: string; harness: string };
+  "aiHub.accounts.lineWithChip": { agent: string; chip: string; harness: string };
+  "aiHub.accounts.lineWithDetail": { detail: string; line: string };
+  "aiHub.accounts.myAgentsEmpty": Record<string, never>;
+  "aiHub.accounts.myAgentsFailed": Record<string, never>;
+  "aiHub.accounts.myAgentsHead": Record<string, never>;
+  "aiHub.accounts.myAgentsLoading": Record<string, never>;
+  "aiHub.accounts.myAgentsScope": Record<string, never>;
+  "aiHub.accounts.noAgent": Record<string, never>;
+  "aiHub.accounts.phoneApiKeyNote": Record<string, never>;
+  "aiHub.accounts.subscriptionHead": Record<string, never>;
+  "aiHub.accounts.subscriptionScope": Record<string, never>;
+  "aiHub.accounts.webApiKeyNote": Record<string, never>;
+  "aiHub.accounts.webSubtitle": Record<string, never>;
+  "aiHub.agents.active": Record<string, never>;
+  "aiHub.agents.columnAgent": Record<string, never>;
+  "aiHub.agents.columnBrain": Record<string, never>;
+  "aiHub.agents.columnCallable": Record<string, never>;
+  "aiHub.agents.columnCost": Record<string, never>;
+  "aiHub.agents.columnStatus": Record<string, never>;
+  "aiHub.agents.empty": Record<string, never>;
+  "aiHub.agents.emptyCanCreate": Record<string, never>;
+  "aiHub.agents.emptyCannotCreate": Record<string, never>;
+  "aiHub.agents.inactive": Record<string, never>;
+  "aiHub.agents.loadFailed": Record<string, never>;
+  "aiHub.agents.loading": Record<string, never>;
+  "aiHub.agents.locked": Record<string, never>;
+  "aiHub.agents.manageLine": Record<string, never>;
+  "aiHub.agents.offline": Record<string, never>;
+  "aiHub.agents.paused": Record<string, never>;
+  "aiHub.agents.statusUnknown": Record<string, never>;
+  "aiHub.agents.tableLabel": Record<string, never>;
   "aiHub.agents.tagline": Record<string, never>;
   "aiHub.attention.summaryUnsetDetail": Record<string, never>;
   "aiHub.attention.summaryUnsetTitle": Record<string, never>;
@@ -13549,10 +14914,110 @@ export interface MessageArgs {
   "aiHub.attention.toolLoginDetail": Record<string, never>;
   "aiHub.attention.toolLoginExpired": { tool: string };
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.create.audienceOperators": Record<string, never>;
+  "aiHub.create.denied": Record<string, never>;
+  "aiHub.create.description": Record<string, never>;
+  "aiHub.create.desktopHint": Record<string, never>;
+  "aiHub.create.externalDescription": Record<string, never>;
+  "aiHub.create.externalOff": Record<string, never>;
+  "aiHub.create.externalTitle": Record<string, never>;
+  "aiHub.create.pending": Record<string, never>;
+  "aiHub.create.serverOff": Record<string, never>;
+  "aiHub.create.teamDescription": Record<string, never>;
+  "aiHub.create.teamTitle": Record<string, never>;
+  "aiHub.create.unavailable": Record<string, never>;
+  "aiHub.create.webReason": Record<string, never>;
+  "aiHub.defaults.columnFeature": Record<string, never>;
+  "aiHub.defaults.columnServes": Record<string, never>;
+  "aiHub.defaults.columnUnset": Record<string, never>;
+  "aiHub.defaults.columnUses": Record<string, never>;
+  "aiHub.defaults.featureGuardrail": Record<string, never>;
+  "aiHub.defaults.featureLocalTerminal": Record<string, never>;
+  "aiHub.defaults.featureRemoteWork": Record<string, never>;
+  "aiHub.defaults.featureSummary": Record<string, never>;
+  "aiHub.defaults.featureTeamAgent": Record<string, never>;
+  "aiHub.defaults.footPersonal": Record<string, never>;
+  "aiHub.defaults.footTeam": Record<string, never>;
+  "aiHub.defaults.hintAppCommand": Record<string, never>;
+  "aiHub.defaults.hintGuardrail": Record<string, never>;
+  "aiHub.defaults.hintLocalTerminal": Record<string, never>;
+  "aiHub.defaults.hintRemoteWork": Record<string, never>;
+  "aiHub.defaults.hintSummary": Record<string, never>;
+  "aiHub.defaults.hintTeamAgent": Record<string, never>;
+  "aiHub.defaults.servesMe": Record<string, never>;
+  "aiHub.defaults.servesTeam": Record<string, never>;
+  "aiHub.defaults.unsetAppCommandNoKey": Record<string, never>;
+  "aiHub.defaults.unsetAppCommandTopKey": Record<string, never>;
+  "aiHub.defaults.unsetAskEachTime": Record<string, never>;
+  "aiHub.defaults.unsetMacDefaultLogin": Record<string, never>;
+  "aiHub.defaults.unsetOff": Record<string, never>;
+  "aiHub.defaults.unsetSummaryNoKey": Record<string, never>;
+  "aiHub.defaults.unsetSummaryTopKey": Record<string, never>;
+  "aiHub.defaults.unsetTeamAgentAbsent": Record<string, never>;
+  "aiHub.defaults.unsetTeamAgentMock": Record<string, never>;
+  "aiHub.defaults.unsetTeamAgentTopKey": Record<string, never>;
+  "aiHub.external.codeHostAction": Record<string, never>;
   "aiHub.external.codeHostSummary": Record<string, never>;
+  "aiHub.external.codeHostText": Record<string, never>;
   "aiHub.external.codeHostTitle": Record<string, never>;
   "aiHub.external.collapse": Record<string, never>;
   "aiHub.external.listLabel": Record<string, never>;
+  "aiHub.external.notFound": Record<string, never>;
+  "aiHub.external.permission": Record<string, never>;
+  "aiHub.externalRow.appsCount": { count: number };
+  "aiHub.externalRow.appsDetail1": Record<string, never>;
+  "aiHub.externalRow.appsSettingsLine": Record<string, never>;
+  "aiHub.externalRow.appsSummary": Record<string, never>;
+  "aiHub.externalRow.appsTitle": Record<string, never>;
+  "aiHub.externalRow.externalAgentsCount": { count: number };
+  "aiHub.externalRow.externalAgentsDetail1": Record<string, never>;
+  "aiHub.externalRow.externalAgentsDetail2": Record<string, never>;
+  "aiHub.externalRow.externalAgentsDetailLegacy": Record<string, never>;
+  "aiHub.externalRow.externalAgentsLegacy": Record<string, never>;
+  "aiHub.externalRow.externalAgentsSettingsLine": Record<string, never>;
+  "aiHub.externalRow.externalAgentsSummary": Record<string, never>;
+  "aiHub.externalRow.externalAgentsTitle": Record<string, never>;
+  "aiHub.externalRow.githubDetail1": Record<string, never>;
+  "aiHub.externalRow.githubDetail2": Record<string, never>;
+  "aiHub.externalRow.githubSummary": Record<string, never>;
+  "aiHub.externalRow.githubTitle": Record<string, never>;
+  "aiHub.externalRow.hostedBotInviteCount": { count: number };
+  "aiHub.externalRow.hostedBotInviteSummary": Record<string, never>;
+  "aiHub.externalRow.hostedBotInviteTitle": Record<string, never>;
+  "aiHub.externalRow.incomingCount": { count: number };
+  "aiHub.externalRow.incomingDetail1": Record<string, never>;
+  "aiHub.externalRow.incomingDetail2": Record<string, never>;
+  "aiHub.externalRow.incomingDetailLegacy": Record<string, never>;
+  "aiHub.externalRow.incomingLegacy": Record<string, never>;
+  "aiHub.externalRow.incomingSettingsLine": Record<string, never>;
+  "aiHub.externalRow.incomingSummary": Record<string, never>;
+  "aiHub.externalRow.incomingTitle": Record<string, never>;
+  "aiHub.externalRow.outgoingCount": { count: number };
+  "aiHub.externalRow.outgoingDetail1": Record<string, never>;
+  "aiHub.externalRow.outgoingDetail2": Record<string, never>;
+  "aiHub.externalRow.outgoingDetailLegacy": Record<string, never>;
+  "aiHub.externalRow.outgoingLegacy": Record<string, never>;
+  "aiHub.externalRow.outgoingSettingsLine": Record<string, never>;
+  "aiHub.externalRow.outgoingSummary": Record<string, never>;
+  "aiHub.externalRow.outgoingTitle": Record<string, never>;
+  "aiHub.glossary.agentMeaning": Record<string, never>;
+  "aiHub.glossary.agentTerm": Record<string, never>;
+  "aiHub.glossary.callableByMeaning": Record<string, never>;
+  "aiHub.glossary.callableByTerm": Record<string, never>;
+  "aiHub.glossary.costMeaning": Record<string, never>;
+  "aiHub.glossary.costTerm": Record<string, never>;
+  "aiHub.glossary.defaultAiMeaning": Record<string, never>;
+  "aiHub.glossary.defaultAiTerm": Record<string, never>;
+  "aiHub.glossary.externalConnectionMeaning": Record<string, never>;
+  "aiHub.glossary.externalConnectionTerm": Record<string, never>;
+  "aiHub.glossary.myAiAccountMeaning": Record<string, never>;
+  "aiHub.glossary.myAiAccountTerm": Record<string, never>;
+  "aiHub.glossary.myWorkMeaning": Record<string, never>;
+  "aiHub.glossary.myWorkTerm": Record<string, never>;
+  "aiHub.glossary.personalKeyMeaning": Record<string, never>;
+  "aiHub.glossary.personalKeyTerm": Record<string, never>;
+  "aiHub.glossary.teamAiKeyMeaning": Record<string, never>;
+  "aiHub.glossary.teamAiKeyTerm": Record<string, never>;
   "aiHub.hero.agentBrainPair": { brain: string; name: string };
   "aiHub.hero.answeringTitle": Record<string, never>;
   "aiHub.hero.brainExternal": Record<string, never>;
@@ -13567,6 +15032,43 @@ export interface MessageArgs {
   "aiHub.hero.operatorDecides": Record<string, never>;
   "aiHub.hero.otherAgents": Record<string, never>;
   "aiHub.hero.viewAgent": Record<string, never>;
+  "aiHub.hub.agentsPageTagline": Record<string, never>;
+  "aiHub.hub.defaultAiDescription": Record<string, never>;
+  "aiHub.hub.loginNotStored": Record<string, never>;
+  "aiHub.hub.phoneAccountsNotice": Record<string, never>;
+  "aiHub.hub.subtitle": Record<string, never>;
+  "aiHub.hub.webAccountsNotice": Record<string, never>;
+  "aiHub.labels.anyone": Record<string, never>;
+  "aiHub.labels.callableOnlyMe": Record<string, never>;
+  "aiHub.labels.callableOnlyOwnerCreator": Record<string, never>;
+  "aiHub.labels.callableOnlyOwnerNamed": { owner: string };
+  "aiHub.labels.costExternal": Record<string, never>;
+  "aiHub.labels.costOwnerCreator": Record<string, never>;
+  "aiHub.labels.costOwnerNamed": { owner: string };
+  "aiHub.labels.costTeam": Record<string, never>;
+  "aiHub.labels.external": Record<string, never>;
+  "aiHub.labels.externalSelfRun": Record<string, never>;
+  "aiHub.labels.macOff": Record<string, never>;
+  "aiHub.labels.macOffDetail": Record<string, never>;
+  "aiHub.labels.macOn": Record<string, never>;
+  "aiHub.labels.mentionLine": { brain: string; callable: string };
+  "aiHub.labels.mentionLineStatus": { brain: string; callable: string; status: string };
+  "aiHub.labels.mentionLineStatusFirst": { brain: string; callable: string; status: string };
+  "aiHub.labels.myMacOn": Record<string, never>;
+  "aiHub.labels.mySubscription": Record<string, never>;
+  "aiHub.labels.mySubscriptionHarness": { harness: string };
+  "aiHub.labels.onlyMe": Record<string, never>;
+  "aiHub.labels.onlyOwnerCreator": Record<string, never>;
+  "aiHub.labels.onlyOwnerNamed": { owner: string };
+  "aiHub.labels.ownerSubscriptionCreator": Record<string, never>;
+  "aiHub.labels.ownerSubscriptionNamed": { owner: string };
+  "aiHub.labels.pausedDetail": Record<string, never>;
+  "aiHub.labels.personalKey": Record<string, never>;
+  "aiHub.labels.personalSubscription": Record<string, never>;
+  "aiHub.labels.personalSubscriptionHarness": { harness: string };
+  "aiHub.labels.teamAiKey": Record<string, never>;
+  "aiHub.labels.teamAiKeyProvider": { provider: string };
+  "aiHub.labels.teamKey": Record<string, never>;
   "aiHub.memory.actionOpenSettings": Record<string, never>;
   "aiHub.memory.actionViewMemory": Record<string, never>;
   "aiHub.memory.bannerPickAi": Record<string, never>;
@@ -13596,20 +15098,43 @@ export interface MessageArgs {
   "aiHub.memory.whatControlsInSettings": Record<string, never>;
   "aiHub.memory.whatDmExcluded": Record<string, never>;
   "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.mention.lockedHint": Record<string, never>;
+  "aiHub.mention.noticeAndOthers": { count: number; first: string };
   "aiHub.modelsKeys.groupMineNote": Record<string, never>;
   "aiHub.modelsKeys.keyMore": Record<string, never>;
   "aiHub.modelsKeys.readOnlyFoot": Record<string, never>;
   "aiHub.modelsKeys.summaryRestingReason": Record<string, never>;
   "aiHub.modelsKeys.tableDescription": Record<string, never>;
   "aiHub.modelsKeys.tableTitle": Record<string, never>;
+  "aiHub.nav.agentsPageLine": Record<string, never>;
+  "aiHub.nav.movedToHub": Record<string, never>;
+  "aiHub.nav.openInAi": Record<string, never>;
+  "aiHub.nav.paneNote": Record<string, never>;
+  "aiHub.notice.composerNonOwnerCreator": { agent: string; josa: string; order: string };
+  "aiHub.notice.composerNonOwnerNamed": { agent: string; josa: string; order: string; owner: string };
+  "aiHub.notice.composerPaused": { agent: string; josa: string; order: string };
+  "aiHub.notice.hostOfflineCreator": Record<string, never>;
+  "aiHub.notice.hostOfflineMine": Record<string, never>;
+  "aiHub.notice.hostOfflineNamed": { owner: string };
+  "aiHub.notice.nonOwnerCreator": { agent: string; josa: string; kind: string };
+  "aiHub.notice.nonOwnerNamed": { agent: string; josa: string; kind: string; owner: string };
+  "aiHub.notice.nonOwnerTeamCreator": { agent: string; josa: string; kind: string; team: string };
+  "aiHub.notice.nonOwnerTeamNamed": { agent: string; josa: string; kind: string; owner: string; team: string };
+  "aiHub.notice.willNotAnswer": Record<string, never>;
   "aiHub.overview.agentsDescription": Record<string, never>;
   "aiHub.overview.callableEveryone": { count: number };
   "aiHub.overview.callableOnePerson": { count: number };
   "aiHub.overview.chipChecking": Record<string, never>;
   "aiHub.overview.chipDesktopOnly": Record<string, never>;
+  "aiHub.overview.chipEveryone": Record<string, never>;
+  "aiHub.overview.chipKindNotKnown": Record<string, never>;
   "aiHub.overview.chipKindUnknown": { count: number };
+  "aiHub.overview.chipLoginNeeded": Record<string, never>;
   "aiHub.overview.chipNotConnected": Record<string, never>;
+  "aiHub.overview.chipOnlyMe": Record<string, never>;
+  "aiHub.overview.chipOperatorOnly": Record<string, never>;
   "aiHub.overview.chipReadFailed": Record<string, never>;
+  "aiHub.overview.chipReady": Record<string, never>;
   "aiHub.overview.countItems": { count: number };
   "aiHub.overview.countPeople": { count: number };
   "aiHub.overview.createAgent": Record<string, never>;
@@ -13621,13 +15146,52 @@ export interface MessageArgs {
   "aiHub.overview.externalIncoming": Record<string, never>;
   "aiHub.overview.externalOutgoing": Record<string, never>;
   "aiHub.overview.modelsDescription": Record<string, never>;
+  "aiHub.overview.nextGoMyTools": Record<string, never>;
+  "aiHub.overview.nextLoginNeeded": Record<string, never>;
   "aiHub.overview.nudgeAction": Record<string, never>;
   "aiHub.overview.nudgeDetail": Record<string, never>;
   "aiHub.overview.nudgeTitle": Record<string, never>;
   "aiHub.overview.open": Record<string, never>;
+  "aiHub.overview.openAgents": Record<string, never>;
+  "aiHub.overview.openExternal": Record<string, never>;
+  "aiHub.overview.openMyTools": Record<string, never>;
   "aiHub.overview.openSection": { title: string };
+  "aiHub.overview.openTeamKeys": Record<string, never>;
   "aiHub.overview.personalOnly": Record<string, never>;
+  "aiHub.overview.sharedByTeam": Record<string, never>;
   "aiHub.overview.statusListLabel": { title: string };
+  "aiHub.overview.webNote": Record<string, never>;
+  "aiHub.personalKeys.columnCompany": Record<string, never>;
+  "aiHub.personalKeys.columnHolder": Record<string, never>;
+  "aiHub.personalKeys.columnIssuedAt": Record<string, never>;
+  "aiHub.personalKeys.columnStatus": Record<string, never>;
+  "aiHub.personalKeys.empty": Record<string, never>;
+  "aiHub.personalKeys.formAddressFixed": Record<string, never>;
+  "aiHub.personalKeys.formHolder": Record<string, never>;
+  "aiHub.personalKeys.formHolderPlaceholder": Record<string, never>;
+  "aiHub.personalKeys.formHolderRequired": Record<string, never>;
+  "aiHub.personalKeys.formKey": Record<string, never>;
+  "aiHub.personalKeys.formKeyCleared": Record<string, never>;
+  "aiHub.personalKeys.formKeyHint": Record<string, never>;
+  "aiHub.personalKeys.formKeyPlaceholder": Record<string, never>;
+  "aiHub.personalKeys.formKeyRequired": Record<string, never>;
+  "aiHub.personalKeys.formLabel": Record<string, never>;
+  "aiHub.personalKeys.formLabelHint": Record<string, never>;
+  "aiHub.personalKeys.formNoHolder": Record<string, never>;
+  "aiHub.personalKeys.formNoProviders": Record<string, never>;
+  "aiHub.personalKeys.formProvider": Record<string, never>;
+  "aiHub.personalKeys.formSubmit": Record<string, never>;
+  "aiHub.personalKeys.formSubmitting": Record<string, never>;
+  "aiHub.personalKeys.formTitle": Record<string, never>;
+  "aiHub.personalKeys.heading": Record<string, never>;
+  "aiHub.personalKeys.holderGone": Record<string, never>;
+  "aiHub.personalKeys.issue": Record<string, never>;
+  "aiHub.personalKeys.loadFailed": Record<string, never>;
+  "aiHub.personalKeys.operatorBody": Record<string, never>;
+  "aiHub.personalKeys.operatorOnly": Record<string, never>;
+  "aiHub.personalKeys.operatorScope": Record<string, never>;
+  "aiHub.personalKeys.revoke": Record<string, never>;
+  "aiHub.status.inquiry": Record<string, never>;
   "aiHub.tabs.agents": Record<string, never>;
   "aiHub.tabs.external": Record<string, never>;
   "aiHub.tabs.memory": Record<string, never>;
@@ -13635,6 +15199,41 @@ export interface MessageArgs {
   "aiHub.tabs.myTools": Record<string, never>;
   "aiHub.tabs.navLabel": Record<string, never>;
   "aiHub.tabs.overview": Record<string, never>;
+  "aiHub.teamKeys.addKey": Record<string, never>;
+  "aiHub.teamKeys.agentsUnknown": Record<string, never>;
+  "aiHub.teamKeys.chainToggle": Record<string, never>;
+  "aiHub.teamKeys.checkFirst": Record<string, never>;
+  "aiHub.teamKeys.columnCompany": Record<string, never>;
+  "aiHub.teamKeys.columnKey": Record<string, never>;
+  "aiHub.teamKeys.columnStatus": Record<string, never>;
+  "aiHub.teamKeys.columnUsedBy": Record<string, never>;
+  "aiHub.teamKeys.emptyLine": Record<string, never>;
+  "aiHub.teamKeys.fallbackBadge": Record<string, never>;
+  "aiHub.teamKeys.featureAppCommand": Record<string, never>;
+  "aiHub.teamKeys.featureChannelSummary": Record<string, never>;
+  "aiHub.teamKeys.featureGreeting": Record<string, never>;
+  "aiHub.teamKeys.featureTeamAgent": Record<string, never>;
+  "aiHub.teamKeys.firstKeyBadge": Record<string, never>;
+  "aiHub.teamKeys.firstKeyNote": Record<string, never>;
+  "aiHub.teamKeys.keyNone": Record<string, never>;
+  "aiHub.teamKeys.keysHeading": Record<string, never>;
+  "aiHub.teamKeys.lastCheckUnknown": Record<string, never>;
+  "aiHub.teamKeys.mockLine": Record<string, never>;
+  "aiHub.teamKeys.modelsClaude": Record<string, never>;
+  "aiHub.teamKeys.modelsGpt": Record<string, never>;
+  "aiHub.teamKeys.noAnswerLine": Record<string, never>;
+  "aiHub.teamKeys.operatorOnly": Record<string, never>;
+  "aiHub.teamKeys.operatorOnlyNamed": { name: string };
+  "aiHub.teamKeys.requestDm": { name: string };
+  "aiHub.teamKeys.requestHeading": Record<string, never>;
+  "aiHub.teamKeys.requestHint": Record<string, never>;
+  "aiHub.teamKeys.requestNoOperator": Record<string, never>;
+  "aiHub.teamKeys.unknownAddress": Record<string, never>;
+  "aiHub.teamKeys.usedByMore": { count: number; first: string; second: string };
+  "aiHub.teamKeys.usedByNobody": Record<string, never>;
+  "aiHub.teamKeys.usedByOne": { first: string };
+  "aiHub.teamKeys.usedByTwo": { first: string; second: string };
+  "aiHub.teamKeys.usedByUnknown": Record<string, never>;
   "app.runtimeBadge.desktopTitle": Record<string, never>;
   "app.runtimeBadge.webTitle": Record<string, never>;
   "app.shortcut.huddleMute": Record<string, never>;
@@ -17555,6 +19154,7 @@ export interface MessageArgs {
   "search.state.shortHint": Record<string, never>;
   "search.state.shortHintMessages": Record<string, never>;
   "settings.agentUsage.cachedTokens": { count: number };
+  "settings.agentUsage.clearHint": Record<string, never>;
   "settings.agentUsage.cost": { cost: string };
   "settings.agentUsage.costAtLeast": { cost: string };
   "settings.agentUsage.costUnreported": Record<string, never>;
@@ -17567,14 +19167,17 @@ export interface MessageArgs {
   "settings.agentUsage.mineLine": { line: string };
   "settings.agentUsage.offline": Record<string, never>;
   "settings.agentUsage.periodLine": { line: string };
+  "settings.agentUsage.rangeUtc": { from: string; to: string };
   "settings.agentUsage.reportNote": Record<string, never>;
   "settings.agentUsage.runs": { count: number };
+  "settings.agentUsage.saving": Record<string, never>;
   "settings.agentUsage.selfReported": Record<string, never>;
   "settings.agentUsage.sharedLine": { line: string };
   "settings.agentUsage.titleLine": { line: string };
   "settings.agentUsage.tokens": { count: number };
   "settings.agentUsage.tokensUnreported": Record<string, never>;
   "settings.agentUsage.unavailable": Record<string, never>;
+  "settings.agentUsage.unknownAgent": Record<string, never>;
   "settings.agentUsage.unpricedRuns": { count: number };
   "settings.agentUsage.unreportedRuns": { count: number };
   "settings.agentUsage.withMissingSubscription": { line: string };
@@ -17696,6 +19299,31 @@ export interface MessageArgs {
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": Record<string, never>;
   "settings.appearance.wallpaperRejectUnsupported": Record<string, never>;
   "settings.appearance.wallpaperUseAsStill": Record<string, never>;
+  "settings.avatar.change": Record<string, never>;
+  "settings.avatar.changeAria": Record<string, never>;
+  "settings.avatar.changed": Record<string, never>;
+  "settings.avatar.conflict": Record<string, never>;
+  "settings.avatar.empty": Record<string, never>;
+  "settings.avatar.hint": Record<string, never>;
+  "settings.avatar.remove": Record<string, never>;
+  "settings.avatar.removeAria": Record<string, never>;
+  "settings.avatar.removeConfirm": Record<string, never>;
+  "settings.avatar.removed": Record<string, never>;
+  "settings.avatar.removeFailed": Record<string, never>;
+  "settings.avatar.removeQuestion": Record<string, never>;
+  "settings.avatar.removing": Record<string, never>;
+  "settings.avatar.removingStatus": Record<string, never>;
+  "settings.avatar.tooLarge": Record<string, never>;
+  "settings.avatar.tooOften": Record<string, never>;
+  "settings.avatar.typeInvalid": Record<string, never>;
+  "settings.avatar.unusable": Record<string, never>;
+  "settings.avatar.upload": Record<string, never>;
+  "settings.avatar.uploadAria": Record<string, never>;
+  "settings.avatar.uploaded": Record<string, never>;
+  "settings.avatar.uploadFailed": Record<string, never>;
+  "settings.avatar.uploading": Record<string, never>;
+  "settings.avatar.uploadingProgress": { percent: string };
+  "settings.avatar.uploadingProgressRemovable": { percent: string };
   "settings.bubble.adjustedNotice": { input: string; used: string };
   "settings.bubble.apply": Record<string, never>;
   "settings.bubble.cornerLabel": Record<string, never>;
@@ -17749,6 +19377,139 @@ export interface MessageArgs {
   "settings.connectionLog.updateCheckFailed": Record<string, never>;
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
+  "settings.copy.copied": Record<string, never>;
+  "settings.copy.failed": Record<string, never>;
+  "settings.copy.label": Record<string, never>;
+  "settings.deviceKeys.bindDelivered": Record<string, never>;
+  "settings.deviceKeys.bindHostOff": Record<string, never>;
+  "settings.deviceKeys.bindOtherHost": Record<string, never>;
+  "settings.deviceKeys.bindRefused": Record<string, never>;
+  "settings.deviceKeys.chipEndorsed": Record<string, never>;
+  "settings.deviceKeys.chipNotMacQr": Record<string, never>;
+  "settings.deviceKeys.chipNotQr": Record<string, never>;
+  "settings.deviceKeys.chipQrNeeded": Record<string, never>;
+  "settings.deviceKeys.chipRelinking": Record<string, never>;
+  "settings.deviceKeys.chipRelinkNeeded": Record<string, never>;
+  "settings.deviceKeys.chipSigning": Record<string, never>;
+  "settings.deviceKeys.chipUnregistered": Record<string, never>;
+  "settings.deviceKeys.chipUnsupported": Record<string, never>;
+  "settings.deviceKeys.chipWaiting": Record<string, never>;
+  "settings.deviceKeys.connectStart": Record<string, never>;
+  "settings.deviceKeys.daysAgo": { count: number };
+  "settings.deviceKeys.description": Record<string, never>;
+  "settings.deviceKeys.endorsed": { name: string };
+  "settings.deviceKeys.endorseFailed": Record<string, never>;
+  "settings.deviceKeys.endorseLead": Record<string, never>;
+  "settings.deviceKeys.endorsePanelAria": { name: string };
+  "settings.deviceKeys.endorseStart": Record<string, never>;
+  "settings.deviceKeys.endorseTouchId": Record<string, never>;
+  "settings.deviceKeys.endorsing": Record<string, never>;
+  "settings.deviceKeys.fingerprintLabel": Record<string, never>;
+  "settings.deviceKeys.hostOff": Record<string, never>;
+  "settings.deviceKeys.hostOffDetail": Record<string, never>;
+  "settings.deviceKeys.hostOn": Record<string, never>;
+  "settings.deviceKeys.hostOnConfig": Record<string, never>;
+  "settings.deviceKeys.hostOnLatched": Record<string, never>;
+  "settings.deviceKeys.hostOnServer": Record<string, never>;
+  "settings.deviceKeys.hostOnUnreadable": Record<string, never>;
+  "settings.deviceKeys.hostResetBlocked": Record<string, never>;
+  "settings.deviceKeys.hostServerOnly": Record<string, never>;
+  "settings.deviceKeys.hostServerOnlyPinned": Record<string, never>;
+  "settings.deviceKeys.hostServerOnlyUnbound": Record<string, never>;
+  "settings.deviceKeys.hostServerOnlyUnpinned": Record<string, never>;
+  "settings.deviceKeys.hostSignatureTitle": Record<string, never>;
+  "settings.deviceKeys.hoursAgo": { count: number };
+  "settings.deviceKeys.justNow": Record<string, never>;
+  "settings.deviceKeys.loading": Record<string, never>;
+  "settings.deviceKeys.localError": Record<string, never>;
+  "settings.deviceKeys.lockedRegister": Record<string, never>;
+  "settings.deviceKeys.lockedRelink": Record<string, never>;
+  "settings.deviceKeys.lockedUnsupported": Record<string, never>;
+  "settings.deviceKeys.minutesAgo": { count: number };
+  "settings.deviceKeys.nameLabel": Record<string, never>;
+  "settings.deviceKeys.nameMatchesLink": Record<string, never>;
+  "settings.deviceKeys.nameNotInLinks": Record<string, never>;
+  "settings.deviceKeys.nameUnknown": Record<string, never>;
+  "settings.deviceKeys.nameUnverified": Record<string, never>;
+  "settings.deviceKeys.noFingerprint": Record<string, never>;
+  "settings.deviceKeys.noPhone": Record<string, never>;
+  "settings.deviceKeys.notMacQrDetail": Record<string, never>;
+  "settings.deviceKeys.notQrDetail": Record<string, never>;
+  "settings.deviceKeys.passwordHint": Record<string, never>;
+  "settings.deviceKeys.passwordLabel": Record<string, never>;
+  "settings.deviceKeys.phonesHeading": Record<string, never>;
+  "settings.deviceKeys.pinHostOff": Record<string, never>;
+  "settings.deviceKeys.pinNotYet": Record<string, never>;
+  "settings.deviceKeys.pinOk": Record<string, never>;
+  "settings.deviceKeys.pinOther": Record<string, never>;
+  "settings.deviceKeys.registeredAt": { date: string; relative: string };
+  "settings.deviceKeys.registeredAtLabel": Record<string, never>;
+  "settings.deviceKeys.registerFailed": Record<string, never>;
+  "settings.deviceKeys.registering": Record<string, never>;
+  "settings.deviceKeys.registerNeeded": Record<string, never>;
+  "settings.deviceKeys.registerStart": Record<string, never>;
+  "settings.deviceKeys.registerSubmit": Record<string, never>;
+  "settings.deviceKeys.registrationLost": Record<string, never>;
+  "settings.deviceKeys.relinkAction": Record<string, never>;
+  "settings.deviceKeys.relinkDetail": Record<string, never>;
+  "settings.deviceKeys.relinkDone": Record<string, never>;
+  "settings.deviceKeys.relinkDoneHostOff": Record<string, never>;
+  "settings.deviceKeys.relinkDoneOtherHost": Record<string, never>;
+  "settings.deviceKeys.relinkDoneRefused": Record<string, never>;
+  "settings.deviceKeys.relinkExplain": Record<string, never>;
+  "settings.deviceKeys.relinkFailed": Record<string, never>;
+  "settings.deviceKeys.relinkProgress": Record<string, never>;
+  "settings.deviceKeys.resend": Record<string, never>;
+  "settings.deviceKeys.resetAction": Record<string, never>;
+  "settings.deviceKeys.resetDeclined": Record<string, never>;
+  "settings.deviceKeys.resetDone": Record<string, never>;
+  "settings.deviceKeys.resetHint": Record<string, never>;
+  "settings.deviceKeys.resetKeptOn": Record<string, never>;
+  "settings.deviceKeys.revokeConfirm": Record<string, never>;
+  "settings.deviceKeys.revokedDelivered": Record<string, never>;
+  "settings.deviceKeys.revokedHostOff": Record<string, never>;
+  "settings.deviceKeys.revokedOtherHost": Record<string, never>;
+  "settings.deviceKeys.revokedRefused": Record<string, never>;
+  "settings.deviceKeys.revokeFailed": Record<string, never>;
+  "settings.deviceKeys.revokeHostToldServerNot": { reason: string };
+  "settings.deviceKeys.revokeLabel": Record<string, never>;
+  "settings.deviceKeys.revokeQuestion": Record<string, never>;
+  "settings.deviceKeys.revokeSignedServerNot": { reason: string };
+  "settings.deviceKeys.revoking": Record<string, never>;
+  "settings.deviceKeys.thisMac": Record<string, never>;
+  "settings.deviceKeys.title": Record<string, never>;
+  "settings.deviceKeys.unapprovableNotMacQr": Record<string, never>;
+  "settings.deviceKeys.unapprovableNotQr": Record<string, never>;
+  "settings.deviceKeys.unnamedPhone": Record<string, never>;
+  "settings.deviceLink.confirmNotUsed": Record<string, never>;
+  "settings.deviceLink.confirmRejected": Record<string, never>;
+  "settings.deviceLink.confirmSas": Record<string, never>;
+  "settings.deviceLink.connectedNamed": { name: string };
+  "settings.deviceLink.copiedName": Record<string, never>;
+  "settings.deviceLink.copyName": Record<string, never>;
+  "settings.deviceLink.create": Record<string, never>;
+  "settings.deviceLink.createFailed": Record<string, never>;
+  "settings.deviceLink.creating": Record<string, never>;
+  "settings.deviceLink.embeddedCreating": Record<string, never>;
+  "settings.deviceLink.embeddedOffline": Record<string, never>;
+  "settings.deviceLink.expired": Record<string, never>;
+  "settings.deviceLink.humanOnly": Record<string, never>;
+  "settings.deviceLink.idle": Record<string, never>;
+  "settings.deviceLink.pending": Record<string, never>;
+  "settings.deviceLink.qrAria": Record<string, never>;
+  "settings.deviceLink.recreate": Record<string, never>;
+  "settings.deviceLink.remaining": { seconds: number };
+  "settings.deviceLink.sasAria": { sas: string };
+  "settings.deviceLink.tooMany": Record<string, never>;
+  "settings.deviceLink.used": Record<string, never>;
+  "settings.deviceLink.usedByNamed": { name: string };
+  "settings.devices.linkDescription": Record<string, never>;
+  "settings.devices.linkTitle": Record<string, never>;
+  "settings.devices.phoneRevokedDelivered": Record<string, never>;
+  "settings.devices.phoneRevokedHostOff": Record<string, never>;
+  "settings.devices.phoneRevokedOtherHost": Record<string, never>;
+  "settings.devices.phoneRevokedRefused": Record<string, never>;
+  "settings.devices.revokeSignFailed": Record<string, never>;
   "settings.font.defaultBadge": Record<string, never>;
   "settings.font.groupChineseSimplified": Record<string, never>;
   "settings.font.groupChineseTraditional": Record<string, never>;
@@ -17778,9 +19539,62 @@ export interface MessageArgs {
   "settings.font.systemMonoDefault": Record<string, never>;
   "settings.font.systemMonoName": Record<string, never>;
   "settings.font.systemName": Record<string, never>;
+  "settings.invite.copyCard": Record<string, never>;
+  "settings.invite.copyCardDone": Record<string, never>;
+  "settings.invite.copyDeepLink": Record<string, never>;
+  "settings.invite.copyDeepLinkDone": Record<string, never>;
+  "settings.invite.createLabel": Record<string, never>;
+  "settings.invite.deepLink": Record<string, never>;
+  "settings.invite.description": Record<string, never>;
+  "settings.invite.emptyDetail": Record<string, never>;
+  "settings.invite.emptyHeadline": Record<string, never>;
+  "settings.invite.expires": Record<string, never>;
+  "settings.invite.expiresValue": { date: string; max: number };
+  "settings.invite.expiryDays": { days: number };
+  "settings.invite.expiryDetail": { date: string };
+  "settings.invite.expiryLegend": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
+  "settings.invite.inviteCode": Record<string, never>;
+  "settings.invite.issuedHelp": Record<string, never>;
+  "settings.invite.issuedLead": Record<string, never>;
+  "settings.invite.issuedTitle": Record<string, never>;
+  "settings.invite.issueFailed": Record<string, never>;
+  "settings.invite.listDescription": Record<string, never>;
+  "settings.invite.listTitle": Record<string, never>;
+  "settings.invite.maxUsesHint": Record<string, never>;
+  "settings.invite.maxUsesInvalid": Record<string, never>;
+  "settings.invite.maxUsesLabel": Record<string, never>;
+  "settings.invite.newTitle": Record<string, never>;
+  "settings.invite.openMailDraft": Record<string, never>;
+  "settings.invite.operatorContact": Record<string, never>;
+  "settings.invite.operatorOnly": Record<string, never>;
   "settings.invite.roleDetailAdmin": Record<string, never>;
   "settings.invite.roleDetailMember": Record<string, never>;
+  "settings.invite.roleLegend": Record<string, never>;
+  "settings.invite.serverAddress": Record<string, never>;
+  "settings.invite.until": { date: string };
+  "settings.invite.usedCount": { max: number; used: number };
+  "settings.leaveWorkspace.confirm": Record<string, never>;
+  "settings.leaveWorkspace.description": Record<string, never>;
+  "settings.leaveWorkspace.label": Record<string, never>;
+  "settings.leaveWorkspace.leaving": Record<string, never>;
+  "settings.leaveWorkspace.question": Record<string, never>;
+  "settings.linkedDevices.current": Record<string, never>;
+  "settings.linkedDevices.currentReason": Record<string, never>;
+  "settings.linkedDevices.description": Record<string, never>;
+  "settings.linkedDevices.disconnect": Record<string, never>;
+  "settings.linkedDevices.disconnectConfirm": Record<string, never>;
+  "settings.linkedDevices.disconnecting": Record<string, never>;
+  "settings.linkedDevices.empty": Record<string, never>;
+  "settings.linkedDevices.forbidden": Record<string, never>;
+  "settings.linkedDevices.gone": Record<string, never>;
+  "settings.linkedDevices.linkedAt": { date: string };
+  "settings.linkedDevices.loading": Record<string, never>;
+  "settings.linkedDevices.removed": { name: string };
+  "settings.linkedDevices.revokeFailed": Record<string, never>;
+  "settings.linkedDevices.revokeQuestion": Record<string, never>;
+  "settings.linkedDevices.serverCurrentReason": Record<string, never>;
+  "settings.linkedDevices.title": Record<string, never>;
   "settings.memory.backToMemory": Record<string, never>;
   "settings.memory.backToMemoryAria": Record<string, never>;
   "settings.memory.backToPrevious": Record<string, never>;
@@ -17879,6 +19693,11 @@ export interface MessageArgs {
   "settings.notifications.phoneDelaySaveFailed": Record<string, never>;
   "settings.notifications.threadReplyDescription": Record<string, never>;
   "settings.notifications.threadReplyName": Record<string, never>;
+  "settings.profile.accountDescription": Record<string, never>;
+  "settings.profile.accountTitle": Record<string, never>;
+  "settings.profile.description": Record<string, never>;
+  "settings.profile.displayNameLabel": Record<string, never>;
+  "settings.profile.handleLabel": Record<string, never>;
   "settings.profile.languageCurrent": { languageName: string };
   "settings.profile.languageHint": Record<string, never>;
   "settings.profile.languageLabel": Record<string, never>;
@@ -17887,6 +19706,24 @@ export interface MessageArgs {
   "settings.profile.languageReload": Record<string, never>;
   "settings.profile.languageRetry": Record<string, never>;
   "settings.profile.languageSystem": Record<string, never>;
+  "settings.profile.leaveTitle": Record<string, never>;
+  "settings.profile.loginTitle": Record<string, never>;
+  "settings.profile.logoutDescription": Record<string, never>;
+  "settings.profile.logoutLabel": Record<string, never>;
+  "settings.profile.memberIdLabel": Record<string, never>;
+  "settings.profile.save": Record<string, never>;
+  "settings.profile.title": Record<string, never>;
+  "settings.profile.workspaceIdLabel": Record<string, never>;
+  "settings.quota.checkedAgo": { amount: string; unit: string };
+  "settings.quota.checkedJustNow": Record<string, never>;
+  "settings.quota.description": Record<string, never>;
+  "settings.quota.emptyDetail": Record<string, never>;
+  "settings.quota.emptyHeadline": Record<string, never>;
+  "settings.quota.notReported": Record<string, never>;
+  "settings.quota.outdated": Record<string, never>;
+  "settings.quota.remaining": { percent: string };
+  "settings.quota.resetPassed": Record<string, never>;
+  "settings.quota.title": Record<string, never>;
   "settings.sidebarColor.hint": Record<string, never>;
   "settings.sidebarColor.label": Record<string, never>;
   "settings.sidebarColor.loadError": Record<string, never>;
@@ -18028,6 +19865,85 @@ export interface MessageArgs {
   "settings.updates.tooltipInstalling": { percent: number };
   "settings.updates.tooltipInstallingUnknown": Record<string, never>;
   "settings.updates.updateNow": Record<string, never>;
+  "settings.usage.allSettledNote": Record<string, never>;
+  "settings.usage.bucketLabel": Record<string, never>;
+  "settings.usage.bucketsSummary": { count: string };
+  "settings.usage.budgetLimit": Record<string, never>;
+  "settings.usage.budgetNone": Record<string, never>;
+  "settings.usage.budgetPeriodStart": Record<string, never>;
+  "settings.usage.budgetReserved": Record<string, never>;
+  "settings.usage.budgetScope": Record<string, never>;
+  "settings.usage.budgetSpent": Record<string, never>;
+  "settings.usage.budgetTitle": Record<string, never>;
+  "settings.usage.byAgent": Record<string, never>;
+  "settings.usage.byAgentEmpty": Record<string, never>;
+  "settings.usage.byModel": Record<string, never>;
+  "settings.usage.byModelEmpty": Record<string, never>;
+  "settings.usage.description": Record<string, never>;
+  "settings.usage.emptyDetail": Record<string, never>;
+  "settings.usage.emptyHeadline": Record<string, never>;
+  "settings.usage.estimatedIncluded": Record<string, never>;
+  "settings.usage.estimatedTerm": Record<string, never>;
+  "settings.usage.inputTokens": Record<string, never>;
+  "settings.usage.outputTokens": Record<string, never>;
+  "settings.usage.partlyEstimatedNote": Record<string, never>;
+  "settings.usage.peakDay": Record<string, never>;
+  "settings.usage.peakMonth": Record<string, never>;
+  "settings.usage.peakWeek": Record<string, never>;
+  "settings.usage.periodLabel": Record<string, never>;
+  "settings.usage.settled": Record<string, never>;
+  "settings.usage.settledTerm": Record<string, never>;
+  "settings.usage.title": Record<string, never>;
+  "settings.usage.tokensLine": { input: string; output: string };
+  "settings.usage.totalTitle": Record<string, never>;
+  "settings.usage.visibleScopeNote": Record<string, never>;
+  "settings.usage.widen": Record<string, never>;
+  "settings.workspace.avatarChange": Record<string, never>;
+  "settings.workspace.avatarHint": Record<string, never>;
+  "settings.workspace.avatarImageOnly": Record<string, never>;
+  "settings.workspace.avatarLabel": Record<string, never>;
+  "settings.workspace.avatarNone": Record<string, never>;
+  "settings.workspace.avatarOperatorOnly": Record<string, never>;
+  "settings.workspace.avatarReadonlyHint": Record<string, never>;
+  "settings.workspace.avatarTooLarge": Record<string, never>;
+  "settings.workspace.avatarUploadFailed": Record<string, never>;
+  "settings.workspace.avatarUploading": Record<string, never>;
+  "settings.workspace.createContact": Record<string, never>;
+  "settings.workspace.created": { name: string };
+  "settings.workspace.createNameHint": Record<string, never>;
+  "settings.workspace.createSubmit": Record<string, never>;
+  "settings.workspace.createTitle": Record<string, never>;
+  "settings.workspace.generalDescription": Record<string, never>;
+  "settings.workspace.generalTitle": Record<string, never>;
+  "settings.workspace.idCopiedName": Record<string, never>;
+  "settings.workspace.idCopyName": Record<string, never>;
+  "settings.workspace.idLabel": Record<string, never>;
+  "settings.workspace.nameLabel": Record<string, never>;
+  "settings.workspace.nameSave": Record<string, never>;
+  "settings.workspace.ownerContact": Record<string, never>;
+  "settings.workspace.roleLabelsDescription": Record<string, never>;
+  "settings.workspace.roleLabelsOperatorOnly": Record<string, never>;
+  "settings.workspace.roleLabelsSave": Record<string, never>;
+  "settings.workspace.roleLabelsTitle": Record<string, never>;
+  "settings.workspace.slugLabel": Record<string, never>;
+  "settings.workspace.slugTaken": Record<string, never>;
+  "settings.workspace.unfurlDescription": Record<string, never>;
+  "settings.workspace.unfurlHint": Record<string, never>;
+  "settings.workspace.unfurlLabel": Record<string, never>;
+  "settings.workspace.unfurlOperatorOnly": Record<string, never>;
+  "settings.workspace.unfurlSaveError": Record<string, never>;
+  "settings.workspace.unfurlTitle": Record<string, never>;
+  "settings.workspace.unfurlTurningOff": Record<string, never>;
+  "settings.workspace.unfurlTurningOn": Record<string, never>;
+  "settings.workspace.welcomeAgent": Record<string, never>;
+  "settings.workspace.welcomeAgentDefault": Record<string, never>;
+  "settings.workspace.welcomeAgentHint": Record<string, never>;
+  "settings.workspace.welcomeDescription": Record<string, never>;
+  "settings.workspace.welcomeOperatorOnly": Record<string, never>;
+  "settings.workspace.welcomePrompt": Record<string, never>;
+  "settings.workspace.welcomeSave": Record<string, never>;
+  "settings.workspace.welcomeTitle": Record<string, never>;
+  "settings.workspace.workspaceNameLabel": Record<string, never>;
   "sidebar.action.acknowledge": Record<string, never>;
   "sidebar.action.closeChannelList": Record<string, never>;
   "sidebar.action.openChannelList": Record<string, never>;

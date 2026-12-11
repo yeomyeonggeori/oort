@@ -1,9 +1,10 @@
 import type { RosterMember } from "@momo/core/lib/api";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { agentMembers } from "@momo/core/features/agents/hubModel";
+import type { LocaleService } from "@momo/core/i18n";
 import {
-  AI_AGENTS_PANE_COPY as COPY,
-  AI_HUB_COPY,
+  AI_AGENTS_PANE_KEYS as KEYS,
+  AI_HUB_KEYS,
   aiAgentLabels,
   classifyAiAgent,
   type AiAgentClassification,
@@ -41,15 +42,23 @@ export interface AgentTableRow {
   status: AgentStatusView | null;
 }
 
-export function agentStatus(agent: RosterMember, labels: AiAgentLabels, c: AiAgentClassification): AgentStatusView | null {
-  if (agent.status !== "active") return { label: COPY.inactive, tone: "mute", detail: null };
+/** 화면 언어의 문장 함수(#6831): 표의 칸은 코어 사전 키를 이 함수로 푼다. */
+type FormatMessage = LocaleService["formatMessage"];
+
+export function agentStatus(
+  formatMessage: FormatMessage,
+  agent: RosterMember,
+  labels: AiAgentLabels,
+  c: AiAgentClassification
+): AgentStatusView | null {
+  if (agent.status !== "active") return { label: formatMessage(KEYS.inactive), tone: "mute", detail: null };
   // core 의 서버 사유 상태는 회색(muted) 한 가지 톤이다.
   if (labels.status) return { label: labels.status.label, tone: "mute", detail: labels.status.detail };
-  if (agent.paused === true) return { label: COPY.paused, tone: "mute", detail: null };
+  if (agent.paused === true) return { label: formatMessage(KEYS.paused), tone: "mute", detail: null };
   if (labels.host) {
     return { label: labels.host.label, tone: c.hostOnline === true ? "ok" : "warn", detail: labels.host.detail };
   }
-  if (agent.paused === false) return { label: COPY.active, tone: "ok", detail: null };
+  if (agent.paused === false) return { label: formatMessage(KEYS.active), tone: "ok", detail: null };
   return null;
 }
 
@@ -73,6 +82,7 @@ function factsFor(agent: RosterMember, conn: HostedAgentConnection | undefined, 
  * 서버가 brain 을 직접 내려준 행은 그대로 읽고, 아닌 행은 「쓰는 AI를 아직 몰라요」가 된다.
  */
 export function agentTableRows(
+  formatMessage: FormatMessage,
   members: readonly RosterMember[],
   connections: readonly HostedAgentConnection[] | null,
   viewerHumanId: string
@@ -84,7 +94,7 @@ export function agentTableRows(
       factsFor(agent, byAgent.get(agent.id.toLowerCase()), connections !== null),
       { humanId: viewerHumanId }
     );
-    const labels = aiAgentLabels(classification);
+    const labels = aiAgentLabels(formatMessage, classification);
     const mark = classification.harness
       ? classification.harness === "codex"
         ? "X"
@@ -97,7 +107,7 @@ export function agentTableRows(
       mark,
       classification,
       labels,
-      status: agentStatus(agent, labels, classification),
+      status: agentStatus(formatMessage, agent, labels, classification),
     };
   });
 }
@@ -126,26 +136,33 @@ export interface CreateKindOption {
   desktopHint: boolean;
 }
 
-export function createKindOptions(input: CreateKindInput): CreateKindOption[] {
-  const kinds = AI_HUB_COPY.createKinds;
-  const deniedReason = input.mayCreate ? null : COPY.create.denied;
+export function createKindOptions(formatMessage: FormatMessage, input: CreateKindInput): CreateKindOption[] {
+  const kind = (id: CreateKindId) => {
+    const keys = AI_HUB_KEYS.createKinds[id];
+    return {
+      title: formatMessage(keys.title),
+      description: formatMessage(keys.description),
+      audience: formatMessage(keys.audience),
+    };
+  };
+  const deniedReason = input.mayCreate ? null : formatMessage(KEYS.create.denied);
 
   const external: Pick<CreateKindOption, "state" | "reason" | "desktopHint"> =
     deniedReason !== null
       ? { state: "locked", reason: deniedReason, desktopHint: false }
       : !input.externalProvided
-        ? { state: "locked", reason: COPY.create.externalOff, desktopHint: false }
+        ? { state: "locked", reason: formatMessage(KEYS.create.externalOff), desktopHint: false }
         : { state: "available", reason: null, desktopHint: false };
 
   return [
     {
       id: "team",
-      ...kinds.team,
+      ...kind("team"),
       state: deniedReason === null ? "available" : "locked",
       reason: deniedReason,
       desktopHint: false,
     },
-    { id: "external", ...kinds.external, ...external },
+    { id: "external", ...kind("external"), ...external },
   ];
 }
 
@@ -154,7 +171,11 @@ export function createKindOptions(input: CreateKindInput): CreateKindOption[] {
  * 우선순위를 쓰게 하려는 것이다. 서버가 상태 필드를 안 주는 구서버는 null 이 아니라 「활성」/null 이 나오고,
  * 호출부는 「활성」이면 자기 프로필 기반 판정으로 돌아간다.
  */
-export function rosterStatusView(agent: RosterMember, viewerHumanId: string): AgentStatusView | null {
+export function rosterStatusView(
+  formatMessage: FormatMessage,
+  agent: RosterMember,
+  viewerHumanId: string
+): AgentStatusView | null {
   const classification = classifyAiAgent(factsFor(agent, undefined, false), { humanId: viewerHumanId });
-  return agentStatus(agent, aiAgentLabels(classification), classification);
+  return agentStatus(formatMessage, agent, aiAgentLabels(formatMessage, classification), classification);
 }

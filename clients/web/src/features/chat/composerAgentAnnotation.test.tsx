@@ -9,6 +9,9 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ThreadComposer } from "@/features/timeline/ThreadComposer";
 import { ComposerAutocompleteList } from "./ComposerAutocompleteList";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
 import { memberCandidates } from "./composerAutocomplete";
 
 // =============================================================================
@@ -54,8 +57,11 @@ const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENV
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 
-beforeAll(() => {
+// 작성 중 한 줄은 코어 사전 키를 화면 언어로 푼다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
+let koLocale: AppLocale;
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
 });
 afterEach(() => {
   if (mountedRoot) act(() => mountedRoot?.unmount());
@@ -74,7 +80,7 @@ function mount(node: ReactElement): HTMLElement {
 
 describe("memberCandidates", () => {
   it("carries the core line, badge and lock for agents only", () => {
-    const rows = memberCandidates(MEMBERS, "", undefined, VIEWER);
+    const rows = memberCandidates(koreanFormatMessage, MEMBERS, "", undefined, VIEWER);
     const byId = new Map(rows.map((row) => [row.id, row]));
     expect(byId.get("id-intern")?.agent).toEqual({ line: "팀 키 · 누구나", badge: "팀 키", locked: false });
     expect(byId.get("id-sj")?.agent).toEqual({
@@ -94,7 +100,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates(MEMBERS, "", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, MEMBERS, "", undefined, VIEWER),
         highlight: 0,
         onChoose: () => undefined,
         testId: "l",
@@ -134,7 +140,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates([long], "", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, [long], "", undefined, VIEWER),
         highlight: 0,
         onChoose: () => undefined,
         testId: "l",
@@ -162,7 +168,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates(MEMBERS, "sj", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, MEMBERS, "sj", undefined, VIEWER),
         highlight: 0,
         onChoose: (c) => chosen.push(c.insert),
         testId: "l",
@@ -181,7 +187,7 @@ describe("ComposerAutocompleteList with agent annotations", () => {
       createElement(ComposerAutocompleteList, {
         id: "l",
         kind: "mention",
-        candidates: memberCandidates([MEMBERS[3]], "", undefined, VIEWER),
+        candidates: memberCandidates(koreanFormatMessage, [MEMBERS[3]], "", undefined, VIEWER),
         highlight: 0,
         onChoose: () => undefined,
         testId: "l",
@@ -220,22 +226,25 @@ describe("ThreadComposer one-liner", () => {
   function open() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return mount(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          SessionProvider,
-          { value: session() },
-          createElement(ThreadComposer, {
-            workspaceId: "w",
-            channelId: "c",
-            rootId: "r",
-            directory: makeDirectory(MEMBERS),
-            channels: [],
-            onSent: vi.fn(),
-          })
-        )
-      )
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            SessionProvider,
+            { value: session() },
+            createElement(ThreadComposer, {
+              workspaceId: "w",
+              channelId: "c",
+              rootId: "r",
+              directory: makeDirectory(MEMBERS),
+              channels: [],
+              onSent: vi.fn(),
+            })
+          )
+        ),
+      })
     );
   }
 

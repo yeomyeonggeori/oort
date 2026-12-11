@@ -210,7 +210,7 @@ describe("답하는 에이전트 줄 (머리 카드 공용)", () => {
 describe("외부 연결 카드", () => {
   it("모두 읽었을 때만 합계를 낸다", () => {
     const ok = (n: number) => ({ state: "ok" as const, value: n });
-    const card = externalCard({ apps: ok(2), incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) });
+    const card = externalCard({ apps: ok(2), incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) }, koreanFormatMessage);
     expect(card.badge).toBe("6개");
     expect(texts(card)).toEqual(["앱 2", "채널로 들어오는 주소 1", "밖으로 보내는 알림 2", "외부 에이전트 연결 1"]);
   });
@@ -228,14 +228,17 @@ describe("외부 연결 카드", () => {
 
   it("서버가 앱 목록을 싣지 않으면 「앱」 칩이 서지 않고 합계는 나머지 셋으로 낸다 (#3860)", () => {
     const ok = (n: number) => ({ state: "ok" as const, value: n });
-    const card = externalCard({ apps: READ_ABSENT, incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) });
+    const card = externalCard({ apps: READ_ABSENT, incoming: ok(1), outgoing: ok(2), externalAgents: ok(1) }, koreanFormatMessage);
     // 「읽지 못했어요」가 아니다: 이 서버는 몇 번을 다시 물어도 같은 답을 한다.
     expect(texts(card)).toEqual(["채널로 들어오는 주소 1", "밖으로 보내는 알림 2", "외부 에이전트 연결 1"]);
     expect(card.badge).toBe("4개");
   });
 
   it("앱이 없는 서버에서도 나머지 줄이 못 읽히면 합계를 막는다", () => {
-    const card = externalCard({ apps: READ_ABSENT, incoming: { state: "error" }, outgoing: READ_LOADING, externalAgents: READ_LOADING });
+    const card = externalCard(
+      { apps: READ_ABSENT, incoming: { state: "error" }, outgoing: READ_LOADING, externalAgents: READ_LOADING },
+      koreanFormatMessage
+    );
     expect(card.badge).toBeNull();
     expect(texts(card).some((text) => text.startsWith("앱"))).toBe(false);
   });
@@ -332,3 +335,23 @@ describe("기억 카드", () => {
     expect(texts(card)).toEqual(["On", "Summary paused"]);
   });
 });
+
+describe("영어로 켠 개요 (#6831)", () => {
+  it("네 카드의 이름 · 뜻 · 칩 · 권한 안내에 한글이 0이다", () => {
+    const ok = (n: number) => ({ state: "ok" as const, value: n });
+    const cards = [
+      accountsCard({ kind: "web" }, englishFormatMessage),
+      teamKeysCard({ state: "denied" }, englishFormatMessage),
+      teamKeysCard({ state: "ok", value: { configured: true, format: "openai" } }, englishFormatMessage),
+      agentsCard({ roster: { state: "ok", value: [agent("helper")] }, connections: { state: "ok", value: [] } }, englishFormatMessage),
+      externalCard({ apps: ok(1), incoming: ok(0), outgoing: ok(0), externalAgents: ok(0) }, englishFormatMessage),
+    ];
+    const texts = cards.flatMap((card) => [card.title, card.meaning, card.badge ?? "", card.note ?? "", card.linkLabel, ...texts_(card)]);
+    expect(cards[1]!.note).toBe("Only operators can view and change the team key. Ask an operator if you need a change.");
+    for (const text of texts) expect(text, text).not.toMatch(/[가-힣]/);
+  });
+});
+
+function texts_(card: { chips: { text: string }[] }): string[] {
+  return card.chips.map((chip) => chip.text);
+}

@@ -23,8 +23,8 @@ import {
   S2_ISSUE_ERROR_ID,
   S2_ISSUED_LINE_KEY,
   S2_OFFLINE_NOTE_ID,
-  S2_PRIMARY_BUSY,
-  S2_PRIMARY_LABEL,
+  S2_PRIMARY_BUSY_KEY,
+  S2_PRIMARY_LABEL_KEY,
   S2_SKIP_LABEL_KEY,
   S2_SKIP_SENTENCE_KEY,
   S2_TITLE_KEY,
@@ -84,7 +84,7 @@ export function InviteStage({
     });
   };
 
-  const primaryLabel = create.isPending ? S2_PRIMARY_BUSY : S2_PRIMARY_LABEL;
+  const primaryLabel = formatMessage(create.isPending ? S2_PRIMARY_BUSY_KEY : S2_PRIMARY_LABEL_KEY);
   const state: GuideState = issued
     ? "success"
     : issueError || offline

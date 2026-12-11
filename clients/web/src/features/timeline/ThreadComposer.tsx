@@ -196,8 +196,8 @@ export function ThreadComposer({
   const viewer = useSession().session.member;
   // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
   const agentNotice = useMemo(
-    () => composerAgentNotice(calledAgents(mentionRoutingTarget(draft, directory.members)), viewer.id),
-    [draft, directory.members, viewer.id]
+    () => composerAgentNotice(formatMessage, calledAgents(mentionRoutingTarget(draft, directory.members)), viewer.id),
+    [formatMessage, draft, directory.members, viewer.id]
   );
   const autocomplete = useComposerAutocomplete({
     value: draft,

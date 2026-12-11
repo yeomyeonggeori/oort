@@ -9,7 +9,7 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { forgetUsage } from "@momo/core/features/settings/usageModel";
 import { forgetQuota } from "@momo/core/features/settings/quotaModel";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { UsageSection } from "./UsageSection";
 import usageFixtures from "./usageFixtures.json";
 import quotaFixtures from "./quotaFixtures.json";
@@ -81,20 +81,17 @@ afterEach(() => {
   onlineManager.setOnline(true);
 });
 
-async function render(waitFor: string | null = "usage-body"): Promise<HTMLElement> {
+/** `korean` 끔: 번들된 영어를 재는 시험(공급자 없이 마운트한다). */
+async function render(waitFor: string | null = "usage-body", korean = true): Promise<HTMLElement> {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  const section = createElement(QueryClientProvider, { client }, createElement(UsageSection, { workspaceId: WS }));
   act(() =>
-    root?.render(
-      createElement(LocaleProvider, {
-        locale: ko,
-        children: createElement(QueryClientProvider, { client }, createElement(UsageSection, { workspaceId: WS })),
-      })
-    )
+    root?.render(korean ? createElement(LocaleProvider, { locale: ko, children: section }) : section)
   );
   if (waitFor) {
     await vi.waitFor(() => {
@@ -221,5 +218,65 @@ describe("설정 › 사용량 (카드 문법, #3578 S5c)", () => {
     expect(byId(h, "usage-last-known-banner")).not.toBeNull();
     expect(byId(h, "usage-total-cost")).not.toBeNull();
     expect(innerBoxes(h)).toEqual([]);
+  });
+});
+
+
+describe("영어 화면 (#6848): 설정 › 사용량", () => {
+  // 이 칸이 옮긴 문장(이 화면 세 파일의 글)만 잰다. 기간 · 단위 이름, 범위 줄, 예산 상태, 잔여량 창 이름 · 리셋 시각,
+  // 낭독 문장, 「에이전트 월 보고」 제목은 코어 설정 모형(usageModel · quotaModel · agentUsage)의 글이라 이 칸 밖이다.
+  const MOVED = [
+    "settings.usage.visibleScopeNote",
+    "settings.usage.title",
+    "settings.usage.description",
+    "settings.usage.emptyHeadline",
+    "settings.usage.emptyDetail",
+    "settings.usage.widen",
+    "settings.usage.estimatedIncluded",
+    "settings.usage.allSettledNote",
+    "settings.usage.partlyEstimatedNote",
+    "settings.usage.inputTokens",
+    "settings.usage.outputTokens",
+    "settings.usage.peakWeek",
+    "settings.usage.peakMonth",
+    "settings.usage.peakDay",
+    "settings.usage.byModelEmpty",
+    "settings.usage.byAgent",
+    "settings.usage.byAgentEmpty",
+    "settings.usage.budgetNone",
+    "settings.usage.budgetScope",
+    "settings.usage.budgetPeriodStart",
+    "settings.agentUsage.saving",
+    "settings.agentUsage.clearHint",
+    "settings.quota.title",
+    "settings.quota.description",
+    "settings.quota.emptyHeadline",
+    "settings.quota.emptyDetail",
+    "settings.quota.notReported",
+    "settings.quota.checkedJustNow",
+    "settings.quota.resetPassed",
+    "settings.quota.outdated"
+  ] as const;
+
+  it("이 칸이 옮긴 제목 · 단추 · 줄은 영어이고, 옮긴 한국어 문장은 한 줄도 남지 않는다", async () => {
+    const h = await render("usage-body", false);
+    await vi.waitFor(() => expect(byId(h, "usage-quota-provider")).not.toBeNull());
+    expect(h2s(h).slice(1)).toEqual(["Subscription remaining", "Cost totals", "Total", "Budget", "By model", "By agent"]);
+    expect(byId(h, "usage-refresh")?.textContent).toBe("Reload");
+    expect(byId(h, "usage-quota-refresh")?.textContent).toBe("Reload");
+    expect(h.querySelector("details summary")?.textContent).toMatch(/^Details by period \(periods: \d+\)$/);
+    expect(byId(h, "usage-quota-remaining")?.textContent).toMatch(/^\d+% left$/);
+    expect(byId(h, "usage-quota-age")?.textContent).toMatch(/^Last checked /);
+    expect(h.textContent).toMatch(/Input [\d,]+ · Output [\d,]+/);
+    // 낭독 줄(aria-live · 화면 밖 상태 줄)은 코어 모형이 지은 문장(`usageAnnouncement` · `quotaAnnouncement`)이라 빼고 잰다.
+    const view = h.cloneNode(true) as HTMLElement;
+    for (const live of view.querySelectorAll("[aria-live], .sr-only")) live.remove();
+    const shown = [view.textContent ?? "", ...[...view.querySelectorAll("[aria-label],[title]")].map(
+      (el) => `${el.getAttribute("aria-label") ?? ""} ${el.getAttribute("title") ?? ""}`
+    )].join("\n");
+    for (const key of MOVED) {
+      const at = shown.indexOf(koreanFormatMessage(key));
+      expect(at < 0 ? "" : shown.slice(Math.max(0, at - 40), at + 40), key).toBe("");
+    }
   });
 });

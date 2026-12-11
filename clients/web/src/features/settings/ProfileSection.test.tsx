@@ -13,6 +13,11 @@ import {
   markOwnerOnboardingPending,
 } from "@/features/onboarding/ownerOnboardingStore";
 import { clearS1Draft, readS1Draft, writeS1Draft } from "@/features/onboarding/s1Draft";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+// 화면 문장을 한국어로 단정한다: 공급자가 없으면 번들된 영어로 물러난다.
+const ko = await koreanLocale();
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
@@ -124,6 +129,8 @@ function setInputValue(input: HTMLInputElement, value: string) {
 }
 
 function mountSection(options?: {
+  /** 끄면 공급자 없이 번들된 영어로 그린다(영어 화면을 재는 시험). */
+  korean?: boolean;
   client?: QueryClient;
   offline?: boolean;
   logout?: () => void;
@@ -173,7 +180,11 @@ function mountSection(options?: {
       createElement(ProfileSection, { offline: options?.offline ?? false })
     )
   );
-  act(() => mountedRoot?.render(tree));
+  act(() =>
+    mountedRoot?.render(
+      (options?.korean ?? true) ? createElement(LocaleProvider, { locale: ko, children: tree }) : tree
+    )
+  );
   return { host, client, replaceSessionMember };
 }
 
@@ -670,5 +681,32 @@ describe("ProfileSection 한 페이지", () => {
     await vi.waitFor(() => {
       expect((tid(host, "profile-hero-camera") as HTMLButtonElement).disabled).toBe(true);
     });
+  });
+});
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848): 설정 › 프로필에 한글이 없다", () => {
+  it("히어로 · 사진 · 프로필 · 계정 정보 · 로그인 · 나가기가 영어 사전에서 나온다(사람 이름만 그대로)", async () => {
+    const { host } = mountSection({ korean: false, avatarUrl: "https://example.test/a.png" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const names = [rosterMember().displayName, rosterMember("지후").displayName, sessionMember().displayName];
+    expect(host.querySelector('[data-testid="profile-hero-role"]')?.textContent).toMatch(/^[A-Za-z]+$/);
+    // 아바타 자리의 이름 첫 글자도 사람이 정한 값이다.
+    expect(hangulLeft(host, [...names, ...names.map((name) => name.slice(0, 1))])).toEqual([]);
   });
 });

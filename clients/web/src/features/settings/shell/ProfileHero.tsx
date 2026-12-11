@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import type { RosterMember } from "@momo/core/lib/api";
+import type { PlainMessageKey } from "@momo/core/i18n";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Card } from "@/design/ui/card";
 import { ProfileAvatarField } from "../ProfileAvatarField";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -12,11 +14,12 @@ import { ProfileAvatar } from "./ProfileAvatar";
 // 보조기술은 옆의 「사진 올리기」 단추(같은 일을 하는 진짜 단추)로 가므로 이 손잡이는
 // 탭 순서와 접근성 트리에서 뺀다(같은 동작이 두 번 읽히지 않게).
 
-const ROLE_LABEL: Record<string, string> = {
-  owner: "소유자",
-  admin: "관리자",
-  member: "멤버",
-  guest: "게스트",
+// 역할의 기본 이름은 멤버 목록 · 프로필 창과 같은 사전 문장이다(`directory.roleName.*`).
+const ROLE_NAME_KEYS: Record<string, PlainMessageKey> = {
+  owner: "directory.roleName.owner",
+  admin: "directory.roleName.admin",
+  member: "directory.roleName.member",
+  guest: "directory.roleName.guest",
 };
 
 export function ProfileHero({
@@ -32,9 +35,11 @@ export function ProfileHero({
   handle: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const changeRef = useRef<HTMLButtonElement>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const role = me?.role ? ROLE_LABEL[me.role] : undefined;
+  const roleKey = me?.role ? ROLE_NAME_KEYS[me.role] : undefined;
+  const role = roleKey ? formatMessage(roleKey) : undefined;
   return (
     <Card className="@container p-6" data-testid="profile-hero">
      <div className="flex min-w-0 flex-col items-center gap-6 text-center @sm:flex-row @sm:text-start">

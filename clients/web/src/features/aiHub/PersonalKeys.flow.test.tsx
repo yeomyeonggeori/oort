@@ -336,6 +336,24 @@ describe("운영자: 발급", () => {
   });
 });
 
+describe("영어로 켠 운영자 구획 (#6831)", () => {
+  it("「개인 API 키」 구역 · 발급 창 · 입력 안내에 한글이 0자다(목록이 빈 상태라 이름이 없다)", async () => {
+    vi.mocked(listPersonalKeys).mockResolvedValue([]);
+    mount("operator", ME, { locale: enLocale });
+    const section = await until("ai-personal-keys");
+    await waitFor(() => expect(section.textContent).toContain("No personal keys issued yet"));
+    expect(section.textContent).toContain("Personal API keys");
+    expect(section.textContent).not.toMatch(/[가-힣]/);
+    click("ai-personal-issue");
+    const dialog = await until("ai-personal-issue-dialog");
+    expect(dialog.textContent).toContain("Issue personal key");
+    expect(dialog.textContent).not.toMatch(/[가-힣]/);
+    click("ai-personal-issue-submit");
+    await waitFor(() => expect(dialog.textContent).toContain("Choose a recipient."));
+    expect(dialog.textContent).not.toMatch(/[가-힣]/);
+  });
+});
+
 describe("운영자: 목록과 회수", () => {
   it("받는 사람 · 회사 · 발급일 · 상태를 보이고 회수된 줄에는 회수 단추가 없다", async () => {
     vi.mocked(listPersonalKeys).mockResolvedValue([

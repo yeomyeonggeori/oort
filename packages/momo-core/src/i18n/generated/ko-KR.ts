@@ -68,6 +68,252 @@ export const catalog: MessageCatalog = {
       "value": "활동"
     }
   ],
+  "aiHub.accounts.agentNamed": [
+    {
+      "type": 0,
+      "value": "에이전트 @"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "aiHub.accounts.claudeDrivePausedDetail": [
+    {
+      "type": 0,
+      "value": "Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
+    }
+  ],
+  "aiHub.accounts.desktopSubtitle": [
+    {
+      "type": 0,
+      "value": "이 맥에 로그인한 구독이에요. 나만 쓰고, 로그인은 각 회사의 공식 CLI가 해요."
+    }
+  ],
+  "aiHub.accounts.line": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "aiHub.accounts.lineWithChip": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "chip"
+    }
+  ],
+  "aiHub.accounts.lineWithDetail": [
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "aiHub.accounts.myAgentsEmpty": [
+    {
+      "type": 0,
+      "value": "아직 만든 에이전트가 없어요."
+    }
+  ],
+  "aiHub.accounts.myAgentsFailed": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오지 못했어요."
+    }
+  ],
+  "aiHub.accounts.myAgentsHead": [
+    {
+      "type": 0,
+      "value": "내가 만든 에이전트"
+    }
+  ],
+  "aiHub.accounts.myAgentsLoading": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오는 중이에요."
+    }
+  ],
+  "aiHub.accounts.myAgentsScope": [
+    {
+      "type": 0,
+      "value": "서버에 있는 것만 보여요"
+    }
+  ],
+  "aiHub.accounts.noAgent": [
+    {
+      "type": 0,
+      "value": "아직 에이전트 없음"
+    }
+  ],
+  "aiHub.accounts.phoneApiKeyNote": [
+    {
+      "type": 0,
+      "value": "API 키는 폰에 저장하지 않아요."
+    }
+  ],
+  "aiHub.accounts.subscriptionHead": [
+    {
+      "type": 0,
+      "value": "구독"
+    }
+  ],
+  "aiHub.accounts.subscriptionScope": [
+    {
+      "type": 0,
+      "value": "이 맥"
+    }
+  ],
+  "aiHub.accounts.webApiKeyNote": [
+    {
+      "type": 0,
+      "value": "API 키는 웹에 저장하지 않아요."
+    }
+  ],
+  "aiHub.accounts.webSubtitle": [
+    {
+      "type": 0,
+      "value": "웹에서는 보기만 해요."
+    }
+  ],
+  "aiHub.agents.active": [
+    {
+      "type": 0,
+      "value": "활성"
+    }
+  ],
+  "aiHub.agents.columnAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.agents.columnBrain": [
+    {
+      "type": 0,
+      "value": "쓰는 AI"
+    }
+  ],
+  "aiHub.agents.columnCallable": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람"
+    }
+  ],
+  "aiHub.agents.columnCost": [
+    {
+      "type": 0,
+      "value": "비용"
+    }
+  ],
+  "aiHub.agents.columnStatus": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "aiHub.agents.empty": [
+    {
+      "type": 0,
+      "value": "아직 에이전트가 없어요."
+    }
+  ],
+  "aiHub.agents.emptyCanCreate": [
+    {
+      "type": 0,
+      "value": "만들면 채널에서 @로 부를 수 있어요."
+    }
+  ],
+  "aiHub.agents.emptyCannotCreate": [
+    {
+      "type": 0,
+      "value": "에이전트는 워크스페이스 소유자나 관리자가 만들 수 있어요."
+    }
+  ],
+  "aiHub.agents.inactive": [
+    {
+      "type": 0,
+      "value": "사용 중지"
+    }
+  ],
+  "aiHub.agents.loadFailed": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오지 못했어요."
+    }
+  ],
+  "aiHub.agents.loading": [
+    {
+      "type": 0,
+      "value": "에이전트를 불러오는 중이에요."
+    }
+  ],
+  "aiHub.agents.locked": [
+    {
+      "type": 0,
+      "value": "내가 부를 수 없어요"
+    }
+  ],
+  "aiHub.agents.manageLine": [
+    {
+      "type": 0,
+      "value": "프로필 · 이력 · 연결 상세는 에이전트에서 봐요."
+    }
+  ],
+  "aiHub.agents.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요. 마지막으로 받은 내용을 보여 줘요."
+    }
+  ],
+  "aiHub.agents.paused": [
+    {
+      "type": 0,
+      "value": "일시정지"
+    }
+  ],
+  "aiHub.agents.statusUnknown": [
+    {
+      "type": 0,
+      "value": "상태를 볼 수 없어요"
+    }
+  ],
+  "aiHub.agents.tableLabel": [
+    {
+      "type": 0,
+      "value": "에이전트별 쓰는 AI · 부를 수 있는 사람 · 비용 · 상태"
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
@@ -114,10 +360,274 @@ export const catalog: MessageCatalog = {
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
     }
   ],
+  "aiHub.create.audienceOperators": [
+    {
+      "type": 0,
+      "value": "소유자·관리자"
+    }
+  ],
+  "aiHub.create.denied": [
+    {
+      "type": 0,
+      "value": "소유자·관리자만 만들 수 있어요."
+    }
+  ],
+  "aiHub.create.description": [
+    {
+      "type": 0,
+      "value": "어떤 AI로 답하게 할지 골라요."
+    }
+  ],
+  "aiHub.create.desktopHint": [
+    {
+      "type": 0,
+      "value": "데스크탑에서 해요"
+    }
+  ],
+  "aiHub.create.externalDescription": [
+    {
+      "type": 0,
+      "value": "직접 운영하는 에이전트를 초대해요. 비용은 운영하는 쪽이 내요."
+    }
+  ],
+  "aiHub.create.externalOff": [
+    {
+      "type": 0,
+      "value": "이 빌드에서는 외부 에이전트를 초대할 수 없어요."
+    }
+  ],
+  "aiHub.create.externalTitle": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 도는 에이전트"
+    }
+  ],
+  "aiHub.create.pending": [
+    {
+      "type": 0,
+      "value": "확인하는 중이에요."
+    }
+  ],
+  "aiHub.create.serverOff": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 꺼져 있어요. 운영자에게 요청하세요."
+    }
+  ],
+  "aiHub.create.teamDescription": [
+    {
+      "type": 0,
+      "value": "팀 AI 키로 답해요. 누구나 부르고, 비용은 팀 몫이에요."
+    }
+  ],
+  "aiHub.create.teamTitle": [
+    {
+      "type": 0,
+      "value": "팀 에이전트"
+    }
+  ],
+  "aiHub.create.unavailable": [
+    {
+      "type": 0,
+      "value": "이 빌드에서는 쓸 수 없어요."
+    }
+  ],
+  "aiHub.create.webReason": [
+    {
+      "type": 0,
+      "value": "로그인과 만들기는 데스크탑 앱에서 해요. 웹에서는 만들 수 없어요."
+    }
+  ],
+  "aiHub.defaults.columnFeature": [
+    {
+      "type": 0,
+      "value": "이 기능은"
+    }
+  ],
+  "aiHub.defaults.columnServes": [
+    {
+      "type": 0,
+      "value": "누구를 위해"
+    }
+  ],
+  "aiHub.defaults.columnUnset": [
+    {
+      "type": 0,
+      "value": "고르지 않으면"
+    }
+  ],
+  "aiHub.defaults.columnUses": [
+    {
+      "type": 0,
+      "value": "이 AI로"
+    }
+  ],
+  "aiHub.defaults.featureGuardrail": [
+    {
+      "type": 0,
+      "value": "승인이 필요한지 판정할 때"
+    }
+  ],
+  "aiHub.defaults.featureLocalTerminal": [
+    {
+      "type": 0,
+      "value": "내 맥 터미널을 열 때"
+    }
+  ],
+  "aiHub.defaults.featureRemoteWork": [
+    {
+      "type": 0,
+      "value": "폰에서 시작한 작업"
+    }
+  ],
+  "aiHub.defaults.featureSummary": [
+    {
+      "type": 0,
+      "value": "첫 인사 · 채널 요약"
+    }
+  ],
+  "aiHub.defaults.featureTeamAgent": [
+    {
+      "type": 0,
+      "value": "팀 에이전트가 대답할 때"
+    }
+  ],
+  "aiHub.defaults.footPersonal": [
+    {
+      "type": 0,
+      "value": "내 줄은 내 구독을 고를 수 있어요. 팀 에이전트는 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.defaults.footTeam": [
+    {
+      "type": 0,
+      "value": "팀 줄은 운영자가 바꿔요. 모델을 직접 고른 에이전트는 자기 모델을 써요."
+    }
+  ],
+  "aiHub.defaults.hintAppCommand": [
+    {
+      "type": 0,
+      "value": "⌘K에서 「테마 바꿔 줘」 · 이 기기에만"
+    }
+  ],
+  "aiHub.defaults.hintGuardrail": [
+    {
+      "type": 0,
+      "value": "가드레일"
+    }
+  ],
+  "aiHub.defaults.hintLocalTerminal": [
+    {
+      "type": 0,
+      "value": "새 세션을 열 때 먼저 쓸 계정 · 이 기기에만"
+    }
+  ],
+  "aiHub.defaults.hintRemoteWork": [
+    {
+      "type": 0,
+      "value": "내 맥에서 도는 원격 작업 · 이 기기에만"
+    }
+  ],
+  "aiHub.defaults.hintSummary": [
+    {
+      "type": 0,
+      "value": "서버가 만들고 팀이 봐요"
+    }
+  ],
+  "aiHub.defaults.hintTeamAgent": [
+    {
+      "type": 0,
+      "value": "멘션, DM, 팀이 보는 곳"
+    }
+  ],
+  "aiHub.defaults.servesMe": [
+    {
+      "type": 0,
+      "value": "나만"
+    }
+  ],
+  "aiHub.defaults.servesTeam": [
+    {
+      "type": 0,
+      "value": "팀 모두"
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandNoKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키가 없어 쓸 수 없어요."
+    }
+  ],
+  "aiHub.defaults.unsetAppCommandTopKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 맨 위 키로 답해요."
+    }
+  ],
+  "aiHub.defaults.unsetAskEachTime": [
+    {
+      "type": 0,
+      "value": "매번 묻기로 해요. 어떤 계정으로 할지 그때 골라요."
+    }
+  ],
+  "aiHub.defaults.unsetMacDefaultLogin": [
+    {
+      "type": 0,
+      "value": "이 맥 기본 로그인으로 열려요."
+    }
+  ],
+  "aiHub.defaults.unsetOff": [
+    {
+      "type": 0,
+      "value": "지금은 꺼져 있어요. 기존 승인 규칙을 그대로 써요."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryNoKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키가 없어 요약은 쉬고, 첫 인사는 정해진 문구로 나가요."
+    }
+  ],
+  "aiHub.defaults.unsetSummaryTopKey": [
+    {
+      "type": 0,
+      "value": "첫 인사는 팀 AI 키 맨 위 키로 나가요. 채널 요약은 여기서 고를 때까지 만들지 않아요."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentAbsent": [
+    {
+      "type": 0,
+      "value": "팀 AI 키가 없어 대답하지 못해요. 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentMock": [
+    {
+      "type": 0,
+      "value": "저장된 키가 없어 모의 응답으로만 대답해요. 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.defaults.unsetTeamAgentTopKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 맨 위 키와 서버 기본 모델로 답해요. 내 구독으로 넘어가지 않아요."
+    }
+  ],
+  "aiHub.external.codeHostAction": [
+    {
+      "type": 0,
+      "value": "설정에서 열기"
+    }
+  ],
   "aiHub.external.codeHostSummary": [
     {
       "type": 0,
       "value": "「내 작업」이 도는 맥 · 서버라 설정에 있어요."
+    }
+  ],
+  "aiHub.external.codeHostText": [
+    {
+      "type": 0,
+      "value": "코드 실행 호스트(내 작업이 도는 맥·서버)는 「내 작업」 관련이라 설정에 있어요."
     }
   ],
   "aiHub.external.codeHostTitle": [
@@ -136,6 +646,367 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "그 밖의 연결"
+    }
+  ],
+  "aiHub.external.notFound": [
+    {
+      "type": 0,
+      "value": "이 연결은 찾지 못했어요. 외부 연결에서 다시 골라 주세요."
+    }
+  ],
+  "aiHub.external.permission": [
+    {
+      "type": 0,
+      "value": "만들고 지우는 건 소유자·관리자만 해요. 그 밖의 멤버는 볼 수만 있어요."
+    }
+  ],
+  "aiHub.externalRow.appsCount": [
+    {
+      "type": 0,
+      "value": "설치 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.appsDetail1": [
+    {
+      "type": 0,
+      "value": "공식 앱이 할 수 있는 일, 연결하는 곳, 내가 허용한 권한을 확인해요."
+    }
+  ],
+  "aiHub.externalRow.appsSettingsLine": [
+    {
+      "type": 0,
+      "value": "앱은 AI › 외부 연결의 「앱」으로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.appsSummary": [
+    {
+      "type": 0,
+      "value": "공식 앱이 할 수 있는 일과 내가 허용한 권한을 확인해요."
+    }
+  ],
+  "aiHub.externalRow.appsTitle": [
+    {
+      "type": 0,
+      "value": "앱"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsCount": [
+    {
+      "type": 0,
+      "value": "연결 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail1": [
+    {
+      "type": 0,
+      "value": "다른 인프라에서 도는 에이전트를 이 워크스페이스의 멤버로 들이는 연결이에요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetail2": [
+    {
+      "type": 0,
+      "value": "연결 값은 발급 직후 한 번만 보여요. 해제는 서버가 끊겼다고 답한 뒤에야 끝나요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsDetailLegacy": [
+    {
+      "type": 0,
+      "value": "에이전트 자격 · MCP · Agent Port"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsLegacy": [
+    {
+      "type": 0,
+      "value": "에이전트 자격"
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSettingsLine": [
+    {
+      "type": 0,
+      "value": "에이전트 자격은 AI › 외부 연결의 「외부 에이전트 연결」로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsSummary": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요."
+    }
+  ],
+  "aiHub.externalRow.externalAgentsTitle": [
+    {
+      "type": 0,
+      "value": "외부 에이전트 연결"
+    }
+  ],
+  "aiHub.externalRow.githubDetail1": [
+    {
+      "type": 0,
+      "value": "저장소의 PR, 이슈, 체크 소식이 「GitHub」 이름으로 채널에 와요. 서버에 앱을 한 번 만들고, 워크스페이스마다 연결해요."
+    }
+  ],
+  "aiHub.externalRow.githubDetail2": [
+    {
+      "type": 0,
+      "value": "구독은 채널 헤더의 ⋮ 메뉴에서 더해요. 서버가 내려가 있는 동안의 알림은 다시 오지 않아요."
+    }
+  ],
+  "aiHub.externalRow.githubSummary": [
+    {
+      "type": 0,
+      "value": "저장소의 PR, 이슈, 체크 소식을 채널로 받아요. 연결과 구독을 여기서 확인해요."
+    }
+  ],
+  "aiHub.externalRow.githubTitle": [
+    {
+      "type": 0,
+      "value": "GitHub 알림"
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteCount": [
+    {
+      "type": 0,
+      "value": "봇 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteSummary": [
+    {
+      "type": 0,
+      "value": "서버가 대신 돌려 주는 봇을 초대해요. 에이전트 만들기 목록에서도 열려요."
+    }
+  ],
+  "aiHub.externalRow.hostedBotInviteTitle": [
+    {
+      "type": 0,
+      "value": "호스티드 봇 초대"
+    }
+  ],
+  "aiHub.externalRow.incomingCount": [
+    {
+      "type": 0,
+      "value": "주소 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.incomingDetail1": [
+    {
+      "type": 0,
+      "value": "외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 받는 주소를 발급해요."
+    }
+  ],
+  "aiHub.externalRow.incomingDetail2": [
+    {
+      "type": 0,
+      "value": "비밀값은 발급 직후 한 번만 보여요. 서버는 원문을 보관하지 않아요."
+    }
+  ],
+  "aiHub.externalRow.incomingDetailLegacy": [
+    {
+      "type": 0,
+      "value": "웹훅"
+    }
+  ],
+  "aiHub.externalRow.incomingLegacy": [
+    {
+      "type": 0,
+      "value": "웹훅"
+    }
+  ],
+  "aiHub.externalRow.incomingSettingsLine": [
+    {
+      "type": 0,
+      "value": "웹훅은 AI › 외부 연결의 「채널로 들어오는 주소」로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.incomingSummary": [
+    {
+      "type": 0,
+      "value": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요."
+    }
+  ],
+  "aiHub.externalRow.incomingTitle": [
+    {
+      "type": 0,
+      "value": "채널로 들어오는 주소"
+    }
+  ],
+  "aiHub.externalRow.outgoingCount": [
+    {
+      "type": 0,
+      "value": "구독 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "aiHub.externalRow.outgoingDetail1": [
+    {
+      "type": 0,
+      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요."
+    }
+  ],
+  "aiHub.externalRow.outgoingDetail2": [
+    {
+      "type": 0,
+      "value": "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요."
+    }
+  ],
+  "aiHub.externalRow.outgoingDetailLegacy": [
+    {
+      "type": 0,
+      "value": "이벤트 구독"
+    }
+  ],
+  "aiHub.externalRow.outgoingLegacy": [
+    {
+      "type": 0,
+      "value": "이벤트 구독"
+    }
+  ],
+  "aiHub.externalRow.outgoingSettingsLine": [
+    {
+      "type": 0,
+      "value": "이벤트 구독은 AI › 외부 연결의 「밖으로 보내는 알림」으로 옮겼어요."
+    }
+  ],
+  "aiHub.externalRow.outgoingSummary": [
+    {
+      "type": 0,
+      "value": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요."
+    }
+  ],
+  "aiHub.externalRow.outgoingTitle": [
+    {
+      "type": 0,
+      "value": "밖으로 보내는 알림"
+    }
+  ],
+  "aiHub.glossary.agentMeaning": [
+    {
+      "type": 0,
+      "value": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요."
+    }
+  ],
+  "aiHub.glossary.agentTerm": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "aiHub.glossary.callableByMeaning": [
+    {
+      "type": 0,
+      "value": "누구나 또는 한 사람만. 에이전트마다 하나예요."
+    }
+  ],
+  "aiHub.glossary.callableByTerm": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람"
+    }
+  ],
+  "aiHub.glossary.costMeaning": [
+    {
+      "type": 0,
+      "value": "답할 때 나가는 돈이 누구 몫인지: 내 구독, 팀, 외부 운영자."
+    }
+  ],
+  "aiHub.glossary.costTerm": [
+    {
+      "type": 0,
+      "value": "비용"
+    }
+  ],
+  "aiHub.glossary.defaultAiMeaning": [
+    {
+      "type": 0,
+      "value": "기능마다 먼저 쓸 AI. 표에서 기능별로 골라요."
+    }
+  ],
+  "aiHub.glossary.defaultAiTerm": [
+    {
+      "type": 0,
+      "value": "기본 AI"
+    }
+  ],
+  "aiHub.glossary.externalConnectionMeaning": [
+    {
+      "type": 0,
+      "value": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결."
+    }
+  ],
+  "aiHub.glossary.externalConnectionTerm": [
+    {
+      "type": 0,
+      "value": "외부 연결"
+    }
+  ],
+  "aiHub.glossary.myAiAccountMeaning": [
+    {
+      "type": 0,
+      "value": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요."
+    }
+  ],
+  "aiHub.glossary.myAiAccountTerm": [
+    {
+      "type": 0,
+      "value": "내 AI 계정"
+    }
+  ],
+  "aiHub.glossary.myWorkMeaning": [
+    {
+      "type": 0,
+      "value": "내 맥 터미널에서 내 계정으로 직접 하는 일."
+    }
+  ],
+  "aiHub.glossary.myWorkTerm": [
+    {
+      "type": 0,
+      "value": "내 작업"
+    }
+  ],
+  "aiHub.glossary.personalKeyMeaning": [
+    {
+      "type": 0,
+      "value": "운영자가 한 사람에게 발급한 API 키. 그 사람의 본인 전용 에이전트만 써요."
+    }
+  ],
+  "aiHub.glossary.personalKeyTerm": [
+    {
+      "type": 0,
+      "value": "개인 키 · 나만"
+    }
+  ],
+  "aiHub.glossary.teamAiKeyMeaning": [
+    {
+      "type": 0,
+      "value": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요."
+    }
+  ],
+  "aiHub.glossary.teamAiKeyTerm": [
+    {
+      "type": 0,
+      "value": "팀 AI 키"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -228,6 +1099,308 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트 보기"
+    }
+  ],
+  "aiHub.hub.agentsPageTagline": [
+    {
+      "type": 0,
+      "value": "@로 부르는 AI 멤버예요."
+    }
+  ],
+  "aiHub.hub.defaultAiDescription": [
+    {
+      "type": 0,
+      "value": "기능마다 먼저 쓸 AI를 골라요. 고르지 않으면 팀 AI 키로 답해요. 내 구독은 내 줄에서만 고를 수 있고, 팀 에이전트는 내 구독을 쓰지 않아요."
+    }
+  ],
+  "aiHub.hub.loginNotStored": [
+    {
+      "type": 0,
+      "value": "로그인 정보는 oort에 저장하지 않아요."
+    }
+  ],
+  "aiHub.hub.phoneAccountsNotice": [
+    {
+      "type": 0,
+      "value": "로그인은 맥에서 해요."
+    }
+  ],
+  "aiHub.hub.subtitle": [
+    {
+      "type": 0,
+      "value": "누가 어떤 AI를 쓰는지, 누가 부를 수 있는지, 비용이 누구 몫인지 한 곳에서 봐요."
+    }
+  ],
+  "aiHub.hub.webAccountsNotice": [
+    {
+      "type": 0,
+      "value": "Claude Code·Codex 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요."
+    }
+  ],
+  "aiHub.labels.anyone": [
+    {
+      "type": 0,
+      "value": "누구나"
+    }
+  ],
+  "aiHub.labels.callableOnlyMe": [
+    {
+      "type": 0,
+      "value": "나만 부를 수 있어요"
+    }
+  ],
+  "aiHub.labels.callableOnlyOwnerCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람만 부를 수 있어요"
+    }
+  ],
+  "aiHub.labels.callableOnlyOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부를 수 있어요"
+    }
+  ],
+  "aiHub.labels.costExternal": [
+    {
+      "type": 0,
+      "value": "외부 운영자"
+    }
+  ],
+  "aiHub.labels.costOwnerCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람 구독"
+    }
+  ],
+  "aiHub.labels.costOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 구독"
+    }
+  ],
+  "aiHub.labels.costTeam": [
+    {
+      "type": 0,
+      "value": "팀"
+    }
+  ],
+  "aiHub.labels.external": [
+    {
+      "type": 0,
+      "value": "외부"
+    }
+  ],
+  "aiHub.labels.externalSelfRun": [
+    {
+      "type": 0,
+      "value": "외부 (직접 운영)"
+    }
+  ],
+  "aiHub.labels.macOff": [
+    {
+      "type": 0,
+      "value": "맥 꺼짐"
+    }
+  ],
+  "aiHub.labels.macOffDetail": [
+    {
+      "type": 0,
+      "value": "켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.labels.macOn": [
+    {
+      "type": 0,
+      "value": "맥 켜짐"
+    }
+  ],
+  "aiHub.labels.mentionLine": [
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    }
+  ],
+  "aiHub.labels.mentionLineStatus": [
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "aiHub.labels.mentionLineStatusFirst": [
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "brain"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "callable"
+    }
+  ],
+  "aiHub.labels.myMacOn": [
+    {
+      "type": 0,
+      "value": "내 맥 켜짐"
+    }
+  ],
+  "aiHub.labels.mySubscription": [
+    {
+      "type": 0,
+      "value": "내 구독"
+    }
+  ],
+  "aiHub.labels.mySubscriptionHarness": [
+    {
+      "type": 0,
+      "value": "내 구독 ("
+    },
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.onlyMe": [
+    {
+      "type": 0,
+      "value": "나만"
+    }
+  ],
+  "aiHub.labels.onlyOwnerCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람만"
+    }
+  ],
+  "aiHub.labels.onlyOwnerNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람 개인 구독"
+    }
+  ],
+  "aiHub.labels.ownerSubscriptionNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 개인 구독"
+    }
+  ],
+  "aiHub.labels.pausedDetail": [
+    {
+      "type": 0,
+      "value": "Claude 구독 대행은 Anthropic 약관 확인 전까지 꺼져 있어요. 내 맥 터미널이나 Remote Control로 직접 쓰는 건 그대로예요."
+    }
+  ],
+  "aiHub.labels.personalKey": [
+    {
+      "type": 0,
+      "value": "개인 키"
+    }
+  ],
+  "aiHub.labels.personalSubscription": [
+    {
+      "type": 0,
+      "value": "개인 구독"
+    }
+  ],
+  "aiHub.labels.personalSubscriptionHarness": [
+    {
+      "type": 0,
+      "value": "개인 구독 ("
+    },
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamAiKey": [
+    {
+      "type": 0,
+      "value": "팀 AI 키"
+    }
+  ],
+  "aiHub.labels.teamAiKeyProvider": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 ("
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "aiHub.labels.teamKey": [
+    {
+      "type": 0,
+      "value": "팀 키"
     }
   ],
   "aiHub.memory.actionOpenSettings": [
@@ -416,6 +1589,31 @@ export const catalog: MessageCatalog = {
       "value": "무엇이 기억되나"
     }
   ],
+  "aiHub.mention.lockedHint": [
+    {
+      "type": 0,
+      "value": "고를 수는 있어요. 보내도 답하지 않아요."
+    }
+  ],
+  "aiHub.mention.noticeAndOthers": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명도 답하지 않아요."
+    }
+  ],
   "aiHub.modelsKeys.groupMineNote": [
     {
       "type": 0,
@@ -450,6 +1648,602 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "무엇에 어느 AI를 쓰나"
+    }
+  ],
+  "aiHub.nav.agentsPageLine": [
+    {
+      "type": 0,
+      "value": "설정·권한·비용은 AI 화면에서"
+    }
+  ],
+  "aiHub.nav.movedToHub": [
+    {
+      "type": 0,
+      "value": "AI 화면으로 옮겼어요"
+    }
+  ],
+  "aiHub.nav.openInAi": [
+    {
+      "type": 0,
+      "value": "AI에서 열기"
+    }
+  ],
+  "aiHub.nav.paneNote": [
+    {
+      "type": 0,
+      "value": "이 화면은 지금 있는 설정을 그대로 보여줘요. 곧 이 자리에 맞게 다시 짜요."
+    }
+  ],
+  "aiHub.notice.composerNonOwnerCreator": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "보내도 답하지 않아요. "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " 만든 사람만 부를 수 있어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " 만든 사람만 부를 수 있어요. 보내도 답하지 않아요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.notice.composerNonOwnerNamed": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "보내도 답하지 않아요. "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 1,
+              "value": "owner"
+            },
+            {
+              "type": 0,
+              "value": " 님만 부를 수 있어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 1,
+              "value": "owner"
+            },
+            {
+              "type": 0,
+              "value": " 님만 부를 수 있어요. 보내도 답하지 않아요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.notice.composerPaused": [
+    {
+      "type": 5,
+      "value": "order",
+      "options": {
+        "essentialFirst": {
+          "value": [
+            {
+              "type": 0,
+              "value": "보내도 답하지 않아요. "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " Claude 구독 대행이 Anthropic 약관 확인 전까지 쉬고 있어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 5,
+              "value": "josa",
+              "options": {
+                "final": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "은"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "는"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": 0,
+              "value": " Claude 구독 대행이 Anthropic 약관 확인 전까지 쉬고 있어요. 보내도 답하지 않아요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "aiHub.notice.hostOfflineCreator": [
+    {
+      "type": 0,
+      "value": "만든 사람 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.notice.hostOfflineMine": [
+    {
+      "type": 0,
+      "value": "내 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.notice.hostOfflineNamed": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 맥이 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요."
+    }
+  ],
+  "aiHub.notice.nonOwnerCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람만 부를 수 있어요."
+    }
+  ],
+  "aiHub.notice.nonOwnerNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부를 수 있어요."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamCreator": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 만든 사람만 부를 수 있어요. 팀 키로 답하는 @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "에게 물어보거나, 만든 사람에게 부탁해 보세요."
+    }
+  ],
+  "aiHub.notice.nonOwnerTeamNamed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님 "
+    },
+    {
+      "type": 5,
+      "value": "kind",
+      "options": {
+        "personalKey": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 키라서"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "개인 구독이라"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만 부를 수 있어요. 팀 키로 답하는 @"
+    },
+    {
+      "type": 1,
+      "value": "team"
+    },
+    {
+      "type": 0,
+      "value": "에게 물어보거나, "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 부탁해 보세요."
+    }
+  ],
+  "aiHub.notice.willNotAnswer": [
+    {
+      "type": 0,
+      "value": "보내도 답하지 않아요."
     }
   ],
   "aiHub.overview.agentsDescription": [
@@ -492,6 +2286,18 @@ export const catalog: MessageCatalog = {
       "value": "로그인은 데스크탑 앱에서 해요"
     }
   ],
+  "aiHub.overview.chipEveryone": [
+    {
+      "type": 0,
+      "value": "모두 부름"
+    }
+  ],
+  "aiHub.overview.chipKindNotKnown": [
+    {
+      "type": 0,
+      "value": "쓰는 AI를 아직 몰라요"
+    }
+  ],
   "aiHub.overview.chipKindUnknown": [
     {
       "type": 0,
@@ -503,16 +2309,40 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "aiHub.overview.chipLoginNeeded": [
+    {
+      "type": 0,
+      "value": "로그인 필요"
+    }
+  ],
   "aiHub.overview.chipNotConnected": [
     {
       "type": 0,
       "value": "아직 없어요"
     }
   ],
+  "aiHub.overview.chipOnlyMe": [
+    {
+      "type": 0,
+      "value": "나만 부름"
+    }
+  ],
+  "aiHub.overview.chipOperatorOnly": [
+    {
+      "type": 0,
+      "value": "소유자·관리자만 볼 수 있어요"
+    }
+  ],
   "aiHub.overview.chipReadFailed": [
     {
       "type": 0,
       "value": "읽지 못했어요"
+    }
+  ],
+  "aiHub.overview.chipReady": [
+    {
+      "type": 0,
+      "value": "준비됨"
     }
   ],
   "aiHub.overview.countItems": [
@@ -608,6 +2438,18 @@ export const catalog: MessageCatalog = {
       "value": "팀이 같이 쓰는 API 키와, 무엇에 어느 AI를 쓰는지예요."
     }
   ],
+  "aiHub.overview.nextGoMyTools": [
+    {
+      "type": 0,
+      "value": "내 도구로 가기"
+    }
+  ],
+  "aiHub.overview.nextLoginNeeded": [
+    {
+      "type": 0,
+      "value": "Claude Code나 Codex 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요."
+    }
+  ],
   "aiHub.overview.nudgeAction": [
     {
       "type": 0,
@@ -632,6 +2474,24 @@ export const catalog: MessageCatalog = {
       "value": "열기"
     }
   ],
+  "aiHub.overview.openAgents": [
+    {
+      "type": 0,
+      "value": "에이전트 열기"
+    }
+  ],
+  "aiHub.overview.openExternal": [
+    {
+      "type": 0,
+      "value": "외부 연결 열기"
+    }
+  ],
+  "aiHub.overview.openMyTools": [
+    {
+      "type": 0,
+      "value": "내 도구 열기"
+    }
+  ],
   "aiHub.overview.openSection": [
     {
       "type": 1,
@@ -642,10 +2502,22 @@ export const catalog: MessageCatalog = {
       "value": " 열기"
     }
   ],
+  "aiHub.overview.openTeamKeys": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 열기"
+    }
+  ],
   "aiHub.overview.personalOnly": [
     {
       "type": 0,
       "value": "나만 써요"
+    }
+  ],
+  "aiHub.overview.sharedByTeam": [
+    {
+      "type": 0,
+      "value": "팀이 같이 써요"
     }
   ],
   "aiHub.overview.statusListLabel": [
@@ -656,6 +2528,198 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 상태"
+    }
+  ],
+  "aiHub.overview.webNote": [
+    {
+      "type": 0,
+      "value": "웹에서도 같은 화면이 열려요. 로그인이 필요한 줄만 「데스크탑 앱에서 해요」로 바뀌어요."
+    }
+  ],
+  "aiHub.personalKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
+  "aiHub.personalKeys.columnHolder": [
+    {
+      "type": 0,
+      "value": "받는 사람"
+    }
+  ],
+  "aiHub.personalKeys.columnIssuedAt": [
+    {
+      "type": 0,
+      "value": "발급일"
+    }
+  ],
+  "aiHub.personalKeys.columnStatus": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "aiHub.personalKeys.empty": [
+    {
+      "type": 0,
+      "value": "아직 발급한 개인 키가 없어요. 사람마다 한 개씩 줄 수 있어요."
+    }
+  ],
+  "aiHub.personalKeys.formAddressFixed": [
+    {
+      "type": 0,
+      "value": "AI 회사는 발급한 뒤 바꿀 수 없어요. 바꾸려면 회수하고 새로 발급해요."
+    }
+  ],
+  "aiHub.personalKeys.formHolder": [
+    {
+      "type": 0,
+      "value": "받는 사람"
+    }
+  ],
+  "aiHub.personalKeys.formHolderPlaceholder": [
+    {
+      "type": 0,
+      "value": "사람 고르기"
+    }
+  ],
+  "aiHub.personalKeys.formHolderRequired": [
+    {
+      "type": 0,
+      "value": "받는 사람을 고르세요."
+    }
+  ],
+  "aiHub.personalKeys.formKey": [
+    {
+      "type": 0,
+      "value": "API 키"
+    }
+  ],
+  "aiHub.personalKeys.formKeyCleared": [
+    {
+      "type": 0,
+      "value": "키는 칸에서 지웠으니 다시 붙여 넣어 주세요."
+    }
+  ],
+  "aiHub.personalKeys.formKeyHint": [
+    {
+      "type": 0,
+      "value": "발급하면 다시 볼 수 없어요. 키 값은 이 화면에도 남지 않아요."
+    }
+  ],
+  "aiHub.personalKeys.formKeyPlaceholder": [
+    {
+      "type": 0,
+      "value": "키를 붙여 넣으세요"
+    }
+  ],
+  "aiHub.personalKeys.formKeyRequired": [
+    {
+      "type": 0,
+      "value": "키를 붙여 넣으세요. 저장된 키는 다시 내려오지 않아서 매번 새로 넣어요."
+    }
+  ],
+  "aiHub.personalKeys.formLabel": [
+    {
+      "type": 0,
+      "value": "메모"
+    }
+  ],
+  "aiHub.personalKeys.formLabelHint": [
+    {
+      "type": 0,
+      "value": "선택. 어디에 쓰는 키인지 적어 두세요."
+    }
+  ],
+  "aiHub.personalKeys.formNoHolder": [
+    {
+      "type": 0,
+      "value": "발급할 수 있는 멤버가 없어요. 이미 키가 있는 사람은 먼저 회수해야 해요."
+    }
+  ],
+  "aiHub.personalKeys.formNoProviders": [
+    {
+      "type": 0,
+      "value": "이 서버는 AI 회사 목록을 주지 않아요. 팀 AI 키 설정을 먼저 확인하세요."
+    }
+  ],
+  "aiHub.personalKeys.formProvider": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
+  "aiHub.personalKeys.formSubmit": [
+    {
+      "type": 0,
+      "value": "발급하기"
+    }
+  ],
+  "aiHub.personalKeys.formSubmitting": [
+    {
+      "type": 0,
+      "value": "발급 중"
+    }
+  ],
+  "aiHub.personalKeys.formTitle": [
+    {
+      "type": 0,
+      "value": "개인 키 발급"
+    }
+  ],
+  "aiHub.personalKeys.heading": [
+    {
+      "type": 0,
+      "value": "개인 API 키"
+    }
+  ],
+  "aiHub.personalKeys.holderGone": [
+    {
+      "type": 0,
+      "value": "나간 멤버"
+    }
+  ],
+  "aiHub.personalKeys.issue": [
+    {
+      "type": 0,
+      "value": "개인 키 발급"
+    }
+  ],
+  "aiHub.personalKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "개인 키를 불러오지 못했어요."
+    }
+  ],
+  "aiHub.personalKeys.operatorBody": [
+    {
+      "type": 0,
+      "value": "사람마다 하나씩 발급해요. 발급받은 사람의 본인 전용 에이전트만 이 키로 대답하고, 팀 키로 대신 대답하지 않아요."
+    }
+  ],
+  "aiHub.personalKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "소유자·관리자만 개인 키를 발급하고 회수해요. 지금 계정은 그 권한이 없어요."
+    }
+  ],
+  "aiHub.personalKeys.operatorScope": [
+    {
+      "type": 0,
+      "value": "운영자만 발급하고 회수해요"
+    }
+  ],
+  "aiHub.personalKeys.revoke": [
+    {
+      "type": 0,
+      "value": "회수"
+    }
+  ],
+  "aiHub.status.inquiry": [
+    {
+      "type": 0,
+      "value": "문의 중"
     }
   ],
   "aiHub.tabs.agents": [
@@ -698,6 +2762,269 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개요"
+    }
+  ],
+  "aiHub.teamKeys.addKey": [
+    {
+      "type": 0,
+      "value": "API 키 추가"
+    }
+  ],
+  "aiHub.teamKeys.agentsUnknown": [
+    {
+      "type": 0,
+      "value": "쓰는 에이전트를 불러오지 못했어요"
+    }
+  ],
+  "aiHub.teamKeys.chainToggle": [
+    {
+      "type": 0,
+      "value": "예비 키와 시도 순서"
+    }
+  ],
+  "aiHub.teamKeys.checkFirst": [
+    {
+      "type": 0,
+      "value": "연결 확인을 하면 줄마다 고를 수 있는 모델이 보여요."
+    }
+  ],
+  "aiHub.teamKeys.columnCompany": [
+    {
+      "type": 0,
+      "value": "AI 회사"
+    }
+  ],
+  "aiHub.teamKeys.columnKey": [
+    {
+      "type": 0,
+      "value": "키"
+    }
+  ],
+  "aiHub.teamKeys.columnStatus": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "aiHub.teamKeys.columnUsedBy": [
+    {
+      "type": 0,
+      "value": "쓰는 곳"
+    }
+  ],
+  "aiHub.teamKeys.emptyLine": [
+    {
+      "type": 0,
+      "value": "아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요."
+    }
+  ],
+  "aiHub.teamKeys.fallbackBadge": [
+    {
+      "type": 0,
+      "value": "예비"
+    }
+  ],
+  "aiHub.teamKeys.featureAppCommand": [
+    {
+      "type": 0,
+      "value": "말로 앱 설정 바꾸기"
+    }
+  ],
+  "aiHub.teamKeys.featureChannelSummary": [
+    {
+      "type": 0,
+      "value": "채널 요약"
+    }
+  ],
+  "aiHub.teamKeys.featureGreeting": [
+    {
+      "type": 0,
+      "value": "첫 인사"
+    }
+  ],
+  "aiHub.teamKeys.featureTeamAgent": [
+    {
+      "type": 0,
+      "value": "팀 에이전트의 답"
+    }
+  ],
+  "aiHub.teamKeys.firstKeyBadge": [
+    {
+      "type": 0,
+      "value": "맨 위 키"
+    }
+  ],
+  "aiHub.teamKeys.firstKeyNote": [
+    {
+      "type": 0,
+      "value": "고르지 않은 기능은 맨 위 키를 써요."
+    }
+  ],
+  "aiHub.teamKeys.keyNone": [
+    {
+      "type": 0,
+      "value": "아직 넣은 키가 없어요"
+    }
+  ],
+  "aiHub.teamKeys.keysHeading": [
+    {
+      "type": 0,
+      "value": "넣어 둔 키"
+    }
+  ],
+  "aiHub.teamKeys.lastCheckUnknown": [
+    {
+      "type": 0,
+      "value": "이 화면에서는 아직 확인하지 않았어요"
+    }
+  ],
+  "aiHub.teamKeys.mockLine": [
+    {
+      "type": 0,
+      "value": "지금 팀 에이전트는 모의 응답으로만 대답해요."
+    }
+  ],
+  "aiHub.teamKeys.modelsClaude": [
+    {
+      "type": 0,
+      "value": "Claude 모델"
+    }
+  ],
+  "aiHub.teamKeys.modelsGpt": [
+    {
+      "type": 0,
+      "value": "GPT 모델"
+    }
+  ],
+  "aiHub.teamKeys.noAnswerLine": [
+    {
+      "type": 0,
+      "value": "지금 팀 에이전트는 대답하지 못해요."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnly": [
+    {
+      "type": 0,
+      "value": "팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 운영자에게 요청하세요."
+    }
+  ],
+  "aiHub.teamKeys.operatorOnlyNamed": [
+    {
+      "type": 0,
+      "value": "팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 요청하세요."
+    }
+  ],
+  "aiHub.teamKeys.requestDm": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님에게 메시지"
+    }
+  ],
+  "aiHub.teamKeys.requestHeading": [
+    {
+      "type": 0,
+      "value": "운영자에게 요청"
+    }
+  ],
+  "aiHub.teamKeys.requestHint": [
+    {
+      "type": 0,
+      "value": "키를 넣거나 바꾸는 일은 운영자가 해요."
+    }
+  ],
+  "aiHub.teamKeys.requestNoOperator": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스의 운영자를 찾지 못했어요. 이 서버를 운영하는 사람에게 요청하세요."
+    }
+  ],
+  "aiHub.teamKeys.unknownAddress": [
+    {
+      "type": 0,
+      "value": "알 수 없는 주소"
+    }
+  ],
+  "aiHub.teamKeys.usedByMore": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": ", @"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "aiHub.teamKeys.usedByNobody": [
+    {
+      "type": 0,
+      "value": "쓰는 곳이 아직 없어요"
+    }
+  ],
+  "aiHub.teamKeys.usedByOne": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    }
+  ],
+  "aiHub.teamKeys.usedByTwo": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": ", @"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    }
+  ],
+  "aiHub.teamKeys.usedByUnknown": [
+    {
+      "type": 0,
+      "value": "쓰는 곳을 불러오지 못했어요"
     }
   ],
   "app.runtimeBadge.desktopTitle": [
@@ -30013,6 +32340,12 @@ export const catalog: MessageCatalog = {
       "value": " (입력에 포함)"
     }
   ],
+  "settings.agentUsage.clearHint": [
+    {
+      "type": 0,
+      "value": "비워서 저장하면 정액을 지워요."
+    }
+  ],
   "settings.agentUsage.cost": [
     {
       "type": 0,
@@ -30114,6 +32447,24 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.agentUsage.rangeUtc": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " ~ "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " (UTC)"
+    }
+  ],
   "settings.agentUsage.reportNote": [
     {
       "type": 0,
@@ -30133,6 +32484,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "settings.agentUsage.saving": [
+    {
+      "type": 0,
+      "value": "저장하고 있어요"
     }
   ],
   "settings.agentUsage.selfReported": [
@@ -30182,6 +32539,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "볼 수 있는 사용량 정보가 없어요."
+    }
+  ],
+  "settings.agentUsage.unknownAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
     }
   ],
   "settings.agentUsage.unpricedRuns": [
@@ -31120,6 +33483,172 @@ export const catalog: MessageCatalog = {
       "value": "멈춘 사진으로 쓰기"
     }
   ],
+  "settings.avatar.change": [
+    {
+      "type": 0,
+      "value": "사진 바꾸기"
+    }
+  ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "프로필 사진 바꾸기"
+    }
+  ],
+  "settings.avatar.changed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 바꿨어요."
+    }
+  ],
+  "settings.avatar.conflict": [
+    {
+      "type": 0,
+      "value": "파일 형식이 맞지 않거나 그사이 다른 사진으로 바뀌었어요. 이미지를 다시 골라 주세요."
+    }
+  ],
+  "settings.avatar.empty": [
+    {
+      "type": 0,
+      "value": "비어 있는 파일이에요. 다른 이미지를 골라 주세요."
+    }
+  ],
+  "settings.avatar.hint": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, GIF, WebP. 5MB까지 올릴 수 있어요."
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "사진 지우기"
+    }
+  ],
+  "settings.avatar.removeAria": [
+    {
+      "type": 0,
+      "value": "프로필 사진 지우기"
+    }
+  ],
+  "settings.avatar.removeConfirm": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "settings.avatar.removed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 지웠어요."
+    }
+  ],
+  "settings.avatar.removeFailed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "settings.avatar.removeQuestion": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 지우면 이름의 첫 글자로 돌아가요."
+    }
+  ],
+  "settings.avatar.removing": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "settings.avatar.removingStatus": [
+    {
+      "type": 0,
+      "value": "지우는 중이에요. 끝나면 다시 바꿀 수 있어요."
+    }
+  ],
+  "settings.avatar.tooLarge": [
+    {
+      "type": 0,
+      "value": "프로필 사진은 5MB까지 올릴 수 있어요."
+    }
+  ],
+  "settings.avatar.tooOften": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 너무 자주 바꿨어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "settings.avatar.typeInvalid": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, GIF, WebP 이미지만 올릴 수 있어요."
+    }
+  ],
+  "settings.avatar.unusable": [
+    {
+      "type": 0,
+      "value": "이 이미지는 사용할 수 없어요. 열 수 있는 이미지이고 가로세로 4096px 이하인지 확인해 주세요."
+    }
+  ],
+  "settings.avatar.upload": [
+    {
+      "type": 0,
+      "value": "사진 올리기"
+    }
+  ],
+  "settings.avatar.uploadAria": [
+    {
+      "type": 0,
+      "value": "프로필 사진 올리기"
+    }
+  ],
+  "settings.avatar.uploaded": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 올렸어요."
+    }
+  ],
+  "settings.avatar.uploadFailed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 올리지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "settings.avatar.uploading": [
+    {
+      "type": 0,
+      "value": "올리는 중"
+    }
+  ],
+  "settings.avatar.uploadingProgress": [
+    {
+      "type": 0,
+      "value": "올리는 중 "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%."
+    }
+  ],
+  "settings.avatar.uploadingProgressRemovable": [
+    {
+      "type": 0,
+      "value": "올리는 중 "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%. 끝나면 지울 수 있어요."
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -31474,6 +34003,868 @@ export const catalog: MessageCatalog = {
       "value": "창 숨김"
     }
   ],
+  "settings.copy.copied": [
+    {
+      "type": 0,
+      "value": "복사됨"
+    }
+  ],
+  "settings.copy.failed": [
+    {
+      "type": 0,
+      "value": "복사하지 못했어요"
+    }
+  ],
+  "settings.copy.label": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "settings.deviceKeys.bindDelivered": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록하고 작업 호스트에도 등록했어요."
+    }
+  ],
+  "settings.deviceKeys.bindHostOff": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록했어요. 작업 호스트가 켜지면 등록해요."
+    }
+  ],
+  "settings.deviceKeys.bindOtherHost": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록했어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 등록하지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.bindRefused": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록했지만 작업 호스트가 등록을 받지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.chipEndorsed": [
+    {
+      "type": 0,
+      "value": "지시 가능"
+    }
+  ],
+  "settings.deviceKeys.chipNotMacQr": [
+    {
+      "type": 0,
+      "value": "맥 QR 아님"
+    }
+  ],
+  "settings.deviceKeys.chipNotQr": [
+    {
+      "type": 0,
+      "value": "QR 아님"
+    }
+  ],
+  "settings.deviceKeys.chipQrNeeded": [
+    {
+      "type": 0,
+      "value": "QR 연결 필요"
+    }
+  ],
+  "settings.deviceKeys.chipRelinking": [
+    {
+      "type": 0,
+      "value": "다시 연결 중"
+    }
+  ],
+  "settings.deviceKeys.chipRelinkNeeded": [
+    {
+      "type": 0,
+      "value": "다시 연결 필요"
+    }
+  ],
+  "settings.deviceKeys.chipSigning": [
+    {
+      "type": 0,
+      "value": "서명 기기"
+    }
+  ],
+  "settings.deviceKeys.chipUnregistered": [
+    {
+      "type": 0,
+      "value": "등록 전"
+    }
+  ],
+  "settings.deviceKeys.chipUnsupported": [
+    {
+      "type": 0,
+      "value": "서명 불가"
+    }
+  ],
+  "settings.deviceKeys.chipWaiting": [
+    {
+      "type": 0,
+      "value": "승인 전"
+    }
+  ],
+  "settings.deviceKeys.connectStart": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 연결"
+    }
+  ],
+  "settings.deviceKeys.daysAgo": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "일 전"
+    }
+  ],
+  "settings.deviceKeys.description": [
+    {
+      "type": 0,
+      "value": "에이전트에게 보내는 지시와 권한 허용에는 기기 서명이 필요해요. 이 맥이 서명 기기가 되고, 폰은 이 맥에서 승인해야 지시를 보낼 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.endorsed": [
+    {
+      "type": 0,
+      "value": "지시를 보낼 수 있는 폰으로 승인했어요: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceKeys.endorseFailed": [
+    {
+      "type": 0,
+      "value": "승인하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.endorseLead": [
+    {
+      "type": 0,
+      "value": "방금 이 계정에 연결한 폰이 맞는지 확인하고 승인하세요. 아래는 이 폰 키의 지문이에요."
+    }
+  ],
+  "settings.deviceKeys.endorsePanelAria": [
+    {
+      "type": 0,
+      "value": "승인: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceKeys.endorseStart": [
+    {
+      "type": 0,
+      "value": "지시를 보낼 수 있게 승인"
+    }
+  ],
+  "settings.deviceKeys.endorseTouchId": [
+    {
+      "type": 0,
+      "value": "승인하면 이 맥에 확인 창이 뜨고 Touch ID로 서명해요. 확인 창의 지문도 같은지 꼭 확인하세요."
+    }
+  ],
+  "settings.deviceKeys.endorsing": [
+    {
+      "type": 0,
+      "value": "승인 중"
+    }
+  ],
+  "settings.deviceKeys.fingerprintLabel": [
+    {
+      "type": 0,
+      "value": "지문"
+    }
+  ],
+  "settings.deviceKeys.hostOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "settings.deviceKeys.hostOffDetail": [
+    {
+      "type": 0,
+      "value": "서버가 지시 서명을 요구하지 않아서 작업 호스트도 검증하지 않아요."
+    }
+  ],
+  "settings.deviceKeys.hostOn": [
+    {
+      "type": 0,
+      "value": "켜짐"
+    }
+  ],
+  "settings.deviceKeys.hostOnConfig": [
+    {
+      "type": 0,
+      "value": "작업 호스트 설정에서 켜 두었어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+    }
+  ],
+  "settings.deviceKeys.hostOnLatched": [
+    {
+      "type": 0,
+      "value": "서버는 서명 요구를 껐지만, 한 번 켜진 검증은 이 맥에서만 끌 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.hostOnServer": [
+    {
+      "type": 0,
+      "value": "서버가 요구해서 켰어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+    }
+  ],
+  "settings.deviceKeys.hostOnUnreadable": [
+    {
+      "type": 0,
+      "value": "검증 상태를 읽지 못해서 켜 둔 채로 있어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+    }
+  ],
+  "settings.deviceKeys.hostResetBlocked": [
+    {
+      "type": 0,
+      "value": "서버가 서명을 요구하는 동안에는 끌 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnly": [
+    {
+      "type": 0,
+      "value": "서버만 켜짐"
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyPinned": [
+    {
+      "type": 0,
+      "value": "서버는 지시 서명을 요구하고, 작업 호스트에 서명 기기가 등록됐어요. 몇 초 안에 검증이 켜져요."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyUnbound": [
+    {
+      "type": 0,
+      "value": "서버는 지시 서명을 요구하지만 이 맥의 작업 호스트는 아직 검증하지 않아요. 위에서 이 맥을 서명 기기로 등록하면 작업 호스트가 검증을 켜요."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyUnpinned": [
+    {
+      "type": 0,
+      "value": "서버는 지시 서명을 요구하지만 이 맥의 작업 호스트는 아직 검증하지 않아요. 작업 호스트가 이 맥의 키를 서명 기기로 등록하면 검증이 켜져요."
+    }
+  ],
+  "settings.deviceKeys.hostSignatureTitle": [
+    {
+      "type": 0,
+      "value": "작업 호스트 서명 검증"
+    }
+  ],
+  "settings.deviceKeys.hoursAgo": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "시간 전"
+    }
+  ],
+  "settings.deviceKeys.justNow": [
+    {
+      "type": 0,
+      "value": "방금"
+    }
+  ],
+  "settings.deviceKeys.loading": [
+    {
+      "type": 0,
+      "value": "지시 서명 상태를 불러오고 있어요."
+    }
+  ],
+  "settings.deviceKeys.localError": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키 상태를 읽지 못했어요."
+    }
+  ],
+  "settings.deviceKeys.lockedRegister": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록하면 폰을 승인할 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.lockedRelink": [
+    {
+      "type": 0,
+      "value": "이 맥을 다시 연결하면 폰을 승인하거나 끊을 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.lockedUnsupported": [
+    {
+      "type": 0,
+      "value": "이 앱에서는 서명할 수 없어서 폰을 승인하거나 끊을 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.minutesAgo": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "분 전"
+    }
+  ],
+  "settings.deviceKeys.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "settings.deviceKeys.nameMatchesLink": [
+    {
+      "type": 0,
+      "value": "이 이름은 QR로 연결할 때 폰이 알린 이름과 같아요."
+    }
+  ],
+  "settings.deviceKeys.nameNotInLinks": [
+    {
+      "type": 0,
+      "value": "이 이름은 연결된 기기 목록에 없어요. 방금 내가 연결한 폰이 아니라면 승인하지 마세요."
+    }
+  ],
+  "settings.deviceKeys.nameUnknown": [
+    {
+      "type": 0,
+      "value": "연결된 기기 목록을 불러오지 못해서 이름을 맞춰 보지 못했어요."
+    }
+  ],
+  "settings.deviceKeys.nameUnverified": [
+    {
+      "type": 0,
+      "value": "이름은 폰이 스스로 정한 값이라 확인된 게 아니에요. 믿을 수 있는 건 지문이에요."
+    }
+  ],
+  "settings.deviceKeys.noFingerprint": [
+    {
+      "type": 0,
+      "value": "지문을 계산하지 못해서 지금은 승인할 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.noPhone": [
+    {
+      "type": 0,
+      "value": "승인할 폰이 없어요. 아래 「폰 연결」로 폰을 연결하면 여기서 승인할 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.notMacQrDetail": [
+    {
+      "type": 0,
+      "value": "맥이 아닌 곳에서 띄운 QR로 연결된 폰이에요. 지시 권한을 끊고 다시 연결하는 게 좋아요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.notQrDetail": [
+    {
+      "type": 0,
+      "value": "QR 연결이 생기기 전에 등록된 폰이에요. 지시 권한을 끊고 다시 연결하는 게 좋아요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.passwordHint": [
+    {
+      "type": 0,
+      "value": "서명 키는 호스트 등록과 폰 승인에 쓰여서, 등록할 때 비밀번호를 한 번 더 확인해요."
+    }
+  ],
+  "settings.deviceKeys.passwordLabel": [
+    {
+      "type": 0,
+      "value": "현재 비밀번호"
+    }
+  ],
+  "settings.deviceKeys.phonesHeading": [
+    {
+      "type": 0,
+      "value": "지시를 보낼 수 있는 폰"
+    }
+  ],
+  "settings.deviceKeys.pinHostOff": [
+    {
+      "type": 0,
+      "value": "작업 호스트가 켜지면 이 키를 서명 기기로 등록해요."
+    }
+  ],
+  "settings.deviceKeys.pinNotYet": [
+    {
+      "type": 0,
+      "value": "작업 호스트에 아직 등록되지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.pinOk": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트가 이 키를 서명 기기로 등록했어요."
+    }
+  ],
+  "settings.deviceKeys.pinOther": [
+    {
+      "type": 0,
+      "value": "작업 호스트에 다른 키가 서명 기기로 등록돼 있어요. 작업 호스트를 다시 등록해야 이 키로 지시를 보낼 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.registeredAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "relative"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "settings.deviceKeys.registeredAtLabel": [
+    {
+      "type": 0,
+      "value": "등록 시각"
+    }
+  ],
+  "settings.deviceKeys.registerFailed": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.registering": [
+    {
+      "type": 0,
+      "value": "등록 중"
+    }
+  ],
+  "settings.deviceKeys.registerNeeded": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록해야 폰을 승인할 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.registerStart": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록"
+    }
+  ],
+  "settings.deviceKeys.registerSubmit": [
+    {
+      "type": 0,
+      "value": "서명 기기로 등록"
+    }
+  ],
+  "settings.deviceKeys.registrationLost": [
+    {
+      "type": 0,
+      "value": "로그아웃 등으로 이 맥의 키 등록이 풀렸어요. 다시 등록해 주세요."
+    }
+  ],
+  "settings.deviceKeys.relinkAction": [
+    {
+      "type": 0,
+      "value": "다시 연결"
+    }
+  ],
+  "settings.deviceKeys.relinkDetail": [
+    {
+      "type": 0,
+      "value": "로그인이 끝나서 이 맥의 서명 키로 지금은 서명할 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.relinkDone": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneHostOff": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요. 작업 호스트가 켜지면 등록해요."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneOtherHost": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 등록하지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneRefused": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요. 작업 호스트가 등록을 받지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.relinkExplain": [
+    {
+      "type": 0,
+      "value": "같은 키를 이 로그인에 다시 연결하면 폰 승인과 작업 호스트 등록은 그대로이고, 비밀번호도 필요 없어요."
+    }
+  ],
+  "settings.deviceKeys.relinkFailed": [
+    {
+      "type": 0,
+      "value": "다시 연결하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.relinkProgress": [
+    {
+      "type": 0,
+      "value": "확인 창과 Touch ID로 이 맥의 서명 키를 이 로그인에 다시 연결하고 있어요."
+    }
+  ],
+  "settings.deviceKeys.resend": [
+    {
+      "type": 0,
+      "value": "다시 보내세요."
+    }
+  ],
+  "settings.deviceKeys.resetAction": [
+    {
+      "type": 0,
+      "value": "검증 끄기"
+    }
+  ],
+  "settings.deviceKeys.resetDeclined": [
+    {
+      "type": 0,
+      "value": "검증을 끄지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.resetDone": [
+    {
+      "type": 0,
+      "value": "검증을 껐어요. 서버가 다시 서명을 요구하면 작업 호스트가 스스로 다시 켜요."
+    }
+  ],
+  "settings.deviceKeys.resetHint": [
+    {
+      "type": 0,
+      "value": "누르면 이 맥에 확인 창이 떠요."
+    }
+  ],
+  "settings.deviceKeys.resetKeptOn": [
+    {
+      "type": 0,
+      "value": "작업 호스트 설정에서 검증을 켜 둬서 꺼지지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.revokeConfirm": [
+    {
+      "type": 0,
+      "value": "끊기"
+    }
+  ],
+  "settings.deviceKeys.revokedDelivered": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트에도 바로 알렸어요."
+    }
+  ],
+  "settings.deviceKeys.revokedHostOff": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트가 꺼져 있어서 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.deviceKeys.revokedOtherHost": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.deviceKeys.revokedRefused": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트가 받지 않았어요. 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.deviceKeys.revokeFailed": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.revokeHostToldServerNot": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트에는 알렸지만 서버에는 알리지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.deviceKeys.revokeLabel": [
+    {
+      "type": 0,
+      "value": "지시 권한 끊기"
+    }
+  ],
+  "settings.deviceKeys.revokeQuestion": [
+    {
+      "type": 0,
+      "value": "끊은 폰은 이 맥에서 다시 승인해야 지시를 보낼 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.revokeSignedServerNot": [
+    {
+      "type": 0,
+      "value": "서명은 했지만 서버에 알리지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.deviceKeys.revoking": [
+    {
+      "type": 0,
+      "value": "끊는 중"
+    }
+  ],
+  "settings.deviceKeys.thisMac": [
+    {
+      "type": 0,
+      "value": "이 맥"
+    }
+  ],
+  "settings.deviceKeys.title": [
+    {
+      "type": 0,
+      "value": "지시 서명"
+    }
+  ],
+  "settings.deviceKeys.unapprovableNotMacQr": [
+    {
+      "type": 0,
+      "value": "맥이 아닌 곳에서 띄운 QR로 연결된 폰이라 승인할 수 없어요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.unapprovableNotQr": [
+    {
+      "type": 0,
+      "value": "QR로 연결하지 않은 로그인에서 등록된 폰이라 승인할 수 없어요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.unnamedPhone": [
+    {
+      "type": 0,
+      "value": "이름 없는 폰"
+    }
+  ],
+  "settings.deviceLink.confirmNotUsed": [
+    {
+      "type": 0,
+      "value": "아직 폰이 이 코드를 쓰지 않았거나, 이 연결은 확인이 필요 없어요. 폰에서 먼저 찍은 뒤 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.confirmRejected": [
+    {
+      "type": 0,
+      "value": "서버가 확인 요청을 거절했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.confirmSas": [
+    {
+      "type": 0,
+      "value": "폰에 같은 숫자가 보이면 확인"
+    }
+  ],
+  "settings.deviceLink.connectedNamed": [
+    {
+      "type": 0,
+      "value": "연결됨: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceLink.copiedName": [
+    {
+      "type": 0,
+      "value": "연결 주소 복사됨"
+    }
+  ],
+  "settings.deviceLink.copyName": [
+    {
+      "type": 0,
+      "value": "연결 주소 복사"
+    }
+  ],
+  "settings.deviceLink.create": [
+    {
+      "type": 0,
+      "value": "QR 만들기"
+    }
+  ],
+  "settings.deviceLink.createFailed": [
+    {
+      "type": 0,
+      "value": "서버가 연결을 만들지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.creating": [
+    {
+      "type": 0,
+      "value": "생성 중"
+    }
+  ],
+  "settings.deviceLink.embeddedCreating": [
+    {
+      "type": 0,
+      "value": "QR을 만들고 있어요."
+    }
+  ],
+  "settings.deviceLink.embeddedOffline": [
+    {
+      "type": 0,
+      "value": "다시 연결되면 QR을 만들어요."
+    }
+  ],
+  "settings.deviceLink.expired": [
+    {
+      "type": 0,
+      "value": "이 코드는 만료됐어요. 다시 만들면 새 QR이 나와요."
+    }
+  ],
+  "settings.deviceLink.humanOnly": [
+    {
+      "type": 0,
+      "value": "사람 계정만 폰을 연결할 수 있어요."
+    }
+  ],
+  "settings.deviceLink.idle": [
+    {
+      "type": 0,
+      "value": "이 계정을 폰에서도 쓰려면 QR을 만드세요."
+    }
+  ],
+  "settings.deviceLink.pending": [
+    {
+      "type": 0,
+      "value": "이 QR은 지금 쓸 수 있어요. 폰 카메라로 찍으세요."
+    }
+  ],
+  "settings.deviceLink.qrAria": [
+    {
+      "type": 0,
+      "value": "폰 연결 QR"
+    }
+  ],
+  "settings.deviceLink.recreate": [
+    {
+      "type": 0,
+      "value": "다시 만들기"
+    }
+  ],
+  "settings.deviceLink.remaining": [
+    {
+      "type": 0,
+      "value": "남은 시간 "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "초"
+    }
+  ],
+  "settings.deviceLink.sasAria": [
+    {
+      "type": 0,
+      "value": "확인 숫자 "
+    },
+    {
+      "type": 1,
+      "value": "sas"
+    }
+  ],
+  "settings.deviceLink.tooMany": [
+    {
+      "type": 0,
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.used": [
+    {
+      "type": 0,
+      "value": "폰이 코드를 썼어요. 폰에 같은 숫자가 보이면 확인하세요."
+    }
+  ],
+  "settings.deviceLink.usedByNamed": [
+    {
+      "type": 0,
+      "value": "코드를 쓴 기기: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". 폰에 같은 숫자가 보이면 확인하세요."
+    }
+  ],
+  "settings.devices.linkDescription": [
+    {
+      "type": 0,
+      "value": "이 계정을 폰에서도 쓰려면 QR을 만들어 폰으로 찍어요."
+    }
+  ],
+  "settings.devices.linkTitle": [
+    {
+      "type": 0,
+      "value": "폰 연결"
+    }
+  ],
+  "settings.devices.phoneRevokedDelivered": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트에도 바로 알렸어요."
+    }
+  ],
+  "settings.devices.phoneRevokedHostOff": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트가 꺼져 있어서 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.devices.phoneRevokedOtherHost": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.devices.phoneRevokedRefused": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트가 받지 않았어요. 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.devices.revokeSignFailed": [
+    {
+      "type": 0,
+      "value": "지시 권한 해제에 서명하지 못했어요. 연결을 끊으면 서버에서는 그 폰의 키도 함께 해제돼요."
+    }
+  ],
   "settings.font.defaultBadge": [
     {
       "type": 0,
@@ -31673,10 +35064,198 @@ export const catalog: MessageCatalog = {
       "value": "시스템 서체"
     }
   ],
+  "settings.invite.copyCard": [
+    {
+      "type": 0,
+      "value": "초대 카드 복사"
+    }
+  ],
+  "settings.invite.copyCardDone": [
+    {
+      "type": 0,
+      "value": "초대 카드 복사됨"
+    }
+  ],
+  "settings.invite.copyDeepLink": [
+    {
+      "type": 0,
+      "value": "딥링크 복사"
+    }
+  ],
+  "settings.invite.copyDeepLinkDone": [
+    {
+      "type": 0,
+      "value": "딥링크 복사됨"
+    }
+  ],
+  "settings.invite.createLabel": [
+    {
+      "type": 0,
+      "value": "초대 링크 만들기"
+    }
+  ],
+  "settings.invite.deepLink": [
+    {
+      "type": 0,
+      "value": "딥링크"
+    }
+  ],
+  "settings.invite.description": [
+    {
+      "type": 0,
+      "value": "초대 링크를 발급해 사람을 이 워크스페이스로 불러요. 코드는 발급 직후 한 번만 보여요. 서버는 해시만 보관해요."
+    }
+  ],
+  "settings.invite.emptyDetail": [
+    {
+      "type": 0,
+      "value": "아래에서 역할과 사용 횟수를 정하고 링크를 만드세요."
+    }
+  ],
+  "settings.invite.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 발급한 초대 링크가 없어요."
+    }
+  ],
+  "settings.invite.expires": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "settings.invite.expiresValue": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "명까지"
+    }
+  ],
+  "settings.invite.expiryDays": [
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "settings.invite.expiryDetail": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "까지 쓸 수 있어요."
+    }
+  ],
+  "settings.invite.expiryLegend": [
+    {
+      "type": 0,
+      "value": "유효 기간"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
       "value": "게스트 초대는 채널별 초대가 준비될 때까지 잠시 멈춰 있어요."
+    }
+  ],
+  "settings.invite.inviteCode": [
+    {
+      "type": 0,
+      "value": "초대 코드"
+    }
+  ],
+  "settings.invite.issuedHelp": [
+    {
+      "type": 0,
+      "value": "받는 사람이 앱을 설치한 뒤 딥링크를 열면 서버 주소와 코드가 채워진 상태로 참여 화면이 열려요."
+    }
+  ],
+  "settings.invite.issuedLead": [
+    {
+      "type": 0,
+      "value": "초대 링크를 만들었어요. 코드는 이 화면에서만 볼 수 있으니 지금 전달하세요."
+    }
+  ],
+  "settings.invite.issuedTitle": [
+    {
+      "type": 0,
+      "value": "방금 만든 초대 링크"
+    }
+  ],
+  "settings.invite.issueFailed": [
+    {
+      "type": 0,
+      "value": "초대 링크를 만들지 못했어요. 설정 › 멤버와 초대에서 다시 시도하세요."
+    }
+  ],
+  "settings.invite.listDescription": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에 만든 링크예요. 코드는 앞부분만 보여요."
+    }
+  ],
+  "settings.invite.listTitle": [
+    {
+      "type": 0,
+      "value": "발급한 초대 링크"
+    }
+  ],
+  "settings.invite.maxUsesHint": [
+    {
+      "type": 0,
+      "value": "이 링크로 참여할 수 있는 사람 수예요."
+    }
+  ],
+  "settings.invite.maxUsesInvalid": [
+    {
+      "type": 0,
+      "value": "사용 횟수는 1에서 10000 사이의 정수여야 해요."
+    }
+  ],
+  "settings.invite.maxUsesLabel": [
+    {
+      "type": 0,
+      "value": "사용 횟수"
+    }
+  ],
+  "settings.invite.newTitle": [
+    {
+      "type": 0,
+      "value": "새 초대 링크"
+    }
+  ],
+  "settings.invite.openMailDraft": [
+    {
+      "type": 0,
+      "value": "메일 초안 열기"
+    }
+  ],
+  "settings.invite.operatorContact": [
+    {
+      "type": 0,
+      "value": "초대가 필요하면 워크스페이스 관리자에게 문의하세요."
+    }
+  ],
+  "settings.invite.operatorOnly": [
+    {
+      "type": 0,
+      "value": "초대 링크는 워크스페이스 소유자나 관리자만 발급할 수 있어요."
     }
   ],
   "settings.invite.roleDetailAdmin": [
@@ -31689,6 +35268,180 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널을 읽고 써요."
+    }
+  ],
+  "settings.invite.roleLegend": [
+    {
+      "type": 0,
+      "value": "역할"
+    }
+  ],
+  "settings.invite.serverAddress": [
+    {
+      "type": 0,
+      "value": "서버 주소"
+    }
+  ],
+  "settings.invite.until": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
+  "settings.invite.usedCount": [
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "명 사용"
+    }
+  ],
+  "settings.leaveWorkspace.confirm": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "settings.leaveWorkspace.description": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 나가요. 다시 들어오려면 초대가 필요해요."
+    }
+  ],
+  "settings.leaveWorkspace.label": [
+    {
+      "type": 0,
+      "value": "워크스페이스 나가기"
+    }
+  ],
+  "settings.leaveWorkspace.leaving": [
+    {
+      "type": 0,
+      "value": "나가는 중"
+    }
+  ],
+  "settings.leaveWorkspace.question": [
+    {
+      "type": 0,
+      "value": "나가면 멤버십이 끝나고, 확인하면 바로 로그아웃돼요."
+    }
+  ],
+  "settings.linkedDevices.current": [
+    {
+      "type": 0,
+      "value": "현재 기기"
+    }
+  ],
+  "settings.linkedDevices.currentReason": [
+    {
+      "type": 0,
+      "value": "지금 쓰는 기기는 여기서 끊을 수 없어요. 이 기기에서 나가려면 로그아웃하세요."
+    }
+  ],
+  "settings.linkedDevices.description": [
+    {
+      "type": 0,
+      "value": "QR로 연결한 기기예요. 마지막으로 쓴 시각은 아직 기록하지 않았어요."
+    }
+  ],
+  "settings.linkedDevices.disconnect": [
+    {
+      "type": 0,
+      "value": "연결 해제"
+    }
+  ],
+  "settings.linkedDevices.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "해제"
+    }
+  ],
+  "settings.linkedDevices.disconnecting": [
+    {
+      "type": 0,
+      "value": "해제 중"
+    }
+  ],
+  "settings.linkedDevices.empty": [
+    {
+      "type": 0,
+      "value": "연결된 기기가 없어요."
+    }
+  ],
+  "settings.linkedDevices.forbidden": [
+    {
+      "type": 0,
+      "value": "사람 계정만 연결된 기기를 볼 수 있어요."
+    }
+  ],
+  "settings.linkedDevices.gone": [
+    {
+      "type": 0,
+      "value": "그 기기는 이미 목록에 없어요."
+    }
+  ],
+  "settings.linkedDevices.linkedAt": [
+    {
+      "type": 0,
+      "value": "연결 "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.linkedDevices.loading": [
+    {
+      "type": 0,
+      "value": "연결된 기기를 불러오고 있어요."
+    }
+  ],
+  "settings.linkedDevices.removed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 연결을 해제했어요."
+    }
+  ],
+  "settings.linkedDevices.revokeFailed": [
+    {
+      "type": 0,
+      "value": "기기를 해제하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.linkedDevices.revokeQuestion": [
+    {
+      "type": 0,
+      "value": "이 기기 연결을 끊으면 그 기기에서 QR을 다시 찍어야 해요."
+    }
+  ],
+  "settings.linkedDevices.serverCurrentReason": [
+    {
+      "type": 0,
+      "value": "서버가 이 기기를 지금 쓰는 기기로 봐요. 이 기기에서 나가려면 로그아웃하세요."
+    }
+  ],
+  "settings.linkedDevices.title": [
+    {
+      "type": 0,
+      "value": "연결된 기기"
     }
   ],
   "settings.memory.backToMemory": [
@@ -32368,6 +36121,36 @@ export const catalog: MessageCatalog = {
       "value": "참여한 스레드의 새 답글"
     }
   ],
+  "settings.profile.accountDescription": [
+    {
+      "type": 0,
+      "value": "이 서버에서 나를 가리키는 번호예요. 문의할 때 알려 주면 찾기 쉬워요."
+    }
+  ],
+  "settings.profile.accountTitle": [
+    {
+      "type": 0,
+      "value": "계정 정보"
+    }
+  ],
+  "settings.profile.description": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 다른 멤버에게 보이는 이름, 핸들, 프로필 사진이에요."
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "표시 이름"
+    }
+  ],
+  "settings.profile.handleLabel": [
+    {
+      "type": 0,
+      "value": "핸들"
+    }
+  ],
   "settings.profile.languageCurrent": [
     {
       "type": 0,
@@ -32418,6 +36201,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기기 언어 따르기"
+    }
+  ],
+  "settings.profile.leaveTitle": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "settings.profile.loginTitle": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
+  "settings.profile.logoutDescription": [
+    {
+      "type": 0,
+      "value": "이 기기에서 로그아웃해요. 다시 로그인하면 돌아와요."
+    }
+  ],
+  "settings.profile.logoutLabel": [
+    {
+      "type": 0,
+      "value": "로그아웃"
+    }
+  ],
+  "settings.profile.memberIdLabel": [
+    {
+      "type": 0,
+      "value": "멤버 ID"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "프로필 저장"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "프로필"
+    }
+  ],
+  "settings.profile.workspaceIdLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID"
+    }
+  ],
+  "settings.quota.checkedAgo": [
+    {
+      "type": 0,
+      "value": "마지막 확인 "
+    },
+    {
+      "type": 1,
+      "value": "amount"
+    },
+    {
+      "type": 1,
+      "value": "unit"
+    },
+    {
+      "type": 0,
+      "value": " 전"
+    }
+  ],
+  "settings.quota.checkedJustNow": [
+    {
+      "type": 0,
+      "value": "마지막 확인 방금 전"
+    }
+  ],
+  "settings.quota.description": [
+    {
+      "type": 0,
+      "value": "이 서버가 연결한 AI 구독에 지금 남은 비율이에요. 아래 비용 집계와는 다른 값이에요."
+    }
+  ],
+  "settings.quota.emptyDetail": [
+    {
+      "type": 0,
+      "value": "이 서버가 AI 제공자에게서 잔여량을 받아오면 제공자별로 단기와 주간 남은 비율이 여기에 보여요."
+    }
+  ],
+  "settings.quota.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 보고된 구독 잔여량이 없어요."
+    }
+  ],
+  "settings.quota.notReported": [
+    {
+      "type": 0,
+      "value": "아직 보고되지 않았어요"
+    }
+  ],
+  "settings.quota.outdated": [
+    {
+      "type": 0,
+      "value": "확인한 지 오래된 값이라 지금 잔여율과 다를 수 있어요."
+    }
+  ],
+  "settings.quota.remaining": [
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " 남음"
+    }
+  ],
+  "settings.quota.resetPassed": [
+    {
+      "type": 0,
+      "value": "리셋 시각이 지나 지금 잔여율은 이 값과 달라요."
+    }
+  ],
+  "settings.quota.title": [
+    {
+      "type": 0,
+      "value": "구독 잔여량"
     }
   ],
   "settings.sidebarColor.hint": [
@@ -33435,6 +37342,504 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금 업데이트"
+    }
+  ],
+  "settings.usage.allSettledNote": [
+    {
+      "type": 0,
+      "value": "AI 제공자가 확정한 청구 값이에요."
+    }
+  ],
+  "settings.usage.bucketLabel": [
+    {
+      "type": 0,
+      "value": "단위"
+    }
+  ],
+  "settings.usage.bucketsSummary": [
+    {
+      "type": 0,
+      "value": "기간별로 자세히 보기 ("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 구간)"
+    }
+  ],
+  "settings.usage.budgetLimit": [
+    {
+      "type": 0,
+      "value": "한도"
+    }
+  ],
+  "settings.usage.budgetNone": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에는 설정된 예산이 없어요. 합계는 계속 기록돼요."
+    }
+  ],
+  "settings.usage.budgetPeriodStart": [
+    {
+      "type": 0,
+      "value": "예산 기간 시작"
+    }
+  ],
+  "settings.usage.budgetReserved": [
+    {
+      "type": 0,
+      "value": "예약"
+    }
+  ],
+  "settings.usage.budgetScope": [
+    {
+      "type": 0,
+      "value": "적용 범위"
+    }
+  ],
+  "settings.usage.budgetSpent": [
+    {
+      "type": 0,
+      "value": "사용"
+    }
+  ],
+  "settings.usage.budgetTitle": [
+    {
+      "type": 0,
+      "value": "예산"
+    }
+  ],
+  "settings.usage.byAgent": [
+    {
+      "type": 0,
+      "value": "에이전트별"
+    }
+  ],
+  "settings.usage.byAgentEmpty": [
+    {
+      "type": 0,
+      "value": "이 기간에 기록된 에이전트가 없어요."
+    }
+  ],
+  "settings.usage.byModel": [
+    {
+      "type": 0,
+      "value": "모델별"
+    }
+  ],
+  "settings.usage.byModelEmpty": [
+    {
+      "type": 0,
+      "value": "이 기간에 기록된 모델이 없어요."
+    }
+  ],
+  "settings.usage.description": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 에이전트가 쓴 비용이에요. 아래 숫자는 여기서 고른 기간과 단위로 모아요."
+    }
+  ],
+  "settings.usage.emptyDetail": [
+    {
+      "type": 0,
+      "value": "에이전트가 실행되면 모델별, 에이전트별 비용이 여기에 쌓여요."
+    }
+  ],
+  "settings.usage.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "이 기간에 기록된 사용량이 없어요."
+    }
+  ],
+  "settings.usage.estimatedIncluded": [
+    {
+      "type": 0,
+      "value": "추정 포함"
+    }
+  ],
+  "settings.usage.estimatedTerm": [
+    {
+      "type": 0,
+      "value": "추정"
+    }
+  ],
+  "settings.usage.inputTokens": [
+    {
+      "type": 0,
+      "value": "입력 토큰"
+    }
+  ],
+  "settings.usage.outputTokens": [
+    {
+      "type": 0,
+      "value": "출력 토큰"
+    }
+  ],
+  "settings.usage.partlyEstimatedNote": [
+    {
+      "type": 0,
+      "value": "AI 제공자가 아직 확정하지 않은 부분이 있어 두 값을 나눠 적었어요."
+    }
+  ],
+  "settings.usage.peakDay": [
+    {
+      "type": 0,
+      "value": "가장 비쌌던 날"
+    }
+  ],
+  "settings.usage.peakMonth": [
+    {
+      "type": 0,
+      "value": "가장 비쌌던 달"
+    }
+  ],
+  "settings.usage.peakWeek": [
+    {
+      "type": 0,
+      "value": "가장 비쌌던 주"
+    }
+  ],
+  "settings.usage.periodLabel": [
+    {
+      "type": 0,
+      "value": "기간"
+    }
+  ],
+  "settings.usage.settled": [
+    {
+      "type": 0,
+      "value": "확정 값"
+    }
+  ],
+  "settings.usage.settledTerm": [
+    {
+      "type": 0,
+      "value": "확정"
+    }
+  ],
+  "settings.usage.title": [
+    {
+      "type": 0,
+      "value": "비용 집계"
+    }
+  ],
+  "settings.usage.tokensLine": [
+    {
+      "type": 0,
+      "value": "입력 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · 출력 "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "settings.usage.totalTitle": [
+    {
+      "type": 0,
+      "value": "합계"
+    }
+  ],
+  "settings.usage.visibleScopeNote": [
+    {
+      "type": 0,
+      "value": "기존 사용량은 내가 볼 수 있는 범위 기준이에요. 아래 비용은 원장에 기록된 금액이며 월 보고의 등록 가격 상당액과 다를 수 있어요."
+    }
+  ],
+  "settings.usage.widen": [
+    {
+      "type": 0,
+      "value": "30일로 보기"
+    }
+  ],
+  "settings.workspace.avatarChange": [
+    {
+      "type": 0,
+      "value": "이미지 변경"
+    }
+  ],
+  "settings.workspace.avatarHint": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, WebP. 5MB까지. 소유자와 관리자가 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarImageOnly": [
+    {
+      "type": 0,
+      "value": "이미지 파일만 워크스페이스 아바타로 쓸 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarLabel": [
+    {
+      "type": 0,
+      "value": "아바타"
+    }
+  ],
+  "settings.workspace.avatarNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "settings.workspace.avatarOperatorOnly": [
+    {
+      "type": 0,
+      "value": "워크스페이스 아바타는 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarReadonlyHint": [
+    {
+      "type": 0,
+      "value": "워크스페이스 아바타는 소유자와 관리자가 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarTooLarge": [
+    {
+      "type": 0,
+      "value": "아바타는 5MB까지 올릴 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarUploadFailed": [
+    {
+      "type": 0,
+      "value": "이미지를 올리지 못했어요. 다시 시도하세요."
+    }
+  ],
+  "settings.workspace.avatarUploading": [
+    {
+      "type": 0,
+      "value": "올리는 중"
+    }
+  ],
+  "settings.workspace.createContact": [
+    {
+      "type": 0,
+      "value": "워크스페이스가 필요하면 이 서버를 운영하는 사람에게 문의하세요."
+    }
+  ],
+  "settings.workspace.created": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 워크스페이스를 만들었어요."
+    }
+  ],
+  "settings.workspace.createNameHint": [
+    {
+      "type": 0,
+      "value": "사람이 읽는 이름이에요. 80자까지 쓸 수 있어요."
+    }
+  ],
+  "settings.workspace.createSubmit": [
+    {
+      "type": 0,
+      "value": "워크스페이스 만들기"
+    }
+  ],
+  "settings.workspace.createTitle": [
+    {
+      "type": 0,
+      "value": "새 워크스페이스 만들기"
+    }
+  ],
+  "settings.workspace.generalDescription": [
+    {
+      "type": 0,
+      "value": "지금 열려 있는 워크스페이스예요. 이름과 아바타는 소유자와 관리자가 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.generalTitle": [
+    {
+      "type": 0,
+      "value": "일반"
+    }
+  ],
+  "settings.workspace.idCopiedName": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID 복사됨"
+    }
+  ],
+  "settings.workspace.idCopyName": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID 복사"
+    }
+  ],
+  "settings.workspace.idLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID"
+    }
+  ],
+  "settings.workspace.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "settings.workspace.nameSave": [
+    {
+      "type": 0,
+      "value": "이름 저장"
+    }
+  ],
+  "settings.workspace.ownerContact": [
+    {
+      "type": 0,
+      "value": "바꿔야 한다면 이 워크스페이스의 소유자에게 문의하세요."
+    }
+  ],
+  "settings.workspace.roleLabelsDescription": [
+    {
+      "type": 0,
+      "value": "이름만 바뀌고 권한은 그대로예요. 소유자를 마스터로 불러도 권한은 같아요. 칸을 비우고 저장하면 기본 이름으로 돌아가요."
+    }
+  ],
+  "settings.workspace.roleLabelsOperatorOnly": [
+    {
+      "type": 0,
+      "value": "역할 표시명은 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.roleLabelsSave": [
+    {
+      "type": 0,
+      "value": "표시명 저장"
+    }
+  ],
+  "settings.workspace.roleLabelsTitle": [
+    {
+      "type": 0,
+      "value": "역할 표시명"
+    }
+  ],
+  "settings.workspace.slugLabel": [
+    {
+      "type": 0,
+      "value": "슬러그"
+    }
+  ],
+  "settings.workspace.slugTaken": [
+    {
+      "type": 0,
+      "value": "이미 쓰이는 슬러그예요. 다른 값을 고르세요."
+    }
+  ],
+  "settings.workspace.unfurlDescription": [
+    {
+      "type": 0,
+      "value": "워크스페이스 전체에서 서버가 새 링크를 확인하고 미리보기를 만들지 정해요. 개인의 「링크 미리보기 접기」는 보이는 방식만 바꾸고 이 서버 설정과는 별개예요."
+    }
+  ],
+  "settings.workspace.unfurlHint": [
+    {
+      "type": 0,
+      "value": "끄면 서버가 새 링크를 가져오지 않아요. 이미 만들어진 카드는 남고, 인스턴스 운영자가 기능을 꺼 둔 경우에는 이 설정이 켜져 있어도 카드가 생기지 않아요."
+    }
+  ],
+  "settings.workspace.unfurlLabel": [
+    {
+      "type": 0,
+      "value": "새 링크 미리보기 만들기"
+    }
+  ],
+  "settings.workspace.unfurlOperatorOnly": [
+    {
+      "type": 0,
+      "value": "링크 확인은 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.unfurlSaveError": [
+    {
+      "type": 0,
+      "value": "설정을 저장하지 못했어요. 연결을 확인하고 다시 시도하세요."
+    }
+  ],
+  "settings.workspace.unfurlTitle": [
+    {
+      "type": 0,
+      "value": "링크 확인(서버)"
+    }
+  ],
+  "settings.workspace.unfurlTurningOff": [
+    {
+      "type": 0,
+      "value": "새 링크 미리보기 끄는 중"
+    }
+  ],
+  "settings.workspace.unfurlTurningOn": [
+    {
+      "type": 0,
+      "value": "새 링크 미리보기 켜는 중"
+    }
+  ],
+  "settings.workspace.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "웰컴 에이전트"
+    }
+  ],
+  "settings.workspace.welcomeAgentDefault": [
+    {
+      "type": 0,
+      "value": "기본값 (첫 활성 에이전트)"
+    }
+  ],
+  "settings.workspace.welcomeAgentHint": [
+    {
+      "type": 0,
+      "value": "비우면 첫 활성 에이전트가 웰컴을 보내요."
+    }
+  ],
+  "settings.workspace.welcomeDescription": [
+    {
+      "type": 0,
+      "value": "새로 들어온 사람에게 첫 메시지를 보내는 에이전트와 프롬프트예요. 비워 두면 첫 활성 에이전트와 서버 기본 프롬프트가 쓰여요."
+    }
+  ],
+  "settings.workspace.welcomeOperatorOnly": [
+    {
+      "type": 0,
+      "value": "웰컴 킥오프는 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.welcomePrompt": [
+    {
+      "type": 0,
+      "value": "웰컴 프롬프트"
+    }
+  ],
+  "settings.workspace.welcomeSave": [
+    {
+      "type": 0,
+      "value": "웰컴 저장"
+    }
+  ],
+  "settings.workspace.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "웰컴 킥오프"
+    }
+  ],
+  "settings.workspace.workspaceNameLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 이름"
     }
   ],
   "sidebar.action.acknowledge": [

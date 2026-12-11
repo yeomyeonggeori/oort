@@ -547,7 +547,7 @@ export function Composer({
   const routing = useMentionRouting(answeringTarget);
   // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
   const calledNow = calledAgents(routingTarget);
-  const agentNotice = composerAgentNotice(calledNow, session.member.id);
+  const agentNotice = composerAgentNotice(formatMessage, calledNow, session.member.id);
   // 부른 에이전트가 전부 답하지 않으면 「이번만 바꾸기」 줄은 거짓 약속이다: 한 줄이 그 자리를 대신한다.
   const noneAnswer =
     calledNow.length > 0 && calledNow.every((agent) => agentWillNotAnswer(agent, session.member.id));

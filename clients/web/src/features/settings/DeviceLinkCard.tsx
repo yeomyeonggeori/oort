@@ -34,19 +34,19 @@ function failureCopy(formatMessage: MessageService["formatMessage"], error: unkn
   if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     if (error.status === 409) {
-      return "아직 폰이 이 코드를 쓰지 않았거나, 이 연결은 확인이 필요 없어요. 폰에서 먼저 찍은 뒤 다시 시도해 주세요.";
+      return formatMessage("settings.deviceLink.confirmNotUsed");
     }
     if (error.status === 400) {
-      return "서버가 확인 요청을 거절했어요. 다시 시도해 주세요.";
+      return formatMessage("settings.deviceLink.confirmRejected");
     }
     if (error.status === 403) {
-      return "사람 계정만 폰을 연결할 수 있어요.";
+      return formatMessage("settings.deviceLink.humanOnly");
     }
     if (error.status === 429) {
-      return "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.";
+      return formatMessage("settings.deviceLink.tooMany");
     }
   }
-  return "서버가 연결을 만들지 못했어요. 다시 시도해 주세요.";
+  return formatMessage("settings.deviceLink.createFailed");
 }
 
 function announceBand(remaining: number): number {
@@ -92,12 +92,13 @@ function persistLiveWithoutVoucher(
 // icon-system-exception(ADR-0172): this SVG is a data matrix of the deep link,
 // not a function glyph. Lucide `QrCode` is a 16px icon and cannot encode a payload.
 function DeviceLinkQr({ payload }: { payload: string }) {
+  const formatMessage = useFormatMessage();
   const encoded = useMemo(() => encodeQr(payload), [payload]);
   const path = useMemo(() => qrModulePath(encoded.modules), [encoded]);
   return (
     <svg
       role="img"
-      aria-label="폰 연결 QR"
+      aria-label={formatMessage("settings.deviceLink.qrAria")}
       viewBox={`0 0 ${path.viewBox} ${path.viewBox}`}
       className="qr-well shrink-0"
       data-qr-modules={String(path.viewBox)}
@@ -362,29 +363,29 @@ export function DeviceLinkCard({
   const showSas =
     Boolean(issued?.sas) && !confirmed && phase === "awaitingConfirm";
   const createLabel = busy
-    ? "생성 중"
+    ? formatMessage("settings.deviceLink.creating")
     : phase === "expired"
-      ? "다시 만들기"
-      : "QR 만들기";
+      ? formatMessage("settings.deviceLink.recreate")
+      : formatMessage("settings.deviceLink.create");
   const body =
     phase === "connected"
       ? device
-        ? `연결됨: ${device.name}`
-        : "연결됨"
+        ? formatMessage("settings.deviceLink.connectedNamed", { name: device.name })
+        : formatMessage("common.state.connected")
       : phase === "awaitingConfirm"
         ? device
-          ? `코드를 쓴 기기: ${device.name}. 폰에 같은 숫자가 보이면 확인하세요.`
-          : "폰이 코드를 썼어요. 폰에 같은 숫자가 보이면 확인하세요."
+          ? formatMessage("settings.deviceLink.usedByNamed", { name: device.name })
+          : formatMessage("settings.deviceLink.used")
         : phase === "expired"
-          ? "이 코드는 만료됐어요. 다시 만들면 새 QR이 나와요."
+          ? formatMessage("settings.deviceLink.expired")
           : phase === "pending"
-            ? "이 QR은 지금 쓸 수 있어요. 폰 카메라로 찍으세요."
+            ? formatMessage("settings.deviceLink.pending")
             : embedded && !banner
               ? // 띠의 [QR 만들기]가 이미 발급을 걸었다. 여기서 버튼을 약속하지 않는다.
                 offline
-                ? "다시 연결되면 QR을 만들어요."
-                : "QR을 만들고 있어요."
-              : "이 계정을 폰에서도 쓰려면 QR을 만드세요.";
+                ? formatMessage("settings.deviceLink.embeddedOffline")
+                : formatMessage("settings.deviceLink.embeddedCreating")
+              : formatMessage("settings.deviceLink.idle");
 
   return (
     <div
@@ -441,20 +442,25 @@ export function DeviceLinkCard({
             data-testid="device-link-countdown"
             aria-hidden="true"
           >
-            남은 시간 {remaining}초
+            {formatMessage("settings.deviceLink.remaining", { seconds: remaining })}
           </p>
           <p
             className="sr-only"
             aria-live="polite"
             data-testid="device-link-countdown-live"
           >
-            {liveBand ? `남은 시간 ${liveBand}초` : ""}
+            {liveBand ? formatMessage("settings.deviceLink.remaining", { seconds: liveBand }) : ""}
           </p>
           <div className="self-start">
             <CopyButton
               value={issued.deepLink}
-              label="복사"
-              subject="연결 주소"
+              words={{
+                label: formatMessage("settings.copy.label"),
+                copiedLabel: formatMessage("settings.copy.copied"),
+                name: formatMessage("settings.deviceLink.copyName"),
+                copiedName: formatMessage("settings.deviceLink.copiedName"),
+                failed: formatMessage("settings.copy.failed"),
+              }}
               testId="device-link-copy"
             />
           </div>
@@ -467,7 +473,7 @@ export function DeviceLinkCard({
             role="group"
             className="flex items-center gap-2"
             data-testid="device-link-sas"
-            aria-label={`확인 숫자 ${issued.sas}`}
+            aria-label={formatMessage("settings.deviceLink.sasAria", { sas: issued.sas })}
           >
             {issued.sas.split("").map((digit, index) => (
               <span
@@ -487,7 +493,7 @@ export function DeviceLinkCard({
             aria-busy={confirmBusy || undefined}
             data-testid="device-link-confirm-sas"
           >
-            {confirmBusy ? "확인 중" : "폰에 같은 숫자가 보이면 확인"}
+            {confirmBusy ? formatMessage("common.state.checking") : formatMessage("settings.deviceLink.confirmSas")}
           </Button>
         </div>
       )}

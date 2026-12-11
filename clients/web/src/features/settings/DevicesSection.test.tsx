@@ -17,7 +17,7 @@ import {
   DEVICE_LINK_FIXTURE_DEVICE_NAME,
   DEVICE_LINK_FIXTURE_ID,
   deviceLinkFixtureIssue,
-} from "./deviceLinkFixture";
+} from "./fixtures/deviceLinkFixture";
 
 const CURRENT_ID = "019f9b10-0000-7000-8000-000000000d01";
 const OTHER_ID = "019f9b10-0000-7000-8000-000000000d02";
@@ -137,7 +137,7 @@ afterEach(() => {
 });
 
 /** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
-function mount(offline = false, korean = false): HTMLElement {
+function mount(offline = false, korean = true): HTMLElement {
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;

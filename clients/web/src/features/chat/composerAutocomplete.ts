@@ -1,3 +1,4 @@
+import type { LocaleService } from "@momo/core/i18n";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { CatalogEmoji, SkinTone } from "@/features/emoji/catalog";
@@ -419,13 +420,14 @@ export function matchChannels(
 }
 
 export function memberCandidates(
+  formatMessage: LocaleService["formatMessage"],
   members: RosterMember[],
   query: string,
   limit = COMPOSER_CANDIDATE_LIMIT,
   viewerHumanId?: string | null
 ): ComposerCandidate[] {
   return matchMembers(members, query, limit).map((member) => {
-    const note = mentionAnnotation(member, viewerHumanId);
+    const note = mentionAnnotation(formatMessage, member, viewerHumanId);
     // 별칭이 있는 멤버(도우미)는 별칭으로 넣는다. 넣는 이름은 멘션 문법이 다시 읽을 수
     // 있는 ASCII 별칭뿐이고(`@오르`를 쳐도 `@oort`), 없으면 핸들이다. 별칭이 없는 서버에서는
     // 아래 세 칸이 #1930 이전과 한 글자도 다르지 않다.

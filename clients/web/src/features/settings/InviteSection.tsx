@@ -20,7 +20,7 @@ import {
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { inviteIssueErrorCopy } from "./inviteIssueError";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
-import { INVITE_CREATE_LABEL } from "./inviteLabels";
+import { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY } from "./inviteLabels";
 import { IssuedInviteCard } from "./IssuedInviteCard";
 import { ChoiceRadios, Field, OperatorNotice, StatusChip } from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
@@ -97,7 +97,7 @@ export function InviteSection({
     if (offline || create.isPending) return;
     const uses = Number(maxUses);
     if (!Number.isInteger(uses) || uses < 1 || uses > 10_000) {
-      setFormError("사용 횟수는 1에서 10000 사이의 정수여야 해요.");
+      setFormError(formatMessage("settings.invite.maxUsesInvalid"));
       return;
     }
     setFormError(null);
@@ -111,13 +111,12 @@ export function InviteSection({
 
   const roles = inviteRoles(workspace.data?.roleLabels, formatMessage);
 
-  const description =
-    "초대 링크를 발급해 사람을 이 워크스페이스로 불러요. 코드는 발급 직후 한 번만 보여요. 서버는 해시만 보관해요.";
+  const description = formatMessage("settings.invite.description");
 
   if (invites.isPending) {
     return (
       <div className="flex min-w-0 flex-col gap-8" data-testid="members-page">
-        <SettingsSection title="발급한 초대 링크" description={description}>
+        <SettingsSection title={formatMessage("settings.invite.listTitle")} description={description}>
           <CardBody>
             <Skeleton ready={false} rows={4} />
           </CardBody>
@@ -129,18 +128,18 @@ export function InviteSection({
   if (invites.isError) {
     return (
       <div className="flex min-w-0 flex-col gap-8" data-testid="members-page">
-        <SettingsSection title="발급한 초대 링크" description={description}>
+        <SettingsSection title={formatMessage("settings.invite.listTitle")} description={description}>
           <CardBody>
             {isOperatorDenied(invites.error) ? (
               <OperatorNotice
                 bare
-                who="초대 링크는 워크스페이스 소유자나 관리자만 발급할 수 있어요."
-                contact="초대가 필요하면 워크스페이스 관리자에게 문의하세요."
+                who={formatMessage("settings.invite.operatorOnly")}
+                contact={formatMessage("settings.invite.operatorContact")}
               />
             ) : (
               <InlineBanner
                 message={errorMessage(invites.error)}
-                actionLabel="다시 시도"
+                actionLabel={formatMessage("common.action.retry")}
                 onAction={() => void invites.refetch()}
                 separator={false}
                 className="px-0"
@@ -159,14 +158,14 @@ export function InviteSection({
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="members-page">
       <SettingsSection
-        title="발급한 초대 링크"
-        description="이 워크스페이스에 만든 링크예요. 코드는 앞부분만 보여요."
+        title={formatMessage("settings.invite.listTitle")}
+        description={formatMessage("settings.invite.listDescription")}
         testId="invite-list-card"
       >
         {rows.length === 0 ? (
           <EmptyInvite
-            headline="아직 발급한 초대 링크가 없어요."
-            detail="아래에서 역할과 사용 횟수를 정하고 링크를 만드세요."
+            headline={formatMessage("settings.invite.emptyHeadline")}
+            detail={formatMessage("settings.invite.emptyDetail")}
             testId="invite-empty"
           />
         ) : (
@@ -186,10 +185,10 @@ export function InviteSection({
                     {inviteRoleName(invite.role, workspace.data?.roleLabels, formatMessage)}
                   </span>
                   <span className="text-meta text-ink-muted" data-numeric>
-                    {invite.usedCount}/{invite.maxUses}명 사용
+                    {formatMessage("settings.invite.usedCount", { used: invite.usedCount, max: invite.maxUses })}
                   </span>
                   <span className="text-meta text-ink-muted" data-numeric>
-                    {formatDay(invite.expiresAtMs)}까지
+                    {formatMessage("settings.invite.until", { date: formatDay(invite.expiresAtMs) })}
                   </span>
                 </li>
               );
@@ -199,7 +198,7 @@ export function InviteSection({
       </SettingsSection>
 
       <SettingsSection
-        title="새 초대 링크"
+        title={formatMessage("settings.invite.newTitle")}
         description={description}
         testId="invite-create-card"
       >
@@ -217,7 +216,7 @@ export function InviteSection({
           <div className="p-4">
             <ChoiceRadios
               name="invite-role"
-              legend="역할"
+              legend={formatMessage("settings.invite.roleLegend")}
               choices={roles}
               value={role}
               onChange={setRole}
@@ -227,9 +226,9 @@ export function InviteSection({
 
           <div className="px-4 py-3">
             <Field
-              label="사용 횟수"
+              label={formatMessage("settings.invite.maxUsesLabel")}
               htmlFor="invite-max-uses"
-              hint="이 링크로 참여할 수 있는 사람 수예요."
+              hint={formatMessage("settings.invite.maxUsesHint")}
             >
               {/* A count is not a URL: it gets the named narrow pane, not the
                   full form width. max-w rather than a flat width so a window
@@ -251,11 +250,11 @@ export function InviteSection({
           <div className="p-4">
             <ChoiceRadios
               name="invite-expiry"
-              legend="유효 기간"
+              legend={formatMessage("settings.invite.expiryLegend")}
               choices={INVITE_EXPIRY_DAYS.map((d) => ({
                 id: String(d),
-                label: `${d}일`,
-                detail: `${formatDay(Date.now() + d * DAY_MS)}까지 쓸 수 있어요.`,
+                label: formatMessage("settings.invite.expiryDays", { days: d }),
+                detail: formatMessage("settings.invite.expiryDetail", { date: formatDay(Date.now() + d * DAY_MS) }),
               }))}
               value={days}
               onChange={setDays}
@@ -307,14 +306,14 @@ export function InviteSection({
               className={cn(offline && "opacity-50")}
               data-testid="invite-create"
             >
-              {create.isPending ? "만드는 중" : INVITE_CREATE_LABEL}
+              {create.isPending ? formatMessage(INVITE_CREATE_BUSY_KEY) : formatMessage(INVITE_CREATE_LABEL_KEY)}
             </Button>
           </div>
         </form>
       </SettingsSection>
 
       {issued && (
-        <SettingsSection title="방금 만든 초대 링크" testId="invite-issued-card">
+        <SettingsSection title={formatMessage("settings.invite.issuedTitle")} testId="invite-issued-card">
           <IssuedInviteCard
             bare
             issued={issued}

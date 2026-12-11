@@ -9,10 +9,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { CreatedInvite } from "@momo/core/features/settings/api";
 import { ApiError, type LoginResponse } from "@momo/core/lib/api";
 import { buttonVariants } from "@/design/ui/button";
-import { INVITE_ISSUE_ERROR } from "@/features/settings/inviteIssueError";
+import { INVITE_ISSUE_ERROR_KEY } from "@/features/settings/inviteIssueError";
 import {
-  INVITE_COPY_CARD_LABEL,
-  INVITE_CREATE_LABEL,
+  INVITE_COPY_CARD_LABEL_KEY,
+  INVITE_CREATE_LABEL_KEY,
 } from "@/features/settings/inviteLabels";
 import { InviteStage } from "./InviteStage";
 import { OwnerOnboarding } from "./OwnerOnboarding";
@@ -23,7 +23,7 @@ import {
 import {
   S2_CODE_NOTE_KEY,
   S2_ISSUED_LINE_KEY,
-  S2_PRIMARY_LABEL,
+  S2_PRIMARY_LABEL_KEY,
   S2_TITLE_KEY,
   S2_TROUBLE_LINE_KEY,
 } from "./s2Copy";
@@ -35,6 +35,10 @@ const S2_CODE_NOTE = koreanFormatMessage(S2_CODE_NOTE_KEY);
 const S2_ISSUED_LINE = koreanFormatMessage(S2_ISSUED_LINE_KEY);
 const S2_TITLE = koreanFormatMessage(S2_TITLE_KEY);
 const S2_TROUBLE_LINE = koreanFormatMessage(S2_TROUBLE_LINE_KEY);
+// 설정 › 멤버와 초대와 함께 쓰는 문장(사전 키 하나)의 한국어.
+const INVITE_ISSUE_ERROR = koreanFormatMessage(INVITE_ISSUE_ERROR_KEY);
+const INVITE_COPY_CARD_LABEL = koreanFormatMessage(INVITE_COPY_CARD_LABEL_KEY);
+const INVITE_CREATE_LABEL = koreanFormatMessage(INVITE_CREATE_LABEL_KEY);
 
 const koLocale = await koreanLocale();
 
@@ -352,6 +356,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
     );
     expect(banner).not.toContain("guest invites are paused until channel-scoped");
     expect(host.textContent).not.toContain(INVITE_ISSUE_ERROR);
+    expect(host.textContent).not.toContain("Couldn't create the invite link");
   });
 
   it("issued state has one continue and one copy control (M-4)", async () => {
@@ -452,8 +457,8 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
 
 describe("S2 naming parity with 설정 › 멤버와 초대 (#2356 M-9)", () => {
   it("issue CTA is the same constant as settings", () => {
-    expect(S2_PRIMARY_LABEL).toBe(INVITE_CREATE_LABEL);
-    expect(S2_PRIMARY_LABEL).toBe("초대 링크 만들기");
+    expect(S2_PRIMARY_LABEL_KEY).toBe(INVITE_CREATE_LABEL_KEY);
+    expect(koreanFormatMessage(S2_PRIMARY_LABEL_KEY)).toBe("초대 링크 만들기");
   });
 
   it("copy control uses the shared card-copy label", async () => {

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 const authRoot = fileURLToPath(new URL("../auth", import.meta.url));
 const onboardingRoot = fileURLToPath(new URL(".", import.meta.url));
@@ -51,8 +52,10 @@ describe("issued invite card Korean keep-all (#2356 M-2b)", () => {
       fileURLToPath(new URL("../settings/IssuedInviteCard.tsx", import.meta.url)),
       "utf8"
     );
-    expect(source).toContain("화면에서만");
-    expect(source).not.toMatch(/화면에서\s*\n\s*만/);
+    expect(source).toContain('formatMessage("settings.invite.issuedLead")');
+    const lead = koreanFormatMessage("settings.invite.issuedLead");
+    expect(lead).toContain("화면에서만");
+    expect(lead).not.toMatch(/화면에서\s+만/);
     const tags = [...source.matchAll(/<p className="([^"]*)">/g)].map(
       (match) => match[1]
     );
@@ -170,21 +173,25 @@ describe("S2 naming shares settings invite labels (#2356 M-9)", () => {
       fileURLToPath(new URL("./s2Copy.ts", import.meta.url)),
       "utf8"
     );
-    expect(s2).toMatch(/S2_PRIMARY_LABEL = INVITE_CREATE_LABEL/);
-    expect(s2).not.toMatch(/S2_PRIMARY_LABEL = "/);
+    expect(s2).toMatch(/S2_PRIMARY_LABEL_KEY = INVITE_CREATE_LABEL_KEY/);
+    expect(s2).not.toMatch(/S2_PRIMARY_LABEL_KEY = "/);
     const settings = readFileSync(
       fileURLToPath(new URL("../settings/InviteSection.tsx", import.meta.url)),
       "utf8"
     );
     expect(settings).toContain(
-      '{create.isPending ? "만드는 중" : INVITE_CREATE_LABEL}'
+      "{create.isPending ? formatMessage(INVITE_CREATE_BUSY_KEY) : formatMessage(INVITE_CREATE_LABEL_KEY)}"
     );
     const labels = readFileSync(
       fileURLToPath(new URL("../settings/inviteLabels.ts", import.meta.url)),
       "utf8"
     );
-    expect(labels).toContain('export const INVITE_CREATE_LABEL = "초대 링크 만들기"');
-    expect(labels).toContain('export const INVITE_COPY_CARD_LABEL = "초대 카드 복사"');
+    expect(labels).toContain('export const INVITE_CREATE_LABEL_KEY = "settings.invite.createLabel"');
+    expect(labels).toContain('export const INVITE_COPY_CARD_LABEL_KEY = "settings.invite.copyCard"');
+    expect(labels).toContain('export const INVITE_CREATE_BUSY_KEY = "common.state.creating"');
+    expect(koreanFormatMessage("settings.invite.createLabel")).toBe("초대 링크 만들기");
+    expect(koreanFormatMessage("settings.invite.copyCard")).toBe("초대 카드 복사");
+    expect(koreanFormatMessage("common.state.creating")).toBe("만드는 중");
   });
 
   it("issued card copy control uses INVITE_COPY_CARD_LABEL on both modes", () => {
@@ -192,7 +199,7 @@ describe("S2 naming shares settings invite labels (#2356 M-9)", () => {
       fileURLToPath(new URL("../settings/IssuedInviteCard.tsx", import.meta.url)),
       "utf8"
     );
-    expect(card).toContain("label={INVITE_COPY_CARD_LABEL}");
+    expect(card.split("label: formatMessage(INVITE_COPY_CARD_LABEL_KEY),").length - 1).toBe(2);
     expect(card).not.toMatch(/label="링크 복사"/);
     expect(card).not.toMatch(/label="초대 카드 복사"/);
   });
