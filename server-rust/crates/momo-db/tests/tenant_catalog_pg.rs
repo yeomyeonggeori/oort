@@ -256,6 +256,7 @@ async fn the_real_database_momo_app_executes_only_the_listed_security_definers()
 const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("agent_channel_read_grant", &["SELECT", "INSERT", "UPDATE"], "#6646"),
     ("agent_channel_read_migration", &["SELECT", "INSERT"], "#6646"),
+    ("agent_team_memory_grant", &["SELECT", "INSERT", "UPDATE"], "#6668"),
 ];
 
 /// Functions only `momo_app` may execute (PUBLIC and every other runtime role may not):

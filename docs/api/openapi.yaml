@@ -9896,6 +9896,236 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/memory/agent-grants:
+    get:
+      tags: [memory]
+      operationId: listAgentTeamMemoryGrants
+      summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Full human
+        app session of an active workspace owner/admin only; all other roles
+        (non-admin agent owner, installation operator without target-workspace
+        admin role, ordinary member, channel admin, guest, agent bearer, admin
+        of another workspace) are refused with 403 and receive zero rows.
+        Returns each non-deleted agent's identity, classification, owner,
+        invocation scope, execution place, and current grant/opt-out state —
+        never memory titles, bodies, or counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Eligible agents and their current team memory grant status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant:
+    get:
+      tags: [memory]
+      operationId: getAgentTeamMemoryGrant
+      summary: Read one agent's current team memory grant state (workspace admin or agent owner).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668). Full
+        human app session of a workspace owner/admin or the target agent's
+        active non-guest owner only. Returns zero memory titles, bodies, or
+        counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Current team memory grant state for the agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin or agent owner required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found (returned to workspace admins only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [memory]
+      operationId: grantAgentTeamMemory
+      summary: Grant team memory reading to one agent (workspace admin only, R55).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
+        workspace owner/admin on a full person session only. Idempotent:
+        re-granting an already-granted agent changes zero rows and writes zero
+        audit records (`changed: false`). A real transition writes one
+        `memory.agent_grant.granted` audit row without memory content.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Team memory grant state after granting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [memory]
+      operationId: revokeAgentTeamMemory
+      summary: Revoke team memory reading from one agent (workspace admin only, R55).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
+        workspace owner/admin on a full person session only. Idempotent:
+        revoking when no live grant exists changes zero rows and writes zero
+        audit records (`changed: false`). A real revocation writes one
+        `memory.agent_grant.revoked` audit row and takes effect on the next
+        read after commit.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Team memory grant state after revoking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/owner-opt-out:
+    put:
+      tags: [memory]
+      operationId: putAgentTeamMemoryOwnerOptOut
+      summary: Turn off or resume team memory reading on the caller's own agent (agent owner only, R56).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R56 (#6668). Only the
+        target agent's active non-guest human owner on a full person session
+        may call this route; non-owners (including workspace admins who do not
+        own the agent) are refused with 403. Turning off (`optedOut: true`)
+        succeeds immediately. Resuming (`optedOut: false`) succeeds ONLY while
+        a workspace admin grant is currently live; otherwise returns 409
+        `team_memory_admin_grant_required` with zero writes and zero audits.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutOwnerTeamMemoryOptOutRequest"
+      responses:
+        "200":
+          description: Updated team memory grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace id, agent id, or request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Target agent owner required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Owner cannot resume without a currently live workspace admin grant (`error.code = team_memory_admin_grant_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown field or malformed JSON payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -27132,6 +27362,78 @@ components:
       required: [paused]
       properties:
         paused: {type: boolean}
+
+    PutOwnerTeamMemoryOptOutRequest:
+      type: object
+      additionalProperties: false
+      required: [optedOut]
+      properties:
+        optedOut: {type: boolean}
+
+    AgentTeamMemoryGrantOwner:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: {type: string, format: uuid}
+        displayName: {type: string}
+
+    AgentTeamMemoryGrant:
+      type: object
+      required:
+        - agentId
+        - handle
+        - displayName
+        - status
+        - classificationStatus
+        - invocationScope
+        - executionPlace
+        - adminGranted
+        - ownerOptedOut
+        - canReadTeamMemory
+      properties:
+        agentId: {type: string, format: uuid}
+        handle: {type: string}
+        displayName: {type: string}
+        status: {type: string}
+        classification: {type: string, enum: [personal, team]}
+        classificationStatus: {type: string, enum: [classified, pending]}
+        owner: {$ref: "#/components/schemas/AgentTeamMemoryGrantOwner"}
+        invocationScope: {type: string, enum: [owner_only, workspace]}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        adminGranted: {type: boolean}
+        grantedByMemberId: {type: string, format: uuid}
+        grantedAtMs: {type: integer, format: int64}
+        revokedByMemberId: {type: string, format: uuid}
+        revokedAtMs: {type: integer, format: int64}
+        ownerOptedOut: {type: boolean}
+        ownerOptedOutAtMs: {type: integer, format: int64}
+        canReadTeamMemory: {type: boolean}
+
+    AgentTeamMemoryGrantListResponse:
+      type: object
+      required: [schema, agents]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grants.v1]}
+        agents:
+          type: array
+          items: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+
+    AgentTeamMemoryGrantResponse:
+      type: object
+      required: [schema, grant]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grant.v1]}
+        grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+
+    AgentTeamMemoryGrantMutationResponse:
+      type: object
+      required: [schema, grant, changed]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grant.v1]}
+        grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+        changed: {type: boolean}
 
     CreateChannelRequest:
       type: object
