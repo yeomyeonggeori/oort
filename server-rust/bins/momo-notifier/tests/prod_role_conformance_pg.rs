@@ -47,6 +47,7 @@
 //! hosted work run through claim -> judge -> dispatch -> settle and the
 //! `agent_run` status trigger, so the proof does not rest on that accident.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -1933,25 +1934,460 @@ async fn the_production_notifier_role_reads_member_activity_and_writes_nothing_t
     db.finish().await;
 }
 
-/// The exemption files parse without a database (PR CI): every file names a real lockdown block,
-/// carries a reason, and lists only table names or `prefix%` (#6811).
-#[test]
-fn lockdown_tables_d_names_real_blocks_and_parses() {
-    let exempt = lockdown_exempt_patterns();
-    assert!(
-        exempt.iter().any(|(_, pattern)| pattern == "message\\_ref"),
-        "the loader must escape `_` so an exact name matches only itself: {exempt:?}"
-    );
+/// All table privileges PostgreSQL tracks on regular/partitioned tables.
+const LOCKDOWN_TABLE_PRIVS: [&str; 7] = [
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "TRUNCATE",
+    "REFERENCES",
+    "TRIGGER",
+];
+
+/// Column-grantable privileges verified across every live column of every locked-down table.
+const LOCKDOWN_COL_PRIVS: [&str; 4] = ["SELECT", "INSERT", "UPDATE", "REFERENCES"];
+
+/// Roles that must always exist in a provisioned `ProdDb` (never silently skipped).
+const LOCKDOWN_REQUIRED_ROLES: [&str; 6] = [
+    "momo_app",
+    "momo_relay",
+    "momo_worker",
+    "momo_notifier",
+    "momo_helper_read",
+    "momo_memory",
+];
+
+/// Roles checked whenever present in `pg_roles` on the cluster.
+const LOCKDOWN_OPTIONAL_ROLES: [&str; 1] = ["momo_platform_admin"];
+
+/// Every role name accepted inside a `lockdown_tables.d/<block>.txt` directive.
+const LOCKDOWN_KNOWN_ROLES: [&str; 8] = [
+    "momo_app",
+    "momo_relay",
+    "momo_worker",
+    "momo_notifier",
+    "momo_platform_admin",
+    "momo_helper_read",
+    "momo_memory",
+    "public",
+];
+
+/// Historical blocks that live in `bootstrap_roles.sql` + `bootstrap_runtime_roles.sql` without a
+/// migration copy. Any new `-- BEGIN <block>` in the bootstrap files MUST also exist in a
+/// migration and match it byte-for-byte.
+const BOOTSTRAP_ONLY_SQL_BLOCKS: [&str; 3] = [
+    "catalog-readonly-lockdown",
+    "cloud-box-lockdown",
+    "helper-read",
+];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum TableCountExpectation {
+    Exact(usize),
+    Min(usize),
 }
 
-/// The tables a lockdown block takes out of the ALL-TABLES grant, read fail-closed from
-/// `tests/lockdown_tables.d/` (#6811): one `<block>.txt` per lockdown block of
-/// `infra/rust/sql/bootstrap_runtime_roles.sql`, so a new lockdown adds a file instead of
-/// editing a shared line. In a file, `#` lines say why the tables are outside the rule and
-/// where the block's own posture is measured (at least one), every other line is one table
-/// name or one `prefix%`. Returned as `(source, LIKE pattern)` with `_` escaped, so an exact
-/// name matches only itself.
-fn lockdown_exempt_patterns() -> Vec<(String, String)> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ColumnRule {
+    Only(BTreeSet<String>),
+    Except(BTreeSet<String>),
+}
+
+/// One parsed `tests/lockdown_tables.d/<block>.txt` file (#6811, #6864).
+#[derive(Clone, Debug)]
+struct LockdownBlockSpec {
+    file_name: String,
+    block_name: String,
+    /// Table names or `prefix%` entries declared by the block.
+    entries: Vec<String>,
+    /// SQL `LIKE` patterns with `_` escaped (`\_`) for the ALL-TABLES exemption scan.
+    like_patterns: Vec<String>,
+    /// Expected matched public table count.
+    table_count: TableCountExpectation,
+    /// `(target, role) -> allowed table privileges` (empty set = NONE).
+    table_allows: BTreeMap<(String, String), BTreeSet<String>>,
+    /// `(target, role, priv_name) -> ColumnRule` (`priv_name` in SELECT/INSERT/UPDATE).
+    column_allows: BTreeMap<(String, String, String), ColumnRule>,
+}
+
+fn is_valid_sql_ident(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn is_valid_table_or_prefix(entry: &str) -> bool {
+    let stem = entry.strip_suffix('%').unwrap_or(entry);
+    is_valid_sql_ident(stem) && (stem.len() == entry.len() || stem.len() >= 3)
+}
+
+fn entries_overlap(a: &str, b: &str) -> bool {
+    match (a.strip_suffix('%'), b.strip_suffix('%')) {
+        (Some(pa), Some(pb)) => pa.starts_with(pb) || pb.starts_with(pa),
+        (Some(pa), None) => b.starts_with(pa),
+        (None, Some(pb)) => a.starts_with(pb),
+        (None, None) => a == b,
+    }
+}
+
+fn pattern_matches_table(pattern: &str, table: &str) -> bool {
+    match pattern.strip_suffix('%') {
+        Some(stem) => table.starts_with(stem),
+        None => table == pattern,
+    }
+}
+
+impl LockdownBlockSpec {
+    fn matches_table(&self, table: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| pattern_matches_table(entry, table))
+    }
+
+    /// Exact-table rule overrides a `prefix%` rule in the same file; unlisted roles hold nothing.
+    fn expected_table_privs(&self, table: &str, role: &str) -> BTreeSet<&str> {
+        if let Some(privs) = self
+            .table_allows
+            .get(&(table.to_string(), role.to_string()))
+        {
+            return privs.iter().map(String::as_str).collect();
+        }
+        let mut best: Option<(usize, &BTreeSet<String>)> = None;
+        for ((target, r), privs) in &self.table_allows {
+            if r != role {
+                continue;
+            }
+            if let Some(stem) = target.strip_suffix('%') {
+                if table.starts_with(stem) && best.is_none_or(|(len, _)| stem.len() > len) {
+                    best = Some((stem.len(), privs));
+                }
+            }
+        }
+        best.map(|(_, privs)| privs.iter().map(String::as_str).collect())
+            .unwrap_or_default()
+    }
+
+    fn expected_col_rule(&self, table: &str, role: &str, priv_name: &str) -> Option<&ColumnRule> {
+        if let Some(rule) =
+            self.column_allows
+                .get(&(table.to_string(), role.to_string(), priv_name.to_string()))
+        {
+            return Some(rule);
+        }
+        let mut best: Option<(usize, &ColumnRule)> = None;
+        for ((target, r, p), rule) in &self.column_allows {
+            if r != role || p != priv_name {
+                continue;
+            }
+            if let Some(stem) = target.strip_suffix('%') {
+                if table.starts_with(stem) && best.is_none_or(|(len, _)| stem.len() > len) {
+                    best = Some((stem.len(), rule));
+                }
+            }
+        }
+        best.map(|(_, rule)| rule)
+    }
+
+    fn expected_col_priv(&self, table: &str, col: &str, role: &str, priv_name: &str) -> bool {
+        if self.expected_table_privs(table, role).contains(priv_name) {
+            return true;
+        }
+        match self.expected_col_rule(table, role, priv_name) {
+            Some(ColumnRule::Only(cols)) => cols.contains(col),
+            Some(ColumnRule::Except(cols)) => !cols.contains(col),
+            None => false,
+        }
+    }
+}
+
+fn parse_column_rule(file_name: &str, raw: &str) -> Result<ColumnRule, String> {
+    let (is_except, csv) = match raw.strip_prefix("except:") {
+        Some(rest) => (true, rest),
+        None => (false, raw),
+    };
+    if csv.is_empty() {
+        return Err(format!("{file_name}: empty column list in {raw:?}"));
+    }
+    let mut cols = BTreeSet::new();
+    for col in csv.split(',') {
+        if !is_valid_sql_ident(col) {
+            return Err(format!(
+                "{file_name}: invalid column name {col:?} in {raw:?}"
+            ));
+        }
+        if !cols.insert(col.to_string()) {
+            return Err(format!("{file_name}: duplicate column {col:?} in {raw:?}"));
+        }
+    }
+    if is_except {
+        Ok(ColumnRule::Except(cols))
+    } else {
+        Ok(ColumnRule::Only(cols))
+    }
+}
+
+fn parse_lockdown_block_spec(
+    file_name: &str,
+    block_name: &str,
+    text: &str,
+) -> Result<LockdownBlockSpec, String> {
+    let mut reasons = 0usize;
+    let mut entries = Vec::new();
+    let mut like_patterns = Vec::new();
+    let mut explicit_count: Option<TableCountExpectation> = None;
+    let mut table_allows: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    let mut column_allows: BTreeMap<(String, String, String), ColumnRule> = BTreeMap::new();
+
+    for (idx, raw_line) in text.lines().enumerate() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(reason) = line.strip_prefix('#') {
+            reasons += usize::from(!reason.trim().is_empty());
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        match parts.as_slice() {
+            [entry] => {
+                if !is_valid_table_or_prefix(entry) {
+                    return Err(format!(
+                        "{file_name}:{}: {entry:?} is not a table name or prefix%",
+                        idx + 1
+                    ));
+                }
+                if entries.iter().any(|seen| seen == entry) {
+                    return Err(format!("{file_name}:{}: {entry} is listed twice", idx + 1));
+                }
+                entries.push((*entry).to_string());
+                like_patterns.push(entry.replace('_', "\\_"));
+            }
+            ["expect-tables", count_str] => {
+                if explicit_count.is_some() {
+                    return Err(format!(
+                        "{file_name}:{}: duplicate table count expectation",
+                        idx + 1
+                    ));
+                }
+                let n: usize = count_str.parse().map_err(|_| {
+                    format!(
+                        "{file_name}:{}: invalid expect-tables {count_str:?}",
+                        idx + 1
+                    )
+                })?;
+                if n == 0 {
+                    return Err(format!(
+                        "{file_name}:{}: expect-tables must be >= 1",
+                        idx + 1
+                    ));
+                }
+                explicit_count = Some(TableCountExpectation::Exact(n));
+            }
+            ["min-tables", count_str] => {
+                if explicit_count.is_some() {
+                    return Err(format!(
+                        "{file_name}:{}: duplicate table count expectation",
+                        idx + 1
+                    ));
+                }
+                let n: usize = count_str.parse().map_err(|_| {
+                    format!("{file_name}:{}: invalid min-tables {count_str:?}", idx + 1)
+                })?;
+                if n == 0 {
+                    return Err(format!("{file_name}:{}: min-tables must be >= 1", idx + 1));
+                }
+                explicit_count = Some(TableCountExpectation::Min(n));
+            }
+            ["allow", target, role, privs_csv] => {
+                if !is_valid_table_or_prefix(target) {
+                    return Err(format!(
+                        "{file_name}:{}: invalid allow target {target:?}",
+                        idx + 1
+                    ));
+                }
+                if !LOCKDOWN_KNOWN_ROLES.contains(role) {
+                    return Err(format!("{file_name}:{}: unknown role {role:?}", idx + 1));
+                }
+                let mut privs = BTreeSet::new();
+                if *privs_csv != "NONE" {
+                    for priv_name in privs_csv.split(',') {
+                        if !LOCKDOWN_TABLE_PRIVS.contains(&priv_name) {
+                            return Err(format!(
+                                "{file_name}:{}: unknown table privilege {priv_name:?}",
+                                idx + 1
+                            ));
+                        }
+                        if !privs.insert(priv_name.to_string()) {
+                            return Err(format!(
+                                "{file_name}:{}: duplicate privilege {priv_name:?}",
+                                idx + 1
+                            ));
+                        }
+                    }
+                }
+                let key = ((*target).to_string(), (*role).to_string());
+                if table_allows.insert(key, privs).is_some() {
+                    return Err(format!(
+                        "{file_name}:{}: duplicate allow rule for ({target}, {role})",
+                        idx + 1
+                    ));
+                }
+            }
+            [directive @ ("col-select" | "col-insert" | "col-update"), target, role, col_spec] => {
+                if !is_valid_table_or_prefix(target) {
+                    return Err(format!(
+                        "{file_name}:{}: invalid {directive} target {target:?}",
+                        idx + 1
+                    ));
+                }
+                if !LOCKDOWN_KNOWN_ROLES.contains(role) {
+                    return Err(format!("{file_name}:{}: unknown role {role:?}", idx + 1));
+                }
+                let priv_name = match *directive {
+                    "col-select" => "SELECT",
+                    "col-insert" => "INSERT",
+                    "col-update" => "UPDATE",
+                    _ => unreachable!(),
+                };
+                let rule = parse_column_rule(file_name, col_spec)?;
+                let key = (
+                    (*target).to_string(),
+                    (*role).to_string(),
+                    priv_name.to_string(),
+                );
+                if column_allows.insert(key, rule).is_some() {
+                    return Err(format!(
+                        "{file_name}:{}: duplicate {directive} rule for ({target}, {role})",
+                        idx + 1
+                    ));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "{file_name}:{}: unrecognized directive {line:?}",
+                    idx + 1
+                ));
+            }
+        }
+    }
+
+    if reasons == 0 || entries.is_empty() {
+        return Err(format!(
+            "{file_name}: needs a # reason line and at least one table"
+        ));
+    }
+    if table_allows.is_empty() && column_allows.is_empty() {
+        return Err(format!(
+            "{file_name}: must declare at least one `allow` or `col-*` privilege rule"
+        ));
+    }
+
+    // Disallow overlapping prefix% patterns within one file so precedence stays unambiguous.
+    let prefixes: Vec<&str> = entries.iter().filter_map(|e| e.strip_suffix('%')).collect();
+    for (i, a) in prefixes.iter().enumerate() {
+        for b in &prefixes[i + 1..] {
+            if a.starts_with(b) || b.starts_with(a) {
+                return Err(format!(
+                    "{file_name}: overlapping prefix entries {a}% and {b}%"
+                ));
+            }
+        }
+    }
+
+    let has_prefix = !prefixes.is_empty();
+    let table_count = match (has_prefix, explicit_count) {
+        (true, Some(expect)) => expect,
+        (true, None) => {
+            return Err(format!(
+                "{file_name}: prefix% entry requires `expect-tables <N>` or `min-tables <N>`"
+            ));
+        }
+        (false, None) => TableCountExpectation::Exact(entries.len()),
+        (false, Some(TableCountExpectation::Exact(n))) if n == entries.len() => {
+            TableCountExpectation::Exact(n)
+        }
+        (false, Some(TableCountExpectation::Exact(n))) => {
+            return Err(format!(
+                "{file_name}: expect-tables {n} disagrees with {} listed exact tables",
+                entries.len()
+            ));
+        }
+        (false, Some(TableCountExpectation::Min(_))) => {
+            return Err(format!(
+                "{file_name}: min-tables is only valid with a prefix% entry"
+            ));
+        }
+    };
+
+    // Every rule target must belong to the tables/patterns declared by this same block file.
+    let target_covered = |target: &str| -> bool {
+        if target.ends_with('%') {
+            entries.iter().any(|e| e == target)
+        } else {
+            entries.iter().any(|e| pattern_matches_table(e, target))
+        }
+    };
+    for (target, _) in table_allows.keys() {
+        if !target_covered(target) {
+            return Err(format!(
+                "{file_name}: allow target {target:?} is outside the file's declared tables {entries:?}"
+            ));
+        }
+    }
+    for (target, role, priv_name) in column_allows.keys() {
+        if !target_covered(target) {
+            return Err(format!(
+                "{file_name}: column rule target {target:?} is outside the file's declared tables {entries:?}"
+            ));
+        }
+        // Check effective table privileges (exact OR inherited prefix%), not only exact key:
+        // otherwise `allow foo_% role SELECT` + `col-select foo_bar role id` would silently let
+        // table-level SELECT shadow the column restriction.
+        let effective_table_privs: Option<&BTreeSet<String>> = table_allows
+            .get(&(target.clone(), role.clone()))
+            .or_else(|| {
+                if target.ends_with('%') {
+                    return None;
+                }
+                let mut best: Option<(usize, &BTreeSet<String>)> = None;
+                for ((allow_target, allow_role), privs) in &table_allows {
+                    if allow_role != role {
+                        continue;
+                    }
+                    if let Some(stem) = allow_target.strip_suffix('%') {
+                        if target.starts_with(stem) && best.is_none_or(|(len, _)| stem.len() > len)
+                        {
+                            best = Some((stem.len(), privs));
+                        }
+                    }
+                }
+                best.map(|(_, privs)| privs)
+            });
+        if effective_table_privs.is_some_and(|privs| privs.contains(priv_name)) {
+            return Err(format!(
+                "{file_name}: redundant column {priv_name} rule for ({target}, {role}) — table-level {priv_name} already granted (add `allow {target} {role} NONE` to override a prefix rule)"
+            ));
+        }
+    }
+
+    Ok(LockdownBlockSpec {
+        file_name: file_name.to_string(),
+        block_name: block_name.to_string(),
+        entries,
+        like_patterns,
+        table_count,
+        table_allows,
+        column_allows,
+    })
+}
+
+/// Every table a lockdown block takes out of the ALL-TABLES grant AND its expected table/column
+/// privilege posture, read fail-closed from `tests/lockdown_tables.d/` (#6811, #6864): one
+/// `<block>.txt` per lockdown block of `infra/rust/sql/bootstrap_runtime_roles.sql`, so a new
+/// lockdown adds one file without editing `prod_role_conformance_pg.rs`.
+fn load_lockdown_block_specs() -> Vec<LockdownBlockSpec> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/lockdown_tables.d");
     let sql_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../infra/rust/sql");
     let roles = std::fs::read_to_string(format!("{sql_dir}/bootstrap_runtime_roles.sql"))
@@ -1980,7 +2416,8 @@ fn lockdown_exempt_patterns() -> Vec<(String, String)> {
         !names.is_empty(),
         "{dir} is empty: the exemption list must not vanish"
     );
-    let mut out: Vec<(String, String)> = Vec::new();
+    let mut specs: Vec<LockdownBlockSpec> = Vec::new();
+    let mut seen_entries: Vec<(String, String)> = Vec::new();
     for name in names {
         let block = name
             .strip_suffix(".txt")
@@ -1993,45 +2430,514 @@ fn lockdown_exempt_patterns() -> Vec<(String, String)> {
         );
         let text = std::fs::read_to_string(format!("{dir}/{name}"))
             .unwrap_or_else(|error| panic!("read {dir}/{name}: {error}"));
-        let mut reasons = 0;
-        let mut entries = 0;
-        for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
-            if let Some(reason) = line.strip_prefix('#') {
-                reasons += usize::from(!reason.trim().is_empty());
-                continue;
+        let spec = parse_lockdown_block_spec(&name, block, &text)
+            .unwrap_or_else(|error| panic!("{error}"));
+        for entry in &spec.entries {
+            for (prev_file, prev_entry) in &seen_entries {
+                assert!(
+                    !entries_overlap(prev_entry, entry),
+                    "{name}: entry {entry:?} overlaps {prev_entry:?} in {prev_file}"
+                );
             }
-            let stem = line.strip_suffix('%').unwrap_or(line);
-            let valid = stem.starts_with(|c: char| c.is_ascii_lowercase())
-                && stem
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-                && (stem.len() == line.len() || stem.len() >= 3);
-            assert!(valid, "{name}: {line:?} is not a table name or a prefix%");
-            let pattern = line.replace('_', "\\_");
-            assert!(
-                !out.iter().any(|(_, seen)| *seen == pattern),
-                "{name}: {line} is listed twice"
-            );
-            out.push((name.clone(), pattern));
-            entries += 1;
+            seen_entries.push((name.clone(), entry.clone()));
         }
+        specs.push(spec);
+    }
+    specs
+}
+
+/// Extract every `-- BEGIN <name> ...` / `-- END <name>` block from a SQL file.
+/// Returns `block_name -> (begin_byte_offset, exact_block_text)`.
+fn extract_sql_marked_blocks(
+    text: &str,
+    label: &str,
+) -> Result<BTreeMap<String, (usize, String)>, String> {
+    let mut blocks: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    let mut current: Option<(String, usize, Vec<&str>)> = None;
+    let mut byte_offset = 0usize;
+    for (line_idx, raw_line) in text.split_inclusive('\n').enumerate() {
+        let line_no = line_idx + 1;
+        let line = raw_line.trim_end_matches(['\r', '\n']);
+        if let Some(rest) = line.strip_prefix("-- BEGIN ") {
+            let name = rest.split_whitespace().next().unwrap_or("");
+            if name.is_empty()
+                || !name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            {
+                return Err(format!("{label}:{line_no}: invalid BEGIN marker {line:?}"));
+            }
+            if let Some((open, _, _)) = &current {
+                return Err(format!(
+                    "{label}:{line_no}: nested BEGIN {name} inside unclosed {open}"
+                ));
+            }
+            current = Some((name.to_string(), byte_offset, vec![line]));
+        } else if let Some(rest) = line.strip_prefix("-- END ") {
+            let name = rest.trim();
+            let Some((open, start, mut lines)) = current.take() else {
+                return Err(format!(
+                    "{label}:{line_no}: stray END {name} with no matching BEGIN"
+                ));
+            };
+            if open != name {
+                return Err(format!(
+                    "{label}:{line_no}: END {name} does not match open BEGIN {open}"
+                ));
+            }
+            lines.push(line);
+            let body = lines.join("\n");
+            if blocks.insert(open.clone(), (start, body)).is_some() {
+                return Err(format!(
+                    "{label}:{line_no}: duplicate block {open} in the same file"
+                ));
+            }
+        } else if let Some((_, _, lines)) = &mut current {
+            lines.push(line);
+        }
+        byte_offset += raw_line.len();
+    }
+    if let Some((open, _, _)) = current {
+        return Err(format!("{label}: unclosed BEGIN {open}"));
+    }
+    Ok(blocks)
+}
+
+fn first_diff_line(a: &str, b: &str) -> String {
+    a.lines()
+        .zip(b.lines())
+        .position(|(x, y)| x != y)
+        .map_or_else(
+            || {
+                format!(
+                    "line count ({} vs {})",
+                    a.lines().count(),
+                    b.lines().count()
+                )
+            },
+            |i| format!("line {}", i + 1),
+        )
+}
+
+/// Find the byte offset in `text` of the last occurrence of a SQL phrase, matching
+/// ASCII-case-insensitively and treating any run of ASCII whitespace as one space.
+fn rfind_sql_phrase(text: &str, normalized_upper_phrase: &str) -> Option<usize> {
+    let mut norm = String::with_capacity(text.len());
+    let mut orig_offsets: Vec<usize> = Vec::with_capacity(text.len());
+    let mut prev_ws = false;
+    for (idx, ch) in text.char_indices() {
+        if ch.is_ascii_whitespace() {
+            if !prev_ws {
+                norm.push(' ');
+                orig_offsets.push(idx);
+                prev_ws = true;
+            }
+        } else {
+            let up = ch.to_ascii_uppercase();
+            let mut buf = [0u8; 4];
+            let s = up.encode_utf8(&mut buf);
+            norm.push_str(s);
+            for _ in 0..s.len() {
+                orig_offsets.push(idx);
+            }
+            prev_ws = false;
+        }
+    }
+    norm.rfind(normalized_upper_phrase)
+        .map(|pos| orig_offsets[pos])
+}
+
+/// Verify byte-for-byte parity of EVERY `-- BEGIN <block>` ... `-- END <block>` across:
+///   1. `bootstrap_roles.sql` and `bootstrap_runtime_roles.sql` (same set, same bytes, and every
+///      block placed after `ON ALL TABLES IN SCHEMA public` and `ALTER DEFAULT PRIVILEGES`), and
+///   2. the latest (highest-numbered) `server/Migrations/*.sql` file carrying that block (#6864).
+fn verify_lockdown_block_parity(
+    dev_sql: &str,
+    prod_sql: &str,
+    migrations: &[(i64, String, String)],
+) -> Result<(usize, usize), Vec<String>> {
+    let mut errors = Vec::new();
+    let dev_blocks = match extract_sql_marked_blocks(dev_sql, "bootstrap_roles.sql") {
+        Ok(b) => b,
+        Err(e) => return Err(vec![e]),
+    };
+    let prod_blocks = match extract_sql_marked_blocks(prod_sql, "bootstrap_runtime_roles.sql") {
+        Ok(b) => b,
+        Err(e) => return Err(vec![e]),
+    };
+
+    for (label, text, blocks) in [
+        ("bootstrap_roles.sql", dev_sql, &dev_blocks),
+        ("bootstrap_runtime_roles.sql", prod_sql, &prod_blocks),
+    ] {
+        let last_all_tables = rfind_sql_phrase(text, "ON ALL TABLES IN SCHEMA PUBLIC");
+        let last_default_priv = rfind_sql_phrase(text, "ALTER DEFAULT PRIVILEGES");
+        if last_all_tables.is_none() {
+            errors.push(format!(
+                "{label}: missing `ON ALL TABLES IN SCHEMA public` anchor"
+            ));
+        }
+        if last_default_priv.is_none() {
+            errors.push(format!(
+                "{label}: missing `ALTER DEFAULT PRIVILEGES` anchor"
+            ));
+        }
+        for (name, (offset, _)) in blocks {
+            if let Some(pos) = last_all_tables {
+                if *offset <= pos {
+                    errors.push(format!(
+                        "{label}: {name} appears before `ON ALL TABLES IN SCHEMA public`"
+                    ));
+                }
+            }
+            if let Some(pos) = last_default_priv {
+                if *offset <= pos {
+                    errors.push(format!(
+                        "{label}: {name} appears before `ALTER DEFAULT PRIVILEGES`"
+                    ));
+                }
+            }
+        }
+    }
+
+    for (name, (_, dev_body)) in &dev_blocks {
+        match prod_blocks.get(name) {
+            None => errors.push(format!(
+                "{name}: present in bootstrap_roles.sql but missing from bootstrap_runtime_roles.sql"
+            )),
+            Some((_, prod_body)) if dev_body != prod_body => {
+                errors.push(format!(
+                    "{name}: bootstrap_roles.sql and bootstrap_runtime_roles.sql differ at {}",
+                    first_diff_line(dev_body, prod_body)
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    for name in prod_blocks.keys() {
+        if !dev_blocks.contains_key(name) {
+            errors.push(format!(
+                "{name}: present in bootstrap_runtime_roles.sql but missing from bootstrap_roles.sql"
+            ));
+        }
+    }
+
+    let mut ordered_migrations: Vec<&(i64, String, String)> = migrations.iter().collect();
+    ordered_migrations.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut latest_mig: BTreeMap<String, (i64, String, String)> = BTreeMap::new();
+    for (num, file_name, sql) in ordered_migrations {
+        match extract_sql_marked_blocks(sql, file_name) {
+            Ok(blocks) => {
+                for (name, (_, body)) in blocks {
+                    latest_mig.insert(name, (*num, file_name.clone(), body));
+                }
+            }
+            Err(e) => errors.push(e),
+        }
+    }
+
+    for (name, (_, mig_file, mig_body)) in &latest_mig {
+        let Some((_, dev_body)) = dev_blocks.get(name) else {
+            errors.push(format!(
+                "{name}: present in migration {mig_file} but missing from bootstrap_roles.sql"
+            ));
+            continue;
+        };
+        if !prod_blocks.contains_key(name) {
+            continue;
+        }
+        // Historical pre-freeze exception (#3186 / #3200 L-9): migration 101 is frozen while later
+        // migrations added worker-only `mem_*` functions to the bootstrap block. If a newer
+        // migration ever re-issues `mem-lockdown`, it must match byte-for-byte like every other block.
+        if name == "mem-lockdown" && mig_file == "101_mem_lockdown_hardening.sql" {
+            for fn_line in mig_body
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.starts_with("'mem_") && line.contains('('))
+            {
+                let sig = fn_line.trim_end_matches(',');
+                if !dev_body.contains(sig) {
+                    errors.push(format!(
+                        "mem-lockdown: bootstrap block dropped migration-101 function {sig}"
+                    ));
+                }
+            }
+            continue;
+        }
+        if mig_body != dev_body {
+            errors.push(format!(
+                "{name}: latest migration {mig_file} differs from bootstrap role files at {}",
+                first_diff_line(mig_body, dev_body)
+            ));
+        }
+    }
+
+    for name in dev_blocks.keys() {
+        if !latest_mig.contains_key(name) && !BOOTSTRAP_ONLY_SQL_BLOCKS.contains(&name.as_str()) {
+            errors.push(format!(
+                "{name}: present in bootstrap role files but missing from server/Migrations/*.sql"
+            ));
+        }
+    }
+    for allow_only in BOOTSTRAP_ONLY_SQL_BLOCKS {
+        if !dev_blocks.contains_key(allow_only) {
+            errors.push(format!(
+                "{allow_only}: stale BOOTSTRAP_ONLY_SQL_BLOCKS entry (block vanished from bootstrap files)"
+            ));
+        } else if let Some((_, mig_file, _)) = latest_mig.get(allow_only) {
+            errors.push(format!(
+                "{allow_only}: stale BOOTSTRAP_ONLY_SQL_BLOCKS entry (now exists in {mig_file})"
+            ));
+        }
+    }
+
+    if errors.is_empty() {
+        Ok((dev_blocks.len(), latest_mig.len()))
+    } else {
+        Err(errors)
+    }
+}
+
+/// The lockdown spec files parse without a database (PR CI): every file names a real lockdown
+/// block, carries a reason, lists valid table/prefix patterns, and declares non-empty, valid
+/// privilege rules (#6811, #6864).
+#[test]
+fn lockdown_tables_d_names_real_blocks_and_parses() {
+    let specs = load_lockdown_block_specs();
+    assert!(
+        specs.len() >= 22,
+        "expected at least 22 lockdown spec files, got {}",
+        specs.len()
+    );
+    assert!(
+        specs
+            .iter()
+            .flat_map(|s| s.like_patterns.iter())
+            .any(|pattern| pattern == "message\\_ref"),
+        "the loader must escape `_` so an exact name matches only itself"
+    );
+    // Negative controls on the parser itself (no DB needed).
+    for (case, bad) in [
+        ("missing allow rules", "# reason\nfoo_table\n"),
+        (
+            "prefix without table count",
+            "# reason\nfoo_%\nallow foo_% momo_app SELECT\n",
+        ),
+        (
+            "unknown role",
+            "# reason\nfoo_table\nallow foo_table momo_ghost SELECT\n",
+        ),
+        (
+            "unknown privilege",
+            "# reason\nfoo_table\nallow foo_table momo_app EXECUTE\n",
+        ),
+        (
+            "duplicate allow",
+            "# reason\nfoo_table\nallow foo_table momo_app SELECT\nallow foo_table momo_app UPDATE\n",
+        ),
+        (
+            "target outside declared tables",
+            "# reason\nfoo_table\nallow bar_table momo_app SELECT\n",
+        ),
+        (
+            "redundant column rule when table SELECT already granted",
+            "# reason\nfoo_table\nallow foo_table momo_app SELECT\ncol-select foo_table momo_app id\n",
+        ),
+        (
+            "prefix allow silently shadows exact col-select without NONE override",
+            "# reason\nfoo_%\nexpect-tables 1\nallow foo_% momo_app SELECT\ncol-select foo_secret momo_app id\n",
+        ),
+        (
+            "empty except column list",
+            "# reason\nfoo_table\nallow foo_table momo_app UPDATE\ncol-select foo_table momo_app except:\n",
+        ),
+        (
+            "mismatched expect-tables for exact names",
+            "# reason\nfoo_table\nexpect-tables 2\nallow foo_table momo_app SELECT\n",
+        ),
+    ] {
         assert!(
-            reasons > 0 && entries > 0,
-            "{name}: needs a # reason line and at least one table"
+            parse_lockdown_block_spec("bad-lockdown.txt", "bad-lockdown", bad).is_err(),
+            "parser must reject {case}"
         );
     }
-    out
+}
+
+/// Every `-- BEGIN <block>` ... `-- END <block>` in `bootstrap_roles.sql`,
+/// `bootstrap_runtime_roles.sql`, and the latest `server/Migrations/*.sql` carrying that block
+/// is byte-for-byte identical (#6864). Runs without a database (PR CI).
+#[test]
+fn all_lockdown_blocks_match_between_role_files_and_latest_migration() {
+    let sql_dir = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql"
+    ));
+    let dev_sql =
+        std::fs::read_to_string(sql_dir.join("bootstrap_roles.sql")).expect("bootstrap_roles.sql");
+    let prod_sql = std::fs::read_to_string(sql_dir.join("bootstrap_runtime_roles.sql"))
+        .expect("bootstrap_runtime_roles.sql");
+    let mut migrations = Vec::new();
+    for entry in std::fs::read_dir(default_migrations_dir()).expect("read server/Migrations") {
+        let entry = entry.expect("migration dir entry");
+        let name = entry.file_name().into_string().expect("utf-8 filename");
+        if !name.ends_with(".sql") {
+            continue;
+        }
+        let num: i64 = name
+            .split('_')
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("migration filename missing numeric prefix: {name}"));
+        let sql =
+            std::fs::read_to_string(entry.path()).unwrap_or_else(|e| panic!("read {name}: {e}"));
+        migrations.push((num, name, sql));
+    }
+    let (total_blocks, migration_blocks) =
+        verify_lockdown_block_parity(&dev_sql, &prod_sql, &migrations).unwrap_or_else(|errors| {
+            panic!("lockdown block parity failed:\n  {}", errors.join("\n  "))
+        });
+    let prod_blocks =
+        extract_sql_marked_blocks(&prod_sql, "bootstrap_runtime_roles.sql").expect("parse prod");
+    for spec in load_lockdown_block_specs() {
+        assert!(
+            prod_blocks.contains_key(&spec.block_name),
+            "{}: block {} must be a balanced -- BEGIN/-- END block in bootstrap_runtime_roles.sql",
+            spec.file_name,
+            spec.block_name
+        );
+    }
+    assert!(
+        total_blocks >= 25,
+        "expected >= 25 marked role blocks, saw {total_blocks}"
+    );
+    assert!(
+        migration_blocks >= 22,
+        "expected >= 22 migration-backed lockdown blocks, saw {migration_blocks}"
+    );
+}
+
+/// Negative controls for [`verify_lockdown_block_parity`]: drift in the migration block,
+/// drift between the two bootstrap files, a missing migration block, a missing bootstrap block,
+/// or a block placed before `ON ALL TABLES IN SCHEMA public` must all turn red (#6864).
+#[test]
+fn lockdown_block_parity_catches_migration_and_bootstrap_drift() {
+    let header = "GRANT SELECT ON ALL TABLES IN SCHEMA public TO momo_app;\n\
+                  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO momo_app;\n";
+    let base_blocks = "\
+-- BEGIN catalog-readonly-lockdown (test)\nSELECT 1;\n-- END catalog-readonly-lockdown\n\
+-- BEGIN cloud-box-lockdown (test)\nSELECT 2;\n-- END cloud-box-lockdown\n\
+-- BEGIN helper-read (test)\nSELECT 3;\n-- END helper-read\n";
+    let sample_v1 = "-- BEGIN sample-lockdown (#1)\nREVOKE ALL ON TABLE public.sample FROM PUBLIC;\n-- END sample-lockdown";
+    let sample_v2 = "-- BEGIN sample-lockdown (#2)\nREVOKE ALL ON TABLE public.sample FROM PUBLIC;\nGRANT SELECT ON TABLE public.sample TO momo_app;\n-- END sample-lockdown";
+
+    let ok_bootstrap = format!("{header}{base_blocks}{sample_v2}\n");
+    let ok_migs = vec![
+        (
+            100,
+            "100_sample_v1.sql".to_string(),
+            format!("{sample_v1}\n"),
+        ),
+        (
+            200,
+            "200_sample_v2.sql".to_string(),
+            format!("{sample_v2}\n"),
+        ),
+    ];
+    assert_eq!(
+        verify_lockdown_block_parity(&ok_bootstrap, &ok_bootstrap, &ok_migs),
+        Ok((4, 1)),
+        "matching bootstraps + re-issued latest migration must pass"
+    );
+
+    // 1. Latest migration drifted from bootstraps.
+    let drifted_migs = vec![
+        (
+            100,
+            "100_sample_v1.sql".to_string(),
+            format!("{sample_v1}\n"),
+        ),
+        (
+            200,
+            "200_sample_v2.sql".to_string(),
+            sample_v2.replace("SELECT", "INSERT"),
+        ),
+    ];
+    let err = verify_lockdown_block_parity(&ok_bootstrap, &ok_bootstrap, &drifted_migs)
+        .expect_err("migration drift must fail");
+    assert!(
+        err.iter()
+            .any(|msg| msg.contains("sample-lockdown: latest migration 200_sample_v2.sql differs")),
+        "{err:?}"
+    );
+
+    // 2. Runtime bootstrap drifted from dev bootstrap.
+    let drifted_prod = ok_bootstrap.replace("GRANT SELECT", "GRANT UPDATE");
+    let err = verify_lockdown_block_parity(&ok_bootstrap, &drifted_prod, &ok_migs)
+        .expect_err("dev/prod drift must fail");
+    assert!(
+        err.iter()
+            .any(|msg| msg.contains("bootstrap_roles.sql and bootstrap_runtime_roles.sql differ")),
+        "{err:?}"
+    );
+
+    // 3. New block in bootstraps missing from migrations.
+    let err = verify_lockdown_block_parity(&ok_bootstrap, &ok_bootstrap, &[])
+        .expect_err("missing migration copy must fail");
+    assert!(
+        err.iter()
+            .any(|msg| msg.contains("sample-lockdown: present in bootstrap role files but missing")),
+        "{err:?}"
+    );
+
+    // 4. Migration block missing from bootstraps.
+    let extra_mig = vec![
+        (
+            200,
+            "200_sample_v2.sql".to_string(),
+            format!("{sample_v2}\n"),
+        ),
+        (
+            201,
+            "201_orphan.sql".to_string(),
+            "-- BEGIN orphan-lockdown (#3)\nSELECT 0;\n-- END orphan-lockdown\n".to_string(),
+        ),
+    ];
+    let err = verify_lockdown_block_parity(&ok_bootstrap, &ok_bootstrap, &extra_mig)
+        .expect_err("orphan migration block must fail");
+    assert!(
+        err.iter()
+            .any(|msg| msg.contains("orphan-lockdown: present in migration 201_orphan.sql")),
+        "{err:?}"
+    );
+
+    // 5. Block placed before ON ALL TABLES IN SCHEMA public.
+    let before_all = format!("{sample_v2}\n{header}{base_blocks}");
+    let err = verify_lockdown_block_parity(&before_all, &before_all, &ok_migs)
+        .expect_err("block before ALL TABLES must fail");
+    assert!(
+        err.iter()
+            .any(|msg| msg.contains("appears before `ON ALL TABLES IN SCHEMA public`")),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]
 #[ignore = "needs a pgvector/pg18 superuser DB (DATABASE_URL); creates and drops a database"]
 async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     let db = ProdDb::create().await;
-    // Every table a lockdown block takes out of the ALL-TABLES grant is listed in
-    // `tests/lockdown_tables.d/<block>.txt` (one file per block, one table or `prefix%` per
-    // line, #6811); each block's own posture is measured where its file says. Everything else
-    // must be readable and writable by the three ALL-TABLES roles.
-    let exempt = lockdown_exempt_patterns();
+    // Every table a lockdown block takes out of the ALL-TABLES grant AND its expected table/column
+    // privilege posture lives in `tests/lockdown_tables.d/<block>.txt` (one file per block,
+    // #6811, #6864). Everything outside those files must be readable and writable by the three
+    // ALL-TABLES roles; everything inside them is verified against its exact file spec below.
+    let specs = load_lockdown_block_specs();
+    let exempt: Vec<(String, String)> = specs
+        .iter()
+        .flat_map(|spec| {
+            spec.like_patterns
+                .iter()
+                .map(|pattern| (spec.file_name.clone(), pattern.clone()))
+        })
+        .collect();
     let missing: Vec<String> = sqlx::query_scalar(
         "SELECT format('%s:%s:%s', r.rolname, c.relname, p.priv) \
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -2072,419 +2978,120 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_all(&db.su)
     .await
     .expect("lockdown exemption scan");
-    // `cloud-box-lockdown` (bootstrap_runtime_roles.sql, #3500 M1): momo_app holds
-    // exactly SELECT/INSERT/UPDATE on the box tables; relay/worker/notifier none.
-    let box_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
+
+    // Resolve the checked role set: all 6 required runtime/SET-ROLE roles must exist, plus any
+    // optional role present on the cluster, plus PUBLIC.
+    let probe_roles: Vec<String> = LOCKDOWN_REQUIRED_ROLES
+        .iter()
+        .chain(LOCKDOWN_OPTIONAL_ROLES.iter())
+        .map(|r| (*r).to_string())
+        .collect();
+    let existing_roles: BTreeSet<String> = sqlx::query_scalar(
+        "SELECT rolname::text FROM pg_roles WHERE rolname = ANY($1::text[]) ORDER BY 1",
+    )
+    .bind(&probe_roles)
+    .fetch_all(&db.su)
+    .await
+    .expect("resolve checked roles")
+    .into_iter()
+    .collect();
+    let mut missing_required_roles = Vec::new();
+    for required in LOCKDOWN_REQUIRED_ROLES {
+        if !existing_roles.contains(required) {
+            missing_required_roles.push(required);
+        }
+    }
+    let mut checked_roles: Vec<String> = existing_roles.into_iter().collect();
+    checked_roles.push("public".to_string());
+
+    // Fetch every public table and its live columns once, then query effective table and column
+    // privileges across all locked-down tables in two catalog scans.
+    let public_tables: Vec<String> = sqlx::query_scalar(
+        "SELECT c.relname::text \
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS p(priv) \
           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname LIKE 'cloud\\_box%' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv <> 'DELETE') \
           ORDER BY 1",
     )
     .fetch_all(&db.su)
     .await
-    .expect("cloud box privilege scan");
-    // `scheduled-message-lockdown` (bootstrap_runtime_roles.sql, ADR-0208 D3): the body of a
-    // schedule that has not gone out belongs to its author alone, and the BYPASSRLS roles skip
-    // RLS, so their table privileges are what keeps it from them. `momo_app` keeps **all four**
-    // verbs — the tick and the retention sweep DELETE as `momo_app` (the cloud-box block
-    // revokes DELETE because a box row is never deleted; this table's rows are).
-    let schedule_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname LIKE 'scheduled\\_message%' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM (r.rolname = 'momo_app') \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("scheduled message privilege scan");
-    let sealed_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname LIKE 'scheduled\\_message%'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("scheduled message table count");
-    // `self-media-token-lockdown` (bootstrap_runtime_roles.sql, #4820 C2a security review L6): a row
-    // opens one requester's attachment to whoever presents its token, and the BYPASSRLS roles skip
-    // RLS, so their table privileges are what keeps a forged row out of a role with no business
-    // writing one. `momo_worker` mints and sweeps (SELECT/INSERT/DELETE), `momo_app` spends
-    // (SELECT/UPDATE), relay and notifier touch nothing; no role holds TRUNCATE/REFERENCES/TRIGGER.
-    let self_media_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'self_media_token' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM ((r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'UPDATE')) \
-                                  OR (r.rolname = 'momo_worker' AND p.priv IN ('SELECT', 'INSERT', 'DELETE'))) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("self media privilege scan");
-    let self_media_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'self_media_token'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("self media table count");
-    // `team-ai-task-lockdown` (bootstrap_runtime_roles.sql, #4967 security review r1 M1): a row's note
-    // is model-written text that may carry what the helper read for one requester, and the BYPASSRLS
-    // roles skip RLS, so their table privileges keep every tenant's notes from a role with no business
-    // reading them. `momo_worker` runs the task (SELECT/INSERT/UPDATE), `momo_app` counts the slot and
-    // ends a cancelled task (SELECT/UPDATE), relay and notifier touch nothing; nobody deletes a row or
-    // holds TRUNCATE/REFERENCES/TRIGGER.
-    let team_ai_task_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'team_ai_task' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM ((r.rolname = 'momo_app' AND p.priv IN ('UPDATE')) \
-                                  OR (r.rolname = 'momo_worker' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE'))) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("team ai task privilege scan");
-    // #5370 (ADR-0201 증보 v4 I6): `momo_app` reads by COLUMN now — every column but the delegation's
-    // request sentence — so the table-level scan above expects it to hold UPDATE only, and this scan holds
-    // the column grants to the same lockdown text (bootstrap_runtime_roles.sql).
-    let team_ai_task_column_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s has=%s', r.rolname, a.attname, \
-                       has_column_privilege(r.rolname, c.oid, a.attname, 'SELECT')) \
+    .expect("list public tables");
+
+    let mut locked_tables: BTreeSet<String> = BTreeSet::new();
+    let mut table_owner: BTreeMap<String, String> = BTreeMap::new();
+    let mut overlap_failures: Vec<String> = Vec::new();
+    for spec in &specs {
+        for table in &public_tables {
+            if spec.matches_table(table) {
+                if let Some(prev) = table_owner.insert(table.clone(), spec.file_name.clone()) {
+                    overlap_failures.push(format!(
+                        "{}: table {table} is already matched by {prev}",
+                        spec.file_name
+                    ));
+                }
+                locked_tables.insert(table.clone());
+            }
+        }
+    }
+    let locked_table_list: Vec<String> = locked_tables.iter().cloned().collect();
+
+    let column_rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.relname::text, a.attname::text \
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier')) AS r(rolname) \
-          WHERE n.nspname = 'public' AND c.relname = 'team_ai_task' \
-            AND has_column_privilege(r.rolname, c.oid, a.attname, 'SELECT') \
-                IS DISTINCT FROM (r.rolname = 'momo_worker' \
-                                  OR (r.rolname = 'momo_app' AND a.attname <> 'delegation_request')) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("team ai task column privilege scan");
-    let team_ai_task_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'team_ai_task'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("team ai task table count");
-    // `attachment-media-lockdown` (bootstrap_runtime_roles.sql, #4673 C5; ADR-0151 증보 5 D5): the
-    // poster is one frame of a member's video, and the BYPASSRLS roles skip RLS, so their table
-    // privileges are what keeps every tenant's frames from a role with no business reading them.
-    // `momo_app` writes (INSERT, UPDATE for the idempotent replace) and reads (SELECT); the team AI's
-    // read role `momo_helper_read` reads every column but the poster's bytes (the page statements it
-    // runs join this table for the summary); nobody deletes (the foreign key cascades as the owner);
-    // relay, worker and notifier touch nothing.
-    let attachment_media_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), ('momo_helper_read')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'attachment_media' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
-          ORDER BY 1",
+            AND c.relname = ANY($1::text[]) \
+          ORDER BY c.relname, a.attnum",
     )
+    .bind(&locked_table_list)
     .fetch_all(&db.su)
     .await
-    .expect("attachment media privilege scan");
-    let attachment_media_column_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s has=%s', r.rolname, a.attname, \
-                       has_column_privilege(r.rolname, c.oid, a.attnum, 'SELECT')) \
+    .expect("list locked table columns");
+    let mut live_columns: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (table, col) in column_rows {
+        live_columns.entry(table).or_default().push(col);
+    }
+
+    let actual_table_privs: BTreeSet<(String, String, String)> = sqlx::query_as(
+        "SELECT c.relname::text, r.rolname::text, p.priv::text \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           CROSS JOIN unnest($2::text[]) AS r(rolname) \
+           CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = ANY($1::text[]) \
+            AND has_table_privilege(r.rolname, c.oid, p.priv)",
+    )
+    .bind(&locked_table_list)
+    .bind(&checked_roles)
+    .fetch_all(&db.su)
+    .await
+    .expect("locked table privilege scan")
+    .into_iter()
+    .collect();
+
+    let actual_col_privs: BTreeSet<(String, String, String, String)> = sqlx::query_as(
+        "SELECT c.relname::text, a.attname::text, r.rolname::text, p.priv::text \
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), ('momo_helper_read')) AS r(rolname) \
-          WHERE n.nspname = 'public' AND c.relname = 'attachment_media' \
-            AND has_column_privilege(r.rolname, c.oid, a.attnum, 'SELECT') \
-                IS DISTINCT FROM (r.rolname = 'momo_app' \
-                                  OR (r.rolname = 'momo_helper_read' AND a.attname <> 'poster_bytes')) \
-          ORDER BY 1",
+           CROSS JOIN unnest($2::text[]) AS r(rolname) \
+           CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = ANY($1::text[]) \
+            AND has_column_privilege(r.rolname, c.oid, a.attnum, p.priv)",
     )
+    .bind(&locked_table_list)
+    .bind(&checked_roles)
     .fetch_all(&db.su)
     .await
-    .expect("attachment media column privilege scan");
-    let attachment_media_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'attachment_media'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("attachment media table count");
-    // `attachment-write-token-lockdown` (bootstrap_runtime_roles.sql, #5371; ADR-0151 증보 8 W1, security
-    // review M2; re-issued by #5530): a row lets whoever presents its token write one re-encoded picture
-    // into an in-flight run's conversation as that run's agent, and the BYPASSRLS roles skip RLS, so their
-    // table privileges are what keeps a forged row out of a role with no business writing one.
-    // `momo_worker` mints and reads (SELECT/INSERT — no DELETE any more), `momo_app` spends a token,
-    // records the attachment it made and sweeps the rows a day past their expiry (SELECT/UPDATE/DELETE),
-    // relay and notifier touch nothing; no role holds TRUNCATE/REFERENCES/TRIGGER.
-    let attachment_write_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'attachment_write_token' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM ((r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'UPDATE', 'DELETE')) \
-                                  OR (r.rolname = 'momo_worker' AND p.priv IN ('SELECT', 'INSERT'))) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("attachment write token privilege scan");
-    let attachment_write_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'attachment_write_token'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("attachment write token table count");
-    // `agent-picture-mark-lockdown` (bootstrap_runtime_roles.sql, #5530; ADR-0151 증보 8 보충, security
-    // review M-1 (b)): one row per picture the api wrote for an agent is what the api's daily ceiling counts,
-    // and the BYPASSRLS roles skip RLS, so their table privileges are what keeps today's number out of a
-    // worker's reach. `momo_app` counts, writes the row and sweeps (SELECT/INSERT/DELETE); the worker,
-    // relay, notifier and the two roles the worker may SET to (the helper's read role and `momo_memory`,
-    // #5530 review M-1) hold nothing; nobody updates a row; no role holds TRUNCATE/REFERENCES/TRIGGER.
-    let agent_picture_mark_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), ('momo_helper_read'), ('momo_memory')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'agent_picture_mark' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'DELETE')) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("agent picture mark privilege scan");
-    let agent_picture_mark_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'agent_picture_mark'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("agent picture mark table count");
-    // `agent-upload-token-lockdown` (bootstrap_runtime_roles.sql, #6013; ADR-0151 증보 10 P2, PA13): a row
-    // lets whoever presents the token upload one picture as an Agent Port agent, and the table is the source
-    // of that agent's counts. Only the api uses it (`momo_app` SELECT/INSERT/UPDATE/DELETE); the worker, relay,
-    // notifier, platform_admin and the two roles the worker may SET to hold nothing.
-    let agent_upload_token_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
-                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'agent_upload_token' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("agent upload token privilege scan");
-    let agent_upload_token_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'agent_upload_token'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("agent upload token table count");
-    // `file-collections-lockdown` (bootstrap_runtime_roles.sql, #6648; ADR-0231 D1 · D6):
-    // collection names and attachment references carry channel-scoped metadata, so the BYPASSRLS
-    // roles hold nothing on them. Only `momo_app` (subject to FORCE RLS) holds DML.
-    let file_collections_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
-                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname IN ('file_collection', 'file_collection_item') \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("file collections privilege scan");
-    let file_collections_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname IN ('file_collection', 'file_collection_item')",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("file collections table count");
-    // `dev-access-policy-lockdown` (bootstrap_runtime_roles.sql, #6695; ADR-0216 D3 · 증보 D16):
-    // only the RLS-bound api role (`momo_app`) holds SELECT/INSERT/UPDATE on
-    // `workspace_dev_access_policy` (no DELETE); all BYPASSRLS runtime roles and SET ROLE targets
-    // hold zero privileges.
-    let dev_access_policy_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
-                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'workspace_dev_access_policy' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("dev access policy privilege scan");
-    let dev_access_policy_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'workspace_dev_access_policy'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("dev access policy table count");
-    // `worker-heartbeat-lockdown` (bootstrap_runtime_roles.sql, #6713; ADR-0234 D2 · H5):
-    // installation-wide worker heartbeats (no tenant data). Only the three worker DB roles
-    // (momo_relay, momo_worker, momo_notifier) hold SELECT/INSERT/UPDATE (no DELETE/TRUNCATE);
-    // momo_app holds SELECT only; all other runtime roles hold nothing.
-    let worker_heartbeat_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
-                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'worker_heartbeat' \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM ( \
-                  (r.rolname = 'momo_app' AND p.priv = 'SELECT') \
-                  OR (r.rolname IN ('momo_relay', 'momo_worker', 'momo_notifier') \
-                      AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
-                ) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("worker heartbeat privilege scan");
-    let worker_heartbeat_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname = 'worker_heartbeat'",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("worker heartbeat table count");
-    // `expression-set-lockdown` (bootstrap_runtime_roles.sql, #5459 S1a; ADR-0218 증보 6 §12 L10.1):
-    // the set tables hold what the team AI planned and made before any person approved it, the writer
-    // is the BYPASSRLS `momo_worker`, and the BYPASSRLS roles skip RLS, so their table privileges are
-    // what keeps a forged or foreign row out. `momo_worker` stages and closes (heads and slots
-    // SELECT/INSERT/UPDATE, images SELECT/INSERT/DELETE, notices SELECT); `momo_app` decides and
-    // reclaims (heads SELECT/UPDATE, slots SELECT plus the column grant UPDATE (scene), images
-    // SELECT/DELETE, notices SELECT/INSERT); relay and the helper's read role touch nothing; the
-    // notifier reads three columns of the head (below).
-    let expression_set_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
-                       has_table_privilege(r.rolname, c.oid, p.priv)) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), ('momo_helper_read')) AS r(rolname) \
-           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname IN ('expression_set', 'expression_set_slot', 'expression_set_image', 'expression_set_notice') \
-            AND has_table_privilege(r.rolname, c.oid, p.priv) \
-                IS DISTINCT FROM ( \
-                  (c.relname IN ('expression_set', 'expression_set_slot') \
-                     AND r.rolname = 'momo_worker' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
-                  OR (c.relname = 'expression_set' \
-                     AND r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'UPDATE')) \
-                  OR (c.relname = 'expression_set_slot' \
-                     AND r.rolname = 'momo_app' AND p.priv = 'SELECT') \
-                  OR (c.relname = 'expression_set_image' \
-                     AND ((r.rolname = 'momo_worker' AND p.priv IN ('SELECT', 'INSERT', 'DELETE')) \
-                          OR (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'DELETE')))) \
-                  OR (c.relname = 'expression_set_notice' \
-                     AND ((r.rolname = 'momo_worker' AND p.priv = 'SELECT') \
-                          OR (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT')))) ) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("expression set privilege scan");
-    // the notifier's one cross-tenant read, by column: workspace_id, state, expires_at of the head
-    let expression_set_column_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s.%s has=%s', r.rolname, c.relname, a.attname, \
-                       has_column_privilege(r.rolname, c.oid, a.attnum, 'SELECT')) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), ('momo_helper_read')) AS r(rolname) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'expression_set' \
-            AND has_column_privilege(r.rolname, c.oid, a.attnum, 'SELECT') \
-                IS DISTINCT FROM (r.rolname IN ('momo_app', 'momo_worker') \
-                                  OR (r.rolname = 'momo_notifier' AND a.attname IN ('workspace_id', 'state', 'expires_at'))) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("expression set column privilege scan");
-    // the decision side's one slot write (security review L1): `momo_app` holds UPDATE on the scene
-    // column only (a column grant, so the table-level scan above sees SELECT and nothing else); the
-    // worker, the only other role that may update a slot, holds it on every column.
-    let expression_set_slot_update_drift: Vec<String> = sqlx::query_scalar(
-        "SELECT format('%s:%s.%s UPDATE has=%s', r.rolname, c.relname, a.attname, \
-                       has_column_privilege(r.rolname, c.oid, a.attnum, 'UPDATE')) \
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
-           CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), ('momo_helper_read')) AS r(rolname) \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'expression_set_slot' \
-            AND has_column_privilege(r.rolname, c.oid, a.attnum, 'UPDATE') \
-                IS DISTINCT FROM (r.rolname = 'momo_worker' \
-                                  OR (r.rolname = 'momo_app' AND a.attname = 'scene')) \
-          ORDER BY 1",
-    )
-    .fetch_all(&db.su)
-    .await
-    .expect("expression set slot update privilege scan");
-    let expression_set_tables: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
-          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname IN ('expression_set', 'expression_set_slot', 'expression_set_image', 'expression_set_notice')",
-    )
-    .fetch_one(&db.su)
-    .await
-    .expect("expression set table count");
+    .expect("locked column privilege scan")
+    .into_iter()
+    .collect();
+
     db.finish().await;
+
+    assert!(
+        missing_required_roles.is_empty(),
+        "required runtime/SET-ROLE roles missing from ProdDb: {missing_required_roles:?}"
+    );
     assert!(
         missing.is_empty(),
         "runtime roles cannot reach tables: {missing:?}"
@@ -2493,122 +3100,138 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
         stale_exemptions.is_empty(),
         "lockdown_tables.d names tables that are not locked down: {stale_exemptions:?}"
     );
-    assert_eq!(
-        expression_set_tables, 4,
-        "the scan must actually see all four expression_set tables, or it proves nothing"
+
+    let mut block_failures = overlap_failures;
+    let mut table_cells_checked = 0usize;
+    let mut column_cells_checked = 0usize;
+
+    for spec in &specs {
+        let matched: Vec<&String> = public_tables
+            .iter()
+            .filter(|table| spec.matches_table(table))
+            .collect();
+        match spec.table_count {
+            TableCountExpectation::Exact(want) => {
+                if matched.len() != want {
+                    block_failures.push(format!(
+                        "{}: expected exactly {want} tables, matched {} ({matched:?})",
+                        spec.file_name,
+                        matched.len()
+                    ));
+                }
+            }
+            TableCountExpectation::Min(min) => {
+                if matched.len() < min {
+                    block_failures.push(format!(
+                        "{}: expected at least {min} tables, matched {} ({matched:?})",
+                        spec.file_name,
+                        matched.len()
+                    ));
+                }
+            }
+        }
+        // Every exact table target named in allow/col-* must actually exist among matched tables.
+        let matched_set: BTreeSet<&str> = matched.iter().map(|t| t.as_str()).collect();
+        for target in spec
+            .table_allows
+            .keys()
+            .map(|(t, _)| t)
+            .chain(spec.column_allows.keys().map(|(t, _, _)| t))
+        {
+            if !target.ends_with('%') && !matched_set.contains(target.as_str()) {
+                block_failures.push(format!(
+                    "{}: rule target {target} matched no public table",
+                    spec.file_name
+                ));
+            }
+        }
+        // Every column named in a col-* rule (Only or Except) must exist on every matched target table.
+        for ((target, role, priv_name), rule) in &spec.column_allows {
+            let named_cols = match rule {
+                ColumnRule::Only(cols) | ColumnRule::Except(cols) => cols,
+            };
+            for table in matched
+                .iter()
+                .filter(|t| pattern_matches_table(target, t.as_str()))
+            {
+                let table_cols = live_columns.get(table.as_str());
+                for col in named_cols {
+                    let exists = table_cols.is_some_and(|cols| cols.iter().any(|c| c == col));
+                    if !exists {
+                        block_failures.push(format!(
+                            "{}: col rule ({target}, {role}, {priv_name}) names nonexistent column {table}.{col}",
+                            spec.file_name
+                        ));
+                    }
+                }
+            }
+        }
+
+        for table in &matched {
+            for role in &checked_roles {
+                let expected_privs = spec.expected_table_privs(table, role);
+                for priv_name in LOCKDOWN_TABLE_PRIVS {
+                    let actual = actual_table_privs.contains(&(
+                        (*table).clone(),
+                        role.clone(),
+                        priv_name.to_string(),
+                    ));
+                    let want = expected_privs.contains(priv_name);
+                    table_cells_checked += 1;
+                    if actual != want {
+                        block_failures.push(format!(
+                            "{}: {role}:{table}:{priv_name} has={actual} expected={want}",
+                            spec.file_name
+                        ));
+                    }
+                }
+            }
+            let cols = live_columns
+                .get(table.as_str())
+                .unwrap_or_else(|| panic!("{}: no live columns found for {table}", spec.file_name));
+            for col in cols {
+                for role in &checked_roles {
+                    for priv_name in LOCKDOWN_COL_PRIVS {
+                        let actual = actual_col_privs.contains(&(
+                            (*table).clone(),
+                            col.clone(),
+                            role.clone(),
+                            priv_name.to_string(),
+                        ));
+                        let want = spec.expected_col_priv(table, col, role, priv_name);
+                        column_cells_checked += 1;
+                        if actual != want {
+                            block_failures.push(format!(
+                                "{}: {role}:{table}.{col}:{priv_name} has={actual} expected={want}",
+                                spec.file_name
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        locked_tables.len() >= 49 && table_cells_checked > 0 && column_cells_checked > 0,
+        "positive control: locked-down privilege scan went blind (tables={}, table_cells={}, col_cells={})",
+        locked_tables.len(),
+        table_cells_checked,
+        column_cells_checked
     );
     assert!(
-        expression_set_drift.is_empty(),
-        "expression_set* privileges drifted from the lockdown: {expression_set_drift:?}"
+        block_failures.is_empty(),
+        "lockdown_tables.d privilege drift detected ({} violations):\n  {}",
+        block_failures.len(),
+        block_failures.join("\n  ")
     );
-    assert!(
-        expression_set_slot_update_drift.is_empty(),
-        "expression_set_slot UPDATE privileges drifted (momo_app may update the scene column and no other): \
-         {expression_set_slot_update_drift:?}"
-    );
-    assert!(
-        expression_set_column_drift.is_empty(),
-        "expression_set column privileges drifted (the notifier reads workspace_id, state, expires_at and nothing else): \
-         {expression_set_column_drift:?}"
-    );
-    assert!(
-        box_drift.is_empty(),
-        "cloud_box* privileges drifted from the lockdown: {box_drift:?}"
-    );
-    assert_eq!(
-        sealed_tables, 2,
-        "the scan must actually see both scheduled_message tables, or it proves nothing"
-    );
-    assert!(
-        schedule_drift.is_empty(),
-        "scheduled_message* privileges drifted from the lockdown: {schedule_drift:?}"
-    );
-    assert_eq!(
-        self_media_tables, 1,
-        "the scan must actually see the self_media_token table, or it proves nothing"
-    );
-    assert!(
-        self_media_drift.is_empty(),
-        "self_media_token privileges drifted from the lockdown: {self_media_drift:?}"
-    );
-    assert_eq!(
-        team_ai_task_tables, 1,
-        "the scan must actually see the team_ai_task table, or it proves nothing"
-    );
-    assert!(
-        team_ai_task_drift.is_empty(),
-        "team_ai_task privileges drifted from the lockdown: {team_ai_task_drift:?}"
-    );
-    assert!(
-        team_ai_task_column_drift.is_empty(),
-        "team_ai_task column privileges drifted from the lockdown (the request sentence is the worker's alone): \
-         {team_ai_task_column_drift:?}"
-    );
-    assert_eq!(
-        attachment_media_tables, 1,
-        "the scan must actually see the attachment_media table, or it proves nothing"
-    );
-    assert!(
-        attachment_media_drift.is_empty(),
-        "attachment_media privileges drifted from the lockdown: {attachment_media_drift:?}"
-    );
-    assert!(
-        attachment_media_column_drift.is_empty(),
-        "attachment_media column privileges drifted from the lockdown (the poster's bytes are momo_app's alone): \
-         {attachment_media_column_drift:?}"
-    );
-    assert_eq!(
-        attachment_write_tables, 1,
-        "the scan must actually see the attachment_write_token table, or it proves nothing"
-    );
-    assert!(
-        attachment_write_drift.is_empty(),
-        "attachment_write_token privileges drifted from the lockdown: {attachment_write_drift:?}"
-    );
-    assert_eq!(
-        agent_picture_mark_tables, 1,
-        "the scan must actually see the agent_picture_mark table, or it proves nothing"
-    );
-    assert!(
-        agent_picture_mark_drift.is_empty(),
-        "agent_picture_mark privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/DELETE): \
-         {agent_picture_mark_drift:?}"
-    );
-    assert_eq!(
-        agent_upload_token_tables, 1,
-        "the scan must actually see the agent_upload_token table, or it proves nothing"
-    );
-    assert!(
-        agent_upload_token_drift.is_empty(),
-        "agent_upload_token privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE/DELETE): \
-         {agent_upload_token_drift:?}"
-    );
-    assert_eq!(
-        file_collections_tables, 2,
-        "the scan must actually see both file_collection and file_collection_item, or it proves nothing"
-    );
-    assert!(
-        file_collections_drift.is_empty(),
-        "file_collection* privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE/DELETE): \
-         {file_collections_drift:?}"
-    );
-    assert_eq!(
-        dev_access_policy_tables, 1,
-        "the scan must actually see the workspace_dev_access_policy table, or it proves nothing"
-    );
-    assert!(
-        dev_access_policy_drift.is_empty(),
-        "workspace_dev_access_policy privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE): \
-         {dev_access_policy_drift:?}"
-    );
-    assert_eq!(
-        worker_heartbeat_tables, 1,
-        "the scan must actually see worker_heartbeat, or it proves nothing"
-    );
-    assert!(
-        worker_heartbeat_drift.is_empty(),
-        "worker_heartbeat privileges drifted from the lockdown (momo_app=SELECT; momo_relay/momo_worker/momo_notifier=SELECT/INSERT/UPDATE; others=none): \
-         {worker_heartbeat_drift:?}"
+    println!(
+        "lockdown_tables.d: {} blocks, {} locked tables, {} reachable tables, {} table cells, {} column cells, 0 drift",
+        specs.len(),
+        locked_tables.len(),
+        public_tables.len() - locked_tables.len(),
+        table_cells_checked,
+        column_cells_checked,
     );
 }
 
