@@ -32334,6 +32334,12 @@ export const catalog: MessageCatalog = {
       "value": " (입력에 포함)"
     }
   ],
+  "settings.agentUsage.clearHint": [
+    {
+      "type": 0,
+      "value": "비워서 저장하면 정액을 지워요."
+    }
+  ],
   "settings.agentUsage.cost": [
     {
       "type": 0,
@@ -32435,6 +32441,24 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.agentUsage.rangeUtc": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " ~ "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " (UTC)"
+    }
+  ],
   "settings.agentUsage.reportNote": [
     {
       "type": 0,
@@ -32454,6 +32478,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "settings.agentUsage.saving": [
+    {
+      "type": 0,
+      "value": "저장하고 있어요"
     }
   ],
   "settings.agentUsage.selfReported": [
@@ -32503,6 +32533,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "볼 수 있는 사용량 정보가 없어요."
+    }
+  ],
+  "settings.agentUsage.unknownAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
     }
   ],
   "settings.agentUsage.unpricedRuns": [
@@ -33441,6 +33477,172 @@ export const catalog: MessageCatalog = {
       "value": "멈춘 사진으로 쓰기"
     }
   ],
+  "settings.avatar.change": [
+    {
+      "type": 0,
+      "value": "사진 바꾸기"
+    }
+  ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "프로필 사진 바꾸기"
+    }
+  ],
+  "settings.avatar.changed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 바꿨어요."
+    }
+  ],
+  "settings.avatar.conflict": [
+    {
+      "type": 0,
+      "value": "파일 형식이 맞지 않거나 그사이 다른 사진으로 바뀌었어요. 이미지를 다시 골라 주세요."
+    }
+  ],
+  "settings.avatar.empty": [
+    {
+      "type": 0,
+      "value": "비어 있는 파일이에요. 다른 이미지를 골라 주세요."
+    }
+  ],
+  "settings.avatar.hint": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, GIF, WebP. 5MB까지 올릴 수 있어요."
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "사진 지우기"
+    }
+  ],
+  "settings.avatar.removeAria": [
+    {
+      "type": 0,
+      "value": "프로필 사진 지우기"
+    }
+  ],
+  "settings.avatar.removeConfirm": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "settings.avatar.removed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 지웠어요."
+    }
+  ],
+  "settings.avatar.removeFailed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "settings.avatar.removeQuestion": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 지우면 이름의 첫 글자로 돌아가요."
+    }
+  ],
+  "settings.avatar.removing": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "settings.avatar.removingStatus": [
+    {
+      "type": 0,
+      "value": "지우는 중이에요. 끝나면 다시 바꿀 수 있어요."
+    }
+  ],
+  "settings.avatar.tooLarge": [
+    {
+      "type": 0,
+      "value": "프로필 사진은 5MB까지 올릴 수 있어요."
+    }
+  ],
+  "settings.avatar.tooOften": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 너무 자주 바꿨어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "settings.avatar.typeInvalid": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, GIF, WebP 이미지만 올릴 수 있어요."
+    }
+  ],
+  "settings.avatar.unusable": [
+    {
+      "type": 0,
+      "value": "이 이미지는 사용할 수 없어요. 열 수 있는 이미지이고 가로세로 4096px 이하인지 확인해 주세요."
+    }
+  ],
+  "settings.avatar.upload": [
+    {
+      "type": 0,
+      "value": "사진 올리기"
+    }
+  ],
+  "settings.avatar.uploadAria": [
+    {
+      "type": 0,
+      "value": "프로필 사진 올리기"
+    }
+  ],
+  "settings.avatar.uploaded": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 올렸어요."
+    }
+  ],
+  "settings.avatar.uploadFailed": [
+    {
+      "type": 0,
+      "value": "프로필 사진을 올리지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "settings.avatar.uploading": [
+    {
+      "type": 0,
+      "value": "올리는 중"
+    }
+  ],
+  "settings.avatar.uploadingProgress": [
+    {
+      "type": 0,
+      "value": "올리는 중 "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%."
+    }
+  ],
+  "settings.avatar.uploadingProgressRemovable": [
+    {
+      "type": 0,
+      "value": "올리는 중 "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%. 끝나면 지울 수 있어요."
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -33795,6 +33997,868 @@ export const catalog: MessageCatalog = {
       "value": "창 숨김"
     }
   ],
+  "settings.copy.copied": [
+    {
+      "type": 0,
+      "value": "복사됨"
+    }
+  ],
+  "settings.copy.failed": [
+    {
+      "type": 0,
+      "value": "복사하지 못했어요"
+    }
+  ],
+  "settings.copy.label": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "settings.deviceKeys.bindDelivered": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록하고 작업 호스트에도 등록했어요."
+    }
+  ],
+  "settings.deviceKeys.bindHostOff": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록했어요. 작업 호스트가 켜지면 등록해요."
+    }
+  ],
+  "settings.deviceKeys.bindOtherHost": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록했어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 등록하지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.bindRefused": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록했지만 작업 호스트가 등록을 받지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.chipEndorsed": [
+    {
+      "type": 0,
+      "value": "지시 가능"
+    }
+  ],
+  "settings.deviceKeys.chipNotMacQr": [
+    {
+      "type": 0,
+      "value": "맥 QR 아님"
+    }
+  ],
+  "settings.deviceKeys.chipNotQr": [
+    {
+      "type": 0,
+      "value": "QR 아님"
+    }
+  ],
+  "settings.deviceKeys.chipQrNeeded": [
+    {
+      "type": 0,
+      "value": "QR 연결 필요"
+    }
+  ],
+  "settings.deviceKeys.chipRelinking": [
+    {
+      "type": 0,
+      "value": "다시 연결 중"
+    }
+  ],
+  "settings.deviceKeys.chipRelinkNeeded": [
+    {
+      "type": 0,
+      "value": "다시 연결 필요"
+    }
+  ],
+  "settings.deviceKeys.chipSigning": [
+    {
+      "type": 0,
+      "value": "서명 기기"
+    }
+  ],
+  "settings.deviceKeys.chipUnregistered": [
+    {
+      "type": 0,
+      "value": "등록 전"
+    }
+  ],
+  "settings.deviceKeys.chipUnsupported": [
+    {
+      "type": 0,
+      "value": "서명 불가"
+    }
+  ],
+  "settings.deviceKeys.chipWaiting": [
+    {
+      "type": 0,
+      "value": "승인 전"
+    }
+  ],
+  "settings.deviceKeys.connectStart": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 연결"
+    }
+  ],
+  "settings.deviceKeys.daysAgo": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "일 전"
+    }
+  ],
+  "settings.deviceKeys.description": [
+    {
+      "type": 0,
+      "value": "에이전트에게 보내는 지시와 권한 허용에는 기기 서명이 필요해요. 이 맥이 서명 기기가 되고, 폰은 이 맥에서 승인해야 지시를 보낼 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.endorsed": [
+    {
+      "type": 0,
+      "value": "지시를 보낼 수 있는 폰으로 승인했어요: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceKeys.endorseFailed": [
+    {
+      "type": 0,
+      "value": "승인하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.endorseLead": [
+    {
+      "type": 0,
+      "value": "방금 이 계정에 연결한 폰이 맞는지 확인하고 승인하세요. 아래는 이 폰 키의 지문이에요."
+    }
+  ],
+  "settings.deviceKeys.endorsePanelAria": [
+    {
+      "type": 0,
+      "value": "승인: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceKeys.endorseStart": [
+    {
+      "type": 0,
+      "value": "지시를 보낼 수 있게 승인"
+    }
+  ],
+  "settings.deviceKeys.endorseTouchId": [
+    {
+      "type": 0,
+      "value": "승인하면 이 맥에 확인 창이 뜨고 Touch ID로 서명해요. 확인 창의 지문도 같은지 꼭 확인하세요."
+    }
+  ],
+  "settings.deviceKeys.endorsing": [
+    {
+      "type": 0,
+      "value": "승인 중"
+    }
+  ],
+  "settings.deviceKeys.fingerprintLabel": [
+    {
+      "type": 0,
+      "value": "지문"
+    }
+  ],
+  "settings.deviceKeys.hostOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "settings.deviceKeys.hostOffDetail": [
+    {
+      "type": 0,
+      "value": "서버가 지시 서명을 요구하지 않아서 작업 호스트도 검증하지 않아요."
+    }
+  ],
+  "settings.deviceKeys.hostOn": [
+    {
+      "type": 0,
+      "value": "켜짐"
+    }
+  ],
+  "settings.deviceKeys.hostOnConfig": [
+    {
+      "type": 0,
+      "value": "작업 호스트 설정에서 켜 두었어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+    }
+  ],
+  "settings.deviceKeys.hostOnLatched": [
+    {
+      "type": 0,
+      "value": "서버는 서명 요구를 껐지만, 한 번 켜진 검증은 이 맥에서만 끌 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.hostOnServer": [
+    {
+      "type": 0,
+      "value": "서버가 요구해서 켰어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+    }
+  ],
+  "settings.deviceKeys.hostOnUnreadable": [
+    {
+      "type": 0,
+      "value": "검증 상태를 읽지 못해서 켜 둔 채로 있어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+    }
+  ],
+  "settings.deviceKeys.hostResetBlocked": [
+    {
+      "type": 0,
+      "value": "서버가 서명을 요구하는 동안에는 끌 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnly": [
+    {
+      "type": 0,
+      "value": "서버만 켜짐"
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyPinned": [
+    {
+      "type": 0,
+      "value": "서버는 지시 서명을 요구하고, 작업 호스트에 서명 기기가 등록됐어요. 몇 초 안에 검증이 켜져요."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyUnbound": [
+    {
+      "type": 0,
+      "value": "서버는 지시 서명을 요구하지만 이 맥의 작업 호스트는 아직 검증하지 않아요. 위에서 이 맥을 서명 기기로 등록하면 작업 호스트가 검증을 켜요."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyUnpinned": [
+    {
+      "type": 0,
+      "value": "서버는 지시 서명을 요구하지만 이 맥의 작업 호스트는 아직 검증하지 않아요. 작업 호스트가 이 맥의 키를 서명 기기로 등록하면 검증이 켜져요."
+    }
+  ],
+  "settings.deviceKeys.hostSignatureTitle": [
+    {
+      "type": 0,
+      "value": "작업 호스트 서명 검증"
+    }
+  ],
+  "settings.deviceKeys.hoursAgo": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "시간 전"
+    }
+  ],
+  "settings.deviceKeys.justNow": [
+    {
+      "type": 0,
+      "value": "방금"
+    }
+  ],
+  "settings.deviceKeys.loading": [
+    {
+      "type": 0,
+      "value": "지시 서명 상태를 불러오고 있어요."
+    }
+  ],
+  "settings.deviceKeys.localError": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키 상태를 읽지 못했어요."
+    }
+  ],
+  "settings.deviceKeys.lockedRegister": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록하면 폰을 승인할 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.lockedRelink": [
+    {
+      "type": 0,
+      "value": "이 맥을 다시 연결하면 폰을 승인하거나 끊을 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.lockedUnsupported": [
+    {
+      "type": 0,
+      "value": "이 앱에서는 서명할 수 없어서 폰을 승인하거나 끊을 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.minutesAgo": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "분 전"
+    }
+  ],
+  "settings.deviceKeys.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "settings.deviceKeys.nameMatchesLink": [
+    {
+      "type": 0,
+      "value": "이 이름은 QR로 연결할 때 폰이 알린 이름과 같아요."
+    }
+  ],
+  "settings.deviceKeys.nameNotInLinks": [
+    {
+      "type": 0,
+      "value": "이 이름은 연결된 기기 목록에 없어요. 방금 내가 연결한 폰이 아니라면 승인하지 마세요."
+    }
+  ],
+  "settings.deviceKeys.nameUnknown": [
+    {
+      "type": 0,
+      "value": "연결된 기기 목록을 불러오지 못해서 이름을 맞춰 보지 못했어요."
+    }
+  ],
+  "settings.deviceKeys.nameUnverified": [
+    {
+      "type": 0,
+      "value": "이름은 폰이 스스로 정한 값이라 확인된 게 아니에요. 믿을 수 있는 건 지문이에요."
+    }
+  ],
+  "settings.deviceKeys.noFingerprint": [
+    {
+      "type": 0,
+      "value": "지문을 계산하지 못해서 지금은 승인할 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.noPhone": [
+    {
+      "type": 0,
+      "value": "승인할 폰이 없어요. 아래 「폰 연결」로 폰을 연결하면 여기서 승인할 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.notMacQrDetail": [
+    {
+      "type": 0,
+      "value": "맥이 아닌 곳에서 띄운 QR로 연결된 폰이에요. 지시 권한을 끊고 다시 연결하는 게 좋아요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.notQrDetail": [
+    {
+      "type": 0,
+      "value": "QR 연결이 생기기 전에 등록된 폰이에요. 지시 권한을 끊고 다시 연결하는 게 좋아요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.passwordHint": [
+    {
+      "type": 0,
+      "value": "서명 키는 호스트 등록과 폰 승인에 쓰여서, 등록할 때 비밀번호를 한 번 더 확인해요."
+    }
+  ],
+  "settings.deviceKeys.passwordLabel": [
+    {
+      "type": 0,
+      "value": "현재 비밀번호"
+    }
+  ],
+  "settings.deviceKeys.phonesHeading": [
+    {
+      "type": 0,
+      "value": "지시를 보낼 수 있는 폰"
+    }
+  ],
+  "settings.deviceKeys.pinHostOff": [
+    {
+      "type": 0,
+      "value": "작업 호스트가 켜지면 이 키를 서명 기기로 등록해요."
+    }
+  ],
+  "settings.deviceKeys.pinNotYet": [
+    {
+      "type": 0,
+      "value": "작업 호스트에 아직 등록되지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.pinOk": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트가 이 키를 서명 기기로 등록했어요."
+    }
+  ],
+  "settings.deviceKeys.pinOther": [
+    {
+      "type": 0,
+      "value": "작업 호스트에 다른 키가 서명 기기로 등록돼 있어요. 작업 호스트를 다시 등록해야 이 키로 지시를 보낼 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.registeredAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "relative"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "settings.deviceKeys.registeredAtLabel": [
+    {
+      "type": 0,
+      "value": "등록 시각"
+    }
+  ],
+  "settings.deviceKeys.registerFailed": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.registering": [
+    {
+      "type": 0,
+      "value": "등록 중"
+    }
+  ],
+  "settings.deviceKeys.registerNeeded": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록해야 폰을 승인할 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.registerStart": [
+    {
+      "type": 0,
+      "value": "이 맥을 서명 기기로 등록"
+    }
+  ],
+  "settings.deviceKeys.registerSubmit": [
+    {
+      "type": 0,
+      "value": "서명 기기로 등록"
+    }
+  ],
+  "settings.deviceKeys.registrationLost": [
+    {
+      "type": 0,
+      "value": "로그아웃 등으로 이 맥의 키 등록이 풀렸어요. 다시 등록해 주세요."
+    }
+  ],
+  "settings.deviceKeys.relinkAction": [
+    {
+      "type": 0,
+      "value": "다시 연결"
+    }
+  ],
+  "settings.deviceKeys.relinkDetail": [
+    {
+      "type": 0,
+      "value": "로그인이 끝나서 이 맥의 서명 키로 지금은 서명할 수 없어요."
+    }
+  ],
+  "settings.deviceKeys.relinkDone": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneHostOff": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요. 작업 호스트가 켜지면 등록해요."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneOtherHost": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 등록하지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneRefused": [
+    {
+      "type": 0,
+      "value": "이 맥의 서명 키를 이 로그인에 다시 연결했어요. 작업 호스트가 등록을 받지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.relinkExplain": [
+    {
+      "type": 0,
+      "value": "같은 키를 이 로그인에 다시 연결하면 폰 승인과 작업 호스트 등록은 그대로이고, 비밀번호도 필요 없어요."
+    }
+  ],
+  "settings.deviceKeys.relinkFailed": [
+    {
+      "type": 0,
+      "value": "다시 연결하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.relinkProgress": [
+    {
+      "type": 0,
+      "value": "확인 창과 Touch ID로 이 맥의 서명 키를 이 로그인에 다시 연결하고 있어요."
+    }
+  ],
+  "settings.deviceKeys.resend": [
+    {
+      "type": 0,
+      "value": "다시 보내세요."
+    }
+  ],
+  "settings.deviceKeys.resetAction": [
+    {
+      "type": 0,
+      "value": "검증 끄기"
+    }
+  ],
+  "settings.deviceKeys.resetDeclined": [
+    {
+      "type": 0,
+      "value": "검증을 끄지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.resetDone": [
+    {
+      "type": 0,
+      "value": "검증을 껐어요. 서버가 다시 서명을 요구하면 작업 호스트가 스스로 다시 켜요."
+    }
+  ],
+  "settings.deviceKeys.resetHint": [
+    {
+      "type": 0,
+      "value": "누르면 이 맥에 확인 창이 떠요."
+    }
+  ],
+  "settings.deviceKeys.resetKeptOn": [
+    {
+      "type": 0,
+      "value": "작업 호스트 설정에서 검증을 켜 둬서 꺼지지 않았어요."
+    }
+  ],
+  "settings.deviceKeys.revokeConfirm": [
+    {
+      "type": 0,
+      "value": "끊기"
+    }
+  ],
+  "settings.deviceKeys.revokedDelivered": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트에도 바로 알렸어요."
+    }
+  ],
+  "settings.deviceKeys.revokedHostOff": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트가 꺼져 있어서 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.deviceKeys.revokedOtherHost": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.deviceKeys.revokedRefused": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊었어요. 이 맥의 작업 호스트가 받지 않았어요. 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.deviceKeys.revokeFailed": [
+    {
+      "type": 0,
+      "value": "지시 권한을 끊지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceKeys.revokeHostToldServerNot": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트에는 알렸지만 서버에는 알리지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.deviceKeys.revokeLabel": [
+    {
+      "type": 0,
+      "value": "지시 권한 끊기"
+    }
+  ],
+  "settings.deviceKeys.revokeQuestion": [
+    {
+      "type": 0,
+      "value": "끊은 폰은 이 맥에서 다시 승인해야 지시를 보낼 수 있어요."
+    }
+  ],
+  "settings.deviceKeys.revokeSignedServerNot": [
+    {
+      "type": 0,
+      "value": "서명은 했지만 서버에 알리지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.deviceKeys.revoking": [
+    {
+      "type": 0,
+      "value": "끊는 중"
+    }
+  ],
+  "settings.deviceKeys.thisMac": [
+    {
+      "type": 0,
+      "value": "이 맥"
+    }
+  ],
+  "settings.deviceKeys.title": [
+    {
+      "type": 0,
+      "value": "지시 서명"
+    }
+  ],
+  "settings.deviceKeys.unapprovableNotMacQr": [
+    {
+      "type": 0,
+      "value": "맥이 아닌 곳에서 띄운 QR로 연결된 폰이라 승인할 수 없어요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.unapprovableNotQr": [
+    {
+      "type": 0,
+      "value": "QR로 연결하지 않은 로그인에서 등록된 폰이라 승인할 수 없어요. 아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요."
+    }
+  ],
+  "settings.deviceKeys.unnamedPhone": [
+    {
+      "type": 0,
+      "value": "이름 없는 폰"
+    }
+  ],
+  "settings.deviceLink.confirmNotUsed": [
+    {
+      "type": 0,
+      "value": "아직 폰이 이 코드를 쓰지 않았거나, 이 연결은 확인이 필요 없어요. 폰에서 먼저 찍은 뒤 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.confirmRejected": [
+    {
+      "type": 0,
+      "value": "서버가 확인 요청을 거절했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.confirmSas": [
+    {
+      "type": 0,
+      "value": "폰에 같은 숫자가 보이면 확인"
+    }
+  ],
+  "settings.deviceLink.connectedNamed": [
+    {
+      "type": 0,
+      "value": "연결됨: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceLink.copiedName": [
+    {
+      "type": 0,
+      "value": "연결 주소 복사됨"
+    }
+  ],
+  "settings.deviceLink.copyName": [
+    {
+      "type": 0,
+      "value": "연결 주소 복사"
+    }
+  ],
+  "settings.deviceLink.create": [
+    {
+      "type": 0,
+      "value": "QR 만들기"
+    }
+  ],
+  "settings.deviceLink.createFailed": [
+    {
+      "type": 0,
+      "value": "서버가 연결을 만들지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.creating": [
+    {
+      "type": 0,
+      "value": "생성 중"
+    }
+  ],
+  "settings.deviceLink.embeddedCreating": [
+    {
+      "type": 0,
+      "value": "QR을 만들고 있어요."
+    }
+  ],
+  "settings.deviceLink.embeddedOffline": [
+    {
+      "type": 0,
+      "value": "다시 연결되면 QR을 만들어요."
+    }
+  ],
+  "settings.deviceLink.expired": [
+    {
+      "type": 0,
+      "value": "이 코드는 만료됐어요. 다시 만들면 새 QR이 나와요."
+    }
+  ],
+  "settings.deviceLink.humanOnly": [
+    {
+      "type": 0,
+      "value": "사람 계정만 폰을 연결할 수 있어요."
+    }
+  ],
+  "settings.deviceLink.idle": [
+    {
+      "type": 0,
+      "value": "이 계정을 폰에서도 쓰려면 QR을 만드세요."
+    }
+  ],
+  "settings.deviceLink.pending": [
+    {
+      "type": 0,
+      "value": "이 QR은 지금 쓸 수 있어요. 폰 카메라로 찍으세요."
+    }
+  ],
+  "settings.deviceLink.qrAria": [
+    {
+      "type": 0,
+      "value": "폰 연결 QR"
+    }
+  ],
+  "settings.deviceLink.recreate": [
+    {
+      "type": 0,
+      "value": "다시 만들기"
+    }
+  ],
+  "settings.deviceLink.remaining": [
+    {
+      "type": 0,
+      "value": "남은 시간 "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "초"
+    }
+  ],
+  "settings.deviceLink.sasAria": [
+    {
+      "type": 0,
+      "value": "확인 숫자 "
+    },
+    {
+      "type": 1,
+      "value": "sas"
+    }
+  ],
+  "settings.deviceLink.tooMany": [
+    {
+      "type": 0,
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "settings.deviceLink.used": [
+    {
+      "type": 0,
+      "value": "폰이 코드를 썼어요. 폰에 같은 숫자가 보이면 확인하세요."
+    }
+  ],
+  "settings.deviceLink.usedByNamed": [
+    {
+      "type": 0,
+      "value": "코드를 쓴 기기: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". 폰에 같은 숫자가 보이면 확인하세요."
+    }
+  ],
+  "settings.devices.linkDescription": [
+    {
+      "type": 0,
+      "value": "이 계정을 폰에서도 쓰려면 QR을 만들어 폰으로 찍어요."
+    }
+  ],
+  "settings.devices.linkTitle": [
+    {
+      "type": 0,
+      "value": "폰 연결"
+    }
+  ],
+  "settings.devices.phoneRevokedDelivered": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트에도 바로 알렸어요."
+    }
+  ],
+  "settings.devices.phoneRevokedHostOff": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트가 꺼져 있어서 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.devices.phoneRevokedOtherHost": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.devices.phoneRevokedRefused": [
+    {
+      "type": 0,
+      "value": "그 폰의 지시 권한도 끊었어요. 이 맥의 작업 호스트가 받지 않았어요. 서버를 거쳐 전달돼요."
+    }
+  ],
+  "settings.devices.revokeSignFailed": [
+    {
+      "type": 0,
+      "value": "지시 권한 해제에 서명하지 못했어요. 연결을 끊으면 서버에서는 그 폰의 키도 함께 해제돼요."
+    }
+  ],
   "settings.font.defaultBadge": [
     {
       "type": 0,
@@ -33994,10 +35058,198 @@ export const catalog: MessageCatalog = {
       "value": "시스템 서체"
     }
   ],
+  "settings.invite.copyCard": [
+    {
+      "type": 0,
+      "value": "초대 카드 복사"
+    }
+  ],
+  "settings.invite.copyCardDone": [
+    {
+      "type": 0,
+      "value": "초대 카드 복사됨"
+    }
+  ],
+  "settings.invite.copyDeepLink": [
+    {
+      "type": 0,
+      "value": "딥링크 복사"
+    }
+  ],
+  "settings.invite.copyDeepLinkDone": [
+    {
+      "type": 0,
+      "value": "딥링크 복사됨"
+    }
+  ],
+  "settings.invite.createLabel": [
+    {
+      "type": 0,
+      "value": "초대 링크 만들기"
+    }
+  ],
+  "settings.invite.deepLink": [
+    {
+      "type": 0,
+      "value": "딥링크"
+    }
+  ],
+  "settings.invite.description": [
+    {
+      "type": 0,
+      "value": "초대 링크를 발급해 사람을 이 워크스페이스로 불러요. 코드는 발급 직후 한 번만 보여요. 서버는 해시만 보관해요."
+    }
+  ],
+  "settings.invite.emptyDetail": [
+    {
+      "type": 0,
+      "value": "아래에서 역할과 사용 횟수를 정하고 링크를 만드세요."
+    }
+  ],
+  "settings.invite.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 발급한 초대 링크가 없어요."
+    }
+  ],
+  "settings.invite.expires": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "settings.invite.expiresValue": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "명까지"
+    }
+  ],
+  "settings.invite.expiryDays": [
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "settings.invite.expiryDetail": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "까지 쓸 수 있어요."
+    }
+  ],
+  "settings.invite.expiryLegend": [
+    {
+      "type": 0,
+      "value": "유효 기간"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
       "value": "게스트 초대는 채널별 초대가 준비될 때까지 잠시 멈춰 있어요."
+    }
+  ],
+  "settings.invite.inviteCode": [
+    {
+      "type": 0,
+      "value": "초대 코드"
+    }
+  ],
+  "settings.invite.issuedHelp": [
+    {
+      "type": 0,
+      "value": "받는 사람이 앱을 설치한 뒤 딥링크를 열면 서버 주소와 코드가 채워진 상태로 참여 화면이 열려요."
+    }
+  ],
+  "settings.invite.issuedLead": [
+    {
+      "type": 0,
+      "value": "초대 링크를 만들었어요. 코드는 이 화면에서만 볼 수 있으니 지금 전달하세요."
+    }
+  ],
+  "settings.invite.issuedTitle": [
+    {
+      "type": 0,
+      "value": "방금 만든 초대 링크"
+    }
+  ],
+  "settings.invite.issueFailed": [
+    {
+      "type": 0,
+      "value": "초대 링크를 만들지 못했어요. 설정 › 멤버와 초대에서 다시 시도하세요."
+    }
+  ],
+  "settings.invite.listDescription": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에 만든 링크예요. 코드는 앞부분만 보여요."
+    }
+  ],
+  "settings.invite.listTitle": [
+    {
+      "type": 0,
+      "value": "발급한 초대 링크"
+    }
+  ],
+  "settings.invite.maxUsesHint": [
+    {
+      "type": 0,
+      "value": "이 링크로 참여할 수 있는 사람 수예요."
+    }
+  ],
+  "settings.invite.maxUsesInvalid": [
+    {
+      "type": 0,
+      "value": "사용 횟수는 1에서 10000 사이의 정수여야 해요."
+    }
+  ],
+  "settings.invite.maxUsesLabel": [
+    {
+      "type": 0,
+      "value": "사용 횟수"
+    }
+  ],
+  "settings.invite.newTitle": [
+    {
+      "type": 0,
+      "value": "새 초대 링크"
+    }
+  ],
+  "settings.invite.openMailDraft": [
+    {
+      "type": 0,
+      "value": "메일 초안 열기"
+    }
+  ],
+  "settings.invite.operatorContact": [
+    {
+      "type": 0,
+      "value": "초대가 필요하면 워크스페이스 관리자에게 문의하세요."
+    }
+  ],
+  "settings.invite.operatorOnly": [
+    {
+      "type": 0,
+      "value": "초대 링크는 워크스페이스 소유자나 관리자만 발급할 수 있어요."
     }
   ],
   "settings.invite.roleDetailAdmin": [
@@ -34010,6 +35262,180 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널을 읽고 써요."
+    }
+  ],
+  "settings.invite.roleLegend": [
+    {
+      "type": 0,
+      "value": "역할"
+    }
+  ],
+  "settings.invite.serverAddress": [
+    {
+      "type": 0,
+      "value": "서버 주소"
+    }
+  ],
+  "settings.invite.until": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
+  "settings.invite.usedCount": [
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "명 사용"
+    }
+  ],
+  "settings.leaveWorkspace.confirm": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "settings.leaveWorkspace.description": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 나가요. 다시 들어오려면 초대가 필요해요."
+    }
+  ],
+  "settings.leaveWorkspace.label": [
+    {
+      "type": 0,
+      "value": "워크스페이스 나가기"
+    }
+  ],
+  "settings.leaveWorkspace.leaving": [
+    {
+      "type": 0,
+      "value": "나가는 중"
+    }
+  ],
+  "settings.leaveWorkspace.question": [
+    {
+      "type": 0,
+      "value": "나가면 멤버십이 끝나고, 확인하면 바로 로그아웃돼요."
+    }
+  ],
+  "settings.linkedDevices.current": [
+    {
+      "type": 0,
+      "value": "현재 기기"
+    }
+  ],
+  "settings.linkedDevices.currentReason": [
+    {
+      "type": 0,
+      "value": "지금 쓰는 기기는 여기서 끊을 수 없어요. 이 기기에서 나가려면 로그아웃하세요."
+    }
+  ],
+  "settings.linkedDevices.description": [
+    {
+      "type": 0,
+      "value": "QR로 연결한 기기예요. 마지막으로 쓴 시각은 아직 기록하지 않았어요."
+    }
+  ],
+  "settings.linkedDevices.disconnect": [
+    {
+      "type": 0,
+      "value": "연결 해제"
+    }
+  ],
+  "settings.linkedDevices.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "해제"
+    }
+  ],
+  "settings.linkedDevices.disconnecting": [
+    {
+      "type": 0,
+      "value": "해제 중"
+    }
+  ],
+  "settings.linkedDevices.empty": [
+    {
+      "type": 0,
+      "value": "연결된 기기가 없어요."
+    }
+  ],
+  "settings.linkedDevices.forbidden": [
+    {
+      "type": 0,
+      "value": "사람 계정만 연결된 기기를 볼 수 있어요."
+    }
+  ],
+  "settings.linkedDevices.gone": [
+    {
+      "type": 0,
+      "value": "그 기기는 이미 목록에 없어요."
+    }
+  ],
+  "settings.linkedDevices.linkedAt": [
+    {
+      "type": 0,
+      "value": "연결 "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.linkedDevices.loading": [
+    {
+      "type": 0,
+      "value": "연결된 기기를 불러오고 있어요."
+    }
+  ],
+  "settings.linkedDevices.removed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 연결을 해제했어요."
+    }
+  ],
+  "settings.linkedDevices.revokeFailed": [
+    {
+      "type": 0,
+      "value": "기기를 해제하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.linkedDevices.revokeQuestion": [
+    {
+      "type": 0,
+      "value": "이 기기 연결을 끊으면 그 기기에서 QR을 다시 찍어야 해요."
+    }
+  ],
+  "settings.linkedDevices.serverCurrentReason": [
+    {
+      "type": 0,
+      "value": "서버가 이 기기를 지금 쓰는 기기로 봐요. 이 기기에서 나가려면 로그아웃하세요."
+    }
+  ],
+  "settings.linkedDevices.title": [
+    {
+      "type": 0,
+      "value": "연결된 기기"
     }
   ],
   "settings.memory.backToMemory": [
@@ -34689,6 +36115,36 @@ export const catalog: MessageCatalog = {
       "value": "참여한 스레드의 새 답글"
     }
   ],
+  "settings.profile.accountDescription": [
+    {
+      "type": 0,
+      "value": "이 서버에서 나를 가리키는 번호예요. 문의할 때 알려 주면 찾기 쉬워요."
+    }
+  ],
+  "settings.profile.accountTitle": [
+    {
+      "type": 0,
+      "value": "계정 정보"
+    }
+  ],
+  "settings.profile.description": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 다른 멤버에게 보이는 이름, 핸들, 프로필 사진이에요."
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "표시 이름"
+    }
+  ],
+  "settings.profile.handleLabel": [
+    {
+      "type": 0,
+      "value": "핸들"
+    }
+  ],
   "settings.profile.languageCurrent": [
     {
       "type": 0,
@@ -34739,6 +36195,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기기 언어 따르기"
+    }
+  ],
+  "settings.profile.leaveTitle": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "settings.profile.loginTitle": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
+  "settings.profile.logoutDescription": [
+    {
+      "type": 0,
+      "value": "이 기기에서 로그아웃해요. 다시 로그인하면 돌아와요."
+    }
+  ],
+  "settings.profile.logoutLabel": [
+    {
+      "type": 0,
+      "value": "로그아웃"
+    }
+  ],
+  "settings.profile.memberIdLabel": [
+    {
+      "type": 0,
+      "value": "멤버 ID"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "프로필 저장"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "프로필"
+    }
+  ],
+  "settings.profile.workspaceIdLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID"
+    }
+  ],
+  "settings.quota.checkedAgo": [
+    {
+      "type": 0,
+      "value": "마지막 확인 "
+    },
+    {
+      "type": 1,
+      "value": "amount"
+    },
+    {
+      "type": 1,
+      "value": "unit"
+    },
+    {
+      "type": 0,
+      "value": " 전"
+    }
+  ],
+  "settings.quota.checkedJustNow": [
+    {
+      "type": 0,
+      "value": "마지막 확인 방금 전"
+    }
+  ],
+  "settings.quota.description": [
+    {
+      "type": 0,
+      "value": "이 서버가 연결한 AI 구독에 지금 남은 비율이에요. 아래 비용 집계와는 다른 값이에요."
+    }
+  ],
+  "settings.quota.emptyDetail": [
+    {
+      "type": 0,
+      "value": "이 서버가 AI 제공자에게서 잔여량을 받아오면 제공자별로 단기와 주간 남은 비율이 여기에 보여요."
+    }
+  ],
+  "settings.quota.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 보고된 구독 잔여량이 없어요."
+    }
+  ],
+  "settings.quota.notReported": [
+    {
+      "type": 0,
+      "value": "아직 보고되지 않았어요"
+    }
+  ],
+  "settings.quota.outdated": [
+    {
+      "type": 0,
+      "value": "확인한 지 오래된 값이라 지금 잔여율과 다를 수 있어요."
+    }
+  ],
+  "settings.quota.remaining": [
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " 남음"
+    }
+  ],
+  "settings.quota.resetPassed": [
+    {
+      "type": 0,
+      "value": "리셋 시각이 지나 지금 잔여율은 이 값과 달라요."
+    }
+  ],
+  "settings.quota.title": [
+    {
+      "type": 0,
+      "value": "구독 잔여량"
     }
   ],
   "settings.sidebarColor.hint": [
@@ -35756,6 +37336,504 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금 업데이트"
+    }
+  ],
+  "settings.usage.allSettledNote": [
+    {
+      "type": 0,
+      "value": "AI 제공자가 확정한 청구 값이에요."
+    }
+  ],
+  "settings.usage.bucketLabel": [
+    {
+      "type": 0,
+      "value": "단위"
+    }
+  ],
+  "settings.usage.bucketsSummary": [
+    {
+      "type": 0,
+      "value": "기간별로 자세히 보기 ("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 구간)"
+    }
+  ],
+  "settings.usage.budgetLimit": [
+    {
+      "type": 0,
+      "value": "한도"
+    }
+  ],
+  "settings.usage.budgetNone": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에는 설정된 예산이 없어요. 합계는 계속 기록돼요."
+    }
+  ],
+  "settings.usage.budgetPeriodStart": [
+    {
+      "type": 0,
+      "value": "예산 기간 시작"
+    }
+  ],
+  "settings.usage.budgetReserved": [
+    {
+      "type": 0,
+      "value": "예약"
+    }
+  ],
+  "settings.usage.budgetScope": [
+    {
+      "type": 0,
+      "value": "적용 범위"
+    }
+  ],
+  "settings.usage.budgetSpent": [
+    {
+      "type": 0,
+      "value": "사용"
+    }
+  ],
+  "settings.usage.budgetTitle": [
+    {
+      "type": 0,
+      "value": "예산"
+    }
+  ],
+  "settings.usage.byAgent": [
+    {
+      "type": 0,
+      "value": "에이전트별"
+    }
+  ],
+  "settings.usage.byAgentEmpty": [
+    {
+      "type": 0,
+      "value": "이 기간에 기록된 에이전트가 없어요."
+    }
+  ],
+  "settings.usage.byModel": [
+    {
+      "type": 0,
+      "value": "모델별"
+    }
+  ],
+  "settings.usage.byModelEmpty": [
+    {
+      "type": 0,
+      "value": "이 기간에 기록된 모델이 없어요."
+    }
+  ],
+  "settings.usage.description": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 에이전트가 쓴 비용이에요. 아래 숫자는 여기서 고른 기간과 단위로 모아요."
+    }
+  ],
+  "settings.usage.emptyDetail": [
+    {
+      "type": 0,
+      "value": "에이전트가 실행되면 모델별, 에이전트별 비용이 여기에 쌓여요."
+    }
+  ],
+  "settings.usage.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "이 기간에 기록된 사용량이 없어요."
+    }
+  ],
+  "settings.usage.estimatedIncluded": [
+    {
+      "type": 0,
+      "value": "추정 포함"
+    }
+  ],
+  "settings.usage.estimatedTerm": [
+    {
+      "type": 0,
+      "value": "추정"
+    }
+  ],
+  "settings.usage.inputTokens": [
+    {
+      "type": 0,
+      "value": "입력 토큰"
+    }
+  ],
+  "settings.usage.outputTokens": [
+    {
+      "type": 0,
+      "value": "출력 토큰"
+    }
+  ],
+  "settings.usage.partlyEstimatedNote": [
+    {
+      "type": 0,
+      "value": "AI 제공자가 아직 확정하지 않은 부분이 있어 두 값을 나눠 적었어요."
+    }
+  ],
+  "settings.usage.peakDay": [
+    {
+      "type": 0,
+      "value": "가장 비쌌던 날"
+    }
+  ],
+  "settings.usage.peakMonth": [
+    {
+      "type": 0,
+      "value": "가장 비쌌던 달"
+    }
+  ],
+  "settings.usage.peakWeek": [
+    {
+      "type": 0,
+      "value": "가장 비쌌던 주"
+    }
+  ],
+  "settings.usage.periodLabel": [
+    {
+      "type": 0,
+      "value": "기간"
+    }
+  ],
+  "settings.usage.settled": [
+    {
+      "type": 0,
+      "value": "확정 값"
+    }
+  ],
+  "settings.usage.settledTerm": [
+    {
+      "type": 0,
+      "value": "확정"
+    }
+  ],
+  "settings.usage.title": [
+    {
+      "type": 0,
+      "value": "비용 집계"
+    }
+  ],
+  "settings.usage.tokensLine": [
+    {
+      "type": 0,
+      "value": "입력 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · 출력 "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "settings.usage.totalTitle": [
+    {
+      "type": 0,
+      "value": "합계"
+    }
+  ],
+  "settings.usage.visibleScopeNote": [
+    {
+      "type": 0,
+      "value": "기존 사용량은 내가 볼 수 있는 범위 기준이에요. 아래 비용은 원장에 기록된 금액이며 월 보고의 등록 가격 상당액과 다를 수 있어요."
+    }
+  ],
+  "settings.usage.widen": [
+    {
+      "type": 0,
+      "value": "30일로 보기"
+    }
+  ],
+  "settings.workspace.avatarChange": [
+    {
+      "type": 0,
+      "value": "이미지 변경"
+    }
+  ],
+  "settings.workspace.avatarHint": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, WebP. 5MB까지. 소유자와 관리자가 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarImageOnly": [
+    {
+      "type": 0,
+      "value": "이미지 파일만 워크스페이스 아바타로 쓸 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarLabel": [
+    {
+      "type": 0,
+      "value": "아바타"
+    }
+  ],
+  "settings.workspace.avatarNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "settings.workspace.avatarOperatorOnly": [
+    {
+      "type": 0,
+      "value": "워크스페이스 아바타는 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarReadonlyHint": [
+    {
+      "type": 0,
+      "value": "워크스페이스 아바타는 소유자와 관리자가 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarTooLarge": [
+    {
+      "type": 0,
+      "value": "아바타는 5MB까지 올릴 수 있어요."
+    }
+  ],
+  "settings.workspace.avatarUploadFailed": [
+    {
+      "type": 0,
+      "value": "이미지를 올리지 못했어요. 다시 시도하세요."
+    }
+  ],
+  "settings.workspace.avatarUploading": [
+    {
+      "type": 0,
+      "value": "올리는 중"
+    }
+  ],
+  "settings.workspace.createContact": [
+    {
+      "type": 0,
+      "value": "워크스페이스가 필요하면 이 서버를 운영하는 사람에게 문의하세요."
+    }
+  ],
+  "settings.workspace.created": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 워크스페이스를 만들었어요."
+    }
+  ],
+  "settings.workspace.createNameHint": [
+    {
+      "type": 0,
+      "value": "사람이 읽는 이름이에요. 80자까지 쓸 수 있어요."
+    }
+  ],
+  "settings.workspace.createSubmit": [
+    {
+      "type": 0,
+      "value": "워크스페이스 만들기"
+    }
+  ],
+  "settings.workspace.createTitle": [
+    {
+      "type": 0,
+      "value": "새 워크스페이스 만들기"
+    }
+  ],
+  "settings.workspace.generalDescription": [
+    {
+      "type": 0,
+      "value": "지금 열려 있는 워크스페이스예요. 이름과 아바타는 소유자와 관리자가 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.generalTitle": [
+    {
+      "type": 0,
+      "value": "일반"
+    }
+  ],
+  "settings.workspace.idCopiedName": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID 복사됨"
+    }
+  ],
+  "settings.workspace.idCopyName": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID 복사"
+    }
+  ],
+  "settings.workspace.idLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID"
+    }
+  ],
+  "settings.workspace.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "settings.workspace.nameSave": [
+    {
+      "type": 0,
+      "value": "이름 저장"
+    }
+  ],
+  "settings.workspace.ownerContact": [
+    {
+      "type": 0,
+      "value": "바꿔야 한다면 이 워크스페이스의 소유자에게 문의하세요."
+    }
+  ],
+  "settings.workspace.roleLabelsDescription": [
+    {
+      "type": 0,
+      "value": "이름만 바뀌고 권한은 그대로예요. 소유자를 마스터로 불러도 권한은 같아요. 칸을 비우고 저장하면 기본 이름으로 돌아가요."
+    }
+  ],
+  "settings.workspace.roleLabelsOperatorOnly": [
+    {
+      "type": 0,
+      "value": "역할 표시명은 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.roleLabelsSave": [
+    {
+      "type": 0,
+      "value": "표시명 저장"
+    }
+  ],
+  "settings.workspace.roleLabelsTitle": [
+    {
+      "type": 0,
+      "value": "역할 표시명"
+    }
+  ],
+  "settings.workspace.slugLabel": [
+    {
+      "type": 0,
+      "value": "슬러그"
+    }
+  ],
+  "settings.workspace.slugTaken": [
+    {
+      "type": 0,
+      "value": "이미 쓰이는 슬러그예요. 다른 값을 고르세요."
+    }
+  ],
+  "settings.workspace.unfurlDescription": [
+    {
+      "type": 0,
+      "value": "워크스페이스 전체에서 서버가 새 링크를 확인하고 미리보기를 만들지 정해요. 개인의 「링크 미리보기 접기」는 보이는 방식만 바꾸고 이 서버 설정과는 별개예요."
+    }
+  ],
+  "settings.workspace.unfurlHint": [
+    {
+      "type": 0,
+      "value": "끄면 서버가 새 링크를 가져오지 않아요. 이미 만들어진 카드는 남고, 인스턴스 운영자가 기능을 꺼 둔 경우에는 이 설정이 켜져 있어도 카드가 생기지 않아요."
+    }
+  ],
+  "settings.workspace.unfurlLabel": [
+    {
+      "type": 0,
+      "value": "새 링크 미리보기 만들기"
+    }
+  ],
+  "settings.workspace.unfurlOperatorOnly": [
+    {
+      "type": 0,
+      "value": "링크 확인은 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.unfurlSaveError": [
+    {
+      "type": 0,
+      "value": "설정을 저장하지 못했어요. 연결을 확인하고 다시 시도하세요."
+    }
+  ],
+  "settings.workspace.unfurlTitle": [
+    {
+      "type": 0,
+      "value": "링크 확인(서버)"
+    }
+  ],
+  "settings.workspace.unfurlTurningOff": [
+    {
+      "type": 0,
+      "value": "새 링크 미리보기 끄는 중"
+    }
+  ],
+  "settings.workspace.unfurlTurningOn": [
+    {
+      "type": 0,
+      "value": "새 링크 미리보기 켜는 중"
+    }
+  ],
+  "settings.workspace.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "웰컴 에이전트"
+    }
+  ],
+  "settings.workspace.welcomeAgentDefault": [
+    {
+      "type": 0,
+      "value": "기본값 (첫 활성 에이전트)"
+    }
+  ],
+  "settings.workspace.welcomeAgentHint": [
+    {
+      "type": 0,
+      "value": "비우면 첫 활성 에이전트가 웰컴을 보내요."
+    }
+  ],
+  "settings.workspace.welcomeDescription": [
+    {
+      "type": 0,
+      "value": "새로 들어온 사람에게 첫 메시지를 보내는 에이전트와 프롬프트예요. 비워 두면 첫 활성 에이전트와 서버 기본 프롬프트가 쓰여요."
+    }
+  ],
+  "settings.workspace.welcomeOperatorOnly": [
+    {
+      "type": 0,
+      "value": "웰컴 킥오프는 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "settings.workspace.welcomePrompt": [
+    {
+      "type": 0,
+      "value": "웰컴 프롬프트"
+    }
+  ],
+  "settings.workspace.welcomeSave": [
+    {
+      "type": 0,
+      "value": "웰컴 저장"
+    }
+  ],
+  "settings.workspace.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "웰컴 킥오프"
+    }
+  ],
+  "settings.workspace.workspaceNameLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 이름"
     }
   ],
   "sidebar.action.acknowledge": [

@@ -18,8 +18,9 @@ import {
   unapprovablePhoneKeys,
   type DeviceKey,
 } from "@momo/core/features/auth/deviceKeys";
-import type { LocaleService } from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -36,11 +37,11 @@ import {
   DEVICE_KEYS_POLL_MS,
   DEVICE_KEYS_QUERY_KEY,
   deviceKeyFingerprint,
-  hostDeliveryCopy,
-  PHONE_NAME_ORIGIN_COPY,
-  PHONE_NAME_UNVERIFIED,
+  PHONE_NAME_ORIGIN_KEYS,
+  PHONE_NAME_UNVERIFIED_KEY,
   phoneNameOrigin,
   registeredAtCopy,
+  REVOKED_NOTICE_KEYS,
 } from "./deviceKeysShared";
 import { linkedDevicesQuery } from "./linkedDevicesQuery";
 import { ConfirmButton, Field, StatusChip } from "./SettingsFields";
@@ -79,11 +80,15 @@ const LOCAL_KEY = DEVICE_KEY_LOCAL_QUERY_KEY;
 /** How often the half state is read again (#3129). workd polls every ~2 s. */
 const HALF_STATE_POLL_MS = 5_000;
 
-const LINES = [
-  "에이전트에게 보내는 지시와 권한 허용에는 기기 서명이 필요해요. 이 맥이 서명 기기가 되고, 폰은 이 맥에서 승인해야 지시를 보낼 수 있어요.",
-];
+/** The device label this Mac registers its key under: a value stored on the server, not screen copy. */
+const MAC_DEVICE_NAME = "Mac";
 
 type FormatMessage = LocaleService["formatMessage"];
+
+/** A sentence a mutation leaves on screen, formatted where it renders (a language switch updates it). */
+type Notice =
+  | { key: PlainMessageKey; values?: undefined }
+  | { key: "settings.deviceKeys.endorsed"; values: { name: string } };
 
 function serverError(formatMessage: FormatMessage, error: unknown, fallback: string): string {
   if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
@@ -122,6 +127,7 @@ export function DeviceKeysBlock({
   memberId: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const local = useQuery({
     queryKey: LOCAL_KEY(workspaceId),
     queryFn: async () => {
@@ -147,19 +153,23 @@ export function DeviceKeysBlock({
   });
 
   return (
-    <SettingsSection title="지시 서명" description={LINES.join(" ")} testId="device-keys-card">
+    <SettingsSection
+      title={formatMessage("settings.deviceKeys.title")}
+      description={formatMessage("settings.deviceKeys.description")}
+      testId="device-keys-card"
+    >
       {(local.isPending || server.isPending || local.isError || server.isError) && (
       <CardBody>
       {(local.isPending || server.isPending) && (
         <div role="status" data-testid="device-keys-loading">
-          <span className="sr-only">지시 서명 상태를 불러오고 있어요.</span>
+          <span className="sr-only">{formatMessage("settings.deviceKeys.loading")}</span>
           <Skeleton ready={false} rows={2} className="p-0" />
         </div>
       )}
       {local.isError && (
         <InlineBanner
-          message="이 맥의 서명 키 상태를 읽지 못했어요."
-          actionLabel="다시 확인"
+          message={formatMessage("settings.deviceKeys.localError")}
+          actionLabel={formatMessage("common.action.checkAgain")}
           onAction={() => void local.refetch()}
           className="px-0"
           separator={false}
@@ -204,6 +214,7 @@ function DeviceKeysBody({
   local: DesktopDeviceKeyStatus;
   keys: DeviceKey[];
 }) {
+  const formatMessage = useFormatMessage();
   const found = local.publicKey ? rootRowFor(keys, local.publicKey) : undefined;
   const rootRow = found?.row;
   // A root row on an ended sign-in signs nothing: never 「뿌리」 (#3103). The same
@@ -223,10 +234,10 @@ function DeviceKeysBody({
     : bound
       ? null
       : mute
-        ? "이 맥을 다시 연결하면 폰을 승인하거나 끊을 수 있어요."
+        ? formatMessage("settings.deviceKeys.lockedRelink")
         : local.support === "ready" || local.support === "absent"
-          ? "이 맥을 서명 기기로 등록하면 폰을 승인할 수 있어요."
-          : "이 앱에서는 서명할 수 없어서 폰을 승인하거나 끊을 수 없어요.";
+          ? formatMessage("settings.deviceKeys.lockedRegister")
+          : formatMessage("settings.deviceKeys.lockedUnsupported");
 
   return (
     <div
@@ -261,10 +272,10 @@ function DeviceKeysBody({
         />
       </div>
       <div className="flex min-w-0 flex-col gap-2 px-4 py-3">
-        <h4 className="text-meta font-semibold text-ink">지시를 보낼 수 있는 폰</h4>
+        <h4 className="text-meta font-semibold text-ink">{formatMessage("settings.deviceKeys.phonesHeading")}</h4>
         {phones.length === 0 && unapprovable.length === 0 ? (
           <p className="break-keep text-body text-ink-muted" data-testid="device-keys-no-phone">
-            승인할 폰이 없어요. 아래 「폰 연결」로 폰을 연결하면 여기서 승인할 수 있어요.
+            {formatMessage("settings.deviceKeys.noPhone")}
           </p>
         ) : (
           <ul
@@ -315,25 +326,25 @@ function unsupportedCopy(formatMessage: FormatMessage, local: DesktopDeviceKeySt
 
 function pinCopy(
   local: DesktopDeviceKeyStatus
-): { tone: "ok" | "muted" | "warn"; text: string } | null {
+): { tone: "ok" | "muted" | "warn"; text: PlainMessageKey } | null {
   const host = local.host;
   if (!host || !local.root) return null;
   if (!host.running) {
     return {
       tone: "muted",
-      text: "작업 호스트가 켜지면 이 키를 서명 기기로 등록해요.",
+      text: "settings.deviceKeys.pinHostOff",
     };
   }
   if (!host.matches) return null;
   if (host.pinnedRootKeyId === null) {
-    return { tone: "muted", text: "작업 호스트에 아직 등록되지 않았어요." };
+    return { tone: "muted", text: "settings.deviceKeys.pinNotYet" };
   }
   if (host.pinnedRootKeyId.toLowerCase() === local.root.keyId.toLowerCase()) {
-    return { tone: "ok", text: "이 맥의 작업 호스트가 이 키를 서명 기기로 등록했어요." };
+    return { tone: "ok", text: "settings.deviceKeys.pinOk" };
   }
   return {
     tone: "warn",
-    text: "작업 호스트에 다른 키가 서명 기기로 등록돼 있어요. 작업 호스트를 다시 등록해야 이 키로 지시를 보낼 수 있어요.",
+    text: "settings.deviceKeys.pinOther",
   };
 }
 
@@ -365,7 +376,7 @@ async function rebindRoot(input: {
   const moved = await rebindDeviceKey(workspaceId, {
     publicKey: letter.publicKey,
     platform: "macos",
-    label: row.label.trim() || "Mac",
+    label: row.label.trim() || MAC_DEVICE_NAME,
     rebind: { signedAtMs: letter.signedAtMs, signature: letter.signature },
   });
   if (local.root?.keyId === moved.id) return null;
@@ -401,7 +412,8 @@ function ThisMacRoot({
   const reasonId = useId();
   const [asking, setAsking] = useState(false);
   const [password, setPassword] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const noticeText = notice ? formatMessage(notice.key, notice.values as never) : null;
   const fingerprint = local.fingerprint;
   const rootStartRef = useRef<HTMLButtonElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
@@ -418,7 +430,7 @@ function ThisMacRoot({
   };
 
   const register = useMutation({
-    mutationFn: async (): Promise<string> => {
+    mutationFn: async (): Promise<Notice> => {
       setNotice(null);
       const created = local.publicKey ? local : await desktopDeviceKey.create();
       const publicKey = created.publicKey;
@@ -437,7 +449,7 @@ function ThisMacRoot({
         try {
           row = await registerRootDeviceKey(workspaceId, {
             publicKey,
-            label: "Mac",
+            label: MAC_DEVICE_NAME,
             currentPassword: password,
           });
         } catch (error) {
@@ -486,8 +498,8 @@ function ThisMacRoot({
   if (blocked) {
     return (
       <RootRow
-        title="이 맥"
-        chip={<StatusChip tone="muted">서명 불가</StatusChip>}
+        title={formatMessage("settings.deviceKeys.thisMac")}
+        chip={<StatusChip tone="muted">{formatMessage("settings.deviceKeys.chipUnsupported")}</StatusChip>}
         detail={blocked}
         testId="device-key-root-unsupported"
       />
@@ -496,33 +508,35 @@ function ThisMacRoot({
 
   if (mute && rootRow) {
     const relinkError = relink.isError
-      ? serverError(formatMessage, relink.error, "다시 연결하지 못했어요. 다시 시도해 주세요.")
+      ? serverError(formatMessage, relink.error, formatMessage("settings.deviceKeys.relinkFailed"))
       : null;
     return (
       <div className="flex min-w-0 flex-col gap-3" data-testid="device-key-root-relink">
         <RootRow
-          title="이 맥"
+          title={formatMessage("settings.deviceKeys.thisMac")}
           chip={
             <StatusChip tone={relink.isPending ? "muted" : "warn"}>
-              {relink.isPending ? "다시 연결 중" : "다시 연결 필요"}
+              {relink.isPending
+                ? formatMessage("settings.deviceKeys.chipRelinking")
+                : formatMessage("settings.deviceKeys.chipRelinkNeeded")}
             </StatusChip>
           }
           fingerprint={fingerprint}
           detail={
             relink.isPending
               ? null
-              : "로그인이 끝나서 이 맥의 서명 키로 지금은 서명할 수 없어요."
+              : formatMessage("settings.deviceKeys.relinkDetail")
           }
           detailTone="warn"
           notice={
             relink.isPending
-              ? "확인 창과 Touch ID로 이 맥의 서명 키를 이 로그인에 다시 연결하고 있어요."
+              ? formatMessage("settings.deviceKeys.relinkProgress")
               : null
           }
         />
         {!relink.isPending && (
           <p className="break-keep text-meta text-ink-muted">
-            같은 키를 이 로그인에 다시 연결하면 폰 승인과 작업 호스트 등록은 그대로이고, 비밀번호도 필요 없어요.
+            {formatMessage("settings.deviceKeys.relinkExplain")}
           </p>
         )}
         {relinkError && (
@@ -547,7 +561,7 @@ function ThisMacRoot({
             }}
             data-testid="device-key-relink"
           >
-            다시 연결
+            {formatMessage("settings.deviceKeys.relinkAction")}
           </Button>
         </div>
         {offline && (
@@ -563,12 +577,12 @@ function ThisMacRoot({
     const pin = pinCopy(local);
     return (
       <RootRow
-        title="이 맥"
-        chip={<StatusChip tone="ok">서명 기기</StatusChip>}
+        title={formatMessage("settings.deviceKeys.thisMac")}
+        chip={<StatusChip tone="ok">{formatMessage("settings.deviceKeys.chipSigning")}</StatusChip>}
         fingerprint={fingerprint}
-        detail={pin?.text ?? null}
+        detail={pin ? formatMessage(pin.text) : null}
         detailTone={pin?.tone === "warn" ? "warn" : "muted"}
-        notice={notice}
+        notice={noticeText}
         testId="device-key-root-bound"
       />
     );
@@ -579,21 +593,21 @@ function ThisMacRoot({
   const needsPassword = rootRow === undefined;
   const canSubmit = !offline && (!needsPassword || password.length > 0);
   const errorText = register.isError
-    ? serverError(formatMessage, register.error, "이 맥을 서명 기기로 등록하지 못했어요. 다시 시도해 주세요.")
+    ? serverError(formatMessage, register.error, formatMessage("settings.deviceKeys.registerFailed"))
     : null;
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="device-key-root-unbound">
       <RootRow
-        title="이 맥"
-        chip={<StatusChip tone="muted">등록 전</StatusChip>}
+        title={formatMessage("settings.deviceKeys.thisMac")}
+        chip={<StatusChip tone="muted">{formatMessage("settings.deviceKeys.chipUnregistered")}</StatusChip>}
         fingerprint={fingerprint}
         detail={
           local.root && !rootRow
-            ? "로그아웃 등으로 이 맥의 키 등록이 풀렸어요. 다시 등록해 주세요."
-            : "이 맥을 서명 기기로 등록해야 폰을 승인할 수 있어요."
+            ? formatMessage("settings.deviceKeys.registrationLost")
+            : formatMessage("settings.deviceKeys.registerNeeded")
         }
-        notice={notice}
+        notice={noticeText}
       />
       {asking && needsPassword ? (
         <form
@@ -614,9 +628,9 @@ function ThisMacRoot({
           data-testid="device-key-root-form"
         >
           <Field
-            label="현재 비밀번호"
+            label={formatMessage("settings.deviceKeys.passwordLabel")}
             htmlFor={passwordId}
-            hint="서명 키는 호스트 등록과 폰 승인에 쓰여서, 등록할 때 비밀번호를 한 번 더 확인해요."
+            hint={formatMessage("settings.deviceKeys.passwordHint")}
             error={errorText}
           >
             <Input
@@ -639,7 +653,9 @@ function ThisMacRoot({
               className={canSubmit ? undefined : "opacity-50"}
               data-testid="device-key-root-submit"
             >
-              {register.isPending ? "등록 중" : "서명 기기로 등록"}
+              {register.isPending
+                ? formatMessage("settings.deviceKeys.registering")
+                : formatMessage("settings.deviceKeys.registerSubmit")}
             </Button>
             <Button
               type="button"
@@ -651,7 +667,7 @@ function ThisMacRoot({
                 register.reset();
               }}
             >
-              취소
+              {formatMessage("common.action.cancel")}
             </Button>
           </div>
         </form>
@@ -677,7 +693,9 @@ function ThisMacRoot({
               }}
               data-testid="device-key-root-start"
             >
-              {needsPassword ? "이 맥을 서명 기기로 등록" : "이 맥을 서명 기기로 연결"}
+              {needsPassword
+                ? formatMessage("settings.deviceKeys.registerStart")
+                : formatMessage("settings.deviceKeys.connectStart")}
             </Button>
           </div>
         </div>
@@ -691,31 +709,30 @@ function ThisMacRoot({
   );
 }
 
-function relinkNotice(host: DesktopHostDelivery | null): string {
-  const done = "이 맥의 서명 키를 이 로그인에 다시 연결했어요.";
+function relinkNotice(host: DesktopHostDelivery | null): Notice {
   switch (host?.state) {
     case undefined:
     case "delivered":
-      return done;
+      return { key: "settings.deviceKeys.relinkDone" };
     case "notRunning":
-      return `${done} 작업 호스트가 켜지면 등록해요.`;
+      return { key: "settings.deviceKeys.relinkDoneHostOff" };
     case "otherHost":
-      return `${done} 이 맥의 작업 호스트는 다른 워크스페이스 것이라 등록하지 않았어요.`;
+      return { key: "settings.deviceKeys.relinkDoneOtherHost" };
     case "refused":
-      return `${done} 작업 호스트가 등록을 받지 않았어요.`;
+      return { key: "settings.deviceKeys.relinkDoneRefused" };
   }
 }
 
-function bindNotice(host: DesktopHostDelivery): string {
+function bindNotice(host: DesktopHostDelivery): Notice {
   switch (host.state) {
     case "delivered":
-      return "이 맥을 서명 기기로 등록하고 작업 호스트에도 등록했어요.";
+      return { key: "settings.deviceKeys.bindDelivered" };
     case "notRunning":
-      return "이 맥을 서명 기기로 등록했어요. 작업 호스트가 켜지면 등록해요.";
+      return { key: "settings.deviceKeys.bindHostOff" };
     case "otherHost":
-      return "이 맥을 서명 기기로 등록했어요. 이 맥의 작업 호스트는 다른 워크스페이스 것이라 등록하지 않았어요.";
+      return { key: "settings.deviceKeys.bindOtherHost" };
     case "refused":
-      return "이 맥을 서명 기기로 등록했지만 작업 호스트가 등록을 받지 않았어요.";
+      return { key: "settings.deviceKeys.bindRefused" };
   }
 }
 
@@ -767,9 +784,10 @@ function RootRow({
 }
 
 function Fingerprint({ value }: { value: string }) {
+  const formatMessage = useFormatMessage();
   return (
     <p className="text-meta text-ink-muted">
-      지문{" "}
+      {formatMessage("settings.deviceKeys.fingerprintLabel")}{" "}
       <span
         className="whitespace-nowrap font-mono text-ink"
         data-numeric=""
@@ -795,12 +813,13 @@ function PhoneKeyRow({
   lockedReasonId: string;
 }) {
   const client = useQueryClient();
+  const locale = useLocaleService();
   const formatMessage = useFormatMessage();
   const fingerprint = useFingerprint(phone.publicKey);
   const [asking, setAsking] = useState(false);
   const [revokeAsking, setRevokeAsking] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const label = phone.label.trim() || "이름 없는 폰";
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const label = phone.label.trim() || formatMessage("settings.deviceKeys.unnamedPhone");
   // #3145: read only while the approve panel is open (the list is the settings
   // page's own cache; a failed read says "could not compare", never a guess).
   const linked = useQuery({ ...linkedDevicesQuery(), enabled: asking });
@@ -849,7 +868,7 @@ function PhoneKeyRow({
     onSuccess: () => {
       landOnNotice.current = true;
       setAsking(false);
-      setNotice(`지시를 보낼 수 있는 폰으로 승인했어요: ${label}`);
+      setNotice({ key: "settings.deviceKeys.endorsed", values: { name: label } });
     },
     onSettled: refresh,
   });
@@ -883,7 +902,7 @@ function PhoneKeyRow({
     },
     onSuccess: (host) => {
       setLetter(null);
-      setNotice(`지시 권한을 끊었어요. ${hostDeliveryCopy(host)}`);
+      setNotice({ key: REVOKED_NOTICE_KEYS[host.state] });
     },
     onSettled: refresh,
   });
@@ -896,16 +915,18 @@ function PhoneKeyRow({
     endorse.reset();
   };
   const error = endorse.isError
-    ? serverError(formatMessage, endorse.error, "승인하지 못했어요. 다시 시도해 주세요.")
+    ? serverError(formatMessage, endorse.error, formatMessage("settings.deviceKeys.endorseFailed"))
     : revoke.isError
       ? letter
-        ? `${
+        ? formatMessage(
             letter.host.state === "delivered"
-              ? "이 맥의 작업 호스트에는 알렸지만 서버에는 알리지 못했어요."
-              : "서명은 했지만 서버에 알리지 못했어요."
-          } ${serverError(formatMessage, revoke.error, "다시 보내세요.")}`
-        : serverError(formatMessage, revoke.error, "지시 권한을 끊지 못했어요. 다시 시도해 주세요.")
+              ? "settings.deviceKeys.revokeHostToldServerNot"
+              : "settings.deviceKeys.revokeSignedServerNot",
+            { reason: serverError(formatMessage, revoke.error, formatMessage("settings.deviceKeys.resend")) }
+          )
+        : serverError(formatMessage, revoke.error, formatMessage("settings.deviceKeys.revokeFailed"))
       : null;
+  const noticeText = notice ? formatMessage(notice.key, notice.values as never) : null;
 
   const identity = (
     <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -914,17 +935,17 @@ function PhoneKeyRow({
         <p className="flex min-w-0 flex-wrap items-center gap-2 text-body text-ink">
           <span className="min-w-0 break-keep">{label}</span>
           {endorsed ? (
-            <StatusChip tone="ok">지시 가능</StatusChip>
+            <StatusChip tone="ok">{formatMessage("settings.deviceKeys.chipEndorsed")}</StatusChip>
           ) : (
-            <StatusChip tone="warn">승인 전</StatusChip>
+            <StatusChip tone="warn">{formatMessage("settings.deviceKeys.chipWaiting")}</StatusChip>
           )}
-          {linkNote && <StatusChip tone="warn">{linkNote.chip}</StatusChip>}
+          {linkNote && <StatusChip tone="warn">{formatMessage(linkNote.chip)}</StatusChip>}
         </p>
         {/* The approve panel shows it large; one fingerprint on screen at a time. */}
         {fingerprint && !asking && <Fingerprint value={fingerprint} />}
         {linkNote && (
           <p className="break-keep text-meta text-ink-muted" data-testid="device-key-phone-link-note">
-            {linkNote.detail}
+            {formatMessage(linkNote.detail)}
           </p>
         )}
       </div>
@@ -964,19 +985,19 @@ function PhoneKeyRow({
               }}
               data-testid="device-key-endorse-start"
             >
-              지시를 보낼 수 있게 승인
+              {formatMessage("settings.deviceKeys.endorseStart")}
             </Button>
           </div>
         )}
         {endorsed && (
           <div className={revokeAsking ? "min-w-0" : "shrink-0"}>
             <ConfirmButton
-              label="지시 권한 끊기"
+              label={formatMessage("settings.deviceKeys.revokeLabel")}
               subject={label}
-              question="끊은 폰은 이 맥에서 다시 승인해야 지시를 보낼 수 있어요."
-              confirmLabel="끊기"
+              question={formatMessage("settings.deviceKeys.revokeQuestion")}
+              confirmLabel={formatMessage("settings.deviceKeys.revokeConfirm")}
               busy={revoke.isPending}
-              busyLabel="끊는 중"
+              busyLabel={formatMessage("settings.deviceKeys.revoking")}
               disabled={locked}
               describedBy={locked ? lockedReasonId : undefined}
               onAskingChange={setRevokeAsking}
@@ -993,7 +1014,7 @@ function PhoneKeyRow({
           tabIndex={-1}
           className="flex min-w-0 flex-col gap-2 rounded-md bg-surface-muted p-3 focus-visible:focus-ring"
           role="group"
-          aria-label={`승인: ${label}`}
+          aria-label={formatMessage("settings.deviceKeys.endorsePanelAria", { name: label })}
           data-testid="device-key-endorse-confirm"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
@@ -1003,7 +1024,7 @@ function PhoneKeyRow({
           }}
         >
           <p className="break-keep text-body text-ink">
-            방금 이 계정에 연결한 폰이 맞는지 확인하고 승인하세요. 아래는 이 폰 키의 지문이에요.
+            {formatMessage("settings.deviceKeys.endorseLead")}
           </p>
           {fingerprint ? (
             <p
@@ -1015,20 +1036,20 @@ function PhoneKeyRow({
             </p>
           ) : (
             <p className="break-keep text-meta text-ink-muted" id={noFingerprintId}>
-              지문을 계산하지 못해서 지금은 승인할 수 없어요.
+              {formatMessage("settings.deviceKeys.noFingerprint")}
             </p>
           )}
           <div className="flex min-w-0 flex-col gap-px" data-testid="device-key-endorse-origin">
             <p className="break-keep text-meta text-ink" data-testid="device-key-endorse-registered">
-              <span className="text-ink-muted">등록 시각</span>{" "}
-              {registeredAtCopy(phone.createdAtMs, Date.now())}
+              <span className="text-ink-muted">{formatMessage("settings.deviceKeys.registeredAtLabel")}</span>{" "}
+              {registeredAtCopy(locale, phone.createdAtMs, Date.now())}
             </p>
             <p
               className="break-keep break-words text-meta text-ink"
               data-testid="device-key-endorse-name"
               data-name-origin={nameOrigin}
             >
-              <span className="text-ink-muted">이름</span> {label}
+              <span className="text-ink-muted">{formatMessage("settings.deviceKeys.nameLabel")}</span> {label}
             </p>
             {nameOrigin === "notInLinks" ? (
               // #3154 M2: 이름이 연결 목록에 없다는 것은 다른 폰일 수 있다는 신호다 —
@@ -1038,15 +1059,17 @@ function PhoneKeyRow({
                 data-testid="device-key-endorse-name-warning"
                 role="note"
               >
-                {PHONE_NAME_ORIGIN_COPY[nameOrigin]}
+                {formatMessage(PHONE_NAME_ORIGIN_KEYS[nameOrigin])}
               </p>
             ) : (
-              <p className="break-keep text-meta text-ink-muted">{PHONE_NAME_ORIGIN_COPY[nameOrigin]}</p>
+              <p className="break-keep text-meta text-ink-muted">
+                {formatMessage(PHONE_NAME_ORIGIN_KEYS[nameOrigin])}
+              </p>
             )}
-            <p className="break-keep text-meta text-ink-muted">{PHONE_NAME_UNVERIFIED}</p>
+            <p className="break-keep text-meta text-ink-muted">{formatMessage(PHONE_NAME_UNVERIFIED_KEY)}</p>
           </div>
           <p className="break-keep text-meta text-ink-muted">
-            승인하면 이 맥에 확인 창이 뜨고 Touch ID로 서명해요. 확인 창의 지문도 같은지 꼭 확인하세요.
+            {formatMessage("settings.deviceKeys.endorseTouchId")}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -1063,10 +1086,12 @@ function PhoneKeyRow({
               }}
               data-testid="device-key-endorse-submit"
             >
-              {endorse.isPending ? "승인 중" : "지시를 보낼 수 있게 승인"}
+              {endorse.isPending
+                ? formatMessage("settings.deviceKeys.endorsing")
+                : formatMessage("settings.deviceKeys.endorseStart")}
             </Button>
             <Button size="sm" variant="ghost" onClick={close}>
-              취소
+              {formatMessage("common.action.cancel")}
             </Button>
           </div>
         </div>
@@ -1084,7 +1109,7 @@ function PhoneKeyRow({
           role="status"
           data-testid="device-key-phone-notice"
         >
-          {notice}
+          {noticeText}
         </p>
       )}
     </li>
@@ -1093,49 +1118,35 @@ function PhoneKeyRow({
 
 // ---- phones the server will not let a root approve (#3129) -------------------
 
-/** The phone's own 「QR 연결 필요」 steps (`clients/mobile/.../deviceKey/copy.ts`
- *  QR_LINK_STEPS), in the same order: the QR is scanned only before sign-in. */
-const QR_RELINK_HOW = "아래 「폰 연결」에서 QR을 만들고, 폰에서 로그아웃한 뒤 첫 화면의 「QR 찍기」로 찍으세요.";
+// Each detail below ends with the phone's own 「QR 연결 필요」 steps (`clients/mobile/.../deviceKey/copy.ts`
+// QR_LINK_STEPS), in the same order: the QR is scanned only before sign-in.
 
 /**
  * An approved phone from before 「QR 연결로만」 (ADR-0146 D-6 증보, #3119): it
  * keeps working; the Mac marks it and recommends a QR re-link. `undefined`
  * (an older server) says nothing.
  */
-function approvedLinkNote(phone: DeviceKey): { chip: string; detail: string } | null {
+function approvedLinkNote(phone: DeviceKey): { chip: PlainMessageKey; detail: PlainMessageKey } | null {
   if (phone.linkedSession === false) {
-    return {
-      chip: "QR 아님",
-      detail:
-        "QR 연결이 생기기 전에 등록된 폰이에요. 지시 권한을 끊고 다시 연결하는 게 좋아요. "+QR_RELINK_HOW,
-    };
+    return { chip: "settings.deviceKeys.chipNotQr", detail: "settings.deviceKeys.notQrDetail" };
   }
   if (phone.linkedFromMac === false) {
-    return {
-      chip: "맥 QR 아님",
-      detail:
-        "맥이 아닌 곳에서 띄운 QR로 연결된 폰이에요. 지시 권한을 끊고 다시 연결하는 게 좋아요. "+QR_RELINK_HOW,
-    };
+    return { chip: "settings.deviceKeys.chipNotMacQr", detail: "settings.deviceKeys.notMacQrDetail" };
   }
   return null;
 }
 
 /** Why a waiting phone cannot be approved, in the phone's own words. */
-function unapprovableCopy(phone: DeviceKey): { detail: string } {
+function unapprovableCopy(phone: DeviceKey): { detail: PlainMessageKey } {
   return phone.linkedSession === false
-    ? {
-        detail:
-          "QR로 연결하지 않은 로그인에서 등록된 폰이라 승인할 수 없어요. "+QR_RELINK_HOW,
-      }
-    : {
-        detail:
-          "맥이 아닌 곳에서 띄운 QR로 연결된 폰이라 승인할 수 없어요. "+QR_RELINK_HOW,
-      };
+    ? { detail: "settings.deviceKeys.unapprovableNotQr" }
+    : { detail: "settings.deviceKeys.unapprovableNotMacQr" };
 }
 
 function UnapprovablePhoneRow({ phone }: { phone: DeviceKey }) {
+  const formatMessage = useFormatMessage();
   const fingerprint = useFingerprint(phone.publicKey);
-  const label = phone.label.trim() || "이름 없는 폰";
+  const label = phone.label.trim() || formatMessage("settings.deviceKeys.unnamedPhone");
   const copy = unapprovableCopy(phone);
   return (
     <li
@@ -1147,10 +1158,10 @@ function UnapprovablePhoneRow({ phone }: { phone: DeviceKey }) {
       <div className="flex min-w-0 flex-1 flex-col gap-px">
         <p className="flex min-w-0 flex-wrap items-center gap-2 text-body text-ink">
           <span className="min-w-0 break-keep">{label}</span>
-          <StatusChip tone="warn">QR 연결 필요</StatusChip>
+          <StatusChip tone="warn">{formatMessage("settings.deviceKeys.chipQrNeeded")}</StatusChip>
         </p>
         {fingerprint && <Fingerprint value={fingerprint} />}
-        <p className="break-keep text-meta text-ink-muted">{copy.detail}</p>
+        <p className="break-keep text-meta text-ink-muted">{formatMessage(copy.detail)}</p>
       </div>
     </li>
   );
@@ -1172,14 +1183,14 @@ function hostSignatureCopy(input: {
   pinned: boolean;
 }): {
   enforcement: Enforcement;
-  chip: string;
+  chip: PlainMessageKey;
   tone: "ok" | "warn" | "muted";
-  detail: string;
+  detail: PlainMessageKey;
   /** The latch can be lowered here: workd latched it on the server's word
    *  (or could not read it), and the server no longer asks. */
   canReset: boolean;
   /** Why it cannot, when it is on and the person may wonder. */
-  resetBlocked: string | null;
+  resetBlocked: PlainMessageKey | null;
 } | null {
   const { host, bound, pinned } = input;
   const enforcement = host.signatureEnforcement;
@@ -1191,44 +1202,44 @@ function hostSignatureCopy(input: {
       const serverAsks = host.serverRequiresSignatures === true;
       return {
         enforcement,
-        chip: "켜짐",
+        chip: "settings.deviceKeys.hostOn",
         tone: "ok",
         detail:
           by === "config"
-            ? "작업 호스트 설정에서 켜 두었어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+            ? "settings.deviceKeys.hostOnConfig"
             : by === "unreadable"
-              ? "검증 상태를 읽지 못해서 켜 둔 채로 있어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
+              ? "settings.deviceKeys.hostOnUnreadable"
               : serverAsks
-                ? "서버가 요구해서 켰어요. 이 맥의 작업 호스트는 서명 없는 지시와 권한 허용을 거절해요."
-                : "서버는 서명 요구를 껐지만, 한 번 켜진 검증은 이 맥에서만 끌 수 있어요.",
+                ? "settings.deviceKeys.hostOnServer"
+                : "settings.deviceKeys.hostOnLatched",
         canReset: by !== "config" && !serverAsks,
         resetBlocked:
           by === "config"
             ? null
             : serverAsks
-              ? "서버가 서명을 요구하는 동안에는 끌 수 없어요."
+              ? "settings.deviceKeys.hostResetBlocked"
               : null,
       };
     }
     case "server_only":
       return {
         enforcement,
-        chip: "서버만 켜짐",
+        chip: "settings.deviceKeys.hostServerOnly",
         tone: "warn",
         detail: !bound
-          ? "서버는 지시 서명을 요구하지만 이 맥의 작업 호스트는 아직 검증하지 않아요. 위에서 이 맥을 서명 기기로 등록하면 작업 호스트가 검증을 켜요."
+          ? "settings.deviceKeys.hostServerOnlyUnbound"
           : pinned
-            ? "서버는 지시 서명을 요구하고, 작업 호스트에 서명 기기가 등록됐어요. 몇 초 안에 검증이 켜져요."
-            : "서버는 지시 서명을 요구하지만 이 맥의 작업 호스트는 아직 검증하지 않아요. 작업 호스트가 이 맥의 키를 서명 기기로 등록하면 검증이 켜져요.",
+            ? "settings.deviceKeys.hostServerOnlyPinned"
+            : "settings.deviceKeys.hostServerOnlyUnpinned",
         canReset: false,
         resetBlocked: null,
       };
     case "off":
       return {
         enforcement,
-        chip: "꺼짐",
+        chip: "settings.deviceKeys.hostOff",
         tone: "muted",
-        detail: "서버가 지시 서명을 요구하지 않아서 작업 호스트도 검증하지 않아요.",
+        detail: "settings.deviceKeys.hostOffDetail",
         canReset: false,
         resetBlocked: null,
       };
@@ -1249,7 +1260,7 @@ function HostSignatureRow({
   const client = useQueryClient();
   const formatMessage = useFormatMessage();
   const hintId = useId();
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<PlainMessageKey | null>(null);
   const reset = useMutation({
     mutationFn: async () => {
       setNotice(null);
@@ -1257,9 +1268,7 @@ function HostSignatureRow({
     },
     onSuccess: ({ required }) =>
       setNotice(
-        required
-          ? "작업 호스트 설정에서 검증을 켜 둬서 꺼지지 않았어요."
-          : "검증을 껐어요. 서버가 다시 서명을 요구하면 작업 호스트가 스스로 다시 켜요."
+        required ? "settings.deviceKeys.resetKeptOn" : "settings.deviceKeys.resetDone"
       ),
     onSettled: () => void client.invalidateQueries({ queryKey: LOCAL_KEY(workspaceId) }),
   });
@@ -1282,8 +1291,8 @@ function HostSignatureRow({
       <Server className="mt-px size-4 shrink-0 text-ink-muted" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col gap-px">
         <p className="flex min-w-0 flex-wrap items-center gap-2 text-body text-ink">
-          <span className="break-keep">작업 호스트 서명 검증</span>
-          <StatusChip tone={copy.tone}>{copy.chip}</StatusChip>
+          <span className="break-keep">{formatMessage("settings.deviceKeys.hostSignatureTitle")}</span>
+          <StatusChip tone={copy.tone}>{formatMessage(copy.chip)}</StatusChip>
         </p>
         <p
           className={
@@ -1293,10 +1302,10 @@ function HostSignatureRow({
           }
           data-testid="device-key-host-signatures-detail"
         >
-          {copy.detail}
+          {formatMessage(copy.detail)}
         </p>
         {copy.resetBlocked && (
-          <p className="break-keep text-meta text-ink-muted">{copy.resetBlocked}</p>
+          <p className="break-keep text-meta text-ink-muted">{formatMessage(copy.resetBlocked)}</p>
         )}
         {copy.canReset && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1313,10 +1322,10 @@ function HostSignatureRow({
               }}
               data-testid="device-key-host-signatures-reset"
             >
-              {reset.isPending ? "확인 중" : "검증 끄기"}
+              {reset.isPending ? formatMessage("common.state.checking") : formatMessage("settings.deviceKeys.resetAction")}
             </Button>
             <span id={hintId} className="break-keep text-meta text-ink-muted">
-              누르면 이 맥에 확인 창이 떠요.
+              {formatMessage("settings.deviceKeys.resetHint")}
             </span>
           </div>
         )}
@@ -1327,7 +1336,11 @@ function HostSignatureRow({
         )}
         {(notice || declined) && (
           <p className="break-keep text-meta text-ink-muted" role="status">
-            {declined ? "검증을 끄지 않았어요." : notice}
+            {declined
+              ? formatMessage("settings.deviceKeys.resetDeclined")
+              : notice
+                ? formatMessage(notice)
+                : null}
           </p>
         )}
       </div>

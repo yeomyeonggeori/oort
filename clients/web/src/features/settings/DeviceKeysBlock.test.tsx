@@ -922,3 +922,33 @@ describe("#3129 — QR 아님 · 승인 불가 · 작업 호스트 서명 검증
     expect(q(host, "device-key-host-signatures")).toBeNull();
   });
 });
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848): 설정 › 기기의 네 카드에 한글이 없다", () => {
+  it("지시 서명 · 승인 패널 · 연결된 기기 · 폰 연결이 영어 사전에서 나온다(폰이 정한 이름만 그대로)", async () => {
+    const host = mount(false);
+    await waitFor(() => q(host, "device-key-endorse-start") !== null, "phone row");
+    await click(q(host, "device-key-endorse-start"), "endorse start");
+    await waitFor(() => q(host, "device-key-endorse-registered") !== null, "approve panel");
+    await waitFor(() => q(host, "linked-devices-empty") !== null, "linked list");
+    expect(q(host, "device-key-endorse-registered")?.textContent).toMatch(/^Registered /);
+    for (const id of ["device-keys-card", "linked-devices-card", "device-link-section"]) {
+      const card = q(host, id);
+      expect(card, id).not.toBeNull();
+      expect(hangulLeft(card!, [PHONE_LABEL]), id).toEqual([]);
+    }
+  });
+});

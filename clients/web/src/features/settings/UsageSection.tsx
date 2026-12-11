@@ -1,4 +1,7 @@
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { PlainMessageKey } from "@momo/core/i18n";
+import { SLOT_MARKS } from "./messageSlots";
+import { SlotText } from "./SlotText";
 import { AgentMonthlyReport } from "./AgentUsage";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -165,7 +168,7 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
           and the ledger below still renders, because the two are separate
           contracts and one being absent is not the other failing. */}
       <AgentMonthlyReport workspaceId={workspaceId} />
-      {query.data?.scope === "visible" && <p className="text-meta text-ink-muted">기존 사용량은 내가 볼 수 있는 범위 기준이에요. 아래 비용은 원장에 기록된 금액이며 월 보고의 등록 가격 상당액과 다를 수 있어요.</p>}
+      {query.data?.scope === "visible" && <p className="text-meta text-ink-muted">{formatMessage("settings.usage.visibleScopeNote")}</p>}
       <ProviderQuotaBlock workspaceId={workspaceId} />
 
       {/* The ledger's controls are the first card of the ledger: a 기간 segment
@@ -178,8 +181,8 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
           it back, so every refresh cost a walk back down the page with Tab
           (SKILL §6). A second press while fetching is a no-op instead. */}
       <SettingsSection
-        title="비용 집계"
-        description="이 워크스페이스에서 에이전트가 쓴 비용이에요. 아래 숫자는 여기서 고른 기간과 단위로 모아요."
+        title={formatMessage("settings.usage.title")}
+        description={formatMessage("settings.usage.description")}
         testId="usage-controls"
         action={
           <Button
@@ -191,13 +194,13 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
             aria-busy={query.isFetching}
             data-testid="usage-refresh"
           >
-            {query.isFetching ? "불러오는 중" : "다시 불러오기"}
+            {query.isFetching ? formatMessage("common.state.loading") : formatMessage("common.action.reload")}
           </Button>
         }
       >
-        <SettingsRow label="기간">
+        <SettingsRow label={formatMessage("settings.usage.periodLabel")}>
           <SegmentedControl
-            legend="기간"
+            legend={formatMessage("settings.usage.periodLabel")}
             name="usage-period"
             testId="usage-period"
             options={USAGE_PERIODS.map((p) => ({ value: p.id, label: p.label }))}
@@ -205,9 +208,9 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
             onValueChange={setPeriod}
           />
         </SettingsRow>
-        <SettingsRow label="단위">
+        <SettingsRow label={formatMessage("settings.usage.bucketLabel")}>
           <SegmentedControl
-            legend="단위"
+            legend={formatMessage("settings.usage.bucketLabel")}
             name="usage-bucket"
             testId="usage-bucket"
             options={USAGE_BUCKETS.map((b) => ({ value: b.id, label: b.label }))}
@@ -236,7 +239,7 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
         {view.kind === "loading" && <UsageSkeleton />}
 
         {view.kind === "error" && (
-          <SettingsSection title="합계">
+          <SettingsSection title={formatMessage("settings.usage.totalTitle")}>
             <SettingsRow
               label={view.message}
               testId="usage-error"
@@ -248,7 +251,7 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
                 size="sm"
                 onClick={() => void query.refetch()}
               >
-                다시 시도
+                {formatMessage("common.action.retry")}
               </Button>
             </SettingsRow>
           </SettingsSection>
@@ -274,7 +277,7 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
                   size="sm"
                   onClick={() => void query.refetch()}
                 >
-                  다시 시도
+                  {formatMessage("common.action.retry")}
                 </Button>
               </SettingsRow>
             </SettingsSection>
@@ -326,19 +329,19 @@ function UsageBody({
   if (empty) {
     return (
       <div className="flex min-w-0 flex-col gap-8" data-testid="usage-body">
-        <SettingsSection title="합계" description={formatRange(summary.range)}>
+        <SettingsSection title={formatMessage("settings.usage.totalTitle")} description={formatRange(summary.range)}>
           <EmptyInvite
-            headline="이 기간에 기록된 사용량이 없어요."
-            detail="에이전트가 실행되면 모델별, 에이전트별 비용이 여기에 쌓여요."
+            headline={formatMessage("settings.usage.emptyHeadline")}
+            detail={formatMessage("settings.usage.emptyDetail")}
             testId="usage-empty"
             actions={
               period === "7d" ? (
                 <Button variant="secondary" size="sm" onClick={onWiden}>
-                  30일로 보기
+                  {formatMessage("settings.usage.widen")}
                 </Button>
               ) : (
                 <Button variant="secondary" size="sm" onClick={onRetry}>
-                  다시 불러오기
+                  {formatMessage("common.action.reload")}
                 </Button>
               )
             }
@@ -363,14 +366,14 @@ function UsageBody({
       {/* The biggest number on the surface is the first thing in the first
           card, under a real heading (SKILL §6), with the range beside it. */}
       <SettingsSection
-        title="합계"
+        title={formatMessage("settings.usage.totalTitle")}
         description={formatRange(summary.range)}
         testId="usage-totals"
         action={
           confidence.allSettled ? (
-            <StatusChip tone="ok">확정 값</StatusChip>
+            <StatusChip tone="ok">{formatMessage("settings.usage.settled")}</StatusChip>
           ) : (
-            <StatusChip tone="warn">추정 포함</StatusChip>
+            <StatusChip tone="warn">{formatMessage("settings.usage.estimatedIncluded")}</StatusChip>
           )
         }
       >
@@ -389,34 +392,34 @@ function UsageBody({
               stays out of shared copy). */}
           <p className="text-meta text-ink-muted">
             {confidence.allSettled
-              ? "AI 제공자가 확정한 청구 값이에요."
-              : "AI 제공자가 아직 확정하지 않은 부분이 있어 두 값을 나눠 적었어요."}
+              ? formatMessage("settings.usage.allSettledNote")
+              : formatMessage("settings.usage.partlyEstimatedNote")}
           </p>
         </div>
         {!confidence.allSettled && (
           <>
             <NumberRow
-              term="확정"
+              term={formatMessage("settings.usage.settledTerm")}
               value={formatCost(confidence.settledMicroUsd)}
             />
             <NumberRow
-              term="추정"
+              term={formatMessage("settings.usage.estimatedTerm")}
               value={`${formatCost(confidence.estimatedMicroUsd)} (${confidence.estimatedPercent}%)`}
               testId="usage-estimated"
             />
           </>
         )}
         <NumberRow
-          term="입력 토큰"
+          term={formatMessage("settings.usage.inputTokens")}
           value={formatCount(summary.totals.promptTokens)}
         />
         <NumberRow
-          term="출력 토큰"
+          term={formatMessage("settings.usage.outputTokens")}
           value={formatCount(summary.totals.completionTokens)}
         />
         {peak && (
           <NumberRow
-            term={`가장 비쌌던 ${bucketNoun(summary.range.bucket)}`}
+            term={formatMessage(PEAK_KEYS[summary.range.bucket])}
             value={`${formatBucketStart(peak.start, summary.range.bucket)} · ${formatCost(peak.costMicroUsd)}`}
           />
         )}
@@ -425,9 +428,9 @@ function UsageBody({
       <BudgetBlock summary={summary} />
 
       <Breakdown
-        title="모델별"
+        title={formatMessage("settings.usage.byModel")}
         testId="usage-model"
-        emptyCopy="이 기간에 기록된 모델이 없어요."
+        emptyCopy={formatMessage("settings.usage.byModelEmpty")}
         rows={summary.byModel.map((row) => ({
           key: row.model,
           label: modelRowLabel(row.model),
@@ -440,9 +443,9 @@ function UsageBody({
       />
 
       <Breakdown
-        title="에이전트별"
+        title={formatMessage("settings.usage.byAgent")}
         testId="usage-agent"
-        emptyCopy="이 기간에 기록된 에이전트가 없어요."
+        emptyCopy={formatMessage("settings.usage.byAgentEmpty")}
         rows={summary.byAgent.map((row) => {
           // The ledger sends an id and a name; the roster is what says whether
           // that name belongs to one member or to two of them.
@@ -473,11 +476,14 @@ function UsageBody({
         <SettingsSection>
           <details data-testid="usage-buckets">
             <summary className="cursor-pointer px-4 py-3 text-body font-semibold text-ink hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
-              기간별로 자세히 보기 (
-              <span className="font-mono" data-numeric="">
-                {summary.buckets.length}
-              </span>
-              개 구간)
+              <SlotText
+                sentence={formatMessage("settings.usage.bucketsSummary", { count: SLOT_MARKS[0] })}
+                slots={[
+                  <span key="count" className="font-mono" data-numeric="">
+                    {summary.buckets.length}
+                  </span>,
+                ]}
+              />
             </summary>
             <ul className="max-h-pane overflow-y-auto border-t border-line">
               {summary.buckets.map((row) => (
@@ -505,11 +511,12 @@ function UsageBody({
   );
 }
 
-function bucketNoun(bucket: UsageBucketUnit): string {
-  if (bucket === "week") return "주";
-  if (bucket === "month") return "달";
-  return "날";
-}
+/** 「가장 비쌌던 주 · 달 · 날」: 단위마다 한 문장(낱말을 이어 붙이지 않는다). */
+const PEAK_KEYS = {
+  week: "settings.usage.peakWeek",
+  month: "settings.usage.peakMonth",
+  day: "settings.usage.peakDay",
+} as const satisfies Record<UsageBucketUnit, PlainMessageKey>;
 
 // ---- parts ------------------------------------------------------------------
 
@@ -557,23 +564,24 @@ function NumberRow({
  * height-preserving neutral bars, never a shimmer).
  */
 function UsageSkeleton() {
+  const formatMessage = useFormatMessage();
   return (
     <div
       className="flex min-w-0 flex-col gap-8"
       aria-hidden="true"
       data-testid="usage-skeleton"
     >
-      <SettingsSection title="합계">
+      <SettingsSection title={formatMessage("settings.usage.totalTitle")}>
         <CardBody>
           <Skeleton ready={false} rows={7} />
         </CardBody>
       </SettingsSection>
-      <SettingsSection title="예산">
+      <SettingsSection title={formatMessage("settings.usage.budgetTitle")}>
         <CardBody>
           <Skeleton ready={false} rows={6} />
         </CardBody>
       </SettingsSection>
-      <SettingsSection title="모델별">
+      <SettingsSection title={formatMessage("settings.usage.byModel")}>
         <CardBody>
           <Skeleton ready={false} rows={4} />
         </CardBody>
@@ -656,14 +664,17 @@ function Breakdown({
               {/* 토큰은 이름 아래 둘째 줄이다: 좁은 폭에서 이름이 잘리면 같은 이름 둘을
                   가르려고 붙인 핸들이 제 구실을 못 한다. */}
               <p className="text-timestamp text-ink-muted">
-                입력{" "}
-                <span className="font-mono" data-numeric="">
-                  {formatCount(row.promptTokens)}
-                </span>{" "}
-                · 출력{" "}
-                <span className="font-mono" data-numeric="">
-                  {formatCount(row.completionTokens)}
-                </span>
+                <SlotText
+                  sentence={formatMessage("settings.usage.tokensLine", { input: SLOT_MARKS[0], output: SLOT_MARKS[1] })}
+                  slots={[
+                    <span key="input" className="font-mono" data-numeric="">
+                      {formatCount(row.promptTokens)}
+                    </span>,
+                    <span key="output" className="font-mono" data-numeric="">
+                      {formatCount(row.completionTokens)}
+                    </span>,
+                  ]}
+                />
               </p>
               <progress
                 className="progress-bar"
@@ -687,10 +698,10 @@ function BudgetBlock({ summary }: { summary: UsageSummary }) {
   const budget = summary.budget;
   if (!budget) {
     return (
-      <SettingsSection title="예산">
+      <SettingsSection title={formatMessage("settings.usage.budgetTitle")}>
         <CardBody>
           <p className="text-meta text-ink-muted" data-testid="usage-budget-none">
-            이 워크스페이스에는 설정된 예산이 없어요. 합계는 계속 기록돼요.
+            {formatMessage("settings.usage.budgetNone")}
           </p>
         </CardBody>
       </SettingsSection>
@@ -706,7 +717,7 @@ function BudgetBlock({ summary }: { summary: UsageSummary }) {
       data-budget-state={budget.state}
     >
       <SettingsSection
-        title="예산"
+        title={formatMessage("settings.usage.budgetTitle")}
         action={<StatusChip tone={status.tone}>{status.label}</StatusChip>}
       >
         <div className="flex min-w-0 flex-col gap-2 px-4 py-3">
@@ -733,19 +744,19 @@ function BudgetBlock({ summary }: { summary: UsageSummary }) {
         </div>
         {/* The one value in this list that is a phrase, not a figure. */}
         <NumberRow
-          term="적용 범위"
+          term={formatMessage("settings.usage.budgetScope")}
           value={budgetGrainLabel(budget.grain)}
           numeric={false}
         />
-        <NumberRow term="사용" value={formatCost(budget.spentMicroUsd)} />
+        <NumberRow term={formatMessage("settings.usage.budgetSpent")} value={formatCost(budget.spentMicroUsd)} />
         <NumberRow
-          term="예약"
+          term={formatMessage("settings.usage.budgetReserved")}
           value={formatCost(budget.reservedMicroUsd)}
         />
-        <NumberRow term="한도" value={formatCost(budget.limitMicroUsd)} />
+        <NumberRow term={formatMessage("settings.usage.budgetLimit")} value={formatCost(budget.limitMicroUsd)} />
         {budget.periodStart && (
           <NumberRow
-            term="예산 기간 시작"
+            term={formatMessage("settings.usage.budgetPeriodStart")}
             value={formatIsoDay(budget.periodStart)}
           />
         )}

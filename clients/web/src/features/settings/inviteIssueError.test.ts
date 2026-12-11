@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import { ERROR_MESSAGE_UNREACHABLE } from "@momo/core/features/settings/model";
-import { INVITE_ISSUE_ERROR, inviteIssueErrorCopy } from "./inviteIssueError";
+import { INVITE_ISSUE_ERROR_KEY, inviteIssueErrorCopy } from "./inviteIssueError";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 // #5221: 초대 링크를 만들지 못했을 때 화면은 서버의 영어 문장을 말하지 않는다. 이 화면의 안내(무엇이 안 됐고 어디서 다시 하는지)가
 // 문장이고, 서버가 답한 상태는 진단용 보조(detail)로만 남는다. 응답이 없던 실패는 분류 문장이다.
@@ -17,8 +18,11 @@ describe("inviteIssueErrorCopy", () => {
       [503, "HTTP 503"],
     ] as const) {
       const copy = inviteIssueErrorCopy(new ApiError(status, wire));
-      expect(copy.message).toBe(INVITE_ISSUE_ERROR);
-      expect(copy.message).not.toContain(wire === "HTTP 503" ? "HTTP" : wire);
+      expect(copy.key).toBe(INVITE_ISSUE_ERROR_KEY);
+      expect(copy.message).toBeUndefined();
+      const sentence = koreanFormatMessage(INVITE_ISSUE_ERROR_KEY);
+      expect(sentence).toBe("초대 링크를 만들지 못했어요. 설정 › 멤버와 초대에서 다시 시도하세요.");
+      expect(sentence).not.toContain(wire === "HTTP 503" ? "HTTP" : wire);
       expect(copy.detail).toBe(wire === "HTTP 503" ? "HTTP 503" : `HTTP ${status}`);
     }
   });
