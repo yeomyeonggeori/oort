@@ -387,8 +387,15 @@ enum DoorbellAttempt {
 
 fn classify_doorbell(result: &DeliveryResult) -> DoorbellAttempt {
     match result {
-        DeliveryResult::Ok(status) => DoorbellAttempt::Ok(*status),
-        DeliveryResult::ServerFailure(status) => DoorbellAttempt::Retry(format!("http_{status}")),
+        DeliveryResult::Ok(status) | DeliveryResult::OkWithRateLimit { status, .. } => {
+            DoorbellAttempt::Ok(*status)
+        }
+        DeliveryResult::ServerFailure(status) | DeliveryResult::RateLimited { status, .. } => {
+            DoorbellAttempt::Retry(format!("http_{status}"))
+        }
+        DeliveryResult::EndpointGone { status, .. } => {
+            DoorbellAttempt::GiveUp(format!("http_{status}"))
+        }
         DeliveryResult::Transient { reason, status } => {
             let label = status
                 .map(|code| format!("http_{code}"))

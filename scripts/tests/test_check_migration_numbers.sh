@@ -78,6 +78,20 @@ new_repo() {
   printf '%s\n' "$repo"
 }
 
+# new_flat_repo <name>: base commit holds 001, 002, 003 with no gap, the shape of
+# a track tree (#6835).
+new_flat_repo() {
+  local repo="$SANDBOX/$1"
+  mkdir -p "$repo/server/Migrations"
+  printf -- '-- init\n' >"$repo/server/Migrations/001_init.sql"
+  printf -- '-- second\n' >"$repo/server/Migrations/002_second.sql"
+  printf -- '-- third\n' >"$repo/server/Migrations/003_third.sql"
+  fgit -C "$repo" init -q
+  fgit -C "$repo" add server/Migrations
+  fgit -C "$repo" commit -qm base
+  printf '%s\n' "$repo"
+}
+
 # 0. Default mode (no --base) is unchanged and needs no git.
 PLAIN="$SANDBOX/plain"
 mkdir -p "$PLAIN"
@@ -143,5 +157,45 @@ R="$(new_repo nodir)"
 mkdir -p "$R/other/Migrations"
 printf -- '-- x\n' >"$R/other/Migrations/001_init.sql"
 expect_red "base has no such directory" "has no directory other/Migrations/" --base base "$R/other/Migrations"
+
+# 10. #6835: a gap is fine on a PR tree and red where contiguity is asked for.
+#     The plain form stays duplicate-only (scripts/migrate.sh runs it on PR
+#     trees); --contiguous is the track/main and landing check.
+GAP="$SANDBOX/gap"
+mkdir -p "$GAP"
+printf -- '-- init\n' >"$GAP/001_init.sql"
+printf -- '-- two\n' >"$GAP/002_two.sql"
+printf -- '-- five\n' >"$GAP/005_five.sql"
+# A flag after DIR would silently run the plain check; it is a usage error.
+expect_red "flag after DIR" "unexpected argument after DIR: --contiguous" "$GAP" --contiguous
+expect_green "gap, default mode (runner's check)" "3 migration files have unique numeric prefixes" "$GAP"
+grep -Fq "contiguous" "$CASE_OUT" && fail "default mode printed a contiguity line"
+expect_red "gap, --contiguous" "missing: 003 004" --contiguous "$GAP"
+grep -Fq "not contiguous from 001 to 005" "$CASE_OUT" || fail "gap, --contiguous: range line missing"
+
+ZERO="$SANDBOX/zero"
+mkdir -p "$ZERO"
+printf -- '-- zero\n' >"$ZERO/000_zero.sql"
+printf -- '-- init\n' >"$ZERO/001_init.sql"
+expect_red "number below 001, --contiguous" "below 001: 000" --contiguous "$ZERO"
+
+R="$(new_flat_repo flat)"
+expect_green "contiguous tree, --contiguous" "contiguous from 001 to 003" --contiguous "$R/server/Migrations"
+printf -- '-- fourth\n' >"$R/server/Migrations/004_fourth.sql"
+expect_green "merged tree, next number" "contiguous from 001 to 004" --base base --contiguous "$R/server/Migrations"
+grep -Fq "3 base files unchanged, 1 new file(s) above 3" "$CASE_OUT" || fail "merged tree, next number: base line missing"
+expect_green "flag order: --contiguous before --base=REF" "contiguous from 001 to 004" --contiguous --base=base "$R/server/Migrations"
+
+# A PR tree whose number skips one still open elsewhere: green with --base,
+# red once contiguity is asked for on the merged tree.
+R="$(new_flat_repo flat-gap)"
+printf -- '-- fifth\n' >"$R/server/Migrations/005_fifth.sql"
+expect_green "PR tree with a gap, --base" "3 base files unchanged, 1 new file(s) above 3" --base base "$R/server/Migrations"
+expect_red "merged tree with a gap, --base --contiguous" "missing: 004" --base base --contiguous "$R/server/Migrations"
+
+# A new number not above the base max stays red with --contiguous too.
+R="$(new_repo below-contiguous)"
+printf -- '-- late\n' >"$R/server/Migrations/003_late.sql"
+expect_red "new number below base max, --contiguous --base" "new migration number not above base max 4: 003_late.sql" --contiguous --base base "$R/server/Migrations"
 
 echo "[migration-numbers-test] PASS"

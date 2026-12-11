@@ -417,6 +417,14 @@ services:
       # every other route is untouched. api ONLY: agent-worker and hermes never
       # receive it (ADR-0203 D6-2 — the helper must not hold an oort secret).
       GITHUB_APP_MASTER_KEY: ${GITHUB_APP_MASTER_KEY:-}
+      # ADR-0234 D1 (#6713) — installation status route (`GET /v1/status`, default off).
+      # Optional `:-`: empty keeps `/v1/status` unmounted (404). `OORT_STATUS_TOKEN` is
+      # read-only for detailed component counters and reaches api ONLY (never workers or hermes).
+      OORT_STATUS_ENABLED: ${OORT_STATUS_ENABLED:-}
+      OORT_STATUS_TOKEN: ${OORT_STATUS_TOKEN:-}
+      # Workers this installation does not run (comma list: webhook-sender, notifier,
+      # agent-worker; never relay). Their old heartbeat rows show as inactive, not an outage.
+      OORT_STATUS_DISABLED_WORKERS: ${OORT_STATUS_DISABLED_WORKERS:-}
       # ADR-0205 D2 / #3947 — the absolute https origin GitHub is told to call back
       # (webhook + manifest redirect). Optional `:-`: unset or non-https leaves the
       # GitHub 앱 만들기 flow answering 409 `public_address_required`; nothing else reads
