@@ -75,12 +75,14 @@ import {
 import type { PersonalCallSpec } from "@/features/work/personalAgentCalling";
 import { prefersReducedMotion } from "@/app/sidebarPane";
 import { grantBigEmojiPop } from "./bigEmojiPop";
+import { ingestReactionChange } from "./reactionChipMotion";
+import type { ReactionChangeSource } from "@momo/core/features/timeline/reactionMotion";
 import {
-  applyReactionDelta,
   clearMessageReactions,
   emptyReactions,
   normalizeReactionSnapshot,
   toggleDirection,
+  type ReactionChange,
   type ReactionMap,
 } from "@momo/core/features/timeline/reactions";
 import {
@@ -411,10 +413,12 @@ export function useTimeline(
     },
     [workspaceId, applyPins]
   );
+  // 반응 지도를 바꾸는 문(#6847). `source` 는 그 변화가 어디서 왔는지다: 실시간 프레임(`live`)과 이 화면의 내 누름(`mine`)만 칩의
+  // 움직임 장부에 적히고(`reactionChipMotion.ts`), 나머지(실패한 누름의 되돌림 등)는 끝 상태만 맞춘다.
   const applyReaction = useCallback(
-    (change: Parameters<typeof applyReactionDelta>[1]) => {
+    (change: ReactionChange, source: ReactionChangeSource, occurredAtMs?: number) => {
       touchResync(change.messageId);
-      reactionsRef.current = applyReactionDelta(reactionsRef.current, change);
+      reactionsRef.current = ingestReactionChange(reactionsRef.current, change, source, occurredAtMs);
       setReactions(reactionsRef.current);
     },
     [touchResync]
@@ -1045,12 +1049,17 @@ export function useTimeline(
         if (cancelled || belowFloor(event.seq)) return;
         // Idempotent both ways, which is what lets the echo of my own optimistic
         // click land harmlessly on top of it.
-        applyReaction({
-          messageId: event.payload.message_id,
-          memberId: event.payload.member_id,
-          emoji: event.payload.emoji,
-          action: event.payload.action,
-        });
+        // 일어난 때는 서버 시각에서 시계 차를 뺀 이 기기 시각이다: 다시 붙으며 되받은 지난 프레임은 1초가 지나 움직이지 않는다.
+        applyReaction(
+          {
+            messageId: event.payload.message_id,
+            memberId: event.payload.member_id,
+            emoji: event.payload.emoji,
+            action: event.payload.action,
+          },
+          "live",
+          Number.isFinite(event.ts) && event.ts > 0 ? event.ts - serverOffsetRef.current : undefined
+        );
       },
       // 이슈 #1112 — the header list stays live off these two frames alone. The
       // `message.pinned` payload IS the list entry, so nothing here re-reads
@@ -1225,17 +1234,21 @@ export function useTimeline(
         emoji,
         action,
       };
-      applyReaction(change);
+      applyReaction(change, "mine");
       try {
         await setReaction(workspaceId, message.id, emoji, action);
         // 다시 읽기가 이 요청보다 먼저 읽기 시작했으면 그 답에는 이 반응이 없다 — 그 답이 덮지 않게 한 번 더 알린다(#5885).
         touchResync(message.id);
         if (action === "added") expressionStore?.recordSuccess(emoji, crypto.randomUUID());
       } catch (error) {
-        applyReaction({
-          ...change,
-          action: action === "added" ? "removed" : "added",
-        });
+        // 되돌림은 끝 상태만 맞춘다(움직임 0): 실패는 칩 줄 아래의 오류 문장이 말한다.
+        applyReaction(
+          {
+            ...change,
+            action: action === "added" ? "removed" : "added",
+          },
+          "resync"
+        );
         throw error;
       }
     },
