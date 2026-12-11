@@ -7146,14 +7146,19 @@ pub struct WebhookRevokeResponse {
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------
 
-/// One subscription. `secret` and `secretRef` are absent from this shape on
-/// purpose: the signing secret is answered once, by create, on a different type.
+/// One subscription. `secret`, `secretRef`, and `urlSealed` are absent from
+/// this shape on purpose: the `oort` signing secret is answered once, by create,
+/// on a different type, and `slack`/`discord` URLs are AEAD-sealed at rest and
+/// returned only as `host/••••XXXX`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventSubscriptionDto {
     pub id: String,
     pub workspace_id: String,
+    pub format: &'static str,
     pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
     pub enabled: bool,
     pub delivery_failure_count: i32,
@@ -7179,24 +7184,32 @@ pub struct EventSubscriptionResponse {
     pub event_subscription: EventSubscriptionDto,
 }
 
-/// The create response — the only place the outbound signing secret exists on
-/// this server's wire. Never selected from PG, never logged, never repeated.
+/// The create response — the only place the outbound `oort` signing secret
+/// exists on this server's wire. Never selected from PG, never logged, never
+/// repeated. Omitted for unsigned `slack`/`discord` subscriptions.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedEventSubscriptionResponse {
     pub event_subscription: EventSubscriptionDto,
-    pub secret: String,
-    pub signature_version: &'static str,
-    pub algorithm: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature_version: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub algorithm: Option<&'static str>,
 }
 
-#[derive(Debug, Deserialize)]
+/// Debug is hand-written below: `url` is the plaintext destination (for
+/// `slack`/`discord` the URL path is the credential), so it never prints.
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateEventSubscriptionRequest {
     pub url: String,
     pub event_kinds: Vec<String>,
     #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub format: Option<String>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -7206,7 +7219,7 @@ pub struct CreateEventSubscriptionRequest {
 /// (`EventSubscriptionRoutes.swift:24-30`) in one attribute: a typo'd
 /// `eventkinds` must be a rejection, not a silently ignored field that leaves
 /// the subscription sending something the admin thought they had changed.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
@@ -7220,6 +7233,31 @@ pub struct UpdateEventSubscriptionRequest {
 impl UpdateEventSubscriptionRequest {
     pub fn is_empty(&self) -> bool {
         self.url.is_none() && self.event_kinds.is_none() && self.enabled.is_none()
+    }
+}
+
+/// Stand-in printed for a request's plaintext destination. The raw string is
+/// unvalidated, so not even the host is shown.
+const REDACTED_SUBSCRIPTION_URL: &str = "<redacted>";
+
+impl std::fmt::Debug for CreateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateEventSubscriptionRequest")
+            .field("url", &REDACTED_SUBSCRIPTION_URL)
+            .field("event_kinds", &self.event_kinds)
+            .field("enabled", &self.enabled)
+            .field("format", &self.format)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for UpdateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpdateEventSubscriptionRequest")
+            .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
+            .field("event_kinds", &self.event_kinds)
+            .field("enabled", &self.enabled)
+            .finish()
     }
 }
 
