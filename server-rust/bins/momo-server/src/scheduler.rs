@@ -35,6 +35,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use momo_db::{DbError, PgConnection, PgPool};
@@ -63,6 +64,84 @@ pub const POISON_SKIP: Duration = Duration::from_secs(300);
 /// What each tick transaction may wait for a lock / run for (D7).
 const LOCK_TIMEOUT: &str = "3s";
 const STATEMENT_TIMEOUT: &str = "15s";
+
+/// In-process scheduler liveness snapshot observed by `GET /v1/status` (ADR-0234 D2 · #6713).
+/// Kept in memory inside `momo-server` so `momo_app` never needs write privileges on
+/// `worker_heartbeat` and `scheduled-message-lockdown` stays untouched.
+#[derive(Debug, Default)]
+pub struct SchedulerHealth {
+    inner: Mutex<SchedulerHealthInner>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct SchedulerHealthInner {
+    started: bool,
+    last_tick_at: Option<std::time::Instant>,
+    last_tick_failed: bool,
+    pending: i64,
+    recent_failures: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchedulerHealthSnapshot {
+    pub started: bool,
+    pub last_seen_seconds: Option<i64>,
+    pub last_tick_failed: bool,
+    pub pending: i64,
+    pub recent_failures: i64,
+}
+
+impl SchedulerHealth {
+    pub fn mark_started(&self) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.started = true;
+        guard.last_tick_at = Some(std::time::Instant::now());
+        guard.last_tick_failed = false;
+    }
+
+    pub fn record_tick_ok(&self, pending_rows: i64, failed_rows: i64) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.started = true;
+        guard.last_tick_at = Some(std::time::Instant::now());
+        guard.last_tick_failed = false;
+        guard.pending = pending_rows.max(0);
+        guard.recent_failures = failed_rows.max(0);
+    }
+
+    pub fn record_tick_err(&self) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.started = true;
+        guard.last_tick_at = Some(std::time::Instant::now());
+        guard.last_tick_failed = true;
+        guard.recent_failures = guard.recent_failures.saturating_add(1);
+    }
+
+    pub fn snapshot(&self) -> SchedulerHealthSnapshot {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let last_seen_seconds = guard
+            .last_tick_at
+            .map(|at| at.elapsed().as_secs().min(i64::MAX as u64) as i64);
+        SchedulerHealthSnapshot {
+            started: guard.started,
+            last_seen_seconds,
+            last_tick_failed: guard.last_tick_failed,
+            pending: guard.pending,
+            recent_failures: guard.recent_failures,
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum SchedulerError {
@@ -803,6 +882,7 @@ pub async fn start(
     match ensure_write_pool_rls_bound(&pool).await {
         Ok(()) => {
             state.scheduler_blocked.store(false, Ordering::SeqCst);
+            state.scheduler_health.mark_started();
             Some(tokio::spawn(run_loop(state, pool, settings, stop)))
         }
         Err(SchedulerError::PoolBypassesRls) => {
@@ -834,6 +914,7 @@ pub async fn start(
                 match verdict {
                     RoleVerdict::Bound => {
                         state.scheduler_blocked.store(false, Ordering::SeqCst);
+                        state.scheduler_health.mark_started();
                         run_loop(state, pool, settings, stop).await;
                     }
                     RoleVerdict::Bypasses => tracing::error!(
@@ -876,8 +957,20 @@ async fn run_loop(
             break;
         }
         match run_tick(&pool, &state, &settings, &mut memory, &stop).await {
-            Ok(report) => log_report(&report),
-            Err(error) => tracing::warn!(%error, "scheduled messages tick failed"),
+            Ok(report) => {
+                let tick_failures = (report.failed.len()
+                    + report.decision_failed.len()
+                    + report.panicked.len()) as i64;
+                let tick_pending = (report.left_alone + usize::from(report.cut_short)) as i64;
+                state
+                    .scheduler_health
+                    .record_tick_ok(tick_pending, tick_failures);
+                log_report(&report);
+            }
+            Err(error) => {
+                state.scheduler_health.record_tick_err();
+                tracing::warn!(%error, "scheduled messages tick failed");
+            }
         }
     }
     tracing::info!("scheduled messages tick stopped");
