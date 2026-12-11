@@ -53,6 +53,101 @@ pub const SCOPE_MESSAGES_READ: &str = "dev:messages:read";
 pub const SCOPE_MESSAGES_WRITE: &str = "dev:messages:write";
 /// The inbox (L7).
 pub const SCOPE_INBOX_READ: &str = "dev:inbox:read";
+/// Message search (ADR-0216 증보 D15). No tool needs it yet (the tool is a later cell).
+pub const SCOPE_SEARCH: &str = "dev:search";
+/// Adding and removing one's own reactions (증보 D15).
+pub const SCOPE_REACTIONS_WRITE: &str = "dev:reactions:write";
+/// Opening a 1:1 direct message (증보 D15).
+pub const SCOPE_DMS_OPEN: &str = "dev:dms:open";
+/// Marking one channel / one inbox item read — cannot be undone (증보 D15 · D23).
+pub const SCOPE_READ_STATE_WRITE: &str = "dev:read-state:write";
+/// The narrowed member roster (증보 D15 · D28).
+pub const SCOPE_MEMBERS_READ: &str = "dev:members:read";
+
+/// One row of [`HUMAN_SCOPE_TABLE`]: a scope and the hints every tool needing it carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScopeHints {
+    pub scope: &'static str,
+    /// `readOnlyHint`.
+    pub read_only: bool,
+    /// `idempotentHint`: the same call again has no further effect.
+    pub idempotent: bool,
+    /// `destructiveHint`: the effect cannot be taken back.
+    pub destructive: bool,
+}
+
+/// **The** scope table of the human MCP (ADR-0216 증보 D18 6): every `dev:` scope a
+/// developer token can carry, with the three hints of the tools that need it. A tool's
+/// annotations are read from this table by its scope ([`crate::ToolAnnotations::for_scope`])
+/// and from nowhere else — a catalog entry cannot carry hand-written hints (a test counts
+/// the one constructor). The server's suite holds the scope column equal to
+/// `momo_auth::dev_token::DEV_SCOPES`.
+pub const HUMAN_SCOPE_TABLE: [ScopeHints; 10] = [
+    ScopeHints {
+        scope: SCOPE_IDENTITY,
+        read_only: true,
+        idempotent: true,
+        destructive: false,
+    },
+    ScopeHints {
+        scope: SCOPE_CHANNELS_READ,
+        read_only: true,
+        idempotent: true,
+        destructive: false,
+    },
+    ScopeHints {
+        scope: SCOPE_MESSAGES_READ,
+        read_only: true,
+        idempotent: true,
+        destructive: false,
+    },
+    // A send lands once per clientMsgId (the send's own idempotence).
+    ScopeHints {
+        scope: SCOPE_MESSAGES_WRITE,
+        read_only: false,
+        idempotent: true,
+        destructive: false,
+    },
+    ScopeHints {
+        scope: SCOPE_INBOX_READ,
+        read_only: true,
+        idempotent: true,
+        destructive: false,
+    },
+    ScopeHints {
+        scope: SCOPE_SEARCH,
+        read_only: true,
+        idempotent: true,
+        destructive: false,
+    },
+    // The same reaction again changes nothing.
+    ScopeHints {
+        scope: SCOPE_REACTIONS_WRITE,
+        read_only: false,
+        idempotent: true,
+        destructive: false,
+    },
+    // Find-or-create: an open room is found, not made twice.
+    ScopeHints {
+        scope: SCOPE_DMS_OPEN,
+        read_only: false,
+        idempotent: true,
+        destructive: false,
+    },
+    // A read position never moves back: marking read cannot be undone (증보 D23).
+    ScopeHints {
+        scope: SCOPE_READ_STATE_WRITE,
+        read_only: false,
+        idempotent: true,
+        destructive: true,
+    },
+    ScopeHints {
+        scope: SCOPE_MEMBERS_READ,
+        read_only: true,
+        idempotent: true,
+        destructive: false,
+    },
+];
 
 pub const TOOL_WHOAMI: &str = "oort_me_whoami";
 pub const TOOL_CHANNELS: &str = "oort_me_channels";
@@ -229,6 +324,64 @@ mod tests {
         ])
     }
 
+    /// 증보 D18 6: every catalog entry's annotations are its scope's row of
+    /// [`HUMAN_SCOPE_TABLE`], the table names each scope once, and the source holds exactly one
+    /// place that turns a scope into annotations (`ToolDescriptor::for_human`). A catalog entry
+    /// written with its own hints — or a second constructor — turns this red.
+    #[test]
+    fn annotations_come_from_the_scope_table_alone() {
+        let scopes: BTreeSet<&str> = HUMAN_SCOPE_TABLE.iter().map(|row| row.scope).collect();
+        assert_eq!(
+            scopes.len(),
+            HUMAN_SCOPE_TABLE.len(),
+            "a scope is listed twice"
+        );
+        for tool in HUMAN_TOOL_CATALOG.iter() {
+            let row = HUMAN_SCOPE_TABLE
+                .iter()
+                .find(|row| row.scope == tool.required_scope)
+                .unwrap_or_else(|| panic!("{} needs a scope outside the table", tool.name));
+            let annotations = tool.annotations().expect("annotated");
+            assert_eq!(annotations.read_only, row.read_only, "{}", tool.name);
+            assert_eq!(annotations.idempotent, row.idempotent, "{}", tool.name);
+            assert_eq!(annotations.destructive, row.destructive, "{}", tool.name);
+            assert!(!annotations.open_world, "{}", tool.name);
+        }
+        // The read-state scope is the one irreversible write (증보 D18 table).
+        let destructive: Vec<&str> = HUMAN_SCOPE_TABLE
+            .iter()
+            .filter(|row| row.destructive)
+            .map(|row| row.scope)
+            .collect();
+        assert_eq!(destructive, [SCOPE_READ_STATE_WRITE]);
+        // Exactly one constructor of a human annotation in the crate's source.
+        let needle = concat!("annotations: ", "Some(");
+        let sources = [
+            include_str!("human.rs"),
+            include_str!("tools.rs"),
+            include_str!("lib.rs"),
+        ];
+        let count: usize = sources
+            .iter()
+            .map(|source| source.matches(needle).count())
+            .sum();
+        assert_eq!(
+            count, 1,
+            "annotations are written somewhere other than for_human"
+        );
+        let literal = concat!("ToolAnnotations ", "{");
+        let literals: usize = sources
+            .iter()
+            .map(|source| source.matches(literal).count())
+            .sum();
+        // The struct, its impl, `for_scope`'s signature and its two arms (table row,
+        // unknown scope).
+        assert_eq!(
+            literals, 5,
+            "a ToolAnnotations value is built outside for_scope"
+        );
+    }
+
     /// The 「읽기만」 preset (ADR-0216 D4): every scope but the write one.
     fn read_only_scopes() -> Vec<String> {
         scopes(&[
@@ -401,8 +554,10 @@ mod tests {
         }
     }
 
-    /// The Agent Port's listing is byte-for-byte what it was: no `annotations` key on any
-    /// of its entries (ADR-0216 D12 — the Agent Port does not change).
+    /// The Agent Port's catalog rows carry no `annotations` (ADR-0216 D12), so a static
+    /// connection's listing is byte-for-byte what it was. ADR-0162 증보 11 OA4 adds the
+    /// read-only hint to an OAuth connection's view only, at listing time
+    /// (`tools::tests::an_oauth_listing_marks_exactly_the_reading_tools_read_only`).
     #[test]
     fn the_agent_port_listing_has_no_annotations_key() {
         for tool in TOOL_CATALOG.iter() {

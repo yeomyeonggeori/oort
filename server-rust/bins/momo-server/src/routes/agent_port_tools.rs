@@ -6,7 +6,7 @@
 //!
 //! | tool | the existing thing it calls |
 //! |---|---|
-//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4) |
+//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4), then `momo_outbox::close_archived_channel_jobs_in_tx` for a served page (ADR-0229 R22) |
 //! | `oort_conversation_read` | `momo_messaging::list_channel_page` — the REST history's own read |
 //! | `oort_message_post` | `momo_messaging::send_message_with_mentions_in_tx` — the REST send's own transaction |
 //! | `oort_jobs_claim` | `momo_outbox::claim_hosted_gateway_jobs_in_tx` — the gateway claim, hosted branch |
@@ -64,9 +64,10 @@ use momo_mcp::{
 };
 use momo_messaging::{
     clamp_history_limit, is_channel_member, list_channel_page, list_hosted_inbox_in_tx,
-    list_message_ref_stubs_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
-    validate_thread_root_in_tx, HistoryCursor, MessageRefKind, MessageRefRole, MessageRefStub,
-    MessageType, NewMessage, SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
+    list_message_origins_in_tx, list_message_ref_stubs_in_tx, send_thread_notice_in_tx,
+    validate_quote_target_in_tx, validate_thread_root_in_tx, HistoryCursor, MessageOrigin,
+    MessageRefKind, MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
+    HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -207,11 +208,20 @@ pub(crate) async fn tool_view_for(state: &AppState, caller: HostedCaller) -> Too
         ToolCapability::WITHOUT_PICTURES
     };
     let view = match hosted_identity(&state.pool, caller).await {
-        Ok(Some(identity)) => ToolView::intersect(
-            &identity.approved_scopes,
-            &identity.token_scopes,
-            capability,
-        ),
+        Ok(Some(identity)) => {
+            let view = ToolView::intersect(
+                &identity.approved_scopes,
+                &identity.token_scopes,
+                capability,
+            );
+            // ADR-0162 증보 11 OA4 (P-A): an OAuth connection's listing carries the read-only
+            // hint; a static connection's keeps its bytes. The hint is not read by any call.
+            if identity.oauth {
+                view.with_read_only_hints()
+            } else {
+                view
+            }
+        }
         Ok(None) => ToolView::empty(),
         Err(error) => {
             // Never the raw error at the boundary, and never the bearer: this
@@ -1157,7 +1167,12 @@ async fn inbox_read(
                     Ok(identity) => identity,
                     Err(failure) => return Ok(Err(failure)),
                 };
-            let page = list_hosted_inbox_in_tx(
+            // HAP-E4 answers a stale, forged or foreign cursor with the same
+            // `Unavailable` an inactive connection gets. That is deliberate and
+            // it is also the cursor-secret rotation contract: an agent whose
+            // cursor stops opening must re-establish, never silently restart
+            // from the beginning and replay the whole ledger.
+            let page = match list_hosted_inbox_in_tx(
                 conn,
                 caller.workspace_id,
                 caller.agent_member_id,
@@ -1166,19 +1181,45 @@ async fn inbox_read(
                 limit,
                 &secret,
             )
+            .await?
+            {
+                Ok(page) => page,
+                Err(_) => return Ok(Err(ToolFailure::Unavailable)),
+            };
+            // ADR-0229 R22 (#6666): the page hides the job references of an archived
+            // channel, so an agent that only reads its inbox would never claim them. Close
+            // those jobs here (run `cancelled`, job `done`) — the claim's own closure —
+            // and take their status eyes off, in this transaction, after the page's
+            // authority locks (the claim's order) and only for a page that was served.
+            momo_outbox::close_archived_channel_jobs_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await
+            .map_err(DbError::from)?;
+            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
             .await?;
-            // HAP-E4 answers a stale, forged or foreign cursor with the same
-            // `Unavailable` an inactive connection gets. That is deliberate and
-            // it is also the cursor-secret rotation contract: an agent whose
-            // cursor stops opening must re-establish, never silently restart
-            // from the beginning and replay the whole ledger.
-            Ok(page.map_err(|_| ToolFailure::Unavailable))
+            // ADR-0162 addendum (#6710): resolve server-stored origin facts for visible message
+            // events inside the same tenant transaction (body/props/arguments are never trusted).
+            let message_ids: Vec<Uuid> = page
+                .events
+                .iter()
+                .filter_map(|event| event.source_message_id)
+                .collect();
+            let origins =
+                list_message_origins_in_tx(conn, caller.workspace_id, &message_ids).await?;
+            Ok(Ok((page, origins)))
         })
     })
     .await
     .map_err(|error| internal("agent_port.inbox_read", error))?;
 
-    let page = outcome?;
+    let (page, origins) = outcome?;
     let events: Vec<Value> = page
         .events
         .iter()
@@ -1190,6 +1231,11 @@ async fn inbox_read(
             }
             if let Some(message_id) = event.source_message_id {
                 projected.insert("messageId".into(), json!(message_id));
+                let origin = origins
+                    .get(&message_id)
+                    .cloned()
+                    .unwrap_or_else(MessageOrigin::unknown_external);
+                projected.insert("origin".into(), json!(origin));
             }
             if let Some(seq) = event.source_message_seq {
                 projected.insert("messageSeq".into(), json!(seq));
@@ -1307,10 +1353,16 @@ async fn gated_channel_page(
     } else {
         std::collections::BTreeMap::new()
     };
+    // ADR-0162 addendum (#6710): server-derived author/ingress origin from stored relations only.
+    let origins = list_message_origins_in_tx(conn, caller.workspace_id, &message_ids).await?;
     let messages: Vec<Value> = page
         .iter()
         .map(|paged| {
             let message = &paged.message;
+            let origin = origins
+                .get(&message.id)
+                .cloned()
+                .unwrap_or_else(MessageOrigin::unknown_external);
             let mut value = json!({
                 "id": message.id,
                 "seq": message.seq,
@@ -1322,6 +1374,7 @@ async fn gated_channel_page(
                 "rootId": message.root_id,
                 "replyToId": message.reply_to_id,
                 "createdAtMs": crate::routes::shared::epoch_ms(message.created_at),
+                "origin": origin,
             });
             let attached: Vec<Value> = images
                 .iter()
@@ -2061,6 +2114,61 @@ async fn job_start(
                         Ok(handle) => handle,
                         Err(failure) => return Ok(Err(failure)),
                     };
+                    // ADR-0229 R22 (#6666): a handle held from before its channel was
+                    // archived does not bring the work or the conversation back. The
+                    // answer is decided here, never by falling through: a run still open
+                    // closes `cancelled` (code `channel_archived`, the claim's closure) and
+                    // its job is retired — `closed: run_settled`; a parked run is left to
+                    // the person deciding it — `closed: run_awaiting_approval`; a run this
+                    // agent can no longer see is the existing 409. The two closed values
+                    // are the existing ones (ADR-0162 증보 6 S3).
+                    if momo_messaging::channel_archived_in_tx(conn, handle.channel_id).await? {
+                        let Some(run) = momo_agent::lock_gateway_run_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            handle.run_id,
+                        )
+                        .await?
+                        else {
+                            return Ok(Err(ToolFailure::Conflict));
+                        };
+                        let closed = if run.status == momo_agent::RunStatus::AwaitingApproval {
+                            CLOSED_RUN_AWAITING_APPROVAL
+                        } else {
+                            if !run.status.is_terminal() {
+                                momo_agent::cancel_run_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                    &json!({
+                                        "code": momo_outbox::CHANNEL_ARCHIVED_RUN_CODE,
+                                        "reason": "the channel was archived",
+                                    }),
+                                )
+                                .await?;
+                                momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                )
+                                .await?;
+                            }
+                            momo_outbox::retire_settled_run_hosted_jobs_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                            )
+                            .await
+                            .map_err(DbError::from)?;
+                            CLOSED_RUN_SETTLED
+                        };
+                        return Ok(Ok(json!({
+                            "job": null,
+                            "started": false,
+                            "resumed": true,
+                            "closed": closed,
+                        })));
+                    }
                     // #3903 — a handle whose run is no longer the agent's to work gets
                     // a CLOSED answer instead of a generic refusal: a parked run
                     // (`awaiting_approval`) is waiting for a person, a settled run is
@@ -5550,6 +5658,7 @@ mod tests {
             token_scopes: Vec::new(),
             approved_scopes: Vec::new(),
             approved_channel_ids: vec![approved_channel],
+            oauth: false,
         };
         let handle = encode_lease_handle(
             LeaseHandle {
@@ -5626,6 +5735,7 @@ mod tests {
             token_scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
             approved_scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
             approved_channel_ids: Vec::new(),
+            oauth: false,
         };
         let conversational = full(&[
             "agent:port:connect",
@@ -5697,6 +5807,7 @@ mod tests {
             token_scopes: vec!["messages:write".into()],
             approved_scopes: vec!["messages:write".into()],
             approved_channel_ids: Vec::new(),
+            oauth: false,
         };
         assert!(has_scope(&identity, "messages:write"));
         assert!(!has_scope(&identity, "messages:read"));

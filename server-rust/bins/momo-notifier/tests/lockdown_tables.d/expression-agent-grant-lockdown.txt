@@ -1,0 +1,4 @@
+# expression-agent-grant-lockdown (#6069); measured by
+# expression_self_register_pg::only_the_api_holds_the_grant_tables.
+expression_agent_call
+expression_agent_grant

@@ -61,6 +61,7 @@ mod agent_port_picture;
 pub mod agent_reaction;
 mod agent_reaction_emoji;
 pub mod approval_card;
+pub mod archive_guard;
 pub mod attachment;
 pub mod attachment_media;
 pub mod attachment_reclaim;
@@ -93,6 +94,8 @@ pub mod member_rename;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and `mem_settings` writes (RLS only).
 pub mod memory;
 pub mod message;
+/// ADR-0162 addendum (#6710) — server-derived message origin for agent read surfaces.
+pub mod message_origin;
 /// ADR-0226 D1 · D5 · D6 · D10 (#6366, R2) — structured message reference stubs and viewer-scoped resolution.
 pub mod message_ref;
 pub mod name_guard;
@@ -163,6 +166,10 @@ pub use agent_port_picture::{
     AGENT_PORT_PICTURES_PER_MESSAGE, AGENT_UPLOADS_PATH_PREFIX, AGENT_UPLOAD_DAILY_ISSUES,
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
 };
+pub use archive_guard::{
+    channel_archived_in_tx, channel_archived_key_share_in_tx, CHANNEL_ARCHIVED_CODE,
+    CHANNEL_ARCHIVED_MESSAGE,
+};
 pub use attachment::{
     channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
     count_channel_media_in_tx, create_pending_upload_in_tx, is_attachment_channel_member,
@@ -222,13 +229,14 @@ pub use channel_preview::{
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
 pub use dm::{
-    canonical_participants, create_group_dm_in_tx, dm_lock_key, dm_participant_key,
+    canonical_participants, commit_group_dm_in_tx, dm_lock_key, dm_participant_key,
     group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
     normalize_group_dm_name, open_direct_message_in_tx, pick_stricter_group_dm_cap,
-    rename_group_dm_in_tx, validate_client_request_id, validate_direct_message_target,
-    validate_group_dm_recipient_count, CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid,
-    GroupDmCapExceeded, GroupDmCapKind, GroupDmCreationCaps, GroupDmSpecInvalid,
-    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+    prepare_group_dm_in_tx, rename_group_dm_in_tx, validate_client_request_id,
+    validate_direct_message_target, validate_group_dm_recipient_count, CommittedGroupDm,
+    DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded, GroupDmCapKind,
+    GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage, OpenedDirectMessage,
+    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
     DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
     DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,
@@ -351,6 +359,11 @@ pub use message::{
     GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT,
     HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE,
     THREAD_SUMMARY_PARTICIPANTS,
+};
+pub use message_origin::{
+    classify_message_origin, list_message_origins_in_tx, normalized_webhook_label,
+    validated_github_repository, ExternalIngressKind, MessageAuthorKind, MessageOrigin,
+    StoredMessageOriginFacts, MAX_WEBHOOK_LABEL_CHARS, MESSAGE_ORIGIN_SQL,
 };
 pub use message_ref::{
     list_message_ref_stubs_in_tx, make_ref_excerpt, resolve_message_refs_in_tx, MessageRefKind,

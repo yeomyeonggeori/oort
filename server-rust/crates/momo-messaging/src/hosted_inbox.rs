@@ -729,6 +729,11 @@ pub async fn list_hosted_inbox_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
+    // ADR-0229 R22 (#6666): a message or job reference from an archived public or private
+    // channel is hidden too, read live here — the work queued there before the archive is not
+    // handed out (the claim refuses and closes it). A run reference (a stop) still shows: it
+    // carries no content and tells the agent to stop. Like every hidden row, it is passed once.
+    //
     // ADR-0113 증보 2 E3 (#3938): the `visible` column also re-checks, at read
     // time, that a message event of an agent running its owner's apps was written
     // by that owner. A message queued before the mark, by anyone else, is hidden
@@ -749,6 +754,12 @@ pub async fn list_hosted_inbox_in_tx(
                       AND ca.connector_owner_human_id IS DISTINCT FROM ( \
                         SELECT sm.author_member_id FROM message sm \
                          WHERE sm.workspace_id=e.workspace_id AND sm.id=e.source_message_id)))) \
+                 AND NOT (e.event_kind IN ('message','agent_job') AND EXISTS ( \
+                   SELECT 1 FROM channel archived_ch \
+                    WHERE archived_ch.workspace_id=e.workspace_id \
+                      AND archived_ch.id=e.source_channel_id \
+                      AND archived_ch.kind IN ('public','private') \
+                      AND archived_ch.archived_at IS NOT NULL)) \
                  AS visible \
            FROM hosted_agent_inbox_event e \
           WHERE e.workspace_id=$1 AND e.connection_id=$2 AND e.agent_member_id=$3 \

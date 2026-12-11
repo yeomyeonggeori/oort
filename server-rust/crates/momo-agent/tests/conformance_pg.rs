@@ -1278,3 +1278,109 @@ async fn t4646_the_snapshot_names_where_the_runs_lines_belong() {
         "a work run has no trigger to root a thread at"
     );
 }
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666): work queued before its channel was archived
+// ---------------------------------------------------------------------------
+
+async fn set_channel_archived(su: &PgPool, channel_id: Uuid, archived: bool) {
+    sqlx::query(
+        "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+    )
+    .bind(channel_id)
+    .bind(archived)
+    .execute(su)
+    .await
+    .expect("set channel archived_at");
+}
+
+async fn job_state(su: &PgPool, job_id: i64) -> (String, Option<String>, Option<Uuid>) {
+    let row = sqlx::query(
+        "SELECT status::text AS status, last_error, lease_owner FROM outbox WHERE id = $1",
+    )
+    .bind(job_id)
+    .fetch_one(su)
+    .await
+    .expect("read the job row");
+    (
+        row.get("status"),
+        row.get("last_error"),
+        row.get("lease_owner"),
+    )
+}
+
+async fn run_state(su: &PgPool, run_id: Uuid) -> (String, Option<String>) {
+    let row = sqlx::query(
+        "SELECT status::text AS status, error->>'code' AS code FROM agent_run WHERE id = $1",
+    )
+    .bind(run_id)
+    .fetch_one(su)
+    .await
+    .expect("read the run row");
+    (row.get("status"), row.get("code"))
+}
+
+/// **A gateway job queued before its channel was archived is never handed out.**
+///
+/// Two jobs are queued while the channel is live, then the channel is archived. The gateway
+/// claim returns nothing (no lease minted, so no work or conversation leaves the server), each
+/// job closes `done` with the archived reason and each run closes `cancelled` with code
+/// `channel_archived` — a recorded end, not a silent drop. After the channel is restored, new
+/// work is claimed as usual (positive control), and the closed runs stay closed.
+#[tokio::test]
+#[ignore = "requires a live pgvector/pg18 database (docker gate)"]
+async fn r22_gateway_claim_withholds_and_closes_jobs_of_an_archived_channel() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let tenant = seed_tenant(&su).await;
+
+    let (run_a, job_a) = create_run_with_job(&app, &tenant, Uuid::new_v4()).await;
+    let (run_b, job_b) = create_run_with_job(&app, &tenant, Uuid::new_v4()).await;
+    for job in [job_a, job_b] {
+        assert_eq!(
+            job_state(&su, job).await,
+            ("pending".to_string(), None, None),
+            "queued while the channel is live"
+        );
+    }
+
+    set_channel_archived(&su, tenant.channel_id, true).await;
+    let claimed = claim_agent_jobs(&app, &tenant).await;
+    assert!(
+        claimed.is_empty(),
+        "no job of an archived channel is leased: {claimed:?}"
+    );
+    for job in [job_a, job_b] {
+        assert_eq!(
+            job_state(&su, job).await,
+            (
+                "done".to_string(),
+                Some(momo_outbox::CHANNEL_ARCHIVED_JOB_LAST_ERROR.to_string()),
+                None
+            ),
+            "the job is closed with its reason and was never leased"
+        );
+    }
+    for run in [run_a, run_b] {
+        assert_eq!(
+            run_state(&su, run).await,
+            (
+                "cancelled".to_string(),
+                Some("channel_archived".to_string())
+            ),
+            "the run is closed as cancelled, code channel_archived"
+        );
+    }
+
+    set_channel_archived(&su, tenant.channel_id, false).await;
+    let (run_c, job_c) = create_run_with_job(&app, &tenant, Uuid::new_v4()).await;
+    let claimed = claim_agent_jobs(&app, &tenant).await;
+    assert_eq!(
+        claimed.keys().copied().collect::<Vec<_>>(),
+        vec![run_c],
+        "after restore, only the new job is claimed"
+    );
+    assert_eq!(claimed[&run_c].job_id, job_c);
+    assert_eq!(run_state(&su, run_a).await.0, "cancelled");
+}
