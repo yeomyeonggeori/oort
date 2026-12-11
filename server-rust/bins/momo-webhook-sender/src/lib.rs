@@ -47,6 +47,7 @@
 //!   operator-supplied URL would make invariant #2 unprovable from its
 //!   dependency graph.
 
+pub mod agent_events;
 pub mod config;
 pub mod delivery;
 pub mod doorbell;

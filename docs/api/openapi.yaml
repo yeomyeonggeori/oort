@@ -6007,7 +6007,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Gate closed, connection missing, or unknown path, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Connection is not active, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Connection is not active, or its host holds an Agent Port event subscription (one receiver per connection - ADR-0162 증보 12 EV9), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     delete:
       tags: [agents]
       operationId: unregisterHostedAgentDoorbell
@@ -6069,6 +6069,76 @@ paths:
                 properties:
                   error: {type: string}
                   retryAfterSeconds: {type: integer, minimum: 1}
+
+  /v1/workspaces/{workspaceId}/agent-port-events:
+    get:
+      tags: [agents]
+      operationId: getAgentPortEventsSwitch
+      summary: Read the workspace switch of Agent Port event subscriptions (ADR-0162 증보 12 EV8).
+      description: >
+        Human workspace owner/admin only. `enabled` is the workspace switch (off when never set);
+        `installEnabled` is the install switch `MOMO_AGENT_PORT_EVENTS_ENABLED` (open only on the
+        exact lowercase word `true`). The event door opens only when both are on. Not on the agent
+        bearer or developer token route tables.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The two switches.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventsSwitch"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+    put:
+      tags: [agents]
+      operationId: setAgentPortEventsSwitch
+      summary: Turn the workspace switch of Agent Port event subscriptions on or off (ADR-0162 증보 12 EV8).
+      description: >
+        Human workspace owner/admin only. Turning it off ends every event subscription and pending
+        first verification of the workspace in the same transaction (EV6). A change of value writes
+        one `agent_port.events.switch_changed` audit line; a repeat of the same value writes none.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/SetAgentPortEventsSwitchRequest"}}}
+      responses:
+        "200":
+          description: The two switches after the change.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventsSwitch"}}}
+        "400": {description: Malformed body or an unknown field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/event-signal:
+    get:
+      tags: [agents]
+      operationId: getHostedAgentEventSignalStatus
+      summary: A hosted connection's event signal status (ADR-0162 증보 12 EV10).
+      description: >
+        Human workspace owner/admin only. Whether the connection's host holds an event
+        subscription, when the last content-free signal left and how it ended, how many left
+        today, the hourly and daily caps, and whether repeated failures suspended it. The
+        receiving address is shown as its host name only; there is no field for the path or
+        the signing secret. A connection without a subscription answers `subscribed: false`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The signal status.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventSignalStatus"}}}
+        "400": {description: Malformed connection id, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/dm-approvals:
     get:
@@ -24788,6 +24858,37 @@ components:
         reused: {type: boolean}
         pairingCredential: {type: string, description: Returned once. PostgreSQL stores only sha256. Absent when the connection is already active.}
         pairingExpiresAtMs: {type: integer, format: int64}
+
+    AgentPortEventsSwitch:
+      type: object
+      additionalProperties: false
+      required: [enabled, installEnabled]
+      properties:
+        enabled: {type: boolean, description: The workspace switch. Off when never set.}
+        installEnabled: {type: boolean, description: The install switch MOMO_AGENT_PORT_EVENTS_ENABLED (exact lowercase true).}
+
+    SetAgentPortEventsSwitchRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+
+    AgentPortEventSignalStatus:
+      type: object
+      additionalProperties: false
+      required: [connectionId, subscribed, sentToday, dailyCap, hourlyCap, suspended]
+      properties:
+        connectionId: {type: string, format: uuid}
+        subscribed: {type: boolean}
+        receiverHost: {type: string, nullable: true, description: Host name of the receiving address only. Never the path.}
+        expiresAtMs: {type: integer, format: int64, nullable: true, description: When the subscription ends unless the host renews it.}
+        lastSentAtMs: {type: integer, format: int64, nullable: true}
+        lastResult: {type: string, nullable: true, pattern: '^[a-z0-9_]{1,32}$', description: Closed result token such as ok_200, gone_410, capped, timeout.}
+        sentToday: {type: integer, format: int64, minimum: 0}
+        dailyCap: {type: integer, format: int64, minimum: 1}
+        hourlyCap: {type: integer, format: int64, minimum: 1}
+        suspended: {type: boolean, description: "Stopped itself after consecutive delivery failures. A new subscribe call clears it only after a fresh verification round trip succeeds (a new subscription id is issued); a refresh never extends a stopped subscription, which ends at its expiry."}
 
     HostedDoorbellRingResponse:
       type: object

@@ -1529,4 +1529,67 @@ BEGIN
 END $$;
 -- END worker-heartbeat-lockdown
 
+-- BEGIN agent-port-event-lockdown (#6767; ADR-0162 증보 12 EV2 · EV3 · EV6 · EV8, ADR-0171 #6744 증보).
+-- Identical in the agent_port_event_subscription migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The rows hold a
+-- sealed signing secret and a callback address, and the BYPASSRLS roles skip RLS, so table privileges are
+-- what keeps them away from every role that does not use them. Only two roles hold anything:
+--   momo_app (the api, RLS-bound) —
+--     agent_port_event_switch        SELECT, INSERT, UPDATE  (workspace_switch_in_tx · set_workspace_switch_in_tx
+--                                                             upsert; door_open_in_tx join)
+--     agent_port_event_subscription  SELECT, INSERT, UPDATE, DELETE  (finish_subscribe_in_tx upsert ·
+--                                                             begin_subscribe_in_tx FOR UPDATE + refresh ·
+--                                                             unsubscribe_in_tx · switch off · the EV6 triggers)
+--     agent_port_event_verification  SELECT, INSERT, DELETE  (begin_subscribe_in_tx · verification_state_in_tx ·
+--                                                             finish_subscribe_in_tx DELETE … RETURNING ·
+--                                                             switch off · the EV6 triggers; no UPDATE)
+--     agent_port_event_attempt       SELECT, INSERT, UPDATE, DELETE  (count_subscribe_attempt_in_tx ·
+--                                                             record_attempt prune · finish_subscribe_in_tx ok)
+--   momo_relay (momo-webhook-sender's DSN falls back to the relay credential) —
+--     agent_port_event_switch        SELECT  (the liveness join of claim_event_batch / subscription_still_live)
+--     agent_port_event_subscription  SELECT, UPDATE, DELETE  (claim FOR UPDATE · settle · consume ·
+--                                                             record_event_delivery incl. 410 delete ·
+--                                                             delete_expired_subscriptions)
+--     agent_port_event_verification  SELECT, UPDATE, DELETE  (claim_verifications · record_verification_result ·
+--                                                             delete_expired_subscriptions)
+-- PUBLIC, momo_worker, momo_notifier, momo_platform_admin and the SET ROLE targets hold zero privileges.
+-- Zero new BYPASSRLS roles are created.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_port_event_switch', 'agent_port_event_subscription',
+                           'agent_port_event_verification', 'agent_port_event_attempt'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' AND t = 'agent_port_event_switch' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_subscription' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_verification' THEN ARRAY['SELECT', 'INSERT', 'DELETE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_attempt' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_switch' THEN ARRAY['SELECT']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_subscription' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_verification' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-port-event-lockdown
+
 COMMIT;

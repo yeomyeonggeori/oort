@@ -2396,6 +2396,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell/ring",
             post(routes::hosted_agent_doorbell::ring),
         )
+        // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
+        // signal status. Admin only; the door itself lives on the Agent Port.
+        .route(
+            "/v1/workspaces/{ws}/agent-port-events",
+            get(routes::agent_port_events::get_switch).put(routes::agent_port_events::put_switch),
+        )
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal",
+            get(routes::agent_port_events::get_signal_status),
+        )
         // B5.3a completes the pair: B5.2 could read a profile and respect
         // `paused`, but nothing could write either — an agent's behaviour was
         // fixed at birth and the only way to stop one was to remove it from

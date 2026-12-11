@@ -34,6 +34,7 @@
 //! that nothing in the api's dependency graph can build one (see the NOTE in
 //! `Cargo.toml`). The delivery transport lives in the sender binary.
 
+pub mod agent_events;
 pub mod crypto;
 pub mod doorbell;
 pub mod github;

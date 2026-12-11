@@ -328,6 +328,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `MOMO_CORS_ALLOWED_ORIGINS` | ✅ `cors` (DESK-1) | MOMO-605 계약 그대로 포팅. 빈값·미설정=미들웨어 미장착=완전 무변경. 이 줄이 "미소비"였던 동안 패키징된 데스크톱은 로그인이 아예 안 됐다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ `agent_port` (HAP-E6) | 기본 off. 소문자 `true` 만 멘션→hosted inbox. 도어벨 선행 게이트. `${VAR:-}` — 미사용 스택에 필수 아님 |
 | `MOMO_DOORBELL_ENABLED` | ✅ `hosted_agent_doorbell` (ADR-0171) | 기본 off. 소문자 `true` 만 등록 REST. `${VAR:-}` |
+| `MOMO_AGENT_PORT_EVENTS_ENABLED`·`MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS` | ✅ `agent_port_events` (ADR-0162 증보 12, #6767) | 설치 스위치 기본 off. 소문자 `true` 만 켬 — 꺼지면 에이전트 문에 사건 능력이 없고 사건 메서드는 모르는 메서드와 같은 답이다. 공간 스위치(`PUT /v1/workspaces/{ws}/agent-port-events`, 처음 꺼짐)도 켜져야 열린다. 허용 목록은 받을 호스트 **이름**만(쉼표·공백 구분, 정확히 일치, IP·포트·와일드카드 줄은 버림). 비어 있으면 구독 0. `webhook-sender` 에도 같은 두 값을 준다. `${VAR:-}` |
 | `MOMO_SUBSCRIPTION_AGENTS_ENABLED` | ✅ `agent_port` (ADR-0193 D6, #2815) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔(오타가 킬을 무르지 않게). 끄면 구독(`owner_only`) 에이전트 전달·합류 차단, 클라는 `subscriptionAgentsEnabled`로 읽는다. `${VAR:-}` |
 | `MOMO_LOGIN_BY_WORKSPACE_NAME` | ✅ `auth_routes` (ADR-0227 D9, #6175) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 끄면 로그인의 `workspace` 칸이 다시 id · 빈칸만 받고 이름(슬러그)은 400이다. 로그인 시도 제한(계정 축, 창 60초 하한)은 이 스위치와 상관없이 늘 켜져 있다. 프로세스 시작 때 한 번 읽는다. `${VAR:-}` |
 | `MOMO_ATTACHMENT_LIST` | ✅ `attachments` (ADR-0151 증보 11 VD11, #6185) | 기본 **on**. 미설정·빈값·`true`만 켬, 그 밖의 값은 모두 끔. 끄면 대화의 사진 · 동영상 모아 보기 길(`GET …/channels/{ch}/attachments`)을 얹지 않아 없는 경로와 같은 404이고, 앱은 그 문을 숨긴다. 내용 · 포스터 · 올리기 길은 그대로. 프로세스 시작 때 한 번 읽는다. `${VAR:-}`. 이 길의 멤버별 읽기 예산 `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`(기본 120, `0`이면 끔)도 같은 파일의 `api` 환경으로 전달된다 |
@@ -363,6 +364,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `MOMO_DOORBELL_ENABLED` | ✅ (기본 off — 옵트인). 소문자 `true` 일 때만 hosted 커넥션 도어벨 등록 REST와 sender drain 이 열린다 (ADR-0171 D6). `True`/`1`/`yes` 는 닫힘 |
 | `MOMO_DOORBELL_WORK_ONLY` | ✅ (기본 **on** — ADR-0171 증보, #6712). 미설정·빈값·`true`만 켬, 그 밖의 값은 끔. 켜져 있으면 맡긴 일(`agent_job`)과 실행 알림(`agent_run`)에만 울리고 일반 글은 받은함에만 쌓인다. 끄면 예전처럼 승인 채널의 모든 새 글에 울린다 |
 | `MOMO_DOORBELL_HOURLY_CAP` | ✅ (기본 `30`, 최소 `1` — ADR-0171 증보, #6712). 연결마다 슬라이딩 1시간 창에서 자동 초인종이 울릴 수 있는 최대 횟수. 넘친 시간에는 울리지 않고 받은함에만 쌓인다. 사람의 「다시 깨우기」 제한(60초 · 시간당 5회)은 별도로 유지된다 |
+| `MOMO_AGENT_PORT_EVENTS_ENABLED`·`MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS` | ✅ (기본 off — 옵트인, api 와 같은 값). 소문자 `true` 일 때만 사건 구독의 처음 확인과 「일이 왔다」 신호 drain 이 돈다(ADR-0162 증보 12). 요청마다 허용 목록 · 이름 풀이 · 공개 주소를 다시 검사하고 검사한 주소로만 연결한다 |
 
 migrate/runtime-roles는 prod의 스위치를 그대로 읽는다: `DATABASE_URL`,
 `MOMO_RUNTIME_ROLE_PROVISION`(0|1), `MOMO_BOOTSTRAP_RUNTIME_ROLES`(0|1),

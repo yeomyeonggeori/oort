@@ -427,6 +427,25 @@ fn every_reachable_refusal_gets_its_own_token() {
     seen_tokens.insert("tool_arguments");
     seen_tokens.insert(REASON_TOOL_ARTIFACTS);
 
+    // ADR-0162 증보 12 EV-T12 (#6767): an event method outside its grammar, door open.
+    let events_open = ToolView::empty().with_events(true);
+    let refused = run(
+        &Req {
+            mcp_method: Some("events/subscribe"),
+            ..modern_req(
+                "events/subscribe",
+                json!({"name": "oort.work_waiting", "arguments": {"channel": "c"}}),
+            )
+        },
+        &events_open,
+    );
+    assert_eq!(refused.status, 400);
+    assert_eq!(
+        refusal_reason(refused.body.as_deref()),
+        Some("events_params")
+    );
+    seen_tokens.insert("events_params");
+
     // A success has no reason.
     let ok = run(
         &legacy_req(&json!({"jsonrpc":"2.0","id":1,"method":"ping"})),

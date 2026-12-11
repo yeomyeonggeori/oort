@@ -6,6 +6,8 @@
 //! one integration test binary cuts per-change link work and target disk usage
 //! while keeping every test function's name, attributes, and body unchanged.
 
+#[path = "unit_suite/agent_port_events_gates.rs"]
+mod agent_port_events_gates;
 #[path = "unit_suite/agent_port_transport.rs"]
 mod agent_port_transport;
 #[path = "unit_suite/agent_read_origin_gates.rs"]
