@@ -2,7 +2,7 @@
 
 - Status: **Accepted** (2026-07-17, 성재 — 권고안 D1-A/D2-A/D3/D4 승인. 파생 SE-04B=MOMO-412, §9 부하 규칙 아래 발급)
 - 관계: 2026-10-16 GitHub App 수신은 [ADR-0205](0205-github-app-integration.md) D4의 별도 경로다(인스턴스 전역 `POST /v1/integrations/github/webhook`, 앱 하나의 webhook secret, 서명에 시각이 없어 replay 시간 창 대신 `X-GitHub-Delivery` 멱등 — 이 ADR D1의 replay 창에서의 이탈은 거기 적었다). 이 ADR의 수신 모드(native HMAC, Slack 호환)는 그대로다. 본문 결정은 바꾸지 않았다.
-- 증보 1 (2026-12-10, `#6709`, **Proposed** — owner 2026-12-10 결정 반영, 독립 설계(보안) 검수 · Accepted 뒤 구현 머지): 셋째 받는 꼴 `있는 그대로(JSON)` · 주소 `멈춤` 상태 · 받기 기록(거절 포함, 본문 0) · 시험 신호를 더하고, D1의 「서명 비밀은 만들 때 한 번만 보여 줌」 원칙은 유지한다([ADR-0235](0235-signals-inbound-triage-auto-pr.md) D2 · D3 · D10). 파일 끝 「증보 1」 절. 본문은 고치지 않았다.
+- 증보 1 (2026-12-10, `#6709`, **Accepted** 2026-12-11, `#6833` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0(같은 기안의 검수, [ADR-0235](0235-signals-inbound-triage-auto-pr.md) Status), 채택됨 — 구현 칸의 머지 조건이 충족됨): 셋째 받는 꼴 `있는 그대로(JSON)` · 주소 `멈춤` 상태 · 받기 기록(거절 포함, 본문 0) · 시험 신호를 더하고, D1의 「서명 비밀은 만들 때 한 번만 보여 줌」 원칙은 유지한다([ADR-0235](0235-signals-inbound-triage-auto-pr.md) D2 · D3 · D10). 파일 끝 「증보 1」 절. 본문은 고치지 않았다.
 - 관련: `docs/planning/proposals/2026-07-14-superapp-engine-roadmap.md` §ADR-0115·SE-04B, ADR-0113(Accepted — D4 Slack-호환 채택, D6 manifest), `research/16-plugin-platform/04`(Slack/MM 와이어 호환 실검증), MOMO-410(plugin registry — webhook은 첫 reference plugin), 제1불변식(단일 쓰기 경로)
 - 발단: 채널 설정의 웹훅 탭은 placeholder(발급·서명·수신 경로 없음). 성재 발제 "Slack/Mattermost에서 쓰던 것 계속 사용"이 ADR-0113 D4로 채택되어, 이 ADR이 그 실행 계약을 정본화한다.
 
@@ -46,7 +46,7 @@ SE-04B 단일 goal(기존 예약 수용기준 승계 + D2 Slack-호환 모드 �
 
 ## 증보 1 (2026-12-10, #6709) — `있는 그대로(JSON)` · 멈춤 상태 · 받기 기록 · 시험 신호
 
-- Status: **Proposed** (2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했다. 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸(`IN1` · `IN2` · `IN3`)을 머지한다([ADR-0100](0100-decision-governance.md)).
+- Status: **Accepted** (2026-12-11 채택, 이슈 `#6833`. 2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했고, 독립 설계(보안) 검수가 Blocker 0 · High 0으로 끝났다(같은 기안의 [ADR-0233](0233-outbound-events-contract.md) · [ADR-0235](0235-signals-inbound-triage-auto-pr.md)와 함께 받은 검수 — 그 두 문서의 Status). 채택됨 — 구현 칸(`IN1` · `IN2` · `IN3`)의 머지 조건이 충족됐다([ADR-0100](0100-decision-governance.md)).
 - 관계: [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호 — D2 주소 설정 · D3 `있는 그대로(JSON)` 상한/가리기/원문 칸/요약 · D10 화면 경험), [ADR-0229](0229-who-can-do-what.md) `R79` · `R80`.
 - 코드 기준 `[V]`: `track/engine` `486d6394f` (`server-rust/crates/momo-webhook/src/payload.rs:12-15,38-45,99-105`, `server-rust/crates/momo-webhook/src/installations.rs:199-201`, `server-rust/bins/momo-server/src/routes/webhook_ingress.rs:160-196,380-396`, `server-rust/bins/momo-server/src/routes/webhooks.rs:68-81,189`).
 

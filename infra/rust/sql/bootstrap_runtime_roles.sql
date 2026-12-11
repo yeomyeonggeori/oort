@@ -1720,6 +1720,13 @@ BEGIN
         IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
           RAISE EXCEPTION 'role % must % % on %',
             r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END dev-access-policy-lockdown
+
 -- BEGIN webhook-raw-payload-lockdown (#6711). Identical in the webhook_raw_json_payload
 -- migration, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql;
 -- tests compare the text between the markers. Only the RLS-bound API role (momo_app) holds table
@@ -1772,7 +1779,6 @@ BEGIN
     END LOOP;
   END LOOP;
 END $$;
--- END dev-access-policy-lockdown
 -- END webhook-raw-payload-lockdown
 
 COMMIT;

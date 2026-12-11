@@ -1,0 +1,4 @@
+# webhook-raw-payload-lockdown (#6711; ADR-0115 · ADR-0235): momo_app alone holds SELECT/INSERT/DELETE (no UPDATE);
+# momo_notifier reads only (workspace_id, expires_at) by column for the retention sweep;
+# measured by the webhook_raw_payload drift scans in the same test.
+webhook_raw_payload

@@ -2,7 +2,7 @@
 
 - Status: **Accepted** (2026-08-05 기안 Fable · 성재 승인 2026-08-09 — 원안 D1~D4)
 - 관련: ADR-0004(provider 자격증명 **유입** 금지 — 본 ADR은 그 **역방향**), SRV-B3b 조사(`docs/planning/2026-08-04-SRV-B3b-websearch-research.md`), agent_profile.enabled_tools(#1018 소비자)
-- 증보 2 (2026-12-10, `#6709`, **Proposed** — owner 2026-12-10 결정 반영): 대화가 밖으로 나가는 새 길(채널 구독 · 새 이벤트 종류 · Slack/Discord 꼴 · 바깥 실행 자리로 가는 신호 본문)마다 본문 없는 감사 줄 종류를 더한다([ADR-0233](0233-outbound-events-contract.md) · [ADR-0235](0235-signals-inbound-triage-auto-pr.md)). 파일 끝 「증보 2」 절. 본문은 고치지 않았다.
+- 증보 2 (2026-12-10, `#6709`, **Accepted** 2026-12-11, `#6833` — owner 2026-12-10 결정 반영 · 독립 설계(보안) 검수 Blocker 0 · High 0(같은 기안의 검수, [ADR-0233](0233-outbound-events-contract.md) Status), 채택됨 — 구현 칸의 머지 조건이 충족됨): 대화가 밖으로 나가는 새 길(채널 구독 · 새 이벤트 종류 · Slack/Discord 꼴 · 바깥 실행 자리로 가는 신호 본문)마다 본문 없는 감사 줄 종류를 더한다([ADR-0233](0233-outbound-events-contract.md) · [ADR-0235](0235-signals-inbound-triage-auto-pr.md)). 파일 끝 「증보 2」 절. 본문은 고치지 않았다.
 - 발단: 성재 — *"웹검색은 안 되는 거 같아. 툴이 필요하면 쥐어줘."*
 
 ## 문제
@@ -60,9 +60,9 @@ Slack 앱의 외부 호출은 앱 설치 시 스코프 동의로 일괄 위임�
 
 ---
 
-## 증보 2 — 나가는 이벤트 · 어댑터 · 바깥 실행 자리 신호 본문의 감사 경계 (2026-12-10, #6709, Proposed)
+## 증보 2 — 나가는 이벤트 · 어댑터 · 바깥 실행 자리 신호 본문의 감사 경계 (2026-12-10, #6709, Accepted 2026-12-11)
 
-- Status: **Proposed** (2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). 독립 설계(보안) 검수(Blocker 0 · High 0)와 **Accepted** 뒤에 구현 칸을 머지한다([ADR-0100](0100-decision-governance.md)).
+- Status: **Accepted** (2026-12-11 채택, 이슈 `#6833`. 2026-12-10 기안, 이슈 `#6709` · 묶음 `v0.1.48`). owner의 2026-12-10 결정을 반영했고, 독립 설계(보안) 검수가 Blocker 0 · High 0으로 끝났다(같은 기안의 [ADR-0233](0233-outbound-events-contract.md) · [ADR-0235](0235-signals-inbound-triage-auto-pr.md)와 함께 받은 검수 — 그 두 문서의 Status). 채택됨 — 구현 칸의 머지 조건이 충족됐다([ADR-0100](0100-decision-governance.md)).
 - 관계: [ADR-0233](0233-outbound-events-contract.md)(나가는 이벤트 계약), [ADR-0235](0235-signals-inbound-triage-auto-pr.md)(신호와 자동 실행).
 - 코드 기준 `[V]`: `track/engine` `486d6394f` (`server/Migrations/063_event_subscription_delivery_audit.sql:46-80` — 전달마다 본문 없는 감사 1줄 선례).
 

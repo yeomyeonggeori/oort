@@ -40,10 +40,13 @@ async fn migration_runner_applies_all_66_and_matches_schema() {
     let pool = superuser_pool().await;
     let mut conn = pool.acquire().await.expect("acquire");
 
-    // discovery = exactly the versioned files, contiguous. #2903: the count is
-    // the directory's own, never a pinned number that the next migration
-    // turns red; what is pinned is that discovery drops no file and skips no
-    // version.
+    // discovery = exactly the versioned files, in strictly ascending order.
+    // #2903: the count is the directory's own, never a pinned number that the
+    // next migration turns red; what is pinned is that discovery drops no file
+    // and no two files share a number. Contiguity is the unit test's up to the
+    // published floor and the landing gate's above it
+    // (`scripts/check_migration_numbers.sh --contiguous`, #6835): a PR tree may
+    // hold a gap above the floor while a lower number is still open elsewhere.
     let migs = discover_migrations(&default_migrations_dir()).expect("discover");
     let sql_files = std::fs::read_dir(default_migrations_dir())
         .expect("read the migrations dir")
@@ -56,12 +59,17 @@ async fn migration_runner_applies_all_66_and_matches_schema() {
         sql_files,
         "discovery must see every .sql file in the migrations dir"
     );
-    for (index, migration) in migs.iter().enumerate() {
-        assert_eq!(
-            migration.version,
-            index as i64 + 1,
-            "migrations must be contiguous from 001; {} is out of place",
-            migration.name
+    assert_eq!(
+        migs[0].version, 1,
+        "migrations must start at 001, found {}",
+        migs[0].name
+    );
+    for pair in migs.windows(2) {
+        assert!(
+            pair[0].version < pair[1].version,
+            "migration numbers must be strictly ascending: {} then {}",
+            pair[0].name,
+            pair[1].name
         );
     }
 

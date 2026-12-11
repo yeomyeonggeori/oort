@@ -1,0 +1,4 @@
+# agent-channel-read-grant-lockdown (#6646); measured by channel_read_grant_pg and
+# momo-db tenant_catalog_pg::the_real_database_locks_down_every_app_only_table.
+agent_channel_read_grant
+agent_channel_read_migration
