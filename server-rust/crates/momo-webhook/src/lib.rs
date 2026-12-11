@@ -53,14 +53,16 @@ pub use crypto::{
     SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
 };
 pub use doorbell::{
-    claim_doorbell_batch, coalesce_action, coalesce_action_with_jobs, consume_for_fire_in_tx,
-    doorbell_body, doorbell_rung_code, list_doorbell_projections_in_tx,
-    load_doorbell_projection_in_tx, mark_trailing_in_tx, open_claimed_secret,
-    record_doorbell_fire_in_tx, record_doorbell_rung_in_tx, register_doorbell_in_tx,
-    request_manual_ring_in_tx, unguarded_fire_every_new_event, unregister_doorbell_in_tx,
-    CoalesceAction, DoorbellClaim, DoorbellProjection, DoorbellRegisterError, RingOutcome,
-    DOORBELL_BODY, DOORBELL_KIND, DOORBELL_RUNG_PER_RUN_CAP, DOORBELL_RUNG_RUNS_PER_RING,
-    RING_COOLDOWN_SECONDS, RING_HOURLY_LIMIT,
+    advance_seen_only_in_tx, claim_doorbell_batch, coalesce_action, coalesce_action_with_jobs,
+    consume_for_fire_in_tx, decide_doorbell_action, doorbell_body, doorbell_rung_code,
+    list_doorbell_projections_in_tx, load_doorbell_projection_in_tx, mark_trailing_in_tx,
+    open_claimed_secret, record_doorbell_fire_in_tx, record_doorbell_rung_in_tx,
+    register_doorbell_in_tx, request_manual_ring_in_tx, suppress_for_cap_in_tx,
+    unguarded_fire_every_new_event, unregister_doorbell_in_tx, CoalesceAction, DoorbellClaim,
+    DoorbellDecisionInput, DoorbellProjection, DoorbellRegisterError, RingOutcome,
+    DEFAULT_DOORBELL_HOURLY_CAP, DOORBELL_BODY, DOORBELL_KIND, DOORBELL_RUNG_PER_RUN_CAP,
+    DOORBELL_RUNG_RUNS_PER_RING, DOORBELL_WAKE_EVENT_KINDS, RING_COOLDOWN_SECONDS,
+    RING_HOURLY_LIMIT,
 };
 pub use github::{
     github_signature, github_signature_is_wellformed, github_signature_matches, installation_id,
@@ -88,7 +90,9 @@ pub use payload::{
     MAXIMUM_BODY_BYTES, MAXIMUM_MESSAGE_CHARACTERS,
 };
 pub use subscriptions::{
-    create_subscription, delete_subscription, list_subscriptions, load_delivery_target,
-    record_delivery_audit, register_delivery_failure, reset_delivery_failures, update_subscription,
-    validated_kinds, DeliveryTarget, EventKind, RegisteredFailure, SubscriptionRow, EVENT_KINDS,
+    create_subscription, delete_subscription, extract_delivery_event_scope, is_delivery_eligible,
+    list_subscriptions, load_delivery_target, props_has_connector_marker, record_delivery_audit,
+    register_delivery_failure, reset_delivery_failures, update_subscription, validated_kinds,
+    DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
+    RegisteredFailure, SubscriptionRow, EVENT_KINDS,
 };

@@ -1933,51 +1933,145 @@ async fn the_production_notifier_role_reads_member_activity_and_writes_nothing_t
     db.finish().await;
 }
 
+/// The exemption files parse without a database (PR CI): every file names a real lockdown block,
+/// carries a reason, and lists only table names or `prefix%` (#6811).
+#[test]
+fn lockdown_tables_d_names_real_blocks_and_parses() {
+    let exempt = lockdown_exempt_patterns();
+    assert!(
+        exempt.iter().any(|(_, pattern)| pattern == "message\\_ref"),
+        "the loader must escape `_` so an exact name matches only itself: {exempt:?}"
+    );
+}
+
+/// The tables a lockdown block takes out of the ALL-TABLES grant, read fail-closed from
+/// `tests/lockdown_tables.d/` (#6811): one `<block>.txt` per lockdown block of
+/// `infra/rust/sql/bootstrap_runtime_roles.sql`, so a new lockdown adds a file instead of
+/// editing a shared line. In a file, `#` lines say why the tables are outside the rule and
+/// where the block's own posture is measured (at least one), every other line is one table
+/// name or one `prefix%`. Returned as `(source, LIKE pattern)` with `_` escaped, so an exact
+/// name matches only itself.
+fn lockdown_exempt_patterns() -> Vec<(String, String)> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/lockdown_tables.d");
+    let sql_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../infra/rust/sql");
+    let roles = std::fs::read_to_string(format!("{sql_dir}/bootstrap_runtime_roles.sql"))
+        .expect("read bootstrap_runtime_roles.sql");
+    // A block may also live in its own file under `lockdown.d/` once the roles file is split.
+    let block_files: Vec<String> = std::fs::read_dir(format!("{sql_dir}/lockdown.d"))
+        .map(|entries| {
+            entries
+                .map(|entry| std::fs::read_to_string(entry.expect("lockdown.d entry").path()))
+                .collect::<Result<_, _>>()
+                .expect("read lockdown.d")
+        })
+        .unwrap_or_default();
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap_or_else(|error| panic!("read {dir}: {error}"))
+        .map(|entry| {
+            entry
+                .expect("lockdown_tables.d entry")
+                .file_name()
+                .into_string()
+                .expect("utf-8 file name")
+        })
+        .collect();
+    names.sort();
+    assert!(
+        !names.is_empty(),
+        "{dir} is empty: the exemption list must not vanish"
+    );
+    let mut out: Vec<(String, String)> = Vec::new();
+    for name in names {
+        let block = name
+            .strip_suffix(".txt")
+            .unwrap_or_else(|| panic!("{dir}/{name}: only <block>.txt files belong here"));
+        // Whole block name: `-- BEGIN <block> (` — a truncated name (`work-item`) is no block.
+        let marker = format!("-- BEGIN {block} ");
+        assert!(
+            roles.contains(&marker) || block_files.iter().any(|text| text.contains(&marker)),
+            "{name}: no lockdown block {block} in bootstrap_runtime_roles.sql"
+        );
+        let text = std::fs::read_to_string(format!("{dir}/{name}"))
+            .unwrap_or_else(|error| panic!("read {dir}/{name}: {error}"));
+        let mut reasons = 0;
+        let mut entries = 0;
+        for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            if let Some(reason) = line.strip_prefix('#') {
+                reasons += usize::from(!reason.trim().is_empty());
+                continue;
+            }
+            let stem = line.strip_suffix('%').unwrap_or(line);
+            let valid = stem.starts_with(|c: char| c.is_ascii_lowercase())
+                && stem
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                && (stem.len() == line.len() || stem.len() >= 3);
+            assert!(valid, "{name}: {line:?} is not a table name or a prefix%");
+            let pattern = line.replace('_', "\\_");
+            assert!(
+                !out.iter().any(|(_, seen)| *seen == pattern),
+                "{name}: {line} is listed twice"
+            );
+            out.push((name.clone(), pattern));
+            entries += 1;
+        }
+        assert!(
+            reasons > 0 && entries > 0,
+            "{name}: needs a # reason line and at least one table"
+        );
+    }
+    out
+}
+
 #[tokio::test]
 #[ignore = "needs a pgvector/pg18 superuser DB (DATABASE_URL); creates and drops a database"]
 async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     let db = ProdDb::create().await;
-    // `mem_*` tables (#3161), the migration-owned read-only catalogs (`plugin_registry`,
-    // `schema_migrations`, `work_cloud_host_transition`: #4372, see
-    // `migration_owned_catalogs_are_read_only_for_every_runtime_role`), the `cloud_box*` tables (ADR-0197 D10 lockdown, see
-    // below), the `scheduled_message*` tables (ADR-0208 D3 lockdown, see below) and
-    // `self_media_token` (#4820 C2a L6 lockdown, see below), `team_ai_task` (#4967 r1 M1
-    // lockdown, see below), `attachment_media` (#4673 C5 lockdown, see below),
-    // `attachment_write_token` (#5371 lockdown, see below), `agent_picture_mark` (#5530 lockdown, see
-    // below), `agent_upload_token` (#6013 lockdown, see below), the two `expression_agent_*` tables (#6069
-    // lockdown, measured by `expression_self_register_pg::only_the_api_holds_the_grant_tables`), `message_ref` (#6184
-    // lockdown, measured by `message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table`), `work_item` and
-    // `work_item_counter` (#6101 lockdown, measured by `work_item_pg::only_the_api_reads_creates_and_updates_work_items`),
-    // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), `file_collection` and `file_collection_item` (#6648 lockdown, see below), `agent_channel_read_grant` and `agent_channel_read_migration` (#6646 lockdown, measured by `channel_read_grant_pg` and `tenant_catalog_pg::the_real_database_locks_down_agent_channel_read_grant_tables_and_backfill`), `hosted_channel_call_policy`, `hosted_teammate_forward` and `hosted_seat_request` (#6760 lockdown, `personal-external-teammate-call-lockdown`), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
-    // outside the rule; everything else must be readable and writable by the three ALL-TABLES roles.
+    // Every table a lockdown block takes out of the ALL-TABLES grant is listed in
+    // `tests/lockdown_tables.d/<block>.txt` (one file per block, one table or `prefix%` per
+    // line, #6811); each block's own posture is measured where its file says. Everything else
+    // must be readable and writable by the three ALL-TABLES roles.
+    let exempt = lockdown_exempt_patterns();
     let missing: Vec<String> = sqlx::query_scalar(
         "SELECT format('%s:%s:%s', r.rolname, c.relname, p.priv) \
            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
            CROSS JOIN (VALUES ('momo_app'), ('momo_relay'), ('momo_worker')) AS r(rolname) \
            CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS p(priv) \
           WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
-            AND c.relname NOT LIKE 'mem\\_%' AND c.relname NOT IN ('plugin_registry', 'schema_migrations', 'work_cloud_host_transition') \
-            AND c.relname NOT LIKE 'cloud\\_box%' \
-            AND c.relname NOT LIKE 'scheduled\\_message%' \
-            AND c.relname <> 'self_media_token' \
-            AND c.relname <> 'team_ai_task' \
-            AND c.relname <> 'attachment_media' \
-            AND c.relname <> 'attachment_write_token' \
-            AND c.relname <> 'agent_picture_mark' \
-            AND c.relname <> 'agent_upload_token' \
-            AND c.relname NOT IN ('expression_agent_grant', 'expression_agent_call') \
-            AND c.relname <> 'message_ref' \
-            AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter', 'work_item_handoff', 'work_item_handoff_notification', 'work_item_held_question') \
-            AND c.relname NOT IN ('file_collection', 'file_collection_item') \
-            AND c.relname NOT IN ('agent_channel_read_grant', 'agent_channel_read_migration') \
-            AND c.relname NOT IN ('hosted_channel_call_policy', 'hosted_teammate_forward', 'hosted_seat_request') \
-            AND c.relname NOT LIKE 'expression\\_set%' \
+            AND NOT (c.relname LIKE ANY ($1::text[])) \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
           ORDER BY 1",
+    )
+    .bind(
+        exempt
+            .iter()
+            .map(|(_, pattern)| pattern.clone())
+            .collect::<Vec<_>>(),
     )
     .fetch_all(&db.su)
     .await
     .expect("privilege scan");
+    // An exemption must still stand for a lockdown: every entry matches at least one table, and
+    // no table it matches is fully reachable by the three ALL-TABLES roles (a stale entry would
+    // only shrink the scan above).
+    let stale_exemptions: Vec<String> = sqlx::query_scalar(
+        "SELECT CASE WHEN c.oid IS NULL THEN format('%s: %s matches no table', e.source, e.pattern) \
+                     ELSE format('%s: %s is reachable by app/relay/worker, its lockdown is gone', \
+                                 e.source, c.relname) END \
+           FROM unnest($1::text[], $2::text[]) AS e(source, pattern) \
+           LEFT JOIN pg_class c ON c.relnamespace = 'public'::regnamespace \
+                AND c.relkind IN ('r', 'p') AND c.relname LIKE e.pattern \
+          WHERE c.oid IS NULL \
+             OR (SELECT bool_and(has_table_privilege(r, c.oid, p)) \
+                   FROM unnest(ARRAY['momo_app', 'momo_relay', 'momo_worker']) AS r, \
+                        unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS p) \
+          ORDER BY 1",
+    )
+    .bind(exempt.iter().map(|(source, _)| source.clone()).collect::<Vec<_>>())
+    .bind(exempt.iter().map(|(_, pattern)| pattern.clone()).collect::<Vec<_>>())
+    .fetch_all(&db.su)
+    .await
+    .expect("lockdown exemption scan");
     // `cloud-box-lockdown` (bootstrap_runtime_roles.sql, #3500 M1): momo_app holds
     // exactly SELECT/INSERT/UPDATE on the box tables; relay/worker/notifier none.
     let box_drift: Vec<String> = sqlx::query_scalar(
@@ -2254,6 +2348,33 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_one(&db.su)
     .await
     .expect("file collections table count");
+    // `dev-access-policy-lockdown` (bootstrap_runtime_roles.sql, #6695; ADR-0216 D3 · 증보 D16):
+    // only the RLS-bound api role (`momo_app`) holds SELECT/INSERT/UPDATE on
+    // `workspace_dev_access_policy` (no DELETE); all BYPASSRLS runtime roles and SET ROLE targets
+    // hold zero privileges.
+    let dev_access_policy_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
+                       has_table_privilege(r.rolname, c.oid, p.priv)) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
+                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = 'workspace_dev_access_policy' \
+            AND has_table_privilege(r.rolname, c.oid, p.priv) \
+                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("dev access policy privilege scan");
+    let dev_access_policy_tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'workspace_dev_access_policy'",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("dev access policy table count");
     // `expression-set-lockdown` (bootstrap_runtime_roles.sql, #5459 S1a; ADR-0218 증보 6 §12 L10.1):
     // the set tables hold what the team AI planned and made before any person approved it, the writer
     // is the BYPASSRLS `momo_worker`, and the BYPASSRLS roles skip RLS, so their table privileges are
@@ -2335,6 +2456,10 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     assert!(
         missing.is_empty(),
         "runtime roles cannot reach tables: {missing:?}"
+    );
+    assert!(
+        stale_exemptions.is_empty(),
+        "lockdown_tables.d names tables that are not locked down: {stale_exemptions:?}"
     );
     assert_eq!(
         expression_set_tables, 4,
@@ -2434,6 +2559,15 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
         file_collections_drift.is_empty(),
         "file_collection* privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE/DELETE): \
          {file_collections_drift:?}"
+    );
+    assert_eq!(
+        dev_access_policy_tables, 1,
+        "the scan must actually see the workspace_dev_access_policy table, or it proves nothing"
+    );
+    assert!(
+        dev_access_policy_drift.is_empty(),
+        "workspace_dev_access_policy privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE): \
+         {dev_access_policy_drift:?}"
     );
 }
 

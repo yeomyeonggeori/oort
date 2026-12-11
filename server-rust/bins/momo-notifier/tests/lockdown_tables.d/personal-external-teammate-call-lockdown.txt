@@ -1,0 +1,6 @@
+# personal-external-teammate-call-lockdown (#6760; ADR-0162 증보 13 · ADR-0229 R87 ~ R92): momo_app alone holds
+# SELECT/INSERT/UPDATE (no DELETE); momo_worker and momo_notifier SELECT hosted_channel_call_policy only.
+# Measured by momo-server unit_suite teammate_call_gates (block text) and the teammate_call_6760 PG tests.
+hosted_channel_call_policy
+hosted_teammate_forward
+hosted_seat_request

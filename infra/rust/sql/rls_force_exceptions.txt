@@ -1,0 +1,10 @@
+# Tenant tables that scripts/verify_rls.sh does NOT require to have RLS + FORCE (#6811).
+#
+# scripts/verify_rls.sh measures every public table with a workspace_id column
+# (plus a frozen floor of named tables). A table listed here is skipped by that
+# FORCE check. One table per line: `<table> <reason>` — the reason is required.
+# The gate fails when a line names a table that does not exist, has no
+# workspace_id column, belongs to the floor, or already has RLS + FORCE.
+# Adding a line is a tenant-boundary decision: it needs a security review.
+#
+# (empty: every tenant table is FORCEd)

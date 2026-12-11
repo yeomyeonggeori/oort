@@ -16,6 +16,15 @@ use crate::{mint_agent_bearer, AgentBearerIdentity};
 pub const HOSTED_PAIRING_PREFIX: &str = "momo_pair_v1";
 pub const HOSTED_AGENT_PORT_AUDIENCE: &str = "/v1/mcp/agent-port";
 pub const HOSTED_PAIRING_TTL_SECONDS: i64 = 15 * 60;
+/// ADR-0162 증보 11 OA1 · P1 — how long a waiting `oauth` connection stays
+/// consentable after it is created. Past it the connection is `expired`: it is
+/// no consent candidate and a late decision on it is refused. The authorization
+/// code that a consent mints keeps its own 60-second life (증보 1 A3).
+pub const HOSTED_OAUTH_PENDING_TTL_SECONDS: i64 = 15 * 60;
+/// The closed refusal code for asking an `oauth` connection for a pairing
+/// challenge (ADR-0162 증보 11 OA1): its mode was chosen once, at creation, and
+/// it has no static material to regenerate.
+pub const HOSTED_OAUTH_NO_PAIRING_CODE: &str = "hosted_oauth_no_pairing";
 pub const HOSTED_AGENT_MODEL: &str = "hosted-agent";
 pub const HOSTED_AGENT_INERT_BASE_URL: &str = "https://hosted-agent.invalid/disabled";
 /// The closed hosted ceiling — the only scopes a human may approve on a hosted
@@ -60,6 +69,10 @@ pub struct HostedConnection {
     pub active_token_id: Option<Uuid>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// The row's pairing / consent deadline, when it has one. Read so a waiting
+    /// `oauth` connection can report its consent deadline (ADR-0162 증보 11
+    /// OA1); the server's DTO decides which rows show it.
+    pub pairing_expires_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +80,22 @@ pub struct HostedPairingIssuance {
     pub connection: HostedConnection,
     pub pairing_credential: String,
     pub pairing_expires_at_ms: i64,
+}
+
+/// A freshly created waiting `oauth` connection (ADR-0162 증보 11 OA1). There
+/// is no secret in it: the connection waits for a human's consent, and the
+/// only number it carries is the deadline for that consent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostedOauthPendingIssuance {
+    pub connection: HostedConnection,
+    pub authorization_expires_at_ms: i64,
+}
+
+/// One waiting `oauth` connection the deadline sweep moved to `expired`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExpiredOauthConnection {
+    pub connection_id: Uuid,
+    pub agent_member_id: Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,7 +210,8 @@ fn mint_pairing(workspace_id: Uuid) -> Result<String, HostedInputError> {
 const PROJECTION: &str = "id, workspace_id, agent_member_id, status, auth_mode, audience, \
     detected_client_name, detected_client_version, approved_channel_ids, approved_scopes, \
     active_token_id, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS created_at_ms, \
-    (EXTRACT(EPOCH FROM updated_at) * 1000)::bigint AS updated_at_ms";
+    (EXTRACT(EPOCH FROM updated_at) * 1000)::bigint AS updated_at_ms, \
+    (EXTRACT(EPOCH FROM pairing_expires_at) * 1000)::bigint AS pairing_expires_at_ms";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<HostedConnection, sqlx::Error> {
     Ok(HostedConnection {
@@ -198,6 +228,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<HostedConnection, sqlx::Error> 
         active_token_id: row.try_get("active_token_id")?,
         created_at_ms: row.try_get("created_at_ms")?,
         updated_at_ms: row.try_get("updated_at_ms")?,
+        pairing_expires_at_ms: row.try_get("pairing_expires_at_ms")?,
     })
 }
 
@@ -213,8 +244,7 @@ pub async fn create_hosted_connection_in_tx(
         "INSERT INTO hosted_agent_connection \
            (workspace_id, agent_member_id, pairing_challenge_hash, pairing_expires_at, created_by) \
          VALUES ($1, $2, digest($3::text, 'sha256'), now() + ($4::bigint * interval '1 second'), $5) \
-         RETURNING {PROJECTION}, \
-           (EXTRACT(EPOCH FROM pairing_expires_at) * 1000)::bigint AS pairing_expires_at_ms"
+         RETURNING {PROJECTION}"
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -229,6 +259,92 @@ pub async fn create_hosted_connection_in_tx(
         pairing_credential: raw,
         pairing_expires_at_ms: row.try_get("pairing_expires_at_ms")?,
     })
+}
+
+/// ADR-0162 증보 11 OA1 — the waiting OAuth connection's starting point.
+///
+/// `auth_mode='oauth'`, `pairing_pending`, and **no pairing challenge**: the
+/// hash stays NULL (migration 074's per-mode shape), so nothing a client could
+/// present ever matches this row on the static arm. The deadline is the one
+/// thing written beside it; the mode is never written again by any path.
+pub async fn create_hosted_oauth_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    created_by: Uuid,
+) -> Result<HostedOauthPendingIssuance, sqlx::Error> {
+    let sql = format!(
+        "INSERT INTO hosted_agent_connection \
+           (workspace_id, agent_member_id, auth_mode, pairing_expires_at, created_by) \
+         VALUES ($1, $2, 'oauth', now() + ($3::bigint * interval '1 second'), $4) \
+         RETURNING {PROJECTION}, \
+           (EXTRACT(EPOCH FROM pairing_expires_at) * 1000)::bigint AS authorization_expires_at_ms"
+    );
+    let row = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(HOSTED_OAUTH_PENDING_TTL_SECONDS)
+        .bind(created_by)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(HostedOauthPendingIssuance {
+        connection: decode(&row)?,
+        authorization_expires_at_ms: row.try_get("authorization_expires_at_ms")?,
+    })
+}
+
+/// The connection's mode, locked `FOR UPDATE` — the first lock of the hosted
+/// canon, so a caller may go on to any ledger mutation of the same row.
+pub async fn lock_hosted_connection_auth_mode_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT auth_mode FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .fetch_optional(&mut *conn)
+    .await
+}
+
+/// ADR-0162 증보 11 OA1 — the deadline of the waiting OAuth connection.
+///
+/// Every `oauth` connection of this workspace still `pairing_pending` past its
+/// deadline becomes `expired` here, with the same invalidation the static arm
+/// uses (live hosted credentials revoked — there are none before consent — and
+/// the dedicated agent paused). A missing deadline counts as passed: a waiting
+/// OAuth row with no deadline was never made by [`create_hosted_oauth_connection_in_tx`]
+/// and must not wait forever.
+///
+/// The rows are locked in id order before anything is written, and a row a
+/// concurrent sweep already moved no longer matches when its lock is granted,
+/// so each connection is returned — and audited by the caller — exactly once.
+pub async fn expire_stale_oauth_pending_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Vec<ExpiredOauthConnection>, sqlx::Error> {
+    let stale: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, agent_member_id FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND auth_mode = 'oauth' AND status = 'pairing_pending' \
+            AND (pairing_expires_at IS NULL OR pairing_expires_at <= now()) \
+          ORDER BY id FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut expired = Vec::with_capacity(stale.len());
+    for (connection_id, agent_member_id) in stale {
+        invalidate_hosted_lifecycle_in_tx(conn, workspace_id, connection_id, agent_member_id)
+            .await?;
+        expired.push(ExpiredOauthConnection {
+            connection_id,
+            agent_member_id,
+        });
+    }
+    Ok(expired)
 }
 
 pub async fn get_hosted_connection_in_tx(
@@ -295,17 +411,24 @@ pub async fn regenerate_pairing_in_tx(
 ) -> Result<HostedMutation<HostedPairingIssuance>, sqlx::Error> {
     let raw =
         mint_pairing(workspace_id).map_err(|error| sqlx::Error::Protocol(error.to_string()))?;
-    let locked_status: Option<(String, Uuid)> = sqlx::query_as(
-        "SELECT status::text, agent_member_id FROM hosted_agent_connection \
+    let locked_status: Option<(String, Uuid, String)> = sqlx::query_as(
+        "SELECT status::text, agent_member_id, auth_mode FROM hosted_agent_connection \
           WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(connection_id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((status, agent_member_id)) = locked_status else {
+    let Some((status, agent_member_id, auth_mode)) = locked_status else {
         return Ok(HostedMutation::NotFound);
     };
+    // ADR-0162 증보 11 OA1: an `oauth` connection has no pairing challenge and
+    // its mode never changes. Refused here, before the revoke below, so no
+    // caller can turn it into a static pairing (migration 074's shape CHECK
+    // would also refuse the UPDATE, but only after the revoke had run).
+    if auth_mode != "static_bearer" {
+        return Ok(HostedMutation::WrongState);
+    }
     if !matches!(status.as_str(), "pairing_pending" | "detected" | "expired") {
         return Ok(HostedMutation::WrongState);
     }
@@ -344,8 +467,7 @@ pub async fn regenerate_pairing_in_tx(
            confirmed_by = NULL, confirmed_at = NULL, approved_channel_ids = '{{}}', \
            approved_dm_channel_ids = '{{}}', approved_scopes = '{{}}', active_token_id = NULL, proved_at = NULL, proved_by = NULL, updated_at = now() \
           WHERE workspace_id = $1 AND id = $2 \
-          RETURNING {PROJECTION}, \
-           (EXTRACT(EPOCH FROM pairing_expires_at) * 1000)::bigint AS pairing_expires_at_ms"
+          RETURNING {PROJECTION}"
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -642,6 +764,10 @@ pub async fn invalidate_hosted_lifecycle_in_tx(
     Ok(())
 }
 
+/// The static arm's deadline on a `detected` row. An `oauth` row is never its
+/// to expire (ADR-0162 증보 11 OA1): the OAuth arm's `detected` is a human's
+/// consent waiting on a 60-second code, and a static confirm must leave it as
+/// it found it.
 async fn expire_stale_detected_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -650,7 +776,7 @@ async fn expire_stale_detected_in_tx(
     let agent_member_id: Option<Uuid> = sqlx::query_scalar(
         "SELECT agent_member_id FROM hosted_agent_connection \
           WHERE workspace_id=$1 AND id=$2 AND status='detected' \
-            AND pairing_expires_at <= now() FOR UPDATE",
+            AND auth_mode='static_bearer' AND pairing_expires_at <= now() FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(connection_id)
@@ -980,6 +1106,10 @@ pub struct HostedToolIdentity {
     /// What a human actually confirmed on this connection.
     pub approved_scopes: Vec<String>,
     pub approved_channel_ids: Vec<Uuid>,
+    /// ADR-0162 증보 11 OA4 (P-A): the connection was made for OAuth (`auth_mode='oauth'`).
+    /// Its `tools/list` carries the read-only hint; a static connection's does not. A listing
+    /// fact only — no authorization reads it.
+    pub oauth: bool,
 }
 
 /// Resolve the connection behind an already-authenticated Agent Port bearer, or
@@ -1012,7 +1142,7 @@ pub async fn resolve_hosted_tool_identity_in_tx(
     token_id: Uuid,
 ) -> Result<Option<HostedToolIdentity>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT hc.id AS connection_id, hc.agent_member_id, t.id AS token_id,                 t.scopes AS token_scopes, hc.approved_scopes, hosted_connection_channel_ids(hc.workspace_id, hc.id) AS approved_channel_ids            FROM hosted_agent_connection hc            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id            JOIN member m ON m.workspace_id=hc.workspace_id AND m.id=hc.agent_member_id            JOIN workspace_membership wm              ON wm.workspace_id=hc.workspace_id AND wm.member_id=hc.agent_member_id            JOIN agent_profile ap              ON ap.workspace_id=hc.workspace_id AND ap.agent_member_id=hc.agent_member_id           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 AND t.id=$3             AND hc.status='active' AND hc.proved_at IS NOT NULL             AND t.kind='agent_bearer'             AND t.credential_class IN ('hosted_active','hosted_oauth_access')             AND t.revoked_at IS NULL             AND (t.expires_at IS NULL OR t.expires_at > now())             AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id             AND t.audience=$4             AND 'agent:port:connect'=ANY(t.scopes)             AND 'agent:port:connect'=ANY(hc.approved_scopes)             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL             AND ap.paused=false             AND NOT EXISTS (SELECT 1 FROM agent pa                              WHERE pa.workspace_id=hc.workspace_id AND pa.member_id=hc.agent_member_id                                AND pa.personal_external_owner_id IS NOT NULL                                AND NOT EXISTS (SELECT 1 FROM member po                                                  JOIN workspace_membership pwm                                                    ON pwm.workspace_id=po.workspace_id AND pwm.member_id=po.id                                                 WHERE po.workspace_id=pa.workspace_id                                                   AND po.id=pa.personal_external_owner_id                                                   AND po.kind='human' AND po.status='active'                                                   AND po.deleted_at IS NULL AND pwm.role<>'guest'))           FOR SHARE OF hc,t,m,wm,ap",
+        "SELECT hc.id AS connection_id, hc.agent_member_id, t.id AS token_id,                 t.scopes AS token_scopes, hc.approved_scopes, hosted_connection_channel_ids(hc.workspace_id, hc.id) AS approved_channel_ids,                 hc.auth_mode='oauth' AS oauth            FROM hosted_agent_connection hc            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id            JOIN member m ON m.workspace_id=hc.workspace_id AND m.id=hc.agent_member_id            JOIN workspace_membership wm              ON wm.workspace_id=hc.workspace_id AND wm.member_id=hc.agent_member_id            JOIN agent_profile ap              ON ap.workspace_id=hc.workspace_id AND ap.agent_member_id=hc.agent_member_id           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 AND t.id=$3             AND hc.status='active' AND hc.proved_at IS NOT NULL             AND t.kind='agent_bearer'             AND t.credential_class IN ('hosted_active','hosted_oauth_access')             AND t.revoked_at IS NULL             AND (t.expires_at IS NULL OR t.expires_at > now())             AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id             AND t.audience=$4             AND 'agent:port:connect'=ANY(t.scopes)             AND 'agent:port:connect'=ANY(hc.approved_scopes)             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL             AND ap.paused=false             AND NOT EXISTS (SELECT 1 FROM agent pa                              WHERE pa.workspace_id=hc.workspace_id AND pa.member_id=hc.agent_member_id                                AND pa.personal_external_owner_id IS NOT NULL                                AND NOT EXISTS (SELECT 1 FROM member po                                                  JOIN workspace_membership pwm                                                    ON pwm.workspace_id=po.workspace_id AND pwm.member_id=po.id                                                 WHERE po.workspace_id=pa.workspace_id                                                   AND po.id=pa.personal_external_owner_id                                                   AND po.kind='human' AND po.status='active'                                                   AND po.deleted_at IS NULL AND pwm.role<>'guest'))           FOR SHARE OF hc,t,m,wm,ap",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
@@ -1028,6 +1158,7 @@ pub async fn resolve_hosted_tool_identity_in_tx(
         token_scopes: row.try_get("token_scopes")?,
         approved_scopes: row.try_get("approved_scopes")?,
         approved_channel_ids: row.try_get("approved_channel_ids")?,
+        oauth: row.try_get("oauth")?,
     }))
 }
 
