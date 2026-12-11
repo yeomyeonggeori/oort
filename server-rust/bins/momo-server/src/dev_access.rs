@@ -68,10 +68,11 @@ use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::Response;
 use momo_auth::dev_token::{
-    dev_refresh_workspace_id, dev_token_workspace_id, finalize_dev_use_in_tx,
-    load_workspace_dev_access_policy_in_tx, required_dev_scope, resolve_dev_token_in_tx,
-    rotate_dev_refresh_in_tx, DevIdentity, DevResolution, DevRotation, WorkspaceDevAccessPolicy,
-    DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX, SCOPE_DEV_MESSAGES_WRITE,
+    dev_refresh_workspace_id, dev_role_allows_scope, dev_token_workspace_id,
+    finalize_dev_use_with_policy_in_tx, load_workspace_dev_access_policy_in_tx, required_dev_scope,
+    resolve_dev_token_with_policy_in_tx, rotate_dev_refresh_with_policy_in_tx, DevIdentity,
+    DevResolution, DevRotation, WorkspaceDevAccessPolicy, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
+    SCOPE_DEV_MESSAGES_WRITE,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -278,17 +279,24 @@ impl Refusal {
     }
 }
 
-/// Judge whether a live token's scopes and the workspace's scope ceiling admit
-/// `required_scope` (ADR-0216 D4 · 증보 D16).
+/// Judge whether a live token's scopes, its member's role ceiling and the workspace's
+/// scope ceiling admit `required_scope` (ADR-0216 D4 · 증보 D14 · D16 · D29).
 ///
-/// The token's own grant is checked first (`dev_scope_denied`), then the workspace's
-/// scope ceiling (`dev_scope_capped`). `dev:identity` is never capped.
+/// The token's own grant is checked first and then the role ceiling — a guest's connection
+/// passes the read scopes only, whatever it was issued with — both answering
+/// `dev_scope_denied` (증보 D16); then the workspace's scope ceiling (`dev_scope_capped`).
+/// `identity.role` is the role read in this request, so a member who became a guest by
+/// any path is held to the guest ceiling on the very next request. `dev:identity` is
+/// never capped.
 pub(crate) fn check_door_scope(
     identity: &DevIdentity,
     ws_policy: &WorkspaceDevAccessPolicy,
     required_scope: &str,
 ) -> Result<(), Refusal> {
     if !identity.has_scope(required_scope) {
+        return Err(Refusal::Scope);
+    }
+    if !dev_role_allows_scope(&identity.role, required_scope) {
         return Err(Refusal::Scope);
     }
     if !ws_policy.allows_scope(required_scope) {
@@ -298,18 +306,21 @@ pub(crate) fn check_door_scope(
 }
 
 /// Partition a token's granted scopes into `(effective_scopes, capped_scopes)` against
-/// the workspace's current scope ceiling (ADR-0216 증보 D16).
+/// the workspace's current scope ceiling and the member's current role ceiling (ADR-0216
+/// 증보 D14 · D16 · D29).
 ///
 /// `effective_scopes` drives `Principal.scopes`, `DevCredential.scopes` and the human
-/// MCP tool view (`tools/list` and `tools/call`); `capped_scopes` is surfaced by
-/// `GET …/dev-access/self` (`oort_me_whoami`).
+/// MCP tool view (`tools/list` and `tools/call`), so a tool outside the scope, the cap or
+/// the role ceiling is neither listed nor callable; `capped_scopes` (blocked by either
+/// ceiling) is surfaced by `GET …/dev-access/self` (`oort_me_whoami`).
 pub(crate) fn apply_scope_cap(
     token_scopes: &[String],
     ws_policy: &WorkspaceDevAccessPolicy,
+    role: &str,
 ) -> (Vec<String>, Vec<String>) {
     (
-        ws_policy.effective_scopes_for(token_scopes),
-        ws_policy.capped_scopes_for(token_scopes),
+        ws_policy.effective_scopes_for_role(token_scopes, role),
+        ws_policy.blocked_scopes_for_role(token_scopes, role),
     )
 }
 
@@ -466,11 +477,11 @@ async fn decide(
             let ws_policy = load_workspace_dev_access_policy_in_tx(conn, claimed_workspace)
                 .await
                 .map_err(DbError::from)?;
-            let identity = match resolve_dev_token_in_tx(
+            let identity = match resolve_dev_token_with_policy_in_tx(
                 conn,
                 claimed_workspace,
                 &raw_token,
-                ws_policy.policy,
+                &ws_policy,
             )
             .await
             .map_err(DbError::from)?
@@ -538,7 +549,7 @@ async fn decide(
                 });
             }
 
-            if !finalize_dev_use_in_tx(conn, &identity, ws_policy.policy)
+            if !finalize_dev_use_with_policy_in_tx(conn, &identity, &ws_policy)
                 .await
                 .map_err(DbError::from)?
             {
@@ -554,7 +565,8 @@ async fn decide(
                 ),
             )
             .await?;
-            let (effective_scopes, capped_scopes) = apply_scope_cap(&identity.scopes, &ws_policy);
+            let (effective_scopes, capped_scopes) =
+                apply_scope_cap(&identity.scopes, &ws_policy, &identity.role);
             Ok(DoorVerdict::Admitted {
                 identity: Box::new(identity),
                 effective_scopes,
@@ -713,7 +725,7 @@ pub async fn rotate_dev_refresh(
                 .await
                 .map_err(DbError::from)?;
             let rotation =
-                rotate_dev_refresh_in_tx(conn, workspace_id, &raw_refresh, ws_policy.policy)
+                rotate_dev_refresh_with_policy_in_tx(conn, workspace_id, &raw_refresh, &ws_policy)
                     .await
                     .map_err(DbError::from)?;
             if let DevRotation::ReuseDetected {
@@ -1068,7 +1080,7 @@ mod tests {
             check_door_scope(&full_identity, &uncapped, SCOPE_DEV_MESSAGES_WRITE),
             Ok(())
         );
-        let uncapped_partition = apply_scope_cap(&full_identity.scopes, &uncapped);
+        let uncapped_partition = apply_scope_cap(&full_identity.scopes, &uncapped, "owner");
         assert_eq!(
             uncapped_partition,
             (
@@ -1081,6 +1093,7 @@ mod tests {
         let explicit_full = WorkspaceDevAccessPolicy {
             policy: DevAccessPolicy::Admins,
             allowed_scopes: Some(DEV_SCOPES.iter().map(|s| (*s).to_string()).collect()),
+            guests_allowed: true,
         };
         for scope in DEV_SCOPES {
             assert_eq!(
@@ -1090,7 +1103,7 @@ mod tests {
             );
         }
         assert_eq!(
-            apply_scope_cap(&full_identity.scopes, &explicit_full),
+            apply_scope_cap(&full_identity.scopes, &explicit_full, "owner"),
             uncapped_partition
         );
 
@@ -1102,6 +1115,7 @@ mod tests {
                 SCOPE_DEV_CHANNELS_READ.to_string(),
                 SCOPE_DEV_MESSAGES_READ.to_string(),
             ]),
+            guests_allowed: true,
         };
         // Token holds write, but cap disables it -> ScopeCapped (403 dev_scope_capped).
         assert_eq!(
@@ -1123,7 +1137,7 @@ mod tests {
             Ok(())
         );
         // Partition feeds human MCP (effective) and whoami (capped).
-        let (effective, blocked) = apply_scope_cap(&full_identity.scopes, &capped);
+        let (effective, blocked) = apply_scope_cap(&full_identity.scopes, &capped, "owner");
         assert_eq!(
             effective,
             vec![
@@ -1132,16 +1146,85 @@ mod tests {
                 SCOPE_DEV_MESSAGES_READ
             ]
         );
-        assert_eq!(
-            blocked,
-            vec![SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_INBOX_READ]
-        );
+        assert_eq!(blocked.len(), DEV_SCOPES.len() - 3);
+        assert!(blocked.contains(&SCOPE_DEV_MESSAGES_WRITE.to_string()));
+        assert!(blocked.contains(&SCOPE_DEV_INBOX_READ.to_string()));
         let view = momo_mcp::human::human_view(&effective);
         assert!(view.callable(momo_mcp::human::TOOL_POST).is_none());
         assert!(view.callable(momo_mcp::human::TOOL_INBOX).is_none());
         assert!(view.callable(momo_mcp::human::TOOL_WHOAMI).is_some());
         assert!(view.callable(momo_mcp::human::TOOL_CHANNELS).is_some());
         assert!(view.callable(momo_mcp::human::TOOL_READ).is_some());
+    }
+
+    /// ADR-0216 증보 D14 2 · D29 · I-12: the role read in **this** request caps a token, whatever
+    /// it was issued with. A guest holding every scope (issued while a member, by any path) is
+    /// refused the write as `dev_scope_denied` — before the workspace cap is looked at — and its
+    /// MCP view drops the write tool, while the same token under a member's role passes; the
+    /// read scopes stay open to the guest. Remove the role check in `check_door_scope` or the
+    /// role filter in `apply_scope_cap` and this is red.
+    #[test]
+    fn the_door_holds_a_guest_to_read_only_on_every_use() {
+        use momo_auth::dev_token::{DevForm, DEV_READ_ONLY_SCOPES, DEV_SCOPES};
+
+        let member_identity = DevIdentity {
+            token_id: Uuid::from_u128(1),
+            member_id: Uuid::from_u128(2),
+            workspace_id: WS,
+            form: DevForm::Card,
+            scopes: DEV_SCOPES.iter().map(|s| (*s).to_string()).collect(),
+            channel_ids: None,
+            role: "member".to_string(),
+            session_id: None,
+            label: "노트북".to_string(),
+            tool: Some("cli".to_string()),
+            client: None,
+            device_name: None,
+            created_at_ms: 1,
+            expires_at_ms: 2,
+            last_used_at_ms: None,
+            lineage_expires_at_ms: None,
+        };
+        let guest_identity = DevIdentity {
+            role: "guest".to_string(),
+            ..member_identity.clone()
+        };
+        let policy = WorkspaceDevAccessPolicy::default_unconfigured();
+        for scope in DEV_SCOPES {
+            assert_eq!(
+                check_door_scope(&member_identity, &policy, scope),
+                Ok(()),
+                "member {scope}"
+            );
+            let expected = if DEV_READ_ONLY_SCOPES.contains(&scope) {
+                Ok(())
+            } else {
+                Err(Refusal::Scope)
+            };
+            assert_eq!(
+                check_door_scope(&guest_identity, &policy, scope),
+                expected,
+                "guest {scope}"
+            );
+        }
+        let (effective, blocked) = apply_scope_cap(&guest_identity.scopes, &policy, "guest");
+        assert_eq!(
+            effective,
+            DEV_READ_ONLY_SCOPES
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect::<Vec<_>>()
+        );
+        assert!(blocked.contains(&SCOPE_DEV_MESSAGES_WRITE.to_string()));
+        let guest_view = momo_mcp::human::human_view(&effective);
+        assert!(guest_view.callable(momo_mcp::human::TOOL_POST).is_none());
+        assert!(guest_view.callable(momo_mcp::human::TOOL_READ).is_some());
+        let (member_effective, member_blocked) =
+            apply_scope_cap(&member_identity.scopes, &policy, "member");
+        assert!(member_blocked.is_empty());
+        assert!(momo_mcp::human::human_view(&member_effective)
+            .callable(momo_mcp::human::TOOL_POST)
+            .is_some());
     }
 
     /// R15 / D9: the audit detail is the closed vocabulary — exactly these keys, the

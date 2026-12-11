@@ -244,7 +244,7 @@ async fn update_policy_handler_refuses_non_full_human_credentials_and_bad_bodies
         json!({"allowedScopes": null}),
         json!({"allowedScopes": []}),
         json!({"allowedScopes": ["dev:channels:read"]}),
-        json!({"allowedScopes": ["dev:identity", "dev:search"]}),
+        json!({"allowedScopes": ["dev:identity", "dev:work:read"]}),
         json!({"allowedScopes": ["dev:identity", "messages:read"]}),
     ] {
         let err = routes::dev_access::update_policy(
@@ -352,9 +352,10 @@ fn general_workspace_settings_and_team_ai_action_cannot_mutate_dev_access() {
 
 #[test]
 fn scope_cap_validation_and_human_mcp_projection_contract() {
-    // Absent row default: admins + uncapped.
+    // Absent row default: members + uncapped + guests allowed (ADR-0216 증보 D13).
     let default_policy = WorkspaceDevAccessPolicy::default_unconfigured();
-    assert_eq!(default_policy.policy, DevAccessPolicy::Admins);
+    assert_eq!(default_policy.policy, DevAccessPolicy::Members);
+    assert!(default_policy.guests_allowed);
     assert!(default_policy.allowed_scopes.is_none());
     assert_eq!(
         default_policy.effective_allowed_scopes().len(),
@@ -371,7 +372,7 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
         Err(DevScopeCapError::IdentityRequired)
     );
     assert_eq!(
-        normalized_dev_scope_cap(&[SCOPE_DEV_IDENTITY.to_string(), "dev:search".to_string()]),
+        normalized_dev_scope_cap(&[SCOPE_DEV_IDENTITY.to_string(), "dev:work:read".to_string()]),
         Err(DevScopeCapError::InvalidScope)
     );
 
@@ -386,15 +387,24 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
     let capped_policy = WorkspaceDevAccessPolicy {
         policy: DevAccessPolicy::Admins,
         allowed_scopes: Some(read_only_cap),
+        guests_allowed: true,
     };
     let granted: Vec<String> = DEV_SCOPES
         .iter()
         .map(|scope| (*scope).to_string())
         .collect();
 
+    // Every scope outside the read-only cap, the ADR-0216 증보 D15 ones included.
     assert_eq!(
         capped_policy.capped_scopes_for(&granted),
-        vec![SCOPE_DEV_MESSAGES_WRITE.to_string()]
+        vec![
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+            "dev:search".to_string(),
+            "dev:reactions:write".to_string(),
+            "dev:dms:open".to_string(),
+            "dev:read-state:write".to_string(),
+            "dev:members:read".to_string(),
+        ]
     );
     let effective_capped: Vec<String> = granted
         .iter()
@@ -417,6 +427,7 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
     let widened_policy = WorkspaceDevAccessPolicy {
         policy: DevAccessPolicy::Admins,
         allowed_scopes: stored_full,
+        guests_allowed: true,
     };
     assert_eq!(
         widened_policy.effective_allowed_scopes(),
@@ -427,7 +438,7 @@ fn scope_cap_validation_and_human_mcp_projection_contract() {
     let widened_effective = widened_policy.effective_scopes_for(&granted);
     let widened_view = human_view(&widened_effective);
     assert!(widened_view.callable(TOOL_POST).is_some());
-    assert!(!widened_policy.allows_scope("dev:search"));
+    assert!(!widened_policy.allows_scope("dev:work:read"));
 }
 
 #[test]
@@ -476,6 +487,8 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
         "allowedScopes:",
         "cappedScopes:",
         "dev_scope_capped",
+        "guestsAllowed:",
+        "dev_scope_combination",
     ] {
         assert!(
             spec.contains(needle),
@@ -487,6 +500,7 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
     let get_json = serde_json::to_value(DevAccessPolicyResponse {
         policy: "admins",
         allowed_scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+        guests_allowed: false,
         can_create: true,
         can_manage_all: true,
     })
@@ -496,6 +510,7 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
         json!({
             "policy": "admins",
             "allowedScopes": [SCOPE_DEV_IDENTITY],
+            "guestsAllowed": false,
             "canCreate": true,
             "canManageAll": true,
         })
@@ -504,6 +519,7 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
     let patch_json = serde_json::to_value(UpdateDevAccessPolicyResponse {
         policy: "members",
         allowed_scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+        guests_allowed: true,
         revoked_tokens: 0,
     })
     .expect("serialize UpdateDevAccessPolicyResponse");
@@ -512,6 +528,7 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
         json!({
             "policy": "members",
             "allowedScopes": [SCOPE_DEV_IDENTITY],
+            "guestsAllowed": true,
             "revokedTokens": 0,
         })
     );
