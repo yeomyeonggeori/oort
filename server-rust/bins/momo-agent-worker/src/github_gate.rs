@@ -1095,8 +1095,8 @@ mod tests {
         assert_eq!(ok("README.md"), vec!["README.md"]);
         assert_eq!(ok("src/lib.rs"), vec!["src", "lib.rs"]);
         assert_eq!(ok("./src//./lib.rs"), vec!["src", "lib.rs"]);
-        assert_eq!(ok("src/../docs/a.md"), vec!["docs", "a.md"]);
-        assert_eq!(ok("docs/"), vec!["docs"]);
+        assert_eq!(ok("src/../notes/a.md"), vec!["notes", "a.md"]);
+        assert_eq!(ok("notes/"), vec!["notes"]);
         // A segment that only looks like a climb stays a name (it is percent-encoded on the wire).
         assert_eq!(ok("%2e%2e/x"), vec!["%2e%2e", "x"]);
         for bad in [
