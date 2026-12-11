@@ -841,6 +841,20 @@ impl AgentWorker {
             "processing agent_job"
         );
 
+        // ADR-0229 R22 (#6666) — a job queued in a channel that has since been
+        // archived is closed here, before anything speaks or calls a model: the
+        // run `cancelled`, the job `done`. A failed read is retried, never run.
+        match self.channel_archived(&job, &payload).await {
+            Ok(false) => {}
+            Ok(true) => return self.settle_channel_archived(&job, &payload).await,
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(&job, &format!("channel-archived check: {error}"), &endpoint)
+                    .await;
+            }
+        }
+
         // ADR-0113 증보 2 E3 (#3938, 결재: claim 시점 재확인) — an agent that runs
         // its owner's connected apps takes a job from its owner only. A job
         // queued before the mark by anyone else is closed here, unrun: fail-closed
@@ -2437,6 +2451,15 @@ impl AgentWorker {
                     // fails must not turn a settled cancel into a retried job.
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_CANCELLED));
                 }
+                // ADR-0229 R22 (#6666) — re-read right before the answer is posted:
+                // the channel may have been archived while the model was answering.
+                // The run closes `cancelled` and nothing is posted. (Should an
+                // archive commit after this read, the message spine refuses the
+                // insert and the job retries into the claim-time gate above.)
+                if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
+                    close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
+                }
 
                 // #1454 — the one report key the model may not author. It is
                 // measured from `agent_run.started_at`, the database's own clock,
@@ -3395,6 +3418,50 @@ impl AgentWorker {
             })
         })
         .await
+    }
+
+    /// ADR-0229 R22 (#6666): is the job's channel an archived public or private
+    /// channel? Read live, in the job's own workspace, at claim time.
+    async fn channel_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, channel_id) = (job.workspace_id, payload.channel_id);
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move { momo_messaging::channel_archived_in_tx(conn, channel_id).await })
+        })
+        .await
+    }
+
+    /// ADR-0229 R22 (#6666): close a job whose channel was archived after it was
+    /// queued: the run `cancelled` (code `channel_archived`), its status eye off,
+    /// the job `done`. No model call, nothing posted, nothing retried.
+    async fn settle_channel_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(job, &format!("channel-archived close: {error}"), &endpoint)
+                .await;
+        }
+        self.settle_done(job.id, Some(CHANNEL_ARCHIVED_CLOSED))
+            .await;
+        Settlement::Skipped
     }
 
     /// E3 (#3938): close a job the worker must not run because its author is not
@@ -4709,6 +4776,45 @@ impl AgentWorker {
     // loop
     // -----------------------------------------------------------------------
 
+    /// Record one heartbeat row for `agent-worker` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(&self) -> Result<momo_db::WorkerHeartbeatUpdate, WorkerError> {
+        let update = match momo_outbox::query_agent_job_queue_stats(&self.pool).await {
+            Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+                momo_db::WorkerService::AgentWorker,
+                stats.pending,
+                stats.oldest_pending_seconds,
+                stats.recent_failures,
+                momo_db::DEFAULT_LAG_DEGRADED_SECS,
+                momo_db::HeartbeatErrorCode::JobFailed,
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "agent worker heartbeat stats query failed");
+                momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::AgentWorker)
+            }
+        };
+        momo_db::upsert_worker_heartbeat(&self.pool, &update).await?;
+        Ok(update)
+    }
+
+    async fn run_heartbeat_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                changed = stop.changed() => {
+                    if changed.is_err() || *stop.borrow() {
+                        break;
+                    }
+                }
+                _ = ticker.tick() => {
+                    if let Err(error) = self.beat_heartbeat_once().await {
+                        tracing::warn!(error = %error, "agent worker heartbeat upsert failed");
+                    }
+                }
+            }
+        }
+    }
+
     /// Run until `shutdown` resolves: NOTIFY-driven drains with a poll fallback, and — beside
     /// them, on its own schedule — the memory summary loop (#3162).
     ///
@@ -4724,6 +4830,7 @@ impl AgentWorker {
         self.embed.warm();
         tokio::join!(
             jobs,
+            self.run_heartbeat_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),
@@ -4816,6 +4923,33 @@ enum Settlement {
 /// suppressions in order to know whether a streamed message needs closing, and
 /// a literal compared in two files is a rename waiting to go silently wrong.
 const SUPPRESSED_RUN_CANCELLED: &str = "run cancelled";
+
+/// ADR-0229 R22 (#6666) — the suppression reason of a turn whose channel was
+/// archived between claim and commit.
+const SUPPRESSED_CHANNEL_ARCHIVED: &str = "channel archived";
+
+/// ADR-0229 R22 (#6666) — `agent_run.error.code` and the outbox settle reason of a
+/// job whose channel is archived.
+const CHANNEL_ARCHIVED_CLOSED: &str = "channel_archived";
+
+/// ADR-0229 R22 (#6666): close a run whose channel is archived — `cancelled` with
+/// code [`CHANNEL_ARCHIVED_CLOSED`], and its status eye off, in the caller's
+/// transaction. A run already terminal is left as it is.
+async fn close_run_for_archived_channel_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({"code": CHANNEL_ARCHIVED_CLOSED, "reason": "the channel was archived"}),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TurnCommit {

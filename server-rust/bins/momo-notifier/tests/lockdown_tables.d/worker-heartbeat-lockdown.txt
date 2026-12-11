@@ -1,0 +1,3 @@
+# worker-heartbeat-lockdown (#6713; ADR-0234 D2 · H5): momo_app holds SELECT only; momo_relay/momo_worker/momo_notifier
+# hold SELECT/INSERT/UPDATE (no DELETE); measured by the worker_heartbeat drift scan in the same test.
+worker_heartbeat

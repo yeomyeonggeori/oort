@@ -391,6 +391,14 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         }
         _ => momo_mcp::ToolView::empty(),
     };
+    // ADR-0162 증보 12 EV1 · EV2 ① · EV8 (#6767): the event door, resolved only for the methods
+    // that can consult it and only while the install switch is on (no query when off, so the
+    // default `server/discover` costs what it always did).
+    let event_door = match (mentions_events(&bytes), caller) {
+        (true, Some(caller)) => crate::routes::agent_port_events::door_for(&state, caller).await,
+        _ => None,
+    };
+    let view = view.with_events(event_door.is_some());
 
     let request = momo_mcp::HttpRequest {
         content_type: content_type.value(),
@@ -402,12 +410,33 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
     };
     // The second half is a refusal's closed call-trace token when the wire does not say its cause
     // (`ToolFailure::trace_reason`, #6068); `None` for everything else.
-    let (dispatched, trace_reason) = match momo_mcp::dispatch_with_tools(request, &view) {
-        momo_mcp::Outcome::Response(response) => {
+    let (dispatched, trace_reason) = match momo_mcp::dispatch_with_view(request, &view) {
+        momo_mcp::ViewOutcome::Response(response) => {
             log_invalid_params(&response, &bytes);
             (response, None)
         }
-        momo_mcp::Outcome::Tool(call) => match caller {
+        // Only reachable with an open door, which requires a hosted caller and its facts.
+        momo_mcp::ViewOutcome::Events(call) => match (caller, event_door) {
+            (Some(caller), Some(door)) => (
+                crate::routes::agent_port_events::execute(&state, caller, door, call).await,
+                None,
+            ),
+            _ => (
+                momo_mcp::HttpResponse {
+                    status: 400,
+                    body: Some(
+                        serde_json::to_vec(&serde_json::json!({
+                            "jsonrpc": "2.0", "id": call.id(),
+                            "error": {"code": -32601, "message": "method not found"}
+                        }))
+                        .expect("JSON value serialization is infallible"),
+                    ),
+                    content_type: Some(momo_mcp::JSON_CONTENT_TYPE),
+                },
+                None,
+            ),
+        },
+        momo_mcp::ViewOutcome::Tool(call) => match caller {
             Some(caller) => {
                 momo_db::tenant::REQUEST_AGENT_MEMBER
                     .scope(
@@ -627,6 +656,23 @@ fn mentions_tools(body: &[u8]) -> bool {
         .and_then(|value| value.get("method"))
         .and_then(serde_json::Value::as_str)
         .is_some_and(|method| matches!(method, "tools/list" | "tools/call"))
+}
+
+/// Whether this body's JSON-RPC method can consult the event door (ADR-0162 증보 12, #6767):
+/// `server/discover` (the capability) and the three event methods. Permissive like
+/// [`mentions_tools`]; `momo_mcp` still owns every validation decision.
+fn mentions_events(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .as_ref()
+        .and_then(|value| value.get("method"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|method| {
+            matches!(
+                method,
+                "server/discover" | "events/list" | "events/subscribe" | "events/unsubscribe"
+            )
+        })
 }
 
 fn foundation_metadata(
