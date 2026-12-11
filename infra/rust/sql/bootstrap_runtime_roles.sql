@@ -1238,6 +1238,12 @@ BEGIN
   IF to_regclass('public.huddle_participant') IS NOT NULL THEN
     GRANT SELECT ON TABLE huddle_participant TO momo_notifier;
   END IF;
+  -- ADR-0234 D2 (#6713): installation-wide worker heartbeat (no tenant data).
+  -- Upserted by momo_notifier on its own 'notifier' row; locked to SELECT/INSERT/UPDATE
+  -- (no DELETE/TRUNCATE) in worker-heartbeat-lockdown below.
+  IF to_regclass('public.worker_heartbeat') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON TABLE worker_heartbeat TO momo_notifier;
+  END IF;
   IF to_regprocedure('acquire_t3_lifecycle_lock(uuid)') IS NOT NULL THEN
     EXECUTE 'GRANT EXECUTE ON FUNCTION acquire_t3_lifecycle_lock(uuid) TO momo_notifier';
   END IF;
@@ -1726,6 +1732,156 @@ BEGIN
   END LOOP;
 END $$;
 -- END dev-access-policy-lockdown
+
+-- BEGIN worker-heartbeat-lockdown (#6713; ADR-0234 D2 · H5). Identical in the worker_heartbeat
+-- migration, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql;
+-- tests compare the text between the markers. Only the three worker DB roles (momo_relay,
+-- momo_worker, momo_notifier) may upsert their own row (SELECT, INSERT, UPDATE — no DELETE or
+-- TRUNCATE); the RLS-bound API role (momo_app) holds SELECT only so GET /v1/status can read
+-- heartbeats without gaining write privileges on a non-tenant table. Every other runtime role
+-- (momo_platform_admin, momo_helper_read, momo_memory) and PUBLIC hold zero privileges.
+-- Idempotent and order-proof: a pass before the table or roles exist finishes what it can, and
+-- the pass after lands the rest.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.worker_heartbeat') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.worker_heartbeat FROM PUBLIC;
+  FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+    IF has_table_privilege('public', 'public.worker_heartbeat', p) THEN
+      RAISE EXCEPTION 'PUBLIC must not hold % on worker_heartbeat', p;
+    END IF;
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE r
+      WHEN 'momo_app' THEN ARRAY['SELECT']
+      WHEN 'momo_relay' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN 'momo_worker' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN 'momo_notifier' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.worker_heartbeat FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.worker_heartbeat TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.worker_heartbeat', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on worker_heartbeat',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END worker-heartbeat-lockdown
+
+-- BEGIN agent-port-event-lockdown (#6767; ADR-0162 증보 12 EV2 · EV3 · EV6 · EV8, ADR-0171 #6744 증보).
+-- Identical in the agent_port_event_subscription migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The rows hold a
+-- sealed signing secret and a callback address, and the BYPASSRLS roles skip RLS, so table privileges are
+-- what keeps them away from every role that does not use them. Only two roles hold anything:
+--   momo_app (the api, RLS-bound) —
+--     agent_port_event_switch        SELECT, INSERT, UPDATE  (workspace_switch_in_tx · set_workspace_switch_in_tx
+--                                                             upsert; door_open_in_tx join)
+--     agent_port_event_subscription  SELECT, INSERT, UPDATE, DELETE  (finish_subscribe_in_tx upsert ·
+--                                                             begin_subscribe_in_tx FOR UPDATE + refresh ·
+--                                                             unsubscribe_in_tx · switch off · the EV6 triggers)
+--     agent_port_event_verification  SELECT, INSERT, DELETE  (begin_subscribe_in_tx · verification_state_in_tx ·
+--                                                             finish_subscribe_in_tx DELETE … RETURNING ·
+--                                                             switch off · the EV6 triggers; no UPDATE)
+--     agent_port_event_attempt       SELECT, INSERT, UPDATE, DELETE  (count_subscribe_attempt_in_tx ·
+--                                                             record_attempt prune · finish_subscribe_in_tx ok)
+--   momo_relay (momo-webhook-sender's DSN falls back to the relay credential) —
+--     agent_port_event_switch        SELECT  (the liveness join of claim_event_batch / subscription_still_live)
+--     agent_port_event_subscription  SELECT, UPDATE, DELETE  (claim FOR UPDATE · settle · consume ·
+--                                                             record_event_delivery incl. 410 delete ·
+--                                                             delete_expired_subscriptions)
+--     agent_port_event_verification  SELECT, UPDATE, DELETE  (claim_verifications · record_verification_result ·
+--                                                             delete_expired_subscriptions)
+-- PUBLIC, momo_worker, momo_notifier, momo_platform_admin and the SET ROLE targets hold zero privileges.
+-- Zero new BYPASSRLS roles are created.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_port_event_switch', 'agent_port_event_subscription',
+                           'agent_port_event_verification', 'agent_port_event_attempt'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' AND t = 'agent_port_event_switch' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_subscription' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_verification' THEN ARRAY['SELECT', 'INSERT', 'DELETE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_attempt' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_switch' THEN ARRAY['SELECT']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_subscription' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_verification' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-port-event-lockdown
+
+-- BEGIN agent-team-memory-grant-lockdown (#6668; ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56).
+-- Identical in the agent_team_memory_grant migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
+-- RLS-bound API role (momo_app) holds table privileges on agent_team_memory_grant (SELECT, INSERT,
+-- UPDATE — no DELETE: grant/revocation history is preserved). Every BYPASSRLS runtime role
+-- (momo_relay, momo_worker, momo_notifier, momo_platform_admin) and every SET ROLE target
+-- (momo_helper_read, momo_memory) plus PUBLIC holds zero privileges. Zero new BYPASSRLS roles.
+-- Idempotent and order-proof: a pass before the table or roles exist finishes what it can, and the
+-- pass after lands the rest.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_team_memory_grant'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-team-memory-grant-lockdown
 
 -- BEGIN personal-external-teammate-call-lockdown (#6760; ADR-0162 증보 13 PX1 ~ PX6 · ADR-0229 R87 ~ R92).
 -- Identical in the personal_external_teammate_call migration, infra/rust/sql/bootstrap_roles.sql and

@@ -589,4 +589,16 @@ mod tests {
             "a catalog tool has no row in this oracle"
         );
     }
+
+    /// ADR-0216 증보 D18 6: the MCP crate's scope table (its copy of the scope names, the one
+    /// place tool annotations come from) names exactly the scopes a developer token can carry,
+    /// in the same order — a scope added on one side only turns this red.
+    #[test]
+    fn the_annotation_table_names_exactly_the_issuable_scopes() {
+        use momo_auth::dev_token::DEV_SCOPES;
+        use momo_mcp::human::HUMAN_SCOPE_TABLE;
+
+        let table: Vec<&str> = HUMAN_SCOPE_TABLE.iter().map(|row| row.scope).collect();
+        assert_eq!(table, DEV_SCOPES.to_vec());
+    }
 }

@@ -6,7 +6,7 @@
 //!
 //! | tool | the existing thing it calls |
 //! |---|---|
-//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4) |
+//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4), then `momo_outbox::close_archived_channel_jobs_in_tx` for a served page (ADR-0229 R22) |
 //! | `oort_conversation_read` | `momo_messaging::list_channel_page` — the REST history's own read |
 //! | `oort_message_post` | `momo_messaging::send_message_with_mentions_in_tx` — the REST send's own transaction |
 //! | `oort_jobs_claim` | `momo_outbox::claim_hosted_gateway_jobs_in_tx` — the gateway claim, hosted branch |
@@ -1289,6 +1289,24 @@ async fn inbox_read(
                 Ok(page) => page,
                 Err(_) => return Ok(Err(ToolFailure::Unavailable)),
             };
+            // ADR-0229 R22 (#6666): the page hides the job references of an archived
+            // channel, so an agent that only reads its inbox would never claim them. Close
+            // those jobs here (run `cancelled`, job `done`) — the claim's own closure —
+            // and take their status eyes off, in this transaction, after the page's
+            // authority locks (the claim's order) and only for a page that was served.
+            momo_outbox::close_archived_channel_jobs_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await
+            .map_err(DbError::from)?;
+            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
             // ADR-0162 addendum (#6710): resolve server-stored origin facts for visible message
             // events inside the same tenant transaction (body/props/arguments are never trusted).
             let message_ids: Vec<Uuid> = page
@@ -2415,6 +2433,61 @@ async fn job_start(
                         Ok(handle) => handle,
                         Err(failure) => return Ok(Err(failure)),
                     };
+                    // ADR-0229 R22 (#6666): a handle held from before its channel was
+                    // archived does not bring the work or the conversation back. The
+                    // answer is decided here, never by falling through: a run still open
+                    // closes `cancelled` (code `channel_archived`, the claim's closure) and
+                    // its job is retired — `closed: run_settled`; a parked run is left to
+                    // the person deciding it — `closed: run_awaiting_approval`; a run this
+                    // agent can no longer see is the existing 409. The two closed values
+                    // are the existing ones (ADR-0162 증보 6 S3).
+                    if momo_messaging::channel_archived_in_tx(conn, handle.channel_id).await? {
+                        let Some(run) = momo_agent::lock_gateway_run_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            handle.run_id,
+                        )
+                        .await?
+                        else {
+                            return Ok(Err(ToolFailure::Conflict));
+                        };
+                        let closed = if run.status == momo_agent::RunStatus::AwaitingApproval {
+                            CLOSED_RUN_AWAITING_APPROVAL
+                        } else {
+                            if !run.status.is_terminal() {
+                                momo_agent::cancel_run_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                    &json!({
+                                        "code": momo_outbox::CHANNEL_ARCHIVED_RUN_CODE,
+                                        "reason": "the channel was archived",
+                                    }),
+                                )
+                                .await?;
+                                momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                )
+                                .await?;
+                            }
+                            momo_outbox::retire_settled_run_hosted_jobs_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                            )
+                            .await
+                            .map_err(DbError::from)?;
+                            CLOSED_RUN_SETTLED
+                        };
+                        return Ok(Ok(json!({
+                            "job": null,
+                            "started": false,
+                            "resumed": true,
+                            "closed": closed,
+                        })));
+                    }
                     // #3903 — a handle whose run is no longer the agent's to work gets
                     // a CLOSED answer instead of a generic refusal: a parked run
                     // (`awaiting_approval`) is waiting for a person, a settled run is

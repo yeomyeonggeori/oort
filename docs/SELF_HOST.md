@@ -262,6 +262,17 @@ Digest-mode claim is `--published-image … --claim` then
 `--compose up -d --pull missing --wait` (no build overlay). The first-day
 GUI after claim is [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
+**The team AI seated at claim (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
+owner claims the account — and when the operator creates another workspace —
+the api seats one team AI member (코메토, handle `kometto`) in that workspace's
+default channel. Unset, blank or exactly `true` keeps this on; any other value
+(for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
+start. Existing workspaces never change either way. The password path
+(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Give the api and the
+agent-worker the same `HERMES_API_KEY` and `PROVIDER_LINK_MASTER_KEY`: the
+api records whether the team key opens when it seats, and the worker answers
+by the same rule.
+
 ## 4. Sign in
 
 Open the address step 2 printed — default **`http://localhost:8088`** — in
@@ -921,11 +932,32 @@ channel subscriptions arrive in follow-up slices.
   makes the api refuse to boot and `oort doctor` reports it as a blocker.
   It reaches **api only** — never agent-worker or the Hermes service.
 
-**Permissions the App asks for** (read only): `metadata`, `issues`,
-`pull_requests`, `checks`, `contents`. There is no write permission. Install it
-on **"Only select repositories"** rather than "All repositories": the
-`contents: read` permission is visible to the account owner at install time,
-and a narrow install bounds what a leaked credential can read.
+**Permissions the App asks for** (exactly five lines, ADR-0205 amendment
+2026-12-10): `metadata`, `issues` and `checks` **read**; `contents` and
+`pull_requests` **write** — `contents: write` to make a branch and commit to it,
+`pull_requests: write` to open a pull request (signal flow, ADR-0235). Nothing
+else is asked for: no `workflows`, `administration`, `secrets`, `actions`,
+`deployments` or issue writes. Install it on **"Only select repositories"**
+rather than "All repositories": both writes are visible to the account owner at
+install time, and a narrow install bounds what a leaked credential can reach.
+
+**Raising an App registered before this change.** GitHub reads the manifest
+only once, when the App is registered, so updating oort does **not** raise the
+permissions of an App you already have. Two steps, both on GitHub:
+
+1. The App's owner opens the App's settings → "Permissions & events" and sets
+   **Contents** and **Pull requests** to **Read and write** (leave every other
+   permission as it is), then saves.
+2. The owner of each account the App is installed on accepts the new
+   permissions (GitHub emails them a review request).
+
+Until step 2 GitHub keeps the old read grant: notifications keep arriving, and
+oort records the installation as "not yet" (`writePermissionsAccepted: false`
+in `GET /v1/workspaces/{ws}/github`). When GitHub sends the signed
+`installation.new_permissions_accepted` event whose permissions show both
+writes, oort records it as accepted. **To lower them again**, set Contents and
+Pull requests back to "Read-only" in the App's settings — a reduction applies
+to every installation immediately, with no acceptance step.
 
 **Events during downtime are lost (phase 1).** GitHub does not redeliver a
 failed delivery automatically. While the server is down, events are dropped;
@@ -939,7 +971,10 @@ App (the previously sealed credential becomes unreadable and must be entered
 again). Never rotate by editing the value alone and expecting old rows to open.
 
 **If the key and a database dump leak together**, the holder can read PR /
-issue / check data **and code** (`contents`) of every installed repository.
+issue / check data **and code** (`contents`) of every installed repository,
+and — on installations that accepted the write grant — **write** to them as
+well (branches, commits, pull requests; a default branch is protected only by
+its branch protection).
 Respond in this order:
 
 1. On GitHub, delete the App's private key and replace the webhook secret.

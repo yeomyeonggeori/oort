@@ -215,6 +215,57 @@ tags:
       (ADR-0181).
 
 paths:
+  # ADR-0234 D1 · D2 (#6713): installation status endpoint (default off behind OORT_STATUS_ENABLED=true).
+  /v1/status:
+    get:
+      operationId: getInstallationStatus
+      summary: Installation health summary (public one-line) or detailed counters (operator status token)
+      description: >
+        Default-off installation status route (`OORT_STATUS_ENABLED=true` opens it; off answers 404).
+        Without credentials, returns a cached two-field summary (`status`, `checked_at`) only.
+        With `X-Oort-Status-Token` matching `OORT_STATUS_TOKEN`, returns per-component health and
+        aggregate queue counters with zero tenant identifiers, URLs, keys, or raw error text.
+        Invalid tokens or `Authorization` headers are refused with `401` and per-IP rate limiting (`429`).
+      security: []
+      parameters:
+      - in: header
+        name: X-Oort-Status-Token
+        required: false
+        schema:
+          type: string
+        description: Optional read-only operator status token for detailed component counters.
+      responses:
+        '200':
+          description: Installation is `ok` or `degraded` (two-field public shape without token; detailed shape with valid operator status token).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PublicStatusResponse'
+                - $ref: '#/components/schemas/DetailedStatusResponse'
+        '401':
+          description: Invalid `X-Oort-Status-Token` or disallowed `Authorization` header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Route closed (`OORT_STATUS_ENABLED` is off).
+        '429':
+          description: Per-IP failed status token rate limit exceeded (`Retry-After` header set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Installation core path (`database` or `relay`) is `down`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PublicStatusResponse'
+                - $ref: '#/components/schemas/DetailedStatusResponse'
+
   # ADR-0218: direct expression storage. Import/actions are #4829.
   /v1/workspaces/{ws}/expressions:
     parameters:
@@ -2855,10 +2906,12 @@ paths:
         developer token is refused with 403 `dev_route_not_allowed`, first by the
         closed route table of the developer door and again by this handler.
         `policy` is the workspace's stored switch, `admins` | `members` | `off`
-        (defaults to `admins` when no row is stored). `allowedScopes` is the
-        workspace's stored scope ceiling (defaults to all `DevScope` values when
-        no cap is stored). `canCreate` says whether the switch admits the caller's
-        role today (a guest or an agent member never), and `canManageAll` whether
+        (defaults to `members` when no row is stored, ADR-0216 amendment D13).
+        `allowedScopes` is the workspace's stored scope ceiling (defaults to all
+        `DevScope` values when no cap is stored) and `guestsAllowed` its
+        「게스트의 연결 허용」 (defaults to `true`). `canCreate` says whether the
+        switch admits the caller's role today (a guest only under `members` with
+        `guestsAllowed`; an agent member never), and `canManageAll` whether
         the caller is an owner or admin, who may list every member's developer
         tokens, revoke down the ladder (`revokeDevCredential`), and change this
         switch and ceiling (`updateDevAccessPolicy`).
@@ -6163,7 +6216,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Gate closed, connection missing, or unknown path, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Connection is not active, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Connection is not active, or its host holds an Agent Port event subscription (one receiver per connection - ADR-0162 증보 12 EV9), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     delete:
       tags: [agents]
       operationId: unregisterHostedAgentDoorbell
@@ -6225,6 +6278,76 @@ paths:
                 properties:
                   error: {type: string}
                   retryAfterSeconds: {type: integer, minimum: 1}
+
+  /v1/workspaces/{workspaceId}/agent-port-events:
+    get:
+      tags: [agents]
+      operationId: getAgentPortEventsSwitch
+      summary: Read the workspace switch of Agent Port event subscriptions (ADR-0162 증보 12 EV8).
+      description: >
+        Human workspace owner/admin only. `enabled` is the workspace switch (off when never set);
+        `installEnabled` is the install switch `MOMO_AGENT_PORT_EVENTS_ENABLED` (open only on the
+        exact lowercase word `true`). The event door opens only when both are on. Not on the agent
+        bearer or developer token route tables.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The two switches.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventsSwitch"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+    put:
+      tags: [agents]
+      operationId: setAgentPortEventsSwitch
+      summary: Turn the workspace switch of Agent Port event subscriptions on or off (ADR-0162 증보 12 EV8).
+      description: >
+        Human workspace owner/admin only. Turning it off ends every event subscription and pending
+        first verification of the workspace in the same transaction (EV6). A change of value writes
+        one `agent_port.events.switch_changed` audit line; a repeat of the same value writes none.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/SetAgentPortEventsSwitchRequest"}}}
+      responses:
+        "200":
+          description: The two switches after the change.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventsSwitch"}}}
+        "400": {description: Malformed body or an unknown field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/event-signal:
+    get:
+      tags: [agents]
+      operationId: getHostedAgentEventSignalStatus
+      summary: A hosted connection's event signal status (ADR-0162 증보 12 EV10).
+      description: >
+        Human workspace owner/admin only. Whether the connection's host holds an event
+        subscription, when the last content-free signal left and how it ended, how many left
+        today, the hourly and daily caps, and whether repeated failures suspended it. The
+        receiving address is shown as its host name only; there is no field for the path or
+        the signing secret. A connection without a subscription answers `subscribed: false`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The signal status.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventSignalStatus"}}}
+        "400": {description: Malformed connection id, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/dm-approvals:
     get:
@@ -9980,6 +10103,236 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/memory/agent-grants:
+    get:
+      tags: [memory]
+      operationId: listAgentTeamMemoryGrants
+      summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Full human
+        app session of an active workspace owner/admin only; all other roles
+        (non-admin agent owner, installation operator without target-workspace
+        admin role, ordinary member, channel admin, guest, agent bearer, admin
+        of another workspace) are refused with 403 and receive zero rows.
+        Returns each non-deleted agent's identity, classification, owner,
+        invocation scope, execution place, and current grant/opt-out state —
+        never memory titles, bodies, or counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Eligible agents and their current team memory grant status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant:
+    get:
+      tags: [memory]
+      operationId: getAgentTeamMemoryGrant
+      summary: Read one agent's current team memory grant state (workspace admin or agent owner).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668). Full
+        human app session of a workspace owner/admin or the target agent's
+        active non-guest owner only. Returns zero memory titles, bodies, or
+        counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Current team memory grant state for the agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin or agent owner required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found (returned to workspace admins only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [memory]
+      operationId: grantAgentTeamMemory
+      summary: Grant team memory reading to one agent (workspace admin only, R55).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
+        workspace owner/admin on a full person session only. Idempotent:
+        re-granting an already-granted agent changes zero rows and writes zero
+        audit records (`changed: false`). A real transition writes one
+        `memory.agent_grant.granted` audit row without memory content.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Team memory grant state after granting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [memory]
+      operationId: revokeAgentTeamMemory
+      summary: Revoke team memory reading from one agent (workspace admin only, R55).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
+        workspace owner/admin on a full person session only. Idempotent:
+        revoking when no live grant exists changes zero rows and writes zero
+        audit records (`changed: false`). A real revocation writes one
+        `memory.agent_grant.revoked` audit row and takes effect on the next
+        read after commit.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Team memory grant state after revoking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/owner-opt-out:
+    put:
+      tags: [memory]
+      operationId: putAgentTeamMemoryOwnerOptOut
+      summary: Turn off or resume team memory reading on the caller's own agent (agent owner only, R56).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R56 (#6668). Only the
+        target agent's active non-guest human owner on a full person session
+        may call this route; non-owners (including workspace admins who do not
+        own the agent) are refused with 403. Turning off (`optedOut: true`)
+        succeeds immediately. Resuming (`optedOut: false`) succeeds ONLY while
+        a workspace admin grant is currently live; otherwise returns 409
+        `team_memory_admin_grant_required` with zero writes and zero audits.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutOwnerTeamMemoryOptOutRequest"
+      responses:
+        "200":
+          description: Updated team memory grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace id, agent id, or request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Target agent owner required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Owner cannot resume without a currently live workspace admin grant (`error.code = team_memory_admin_grant_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown field or malformed JSON payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -13095,12 +13448,17 @@ paths:
       description: >
         The destination is DNS-resolved and checked against private, loopback,
         link-local, multicast, and reserved ranges before the row is created.
-        Production requires HTTPS. The secret is derived from a non-secret
-        random reference and returned only by this response; list/update/delete
-        never expose either the secret or reference. Workspace subscriptions
-        deliver events from live public channels only; private channels, DMs,
-        group DMs, archived channels, and connector-marked messages are
-        excluded at both enqueue and delivery time.
+        Production requires HTTPS. For `oort` (default), the signing secret is
+        derived from a non-secret random reference and returned only by this
+        response; list/update/delete never expose either the secret or reference.
+        For `slack` and `discord` formats, only each service's official HTTPS
+        webhook host and path grammar is accepted, the URL is AEAD-sealed at
+        rest, no signing secret is issued, and every response/audit/log exposes
+        only the host and last four characters.
+        Workspace subscriptions deliver events from live public channels only;
+        private channels, DMs, group DMs, archived channels, and
+        connector-marked messages are excluded at both enqueue and delivery
+        time, for every format.
       security:
         - bearerAuth: []
       parameters:
@@ -18522,9 +18880,10 @@ components:
         is served but not described in this document yet. (L8) `POST /v1/mcp/me`
         (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
         needs the scope of the REST row it wraps.
-        The scope vocabulary is `dev:identity`, `dev:channels:read`,
-        `dev:messages:read`, `dev:messages:write` and `dev:inbox:read`; `dev:search`
-        is a reserved name that is never issued. Everything else is closed to a
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). The
+        amendment's five new scopes (`dev:search`, `dev:reactions:write`,
+        `dev:dms:open`, `dev:read-state:write`, `dev:members:read`) can be issued
+        but open no route of this table yet. Everything else is closed to a
         developer token: making, listing or revoking developer tokens, passwords and
         sessions, approval decisions, work spawns and permissions, structure changes,
         message edits, deletes, pins, reactions and attachments, search, realtime
@@ -21258,20 +21617,27 @@ components:
     # (only whether there is a limit).
     DevScope:
       type: string
-      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read"]
+      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read"]
       description: >
-        A developer token's scope vocabulary (ADR-0216 D4), kept in its own `dev:`
-        namespace so that no existing scope check (`messages:*`, `realtime:*`, …)
-        can wave a developer token through by accident. `dev:identity` is always
-        granted: whoami, logout and the people's MCP. `dev:channels:read` lists
-        channels, `dev:messages:read` reads history and threads,
-        `dev:messages:write` sends (the only scope that lets a tool speak as its
-        person) and `dev:inbox:read` reads the inbox. `dev:search` is a reserved
-        name that is never issued.
+        A developer token's scope vocabulary (ADR-0216 D4 · amendment D15), kept in
+        its own `dev:` namespace so that no existing scope check (`messages:*`,
+        `realtime:*`, …) can wave a developer token through by accident.
+        `dev:identity` is always granted: whoami, logout and the people's MCP.
+        `dev:channels:read` lists channels, `dev:messages:read` reads history and
+        threads, `dev:messages:write` sends and `dev:inbox:read` reads the inbox.
+        `dev:search`, `dev:reactions:write`, `dev:dms:open`,
+        `dev:read-state:write` and `dev:members:read` can be issued (amendment
+        D15); the routes and tools they open are added separately. Combination
+        rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
+        `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
+        all three read scopes; a channel-restricted connection cannot carry
+        `dev:dms:open` or `dev:members:read`. A guest's connection may carry the
+        read scopes only (400 `dev_scope_denied` at issuance; 403
+        `dev_scope_denied` on use for any other scope, judged on every request).
 
     DevTool:
       type: string
-      enum: [claude_code, codex, cli, other]
+      enum: [claude_code, codex, cli, other, grok_build, antigravity]
       description: >
         What the maker of a token says it is for. A value the maker chose, never a
         verified fact, so no screen shows it as one, and it is not what
@@ -21280,16 +21646,17 @@ components:
     DevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, allowedScopes, canCreate, canManageAll]
+      required: [policy, allowedScopes, guestsAllowed, canCreate, canManageAll]
       properties:
         policy:
           type: string
           enum: [admins, members, "off"]
           description: >
-            The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3): `admins`
-            (owner and admin), `members` (also members) or `off` (nobody). A guest
-            or an agent member is admitted under no value. Defaults to `admins`
-            when no policy row is stored.
+            The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3 · amendment
+            D13): `admins` (owner and admin), `members` (also members, and guests
+            while `guestsAllowed` is on — read scopes only) or `off` (nobody). An
+            agent member is admitted under no value. Defaults to `members` when no
+            policy row is stored.
         allowedScopes:
           type: array
           items:
@@ -21298,9 +21665,16 @@ components:
             The workspace's allowed developer scope ceiling (ADR-0216 amendment D16).
             Defaults to all `DevScope` values when no cap is stored, and always
             includes `dev:identity`.
+        guestsAllowed:
+          type: boolean
+          description: >
+            「게스트의 연결 허용」 (ADR-0216 amendment D16 · D29). Defaults to `true`.
+            When `false`, a guest's connection is refused from its next request
+            (403 `dev_access_denied`; browser-login exchange and refresh answer
+            `invalid_grant`) without being revoked.
         canCreate:
           type: boolean
-          description: The switch admits the caller's role today, so the create button is live.
+          description: The switch (and, for a guest, `guestsAllowed`) admits the caller's role today, so the create button is live.
         canManageAll:
           type: boolean
           description: >
@@ -21313,8 +21687,8 @@ components:
       additionalProperties: false
       description: >
         Closed partial update for `PATCH /v1/workspaces/{workspaceId}/dev-access`
-        (ADR-0216 D3 · amendment D16, #6695). At least one of `policy` or
-        `allowedScopes` must be supplied. Explicit `null` on either field is
+        (ADR-0216 D3 · amendment D16, #6695, #6817). At least one of `policy`,
+        `allowedScopes` or `guestsAllowed` must be supplied. Explicit `null` on any field is
         refused (400) so a missing client value never silently widens access;
         passing all current `DevScope` values saves that explicit allow-list
         rather than resetting the workspace back to unconfigured.
@@ -21332,11 +21706,16 @@ components:
             `dev:identity` (omitting `dev:identity` or passing `null` returns 400).
             Saved as an explicit allow-list even when all current `DevScope` values
             are included, so scopes added later remain closed by default.
+        guestsAllowed:
+          type: boolean
+          description: >
+            New 「게스트의 연결 허용」 value. Turning it off revokes nothing; each
+            change writes one `dev_token.guests_allowed_updated` audit row.
 
     UpdateDevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, allowedScopes, revokedTokens]
+      required: [policy, allowedScopes, guestsAllowed, revokedTokens]
       properties:
         policy:
           type: string
@@ -21345,6 +21724,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevScope"
+        guestsAllowed:
+          type: boolean
         revokedTokens:
           type: integer
           format: int64
@@ -21381,11 +21762,14 @@ components:
           description: >
             Omit for the 「읽기만」 preset: `dev:identity`, `dev:channels:read`,
             `dev:messages:read` and `dev:inbox:read`. Otherwise every entry must be
-            one of the five scopes (case-insensitive after trimming; `dev:search`
-            and unknown names are a 400), and `dev:identity` is always added. The
-            stored array is de-duplicated and in the order of `DevScope`. `[]` and
-            `null` are a 400. `dev:messages:write` is what lets a tool send as the
-            person; it is not in the preset.
+            a `DevScope` (case-insensitive after trimming; unknown names are a 400),
+            and `dev:identity` is always added. The stored array is de-duplicated and
+            in the order of `DevScope`. `[]` and `null` are a 400. A combination the
+            amendment D15 rules refuse is a 400 `dev_scope_combination` (a
+            read-dependent scope without all three read scopes; `dev:dms:open` or
+            `dev:members:read` together with `channelIds`). A guest asking for more
+            than the read scopes is a 400 `dev_scope_denied`. `dev:messages:write` is
+            what lets a tool send as the person; it is not in the preset.
         channelIds:
           type: array
           minItems: 1
@@ -22408,6 +22792,23 @@ components:
             a public system line in the channel saying so, and the rest of the
             profile (instructions, enabled tools, triggers) stays behind the
             owner-gated profile read.
+        defaultIdentity:
+          type: boolean
+          enum: [true]
+          description: >
+            #6772. `true` on exactly one row: the team AI member the server seated as the
+            workspace's default identity when the workspace was born. Read from server-written
+            settings, never from a name or handle. Absent on every other row, including a team AI
+            turned on through the settings switch and every workspace born before #6772.
+        asleep:
+          type: boolean
+          description: >
+            #6772. On the default-identity row only. `true` while the team AI key does not open
+            (the same verdict that makes the worker post its static welcome line), `false` once it
+            does. The server's **recorded** verdict — written when the default identity is seated
+            and kept current by the server afterwards — not a key check made on this read, so it
+            can trail a key change. Every viewer that can read the row gets the same value. Absent
+            when no verdict is recorded; a client then says nothing about sleep.
         brain:
           type: string
           enum: [subscription, team_key, external, instance_default, personal_key]
@@ -24956,6 +25357,37 @@ components:
         pairingCredential: {type: string, description: Returned once. PostgreSQL stores only sha256. Absent when the connection is already active.}
         pairingExpiresAtMs: {type: integer, format: int64}
 
+    AgentPortEventsSwitch:
+      type: object
+      additionalProperties: false
+      required: [enabled, installEnabled]
+      properties:
+        enabled: {type: boolean, description: The workspace switch. Off when never set.}
+        installEnabled: {type: boolean, description: The install switch MOMO_AGENT_PORT_EVENTS_ENABLED (exact lowercase true).}
+
+    SetAgentPortEventsSwitchRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+
+    AgentPortEventSignalStatus:
+      type: object
+      additionalProperties: false
+      required: [connectionId, subscribed, sentToday, dailyCap, hourlyCap, suspended]
+      properties:
+        connectionId: {type: string, format: uuid}
+        subscribed: {type: boolean}
+        receiverHost: {type: string, nullable: true, description: Host name of the receiving address only. Never the path.}
+        expiresAtMs: {type: integer, format: int64, nullable: true, description: When the subscription ends unless the host renews it.}
+        lastSentAtMs: {type: integer, format: int64, nullable: true}
+        lastResult: {type: string, nullable: true, pattern: '^[a-z0-9_]{1,32}$', description: Closed result token such as ok_200, gone_410, capped, timeout.}
+        sentToday: {type: integer, format: int64, minimum: 0}
+        dailyCap: {type: integer, format: int64, minimum: 1}
+        hourlyCap: {type: integer, format: int64, minimum: 1}
+        suspended: {type: boolean, description: "Stopped itself after consecutive delivery failures. A new subscribe call clears it only after a fresh verification round trip succeeds (a new subscription id is issued); a refresh never extends a stopped subscription, which ends at its expiry."}
+
     HostedDoorbellRingResponse:
       type: object
       additionalProperties: false
@@ -27162,6 +27594,78 @@ components:
       required: [paused]
       properties:
         paused: {type: boolean}
+
+    PutOwnerTeamMemoryOptOutRequest:
+      type: object
+      additionalProperties: false
+      required: [optedOut]
+      properties:
+        optedOut: {type: boolean}
+
+    AgentTeamMemoryGrantOwner:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: {type: string, format: uuid}
+        displayName: {type: string}
+
+    AgentTeamMemoryGrant:
+      type: object
+      required:
+        - agentId
+        - handle
+        - displayName
+        - status
+        - classificationStatus
+        - invocationScope
+        - executionPlace
+        - adminGranted
+        - ownerOptedOut
+        - canReadTeamMemory
+      properties:
+        agentId: {type: string, format: uuid}
+        handle: {type: string}
+        displayName: {type: string}
+        status: {type: string}
+        classification: {type: string, enum: [personal, team]}
+        classificationStatus: {type: string, enum: [classified, pending]}
+        owner: {$ref: "#/components/schemas/AgentTeamMemoryGrantOwner"}
+        invocationScope: {type: string, enum: [owner_only, workspace]}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        adminGranted: {type: boolean}
+        grantedByMemberId: {type: string, format: uuid}
+        grantedAtMs: {type: integer, format: int64}
+        revokedByMemberId: {type: string, format: uuid}
+        revokedAtMs: {type: integer, format: int64}
+        ownerOptedOut: {type: boolean}
+        ownerOptedOutAtMs: {type: integer, format: int64}
+        canReadTeamMemory: {type: boolean}
+
+    AgentTeamMemoryGrantListResponse:
+      type: object
+      required: [schema, agents]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grants.v1]}
+        agents:
+          type: array
+          items: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+
+    AgentTeamMemoryGrantResponse:
+      type: object
+      required: [schema, grant]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grant.v1]}
+        grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+
+    AgentTeamMemoryGrantMutationResponse:
+      type: object
+      required: [schema, grant, changed]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grant.v1]}
+        grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+        changed: {type: boolean}
 
     CreateChannelRequest:
       type: object
@@ -29553,16 +30057,33 @@ components:
       type: string
       enum: [mention, approval_request, work.status_changed]
 
+    EventSubscriptionFormat:
+      type: string
+      enum: [oort, slack, discord]
+      default: oort
+
     EventSubscription:
       type: object
       additionalProperties: false
       required:
-        [id, workspaceId, url, eventKinds, enabled, deliveryFailureCount,
+        [id, workspaceId, format, url, eventKinds, enabled, deliveryFailureCount,
          createdBy, updatedBy, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        url: {type: string, format: uri, maxLength: 2048}
+        format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        url:
+          type: string
+          maxLength: 2048
+          description: >
+            Plaintext public webhook URL for `oort` format, or masked display
+            value (`host/••••XXXX`) for `slack` and `discord` formats.
+        urlMasked:
+          type: string
+          maxLength: 255
+          description: >
+            Masked destination (`host/••••XXXX`) for sealed `slack`/`discord`
+            subscriptions; omitted for `oort` subscriptions.
         eventKinds:
           type: array
           minItems: 1
@@ -29574,7 +30095,7 @@ components:
         disabledAtMs: {type: integer, format: int64}
         disabledReason:
           type: string
-          enum: [disabled_by_admin, server_5xx_threshold]
+          enum: [disabled_by_admin, server_5xx_threshold, destination_gone]
         createdBy: {type: string, format: uuid}
         updatedBy: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
@@ -29593,6 +30114,7 @@ components:
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         enabled: {type: boolean, default: true}
+        format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
 
     UpdateEventSubscriptionRequest:
       type: object
@@ -29627,13 +30149,13 @@ components:
     CreatedEventSubscriptionResponse:
       type: object
       additionalProperties: false
-      required: [eventSubscription, secret, signatureVersion, algorithm]
+      required: [eventSubscription]
       properties:
         eventSubscription:
           $ref: "#/components/schemas/EventSubscription"
         secret:
           type: string
-          description: One-time HMAC signing secret. Never returned again.
+          description: One-time HMAC signing secret for `oort` format. Omitted for unsigned `slack`/`discord` formats and never returned again.
         signatureVersion: {type: string, enum: [v1]}
         algorithm: {type: string, enum: [HMAC-SHA256]}
 
@@ -34418,3 +34940,124 @@ components:
         value:
           type: object
           nullable: true
+
+    # ADR-0234 D1 · D2 (#6713): installation status responses.
+    PublicStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checked_at]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down]
+        checked_at:
+          type: string
+          format: date-time
+
+    StatusErrorCode:
+      type: string
+      enum:
+        - db_error
+        - upstream_error
+        - publish_failed
+        - delivery_failed
+        - push_failed
+        - job_failed
+        - queue_lagging
+        - heartbeat_stale
+        - heartbeat_missing
+        - drain_stalled
+        - scheduler_blocked
+        - storage_unavailable
+
+    StatusDatabaseComponent:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        migrations_applied:
+          type: integer
+          format: int64
+          minimum: 0
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    StatusWorkerComponent:
+      type: object
+      additionalProperties: false
+      required: [status, pending, oldest_pending_seconds, recent_failures]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        pending:
+          type: integer
+          format: int64
+          minimum: 0
+        oldest_pending_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+        recent_failures:
+          type: integer
+          format: int64
+          minimum: 0
+        last_seen_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    StatusStorageComponent:
+      type: object
+      additionalProperties: false
+      required: [status, backend]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        backend:
+          type: string
+          enum: [local, google, stub, unavailable, other]
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    InstallationStatusComponents:
+      type: object
+      additionalProperties: false
+      required: [database, relay, webhook-sender, notifier, agent-worker, scheduler, storage]
+      properties:
+        database:
+          $ref: '#/components/schemas/StatusDatabaseComponent'
+        relay:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        webhook-sender:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        notifier:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        agent-worker:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        scheduler:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        storage:
+          $ref: '#/components/schemas/StatusStorageComponent'
+
+    DetailedStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [status, version, checked_at, components]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down]
+        version:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        components:
+          $ref: '#/components/schemas/InstallationStatusComponents'

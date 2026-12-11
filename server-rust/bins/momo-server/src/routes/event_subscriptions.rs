@@ -37,14 +37,16 @@
 //! closed rather than landing a row.
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_webhook::{
-    create_subscription, delete_subscription, list_subscriptions, update_subscription,
-    validated_kinds, OutboundUrl, OutboundUrlError, SubscriptionRow, SystemHostResolver,
+    create_subscription, delete_subscription, list_subscriptions, load_subscription_format,
+    masked_subscription_url, seal_subscription_url, update_subscription, validated_kinds,
+    OutboundUrl, OutboundUrlError, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
+    SubscriptionUrlError, SystemHostResolver, UpdateDestination,
 };
 use uuid::Uuid;
 
@@ -63,10 +65,13 @@ const SIGNATURE_VERSION: &str = "v1";
 const ALGORITHM: &str = "HMAC-SHA256";
 
 fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
+    let url = row.display_url();
     EventSubscriptionDto {
         id: row.id.to_string(),
         workspace_id: row.workspace_id.to_string(),
-        url: row.url,
+        format: row.format.as_str(),
+        url,
+        url_masked: row.url_masked,
         event_kinds: row.event_kinds,
         enabled: row.enabled,
         delivery_failure_count: row.delivery_failure_count,
@@ -76,6 +81,19 @@ fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
         updated_by: row.updated_by.to_string(),
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
+    }
+}
+
+fn parse_format(raw: Option<&str>) -> Result<SubscriptionFormat, ApiError> {
+    match raw {
+        None => Ok(SubscriptionFormat::Oort),
+        Some(value) => SubscriptionFormat::parse(value).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_subscription_format",
+                "format must be oort, slack, or discord",
+            )
+        }),
     }
 }
 
@@ -107,45 +125,76 @@ async fn preauthorize(
     settle_db("event_subscriptions.authorize", outcome)
 }
 
-/// Run the SSRF guard and turn each refusal into the sentence an admin can act
-/// on. Swift maps the same four cases (`EventSubscriptionRoutes.validatedURL`).
-async fn validate_url(state: &AppState, raw: &str) -> Result<OutboundUrl, ApiError> {
+/// Run the format + SSRF guard and turn each refusal into the sentence and
+/// machine `error.code` an admin/client can act on.
+async fn validate_url_for_format(
+    state: &AppState,
+    raw: &str,
+    format: SubscriptionFormat,
+) -> Result<OutboundUrl, ApiError> {
     let allow_http = state.webhook.allow_development_http;
-    let url = momo_webhook::validated_url(raw, allow_http).map_err(url_error)?;
+    let url = momo_webhook::validated_url_for_format(raw, format, allow_http)
+        .map_err(subscription_url_error)?;
     momo_webhook::validated_resolved_addresses(&url, &SystemHostResolver)
         .await
-        .map_err(url_error)?;
+        .map_err(|error| subscription_url_error(SubscriptionUrlError::Url(error)))?;
     Ok(url)
 }
 
-fn url_error(error: OutboundUrlError) -> ApiError {
-    ApiError::bad_request(error.to_string())
+fn subscription_url_error(error: SubscriptionUrlError) -> ApiError {
+    match error {
+        SubscriptionUrlError::InvalidSlackDestination => ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_slack_webhook_url",
+            error.to_string(),
+        ),
+        SubscriptionUrlError::InvalidDiscordDestination => ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_discord_webhook_url",
+            error.to_string(),
+        ),
+        SubscriptionUrlError::Url(url_err) => url_error(url_err),
+    }
 }
 
-/// The audit line every mutation writes. `url` is deliberately absent: the row
-/// itself holds the destination and an admin can read it, while `audit_log` is
-/// the ledger a *host* can be named in — the same reasoning that keeps the
-/// message body out of the delivery audit (063, #1204).
+fn url_error(error: OutboundUrlError) -> ApiError {
+    let code = match error {
+        OutboundUrlError::InvalidUrl => "invalid_webhook_url",
+        OutboundUrlError::InsecureHttp => "webhook_url_insecure_http",
+        OutboundUrlError::PrivateAddress => "webhook_url_private_address",
+        OutboundUrlError::ResolutionFailed => "webhook_url_resolution_failed",
+    };
+    ApiError::coded(StatusCode::BAD_REQUEST, code, error.to_string())
+}
+
+/// The audit line every mutation writes. Plaintext `url` is deliberately absent:
+/// for `slack`/`discord` formats only `url_masked` (`host/••••XXXX`) is recorded,
+/// never the secret URL itself.
+#[allow(clippy::too_many_arguments)]
 fn audit_entry(
     workspace_id: Uuid,
     action: &str,
     subscription_id: Uuid,
     member_id: Uuid,
     via_token: Option<Uuid>,
+    format: SubscriptionFormat,
+    url_masked: Option<&str>,
     event_kinds: &[String],
     enabled: bool,
 ) -> AuditEntry {
+    let mut detail = serde_json::json!({
+        "format": format.as_str(),
+        "event_kinds": event_kinds,
+        "enabled": enabled,
+    });
+    if let Some(masked) = url_masked {
+        detail["url_masked"] = serde_json::Value::String(masked.to_string());
+    }
     AuditEntry::new(workspace_id, action)
         .by(member_id)
         .target("event_subscription", subscription_id)
         .via_token(via_token)
-        .with_schema(
-            "momo.event_subscription.audit.v1",
-            serde_json::json!({
-                "event_kinds": event_kinds,
-                "enabled": enabled,
-            }),
-        )
+        .with_schema("momo.event_subscription.audit.v1", detail)
 }
 
 pub async fn list(
@@ -185,8 +234,9 @@ pub async fn create(
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
 
+    let format = parse_format(request.format.as_deref())?;
     preauthorize(&state, workspace_id, member_id).await?;
-    let url = validate_url(&state, &request.url).await?;
+    let url = validate_url_for_format(&state, &request.url, format).await?;
     let event_kinds = validated_kinds(&request.event_kinds).ok_or_else(|| {
         ApiError::bad_request(
             "eventKinds must contain mention, approval_request, or work.status_changed",
@@ -194,12 +244,31 @@ pub async fn create(
     })?;
     let enabled = request.enabled.unwrap_or(true);
 
-    // Minted before the transaction so the stored reference and the secret in
-    // the response are provably derived from ONE value.
-    let secret_ref = momo_webhook::random_reference();
+    let (secret_ref, sealed_pair) = if format.seals_url() {
+        if state.webhook.outbound_master_key.trim().is_empty() {
+            return Err(ApiError::internal(
+                "event_subscriptions.create",
+                "outbound master key not configured",
+            ));
+        }
+        let sealed = seal_subscription_url(
+            &url.absolute,
+            &state.webhook.outbound_master_key,
+            workspace_id,
+            format,
+        )
+        .map_err(|error| ApiError::bad_request(error.to_string()))?;
+        let masked = masked_subscription_url(&url);
+        (None, Some((sealed, masked)))
+    } else {
+        // Minted before the transaction so the stored reference and the secret
+        // in the response are provably derived from ONE value.
+        (Some(momo_webhook::random_reference()), None)
+    };
 
     let outcome: DbRejectable<SubscriptionRow> = {
         let secret_ref = secret_ref.clone();
+        let sealed_pair = sealed_pair.clone();
         let absolute = url.absolute.clone();
         let event_kinds = event_kinds.clone();
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -207,11 +276,22 @@ pub async fn create(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
+                let destination = match (&secret_ref, &sealed_pair) {
+                    (Some(reference), None) => SubscriptionDestination::Oort {
+                        url: &absolute,
+                        secret_ref: reference,
+                    },
+                    (None, Some((sealed, masked))) => SubscriptionDestination::Sealed {
+                        format,
+                        url_sealed: sealed,
+                        url_masked: masked,
+                    },
+                    _ => unreachable!("destination branch matches format.seals_url()"),
+                };
                 let row = create_subscription(
                     conn,
                     workspace_id,
-                    &absolute,
-                    &secret_ref,
+                    destination,
                     &event_kinds,
                     enabled,
                     member_id,
@@ -225,6 +305,8 @@ pub async fn create(
                         row.id,
                         member_id,
                         via_token,
+                        row.format,
+                        row.url_masked.as_deref(),
                         &row.event_kinds,
                         row.enabled,
                     ),
@@ -237,17 +319,31 @@ pub async fn create(
     };
 
     let row = settle_db("event_subscriptions.create", outcome)?;
-    let secret = momo_webhook::outbound_secret(&state.webhook.outbound_master_key, &secret_ref);
-    Ok((
+    let (secret, signature_version, algorithm) = match secret_ref.as_deref() {
+        Some(reference) => (
+            Some(momo_webhook::outbound_secret(
+                &state.webhook.outbound_master_key,
+                reference,
+            )),
+            Some(SIGNATURE_VERSION),
+            Some(ALGORITHM),
+        ),
+        None => (None, None, None),
+    };
+    let mut response = (
         StatusCode::CREATED,
         Json(CreatedEventSubscriptionResponse {
             event_subscription: subscription_dto(row),
             secret,
-            signature_version: SIGNATURE_VERSION,
-            algorithm: ALGORITHM,
+            signature_version,
+            algorithm,
         }),
     )
-        .into_response())
+        .into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }
 
 pub async fn update(
@@ -267,12 +363,56 @@ pub async fn update(
     if request.is_empty() {
         return Err(ApiError::bad_request("event subscription update is empty"));
     }
-    preauthorize(&state, workspace_id, member_id).await?;
 
-    let url = match request.url.as_deref() {
-        // A NEW destination gets the same guard as create — and the sender
-        // checks it again at delivery time, because DNS can move in between.
-        Some(raw) => Some(validate_url(&state, raw).await?.absolute),
+    // Authorize and load the immutable format before doing any caller-controlled
+    // DNS work, returning 404 early if the subscription does not exist here.
+    let precheck: DbRejectable<SubscriptionFormat> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(format) =
+                    load_subscription_format(conn, workspace_id, subscription_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("event subscription not found")));
+                };
+                Ok(Ok(format))
+            })
+        })
+        .await;
+    let existing_format = settle_db("event_subscriptions.update.precheck", precheck)?;
+
+    let updated_destination = match request.url.as_deref() {
+        // A NEW destination gets the same format + SSRF guard as create — and
+        // the sender checks it again at delivery time, because DNS can move.
+        Some(raw) => {
+            let parsed = validate_url_for_format(&state, raw, existing_format).await?;
+            if existing_format.seals_url() {
+                if state.webhook.outbound_master_key.trim().is_empty() {
+                    return Err(ApiError::internal(
+                        "event_subscriptions.update",
+                        "outbound master key not configured",
+                    ));
+                }
+                let sealed = seal_subscription_url(
+                    &parsed.absolute,
+                    &state.webhook.outbound_master_key,
+                    workspace_id,
+                    existing_format,
+                )
+                .map_err(|error| ApiError::bad_request(error.to_string()))?;
+                let masked = masked_subscription_url(&parsed);
+                Some(OwnedUpdateDestination::Sealed {
+                    url_sealed: sealed,
+                    url_masked: masked,
+                })
+            } else {
+                Some(OwnedUpdateDestination::Oort {
+                    url: parsed.absolute,
+                })
+            }
+        }
         None => None,
     };
     let event_kinds = match request.event_kinds.as_deref() {
@@ -291,11 +431,22 @@ pub async fn update(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
+                let dest_ref = updated_destination.as_ref().map(|dest| match dest {
+                    OwnedUpdateDestination::Oort { url } => UpdateDestination::Oort { url },
+                    OwnedUpdateDestination::Sealed {
+                        url_sealed,
+                        url_masked,
+                    } => UpdateDestination::Sealed {
+                        url_sealed,
+                        url_masked,
+                    },
+                });
                 let Some(row) = update_subscription(
                     conn,
                     workspace_id,
                     subscription_id,
-                    url.as_deref(),
+                    existing_format,
+                    dest_ref,
                     event_kinds.as_deref(),
                     enabled,
                     member_id,
@@ -312,6 +463,8 @@ pub async fn update(
                         subscription_id,
                         member_id,
                         via_token,
+                        row.format,
+                        row.url_masked.as_deref(),
                         &row.event_kinds,
                         row.enabled,
                     ),
@@ -326,6 +479,16 @@ pub async fn update(
     Ok(Json(EventSubscriptionResponse {
         event_subscription: subscription_dto(row),
     }))
+}
+
+enum OwnedUpdateDestination {
+    Oort {
+        url: String,
+    },
+    Sealed {
+        url_sealed: Vec<u8>,
+        url_masked: String,
+    },
 }
 
 pub async fn delete(
@@ -360,6 +523,8 @@ pub async fn delete(
                         subscription_id,
                         member_id,
                         via_token,
+                        row.format,
+                        row.url_masked.as_deref(),
                         &row.event_kinds,
                         row.enabled,
                     ),
@@ -386,7 +551,28 @@ mod tests {
         SubscriptionRow {
             id: Uuid::from_u128(1),
             workspace_id: Uuid::from_u128(2),
-            url: "https://example.com/hook".into(),
+            format: SubscriptionFormat::Oort,
+            url: Some("https://example.com/hook".into()),
+            url_masked: None,
+            event_kinds: vec!["mention".into()],
+            enabled: true,
+            delivery_failure_count: 0,
+            disabled_at: None,
+            disabled_reason: None,
+            created_by: Uuid::from_u128(3),
+            updated_by: Uuid::from_u128(3),
+            created_at: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
+            updated_at: Utc.timestamp_opt(1_700_000_001, 0).unwrap(),
+        }
+    }
+
+    fn slack_row(masked: &str) -> SubscriptionRow {
+        SubscriptionRow {
+            id: Uuid::from_u128(10),
+            workspace_id: Uuid::from_u128(2),
+            format: SubscriptionFormat::Slack,
+            url: None,
+            url_masked: Some(masked.to_string()),
             event_kinds: vec!["mention".into()],
             enabled: true,
             delivery_failure_count: 0,
@@ -406,12 +592,15 @@ mod tests {
         })
         .expect("serialize");
         let row = &json["eventSubscription"];
-        for forbidden in ["secret", "secretRef", "signingSecret"] {
+        for forbidden in ["secret", "secretRef", "signingSecret", "urlSealed"] {
             assert!(
                 row.get(forbidden).is_none(),
                 "the signing secret is answered once, by create: {json}"
             );
         }
+        assert_eq!(row["format"], "oort");
+        assert_eq!(row["url"], "https://example.com/hook");
+        assert!(row.get("urlMasked").is_none());
         assert_eq!(row["createdAtMs"], 1_700_000_000_000_i64);
         assert!(
             row.get("disabledAtMs").is_none(),
@@ -419,27 +608,88 @@ mod tests {
         );
     }
 
-    /// Create is the only response on this surface with a `secret`, and it
-    /// carries the version/algorithm a subscriber needs to verify with.
-    ///
-    /// The placeholder is deliberately NOT spelled like a real credential
-    /// (`momo_evtsec_v1.<base64url>`): a key-shaped literal in a source file is
-    /// what a secret scanner is built to flag, and a test that has to be
-    /// allow-listed to stay green teaches everyone to allow-list. The assertion
-    /// does not care what the string is — only that it round-trips.
     #[test]
     fn only_create_reveals_and_it_names_the_scheme() {
         const PLACEHOLDER: &str = "not-a-secret";
         let json: Value = serde_json::to_value(CreatedEventSubscriptionResponse {
             event_subscription: subscription_dto(row()),
-            secret: PLACEHOLDER.into(),
-            signature_version: SIGNATURE_VERSION,
-            algorithm: ALGORITHM,
+            secret: Some(PLACEHOLDER.into()),
+            signature_version: Some(SIGNATURE_VERSION),
+            algorithm: Some(ALGORITHM),
         })
         .expect("serialize");
         assert_eq!(json["secret"], PLACEHOLDER);
         assert_eq!(json["signatureVersion"], "v1");
         assert_eq!(json["algorithm"], "HMAC-SHA256");
+    }
+
+    #[test]
+    fn slack_and_discord_dtos_expose_only_masked_host_and_last_four_and_no_signing_secret() {
+        let secret_marker = "UNIQUE_SLACK_SECRET_MARKER_7890";
+        let full_url =
+            format!("https://hooks.slack.com/services/T11111111/B22222222/{secret_marker}");
+        let parsed =
+            momo_webhook::validated_url_for_format(&full_url, SubscriptionFormat::Slack, false)
+                .unwrap();
+        let masked = masked_subscription_url(&parsed);
+        let created = serde_json::to_value(CreatedEventSubscriptionResponse {
+            event_subscription: subscription_dto(slack_row(&masked)),
+            secret: None,
+            signature_version: None,
+            algorithm: None,
+        })
+        .expect("serialize");
+
+        let rendered = created.to_string();
+        assert!(
+            !rendered.contains("UNIQUE_SLACK_SECRET_MARKER"),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("T11111111"), "{rendered}");
+        assert!(!rendered.contains("B22222222"), "{rendered}");
+        assert_eq!(created["eventSubscription"]["format"], "slack");
+        assert_eq!(
+            created["eventSubscription"]["url"],
+            "hooks.slack.com/••••7890"
+        );
+        assert_eq!(
+            created["eventSubscription"]["urlMasked"],
+            "hooks.slack.com/••••7890"
+        );
+        assert!(created.get("secret").is_none());
+        assert!(created.get("signatureVersion").is_none());
+        assert!(created.get("algorithm").is_none());
+    }
+
+    #[test]
+    fn parse_format_defaults_to_oort_and_rejects_unknown_values_with_coded_400() {
+        assert_eq!(parse_format(None).unwrap(), SubscriptionFormat::Oort);
+        assert_eq!(
+            parse_format(Some("oort")).unwrap(),
+            SubscriptionFormat::Oort
+        );
+        assert_eq!(
+            parse_format(Some("slack")).unwrap(),
+            SubscriptionFormat::Slack
+        );
+        assert_eq!(
+            parse_format(Some("discord")).unwrap(),
+            SubscriptionFormat::Discord
+        );
+        let err = parse_format(Some("teams")).unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(err.code, Some("invalid_subscription_format"));
+    }
+
+    #[test]
+    fn format_host_refusals_carry_stable_error_codes() {
+        let slack_err = subscription_url_error(SubscriptionUrlError::InvalidSlackDestination);
+        assert_eq!(slack_err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(slack_err.code, Some("invalid_slack_webhook_url"));
+
+        let discord_err = subscription_url_error(SubscriptionUrlError::InvalidDiscordDestination);
+        assert_eq!(discord_err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(discord_err.code, Some("invalid_discord_webhook_url"));
     }
 
     /// A typo'd field must be a rejection. Silently ignoring `eventkinds` would
@@ -455,6 +705,62 @@ mod tests {
             r#"{"url":"https://x/y","eventKinds":["mention"],"channelId":"c"}"#
         )
         .is_err());
+    }
+
+    /// The request DTOs hold the plaintext destination; for slack/discord the
+    /// path is the credential. Their Debug must not print it — negative check on
+    /// the secret path pieces, positive check that the other fields still show.
+    #[test]
+    fn request_debug_never_prints_the_destination_url() {
+        // Assembled from pieces so no line holds a whole credential-shaped URL.
+        let secret_tail = ["DbgMarker", "Q7x", "Z9k"].concat();
+        let url = [
+            "https://",
+            "hooks.slack",
+            ".com/services/",
+            "T0DBG/",
+            "B0DBG/",
+        ]
+        .concat()
+            + &secret_tail;
+        let create: CreateEventSubscriptionRequest = serde_json::from_value(serde_json::json!({
+            "url": url,
+            "eventKinds": ["mention"],
+            "format": "slack",
+        }))
+        .expect("decode create");
+        let update: UpdateEventSubscriptionRequest = serde_json::from_value(serde_json::json!({
+            "url": url,
+            "eventKinds": ["approval_request"],
+            "enabled": false,
+        }))
+        .expect("decode update");
+
+        for printed in [
+            format!("{create:?}"),
+            format!("{create:#?}"),
+            format!("{update:?}"),
+            format!("{update:#?}"),
+        ] {
+            for piece in [secret_tail.as_str(), "T0DBG", "B0DBG", "/services/"] {
+                assert!(
+                    !printed.contains(piece),
+                    "Debug leaked {piece:?}: {printed}"
+                );
+            }
+            assert!(printed.contains("<redacted>"), "{printed}");
+        }
+        let create_debug = format!("{create:?}");
+        assert!(create_debug.contains("mention"), "{create_debug}");
+        assert!(create_debug.contains("slack"), "{create_debug}");
+        let update_debug = format!("{update:?}");
+        assert!(update_debug.contains("approval_request"), "{update_debug}");
+        assert!(update_debug.contains("false"), "{update_debug}");
+
+        // An update without a url prints None, not the placeholder.
+        let no_url: UpdateEventSubscriptionRequest =
+            serde_json::from_str(r#"{"enabled":true}"#).expect("decode");
+        assert!(format!("{no_url:?}").contains("url: None"));
     }
 
     #[test]

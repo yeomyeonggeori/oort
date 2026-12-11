@@ -5,8 +5,10 @@
 //!   (within the next [`FOLLOW_LINES`] lines);
 //! * **follow-up** — left to the api's follow-up removal (L7 5). Only the notifier's two writes
 //!   (approval expiry, abandoned lease) may be here; a third turns this red;
-//! * **via claim** — the connector-closure CTE inside the gateway claim (`momo-outbox`, which cannot
-//!   see `momo-messaging`): every claim call site calls `on_agent_jobs_released_in_tx` after it.
+//! * **via claim** — the connector-closure, teammate-call-closure, and archived-channel-closure
+//!   CTEs inside the gateway claim (`momo-outbox`, which cannot see `momo-messaging`): every claim
+//!   call site, and every direct call of the archived-channel closure, calls
+//!   `on_agent_jobs_released_in_tx` after it.
 //!
 //! A new terminal write anywhere in `crates/*/src` or `bins/*/src` that is in none of the three
 //! turns this test red. And the notifier's sources name no `status_reaction` and no `reaction`
@@ -29,9 +31,12 @@ const FOLLOW_UP_ALLOWED: [&str; 2] = [
     "bins/momo-notifier/src/run_stall_sweep.rs",
 ];
 const VIA_CLAIM: &str = "crates/momo-outbox/src/gateway.rs";
-const CLAIM_CALLS: [&str; 2] = [
+const CLAIM_CALLS: [&str; 3] = [
     "claim_hosted_gateway_jobs_in_tx(",
     "claim_gateway_jobs_in_tx(",
+    // ADR-0229 R22 (#6666): the archived-channel closure also runs outside a claim (the hosted
+    // inbox read), and is held to the same release sweep there.
+    "close_archived_channel_jobs_in_tx(",
 ];
 
 fn root() -> PathBuf {
@@ -168,11 +173,11 @@ fn the_connector_closure_inside_the_claim_is_followed_by_a_release_sweep() {
         .find(|(file, _)| file.ends_with(VIA_CLAIM))
         .expect("gateway.rs");
     let closures = production(&gateway.1).matches("UPDATE agent_run").count();
-    // #6760: the connector closure and the teammate-call closure, both run only inside the claim
-    // (`claim_gateway_jobs` calls them back to back), so the release sweep below covers both.
+    // #3938 connector closure, #6760 teammate-call closure (both run only inside the claim),
+    // and ADR-0229 R22 (#6666) archived-channel closure (runs inside the claim and hosted inbox).
     assert_eq!(
-        closures, 2,
-        "momo-outbox gateway.rs: two terminal CTEs expected (connector · teammate call)"
+        closures, 3,
+        "momo-outbox gateway.rs: three terminal CTEs expected (connector · teammate call · archived channel)"
     );
     let claim_body = production(&gateway.1);
     let connector = claim_body

@@ -5299,3 +5299,125 @@ async fn a_credential_that_is_not_a_session_row_is_refused_not_let_through() {
     .unwrap();
     assert_eq!(armed, 0, "nothing was armed");
 }
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666): a schedule into an archived channel
+// ---------------------------------------------------------------------------
+
+async fn set_channel_archived(su: &PgPool, channel: Uuid, archived: bool) {
+    sqlx::query(
+        "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+    )
+    .bind(channel)
+    .bind(archived)
+    .execute(su)
+    .await
+    .expect("set channel archived_at");
+}
+
+/// **A due schedule into an archived channel is not sent: it closes `failed` and keeps its
+/// text.** The row is not deleted, nothing lands in the channel, and restoring the channel does
+/// not send it on its own (the author re-arms it). A new schedule after the restore goes out
+/// (positive control).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn r22_a_due_schedule_into_an_archived_channel_fails_and_keeps_its_row() {
+    let _lock = test_lock().await;
+    let mut rig = Rig::new().await;
+    let fx = fixture(&rig.su, "sm-r22-tick").await;
+
+    let held = insert_schedule(
+        &rig.su,
+        fx.workspace,
+        fx.channel,
+        fx.a.id,
+        "queued before archive",
+        -2,
+        None,
+    )
+    .await;
+    set_channel_archived(&rig.su, fx.channel, true).await;
+    let messages_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+            .bind(fx.channel)
+            .fetch_one(&rig.su)
+            .await
+            .unwrap();
+
+    let report = rig.tick().await;
+    assert!(report.sent.is_empty(), "{report:?}");
+    assert_eq!(
+        report.failed.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        vec![held],
+        "{report:?}"
+    );
+    assert!(row_exists(&rig.su, held).await, "the row is not deleted");
+    let snap = row(&rig.su, held).await;
+    assert_eq!(snap.status, "failed");
+    assert_eq!(snap.reason.as_deref(), Some("not_allowed"));
+    assert_eq!(
+        snap.body.as_deref(),
+        Some("queued before archive"),
+        "the text is kept"
+    );
+    assert_eq!(messages_of(&rig.su, held).await, 0);
+    let messages_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+            .bind(fx.channel)
+            .fetch_one(&rig.su)
+            .await
+            .unwrap();
+    assert_eq!(
+        messages_after, messages_before,
+        "nothing landed in the channel"
+    );
+
+    set_channel_archived(&rig.su, fx.channel, false).await;
+    let fresh = insert_schedule(
+        &rig.su,
+        fx.workspace,
+        fx.channel,
+        fx.a.id,
+        "after restore",
+        -2,
+        None,
+    )
+    .await;
+    let report = rig.tick().await;
+    assert_eq!(report.sent, vec![fresh], "{report:?}");
+    assert_eq!(messages_of(&rig.su, fresh).await, 1);
+    assert_eq!(
+        row(&rig.su, held).await.status,
+        "failed",
+        "the failed row is not sent on its own after the restore"
+    );
+    assert_eq!(messages_of(&rig.su, held).await, 0);
+}
+
+/// **`send-now` on a schedule into an archived channel answers 409 and closes the row
+/// `failed`** — the existing send-now shape (a refused send closes its row), pinned here so a
+/// change to it is a reviewed one. Nothing lands in the channel.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn r22_send_now_into_an_archived_channel_is_409_and_closes_the_row() {
+    let _lock = test_lock().await;
+    let rig = Rig::new().await;
+    let fx = fixture(&rig.su, "sm-r22-now").await;
+    let ta = rig.token(fx.workspace, &fx.a).await;
+
+    let (status, created) = rig
+        .create(&ta, fx.workspace, fx.channel, create_body("later", 600))
+        .await;
+    assert_eq!(status, 201, "{created}");
+    let id = scheduled_id(&created);
+    set_channel_archived(&rig.su, fx.channel, true).await;
+
+    let (status, refused) = rig.send_now(&ta, fx.workspace, &id.to_string()).await;
+    assert_eq!(status, 409, "{refused}");
+    assert_eq!(error_code(&refused), Some("not_allowed"), "{refused}");
+    let snap = row(&rig.su, id).await;
+    assert_eq!(snap.status, "failed");
+    assert_eq!(snap.reason.as_deref(), Some("not_allowed"));
+    assert_eq!(snap.body.as_deref(), Some("later"), "the text is kept");
+    assert_eq!(messages_of(&rig.su, id).await, 0);
+}

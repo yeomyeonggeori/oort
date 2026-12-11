@@ -78,12 +78,12 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{
-    active_workspace_role, dev_credential_owner_in_tx, has_active_realtime_credential,
-    issue_dev_card_with_policy_in_tx, list_dev_credentials_in_tx,
-    load_workspace_dev_access_policy_in_tx, normalized_current_password,
-    normalized_dev_channel_ids, normalized_dev_label, normalized_dev_scope_cap,
-    normalized_dev_scopes, revoke_dev_credential_in_tx, revoke_dev_self_in_tx,
-    update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
+    active_workspace_role, dev_credential_owner_in_tx, dev_role_allows_scopes,
+    dev_scope_combination_error, has_active_realtime_credential, issue_dev_card_with_policy_in_tx,
+    list_dev_credentials_in_tx, load_workspace_dev_access_policy_in_tx,
+    normalized_current_password, normalized_dev_channel_ids, normalized_dev_label,
+    normalized_dev_scope_cap, normalized_dev_scopes, revoke_dev_credential_in_tx,
+    revoke_dev_self_in_tx, update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
     verify_current_password_in_tx, DevAccessPolicy, DevCredentialRecord, DevForm, DevIdentity,
     DevIssueError, DevListScope, DevScopeCapError, DevTool, IssuedDevCard, NewDevCard,
     PasswordCheck, Principal, WorkspaceDevAccessPolicy, WorkspaceRole, DEV_CREDENTIAL_KIND_CARD,
@@ -124,6 +124,11 @@ pub(crate) const PASSWORD_RECHECK_FAILURES_PER_WINDOW: u32 = 5;
 const CODE_ROUTE_NOT_ALLOWED: &str = "dev_route_not_allowed";
 pub(crate) const CODE_ACCESS_DENIED: &str = "dev_access_denied";
 pub(crate) const CODE_SCOPE_CAPPED: &str = crate::dev_access::CODE_SCOPE_CAPPED;
+/// A scope set that breaks the 증보 D15 combination rules (400).
+pub(crate) const CODE_SCOPE_COMBINATION: &str = "dev_scope_combination";
+/// A scope above the caller's role ceiling at issuance — a guest asking for more than
+/// 「읽기」 (400; the door answers the same code with 403 on use, 증보 D16 · D29).
+pub(crate) const CODE_SCOPE_DENIED: &str = crate::dev_access::CODE_SCOPE_DENIED;
 pub(crate) const CODE_CREDENTIAL_LIMIT: &str = "dev_credential_limit";
 const CODE_CREDENTIAL_REQUIRED: &str = "dev_credential_required";
 pub(crate) const CODE_PASSWORD_INCORRECT: &str = "current_password_incorrect";
@@ -136,11 +141,13 @@ const AUDIT_ISSUE_DENIED: &str = "dev_token.issue_denied";
 pub(crate) const AUDIT_REVOKED: &str = "dev_token.revoked";
 pub const AUDIT_POLICY_UPDATED: &str = "dev_token.policy_updated";
 pub const AUDIT_SCOPE_CAP_UPDATED: &str = "dev_token.scope_cap_updated";
+pub const AUDIT_GUESTS_ALLOWED_UPDATED: &str = "dev_token.guests_allowed_updated";
 const SCHEMA_ISSUED: &str = "momo.dev_token.issued.v1";
 const SCHEMA_ISSUE_DENIED: &str = "momo.dev_token.issue_denied.v1";
 pub(crate) const SCHEMA_REVOKED: &str = "momo.dev_token.revoked.v1";
 const SCHEMA_POLICY_UPDATED: &str = "momo.dev_token.policy_updated.v1";
 const SCHEMA_SCOPE_CAP_UPDATED: &str = "momo.dev_token.scope_cap_updated.v1";
+const SCHEMA_GUESTS_ALLOWED_UPDATED: &str = "momo.dev_token.guests_allowed_updated.v1";
 /// The audit target: the list's id — a card's token id, or a login lineage's id.
 pub(crate) const AUDIT_TARGET: &str = "dev_credential";
 
@@ -190,6 +197,26 @@ pub(crate) fn scope_capped_bad_request() -> ApiError {
         StatusCode::BAD_REQUEST,
         CODE_SCOPE_CAPPED,
         "requested scope is disabled by workspace developer-access policy",
+    )
+}
+
+/// 400 `dev_scope_combination` — a scope chosen without the scopes it needs, or a scope a
+/// channel-restricted connection cannot carry (ADR-0216 증보 D15).
+pub(crate) fn scope_combination_bad_request() -> ApiError {
+    ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        CODE_SCOPE_COMBINATION,
+        "this combination of scopes is not allowed",
+    )
+}
+
+/// 400 `dev_scope_denied` — a scope above the caller's role ceiling (a guest's connection
+/// reads only, ADR-0216 증보 D29).
+pub(crate) fn role_scope_denied_bad_request() -> ApiError {
+    ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        CODE_SCOPE_DENIED,
+        "this scope is not available to your role",
     )
 }
 
@@ -319,6 +346,9 @@ fn validated_issue(request: CreateDevCredentialRequest) -> Result<ValidatedIssue
         // `null` would otherwise read as "every channel".
         OptionalPatch::Set(_) => return Err(invalid_field("channelIds")),
     };
+    if dev_scope_combination_error(&scopes, channel_ids.is_some()).is_some() {
+        return Err(scope_combination_bad_request());
+    }
     let expires_in_days = match request.expires_in_days {
         OptionalPatch::Absent => validated_dev_card_days(None),
         OptionalPatch::Set(Some(days)) => validated_dev_card_days(Some(days)),
@@ -346,6 +376,7 @@ fn validated_issue(request: CreateDevCredentialRequest) -> Result<ValidatedIssue
 struct ValidatedPolicyUpdate {
     policy: Option<DevAccessPolicy>,
     allowed_scopes: Option<Vec<String>>,
+    guests_allowed: Option<bool>,
 }
 
 /// The 400s of `PATCH …/dev-access` (ADR-0216 D3 · 증보 D16), pure and DB-free.
@@ -372,14 +403,20 @@ fn validated_policy_update(
         }
         OptionalPatch::Set(None) => return Err(invalid_field("allowedScopes")),
     };
-    if policy.is_none() && allowed_scopes.is_none() {
+    let guests_allowed = match request.guests_allowed {
+        OptionalPatch::Absent => None,
+        OptionalPatch::Set(Some(value)) => Some(value),
+        OptionalPatch::Set(None) => return Err(invalid_field("guestsAllowed")),
+    };
+    if policy.is_none() && allowed_scopes.is_none() && guests_allowed.is_none() {
         return Err(ApiError::bad_request(
-            "at least one of policy or allowedScopes is required",
+            "at least one of policy, allowedScopes or guestsAllowed is required",
         ));
     }
     Ok(ValidatedPolicyUpdate {
         policy,
         allowed_scopes,
+        guests_allowed,
     })
 }
 
@@ -460,7 +497,8 @@ fn policy_view(
     DevAccessPolicyResponse {
         policy: ws_policy.policy.as_str(),
         allowed_scopes: ws_policy.effective_allowed_scopes(),
-        can_create: ws_policy.policy.allows(role),
+        guests_allowed: ws_policy.guests_allowed,
+        can_create: ws_policy.admits(role),
         can_manage_all: role.is_admin(),
     }
 }
@@ -758,6 +796,7 @@ pub async fn update_policy(
                     caller,
                     update.policy,
                     update.allowed_scopes,
+                    update.guests_allowed,
                 )
                 .await?;
 
@@ -799,9 +838,28 @@ pub async fn update_policy(
                     .await?;
                 }
 
+                if applied.guests_allowed_changed {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, AUDIT_GUESTS_ALLOWED_UPDATED)
+                            .by(caller)
+                            .target("workspace", workspace_id)
+                            .via_token(via_token)
+                            .with_schema(
+                                SCHEMA_GUESTS_ALLOWED_UPDATED,
+                                json!({
+                                    "before": applied.before.guests_allowed,
+                                    "after": applied.after.guests_allowed,
+                                }),
+                            ),
+                    )
+                    .await?;
+                }
+
                 Ok(Ok(UpdateDevAccessPolicyResponse {
                     policy: applied.after.policy.as_str(),
                     allowed_scopes: applied.after.effective_allowed_scopes(),
+                    guests_allowed: applied.after.guests_allowed,
                     revoked_tokens: applied.revoked.tokens,
                 }))
             })
@@ -870,7 +928,7 @@ pub async fn issue(
                 //     spending a password attempt.
                 let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
                 let role = active_workspace_role(conn, workspace_id, member_id).await?;
-                if !role.is_some_and(|role| ws_policy.policy.allows(role)) {
+                let Some(role) = role.filter(|role| ws_policy.admits(*role)) else {
                     return deny_issue(
                         conn,
                         workspace_id,
@@ -879,6 +937,10 @@ pub async fn issue(
                         IssueDenial::Policy,
                     )
                     .await;
+                };
+                // 증보 D29: a guest's connection reads only — refused before the password.
+                if !dev_role_allows_scopes(role.as_db_label(), &issue.card.scopes) {
+                    return Ok(Err(role_scope_denied_bad_request()));
                 }
                 if !ws_policy.capped_scopes_for(&issue.card.scopes).is_empty() {
                     return Ok(Err(scope_capped_bad_request()));
@@ -1001,6 +1063,10 @@ pub async fn issue(
                         .await
                     }
                     Err(DevIssueError::ScopeCapped) => Ok(Err(scope_capped_bad_request())),
+                    Err(DevIssueError::ScopeCombination) => {
+                        Ok(Err(scope_combination_bad_request()))
+                    }
+                    Err(DevIssueError::RoleScopeDenied) => Ok(Err(role_scope_denied_bad_request())),
                     Err(DevIssueError::InvalidInput(field)) => {
                         Ok(Err(invalid_field(wire_field(field))))
                     }
@@ -1375,17 +1441,26 @@ mod tests {
     }
 
     #[test]
-    fn the_tool_is_one_of_four_exact_values() {
+    fn the_tool_is_one_of_six_exact_values() {
         for (wire, tool) in [
             ("claude_code", DevTool::ClaudeCode),
             ("codex", DevTool::Codex),
             ("cli", DevTool::Cli),
             ("other", DevTool::Other),
+            ("grok_build", DevTool::GrokBuild),
+            ("antigravity", DevTool::Antigravity),
         ] {
             let issue = validated(body_with(json!({ "tool": wire }))).expect(wire);
             assert_eq!(issue.card.tool, tool);
         }
-        for wire in ["Claude Code", "CLI", "claude-code", ""] {
+        for wire in [
+            "Claude Code",
+            "CLI",
+            "claude-code",
+            "grok",
+            "Antigravity",
+            "",
+        ] {
             assert_400(validated(body_with(json!({ "tool": wire }))), wire);
         }
     }
@@ -1395,8 +1470,8 @@ mod tests {
         assert_400(validated(body_with(json!({ "scopes": [] }))), "[]");
         assert_400(validated(body_with(json!({ "scopes": null }))), "null");
         assert_400(
-            validated(body_with(json!({ "scopes": ["dev:search"] }))),
-            "the reserved search scope",
+            validated(body_with(json!({ "scopes": ["dev:work:read"] }))),
+            "a work scope (it arrives with the work screen, ADR-0216 증보 R35)",
         );
         assert_400(
             validated(body_with(json!({ "scopes": ["messages:read"] }))),
@@ -1408,16 +1483,35 @@ mod tests {
             )),
             "one unknown among known",
         );
-        let write = validated(body_with(json!({ "scopes": ["dev:messages:write"] })))
-            .expect("write on its own");
+        // ADR-0216 증보 D15: the write scope needs every read scope — a 400
+        // `dev_scope_combination` before any database work.
+        let alone = validated(body_with(json!({ "scopes": ["dev:messages:write"] })))
+            .expect_err("write on its own");
+        assert_eq!(alone.code, Some(CODE_SCOPE_COMBINATION));
+        let write = validated(body_with(json!({ "scopes": [
+            "dev:messages:write", "dev:channels:read", "dev:messages:read", "dev:inbox:read"
+        ] })))
+        .expect("write with every read scope");
         assert_eq!(
             write.card.scopes,
             vec![
                 SCOPE_DEV_IDENTITY.to_string(),
-                SCOPE_DEV_MESSAGES_WRITE.to_string()
+                "dev:channels:read".to_string(),
+                "dev:messages:read".to_string(),
+                SCOPE_DEV_MESSAGES_WRITE.to_string(),
+                "dev:inbox:read".to_string(),
             ],
             "dev:identity is always added"
         );
+        // A channel-restricted card cannot carry 「새 DM 열기」 or 「멤버 보기」 (증보 D22 · D28).
+        for scope in ["dev:members:read", "dev:dms:open"] {
+            let restricted = validated(body_with(json!({
+                "scopes": ["dev:channels:read", "dev:messages:read", "dev:inbox:read", scope],
+                "channelIds": [Uuid::nil()],
+            })))
+            .expect_err(scope);
+            assert_eq!(restricted.code, Some(CODE_SCOPE_COMBINATION), "{scope}");
+        }
     }
 
     #[test]
@@ -1629,7 +1723,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_switch_lets_owners_and_admins_create() {
+    fn the_default_switch_admits_every_human_role_and_admins_only_owners_and_admins() {
         let default_policy = WorkspaceDevAccessPolicy::default_unconfigured();
         let explicit_full = WorkspaceDevAccessPolicy {
             policy: DevAccessPolicy::Admins,
@@ -1639,27 +1733,50 @@ mod tests {
                     .map(|s| (*s).to_string())
                     .collect(),
             ),
+            guests_allowed: true,
         };
-        for (role, can_create, can_manage_all) in [
+        for (role, can_create_under_admins, can_manage_all) in [
             (WorkspaceRole::Owner, true, true),
             (WorkspaceRole::Admin, true, true),
             (WorkspaceRole::Member, false, false),
             (WorkspaceRole::Guest, false, false),
         ] {
-            let expected = json!({
-                "policy": "admins",
-                "allowedScopes": momo_auth::DEV_SCOPES,
-                "canCreate": can_create,
-                "canManageAll": can_manage_all,
-            });
+            // ADR-0216 증보 D13: nothing stored = `members` + guests allowed — every human role.
             let view =
                 serde_json::to_value(policy_view(&default_policy, role)).expect("serializes");
-            assert_eq!(view, expected, "{role:?}");
-            // Explicit full allow-list renders the exact same policy response shape as NULL.
+            assert_eq!(
+                view,
+                json!({
+                    "policy": "members",
+                    "allowedScopes": momo_auth::DEV_SCOPES,
+                    "guestsAllowed": true,
+                    "canCreate": true,
+                    "canManageAll": can_manage_all,
+                }),
+                "{role:?}"
+            );
+            // `admins` with an explicit full allow-list: the same allowedScopes as NULL.
             let full_view =
                 serde_json::to_value(policy_view(&explicit_full, role)).expect("serializes");
-            assert_eq!(full_view, expected, "explicit full {role:?}");
+            assert_eq!(
+                full_view,
+                json!({
+                    "policy": "admins",
+                    "allowedScopes": momo_auth::DEV_SCOPES,
+                    "guestsAllowed": true,
+                    "canCreate": can_create_under_admins,
+                    "canManageAll": can_manage_all,
+                }),
+                "explicit full {role:?}"
+            );
         }
+        // Guests off: a guest cannot create under `members`; nobody else changes.
+        let guests_off = WorkspaceDevAccessPolicy {
+            guests_allowed: false,
+            ..default_policy.clone()
+        };
+        assert!(!policy_view(&guests_off, WorkspaceRole::Guest).can_create);
+        assert!(policy_view(&guests_off, WorkspaceRole::Member).can_create);
     }
 
     #[test]
@@ -1676,8 +1793,9 @@ mod tests {
             json!({ "allowedScopes": null }),
             json!({ "allowedScopes": [] }),
             json!({ "allowedScopes": ["dev:channels:read", "dev:messages:read"] }),
-            json!({ "allowedScopes": ["dev:identity", "dev:search"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:read"] }),
             json!({ "allowedScopes": ["dev:identity", "messages:read"] }),
+            json!({ "guestsAllowed": null }),
         ] {
             let req = parse(bad.clone()).expect("parses as request struct");
             let err = validated_policy_update(req).expect_err(&format!("must fail: {bad}"));
