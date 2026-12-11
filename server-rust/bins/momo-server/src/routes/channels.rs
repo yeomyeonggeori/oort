@@ -45,7 +45,20 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use chrono::SecondsFormat;
+use momo_agent::{
+    downgrade_channel_read_grant_in_tx, insert_direct_add_channel_read_grant_in_tx,
+    judge_channel_read_grant_manager_access, judge_direct_add_grant_authority,
+    judge_tier_downgrade, load_channel_read_grant_state_in_tx, lock_live_channel_read_grant_in_tx,
+    AgentChannelReadGrant, AgentClassification, AgentClassificationStatus,
+    ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind, ChannelReadTier,
+    ChannelReadTierTransition, RegistrationCallerRole, AUDIT_CHANNEL_READ_GRANT_APPROVED,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA, CODE_CHANNEL_ACCESS_LAYER_DISABLED,
+    CODE_CHANNEL_ARCHIVED, CODE_CLASSIFICATION_PENDING, CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
+    CODE_READ_GRANT_ALREADY_EXISTS, CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+};
 use momo_auth::Principal;
+use momo_db::sqlx::{self, Row};
 use momo_messaging::{
     active_expression_name_in_tx, active_workspace_role, add_channel_member_in_tx,
     archive_channel_in_tx, channel_icon_audit_detail, channel_summary_in_tx,
@@ -71,7 +84,8 @@ use crate::dev_credential::DevCredential;
 use crate::dto::{
     ActiveHuddleDto, AddChannelMemberRequest, BrowseChannelDto, BrowseChannelsQuery,
     BrowseChannelsResponse, ChannelDto, ChannelIconDto, ChannelJoinResponse, ChannelMembershipDto,
-    ChannelMembershipResponse, CreateChannelRequest, CreateChannelResponse,
+    ChannelMembershipResponse, ChannelReadGrantDto, ChannelReadGrantResponse, CreateChannelRequest,
+    CreateChannelResponse, DowngradeChannelReadGrantRequest, DowngradeChannelReadGrantResponse,
     NotificationPrefResponse, UpdateChannelResponse, UpdateNotificationPrefRequest,
     WorkspaceChannelsResponse,
 };
@@ -603,7 +617,10 @@ pub async fn update(
                             return Ok(Err(ApiError::not_found(CHANNEL_EDIT_NOT_FOUND)));
                         }
                         ChannelIconChange::Unchanged => {}
-                        ChannelIconChange::Changed { previous } => {
+                        ChannelIconChange::Changed {
+                            previous,
+                            previous_rejected,
+                        } => {
                             momo_db::audit::write_audit(
                                 conn,
                                 &momo_db::audit::AuditEntry::new(workspace_id, "channel.icon")
@@ -616,6 +633,7 @@ pub async fn update(
                                             previous.as_ref(),
                                             desired_icon.as_ref(),
                                             icon_expression_name.as_deref(),
+                                            previous_rejected,
                                         ),
                                     ),
                             )
@@ -839,7 +857,7 @@ pub async fn archive(
         })
         .await;
 
-    let summary = settle_db("channels.archive", outcome)?;
+    let summary = super::work_item_handoffs::settle_work_item_db("channels.archive", outcome)?;
     Ok(Json(UpdateChannelResponse {
         channel: channel_dto(&summary),
     }))
@@ -947,7 +965,7 @@ pub async fn unarchive(
         Err(error) if is_channel_name_conflict(&error) => Ok(Err(channel_name_conflict())),
         other => other,
     };
-    let summary = settle_db("channels.unarchive", outcome)?;
+    let summary = super::work_item_handoffs::settle_work_item_db("channels.unarchive", outcome)?;
     Ok(Json(UpdateChannelResponse {
         channel: channel_dto(&summary),
     }))
@@ -1354,66 +1372,742 @@ pub async fn notification_pref(
     }))
 }
 
+const CHANNEL_READ_GRANT_HUMAN_ONLY: &str =
+    "channel read grants require a person's full app session";
+const CHANNEL_READ_GRANT_NOT_FOUND: &str = "channel or agent not found";
+const CHANNEL_READ_GRANT_FORBIDDEN: &str = "channel approval authority required";
+
+fn require_channel_read_grant_session(
+    principal: &Principal,
+    full: Option<Extension<FullPersonSession>>,
+) -> Result<(), ApiError> {
+    require_human(principal, CHANNEL_READ_GRANT_HUMAN_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(CHANNEL_READ_GRANT_HUMAN_ONLY));
+    }
+    Ok(())
+}
+
+fn to_registration_caller_role(role: momo_auth::WorkspaceRole) -> RegistrationCallerRole {
+    match role {
+        momo_auth::WorkspaceRole::Owner => RegistrationCallerRole::Owner,
+        momo_auth::WorkspaceRole::Admin => RegistrationCallerRole::Admin,
+        momo_auth::WorkspaceRole::Member => RegistrationCallerRole::Member,
+        momo_auth::WorkspaceRole::Guest => RegistrationCallerRole::Guest,
+    }
+}
+
+fn channel_read_grant_dto(grant: &AgentChannelReadGrant) -> ChannelReadGrantDto {
+    ChannelReadGrantDto {
+        id: grant.id.to_string(),
+        workspace_id: grant.workspace_id.to_string(),
+        channel_id: grant.channel_id.to_string(),
+        agent_member_id: grant.agent_member_id.to_string(),
+        tier: grant.tier.as_str().to_string(),
+        grant_source: grant.grant_source.as_str().to_string(),
+        approved_by_member_id: grant.approved_by_member_id.map(|id| id.to_string()),
+        approved_at_ms: grant.approved_at_ms,
+        revoked_by_member_id: grant.revoked_by_member_id.map(|id| id.to_string()),
+        revoked_at_ms: grant.revoked_at_ms,
+    }
+}
+
+fn parse_read_tier_param(raw: &str) -> Result<ChannelReadTier, ApiError> {
+    ChannelReadTier::parse(raw.trim()).ok_or_else(|| {
+        ApiError::bad_request(
+            "invalid read tier; expected mention_thread, since_approved, or history",
+        )
+    })
+}
+
 /// `POST /v1/workspaces/{ws}/channels/{ch}/members` — put a member (human **or**
-/// agent) into a channel (Swift `ChannelRoutes.addMember`, :168-236).
+/// agent) into a channel (Swift `ChannelRoutes.addMember`, :168-236), and
+/// optionally stamp an initial channel read-tier grant when adding a classified
+/// team agent (ADR-0229 R30, #6646).
 ///
-/// **This is the endpoint that makes an agent mentionable.** `POST …/agents`
-/// stops at the workspace identity boundary on purpose, so until a `membership`
-/// row exists an `@handle` resolves to an audited `agent_not_channel_member`
-/// no-op rather than a run (`momo_agent::mention`). B5.2 had to seed that row by
-/// hand in its own conformance test and recorded the gap; this closes it.
+/// When `readTier` is omitted, behavior is unchanged: workspace owner/admin
+/// adds any active member (human or agent) with 0 read-grant rows.
 ///
-/// There is **no agent branch here** (invariant #5): the statement joins `member`
-/// without looking at `kind`, so a human and an agent are added by the same row
-/// through the same authority. Any branch would be the first crack in "an agent
-/// is a member".
-///
-/// Authorization is workspace owner/admin — the same authority that creates
-/// channels (ADR-0128), because adding a member changes who can read a room's
-/// history, which is not a per-message decision.
+/// When `readTier` is supplied:
+/// * Requires a person's full app session and `state.channel_access_layer_enabled`.
+/// * Requires both direct-add authority (workspace owner/admin) and approval
+///   authority on the target channel (R30 + R24). A channel-only admin is
+///   refused 403 with 0 writes and 0 audit rows.
+/// * Refuses archived channels (`409 channel_archived`), non-agent targets
+///   (`400`), pending-classification agents (`409 classification_pending`),
+///   personal agents (`409 personal_agent_direct_grant_forbidden`), and agents
+///   that already hold a live grant in the channel (`409 read_grant_already_exists`).
+/// * Commits membership, exactly one `agent_channel_read_grant` row, and
+///   exactly one audit row (`channel.agent_read_grant.approved`) in a single
+///   tenant transaction.
 pub async fn add_member(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
     Path((workspace, channel)): Path<(String, String)>,
     Json(request): Json<AddChannelMemberRequest>,
 ) -> Result<Json<ChannelMembershipResponse>, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
-    // Shape before connection (MOMO-362): a bad role costs no transaction.
+    // Shape before connection (MOMO-362): a bad role or tier costs no transaction.
     let role = normalize_membership_role(request.role.as_deref())
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    let chosen_tier = match request.read_tier.as_deref() {
+        Some(raw) => Some(parse_read_tier_param(raw)?),
+        None => None,
+    };
     let member_id = request.member_id;
 
-    let outcome: DbRejectable<ChannelMembership> =
+    if chosen_tier.is_some() {
+        require_channel_read_grant_session(&principal, full)?;
+        if !state.channel_access_layer_enabled {
+            return Err(ApiError::coded(
+                StatusCode::CONFLICT,
+                CODE_CHANNEL_ACCESS_LAYER_DISABLED,
+                "channel access layer is currently disabled",
+            ));
+        }
+    }
+
+    let via_token_id = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<(ChannelMembership, Option<AgentChannelReadGrant>)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                // Authorization and the write share one transaction, so an admin
-                // demoted mid-flight cannot still add the member their check
-                // passed for.
-                let Some(role_of_actor) =
-                    active_workspace_role(conn, workspace_id, principal.member_id).await?
+                let Some(tier) = chosen_tier else {
+                    // Legacy membership-only path (0 read-grant rows).
+                    let Some(role_of_actor) =
+                        active_workspace_role(conn, workspace_id, principal.member_id).await?
+                    else {
+                        return Ok(Err(ApiError::forbidden("not a workspace member")));
+                    };
+                    if !role_of_actor.is_admin() {
+                        return Ok(Err(ApiError::forbidden(
+                            "workspace owner or admin role required",
+                        )));
+                    }
+                    return match add_channel_member_in_tx(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        member_id,
+                        role,
+                    )
+                    .await?
+                    {
+                        Some(membership) => Ok(Ok((membership, None))),
+                        None => Ok(Err(ApiError::not_found("channel or member not found"))),
+                    };
+                };
+
+                // R30 direct add with initial read-tier grant.
+                // Lock order: workspace_membership -> channel -> member/agent -> grant.
+                let Some(ws_role_raw) = momo_auth::active_workspace_role_for_update(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                )
+                .await?
                 else {
                     return Ok(Err(ApiError::forbidden("not a workspace member")));
                 };
-                if !role_of_actor.is_admin() {
+                let ws_role = to_registration_caller_role(ws_role_raw);
+                if !ws_role.is_admin() {
                     return Ok(Err(ApiError::forbidden(
                         "workspace owner or admin role required",
                     )));
                 }
-                match add_channel_member_in_tx(conn, workspace_id, channel_id, member_id, role)
+
+                let ch_row = sqlx::query(
+                    "SELECT c.kind::text AS kind, \
+                            (c.archived_at IS NOT NULL) AS archived, \
+                            (actor_ms.id IS NOT NULL) AS actor_in_channel, \
+                            EXISTS ( \
+                              SELECT 1 \
+                                FROM membership cm \
+                                JOIN member m \
+                                  ON m.workspace_id = cm.workspace_id \
+                                 AND m.id = cm.member_id \
+                                 AND m.kind = 'human' \
+                                 AND m.status = 'active' \
+                                 AND m.deleted_at IS NULL \
+                                JOIN workspace_membership wm \
+                                  ON wm.workspace_id = m.workspace_id \
+                                 AND wm.member_id = m.id \
+                               WHERE cm.workspace_id = c.workspace_id \
+                                 AND cm.channel_id = c.id \
+                                 AND cm.left_at IS NULL \
+                                 AND wm.role <> 'guest' \
+                                 AND (cm.role IN ('owner', 'admin') OR wm.role IN ('owner', 'admin')) \
+                            ) AS channel_has_in_channel_approver \
+                       FROM channel c \
+                       LEFT JOIN membership actor_ms \
+                         ON actor_ms.workspace_id = c.workspace_id \
+                        AND actor_ms.channel_id = c.id \
+                        AND actor_ms.member_id = $3 \
+                        AND actor_ms.left_at IS NULL \
+                      WHERE c.workspace_id = $1 \
+                        AND c.id = $2 \
+                        AND c.kind IN ('public', 'private') \
+                      FOR UPDATE OF c",
+                )
+                .bind(workspace_id)
+                .bind(channel_id)
+                .bind(principal.member_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+
+                let Some(ch_row) = ch_row else {
+                    return Ok(Err(ApiError::not_found("channel or member not found")));
+                };
+                let kind_raw: String = ch_row.try_get("kind")?;
+                let Some(kind) = ChannelReadGrantChannelKind::parse(&kind_raw) else {
+                    return Ok(Err(ApiError::not_found("channel or member not found")));
+                };
+                let archived: bool = ch_row.try_get("archived")?;
+                let actor_in_channel: bool = ch_row.try_get("actor_in_channel")?;
+                let has_approver: bool = ch_row.try_get("channel_has_in_channel_approver")?;
+
+                match judge_direct_add_grant_authority(
+                    ws_role,
+                    kind,
+                    actor_in_channel,
+                    has_approver,
+                ) {
+                    ChannelReadGrantAccessVerdict::Allowed => {}
+                    ChannelReadGrantAccessVerdict::NotFound => {
+                        return Ok(Err(ApiError::not_found("channel or member not found")));
+                    }
+                    ChannelReadGrantAccessVerdict::Forbidden => {
+                        return Ok(Err(ApiError::forbidden(CHANNEL_READ_GRANT_FORBIDDEN)));
+                    }
+                }
+
+                if archived {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_CHANNEL_ARCHIVED,
+                        "cannot create a new channel read grant on an archived channel",
+                    )));
+                }
+
+                let target_row = sqlx::query(
+                    "SELECT m.kind::text AS kind, \
+                            a.classification, \
+                            a.classification_status \
+                       FROM member m \
+                       JOIN workspace_membership wm \
+                         ON wm.workspace_id = m.workspace_id \
+                        AND wm.member_id = m.id \
+                       LEFT JOIN agent a \
+                         ON a.workspace_id = m.workspace_id \
+                        AND a.member_id = m.id \
+                      WHERE m.workspace_id = $1 \
+                        AND m.id = $2 \
+                        AND m.status = 'active' \
+                        AND m.deleted_at IS NULL \
+                      FOR SHARE OF m",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+
+                let Some(target_row) = target_row else {
+                    return Ok(Err(ApiError::not_found("channel or member not found")));
+                };
+                let target_kind: String = target_row.try_get("kind")?;
+                if target_kind != "agent" {
+                    return Ok(Err(ApiError::bad_request(
+                        "readTier is only allowed when adding a team agent",
+                    )));
+                }
+                let class_status_raw: Option<String> =
+                    target_row.try_get("classification_status")?;
+                let class_raw: Option<String> = target_row.try_get("classification")?;
+                let class_status = class_status_raw
+                    .as_deref()
+                    .and_then(AgentClassificationStatus::parse)
+                    .unwrap_or(AgentClassificationStatus::Pending);
+                let classification = class_raw.as_deref().and_then(AgentClassification::parse);
+                if class_status != AgentClassificationStatus::Classified {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_CLASSIFICATION_PENDING,
+                        "agent classification is pending; resolve classification before granting channel read access",
+                    )));
+                }
+                if classification != Some(AgentClassification::Team) {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
+                        "direct channel read grant on add is only allowed for team agents",
+                    )));
+                }
+
+                if lock_live_channel_read_grant_in_tx(conn, workspace_id, channel_id, member_id)
                     .await?
+                    .is_some()
                 {
-                    Some(membership) => Ok(Ok(membership)),
-                    None => Ok(Err(ApiError::not_found("channel or member not found"))),
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_READ_GRANT_ALREADY_EXISTS,
+                        "a live channel read grant already exists for this agent in this channel",
+                    )));
+                }
+
+                // R30 applies only while putting an agent into the channel; an agent
+                // already seated in the room cannot widen its tier via `POST .../members`.
+                let already_seated: bool = sqlx::query_scalar(
+                    "SELECT EXISTS ( \
+                       SELECT 1 \
+                         FROM membership ms \
+                        WHERE ms.workspace_id = $1 \
+                          AND ms.channel_id = $2 \
+                          AND ms.member_id = $3 \
+                          AND ms.left_at IS NULL \
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(channel_id)
+                .bind(member_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                if already_seated {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+                        "agent is already a member of this channel; direct-add readTier cannot widen an existing seat",
+                    )));
+                }
+
+                let Some(membership) =
+                    add_channel_member_in_tx(conn, workspace_id, channel_id, member_id, role)
+                        .await?
+                else {
+                    return Ok(Err(ApiError::not_found("channel or member not found")));
+                };
+
+                let grant = insert_direct_add_channel_read_grant_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    member_id,
+                    tier,
+                    principal.member_id,
+                )
+                .await?;
+
+                momo_db::audit::write_audit(
+                    conn,
+                    &momo_db::audit::AuditEntry::new(
+                        workspace_id,
+                        AUDIT_CHANNEL_READ_GRANT_APPROVED,
+                    )
+                    .by(principal.member_id)
+                    .about(member_id)
+                    .target("channel", channel_id)
+                    .via_token(via_token_id)
+                    .with_schema(
+                        AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA,
+                        serde_json::json!({
+                            "grantId": grant.id,
+                            "channelId": channel_id,
+                            "agentMemberId": member_id,
+                            "tier": grant.tier.as_str(),
+                            "grantSource": grant.grant_source.as_str(),
+                            "approvedAtMs": grant.approved_at_ms,
+                        }),
+                    ),
+                )
+                .await?;
+
+                Ok(Ok((membership, Some(grant))))
+            })
+        })
+        .await;
+
+    let (membership, read_grant) = settle_db("channels.add_member", outcome)?;
+    Ok(Json(ChannelMembershipResponse {
+        membership: membership_dto(&membership),
+        read_grant: read_grant.as_ref().map(channel_read_grant_dto),
+    }))
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` — inspect
+/// an agent's current effective channel read tier and stored grant row
+/// (ADR-0229 D3 · R24 · R31, #6646).
+///
+/// Preserved even while `channel_access_layer_enabled` is off so already-stored
+/// tiers and revocations remain inspectable without losing state.
+pub async fn get_agent_read_grant(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel, agent)): Path<(String, String, String)>,
+) -> Result<Json<ChannelReadGrantResponse>, ApiError> {
+    require_channel_read_grant_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let agent_id = path_uuid(&agent, "invalid agent id")?;
+
+    let outcome: DbRejectable<ChannelReadGrantResponse> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let Some(ws_role_raw) =
+                    momo_auth::active_workspace_role(conn, workspace_id, principal.member_id)
+                        .await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                let ws_role = to_registration_caller_role(ws_role_raw);
+                if ws_role == RegistrationCallerRole::Guest {
+                    return Ok(Err(ApiError::forbidden(CHANNEL_READ_GRANT_FORBIDDEN)));
+                }
+
+                let ch_row = sqlx::query(
+                    "SELECT c.kind::text AS kind, \
+                            actor_ms.role::text AS actor_channel_role, \
+                            EXISTS ( \
+                              SELECT 1 \
+                                FROM membership cm \
+                                JOIN member m \
+                                  ON m.workspace_id = cm.workspace_id \
+                                 AND m.id = cm.member_id \
+                                 AND m.kind = 'human' \
+                                 AND m.status = 'active' \
+                                 AND m.deleted_at IS NULL \
+                                JOIN workspace_membership wm \
+                                  ON wm.workspace_id = m.workspace_id \
+                                 AND wm.member_id = m.id \
+                               WHERE cm.workspace_id = c.workspace_id \
+                                 AND cm.channel_id = c.id \
+                                 AND cm.left_at IS NULL \
+                                 AND wm.role <> 'guest' \
+                                 AND (cm.role IN ('owner', 'admin') OR wm.role IN ('owner', 'admin')) \
+                            ) AS channel_has_in_channel_approver \
+                       FROM channel c \
+                       LEFT JOIN membership actor_ms \
+                         ON actor_ms.workspace_id = c.workspace_id \
+                        AND actor_ms.channel_id = c.id \
+                        AND actor_ms.member_id = $3 \
+                        AND actor_ms.left_at IS NULL \
+                      WHERE c.workspace_id = $1 \
+                        AND c.id = $2 \
+                        AND c.kind IN ('public', 'private')",
+                )
+                .bind(workspace_id)
+                .bind(channel_id)
+                .bind(principal.member_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+
+                let Some(ch_row) = ch_row else {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                };
+                let kind_raw: String = ch_row.try_get("kind")?;
+                let Some(kind) = ChannelReadGrantChannelKind::parse(&kind_raw) else {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                };
+                let actor_channel_role_raw: Option<String> =
+                    ch_row.try_get("actor_channel_role")?;
+                let actor_channel_role = actor_channel_role_raw
+                    .as_deref()
+                    .and_then(RegistrationCallerRole::parse);
+                let has_approver: bool = ch_row.try_get("channel_has_in_channel_approver")?;
+
+                match judge_channel_read_grant_manager_access(
+                    ws_role,
+                    kind,
+                    actor_channel_role,
+                    has_approver,
+                ) {
+                    ChannelReadGrantAccessVerdict::Allowed => {}
+                    ChannelReadGrantAccessVerdict::NotFound => {
+                        return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                    }
+                    ChannelReadGrantAccessVerdict::Forbidden => {
+                        return Ok(Err(ApiError::forbidden(CHANNEL_READ_GRANT_FORBIDDEN)));
+                    }
+                }
+
+                let agent_exists: bool = sqlx::query_scalar(
+                    "SELECT EXISTS ( \
+                       SELECT 1 \
+                         FROM member m \
+                         JOIN agent a \
+                           ON a.workspace_id = m.workspace_id \
+                          AND a.member_id = m.id \
+                        WHERE m.workspace_id = $1 \
+                          AND m.id = $2 \
+                          AND m.kind = 'agent' \
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(agent_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                if !agent_exists {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                }
+
+                let snapshot =
+                    load_channel_read_grant_state_in_tx(conn, workspace_id, channel_id, agent_id)
+                        .await?;
+                Ok(Ok(ChannelReadGrantResponse {
+                    channel_id: channel_id.to_string(),
+                    agent_member_id: agent_id.to_string(),
+                    effective_tier: snapshot.effective_tier.as_str().to_string(),
+                    grant: snapshot.live_grant.as_ref().map(channel_read_grant_dto),
+                    last_revoked_at_ms: snapshot.last_revoked_at_ms,
+                }))
+            })
+        })
+        .await;
+
+    let response = settle_db("channels.get_agent_read_grant", outcome)?;
+    Ok(Json(response))
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` —
+/// downgrade an agent's channel read-grant tier (ADR-0229 D3 · R24, #6646).
+///
+/// * Full human app session only (agent bearers, work hosts, and developer
+///   tokens are refused 403 before touching the database).
+/// * Authorized only for a live admin of **this** channel or a workspace admin
+///   seated in **this** channel (with R24's fallback to workspace admin when
+///   neither exists on a public channel). Ordinary members, neighbor-channel
+///   admins, guests, and the agent itself are refused with 0 writes and 0 audit
+///   rows.
+/// * Allowed on archived channels (narrowing safety action); widening is always
+///   refused with 0 writes and 0 audit rows.
+/// * Preserves `approved_at` and `approved_by_member_id` verbatim, and writes
+///   exactly one audit row (`channel.agent_read_grant.downgraded`) when the
+///   tier actually narrows.
+pub async fn downgrade_agent_read_grant(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel, agent)): Path<(String, String, String)>,
+    Json(request): Json<DowngradeChannelReadGrantRequest>,
+) -> Result<Json<DowngradeChannelReadGrantResponse>, ApiError> {
+    require_channel_read_grant_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let agent_id = path_uuid(&agent, "invalid agent id")?;
+    let requested_tier = parse_read_tier_param(&request.tier)?;
+    let access_layer_enabled = state.channel_access_layer_enabled;
+    let via_token_id = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<DowngradeChannelReadGrantResponse> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                // Lock order: workspace_membership -> channel -> live grant.
+                let Some(ws_role_raw) = momo_auth::active_workspace_role_for_update(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                )
+                .await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                let ws_role = to_registration_caller_role(ws_role_raw);
+                if ws_role == RegistrationCallerRole::Guest {
+                    return Ok(Err(ApiError::forbidden(CHANNEL_READ_GRANT_FORBIDDEN)));
+                }
+
+                let ch_row = sqlx::query(
+                    "SELECT c.kind::text AS kind, \
+                            (c.archived_at IS NOT NULL) AS archived, \
+                            actor_ms.role::text AS actor_channel_role, \
+                            EXISTS ( \
+                              SELECT 1 \
+                                FROM membership cm \
+                                JOIN member m \
+                                  ON m.workspace_id = cm.workspace_id \
+                                 AND m.id = cm.member_id \
+                                 AND m.kind = 'human' \
+                                 AND m.status = 'active' \
+                                 AND m.deleted_at IS NULL \
+                                JOIN workspace_membership wm \
+                                  ON wm.workspace_id = m.workspace_id \
+                                 AND wm.member_id = m.id \
+                               WHERE cm.workspace_id = c.workspace_id \
+                                 AND cm.channel_id = c.id \
+                                 AND cm.left_at IS NULL \
+                                 AND wm.role <> 'guest' \
+                                 AND (cm.role IN ('owner', 'admin') OR wm.role IN ('owner', 'admin')) \
+                            ) AS channel_has_in_channel_approver \
+                       FROM channel c \
+                       LEFT JOIN membership actor_ms \
+                         ON actor_ms.workspace_id = c.workspace_id \
+                        AND actor_ms.channel_id = c.id \
+                        AND actor_ms.member_id = $3 \
+                        AND actor_ms.left_at IS NULL \
+                      WHERE c.workspace_id = $1 \
+                        AND c.id = $2 \
+                        AND c.kind IN ('public', 'private') \
+                      FOR UPDATE OF c",
+                )
+                .bind(workspace_id)
+                .bind(channel_id)
+                .bind(principal.member_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+
+                let Some(ch_row) = ch_row else {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                };
+                let kind_raw: String = ch_row.try_get("kind")?;
+                let Some(kind) = ChannelReadGrantChannelKind::parse(&kind_raw) else {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                };
+                let archived: bool = ch_row.try_get("archived")?;
+                let actor_channel_role_raw: Option<String> =
+                    ch_row.try_get("actor_channel_role")?;
+                let actor_channel_role = actor_channel_role_raw
+                    .as_deref()
+                    .and_then(RegistrationCallerRole::parse);
+                let has_approver: bool = ch_row.try_get("channel_has_in_channel_approver")?;
+
+                match judge_channel_read_grant_manager_access(
+                    ws_role,
+                    kind,
+                    actor_channel_role,
+                    has_approver,
+                ) {
+                    ChannelReadGrantAccessVerdict::Allowed => {}
+                    ChannelReadGrantAccessVerdict::NotFound => {
+                        return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                    }
+                    ChannelReadGrantAccessVerdict::Forbidden => {
+                        return Ok(Err(ApiError::forbidden(CHANNEL_READ_GRANT_FORBIDDEN)));
+                    }
+                }
+
+                let agent_exists: bool = sqlx::query_scalar(
+                    "SELECT EXISTS ( \
+                       SELECT 1 \
+                         FROM member m \
+                         JOIN agent a \
+                           ON a.workspace_id = m.workspace_id \
+                          AND a.member_id = m.id \
+                        WHERE m.workspace_id = $1 \
+                          AND m.id = $2 \
+                          AND m.kind = 'agent' \
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(agent_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                if !agent_exists {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                }
+
+                let live_grant =
+                    lock_live_channel_read_grant_in_tx(conn, workspace_id, channel_id, agent_id)
+                        .await?;
+                let current_tier = live_grant
+                    .as_ref()
+                    .map(|g| g.tier)
+                    .unwrap_or(ChannelReadTier::MentionThread);
+
+                match judge_tier_downgrade(current_tier, requested_tier) {
+                    ChannelReadTierTransition::UpgradeForbidden => {
+                        if !access_layer_enabled {
+                            return Ok(Err(ApiError::coded(
+                                StatusCode::CONFLICT,
+                                CODE_CHANNEL_ACCESS_LAYER_DISABLED,
+                                "channel access layer is currently disabled",
+                            )));
+                        }
+                        if archived {
+                            return Ok(Err(ApiError::coded(
+                                StatusCode::CONFLICT,
+                                CODE_CHANNEL_ARCHIVED,
+                                "cannot widen a channel read grant on an archived channel",
+                            )));
+                        }
+                        Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+                            "this endpoint only lowers a channel read tier",
+                        )))
+                    }
+                    ChannelReadTierTransition::NoOp => {
+                        Ok(Ok(DowngradeChannelReadGrantResponse {
+                            channel_id: channel_id.to_string(),
+                            agent_member_id: agent_id.to_string(),
+                            previous_tier: current_tier.as_str().to_string(),
+                            effective_tier: current_tier.as_str().to_string(),
+                            changed: false,
+                            grant: live_grant.as_ref().map(channel_read_grant_dto),
+                        }))
+                    }
+                    ChannelReadTierTransition::Downgrade => {
+                        let Some(grant) = live_grant else {
+                            return Ok(Err(ApiError::internal(
+                                "channels.downgrade_agent_read_grant",
+                                "downgrade transition without live grant row",
+                            )));
+                        };
+                        let Some(updated) = downgrade_channel_read_grant_in_tx(
+                            conn,
+                            workspace_id,
+                            grant.id,
+                            current_tier,
+                            requested_tier,
+                        )
+                        .await?
+                        else {
+                            return Ok(Err(ApiError::internal(
+                                "channels.downgrade_agent_read_grant",
+                                "locked read grant vanished before downgrade update",
+                            )));
+                        };
+
+                        momo_db::audit::write_audit(
+                            conn,
+                            &momo_db::audit::AuditEntry::new(
+                                workspace_id,
+                                AUDIT_CHANNEL_READ_GRANT_DOWNGRADED,
+                            )
+                            .by(principal.member_id)
+                            .about(agent_id)
+                            .target("channel", channel_id)
+                            .via_token(via_token_id)
+                            .with_schema(
+                                AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA,
+                                serde_json::json!({
+                                    "grantId": updated.id,
+                                    "channelId": channel_id,
+                                    "agentMemberId": agent_id,
+                                    "previousTier": current_tier.as_str(),
+                                    "newTier": updated.tier.as_str(),
+                                    "approvedAtMs": updated.approved_at_ms,
+                                }),
+                            ),
+                        )
+                        .await?;
+
+                        Ok(Ok(DowngradeChannelReadGrantResponse {
+                            channel_id: channel_id.to_string(),
+                            agent_member_id: agent_id.to_string(),
+                            previous_tier: current_tier.as_str().to_string(),
+                            effective_tier: updated.tier.as_str().to_string(),
+                            changed: true,
+                            grant: Some(channel_read_grant_dto(&updated)),
+                        }))
+                    }
                 }
             })
         })
         .await;
 
-    let membership = settle_db("channels.add_member", outcome)?;
-    Ok(Json(ChannelMembershipResponse {
-        membership: membership_dto(&membership),
-    }))
+    let response = settle_db("channels.downgrade_agent_read_grant", outcome)?;
+    Ok(Json(response))
 }
 
 /// `DELETE /v1/workspaces/{ws}/channels/{ch}/members/{member}` — the other half
@@ -1434,10 +2128,24 @@ pub async fn remove_member(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let member_id = path_uuid(&member, "invalid member id")?;
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<ChannelMembership> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                // 1. Refuse unauthorized callers before taking the workspace membership lock.
+                let Some(role_of_actor) =
+                    active_workspace_role(conn, workspace_id, principal.member_id).await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                if !role_of_actor.is_admin() {
+                    return Ok(Err(ApiError::forbidden(
+                        "workspace owner or admin role required",
+                    )));
+                }
+                // 2. Serialize with workspace departures, channel leaves, and role changes (#6564).
+                momo_settings::lock_membership_mutation(conn, workspace_id).await?;
                 let Some(role_of_actor) =
                     active_workspace_role(conn, workspace_id, principal.member_id).await?
                 else {
@@ -1450,7 +2158,18 @@ pub async fn remove_member(
                 }
                 match remove_channel_member_in_tx(conn, workspace_id, channel_id, member_id).await?
                 {
-                    Some(membership) => Ok(Ok(membership)),
+                    Some(membership) => {
+                        super::work_item_handoffs::ensure_no_admin_notices_after_manager_loss_in_tx(
+                            conn,
+                            workspace_id,
+                            member_id,
+                            uuid::Uuid::new_v4(),
+                            Some(channel_id),
+                            handoff_notifications_enabled,
+                        )
+                        .await?;
+                        Ok(Ok(membership))
+                    }
                     None => Ok(Err(ApiError::not_found(
                         "active channel membership not found",
                     ))),
@@ -1459,9 +2178,11 @@ pub async fn remove_member(
         })
         .await;
 
-    let membership = settle_db("channels.remove_member", outcome)?;
+    let membership =
+        super::work_item_handoffs::settle_work_item_db("channels.remove_member", outcome)?;
     Ok(Json(ChannelMembershipResponse {
         membership: membership_dto(&membership),
+        read_grant: None,
     }))
 }
 
@@ -1767,6 +2488,30 @@ mod tests {
                 .is_err(),
             "there is no default member to add"
         );
+
+        let with_camel_tier: AddChannelMemberRequest = serde_json::from_value(
+            serde_json::json!({"memberId": member, "readTier": "since_approved"}),
+        )
+        .expect("camelCase readTier");
+        assert_eq!(with_camel_tier.read_tier.as_deref(), Some("since_approved"));
+
+        let with_snake_tier: AddChannelMemberRequest = serde_json::from_value(
+            serde_json::json!({"member_id": member, "read_tier": "history"}),
+        )
+        .expect("snake_case read_tier");
+        assert_eq!(with_snake_tier.read_tier.as_deref(), Some("history"));
+
+        let dg: DowngradeChannelReadGrantRequest =
+            serde_json::from_value(serde_json::json!({"tier": "mention_thread"}))
+                .expect("downgrade payload");
+        assert_eq!(dg.tier, "mention_thread");
+        assert!(
+            serde_json::from_value::<DowngradeChannelReadGrantRequest>(
+                serde_json::json!({"tier": "since_approved", "approvedAtMs": 0})
+            )
+            .is_err(),
+            "downgrade request must reject approvedAtMs and any unknown key"
+        );
     }
 
     /// The removal answers with the closed row, so a client can render the
@@ -1785,8 +2530,13 @@ mod tests {
         };
         let json = serde_json::to_value(ChannelMembershipResponse {
             membership: membership_dto(&membership),
+            read_grant: None,
         })
         .expect("serialize");
+        assert!(
+            json.get("readGrant").is_none(),
+            "membership-only responses omit readGrant for wire parity"
+        );
         assert_eq!(
             json["membership"]["memberId"],
             Uuid::from_u128(7).to_string()
@@ -1938,6 +2688,14 @@ mod tests {
             serde_json::json!({"icon": {"kind": "icon", "name": "rocket", "tone": "signal"}}),
             serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F512}"}}),
             serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F512}\u{FE0F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F511}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F5DD}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F5DD}\u{FE0F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F6E1}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F6E1}\u{FE0F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0075}\u{E0073}\u{E0074}\u{E0078}\u{E007F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0047}\u{E0042}\u{E0045}\u{E004E}\u{E0047}\u{E007F}"}}),
+            serde_json::json!({"icon": {"kind": "emoji", "value": "\u{1F3F4}\u{E0020}\u{E007F}"}}),
         ] {
             let err = parse_channel_patch(&bad).expect_err("must reject invalid icon");
             assert_eq!(err.status, StatusCode::BAD_REQUEST, "input: {bad}");

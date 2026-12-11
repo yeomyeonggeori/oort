@@ -19,6 +19,10 @@
 
 use std::time::Duration;
 
+use momo_outbox::{
+    DEFAULT_WEBHOOK_LEASE_SECONDS, MAX_WEBHOOK_LEASE_SECONDS, MIN_WEBHOOK_LEASE_SECONDS,
+};
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error(
@@ -60,6 +64,10 @@ pub struct SenderConfig {
     pub disable_after_server_failures: i32,
     /// Per-request timeout. Swift's `HTTPClient.execute(timeout: .seconds(5))`.
     pub request_timeout: Duration,
+    /// Duration a `processing` `webhook_delivery` row is held before reclaim
+    /// returns it to `pending` (`WEBHOOK_SENDER_STUCK_AFTER_SECONDS`, default
+    /// `DEFAULT_WEBHOOK_LEASE_SECONDS`, floor 1 s, #6691).
+    pub processing_timeout: Duration,
     /// `MOMO_ENV=local` **and** `MOMO_EVENT_SUBSCRIPTION_ALLOW_HTTP=1`. Both
     /// halves required, so the flag cannot be effective in staging or prod.
     pub allow_development_http: bool,
@@ -74,6 +82,14 @@ pub struct SenderConfig {
     pub doorbell_timeout: Duration,
     /// Retries after the first attempt (D5 ≤2). Total attempts = 1 + this.
     pub doorbell_retries: u32,
+    /// ADR-0171 증보 (#6712): narrow automatic doorbell wakes to delegated work
+    /// (`agent_job`) and run notices (`agent_run`), ignoring plain channel
+    /// messages. Default ON (`MOMO_DOORBELL_WORK_ONLY` unset/blank/`true`); any
+    /// other value restores legacy every-message wakes.
+    pub doorbell_work_only: bool,
+    /// ADR-0171 증보 (#6712): maximum automatic doorbell fires per connection in
+    /// any sliding 1-hour window (`MOMO_DOORBELL_HOURLY_CAP`). Never below 1.
+    pub doorbell_hourly_cap: u32,
 }
 
 impl std::fmt::Debug for SenderConfig {
@@ -90,10 +106,13 @@ impl std::fmt::Debug for SenderConfig {
                 &self.disable_after_server_failures,
             )
             .field("request_timeout", &self.request_timeout)
+            .field("processing_timeout", &self.processing_timeout)
             .field("allow_development_http", &self.allow_development_http)
             .field("doorbell_enabled", &self.doorbell_enabled)
             .field("doorbell_cooldown", &self.doorbell_cooldown)
             .field("doorbell_urgent_gap", &self.doorbell_urgent_gap)
+            .field("doorbell_work_only", &self.doorbell_work_only)
+            .field("doorbell_hourly_cap", &self.doorbell_hourly_cap)
             .finish_non_exhaustive()
     }
 }
@@ -112,6 +131,13 @@ fn env_number<T: std::str::FromStr>(key: &'static str, fallback: T) -> Result<T,
     }
 }
 
+/// Default-on kill-switch parser matching the workspace convention
+/// (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`, `MOMO_HOSTED_INPLACE_GRANT_ENABLED`, …):
+/// unset, blank, or exact `"true"` (after trim) = on; any other value = off.
+pub fn doorbell_work_only_from_value(value: Option<&str>) -> bool {
+    matches!(value.map(str::trim), None | Some("") | Some("true"))
+}
+
 impl SenderConfig {
     pub fn from_env() -> Result<SenderConfig, ConfigError> {
         let database_url = env("WEBHOOK_SENDER_DATABASE_URL")
@@ -122,6 +148,10 @@ impl SenderConfig {
             env("OUTBOUND_WEBHOOK_MASTER_KEY").ok_or(ConfigError::MissingSigningKey)?;
         let poll_ms: u64 = env_number("WEBHOOK_SENDER_POLL_INTERVAL_MS", 300u64)?;
         let timeout_ms: u64 = env_number("WEBHOOK_SENDER_TIMEOUT_MS", 5_000u64)?;
+        let stuck_after_secs: u64 = env_number(
+            "WEBHOOK_SENDER_STUCK_AFTER_SECONDS",
+            DEFAULT_WEBHOOK_LEASE_SECONDS as u64,
+        )?;
 
         Ok(SenderConfig {
             database_url,
@@ -132,6 +162,10 @@ impl SenderConfig {
             max_attempts: env_number("WEBHOOK_SENDER_MAX_ATTEMPTS", 8i32)?,
             disable_after_server_failures: env_number("WEBHOOK_DISABLE_AFTER_5XX", 5i32)?.max(1),
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
+            processing_timeout: Duration::from_secs(stuck_after_secs.clamp(
+                MIN_WEBHOOK_LEASE_SECONDS as u64,
+                MAX_WEBHOOK_LEASE_SECONDS as u64,
+            )),
             allow_development_http: env("MOMO_ENV")
                 .unwrap_or_else(|| "local".to_string())
                 .trim()
@@ -151,6 +185,14 @@ impl SenderConfig {
                 env_number("MOMO_DOORBELL_TIMEOUT_MS", 10_000u64)?.max(1),
             ),
             doorbell_retries: env_number("MOMO_DOORBELL_RETRIES", 2u32)?.min(2),
+            doorbell_work_only: doorbell_work_only_from_value(
+                env("MOMO_DOORBELL_WORK_ONLY").as_deref(),
+            ),
+            doorbell_hourly_cap: env_number(
+                "MOMO_DOORBELL_HOURLY_CAP",
+                momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
+            )?
+            .max(1),
         })
     }
 
@@ -168,17 +210,30 @@ impl SenderConfig {
             max_attempts: 8,
             disable_after_server_failures: 5,
             request_timeout: Duration::from_secs(5),
+            processing_timeout: Duration::from_secs(DEFAULT_WEBHOOK_LEASE_SECONDS as u64),
             allow_development_http: false,
             doorbell_enabled: false,
             doorbell_cooldown: Duration::from_secs(60),
             doorbell_urgent_gap: Duration::from_secs(10),
             doorbell_timeout: Duration::from_secs(10),
             doorbell_retries: 2,
+            doorbell_work_only: true,
+            doorbell_hourly_cap: momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
         }
     }
 
     pub fn with_doorbell_enabled(mut self, enabled: bool) -> SenderConfig {
         self.doorbell_enabled = enabled;
+        self
+    }
+
+    pub fn with_doorbell_work_only(mut self, work_only: bool) -> SenderConfig {
+        self.doorbell_work_only = work_only;
+        self
+    }
+
+    pub fn with_doorbell_hourly_cap(mut self, cap: u32) -> SenderConfig {
+        self.doorbell_hourly_cap = cap.max(1);
         self
     }
 }
@@ -309,5 +364,139 @@ mod tests {
         );
         assert!(!rendered.contains("hunter2"), "{rendered}");
         assert!(!rendered.contains("super-secret-master-key"), "{rendered}");
+    }
+
+    // -- ADR-0171 증보 / #6712 --------------------------------------------
+
+    #[test]
+    fn doorbell_work_only_switch_defaults_on_and_turns_off_for_non_true_values() {
+        assert!(doorbell_work_only_from_value(None));
+        assert!(doorbell_work_only_from_value(Some("")));
+        assert!(doorbell_work_only_from_value(Some("   ")));
+        assert!(doorbell_work_only_from_value(Some("true")));
+        assert!(doorbell_work_only_from_value(Some(" true ")));
+        assert!(!doorbell_work_only_from_value(Some("false")));
+        assert!(!doorbell_work_only_from_value(Some("0")));
+        assert!(!doorbell_work_only_from_value(Some("off")));
+        assert!(!doorbell_work_only_from_value(Some("True")));
+    }
+
+    #[test]
+    fn doorbell_narrowing_and_hourly_cap_env_contract() {
+        let guard = SENDER_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let restore: Vec<(&str, Option<String>)> = [
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "RELAY_DATABASE_URL",
+            "DATABASE_URL",
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            "MOMO_DOORBELL_ENABLED",
+            "MOMO_DOORBELL_WORK_ONLY",
+            "MOMO_DOORBELL_HOURLY_CAP",
+        ]
+        .iter()
+        .map(|key| (*key, std::env::var(key).ok()))
+        .collect();
+
+        std::env::set_var(
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "postgres://momo_relay:fixture@127.0.0.1:1/momo",
+        );
+        std::env::set_var("OUTBOUND_WEBHOOK_MASTER_KEY", "outbound-key");
+        std::env::remove_var("MOMO_DOORBELL_ENABLED");
+        std::env::remove_var("MOMO_DOORBELL_WORK_ONLY");
+        std::env::remove_var("MOMO_DOORBELL_HOURLY_CAP");
+
+        // Fresh install defaults: doorbell gate stays OFF (Out of scope),
+        // narrowing is ON, hourly cap is DEFAULT_DOORBELL_HOURLY_CAP.
+        let defaults = SenderConfig::from_env().expect("defaults");
+        assert!(!defaults.doorbell_enabled);
+        assert!(defaults.doorbell_work_only);
+        assert_eq!(
+            defaults.doorbell_hourly_cap,
+            momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP
+        );
+
+        // AC6: kill switch turns narrowing off; AC3: hourly cap is configurable.
+        std::env::set_var("MOMO_DOORBELL_WORK_ONLY", "false");
+        std::env::set_var("MOMO_DOORBELL_HOURLY_CAP", "12");
+        let custom = SenderConfig::from_env().expect("custom");
+        assert!(!custom.doorbell_work_only);
+        assert_eq!(custom.doorbell_hourly_cap, 12);
+
+        // Fail-closed: 0 never disables the cap (clamped to 1).
+        std::env::set_var("MOMO_DOORBELL_HOURLY_CAP", "0");
+        let clamped = SenderConfig::from_env().expect("clamped");
+        assert_eq!(clamped.doorbell_hourly_cap, 1);
+
+        // Non-numeric hourly cap fails boot rather than silently falling back.
+        std::env::set_var("MOMO_DOORBELL_HOURLY_CAP", "unlimited");
+        assert!(matches!(
+            SenderConfig::from_env(),
+            Err(ConfigError::NotANumber("MOMO_DOORBELL_HOURLY_CAP"))
+        ));
+
+        for (key, value) in restore {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        drop(guard);
+    }
+
+    #[test]
+    fn processing_timeout_defaults_and_clamps_to_bounds() {
+        let guard = SENDER_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let restore: Vec<(&str, Option<String>)> = [
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            "WEBHOOK_SENDER_STUCK_AFTER_SECONDS",
+        ]
+        .iter()
+        .map(|key| (*key, std::env::var(key).ok()))
+        .collect();
+
+        std::env::set_var(
+            "WEBHOOK_SENDER_DATABASE_URL",
+            "postgres://momo_relay:fixture@127.0.0.1:1/momo",
+        );
+        std::env::set_var("OUTBOUND_WEBHOOK_MASTER_KEY", "outbound-key");
+
+        std::env::remove_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS");
+        let default_cfg = SenderConfig::from_env().expect("default config");
+        assert_eq!(
+            default_cfg.processing_timeout,
+            Duration::from_secs(DEFAULT_WEBHOOK_LEASE_SECONDS as u64)
+        );
+
+        std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "0");
+        let floored = SenderConfig::from_env().expect("floored config");
+        assert_eq!(
+            floored.processing_timeout,
+            Duration::from_secs(MIN_WEBHOOK_LEASE_SECONDS as u64)
+        );
+
+        std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "999999");
+        let capped = SenderConfig::from_env().expect("capped config");
+        assert_eq!(
+            capped.processing_timeout,
+            Duration::from_secs(MAX_WEBHOOK_LEASE_SECONDS as u64)
+        );
+
+        std::env::set_var("WEBHOOK_SENDER_STUCK_AFTER_SECONDS", "45");
+        let custom = SenderConfig::from_env().expect("custom config");
+        assert_eq!(custom.processing_timeout, Duration::from_secs(45));
+
+        for (key, value) in restore {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        drop(guard);
     }
 }

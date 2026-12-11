@@ -13,15 +13,31 @@
 
 use momo_messaging::{
     judge_channel_icon_emoji, parse_channel_icon_json, ChannelIcon, ChannelIconInvalid,
-    EmojiRefusal, CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_MAX_BYTES,
+    EmojiRefusal, ALLOWED_TAG_FLAGS, CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_MAX_BYTES,
     CHANNEL_ICON_NAME_ALLOWLIST, CHANNEL_ICON_NAME_MAX_CHARS, CHANNEL_ICON_TONES,
     CHANNEL_ICON_UNICODE_VERSION, LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
 };
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 const VECTORS: &str = include_str!("../../../../docs/api/channel-icon.vectors.json");
 const EMOJI_CATALOG: &str =
     include_str!("../../../../packages/momo-core/src/features/emoji/emojiCatalog.json");
+
+/// SHA-256 of `docs/api/channel-icon.vectors.json` — pinned identically by
+/// `packages/momo-core/src/features/channels/icon.test.ts` so server and core
+/// tables cannot drift apart.
+const VECTORS_SHA256: &str = "1c99c63233c16bf78dfc4adc147781e0760ff469b710a550f5672ad19b30a0bf";
+
+fn sha256_hex(raw: &[u8]) -> String {
+    let digest = Sha256::digest(raw);
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    hex
+}
 
 fn doc() -> Value {
     serde_json::from_str(VECTORS).expect("channel-icon vectors JSON parse")
@@ -57,6 +73,11 @@ fn the_vectors_file_is_ascii_and_matches_server_constants() {
     assert!(
         VECTORS.is_ascii(),
         "docs/api/channel-icon.vectors.json must stay ASCII; write non-ASCII code points as \\u escapes"
+    );
+    assert_eq!(
+        sha256_hex(VECTORS.as_bytes()),
+        VECTORS_SHA256,
+        "docs/api/channel-icon.vectors.json SHA-256 drifted from core pin"
     );
     let doc = doc();
     assert_eq!(
@@ -114,14 +135,14 @@ fn the_vectors_file_is_ascii_and_matches_server_constants() {
         }
     }
 
-    // Lock emoji reject list parity (4 base lock emojis + 4 VS16 variants = 8).
+    // Lookalike emoji reject list parity (7 base lock/key/shield emojis + 7 VS16 variants = 14).
     let vec_locks: Vec<&str> = doc["lockEmojiRejectList"]
         .as_array()
         .expect("lockEmojiRejectList")
         .iter()
         .map(|v| v.as_str().expect("lock emoji string"))
         .collect();
-    assert_eq!(vec_locks.len(), 8);
+    assert_eq!(vec_locks.len(), 14);
     assert_eq!(vec_locks.as_slice(), LOCK_EMOJI_REJECT_LIST);
 
     let vec_lock_cps: Vec<String> = doc["lockEmojiCodePoints"]
@@ -134,7 +155,18 @@ fn the_vectors_file_is_ascii_and_matches_server_constants() {
         .iter()
         .map(|c| format!("U+{:04X}", u32::from(*c)))
         .collect();
+    assert_eq!(vec_lock_cps.len(), 7);
     assert_eq!(vec_lock_cps, expected_cps);
+
+    // Closed 3-item allowed tag-flag parity (England, Scotland, Wales).
+    let vec_tag_flags: Vec<&str> = doc["allowedTagFlags"]
+        .as_array()
+        .expect("allowedTagFlags")
+        .iter()
+        .map(|v| v.as_str().expect("tag flag string"))
+        .collect();
+    assert_eq!(vec_tag_flags.len(), 3);
+    assert_eq!(vec_tag_flags.as_slice(), ALLOWED_TAG_FLAGS);
 
     // Unicode version sanity check.
     let mut parts = doc["unicodeVersionOfExpectedValues"]
@@ -157,7 +189,7 @@ fn the_vectors_file_is_ascii_and_matches_server_constants() {
 fn every_emoji_vector_gives_the_tables_answer() {
     let doc = doc();
     let cases = cases(&doc);
-    assert_eq!(cases.len(), 83);
+    assert_eq!(cases.len(), 107);
 
     // Uniqueness of vector inputs and group consistency.
     let mut seen: Vec<&str> = cases.iter().map(|c| text(c, "input")).collect();
@@ -200,7 +232,7 @@ fn every_emoji_vector_gives_the_tables_answer() {
             other => panic!("unknown group `{other}`"),
         }
     }
-    assert_eq!((accepted, refused), (26, 57));
+    assert_eq!((accepted, refused), (33, 74));
 
     // Every refusal reason is pinned by at least one vector row.
     for reason in [
@@ -217,13 +249,22 @@ fn every_emoji_vector_gives_the_tables_answer() {
         );
     }
 
-    // Every entry in lockEmojiRejectList is also directly verified as LockEmoji.
+    // Every entry in lockEmojiRejectList is also directly verified as LockEmoji,
+    // and every entry in ALLOWED_TAG_FLAGS is verified as accepted.
     for lock in LOCK_EMOJI_REJECT_LIST {
         assert_eq!(
             judge_channel_icon_emoji(lock),
             Err(EmojiRefusal::LockEmoji),
             "lock reject list entry {} must fail as LockEmoji",
             lock.escape_unicode()
+        );
+    }
+    for flag in ALLOWED_TAG_FLAGS {
+        assert_eq!(
+            judge_channel_icon_emoji(flag),
+            Ok(()),
+            "allowed tag flag {} must be accepted",
+            flag.escape_unicode()
         );
     }
 }
@@ -298,11 +339,18 @@ fn every_catalog_emoji_matches_the_closed_rule() {
     );
     assert_eq!(refused_keycap, 12, "all 12 keycaps must be refused");
     assert_eq!(
-        refused_lock, 4,
-        "all 4 lock emojis in catalog must be refused"
+        refused_lock, 7,
+        "all 7 lock/key/shield emojis in catalog must be refused"
     );
     assert!(
         refused_too_long > 0,
         "expected 35-byte multi-skin-tone kiss sequences to hit the 32-byte cap"
     );
+    for flag in ALLOWED_TAG_FLAGS {
+        assert!(
+            metadata.contains_key(*flag),
+            "allowed tag flag {} must exist in emojiCatalog.json",
+            flag.escape_unicode()
+        );
+    }
 }

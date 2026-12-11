@@ -1,0 +1,40 @@
+{
+  "_comment": "시험용 계획 표. 도구는 cells.<열쇠>.issue · lane · size만 읽는다.",
+  "cells": {
+    "land-a": {
+      "issue": 101,
+      "lane": "engine",
+      "size": 2,
+      "note": "읽지 않는 칸"
+    },
+    "split-1": {
+      "issue": "#102"
+    },
+    "split-2": {
+      "lane": "engine"
+    },
+    "refs-only": {
+      "issue": 104
+    },
+    "pr-open": {
+      "issue": 105
+    },
+    "should-close": {
+      "issue": 108
+    },
+    "branch-linked": {
+      "issue": 112
+    },
+    "dropped": {
+      "issue": 107
+    },
+    "elsewhere": {
+      "issue": 121,
+      "lane": "ops"
+    },
+    "future-x": {
+      "lane": "uxui",
+      "size": 2
+    }
+  }
+}

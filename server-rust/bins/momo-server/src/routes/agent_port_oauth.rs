@@ -58,6 +58,7 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::dev_login_oauth;
+use crate::routes::hosted_agent_connections::expire_waiting_oauth_connections_in_tx;
 use crate::routes::shared::{agent_tenant_tx, require_human, settle_db, workspace_scope};
 use crate::AppState;
 
@@ -142,10 +143,13 @@ pub(super) fn found(location: &str) -> Response {
 // Metadata (RFC 9728, RFC 8414)
 // ---------------------------------------------------------------------------
 
-/// `GET /.well-known/oauth-protected-resource/v1/mcp/agent-port`
+/// `GET /.well-known/oauth-protected-resource/v1/mcp/agent-port` and
+/// `GET /.well-known/oauth-protected-resource`
 ///
 /// Path-specific per RFC 9728 §3.1: the resource identifier carries a path, so
 /// its metadata lives under the well-known prefix followed by that exact path.
+/// ADR-0162 증보 11 OA2 mounts the path-less address on this same handler, so the
+/// two answer the same bytes (the Agent Port's one resource) and are 404 together.
 /// A request for any other path never reaches this handler.
 pub async fn protected_resource(State(state): State<AppState>) -> Response {
     let oauth = &state.agent_port.config.oauth;
@@ -391,6 +395,9 @@ pub async fn preview(
                     return Ok(Err(ApiError::not_found("not found")));
                 }
                 let is_admin = qual.role.is_some_and(|role| role.is_admin());
+                // ADR-0162 증보 11 OA1: a waiting connection past its deadline is
+                // expired here (and audited once), so it is no candidate.
+                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
                 let all_candidates = list_oauth_candidates_in_tx(conn, workspace_id).await?;
                 let mut candidates = Vec::with_capacity(all_candidates.len());
                 for candidate in all_candidates {
@@ -519,6 +526,8 @@ async fn decide(
                 {
                     return Ok(Err(ApiError::not_found("not found")));
                 }
+                // ADR-0162 증보 11 OA1: a late decision meets an expired row.
+                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
                 if !approve {
                     let denied = deny_hosted_oauth_request_in_tx(
                         conn,
@@ -657,7 +666,7 @@ fn refusal_error(refusal: HostedOauthRefusal) -> ApiError {
         HostedOauthRefusal::NotFound | HostedOauthRefusal::Expired => {
             ApiError::not_found("not found")
         }
-        HostedOauthRefusal::WrongState => ApiError::new(
+        HostedOauthRefusal::WrongState | HostedOauthRefusal::DeadlinePassed => ApiError::new(
             StatusCode::CONFLICT,
             "connection is not awaiting authorization",
         ),

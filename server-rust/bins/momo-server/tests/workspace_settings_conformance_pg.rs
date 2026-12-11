@@ -18,6 +18,7 @@ use std::time::Duration;
 use common::{login, start_server, TEST_PASSWORD};
 use momo_db::sqlx;
 use momo_db::{rebind_tenant_guc, with_tenant_tx, PgPool};
+use momo_messaging::{read_workspace_for_active_member, WorkspaceRead};
 use momo_settings::read_workspace_settings_for_update;
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use serde_json::{json, Value};
@@ -808,4 +809,393 @@ async fn for_update_read_blocks_a_second_for_update() {
         .expect("B task")
         .expect("B for-update");
     assert!(settings.is_some(), "B must see the workspace row after A");
+}
+
+/// ADR-0174 증보 2026-11-30 W1·W2 (#6647): member, guest, and agent writes to
+/// `default_appearance` are 403 with zero DB/audit writes; owner and admin succeed with 200.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn default_appearance_write_permissions_and_audit() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su, "da-perms").await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+    let url = settings_url(&base, fixture.workspace);
+    let audit_before = audit_count(&su, fixture.workspace, "workspace_setting.updated").await;
+
+    // Negative controls: member, guest, and agent are all refused (403) with zero writes.
+    for email in [&fixture.member.email, &fixture.guest.email] {
+        let token = login(&http, &base, fixture.workspace, email).await;
+        let res = patch_settings(
+            &http,
+            &url,
+            &token,
+            &json!({"default_appearance": {"theme": "graphite"}}),
+        )
+        .await;
+        assert_eq!(res.status(), 403, "default_appearance PATCH as {email}");
+    }
+    let agent_token = agent_bearer(&su, fixture.workspace, fixture.agent).await;
+    let agent_res = patch_settings(
+        &http,
+        &url,
+        &agent_token,
+        &json!({"default_appearance": {"theme": "graphite"}}),
+    )
+    .await;
+    assert_eq!(agent_res.status(), 403, "default_appearance PATCH as agent");
+    assert_eq!(
+        stored_settings(&su, fixture.workspace).await,
+        json!({}),
+        "refused writes must leave workspace.settings untouched"
+    );
+    assert_eq!(
+        audit_count(&su, fixture.workspace, "workspace_setting.updated").await,
+        audit_before,
+        "refused writes must leave zero audit rows"
+    );
+
+    // Positive controls: owner and admin succeed with 200 and audit the write.
+    let owner_token = login(&http, &base, fixture.workspace, &fixture.owner.email).await;
+    let owner_res = patch_settings(
+        &http,
+        &url,
+        &owner_token,
+        &json!({
+            "default_appearance": {
+                "theme": "graphite",
+                "accent": "seongun",
+                "wallpaper": "saebyeok"
+            }
+        }),
+    )
+    .await;
+    assert_eq!(owner_res.status(), 200, "owner PATCH must 200");
+    let owner_bag: Value = owner_res.json().await.expect("owner PATCH body");
+    assert_eq!(
+        owner_bag["default_appearance"],
+        json!({
+            "theme": "graphite",
+            "accent": "seongun",
+            "wallpaper": "saebyeok"
+        })
+    );
+
+    let admin_token = login(&http, &base, fixture.workspace, &fixture.admin.email).await;
+    let admin_res = patch_settings(
+        &http,
+        &url,
+        &admin_token,
+        &json!({"default_appearance": {"theme": "catalog:nord"}}),
+    )
+    .await;
+    assert_eq!(admin_res.status(), 200, "admin PATCH must 200");
+    let admin_bag: Value = admin_res.json().await.expect("admin PATCH body");
+    assert_eq!(
+        admin_bag["default_appearance"],
+        json!({"theme": "catalog:nord"}),
+        "whole-object replace drops omitted fields"
+    );
+    assert_eq!(
+        audit_count(&su, fixture.workspace, "workspace_setting.updated").await,
+        audit_before + 2
+    );
+}
+
+/// ADR-0174 W Acceptance #2 · #3 · #8 · #11 (#6647): out-of-vocabulary samples (8 categories),
+/// theme files, and two-stop gradients are all 400 with zero writes; 64-char ids and unknown
+/// syntax-valid catalog ids succeed with 200.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn default_appearance_rejects_invalid_values_with_zero_writes_and_accepts_syntax_bounds() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su, "da-valid").await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fixture.workspace, &fixture.owner.email).await;
+    let url = settings_url(&base, fixture.workspace);
+    let audit_before = audit_count(&su, fixture.workspace, "workspace_setting.updated").await;
+
+    let plain_65 = "a".repeat(65);
+    let catalog_65 = format!("catalog:{}", "b".repeat(57));
+    for refused in [
+        // 1) color scheme
+        json!({"default_appearance": {"scheme": "dark"}}),
+        // 2) font
+        json!({"default_appearance": {"fontSans": "Inter"}}),
+        // 3) unknown key
+        json!({"default_appearance": {"theme": "dawnsky", "density": "compact"}}),
+        // 4) user: reference
+        json!({"default_appearance": {"theme": "user:team-custom"}}),
+        // 5) #RRGGBB
+        json!({"default_appearance": {"accent": "#336699"}}),
+        // 6) photo kind (object, string kind, and attachment ref)
+        json!({"default_appearance": {"wallpaper": {"kind": "image", "rev": 1}}}),
+        json!({"default_appearance": {"wallpaper": {"kind": "photo", "file": "bg-1.jpg"}}}),
+        json!({"default_appearance": {"wallpaper": "image"}}),
+        json!({"default_appearance": {"wallpaper": "photo"}}),
+        json!({"default_appearance": {"wallpaper": "attachment:00000000-0000-0000-0000-000000000001"}}),
+        // 7) URL shape
+        json!({"default_appearance": {"wallpaper": "https://example.com/bg.png"}}),
+        json!({"default_appearance": {"theme": "data:text/css,body{}"}}),
+        // 8) 65-char id
+        json!({"default_appearance": {"theme": plain_65}}),
+        json!({"default_appearance": {"theme": catalog_65}}),
+        json!({"default_appearance": {"accent": plain_65}}),
+        json!({"default_appearance": {"wallpaper": plain_65}}),
+        // Theme file object
+        json!({"default_appearance": {"v": 1, "name": "Team", "colors": {"surface": "#111111"}}}),
+        json!({"default_appearance": {"theme": {"v": 1, "name": "Team", "colors": {"surface": "#111111"}}}}),
+        // Two-stop gradient with direction
+        json!({"default_appearance": {"wallpaper": "linear:#112233:#445566:right"}}),
+        json!({"default_appearance": {"wallpaper": "linear:#112233:#445566:down"}}),
+        json!({"default_appearance": {"accent": "linear:#112233:#445566:right"}}),
+        json!({"default_appearance": {"wallpaper": {"colors": ["#112233", "#445566"], "direction": "right"}}}),
+    ] {
+        let res = patch_settings(&http, &url, &owner, &refused).await;
+        assert_eq!(res.status(), 400, "invalid payload must 400: {refused}");
+        assert_eq!(
+            stored_settings(&su, fixture.workspace).await,
+            json!({}),
+            "refused payload must write 0 rows: {refused}"
+        );
+    }
+    assert_eq!(
+        audit_count(&su, fixture.workspace, "workspace_setting.updated").await,
+        audit_before,
+        "refused payloads must write 0 audit rows"
+    );
+
+    // Exact 64-char ids pass.
+    let plain_64 = "a".repeat(64);
+    let catalog_64 = format!("catalog:{}", "b".repeat(56));
+    let at_limit = patch_settings(
+        &http,
+        &url,
+        &owner,
+        &json!({
+            "default_appearance": {
+                "theme": catalog_64,
+                "accent": plain_64,
+                "wallpaper": plain_64
+            }
+        }),
+    )
+    .await;
+    assert_eq!(at_limit.status(), 200, "64-char ids must 200");
+
+    // Server validates syntax only: an id absent from the current catalog persists.
+    let unknown_catalog = patch_settings(
+        &http,
+        &url,
+        &owner,
+        &json!({"default_appearance": {"theme": "catalog:not-in-catalog-2027"}}),
+    )
+    .await;
+    assert_eq!(
+        unknown_catalog.status(),
+        200,
+        "syntax-valid unknown catalog id must 200"
+    );
+    assert_eq!(
+        stored_settings(&su, fixture.workspace).await["default_appearance"],
+        json!({"theme": "catalog:not-in-catalog-2027"})
+    );
+}
+
+/// ADR-0174 W2 Acceptance #4 (#6647): member and guest identity responses project
+/// `defaultAppearance`, leak zero sibling bag keys, and omit `defaultAppearance` when cleared.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn default_appearance_projects_to_members_and_guests_and_omits_when_cleared() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su, "da-proj").await;
+    write_settings_sql(
+        &su,
+        fixture.workspace,
+        json!({"allowed_agent_models": ["secret-to-members"]}),
+    )
+    .await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fixture.workspace, &fixture.owner.email).await;
+    let member = login(&http, &base, fixture.workspace, &fixture.member.email).await;
+    let guest = login(&http, &base, fixture.workspace, &fixture.guest.email).await;
+    let url = settings_url(&base, fixture.workspace);
+
+    // Absent before set (both member and guest).
+    for token in [&member, &guest] {
+        let identity = get_identity(&http, &base, fixture.workspace, token).await;
+        assert!(
+            identity["workspace"].get("defaultAppearance").is_none(),
+            "unset defaultAppearance must be omitted: {identity}"
+        );
+        assert!(identity["workspace"].get("settings").is_none());
+        let encoded = identity.to_string();
+        assert!(
+            !encoded.contains("allowed_agent_models") && !encoded.contains("secret-to-members"),
+            "identity GET must not leak other bag keys: {encoded}"
+        );
+    }
+
+    // Set default_appearance; both member and guest read the projection without sibling keys.
+    let set = patch_settings(
+        &http,
+        &url,
+        &owner,
+        &json!({
+            "default_appearance": {
+                "theme": "catalog:future-theme-2027",
+                "accent": "seongun",
+                "wallpaper": "saebyeok"
+            }
+        }),
+    )
+    .await;
+    assert_eq!(set.status(), 200);
+    for token in [&member, &guest] {
+        let identity = get_identity(&http, &base, fixture.workspace, token).await;
+        assert_eq!(
+            identity["workspace"]["defaultAppearance"],
+            json!({
+                "theme": "catalog:future-theme-2027",
+                "accent": "seongun",
+                "wallpaper": "saebyeok"
+            })
+        );
+        assert!(identity["workspace"].get("settings").is_none());
+        let encoded = identity.to_string();
+        assert!(
+            !encoded.contains("allowed_agent_models") && !encoded.contains("secret-to-members"),
+            "identity GET must not leak other bag keys: {encoded}"
+        );
+    }
+
+    // Clear with `null`: key disappears from member and guest responses while sibling key stays.
+    let cleared_null =
+        patch_settings(&http, &url, &owner, &json!({"default_appearance": null})).await;
+    assert_eq!(cleared_null.status(), 200);
+    for token in [&member, &guest] {
+        let identity = get_identity(&http, &base, fixture.workspace, token).await;
+        assert!(
+            identity["workspace"].get("defaultAppearance").is_none(),
+            "cleared defaultAppearance must be omitted: {identity}"
+        );
+    }
+    assert_eq!(
+        stored_settings(&su, fixture.workspace).await["allowed_agent_models"],
+        json!(["secret-to-members"])
+    );
+
+    // Clear with `{}`: key also disappears.
+    let reset = patch_settings(
+        &http,
+        &url,
+        &owner,
+        &json!({"default_appearance": {"theme": "dawnsky"}}),
+    )
+    .await;
+    assert_eq!(reset.status(), 200);
+    let cleared_empty =
+        patch_settings(&http, &url, &owner, &json!({"default_appearance": {}})).await;
+    assert_eq!(cleared_empty.status(), 200);
+    let after_empty = get_identity(&http, &base, fixture.workspace, &member).await;
+    assert!(
+        after_empty["workspace"].get("defaultAppearance").is_none(),
+        "empty default_appearance must omit the projection key: {after_empty}"
+    );
+}
+
+/// ADR-0174 W Acceptance #9 (#6647): under another workspace's tenant context, RLS returns 0 rows
+/// for `default_appearance` and `read_workspace_for_active_member`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn default_appearance_rls_isolates_foreign_workspace_to_zero_rows() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let owner = seed(&su, "da-rls-a").await;
+    let stranger = seed(&su, "da-rls-b").await;
+    write_settings_sql(
+        &su,
+        owner.workspace,
+        json!({"default_appearance": {"theme": "catalog:nord", "accent": "seongun"}}),
+    )
+    .await;
+
+    // HTTP cross-workspace attempts are 403.
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let stranger_token = login(&http, &base, stranger.workspace, &stranger.owner.email).await;
+    let foreign_get = http
+        .get(format!("{base}/v1/workspaces/{}", owner.workspace))
+        .bearer_auth(&stranger_token)
+        .send()
+        .await
+        .expect("foreign identity GET");
+    assert_eq!(foreign_get.status(), 403);
+    let foreign_patch = patch_settings(
+        &http,
+        &settings_url(&base, owner.workspace),
+        &stranger_token,
+        &json!({"default_appearance": {"theme": "graphite"}}),
+    )
+    .await;
+    assert_eq!(foreign_patch.status(), 403);
+
+    // Direct DB under stranger tenant GUC: 0 rows.
+    let owner_ws = owner.workspace;
+    let owner_member_id = owner.member.id;
+    with_tenant_tx(&app, stranger.workspace, move |conn| {
+        Box::pin(async move {
+            let rows: Vec<Option<Value>> = sqlx::query_scalar(
+                "SELECT settings->'default_appearance' FROM workspace WHERE id = $1",
+            )
+            .bind(owner_ws)
+            .fetch_all(&mut *conn)
+            .await?;
+            assert!(
+                rows.is_empty(),
+                "foreign tenant GUC must see 0 rows: {rows:?}"
+            );
+            let identity =
+                read_workspace_for_active_member(&mut *conn, owner_ws, owner_member_id).await?;
+            assert_eq!(
+                identity,
+                WorkspaceRead::NotFound,
+                "foreign tenant GUC must not see owner workspace identity"
+            );
+            Ok(())
+        })
+    })
+    .await
+    .expect("foreign tenant read");
+
+    // Positive control under owner tenant GUC: row and projection are visible.
+    with_tenant_tx(&app, owner.workspace, move |conn| {
+        Box::pin(async move {
+            let identity =
+                read_workspace_for_active_member(&mut *conn, owner_ws, owner_member_id).await?;
+            match identity {
+                WorkspaceRead::Found(ws) => assert_eq!(
+                    ws.default_appearance,
+                    Some(json!({"theme": "catalog:nord", "accent": "seongun"}))
+                ),
+                other => panic!("expected owner workspace identity, got {other:?}"),
+            }
+            Ok(())
+        })
+    })
+    .await
+    .expect("owner tenant read");
 }

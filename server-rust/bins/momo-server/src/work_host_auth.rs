@@ -479,9 +479,34 @@ mod tests {
     fn a_signed_host_cannot_browse_or_join_channels() {
         let ws = Uuid::from_u128(1);
         let channel = Uuid::from_u128(2);
+        let agent = Uuid::from_u128(3);
         for path in [
             format!("/v1/workspaces/{ws}/channels/browse"),
             format!("/v1/workspaces/{ws}/channels/{channel}/members/me"),
+            format!("/v1/workspaces/{ws}/channels/{channel}/agents/{agent}/read-grant"),
+        ] {
+            for method in [
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+            ] {
+                assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
+        }
+    }
+
+    /// ADR-0231 D7 (#6648): a signed work host is not a person and reaches none of the three
+    /// file-list / file-collection read routes, with any verb.
+    #[test]
+    fn a_signed_host_cannot_read_file_collections() {
+        let ws = Uuid::from_u128(1);
+        let channel = Uuid::from_u128(2);
+        for path in [
+            format!("/v1/workspaces/{ws}/channels/{channel}/files"),
+            format!("/v1/workspaces/{ws}/channels/{channel}/file-collections"),
+            format!("/v1/workspaces/{ws}/file-collections"),
         ] {
             for method in [
                 Method::GET,
@@ -782,6 +807,24 @@ mod tests {
                 error.message, "invalid work host request signature",
                 "{raw}"
             );
+        }
+    }
+
+    /// ADR-0216 D3 · 증보 D16 (#6695): a signed work host is not a person's full app session
+    /// and cannot read or change the workspace developer-access switch or scope cap — with any
+    /// verb.
+    #[test]
+    fn a_signed_host_cannot_reach_dev_access_policy() {
+        let ws = Uuid::from_u128(1);
+        let path = format!("/v1/workspaces/{ws}/dev-access");
+        for method in [
+            Method::GET,
+            Method::PATCH,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+        ] {
+            assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
         }
     }
 

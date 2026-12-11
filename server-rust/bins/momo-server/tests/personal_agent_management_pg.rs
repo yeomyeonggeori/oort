@@ -566,8 +566,8 @@ async fn seed_oauth_pending_connection(
     let conn_id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO hosted_agent_connection \
-           (id, workspace_id, agent_member_id, status, auth_mode, created_by) \
-         VALUES ($1, $2, $3, 'pairing_pending', 'oauth', $4)",
+           (id, workspace_id, agent_member_id, status, auth_mode, pairing_expires_at, created_by) \
+         VALUES ($1, $2, $3, 'pairing_pending', 'oauth', now() + interval '15 minutes', $4)",
     )
     .bind(conn_id)
     .bind(ws)

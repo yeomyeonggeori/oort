@@ -797,13 +797,35 @@ fn card_suggest_parameters_of(commands: &[crate::card_suggest::SuggestableComman
 }
 
 /// What the helper's `card_suggest` tells the model. Only the commands its request offers are
-/// named (see [`card_command_hint`]); the tool's own sentence is about **when** and **what the
-/// card is**, never about how to write the title or whom it goes to — those are the server's.
-const HELPER_CARD_SUGGEST_DESCRIPTION: &str = "Give the person who asked you a card that opens their own work-request sheet, already filled in. Use it when they ask you to do coding work (fix a bug, write or change code in a repository): put what they want done in `args.prompt` in their own voice, with the details they gave you, and `args.harness` only if they named Claude Code (`claude`) or Codex (`codex`). Put one short sentence in `body`. The card runs nothing by itself: they read the prompt in the sheet and send it from their own Mac. You never read or run code, and never put a key, token or password in the prompt. The card's title and recipient are set by the server.";
+/// named (see [`card_command_hint`] and [`helper_card_suggest_description`]); the tool's own
+/// sentence is about **when** and **what the card is**, never about how to write the title or
+/// whom it goes to — those are the server's.
+const HELPER_CARD_SUGGEST_DESCRIPTION_WORK_REQUEST: &str = "Give the person who asked you a card that opens their own work-request sheet, already filled in. Use it when they ask you to do coding work (fix a bug, write or change code in a repository): put what they want done in `args.prompt` in their own voice, with the details they gave you, and `args.harness` only if they named Claude Code (`claude`) or Codex (`codex`). Put one short sentence in `body`. The card runs nothing by itself: they read the prompt in the sheet and send it from their own Mac. You never read or run code, and never put a key, token or password in the prompt. The card's title and recipient are set by the server.";
 
-/// The team AI helper's `card_suggest` (ADR-0201 증보 v3 B8 C1, #4972): the same tool, the same
-/// gate ([`crate::card_suggest::validate_suggestion_among`]), **narrowed to `command_ids`** — the
-/// commands this request's role bundles are on for
+const HELPER_CARD_SUGGEST_DESCRIPTION_APPEARANCE: &str = "Give the person who asked you a card to customize how oort looks on their own device (or to show what can be customized). Pick `commandId` and `args` strictly from this tool's schema enums and allowed value formats — never invent colors, files, CSS, or URLs. Put one short sentence in `body`. The card changes nothing on the server and nothing on their device until they tap apply themselves. The card's title and recipient are set by the server.";
+
+const HELPER_CARD_SUGGEST_DESCRIPTION_ALL: &str = "Give the person who asked you a card they can act on in their own app. For coding work (fix a bug, write or change code in a repository), use `work.request.open` with `args.prompt` in their own voice and `args.harness` only if they named Claude Code (`claude`) or Codex (`codex`) — they read the prompt in their sheet and send it from their own Mac; you never read or run code, and never put a key, token or password in the prompt. For appearance customization (or asking what can be customized), pick the matching `appearance.*` command and values strictly from this tool's schema enums and allowed value formats — never invent colors, files, CSS, or URLs; changes happen only when they tap apply on their own device. Put one short sentence in `body`. The card's title and recipient are set by the server.";
+
+fn helper_card_suggest_description(
+    commands: &[crate::card_suggest::SuggestableCommand],
+) -> &'static str {
+    let has_work_request = commands
+        .iter()
+        .any(|c| c.id == crate::card_suggest::COMMAND_WORK_REQUEST_OPEN);
+    let has_appearance = commands
+        .iter()
+        .any(|c| crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS.contains(&c.id));
+    match (has_work_request, has_appearance) {
+        (true, true) => HELPER_CARD_SUGGEST_DESCRIPTION_ALL,
+        (true, false) => HELPER_CARD_SUGGEST_DESCRIPTION_WORK_REQUEST,
+        (false, true) => HELPER_CARD_SUGGEST_DESCRIPTION_APPEARANCE,
+        (false, false) => HELPER_CARD_SUGGEST_DESCRIPTION_APPEARANCE,
+    }
+}
+
+/// The team AI helper's `card_suggest` (ADR-0201 증보 v3 B8 C1, #4972; ADR-0186 증보 v10 C10-5,
+/// #6653): the same tool, the same gate ([`crate::card_suggest::validate_suggestion_among`]),
+/// **narrowed to `command_ids`** — the commands this request's role bundles are on for
 /// ([`crate::team_ai_roles::TeamAiRoles::advertised_command_ids`]). `None` when nothing is on
 /// offer: a tool with no command to give is not offered at all, like the proposal tool with no
 /// `actionId` left. Ids that are not on the allow-list or not on
@@ -823,7 +845,7 @@ pub fn card_suggest_definition(command_ids: &[&str]) -> Option<ToolDefinition> {
     }
     Some(ToolDefinition {
         name: CARD_SUGGEST,
-        description: HELPER_CARD_SUGGEST_DESCRIPTION,
+        description: helper_card_suggest_description(&commands),
         parameters: card_suggest_parameters_of(&commands),
     })
 }
@@ -1996,27 +2018,65 @@ mod tests {
     }
 
     #[test]
-    fn helper_card_suggest_advertises_zero_appearance_commands() {
-        let advertised = crate::team_ai_roles::TeamAiRoles::default().advertised_command_ids();
-        let definition =
-            card_suggest_definition(&advertised).expect("helper still offers work.request.open");
-        let offered: Vec<&str> = definition.parameters["properties"]["commandId"]["enum"]
-            .as_array()
-            .expect("enum")
-            .iter()
-            .map(|v| v.as_str().expect("str"))
-            .collect();
-        assert_eq!(
-            offered,
-            vec![crate::card_suggest::COMMAND_WORK_REQUEST_OPEN]
-        );
-        for id in crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS {
-            assert!(!offered.contains(&id), "helper offered {id}");
+    fn helper_card_suggest_advertises_work_request_and_ten_appearance_commands() {
+        use crate::card_suggest::{
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS, COMMAND_AI_CONNECT, COMMAND_SETTINGS_OPEN,
+            COMMAND_WORK_REQUEST_OPEN,
+        };
+        use crate::team_ai_roles::TeamAiRoles;
+
+        fn enum_of(definition: &ToolDefinition) -> Vec<&str> {
+            definition.parameters["properties"]["commandId"]["enum"]
+                .as_array()
+                .expect("enum")
+                .iter()
+                .map(|v| v.as_str().expect("str"))
+                .collect()
         }
-        // Even if someone passes appearance ids to card_suggest_definition, TEAM_AI_SUGGESTABLE_COMMAND_IDS filters them out.
-        assert!(
-            card_suggest_definition(&crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS)
-                .is_none()
-        );
+
+        // Default (all bundles on): work.request.open + 10 appearance commands = 11.
+        let advertised = TeamAiRoles::default().advertised_command_ids();
+        let definition = card_suggest_definition(&advertised)
+            .expect("helper offers work.request.open + 10 appearance commands");
+        let mut expected_all = vec![COMMAND_WORK_REQUEST_OPEN];
+        expected_all.extend_from_slice(&APPEARANCE_SUGGESTABLE_COMMAND_IDS);
+        assert_eq!(enum_of(&definition), expected_all);
+        for other in [
+            COMMAND_AI_CONNECT,
+            COMMAND_SETTINGS_OPEN,
+            "team_key",
+            "section",
+        ] {
+            assert!(
+                !format!("{} {}", definition.description, definition.parameters).contains(other),
+                "helper must not advertise {other}"
+            );
+        }
+
+        // All bundles explicitly turned off: only the 10 appearance commands, zero mention of
+        // `work.request.open` / `prompt` / `harness` / Claude Code / Codex.
+        let all_off_advertised = TeamAiRoles::all_off().advertised_command_ids();
+        let all_off_def = card_suggest_definition(&all_off_advertised)
+            .expect("all-bundles-off turn still offers the ten appearance commands");
+        assert_eq!(enum_of(&all_off_def), APPEARANCE_SUGGESTABLE_COMMAND_IDS);
+        let all_off_whole = format!("{} {}", all_off_def.description, all_off_def.parameters);
+        for gone in [
+            COMMAND_WORK_REQUEST_OPEN,
+            "work-request",
+            "args.prompt",
+            "args.harness",
+            "Claude Code",
+            "Codex",
+        ] {
+            assert!(
+                !all_off_whole.contains(gone),
+                "all-off tool leaked `{gone}`: {all_off_whole}"
+            );
+        }
+
+        // Unreadable settings turn: zero commands, so the tool is not offered at all.
+        let unreadable_advertised = TeamAiRoles::unreadable().advertised_command_ids();
+        assert!(unreadable_advertised.is_empty());
+        assert!(card_suggest_definition(&unreadable_advertised).is_none());
     }
 }

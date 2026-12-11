@@ -122,8 +122,19 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         provider_mode = config.provider.mode.as_str(),
         provider_endpoint = %config.provider.endpoint_label(),
         provider_link_key_configured = config.provider_link_master_key.is_some(),
+        model_vault_seal_configured = config.model_vault_seal.internal_auth_key.is_some(),
+        model_vault_seal_port = config.model_vault_seal.port,
         "starting momo-agent-worker"
     );
+
+    if config.model_vault_seal.internal_auth_key.is_some()
+        && config.model_vault.installation_id.is_none()
+    {
+        tracing::warn!(
+            "MODEL_VAULT_INTERNAL_AUTH_KEY is set without MOMO_INSTANCE_ID; \
+             internal model vault seal requests will fail closed until MOMO_INSTANCE_ID is configured"
+        );
+    }
 
     // #4820 C2a: a set-but-unusable origin is a silent "no photo address" otherwise. Name the variable,
     // never print its value.

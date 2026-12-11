@@ -55,6 +55,7 @@ use momo_db::audit::{self, AuditEntry};
 use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{send_thread_notice_in_tx, MessageType, NewMessage};
 use momo_outbox::ClaimedAgentJob;
+use momo_workspace_actions::kometto_persona::{self, Persona};
 use momo_workspace_actions::team_ai::{
     self, FallbackReason, ProposalContext, ProposalRefusal, TeamAiWorkspace, ViaAi, WebSearch,
 };
@@ -99,6 +100,14 @@ struct Gathered {
     /// the operator opened the delegation on this process, the `hermes` bundle is on and a human asked
     /// ([`HermesGather::wanted`]). `None` is a closed door that was not even looked at.
     hermes: Option<HermesGather>,
+    /// ADR-0201 증보 2026-12-10 KM12 (#6794): is this team AI the workspace's default identity
+    /// (KM-V1)? Judged from the `workspace.settings` row this transaction already read for [`Self::state`].
+    default_identity: bool,
+    /// The fixed persona this team AI carries — the default identity's, or [`Persona::Off`] (nothing
+    /// added) for every other team AI. Settled once per job, right after this read (the team memory
+    /// switch is read in its own memory tx only when it can matter, B7-4), and given to every prompt
+    /// this job builds (first call, after-read rebuild, task step).
+    persona: Persona,
 }
 
 /// What the delegation door reads from the database (ADR-0201 증보 v4 P2, #5369), in the request's first
@@ -221,9 +230,9 @@ struct TurnTrace {
     /// first turn that starts a task). A task's replies are answers the whole task read for, so
     /// they never get link previews, whatever this one step called.
     task_step: Option<i32>,
-    /// The `card_suggest` command id of the card this turn ended with (`work.request.open`): the
-    /// registry's `&'static str`, so a count of suggestions needs no text. **Never the prompt**
-    /// the card carries, and never the card's label or body (H9-I10).
+    /// The `card_suggest` command id of the card this turn ended with (`work.request.open` or
+    /// `appearance.*`): the registry's `&'static str`, so a count of suggestions needs no text.
+    /// **Never the prompt** the card carries, and never the card's label or body (H9-I10).
     suggested_command: Option<&'static str>,
     /// ADR-0201 증보 v4 (#5369): what the delegation door offered and how a call of `ask_hermes` went.
     /// `None` (the default, and every request of an instance that did not open the delegation) adds
@@ -334,10 +343,17 @@ impl AgentWorker {
         let hermes_delegation_opened = self.config.hermes_delegation_opened();
         let gathered = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let state = team_ai::read_state_in_tx(conn, workspace_id).await?;
+                // One read of the settings row: the team AI state and the default-identity keys (#6794).
+                let (state, settings) =
+                    team_ai::read_state_and_settings_in_tx(conn, workspace_id).await?;
                 if !state.is_team_ai(agent) {
                     return Ok(None);
                 }
+                let default_identity = settings
+                    .as_ref()
+                    .is_some_and(|settings| kometto_persona::is_default_identity(settings, agent));
+                // The team memory switch is not read yet: `false` until the memory tx below says so.
+                let persona = Persona::for_turn(default_identity, &state.roles, false);
                 let requester = momo_agent::card_suggest::suggestion_requester_in_tx(
                     conn,
                     workspace_id,
@@ -439,11 +455,13 @@ impl AgentWorker {
                     task,
                     run_status,
                     hermes,
+                    default_identity,
+                    persona,
                 }))
             })
         })
         .await;
-        let gathered = match gathered {
+        let mut gathered = match gathered {
             Ok(None) => return None,
             Ok(Some(gathered)) => gathered,
             Err(error) => {
@@ -457,6 +475,39 @@ impl AgentWorker {
                 )
             }
         };
+
+        // #6794 (B7-4): the correction line rides only while team memory is switched on for this
+        // channel. `mem_settings` is not `momo_worker`'s to read, so the switch is read in a memory tx
+        // (`SET LOCAL ROLE momo_memory`) — and only for the default identity with the `memory` bundle
+        // on, so every other turn reads nothing more. Unreadable = off: no line, the turn goes on.
+        if Persona::reads_team_memory_switch(gathered.default_identity, &gathered.state.roles) {
+            let team_memory_on = match momo_agent::memory::with_memory_tx(
+                &self.pool,
+                workspace_id,
+                move |conn| {
+                    Box::pin(
+                        async move { momo_agent::memory::channel_switch(conn, channel_id).await },
+                    )
+                },
+            )
+            .await
+            {
+                Ok(on) => on,
+                Err(error) => {
+                    tracing::warn!(
+                        run_id = %run_id,
+                        error = %error,
+                        "team ai persona: team memory switch unreadable; correction line left out"
+                    );
+                    false
+                }
+            };
+            gathered.persona = Persona::for_turn(
+                gathered.default_identity,
+                &gathered.state.roles,
+                team_memory_on,
+            );
+        }
 
         // ADR-0201 증보 v3 B5-2 (#4967): is this job a first turn, a task step to run, or a job to
         // drop? The row of the run decides — not the payload — so a re-claimed first-turn job
@@ -617,15 +668,17 @@ impl AgentWorker {
         } else {
             team_ai::TaskPrompt::Off
         };
-        // B8 C1: the `card_suggest` commands this request is offered (`code` on = the work-request
-        // card). The tool, the prompt and the check on what the model names all read this one list.
+        // B8 C1 · ADR-0186 증보 v10 C10-5 (#6653): the `card_suggest` commands this request is
+        // offered (`code` on = `work.request.open` + 10 `appearance.*`; all bundles off = 10
+        // `appearance.*`; unreadable settings = 0). The tool, the prompt and the check on what the
+        // model names all read this one list.
         let card_commands = roles.advertised_command_ids();
         let hermes_prompt = |tainted: bool| match &door {
             Some(door) => door.prompt(tainted),
             None => HermesPrompt::Off,
         };
         let mut messages = vec![
-            ChatMessage::system(team_ai::system_prompt_full(
+            ChatMessage::system(team_ai::system_prompt_as(
                 &gathered.roster,
                 web,
                 &roles.advertised_action_ids(false),
@@ -634,6 +687,7 @@ impl AgentWorker {
                 task_prompt,
                 roles.is_on(momo_agent::team_ai_roles::FILES),
                 &hermes_prompt(false),
+                gathered.persona,
             )),
             ChatMessage::user(team_ai::user_turn(&gathered.trigger_text)),
         ];
@@ -678,7 +732,7 @@ impl AgentWorker {
             let tainted = read_used || trace.web_searches > 0;
             let offered = roles.advertised_action_ids(tainted);
             if tainted && !prompt_after_read {
-                messages[0] = ChatMessage::system(team_ai::system_prompt_full(
+                messages[0] = ChatMessage::system(team_ai::system_prompt_as(
                     &gathered.roster,
                     web,
                     &offered,
@@ -687,6 +741,7 @@ impl AgentWorker {
                     task_prompt,
                     roles.is_on(momo_agent::team_ai_roles::FILES),
                     &hermes_prompt(true),
+                    gathered.persona,
                 ));
                 prompt_after_read = true;
             }
@@ -2896,7 +2951,7 @@ mod suggested_card_gate_tests_6570 {
     }
 
     /// #6570: end-to-end PostgreSQL proof of `team_ai_finish`'s tx-gate refusal branch (and
-    /// matching positive control) without opening `appearance.*` in `TEAM_AI_SUGGESTABLE_COMMAND_IDS`.
+    /// matching positive control) directly against `Ending::Suggested`.
     ///
     /// * Negative control: `Ending::Suggested` carrying a validated `appearance.wallpaper` card
     ///   pointing at an unowned/missing `attachment:<uuid>` is refused by the real

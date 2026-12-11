@@ -13,10 +13,10 @@
 //! | test | proves | goes red if |
 //! |---|---|---|
 //! | `f1_a_completion_report_card_cannot_be_forged_over_rest` | a person (session JWT) and an agent (REST `messages:write` bearer) each post `kind: completion_report` + `summary` → 201, and neither the echo, the row nor the history page carries `kind`; the ordinary keys ride on | `completion_report` leaves the server-only list, or `props_value` stops consulting it |
-//! | `f2_every_server_only_kind_is_stripped_and_a_clients_own_kind_is_kept` | all 15 server-only kinds, each with the message type its reader expects, from both principals → `kind` stripped; a client's own `kind` (`deploy_notice`) is stored as sent | any kind leaves the list (the list here is the test's own, not the server's) |
+//! | `f2_every_server_only_kind_is_stripped_and_a_clients_own_kind_is_kept` | all 21 server-only kinds, each with the message type its reader expects, from both principals → `kind` stripped; a client's own `kind` (`deploy_notice`) is stored as sent | any kind leaves the list (the list here is the test's own, not the server's) |
 //! | `f3_an_edit_cannot_put_a_server_only_kind_on_a_message` | `PATCH …/messages/{id}` with a `props` block rewrites the body and nothing else | the edit request grows a props field that reaches the row |
 //! | `f4_the_agent_port_post_has_no_props_to_forge_with` | `oort_message_post` with a `props` argument is refused and writes nothing; without it the stored props carry no `kind` | the tool's input schema opens, or the handler stops writing `{}` |
-//! | `f5_the_servers_own_writes_keep_their_kind` | false positives 0: the send spine every server writer uses (`send_message_in_tx`, as `momo_app`) stores each of the 15 kinds as written and the history page returns them; tenant B's card never shows in tenant A | the filter moves into the spine (the worker's and the routes' own cards would vanish) |
+//! | `f5_the_servers_own_writes_keep_their_kind` | false positives 0: the send spine every server writer uses (`send_message_in_tx`, as `momo_app`) stores each of the 21 kinds as written and the history page returns them; tenant B's card never shows in tenant A | the filter moves into the spine (the worker's and the routes' own cards would vanish) |
 //!
 //! ```text
 //! DATABASE_URL=postgres://postgres:postgres@127.0.0.1:<port>/postgres \
@@ -41,12 +41,16 @@ const MODERN_VERSION: &str = "2026-07-28";
 /// server: a kind that leaves the server's list must turn this suite red, which it could not do if
 /// the suite iterated the list it is checking. Each is paired with the message type its reader
 /// expects, so a forged one would actually be drawn (or judged) the way the server's is.
-const SERVER_ONLY_KINDS: [(&str, &str); 17] = [
+const SERVER_ONLY_KINDS: [(&str, &str); 21] = [
     ("completion_report", "text"),
     ("login_handoff", "approval_request"),
     ("resume_offer", "approval_request"),
     ("team_ai_invite_link", "text"),
     ("dm_agent_membership", "system"),
+    ("group_created", "system"),
+    ("member_left", "system"),
+    ("renamed", "system"),
+    ("agent_invited", "system"),
     ("agent_run_cancelled", "system"),
     ("agent_paused", "system"),
     ("work_session", "system"),
@@ -363,37 +367,44 @@ async fn f3_an_edit_cannot_put_a_server_only_kind_on_a_message() {
     let id = echo["id"].as_str().expect("message id").to_string();
     let before = stored_props(&su, &id).await;
 
-    let response = client
-        .patch(format!(
-            "{base}/v1/workspaces/{}/messages/{id}",
-            f.a.workspace
-        ))
-        .bearer_auth(&f.a.person_jwt)
-        .json(&json!({
-            "body": "다시 쓴 글",
-            "props": {"kind": "completion_report", "summary": "흉내"}
-        }))
-        .send()
-        .await
-        .expect("edit");
-    let status = response.status().as_u16();
-    let edited: Value = response.json().await.unwrap_or(Value::Null);
-    assert_eq!(status, 200, "{edited}");
-    assert_eq!(
-        edited["body"],
-        json!("다시 쓴 글"),
-        "the body is what an edit changes"
-    );
+    for (kind, new_body) in [
+        ("completion_report", "다시 쓴 글"),
+        ("agent_invited", "다시 쓴 초대 줄"),
+        ("dm_agent_membership", "다시 쓴 착석 줄"),
+    ] {
+        let response = client
+            .patch(format!(
+                "{base}/v1/workspaces/{}/messages/{id}",
+                f.a.workspace
+            ))
+            .bearer_auth(&f.a.person_jwt)
+            .json(&json!({
+                "body": new_body,
+                "props": {"kind": kind, "summary": "흉내"}
+            }))
+            .send()
+            .await
+            .expect("edit");
+        let status = response.status().as_u16();
+        let edited: Value = response.json().await.unwrap_or(Value::Null);
+        assert_eq!(status, 200, "{kind}: {edited}");
+        assert_eq!(
+            edited["body"],
+            json!(new_body),
+            "{kind}: the body is what an edit changes"
+        );
 
-    let after = stored_props(&su, &id).await;
-    assert_eq!(after, before, "an edit changes no props");
-    assert!(after.get("kind").is_none(), "{after}");
-    let body: Option<String> = sqlx::query_scalar("SELECT body FROM message WHERE id = $1::uuid")
-        .bind(&id)
-        .fetch_one(&su)
-        .await
-        .expect("body");
-    assert_eq!(body.as_deref(), Some("다시 쓴 글"));
+        let after = stored_props(&su, &id).await;
+        assert_eq!(after, before, "{kind}: an edit changes no props");
+        assert!(after.get("kind").is_none(), "{kind}: {after}");
+        let body: Option<String> =
+            sqlx::query_scalar("SELECT body FROM message WHERE id = $1::uuid")
+                .bind(&id)
+                .fetch_one(&su)
+                .await
+                .expect("body");
+        assert_eq!(body.as_deref(), Some(new_body), "{kind}");
+    }
 }
 
 /// One Agent Port `tools/call`, answered as the raw JSON-RPC envelope.
@@ -461,28 +472,30 @@ async fn f4_the_agent_port_post_has_no_props_to_forge_with() {
         .clone()
         .expect("a live Agent Port connection");
 
-    let forged = port_call(
-        &client,
-        &base,
-        &bearer,
-        "oort_message_post",
-        json!({
-            "channelId": f.a.channel,
-            "clientMsgId": Uuid::new_v4(),
-            "body": "작업을 마쳤어요",
-            "props": {"kind": "completion_report", "summary": "흉내"}
-        }),
-    )
-    .await;
-    assert!(
-        refused(&forged),
-        "a props argument is not part of the tool: {forged}"
-    );
-    assert_eq!(
-        messages_by(&su, f.a.workspace, f.porter.id).await,
-        0,
-        "the refused call wrote nothing: {forged}"
-    );
+    for kind in ["completion_report", "agent_invited", "dm_agent_membership"] {
+        let forged = port_call(
+            &client,
+            &base,
+            &bearer,
+            "oort_message_post",
+            json!({
+                "channelId": f.a.channel,
+                "clientMsgId": Uuid::new_v4(),
+                "body": "작업을 마쳤어요",
+                "props": {"kind": kind, "summary": "흉내"}
+            }),
+        )
+        .await;
+        assert!(
+            refused(&forged),
+            "{kind}: a props argument is not part of the tool: {forged}"
+        );
+        assert_eq!(
+            messages_by(&su, f.a.workspace, f.porter.id).await,
+            0,
+            "{kind}: the refused call wrote nothing: {forged}"
+        );
+    }
 
     // The same post without it goes through, and what it stores carries no kind.
     let posted = port_call(

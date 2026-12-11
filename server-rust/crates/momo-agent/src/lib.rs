@@ -146,6 +146,7 @@ pub mod approval;
 pub mod approval_outcome;
 pub mod approval_sentence;
 pub mod card_suggest;
+pub mod channel_read_grant;
 pub mod classification;
 pub mod connector_trial;
 pub mod decider;
@@ -226,6 +227,21 @@ pub use card_suggest::{
     suggestable_command, suggestable_command_ids, suggestion_requester_in_tx, validate_suggestion,
     SuggestableCommand, SuggestionRefusal, SuggestionRequester, ValidatedSuggestion,
     COMMAND_AI_CONNECT, SUGGESTABLE_COMMANDS,
+};
+pub use channel_read_grant::{
+    can_agent_read_channel_message, downgrade_channel_read_grant_in_tx,
+    insert_direct_add_channel_read_grant_in_tx, judge_channel_read_grant_manager_access,
+    judge_direct_add_grant_authority, judge_tier_downgrade, load_channel_read_grant_state_in_tx,
+    lock_live_channel_read_grant_in_tx, migrate_workspace_agent_channel_read_grants_in_tx,
+    AgentChannelReadGrant, ChannelMessageReadCandidate, ChannelReadAllowReason,
+    ChannelReadDenyReason, ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind,
+    ChannelReadGrantSnapshot, ChannelReadGrantSource, ChannelReadTier, ChannelReadTierTransition,
+    ChannelReadVerdict, EffectiveChannelReadGrant, MentionThreadContext,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED, AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA,
+    CODE_CHANNEL_ACCESS_LAYER_DISABLED, CODE_CHANNEL_ARCHIVED,
+    CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN, CODE_READ_GRANT_ALREADY_EXISTS,
+    CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
 };
 pub use classification::{
     active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,

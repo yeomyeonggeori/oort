@@ -4794,6 +4794,46 @@ mod tests {
         );
     }
 
+    /// ADR-0174 증보 2026-11-30 W2 (#6647): workspace default appearance is human-admin-only via
+    /// `PATCH …/settings`. An agent's `workspace.settings.update` proposal cannot name
+    /// `defaultAppearance` or `default_appearance` (alone, null, or beside a legal key), and the
+    /// action registry schema carries zero references to it.
+    #[test]
+    fn a_settings_proposal_cannot_name_default_appearance() {
+        let action =
+            actions::action_by_id(actions::ACTION_WORKSPACE_SETTINGS_UPDATE).expect("registered");
+        for args in [
+            json!({"defaultAppearance": {"theme": "graphite"}}),
+            json!({"default_appearance": {"theme": "graphite"}}),
+            json!({"defaultAppearance": null}),
+            json!({"default_appearance": null}),
+            json!({"welcomePrompt": "환영해요", "defaultAppearance": {"theme": "catalog:nord"}}),
+            json!({"roleLabels": {"owner": "대표"}, "default_appearance": {"accent": "seongun"}}),
+        ] {
+            assert!(
+                validated_action_args(action, &args, 0).is_err(),
+                "{args} must be refused"
+            );
+        }
+        // Positive control: legal keys are still accepted.
+        assert!(validated_action_args(action, &json!({"welcomePrompt": "환영해요"}), 0).is_ok());
+
+        let stored: Vec<&str> = SETTINGS_KEYS.iter().map(|(_, stored, _)| *stored).collect();
+        assert_eq!(stored, ["welcome_prompt", "role_labels"]);
+
+        let schema = action.args_schema();
+        let encoded = schema.to_string();
+        assert!(
+            !encoded.contains("defaultAppearance") && !encoded.contains("default_appearance"),
+            "workspace.settings.update args schema must not mention default appearance: {encoded}"
+        );
+        assert!(
+            !action.summary.contains("defaultAppearance")
+                && !action.summary.contains("default_appearance"),
+            "workspace.settings.update summary must not mention default appearance"
+        );
+    }
+
     /// B13-I9 (#4944): `team_ai.roles.set` — the other card the helper may raise about itself — names
     /// one of the seven bundles and a switch, nothing else. A limit is not a bundle, and a limits
     /// object cannot ride beside one.

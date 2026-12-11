@@ -78,6 +78,8 @@ pub mod dm_closure;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
+/// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
+pub mod file_collection;
 pub mod hosted_inbox;
 pub mod huddle;
 pub mod huddle_sweep;
@@ -91,6 +93,8 @@ pub mod member_rename;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and `mem_settings` writes (RLS only).
 pub mod memory;
 pub mod message;
+/// ADR-0162 addendum (#6710) — server-derived message origin for agent read surfaces.
+pub mod message_origin;
 /// ADR-0226 D1 · D5 · D6 · D10 (#6366, R2) — structured message reference stubs and viewer-scoped resolution.
 pub mod message_ref;
 pub mod name_guard;
@@ -205,13 +209,13 @@ pub use channel_browse::{
     CHANNEL_OPEN_TO_PEOPLE_SQL,
 };
 pub use channel_icon::{
-    active_expression_name_in_tx, channel_icon_audit_detail, decode_channel_icon_column,
-    is_extended_pictographic, is_valid_icon_name_syntax, judge_channel_icon_emoji,
-    parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon, ChannelIconChange,
-    ChannelIconInvalid, ChannelIconTone, EmojiRefusal, CHANNEL_ICON_EMOJI_MAX_BYTES,
-    CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST, CHANNEL_ICON_NAME_MAX_CHARS,
-    CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION, CHANNEL_VISIBLE_ICON_SQL,
-    LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
+    active_expression_name_in_tx, channel_icon_audit_detail, channel_icon_read_rejected_count,
+    decode_channel_icon_column, is_extended_pictographic, is_valid_icon_name_syntax,
+    judge_channel_icon_emoji, parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon,
+    ChannelIconChange, ChannelIconInvalid, ChannelIconTone, EmojiRefusal, ALLOWED_TAG_FLAGS,
+    CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST,
+    CHANNEL_ICON_NAME_MAX_CHARS, CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION,
+    CHANNEL_VISIBLE_ICON_SQL, LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
 };
 pub use channel_preview::{
     begin_preview_snapshot, preview_channel_in_tx, PreviewChannel, PreviewMessage,
@@ -220,14 +224,22 @@ pub use channel_preview::{
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
 pub use dm::{
-    canonical_participants, create_group_dm_in_tx, dm_lock_key, dm_participant_key,
+    canonical_participants, commit_group_dm_in_tx, dm_lock_key, dm_participant_key,
     group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
-    normalize_group_dm_name, open_direct_message_in_tx, rename_group_dm_in_tx,
-    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
-    CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid, GroupDmSpecInvalid,
-    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_LIST_LIMIT,
-    GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_MAX_MEMBERS, GROUP_DM_MAX_RECIPIENTS,
-    GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
+    normalize_group_dm_name, open_direct_message_in_tx, pick_stricter_group_dm_cap,
+    prepare_group_dm_in_tx, rename_group_dm_in_tx, validate_client_request_id,
+    validate_direct_message_target, validate_group_dm_recipient_count, CommittedGroupDm,
+    DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded, GroupDmCapKind,
+    GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage, OpenedDirectMessage,
+    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+    DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
+    DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
+    DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,
+    GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
+    GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS, GROUP_DM_DEFAULT_MAX_PER_DAY,
+    GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS, GROUP_DM_MAX_MEMBERS,
+    GROUP_DM_MAX_RECIPIENTS, GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
+    GROUP_DM_SILENT_SYSTEM_KINDS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
 pub use dm_leave::{
@@ -236,6 +248,15 @@ pub use dm_leave::{
     DmLeaveCleanup,
 };
 pub use error::{MessagingError, ProvenanceRejected};
+pub use file_collection::{
+    clamp_file_list_limit, decode_channel_file_cursor, decode_file_collection_cursor,
+    encode_channel_file_cursor, encode_file_collection_cursor, list_channel_files_in_tx,
+    list_collections_with_items_in_tx, load_channel_file_access_in_tx, normalize_file_search_query,
+    ChannelFileAccess, ChannelFileItem, ChannelFilePage, FileCollectionItemView,
+    FileCollectionPage, FileCollectionScope, FileCollectionView, FileItemFilters, FileKindFilter,
+    FileMessageRef, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT, FILE_LIST_PAGE_MAX,
+    FILE_SEARCH_QUERY_MAX_CHARS,
+};
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
@@ -333,6 +354,11 @@ pub use message::{
     GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT,
     HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE,
     THREAD_SUMMARY_PARTICIPANTS,
+};
+pub use message_origin::{
+    classify_message_origin, list_message_origins_in_tx, normalized_webhook_label,
+    validated_github_repository, ExternalIngressKind, MessageAuthorKind, MessageOrigin,
+    StoredMessageOriginFacts, MAX_WEBHOOK_LABEL_CHARS, MESSAGE_ORIGIN_SQL,
 };
 pub use message_ref::{
     list_message_ref_stubs_in_tx, make_ref_excerpt, resolve_message_refs_in_tx, MessageRefKind,
