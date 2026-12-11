@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# scripts/check_migration_numbers.sh --base REF (#6810): red proofs in a throwaway
+# git repo. No Docker, no DB, no network. Each case starts from a green tree,
+# changes one thing, and asserts the message for that reason (not just exit 1).
+set -euo pipefail
+
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/../.." && pwd)"
+CHECK="$REPO_ROOT/scripts/check_migration_numbers.sh"
+
+SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/oort-migration-numbers-test.XXXXXX")"
+cleanup() {
+  case "$SANDBOX" in
+    "${TMPDIR:-/tmp}"/oort-migration-numbers-test.*) rm -rf -- "$SANDBOX" ;;
+  esac
+}
+trap cleanup EXIT INT TERM
+
+# Hermetic git: no caller repo, identity, signing or hooks leak in.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+export GIT_CONFIG_NOSYSTEM=1
+# The sandbox must not be found inside a caller repo when TMPDIR sits in a work tree.
+export GIT_CEILING_DIRECTORIES="$SANDBOX"
+export GIT_CONFIG_GLOBAL=/dev/null
+fgit() {
+  git -c user.name=fixture -c user.email=fixture@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null -c init.defaultBranch=base "$@"
+}
+
+fail() {
+  echo "[migration-numbers-test] FAIL: $*" >&2
+  exit 1
+}
+
+CASE_OUT="$SANDBOX/case.out"
+
+# expect_red <label> <expected message> <args...>
+expect_red() {
+  local label="$1" message="$2"
+  shift 2
+  if sh "$CHECK" "$@" >"$CASE_OUT" 2>&1; then
+    cat "$CASE_OUT" >&2
+    fail "$label: expected exit != 0, got 0"
+  fi
+  grep -Fq -- "$message" "$CASE_OUT" || {
+    cat "$CASE_OUT" >&2
+    fail "$label: message not found: $message"
+  }
+  echo "[migration-numbers-test] RED as expected: $label"
+}
+
+# expect_green <label> <expected message> <args...>
+expect_green() {
+  local label="$1" message="$2"
+  shift 2
+  if ! sh "$CHECK" "$@" >"$CASE_OUT" 2>&1; then
+    cat "$CASE_OUT" >&2
+    fail "$label: expected exit 0"
+  fi
+  grep -Fq -- "$message" "$CASE_OUT" || {
+    cat "$CASE_OUT" >&2
+    fail "$label: message not found: $message"
+  }
+  echo "[migration-numbers-test] green as expected: $label"
+}
+
+# new_repo <name>: base commit holds 001, 002, 004 (a gap at 003 on purpose, so
+# a new 003 is "not above base max" rather than a duplicate).
+new_repo() {
+  local repo="$SANDBOX/$1"
+  mkdir -p "$repo/server/Migrations"
+  printf -- '-- init\n' >"$repo/server/Migrations/001_init.sql"
+  printf -- '-- second\n' >"$repo/server/Migrations/002_second.sql"
+  printf -- '-- fourth\n' >"$repo/server/Migrations/004_fourth.sql"
+  fgit -C "$repo" init -q
+  fgit -C "$repo" add server/Migrations
+  fgit -C "$repo" commit -qm base
+  printf '%s\n' "$repo"
+}
+
+# 0. Default mode (no --base) is unchanged and needs no git.
+PLAIN="$SANDBOX/plain"
+mkdir -p "$PLAIN"
+: >"$PLAIN/001_init.sql"
+: >"$PLAIN/002_two.sql"
+expect_green "default mode" "[migration-numbers] PASS: 2 migration files have unique numeric prefixes" "$PLAIN"
+grep -Fq "base" "$CASE_OUT" && fail "default mode printed a base line"
+expect_red "--base outside a git work tree" "is not inside a git work tree" --base HEAD "$PLAIN"
+
+# 1. Green: base unchanged, a new file above base max.
+R="$(new_repo green)"
+expect_green "unchanged base" "3 base files unchanged, 0 new file(s) above 4" --base base "$R/server/Migrations"
+printf -- '-- fifth\n' >"$R/server/Migrations/005_fifth.sql"
+expect_green "new file above base max" "3 base files unchanged, 1 new file(s) above 4" --base base "$R/server/Migrations"
+expect_green "--base=REF form" "3 base files unchanged, 1 new file(s) above 4" --base=base "$R/server/Migrations"
+
+# 2. The ref must resolve; a missing value is a usage error.
+expect_red "missing ref" "base ref not found: no-such-ref" --base no-such-ref "$R/server/Migrations"
+expect_red "--base without a value" "--base needs a git ref" --base
+expect_red "--base= without a value" "--base needs a git ref" --base=
+
+# 3. Red proof 1: two files share a number.
+R="$(new_repo duplicate)"
+printf -- '-- dup\n' >"$R/server/Migrations/02_also_second.sql"
+expect_red "duplicate number (default mode)" "duplicate migration number prefix" "$R/server/Migrations"
+expect_red "duplicate number (--base)" "duplicate migration number prefix" --base base "$R/server/Migrations"
+
+# 4. Red proof 2: a base file is deleted.
+R="$(new_repo deleted)"
+rm -- "$R/server/Migrations/002_second.sql"
+expect_red "base file deleted" "base migration deleted: 002_second.sql" --base base "$R/server/Migrations"
+
+# 5. Red proof 3: a base file is renamed (same number, new name).
+R="$(new_repo renamed)"
+mv -- "$R/server/Migrations/002_second.sql" "$R/server/Migrations/002_second_v2.sql"
+expect_red "base file renamed" "base migration renamed: 002_second.sql -> 002_second_v2.sql" --base base "$R/server/Migrations"
+
+# 6. A base file's bytes change.
+R="$(new_repo changed)"
+printf -- '-- edited\n' >>"$R/server/Migrations/001_init.sql"
+expect_red "base file content changed" "base migration content changed: 001_init.sql" --base base "$R/server/Migrations"
+
+# 7. Red proof 4: a new file whose number is not above the base max.
+R="$(new_repo below)"
+printf -- '-- late\n' >"$R/server/Migrations/003_late.sql"
+expect_red "new number below base max" "new migration number not above base max 4: 003_late.sql" --base base "$R/server/Migrations"
+
+# 8. Stale branch: base gained 005_a after the fork, branch added its own 005_b.
+#    Still red (as a rename), with the hint that the tree does not contain REF.
+R="$(new_repo stale)"
+fgit -C "$R" checkout -qb work
+fgit -C "$R" checkout -q base
+printf -- '-- a\n' >"$R/server/Migrations/005_a.sql"
+fgit -C "$R" add server/Migrations
+fgit -C "$R" commit -qm landed
+fgit -C "$R" checkout -q work
+printf -- '-- b\n' >"$R/server/Migrations/005_b.sql"
+expect_red "stale branch collision" "base migration renamed: 005_a.sql -> 005_b.sql" --base base "$R/server/Migrations"
+grep -Fq "is not an ancestor of HEAD" "$CASE_OUT" || fail "stale branch: ancestor hint missing"
+
+# 9. A base without the directory fails rather than passing as "nothing to compare".
+R="$(new_repo nodir)"
+mkdir -p "$R/other/Migrations"
+printf -- '-- x\n' >"$R/other/Migrations/001_init.sql"
+expect_red "base has no such directory" "has no directory other/Migrations/" --base base "$R/other/Migrations"
+
+echo "[migration-numbers-test] PASS"

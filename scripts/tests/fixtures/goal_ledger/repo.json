@@ -1,0 +1,308 @@
+{
+  "_comment": "goal_ledger.py 시험용 가짜 저장소(#6750). 가짜 gh(scripts/tests/test_goal_ledger.py)가 REST 꼴로 돌려준다. 실제 이름 · 대화 원문 없음.",
+  "milestones": [
+    {
+      "number": 7,
+      "title": "v-test",
+      "state": "open",
+      "description": "시험용 승격 묶음\ncells-planned: 12; as-of: 2026-12-10"
+    },
+    {
+      "number": 3,
+      "title": "S-old",
+      "state": "open",
+      "description": "옛 스택"
+    }
+  ],
+  "issues": [
+    {
+      "number": 101,
+      "title": "착륙한 칸",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 7,
+      "created_at": "2026-11-21T01:00:00Z",
+      "labels": [
+        "status:needs-review"
+      ],
+      "body": "Base: track/engine\nCell: land-a; lane: engine; size: 2\nRoots: 시험\n\n## Goal\n착륙한 칸이에요."
+    },
+    {
+      "number": 102,
+      "title": "조각 1",
+      "state": "closed",
+      "state_reason": "completed",
+      "milestone": 7,
+      "created_at": "2026-11-22T01:00:00Z",
+      "labels": [],
+      "body": "Base: track/engine\nCell: split-1; lane: engine\n\n## Goal\n첫 조각이에요. 둘째 조각은 #103."
+    },
+    {
+      "number": 103,
+      "title": "조각 2",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-22T02:00:00Z",
+      "labels": [
+        "status:ready"
+      ],
+      "body": "Base: track/engine\nCell: split-2\nAfter: #102\n\n## Goal\n둘째 조각이에요."
+    },
+    {
+      "number": 104,
+      "title": "Refs로만 이어진 칸",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-23T01:00:00Z",
+      "labels": [],
+      "body": "Base: track/uxui\nCell: refs-only; lane: uxui\n\n## Goal\n앞 조각만 머지됐어요."
+    },
+    {
+      "number": 105,
+      "title": "PR이 열린 칸",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-23T02:00:00Z",
+      "labels": [],
+      "body": "Base: track/engine\r\nCell: pr-open; lane: engine; size: 1\r\n\r\n## Goal\r\n줄 끝이 CRLF예요."
+    },
+    {
+      "number": 106,
+      "title": "작업 중인 칸",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-24T01:00:00Z",
+      "labels": [
+        "status:in-progress"
+      ],
+      "body": "Base: track/engine\nCell: working; lane: engine\n\n## Goal\n브랜치만 있어요."
+    },
+    {
+      "number": 107,
+      "title": "접은 칸",
+      "state": "closed",
+      "state_reason": "not_planned",
+      "milestone": 7,
+      "created_at": "2026-11-24T02:00:00Z",
+      "labels": [],
+      "body": "Base: track/engine\nCell: dropped; lane: engine\n\n## Goal\n계획 없음으로 닫혔어요."
+    },
+    {
+      "number": 108,
+      "title": "닫아야 할 칸",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-25T01:00:00Z",
+      "labels": [],
+      "body": "Base: track/uxui\nCell: should-close; lane: uxui\n\n## Goal\n닫는 낱말로 머지됐는데 열려 있어요."
+    },
+    {
+      "number": 109,
+      "title": "승격 전 후속",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-25T02:00:00Z",
+      "labels": [],
+      "body": "Base: track/engine\nFollowup-of: #101; when: pre-promotion\n\n## Goal\n승격 전에 닫아요."
+    },
+    {
+      "number": 110,
+      "title": "머리 줄 없는 이슈",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-26T01:00:00Z",
+      "labels": [],
+      "body": "## Goal\n머리 줄이 없어요."
+    },
+    {
+      "number": 112,
+      "title": "브랜치 이름으로만 이어진 칸",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-26T02:00:00Z",
+      "labels": [],
+      "body": "Base: track/engine\nCell: branch-linked; lane: engine\n\n## Goal\nPR 본문에 낱말이 없어요."
+    },
+    {
+      "number": 113,
+      "title": "Cell 줄이 머리 밖",
+      "state": "open",
+      "milestone": 7,
+      "created_at": "2026-11-27T01:00:00Z",
+      "labels": [],
+      "body": "Base: track/engine\n\n## Goal\n하나\n둘\n셋\n넷\n다섯\n여섯\n일곱\n여덟\n아홉\n열\nCell: too-deep; lane: engine\n"
+    },
+    {
+      "number": 120,
+      "title": "옛 마일스톤의 열린 이슈",
+      "state": "open",
+      "milestone": 3,
+      "created_at": "2026-10-20T01:00:00Z",
+      "labels": [],
+      "body": "## Goal\n옛 스택이에요."
+    },
+    {
+      "number": 121,
+      "title": "마일스톤 없는 닫힌 이슈",
+      "state": "closed",
+      "state_reason": "completed",
+      "created_at": "2026-10-21T01:00:00Z",
+      "labels": [
+        "status:in-progress",
+        "type:ops"
+      ],
+      "body": "## Goal\n상태 라벨이 남았어요."
+    }
+  ],
+  "pulls": [
+    {
+      "number": 201,
+      "title": "칸 land-a",
+      "state": "closed",
+      "merged_at": "2026-12-02T01:00:00Z",
+      "updated_at": "2026-12-02T01:00:00Z",
+      "created_at": "2026-12-01T01:00:00Z",
+      "base": "track/engine",
+      "head": "feat/101-land",
+      "head_sha": "aaa1",
+      "milestone": 7,
+      "body": "Closes #101\n\nCell: pr-is-not-a-cell; lane: engine"
+    },
+    {
+      "number": 202,
+      "title": "조각 1",
+      "state": "closed",
+      "merged_at": "2026-12-03T01:00:00Z",
+      "updated_at": "2026-12-03T01:00:00Z",
+      "created_at": "2026-12-02T02:00:00Z",
+      "base": "track/engine",
+      "head": "feat/102-split",
+      "head_sha": "ccc1",
+      "body": "Closes #102\n\n둘째 조각은 뒤 칸에서."
+    },
+    {
+      "number": 203,
+      "title": "앞 조각",
+      "state": "closed",
+      "merged_at": "2026-12-04T01:00:00Z",
+      "updated_at": "2026-12-04T01:00:00Z",
+      "created_at": "2026-12-03T02:00:00Z",
+      "base": "track/uxui",
+      "head": "feat/9104-first-piece",
+      "head_sha": "ddd1",
+      "body": "Refs #104"
+    },
+    {
+      "number": 204,
+      "title": "열린 PR",
+      "state": "open",
+      "updated_at": "2026-12-05T01:00:00Z",
+      "created_at": "2026-12-04T02:00:00Z",
+      "base": "track/engine",
+      "head": "feat/105-open",
+      "head_sha": "eee1",
+      "body": "Closes #105"
+    },
+    {
+      "number": 205,
+      "title": "닫는 낱말",
+      "state": "closed",
+      "merged_at": "2026-12-05T01:00:00Z",
+      "updated_at": "2026-12-05T01:00:00Z",
+      "created_at": "2026-12-04T03:00:00Z",
+      "base": "track/uxui",
+      "head": "fix/108-x",
+      "head_sha": "fff1",
+      "body": "Fixes: #108"
+    },
+    {
+      "number": 206,
+      "title": "작은 수리",
+      "state": "closed",
+      "merged_at": "2026-12-05T02:00:00Z",
+      "updated_at": "2026-12-05T02:00:00Z",
+      "created_at": "2026-12-04T04:00:00Z",
+      "base": "track/engine",
+      "head": "fix/112-thing",
+      "head_sha": "bbb1",
+      "body": "작은 수리예요."
+    },
+    {
+      "number": 207,
+      "title": "옛 일",
+      "state": "closed",
+      "merged_at": "2026-11-01T01:00:00Z",
+      "updated_at": "2026-11-02T01:00:00Z",
+      "created_at": "2026-10-30T01:00:00Z",
+      "base": "main",
+      "head": "chore/120-old",
+      "head_sha": "ggg1",
+      "body": "Closes #120"
+    },
+    {
+      "number": 208,
+      "title": "쌓인 PR",
+      "state": "closed",
+      "merged_at": "2026-12-06T01:00:00Z",
+      "updated_at": "2026-12-06T01:00:00Z",
+      "created_at": "2026-12-05T03:00:00Z",
+      "base": "feat/other",
+      "head": "feat/other-2",
+      "head_sha": "hhh1",
+      "body": "Closes #103"
+    },
+    {
+      "number": 209,
+      "title": "머지 없이 닫힘",
+      "state": "closed",
+      "updated_at": "2026-12-06T02:00:00Z",
+      "created_at": "2026-12-05T04:00:00Z",
+      "base": "track/engine",
+      "head": "feat/other-3",
+      "head_sha": "iii1",
+      "body": "Closes #106"
+    },
+    {
+      "number": 210,
+      "title": "잡음",
+      "state": "closed",
+      "merged_at": "2026-12-07T01:00:00Z",
+      "updated_at": "2026-12-07T01:00:00Z",
+      "created_at": "2026-12-06T03:00:00Z",
+      "base": "track/engine",
+      "head": "chore/noise",
+      "head_sha": "jjj1",
+      "body": "<!-- Closes #103 -->\n```\nCloses #106\n```\n`fixes #104` · Encloses #110 · other/repo#110 · Prefs #110 · closest #110"
+    }
+  ],
+  "branches": [
+    {
+      "name": "main",
+      "sha": "m1"
+    },
+    {
+      "name": "track/engine",
+      "sha": "t1"
+    },
+    {
+      "name": "track/uxui",
+      "sha": "t2"
+    },
+    {
+      "name": "feat/101-land",
+      "sha": "aaa1"
+    },
+    {
+      "name": "fix/112-thing",
+      "sha": "bbb2"
+    },
+    {
+      "name": "feat/105-open",
+      "sha": "eee1"
+    },
+    {
+      "name": "feat/106-working",
+      "sha": "kkk1"
+    }
+  ]
+}

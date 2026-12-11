@@ -134,6 +134,7 @@ const PUBLIC_TEMPLATES: &[&str] = &[
     "/v1/auth/logout",
     "/v1/mcp/agent-port",
     "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
+    "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-authorization-server",
     "/v1/oauth/authorize",
     "/v1/oauth/token",
@@ -2439,6 +2440,7 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
         "Agent Port OAuth authorization server (ADR-0162 증보 1, HAP-E7): mounted unconditionally (it answers 404 while its flag is off), listed in neither contract file this test reads",
         &[
             ("GET", "/.well-known/oauth-authorization-server"),
+            ("GET", "/.well-known/oauth-protected-resource"),
             ("GET", "/.well-known/oauth-protected-resource/v1/mcp/agent-port"),
             ("GET", "/v1/oauth/authorize"),
             ("POST", "/v1/oauth/revoke"),

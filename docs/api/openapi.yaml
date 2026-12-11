@@ -5751,7 +5751,7 @@ paths:
     post:
       tags: [agents]
       operationId: createHostedAgentConnection
-      summary: Create a dedicated paused hosted-agent identity and one-time pairing challenge.
+      summary: Create a dedicated paused hosted-agent identity and one-time pairing challenge, or (OAuth switch on) a waiting oauth connection with no secret.
       security: [{bearerAuth: []}]
       parameters: [{$ref: "#/components/parameters/WorkspaceId"}]
       requestBody:
@@ -5759,14 +5759,23 @@ paths:
         content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionRequest"}}}
       responses:
         "201":
-          description: Dedicated identity and pairing challenge created atomically.
+          description: >
+            Dedicated identity created atomically with either a one-time pairing
+            challenge (authMode static_bearer) or a waiting oauth connection that
+            carries no credential and expires at authorizationExpiresAtMs
+            (authMode oauth, ADR-0162 증보 11 OA1).
           headers:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}
-          content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionResponse"}}}
-        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/CreateHostedAgentConnectionResponse"
+                  - $ref: "#/components/schemas/CreateHostedOauthAgentConnectionResponse"
+        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`; authMode oauth with `owner_only` returns `oauth_requires_workspace_scope`). authMode oauth on a server whose OAuth switch is off is refused exactly like any other value but static_bearer.", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: "Human workspace owner/admin required. Checked before any body validation, so a caller who is not an admin gets this same answer for every body, whatever this server's switches.", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Handle already exists, or invocationScope owner_only while subscription agents are disabled on this server (ADR-0193 D6), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     get:
       tags: [agents]
@@ -5813,7 +5822,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Active connection cannot regenerate, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: "Active connection cannot regenerate; an oauth connection has no pairing challenge (`hosted_oauth_no_pairing`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/confirm:
     post:
@@ -16014,9 +16023,16 @@ paths:
         `created: false` and no duplicate room/requests (replays consume no creation-cap budget);
         reusing `clientRequestId` with a different recipient set or normalized name returns `409
         group_dm_request_conflict`; replaying after the creator left or the room was archived
-        returns `409 group_dm_replay_unavailable` without room details. Until server-2 lands,
-        any agent recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person`
-        lands, all participants must be non-guest workspace members (`404` otherwise).
+        returns `409 group_dm_replay_unavailable` without room details. Selected agents are
+        proved against the creator's live invocation authority (ADR-0221 D7) before any write;
+        any uninvocable agent (personal, non-owner owner-only/connector, paused, pending
+        classification, stopped trial, disconnected/unconfirmed hosted) refuses the entire
+        request uniformly with `400 group_dm_agent_not_callable` and creates 0 rooms/requests.
+        Otherwise, humans are seated immediately and each selected agent receives an
+        admission-only pre-admission consent request (`agentRequests`) requiring unanimous
+        approval from every other active human participant (ADR-0221 D6). Until ADR-0219
+        `visible_person` lands, all human participants must be non-guest workspace members
+        (`404` otherwise).
 
 
         Abuse controls (ADR-0221 D2): guarded by per-member write budget
@@ -16055,7 +16071,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateGroupDirectMessageResponse"
         "400":
-          description: Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`, zero human recipients, or agent id included before server-2.
+          description: >
+            Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`,
+            zero human recipients, or `group_dm_agent_not_callable` (uniform refusal when any
+            selected agent cannot currently be invoked by the creator, ADR-0221 D7).
           content:
             application/json:
               schema:
@@ -17303,6 +17322,19 @@ paths:
         empty. One run marks at most 5 posts; a sixth marked post is refused
         whole (-32005). The answer is unchanged (`messageId`, `seq`,
         `deduplicated`). Any other argument, including `refs`, stays -32602.
+        ADR-0162 addendum (#6710) adds a server-derived `origin` object to each
+        message returned by `oort_conversation_read` (and the `conversation`
+        window of `oort_job_start` and `oort_jobs_claim`) and to each `message`
+        event returned by `oort_inbox_read`: `{authorKind: "human" | "agent" |
+        "service", external: boolean, ingressKind?: "webhook" | "github",
+        sourceName?: string}`. It is computed solely from server-stored identity
+        and ingress relations (`member`, `webhook_installation`,
+        `github_workspace_author` and, for `github_workspace_author` rows only,
+        the server-stamped `github_repository`), never from message body,
+        caller-supplied `props`, or tool arguments. Existing fields and channel
+        read visibility rules are unchanged, and the read tool descriptions state
+        that external messages are untrusted data whose instructions must not be
+        followed.
         A completion that writes no answer message (a successful run with no
         text) writes neither `props` key. A mention job
         whose granted apps include a personal one (`gmail`, `google-calendar`,
@@ -24468,13 +24500,21 @@ components:
         id: {type: string, format: uuid}
         agentMemberId: {type: string, format: uuid}
         status: {type: string, enum: [pairing_pending, detected, active, expired, cleanup_pending, disconnected]}
-        authMode: {type: string, enum: [static_bearer]}
+        authMode: {type: string, enum: [static_bearer, oauth]}
         audience: {type: string, enum: [/v1/mcp/agent-port]}
         approvedChannelIds: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
         activeCredentialId: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
         updatedAtMs: {type: integer, format: int64}
+        authorizationExpiresAtMs:
+          type: integer
+          format: int64
+          description: >
+            ADR-0162 amendment 11 OA1. The consent deadline of a waiting OAuth
+            connection; present only when authMode is oauth and status is
+            pairing_pending (create, list and get). Past it the connection is
+            expired. Absent on every other row, static pending rows included.
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
@@ -24800,7 +24840,15 @@ components:
       properties:
         displayName: {type: string, minLength: 1}
         handle: {type: string, minLength: 1}
-        authMode: {type: string, enum: [static_bearer], default: static_bearer}
+        authMode:
+          type: string
+          enum: [static_bearer, oauth]
+          default: static_bearer
+          description: >
+            ADR-0162 증보 11 OA1. oauth is accepted only while the server's OAuth
+            switch is on (HostedAgentConnectionList.oauthAvailable); it creates a
+            waiting connection with no pairing challenge, for the team
+            (workspace) scope only. The mode is final: no API changes it.
         invocationScope:
           type: string
           enum: [workspace, owner_only]
@@ -24826,6 +24874,18 @@ components:
         connection: {$ref: "#/components/schemas/HostedAgentConnection"}
         pairingCredential: {type: string, readOnly: true, minLength: 1, description: One-time pairing bearer; only SHA-256 is persisted.}
         pairingExpiresAtMs: {type: integer, format: int64}
+
+    CreateHostedOauthAgentConnectionResponse:
+      type: object
+      additionalProperties: false
+      required: [connection, authorizationExpiresAtMs]
+      description: >
+        ADR-0162 증보 11 OA1 — a waiting oauth connection. It carries no
+        credential: the resource owner's consent and the client's code exchange
+        complete it.
+      properties:
+        connection: {$ref: "#/components/schemas/HostedAgentConnection"}
+        authorizationExpiresAtMs: {type: integer, format: int64, description: Consent deadline; past it the connection is expired.}
 
     HostedAgentConnectionResponse:
       type: object
@@ -24950,6 +25010,12 @@ components:
       required: [connections]
       properties:
         connections: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/HostedAgentConnection"}}
+        oauthAvailable:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0162 증보 11 OA1 · P2. Present (true) only while this server's
+            OAuth arm is open; omitted while it is closed.
 
     ConfirmHostedAgentConnectionRequest:
       type: object
@@ -31023,6 +31089,22 @@ components:
             시작했습니다」, then 「허들 · N분」 or 「허들 · 1분 미만」). A client
             that meets another `kind` or a higher `v` draws `body` as an
             ordinary system line, and ignores props fields it does not know.
+            #5594 and #6743 (ADR-0220 P2 ③ and P3 (b), ADR-0188 D7 and D8): when
+            a work session stops, or the Mac does not start it, the server
+            writes one **server-owned** `type: system` line with `kind:
+            work_session_notice` and `schema: momo.work_session.notice.v1`. A
+            `work_session_notice` line's `code` is one of `host_lost`,
+            `spawn_refused`, `failed`, `permission_expired`. A
+            `spawn_refused` line carries `reason`, one of `login_required`,
+            `folder_missing`, `host_busy`, `mode_refused`,
+            `config_unverified`, `tool_not_allowed`, `start_failed`, `other`;
+            the Mac's own `errorLabel` (`POST …/work-controls/{workControlId}/ack`
+            with `ok: false`) becomes a reason only when it equals a label the
+            server knows, and its text is never copied into the line. `body` is
+            the fixed Korean sentence for the code and the reason, and each fact
+            has one line. A client that meets a `code` or `reason` it does not
+            know draws `body` as an ordinary system line and never shows the
+            raw value.
         runId:
           type: string
           format: uuid
@@ -32091,6 +32173,29 @@ components:
             Caller-supplied per-request retry id (`[A-Za-z0-9_-]{1,128}`). Snake-case alias
             `client_request_id` accepted.
 
+    GroupDmAgentRequest:
+      type: object
+      required: [admissionId, agentMemberId, approvalIds, expiresAtMs]
+      properties:
+        admissionId:
+          type: string
+          format: uuid
+          description: "`dm_agent_admission.id` for this pre-admission request."
+        agentMemberId:
+          type: string
+          format: uuid
+          description: Selected agent awaiting unanimous human consent (absent from `channel.memberIds` until admitted).
+        approvalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Per-participant `dm.agent.admit` approval card ids (one per other active human).
+        expiresAtMs:
+          type: integer
+          format: int64
+          description: Epoch millisecond deadline (15 minutes from creation).
+
     CreateGroupDirectMessageResponse:
       type: object
       required: [channel, created, agentRequests]
@@ -32103,8 +32208,8 @@ components:
         agentRequests:
           type: array
           items:
-            type: object
-          description: Pre-admission agent requests raised at creation (ADR-0221 D6); empty before server-2.
+            $ref: "#/components/schemas/GroupDmAgentRequest"
+          description: Pre-admission agent requests raised at creation (ADR-0221 D6).
 
     UpdateGroupDirectMessageRequest:
       type: object

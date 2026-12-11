@@ -1,4 +1,4 @@
--- 218 (#6817 · ADR-0216 증보 D13 · D15 · D16 · D29): 사람용 연결의 새 범위 다섯 · 표시용 도구 둘 · 「게스트의 연결 허용」 열 · 스위치 기본값 members.
+-- 220 (#6817 · ADR-0216 증보 D13 · D15 · D16 · D29): 사람용 연결의 새 범위 다섯 · 표시용 도구 둘 · 「게스트의 연결 허용」 열 · 스위치 기본값 members.
 --
 -- 바꾸는 것(더하기만, 기존 migration · schema_v0.sql은 그대로):
 --   1) token_dev_scopes_ck — dev 행이 가질 수 있는 범위에 dev:search · dev:reactions:write ·

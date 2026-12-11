@@ -2758,6 +2758,13 @@ pub fn build_app(state: AppState) -> Router {
             "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
             get(routes::agent_port_oauth::protected_resource),
         )
+        // ADR-0162 증보 11 OA2: the path-less address a client tries after the path-ful one
+        // serves the same one document (the Agent Port's resource and no other), and is 404
+        // exactly when that one is.
+        .route(
+            "/.well-known/oauth-protected-resource",
+            get(routes::agent_port_oauth::protected_resource),
+        )
         .route(
             "/.well-known/oauth-authorization-server",
             get(routes::agent_port_oauth::authorization_server),

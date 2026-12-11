@@ -91,9 +91,9 @@
 | [메신저 지도 (ADR-0230, Accepted(2026-12-03))](adr/0230-messenger-map.md) | 에이전트가 명령·설정·도구 권한·화면 이름을 찾아 읽는 범위 |
 | [ADR-0231 파일 묶음](adr/0231-file-collections-and-confidential-channels.md) | 채널 묶음·공간 보관함, 기밀 채널과 에이전트의 정리 (Accepted, 2026-12-03). 증보 #6249 공간 보관함에 팀 자료 가져오기 (Accepted, 2026-12-05) |
 | [ADR-0232 받아쓰기와 음성 명령](adr/0232-dictation-and-voice-commands.md) | 팀 음성 연결과 본인 동의, 통화 뒤 내 메모와 도우미 답 다시 듣기 (Accepted, 2026-12-03) |
-| [ADR-0233 나가는 이벤트 계약](adr/0233-outbound-events-contract.md) | 봉투 v1 · 이벤트 목록 · 워크스페이스/채널 구독 범위 · 전달 · Slack/Discord 고유 어댑터 (Proposed, 2026-12-10, `#6709`) |
-| [ADR-0234 설치 상태와 경보](adr/0234-installation-health-metrics-alerts.md) | 상태 주소(`/v1/status`) · 워커 심장 박동 표 · 지표(`/metrics`) · outbox 독립 시스템 경보 (Proposed, 2026-12-10, `#6709`) |
-| [ADR-0235 신호와 자동 실행](adr/0235-signals-inbound-triage-auto-pr.md) | 들어온 신호 꼴 · 주소 설정 · 모르는 JSON · 에이전트 일감 · 믿지 않는 입력 · 서버 가지/PR 문 (Proposed, 2026-12-10, `#6709`) |
+| [ADR-0233 나가는 이벤트 계약](adr/0233-outbound-events-contract.md) | 봉투 v1 · 이벤트 목록 · 워크스페이스/채널 구독 범위 · 전달 · Slack/Discord 고유 어댑터 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
+| [ADR-0234 설치 상태와 경보](adr/0234-installation-health-metrics-alerts.md) | 상태 주소(`/v1/status`) · 워커 심장 박동 표 · 지표(`/metrics`) · outbox 독립 시스템 경보 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
+| [ADR-0235 신호와 자동 실행](adr/0235-signals-inbound-triage-auto-pr.md) | 들어온 신호 꼴 · 주소 설정 · 모르는 JSON · 에이전트 일감 · 믿지 않는 입력 · 서버 가지/PR 문 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |
@@ -101,6 +101,7 @@
 | [`docs/planning/ENGINE_HANDOFF.md`](planning/ENGINE_HANDOFF.md) | 엔진→UXUI 큐 |
 | [`docs/planning/HANDOFF_TEMPLATE.md`](planning/HANDOFF_TEMPLATE.md) | 핸드오프 패킷 템플릿 |
 | [`docs/architecture/overview.md`](architecture/overview.md) | 아키텍처 정본 |
+| [`docs/architecture/migration-history.md`](architecture/migration-history.md) | migration 이력 · 새 migration 규칙(첫 줄 요약 · 발행된 바닥 · 기준 ref 확인) |
 | [`docs/ux-bible/README.md`](ux-bible/README.md) | UX 원칙 P1~P15 |
 | [`docs/design-system/README.md`](design-system/README.md) | 디자인 시스템 「오르트 구름」 |
 

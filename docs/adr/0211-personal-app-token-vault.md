@@ -2,7 +2,7 @@
 
 - Status: **Accepted** (owner 2026-11-05 「확정」 — 원문은 「owner 결정」). 보안 경계 변경이라 **독립 보안 검수 Blocker 0·High 0을 받은 뒤 planner가 이 문서와 「미결 질문」의 권장값을 확인한다.** 그 확인 전에는 구현 이슈를 시작하지 않는다(ADR-0100). 이 문서는 설계이고 코드·migration·운영 변수를 바꾸지 않았다.
 - [증보 1](#personal-app-lifecycle) · **Accepted** (2026-12-03, #6181). 이번 구현 범위는 개인 연결의 보관·갱신·회수와 본인 읽기 한 건이다. 에이전트별 허용은 [ADR-0113 증보 4](0113-connector-credential-plugin-boundary.md#agent-app-permission)에 둔다.
-- 포인터(2026-12-10, `#6709`, Proposed): 연결 도구 표지가 붙은 글은 워크스페이스 · 채널 어느 구독으로도 나가지 않고([ADR-0233](0233-outbound-events-contract.md) D4), 신호 실행은 요청자가 없어 개인 앱 연결을 쓰지 못한다([ADR-0235](0235-signals-inbound-triage-auto-pr.md) D6 · D7). 본문은 바꾸지 않았다.
+- 포인터(2026-12-10, `#6709`, 가리키는 결정은 모두 Accepted 2026-12-11): 연결 도구 표지가 붙은 글은 워크스페이스 · 채널 어느 구독으로도 나가지 않고([ADR-0233](0233-outbound-events-contract.md) D4), 신호 실행은 요청자가 없어 개인 앱 연결을 쓰지 못한다([ADR-0235](0235-signals-inbound-triage-auto-pr.md) D6 · D7). 본문은 바꾸지 않았다.
 - Date: 2026-11-05
 - Deciders: owner
 - 기안: Sonnet 5.5 문서 워커 ([#4238](https://github.com/yeomyeonggeori/oort/issues/4238), 리서치 r3 P1-7)
