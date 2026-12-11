@@ -18,8 +18,9 @@
 //!    conversion, seals both secrets on the next lines and drops them. No helper takes them,
 //!    no log line, audit detail or response carries them, and `client_secret` is not even a
 //!    field of the converted type (`momo-github`).
-//! 3. **Phase 1 never opens the PEM.** Nothing here calls the PEM opener; a grep guard in
-//!    `momo-settings` fails the build of any PR that does (acceptance 7).
+//! 3. **The api never opens the PEM.** Nothing here calls the PEM opener; its one caller is the
+//!    worker's GitHub gate, and a walk in `momo-settings` fails any PR that adds another
+//!    (ADR-0205 증보 2026-12-10 invariant 2).
 //! 4. **The callback is unauthenticated, so the state is the authority.** It is a one-time,
 //!    hash-only, one-hour token minted by an operator ([`momo_settings::new_state_token`]);
 //!    the callback spends it, re-checks that its minter is *still* a listed instance operator,

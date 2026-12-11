@@ -10,7 +10,8 @@
 #     v6 names, api drive volume + RAILWAY_RUN_UID + privilege drop, PG18 +
 #     pgvector image service with a volume, push services on tmpfs keys,
 #     `${{shared.KEY}}` ⊆ generator keys, README hand-mapped table, and (#4221,
-#     ADR-0205) GITHUB_APP_MASTER_KEY + MOMO_PUBLIC_BASE_URL on api only, the
+#     ADR-0205) MOMO_PUBLIC_BASE_URL on api only, GITHUB_APP_MASTER_KEY on api +
+#     agent-worker only (#6853, the worker's GitHub gate), the
 #     address exactly `https://${{shared.OORT_SITE_ADDRESS}}`;
 #   * X-Forwarded-Proto: adapt JSON (static) and a live echo upstream behind the
 #     committed Caddyfile.railway (https) vs a copy without header_up (http);
@@ -278,7 +279,7 @@ for mutation in start-bare-api start-bare-relay start-no-exec predeploy-raw \
   compose-worker-connector-apps-differs compose-worker-connectors-locked-differs compose-worker-tools-locked-fixed \
   api-relay-key-chat-key api-relay-url-wrong worker-relay-key hermes-relay-key-chat-key hermes-relay-stale-sha \
   hermes-relay-key-not-unset hermes-relay-part-not-unset hermes-gate-part-not-joined hermes-gate-parts-too-few hermes-relay-unconditional \
-  api-github-key-dropped worker-github-key hermes-github-key worker-github-key-renamed \
+  api-github-key-dropped worker-github-key-dropped relay-github-key hermes-github-key worker-github-key-renamed \
   extra-service-github-key api-public-base-dropped api-public-base-http \
   api-public-base-wrong-host worker-public-base \
   worker-self-media-dropped hermes-self-media-wrong-host relay-self-media-origin \
