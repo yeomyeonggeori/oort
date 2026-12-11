@@ -1,0 +1,3 @@
+# member-appearance-lockdown (#6667; ADR-0174 S3 · S4 · S9 2): momo_app alone holds SELECT/INSERT/UPDATE/DELETE;
+# measured by the member_appearance drift scan in the same test.
+member_appearance

@@ -1,0 +1,4 @@
+# work-item-lockdown (#6101; ADR-0222 D2); measured by
+# work_item_pg::only_the_api_reads_creates_and_updates_work_items.
+work_item
+work_item_counter

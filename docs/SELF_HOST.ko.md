@@ -525,6 +525,41 @@ env 는 백필하지 않는다. `--platform railway`(별칭 `--railway`)는 이 
 `_meta` 에다 `mcp-name` 요청 헤더가 필요하다
 ([`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.4).
 
+#### OAuth 만 받는 호스트 (`MOMO_AGENT_PORT_OAUTH_*`)
+
+어떤 MCP 호스트는 OAuth 로만 붙는다(고정 자격을 넣는 칸이 없다). 그런
+호스트를 위해 Agent Port 는 자기 OAuth 2.1 인가 서버를 갖고 있다(ADR-0162
+증보 1 · 11). 아래 api 변수 넷을 모두 쓰기 전에는 **꺼져** 있다. compose 는
+이 넷을 **api** 에 건네고, 비어 있으면 아무것도 바뀌지 않는다.
+
+```text
+MOMO_AGENT_PORT_OAUTH_ENABLED=true
+MOMO_AGENT_PORT_OAUTH_ISSUER=https://oort.example.com
+MOMO_AGENT_PORT_OAUTH_CONSENT_URL=https://oort.example.com/oauth/consent
+MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
+```
+
+- **발급자** — 고정 https 주소 하나, 사람들이 여는 공개 주소다(경로 없음,
+  끝 `/` 없음). 서버가 알리는 OAuth 주소는 모두 이 값에서만 만들어지고
+  요청 헤더에서 오지 않는다. 그래서 호스트가 닿는 주소여야 한다.
+- **동의 화면 주소** — 웹 앱의 동의 화면: 발급자 뒤에 `/oauth/consent`.
+- **클라이언트 목록** — 허용할 호스트를 운영자가 적는다: `id=돌아갈주소`,
+  한 클라이언트의 돌아갈 주소 여럿은 `|`, 클라이언트 여럿은 `;` 로 잇는다.
+  id 는 200자 이하의 영숫자와 `- . _ ~ :` 이다(`oort-cli` 는 예약).
+  돌아갈 주소는 조각(`#`) 없는 정확한 https 주소(로컬 앱은
+  `http://127.0.0.1:<포트>` / `http://[::1]:<포트>`)이고 글자 그대로 비교한다.
+  스스로 등록하는 클라이언트도, 클라이언트 비밀도 없다.
+- **틀리면 서버가 뜨지 않는다**: `ENABLED=true` 인데 발급자가 https 주소
+  하나가 아니거나, 동의 화면 주소가 절대 https 주소가 아니거나, 클라이언트
+  목록이 읽히지 않으면(비어 있어도) api 가 기동을 거부한다. 정확히 소문자
+  `true` 만 켠다.
+- **api** 를 재시작하면 엣지가 세 주소를 api 로 넘긴다:
+  `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-protected-resource/v1/mcp/agent-port`,
+  `/.well-known/oauth-authorization-server`. OAuth 가 꺼져 있으면 셋 다 404
+  다. 켜면 자격 없는 Agent Port 호출의 401 이 첫 문서를 가리키고, OAuth
+  연결의 `tools/list` 가 도구마다 읽기 전용인지 싣는다.
+
 #### 구독 에이전트 킬 스위치 (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 
 구독 경로(자기 맥의 Claude Code·Codex를 자기 요금제로 로그인해 붙인 것)로
@@ -774,11 +809,31 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
   거부하고 `oort doctor`가 blocker로 알린다. **api에만** 전달한다 —
   agent-worker와 Hermes에는 넘기지 않는다.
 
-**앱이 요청하는 권한**(읽기만): `metadata`, `issues`, `pull_requests`,
-`checks`, `contents`. 쓰기 권한은 없다. 설치할 때는 “All repositories”가 아니라
-**“Only select repositories”** 로 한다. `contents: read`는 설치 화면에서 계정
-소유자에게 그대로 보이고, 좁게 설치하면 자격증명이 새도 읽히는 범위가 그
-저장소들로 줄어든다.
+**앱이 요청하는 권한**(정확히 다섯 줄, ADR-0205 증보 2026-12-10): `metadata`,
+`issues`, `checks`는 **읽기**, `contents`와 `pull_requests`는 **쓰기**다 —
+`contents: write`는 가지를 만들고 커밋하려고, `pull_requests: write`는 PR을
+열려고 받는다(신호 흐름, ADR-0235). 그 밖의 권한(`workflows`, `administration`,
+`secrets`, `actions`, `deployments`, 이슈 쓰기)은 받지 않는다. 설치할 때는
+“All repositories”가 아니라 **“Only select repositories”** 로 한다. 두 쓰기
+권한은 설치 화면에서 계정 소유자에게 그대로 보이고, 좁게 설치하면 자격증명이
+새도 닿는 범위가 그 저장소들로 줄어든다.
+
+**이 변경 전에 등록한 앱의 권한 올리기.** GitHub는 매니페스트를 앱을 등록할 때
+한 번만 읽는다. 그래서 oort를 올려도 이미 등록한 앱의 권한은 **저절로 오르지
+않는다.** GitHub에서 두 걸음이 필요하다.
+
+1. 앱 등록 소유자가 앱 설정 → 「Permissions & events」에서 **Contents**와
+   **Pull requests**를 **Read and write**로 바꾸고(다른 권한은 그대로 둔다)
+   저장한다.
+2. 앱을 설치한 계정마다 그 계정의 소유자가 새 권한을 승인한다(GitHub가 검토
+   요청 메일을 보낸다).
+
+2단계 전까지 GitHub는 옛 읽기 권한을 그대로 둔다. 알림은 계속 오고, oort는 그
+설치를 「아직」으로 적는다(`GET /v1/workspaces/{ws}/github`의
+`writePermissionsAccepted: false`). 서명된 `installation.new_permissions_accepted`
+사건이 두 쓰기 권한을 보여 주면 「승인됨」으로 적는다. **다시 내리려면** 앱
+설정에서 Contents와 Pull requests를 「Read-only」로 되돌린다 — 권한을 내리는
+것은 승인 없이 모든 설치에 바로 적용된다.
 
 **서버가 내려가 있는 동안의 이벤트는 사라진다(1단계).** GitHub는 실패한 전달을
 자동으로 다시 보내지 않는다. 놓친 전달 재조회는 2단계 기능이다.
@@ -789,7 +844,8 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
 봉인한 값은 열리지 않으므로 다시 입력). 값만 바꾸고 옛 행이 열리길 기대하지 마라.
 
 **키와 DB 덤프가 함께 유출되면** 설치된 모든 저장소의 PR·이슈·체크와 **코드**
-(`contents`)를 읽을 수 있다. 대응 순서:
+(`contents`)를 읽을 수 있고, 쓰기 권한을 승인한 설치에서는 **쓸** 수도 있다(가지 ·
+커밋 · PR — 기본 가지는 가지 보호만이 막는다). 대응 순서:
 
 1. GitHub에서 앱 개인키를 지우고 webhook secret을 교체한다.
 2. oort에서 새 `GITHUB_APP_MASTER_KEY`를 넣고 api를 재시작한 뒤 새 자격증명을
