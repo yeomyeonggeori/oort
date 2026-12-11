@@ -1,0 +1,4 @@
+# file-vault-originals-lockdown (#6702; ADR-0231 D1 · D7): momo_app alone holds SELECT/INSERT/UPDATE/DELETE;
+# measured by the file_collection* drift scan in the same test and by file_vault_originals_pg.
+file_vault_original
+file_collection_event
