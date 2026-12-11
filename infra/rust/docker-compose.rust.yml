@@ -279,6 +279,14 @@ services:
       OUTBOUND_WEBHOOK_MASTER_KEY: ${OUTBOUND_WEBHOOK_MASTER_KEY:?set OUTBOUND_WEBHOOK_MASTER_KEY — run scripts/oort upgrade to backfill it (re-issues nothing)}
       # ADR-0171: exact lowercase `true` only. Unset = doorbell register routes 404.
       MOMO_DOORBELL_ENABLED: ${MOMO_DOORBELL_ENABLED:-}
+      # ADR-0162 증보 12 EV8 (#6767): the install switch of Agent Port event
+      # subscriptions. Exact lowercase `true` only; unset = the event door is
+      # absent (the methods answer like unknown ones). Optional `:-` (off by
+      # default, #1781 class). Give webhook-sender the same two values.
+      MOMO_AGENT_PORT_EVENTS_ENABLED: ${MOMO_AGENT_PORT_EVENTS_ENABLED:-}
+      # P8: receiving host names, comma or space separated, compared exactly.
+      # Empty = zero subscriptions even with the switch on.
+      MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS: ${MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS:-}
       # HAP-E6 / ADR-0162: prerequisite of the doorbell. Exact lowercase `true`
       # only. Unset = mentions skip hosted inbox (`hosted_delivery_not_enabled`)
       # so a doorbell that is "on" still has nothing to ring. Optional `:-`
@@ -397,11 +405,29 @@ services:
       # Optional `:-`: empty keeps installation_id unset; the exact same expression
       # is declared on agent-worker below so v2 row bindings never diverge.
       MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}
+      # ADR-0228 D4 금1 ②-1 (#6665): private internal-only seal door hosted by
+      # agent-worker. api delegates model key sealing here instead of sealing
+      # directly. `-` (no colon): unset gets the compose service default, empty
+      # disables it; host-network overlay points it at 127.0.0.1.
+      MODEL_VAULT_SEAL_ORIGIN: ${MODEL_VAULT_SEAL_ORIGIN-http://agent-worker:8091}
+      # ADR-0228 D4 금1 ②-1 (#6665): mutual HMAC secret shared strictly between
+      # api and agent-worker (distinct from PROVIDER_LINK_MASTER_KEY). Optional
+      # `:-` so un-updated env files still render cleanly while keeping key
+      # registration fail-closed until backfilled (`scripts/oort upgrade`).
+      MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
       # ADR-0205 D1 / #3947 — seals the GitHub App private key and webhook
       # secret. Optional `:-`: unset ⇒ only the GitHub 알림 surface answers 503,
       # every other route is untouched. api ONLY: agent-worker and hermes never
       # receive it (ADR-0203 D6-2 — the helper must not hold an oort secret).
       GITHUB_APP_MASTER_KEY: ${GITHUB_APP_MASTER_KEY:-}
+      # ADR-0234 D1 (#6713) — installation status route (`GET /v1/status`, default off).
+      # Optional `:-`: empty keeps `/v1/status` unmounted (404). `OORT_STATUS_TOKEN` is
+      # read-only for detailed component counters and reaches api ONLY (never workers or hermes).
+      OORT_STATUS_ENABLED: ${OORT_STATUS_ENABLED:-}
+      OORT_STATUS_TOKEN: ${OORT_STATUS_TOKEN:-}
+      # Workers this installation does not run (comma list: webhook-sender, notifier,
+      # agent-worker; never relay). Their old heartbeat rows show as inactive, not an outage.
+      OORT_STATUS_DISABLED_WORKERS: ${OORT_STATUS_DISABLED_WORKERS:-}
       # ADR-0205 D2 / #3947 — the absolute https origin GitHub is told to call back
       # (webhook + manifest redirect). Optional `:-`: unset or non-https leaves the
       # GitHub 앱 만들기 flow answering 409 `public_address_required`; nothing else reads
@@ -471,6 +497,15 @@ services:
       MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN: ${MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN:-240}
       MOMO_AGENT_PORT_RATE_LIMIT_PER_AGENT: ${MOMO_AGENT_PORT_RATE_LIMIT_PER_AGENT:-480}
       MOMO_AGENT_PORT_RATE_LIMIT_PER_IP: ${MOMO_AGENT_PORT_RATE_LIMIT_PER_IP:-1200}
+      # ADR-0162 증보 1 · 증보 11 (#6793): the Agent Port's OAuth authorization server, for
+      # hosts that only speak OAuth. Off unless ENABLED is exactly lowercase `true`; when it is,
+      # the other three must be valid or the api refuses to start (docs/SELF_HOST.md §6
+      # 「OAuth-only hosts」). `:-` keeps every existing stack as it is: blank = off, and the
+      # generator / doctor required-key set does not grow.
+      MOMO_AGENT_PORT_OAUTH_ENABLED: ${MOMO_AGENT_PORT_OAUTH_ENABLED:-}
+      MOMO_AGENT_PORT_OAUTH_ISSUER: ${MOMO_AGENT_PORT_OAUTH_ISSUER:-}
+      MOMO_AGENT_PORT_OAUTH_CONSENT_URL: ${MOMO_AGENT_PORT_OAUTH_CONSENT_URL:-}
+      MOMO_AGENT_PORT_OAUTH_CLIENTS: ${MOMO_AGENT_PORT_OAUTH_CLIENTS:-}
       # ADR-0151 — the workspace Drive archive. All three defaults are EMPTY, and
       # empty means the attachment routes answer 503 "Drive archive is not
       # configured": the surface is mounted but closed, which is what an
@@ -594,6 +629,16 @@ services:
       MOMO_UNFURL_ENABLED: ${MOMO_UNFURL_ENABLED:-0}
       # ADR-0171: exact lowercase `true` only. Unset/anything else = no doorbell drain.
       MOMO_DOORBELL_ENABLED: ${MOMO_DOORBELL_ENABLED:-}
+      # ADR-0171 증보 (#6712): narrow automatic doorbell wakes to work/run notices
+      # (default on: unset/blank/`true`; any other value restores every-message wakes)
+      # and bound automatic fires per connection per sliding hour (default 30, min 1).
+      MOMO_DOORBELL_WORK_ONLY: ${MOMO_DOORBELL_WORK_ONLY:-}
+      MOMO_DOORBELL_HOURLY_CAP: ${MOMO_DOORBELL_HOURLY_CAP:-}
+      # ADR-0162 증보 12 (#6767): the same two values as api. The sender makes
+      # the first verification and every signal, and re-checks the allowlist
+      # before each request; unset = the event drain is idle.
+      MOMO_AGENT_PORT_EVENTS_ENABLED: ${MOMO_AGENT_PORT_EVENTS_ENABLED:-}
+      MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS: ${MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS:-}
       # Same optional pass-through as api. Sender drain consumes inbox rows the
       # api only writes when this gate is open; without the variable here the
       # two processes cannot be inspected or restarted as one unit.
@@ -632,6 +677,12 @@ services:
       # ADR-0228 D4 (#6476): exact same installation identifier source as api above
       # so model vault v2 envelopes sealed by api open identically in agent-worker.
       MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}
+      # ADR-0228 D4 금1 ②-1 (#6665): private internal-only model vault seal door
+      # listening on the `private` network only (0 published ports; host-network
+      # overlay binds 127.0.0.1). Shares MODEL_VAULT_INTERNAL_AUTH_KEY with api.
+      MODEL_VAULT_SEAL_HOST: ${MODEL_VAULT_SEAL_HOST:-0.0.0.0}
+      MODEL_VAULT_SEAL_PORT: ${MODEL_VAULT_SEAL_PORT:-8091}
+      MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
       # SH-6a-e / #2215 — same two keys as api. The worker is the process that
       # actually dials the host provider; extra_hosts below makes
       # host.docker.internal resolve on Linux.

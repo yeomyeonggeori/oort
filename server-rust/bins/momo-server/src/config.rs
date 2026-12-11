@@ -19,6 +19,8 @@
 //! is the operator's job (compose/systemd), so no secret is ever read from a file
 //! by this process, and no secret value is ever logged.
 
+use std::time::Duration;
+
 use momo_auth::RefreshProofMode;
 use momo_db::pool::PoolConfig;
 
@@ -80,6 +82,9 @@ pub struct Config {
     /// ADR-0205 D1 — the GitHub App's dedicated master key (optional: absent closes only the
     /// GitHub surface with a 503).
     pub github: GithubAppSettings,
+    /// ADR-0234 D1 · H2 (#6713) — installation status endpoint (`GET /v1/status`). Default off;
+    /// `OORT_STATUS_ENABLED=true` opens it and `OORT_STATUS_TOKEN` enables detailed output.
+    pub status: StatusSettings,
     /// ADR-0203 — the operator's declaration about a co-hosted agent.
     pub cohosted: CohostedAgentConfig,
     /// #4079: the Hermes login relay (`HERMES_LOGIN_RELAY_URL` + `HERMES_LOGIN_RELAY_KEY`).
@@ -114,6 +119,9 @@ pub struct Config {
     /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key reference,
     /// and wrap generation.
     pub model_vault: momo_settings::ModelVaultConfig,
+    /// ADR-0228 D4 금1 ②-1 (#6665) — internal-only origin and mutual auth key
+    /// for delegating model key sealing to `momo-agent-worker`.
+    pub model_vault_seal: ModelVaultSealClientConfig,
     /// ADR-0197 M1 (#3500) — the personal cloud box API switch. **Off unless the
     /// operator sets `MOMO_CLOUD_BOX_ENABLED=true`** (M5's per-workspace consent
     /// is a separate, later gate; this one keeps the whole surface unexposed).
@@ -1011,6 +1019,21 @@ impl AgentPortOauthConfig {
 
     pub fn endpoint(&self, path: &str) -> Option<String> {
         self.issuer().map(|issuer| format!("{issuer}{path}"))
+    }
+
+    /// ADR-0162 증보 11 OA2 — the absolute address of the Agent Port's protected-resource
+    /// metadata (RFC 9728 §3.1: the well-known prefix followed by the resource's path), which a
+    /// hosted-arm 401 points at with `resource_metadata`. Built from the operator's issuer alone,
+    /// like [`Self::resource`], so no request header can move it; `None` while the hosted arm is
+    /// closed (a dev-login-only server points at nothing).
+    pub fn protected_resource_metadata_url(&self) -> Option<String> {
+        self.issuer().map(|issuer| {
+            format!(
+                "{issuer}{}{}",
+                momo_mcp::oauth::PROTECTED_RESOURCE_WELL_KNOWN_PREFIX,
+                momo_auth::HOSTED_AGENT_PORT_AUDIENCE
+            )
+        })
     }
 
     /// The registered client, or `None`. Unknown ids are indistinguishable from
@@ -3225,6 +3248,350 @@ impl std::fmt::Debug for GithubAppSettings {
     }
 }
 
+/// Client settings for `momo-server`'s mutually-authenticated internal model
+/// vault seal calls to `momo-agent-worker` (ADR-0228 D4 금1 ②-1, #6665).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ModelVaultSealClientConfig {
+    /// `MODEL_VAULT_SEAL_ORIGIN` — bare `http(s)://<lowercase-host>[:port]`
+    /// pointing at `momo-agent-worker`'s private seal door.
+    pub origin: Option<String>,
+    /// `MODEL_VAULT_INTERNAL_AUTH_KEY` — mutual HMAC secret shared strictly
+    /// between `momo-server` and `momo-agent-worker`, distinct from
+    /// `PROVIDER_LINK_MASTER_KEY` and all other server root secrets. Never logged.
+    pub internal_auth_key: Option<String>,
+}
+
+impl std::fmt::Debug for ModelVaultSealClientConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ModelVaultSealClientConfig")
+            .field("origin", &self.origin)
+            .field(
+                "internal_auth_key_configured",
+                &self.internal_auth_key.is_some(),
+            )
+            .finish()
+    }
+}
+
+impl ModelVaultSealClientConfig {
+    pub fn from_lookup_os(
+        lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, ConfigError> {
+        let origin =
+            momo_settings::parse_seal_origin_os(lookup(momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV))
+                .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))?;
+        let internal_auth_key = momo_settings::parse_internal_auth_key_os(lookup(
+            momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+        ))
+        .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))?;
+        Ok(ModelVaultSealClientConfig {
+            origin,
+            internal_auth_key,
+        })
+    }
+
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup_os(|name| std::env::var_os(name))
+    }
+
+    /// Enforce key separation from `PROVIDER_LINK_MASTER_KEY` and every other
+    /// root secret held by `momo-server` (ADR-0228 D4).
+    pub fn boot_error(
+        &self,
+        jwt_secret: &str,
+        webhook: &WebhookSettings,
+        provider_link_master_key: Option<&str>,
+        github_app_master_key: Option<&str>,
+    ) -> Option<&'static str> {
+        let key = self.internal_auth_key.as_deref()?;
+        if let Err(other) = momo_settings::check_internal_auth_key_separation(
+            key,
+            provider_link_master_key,
+            &[
+                ("JWT_HMAC", Some(jwt_secret)),
+                (
+                    "OUTBOUND_WEBHOOK_MASTER_KEY",
+                    Some(webhook.outbound_master_key.as_str()),
+                ),
+                (
+                    "WEBHOOK_INGRESS_MASTER_KEY",
+                    Some(webhook.ingress_master_key.as_str()),
+                ),
+                ("GITHUB_APP_MASTER_KEY", github_app_master_key),
+            ],
+        ) {
+            return Some(match other {
+                "JWT_HMAC" => "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse JWT_HMAC",
+                "OUTBOUND_WEBHOOK_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY"
+                }
+                "WEBHOOK_INGRESS_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY"
+                }
+                "GITHUB_APP_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse GITHUB_APP_MASTER_KEY"
+                }
+                msg => msg,
+            });
+        }
+        None
+    }
+}
+
+/// Default public `GET /v1/status` response cache TTL (seconds, ADR-0234 P1).
+pub const DEFAULT_STATUS_CACHE_SECONDS: u64 = 5;
+
+/// Default failed `X-Oort-Status-Token` attempts allowed per IP per rate-limit window
+/// before answering `429 Too Many Requests` (ADR-0234 D1 · H2).
+pub const DEFAULT_STATUS_FAILED_TOKEN_PER_IP_LIMIT: u32 = 10;
+
+/// Minimum length in bytes for `OORT_STATUS_TOKEN` (256-bit / 32-byte floor, ADR-0234 D1 · H2).
+pub const MIN_STATUS_TOKEN_BYTES: usize = 32;
+
+/// Maximum length in bytes for `OORT_STATUS_TOKEN` (bounds constant-time header comparison).
+pub const MAX_STATUS_TOKEN_BYTES: usize = 256;
+
+/// Minimum distinct ASCII characters required in `OORT_STATUS_TOKEN` to reject low-entropy
+/// repetitions like `"a".repeat(64)`.
+pub const MIN_STATUS_TOKEN_DISTINCT_BYTES: usize = 8;
+
+/// Environment variable naming the workers this installation deliberately does not run
+/// (comma-separated closed names: `webhook-sender`, `notifier`, `agent-worker`). A listed worker
+/// is left out of the health judgment: its missing or stale heartbeat row shows as `inactive`
+/// (off) and never counts as an outage. `relay` carries the core message path and can never be
+/// listed (review M2 · #6713).
+pub const STATUS_DISABLED_WORKERS_ENV: &str = "OORT_STATUS_DISABLED_WORKERS";
+
+/// Parse [`STATUS_DISABLED_WORKERS_ENV`]. Blank entries are ignored; an unknown name or `relay`
+/// is a boot error so a typo never silently hides an outage.
+pub fn parse_status_disabled_workers(
+    raw: Option<&str>,
+) -> Result<std::collections::BTreeSet<momo_db::WorkerService>, &'static str> {
+    let mut out = std::collections::BTreeSet::new();
+    for entry in raw.unwrap_or_default().split(',') {
+        let name = entry.trim();
+        if name.is_empty() {
+            continue;
+        }
+        match momo_db::WorkerService::parse(name) {
+            Some(momo_db::WorkerService::Relay) => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS must not list relay (the core message path)",
+                );
+            }
+            Some(service) => {
+                out.insert(service);
+            }
+            None => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS accepts only webhook-sender, notifier, agent-worker",
+                );
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// ADR-0234 D1 · H2 (#6713) — installation status endpoint (`GET /v1/status`).
+///
+/// * **Default off (`OORT_STATUS_ENABLED=true` opens it)**: when off, `/v1/status` is not mounted
+///   and answers the exact same 404 as an unknown path.
+/// * **Operator status token (`OORT_STATUS_TOKEN`)**: read-only token passed via
+///   `X-Oort-Status-Token` for detailed component counters. Validated at boot whenever present.
+/// * Held in memory only; [`Debug`] redacts the token.
+#[derive(Clone)]
+pub struct StatusSettings {
+    pub enabled: bool,
+    pub token: Option<String>,
+    pub cache_ttl: Duration,
+    pub stale_after_seconds: i64,
+    pub failed_token_per_ip_limit: u32,
+    pub version: String,
+    /// Workers this installation does not run ([`STATUS_DISABLED_WORKERS_ENV`]).
+    pub disabled_workers: std::collections::BTreeSet<momo_db::WorkerService>,
+    /// Parse failure of [`STATUS_DISABLED_WORKERS_ENV`], surfaced by [`Self::boot_error`].
+    pub disabled_workers_error: Option<&'static str>,
+}
+
+impl Default for StatusSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            token: None,
+            cache_ttl: Duration::from_secs(DEFAULT_STATUS_CACHE_SECONDS),
+            stale_after_seconds: momo_db::DEFAULT_HEARTBEAT_STALE_SECS,
+            failed_token_per_ip_limit: DEFAULT_STATUS_FAILED_TOKEN_PER_IP_LIMIT,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            disabled_workers: std::collections::BTreeSet::new(),
+            disabled_workers_error: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for StatusSettings {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("StatusSettings")
+            .field("enabled", &self.enabled)
+            .field("token_configured", &self.token.is_some())
+            .field("cache_ttl", &self.cache_ttl)
+            .field("stale_after_seconds", &self.stale_after_seconds)
+            .field("failed_token_per_ip_limit", &self.failed_token_per_ip_limit)
+            .field("version", &self.version)
+            .field("disabled_workers", &self.disabled_workers)
+            .field("disabled_workers_error", &self.disabled_workers_error)
+            .finish()
+    }
+}
+
+impl StatusSettings {
+    pub fn from_env() -> Self {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    /// Environment parse separated from process env for deterministic unit testing.
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
+        let enabled = lookup("OORT_STATUS_ENABLED").is_some_and(|v| v.trim() == "true");
+        // Keep raw non-empty value so whitespace / control-byte issues are caught by `boot_error`
+        // rather than silently trimmed. Empty string (compose `${OORT_STATUS_TOKEN:-}`) means unset.
+        let token = lookup("OORT_STATUS_TOKEN").filter(|v| !v.is_empty());
+        let version = resolve_status_version(
+            lookup("MOMO_VERSION").as_deref(),
+            lookup("MOMO_BUILD_SHA").as_deref(),
+        );
+        let (disabled_workers, disabled_workers_error) =
+            match parse_status_disabled_workers(lookup(STATUS_DISABLED_WORKERS_ENV).as_deref()) {
+                Ok(set) => (set, None),
+                Err(message) => (std::collections::BTreeSet::new(), Some(message)),
+            };
+        Self {
+            enabled,
+            token,
+            version,
+            disabled_workers,
+            disabled_workers_error,
+            ..Self::default()
+        }
+    }
+
+    /// Boot-time quality and key-reuse guard (ADR-0234 D1 · H2).
+    ///
+    /// * Absent token is allowed (closes the detailed view with `401` while allowing the
+    ///   unauthenticated two-field summary when `OORT_STATUS_ENABLED=true`).
+    /// * Any configured token must be 32..=256 bytes of printable non-whitespace ASCII, must pass
+    ///   `!is_unsafe_secret`, must have at least 8 distinct characters, and must not reuse any
+    ///   other root secret or master key.
+    #[allow(clippy::too_many_arguments)]
+    pub fn boot_error(
+        &self,
+        jwt_secret: &str,
+        webhook: &WebhookSettings,
+        provider_link_master_key: Option<&str>,
+        github_master_key: Option<&str>,
+        realtime: &RealtimeSettings,
+        ephemeral: &EphemeralSettings,
+        agent_gateway: &AgentGatewaySettings,
+    ) -> Option<&'static str> {
+        if let Some(message) = self.disabled_workers_error {
+            return Some(message);
+        }
+        let token = self.token.as_deref()?;
+        if token.len() < MIN_STATUS_TOKEN_BYTES {
+            return Some("OORT_STATUS_TOKEN must be at least 32 bytes");
+        }
+        if token.len() > MAX_STATUS_TOKEN_BYTES {
+            return Some("OORT_STATUS_TOKEN must be at most 256 bytes");
+        }
+        if !token.bytes().all(|b| b.is_ascii_graphic()) {
+            return Some(
+                "OORT_STATUS_TOKEN must contain only printable ASCII characters without whitespace",
+            );
+        }
+        if is_unsafe_secret(token) {
+            return Some("OORT_STATUS_TOKEN must not use a weak or placeholder value");
+        }
+        let mut seen = [false; 128];
+        let mut distinct = 0usize;
+        for byte in token.bytes() {
+            let idx = byte as usize;
+            if idx < seen.len() && !seen[idx] {
+                seen[idx] = true;
+                distinct += 1;
+            }
+        }
+        if distinct < MIN_STATUS_TOKEN_DISTINCT_BYTES {
+            return Some(
+                "OORT_STATUS_TOKEN has insufficient entropy (too few distinct characters)",
+            );
+        }
+        if !jwt_secret.is_empty() && constant_time_eq(token, jwt_secret) {
+            return Some("OORT_STATUS_TOKEN must not reuse JWT_HMAC");
+        }
+        if !webhook.outbound_master_key.is_empty()
+            && constant_time_eq(token, &webhook.outbound_master_key)
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse OUTBOUND_WEBHOOK_MASTER_KEY");
+        }
+        if !webhook.ingress_master_key.is_empty()
+            && constant_time_eq(token, &webhook.ingress_master_key)
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse WEBHOOK_INGRESS_MASTER_KEY");
+        }
+        if provider_link_master_key
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse PROVIDER_LINK_MASTER_KEY");
+        }
+        if github_master_key.is_some_and(|key| !key.is_empty() && constant_time_eq(token, key)) {
+            return Some("OORT_STATUS_TOKEN must not reuse GITHUB_APP_MASTER_KEY");
+        }
+        if realtime
+            .cent_token_hmac
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_TOKEN_HMAC");
+        }
+        if realtime
+            .cent_proxy_secret
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_PROXY_SECRET");
+        }
+        if ephemeral
+            .cent_api_key
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_API_KEY");
+        }
+        if !agent_gateway.secret.is_empty() && constant_time_eq(token, &agent_gateway.secret) {
+            return Some("OORT_STATUS_TOKEN must not reuse MOMO_AGENT_GATEWAY_SECRET");
+        }
+        None
+    }
+}
+
+fn sanitize_status_version(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 64
+        || trimmed.eq_ignore_ascii_case("unknown")
+        || !trimmed.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn resolve_status_version(momo_version: Option<&str>, build_sha: Option<&str>) -> String {
+    sanitize_status_version(momo_version)
+        .or_else(|| sanitize_status_version(build_sha))
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+}
+
 /// `PLATFORM_ADMIN_EMAILS` → lowercased, comma-split, blanks dropped.
 fn platform_admin_emails_from_env() -> Vec<String> {
     env("PLATFORM_ADMIN_EMAILS")
@@ -3610,6 +3977,22 @@ impl Config {
             return Err(ConfigError::InvalidSecurity(message));
         }
 
+        let ephemeral = EphemeralSettings::from_env();
+
+        // ADR-0234 D1 · H2 (#6713): installation status token quality and reuse guard.
+        let status = StatusSettings::from_env();
+        if let Some(message) = status.boot_error(
+            &jwt_secret,
+            &webhook,
+            settings.provider_link_master_key.as_deref(),
+            github.master_key.as_deref(),
+            &realtime,
+            &ephemeral,
+            &agent_gateway,
+        ) {
+            return Err(ConfigError::InvalidSecurity(message));
+        }
+
         // ADR-0151: the one Drive misconfiguration that is fatal — see
         // [`DriveSettings::boot_error`] for why a *missing* archive is not.
         let drive = DriveSettings::from_env();
@@ -3624,6 +4007,19 @@ impl Config {
         // wrap generation, or installation id refuses boot instead of silently
         // falling back to defaults.
         let model_vault = model_vault_from_env()?;
+
+        // ADR-0228 D4 금1 ②-1 (#6665): parse internal seal door origin and
+        // mutual auth key strictly and refuse reuse of PROVIDER_LINK_MASTER_KEY
+        // or any other server root secret at boot.
+        let model_vault_seal = ModelVaultSealClientConfig::from_env()?;
+        if let Some(message) = model_vault_seal.boot_error(
+            &jwt_secret,
+            &webhook,
+            settings.provider_link_master_key.as_deref(),
+            github.master_key.as_deref(),
+        ) {
+            return Err(ConfigError::InvalidSecurity(message));
+        }
 
         // ADR-0146 개정 (#3022): a signature requirement nobody can meet.
         // Feed `device_keys.instance_id` from the exact same `MOMO_INSTANCE_ID`
@@ -3647,6 +4043,7 @@ impl Config {
             realtime,
             settings,
             github,
+            status,
             cohosted,
             login_relay,
             rate_limit: RateLimitConfig::from_env(),
@@ -3658,13 +4055,14 @@ impl Config {
             attachment_reclaim: AttachmentReclaimSettings::from_env(),
             device_keys,
             model_vault,
+            model_vault_seal,
             cloud_box: CloudBoxConfig::from_env(),
             // ADR-0149: never fatal. An instance that was not given the
             // Centrifugo publish credential keeps 휘발 신호 off and answers 503
             // on the two routes — the same posture as every other subsystem
             // here, and byte-for-byte today's behaviour for a deployment that
             // does not update its env block.
-            ephemeral: EphemeralSettings::from_env(),
+            ephemeral,
             // #1222 / ADR-0004 증보 4: validated above, because unlike every
             // other subsystem here an absent value cannot mean "closed" — a
             // webhook secret is *derived*, so a defaulted key silently changes
@@ -6241,6 +6639,73 @@ mod tests {
             assert!(
                 matches!(err, ConfigError::InvalidSecurity(_)) && msg.contains(env_key),
                 "expected InvalidSecurity naming {env_key}, got {msg}"
+            );
+        }
+    }
+
+    #[test]
+    fn model_vault_seal_client_config_validates_and_enforces_key_separation() {
+        let auth_key_owned = ["mv-auth-", &"a1b2".repeat(10)].concat();
+        let auth_key = auth_key_owned.as_str();
+        let master_key_owned = ["pl-master-", &"c3d4".repeat(10)].concat();
+        let master_key = master_key_owned.as_str();
+        let ok = ModelVaultSealClientConfig::from_lookup_os(|k| match k {
+            momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV => Some("http://agent-worker:8091".into()),
+            momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV => Some(auth_key.into()),
+            _ => None,
+        })
+        .expect("valid seal client config must pass");
+        assert_eq!(ok.origin.as_deref(), Some("http://agent-worker:8091"));
+        assert!(!format!("{ok:?}").contains(auth_key));
+
+        let webhook = WebhookSettings {
+            ingress_master_key: "ingress-webhook-master-key-6665-server-unique".to_string(),
+            outbound_master_key: "outbound-webhook-master-key-6665-server-unique".to_string(),
+            ..WebhookSettings::default()
+        };
+        assert!(ok
+            .boot_error(
+                "jwt-secret-distinct-6665",
+                &webhook,
+                Some(master_key),
+                Some("github-master-distinct-6665"),
+            )
+            .is_none());
+
+        // Reusing PROVIDER_LINK_MASTER_KEY refuses boot without echoing the value.
+        let reused = ModelVaultSealClientConfig {
+            origin: Some("http://agent-worker:8091".to_string()),
+            internal_auth_key: Some(master_key.to_string()),
+        };
+        let err = reused
+            .boot_error("jwt-secret-distinct-6665", &webhook, Some(master_key), None)
+            .expect("reusing PROVIDER_LINK_MASTER_KEY must fail boot");
+        assert!(err.contains("PROVIDER_LINK_MASTER_KEY"));
+        assert!(!err.contains(master_key));
+
+        // Bad origin / bad auth key refuses boot.
+        for (env_key, bad_val) in [
+            (
+                momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV,
+                "http://agent-worker:8091/path",
+            ),
+            (
+                momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV,
+                "http://user:pass@agent-worker:8091",
+            ),
+            (momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV, "short"),
+            (
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+                "${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}",
+            ),
+        ] {
+            let err = ModelVaultSealClientConfig::from_lookup_os(|k| {
+                (k == env_key).then(|| bad_val.into())
+            })
+            .expect_err("invalid seal client setting must refuse boot");
+            assert!(
+                matches!(err, ConfigError::InvalidSecurity(_)) && err.to_string().contains(env_key),
+                "expected InvalidSecurity naming {env_key}, got {err}"
             );
         }
     }

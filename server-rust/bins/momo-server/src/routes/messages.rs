@@ -257,7 +257,7 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
     momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
     momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT,   // group DM lifecycle (ADR-0221 D12, #6609)
     momo_messaging::DM_SYSTEM_KIND_RENAMED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
-    momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED, // group DM lifecycle (ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED, // group DM (`dm_agents.rs`, ADR-0221 D12, #5391)
     crate::routes::agent_runs::CANCEL_PROPS_KIND, // 「사람이 실행을 중단했어요」
     "agent_paused",                         // `momo_agent::mention::paused_mention_props`
     "work_session",                         // the session card (`momo_t3::card_props`)
@@ -670,7 +670,21 @@ fn send_rejection(rejected: SendRejected) -> ApiError {
             MESSAGE_BEFORE_LEAVE,
             "this message was sent before the conversation was left",
         ),
+        // ADR-0229 R22 (#6666): one closed reason for every write into an archived channel.
+        SendRejected::ChannelArchived => channel_archived_refusal(),
     }
+}
+
+/// ADR-0229 R22 (#6666): the one refusal every write into an archived public or private channel
+/// gets — send, reply, edit, reaction, scheduled create. 409: the request is well-formed and the
+/// caller may write here again once the channel is restored. Only reached after the membership /
+/// visibility checks, so a private channel's non-member still gets the answer it got before.
+pub(crate) fn channel_archived_refusal() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        momo_messaging::CHANNEL_ARCHIVED_CODE,
+        momo_messaging::CHANNEL_ARCHIVED_MESSAGE,
+    )
 }
 
 /// ADR-0177 증보 D17: the code of a send retry whose earlier message is below the sender's floor.
@@ -1576,6 +1590,8 @@ fn message_scope_ids(
 /// making "you may not edit this" indistinguishable from a typo'd id.
 fn interaction_refusal(refused: InteractionRefused) -> ApiError {
     let status = match refused {
+        // ADR-0229 R22 (#6666): the same coded refusal the send answers.
+        InteractionRefused::ChannelArchived => return channel_archived_refusal(),
         InteractionRefused::NotFound => StatusCode::NOT_FOUND,
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit
@@ -2502,7 +2518,10 @@ mod tests {
     /// merely starts like one of the list is the client's own.
     #[test]
     fn client_props_cannot_carry_a_server_only_kind() {
-        for kind in SERVER_ONLY_PROPS_KINDS {
+        for kind in ["agent_invited", "dm_agent_membership"]
+            .into_iter()
+            .chain(SERVER_ONLY_PROPS_KINDS)
+        {
             let mut props = BTreeMap::new();
             props.insert("kind".to_string(), kind.to_string());
             props.insert(
@@ -2677,10 +2696,26 @@ mod tests {
                 "{file} writes {kind}, which a client could then write too"
             );
         }
-        assert!(
-            worker("dm_agents.rs").contains("DM_SYSTEM_KIND_AGENT_MEMBERSHIP"),
-            "dm_agents.rs must write its kind through DM_SYSTEM_KIND_AGENT_MEMBERSHIP"
-        );
+        let dm_agents_compact = worker("dm_agents.rs").replace(' ', "");
+        for (const_name, kind) in [
+            (
+                "DM_SYSTEM_KIND_AGENT_MEMBERSHIP",
+                momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+            ),
+            (
+                "DM_SYSTEM_KIND_AGENT_INVITED",
+                momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED,
+            ),
+        ] {
+            assert!(
+                dm_agents_compact.contains(&format!("\"kind\":momo_messaging::{const_name}")),
+                "dm_agents.rs must write its kind through momo_messaging::{const_name}"
+            );
+            assert!(
+                is_server_owned_props_entry("kind", kind),
+                "dm_agents.rs writes {kind}, which a client could then write too"
+            );
+        }
         let dm_compact = worker("dm.rs").replace(' ', "");
         for const_name in ["DM_SYSTEM_KIND_GROUP_CREATED", "DM_SYSTEM_KIND_RENAMED"] {
             assert!(
@@ -3994,6 +4029,7 @@ mod tests {
             token_id: Uuid::from_u128(0xd0),
             form: momo_auth::dev_token::DevForm::Card,
             scopes: vec!["dev:identity".into(), "dev:messages:write".into()],
+            capped_scopes: Vec::new(),
             channel_ids,
         }
     }

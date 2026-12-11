@@ -2436,3 +2436,320 @@ async fn a_repository_that_turns_private_after_the_install_stops_on_a_public_cha
         .await;
     assert_eq!(body["delivered"].as_u64(), Some(1), "confirmed again");
 }
+
+// ---------------------------------------------------------------------------
+// #6828 — 「쓰기 권한 승인됨 / 아직」 per installation (ADR-0205 증보 2026-12-10 §4)
+// ---------------------------------------------------------------------------
+
+fn installation_permissions_event(id: i64, action: &str, permissions: Value) -> Value {
+    json!({
+        "action": action,
+        "installation": {
+            "id": id,
+            "account": {"login": "acme", "type": "Organization"},
+            "repository_selection": "selected",
+            "permissions": permissions,
+        },
+        "sender": {"login": "owner"},
+    })
+}
+
+fn both_writes() -> Value {
+    json!({
+        "metadata": "read", "issues": "read", "checks": "read",
+        "contents": "write", "pull_requests": "write",
+    })
+}
+
+fn old_reads() -> Value {
+    json!({
+        "metadata": "read", "issues": "read", "checks": "read",
+        "contents": "read", "pull_requests": "read",
+    })
+}
+
+impl Env {
+    async fn write_grant(&self, installation: i64) -> bool {
+        sqlx::query_scalar(
+            "SELECT write_permissions_accepted FROM github_app_installation WHERE installation_id = $1",
+        )
+        .bind(installation)
+        .fetch_one(&self.su)
+        .await
+        .unwrap()
+    }
+
+    async fn overview(&self, token: &str, workspace: Uuid) -> Value {
+        let response = self
+            .http
+            .get(format!("{}/v1/workspaces/{workspace}/github", self.base))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        response.json().await.unwrap()
+    }
+
+    async fn deliver_fresh(
+        &self,
+        event: &str,
+        payload: &Value,
+        secret: Option<&str>,
+    ) -> (u16, Value) {
+        self.deliver(event, &format!("grant-{}", Uuid::new_v4()), payload, secret)
+            .await
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn the_write_grant_is_set_only_by_a_signed_acceptance_and_notifications_flow_before_it() {
+    let env = env().await;
+    env.link_a(1501, &[(51, "acme/grant", false)]).await;
+    let channel = env.channel(env.a.workspace, "public", "gh-grant").await;
+    let (status, _) = env
+        .subscribe(
+            &env.token_a,
+            env.a.workspace,
+            channel,
+            1501,
+            "acme/grant",
+            None,
+            false,
+        )
+        .await;
+    assert_eq!(status, 200);
+
+    // A linked installation starts at 「아직」, and the read path still announces.
+    assert!(
+        !env.write_grant(1501).await,
+        "an installation starts at 아직"
+    );
+    let overview = env.overview(&env.token_a, env.a.workspace).await;
+    assert_eq!(
+        overview["installations"][0]["writePermissionsAccepted"],
+        json!(false)
+    );
+    let (_, body) = env
+        .deliver_fresh(
+            "pull_request",
+            &pull_request_opened(1501, (51, "acme/grant"), 1),
+            Some(SECRET_1),
+        )
+        .await;
+    assert_eq!(body["delivered"].as_u64(), Some(1), "아직 still announces");
+    assert_eq!(env.messages(channel).await, 1);
+
+    // RLS as the real role, while the value is 아직: a tenant session cannot set it (its own row
+    // or another workspace's), and another workspace does not even see the row.
+    let app = momo_app_pool().await;
+    let tenant_a = env.a.workspace.to_string();
+    let tenant_b = env.b.workspace.to_string();
+    let as_a = [("app.workspace_id", tenant_a.as_str())];
+    let as_b = [("app.workspace_id", tenant_b.as_str())];
+    let set_true = "UPDATE github_app_installation SET write_permissions_accepted = true \
+                    WHERE installation_id = 1501";
+    assert_eq!(
+        as_app(&app, &as_a, set_true).await.unwrap(),
+        0,
+        "own tenant"
+    );
+    assert_eq!(
+        as_app(&app, &as_b, set_true).await.unwrap(),
+        0,
+        "other tenant"
+    );
+    assert!(
+        !env.write_grant(1501).await,
+        "still 아직 after the tenant tries"
+    );
+    let mut tx = app.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(&tenant_b)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let seen_by_b: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM github_app_installation WHERE installation_id = 1501",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let _ = tx.rollback().await;
+    assert_eq!(seen_by_b, 0, "another workspace sees no row");
+    // Positive control: the same statement under the ingress GUC does reach the row (rolled back),
+    // so the zeros above are the policy and not a typo in the statement.
+    assert_eq!(
+        as_app(&app, &[("app.github_ingress", "on")], set_true)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(!env.write_grant(1501).await, "the control was rolled back");
+
+    // A forged acceptance (no signature, a wrong secret) changes nothing.
+    let accepted = installation_permissions_event(1501, "new_permissions_accepted", both_writes());
+    let (status, _) = env.deliver_fresh("installation", &accepted, None).await;
+    assert_eq!(status, 401);
+    let (status, _) = env
+        .deliver_fresh("installation", &accepted, Some("not-the-secret"))
+        .await;
+    assert_eq!(status, 401);
+    assert!(!env.write_grant(1501).await, "a forgery writes nothing");
+
+    // A signed acceptance whose payload still holds the old reads, or only one write, is 아직.
+    for permissions in [
+        old_reads(),
+        json!({"metadata": "read", "contents": "write", "pull_requests": "read"}),
+        json!({"metadata": "read", "contents": "read", "pull_requests": "write"}),
+    ] {
+        let (status, _) = env
+            .deliver_fresh(
+                "installation",
+                &installation_permissions_event(
+                    1501,
+                    "new_permissions_accepted",
+                    permissions.clone(),
+                ),
+                Some(SECRET_1),
+            )
+            .await;
+        assert_eq!(status, 200);
+        assert!(!env.write_grant(1501).await, "{permissions}");
+    }
+    // A signed non-acceptance event that happens to carry both writes does not set it either.
+    let (status, _) = env
+        .deliver_fresh(
+            "installation",
+            &installation_permissions_event(1501, "unsuspend", both_writes()),
+            Some(SECRET_1),
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert!(
+        !env.write_grant(1501).await,
+        "only the acceptance event writes"
+    );
+
+    // The signed acceptance with both writes: 승인됨, read back through the overview.
+    let (status, _) = env
+        .deliver_fresh("installation", &accepted, Some(SECRET_1))
+        .await;
+    assert_eq!(status, 200);
+    assert!(env.write_grant(1501).await, "the signed acceptance sets it");
+    let overview = env.overview(&env.token_a, env.a.workspace).await;
+    assert_eq!(
+        overview["installations"][0]["writePermissionsAccepted"],
+        json!(true)
+    );
+    let overview_b = env.overview(&env.token_b, env.b.workspace).await;
+    assert_eq!(
+        overview_b["installations"].as_array().unwrap().len(),
+        0,
+        "another workspace's overview names no installation"
+    );
+    let (_, body) = env
+        .deliver_fresh(
+            "pull_request",
+            &pull_request_opened(1501, (51, "acme/grant"), 2),
+            Some(SECRET_1),
+        )
+        .await;
+    assert_eq!(
+        body["delivered"].as_u64(),
+        Some(1),
+        "승인됨 announces as before"
+    );
+
+    // A tenant session cannot turn it back either.
+    let set_false = "UPDATE github_app_installation SET write_permissions_accepted = false \
+                     WHERE installation_id = 1501";
+    assert_eq!(as_app(&app, &as_a, set_false).await.unwrap(), 0);
+    assert!(env.write_grant(1501).await);
+
+    // A later signed acceptance that shows the reads again (the App was lowered) is 아직 again.
+    let (status, _) = env
+        .deliver_fresh(
+            "installation",
+            &installation_permissions_event(1501, "new_permissions_accepted", old_reads()),
+            Some(SECRET_1),
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert!(
+        !env.write_grant(1501).await,
+        "the signed payload is what counts"
+    );
+
+    // An unlinked installation: created with the writes is still 아직 (only the acceptance event
+    // writes), the acceptance sets it, and the operator's unlinked list shows it.
+    let created = json!({
+        "action": "created",
+        "installation": {
+            "id": 1502,
+            "account": {"login": "ghost", "type": "Organization"},
+            "repository_selection": "selected",
+            "permissions": both_writes(),
+        },
+        "repositories": [{"id": 52, "full_name": "ghost/x", "private": true}],
+        "sender": {"login": "installer"},
+    });
+    let (status, _) = env
+        .deliver_fresh("installation", &created, Some(SECRET_1))
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        env.installation_workspace(1502).await,
+        Some(None),
+        "unlinked"
+    );
+    assert!(
+        !env.write_grant(1502).await,
+        "created is not the acceptance"
+    );
+    let mut unlinked =
+        installation_permissions_event(1502, "new_permissions_accepted", both_writes());
+    unlinked["installation"]["account"]["login"] = json!("ghost");
+    let (status, _) = env
+        .deliver_fresh("installation", &unlinked, Some(SECRET_1))
+        .await;
+    assert_eq!(status, 200);
+    assert!(env.write_grant(1502).await, "the unlinked path sets it too");
+    let listed: Value = env
+        .http
+        .get(format!("{}/v1/integrations/github/installations", env.base))
+        .bearer_auth(&env.token_a)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let row = listed["installations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["installationId"] == json!(1502))
+        .expect("the operator sees the unlinked installation");
+    assert_eq!(row["writePermissionsAccepted"], json!(true));
+    // The non-operator cannot read that list (unchanged gate).
+    let response = env
+        .http
+        .get(format!("{}/v1/integrations/github/installations", env.base))
+        .bearer_auth(&env.token_b)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 403);
+    // No response names a secret.
+    for text in [
+        listed.to_string(),
+        env.overview(&env.token_a, env.a.workspace)
+            .await
+            .to_string(),
+    ] {
+        assert!(!text.contains("PEM-MARKER"), "{text}");
+        assert!(!text.contains("WHSEC-"), "{text}");
+    }
+}

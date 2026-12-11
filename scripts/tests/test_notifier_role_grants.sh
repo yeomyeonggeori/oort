@@ -519,6 +519,25 @@ SCAN_SCOPE = [
             "citation for workspace_credit INSERT."
         ),
     },
+    {
+        "path": "server-rust/crates/momo-db/src/heartbeat.rs",
+        "mode": "symbols",
+        "symbols": ["upsert_worker_heartbeat"],
+        "why": (
+            "notifier heartbeat_task / beat_heartbeat_once (ADR-0234 D2, #6713): "
+            "upserts the notifier's single installation-wide row in public.worker_heartbeat "
+            "(SELECT, INSERT, UPDATE — no DELETE)."
+        ),
+    },
+    {
+        "path": "server-rust/crates/momo-outbox/src/stats.rs",
+        "mode": "symbols",
+        "symbols": ["PUSH_QUEUE_STATS_SQL", "query_push_queue_stats"],
+        "why": (
+            "notifier heartbeat_task / beat_heartbeat_once (ADR-0234 D2, #6713): "
+            "reads aggregate push_candidate/push_system counts from outbox (SELECT, already granted)."
+        ),
+    },
 ]
 
 # INVOKER triggers on tables the notifier INSERTs/UPDATEs are derived from

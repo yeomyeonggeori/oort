@@ -4,12 +4,16 @@
 //! operations) and the subscription half of `relay/OutboxRelay/.../RelayService.swift`
 //! (the delivery-time read, the failure ledger, the auto-disable).
 //!
-//! ## The three boundaries migration 033 draws, restated here so a caller cannot miss them
+//! ## The three boundaries migration 033 and #6690 draw, restated here so a caller cannot miss them
 //!
-//! 1. **Scope is the workspace.** `enqueue_event_subscription_delivery` selects
-//!    `WHERE s.workspace_id = event_workspace_id` with no channel predicate, so
-//!    a subscription cannot be narrowed to one channel. Nothing in this module
-//!    accepts a channel; a parameter that could not be honoured would be a lie.
+//! 1. **Scope is the workspace, limited to live public channels (#6690).**
+//!    `enqueue_event_subscription_delivery` selects `WHERE s.workspace_id = event_workspace_id`
+//!    with no per-channel filter on the subscription row, and gates every delivery through
+//!    `event_subscription_delivery_eligible` (public channel only — no private channels,
+//!    1:1 DMs, group DMs, archived channels, or connector-marked messages). The sender
+//!    re-checks the exact same DB predicate right before HTTP egress
+//!    ([`is_delivery_eligible`]). Nothing in this module accepts a channel selector; a
+//!    parameter that could not be honoured would be a lie.
 //! 2. **The payload leaves the workspace.** The mention and approval projections
 //!    carry `body` — the message text — to a third-party address. That is
 //!    ADR-0150 / #1204 territory and the reason [`record_delivery_audit`] exists.
@@ -21,12 +25,88 @@
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
+use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 /// The closed set `event_subscription_event_kinds_ck` accepts, in the order the
 /// panel offers them.
 pub const EVENT_KINDS: [&str; 3] = ["mention", "approval_request", "work.status_changed"];
+
+/// The closed set `event_subscription_format_ck` accepts (ADR-0233 D9 / #6714).
+pub const SUBSCRIPTION_FORMATS: [&str; 3] = ["oort", "slack", "discord"];
+
+/// Closed `disabled_reason` written when Slack/Discord signals that the
+/// webhook endpoint no longer exists (`404`/`410`/`no_service` family).
+pub const DISABLED_REASON_DESTINATION_GONE: &str = "destination_gone";
+
+/// Outbound delivery format for an event subscription (ADR-0233 D9 / #6714).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SubscriptionFormat {
+    #[default]
+    Oort,
+    Slack,
+    Discord,
+}
+
+impl SubscriptionFormat {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "oort" => Some(Self::Oort),
+            "slack" => Some(Self::Slack),
+            "discord" => Some(Self::Discord),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Oort => "oort",
+            Self::Slack => "slack",
+            Self::Discord => "discord",
+        }
+    }
+
+    /// True when the destination URL is an unsigned bearer secret that must be
+    /// AEAD-sealed at rest and masked on every management/audit/log surface.
+    pub fn seals_url(self) -> bool {
+        matches!(self, Self::Slack | Self::Discord)
+    }
+}
+
+impl std::fmt::Display for SubscriptionFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Destination payload accepted by [`create_subscription`], split by storage
+/// contract so a `slack`/`discord` row can never accidentally write plaintext
+/// into `url` or mint a signing `secret_ref`.
+#[derive(Debug, Clone, Copy)]
+pub enum SubscriptionDestination<'a> {
+    Oort {
+        url: &'a str,
+        secret_ref: &'a str,
+    },
+    Sealed {
+        format: SubscriptionFormat,
+        url_sealed: &'a [u8],
+        url_masked: &'a str,
+    },
+}
+
+/// Destination update payload for [`update_subscription`].
+#[derive(Debug, Clone, Copy)]
+pub enum UpdateDestination<'a> {
+    Oort {
+        url: &'a str,
+    },
+    Sealed {
+        url_sealed: &'a [u8],
+        url_masked: &'a str,
+    },
+}
 
 /// One accepted event kind. A newtype over the wire token rather than an enum
 /// with a `From<&str>`, because the DB constraint — not this crate — is the
@@ -67,14 +147,18 @@ pub fn validated_kinds(raw: &[String]) -> Option<Vec<String>> {
     Some(kinds)
 }
 
-/// One subscription as every read returns it. **There is no `secret_ref` field**:
-/// a struct that cannot hold derivation material is one fewer place it can be
-/// serialized from.
+/// One subscription as every read returns it. **There is no `secret_ref` and
+/// no `url_sealed` field**: a struct that cannot hold derivation material or
+/// sealed destination URLs is one fewer place either can be serialized from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubscriptionRow {
     pub id: Uuid,
     pub workspace_id: Uuid,
-    pub url: String,
+    pub format: SubscriptionFormat,
+    /// Plaintext URL for `oort` format; `None` for `slack`/`discord`.
+    pub url: Option<String>,
+    /// Masked host + last 4 chars for `slack`/`discord`; `None` for `oort`.
+    pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
     pub enabled: bool,
     pub delivery_failure_count: i32,
@@ -86,16 +170,43 @@ pub struct SubscriptionRow {
     pub updated_at: DateTime<Utc>,
 }
 
-/// The column list every statement below returns, spelled once.
-const PROJECTION: &str = "id, workspace_id, url, event_kinds, enabled, \
+impl SubscriptionRow {
+    /// Non-secret destination for API responses and display: the plaintext URL
+    /// for `oort`, or `host/••••XXXX` for `slack`/`discord`.
+    pub fn display_url(&self) -> String {
+        match self.format {
+            SubscriptionFormat::Oort => self.url.clone().unwrap_or_default(),
+            SubscriptionFormat::Slack | SubscriptionFormat::Discord => self
+                .url_masked
+                .clone()
+                .unwrap_or_else(|| "••••".to_string()),
+        }
+    }
+}
+
+/// The column list every management statement below returns, spelled once.
+/// Never selects `secret_ref` or `url_sealed`.
+const PROJECTION: &str = "id, workspace_id, format, url, url_masked, event_kinds, enabled, \
      delivery_failure_count, disabled_at, disabled_reason, \
      created_by, updated_by, created_at, updated_at";
 
+fn decode_format(raw: &str) -> Result<SubscriptionFormat, sqlx::Error> {
+    SubscriptionFormat::parse(raw).ok_or_else(|| {
+        sqlx::Error::Decode(Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("unknown event_subscription format: {raw}"),
+        )))
+    })
+}
+
 fn decode(row: &sqlx::postgres::PgRow) -> Result<SubscriptionRow, sqlx::Error> {
+    let raw_format: String = row.try_get("format")?;
     Ok(SubscriptionRow {
         id: row.try_get("id")?,
         workspace_id: row.try_get("workspace_id")?,
+        format: decode_format(&raw_format)?,
         url: row.try_get("url")?,
+        url_masked: row.try_get("url_masked")?,
         event_kinds: row.try_get("event_kinds")?,
         enabled: row.try_get("enabled")?,
         delivery_failure_count: row.try_get("delivery_failure_count")?,
@@ -106,6 +217,26 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<SubscriptionRow, sqlx::Error> {
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
+}
+
+/// Look up an existing subscription's immutable format inside a tenant
+/// transaction before running format-specific URL validation on `PUT`.
+pub async fn load_subscription_format(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+) -> Result<Option<SubscriptionFormat>, DbError> {
+    let raw: Option<String> = sqlx::query_scalar(
+        "SELECT format FROM event_subscription WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    raw.as_deref()
+        .map(decode_format)
+        .transpose()
+        .map_err(DbError::from)
 }
 
 /// Newest first — the ordering Swift promises and the panel renders.
@@ -127,10 +258,10 @@ pub async fn list_subscriptions(
         .map_err(DbError::from)
 }
 
-/// Insert one subscription. `secret_ref` is supplied by the caller (which also
-/// derives the one-time secret from it) rather than generated here, so the
-/// value that goes into the row and the value the response is built from are
-/// provably the same one.
+/// Insert one subscription.
+///
+/// * `oort` stores plaintext `url` + non-secret `secret_ref` (NULL `url_sealed`/`url_masked`).
+/// * `slack` and `discord` store AEAD-sealed `url_sealed` + `url_masked` (NULL `url`/`secret_ref`).
 ///
 /// A subscription created disabled records `disabled_at`/`disabled_reason` in
 /// the same insert, because `event_subscription_disable_ck` allows a disabled
@@ -139,24 +270,46 @@ pub async fn list_subscriptions(
 pub async fn create_subscription(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    url: &str,
-    secret_ref: &str,
+    destination: SubscriptionDestination<'_>,
     event_kinds: &[String],
     enabled: bool,
     actor_member_id: Uuid,
 ) -> Result<SubscriptionRow, DbError> {
+    let (format, url, url_sealed, url_masked, secret_ref) = match destination {
+        SubscriptionDestination::Oort { url, secret_ref } => (
+            SubscriptionFormat::Oort,
+            Some(url),
+            None,
+            None,
+            Some(secret_ref),
+        ),
+        SubscriptionDestination::Sealed {
+            format,
+            url_sealed,
+            url_masked,
+        } => {
+            debug_assert!(
+                format.seals_url(),
+                "sealed destination requires slack/discord format"
+            );
+            (format, None, Some(url_sealed), Some(url_masked), None)
+        }
+    };
     let row = sqlx::query(&format!(
         "INSERT INTO event_subscription \
-           (workspace_id, url, secret_ref, event_kinds, enabled, \
-            disabled_at, disabled_reason, created_by, updated_by) \
-         VALUES ($1, $2, $3, $4, $5, \
-                 CASE WHEN $5 THEN NULL ELSE clock_timestamp() END, \
-                 CASE WHEN $5 THEN NULL ELSE 'disabled_by_admin' END, \
-                 $6, $6) \
+           (workspace_id, format, url, url_sealed, url_masked, secret_ref, \
+            event_kinds, enabled, disabled_at, disabled_reason, created_by, updated_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, \
+                 CASE WHEN $8 THEN NULL ELSE clock_timestamp() END, \
+                 CASE WHEN $8 THEN NULL ELSE 'disabled_by_admin' END, \
+                 $9, $9) \
          RETURNING {PROJECTION}"
     ))
     .bind(workspace_id)
+    .bind(format.as_str())
     .bind(url)
+    .bind(url_sealed)
+    .bind(url_masked)
     .bind(secret_ref)
     .bind(event_kinds)
     .bind(enabled)
@@ -166,49 +319,67 @@ pub async fn create_subscription(
     decode(&row).map_err(DbError::from)
 }
 
-/// Partial update. `None` means "leave alone" for all three fields, which is why
-/// every clause is a `COALESCE`/`CASE` over the parameter rather than a branch
-/// in Rust: one statement means one round trip and no read-modify-write window.
+/// Partial update. `None` means "leave alone" for destination, kinds, and
+/// enabled, so one statement updates without a read-modify-write window.
 ///
 /// **Re-enabling clears the failure ledger** (`delivery_failure_count = 0`,
-/// `disabled_at`/`disabled_reason` NULL). That is Swift's behaviour and it is
-/// the only way a subscription auto-disabled by the 5xx threshold can come back
-/// — without it the very next failure would trip the threshold again.
+/// `disabled_at`/`disabled_reason` NULL).
 ///
-/// Returns `Ok(None)` when no row in this workspace has that id (a 404, not a
-/// 500).
+/// `expected_format` pins the `WHERE` predicate so a destination shape can
+/// never land on a row of the wrong format.
+#[allow(clippy::too_many_arguments)]
 pub async fn update_subscription(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     subscription_id: Uuid,
-    url: Option<&str>,
+    expected_format: SubscriptionFormat,
+    destination: Option<UpdateDestination<'_>>,
     event_kinds: Option<&[String]>,
     enabled: Option<bool>,
     actor_member_id: Uuid,
 ) -> Result<Option<SubscriptionRow>, DbError> {
+    let (url, url_sealed, url_masked) = match destination {
+        None => (None, None, None),
+        Some(UpdateDestination::Oort { url }) => {
+            debug_assert_eq!(expected_format, SubscriptionFormat::Oort);
+            (Some(url), None, None)
+        }
+        Some(UpdateDestination::Sealed {
+            url_sealed,
+            url_masked,
+        }) => {
+            debug_assert!(expected_format.seals_url());
+            (None, Some(url_sealed), Some(url_masked))
+        }
+    };
     let row = sqlx::query(&format!(
         "UPDATE event_subscription \
-            SET url = COALESCE($3, url), \
-                event_kinds = COALESCE($4, event_kinds), \
-                enabled = COALESCE($5, enabled), \
+            SET url = COALESCE($4, url), \
+                url_sealed = COALESCE($5, url_sealed), \
+                url_masked = COALESCE($6, url_masked), \
+                event_kinds = COALESCE($7, event_kinds), \
+                enabled = COALESCE($8, enabled), \
                 delivery_failure_count = CASE \
-                  WHEN $5 IS TRUE THEN 0 ELSE delivery_failure_count END, \
+                  WHEN $8 IS TRUE THEN 0 ELSE delivery_failure_count END, \
                 disabled_at = CASE \
-                  WHEN $5 IS TRUE THEN NULL \
-                  WHEN $5 IS FALSE THEN COALESCE(disabled_at, clock_timestamp()) \
+                  WHEN $8 IS TRUE THEN NULL \
+                  WHEN $8 IS FALSE THEN COALESCE(disabled_at, clock_timestamp()) \
                   ELSE disabled_at END, \
                 disabled_reason = CASE \
-                  WHEN $5 IS TRUE THEN NULL \
-                  WHEN $5 IS FALSE THEN 'disabled_by_admin' \
+                  WHEN $8 IS TRUE THEN NULL \
+                  WHEN $8 IS FALSE THEN 'disabled_by_admin' \
                   ELSE disabled_reason END, \
-                updated_by = $6, \
+                updated_by = $9, \
                 updated_at = clock_timestamp() \
-          WHERE workspace_id = $1 AND id = $2 \
+          WHERE workspace_id = $1 AND id = $2 AND format = $3 \
         RETURNING {PROJECTION}"
     ))
     .bind(workspace_id)
     .bind(subscription_id)
+    .bind(expected_format.as_str())
     .bind(url)
+    .bind(url_sealed)
+    .bind(url_masked)
     .bind(event_kinds)
     .bind(enabled)
     .bind(actor_member_id)
@@ -251,16 +422,232 @@ pub async fn delete_subscription(
 
 /// What the sender needs to deliver one payload, and nothing else.
 ///
-/// `secret_ref` is here because signing requires it. It is deliberately absent
-/// from [`SubscriptionRow`], which is what the *routes* return: the two shapes
-/// differ by exactly the one field that must never reach a response body.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `secret_ref` and `url_sealed` live here because only the sender signs or
+/// opens sealed third-party webhook URLs. Neither exists on [`SubscriptionRow`],
+/// and the hand-written [`std::fmt::Debug`] below redacts them so a `{:?}` in
+/// logs can never emit a sealed box, plaintext URL, or derivation reference.
+#[derive(Clone, PartialEq, Eq)]
 pub struct DeliveryTarget {
     pub id: Uuid,
     pub workspace_id: Uuid,
-    pub url: String,
-    pub secret_ref: String,
+    pub format: SubscriptionFormat,
+    pub url: Option<String>,
+    pub url_sealed: Option<Vec<u8>>,
+    pub url_masked: Option<String>,
+    pub secret_ref: Option<String>,
     pub enabled: bool,
+}
+
+impl std::fmt::Debug for DeliveryTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeliveryTarget")
+            .field("id", &self.id)
+            .field("workspace_id", &self.workspace_id)
+            .field("format", &self.format)
+            .field("url_masked", &self.url_masked)
+            .field("has_url", &self.url.is_some())
+            .field("has_url_sealed", &self.url_sealed.is_some())
+            .field("has_secret_ref", &self.secret_ref.is_some())
+            .field("enabled", &self.enabled)
+            .finish()
+    }
+}
+
+/// The closed set of event kinds handled by workspace outbound subscriptions
+/// (#6690, matching `event_subscription_event_kinds_ck`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeliveryEventKind {
+    Mention,
+    ApprovalRequest,
+    WorkStatusChanged,
+}
+
+impl DeliveryEventKind {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "mention" => Some(Self::Mention),
+            "approval_request" => Some(Self::ApprovalRequest),
+            "work.status_changed" => Some(Self::WorkStatusChanged),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Mention => "mention",
+            Self::ApprovalRequest => "approval_request",
+            Self::WorkStatusChanged => "work.status_changed",
+        }
+    }
+}
+
+/// DB coordinates extracted from a `momo.webhook_delivery.v1` event envelope so
+/// the sender can re-verify channel & message eligibility immediately before
+/// HTTP egress (#6690).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeliveryEventScope {
+    pub workspace_id: Uuid,
+    pub event_kind: DeliveryEventKind,
+    pub event_id: Uuid,
+    pub channel_id: Uuid,
+    pub message_id: Option<Uuid>,
+}
+
+/// Why [`extract_delivery_event_scope`] refused to proceed with a delivery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeliveryScopeRejection {
+    /// Missing/malformed scope coordinates, unsupported event kind, or
+    /// workspace/id disagreement with the outbox row.
+    InvalidScope(&'static str),
+    /// The event payload itself carries a server-owned connector marker
+    /// (`appsUsed` / `apps_used`, ADR-0113 aug.2 E8 / ADR-0211 D7).
+    ConnectorMarkedPayload,
+}
+
+fn parse_uuid_field(
+    object: &serde_json::Map<String, Value>,
+    key: &str,
+    missing_reason: &'static str,
+) -> Result<Uuid, DeliveryScopeRejection> {
+    object
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|raw| Uuid::parse_str(raw).ok())
+        .ok_or(DeliveryScopeRejection::InvalidScope(missing_reason))
+}
+
+/// Mirror of SQL `event_subscription_message_has_connector_marker` for an
+/// embedded `props` JSON object (`appsUsed` / `apps_used`).
+pub fn props_has_connector_marker(props: &Value) -> bool {
+    let Some(map) = props.as_object() else {
+        return false;
+    };
+    ["appsUsed", "apps_used"].iter().any(|key| {
+        map.get(*key).is_some_and(|value| match value {
+            Value::Null => false,
+            Value::Bool(flag) => *flag,
+            Value::Array(items) => !items.is_empty(),
+            Value::Object(obj) => !obj.is_empty(),
+            Value::String(text) => !text.is_empty(),
+            Value::Number(_) => true,
+        })
+    })
+}
+
+/// Parse and cross-check the scope coordinates of a claimed `momo.event.v0`
+/// payload against the authoritative `outbox.workspace_id` (#6690).
+///
+/// Fails closed on any missing/malformed UUID, unsupported kind, workspace or
+/// entity-id mismatch, or connector-marked `data.props`.
+pub fn extract_delivery_event_scope(
+    event: &Value,
+    row_workspace_id: Uuid,
+) -> Result<DeliveryEventScope, DeliveryScopeRejection> {
+    let event_obj = event
+        .as_object()
+        .ok_or(DeliveryScopeRejection::InvalidScope(
+            "event must be a JSON object",
+        ))?;
+
+    let event_workspace_id =
+        parse_uuid_field(event_obj, "workspace_id", "missing or invalid workspace_id")?;
+    if event_workspace_id != row_workspace_id {
+        return Err(DeliveryScopeRejection::InvalidScope(
+            "event workspace_id does not match outbox row",
+        ));
+    }
+
+    let event_kind = event_obj
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(DeliveryEventKind::parse)
+        .ok_or(DeliveryScopeRejection::InvalidScope(
+            "unsupported or missing event kind",
+        ))?;
+
+    let event_id = parse_uuid_field(event_obj, "id", "missing or invalid event id")?;
+
+    let data_obj = event_obj.get("data").and_then(Value::as_object).ok_or(
+        DeliveryScopeRejection::InvalidScope("event data must be a JSON object"),
+    )?;
+
+    let channel_id = parse_uuid_field(data_obj, "channel_id", "missing or invalid channel_id")?;
+
+    let message_id = match event_kind {
+        DeliveryEventKind::Mention | DeliveryEventKind::ApprovalRequest => {
+            let msg_id = parse_uuid_field(data_obj, "message_id", "missing or invalid message_id")?;
+            if msg_id != event_id {
+                return Err(DeliveryScopeRejection::InvalidScope(
+                    "event message_id does not match event id",
+                ));
+            }
+            if let Some(props) = data_obj.get("props") {
+                if props_has_connector_marker(props) {
+                    return Err(DeliveryScopeRejection::ConnectorMarkedPayload);
+                }
+            }
+            Some(msg_id)
+        }
+        DeliveryEventKind::WorkStatusChanged => {
+            if let Some(raw_session_id) = data_obj.get("work_session_id") {
+                let parsed = raw_session_id
+                    .as_str()
+                    .and_then(|raw| Uuid::parse_str(raw).ok())
+                    .ok_or(DeliveryScopeRejection::InvalidScope(
+                        "invalid work_session_id",
+                    ))?;
+                if parsed != event_id {
+                    return Err(DeliveryScopeRejection::InvalidScope(
+                        "event work_session_id does not match event id",
+                    ));
+                }
+            }
+            match data_obj.get("root_message_id") {
+                None | Some(Value::Null) => None,
+                Some(raw_root) => {
+                    let parsed = raw_root
+                        .as_str()
+                        .and_then(|raw| Uuid::parse_str(raw).ok())
+                        .ok_or(DeliveryScopeRejection::InvalidScope(
+                            "invalid root_message_id",
+                        ))?;
+                    Some(parsed)
+                }
+            }
+        }
+    };
+
+    Ok(DeliveryEventScope {
+        workspace_id: row_workspace_id,
+        event_kind,
+        event_id,
+        channel_id,
+        message_id,
+    })
+}
+
+/// Re-check right before HTTP egress whether a claimed delivery is still
+/// eligible under the single canonical DB predicate (#6690).
+///
+/// Calls `public.event_subscription_delivery_eligible` — the exact same SQL
+/// function that gates `enqueue_event_subscription_delivery` — so a channel that
+/// turned private/archived or a message that became connector-marked
+/// or deleted while queued is settled `done` without sending.
+pub async fn is_delivery_eligible(
+    conn: &mut PgConnection,
+    scope: &DeliveryEventScope,
+) -> Result<bool, DbError> {
+    let eligible: bool = sqlx::query_scalar(
+        "SELECT public.event_subscription_delivery_eligible($1, $2, $3, $4, $5)",
+    )
+    .bind(scope.workspace_id)
+    .bind(scope.event_kind.as_str())
+    .bind(scope.event_id)
+    .bind(scope.channel_id)
+    .bind(scope.message_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(eligible)
 }
 
 /// Read the destination for a claimed `webhook_delivery` row.
@@ -272,17 +659,21 @@ pub async fn load_delivery_target(
     subscription_id: Uuid,
 ) -> Result<Option<DeliveryTarget>, DbError> {
     let row = sqlx::query(
-        "SELECT id, workspace_id, url, secret_ref, enabled \
+        "SELECT id, workspace_id, format, url, url_sealed, url_masked, secret_ref, enabled \
            FROM event_subscription WHERE id = $1",
     )
     .bind(subscription_id)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else { return Ok(None) };
+    let raw_format: String = row.try_get("format").map_err(DbError::from)?;
     Ok(Some(DeliveryTarget {
         id: row.try_get("id").map_err(DbError::from)?,
         workspace_id: row.try_get("workspace_id").map_err(DbError::from)?,
+        format: decode_format(&raw_format).map_err(DbError::from)?,
         url: row.try_get("url").map_err(DbError::from)?,
+        url_sealed: row.try_get("url_sealed").map_err(DbError::from)?,
+        url_masked: row.try_get("url_masked").map_err(DbError::from)?,
         secret_ref: row.try_get("secret_ref").map_err(DbError::from)?,
         enabled: row.try_get("enabled").map_err(DbError::from)?,
     }))
@@ -342,7 +733,7 @@ pub async fn register_delivery_failure(
     disable_after: i32,
 ) -> Result<RegisteredFailure, DbError> {
     let current = sqlx::query(
-        "SELECT workspace_id, delivery_failure_count, enabled \
+        "SELECT workspace_id, format, url_masked, delivery_failure_count, enabled \
            FROM event_subscription WHERE id = $1 FOR UPDATE",
     )
     .bind(subscription_id)
@@ -352,6 +743,8 @@ pub async fn register_delivery_failure(
         return Ok(RegisteredFailure::Missing);
     };
     let workspace_id: Uuid = current.try_get("workspace_id").map_err(DbError::from)?;
+    let format: String = current.try_get("format").map_err(DbError::from)?;
+    let url_masked: Option<String> = current.try_get("url_masked").map_err(DbError::from)?;
     let failure_count: i32 = current
         .try_get("delivery_failure_count")
         .map_err(DbError::from)?;
@@ -378,17 +771,20 @@ pub async fn register_delivery_failure(
         // Not `write_audit`: this row has no actor, and the shape is Swift's
         // (`RelayService.recordWebhookServerFailure`). It is the only durable
         // trace that oort — not a person — turned a destination off.
+        let mut detail = serde_json::json!({
+            "reason": "server_5xx_threshold",
+            "format": format,
+            "failure_count": next,
+            "last_status": http_status,
+            "outbox_id": outbox_id,
+        });
+        if let Some(masked) = url_masked {
+            detail["url_masked"] = serde_json::Value::String(masked);
+        }
         let entry =
             momo_db::audit::AuditEntry::new(workspace_id, "event_subscription.auto_disabled")
                 .target("event_subscription", subscription_id)
-                .with_schema(
-                    "momo.event_subscription.auto_disabled.v1",
-                    serde_json::json!({
-                        "failure_count": next,
-                        "last_status": http_status,
-                        "outbox_id": outbox_id,
-                    }),
-                );
+                .with_schema("momo.event_subscription.auto_disabled.v1", detail);
         momo_db::audit::write_audit(conn, &entry).await?;
         return Ok(RegisteredFailure::AutoDisabled {
             failure_count: next,
@@ -407,6 +803,78 @@ pub async fn register_delivery_failure(
     Ok(RegisteredFailure::Counted {
         failure_count: next,
     })
+}
+
+/// Outcome of [`disable_subscription_for_gone_endpoint`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoneDisableOutcome {
+    /// Subscription was deleted before settlement.
+    Missing,
+    /// Subscription was already disabled.
+    AlreadyDisabled,
+    /// Subscription was enabled and is now disabled with `destination_gone` + audit row.
+    Disabled,
+}
+
+/// Immediately disable a subscription whose third-party webhook endpoint is
+/// gone (Slack `404`/`410`/`no_service` family, Discord `404`), and write the
+/// corresponding `event_subscription.auto_disabled` audit row in the caller's
+/// transaction. Never writes a plaintext URL or message body to `audit_log`.
+pub async fn disable_subscription_for_gone_endpoint(
+    conn: &mut PgConnection,
+    subscription_id: Uuid,
+    http_status: i32,
+    provider_code: Option<&str>,
+    outbox_id: i64,
+) -> Result<GoneDisableOutcome, DbError> {
+    let current = sqlx::query(
+        "SELECT workspace_id, format, url_masked, enabled \
+           FROM event_subscription WHERE id = $1 FOR UPDATE",
+    )
+    .bind(subscription_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(current) = current else {
+        return Ok(GoneDisableOutcome::Missing);
+    };
+    let workspace_id: Uuid = current.try_get("workspace_id").map_err(DbError::from)?;
+    let format: String = current.try_get("format").map_err(DbError::from)?;
+    let url_masked: Option<String> = current.try_get("url_masked").map_err(DbError::from)?;
+    let enabled: bool = current.try_get("enabled").map_err(DbError::from)?;
+    if !enabled {
+        return Ok(GoneDisableOutcome::AlreadyDisabled);
+    }
+
+    sqlx::query(
+        "UPDATE event_subscription \
+            SET enabled = false, \
+                disabled_at = clock_timestamp(), \
+                disabled_reason = $2, \
+                updated_at = clock_timestamp() \
+          WHERE id = $1",
+    )
+    .bind(subscription_id)
+    .bind(DISABLED_REASON_DESTINATION_GONE)
+    .execute(&mut *conn)
+    .await?;
+
+    let mut detail = serde_json::json!({
+        "reason": DISABLED_REASON_DESTINATION_GONE,
+        "format": format,
+        "last_status": http_status,
+        "outbox_id": outbox_id,
+    });
+    if let Some(code) = provider_code {
+        detail["provider_code"] = serde_json::Value::String(code.to_string());
+    }
+    if let Some(masked) = url_masked {
+        detail["url_masked"] = serde_json::Value::String(masked);
+    }
+    let entry = momo_db::audit::AuditEntry::new(workspace_id, "event_subscription.auto_disabled")
+        .target("event_subscription", subscription_id)
+        .with_schema("momo.event_subscription.auto_disabled.v1", detail);
+    momo_db::audit::write_audit(conn, &entry).await?;
+    Ok(GoneDisableOutcome::Disabled)
 }
 
 /// Record that one payload left this workspace for an external host (#1204,
@@ -479,15 +947,286 @@ mod tests {
         );
     }
 
-    /// The one field that separates what a route may return from what the sender
-    /// needs. If `SubscriptionRow` ever grows a `secret_ref`, this stops compiling
-    /// only if someone also writes the field — so the assertion is spelled out.
+    /// The fields that separate what a route may return from what the sender
+    /// needs. Neither `secret_ref` nor `url_sealed` may ever enter `PROJECTION`.
     #[test]
-    fn the_route_projection_names_no_derivation_material() {
+    fn the_route_projection_names_no_derivation_material_or_sealed_urls() {
         assert!(
             !PROJECTION.contains("secret_ref"),
             "no management response may select secret_ref: it is answered once, at create, \
              and recomputed nowhere else"
         );
+        assert!(
+            !PROJECTION.contains("url_sealed"),
+            "no management response may select url_sealed: sealed URLs are opened only in \
+             momo-webhook-sender"
+        );
+    }
+
+    #[test]
+    fn subscription_format_parsing_is_closed_and_case_sensitive() {
+        assert_eq!(
+            SubscriptionFormat::parse("oort"),
+            Some(SubscriptionFormat::Oort)
+        );
+        assert_eq!(
+            SubscriptionFormat::parse("slack"),
+            Some(SubscriptionFormat::Slack)
+        );
+        assert_eq!(
+            SubscriptionFormat::parse("discord"),
+            Some(SubscriptionFormat::Discord)
+        );
+        assert!(!SubscriptionFormat::Oort.seals_url());
+        assert!(SubscriptionFormat::Slack.seals_url());
+        assert!(SubscriptionFormat::Discord.seals_url());
+        for bad in ["", "SLACK", "Discord", "teams", "webhook"] {
+            assert_eq!(SubscriptionFormat::parse(bad), None, "must reject {bad}");
+        }
+    }
+
+    #[test]
+    fn delivery_target_debug_redacts_sealed_url_plaintext_url_and_secret_ref() {
+        let marker_url = "https://hooks.slack.com/services/T1/B1/SECRET_MARKER_9999";
+        let marker_ref = "REF_SECRET_MARKER_1234567890123456789012345";
+        let target = DeliveryTarget {
+            id: Uuid::from_u128(1),
+            workspace_id: Uuid::from_u128(2),
+            format: SubscriptionFormat::Slack,
+            url: Some(marker_url.to_string()),
+            url_sealed: Some(marker_url.as_bytes().to_vec()),
+            url_masked: Some("hooks.slack.com/••••9999".to_string()),
+            secret_ref: Some(marker_ref.to_string()),
+            enabled: true,
+        };
+        let rendered = format!("{target:?}");
+        assert!(!rendered.contains("SECRET_MARKER_9999"), "{rendered}");
+        assert!(!rendered.contains("REF_SECRET_MARKER"), "{rendered}");
+        assert!(rendered.contains("hooks.slack.com/••••9999"), "{rendered}");
+    }
+
+    #[test]
+    fn delivery_scope_accepts_all_three_event_kinds_and_preserves_coordinates() {
+        let ws = Uuid::from_u128(10);
+        let ch = Uuid::from_u128(20);
+        let msg = Uuid::from_u128(30);
+        let sess = Uuid::from_u128(40);
+
+        let mention = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": msg.to_string(),
+            "kind": "mention",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "message_id": msg.to_string(),
+                "channel_id": ch.to_string(),
+                "body": "@alice hello"
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&mention, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::Mention,
+                event_id: msg,
+                channel_id: ch,
+                message_id: Some(msg),
+            })
+        );
+
+        let approval = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": msg.to_string(),
+            "kind": "approval_request",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "message_id": msg.to_string(),
+                "channel_id": ch.to_string(),
+                "props": { "approval_id": "abc", "appsUsed": [] }
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&approval, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::ApprovalRequest,
+                event_id: msg,
+                channel_id: ch,
+                message_id: Some(msg),
+            })
+        );
+
+        let work = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": sess.to_string(),
+            "kind": "work.status_changed",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "work_session_id": sess.to_string(),
+                "channel_id": ch.to_string(),
+                "root_message_id": msg.to_string(),
+                "status": "ended"
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&work, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::WorkStatusChanged,
+                event_id: sess,
+                channel_id: ch,
+                message_id: Some(msg),
+            })
+        );
+
+        let work_without_root = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": sess.to_string(),
+            "kind": "work.status_changed",
+            "workspace_id": ws.to_string(),
+            "data": {
+                "work_session_id": sess.to_string(),
+                "channel_id": ch.to_string()
+            }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&work_without_root, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::WorkStatusChanged,
+                event_id: sess,
+                channel_id: ch,
+                message_id: None,
+            })
+        );
+    }
+
+    #[test]
+    fn delivery_scope_rejects_workspace_mismatch_missing_channel_and_bad_ids() {
+        let ws = Uuid::from_u128(10);
+        let other_ws = Uuid::from_u128(11);
+        let ch = Uuid::from_u128(20);
+        let msg = Uuid::from_u128(30);
+        let other_msg = Uuid::from_u128(31);
+
+        let cases = [
+            serde_json::json!("not-an-object"),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "mention",
+                "workspace_id": other_ws.to_string(),
+                "data": { "message_id": msg.to_string(), "channel_id": ch.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "unknown_kind",
+                "workspace_id": ws.to_string(),
+                "data": { "message_id": msg.to_string(), "channel_id": ch.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "mention",
+                "workspace_id": ws.to_string(),
+                "data": { "message_id": msg.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "mention",
+                "workspace_id": ws.to_string(),
+                "data": { "message_id": other_msg.to_string(), "channel_id": ch.to_string() }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "work.status_changed",
+                "workspace_id": ws.to_string(),
+                "data": {
+                    "work_session_id": other_msg.to_string(),
+                    "channel_id": ch.to_string()
+                }
+            }),
+            serde_json::json!({
+                "id": msg.to_string(),
+                "kind": "work.status_changed",
+                "workspace_id": ws.to_string(),
+                "data": {
+                    "work_session_id": msg.to_string(),
+                    "channel_id": ch.to_string(),
+                    "root_message_id": "not-a-uuid"
+                }
+            }),
+        ];
+        for case in cases {
+            assert!(
+                matches!(
+                    extract_delivery_event_scope(&case, ws),
+                    Err(DeliveryScopeRejection::InvalidScope(_))
+                ),
+                "expected InvalidScope for {case}"
+            );
+        }
+    }
+
+    #[test]
+    fn props_connector_marker_distinguishes_marked_and_clean_payloads() {
+        for marked in [
+            serde_json::json!({"appsUsed": [{"pluginId": "gmail", "tool": "read", "calls": 1}]}),
+            serde_json::json!({"apps_used": [{"pluginId": "google-drive", "tool": "get", "calls": 1}]}),
+            serde_json::json!({"appsUsed": true}),
+            serde_json::json!({"apps_used": "gmail"}),
+            serde_json::json!({"appsUsed": {"pluginId": "gmail"}}),
+            serde_json::json!({"appsUsed": 1}),
+        ] {
+            assert!(
+                props_has_connector_marker(&marked),
+                "expected connector marker for {marked}"
+            );
+        }
+
+        for clean in [
+            serde_json::json!({}),
+            serde_json::json!(null),
+            serde_json::json!({"appsUsed": null}),
+            serde_json::json!({"appsUsed": []}),
+            serde_json::json!({"appsUsed": false}),
+            serde_json::json!({"appsUsed": {}}),
+            serde_json::json!({"appsUsed": ""}),
+            serde_json::json!({"apps_used": []}),
+            serde_json::json!({"mention_member_ids": ["00000000-0000-0000-0000-000000000001"]}),
+            serde_json::json!({"app_notice": {"kind": "site_off"}}),
+            serde_json::json!({"requestedApps": ["gmail"]}),
+        ] {
+            assert!(
+                !props_has_connector_marker(&clean),
+                "expected clean props for {clean}"
+            );
+        }
+    }
+
+    #[test]
+    fn delivery_scope_rejects_connector_marked_approval_payload() {
+        let ws = Uuid::from_u128(10);
+        let ch = Uuid::from_u128(20);
+        let msg = Uuid::from_u128(30);
+        for key in ["appsUsed", "apps_used"] {
+            let approval = serde_json::json!({
+                "schema": "momo.event.v0",
+                "id": msg.to_string(),
+                "kind": "approval_request",
+                "workspace_id": ws.to_string(),
+                "data": {
+                    "message_id": msg.to_string(),
+                    "channel_id": ch.to_string(),
+                    "props": {
+                        "approval_id": "abc",
+                        key: [{"pluginId": "google-drive", "tool": "read_file", "calls": 1}]
+                    }
+                }
+            });
+            assert_eq!(
+                extract_delivery_event_scope(&approval, ws),
+                Err(DeliveryScopeRejection::ConnectorMarkedPayload),
+                "expected ConnectorMarkedPayload for key={key}"
+            );
+        }
     }
 }

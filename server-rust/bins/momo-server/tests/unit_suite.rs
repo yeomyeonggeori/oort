@@ -6,8 +6,12 @@
 //! one integration test binary cuts per-change link work and target disk usage
 //! while keeping every test function's name, attributes, and body unchanged.
 
+#[path = "unit_suite/agent_port_events_gates.rs"]
+mod agent_port_events_gates;
 #[path = "unit_suite/agent_port_transport.rs"]
 mod agent_port_transport;
+#[path = "unit_suite/agent_read_origin_gates.rs"]
+mod agent_read_origin_gates;
 #[path = "unit_suite/ai_hub_read_contract.rs"]
 mod ai_hub_read_contract;
 #[path = "unit_suite/app_catalog_contract.rs"]
@@ -24,14 +28,20 @@ mod channel_archive_gates;
 mod channel_icon_contract;
 #[path = "unit_suite/channel_read_grant_gates.rs"]
 mod channel_read_grant_gates;
+#[path = "unit_suite/dev_access_policy_gates.rs"]
+mod dev_access_policy_gates;
 #[path = "unit_suite/dm_closure_gates.rs"]
 mod dm_closure_gates;
 #[path = "unit_suite/dm_leave_gates.rs"]
 mod dm_leave_gates;
 #[path = "unit_suite/drive_upload_edge.rs"]
 mod drive_upload_edge;
+#[path = "unit_suite/event_subscription_formats_gates.rs"]
+mod event_subscription_formats_gates;
 #[path = "unit_suite/file_collections_gates.rs"]
 mod file_collections_gates;
+#[path = "unit_suite/installation_status_gates.rs"]
+mod installation_status_gates;
 #[path = "unit_suite/permission_matrix_contract.rs"]
 mod permission_matrix_contract;
 #[path = "unit_suite/presence_activity_gates.rs"]

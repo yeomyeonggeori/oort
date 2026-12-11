@@ -73,7 +73,7 @@ use momo_db::PgPool;
 use crate::config::{
     AgentGatewaySettings, AgentPortConfig, CloudBoxConfig, CorsConfig, DeviceKeySettings,
     EphemeralSettings, LiveKitConfig, MentionSettings, RateLimitConfig, RealtimeSettings,
-    SchedulerSettings, SettingsConfig, T3Settings, WebhookSettings,
+    SchedulerSettings, SettingsConfig, StatusSettings, T3Settings, WebhookSettings,
 };
 use crate::error::ApiError;
 use crate::rate_limit::SlidingWindowRateLimiter;
@@ -315,6 +315,16 @@ pub struct AppState {
     /// (ADR-0208 D15). `false` on every state nobody started a tick for (tests drive
     /// `scheduler::run_tick` directly).
     pub scheduler_blocked: Arc<std::sync::atomic::AtomicBool>,
+    /// ADR-0234 D2 (#6713) — in-process scheduler tick liveness snapshot observed by
+    /// `GET /v1/status` without widening `momo_app` DB privileges.
+    pub scheduler_health: Arc<scheduler::SchedulerHealth>,
+    /// ADR-0234 D1 (#6713) — installation status endpoint (`GET /v1/status`) switch, operator
+    /// token, stale threshold, and public cache TTL. **Off by default** (`OORT_STATUS_ENABLED=true`
+    /// mounts `/v1/status`).
+    pub status: Arc<StatusSettings>,
+    /// ADR-0234 D1 · P1 (#6713) — short single-flight cache for unauthenticated `GET /v1/status`
+    /// answers (default 5s) so external uptime polling does not amplify DB load.
+    pub status_cache: Arc<routes::status::StatusCache>,
     /// #4443 (ADR-0151 증보 2 D4) — the workspaces whose attachment uploads this process has
     /// served since it started. `create_upload` fills it (from the principal's own workspace,
     /// never from a request body); the local-volume reclaim tick
@@ -444,6 +454,10 @@ pub struct AppState {
     /// **default** egress policy (public addresses only); `main.rs` replaces
     /// it with the operator's policy, tests with a loopback-permitting one.
     pub provider_probe: Arc<routes::provider_link::ProviderProbeState>,
+    /// ADR-0228 D4 금1 ②-1 (#6665) — mutually-authenticated internal client
+    /// that delegates model key sealing to `momo-agent-worker`. Default `None`
+    /// (fails closed with 503 `model_vault_sealer_unavailable` and 0 DB writes).
+    pub model_vault_sealer: Option<Arc<dyn momo_provider_probe::ModelVaultSealClient>>,
     /// ADR-0203 (#3883) — the operator's declaration about a co-hosted agent
     /// (`HERMES_BASE_URL` set, tool-lock attested). Default: nothing declared,
     /// which keeps the whole feature silent and offline.
@@ -506,6 +520,9 @@ impl AppState {
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
+            status: Arc::new(StatusSettings::default()),
+            status_cache: Arc::new(routes::status::StatusCache::new()),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
                 status_reaction_sweep::StatusReactionTouched::default(),
@@ -547,6 +564,7 @@ impl AppState {
                     routes::provider_link::PROBE_TIMEOUT,
                 ),
             ))),
+            model_vault_sealer: None,
             github: Arc::new(routes::github_app::GithubAppState::default()),
             login_relay: Arc::new(routes::login_relay::LoginRelayState::new(
                 config::LoginRelayConfig::default(),
@@ -575,6 +593,16 @@ impl AppState {
         table: momo_expressions::media::RenditionTable,
     ) -> Self {
         self.expression_rendition_table = table;
+        self
+    }
+
+    /// ADR-0228 D4 금1 ②-1 (#6665) — attach the internal model vault seal client
+    /// talking to `momo-agent-worker`.
+    pub fn with_model_vault_sealer(
+        mut self,
+        sealer: Arc<dyn momo_provider_probe::ModelVaultSealClient>,
+    ) -> Self {
+        self.model_vault_sealer = Some(sealer);
         self
     }
 
@@ -842,6 +870,13 @@ impl AppState {
     /// that opens stored ciphertext with a guessed key.
     pub fn with_settings(mut self, settings: SettingsConfig) -> Self {
         self.settings = Arc::new(settings);
+        self
+    }
+
+    /// Attach installation status settings (ADR-0234 D1 · #6713) and start a fresh public cache.
+    pub fn with_status(mut self, settings: StatusSettings) -> Self {
+        self.status = Arc::new(settings);
+        self.status_cache = Arc::new(routes::status::StatusCache::new());
         self
     }
 
@@ -1516,7 +1551,7 @@ pub fn build_app(state: AppState) -> Router {
         // must stay byte-identical to `momo_auth::dev_token::DEV_ROUTE_TABLE`.
         .route(
             "/v1/workspaces/{ws}/dev-access",
-            get(routes::dev_access::policy),
+            get(routes::dev_access::policy).patch(routes::dev_access::update_policy),
         )
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials",
@@ -2374,6 +2409,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell/ring",
             post(routes::hosted_agent_doorbell::ring),
         )
+        // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
+        // signal status. Admin only; the door itself lives on the Agent Port.
+        .route(
+            "/v1/workspaces/{ws}/agent-port-events",
+            get(routes::agent_port_events::get_switch).put(routes::agent_port_events::put_switch),
+        )
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal",
+            get(routes::agent_port_events::get_signal_status),
+        )
         // B5.3a completes the pair: B5.2 could read a profile and respect
         // `paused`, but nothing could write either — an agent's behaviour was
         // fixed at birth and the only way to stop one was to remove it from
@@ -2726,11 +2771,21 @@ pub fn build_app(state: AppState) -> Router {
     // deployed environment cannot reach this branch via the stub (that is a
     // boot error); `local` is allowed there because the bytes survive a restart.
     let accepts_stub_uploads = state.drive.accepts_stub_uploads();
+    let status_enabled = state.status.enabled;
 
     let app = Router::new()
         .route("/healthz", get(routes::health::health))
         // Swift serves `/health`; every verification script polls it. Keep both.
-        .route("/health", get(routes::health::health))
+        .route("/health", get(routes::health::health));
+    // ADR-0234 D1 · 되돌리기 (#6713) — installation status endpoint. Mounted only while
+    // `OORT_STATUS_ENABLED=true` (default off): off, `GET /v1/status` and every other method
+    // answer the exact same 404 as an unknown path.
+    let app = if status_enabled {
+        app.route("/v1/status", get(routes::status::status))
+    } else {
+        app
+    };
+    let app = app
         .route("/v1/auth/login", post(routes::auth_routes::login))
         .route("/v1/auth/refresh", post(routes::auth_routes::refresh))
         .route("/v1/auth/logout", post(routes::auth_routes::logout))
@@ -2754,6 +2809,13 @@ pub fn build_app(state: AppState) -> Router {
         // operator's configuration.
         .route(
             "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
+            get(routes::agent_port_oauth::protected_resource),
+        )
+        // ADR-0162 증보 11 OA2: the path-less address a client tries after the path-ful one
+        // serves the same one document (the Agent Port's resource and no other), and is 404
+        // exactly when that one is.
+        .route(
+            "/.well-known/oauth-protected-resource",
             get(routes::agent_port_oauth::protected_resource),
         )
         .route(

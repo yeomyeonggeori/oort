@@ -1,0 +1,3 @@
+# self-media-token-lockdown (#4820 C2a L6): momo_app SELECT/UPDATE, momo_worker SELECT/INSERT/DELETE;
+# measured by the self_media_token drift scan in the same test.
+self_media_token
