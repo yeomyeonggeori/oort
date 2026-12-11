@@ -454,6 +454,14 @@ pub trait DriveArchive: Send + Sync + std::fmt::Debug {
         "other"
     }
 
+    /// Lightweight readiness probe for `GET /v1/status` (ADR-0234 D2 · #6713).
+    /// Returns `Ok(())` when the archive is reachable, `Err(DriveError::Unavailable)` when not
+    /// configured, or `Err(DriveError::UpstreamFailure)` when unhealthy. Never returns paths,
+    /// URLs, or credentials.
+    async fn health_check(&self) -> Result<(), DriveError> {
+        Ok(())
+    }
+
     /// Whether this backend serves the in-process upload endpoint. The stub and
     /// the local-volume archive do; the route is mounted only when this is true
     /// (Swift `App.swift:115`, ADR-0169).
@@ -615,6 +623,10 @@ pub struct UnavailableDriveArchive;
 impl DriveArchive for UnavailableDriveArchive {
     fn backend_kind(&self) -> &'static str {
         "unavailable"
+    }
+
+    async fn health_check(&self) -> Result<(), DriveError> {
+        Err(DriveError::Unavailable)
     }
 
     async fn create_resumable_upload(

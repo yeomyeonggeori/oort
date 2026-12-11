@@ -632,8 +632,17 @@ mod tests {
             "ws://127.0.0.1:1/connection/websocket".to_string(),
         );
         let response = status_response(&state, None);
-        assert_eq!(response.permissions.len(), 5);
-        assert!(response.permissions.values().all(|level| *level == "read"));
+        // ADR-0205 증보 2026-12-10 §1: three reads, two writes, nothing else.
+        let expected: std::collections::BTreeMap<&str, &str> = [
+            ("metadata", "read"),
+            ("issues", "read"),
+            ("checks", "read"),
+            ("contents", "write"),
+            ("pull_requests", "write"),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(response.permissions, expected);
         assert!(!response.configured);
         assert!(!response.master_key_configured);
     }

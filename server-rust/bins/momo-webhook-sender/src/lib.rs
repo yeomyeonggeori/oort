@@ -1011,6 +1011,11 @@ impl<T: WebhookTransport> WebhookSender<T> {
         }
     }
 
+    /// Record one heartbeat row for `webhook-sender` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(&self) -> Result<momo_db::WorkerHeartbeatUpdate, SenderError> {
+        beat_webhook_sender_heartbeat(&self.pool).await
+    }
+
     /// Run until `shutdown` resolves: boot reclaim, periodic reclaim, and
     /// NOTIFY-driven drains with a poll fallback.
     pub async fn run(&self, shutdown: impl Future<Output = ()>) {
@@ -1027,6 +1032,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
         let (wake_tx, mut wake_rx) = mpsc::channel::<()>(1);
         let listener = tokio::spawn(listen_loop(self.config.database_url.clone(), wake_tx));
+        let heartbeat = tokio::spawn(heartbeat_loop(self.pool.clone()));
 
         let mut ticker = tokio::time::interval(self.config.poll_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -1050,8 +1056,41 @@ impl<T: WebhookTransport> WebhookSender<T> {
             self.drain_to_empty().await;
         }
 
+        heartbeat.abort();
         listener.abort();
         tracing::info!("webhook sender stopped");
+    }
+}
+
+async fn beat_webhook_sender_heartbeat(
+    pool: &PgPool,
+) -> Result<momo_db::WorkerHeartbeatUpdate, SenderError> {
+    let update = match momo_outbox::query_webhook_queue_stats(pool).await {
+        Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+            momo_db::WorkerService::WebhookSender,
+            stats.pending,
+            stats.oldest_pending_seconds,
+            stats.recent_failures,
+            momo_db::DEFAULT_LAG_DEGRADED_SECS,
+            momo_db::HeartbeatErrorCode::DeliveryFailed,
+        ),
+        Err(error) => {
+            tracing::warn!(error = %error, "webhook sender heartbeat stats query failed");
+            momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::WebhookSender)
+        }
+    };
+    momo_db::upsert_worker_heartbeat(pool, &update).await?;
+    Ok(update)
+}
+
+async fn heartbeat_loop(pool: PgPool) {
+    let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticker.tick().await;
+        if let Err(error) = beat_webhook_sender_heartbeat(&pool).await {
+            tracing::warn!(error = %error, "webhook sender heartbeat upsert failed");
+        }
     }
 }
 

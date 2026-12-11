@@ -865,3 +865,170 @@ async fn srv_c2_4_a_finished_run_is_a_conflict_and_a_stop_retires_its_approvals(
     assert_eq!(reason.as_deref(), Some("agent run cancelled by human"));
     assert_eq!(run_row(&su, parked).await.0, "cancelled");
 }
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666) — an archived channel
+// ---------------------------------------------------------------------------
+
+async fn set_channel_archived(su: &PgPool, channel: Uuid, archived: bool) {
+    sqlx::query(
+        "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+    )
+    .bind(channel)
+    .bind(archived)
+    .execute(su)
+    .await
+    .expect("set channel archived_at");
+}
+
+/// **A person can still stop a run in an archived channel.** The channel takes no new line,
+/// so the stop's line is left out — and only the line: the answer is 200, the run ends
+/// `cancelled`, its queued job is retired and the audit row is written (naming no line).
+/// After the channel is restored, a stop is announced in the room again (positive control).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn r22_a_stop_in_an_archived_channel_still_ends_the_run() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    let agent = seed_channel_agent(&su, &tenant, "hermes").await;
+
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, tenant.workspace, &tenant.email).await;
+
+    send(&http, &base, &token, &tenant, "@hermes 정리해줘").await;
+    let run: Uuid = sqlx::query_scalar("SELECT id FROM agent_run WHERE workspace_id = $1")
+        .bind(tenant.workspace)
+        .fetch_one(&su)
+        .await
+        .expect("the mention started one run");
+    assert_eq!(agent_jobs(&su, tenant.workspace).await[0].0, "pending");
+    let lines_before = system_lines(&su, &tenant).await.len();
+
+    set_channel_archived(&su, tenant.channel, true).await;
+    let response = cancel(&http, &base, &token, tenant.workspace, run).await;
+    assert_eq!(
+        response.status(),
+        200,
+        "the stop succeeds in an archived channel"
+    );
+    let (status, error, finished) = run_row(&su, run).await;
+    assert_eq!(status, "cancelled");
+    assert!(finished);
+    assert_eq!(error.expect("reason")["code"], json!("human_cancelled"));
+    let jobs = agent_jobs(&su, tenant.workspace).await;
+    assert_eq!(jobs[0].0, "done", "the queued job is retired: {jobs:?}");
+    assert_eq!(
+        system_lines(&su, &tenant).await.len(),
+        lines_before,
+        "no new line in an archived channel"
+    );
+    let details = audit_details(&su, tenant.workspace, "agent.run.cancelled").await;
+    assert_eq!(details.len(), 1, "the stop is recorded: {details:?}");
+    assert_eq!(details[0]["system_message_id"], Value::Null);
+
+    drain_once().await;
+    assert_eq!(agent_message_count(&su, &tenant, agent).await, 0);
+
+    // positive control: restored, a stop is announced again
+    set_channel_archived(&su, tenant.channel, false).await;
+    let live = seed_run(&su, &tenant, agent, "running").await;
+    let response = cancel(&http, &base, &token, tenant.workspace, live).await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        system_lines(&su, &tenant).await.len(),
+        lines_before + 1,
+        "a stop in a live channel says so in the room"
+    );
+}
+
+/// **Work queued before its channel was archived never reaches a model.** A mention queues a
+/// worker job; the channel is archived; the worker takes the job and closes it: zero model
+/// calls, zero answers, the run `cancelled` with code `channel_archived`, the job `done`.
+/// After the restore, a new mention is answered (positive control).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn r22_a_queued_worker_job_in_an_archived_channel_calls_no_model() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    let agent = seed_channel_agent(&su, &tenant, "hermes").await;
+
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, tenant.workspace, &tenant.email).await;
+
+    // A marker unique to this test: the worker's claim is global, so the model calls below are
+    // read for this test's own work only.
+    let marker = Uuid::new_v4().to_string();
+    send(
+        &http,
+        &base,
+        &token,
+        &tenant,
+        &format!("@hermes 요약해줘 {marker}"),
+    )
+    .await;
+    let run: Uuid = sqlx::query_scalar("SELECT id FROM agent_run WHERE workspace_id = $1")
+        .bind(tenant.workspace)
+        .fetch_one(&su)
+        .await
+        .expect("the mention started one run");
+    assert_eq!(agent_jobs(&su, tenant.workspace).await[0].0, "pending");
+
+    set_channel_archived(&su, tenant.channel, true).await;
+    let provider = Arc::new(MockChatProvider::echo());
+    let worker = AgentWorker::new(
+        role_pool("momo_worker", &momo_worker_password()).await,
+        provider.clone(),
+        WorkerConfig::for_target(database_url()).with_env_bearer("sk-conformance-team-key"),
+    );
+    worker.drain_once().await.expect("drain");
+    let calls_for = |needle: &str| {
+        provider
+            .calls()
+            .iter()
+            .filter(|call| format!("{:?}", call.messages).contains(needle))
+            .count()
+    };
+    assert_eq!(
+        calls_for(&marker),
+        0,
+        "no model was called for work in an archived channel"
+    );
+    assert_eq!(
+        agent_message_count(&su, &tenant, agent).await,
+        0,
+        "no answer"
+    );
+    let (status, error, _) = run_row(&su, run).await;
+    assert_eq!(status, "cancelled");
+    assert_eq!(error.expect("reason")["code"], json!("channel_archived"));
+    let jobs = agent_jobs(&su, tenant.workspace).await;
+    assert_eq!(jobs[0].0, "done", "the job is closed: {jobs:?}");
+
+    set_channel_archived(&su, tenant.channel, false).await;
+    let restored = Uuid::new_v4().to_string();
+    send(
+        &http,
+        &base,
+        &token,
+        &tenant,
+        &format!("@hermes 다시 요약해줘 {restored}"),
+    )
+    .await;
+    worker.drain_once().await.expect("drain");
+    assert!(
+        calls_for(&restored) >= 1,
+        "after the restore the new work reaches the model"
+    );
+    assert!(
+        agent_message_count(&su, &tenant, agent).await >= 1,
+        "and is answered"
+    );
+}

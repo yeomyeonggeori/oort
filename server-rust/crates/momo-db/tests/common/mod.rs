@@ -67,6 +67,10 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
         "static lifecycle transition lookup (053), no per-tenant rows; RLS is off, so writes are revoked from every runtime role instead (catalog-readonly-lockdown, #4372)",
     ),
     (
+        "public.worker_heartbeat",
+        "installation-wide worker liveness and aggregate queue counters (ADR-0234 D2, #6713), no workspace/channel/member data; RLS is off, momo_app is SELECT-only and only worker roles hold SELECT/INSERT/UPDATE (worker-heartbeat-lockdown)",
+    ),
+    (
         "public.workspace",
         "the tenant root: its primary key `id` is the tenant, policy is id = app.workspace_id (schema_v0)",
     ),

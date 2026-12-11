@@ -54,6 +54,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         provider_link_configurable = config.settings.provider_link_master_key.is_some(),
         // ADR-0205 D1: whether the GitHub surface can seal. A boolean — never the key.
         github_app_configurable = config.github.master_key.is_some(),
+        // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
+        // token is configured. Booleans only — never the token.
+        status_enabled = config.status.enabled,
+        status_token_configured = config.status.token.is_some(),
         instance_operators = config.settings.platform_admin_emails.len(),
         // B4.3: what guards the one unauthenticated write (`POST /v1/join`).
         rate_limit_per_ip = config.rate_limit.per_ip_limit,
@@ -472,6 +476,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0196 증보 2026-12-02 기1 (#6504): human memory topic reads stay off by default; only
         // an exact `MEMORY_TOPIC_READ_ENABLED=true` mounts the four topic routes.
         .with_memory_topic_read_enabled(momo_server::config::memory_topic_read_enabled_from_env())
+        // ADR-0234 D1 (#6713): installation status endpoint (`GET /v1/status`, default off).
+        .with_status(config.status.clone())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).
