@@ -146,7 +146,8 @@ describe("useTimeline.send with a personal call", () => {
   });
 
   it("a message that fails keeps its echo with a retry, signs nothing, and the retry then makes the call exactly once", async () => {
-    api.sendMessage.mockRejectedValueOnce(new ApiError(500, "down"));
+    // #6804: a refusal fails at once (a 500 is now retried up to three times by the send line).
+    api.sendMessage.mockRejectedValueOnce(new ApiError(400, "refused"));
     const { options, signed, onResult } = call();
     await act(async () => {
       await out.send!("@my-claude 빌드를 봐 줘", options);
@@ -164,6 +165,29 @@ describe("useTimeline.send with a personal call", () => {
     expect(signed).toHaveLength(1);
     expect(api.postWorkSpawn).toHaveBeenCalledTimes(1);
     expect(onResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("#6804: a call whose message cannot reach the server is re-sent from memory on the same 5-minute line and never written to this device", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { NetworkError } = await import("@momo/core/lib/http");
+    api.sendMessage.mockRejectedValueOnce(new NetworkError("unreachable", 15_000)).mockRejectedValueOnce(new NetworkError("unreachable", 15_000));
+    const { options, signed, onResult } = call();
+    await act(async () => {
+      await out.send!("@my-claude 빌드를 봐 줘", options);
+    });
+    expect(Object.keys(localStorage).filter((key) => key.includes("failed-send"))).toEqual([]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    const keys = api.sendMessage.mock.calls.map((c) => (c as unknown[])[2]);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    expect(signed).toHaveLength(1);
+    expect(api.postWorkSpawn).toHaveBeenCalledTimes(1);
+    expect(onResult).toHaveBeenCalledTimes(1);
+    expect(out.pending).toBe(0);
+    vi.useRealTimers();
   });
 
   it("Mac off: the message stays sent, the result carries the signed body for a same-signature retry", async () => {

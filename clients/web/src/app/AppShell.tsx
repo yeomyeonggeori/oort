@@ -95,6 +95,7 @@ import { WallpaperLayer } from "@/design/wallpaper/WallpaperLayer";
 import { ConnectedTerminalDock } from "@/features/workbench/agent/ConnectedTerminalDock";
 import { useDockState } from "@/features/workbench/local/dockState";
 import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
+import { useSessionSendLine } from "@/features/timeline/sendLine";
 
 // =============================================================================
 // Signed-in shell: owns the single realtime rail for the session and renders
@@ -342,6 +343,14 @@ export function AppShell({
     enabled: !isMobile && !isSettingsSurface,
     collapsed: displayedCollapsed,
     onToggle: requestListChange,
+  });
+
+  // 보내기 줄은 세션에 하나다(#6804): 셸이 쥐어 채널 화면이 내려가도(설정 · 다른 화면) 보내던 글을 이어 보낸다. 소켓의 붙음도 여기서 알린다.
+  useSessionSendLine({
+    workspaceId: session.member.workspaceId,
+    memberId: session.member.id,
+    connected: connStatus === "connected",
+    enabled: !stress,
   });
 
   useEffect(() => {

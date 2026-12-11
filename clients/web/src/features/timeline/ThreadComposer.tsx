@@ -11,6 +11,7 @@ import {
 import { getCurrentSlot } from "@/lib/session";
 import { BEFORE_RELAUNCH_EVENT } from "@/features/updates/relaunchFlush";
 import { sendThreadReply, type Channel } from "@momo/core/lib/api";
+import { retryPlan, sendQuietly, type FailedThreadReply } from "./threadReplyRetry";
 import {
   composerKeyIntent,
   isComposingEvent,
@@ -170,6 +171,8 @@ export function ThreadComposer({
   const [accountSlot] = useState(getCurrentSlot);
   const [draft, setDraft] = useState(() => readThreadDraft(workspaceId, rootId, Date.now(), accountSlot));
   const [sending, setSending] = useState(false);
+  // 실패로 끝난 답글의 남은 통과 열쇠(#6804). 고치지 않고 다시 누르면 이 열쇠로 나간다(`retryPlan`).
+  const failedReplyRef = useRef<FailedThreadReply | null>(null);
   const [error, setError] = useState<string | null>(null);
   const formatMessage = useFormatMessage();
   // 키 모양을 보고 전송을 막은 횟수 (#2942 GC-1). 채널 컴포저와 같은 문이다.
@@ -343,23 +346,28 @@ export function ThreadComposer({
    * 보내기 옵션(첨부·링크 미리보기 끄기)은 마지막 통(글)이 나른다 - 코어 `bundleCarriesOptions`. 표현만 보내면 그 하나가 마지막이다.
    */
   const sendInOrder = async (messages: readonly SendBundleMessage[], attachmentIds: string[]) => {
+    const suppressUnfurl = linkPreview.suppressed;
     try {
       for (const [index, message] of messages.entries()) {
         const carries = bundleCarriesOptions(messages, index);
         let replyId: string;
         try {
-          // A fresh idempotency key per attempt, like the channel send: a retry after a failure is a new send, not a replay of one that may already have
-          // landed. 키는 통마다 다르다(`planSendBundle` 이 정한다): 같은 키를 나누면 둘째가 첫째로 접혀 글이 조용히 사라진다.
-          const reply = await sendThreadReply(workspaceId, channelId, rootId, message.clientMsgId, message.body, {
-            ...(carries ? { attachmentIds } : {}),
-            // ✕로 끈 채 보낸다(켠 때만 키가 간다). 값은 이 렌더의 것이고, 실패하면 글이 남아 ✕도 남으므로 다시
-            // 보내도 같은 선택이다. 성공하면 글이 비어 저절로 풀린다.
-            ...(carries && linkPreview.suppressed ? { suppressUnfurl: true } : {}),
-          });
+          // 키는 통마다 다르다(`planSendBundle` 이 정한다): 같은 키를 나누면 둘째가 첫째로 접혀 글이 조용히 사라진다. 실패한 뒤 고치지 않고 다시
+          // 누르면 실패한 그 키로 나간다(#6804 `retryPlan`) - 서버가 받고 답만 잃은 답글이 두 번 서지 않는다. 입력창이 붙든 10초 동안은 같은 키로
+          // 스스로 다시 보낸다(`sendQuietly`).
+          const reply = await sendQuietly(() =>
+            sendThreadReply(workspaceId, channelId, rootId, message.clientMsgId, message.body, {
+              ...(carries ? { attachmentIds } : {}),
+              // ✕로 끈 채 보낸다(켠 때만 키가 간다). 값은 이 렌더의 것이고, 실패하면 글이 남아 ✕도 남으므로 다시
+              // 보내도 같은 선택이다. 성공하면 글이 비어 저절로 풀린다.
+              ...(carries && suppressUnfurl ? { suppressUnfurl: true } : {}),
+            })
+          );
           replyId = reply.id;
           // 스레드에는 보내는 중인 줄이 없다: 내가 보낸 큰 이모지(R-9)는 서버가 돌려준 글이 처음 그려질 때 한 번 튄다.
           grantBigEmojiPop(replyId);
         } catch (cause: unknown) {
+          failedReplyRef.current = { channelId, rootId, messages: messages.slice(index), attachmentIds, suppressUnfurl };
           setError(formatMessage(replyFailureKey(cause)));
           return;
         }
@@ -370,6 +378,7 @@ export function ThreadComposer({
           onSent();
         }
       }
+      failedReplyRef.current = null;
       clearThreadDraft(workspaceId, rootId, accountSlot);
       setDraft("");
       setPicked(null);
@@ -407,7 +416,10 @@ export function ThreadComposer({
     if (!plan.ok) return;
     setSending(true);
     setError(null);
-    void sendInOrder(plan.messages, sent.attachmentIds);
+    void sendInOrder(
+      retryPlan(plan.messages, failedReplyRef.current, { channelId, rootId }, sent.attachmentIds, linkPreview.suppressed),
+      sent.attachmentIds
+    );
   };
 
   return (

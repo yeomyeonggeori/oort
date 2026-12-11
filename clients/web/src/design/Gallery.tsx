@@ -235,6 +235,18 @@ const MOTION_VOCABULARY = [
   "motion-modal-exit",
   "motion-modal-enter-zoom",
   "motion-modal-exit-zoom",
+  "motion-reaction-pop",
+  "motion-reaction-arrive",
+  "motion-reaction-leave",
+  "motion-count-up-in",
+  "motion-count-up-out",
+  "motion-count-down-in",
+  "motion-count-down-out",
+  "motion-reaction-emoji-bump",
+  "motion-reaction-emoji-raise",
+  "motion-reaction-emoji-press",
+  "motion-reaction-emoji-out",
+  "motion-big-emoji-pop",
   "shadow-sm",
   "shadow-lg",
 ] as const;
@@ -244,6 +256,10 @@ const MOTION_EXIT = new Set([
   "motion-exit-zoom",
   "motion-modal-exit",
   "motion-modal-exit-zoom",
+  "motion-reaction-leave",
+  "motion-count-up-out",
+  "motion-count-down-out",
+  "motion-reaction-emoji-out",
 ]);
 
 const WS = "00000000-0000-7000-8000-000000000001";
