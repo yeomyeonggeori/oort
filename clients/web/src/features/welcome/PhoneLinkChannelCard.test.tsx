@@ -7,7 +7,7 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeDeviceLinkLive } from "@/features/settings/deviceLinkLive";
-import { deviceLinkFixtureIssue } from "@/features/settings/deviceLinkFixture";
+import { deviceLinkFixtureIssue } from "@/features/settings/fixtures/deviceLinkFixture";
 import { PhoneLinkChannelCard } from "./PhoneLinkChannelCard";
 import { PHONE_LINK_CARD_KEYS, PHONE_LINK_SETTINGS_HREF } from "./phoneLinkCard";
 import { shouldMountStartCards } from "./startCardsModel";

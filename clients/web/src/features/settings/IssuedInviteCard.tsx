@@ -9,7 +9,8 @@ import {
   type InviteCardInput,
 } from "@momo/core/features/settings/model";
 import { resolveServerBaseUrl, type CreatedInvite } from "@momo/core/features/settings/api";
-import { INVITE_COPY_CARD_LABEL } from "./inviteLabels";
+import { INVITE_COPY_CARD_LABEL_KEY } from "./inviteLabels";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { CopyButton, KeyValueRows } from "./SettingsFields";
 
 // =============================================================================
@@ -35,6 +36,7 @@ export function IssuedInviteCard({
   /** 이미 카드(`SettingsSection`) 안에 있다: 상자를 한 겹 더 두르지 않는다(#3578). */
   bare?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const serverBaseUrl = resolveServerBaseUrl();
   const card: InviteCardInput = {
     workspaceName,
@@ -57,22 +59,24 @@ export function IssuedInviteCard({
       data-testid="invite-issued"
     >
       <p className="break-keep text-body text-ink">
-        초대 링크를 만들었어요. 코드는 이 화면에서만 볼 수 있으니 지금
-        전달하세요.
+        {formatMessage("settings.invite.issuedLead")}
       </p>
 
       <KeyValueRows
         rows={[
           {
-            key: "딥링크",
+            key: formatMessage("settings.invite.deepLink"),
             value: joinLink,
             numeric: true,
           },
-          { key: "서버 주소", value: serverBaseUrl, numeric: true },
-          { key: "초대 코드", value: issued.code, numeric: true },
+          { key: formatMessage("settings.invite.serverAddress"), value: serverBaseUrl, numeric: true },
+          { key: formatMessage("settings.invite.inviteCode"), value: issued.code, numeric: true },
           {
-            key: "만료",
-            value: `${formatDay(issued.invite.expiresAtMs)}, ${issued.invite.maxUses}명까지`,
+            key: formatMessage("settings.invite.expires"),
+            value: formatMessage("settings.invite.expiresValue", {
+              date: formatDay(issued.invite.expiresAtMs),
+              max: issued.invite.maxUses,
+            }),
             numeric: true,
           },
         ]}
@@ -82,7 +86,13 @@ export function IssuedInviteCard({
         {copyMode === "single" ? (
           <CopyButton
             value={inviteCardText(card)}
-            label={INVITE_COPY_CARD_LABEL}
+            words={{
+              label: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+              copiedLabel: formatMessage("settings.invite.copyCardDone"),
+              name: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+              copiedName: formatMessage("settings.invite.copyCardDone"),
+              failed: formatMessage("settings.copy.failed"),
+            }}
             testId="invite-copy-card"
             size="default"
           />
@@ -90,24 +100,35 @@ export function IssuedInviteCard({
           <>
             <CopyButton
               value={joinLink}
-              label="딥링크 복사"
+              words={{
+                label: formatMessage("settings.invite.copyDeepLink"),
+                copiedLabel: formatMessage("settings.invite.copyDeepLinkDone"),
+                name: formatMessage("settings.invite.copyDeepLink"),
+                copiedName: formatMessage("settings.invite.copyDeepLinkDone"),
+                failed: formatMessage("settings.copy.failed"),
+              }}
               testId="invite-copy-link"
             />
             <CopyButton
               value={inviteCardText(card)}
-              label={INVITE_COPY_CARD_LABEL}
+              words={{
+              label: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+              copiedLabel: formatMessage("settings.invite.copyCardDone"),
+              name: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+              copiedName: formatMessage("settings.invite.copyCardDone"),
+              failed: formatMessage("settings.copy.failed"),
+            }}
               testId="invite-copy-card"
             />
             <Button asChild variant="secondary" size="sm">
-              <a href={buildInviteMailto(card)}>메일 초안 열기</a>
+              <a href={buildInviteMailto(card)}>{formatMessage("settings.invite.openMailDraft")}</a>
             </Button>
           </>
         )}
       </div>
 
       <p className="break-keep text-meta text-ink-muted">
-        받는 사람이 앱을 설치한 뒤 딥링크를 열면 서버 주소와 코드가 채워진
-        상태로 참여 화면이 열려요.
+        {formatMessage("settings.invite.issuedHelp")}
       </p>
       {footnote ? (
         <p

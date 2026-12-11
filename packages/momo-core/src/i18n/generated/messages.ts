@@ -4023,6 +4023,7 @@ export const messageKeys = [
   "search.state.shortHint",
   "search.state.shortHintMessages",
   "settings.agentUsage.cachedTokens",
+  "settings.agentUsage.clearHint",
   "settings.agentUsage.cost",
   "settings.agentUsage.costAtLeast",
   "settings.agentUsage.costUnreported",
@@ -4035,14 +4036,17 @@ export const messageKeys = [
   "settings.agentUsage.mineLine",
   "settings.agentUsage.offline",
   "settings.agentUsage.periodLine",
+  "settings.agentUsage.rangeUtc",
   "settings.agentUsage.reportNote",
   "settings.agentUsage.runs",
+  "settings.agentUsage.saving",
   "settings.agentUsage.selfReported",
   "settings.agentUsage.sharedLine",
   "settings.agentUsage.titleLine",
   "settings.agentUsage.tokens",
   "settings.agentUsage.tokensUnreported",
   "settings.agentUsage.unavailable",
+  "settings.agentUsage.unknownAgent",
   "settings.agentUsage.unpricedRuns",
   "settings.agentUsage.unreportedRuns",
   "settings.agentUsage.withMissingSubscription",
@@ -4164,6 +4168,31 @@ export const messageKeys = [
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
   "settings.appearance.wallpaperRejectUnsupported",
   "settings.appearance.wallpaperUseAsStill",
+  "settings.avatar.change",
+  "settings.avatar.changeAria",
+  "settings.avatar.changed",
+  "settings.avatar.conflict",
+  "settings.avatar.empty",
+  "settings.avatar.hint",
+  "settings.avatar.remove",
+  "settings.avatar.removeAria",
+  "settings.avatar.removeConfirm",
+  "settings.avatar.removed",
+  "settings.avatar.removeFailed",
+  "settings.avatar.removeQuestion",
+  "settings.avatar.removing",
+  "settings.avatar.removingStatus",
+  "settings.avatar.tooLarge",
+  "settings.avatar.tooOften",
+  "settings.avatar.typeInvalid",
+  "settings.avatar.unusable",
+  "settings.avatar.upload",
+  "settings.avatar.uploadAria",
+  "settings.avatar.uploaded",
+  "settings.avatar.uploadFailed",
+  "settings.avatar.uploading",
+  "settings.avatar.uploadingProgress",
+  "settings.avatar.uploadingProgressRemovable",
   "settings.bubble.adjustedNotice",
   "settings.bubble.apply",
   "settings.bubble.cornerLabel",
@@ -4217,6 +4246,139 @@ export const messageKeys = [
   "settings.connectionLog.updateCheckFailed",
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
+  "settings.copy.copied",
+  "settings.copy.failed",
+  "settings.copy.label",
+  "settings.deviceKeys.bindDelivered",
+  "settings.deviceKeys.bindHostOff",
+  "settings.deviceKeys.bindOtherHost",
+  "settings.deviceKeys.bindRefused",
+  "settings.deviceKeys.chipEndorsed",
+  "settings.deviceKeys.chipNotMacQr",
+  "settings.deviceKeys.chipNotQr",
+  "settings.deviceKeys.chipQrNeeded",
+  "settings.deviceKeys.chipRelinking",
+  "settings.deviceKeys.chipRelinkNeeded",
+  "settings.deviceKeys.chipSigning",
+  "settings.deviceKeys.chipUnregistered",
+  "settings.deviceKeys.chipUnsupported",
+  "settings.deviceKeys.chipWaiting",
+  "settings.deviceKeys.connectStart",
+  "settings.deviceKeys.daysAgo",
+  "settings.deviceKeys.description",
+  "settings.deviceKeys.endorsed",
+  "settings.deviceKeys.endorseFailed",
+  "settings.deviceKeys.endorseLead",
+  "settings.deviceKeys.endorsePanelAria",
+  "settings.deviceKeys.endorseStart",
+  "settings.deviceKeys.endorseTouchId",
+  "settings.deviceKeys.endorsing",
+  "settings.deviceKeys.fingerprintLabel",
+  "settings.deviceKeys.hostOff",
+  "settings.deviceKeys.hostOffDetail",
+  "settings.deviceKeys.hostOn",
+  "settings.deviceKeys.hostOnConfig",
+  "settings.deviceKeys.hostOnLatched",
+  "settings.deviceKeys.hostOnServer",
+  "settings.deviceKeys.hostOnUnreadable",
+  "settings.deviceKeys.hostResetBlocked",
+  "settings.deviceKeys.hostServerOnly",
+  "settings.deviceKeys.hostServerOnlyPinned",
+  "settings.deviceKeys.hostServerOnlyUnbound",
+  "settings.deviceKeys.hostServerOnlyUnpinned",
+  "settings.deviceKeys.hostSignatureTitle",
+  "settings.deviceKeys.hoursAgo",
+  "settings.deviceKeys.justNow",
+  "settings.deviceKeys.loading",
+  "settings.deviceKeys.localError",
+  "settings.deviceKeys.lockedRegister",
+  "settings.deviceKeys.lockedRelink",
+  "settings.deviceKeys.lockedUnsupported",
+  "settings.deviceKeys.minutesAgo",
+  "settings.deviceKeys.nameLabel",
+  "settings.deviceKeys.nameMatchesLink",
+  "settings.deviceKeys.nameNotInLinks",
+  "settings.deviceKeys.nameUnknown",
+  "settings.deviceKeys.nameUnverified",
+  "settings.deviceKeys.noFingerprint",
+  "settings.deviceKeys.noPhone",
+  "settings.deviceKeys.notMacQrDetail",
+  "settings.deviceKeys.notQrDetail",
+  "settings.deviceKeys.passwordHint",
+  "settings.deviceKeys.passwordLabel",
+  "settings.deviceKeys.phonesHeading",
+  "settings.deviceKeys.pinHostOff",
+  "settings.deviceKeys.pinNotYet",
+  "settings.deviceKeys.pinOk",
+  "settings.deviceKeys.pinOther",
+  "settings.deviceKeys.registeredAt",
+  "settings.deviceKeys.registeredAtLabel",
+  "settings.deviceKeys.registerFailed",
+  "settings.deviceKeys.registering",
+  "settings.deviceKeys.registerNeeded",
+  "settings.deviceKeys.registerStart",
+  "settings.deviceKeys.registerSubmit",
+  "settings.deviceKeys.registrationLost",
+  "settings.deviceKeys.relinkAction",
+  "settings.deviceKeys.relinkDetail",
+  "settings.deviceKeys.relinkDone",
+  "settings.deviceKeys.relinkDoneHostOff",
+  "settings.deviceKeys.relinkDoneOtherHost",
+  "settings.deviceKeys.relinkDoneRefused",
+  "settings.deviceKeys.relinkExplain",
+  "settings.deviceKeys.relinkFailed",
+  "settings.deviceKeys.relinkProgress",
+  "settings.deviceKeys.resend",
+  "settings.deviceKeys.resetAction",
+  "settings.deviceKeys.resetDeclined",
+  "settings.deviceKeys.resetDone",
+  "settings.deviceKeys.resetHint",
+  "settings.deviceKeys.resetKeptOn",
+  "settings.deviceKeys.revokeConfirm",
+  "settings.deviceKeys.revokedDelivered",
+  "settings.deviceKeys.revokedHostOff",
+  "settings.deviceKeys.revokedOtherHost",
+  "settings.deviceKeys.revokedRefused",
+  "settings.deviceKeys.revokeFailed",
+  "settings.deviceKeys.revokeHostToldServerNot",
+  "settings.deviceKeys.revokeLabel",
+  "settings.deviceKeys.revokeQuestion",
+  "settings.deviceKeys.revokeSignedServerNot",
+  "settings.deviceKeys.revoking",
+  "settings.deviceKeys.thisMac",
+  "settings.deviceKeys.title",
+  "settings.deviceKeys.unapprovableNotMacQr",
+  "settings.deviceKeys.unapprovableNotQr",
+  "settings.deviceKeys.unnamedPhone",
+  "settings.deviceLink.confirmNotUsed",
+  "settings.deviceLink.confirmRejected",
+  "settings.deviceLink.confirmSas",
+  "settings.deviceLink.connectedNamed",
+  "settings.deviceLink.copiedName",
+  "settings.deviceLink.copyName",
+  "settings.deviceLink.create",
+  "settings.deviceLink.createFailed",
+  "settings.deviceLink.creating",
+  "settings.deviceLink.embeddedCreating",
+  "settings.deviceLink.embeddedOffline",
+  "settings.deviceLink.expired",
+  "settings.deviceLink.humanOnly",
+  "settings.deviceLink.idle",
+  "settings.deviceLink.pending",
+  "settings.deviceLink.qrAria",
+  "settings.deviceLink.recreate",
+  "settings.deviceLink.remaining",
+  "settings.deviceLink.sasAria",
+  "settings.deviceLink.tooMany",
+  "settings.deviceLink.used",
+  "settings.deviceLink.usedByNamed",
+  "settings.devices.linkDescription",
+  "settings.devices.linkTitle",
+  "settings.devices.phoneRevokedDelivered",
+  "settings.devices.phoneRevokedHostOff",
+  "settings.devices.phoneRevokedOtherHost",
+  "settings.devices.phoneRevokedRefused",
+  "settings.devices.revokeSignFailed",
   "settings.font.defaultBadge",
   "settings.font.groupChineseSimplified",
   "settings.font.groupChineseTraditional",
@@ -4246,9 +4408,62 @@ export const messageKeys = [
   "settings.font.systemMonoDefault",
   "settings.font.systemMonoName",
   "settings.font.systemName",
+  "settings.invite.copyCard",
+  "settings.invite.copyCardDone",
+  "settings.invite.copyDeepLink",
+  "settings.invite.copyDeepLinkDone",
+  "settings.invite.createLabel",
+  "settings.invite.deepLink",
+  "settings.invite.description",
+  "settings.invite.emptyDetail",
+  "settings.invite.emptyHeadline",
+  "settings.invite.expires",
+  "settings.invite.expiresValue",
+  "settings.invite.expiryDays",
+  "settings.invite.expiryDetail",
+  "settings.invite.expiryLegend",
   "settings.invite.guestInvitesPaused",
+  "settings.invite.inviteCode",
+  "settings.invite.issuedHelp",
+  "settings.invite.issuedLead",
+  "settings.invite.issuedTitle",
+  "settings.invite.issueFailed",
+  "settings.invite.listDescription",
+  "settings.invite.listTitle",
+  "settings.invite.maxUsesHint",
+  "settings.invite.maxUsesInvalid",
+  "settings.invite.maxUsesLabel",
+  "settings.invite.newTitle",
+  "settings.invite.openMailDraft",
+  "settings.invite.operatorContact",
+  "settings.invite.operatorOnly",
   "settings.invite.roleDetailAdmin",
   "settings.invite.roleDetailMember",
+  "settings.invite.roleLegend",
+  "settings.invite.serverAddress",
+  "settings.invite.until",
+  "settings.invite.usedCount",
+  "settings.leaveWorkspace.confirm",
+  "settings.leaveWorkspace.description",
+  "settings.leaveWorkspace.label",
+  "settings.leaveWorkspace.leaving",
+  "settings.leaveWorkspace.question",
+  "settings.linkedDevices.current",
+  "settings.linkedDevices.currentReason",
+  "settings.linkedDevices.description",
+  "settings.linkedDevices.disconnect",
+  "settings.linkedDevices.disconnectConfirm",
+  "settings.linkedDevices.disconnecting",
+  "settings.linkedDevices.empty",
+  "settings.linkedDevices.forbidden",
+  "settings.linkedDevices.gone",
+  "settings.linkedDevices.linkedAt",
+  "settings.linkedDevices.loading",
+  "settings.linkedDevices.removed",
+  "settings.linkedDevices.revokeFailed",
+  "settings.linkedDevices.revokeQuestion",
+  "settings.linkedDevices.serverCurrentReason",
+  "settings.linkedDevices.title",
   "settings.memory.backToMemory",
   "settings.memory.backToMemoryAria",
   "settings.memory.backToPrevious",
@@ -4347,6 +4562,11 @@ export const messageKeys = [
   "settings.notifications.phoneDelaySaveFailed",
   "settings.notifications.threadReplyDescription",
   "settings.notifications.threadReplyName",
+  "settings.profile.accountDescription",
+  "settings.profile.accountTitle",
+  "settings.profile.description",
+  "settings.profile.displayNameLabel",
+  "settings.profile.handleLabel",
   "settings.profile.languageCurrent",
   "settings.profile.languageHint",
   "settings.profile.languageLabel",
@@ -4355,6 +4575,24 @@ export const messageKeys = [
   "settings.profile.languageReload",
   "settings.profile.languageRetry",
   "settings.profile.languageSystem",
+  "settings.profile.leaveTitle",
+  "settings.profile.loginTitle",
+  "settings.profile.logoutDescription",
+  "settings.profile.logoutLabel",
+  "settings.profile.memberIdLabel",
+  "settings.profile.save",
+  "settings.profile.title",
+  "settings.profile.workspaceIdLabel",
+  "settings.quota.checkedAgo",
+  "settings.quota.checkedJustNow",
+  "settings.quota.description",
+  "settings.quota.emptyDetail",
+  "settings.quota.emptyHeadline",
+  "settings.quota.notReported",
+  "settings.quota.outdated",
+  "settings.quota.remaining",
+  "settings.quota.resetPassed",
+  "settings.quota.title",
   "settings.sidebarColor.hint",
   "settings.sidebarColor.label",
   "settings.sidebarColor.loadError",
@@ -4496,6 +4734,85 @@ export const messageKeys = [
   "settings.updates.tooltipInstalling",
   "settings.updates.tooltipInstallingUnknown",
   "settings.updates.updateNow",
+  "settings.usage.allSettledNote",
+  "settings.usage.bucketLabel",
+  "settings.usage.bucketsSummary",
+  "settings.usage.budgetLimit",
+  "settings.usage.budgetNone",
+  "settings.usage.budgetPeriodStart",
+  "settings.usage.budgetReserved",
+  "settings.usage.budgetScope",
+  "settings.usage.budgetSpent",
+  "settings.usage.budgetTitle",
+  "settings.usage.byAgent",
+  "settings.usage.byAgentEmpty",
+  "settings.usage.byModel",
+  "settings.usage.byModelEmpty",
+  "settings.usage.description",
+  "settings.usage.emptyDetail",
+  "settings.usage.emptyHeadline",
+  "settings.usage.estimatedIncluded",
+  "settings.usage.estimatedTerm",
+  "settings.usage.inputTokens",
+  "settings.usage.outputTokens",
+  "settings.usage.partlyEstimatedNote",
+  "settings.usage.peakDay",
+  "settings.usage.peakMonth",
+  "settings.usage.peakWeek",
+  "settings.usage.periodLabel",
+  "settings.usage.settled",
+  "settings.usage.settledTerm",
+  "settings.usage.title",
+  "settings.usage.tokensLine",
+  "settings.usage.totalTitle",
+  "settings.usage.visibleScopeNote",
+  "settings.usage.widen",
+  "settings.workspace.avatarChange",
+  "settings.workspace.avatarHint",
+  "settings.workspace.avatarImageOnly",
+  "settings.workspace.avatarLabel",
+  "settings.workspace.avatarNone",
+  "settings.workspace.avatarOperatorOnly",
+  "settings.workspace.avatarReadonlyHint",
+  "settings.workspace.avatarTooLarge",
+  "settings.workspace.avatarUploadFailed",
+  "settings.workspace.avatarUploading",
+  "settings.workspace.createContact",
+  "settings.workspace.created",
+  "settings.workspace.createNameHint",
+  "settings.workspace.createSubmit",
+  "settings.workspace.createTitle",
+  "settings.workspace.generalDescription",
+  "settings.workspace.generalTitle",
+  "settings.workspace.idCopiedName",
+  "settings.workspace.idCopyName",
+  "settings.workspace.idLabel",
+  "settings.workspace.nameLabel",
+  "settings.workspace.nameSave",
+  "settings.workspace.ownerContact",
+  "settings.workspace.roleLabelsDescription",
+  "settings.workspace.roleLabelsOperatorOnly",
+  "settings.workspace.roleLabelsSave",
+  "settings.workspace.roleLabelsTitle",
+  "settings.workspace.slugLabel",
+  "settings.workspace.slugTaken",
+  "settings.workspace.unfurlDescription",
+  "settings.workspace.unfurlHint",
+  "settings.workspace.unfurlLabel",
+  "settings.workspace.unfurlOperatorOnly",
+  "settings.workspace.unfurlSaveError",
+  "settings.workspace.unfurlTitle",
+  "settings.workspace.unfurlTurningOff",
+  "settings.workspace.unfurlTurningOn",
+  "settings.workspace.welcomeAgent",
+  "settings.workspace.welcomeAgentDefault",
+  "settings.workspace.welcomeAgentHint",
+  "settings.workspace.welcomeDescription",
+  "settings.workspace.welcomeOperatorOnly",
+  "settings.workspace.welcomePrompt",
+  "settings.workspace.welcomeSave",
+  "settings.workspace.welcomeTitle",
+  "settings.workspace.workspaceNameLabel",
   "sidebar.action.acknowledge",
   "sidebar.action.closeChannelList",
   "sidebar.action.openChannelList",
@@ -11094,6 +11411,7 @@ export const argumentSpecs = {
   "settings.agentUsage.cachedTokens": {
     "count": "number"
   },
+  "settings.agentUsage.clearHint": {},
   "settings.agentUsage.cost": {
     "cost": "string"
   },
@@ -11116,10 +11434,15 @@ export const argumentSpecs = {
   "settings.agentUsage.periodLine": {
     "line": "string"
   },
+  "settings.agentUsage.rangeUtc": {
+    "from": "string",
+    "to": "string"
+  },
   "settings.agentUsage.reportNote": {},
   "settings.agentUsage.runs": {
     "count": "number"
   },
+  "settings.agentUsage.saving": {},
   "settings.agentUsage.selfReported": {},
   "settings.agentUsage.sharedLine": {
     "line": "string"
@@ -11132,6 +11455,7 @@ export const argumentSpecs = {
   },
   "settings.agentUsage.tokensUnreported": {},
   "settings.agentUsage.unavailable": {},
+  "settings.agentUsage.unknownAgent": {},
   "settings.agentUsage.unpricedRuns": {
     "count": "number"
   },
@@ -11306,6 +11630,35 @@ export const argumentSpecs = {
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": {},
   "settings.appearance.wallpaperRejectUnsupported": {},
   "settings.appearance.wallpaperUseAsStill": {},
+  "settings.avatar.change": {},
+  "settings.avatar.changeAria": {},
+  "settings.avatar.changed": {},
+  "settings.avatar.conflict": {},
+  "settings.avatar.empty": {},
+  "settings.avatar.hint": {},
+  "settings.avatar.remove": {},
+  "settings.avatar.removeAria": {},
+  "settings.avatar.removeConfirm": {},
+  "settings.avatar.removed": {},
+  "settings.avatar.removeFailed": {},
+  "settings.avatar.removeQuestion": {},
+  "settings.avatar.removing": {},
+  "settings.avatar.removingStatus": {},
+  "settings.avatar.tooLarge": {},
+  "settings.avatar.tooOften": {},
+  "settings.avatar.typeInvalid": {},
+  "settings.avatar.unusable": {},
+  "settings.avatar.upload": {},
+  "settings.avatar.uploadAria": {},
+  "settings.avatar.uploaded": {},
+  "settings.avatar.uploadFailed": {},
+  "settings.avatar.uploading": {},
+  "settings.avatar.uploadingProgress": {
+    "percent": "string"
+  },
+  "settings.avatar.uploadingProgressRemovable": {
+    "percent": "string"
+  },
   "settings.bubble.adjustedNotice": {
     "input": "string",
     "used": "string"
@@ -11371,6 +11724,164 @@ export const argumentSpecs = {
   "settings.connectionLog.updateCheckFailed": {},
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
+  "settings.copy.copied": {},
+  "settings.copy.failed": {},
+  "settings.copy.label": {},
+  "settings.deviceKeys.bindDelivered": {},
+  "settings.deviceKeys.bindHostOff": {},
+  "settings.deviceKeys.bindOtherHost": {},
+  "settings.deviceKeys.bindRefused": {},
+  "settings.deviceKeys.chipEndorsed": {},
+  "settings.deviceKeys.chipNotMacQr": {},
+  "settings.deviceKeys.chipNotQr": {},
+  "settings.deviceKeys.chipQrNeeded": {},
+  "settings.deviceKeys.chipRelinking": {},
+  "settings.deviceKeys.chipRelinkNeeded": {},
+  "settings.deviceKeys.chipSigning": {},
+  "settings.deviceKeys.chipUnregistered": {},
+  "settings.deviceKeys.chipUnsupported": {},
+  "settings.deviceKeys.chipWaiting": {},
+  "settings.deviceKeys.connectStart": {},
+  "settings.deviceKeys.daysAgo": {
+    "count": "number"
+  },
+  "settings.deviceKeys.description": {},
+  "settings.deviceKeys.endorsed": {
+    "name": "string"
+  },
+  "settings.deviceKeys.endorseFailed": {},
+  "settings.deviceKeys.endorseLead": {},
+  "settings.deviceKeys.endorsePanelAria": {
+    "name": "string"
+  },
+  "settings.deviceKeys.endorseStart": {},
+  "settings.deviceKeys.endorseTouchId": {},
+  "settings.deviceKeys.endorsing": {},
+  "settings.deviceKeys.fingerprintLabel": {},
+  "settings.deviceKeys.hostOff": {},
+  "settings.deviceKeys.hostOffDetail": {},
+  "settings.deviceKeys.hostOn": {},
+  "settings.deviceKeys.hostOnConfig": {},
+  "settings.deviceKeys.hostOnLatched": {},
+  "settings.deviceKeys.hostOnServer": {},
+  "settings.deviceKeys.hostOnUnreadable": {},
+  "settings.deviceKeys.hostResetBlocked": {},
+  "settings.deviceKeys.hostServerOnly": {},
+  "settings.deviceKeys.hostServerOnlyPinned": {},
+  "settings.deviceKeys.hostServerOnlyUnbound": {},
+  "settings.deviceKeys.hostServerOnlyUnpinned": {},
+  "settings.deviceKeys.hostSignatureTitle": {},
+  "settings.deviceKeys.hoursAgo": {
+    "count": "number"
+  },
+  "settings.deviceKeys.justNow": {},
+  "settings.deviceKeys.loading": {},
+  "settings.deviceKeys.localError": {},
+  "settings.deviceKeys.lockedRegister": {},
+  "settings.deviceKeys.lockedRelink": {},
+  "settings.deviceKeys.lockedUnsupported": {},
+  "settings.deviceKeys.minutesAgo": {
+    "count": "number"
+  },
+  "settings.deviceKeys.nameLabel": {},
+  "settings.deviceKeys.nameMatchesLink": {},
+  "settings.deviceKeys.nameNotInLinks": {},
+  "settings.deviceKeys.nameUnknown": {},
+  "settings.deviceKeys.nameUnverified": {},
+  "settings.deviceKeys.noFingerprint": {},
+  "settings.deviceKeys.noPhone": {},
+  "settings.deviceKeys.notMacQrDetail": {},
+  "settings.deviceKeys.notQrDetail": {},
+  "settings.deviceKeys.passwordHint": {},
+  "settings.deviceKeys.passwordLabel": {},
+  "settings.deviceKeys.phonesHeading": {},
+  "settings.deviceKeys.pinHostOff": {},
+  "settings.deviceKeys.pinNotYet": {},
+  "settings.deviceKeys.pinOk": {},
+  "settings.deviceKeys.pinOther": {},
+  "settings.deviceKeys.registeredAt": {
+    "date": "string",
+    "relative": "string"
+  },
+  "settings.deviceKeys.registeredAtLabel": {},
+  "settings.deviceKeys.registerFailed": {},
+  "settings.deviceKeys.registering": {},
+  "settings.deviceKeys.registerNeeded": {},
+  "settings.deviceKeys.registerStart": {},
+  "settings.deviceKeys.registerSubmit": {},
+  "settings.deviceKeys.registrationLost": {},
+  "settings.deviceKeys.relinkAction": {},
+  "settings.deviceKeys.relinkDetail": {},
+  "settings.deviceKeys.relinkDone": {},
+  "settings.deviceKeys.relinkDoneHostOff": {},
+  "settings.deviceKeys.relinkDoneOtherHost": {},
+  "settings.deviceKeys.relinkDoneRefused": {},
+  "settings.deviceKeys.relinkExplain": {},
+  "settings.deviceKeys.relinkFailed": {},
+  "settings.deviceKeys.relinkProgress": {},
+  "settings.deviceKeys.resend": {},
+  "settings.deviceKeys.resetAction": {},
+  "settings.deviceKeys.resetDeclined": {},
+  "settings.deviceKeys.resetDone": {},
+  "settings.deviceKeys.resetHint": {},
+  "settings.deviceKeys.resetKeptOn": {},
+  "settings.deviceKeys.revokeConfirm": {},
+  "settings.deviceKeys.revokedDelivered": {},
+  "settings.deviceKeys.revokedHostOff": {},
+  "settings.deviceKeys.revokedOtherHost": {},
+  "settings.deviceKeys.revokedRefused": {},
+  "settings.deviceKeys.revokeFailed": {},
+  "settings.deviceKeys.revokeHostToldServerNot": {
+    "reason": "string"
+  },
+  "settings.deviceKeys.revokeLabel": {},
+  "settings.deviceKeys.revokeQuestion": {},
+  "settings.deviceKeys.revokeSignedServerNot": {
+    "reason": "string"
+  },
+  "settings.deviceKeys.revoking": {},
+  "settings.deviceKeys.thisMac": {},
+  "settings.deviceKeys.title": {},
+  "settings.deviceKeys.unapprovableNotMacQr": {},
+  "settings.deviceKeys.unapprovableNotQr": {},
+  "settings.deviceKeys.unnamedPhone": {},
+  "settings.deviceLink.confirmNotUsed": {},
+  "settings.deviceLink.confirmRejected": {},
+  "settings.deviceLink.confirmSas": {},
+  "settings.deviceLink.connectedNamed": {
+    "name": "string"
+  },
+  "settings.deviceLink.copiedName": {},
+  "settings.deviceLink.copyName": {},
+  "settings.deviceLink.create": {},
+  "settings.deviceLink.createFailed": {},
+  "settings.deviceLink.creating": {},
+  "settings.deviceLink.embeddedCreating": {},
+  "settings.deviceLink.embeddedOffline": {},
+  "settings.deviceLink.expired": {},
+  "settings.deviceLink.humanOnly": {},
+  "settings.deviceLink.idle": {},
+  "settings.deviceLink.pending": {},
+  "settings.deviceLink.qrAria": {},
+  "settings.deviceLink.recreate": {},
+  "settings.deviceLink.remaining": {
+    "seconds": "number"
+  },
+  "settings.deviceLink.sasAria": {
+    "sas": "string"
+  },
+  "settings.deviceLink.tooMany": {},
+  "settings.deviceLink.used": {},
+  "settings.deviceLink.usedByNamed": {
+    "name": "string"
+  },
+  "settings.devices.linkDescription": {},
+  "settings.devices.linkTitle": {},
+  "settings.devices.phoneRevokedDelivered": {},
+  "settings.devices.phoneRevokedHostOff": {},
+  "settings.devices.phoneRevokedOtherHost": {},
+  "settings.devices.phoneRevokedRefused": {},
+  "settings.devices.revokeSignFailed": {},
   "settings.font.defaultBadge": {},
   "settings.font.groupChineseSimplified": {},
   "settings.font.groupChineseTraditional": {},
@@ -11406,9 +11917,78 @@ export const argumentSpecs = {
   "settings.font.systemMonoDefault": {},
   "settings.font.systemMonoName": {},
   "settings.font.systemName": {},
+  "settings.invite.copyCard": {},
+  "settings.invite.copyCardDone": {},
+  "settings.invite.copyDeepLink": {},
+  "settings.invite.copyDeepLinkDone": {},
+  "settings.invite.createLabel": {},
+  "settings.invite.deepLink": {},
+  "settings.invite.description": {},
+  "settings.invite.emptyDetail": {},
+  "settings.invite.emptyHeadline": {},
+  "settings.invite.expires": {},
+  "settings.invite.expiresValue": {
+    "date": "string",
+    "max": "number"
+  },
+  "settings.invite.expiryDays": {
+    "days": "number"
+  },
+  "settings.invite.expiryDetail": {
+    "date": "string"
+  },
+  "settings.invite.expiryLegend": {},
   "settings.invite.guestInvitesPaused": {},
+  "settings.invite.inviteCode": {},
+  "settings.invite.issuedHelp": {},
+  "settings.invite.issuedLead": {},
+  "settings.invite.issuedTitle": {},
+  "settings.invite.issueFailed": {},
+  "settings.invite.listDescription": {},
+  "settings.invite.listTitle": {},
+  "settings.invite.maxUsesHint": {},
+  "settings.invite.maxUsesInvalid": {},
+  "settings.invite.maxUsesLabel": {},
+  "settings.invite.newTitle": {},
+  "settings.invite.openMailDraft": {},
+  "settings.invite.operatorContact": {},
+  "settings.invite.operatorOnly": {},
   "settings.invite.roleDetailAdmin": {},
   "settings.invite.roleDetailMember": {},
+  "settings.invite.roleLegend": {},
+  "settings.invite.serverAddress": {},
+  "settings.invite.until": {
+    "date": "string"
+  },
+  "settings.invite.usedCount": {
+    "max": "number",
+    "used": "number"
+  },
+  "settings.leaveWorkspace.confirm": {},
+  "settings.leaveWorkspace.description": {},
+  "settings.leaveWorkspace.label": {},
+  "settings.leaveWorkspace.leaving": {},
+  "settings.leaveWorkspace.question": {},
+  "settings.linkedDevices.current": {},
+  "settings.linkedDevices.currentReason": {},
+  "settings.linkedDevices.description": {},
+  "settings.linkedDevices.disconnect": {},
+  "settings.linkedDevices.disconnectConfirm": {},
+  "settings.linkedDevices.disconnecting": {},
+  "settings.linkedDevices.empty": {},
+  "settings.linkedDevices.forbidden": {},
+  "settings.linkedDevices.gone": {},
+  "settings.linkedDevices.linkedAt": {
+    "date": "string"
+  },
+  "settings.linkedDevices.loading": {},
+  "settings.linkedDevices.removed": {
+    "name": "string"
+  },
+  "settings.linkedDevices.revokeFailed": {},
+  "settings.linkedDevices.revokeQuestion": {},
+  "settings.linkedDevices.serverCurrentReason": {},
+  "settings.linkedDevices.title": {},
   "settings.memory.backToMemory": {},
   "settings.memory.backToMemoryAria": {},
   "settings.memory.backToPrevious": {},
@@ -11533,6 +12113,11 @@ export const argumentSpecs = {
   "settings.notifications.phoneDelaySaveFailed": {},
   "settings.notifications.threadReplyDescription": {},
   "settings.notifications.threadReplyName": {},
+  "settings.profile.accountDescription": {},
+  "settings.profile.accountTitle": {},
+  "settings.profile.description": {},
+  "settings.profile.displayNameLabel": {},
+  "settings.profile.handleLabel": {},
   "settings.profile.languageCurrent": {
     "languageName": "string"
   },
@@ -11543,6 +12128,29 @@ export const argumentSpecs = {
   "settings.profile.languageReload": {},
   "settings.profile.languageRetry": {},
   "settings.profile.languageSystem": {},
+  "settings.profile.leaveTitle": {},
+  "settings.profile.loginTitle": {},
+  "settings.profile.logoutDescription": {},
+  "settings.profile.logoutLabel": {},
+  "settings.profile.memberIdLabel": {},
+  "settings.profile.save": {},
+  "settings.profile.title": {},
+  "settings.profile.workspaceIdLabel": {},
+  "settings.quota.checkedAgo": {
+    "amount": "string",
+    "unit": "string"
+  },
+  "settings.quota.checkedJustNow": {},
+  "settings.quota.description": {},
+  "settings.quota.emptyDetail": {},
+  "settings.quota.emptyHeadline": {},
+  "settings.quota.notReported": {},
+  "settings.quota.outdated": {},
+  "settings.quota.remaining": {
+    "percent": "string"
+  },
+  "settings.quota.resetPassed": {},
+  "settings.quota.title": {},
   "settings.sidebarColor.hint": {},
   "settings.sidebarColor.label": {},
   "settings.sidebarColor.loadError": {},
@@ -11736,6 +12344,92 @@ export const argumentSpecs = {
   },
   "settings.updates.tooltipInstallingUnknown": {},
   "settings.updates.updateNow": {},
+  "settings.usage.allSettledNote": {},
+  "settings.usage.bucketLabel": {},
+  "settings.usage.bucketsSummary": {
+    "count": "string"
+  },
+  "settings.usage.budgetLimit": {},
+  "settings.usage.budgetNone": {},
+  "settings.usage.budgetPeriodStart": {},
+  "settings.usage.budgetReserved": {},
+  "settings.usage.budgetScope": {},
+  "settings.usage.budgetSpent": {},
+  "settings.usage.budgetTitle": {},
+  "settings.usage.byAgent": {},
+  "settings.usage.byAgentEmpty": {},
+  "settings.usage.byModel": {},
+  "settings.usage.byModelEmpty": {},
+  "settings.usage.description": {},
+  "settings.usage.emptyDetail": {},
+  "settings.usage.emptyHeadline": {},
+  "settings.usage.estimatedIncluded": {},
+  "settings.usage.estimatedTerm": {},
+  "settings.usage.inputTokens": {},
+  "settings.usage.outputTokens": {},
+  "settings.usage.partlyEstimatedNote": {},
+  "settings.usage.peakDay": {},
+  "settings.usage.peakMonth": {},
+  "settings.usage.peakWeek": {},
+  "settings.usage.periodLabel": {},
+  "settings.usage.settled": {},
+  "settings.usage.settledTerm": {},
+  "settings.usage.title": {},
+  "settings.usage.tokensLine": {
+    "input": "string",
+    "output": "string"
+  },
+  "settings.usage.totalTitle": {},
+  "settings.usage.visibleScopeNote": {},
+  "settings.usage.widen": {},
+  "settings.workspace.avatarChange": {},
+  "settings.workspace.avatarHint": {},
+  "settings.workspace.avatarImageOnly": {},
+  "settings.workspace.avatarLabel": {},
+  "settings.workspace.avatarNone": {},
+  "settings.workspace.avatarOperatorOnly": {},
+  "settings.workspace.avatarReadonlyHint": {},
+  "settings.workspace.avatarTooLarge": {},
+  "settings.workspace.avatarUploadFailed": {},
+  "settings.workspace.avatarUploading": {},
+  "settings.workspace.createContact": {},
+  "settings.workspace.created": {
+    "name": "string"
+  },
+  "settings.workspace.createNameHint": {},
+  "settings.workspace.createSubmit": {},
+  "settings.workspace.createTitle": {},
+  "settings.workspace.generalDescription": {},
+  "settings.workspace.generalTitle": {},
+  "settings.workspace.idCopiedName": {},
+  "settings.workspace.idCopyName": {},
+  "settings.workspace.idLabel": {},
+  "settings.workspace.nameLabel": {},
+  "settings.workspace.nameSave": {},
+  "settings.workspace.ownerContact": {},
+  "settings.workspace.roleLabelsDescription": {},
+  "settings.workspace.roleLabelsOperatorOnly": {},
+  "settings.workspace.roleLabelsSave": {},
+  "settings.workspace.roleLabelsTitle": {},
+  "settings.workspace.slugLabel": {},
+  "settings.workspace.slugTaken": {},
+  "settings.workspace.unfurlDescription": {},
+  "settings.workspace.unfurlHint": {},
+  "settings.workspace.unfurlLabel": {},
+  "settings.workspace.unfurlOperatorOnly": {},
+  "settings.workspace.unfurlSaveError": {},
+  "settings.workspace.unfurlTitle": {},
+  "settings.workspace.unfurlTurningOff": {},
+  "settings.workspace.unfurlTurningOn": {},
+  "settings.workspace.welcomeAgent": {},
+  "settings.workspace.welcomeAgentDefault": {},
+  "settings.workspace.welcomeAgentHint": {},
+  "settings.workspace.welcomeDescription": {},
+  "settings.workspace.welcomeOperatorOnly": {},
+  "settings.workspace.welcomePrompt": {},
+  "settings.workspace.welcomeSave": {},
+  "settings.workspace.welcomeTitle": {},
+  "settings.workspace.workspaceNameLabel": {},
   "sidebar.action.acknowledge": {},
   "sidebar.action.closeChannelList": {},
   "sidebar.action.openChannelList": {},
@@ -17506,6 +18200,7 @@ export interface MessageArgs {
   "search.state.shortHint": Record<string, never>;
   "search.state.shortHintMessages": Record<string, never>;
   "settings.agentUsage.cachedTokens": { count: number };
+  "settings.agentUsage.clearHint": Record<string, never>;
   "settings.agentUsage.cost": { cost: string };
   "settings.agentUsage.costAtLeast": { cost: string };
   "settings.agentUsage.costUnreported": Record<string, never>;
@@ -17518,14 +18213,17 @@ export interface MessageArgs {
   "settings.agentUsage.mineLine": { line: string };
   "settings.agentUsage.offline": Record<string, never>;
   "settings.agentUsage.periodLine": { line: string };
+  "settings.agentUsage.rangeUtc": { from: string; to: string };
   "settings.agentUsage.reportNote": Record<string, never>;
   "settings.agentUsage.runs": { count: number };
+  "settings.agentUsage.saving": Record<string, never>;
   "settings.agentUsage.selfReported": Record<string, never>;
   "settings.agentUsage.sharedLine": { line: string };
   "settings.agentUsage.titleLine": { line: string };
   "settings.agentUsage.tokens": { count: number };
   "settings.agentUsage.tokensUnreported": Record<string, never>;
   "settings.agentUsage.unavailable": Record<string, never>;
+  "settings.agentUsage.unknownAgent": Record<string, never>;
   "settings.agentUsage.unpricedRuns": { count: number };
   "settings.agentUsage.unreportedRuns": { count: number };
   "settings.agentUsage.withMissingSubscription": { line: string };
@@ -17647,6 +18345,31 @@ export interface MessageArgs {
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": Record<string, never>;
   "settings.appearance.wallpaperRejectUnsupported": Record<string, never>;
   "settings.appearance.wallpaperUseAsStill": Record<string, never>;
+  "settings.avatar.change": Record<string, never>;
+  "settings.avatar.changeAria": Record<string, never>;
+  "settings.avatar.changed": Record<string, never>;
+  "settings.avatar.conflict": Record<string, never>;
+  "settings.avatar.empty": Record<string, never>;
+  "settings.avatar.hint": Record<string, never>;
+  "settings.avatar.remove": Record<string, never>;
+  "settings.avatar.removeAria": Record<string, never>;
+  "settings.avatar.removeConfirm": Record<string, never>;
+  "settings.avatar.removed": Record<string, never>;
+  "settings.avatar.removeFailed": Record<string, never>;
+  "settings.avatar.removeQuestion": Record<string, never>;
+  "settings.avatar.removing": Record<string, never>;
+  "settings.avatar.removingStatus": Record<string, never>;
+  "settings.avatar.tooLarge": Record<string, never>;
+  "settings.avatar.tooOften": Record<string, never>;
+  "settings.avatar.typeInvalid": Record<string, never>;
+  "settings.avatar.unusable": Record<string, never>;
+  "settings.avatar.upload": Record<string, never>;
+  "settings.avatar.uploadAria": Record<string, never>;
+  "settings.avatar.uploaded": Record<string, never>;
+  "settings.avatar.uploadFailed": Record<string, never>;
+  "settings.avatar.uploading": Record<string, never>;
+  "settings.avatar.uploadingProgress": { percent: string };
+  "settings.avatar.uploadingProgressRemovable": { percent: string };
   "settings.bubble.adjustedNotice": { input: string; used: string };
   "settings.bubble.apply": Record<string, never>;
   "settings.bubble.cornerLabel": Record<string, never>;
@@ -17700,6 +18423,139 @@ export interface MessageArgs {
   "settings.connectionLog.updateCheckFailed": Record<string, never>;
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
+  "settings.copy.copied": Record<string, never>;
+  "settings.copy.failed": Record<string, never>;
+  "settings.copy.label": Record<string, never>;
+  "settings.deviceKeys.bindDelivered": Record<string, never>;
+  "settings.deviceKeys.bindHostOff": Record<string, never>;
+  "settings.deviceKeys.bindOtherHost": Record<string, never>;
+  "settings.deviceKeys.bindRefused": Record<string, never>;
+  "settings.deviceKeys.chipEndorsed": Record<string, never>;
+  "settings.deviceKeys.chipNotMacQr": Record<string, never>;
+  "settings.deviceKeys.chipNotQr": Record<string, never>;
+  "settings.deviceKeys.chipQrNeeded": Record<string, never>;
+  "settings.deviceKeys.chipRelinking": Record<string, never>;
+  "settings.deviceKeys.chipRelinkNeeded": Record<string, never>;
+  "settings.deviceKeys.chipSigning": Record<string, never>;
+  "settings.deviceKeys.chipUnregistered": Record<string, never>;
+  "settings.deviceKeys.chipUnsupported": Record<string, never>;
+  "settings.deviceKeys.chipWaiting": Record<string, never>;
+  "settings.deviceKeys.connectStart": Record<string, never>;
+  "settings.deviceKeys.daysAgo": { count: number };
+  "settings.deviceKeys.description": Record<string, never>;
+  "settings.deviceKeys.endorsed": { name: string };
+  "settings.deviceKeys.endorseFailed": Record<string, never>;
+  "settings.deviceKeys.endorseLead": Record<string, never>;
+  "settings.deviceKeys.endorsePanelAria": { name: string };
+  "settings.deviceKeys.endorseStart": Record<string, never>;
+  "settings.deviceKeys.endorseTouchId": Record<string, never>;
+  "settings.deviceKeys.endorsing": Record<string, never>;
+  "settings.deviceKeys.fingerprintLabel": Record<string, never>;
+  "settings.deviceKeys.hostOff": Record<string, never>;
+  "settings.deviceKeys.hostOffDetail": Record<string, never>;
+  "settings.deviceKeys.hostOn": Record<string, never>;
+  "settings.deviceKeys.hostOnConfig": Record<string, never>;
+  "settings.deviceKeys.hostOnLatched": Record<string, never>;
+  "settings.deviceKeys.hostOnServer": Record<string, never>;
+  "settings.deviceKeys.hostOnUnreadable": Record<string, never>;
+  "settings.deviceKeys.hostResetBlocked": Record<string, never>;
+  "settings.deviceKeys.hostServerOnly": Record<string, never>;
+  "settings.deviceKeys.hostServerOnlyPinned": Record<string, never>;
+  "settings.deviceKeys.hostServerOnlyUnbound": Record<string, never>;
+  "settings.deviceKeys.hostServerOnlyUnpinned": Record<string, never>;
+  "settings.deviceKeys.hostSignatureTitle": Record<string, never>;
+  "settings.deviceKeys.hoursAgo": { count: number };
+  "settings.deviceKeys.justNow": Record<string, never>;
+  "settings.deviceKeys.loading": Record<string, never>;
+  "settings.deviceKeys.localError": Record<string, never>;
+  "settings.deviceKeys.lockedRegister": Record<string, never>;
+  "settings.deviceKeys.lockedRelink": Record<string, never>;
+  "settings.deviceKeys.lockedUnsupported": Record<string, never>;
+  "settings.deviceKeys.minutesAgo": { count: number };
+  "settings.deviceKeys.nameLabel": Record<string, never>;
+  "settings.deviceKeys.nameMatchesLink": Record<string, never>;
+  "settings.deviceKeys.nameNotInLinks": Record<string, never>;
+  "settings.deviceKeys.nameUnknown": Record<string, never>;
+  "settings.deviceKeys.nameUnverified": Record<string, never>;
+  "settings.deviceKeys.noFingerprint": Record<string, never>;
+  "settings.deviceKeys.noPhone": Record<string, never>;
+  "settings.deviceKeys.notMacQrDetail": Record<string, never>;
+  "settings.deviceKeys.notQrDetail": Record<string, never>;
+  "settings.deviceKeys.passwordHint": Record<string, never>;
+  "settings.deviceKeys.passwordLabel": Record<string, never>;
+  "settings.deviceKeys.phonesHeading": Record<string, never>;
+  "settings.deviceKeys.pinHostOff": Record<string, never>;
+  "settings.deviceKeys.pinNotYet": Record<string, never>;
+  "settings.deviceKeys.pinOk": Record<string, never>;
+  "settings.deviceKeys.pinOther": Record<string, never>;
+  "settings.deviceKeys.registeredAt": { date: string; relative: string };
+  "settings.deviceKeys.registeredAtLabel": Record<string, never>;
+  "settings.deviceKeys.registerFailed": Record<string, never>;
+  "settings.deviceKeys.registering": Record<string, never>;
+  "settings.deviceKeys.registerNeeded": Record<string, never>;
+  "settings.deviceKeys.registerStart": Record<string, never>;
+  "settings.deviceKeys.registerSubmit": Record<string, never>;
+  "settings.deviceKeys.registrationLost": Record<string, never>;
+  "settings.deviceKeys.relinkAction": Record<string, never>;
+  "settings.deviceKeys.relinkDetail": Record<string, never>;
+  "settings.deviceKeys.relinkDone": Record<string, never>;
+  "settings.deviceKeys.relinkDoneHostOff": Record<string, never>;
+  "settings.deviceKeys.relinkDoneOtherHost": Record<string, never>;
+  "settings.deviceKeys.relinkDoneRefused": Record<string, never>;
+  "settings.deviceKeys.relinkExplain": Record<string, never>;
+  "settings.deviceKeys.relinkFailed": Record<string, never>;
+  "settings.deviceKeys.relinkProgress": Record<string, never>;
+  "settings.deviceKeys.resend": Record<string, never>;
+  "settings.deviceKeys.resetAction": Record<string, never>;
+  "settings.deviceKeys.resetDeclined": Record<string, never>;
+  "settings.deviceKeys.resetDone": Record<string, never>;
+  "settings.deviceKeys.resetHint": Record<string, never>;
+  "settings.deviceKeys.resetKeptOn": Record<string, never>;
+  "settings.deviceKeys.revokeConfirm": Record<string, never>;
+  "settings.deviceKeys.revokedDelivered": Record<string, never>;
+  "settings.deviceKeys.revokedHostOff": Record<string, never>;
+  "settings.deviceKeys.revokedOtherHost": Record<string, never>;
+  "settings.deviceKeys.revokedRefused": Record<string, never>;
+  "settings.deviceKeys.revokeFailed": Record<string, never>;
+  "settings.deviceKeys.revokeHostToldServerNot": { reason: string };
+  "settings.deviceKeys.revokeLabel": Record<string, never>;
+  "settings.deviceKeys.revokeQuestion": Record<string, never>;
+  "settings.deviceKeys.revokeSignedServerNot": { reason: string };
+  "settings.deviceKeys.revoking": Record<string, never>;
+  "settings.deviceKeys.thisMac": Record<string, never>;
+  "settings.deviceKeys.title": Record<string, never>;
+  "settings.deviceKeys.unapprovableNotMacQr": Record<string, never>;
+  "settings.deviceKeys.unapprovableNotQr": Record<string, never>;
+  "settings.deviceKeys.unnamedPhone": Record<string, never>;
+  "settings.deviceLink.confirmNotUsed": Record<string, never>;
+  "settings.deviceLink.confirmRejected": Record<string, never>;
+  "settings.deviceLink.confirmSas": Record<string, never>;
+  "settings.deviceLink.connectedNamed": { name: string };
+  "settings.deviceLink.copiedName": Record<string, never>;
+  "settings.deviceLink.copyName": Record<string, never>;
+  "settings.deviceLink.create": Record<string, never>;
+  "settings.deviceLink.createFailed": Record<string, never>;
+  "settings.deviceLink.creating": Record<string, never>;
+  "settings.deviceLink.embeddedCreating": Record<string, never>;
+  "settings.deviceLink.embeddedOffline": Record<string, never>;
+  "settings.deviceLink.expired": Record<string, never>;
+  "settings.deviceLink.humanOnly": Record<string, never>;
+  "settings.deviceLink.idle": Record<string, never>;
+  "settings.deviceLink.pending": Record<string, never>;
+  "settings.deviceLink.qrAria": Record<string, never>;
+  "settings.deviceLink.recreate": Record<string, never>;
+  "settings.deviceLink.remaining": { seconds: number };
+  "settings.deviceLink.sasAria": { sas: string };
+  "settings.deviceLink.tooMany": Record<string, never>;
+  "settings.deviceLink.used": Record<string, never>;
+  "settings.deviceLink.usedByNamed": { name: string };
+  "settings.devices.linkDescription": Record<string, never>;
+  "settings.devices.linkTitle": Record<string, never>;
+  "settings.devices.phoneRevokedDelivered": Record<string, never>;
+  "settings.devices.phoneRevokedHostOff": Record<string, never>;
+  "settings.devices.phoneRevokedOtherHost": Record<string, never>;
+  "settings.devices.phoneRevokedRefused": Record<string, never>;
+  "settings.devices.revokeSignFailed": Record<string, never>;
   "settings.font.defaultBadge": Record<string, never>;
   "settings.font.groupChineseSimplified": Record<string, never>;
   "settings.font.groupChineseTraditional": Record<string, never>;
@@ -17729,9 +18585,62 @@ export interface MessageArgs {
   "settings.font.systemMonoDefault": Record<string, never>;
   "settings.font.systemMonoName": Record<string, never>;
   "settings.font.systemName": Record<string, never>;
+  "settings.invite.copyCard": Record<string, never>;
+  "settings.invite.copyCardDone": Record<string, never>;
+  "settings.invite.copyDeepLink": Record<string, never>;
+  "settings.invite.copyDeepLinkDone": Record<string, never>;
+  "settings.invite.createLabel": Record<string, never>;
+  "settings.invite.deepLink": Record<string, never>;
+  "settings.invite.description": Record<string, never>;
+  "settings.invite.emptyDetail": Record<string, never>;
+  "settings.invite.emptyHeadline": Record<string, never>;
+  "settings.invite.expires": Record<string, never>;
+  "settings.invite.expiresValue": { date: string; max: number };
+  "settings.invite.expiryDays": { days: number };
+  "settings.invite.expiryDetail": { date: string };
+  "settings.invite.expiryLegend": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
+  "settings.invite.inviteCode": Record<string, never>;
+  "settings.invite.issuedHelp": Record<string, never>;
+  "settings.invite.issuedLead": Record<string, never>;
+  "settings.invite.issuedTitle": Record<string, never>;
+  "settings.invite.issueFailed": Record<string, never>;
+  "settings.invite.listDescription": Record<string, never>;
+  "settings.invite.listTitle": Record<string, never>;
+  "settings.invite.maxUsesHint": Record<string, never>;
+  "settings.invite.maxUsesInvalid": Record<string, never>;
+  "settings.invite.maxUsesLabel": Record<string, never>;
+  "settings.invite.newTitle": Record<string, never>;
+  "settings.invite.openMailDraft": Record<string, never>;
+  "settings.invite.operatorContact": Record<string, never>;
+  "settings.invite.operatorOnly": Record<string, never>;
   "settings.invite.roleDetailAdmin": Record<string, never>;
   "settings.invite.roleDetailMember": Record<string, never>;
+  "settings.invite.roleLegend": Record<string, never>;
+  "settings.invite.serverAddress": Record<string, never>;
+  "settings.invite.until": { date: string };
+  "settings.invite.usedCount": { max: number; used: number };
+  "settings.leaveWorkspace.confirm": Record<string, never>;
+  "settings.leaveWorkspace.description": Record<string, never>;
+  "settings.leaveWorkspace.label": Record<string, never>;
+  "settings.leaveWorkspace.leaving": Record<string, never>;
+  "settings.leaveWorkspace.question": Record<string, never>;
+  "settings.linkedDevices.current": Record<string, never>;
+  "settings.linkedDevices.currentReason": Record<string, never>;
+  "settings.linkedDevices.description": Record<string, never>;
+  "settings.linkedDevices.disconnect": Record<string, never>;
+  "settings.linkedDevices.disconnectConfirm": Record<string, never>;
+  "settings.linkedDevices.disconnecting": Record<string, never>;
+  "settings.linkedDevices.empty": Record<string, never>;
+  "settings.linkedDevices.forbidden": Record<string, never>;
+  "settings.linkedDevices.gone": Record<string, never>;
+  "settings.linkedDevices.linkedAt": { date: string };
+  "settings.linkedDevices.loading": Record<string, never>;
+  "settings.linkedDevices.removed": { name: string };
+  "settings.linkedDevices.revokeFailed": Record<string, never>;
+  "settings.linkedDevices.revokeQuestion": Record<string, never>;
+  "settings.linkedDevices.serverCurrentReason": Record<string, never>;
+  "settings.linkedDevices.title": Record<string, never>;
   "settings.memory.backToMemory": Record<string, never>;
   "settings.memory.backToMemoryAria": Record<string, never>;
   "settings.memory.backToPrevious": Record<string, never>;
@@ -17830,6 +18739,11 @@ export interface MessageArgs {
   "settings.notifications.phoneDelaySaveFailed": Record<string, never>;
   "settings.notifications.threadReplyDescription": Record<string, never>;
   "settings.notifications.threadReplyName": Record<string, never>;
+  "settings.profile.accountDescription": Record<string, never>;
+  "settings.profile.accountTitle": Record<string, never>;
+  "settings.profile.description": Record<string, never>;
+  "settings.profile.displayNameLabel": Record<string, never>;
+  "settings.profile.handleLabel": Record<string, never>;
   "settings.profile.languageCurrent": { languageName: string };
   "settings.profile.languageHint": Record<string, never>;
   "settings.profile.languageLabel": Record<string, never>;
@@ -17838,6 +18752,24 @@ export interface MessageArgs {
   "settings.profile.languageReload": Record<string, never>;
   "settings.profile.languageRetry": Record<string, never>;
   "settings.profile.languageSystem": Record<string, never>;
+  "settings.profile.leaveTitle": Record<string, never>;
+  "settings.profile.loginTitle": Record<string, never>;
+  "settings.profile.logoutDescription": Record<string, never>;
+  "settings.profile.logoutLabel": Record<string, never>;
+  "settings.profile.memberIdLabel": Record<string, never>;
+  "settings.profile.save": Record<string, never>;
+  "settings.profile.title": Record<string, never>;
+  "settings.profile.workspaceIdLabel": Record<string, never>;
+  "settings.quota.checkedAgo": { amount: string; unit: string };
+  "settings.quota.checkedJustNow": Record<string, never>;
+  "settings.quota.description": Record<string, never>;
+  "settings.quota.emptyDetail": Record<string, never>;
+  "settings.quota.emptyHeadline": Record<string, never>;
+  "settings.quota.notReported": Record<string, never>;
+  "settings.quota.outdated": Record<string, never>;
+  "settings.quota.remaining": { percent: string };
+  "settings.quota.resetPassed": Record<string, never>;
+  "settings.quota.title": Record<string, never>;
   "settings.sidebarColor.hint": Record<string, never>;
   "settings.sidebarColor.label": Record<string, never>;
   "settings.sidebarColor.loadError": Record<string, never>;
@@ -17979,6 +18911,85 @@ export interface MessageArgs {
   "settings.updates.tooltipInstalling": { percent: number };
   "settings.updates.tooltipInstallingUnknown": Record<string, never>;
   "settings.updates.updateNow": Record<string, never>;
+  "settings.usage.allSettledNote": Record<string, never>;
+  "settings.usage.bucketLabel": Record<string, never>;
+  "settings.usage.bucketsSummary": { count: string };
+  "settings.usage.budgetLimit": Record<string, never>;
+  "settings.usage.budgetNone": Record<string, never>;
+  "settings.usage.budgetPeriodStart": Record<string, never>;
+  "settings.usage.budgetReserved": Record<string, never>;
+  "settings.usage.budgetScope": Record<string, never>;
+  "settings.usage.budgetSpent": Record<string, never>;
+  "settings.usage.budgetTitle": Record<string, never>;
+  "settings.usage.byAgent": Record<string, never>;
+  "settings.usage.byAgentEmpty": Record<string, never>;
+  "settings.usage.byModel": Record<string, never>;
+  "settings.usage.byModelEmpty": Record<string, never>;
+  "settings.usage.description": Record<string, never>;
+  "settings.usage.emptyDetail": Record<string, never>;
+  "settings.usage.emptyHeadline": Record<string, never>;
+  "settings.usage.estimatedIncluded": Record<string, never>;
+  "settings.usage.estimatedTerm": Record<string, never>;
+  "settings.usage.inputTokens": Record<string, never>;
+  "settings.usage.outputTokens": Record<string, never>;
+  "settings.usage.partlyEstimatedNote": Record<string, never>;
+  "settings.usage.peakDay": Record<string, never>;
+  "settings.usage.peakMonth": Record<string, never>;
+  "settings.usage.peakWeek": Record<string, never>;
+  "settings.usage.periodLabel": Record<string, never>;
+  "settings.usage.settled": Record<string, never>;
+  "settings.usage.settledTerm": Record<string, never>;
+  "settings.usage.title": Record<string, never>;
+  "settings.usage.tokensLine": { input: string; output: string };
+  "settings.usage.totalTitle": Record<string, never>;
+  "settings.usage.visibleScopeNote": Record<string, never>;
+  "settings.usage.widen": Record<string, never>;
+  "settings.workspace.avatarChange": Record<string, never>;
+  "settings.workspace.avatarHint": Record<string, never>;
+  "settings.workspace.avatarImageOnly": Record<string, never>;
+  "settings.workspace.avatarLabel": Record<string, never>;
+  "settings.workspace.avatarNone": Record<string, never>;
+  "settings.workspace.avatarOperatorOnly": Record<string, never>;
+  "settings.workspace.avatarReadonlyHint": Record<string, never>;
+  "settings.workspace.avatarTooLarge": Record<string, never>;
+  "settings.workspace.avatarUploadFailed": Record<string, never>;
+  "settings.workspace.avatarUploading": Record<string, never>;
+  "settings.workspace.createContact": Record<string, never>;
+  "settings.workspace.created": { name: string };
+  "settings.workspace.createNameHint": Record<string, never>;
+  "settings.workspace.createSubmit": Record<string, never>;
+  "settings.workspace.createTitle": Record<string, never>;
+  "settings.workspace.generalDescription": Record<string, never>;
+  "settings.workspace.generalTitle": Record<string, never>;
+  "settings.workspace.idCopiedName": Record<string, never>;
+  "settings.workspace.idCopyName": Record<string, never>;
+  "settings.workspace.idLabel": Record<string, never>;
+  "settings.workspace.nameLabel": Record<string, never>;
+  "settings.workspace.nameSave": Record<string, never>;
+  "settings.workspace.ownerContact": Record<string, never>;
+  "settings.workspace.roleLabelsDescription": Record<string, never>;
+  "settings.workspace.roleLabelsOperatorOnly": Record<string, never>;
+  "settings.workspace.roleLabelsSave": Record<string, never>;
+  "settings.workspace.roleLabelsTitle": Record<string, never>;
+  "settings.workspace.slugLabel": Record<string, never>;
+  "settings.workspace.slugTaken": Record<string, never>;
+  "settings.workspace.unfurlDescription": Record<string, never>;
+  "settings.workspace.unfurlHint": Record<string, never>;
+  "settings.workspace.unfurlLabel": Record<string, never>;
+  "settings.workspace.unfurlOperatorOnly": Record<string, never>;
+  "settings.workspace.unfurlSaveError": Record<string, never>;
+  "settings.workspace.unfurlTitle": Record<string, never>;
+  "settings.workspace.unfurlTurningOff": Record<string, never>;
+  "settings.workspace.unfurlTurningOn": Record<string, never>;
+  "settings.workspace.welcomeAgent": Record<string, never>;
+  "settings.workspace.welcomeAgentDefault": Record<string, never>;
+  "settings.workspace.welcomeAgentHint": Record<string, never>;
+  "settings.workspace.welcomeDescription": Record<string, never>;
+  "settings.workspace.welcomeOperatorOnly": Record<string, never>;
+  "settings.workspace.welcomePrompt": Record<string, never>;
+  "settings.workspace.welcomeSave": Record<string, never>;
+  "settings.workspace.welcomeTitle": Record<string, never>;
+  "settings.workspace.workspaceNameLabel": Record<string, never>;
   "sidebar.action.acknowledge": Record<string, never>;
   "sidebar.action.closeChannelList": Record<string, never>;
   "sidebar.action.openChannelList": Record<string, never>;

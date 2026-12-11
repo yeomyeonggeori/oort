@@ -1,6 +1,20 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
+import { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY } from "./inviteLabels";
+
+const KEY_CONSTANTS: Record<string, string> = { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY };
+
+/** 소스의 `formatMessage("키")` · `formatMessage(키 상수)`를 한국어 사전 문장으로 펴서, 보이는 낱말을 소스에서 잰다. */
+function spoken(body: string): string {
+  return body
+    .replace(/formatMessage\("([^"]+)"\)/g, (_whole, key: string) => koreanFormatMessage(key as never))
+    .replace(/formatMessage\(([A-Z_]+)\)/g, (whole, name: string) => {
+      const key = KEY_CONSTANTS[name];
+      return key ? koreanFormatMessage(key as never) : whole;
+    });
+}
 
 // =============================================================================
 // (#4711) 이 파일이 들던 **그물**(native disabled 스캔 · 별칭 스캔 · fieldset · 사유 노드
@@ -256,7 +270,7 @@ describe("RED PROOF ② 진행은 aria-busy 와 낱말로 말해진다", () => {
       // (잠금 식에 진행이 끼지 않는다는 것은 린트 `selfLock` 이 별칭까지 펴서 잰다.)
       // 낱말은 실제로 보인다. 흐리지 않는 진행이 눈에 보이는 방법은 이것뿐이다.
       if (site.rendersVia === null) {
-        for (const word of site.words) expect(body).toContain(word);
+        for (const word of site.words) expect(spoken(body)).toContain(word);
         return;
       }
       expect(body).toContain(site.rendersVia);
@@ -514,7 +528,7 @@ describe("#1559 RED PROOF ② 진행은 낱말과 aria-busy 로만 말해진다"
       }
       expect(tag).toContain(`aria-busy={${site.busy} || undefined}`);
       if (site.rendersVia === null) {
-        for (const word of site.words) expect(body).toContain(word);
+        for (const word of site.words) expect(spoken(body)).toContain(word);
         return;
       }
       expect(body).toContain(site.rendersVia);

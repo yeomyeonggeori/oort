@@ -26,8 +26,8 @@ export function LeaveWorkspaceRow({
   return (
     <>
       <SettingsRow
-        label={<span className="text-danger">워크스페이스 나가기</span>}
-        description="이 워크스페이스에서 나가요. 다시 들어오려면 초대가 필요해요."
+        label={<span className="text-danger">{formatMessage("settings.leaveWorkspace.label")}</span>}
+        description={formatMessage("settings.leaveWorkspace.description")}
         stack={asking}
         testId="workspace-leave-row"
       >
@@ -35,13 +35,13 @@ export function LeaveWorkspaceRow({
             (`busy`): 확정이 질문을 먼저 닫으므로 쓰기가 나가는 순간 초점이 서 있는 자리가
             거기다. 잠그는 사실로 남는 것은 오프라인 하나다. */}
         <ConfirmButton
-          label="워크스페이스 나가기"
-          question="나가면 멤버십이 끝나고, 확인하면 바로 로그아웃돼요."
-          confirmLabel="나가기"
+          label={formatMessage("settings.leaveWorkspace.label")}
+          question={formatMessage("settings.leaveWorkspace.question")}
+          confirmLabel={formatMessage("settings.leaveWorkspace.confirm")}
           disabled={offline}
           onAskingChange={setAsking}
           busy={leave.isPending}
-          busyLabel="나가는 중"
+          busyLabel={formatMessage("settings.leaveWorkspace.leaving")}
           onConfirm={() => leave.mutate()}
           triggerClassName="tap-target"
           testId="workspace-leave"

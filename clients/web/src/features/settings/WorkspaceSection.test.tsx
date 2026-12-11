@@ -256,7 +256,7 @@ function mountSection(options: {
           })
     )
   );
-  act(() => mountedRoot?.render(options.korean ? createElement(LocaleProvider, { locale: ko, children: tree }) : tree));
+  act(() => mountedRoot?.render((options.korean ?? true) ? createElement(LocaleProvider, { locale: ko, children: tree }) : tree));
   return host;
 }
 
@@ -354,7 +354,7 @@ describe("RoleLabelsEditor 비운영자 읽기", () => {
   });
 
   it("영어 화면 (#6473): 워크스페이스 역할 기본 이름(편집 라벨·플레이스홀더 · 읽기 행)이 영어 사전에서 나오고 한글이 없다", () => {
-    const editableHost = mountSection({ role: "owner", labels: {} });
+    const editableHost = mountSection({ korean: false, role: "owner", labels: {} });
     const editablePanel = editableHost.querySelector('[data-testid="workspace-role-labels"]')!;
     expect(editablePanel).not.toBeNull();
     const expected = [
@@ -377,7 +377,7 @@ describe("RoleLabelsEditor 비운영자 읽기", () => {
     mountedHost?.remove();
     mountedHost = null;
 
-    const readOnlyHost = mountSection({ role: "member", labels: { owner: "Captain" } });
+    const readOnlyHost = mountSection({ korean: false, role: "member", labels: { owner: "Captain" } });
     const readOnlyPanel = readOnlyHost.querySelector('[data-testid="workspace-role-labels"]')!;
     expect(readOnlyPanel.textContent).toContain("Captain");
     expect(readOnlyPanel.textContent).toContain("Owner");
@@ -432,7 +432,7 @@ describe("WelcomeKickoffEditor (#1800 패턴)", () => {
   });
 
   it("shows the welcome prompt limit in English before and after invalid input", () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ korean: false, role: "owner" });
     const prompt = host.querySelector<HTMLTextAreaElement>('[data-testid="welcome-prompt"]')!;
     const message = "You can enter up to 2000 characters.";
     expect(host.textContent).toContain(message);
@@ -764,7 +764,7 @@ describe("링크 확인(서버) 스위치 (S5b)", () => {
   });
 
   it("오프라인이면 스위치가 잠기고 이유를 말하며 쓰기를 내지 않는다", () => {
-    const host = mountSection({ role: "owner", offline: true });
+    const host = mountSection({ korean: false, role: "owner", offline: true });
     const toggle = unfurlSwitch(host);
     expect(toggle?.disabled).toBe(true);
     expect(toggle?.getAttribute("aria-describedby")).toContain("workspace-unfurls-offline");
@@ -785,7 +785,7 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
   });
 
   it("오프라인이면 표시명·웰컴 저장 이유가 서고 입력이 읽기 전용이다", () => {
-    const host = mountSection({ role: "owner", offline: true });
+    const host = mountSection({ korean: false, role: "owner", offline: true });
     expect(host.textContent).toContain("You're offline, so you can't save the display name right now.");
     expect(host.textContent).toContain("You're offline, so you can't save the welcome settings right now.");
     expect(host.textContent).toContain("You're offline, so you can't create a workspace right now.");
@@ -938,7 +938,7 @@ describe("서버 주소 줄 (#6082)", () => {
   });
 
   it("영어 화면에서는 동작 · 결과 · 실패를 영어로 보이고 읽는다", async () => {
-    const host = mountSection({ role: "member" });
+    const host = mountSection({ korean: false, role: "member" });
     const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
     expect(copy.textContent).toBe("Copy");
     expect(copy.getAttribute("aria-label")).toBe("Copy server address");
@@ -1144,5 +1144,32 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
       copy?.click();
     });
     expect(writeText).toHaveBeenCalledWith(WS);
+  });
+});
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848): 설정 › 워크스페이스에 한글이 없다", () => {
+  it("일반 · 링크 확인 · 역할 표시명 · 웰컴 · 새로 만들기 카드가 영어 사전에서 나온다", () => {
+    const host = mountSection({ korean: false, role: "owner" });
+    expect(hangulLeft(host, ["새벽팀"])).toEqual([]);
+  });
+
+  it("운영자가 아닌 사람의 읽기 화면과 안내도 영어다", () => {
+    const host = mountSection({ korean: false, role: "member" });
+    // 「새벽팀」은 워크스페이스 이름(사람이 정한 값)이라 그대로 선다.
+    expect(hangulLeft(host, ["새벽팀"])).toEqual([]);
   });
 });

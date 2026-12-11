@@ -32470,6 +32470,12 @@ export const catalog: MessageCatalog = {
       "value": " (included in input)"
     }
   ],
+  "settings.agentUsage.clearHint": [
+    {
+      "type": 0,
+      "value": "Save it empty to clear the flat fee."
+    }
+  ],
   "settings.agentUsage.cost": [
     {
       "type": 0,
@@ -32584,6 +32590,24 @@ export const catalog: MessageCatalog = {
       "value": "line"
     }
   ],
+  "settings.agentUsage.rangeUtc": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " ~ "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " (UTC)"
+    }
+  ],
   "settings.agentUsage.reportNote": [
     {
       "type": 0,
@@ -32620,6 +32644,12 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "settings.agentUsage.saving": [
+    {
+      "type": 0,
+      "value": "Saving"
     }
   ],
   "settings.agentUsage.selfReported": [
@@ -32690,6 +32720,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No usage data is available."
+    }
+  ],
+  "settings.agentUsage.unknownAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
     }
   ],
   "settings.agentUsage.unpricedRuns": [
@@ -33703,6 +33739,172 @@ export const catalog: MessageCatalog = {
       "value": "Use as still photo"
     }
   ],
+  "settings.avatar.change": [
+    {
+      "type": 0,
+      "value": "Change photo"
+    }
+  ],
+  "settings.avatar.changeAria": [
+    {
+      "type": 0,
+      "value": "Change profile photo"
+    }
+  ],
+  "settings.avatar.changed": [
+    {
+      "type": 0,
+      "value": "Changed your profile photo."
+    }
+  ],
+  "settings.avatar.conflict": [
+    {
+      "type": 0,
+      "value": "The file type is wrong or the photo changed in the meantime. Please choose the image again."
+    }
+  ],
+  "settings.avatar.empty": [
+    {
+      "type": 0,
+      "value": "This file is empty. Please choose another image."
+    }
+  ],
+  "settings.avatar.hint": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, GIF, WebP. Up to 5 MB."
+    }
+  ],
+  "settings.avatar.remove": [
+    {
+      "type": 0,
+      "value": "Remove photo"
+    }
+  ],
+  "settings.avatar.removeAria": [
+    {
+      "type": 0,
+      "value": "Remove profile photo"
+    }
+  ],
+  "settings.avatar.removeConfirm": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "settings.avatar.removed": [
+    {
+      "type": 0,
+      "value": "Removed your profile photo."
+    }
+  ],
+  "settings.avatar.removeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't remove your profile photo. Check your connection and try again."
+    }
+  ],
+  "settings.avatar.removeQuestion": [
+    {
+      "type": 0,
+      "value": "Removing your profile photo shows the first letter of your name instead."
+    }
+  ],
+  "settings.avatar.removing": [
+    {
+      "type": 0,
+      "value": "Removing"
+    }
+  ],
+  "settings.avatar.removingStatus": [
+    {
+      "type": 0,
+      "value": "Removing. You can change it again when it finishes."
+    }
+  ],
+  "settings.avatar.tooLarge": [
+    {
+      "type": 0,
+      "value": "Profile photos can be up to 5 MB."
+    }
+  ],
+  "settings.avatar.tooOften": [
+    {
+      "type": 0,
+      "value": "You've changed your profile photo too often. Please try again in a moment."
+    }
+  ],
+  "settings.avatar.typeInvalid": [
+    {
+      "type": 0,
+      "value": "Only PNG, JPG, GIF, and WebP images can be uploaded."
+    }
+  ],
+  "settings.avatar.unusable": [
+    {
+      "type": 0,
+      "value": "This image can't be used. Make sure it opens and is 4096 px or smaller on each side."
+    }
+  ],
+  "settings.avatar.upload": [
+    {
+      "type": 0,
+      "value": "Upload photo"
+    }
+  ],
+  "settings.avatar.uploadAria": [
+    {
+      "type": 0,
+      "value": "Upload profile photo"
+    }
+  ],
+  "settings.avatar.uploaded": [
+    {
+      "type": 0,
+      "value": "Uploaded your profile photo."
+    }
+  ],
+  "settings.avatar.uploadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't upload your profile photo. Please try again in a moment."
+    }
+  ],
+  "settings.avatar.uploading": [
+    {
+      "type": 0,
+      "value": "Uploading"
+    }
+  ],
+  "settings.avatar.uploadingProgress": [
+    {
+      "type": 0,
+      "value": "Uploading "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%."
+    }
+  ],
+  "settings.avatar.uploadingProgressRemovable": [
+    {
+      "type": 0,
+      "value": "Uploading "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%. You can remove it when it finishes."
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -34079,6 +34281,952 @@ export const catalog: MessageCatalog = {
       "value": "Window hidden"
     }
   ],
+  "settings.copy.copied": [
+    {
+      "type": 0,
+      "value": "Copied"
+    }
+  ],
+  "settings.copy.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't copy"
+    }
+  ],
+  "settings.copy.label": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "settings.deviceKeys.bindDelivered": [
+    {
+      "type": 0,
+      "value": "Registered this Mac as the signing device and with the work host."
+    }
+  ],
+  "settings.deviceKeys.bindHostOff": [
+    {
+      "type": 0,
+      "value": "Registered this Mac as the signing device. It registers with the work host when the host starts."
+    }
+  ],
+  "settings.deviceKeys.bindOtherHost": [
+    {
+      "type": 0,
+      "value": "Registered this Mac as the signing device. This Mac's work host belongs to another workspace, so it wasn't registered."
+    }
+  ],
+  "settings.deviceKeys.bindRefused": [
+    {
+      "type": 0,
+      "value": "Registered this Mac as the signing device, but the work host didn't accept the registration."
+    }
+  ],
+  "settings.deviceKeys.chipEndorsed": [
+    {
+      "type": 0,
+      "value": "Can instruct"
+    }
+  ],
+  "settings.deviceKeys.chipNotMacQr": [
+    {
+      "type": 0,
+      "value": "Not Mac QR"
+    }
+  ],
+  "settings.deviceKeys.chipNotQr": [
+    {
+      "type": 0,
+      "value": "Not QR"
+    }
+  ],
+  "settings.deviceKeys.chipQrNeeded": [
+    {
+      "type": 0,
+      "value": "QR link needed"
+    }
+  ],
+  "settings.deviceKeys.chipRelinking": [
+    {
+      "type": 0,
+      "value": "Reconnecting"
+    }
+  ],
+  "settings.deviceKeys.chipRelinkNeeded": [
+    {
+      "type": 0,
+      "value": "Reconnect needed"
+    }
+  ],
+  "settings.deviceKeys.chipSigning": [
+    {
+      "type": 0,
+      "value": "Signing device"
+    }
+  ],
+  "settings.deviceKeys.chipUnregistered": [
+    {
+      "type": 0,
+      "value": "Not registered"
+    }
+  ],
+  "settings.deviceKeys.chipUnsupported": [
+    {
+      "type": 0,
+      "value": "Cannot sign"
+    }
+  ],
+  "settings.deviceKeys.chipWaiting": [
+    {
+      "type": 0,
+      "value": "Not approved"
+    }
+  ],
+  "settings.deviceKeys.connectStart": [
+    {
+      "type": 0,
+      "value": "Connect this Mac as signing device"
+    }
+  ],
+  "settings.deviceKeys.daysAgo": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " day ago"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " days ago"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.deviceKeys.description": [
+    {
+      "type": 0,
+      "value": "Instructions to agents and permission grants need a device signature. This Mac becomes the signing device, and a phone can send instructions only after this Mac approves it."
+    }
+  ],
+  "settings.deviceKeys.endorsed": [
+    {
+      "type": 0,
+      "value": "Approved as a phone that can send instructions: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceKeys.endorseFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't approve. Please try again."
+    }
+  ],
+  "settings.deviceKeys.endorseLead": [
+    {
+      "type": 0,
+      "value": "Make sure this is the phone you just linked to this account, then approve it. Below is this phone key's fingerprint."
+    }
+  ],
+  "settings.deviceKeys.endorsePanelAria": [
+    {
+      "type": 0,
+      "value": "Approve: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceKeys.endorseStart": [
+    {
+      "type": 0,
+      "value": "Approve to send instructions"
+    }
+  ],
+  "settings.deviceKeys.endorseTouchId": [
+    {
+      "type": 0,
+      "value": "Approving opens a confirmation window on this Mac and signs with Touch ID. Make sure the fingerprint there matches too."
+    }
+  ],
+  "settings.deviceKeys.endorsing": [
+    {
+      "type": 0,
+      "value": "Approving"
+    }
+  ],
+  "settings.deviceKeys.fingerprintLabel": [
+    {
+      "type": 0,
+      "value": "Fingerprint"
+    }
+  ],
+  "settings.deviceKeys.hostOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "settings.deviceKeys.hostOffDetail": [
+    {
+      "type": 0,
+      "value": "The server doesn't require instruction signatures, so the work host doesn't check them either."
+    }
+  ],
+  "settings.deviceKeys.hostOn": [
+    {
+      "type": 0,
+      "value": "On"
+    }
+  ],
+  "settings.deviceKeys.hostOnConfig": [
+    {
+      "type": 0,
+      "value": "Turned on in the work host settings. This Mac's work host refuses unsigned instructions and permission grants."
+    }
+  ],
+  "settings.deviceKeys.hostOnLatched": [
+    {
+      "type": 0,
+      "value": "The server no longer requires signatures, but once the check is on, only this Mac can turn it off."
+    }
+  ],
+  "settings.deviceKeys.hostOnServer": [
+    {
+      "type": 0,
+      "value": "Turned on because the server requires it. This Mac's work host refuses unsigned instructions and permission grants."
+    }
+  ],
+  "settings.deviceKeys.hostOnUnreadable": [
+    {
+      "type": 0,
+      "value": "Couldn't read the check status, so it stays on. This Mac's work host refuses unsigned instructions and permission grants."
+    }
+  ],
+  "settings.deviceKeys.hostResetBlocked": [
+    {
+      "type": 0,
+      "value": "Can't turn it off while the server requires signatures."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnly": [
+    {
+      "type": 0,
+      "value": "Server only"
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyPinned": [
+    {
+      "type": 0,
+      "value": "The server requires instruction signatures, and the signing device is registered with the work host. The check turns on within a few seconds."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyUnbound": [
+    {
+      "type": 0,
+      "value": "The server requires instruction signatures, but this Mac's work host doesn't check them yet. Register this Mac as the signing device above and the work host turns the check on."
+    }
+  ],
+  "settings.deviceKeys.hostServerOnlyUnpinned": [
+    {
+      "type": 0,
+      "value": "The server requires instruction signatures, but this Mac's work host doesn't check them yet. The check turns on when the work host registers this Mac's key as the signing device."
+    }
+  ],
+  "settings.deviceKeys.hostSignatureTitle": [
+    {
+      "type": 0,
+      "value": "Work host signature check"
+    }
+  ],
+  "settings.deviceKeys.hoursAgo": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hour ago"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hours ago"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.deviceKeys.justNow": [
+    {
+      "type": 0,
+      "value": "just now"
+    }
+  ],
+  "settings.deviceKeys.loading": [
+    {
+      "type": 0,
+      "value": "Loading instruction signing status."
+    }
+  ],
+  "settings.deviceKeys.localError": [
+    {
+      "type": 0,
+      "value": "Couldn't read this Mac's signing key status."
+    }
+  ],
+  "settings.deviceKeys.lockedRegister": [
+    {
+      "type": 0,
+      "value": "Register this Mac as the signing device to approve phones."
+    }
+  ],
+  "settings.deviceKeys.lockedRelink": [
+    {
+      "type": 0,
+      "value": "Reconnect this Mac to approve or disconnect phones."
+    }
+  ],
+  "settings.deviceKeys.lockedUnsupported": [
+    {
+      "type": 0,
+      "value": "This app can't sign, so it can't approve or disconnect phones."
+    }
+  ],
+  "settings.deviceKeys.minutesAgo": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute ago"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes ago"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.deviceKeys.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "settings.deviceKeys.nameMatchesLink": [
+    {
+      "type": 0,
+      "value": "This name matches the one the phone gave when it linked by QR."
+    }
+  ],
+  "settings.deviceKeys.nameNotInLinks": [
+    {
+      "type": 0,
+      "value": "This name isn't in the linked devices list. Don't approve it unless it's the phone you just linked."
+    }
+  ],
+  "settings.deviceKeys.nameUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn't load the linked devices list, so the name wasn't compared."
+    }
+  ],
+  "settings.deviceKeys.nameUnverified": [
+    {
+      "type": 0,
+      "value": "The phone chose its own name, so it isn't verified. The fingerprint is what you can trust."
+    }
+  ],
+  "settings.deviceKeys.noFingerprint": [
+    {
+      "type": 0,
+      "value": "Couldn't compute the fingerprint, so it can't be approved right now."
+    }
+  ],
+  "settings.deviceKeys.noPhone": [
+    {
+      "type": 0,
+      "value": "No phones to approve. Link a phone with “Link a phone” below, then approve it here."
+    }
+  ],
+  "settings.deviceKeys.notMacQrDetail": [
+    {
+      "type": 0,
+      "value": "This phone was linked with a QR code shown somewhere other than a Mac. We recommend removing its instruction permission and linking it again. Create a QR code in “Link a phone” below, sign out on the phone, then scan it with “Scan QR” on the first screen."
+    }
+  ],
+  "settings.deviceKeys.notQrDetail": [
+    {
+      "type": 0,
+      "value": "This phone was registered before QR linking existed. We recommend removing its instruction permission and linking it again. Create a QR code in “Link a phone” below, sign out on the phone, then scan it with “Scan QR” on the first screen."
+    }
+  ],
+  "settings.deviceKeys.passwordHint": [
+    {
+      "type": 0,
+      "value": "The signing key registers hosts and approves phones, so we confirm your password once more when you register it."
+    }
+  ],
+  "settings.deviceKeys.passwordLabel": [
+    {
+      "type": 0,
+      "value": "Current password"
+    }
+  ],
+  "settings.deviceKeys.phonesHeading": [
+    {
+      "type": 0,
+      "value": "Phones that can send instructions"
+    }
+  ],
+  "settings.deviceKeys.pinHostOff": [
+    {
+      "type": 0,
+      "value": "When the work host starts, it registers this key as the signing device."
+    }
+  ],
+  "settings.deviceKeys.pinNotYet": [
+    {
+      "type": 0,
+      "value": "Not registered with the work host yet."
+    }
+  ],
+  "settings.deviceKeys.pinOk": [
+    {
+      "type": 0,
+      "value": "This Mac's work host registered this key as the signing device."
+    }
+  ],
+  "settings.deviceKeys.pinOther": [
+    {
+      "type": 0,
+      "value": "The work host has a different key registered as the signing device. Register the work host again to send instructions with this key."
+    }
+  ],
+  "settings.deviceKeys.registeredAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "relative"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "settings.deviceKeys.registeredAtLabel": [
+    {
+      "type": 0,
+      "value": "Registered"
+    }
+  ],
+  "settings.deviceKeys.registerFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't register this Mac as the signing device. Please try again."
+    }
+  ],
+  "settings.deviceKeys.registering": [
+    {
+      "type": 0,
+      "value": "Registering"
+    }
+  ],
+  "settings.deviceKeys.registerNeeded": [
+    {
+      "type": 0,
+      "value": "Register this Mac as the signing device to approve phones."
+    }
+  ],
+  "settings.deviceKeys.registerStart": [
+    {
+      "type": 0,
+      "value": "Register this Mac as signing device"
+    }
+  ],
+  "settings.deviceKeys.registerSubmit": [
+    {
+      "type": 0,
+      "value": "Register as signing device"
+    }
+  ],
+  "settings.deviceKeys.registrationLost": [
+    {
+      "type": 0,
+      "value": "This Mac's key registration was cleared, for example by signing out. Please register again."
+    }
+  ],
+  "settings.deviceKeys.relinkAction": [
+    {
+      "type": 0,
+      "value": "Reconnect"
+    }
+  ],
+  "settings.deviceKeys.relinkDetail": [
+    {
+      "type": 0,
+      "value": "Your sign-in ended, so this Mac's signing key can't sign right now."
+    }
+  ],
+  "settings.deviceKeys.relinkDone": [
+    {
+      "type": 0,
+      "value": "Reconnected this Mac's signing key to this sign-in."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneHostOff": [
+    {
+      "type": 0,
+      "value": "Reconnected this Mac's signing key to this sign-in. It registers with the work host when the host starts."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneOtherHost": [
+    {
+      "type": 0,
+      "value": "Reconnected this Mac's signing key to this sign-in. This Mac's work host belongs to another workspace, so it wasn't registered."
+    }
+  ],
+  "settings.deviceKeys.relinkDoneRefused": [
+    {
+      "type": 0,
+      "value": "Reconnected this Mac's signing key to this sign-in. The work host didn't accept the registration."
+    }
+  ],
+  "settings.deviceKeys.relinkExplain": [
+    {
+      "type": 0,
+      "value": "Reconnecting the same key to this sign-in keeps phone approvals and the work host registration, and needs no password."
+    }
+  ],
+  "settings.deviceKeys.relinkFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't reconnect. Please try again."
+    }
+  ],
+  "settings.deviceKeys.relinkProgress": [
+    {
+      "type": 0,
+      "value": "Reconnecting this Mac's signing key to this sign-in with a confirmation window and Touch ID."
+    }
+  ],
+  "settings.deviceKeys.resend": [
+    {
+      "type": 0,
+      "value": "Send it again."
+    }
+  ],
+  "settings.deviceKeys.resetAction": [
+    {
+      "type": 0,
+      "value": "Turn off check"
+    }
+  ],
+  "settings.deviceKeys.resetDeclined": [
+    {
+      "type": 0,
+      "value": "The check wasn't turned off."
+    }
+  ],
+  "settings.deviceKeys.resetDone": [
+    {
+      "type": 0,
+      "value": "Turned the check off. If the server requires signatures again, the work host turns it back on by itself."
+    }
+  ],
+  "settings.deviceKeys.resetHint": [
+    {
+      "type": 0,
+      "value": "A confirmation window opens on this Mac."
+    }
+  ],
+  "settings.deviceKeys.resetKeptOn": [
+    {
+      "type": 0,
+      "value": "The check stays on because the work host settings turn it on."
+    }
+  ],
+  "settings.deviceKeys.revokeConfirm": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "settings.deviceKeys.revokedDelivered": [
+    {
+      "type": 0,
+      "value": "Removed instruction permission. This Mac's work host was told right away."
+    }
+  ],
+  "settings.deviceKeys.revokedHostOff": [
+    {
+      "type": 0,
+      "value": "Removed instruction permission. This Mac's work host is off, so it's delivered through the server."
+    }
+  ],
+  "settings.deviceKeys.revokedOtherHost": [
+    {
+      "type": 0,
+      "value": "Removed instruction permission. This Mac's work host belongs to another workspace, so it's delivered through the server."
+    }
+  ],
+  "settings.deviceKeys.revokedRefused": [
+    {
+      "type": 0,
+      "value": "Removed instruction permission. This Mac's work host didn't accept it. It's delivered through the server."
+    }
+  ],
+  "settings.deviceKeys.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't remove instruction permission. Please try again."
+    }
+  ],
+  "settings.deviceKeys.revokeHostToldServerNot": [
+    {
+      "type": 0,
+      "value": "This Mac's work host was told, but the server wasn't. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.deviceKeys.revokeLabel": [
+    {
+      "type": 0,
+      "value": "Remove instruction permission"
+    }
+  ],
+  "settings.deviceKeys.revokeQuestion": [
+    {
+      "type": 0,
+      "value": "A removed phone needs approval from this Mac again before it can send instructions."
+    }
+  ],
+  "settings.deviceKeys.revokeSignedServerNot": [
+    {
+      "type": 0,
+      "value": "Signed, but couldn't tell the server. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.deviceKeys.revoking": [
+    {
+      "type": 0,
+      "value": "Removing"
+    }
+  ],
+  "settings.deviceKeys.thisMac": [
+    {
+      "type": 0,
+      "value": "This Mac"
+    }
+  ],
+  "settings.deviceKeys.title": [
+    {
+      "type": 0,
+      "value": "Instruction signing"
+    }
+  ],
+  "settings.deviceKeys.unapprovableNotMacQr": [
+    {
+      "type": 0,
+      "value": "This phone was linked with a QR code shown somewhere other than a Mac, so it can't be approved. Create a QR code in “Link a phone” below, sign out on the phone, then scan it with “Scan QR” on the first screen."
+    }
+  ],
+  "settings.deviceKeys.unapprovableNotQr": [
+    {
+      "type": 0,
+      "value": "This phone was registered from a sign-in that wasn't linked by QR, so it can't be approved. Create a QR code in “Link a phone” below, sign out on the phone, then scan it with “Scan QR” on the first screen."
+    }
+  ],
+  "settings.deviceKeys.unnamedPhone": [
+    {
+      "type": 0,
+      "value": "Unnamed phone"
+    }
+  ],
+  "settings.deviceLink.confirmNotUsed": [
+    {
+      "type": 0,
+      "value": "The phone hasn't used this code yet, or this link doesn't need confirming. Scan it on the phone first, then try again."
+    }
+  ],
+  "settings.deviceLink.confirmRejected": [
+    {
+      "type": 0,
+      "value": "The server rejected the confirmation. Please try again."
+    }
+  ],
+  "settings.deviceLink.confirmSas": [
+    {
+      "type": 0,
+      "value": "Confirm if the phone shows the same number"
+    }
+  ],
+  "settings.deviceLink.connectedNamed": [
+    {
+      "type": 0,
+      "value": "Connected: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.deviceLink.copiedName": [
+    {
+      "type": 0,
+      "value": "Link address copied"
+    }
+  ],
+  "settings.deviceLink.copyName": [
+    {
+      "type": 0,
+      "value": "Copy link address"
+    }
+  ],
+  "settings.deviceLink.create": [
+    {
+      "type": 0,
+      "value": "Create QR code"
+    }
+  ],
+  "settings.deviceLink.createFailed": [
+    {
+      "type": 0,
+      "value": "The server couldn't create the link. Please try again."
+    }
+  ],
+  "settings.deviceLink.creating": [
+    {
+      "type": 0,
+      "value": "Creating"
+    }
+  ],
+  "settings.deviceLink.embeddedCreating": [
+    {
+      "type": 0,
+      "value": "Creating the QR code."
+    }
+  ],
+  "settings.deviceLink.embeddedOffline": [
+    {
+      "type": 0,
+      "value": "We'll create the QR code when you're back online."
+    }
+  ],
+  "settings.deviceLink.expired": [
+    {
+      "type": 0,
+      "value": "This code expired. Create it again for a new QR code."
+    }
+  ],
+  "settings.deviceLink.humanOnly": [
+    {
+      "type": 0,
+      "value": "Only people accounts can link a phone."
+    }
+  ],
+  "settings.deviceLink.idle": [
+    {
+      "type": 0,
+      "value": "To use this account on your phone too, create a QR code."
+    }
+  ],
+  "settings.deviceLink.pending": [
+    {
+      "type": 0,
+      "value": "This QR code is ready. Scan it with your phone camera."
+    }
+  ],
+  "settings.deviceLink.qrAria": [
+    {
+      "type": 0,
+      "value": "Phone link QR code"
+    }
+  ],
+  "settings.deviceLink.recreate": [
+    {
+      "type": 0,
+      "value": "Create again"
+    }
+  ],
+  "settings.deviceLink.remaining": [
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " second left"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seconds left"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.deviceLink.sasAria": [
+    {
+      "type": 0,
+      "value": "Confirmation number "
+    },
+    {
+      "type": 1,
+      "value": "sas"
+    }
+  ],
+  "settings.deviceLink.tooMany": [
+    {
+      "type": 0,
+      "value": "Too many requests. Please try again in a moment."
+    }
+  ],
+  "settings.deviceLink.used": [
+    {
+      "type": 0,
+      "value": "The phone used the code. Confirm if the phone shows the same number."
+    }
+  ],
+  "settings.deviceLink.usedByNamed": [
+    {
+      "type": 0,
+      "value": "Device that used the code: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Confirm if the phone shows the same number."
+    }
+  ],
+  "settings.devices.linkDescription": [
+    {
+      "type": 0,
+      "value": "To use this account on your phone too, create a QR code and scan it with the phone."
+    }
+  ],
+  "settings.devices.linkTitle": [
+    {
+      "type": 0,
+      "value": "Link a phone"
+    }
+  ],
+  "settings.devices.phoneRevokedDelivered": [
+    {
+      "type": 0,
+      "value": "Also removed that phone's instruction permission. This Mac's work host was told right away."
+    }
+  ],
+  "settings.devices.phoneRevokedHostOff": [
+    {
+      "type": 0,
+      "value": "Also removed that phone's instruction permission. This Mac's work host is off, so it's delivered through the server."
+    }
+  ],
+  "settings.devices.phoneRevokedOtherHost": [
+    {
+      "type": 0,
+      "value": "Also removed that phone's instruction permission. This Mac's work host belongs to another workspace, so it's delivered through the server."
+    }
+  ],
+  "settings.devices.phoneRevokedRefused": [
+    {
+      "type": 0,
+      "value": "Also removed that phone's instruction permission. This Mac's work host didn't accept it. It's delivered through the server."
+    }
+  ],
+  "settings.devices.revokeSignFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't sign the instruction permission removal. When you disconnect, the server also removes that phone's key."
+    }
+  ],
   "settings.font.defaultBadge": [
     {
       "type": 0,
@@ -34278,10 +35426,246 @@ export const catalog: MessageCatalog = {
       "value": "System font"
     }
   ],
+  "settings.invite.copyCard": [
+    {
+      "type": 0,
+      "value": "Copy invite card"
+    }
+  ],
+  "settings.invite.copyCardDone": [
+    {
+      "type": 0,
+      "value": "Invite card copied"
+    }
+  ],
+  "settings.invite.copyDeepLink": [
+    {
+      "type": 0,
+      "value": "Copy deep link"
+    }
+  ],
+  "settings.invite.copyDeepLinkDone": [
+    {
+      "type": 0,
+      "value": "Deep link copied"
+    }
+  ],
+  "settings.invite.createLabel": [
+    {
+      "type": 0,
+      "value": "Create invite link"
+    }
+  ],
+  "settings.invite.deepLink": [
+    {
+      "type": 0,
+      "value": "Deep link"
+    }
+  ],
+  "settings.invite.description": [
+    {
+      "type": 0,
+      "value": "Create an invite link to bring people into this workspace. The code is shown only once, right after it is created. The server keeps only a hash."
+    }
+  ],
+  "settings.invite.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Choose a role and number of uses below, then create a link."
+    }
+  ],
+  "settings.invite.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No invite links yet."
+    }
+  ],
+  "settings.invite.expires": [
+    {
+      "type": 0,
+      "value": "Expires"
+    }
+  ],
+  "settings.invite.expiresValue": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", up to "
+    },
+    {
+      "type": 6,
+      "value": "max",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.expiryDays": [
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " day"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " days"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.expiryDetail": [
+    {
+      "type": 0,
+      "value": "Usable until "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.invite.expiryLegend": [
+    {
+      "type": 0,
+      "value": "Valid for"
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
       "value": "Guest invites are paused until channel-specific invites are available."
+    }
+  ],
+  "settings.invite.inviteCode": [
+    {
+      "type": 0,
+      "value": "Invite code"
+    }
+  ],
+  "settings.invite.issuedHelp": [
+    {
+      "type": 0,
+      "value": "When the recipient installs the app and opens the deep link, the join screen opens with the server address and code filled in."
+    }
+  ],
+  "settings.invite.issuedLead": [
+    {
+      "type": 0,
+      "value": "Created the invite link. The code is visible only on this screen, so share it now."
+    }
+  ],
+  "settings.invite.issuedTitle": [
+    {
+      "type": 0,
+      "value": "Invite link you just created"
+    }
+  ],
+  "settings.invite.issueFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't create the invite link. Try again in Settings › Members & invites."
+    }
+  ],
+  "settings.invite.listDescription": [
+    {
+      "type": 0,
+      "value": "Links created for this workspace. Only the start of each code is shown."
+    }
+  ],
+  "settings.invite.listTitle": [
+    {
+      "type": 0,
+      "value": "Invite links"
+    }
+  ],
+  "settings.invite.maxUsesHint": [
+    {
+      "type": 0,
+      "value": "How many people can join with this link."
+    }
+  ],
+  "settings.invite.maxUsesInvalid": [
+    {
+      "type": 0,
+      "value": "Uses must be a whole number from 1 to 10000."
+    }
+  ],
+  "settings.invite.maxUsesLabel": [
+    {
+      "type": 0,
+      "value": "Uses"
+    }
+  ],
+  "settings.invite.newTitle": [
+    {
+      "type": 0,
+      "value": "New invite link"
+    }
+  ],
+  "settings.invite.openMailDraft": [
+    {
+      "type": 0,
+      "value": "Open email draft"
+    }
+  ],
+  "settings.invite.operatorContact": [
+    {
+      "type": 0,
+      "value": "If you need an invite, ask a workspace admin."
+    }
+  ],
+  "settings.invite.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace owners or admins can create invite links."
     }
   ],
   "settings.invite.roleDetailAdmin": [
@@ -34294,6 +35678,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read and post in channels."
+    }
+  ],
+  "settings.invite.roleLegend": [
+    {
+      "type": 0,
+      "value": "Role"
+    }
+  ],
+  "settings.invite.serverAddress": [
+    {
+      "type": 0,
+      "value": "Server address"
+    }
+  ],
+  "settings.invite.until": [
+    {
+      "type": 0,
+      "value": "Until "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.invite.usedCount": [
+    {
+      "type": 2,
+      "value": "used",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " used"
+    }
+  ],
+  "settings.leaveWorkspace.confirm": [
+    {
+      "type": 0,
+      "value": "Leave"
+    }
+  ],
+  "settings.leaveWorkspace.description": [
+    {
+      "type": 0,
+      "value": "Leave this workspace. You need an invite to come back."
+    }
+  ],
+  "settings.leaveWorkspace.label": [
+    {
+      "type": 0,
+      "value": "Leave workspace"
+    }
+  ],
+  "settings.leaveWorkspace.leaving": [
+    {
+      "type": 0,
+      "value": "Leaving"
+    }
+  ],
+  "settings.leaveWorkspace.question": [
+    {
+      "type": 0,
+      "value": "Leaving ends your membership, and you are signed out as soon as you confirm."
+    }
+  ],
+  "settings.linkedDevices.current": [
+    {
+      "type": 0,
+      "value": "This device"
+    }
+  ],
+  "settings.linkedDevices.currentReason": [
+    {
+      "type": 0,
+      "value": "You can't disconnect the device you're using here. To leave this device, sign out."
+    }
+  ],
+  "settings.linkedDevices.description": [
+    {
+      "type": 0,
+      "value": "Devices linked by QR code. Last-used times aren't recorded yet."
+    }
+  ],
+  "settings.linkedDevices.disconnect": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "settings.linkedDevices.disconnectConfirm": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "settings.linkedDevices.disconnecting": [
+    {
+      "type": 0,
+      "value": "Disconnecting"
+    }
+  ],
+  "settings.linkedDevices.empty": [
+    {
+      "type": 0,
+      "value": "No linked devices."
+    }
+  ],
+  "settings.linkedDevices.forbidden": [
+    {
+      "type": 0,
+      "value": "Only people accounts can see linked devices."
+    }
+  ],
+  "settings.linkedDevices.gone": [
+    {
+      "type": 0,
+      "value": "That device is no longer in the list."
+    }
+  ],
+  "settings.linkedDevices.linkedAt": [
+    {
+      "type": 0,
+      "value": "Linked "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "settings.linkedDevices.loading": [
+    {
+      "type": 0,
+      "value": "Loading linked devices."
+    }
+  ],
+  "settings.linkedDevices.removed": [
+    {
+      "type": 0,
+      "value": "Disconnected "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.linkedDevices.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't disconnect the device. Please try again."
+    }
+  ],
+  "settings.linkedDevices.revokeQuestion": [
+    {
+      "type": 0,
+      "value": "If you disconnect this device, it has to scan a QR code again."
+    }
+  ],
+  "settings.linkedDevices.serverCurrentReason": [
+    {
+      "type": 0,
+      "value": "The server sees this as the device you are using. To leave this device, sign out."
+    }
+  ],
+  "settings.linkedDevices.title": [
+    {
+      "type": 0,
+      "value": "Linked devices"
     }
   ],
   "settings.memory.backToMemory": [
@@ -34973,6 +36537,36 @@ export const catalog: MessageCatalog = {
       "value": "New replies in followed threads"
     }
   ],
+  "settings.profile.accountDescription": [
+    {
+      "type": 0,
+      "value": "The numbers that identify you on this server. Share them when you ask for help so you are easy to find."
+    }
+  ],
+  "settings.profile.accountTitle": [
+    {
+      "type": 0,
+      "value": "Account details"
+    }
+  ],
+  "settings.profile.description": [
+    {
+      "type": 0,
+      "value": "The name, handle, and profile photo other members see in this workspace."
+    }
+  ],
+  "settings.profile.displayNameLabel": [
+    {
+      "type": 0,
+      "value": "Display name"
+    }
+  ],
+  "settings.profile.handleLabel": [
+    {
+      "type": 0,
+      "value": "Handle"
+    }
+  ],
   "settings.profile.languageCurrent": [
     {
       "type": 0,
@@ -35023,6 +36617,134 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Use device language"
+    }
+  ],
+  "settings.profile.leaveTitle": [
+    {
+      "type": 0,
+      "value": "Leave"
+    }
+  ],
+  "settings.profile.loginTitle": [
+    {
+      "type": 0,
+      "value": "Sign-in"
+    }
+  ],
+  "settings.profile.logoutDescription": [
+    {
+      "type": 0,
+      "value": "Sign out on this device. Sign in again to come back."
+    }
+  ],
+  "settings.profile.logoutLabel": [
+    {
+      "type": 0,
+      "value": "Sign out"
+    }
+  ],
+  "settings.profile.memberIdLabel": [
+    {
+      "type": 0,
+      "value": "Member ID"
+    }
+  ],
+  "settings.profile.save": [
+    {
+      "type": 0,
+      "value": "Save profile"
+    }
+  ],
+  "settings.profile.title": [
+    {
+      "type": 0,
+      "value": "Profile"
+    }
+  ],
+  "settings.profile.workspaceIdLabel": [
+    {
+      "type": 0,
+      "value": "Workspace ID"
+    }
+  ],
+  "settings.quota.checkedAgo": [
+    {
+      "type": 0,
+      "value": "Last checked "
+    },
+    {
+      "type": 1,
+      "value": "amount"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "unit"
+    },
+    {
+      "type": 0,
+      "value": " ago"
+    }
+  ],
+  "settings.quota.checkedJustNow": [
+    {
+      "type": 0,
+      "value": "Last checked just now"
+    }
+  ],
+  "settings.quota.description": [
+    {
+      "type": 0,
+      "value": "How much of the AI subscriptions this server connected is left right now. This is separate from the cost totals below."
+    }
+  ],
+  "settings.quota.emptyDetail": [
+    {
+      "type": 0,
+      "value": "When this server gets remaining amounts from AI providers, the short-term and weekly remaining share for each provider shows here."
+    }
+  ],
+  "settings.quota.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No subscription remaining reported yet."
+    }
+  ],
+  "settings.quota.notReported": [
+    {
+      "type": 0,
+      "value": "Not reported yet"
+    }
+  ],
+  "settings.quota.outdated": [
+    {
+      "type": 0,
+      "value": "This value was checked a while ago and may differ from the current remaining share."
+    }
+  ],
+  "settings.quota.remaining": [
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
+  "settings.quota.resetPassed": [
+    {
+      "type": 0,
+      "value": "The reset time has passed, so the current remaining share differs from this value."
+    }
+  ],
+  "settings.quota.title": [
+    {
+      "type": 0,
+      "value": "Subscription remaining"
     }
   ],
   "settings.sidebarColor.hint": [
@@ -36174,6 +37896,508 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Update now"
+    }
+  ],
+  "settings.usage.allSettledNote": [
+    {
+      "type": 0,
+      "value": "Billed amounts the AI provider has finalized."
+    }
+  ],
+  "settings.usage.bucketLabel": [
+    {
+      "type": 0,
+      "value": "Unit"
+    }
+  ],
+  "settings.usage.bucketsSummary": [
+    {
+      "type": 0,
+      "value": "Details by period (periods: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "settings.usage.budgetLimit": [
+    {
+      "type": 0,
+      "value": "Limit"
+    }
+  ],
+  "settings.usage.budgetNone": [
+    {
+      "type": 0,
+      "value": "This workspace has no budget set. Totals are still recorded."
+    }
+  ],
+  "settings.usage.budgetPeriodStart": [
+    {
+      "type": 0,
+      "value": "Budget period start"
+    }
+  ],
+  "settings.usage.budgetReserved": [
+    {
+      "type": 0,
+      "value": "Reserved"
+    }
+  ],
+  "settings.usage.budgetScope": [
+    {
+      "type": 0,
+      "value": "Applies to"
+    }
+  ],
+  "settings.usage.budgetSpent": [
+    {
+      "type": 0,
+      "value": "Spent"
+    }
+  ],
+  "settings.usage.budgetTitle": [
+    {
+      "type": 0,
+      "value": "Budget"
+    }
+  ],
+  "settings.usage.byAgent": [
+    {
+      "type": 0,
+      "value": "By agent"
+    }
+  ],
+  "settings.usage.byAgentEmpty": [
+    {
+      "type": 0,
+      "value": "No agents recorded in this period."
+    }
+  ],
+  "settings.usage.byModel": [
+    {
+      "type": 0,
+      "value": "By model"
+    }
+  ],
+  "settings.usage.byModelEmpty": [
+    {
+      "type": 0,
+      "value": "No models recorded in this period."
+    }
+  ],
+  "settings.usage.description": [
+    {
+      "type": 0,
+      "value": "What agents spent in this workspace. The figures below are grouped by the period and unit you pick here."
+    }
+  ],
+  "settings.usage.emptyDetail": [
+    {
+      "type": 0,
+      "value": "When agents run, costs by model and by agent build up here."
+    }
+  ],
+  "settings.usage.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No usage recorded in this period."
+    }
+  ],
+  "settings.usage.estimatedIncluded": [
+    {
+      "type": 0,
+      "value": "Includes estimates"
+    }
+  ],
+  "settings.usage.estimatedTerm": [
+    {
+      "type": 0,
+      "value": "Estimated"
+    }
+  ],
+  "settings.usage.inputTokens": [
+    {
+      "type": 0,
+      "value": "Input tokens"
+    }
+  ],
+  "settings.usage.outputTokens": [
+    {
+      "type": 0,
+      "value": "Output tokens"
+    }
+  ],
+  "settings.usage.partlyEstimatedNote": [
+    {
+      "type": 0,
+      "value": "Part of this isn't finalized by the AI provider yet, so the two amounts are shown separately."
+    }
+  ],
+  "settings.usage.peakDay": [
+    {
+      "type": 0,
+      "value": "Most expensive day"
+    }
+  ],
+  "settings.usage.peakMonth": [
+    {
+      "type": 0,
+      "value": "Most expensive month"
+    }
+  ],
+  "settings.usage.peakWeek": [
+    {
+      "type": 0,
+      "value": "Most expensive week"
+    }
+  ],
+  "settings.usage.periodLabel": [
+    {
+      "type": 0,
+      "value": "Period"
+    }
+  ],
+  "settings.usage.settled": [
+    {
+      "type": 0,
+      "value": "Final"
+    }
+  ],
+  "settings.usage.settledTerm": [
+    {
+      "type": 0,
+      "value": "Final"
+    }
+  ],
+  "settings.usage.title": [
+    {
+      "type": 0,
+      "value": "Cost totals"
+    }
+  ],
+  "settings.usage.tokensLine": [
+    {
+      "type": 0,
+      "value": "Input "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · Output "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "settings.usage.totalTitle": [
+    {
+      "type": 0,
+      "value": "Total"
+    }
+  ],
+  "settings.usage.visibleScopeNote": [
+    {
+      "type": 0,
+      "value": "Existing usage covers only what you can see. The costs below are the amounts recorded in the ledger and may differ from the registered-price equivalents in the monthly report."
+    }
+  ],
+  "settings.usage.widen": [
+    {
+      "type": 0,
+      "value": "View 30 days"
+    }
+  ],
+  "settings.workspace.avatarChange": [
+    {
+      "type": 0,
+      "value": "Change image"
+    }
+  ],
+  "settings.workspace.avatarHint": [
+    {
+      "type": 0,
+      "value": "PNG, JPG, WebP. Up to 5 MB. Owners and admins can change it."
+    }
+  ],
+  "settings.workspace.avatarImageOnly": [
+    {
+      "type": 0,
+      "value": "Only image files can be a workspace avatar."
+    }
+  ],
+  "settings.workspace.avatarLabel": [
+    {
+      "type": 0,
+      "value": "Avatar"
+    }
+  ],
+  "settings.workspace.avatarNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "settings.workspace.avatarOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Only owners and admins can change the workspace avatar."
+    }
+  ],
+  "settings.workspace.avatarReadonlyHint": [
+    {
+      "type": 0,
+      "value": "Owners and admins can change the workspace avatar."
+    }
+  ],
+  "settings.workspace.avatarTooLarge": [
+    {
+      "type": 0,
+      "value": "Avatars can be up to 5 MB."
+    }
+  ],
+  "settings.workspace.avatarUploadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't upload the image. Try again."
+    }
+  ],
+  "settings.workspace.avatarUploading": [
+    {
+      "type": 0,
+      "value": "Uploading"
+    }
+  ],
+  "settings.workspace.createContact": [
+    {
+      "type": 0,
+      "value": "If you need a workspace, ask the person who runs this server."
+    }
+  ],
+  "settings.workspace.created": [
+    {
+      "type": 0,
+      "value": "Created the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " workspace."
+    }
+  ],
+  "settings.workspace.createNameHint": [
+    {
+      "type": 0,
+      "value": "A name people read. Up to 80 characters."
+    }
+  ],
+  "settings.workspace.createSubmit": [
+    {
+      "type": 0,
+      "value": "Create workspace"
+    }
+  ],
+  "settings.workspace.createTitle": [
+    {
+      "type": 0,
+      "value": "Create a new workspace"
+    }
+  ],
+  "settings.workspace.generalDescription": [
+    {
+      "type": 0,
+      "value": "The workspace that is open now. Owners and admins can change its name and avatar."
+    }
+  ],
+  "settings.workspace.generalTitle": [
+    {
+      "type": 0,
+      "value": "General"
+    }
+  ],
+  "settings.workspace.idCopiedName": [
+    {
+      "type": 0,
+      "value": "Workspace ID copied"
+    }
+  ],
+  "settings.workspace.idCopyName": [
+    {
+      "type": 0,
+      "value": "Copy workspace ID"
+    }
+  ],
+  "settings.workspace.idLabel": [
+    {
+      "type": 0,
+      "value": "Workspace ID"
+    }
+  ],
+  "settings.workspace.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "settings.workspace.nameSave": [
+    {
+      "type": 0,
+      "value": "Save name"
+    }
+  ],
+  "settings.workspace.ownerContact": [
+    {
+      "type": 0,
+      "value": "If it needs to change, ask an owner of this workspace."
+    }
+  ],
+  "settings.workspace.roleLabelsDescription": [
+    {
+      "type": 0,
+      "value": "Only the name changes; permissions stay the same. Calling owners “Master” keeps the same permissions. Clear a field and save to go back to the default name."
+    }
+  ],
+  "settings.workspace.roleLabelsOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace owners and admins can change role names."
+    }
+  ],
+  "settings.workspace.roleLabelsSave": [
+    {
+      "type": 0,
+      "value": "Save names"
+    }
+  ],
+  "settings.workspace.roleLabelsTitle": [
+    {
+      "type": 0,
+      "value": "Role names"
+    }
+  ],
+  "settings.workspace.slugLabel": [
+    {
+      "type": 0,
+      "value": "Slug"
+    }
+  ],
+  "settings.workspace.slugTaken": [
+    {
+      "type": 0,
+      "value": "That slug is already taken. Choose another."
+    }
+  ],
+  "settings.workspace.unfurlDescription": [
+    {
+      "type": 0,
+      "value": "Choose whether the server checks new links and builds previews across the whole workspace. Each person's “Collapse link previews” only changes how they look and is separate from this server setting."
+    }
+  ],
+  "settings.workspace.unfurlHint": [
+    {
+      "type": 0,
+      "value": "When off, the server doesn't fetch new links. Existing cards stay. If the instance operator turned the feature off, no cards appear even with this on."
+    }
+  ],
+  "settings.workspace.unfurlLabel": [
+    {
+      "type": 0,
+      "value": "Build previews for new links"
+    }
+  ],
+  "settings.workspace.unfurlOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace owners and admins can change link checks."
+    }
+  ],
+  "settings.workspace.unfurlSaveError": [
+    {
+      "type": 0,
+      "value": "Couldn't save the setting. Check your connection and try again."
+    }
+  ],
+  "settings.workspace.unfurlTitle": [
+    {
+      "type": 0,
+      "value": "Link checks (server)"
+    }
+  ],
+  "settings.workspace.unfurlTurningOff": [
+    {
+      "type": 0,
+      "value": "Turning off new link previews"
+    }
+  ],
+  "settings.workspace.unfurlTurningOn": [
+    {
+      "type": 0,
+      "value": "Turning on new link previews"
+    }
+  ],
+  "settings.workspace.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "Welcome agent"
+    }
+  ],
+  "settings.workspace.welcomeAgentDefault": [
+    {
+      "type": 0,
+      "value": "Default (first active agent)"
+    }
+  ],
+  "settings.workspace.welcomeAgentHint": [
+    {
+      "type": 0,
+      "value": "Leave empty and the first active agent sends the welcome."
+    }
+  ],
+  "settings.workspace.welcomeDescription": [
+    {
+      "type": 0,
+      "value": "The agent and prompt that send the first message to someone new. Leave them empty to use the first active agent and the server's default prompt."
+    }
+  ],
+  "settings.workspace.welcomeOperatorOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace owners and admins can change the welcome kickoff."
+    }
+  ],
+  "settings.workspace.welcomePrompt": [
+    {
+      "type": 0,
+      "value": "Welcome prompt"
+    }
+  ],
+  "settings.workspace.welcomeSave": [
+    {
+      "type": 0,
+      "value": "Save welcome"
+    }
+  ],
+  "settings.workspace.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "Welcome kickoff"
+    }
+  ],
+  "settings.workspace.workspaceNameLabel": [
+    {
+      "type": 0,
+      "value": "Workspace name"
     }
   ],
   "sidebar.action.acknowledge": [

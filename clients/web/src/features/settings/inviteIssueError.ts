@@ -15,14 +15,19 @@ import {
 // 사전 문구로 말한다. 사전 키는 호출한 화면이 `formatMessage`로 읽는다.
 // =============================================================================
 
-export const INVITE_ISSUE_ERROR =
-  "초대 링크를 만들지 못했어요. 설정 › 멤버와 초대에서 다시 시도하세요.";
+export const INVITE_ISSUE_ERROR_KEY = "settings.invite.issueFailed";
 
 const HTTP_STATUS = /^HTTP \d+$/;
+
+/** The diagnostic status line kept beside the sentence (a protocol token, the same in every language). */
+function httpStatusLine(status: number): string {
+  return `HTTP ${status}`;
+}
 
 /** 문장이 사전에 있으면 `key`, 서버 문장이나 코어 문장이면 `message`가 찬다(둘 중 하나). */
 export type InviteIssueErrorCopy =
   | { key: "settings.invite.guestInvitesPaused"; message?: undefined; detail?: undefined }
+  | { key: typeof INVITE_ISSUE_ERROR_KEY; message?: undefined; detail: string }
   | { message: string; detail: string | undefined; key?: undefined };
 
 export function inviteIssueErrorCopy(error: unknown): InviteIssueErrorCopy {
@@ -39,7 +44,10 @@ export function inviteIssueErrorCopy(error: unknown): InviteIssueErrorCopy {
   // 서버가 준 문장은 화면에 쓰지 않는다(#5221: `errorMessage`도 더는 돌려주지 않는다). 이 화면의 안내(무엇이 안 됐고 어디서 다시
   // 하는지)가 문장이고, 서버가 답한 상태는 진단용 보조(`detail`)로만 남는다. 응답이 없던 실패는 위에서 이미 분류 문장이다.
   if (error instanceof ApiError) {
-    return { message: INVITE_ISSUE_ERROR, detail: HTTP_STATUS.test(error.message) ? error.message : `HTTP ${error.status}` };
+    return {
+      key: INVITE_ISSUE_ERROR_KEY,
+      detail: HTTP_STATUS.test(error.message) ? error.message : httpStatusLine(error.status),
+    };
   }
   return { message: errorMessage(error), detail: undefined };
 }
