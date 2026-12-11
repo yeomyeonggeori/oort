@@ -111,6 +111,20 @@ function draftsEpochSnapshot(): number {
   return draftsEpoch;
 }
 
+/**
+ * 이 대화의 입력창에 쓰던 글이 있나(#6852 연필의 막힘). 참 · 거짓 한 값만 구독한다: 입력창은 글자마다 저장하므로 초안 세대
+ * (`useDraftsEpoch`)를 구독하면 부른 화면이 글자마다 다시 그려진다. 스냅샷은 읽기만 한다(시한 · 작성자 판정은 `readDraft`와 같고
+ * 지우지 않는다).
+ */
+export function useDraftFilled(workspaceId: string, channelId: string | null, slot: number = getCurrentSlot()): boolean {
+  const filled = () => {
+    if (channelId === null) return false;
+    const draft = parse(readRaw(draftKey(workspaceId, channelId, slot)));
+    return draft !== null && Date.now() - draft.atMs <= DRAFT_TTL_MS && writtenBy(draft.author, slot) && draft.text.trim() !== "";
+  };
+  return useSyncExternalStore(subscribeDrafts, filled, () => false);
+}
+
 /** 같은 탭의 초안 목록·사이드바 항법이 저장소 변화를 다시 읽게 한다. */
 export function useDraftsEpoch(): number {
   return useSyncExternalStore(

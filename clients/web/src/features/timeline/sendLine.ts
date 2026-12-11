@@ -15,6 +15,7 @@ import {
   isActiveStage,
   isInFlightStage,
   pendingStatusOf,
+  type SendEntry,
 } from "@momo/core/features/connection/sendQueue";
 import { sendFailureKindOfReason } from "@momo/core/features/connection/sendVerdict";
 import {
@@ -66,8 +67,15 @@ export interface SendLine {
   send(rows: readonly PendingMessage[], personalCall?: PersonalCallSpec): Promise<void>;
   /** 손으로 다시 보낸다(같은 열쇠, 새 5분). */
   resend(clientMsgId: string): Promise<void>;
-  /** 이 대화의 실패한 글을 보낸 차례로 다시 세운다. */
+  /** 이 대화의 실패한 글을 보낸 차례로 다시 세운다. 거절된 글은 다시 보내도 같은 답이라 세우지 않는다(#6852 알약의 M과 같은 수). */
   resendAll(channelId: string): Promise<void>;
+  /** 이 대화의 실패한 글(거절 포함)을 모두 이 기기에서 지운다(#6852 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수. */
+  discardAll(channelId: string): number;
+  /**
+   * 줄이 든 이 글의 기록(단계 · 이번 5분이 시작된 때 · 시도 수 · 이유, #6852). 줄이 모르는 글이면 `undefined`. 글 옆의 표시(시계 · 점 ·
+   * 실패 아이콘 · 연필)가 이것만 읽는다 - 행의 `status`는 스스로 다시 보내는 동안 내내 보내는 중이다.
+   */
+  entryFor(clientMsgId: string): SendEntry | undefined;
   /** 지운다. 날아가는 중이면(이 창이든 다른 창이든) 지우지 않고 `null`. */
   discard(clientMsgId: string): PendingMessage | null;
   /** 확정본이 실시간으로 먼저 들어왔다: 날아가는 요청이 없으면 줄에서 빼고, 화면에서는 곧바로 감춘다. */
@@ -346,8 +354,15 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   };
   const runner: SendQueueRunner = startSendQueue(deps);
 
-  const onOnline = (): void => runner.deviceOnlineChanged(true);
-  const onOffline = (): void => runner.deviceOnlineChanged(false);
+  // 기기의 온라인이 바뀌면 화면도 다시 읽는다(#6852): 오프라인이면 점 대신 시계만 선다.
+  const onOnline = (): void => {
+    runner.deviceOnlineChanged(true);
+    emit({ type: "changed" });
+  };
+  const onOffline = (): void => {
+    runner.deviceOnlineChanged(false);
+    emit({ type: "changed" });
+  };
   if (typeof window !== "undefined") {
     window.addEventListener(BROWSER_ONLINE_EVENT, onOnline);
     window.addEventListener(BROWSER_OFFLINE_EVENT, onOffline);
@@ -411,9 +426,28 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       if (stopped) return Promise.resolve();
       for (const row of rowsFor(channelId)) {
         const entry = findSend(runner.queue(), row.clientMsgId);
-        if (entry !== undefined && !isActiveStage(entry.stage)) runner.resend(row.clientMsgId);
+        // 거절된 글은 건너뛴다(#6852): 다시 보내도 같은 답이고, 알약이 센 수(M)와 보내는 수가 같아야 한다.
+        if (entry !== undefined && !isActiveStage(entry.stage) && entry.stage !== "rejected") runner.resend(row.clientMsgId);
       }
       return waitFor(activeIdsIn(channelId));
+    },
+    discardAll(channelId) {
+      let gone = 0;
+      for (const row of rowsFor(channelId)) {
+        const entry = findSend(runner.queue(), row.clientMsgId);
+        if (entry === undefined || isActiveStage(entry.stage)) continue;
+        if (!runner.discard(row.clientMsgId).discarded) continue;
+        forget(row.clientMsgId);
+        gone += 1;
+      }
+      if (gone > 0) {
+        emit({ type: "changed" });
+        wakeWaiters();
+      }
+      return gone;
+    },
+    entryFor(clientMsgId) {
+      return findSend(runner.queue(), clientMsgId);
     },
     discard(clientMsgId) {
       const row = rows.get(clientMsgId);

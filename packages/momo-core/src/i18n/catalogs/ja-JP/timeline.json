@@ -1,4 +1,5 @@
 {
+  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.createChannel.publicDetail": "ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。",
   "timeline.addMember.createdDescriptionPublic": "{name} チャンネルを作成しました。ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。",
   "timeline.channelLeave.bodyPublicBrowse": "{name} がサイドバーから消えます。チャンネル一覧からいつでも戻れます。",
@@ -27,5 +28,25 @@
   "timeline.memberPanel.headingOnline": "オンライン",
   "timeline.memberPanel.headingPeople": "接続状況不明",
   "timeline.memberPanel.headingOffline": "オフライン",
-  "timeline.memberPanel.headingSuspended": "利用停止"
+  "timeline.memberPanel.headingSuspended": "利用停止",
+  "timeline.send.retrying": "再送信中",
+  "timeline.send.waitingOnline": "接続したら送信します",
+  "timeline.send.toComposer": "入力欄に戻す",
+  "timeline.send.toComposerBlocked": "入力欄に書きかけの文章があります",
+  "timeline.send.showReason": "理由を表示",
+  "timeline.send.reasonOffline": "オフラインのため送信できませんでした",
+  "timeline.send.reasonServer": "サーバーに接続できず送信できませんでした",
+  "timeline.send.reasonBusy": "サーバーが混み合っているため送信できませんでした。しばらくしてからもう一度送信してください",
+  "timeline.send.reasonServerError": "サーバーで問題が起きたため送信できませんでした",
+  "timeline.send.reasonForbidden": "この会話には送信できません",
+  "timeline.send.reasonNotFound": "返信先のメッセージが見つからないため送信できませんでした",
+  "timeline.send.reasonRejected": "サーバーがこのメッセージを受け付けませんでした",
+  "timeline.send.reasonUnknown": "不明な問題のため送信できませんでした",
+  "timeline.send.failedCount": "{count, number}件を送信できませんでした",
+  "timeline.send.resendAll": "{count, number}件すべて再送信",
+  "timeline.send.discardAll": "すべて削除",
+  "timeline.send.discardAllTitle": "送信できなかった{count, number}件のメッセージを削除しますか？",
+  "timeline.send.discardAllBody": "この端末からのみ削除されます。削除したメッセージは元に戻せません。",
+  "timeline.send.discardAllConfirm": "{count, number}件を削除",
+  "timeline.send.cancel": "キャンセル"
 }

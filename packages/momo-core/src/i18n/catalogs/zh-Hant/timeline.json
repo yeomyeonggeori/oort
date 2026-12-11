@@ -1,4 +1,5 @@
 {
+  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.createChannel.publicDetail": "工作區的任何正式成員都可以在瀏覽頻道中找到並加入。",
   "timeline.addMember.createdDescriptionPublic": "已建立 {name} 頻道。工作區的任何正式成員都可以在瀏覽頻道中找到並加入。",
   "timeline.channelLeave.bodyPublicBrowse": "{name} 將從側邊欄消失。你可以隨時透過瀏覽頻道重新加入。",
@@ -27,5 +28,25 @@
   "timeline.memberPanel.headingOnline": "在線",
   "timeline.memberPanel.headingPeople": "連線狀態未知",
   "timeline.memberPanel.headingOffline": "離線",
-  "timeline.memberPanel.headingSuspended": "已暫停存取"
+  "timeline.memberPanel.headingSuspended": "已暫停存取",
+  "timeline.send.retrying": "正在重新傳送",
+  "timeline.send.waitingOnline": "連線後傳送",
+  "timeline.send.toComposer": "放回輸入框",
+  "timeline.send.toComposerBlocked": "輸入框裡已有未傳送的內容",
+  "timeline.send.showReason": "查看原因",
+  "timeline.send.reasonOffline": "處於離線狀態，未能傳送",
+  "timeline.send.reasonServer": "無法連線至伺服器，未能傳送",
+  "timeline.send.reasonBusy": "伺服器忙碌中，未能傳送。請稍後再試",
+  "timeline.send.reasonServerError": "伺服器發生問題，未能傳送",
+  "timeline.send.reasonForbidden": "你無法在此對話中傳送訊息",
+  "timeline.send.reasonNotFound": "找不到要回覆的訊息，未能傳送",
+  "timeline.send.reasonRejected": "伺服器未接受此訊息",
+  "timeline.send.reasonUnknown": "因不明問題未能傳送",
+  "timeline.send.failedCount": "{count, number} 則訊息未傳送",
+  "timeline.send.resendAll": "全部重新傳送（{count, number} 則）",
+  "timeline.send.discardAll": "全部刪除",
+  "timeline.send.discardAllTitle": "要刪除 {count, number} 則未傳送的訊息嗎？",
+  "timeline.send.discardAllBody": "僅從此裝置刪除，刪除後無法復原。",
+  "timeline.send.discardAllConfirm": "刪除 {count, number} 則",
+  "timeline.send.cancel": "取消"
 }

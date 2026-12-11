@@ -6719,6 +6719,172 @@ export const catalog: MessageCatalog = {
       "value": "处理中"
     }
   ],
+  "timeline.send.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "timeline.send.discardAll": [
+    {
+      "type": 0,
+      "value": "全部删除"
+    }
+  ],
+  "timeline.send.discardAllBody": [
+    {
+      "type": 0,
+      "value": "仅从此设备删除，删除后无法恢复。"
+    }
+  ],
+  "timeline.send.discardAllConfirm": [
+    {
+      "type": 0,
+      "value": "删除 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条"
+    }
+  ],
+  "timeline.send.discardAllTitle": [
+    {
+      "type": 0,
+      "value": "要删除 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条未发送的消息吗？"
+    }
+  ],
+  "timeline.send.failedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条消息未发送"
+    }
+  ],
+  "timeline.send.reasonAndAction": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "timeline.send.reasonBusy": [
+    {
+      "type": 0,
+      "value": "服务器繁忙，未能发送。请稍后再试"
+    }
+  ],
+  "timeline.send.reasonForbidden": [
+    {
+      "type": 0,
+      "value": "你无法在此对话中发送消息"
+    }
+  ],
+  "timeline.send.reasonNotFound": [
+    {
+      "type": 0,
+      "value": "找不到要回复的消息，未能发送"
+    }
+  ],
+  "timeline.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "处于离线状态，未能发送"
+    }
+  ],
+  "timeline.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "服务器未接受此消息"
+    }
+  ],
+  "timeline.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "无法连接服务器，未能发送"
+    }
+  ],
+  "timeline.send.reasonServerError": [
+    {
+      "type": 0,
+      "value": "服务器出现问题，未能发送"
+    }
+  ],
+  "timeline.send.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "因未知问题未能发送"
+    }
+  ],
+  "timeline.send.resendAll": [
+    {
+      "type": 0,
+      "value": "全部重新发送（"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "timeline.send.retrying": [
+    {
+      "type": 0,
+      "value": "正在重新发送"
+    }
+  ],
+  "timeline.send.showReason": [
+    {
+      "type": 0,
+      "value": "查看原因"
+    }
+  ],
+  "timeline.send.toComposer": [
+    {
+      "type": 0,
+      "value": "放回输入框"
+    }
+  ],
+  "timeline.send.toComposerBlocked": [
+    {
+      "type": 0,
+      "value": "输入框里已有未发送的内容"
+    }
+  ],
+  "timeline.send.waitingOnline": [
+    {
+      "type": 0,
+      "value": "联网后发送"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,

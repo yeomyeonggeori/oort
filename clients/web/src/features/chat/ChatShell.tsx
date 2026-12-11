@@ -17,6 +17,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { useDraftFilled } from "./draftStore";
+import { surfaceKey, useAttachmentSurface } from "@/features/attachments/draftStore";
+import { returnRejectedToComposer } from "@/features/timeline/rejectedToComposer";
 import { useRequestThreadLanding } from "@/features/timeline/useRequestThreadLanding";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Hash, Lock, MessageSquare, Search } from "lucide-react";
@@ -735,6 +738,31 @@ export function ChatShell() {
       messages.find((message) => uuidEq(message.id, messageId));
     if (!quoteDraftStillValid(quote, lookup)) setQuote(null);
   }, [quote, messages]);
+
+  // 거절된 글의 연필(#6852 W-7): 글 · 인용 · 첨부를 입력창으로 돌리고 줄을 지운다. 입력창에 쓰던 것(글 · 첨부 · 인용)이 있으면 덮지 않는다 -
+  // 연필은 그동안 흐리게 막히고(`pencilBlocked`), 지우기는 그대로 눌린다. 돌려놓는 일이 다 받아들여진 **뒤에만** 줄을 지운다.
+  // 글은 「찼나」 한 값만 구독한다 — 입력창이 글자마다 저장해도 이 화면은 빈 ↔ 찬이 바뀔 때만 다시 그린다.
+  const composerDraftFilled = useDraftFilled(workspaceId, channelId);
+  const composerTray = useAttachmentSurface(channelId === null ? "" : surfaceKey(workspaceId, channelId));
+  const composerOccupied =
+    channelId !== null && (composerDraftFilled || composerTray.drafts.length > 0 || quote !== null);
+  const onPencilPending = useCallback(
+    (clientMsgId: string) => {
+      const row = timeline.pending.find((one) => one.clientMsgId === clientMsgId);
+      if (row === undefined) return;
+      const returned = returnRejectedToComposer(row, {
+        workspaceId,
+        occupied: composerOccupied,
+        findQuoted: (messageId) => messages.find((message) => uuidEq(message.id, messageId)),
+        setQuote: (message) => setQuote(quoteDraftFor(formatMessage, message)),
+        discard: timeline.discard,
+      });
+      if (!returned) return;
+      const input = document.getElementById("composer-input");
+      if (input instanceof HTMLTextAreaElement) input.focus();
+    },
+    [timeline, composerOccupied, workspaceId, messages, formatMessage]
+  );
 
   const onQuoteMessage = useCallback((message: Message) => {
     setQuote(quoteDraftFor(formatMessage, message));
@@ -1855,6 +1883,10 @@ export function ChatShell() {
               loadCause={timeline.loadCause}
               failureKinds={timeline.failureKinds}
               onResendAllPending={stressCount > 0 ? undefined : timeline.resendAll}
+              sendEntries={timeline.sendEntries}
+              onPencilPending={stressCount > 0 ? undefined : onPencilPending}
+              pencilBlocked={composerOccupied}
+              onDiscardAllPending={stressCount > 0 ? undefined : timeline.discardAll}
               channelKind={channel?.kind}
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}

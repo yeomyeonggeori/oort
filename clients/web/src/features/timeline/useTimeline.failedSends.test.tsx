@@ -11,6 +11,7 @@ import { ApiError, type Message } from "@momo/core/lib/api";
 import { NetworkError, type RestOutcome } from "@momo/core/lib/http";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
 import type { SendFailureKind } from "@momo/core/features/connection/sendFailure";
+import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { clearAllDrafts, readFailedSends, readStoredSends } from "@/features/chat/draftStore";
 import { getCurrentSlot } from "@/lib/session";
 import { useTimeline } from "./useTimeline";
@@ -72,6 +73,9 @@ type Out = {
   pending: PendingMessage[];
   messages: Message[];
   failureKinds: ReadonlyMap<string, SendFailureKind>;
+  /** #6852 - 행마다 보내기 줄의 기록(단계 · 이유). */
+  sendEntries: ReadonlyMap<string, SendEntry>;
+  discardAll: (() => number) | null;
 };
 const out: Out = {
   send: null,
@@ -81,6 +85,8 @@ const out: Out = {
   pending: [],
   messages: [],
   failureKinds: new Map(),
+  sendEntries: new Map(),
+  discardAll: null,
 };
 
 function Probe({ channelId, rt = realtime }: { channelId: string; rt?: RealtimeHandle }): ReactElement {
@@ -94,6 +100,8 @@ function Probe({ channelId, rt = realtime }: { channelId: string; rt?: RealtimeH
     out.messages = t.state.messages;
     out.failureKinds =
       (t as { failureKinds?: ReadonlyMap<string, SendFailureKind> }).failureKinds ?? new Map();
+    out.sendEntries = t.sendEntries;
+    out.discardAll = t.discardAll;
   });
   return createElement("div");
 }
@@ -435,23 +443,31 @@ describe("원인 한 줄과 모두 다시 보내기", () => {
     expect(out.failureKinds.has(d)).toBe(false);
   });
 
-  // 지키는 것: 모두 다시 보내기는 보낸 순서대로, 같은 키로, 손으로 누른 것이므로 서버가 거절했던 글도 포함한다.
-  it("모두 다시 보내기는 실패한 모든 행(거절된 글 포함)을 보낸 순서대로 같은 키로 다시 보낸다", async () => {
+  // 지키는 것: 모두 다시 보내기는 보낸 순서대로, 같은 키로 다시 보낸다. #6852(W-9 ③): 서버가 거절한 글은 다시 보내도 같은 답이라 세우지 않는다
+  // (알약의 「M개 모두 다시 보내기」가 센 수와 보내는 수가 같다). 거절된 글은 실패 줄로 남는다(연필 · 지우기).
+  it("모두 다시 보내기는 거절이 아닌 실패 행만 보낸 순서대로 같은 키로 다시 보내고, 거절된 글은 남는다", async () => {
     const a = await sendRejected("첫째", new Error("boom"));
     const b = await sendRejected("둘째", new ApiError(403, "no"));
     const c = await sendRejected("셋째", new ApiError(400, "bad"));
+    const d = await sendRejected("넷째", new Error("boom"));
     api.sendMessage.mockImplementation(echo);
     await act(async () => {
       await out.resendAll!();
     });
-    expect(keysCalled().slice(3)).toEqual([a, b, c]);
-    expect(out.pending).toEqual([]);
+    expect(keysCalled().slice(4)).toEqual([a, d]);
+    expect(out.pending.map((p) => [p.clientMsgId, p.status])).toEqual([
+      [b, "failed"],
+      [c, "failed"],
+    ]);
+    expect(out.sendEntries.get(b)?.stage).toBe("rejected");
+    expect(out.sendEntries.get(c)?.stage).toBe("rejected");
   });
 
   // 지키는 것: 앞 글이 다시 닿지 못하면 뒤 글은 앞지르지 않고 기다린다(한 줄). 서버가 거절한 글 뒤의 글은 이어 간다.
   it("모두 다시 보내기: 앞 글이 닿지 못하는 동안 뒤 글의 요청 0건, 앞 글이 거절되면 뒤 글은 이어 나간다", async () => {
-    const a = await sendRejected("첫째", new ApiError(400, "bad"));
-    const b = await sendRejected("둘째", new ApiError(400, "bad"));
+    // 다시 보낼 수 있는 실패(알 수 없는 오류)로 둔다 - 거절된 글은 모두 다시 보내기가 세우지 않는다(#6852).
+    const a = await sendRejected("첫째", new Error("boom"));
+    const b = await sendRejected("둘째", new Error("boom"));
     api.sendMessage.mockRejectedValue(network());
     await act(async () => {
       void out.resendAll!();
@@ -464,6 +480,56 @@ describe("원인 한 줄과 모두 다시 보내기", () => {
     await advance(30_000);
     expect(keysCalled()).toEqual([a, b]);
     expect(out.pending.map((p) => [p.clientMsgId, p.status])).toEqual([[a, "failed"]]);
+  });
+});
+
+describe("모두 지우기와 기다리는 글의 기록 (#6852)", () => {
+  // 지키는 것: 「모두 지우기」는 이 대화의 실패한 줄(거절 포함)만 지우고, 보내는 중인 글은 건드리지 않는다. 지운 글의 요청은 더 나가지 않는다.
+  it("모두 지우기는 실패한 줄(거절 포함)만 지우고 보내는 중인 글은 남긴다", async () => {
+    const a = await sendRejected("첫째", new Error("boom"));
+    const b = await sendRejected("둘째", new ApiError(403, "no"));
+    api.sendMessage.mockReturnValueOnce(deferred<Message>().promise);
+    await act(async () => {
+      void out.send!("가는 중");
+    });
+    const sending = out.pending.at(-1)!.clientMsgId;
+    let gone = 0;
+    await act(async () => {
+      gone = out.discardAll!();
+    });
+    expect(gone).toBe(2);
+    expect(out.pending.map((p) => p.clientMsgId)).toEqual([sending]);
+    expect(out.sendEntries.has(a)).toBe(false);
+    expect(out.sendEntries.has(b)).toBe(false);
+    expect(out.sendEntries.get(sending)?.stage).toBe("sending");
+  });
+
+  // 지키는 것: 기다리는 글을 지우면 그 글의 요청은 더 나가지 않는다(W-3 ② — 줄의 메뉴가 부르는 지우기).
+  it("스스로 다시 보내며 기다리는 글을 지우면 그 뒤 요청 0건이고 줄에서 빠진다", async () => {
+    api.sendMessage.mockRejectedValue(network());
+    const id = await sendNow("지울 글");
+    await advance(12_000);
+    expect(out.sendEntries.get(id)?.stage).toBe("waiting");
+    let gone: PendingMessage | null = null;
+    await act(async () => {
+      gone = out.discard!(id);
+    });
+    expect(gone).not.toBeNull();
+    const calls = api.sendMessage.mock.calls.length;
+    await advance(60_000);
+    expect(api.sendMessage.mock.calls.length).toBe(calls);
+    expect(out.pending).toEqual([]);
+  });
+
+  // 지키는 것: 줄의 기록이 화면에 닿는다 - 스스로 다시 보내는 동안 단계 · 시도 수가 바뀌고(점이 읽는다), 행의 status 는 내내 보내는 중이다.
+  it("스스로 다시 보내는 동안 행은 보내는 중이고, 줄의 기록은 시도 수가 늘어난다", async () => {
+    api.sendMessage.mockRejectedValue(network());
+    const id = await sendNow("닿지 않는 글");
+    await advance(12_000);
+    expect(out.pending[0]?.status).toBe("sending");
+    const entry = out.sendEntries.get(id);
+    expect(entry?.attempts ?? 0).toBeGreaterThanOrEqual(2);
+    expect(["waiting", "sending"]).toContain(entry?.stage);
   });
 });
 

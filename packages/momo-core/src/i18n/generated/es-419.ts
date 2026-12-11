@@ -7017,6 +7017,268 @@ export const catalog: MessageCatalog = {
       "value": "Trabajando"
     }
   ],
+  "timeline.send.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "timeline.send.discardAll": [
+    {
+      "type": 0,
+      "value": "Eliminar todos"
+    }
+  ],
+  "timeline.send.discardAllBody": [
+    {
+      "type": 0,
+      "value": "Solo se eliminan en este dispositivo. No se puede deshacer."
+    }
+  ],
+  "timeline.send.discardAllConfirm": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eliminar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eliminar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.discardAllTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "¿Eliminar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje sin enviar?"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "¿Eliminar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes sin enviar?"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.failedCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje sin enviar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes sin enviar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.reasonAndAction": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "timeline.send.reasonBusy": [
+    {
+      "type": 0,
+      "value": "El servidor está ocupado. Vuelve a intentarlo en un momento"
+    }
+  ],
+  "timeline.send.reasonForbidden": [
+    {
+      "type": 0,
+      "value": "No puedes enviar mensajes en esta conversación"
+    }
+  ],
+  "timeline.send.reasonNotFound": [
+    {
+      "type": 0,
+      "value": "No se encontró el mensaje al que respondías"
+    }
+  ],
+  "timeline.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar porque no tienes conexión"
+    }
+  ],
+  "timeline.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "El servidor no aceptó este mensaje"
+    }
+  ],
+  "timeline.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "No se pudo conectar con el servidor, así que no se envió"
+    }
+  ],
+  "timeline.send.reasonServerError": [
+    {
+      "type": 0,
+      "value": "Hubo un problema en el servidor y no se envió"
+    }
+  ],
+  "timeline.send.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar por un problema desconocido"
+    }
+  ],
+  "timeline.send.resendAll": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Reenviar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Reenviar los "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.retrying": [
+    {
+      "type": 0,
+      "value": "Reenviando"
+    }
+  ],
+  "timeline.send.showReason": [
+    {
+      "type": 0,
+      "value": "Ver motivo"
+    }
+  ],
+  "timeline.send.toComposer": [
+    {
+      "type": 0,
+      "value": "Volver al editor"
+    }
+  ],
+  "timeline.send.toComposerBlocked": [
+    {
+      "type": 0,
+      "value": "Ya hay un borrador en el editor"
+    }
+  ],
+  "timeline.send.waitingOnline": [
+    {
+      "type": 0,
+      "value": "Se enviará cuando vuelvas a tener conexión"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,

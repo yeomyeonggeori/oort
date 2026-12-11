@@ -1,4 +1,5 @@
 {
+  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.createChannel.publicDetail": "Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre.",
   "timeline.addMember.createdDescriptionPublic": "{name} a été créé. Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre.",
   "timeline.channelLeave.bodyPublicBrowse": "{name} disparaîtra de votre barre latérale. Vous pourrez revenir à tout moment depuis le navigateur de canaux.",
@@ -27,5 +28,25 @@
   "timeline.memberPanel.headingOnline": "En ligne",
   "timeline.memberPanel.headingPeople": "Présence inconnue",
   "timeline.memberPanel.headingOffline": "Hors ligne",
-  "timeline.memberPanel.headingSuspended": "Accès suspendu"
+  "timeline.memberPanel.headingSuspended": "Accès suspendu",
+  "timeline.send.retrying": "Nouvel envoi en cours",
+  "timeline.send.waitingOnline": "Sera envoyé une fois la connexion rétablie",
+  "timeline.send.toComposer": "Remettre dans la zone de saisie",
+  "timeline.send.toComposerBlocked": "Un brouillon est déjà en cours de saisie",
+  "timeline.send.showReason": "Voir la raison",
+  "timeline.send.reasonOffline": "Envoi impossible, car vous êtes hors ligne",
+  "timeline.send.reasonServer": "Impossible de joindre le serveur, le message n'a pas été envoyé",
+  "timeline.send.reasonBusy": "Le serveur est occupé. Réessayez dans un instant",
+  "timeline.send.reasonServerError": "Un problème est survenu sur le serveur, le message n'a pas été envoyé",
+  "timeline.send.reasonForbidden": "Vous ne pouvez pas envoyer de messages dans cette conversation",
+  "timeline.send.reasonNotFound": "Le message auquel vous répondiez est introuvable",
+  "timeline.send.reasonRejected": "Le serveur n'a pas accepté ce message",
+  "timeline.send.reasonUnknown": "Envoi impossible en raison d'un problème inconnu",
+  "timeline.send.failedCount": "{count, plural, one {# message non envoyé} other {# messages non envoyés}}",
+  "timeline.send.resendAll": "{count, plural, one {Renvoyer # message} other {Renvoyer les # messages}}",
+  "timeline.send.discardAll": "Tout supprimer",
+  "timeline.send.discardAllTitle": "{count, plural, one {Supprimer # message non envoyé ?} other {Supprimer # messages non envoyés ?}}",
+  "timeline.send.discardAllBody": "Ils ne sont supprimés que sur cet appareil. Cette action est irréversible.",
+  "timeline.send.discardAllConfirm": "{count, plural, one {Supprimer # message} other {Supprimer # messages}}",
+  "timeline.send.cancel": "Annuler"
 }

@@ -134,25 +134,26 @@ describe("PendingRow: 보낼 때 깜빡이지 않는다 (#4468)", () => {
     advance(1);
     const mark = screen.getByRole("img", { name: "전송 중" });
     expect(mark.getAttribute("data-testid")).toBe("pending-slow");
-    // 글자 줄이 아니라 시계다: 행의 글자는 그대로이고, 시계 자신은 글자가 없으며 흐름 밖(`absolute`)이다.
+    // 글자 줄이 아니라 시계다: 행의 글자는 그대로이고, 시계 자신은 글자가 없으며 흐름 밖(`[data-send-pending]` — tokens.css의 절대 배치)이다.
     expect(article().textContent).toBe(before);
     expect(mark.textContent).toBe("");
-    expect(mark.className).toContain("absolute");
+    expect(mark.closest("[data-send-pending]")).not.toBeNull();
     expect(mark.querySelector("svg")?.getAttribute("class")).toContain("lucide-clock");
     expect(screen.queryByTestId("pending-sending")).toBeNull();
-    // 머리 행에서는 시각 바로 곁(시각 상자 안의 `absolute`)에 선다.
-    expect(within(screen.getByTestId("pending-time")).getByTestId("pending-slow")).toBe(mark);
+    // #6852: 머리 행에서도 시각 옆이 아니라 글의 오른쪽(배치가 없는 jsdom에서는 잴 글줄이 없어 글 아래 한 줄)이다.
+    expect(within(screen.getByTestId("pending-time")).queryByTestId("pending-slow")).toBeNull();
+    expect(mark.closest('[data-testid="pending-below"], [data-testid="pending-beside"]')).not.toBeNull();
   });
 
-  it("이미 느린 전송으로 마운트되면(가상 목록이 되돌려 놓은 행) 첫 렌더부터 시계가 서 있고, 이어지는 행은 거터에 선다", () => {
+  it("이미 느린 전송으로 마운트되면(가상 목록이 되돌려 놓은 행) 첫 렌더부터 시계가 서 있고, 이어지는 행도 글의 오른쪽 자리다(왼쪽 칸 0)", () => {
     mount(row({ createdAtMs: T0 - 3000 }), false);
     const mark = screen.getByTestId("pending-slow");
     expect(mark.getAttribute("aria-label")).toBe("전송 중");
-    // 이어지는 행에는 시각이 없다(서버 사본도 같다): 시계는 거터(시각이 서는 자리)에 `right-0 top-0`으로 앉는다.
+    // 이어지는 행에는 시각이 없다(서버 사본도 같다). #6852: 시계는 왼쪽 칸(거터)에 서지 않고 본문 칸의 표시 자리에 선다.
     expect(screen.queryByTestId("pending-time")).toBeNull();
-    expect(mark.className).toContain("absolute");
-    expect(mark.className).toContain("right-0");
-    expect(mark.parentElement?.className).toContain("relative");
+    const gutter = article().firstElementChild;
+    expect(gutter?.contains(mark)).toBe(false);
+    expect(mark.closest('[data-testid="pending-below"], [data-testid="pending-beside"]')).not.toBeNull();
     // 보낸 시각이 지금보다 미래여도(기기 시계가 뒤로 감김) 기다림은 정확히 1.5초다. 묶지 않으면 대기가 미래까지의 거리(30일 =
     // 2^31-1 ms 초과)가 되고, 타이머는 그런 값을 1ms 로 바꿔 곧바로 터뜨린다(브라우저와 가짜 타이머가 같다) — 문턱 직전에 이미 서 있다.
     cleanup();
@@ -164,9 +165,9 @@ describe("PendingRow: 보낼 때 깜빡이지 않는다 (#4468)", () => {
     expect(screen.getByTestId("pending-slow")).toBeTruthy();
   });
 
-  it("실패: 기존 그대로 — 실패 줄과 아이콘 둘이 서고 본문은 흐리며 시계는 없다 (오래된 행이어도)", () => {
+  it("실패: 아이콘 둘이 서고 본문은 흐리며 시계는 없다 (오래된 행이어도). 줄에 이유 글은 없다(#6852)", () => {
     mount(row({ status: "failed", createdAtMs: T0 - 10_000 }));
-    expect(screen.getByTestId("pending-failed").textContent).toBe("전송 실패");
+    expect(screen.queryByTestId("pending-failed")).toBeNull();
     expect(screen.getByTestId("pending-resend")).toBeTruthy();
     expect(screen.getByTestId("pending-discard")).toBeTruthy();
     expect(screen.queryByTestId("pending-slow")).toBeNull();
@@ -186,10 +187,10 @@ describe("PendingRow: 보낼 때 깜빡이지 않는다 (#4468)", () => {
     expect(screen.queryByTestId("pending-slow")).toBeNull();
     advance(1);
     expect(screen.getByTestId("pending-slow")).toBeTruthy();
-    // 다시 실패하면 시계는 걷히고 실패 줄이 선다.
+    // 다시 실패하면 시계는 걷히고(같은 자리에서 사라지는 중인 시계만 남는다 — 이름 없이) 아이콘 둘이 선다.
     view.rerender(tree(row({ status: "failed", createdAtMs: T0 - 10_000 }), true));
     expect(screen.queryByTestId("pending-slow")).toBeNull();
-    expect(screen.getByTestId("pending-failed")).toBeTruthy();
+    expect(screen.getByTestId("pending-actions")).toBeTruthy();
   });
 });
 

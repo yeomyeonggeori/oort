@@ -6719,6 +6719,172 @@ export const catalog: MessageCatalog = {
       "value": "處理中"
     }
   ],
+  "timeline.send.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "timeline.send.discardAll": [
+    {
+      "type": 0,
+      "value": "全部刪除"
+    }
+  ],
+  "timeline.send.discardAllBody": [
+    {
+      "type": 0,
+      "value": "僅從此裝置刪除，刪除後無法復原。"
+    }
+  ],
+  "timeline.send.discardAllConfirm": [
+    {
+      "type": 0,
+      "value": "刪除 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則"
+    }
+  ],
+  "timeline.send.discardAllTitle": [
+    {
+      "type": 0,
+      "value": "要刪除 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則未傳送的訊息嗎？"
+    }
+  ],
+  "timeline.send.failedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則訊息未傳送"
+    }
+  ],
+  "timeline.send.reasonAndAction": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "timeline.send.reasonBusy": [
+    {
+      "type": 0,
+      "value": "伺服器忙碌中，未能傳送。請稍後再試"
+    }
+  ],
+  "timeline.send.reasonForbidden": [
+    {
+      "type": 0,
+      "value": "你無法在此對話中傳送訊息"
+    }
+  ],
+  "timeline.send.reasonNotFound": [
+    {
+      "type": 0,
+      "value": "找不到要回覆的訊息，未能傳送"
+    }
+  ],
+  "timeline.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "處於離線狀態，未能傳送"
+    }
+  ],
+  "timeline.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "伺服器未接受此訊息"
+    }
+  ],
+  "timeline.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "無法連線至伺服器，未能傳送"
+    }
+  ],
+  "timeline.send.reasonServerError": [
+    {
+      "type": 0,
+      "value": "伺服器發生問題，未能傳送"
+    }
+  ],
+  "timeline.send.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "因不明問題未能傳送"
+    }
+  ],
+  "timeline.send.resendAll": [
+    {
+      "type": 0,
+      "value": "全部重新傳送（"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則）"
+    }
+  ],
+  "timeline.send.retrying": [
+    {
+      "type": 0,
+      "value": "正在重新傳送"
+    }
+  ],
+  "timeline.send.showReason": [
+    {
+      "type": 0,
+      "value": "查看原因"
+    }
+  ],
+  "timeline.send.toComposer": [
+    {
+      "type": 0,
+      "value": "放回輸入框"
+    }
+  ],
+  "timeline.send.toComposerBlocked": [
+    {
+      "type": 0,
+      "value": "輸入框裡已有未傳送的內容"
+    }
+  ],
+  "timeline.send.waitingOnline": [
+    {
+      "type": 0,
+      "value": "連線後傳送"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,
