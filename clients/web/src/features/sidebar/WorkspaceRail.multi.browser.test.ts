@@ -400,7 +400,10 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
             const markerRect = marker.getBoundingClientRect();
             const markerStyle = getComputedStyle(marker);
             const gaps = tileRects.slice(1).map((rect, idx) => Math.round(rect.top - tileRects[idx]!.bottom));
+            const addRect = document.querySelector<HTMLElement>('[data-testid="add-workspace"]')!.getBoundingClientRect();
             return {
+              addWidth: Math.round(addRect.width),
+              addHeight: Math.round(addRect.height),
               tileCount: tiles.length,
               ariaCurrentCount: document.querySelectorAll(
                 '[data-testid="workspace-tile-list"] [aria-current]'
@@ -425,6 +428,9 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
           expect(metrics.tileCount, `${rig.engine} ${colorScheme}`).toBe(9);
           expect(metrics.ariaCurrentCount, `${rig.engine} ${colorScheme}`).toBe(1);
           expect(metrics.railWidth, `${rig.engine} ${colorScheme}`).toBe(56);
+          // #6849: 「+」의 누르는 자리는 44 이상(아홉 타일 아래에서도).
+          expect(metrics.addWidth, `${rig.engine} ${colorScheme} +`).toBeGreaterThanOrEqual(44);
+          expect(metrics.addHeight, `${rig.engine} ${colorScheme} +`).toBeGreaterThanOrEqual(44);
           expect(metrics.tileWidths.every((w) => w === 44), `${rig.engine} ${colorScheme}`).toBe(true);
           expect(metrics.tileHeights.every((h) => h === 44), `${rig.engine} ${colorScheme}`).toBe(true);
           expect(metrics.gaps.every((g) => g === 8), `${rig.engine} ${colorScheme}`).toBe(true);
@@ -710,7 +716,10 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
         await page.getByTestId("onboarding-sign-in").waitFor({ state: "visible", timeout: 15_000 });
         expect(await page.getByTestId("login-email").inputValue()).toBe("member2@example.test");
         expect(await page.getByTestId("login-password").inputValue()).toBe("");
-        expect(await page.getByTestId("login-workspace").inputValue()).toBe(ACCOUNT_SEEDS[1]!.workspaceId);
+        // #6849: 칸은 날 ID가 아니라 이 기기 장부의 이름이고 고칠 수 없다. 아래 로그인이 통하는 것이 보내는 값은 그대로
+        // ID라는 증거다(이 시험대의 서버는 ID · 영문 이름만 받는다).
+        expect(await page.getByTestId("login-workspace").inputValue()).toBe(ACCOUNT_SEEDS[1]!.wsName);
+        expect(await page.getByTestId("login-workspace").getAttribute("readonly")).not.toBeNull();
 
         await page.getByTestId("login-password").fill("fixture-password");
         await page.getByTestId("login-submit").click();

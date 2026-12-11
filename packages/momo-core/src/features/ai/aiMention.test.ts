@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { RosterMember } from "../../lib/api";
 import { CLAUDE_SUBSCRIPTION_AGENT_PAUSED } from "./aiHubModel";
 import { agentWillNotAnswer, answeringMentionTarget, composerAgentNotice, mentionAnnotation } from "./aiMention";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+
+// 문장은 사전에 있다(#6831). 제품과 같은 한국어 생성물로 풀어 예전과 같은 문장을 단정한다.
+const koFm = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog }) as unknown as Parameters<typeof mentionAnnotation>[0];
 
 const VIEWER = "00000000-0000-7000-8000-00000000000a";
 const OWNER = "00000000-0000-7000-8000-00000000000b";
@@ -61,55 +66,55 @@ const pausedMine = agent({
 
 describe("mentionAnnotation", () => {
   it("writes the second line from the core labels, for each kind of agent", () => {
-    expect(mentionAnnotation(teamKey, VIEWER)).toMatchObject({ line: "팀 키 · 누구나", badge: "팀 키", locked: false });
-    expect(mentionAnnotation(mineSub, VIEWER)).toMatchObject({
+    expect(mentionAnnotation(koFm, teamKey, VIEWER)).toMatchObject({ line: "팀 키 · 누구나", badge: "팀 키", locked: false });
+    expect(mentionAnnotation(koFm, mineSub, VIEWER)).toMatchObject({
       line: "내 구독 · 나만 부를 수 있어요",
       badge: "내 구독",
       locked: false,
     });
-    expect(mentionAnnotation(otherSub, VIEWER)).toMatchObject({
+    expect(mentionAnnotation(koFm, otherSub, VIEWER)).toMatchObject({
       line: "민수 님 개인 구독 · 민수 님만 부를 수 있어요 · 맥 꺼짐",
       badge: "민수 님만",
       locked: true,
     });
-    expect(mentionAnnotation(otherKey, VIEWER)?.locked).toBe(true);
-    expect(mentionAnnotation(otherKey, VIEWER)?.line).toBe("개인 키 · 민수 님만");
-    expect(mentionAnnotation(pausedMine, VIEWER)?.line).toBe("내 구독 · 나만 부를 수 있어요 · 문의 중");
+    expect(mentionAnnotation(koFm, otherKey, VIEWER)?.locked).toBe(true);
+    expect(mentionAnnotation(koFm, otherKey, VIEWER)?.line).toBe("개인 키 · 민수 님만");
+    expect(mentionAnnotation(koFm, pausedMine, VIEWER)?.line).toBe("내 구독 · 나만 부를 수 있어요 · 문의 중");
   });
 
   it("draws nothing for a human, or for an agent the server did not describe", () => {
-    expect(mentionAnnotation(agent({ handle: "h", kind: "human" }), VIEWER)).toBeNull();
-    expect(mentionAnnotation(agent({ handle: "old" }), VIEWER)).toBeNull();
+    expect(mentionAnnotation(koFm, agent({ handle: "h", kind: "human" }), VIEWER)).toBeNull();
+    expect(mentionAnnotation(koFm, agent({ handle: "old" }), VIEWER)).toBeNull();
   });
 
   it("does not lock the owner out of their own agent when the viewer is unknown", () => {
-    expect(mentionAnnotation(otherSub, null)?.locked).toBe(false);
+    expect(mentionAnnotation(koFm, otherSub, null)?.locked).toBe(false);
   });
 });
 
 describe("composerAgentNotice", () => {
   it("names the owner when the viewer cannot call the agent", () => {
-    expect(composerAgentNotice([otherSub], VIEWER)).toBe(
+    expect(composerAgentNotice(koFm, [otherSub], VIEWER)).toBe(
       "민수의 Claude Code는 민수 님만 부를 수 있어요. 보내도 답하지 않아요."
     );
-    expect(composerAgentNotice([otherKey], VIEWER)).toContain("민수 님만 부를 수 있어요. 보내도 답하지 않아요.");
+    expect(composerAgentNotice(koFm, [otherKey], VIEWER)).toContain("민수 님만 부를 수 있어요. 보내도 답하지 않아요.");
   });
 
   it("says nothing for agents the viewer can call", () => {
-    expect(composerAgentNotice([teamKey, mineSub], VIEWER)).toBeNull();
-    expect(composerAgentNotice([], VIEWER)).toBeNull();
+    expect(composerAgentNotice(koFm, [teamKey, mineSub], VIEWER)).toBeNull();
+    expect(composerAgentNotice(koFm, [], VIEWER)).toBeNull();
     // 소유자를 알 수 없으면 비소유자 안내를 만들지 않는다(소유자 본인에게 거짓을 말하는 쪽이 더 나쁘다).
-    expect(composerAgentNotice([otherSub], null)).toBeNull();
+    expect(composerAgentNotice(koFm, [otherSub], null)).toBeNull();
   });
 
   it("says why a Claude agent that is paused will not answer, even to its owner", () => {
-    const line = composerAgentNotice([pausedMine], VIEWER);
+    const line = composerAgentNotice(koFm, [pausedMine], VIEWER);
     expect(line).toBe("내 Claude는 Claude 구독 대행이 Anthropic 약관 확인 전까지 쉬고 있어요. 보내도 답하지 않아요.");
     expect(line).not.toContain("팀 키로 대신");
   });
 
   it("counts the rest when several agents are called", () => {
-    expect(composerAgentNotice([teamKey, otherSub, otherKey], VIEWER)).toBe(
+    expect(composerAgentNotice(koFm, [teamKey, otherSub, otherKey], VIEWER)).toBe(
       "민수의 Claude Code는 민수 님만 부를 수 있어요. 보내도 답하지 않아요. 외 1명도 답하지 않아요."
     );
   });
@@ -156,30 +161,30 @@ describe("answeringMentionTarget", () => {
 
 describe("큰 글자용 변형 (#3459)", () => {
   it("lineStatusFirst moves 문의 중 / 맥 꺼짐 to the front and keeps the same facts", () => {
-    expect(mentionAnnotation(pausedMine, VIEWER)?.lineStatusFirst).toBe("문의 중 · 내 구독 · 나만 부를 수 있어요");
-    expect(mentionAnnotation(otherSub, VIEWER)?.lineStatusFirst).toBe(
+    expect(mentionAnnotation(koFm, pausedMine, VIEWER)?.lineStatusFirst).toBe("문의 중 · 내 구독 · 나만 부를 수 있어요");
+    expect(mentionAnnotation(koFm, otherSub, VIEWER)?.lineStatusFirst).toBe(
       "맥 꺼짐 · 민수 님 개인 구독 · 민수 님만 부를 수 있어요"
     );
     // 상태가 없으면 본래 줄과 같다.
-    expect(mentionAnnotation(teamKey, VIEWER)?.lineStatusFirst).toBe(mentionAnnotation(teamKey, VIEWER)?.line);
-    expect(mentionAnnotation(otherKey, VIEWER)?.lineStatusFirst).toBe(mentionAnnotation(otherKey, VIEWER)?.line);
+    expect(mentionAnnotation(koFm, teamKey, VIEWER)?.lineStatusFirst).toBe(mentionAnnotation(koFm, teamKey, VIEWER)?.line);
+    expect(mentionAnnotation(koFm, otherKey, VIEWER)?.lineStatusFirst).toBe(mentionAnnotation(koFm, otherKey, VIEWER)?.line);
   });
 
   it("essentialFirst puts 보내도 답하지 않아요 in front without changing the facts", () => {
-    const normal = composerAgentNotice([otherSub], VIEWER);
-    const first = composerAgentNotice([otherSub], VIEWER, { essentialFirst: true });
+    const normal = composerAgentNotice(koFm, [otherSub], VIEWER);
+    const first = composerAgentNotice(koFm, [otherSub], VIEWER, { essentialFirst: true });
     expect(first).toBe("보내도 답하지 않아요. 민수의 Claude Code는 민수 님만 부를 수 있어요.");
     expect(first).not.toBe(normal);
-    expect(composerAgentNotice([pausedMine], VIEWER, { essentialFirst: true })?.startsWith("보내도 답하지 않아요.")).toBe(
+    expect(composerAgentNotice(koFm, [pausedMine], VIEWER, { essentialFirst: true })?.startsWith("보내도 답하지 않아요.")).toBe(
       true
     );
-    expect(composerAgentNotice([teamKey], VIEWER, { essentialFirst: true })).toBeNull();
+    expect(composerAgentNotice(koFm, [teamKey], VIEWER, { essentialFirst: true })).toBeNull();
   });
 
   it("only locked rows carry the screen-reader hint", () => {
-    expect(mentionAnnotation(otherSub, VIEWER)?.lockedHint).toBe("고를 수는 있어요. 보내도 답하지 않아요.");
-    expect(mentionAnnotation(otherKey, VIEWER)?.lockedHint).not.toBeNull();
-    expect(mentionAnnotation(mineSub, VIEWER)?.lockedHint).toBeNull();
-    expect(mentionAnnotation(pausedMine, VIEWER)?.lockedHint).toBeNull();
+    expect(mentionAnnotation(koFm, otherSub, VIEWER)?.lockedHint).toBe("고를 수는 있어요. 보내도 답하지 않아요.");
+    expect(mentionAnnotation(koFm, otherKey, VIEWER)?.lockedHint).not.toBeNull();
+    expect(mentionAnnotation(koFm, mineSub, VIEWER)?.lockedHint).toBeNull();
+    expect(mentionAnnotation(koFm, pausedMine, VIEWER)?.lockedHint).toBeNull();
   });
 });

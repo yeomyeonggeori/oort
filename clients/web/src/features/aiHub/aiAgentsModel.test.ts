@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { agentTableRows, createKindOptions, rosterStatusView } from "./aiAgentsModel";
 
 const WS = "w1";
@@ -26,7 +27,7 @@ const by = (rows: ReturnType<typeof agentTableRows>, handle: string) => {
 };
 
 describe("에이전트 표 행: 서버 값 → core 라벨", () => {
-  const rows = agentTableRows(MEMBERS, [], ME);
+  const rows = agentTableRows(koreanFormatMessage, MEMBERS, [], ME);
 
   it("팀 키는 누구나 · 팀 비용", () => {
     const r = by(rows, "김인턴");
@@ -70,11 +71,11 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
 
   it("사람 멤버는 표에 없다", () => {
     const human: RosterMember = { ...agent("h", "한지후"), kind: "human" };
-    expect(agentTableRows([human, ...MEMBERS], [], ME)).toHaveLength(MEMBERS.length);
+    expect(agentTableRows(koreanFormatMessage, [human, ...MEMBERS], [], ME)).toHaveLength(MEMBERS.length);
   });
 
   it("정지된 에이전트는 사용 중지가 문의 중보다 앞서고, paused 는 일시정지, paused 를 모르면 상태를 비운다", () => {
-    const rows2 = agentTableRows(
+    const rows2 = agentTableRows(koreanFormatMessage, 
       [
         agent("s", "정지", { brain: "team_key", status: "suspended" }),
         agent("p", "잠깐", { brain: "team_key", paused: true }),
@@ -93,10 +94,10 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
     const conns = [
       { agentMemberId: "o1", invocationScope: "owner_only", subscriptionHarness: "codex" },
     ] as never;
-    const known = agentTableRows(old, conns, ME);
+    const known = agentTableRows(koreanFormatMessage, old, conns, ME);
     expect(by(known, "옛구독").labels.brain).toBe("내 구독 (Codex)");
     expect(by(known, "옛팀").labels.brain).toBe("팀 AI 키");
-    const unknown = agentTableRows(old, null, ME);
+    const unknown = agentTableRows(koreanFormatMessage, old, null, ME);
     expect(by(unknown, "옛팀").labels.brain).toBeNull();
     expect(by(unknown, "옛팀").labels.callable).toBeNull();
   });
@@ -106,25 +107,25 @@ describe("만들기 2종 권한", () => {
   const ids = (o: ReturnType<typeof createKindOptions>) => o.map((x) => `${x.id}:${x.state}`);
 
   it("소유자·관리자는 팀과 외부가 열리고, 구독 종류는 없다(구독은 내 도구, ADR-0198)", () => {
-    expect(ids(createKindOptions({ mayCreate: true, externalProvided: true }))).toEqual([
+    expect(ids(createKindOptions(koreanFormatMessage, { mayCreate: true, externalProvided: true }))).toEqual([
       "team:available", "external:available",
     ]);
   });
 
   it("대상 칩은 실제 관문과 같은 말이다: 팀·외부는 소유자·관리자, 거절 문장도 같은 낱말", () => {
-    const opts = createKindOptions({ mayCreate: false, externalProvided: true });
+    const opts = createKindOptions(koreanFormatMessage, { mayCreate: false, externalProvided: true });
     expect(opts[0]?.audience).toBe("소유자·관리자");
     expect(opts[1]?.audience).toBe("소유자·관리자");
     expect(opts[0]?.reason).toContain("소유자·관리자");
   });
 
   it("권한이 없으면 둘 다 사유와 함께 잠긴다", () => {
-    const opts = createKindOptions({ mayCreate: false, externalProvided: true });
+    const opts = createKindOptions(koreanFormatMessage, { mayCreate: false, externalProvided: true });
     expect(opts.every((o) => o.state === "locked" && o.reason !== null)).toBe(true);
   });
 
   it("외부 초대가 없는 빌드는 외부만 잠긴다", () => {
-    const off = createKindOptions({ mayCreate: true, externalProvided: false });
+    const off = createKindOptions(koreanFormatMessage, { mayCreate: true, externalProvided: false });
     expect(off[1]).toMatchObject({ state: "locked" });
     expect(off[0]?.state).toBe("available");
   });
@@ -132,11 +133,11 @@ describe("만들기 2종 권한", () => {
 
 describe("/agents 목록 칩과 같은 상태 우선순위", () => {
   it("문의 중·맥 꺼짐은 활성보다 앞서고, 서버 사유가 없으면 활성이라 호출부가 프로필 판정으로 돌아간다", () => {
-    const get = (h: string) => rosterStatusView(MEMBERS.find((m) => m.handle === h) as RosterMember, ME);
+    const get = (h: string) => rosterStatusView(koreanFormatMessage, MEMBERS.find((m) => m.handle === h) as RosterMember, ME);
     expect(get("지후-claude")).toMatchObject({ label: "문의 중", tone: "mute" });
     expect(get("서연-codex")).toMatchObject({ label: "맥 꺼짐", tone: "warn" });
     expect(get("지후-codex")?.label).toBe("내 맥 켜짐");
     expect(get("김인턴")?.label).toBe("활성");
-    expect(rosterStatusView(agent("x", "구서버", { paused: undefined }), ME)).toBeNull();
+    expect(rosterStatusView(koreanFormatMessage, agent("x", "구서버", { paused: undefined }), ME)).toBeNull();
   });
 });

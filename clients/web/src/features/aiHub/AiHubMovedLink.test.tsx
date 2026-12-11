@@ -5,10 +5,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { AiHubMovedLink } from "./AiHubMovedLink";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-beforeAll(() => {
+// 안내 문구는 사전 키다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
+let koLocale: AppLocale;
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
 });
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -20,7 +26,14 @@ function mount(section: string): HTMLElement {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root?.render(createElement(MemoryRouter, null, createElement(AiHubMovedLink, { section }))));
+  act(() =>
+    root?.render(
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(MemoryRouter, null, createElement(AiHubMovedLink, { section })),
+      })
+    )
+  );
   return host;
 }
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 // =============================================================================
 // (#4711) RED PROOF ② (진행이 자기 잠금 식에 다시 끼어들지 않는다)와 낱말꼴 「명사 + 중」은 규칙이
@@ -89,9 +90,15 @@ function prop(call: string, attr: string): string {
   return found?.[1] ?? "";
 }
 
-/** `busyLabel="…"` 의 값. 넘기지 않았으면 null(= 기본값 「저장 중」을 쓴다). */
+/**
+ * `busyLabel="…"` 의 값, 또는 `busyLabel={formatMessage("키")}` 가 한국어 사전에서 그리는 문장.
+ * 넘기지 않았으면 null(= 기본값 「저장 중」을 쓴다).
+ */
 function busyLabel(call: string): string | null {
-  return /busyLabel="([^"]+)"/.exec(call)?.[1] ?? null;
+  const literal = /busyLabel="([^"]+)"/.exec(call)?.[1];
+  if (literal) return literal;
+  const key = /busyLabel=\{formatMessage\("([^"]+)"\)\}/.exec(call)?.[1];
+  return key ? koreanFormatMessage(key as never) : null;
 }
 
 /**
@@ -230,6 +237,7 @@ describe("RED PROOF ④ 진행은 노드를 갈아 끼우지 않는다", () => {
     // 지금 그 줄을 남기면 100px 안에 같은 말이 둘 선다.
     const file = FILES["LeaveWorkspaceRow.tsx"];
     expect(file).not.toContain("workspace-leave-pending");
-    expect(file.split("나가는 중").length - 1).toBe(1);
+    expect(file.split('"settings.leaveWorkspace.leaving"').length - 1).toBe(1);
+    expect(koreanFormatMessage("settings.leaveWorkspace.leaving")).toBe("나가는 중");
   });
 });

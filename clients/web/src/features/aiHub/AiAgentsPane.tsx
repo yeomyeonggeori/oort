@@ -9,7 +9,7 @@ import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
 import {
-  AI_AGENTS_PANE_COPY as COPY,
+  AI_AGENTS_PANE_KEYS as KEYS,
   aiHubSection,
   glossaryEntry,
 } from "@momo/core/features/ai/aiHubModel";
@@ -43,7 +43,8 @@ function CellLabel({ children }: { children: string }) {
 }
 
 function StatusCell({ status }: { status: AgentStatusView | null }) {
-  if (!status) return <span className="text-meta text-ink-muted">{COPY.statusUnknown}</span>;
+  const formatMessage = useFormatMessage();
+  if (!status) return <span className="text-meta text-ink-muted">{formatMessage(KEYS.statusUnknown)}</span>;
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       {/* `data-tone` 은 표의 세 톤(ok · warn · mute)을 그대로 남긴다: 칩의 뜻(`data-status-chip`)과 따로 읽는 시험이 있다. */}
@@ -56,8 +57,9 @@ function StatusCell({ status }: { status: AgentStatusView | null }) {
 }
 
 function CallableCell({ row }: { row: AgentTableRow }) {
+  const formatMessage = useFormatMessage();
   const { callable, lockedForViewer } = row.labels;
-  if (callable === null) return <span className="text-meta text-ink-muted">{COPY.unknownBrain}</span>;
+  if (callable === null) return <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>;
   // 한 사람만 부를 수 있으면 자물쇠(시안 10 H6). 호박색은 「내가」 부를 수 없을 때만이다.
   const onePerson = row.classification.callableBy === "owner" || lockedForViewer;
   return (
@@ -67,7 +69,7 @@ function CallableCell({ row }: { row: AgentTableRow }) {
       icon={onePerson ? <Lock aria-hidden="true" /> : undefined}
     >
       {callable}
-      {lockedForViewer && <span className="sr-only"> · {COPY.locked}</span>}
+      {lockedForViewer && <span className="sr-only"> · {formatMessage(KEYS.locked)}</span>}
     </StatusChip>
   );
 }
@@ -81,6 +83,7 @@ function AgentRow({
   member: RosterMember | null;
   highlighted: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const { labels } = row;
   // 줄 전체가 링크 하나다(시안 10 H6): 이름 링크의 `after` 상자가 줄(`relative`)을 덮는다. 칸의 글은 표 칸으로
   // 그대로 읽히고, 누르는 곳은 어디든 그 에이전트를 사이드바 「에이전트」 화면에서 연다.
@@ -112,20 +115,20 @@ function AgentRow({
         </div>
       </th>
       <td role="cell" className={`${TD} group-data-wide:whitespace-nowrap`} data-testid={`ai-agent-brain-${row.handle}`}>
-        <CellLabel>{COPY.columns.brain}</CellLabel>
-        {labels.brain ?? <span className="text-meta text-ink-muted">{COPY.unknownBrain}</span>}
+        <CellLabel>{formatMessage(KEYS.columns.brain)}</CellLabel>
+        {labels.brain ?? <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>}
       </td>
       <td role="cell" className={TD} data-testid={`ai-agent-callable-${row.handle}`}>
-        <CellLabel>{COPY.columns.callable}</CellLabel>
+        <CellLabel>{formatMessage(KEYS.columns.callable)}</CellLabel>
         <CallableCell row={row} />
       </td>
       <td role="cell" className={`${TD} group-data-wide:whitespace-nowrap`} data-testid={`ai-agent-cost-${row.handle}`}>
-        <CellLabel>{COPY.columns.cost}</CellLabel>
-        {labels.cost ?? <span className="text-meta text-ink-muted">{COPY.unknownBrain}</span>}
+        <CellLabel>{formatMessage(KEYS.columns.cost)}</CellLabel>
+        {labels.cost ?? <span className="text-meta text-ink-muted">{formatMessage(KEYS.unknownBrain)}</span>}
         <AgentUsageLine agentId={row.id} compact />
       </td>
       <td role="cell" className={`${TD} col-span-2 group-data-wide:col-auto group-data-wide:w-full`} data-testid={`ai-agent-status-${row.handle}`}>
-        <CellLabel>{COPY.columns.status}</CellLabel>
+        <CellLabel>{formatMessage(KEYS.columns.status)}</CellLabel>
         <div className="flex min-w-0 items-center justify-between gap-2">
           <StatusCell status={row.status} />
           <ChevronRight aria-hidden="true" data-row-chevron="" className="size-4 shrink-0 text-ink-muted" />
@@ -213,7 +216,12 @@ export function AiAgentsPane() {
   const rows =
     directory.isPending || directory.isError
       ? []
-      : agentTableRows(directory.directory.members, hosted.isPending ? null : (hosted.data ?? null), session.member.id);
+      : agentTableRows(
+          formatMessage,
+          directory.directory.members,
+          hosted.isPending ? null : (hosted.data ?? null),
+          session.member.id
+        );
 
   const membersById = new Map(
     (directory.isPending || directory.isError ? [] : directory.directory.members).map((m) => [m.id.toLowerCase(), m])
@@ -238,23 +246,23 @@ export function AiAgentsPane() {
       <HiddenAgentUsage workspaceId={workspaceId} />
       {/* 탭 머리 설명(시안 10 H6). 주 단추 「에이전트 만들기」는 화면 머리 하나뿐이다(같은 `?create=1` 로 이 창을 연다). */}
       <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="sr-only">{entry.term}</h2>
+        <h2 className="sr-only">{formatMessage(entry.termKey)}</h2>
         <p className="max-w-2xl break-keep text-label text-ink-muted" data-testid="ai-agents-tagline">
           {formatMessage("aiHub.agents.tagline")}
         </p>
       </div>
 
-      {offline && <InlineBanner tone="neutral" message={COPY.offline} testId="ai-agents-offline" />}
+      {offline && <InlineBanner tone="neutral" message={formatMessage(KEYS.offline)} testId="ai-agents-offline" />}
 
       {directory.isPending ? (
         <div role="status" aria-live="polite" data-testid="ai-agents-loading">
-          <span className="sr-only">{COPY.loading}</span>
+          <span className="sr-only">{formatMessage(KEYS.loading)}</span>
           <Skeleton ready={false} rows={4} className="py-3" />
         </div>
       ) : directory.isError ? (
         <InlineBanner
-          message={COPY.error}
-          actionLabel={COPY.retry}
+          message={formatMessage(KEYS.error)}
+          actionLabel={formatMessage(KEYS.retry)}
           onAction={() => void directory.refetch()}
           testId="ai-agents-error"
         />
@@ -268,8 +276,8 @@ export function AiAgentsPane() {
             <Bot />
           </span>
           <EmptyInvite
-            headline={COPY.empty}
-            detail={mayCreate ? COPY.emptyCanCreate : COPY.emptyCannotCreate}
+            headline={formatMessage(KEYS.empty)}
+            detail={mayCreate ? formatMessage(KEYS.emptyCanCreate) : formatMessage(KEYS.emptyCannotCreate)}
             actions={
               mayCreate ? (
                 <Button
@@ -280,7 +288,7 @@ export function AiAgentsPane() {
                   disabled={offline}
                   data-testid="ai-agents-empty-create"
                 >
-                  {COPY.create.button}
+                  {formatMessage(KEYS.create.button)}
                 </Button>
               ) : undefined
             }
@@ -296,20 +304,20 @@ export function AiAgentsPane() {
           className="group min-w-0 overflow-x-auto focus-visible:focus-ring"
           data-wide={layout.wide || undefined}
           role="region"
-          aria-label={COPY.tableLabel}
+          aria-label={formatMessage(KEYS.tableLabel)}
           // 가로로 미는 영역은 키보드로 닿아야 한다. 밀 것이 없으면 정차점도 아니다.
           tabIndex={layout.overflowing ? 0 : undefined}
           data-overflowing={layout.overflowing || undefined}
         >
           <table role="table" className="block w-full border-collapse group-data-wide:table" data-testid="ai-agents-table">
-            <caption className="sr-only">{COPY.tableLabel}</caption>
+            <caption className="sr-only">{formatMessage(KEYS.tableLabel)}</caption>
             <thead role="rowgroup" className="sr-only group-data-wide:not-sr-only group-data-wide:table-header-group">
               <tr role="row" className="border-b border-line">
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.agent}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.brain}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.callable}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.cost}</th>
-                <th scope="col" role="columnheader" className={TH}>{COPY.columns.status}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.agent)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.brain)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.callable)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.cost)}</th>
+                <th scope="col" role="columnheader" className={TH}>{formatMessage(KEYS.columns.status)}</th>
               </tr>
             </thead>
             <tbody role="rowgroup" className="block divide-y divide-line group-data-wide:table-row-group">

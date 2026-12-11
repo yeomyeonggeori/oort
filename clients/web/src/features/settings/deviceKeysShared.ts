@@ -1,3 +1,4 @@
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import type { DesktopHostDelivery } from "@/lib/tauri";
 
 /** This Mac's device key as the desktop shell says it (`device_key_status`). The 지시 서명 card and the composer's call line share it (#6739). */
@@ -20,19 +21,24 @@ export const DEVICE_KEYS_QUERY_KEY = (workspaceId: string) =>
  */
 export const DEVICE_KEYS_POLL_MS = 5_000;
 
-/** What the local workd did with a revocation letter, in one sentence (D-7). */
-export function hostDeliveryCopy(host: DesktopHostDelivery): string {
-  switch (host.state) {
-    case "delivered":
-      return "이 맥의 작업 호스트에도 바로 알렸어요.";
-    case "notRunning":
-      return "이 맥의 작업 호스트가 꺼져 있어서 서버를 거쳐 전달돼요.";
-    case "otherHost":
-      return "이 맥의 작업 호스트는 다른 워크스페이스 것이라 서버를 거쳐 전달돼요.";
-    case "refused":
-      return "이 맥의 작업 호스트가 받지 않았어요. 서버를 거쳐 전달돼요.";
-  }
-}
+/**
+ * What the local workd did with a revocation letter (D-7), said after the revocation itself. One whole
+ * sentence per state and per screen, so no language has to glue two sentences together.
+ */
+export const REVOKED_NOTICE_KEYS = {
+  delivered: "settings.deviceKeys.revokedDelivered",
+  notRunning: "settings.deviceKeys.revokedHostOff",
+  otherHost: "settings.deviceKeys.revokedOtherHost",
+  refused: "settings.deviceKeys.revokedRefused",
+} as const satisfies Record<DesktopHostDelivery["state"], PlainMessageKey>;
+
+/** The same, when unlinking a device also ended that phone's instruction approval (설정 › 기기). */
+export const PHONE_REVOKED_TOO_KEYS = {
+  delivered: "settings.devices.phoneRevokedDelivered",
+  notRunning: "settings.devices.phoneRevokedHostOff",
+  otherHost: "settings.devices.phoneRevokedOtherHost",
+  refused: "settings.devices.phoneRevokedRefused",
+} as const satisfies Record<DesktopHostDelivery["state"], PlainMessageKey>;
 
 // ---- what the approve panel says about a waiting phone (#3145) -----------------
 //
@@ -43,26 +49,25 @@ export function hostDeliveryCopy(host: DesktopHostDelivery): string {
 // registered and WHERE the name comes from, next to the fingerprint the person
 // compares. Both are aids: the fingerprint is what is trusted.
 
-const REGISTERED_AT = new Intl.DateTimeFormat("ko-KR", {
-  month: "long",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-/** 「9월 29일 오후 2:03 (12분 전)」. */
-export function registeredAtCopy(createdAtMs: number, nowMs: number): string {
+/** 「9월 29일 오후 2:03 (12분 전)」, in the viewer's language and zone. */
+export function registeredAtCopy(locale: LocaleService, createdAtMs: number, nowMs: number): string {
   const ago = Math.max(0, nowMs - createdAtMs);
   const minutes = Math.floor(ago / 60_000);
   const relative =
     minutes < 1
-      ? "방금"
+      ? locale.formatMessage("settings.deviceKeys.justNow")
       : minutes < 60
-        ? `${minutes}분 전`
+        ? locale.formatMessage("settings.deviceKeys.minutesAgo", { count: minutes })
         : minutes < 60 * 24
-          ? `${Math.floor(minutes / 60)}시간 전`
-          : `${Math.floor(minutes / (60 * 24))}일 전`;
-  return `${REGISTERED_AT.format(new Date(createdAtMs))} (${relative})`;
+          ? locale.formatMessage("settings.deviceKeys.hoursAgo", { count: Math.floor(minutes / 60) })
+          : locale.formatMessage("settings.deviceKeys.daysAgo", { count: Math.floor(minutes / (60 * 24)) });
+  const date = locale.formatDate(createdAtMs, {
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return locale.formatMessage("settings.deviceKeys.registeredAt", { date, relative });
 }
 
 export type PhoneNameOrigin = "matchesLink" | "notInLinks" | "unknown";
@@ -84,16 +89,14 @@ export function phoneNameOrigin(
   return same ? "matchesLink" : "notInLinks";
 }
 
-export const PHONE_NAME_ORIGIN_COPY: Record<PhoneNameOrigin, string> = {
-  matchesLink: "이 이름은 QR로 연결할 때 폰이 알린 이름과 같아요.",
-  notInLinks:
-    "이 이름은 연결된 기기 목록에 없어요. 방금 내가 연결한 폰이 아니라면 승인하지 마세요.",
-  unknown: "연결된 기기 목록을 불러오지 못해서 이름을 맞춰 보지 못했어요.",
-};
+export const PHONE_NAME_ORIGIN_KEYS = {
+  matchesLink: "settings.deviceKeys.nameMatchesLink",
+  notInLinks: "settings.deviceKeys.nameNotInLinks",
+  unknown: "settings.deviceKeys.nameUnknown",
+} as const satisfies Record<PhoneNameOrigin, PlainMessageKey>;
 
 /** Always said: the name is not something the Mac or the server verified. */
-export const PHONE_NAME_UNVERIFIED =
-  "이름은 폰이 스스로 정한 값이라 확인된 게 아니에요. 믿을 수 있는 건 지문이에요.";
+export const PHONE_NAME_UNVERIFIED_KEY = "settings.deviceKeys.nameUnverified" satisfies PlainMessageKey;
 
 function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
   const binary = atob(value);

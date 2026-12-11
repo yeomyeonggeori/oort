@@ -1,5 +1,4 @@
 {
-  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.createChannel.publicDetail": "工作区的任何正式成员都可以在浏览频道中找到并加入。",
   "timeline.addMember.createdDescriptionPublic": "已创建 {name} 频道。工作区的任何正式成员都可以在浏览频道中找到并加入。",
   "timeline.channelLeave.bodyPublicBrowse": "{name} 将从侧边栏消失。你可以随时通过浏览频道重新加入。",
@@ -48,5 +47,6 @@
   "timeline.send.discardAllTitle": "要删除 {count, number} 条未发送的消息吗？",
   "timeline.send.discardAllBody": "仅从此设备删除，删除后无法恢复。",
   "timeline.send.discardAllConfirm": "删除 {count, number} 条",
-  "timeline.send.cancel": "取消"
+  "timeline.send.cancel": "取消",
+  "timeline.send.reasonAndAction": "{reason} · {action}"
 }

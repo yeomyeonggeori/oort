@@ -898,6 +898,12 @@ export const catalog: MessageCatalog = {
       "value": "Iniciar sesión en otro espacio de trabajo"
     }
   ],
+  "auth.signIn.reauthWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "El espacio de trabajo en el que este dispositivo tenía la sesión iniciada. No se puede cambiar al volver a iniciar sesión."
+    }
+  ],
   "auth.signIn.tooManyAttempts": [
     {
       "type": 0,
@@ -7283,6 +7289,144 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Mensajes nuevos"
+    }
+  ],
+  "workspace.add.accountBody": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " · Tu espacio de trabajo actual sigue con la sesión iniciada."
+    }
+  ],
+  "workspace.add.createdGuide": [
+    {
+      "type": 0,
+      "value": "Las demás personas entran con un enlace de invitación. «Iniciar sesión» te pide la contraseña una vez."
+    }
+  ],
+  "workspace.add.emailHint": [
+    {
+      "type": 0,
+      "value": "El correo que usas en ese espacio de trabajo."
+    }
+  ],
+  "workspace.add.enterLater": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión más tarde"
+    }
+  ],
+  "workspace.add.enterPasswordHint": [
+    {
+      "type": 0,
+      "value": "Es la misma contraseña que usas en tu espacio de trabajo actual. Tu cuenta en el nuevo espacio de trabajo se creó con ella."
+    }
+  ],
+  "workspace.add.enterTitle": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión en "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.add.joinEmailHint": [
+    {
+      "type": 0,
+      "value": "El correo que usarás en este espacio de trabajo."
+    }
+  ],
+  "workspace.add.joinPasswordHint": [
+    {
+      "type": 0,
+      "value": "Cada espacio de trabajo tiene su propia cuenta. Puede ser distinta de la contraseña de tu espacio de trabajo actual."
+    }
+  ],
+  "workspace.add.joinSubmit": [
+    {
+      "type": 0,
+      "value": "Unirme e iniciar sesión"
+    }
+  ],
+  "workspace.add.linkBody": [
+    {
+      "type": 0,
+      "value": "Abriste un enlace. No se agrega ni se cambia nada hasta que elijas «Continuar»."
+    }
+  ],
+  "workspace.add.linkTargetInvite": [
+    {
+      "type": 0,
+      "value": "Un enlace de invitación a "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workspace.add.linkTargetServer": [
+    {
+      "type": 0,
+      "value": "La dirección de "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workspace.add.linkTitle": [
+    {
+      "type": 0,
+      "value": "¿Unirte a este espacio de trabajo?"
+    }
+  ],
+  "workspace.add.passwordHint": [
+    {
+      "type": 0,
+      "value": "Cada espacio de trabajo tiene su propia cuenta. Ingresa la contraseña de ese espacio de trabajo."
+    }
+  ],
+  "workspace.add.serverLabel": [
+    {
+      "type": 0,
+      "value": "Servidor"
+    }
+  ],
+  "workspace.add.signInLead": [
+    {
+      "type": 0,
+      "value": "Inicia sesión con el nombre del espacio de trabajo, tu correo y tu contraseña. Tu espacio de trabajo actual se queda como está."
+    }
+  ],
+  "workspace.add.signInTitle": [
+    {
+      "type": 0,
+      "value": "Ya tengo una cuenta"
+    }
+  ],
+  "workspace.add.slugLabel": [
+    {
+      "type": 0,
+      "value": "Nombre en inglés"
+    }
+  ],
+  "workspace.add.workspaceHint": [
+    {
+      "type": 0,
+      "value": "El nombre en inglés que se eligió al crearlo. También sirve el ID del espacio de trabajo."
     }
   ],
   "workspace.rail.reauthLabel": [

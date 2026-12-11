@@ -6,14 +6,27 @@ import {
   type AiDefaultsInput,
   type AiDefaultsTeamKey,
 } from "../settings/aiDefaults";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import type { MessageKey } from "../../i18n/generated/messages";
+import { createMessageCopy } from "../../testkit";
 import {
   AI_HUB_DEFAULT_ROWS,
-  AI_TEAM_KEYS_COPY,
-  defaultAiUnsetSentence,
+  AI_TEAM_AGENT_ROW_NAME_KO,
+  AI_TEAM_KEYS_KEYS,
+  aiDefaultFeatureRow,
+  defaultAiUnsetSentence as unsetKey,
   findLegacyTerms,
   teamKeyCompany,
   teamKeyFeatureUses,
+  teamKeyUsedByAgents,
 } from "./aiHubModel";
+
+// 문장은 사전에 있다(#6831). 제품과 같은 한국어 생성물로 키를 풀어 예전과 같은 문장을 단정한다.
+const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const ko = (key: string, values?: unknown) => (koCopy as (k: MessageKey, v?: unknown) => string)(key as MessageKey, values);
+const koFm = koCopy as unknown as Parameters<typeof teamKeyCompany>[0];
+const defaultAiUnsetSentence = (...args: Parameters<typeof unsetKey>) => ko(unsetKey(...args));
+const usesKo = (...args: Parameters<typeof teamKeyFeatureUses>) => teamKeyFeatureUses(...args).map((key) => ko(key));
 
 // AIH-6 (#3400): 「고르지 않으면」 문장이 코어 판정(resolveRow)과 서버 코드가 실제로 하는 일에서
 // 어긋나지 않는지 고정한다.
@@ -93,22 +106,39 @@ describe("기본 AI 표의 「고르지 않으면」 문장은 코어 판정과 
 
 describe("키 표의 보조 계산", () => {
   it("회사 이름: 아는 주소만 이름을 붙이고 모르는 주소는 주소 그대로", () => {
-    expect(teamKeyCompany("https://api.anthropic.com/v1")).toEqual({ name: "Anthropic", models: "Claude 모델" });
-    expect(teamKeyCompany("https://api.openai.com/v1")).toEqual({ name: "OpenAI", models: "GPT 모델" });
-    expect(teamKeyCompany("https://gateway.corp.example/v1")).toEqual({ name: "gateway.corp.example", models: null });
+    expect(teamKeyCompany(koFm, "https://api.anthropic.com/v1")).toEqual({ name: "Anthropic", models: "Claude 모델" });
+    expect(teamKeyCompany(koFm, "https://api.openai.com/v1")).toEqual({ name: "OpenAI", models: "GPT 모델" });
+    expect(teamKeyCompany(koFm, "https://gateway.corp.example/v1")).toEqual({ name: "gateway.corp.example", models: null });
   });
 
   it("쓰는 곳: 맨 위 키는 고르지 않은 기능을 모두 받고, 채널 요약은 고른 자리에서만 돈다", () => {
-    expect(teamKeyFeatureUses(0, { teamAgent: null, summary: null })).toEqual([
+    expect(usesKo(0, { teamAgent: null, summary: null })).toEqual([
       "말로 앱 설정 바꾸기",
       "팀 에이전트의 답",
       "첫 인사",
     ]);
-    expect(teamKeyFeatureUses(1, { teamAgent: null, summary: null })).toEqual([]);
-    expect(teamKeyFeatureUses(1, { teamAgent: 1, summary: 1 })).toEqual(["팀 에이전트의 답", "첫 인사", "채널 요약"]);
+    expect(usesKo(1, { teamAgent: null, summary: null })).toEqual([]);
+    expect(usesKo(1, { teamAgent: 1, summary: 1 })).toEqual(["팀 에이전트의 답", "첫 인사", "채널 요약"]);
     // 줄을 다른 자리로 옮기면 맨 위 키는 그 기능을 잃는다.
-    expect(teamKeyFeatureUses(0, { teamAgent: 1, summary: 1 })).toEqual(["말로 앱 설정 바꾸기"]);
-    expect(teamKeyFeatureUses(0, { teamAgent: 0, summary: 0 })).toContain("채널 요약");
+    expect(usesKo(0, { teamAgent: 1, summary: 1 })).toEqual(["말로 앱 설정 바꾸기"]);
+    expect(usesKo(0, { teamAgent: 0, summary: 0 })).toContain("채널 요약");
+  });
+});
+
+describe("사전으로 옮긴 문장 (#6831)", () => {
+  it("쓰는 에이전트 줄은 예전처럼 둘까지 이름을 대고 나머지는 수로 말한다", () => {
+    expect(teamKeyUsedByAgents([])).toBeNull();
+    const line = (names: string[]) => {
+      const ref = teamKeyUsedByAgents(names)!;
+      return ko(ref.key, ref.values);
+    };
+    expect(line(["oort"])).toBe("@oort");
+    expect(line(["oort", "hermes"])).toBe("@oort, @hermes");
+    expect(line(["oort", "hermes", "a", "b"])).toBe("@oort, @hermes 외 2명");
+  });
+
+  it("다음 단계 카드가 부르는 줄 이름(한국어 다리)은 표의 줄 이름과 같다", () => {
+    expect(ko(aiDefaultFeatureRow("teamAgent").featureKey)).toBe(AI_TEAM_AGENT_ROW_NAME_KO);
   });
 });
 
@@ -120,8 +150,10 @@ describe("문구 규칙", () => {
       if (typeof value === "string") texts.push(value);
       else if (typeof value === "object" && value !== null) Object.values(value).forEach(walk);
     };
-    walk(AI_TEAM_KEYS_COPY);
-    for (const row of AI_HUB_DEFAULT_ROWS) texts.push(row.feature, row.hint, row.servesText);
+    walk(AI_TEAM_KEYS_KEYS);
+    for (let i = 0; i < texts.length; i += 1) texts[i] = ko(texts[i]!);
+    for (const row of AI_HUB_DEFAULT_ROWS) texts.push(ko(row.featureKey), ko(row.hintKey), ko(row.servesTextKey));
+    expect(texts).toContain("아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요.");
     for (const id of rows) {
       for (const status of Object.keys(STATES) as AiDefaultsTeamKey["status"][]) texts.push(defaultAiUnsetSentence(id, status));
     }

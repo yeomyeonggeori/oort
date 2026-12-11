@@ -1391,6 +1391,7 @@ export function MessageRow({
           : runStatus.map((run) => <RequestThoughtLine key={run.id} run={run} directory={directory} />))}
         {actions && (
           <ReactionChips
+            messageId={message.id}
             chips={actions.chips}
             directory={directory}
             myMemberId={actions.myMemberId}

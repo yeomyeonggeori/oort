@@ -1,5 +1,4 @@
 {
-  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.createChannel.publicDetail": "ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。",
   "timeline.addMember.createdDescriptionPublic": "{name} チャンネルを作成しました。ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。",
   "timeline.channelLeave.bodyPublicBrowse": "{name} がサイドバーから消えます。チャンネル一覧からいつでも戻れます。",
@@ -48,5 +47,6 @@
   "timeline.send.discardAllTitle": "送信できなかった{count, number}件のメッセージを削除しますか？",
   "timeline.send.discardAllBody": "この端末からのみ削除されます。削除したメッセージは元に戻せません。",
   "timeline.send.discardAllConfirm": "{count, number}件を削除",
-  "timeline.send.cancel": "キャンセル"
+  "timeline.send.cancel": "キャンセル",
+  "timeline.send.reasonAndAction": "{reason} · {action}"
 }

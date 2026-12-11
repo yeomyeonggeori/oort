@@ -1,5 +1,10 @@
 import {CLAUDE_SUBSCRIPTION_AGENT_PAUSED} from '@momo/core/features/ai/aiHubModel';
-import {composerAgentNotice, MENTION_LOCKED_HINT, mentionAnnotation} from '@momo/core/features/ai/aiMention';
+import {composerAgentNotice, MENTION_LOCKED_HINT_KEY, mentionAnnotation} from '@momo/core/features/ai/aiMention';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+
+// 코어 문장은 사전 키로 만든다(#6831). 시험은 폰이 쓰는 같은 한국어 생성물로 풀어 화면과 맞춘다.
+const koFm = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 import type {RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
@@ -143,8 +148,8 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     const lines = screen.getAllByTestId('mention-agent-line').map(n => n.props.children);
     const badges = screen.getAllByTestId('mention-badge').map(n => n.props.children);
     const agents = [teamKey, mineSub, otherSub, otherKey, pausedMine];
-    expect(lines).toEqual(agents.map(a => mentionAnnotation(a, VIEWER)?.line));
-    expect(badges).toEqual(agents.map(a => mentionAnnotation(a, VIEWER)?.badge));
+    expect(lines).toEqual(agents.map(a => mentionAnnotation(koFm, a, VIEWER)?.line));
+    expect(badges).toEqual(agents.map(a => mentionAnnotation(koFm, a, VIEWER)?.badge));
     // 코어가 비어 가는 경우를 막는 못: 문자열로도 한 번 못 박는다.
     expect(lines).toEqual([
       '팀 키 · 누구나',
@@ -206,7 +211,7 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     composer([otherSub]);
     openSheet();
     const label = screen.getByTestId('mention-option').props.accessibilityLabel as string;
-    expect(label).toContain(mentionAnnotation(otherSub, VIEWER)?.line);
+    expect(label).toContain(mentionAnnotation(koFm, otherSub, VIEWER)?.line);
     expect(label).toContain('에이전트');
   });
 
@@ -313,7 +318,7 @@ describe('입력창 위 한 줄 — 답하지 않을 에이전트를 부르는 �
     composer([teamKey, otherSub]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@sj 배포 확인해 줘');
     const notice = screen.getByTestId('composer-agent-notice');
-    expect(notice.props.children).toBe(composerAgentNotice([otherSub], VIEWER));
+    expect(notice.props.children).toBe(composerAgentNotice(koFm, [otherSub], VIEWER));
     expect(notice.props.children).toBe(
       '지후의 Claude Code는 지후 님만 부를 수 있어요. 보내도 답하지 않아요.',
     );
@@ -323,7 +328,7 @@ describe('입력창 위 한 줄 — 답하지 않을 에이전트를 부르는 �
     composer([pausedMine]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@pm 안녕 ');
     expect(screen.getByTestId('composer-agent-notice').props.children).toBe(
-      composerAgentNotice([pausedMine], VIEWER),
+      composerAgentNotice(koFm, [pausedMine], VIEWER),
     );
   });
 
@@ -422,7 +427,7 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     composer([otherSub, pausedMine, teamKey]);
     openSheet();
     const lines = screen.getAllByTestId('mention-agent-line').map(n => n.props.children);
-    expect(lines).toEqual([otherSub, pausedMine, teamKey].map(a => mentionAnnotation(a, VIEWER)?.lineStatusFirst));
+    expect(lines).toEqual([otherSub, pausedMine, teamKey].map(a => mentionAnnotation(koFm, a, VIEWER)?.lineStatusFirst));
     // 못 박는 문자열: 꼬리에서 앞으로 옮겼을 뿐 사실은 같다.
     expect(lines).toEqual([
       '맥 꺼짐 · 지후 님 개인 구독 · 지후 님만 부를 수 있어요',
@@ -433,14 +438,14 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     expect(lines[0].slice(0, 5)).toBe('맥 꺼짐 ');
     expect(lines[1].slice(0, 5)).toBe('문의 중 ');
     const label = screen.getAllByTestId('mention-option')[1].props.accessibilityLabel as string;
-    expect(label).toContain(mentionAnnotation(pausedMine, VIEWER)?.line);
+    expect(label).toContain(mentionAnnotation(koFm, pausedMine, VIEWER)?.line);
   });
 
   it('두 줄 크기에서는 본래 순서다', () => {
     composer([pausedMine]);
     openSheet();
     expect(screen.getByTestId('mention-agent-line').props.children).toBe(
-      mentionAnnotation(pausedMine, VIEWER)?.line,
+      mentionAnnotation(koFm, pausedMine, VIEWER)?.line,
     );
   });
 
@@ -483,7 +488,7 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     const large = composer([otherSub]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@sj 안녕 ');
     const notice = screen.getByTestId('composer-agent-notice');
-    expect(notice.props.children).toBe(composerAgentNotice([otherSub], VIEWER, {essentialFirst: true}));
+    expect(notice.props.children).toBe(composerAgentNotice(koFm, [otherSub], VIEWER, {essentialFirst: true}));
     expect(notice.props.children.startsWith('보내도 답하지 않아요.')).toBe(true);
     // 같은 사실이다: 순서만 다르다.
     expect(notice.props.children).toContain('지후 님만 부를 수 있어요.');
@@ -493,7 +498,7 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     composer([pausedMine]);
     fireEvent.changeText(screen.getByTestId('composer-input'), '@pm 안녕 ');
     expect(screen.getByTestId('composer-agent-notice').props.children).toBe(
-      composerAgentNotice([pausedMine], VIEWER),
+      composerAgentNotice(koFm, [pausedMine], VIEWER),
     );
   });
 
@@ -506,7 +511,7 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     const input = screen.getByTestId('composer-input');
     fireEvent.changeText(input, '@sj 안');
     expect(announce).toHaveBeenCalledTimes(1);
-    expect(announce).toHaveBeenCalledWith(composerAgentNotice([otherSub], VIEWER));
+    expect(announce).toHaveBeenCalledWith(composerAgentNotice(koFm, [otherSub], VIEWER));
     fireEvent.changeText(input, '@sj 안녕');
     expect(announce).toHaveBeenCalledTimes(1);
     fireEvent.changeText(input, '안녕');
@@ -537,9 +542,9 @@ describe('후속 (#3459) — 큰 글자에서도 지켜지는 말', () => {
     const rows = screen.getAllByTestId('mention-option');
     expect(rows[0].props.accessibilityHint).toBeUndefined();
     expect(rows[3].props.accessibilityHint).toBeUndefined();
-    expect(rows[1].props.accessibilityHint).toBe(MENTION_LOCKED_HINT);
-    expect(rows[2].props.accessibilityHint).toBe(MENTION_LOCKED_HINT);
-    expect(MENTION_LOCKED_HINT).toBe('고를 수는 있어요. 보내도 답하지 않아요.');
+    expect(rows[1].props.accessibilityHint).toBe(koFm(MENTION_LOCKED_HINT_KEY));
+    expect(rows[2].props.accessibilityHint).toBe(koFm(MENTION_LOCKED_HINT_KEY));
+    expect(koFm(MENTION_LOCKED_HINT_KEY)).toBe('고를 수는 있어요. 보내도 답하지 않아요.');
     // `disabled` 로 말하면 VoiceOver 가 「흐림」이라 읽어 선택까지 막힌 것처럼 들린다.
     expect(rows[1].props.accessibilityState?.disabled).not.toBe(true);
     fireEvent.press(rows[1]);

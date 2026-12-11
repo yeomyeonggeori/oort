@@ -12,7 +12,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { AI_HUB_NAV_COPY } from "@momo/core/features/ai/aiHubModel";
+import { AI_AGENTS_PANE_KEYS, AI_HUB_NAV_KEYS } from "@momo/core/features/ai/aiHubModel";
 import { Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
@@ -210,10 +210,12 @@ function AgentListRow({
   onSelect: () => void;
   viewerId: string;
 }) {
+  const formatMessage = useFormatMessage();
   const current = signals[0];
   // 「AI」 표와 같은 우선순위: 문의 중·맥 꺼짐 같은 서버 사유가 있으면 「활성」보다 앞선다.
-  const server = rosterStatusView(agent, viewerId);
-  const serverSpecific = server !== null && server.label !== "활성";
+  const server = rosterStatusView(formatMessage, agent, viewerId);
+  // 「활성」은 사전 키로 푼 낱말과 견준다(화면 언어가 바뀌어도 같은 판정, #6831).
+  const serverSpecific = server !== null && server.label !== formatMessage(AI_AGENTS_PANE_KEYS.active);
   const lifecycle = serverSpecific
     ? server.label
     : lifecycleLabel(agent, profile, profilePending, profileFailed);
@@ -278,6 +280,7 @@ function AgentListRow({
 }
 
 export function AgentHubRoute() {
+  const formatMessage = useFormatMessage();
   const { workspaceId, connStatus, session } = useSession();
   const offline = useOffline();
   const railLive = connStatus === "connected";
@@ -388,7 +391,7 @@ export function AgentHubRoute() {
                 className="underline underline-offset-4 press focus-visible:focus-ring"
                 data-testid="agent-hub-to-ai"
               >
-                {AI_HUB_NAV_COPY.agentsPageLine}
+                {formatMessage(AI_HUB_NAV_KEYS.agentsPageLine)}
               </Link>
             </p>
           </div>

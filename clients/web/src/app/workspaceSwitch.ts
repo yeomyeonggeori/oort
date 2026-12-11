@@ -7,6 +7,7 @@ import {
   getCurrentSlot,
   subscribeAccountAdded,
   subscribeAccountErased,
+  subscribeAccountSwitch,
   switchAccount,
 } from "@/lib/session";
 
@@ -87,6 +88,16 @@ let revertSeq = 0;
 let slowTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingRevert: { slot: number; session: LoginResponse } | null = null;
 let pendingFocusSlot: number | null = null;
+/**
+ * 로그인한 채 「워크스페이스 추가」가 계정을 더하는 중(ADR-0227 D8 · I-8, #6849). 더하기가 이 탭의 칸을
+ * 바꾸는 바로 그 순간(`subscribeAccountSwitch`) 전환 상태로 올라가, 앞 워크스페이스의 화면이 새 칸의
+ * 토큰으로 한 프레임도 그려지지 않는다. 실패하면 칸이 바뀌지 않으므로 여기에 닿지 않는다.
+ */
+let adding: { fromSlot: number; fromSession: LoginResponse; targetLabel: string } | null = null;
+/** 더하기로 시작한 전환의 요청 번호(더하기가 채택에 실패해 칸을 되돌릴 때만 쓴다). */
+let addSwitchRequestId: number | null = null;
+/** 더하기가 방금 받은 로그인. 그 전환의 복원이 회전을 한 번 더 하지 않고 이것을 쓴다. */
+let addedSession: { requestId: number; slot: number; session: LoginResponse } | null = null;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -111,6 +122,8 @@ function revertToOrigin(
   error: WorkspaceSwitchError | null
 ): void {
   clearSlowTimer();
+  addSwitchRequestId = null;
+  addedSession = null;
   const canRevert = slotUsableInLedger(fromSlot);
   if (canRevert) {
     pendingRevert = { slot: fromSlot, session: fromSession };
@@ -295,6 +308,8 @@ export function completeWorkspaceSwitch(requestId: number): void {
   if (state.phase !== "switching" || state.requestId !== requestId) return;
   clearSlowTimer();
   pendingRevert = null;
+  addSwitchRequestId = null;
+  addedSession = null;
   resetWorkspaceScopedHash();
   state = { phase: "idle", error: null, revertSeq };
   notify();
@@ -396,6 +411,14 @@ export function dismissWorkspaceSwitchError(): void {
 
 // 재로그인(addAccount)으로 새 토큰이 채택되면 리마운트된 App이 추가 회전 없이 바로 열린다.
 subscribeAccountAdded(({ slot, session }) => {
+  if (
+    state.phase === "switching" &&
+    addSwitchRequestId === state.requestId &&
+    state.targetSlot === slot
+  ) {
+    addedSession = { requestId: state.requestId, slot, session };
+    return;
+  }
   if (state.phase !== "reauth") return;
   clearSlowTimer();
   pendingRevert = { slot, session };
@@ -417,9 +440,90 @@ subscribeAccountErased(({ slot }) => {
   }
 });
 
+/**
+ * 「워크스페이스 추가」가 계정을 더하기 직전에 부른다(ADR-0227 D8, #6849). 더하기가 성공해 이 탭의 칸이
+ * 바뀌면 그 순간 전환 상태로 올라가고(앞 화면을 비우고 뼈대), 실패하면 아무 일도 없다(I-8). 이미
+ * 전환 · 재로그인 중이면 false: 더하지 않는다.
+ */
+export function beginWorkspaceAdd(input: {
+  readonly fromSession: LoginResponse;
+  readonly fromSlot?: number;
+  readonly targetLabel: string;
+}): boolean {
+  if (state.phase !== "idle") return false;
+  adding = {
+    fromSlot: input.fromSlot ?? getCurrentSlot(),
+    fromSession: input.fromSession,
+    targetLabel: input.targetLabel,
+  };
+  return true;
+}
+
+/** 더하기가 끝났다(성공 · 실패 · 이미 있는 지금 계정). 다음 칸 바뀜은 더하기의 것이 아니다. */
+export function endWorkspaceAdd(): void {
+  adding = null;
+}
+
+/** 이 전환이 더하기의 것이면, 더하기가 받은 로그인(복원 회전 대신). 아니면 null. */
+export function peekAddedWorkspaceSession(
+  requestId: number,
+  slot: number
+): LoginResponse | null {
+  if (!addedSession || addedSession.requestId !== requestId || addedSession.slot !== slot) {
+    return null;
+  }
+  return addedSession.session;
+}
+
+// 더하기가 이 탭의 칸을 바꾼 순간: 전환 상태로 올린다(ADR-0227 D4 ② — 앞 화면을 즉시 비움).
+// 더하기가 채택에 실패해 칸을 앞으로 되돌리면(`addAccount`의 마지막 catch) 전환도 되돌린다.
+subscribeAccountSwitch(({ fromSlot, toSlot }) => {
+  if (
+    state.phase === "switching" &&
+    addSwitchRequestId === state.requestId &&
+    fromSlot === state.targetSlot &&
+    toSlot === state.fromSlot
+  ) {
+    nextRequestId += 1;
+    revertToOrigin(state.fromSlot, state.fromSession, null);
+    return;
+  }
+  if (!adding || state.phase !== "idle" || fromSlot !== adding.fromSlot) return;
+  const { fromSession, targetLabel } = adding;
+  adding = null;
+  clearSlowTimer();
+  const requestId = ++nextRequestId;
+  addSwitchRequestId = requestId;
+  addedSession = null;
+  pendingRevert = null;
+  pendingFocusSlot = null;
+  state = {
+    phase: "switching",
+    requestId,
+    fromSlot,
+    fromSession,
+    targetSlot: toSlot,
+    targetLabel: rowOf(getAccountLedger(), toSlot)?.workspaceName ?? targetLabel,
+    slow: false,
+    error: null,
+    revertSeq,
+  };
+  slowTimer = setTimeout(() => {
+    slowTimer = null;
+    if (state.phase === "switching" && state.requestId === requestId) {
+      state = { ...state, slow: true };
+      notify();
+    }
+  }, WORKSPACE_SWITCH_SLOW_MS);
+  notify();
+});
+
 /** 시험 전용: 모듈 상태를 초기 상태로 되돌린다. */
 export function resetWorkspaceSwitchForTest(): void {
   clearSlowTimer();
+  adding = null;
+  addSwitchRequestId = null;
+  addedSession = null;
   state = { phase: "idle", error: null, revertSeq: 0 };
   nextRequestId = 0;
   revertSeq = 0;

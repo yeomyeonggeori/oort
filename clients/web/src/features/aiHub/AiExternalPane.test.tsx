@@ -3,11 +3,11 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { findLegacyTerms, AI_EXTERNAL_ROWS, AI_EXTERNAL_COPY } from "@momo/core/features/ai/aiHubModel";
-import type { ExternalInput } from "./aiHubOverviewModel";
-import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { findLegacyTerms, AI_EXTERNAL_ROWS, AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
 import type { AppLocale } from "@/i18n/localeStore";
-import { koreanLocale } from "@/testing/koLocale";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+import type { ExternalInput } from "./aiHubOverviewModel";
 
 // AIH-8 (#3438): 「외부 연결」 목차와 상세 라우트. 본문 구획은 자리표시자로 바꿔 라우팅만 본다.
 
@@ -30,6 +30,7 @@ vi.mock("@/features/hostedAgents/PersonalAssistantsList", () => ({
 vi.mock("@/features/settings/AgentCredentialsSection", () => ({ AgentCredentialsSection: body("agents") }));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+// 화면 글은 사전 키다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
 let koLocale: AppLocale;
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -190,7 +191,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     for (const row of AI_EXTERNAL_ROWS) {
       for (const text of [row.title, row.summary, ...row.detail]) expect(findLegacyTerms(text), text).toEqual([]);
     }
-    expect(findLegacyTerms(AI_EXTERNAL_COPY.permission)).toEqual([]);
+    expect(findLegacyTerms(koreanFormatMessage(AI_EXTERNAL_KEYS.permission))).toEqual([]);
   });
 });
 

@@ -1,5 +1,4 @@
 {
-  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.createChannel.publicDetail": "Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre.",
   "timeline.addMember.createdDescriptionPublic": "{name} a été créé. Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre.",
   "timeline.channelLeave.bodyPublicBrowse": "{name} disparaîtra de votre barre latérale. Vous pourrez revenir à tout moment depuis le navigateur de canaux.",
@@ -48,5 +47,6 @@
   "timeline.send.discardAllTitle": "{count, plural, one {Supprimer # message non envoyé ?} other {Supprimer # messages non envoyés ?}}",
   "timeline.send.discardAllBody": "Ils ne sont supprimés que sur cet appareil. Cette action est irréversible.",
   "timeline.send.discardAllConfirm": "{count, plural, one {Supprimer # message} other {Supprimer # messages}}",
-  "timeline.send.cancel": "Annuler"
+  "timeline.send.cancel": "Annuler",
+  "timeline.send.reasonAndAction": "{reason} · {action}"
 }

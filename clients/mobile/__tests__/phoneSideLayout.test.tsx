@@ -362,6 +362,7 @@ describe('상태 칩 · 메아리 · 실패 — 같은 칸, 말풍선은 제자�
         <PendingRow pending={pending('failed')} startsGroup directory={DIRECTORY} onResend={() => {}} onDiscard={() => {}} />
       </FixedScheme>,
     );
+    for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     const reason = screen.getByTestId('pending-failed-reason');
     const failedRow = reason.parent as unknown as {props: {style?: unknown}};
     expect(ancestors(failedRow as never).some(style => style.justifyContent === 'flex-end' && style.flexDirection === 'row')).toBe(true);
@@ -385,11 +386,13 @@ describe('상태 칩 · 메아리 · 실패 — 같은 칸, 말풍선은 제자�
         <PendingRow pending={pending('failed', BASE)} startsGroup directory={DIRECTORY} onResend={() => {}} onDiscard={() => {}} />
       </FixedScheme>,
     );
-    const failed = screen.getByTestId('message-bubble');
-    expect(failed.props.accessible).toBe(true);
+    // 실패한 말풍선은 이유를 펼치는 단추다(#6838): 단추가 글쓴이 · 시각을 말하고, 아이콘 둘은 말풍선 밖에서 따로 읽힌다.
+    const failed = screen.getByTestId('message-bubble-press');
+    expect(failed.props.accessibilityRole).toBe('button');
     expect(failed.props.accessibilityLabel).toContain('나');
     expect(failed.props.accessibilityLabel).toContain(timeLabel(BASE));
-    expect(within(failed).queryAllByRole('button')).toHaveLength(0);
+    expect(within(failed).queryByTestId('pending-resend')).toBeNull();
+    expect(within(failed).queryByTestId('pending-discard')).toBeNull();
   });
 });
 

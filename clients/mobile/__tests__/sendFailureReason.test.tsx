@@ -2,7 +2,7 @@ import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {cleanup, render, screen, waitFor} from '@testing-library/react-native';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 
 import {FixedScheme} from '../src/design/theme';
@@ -64,6 +64,9 @@ describe('PendingRow — 못 보낸 이유의 한 줄', () => {
     ['rejected', '서버가 받지 못했어요'],
   ] as const)('%s: 완결된 문장 하나를 말하고 상태 코드·서버 원문이 없다', async (kind, sentence) => {
     mount(kind);
+    // 이유 줄은 늘 서 있지 않다(#6838): 옅은 말풍선을 누르면 펼쳐진다.
+    expect(screen.queryByTestId('pending-failed-reason')).toBeNull();
+    fireEvent.press(await screen.findByTestId('message-bubble-press'));
     await waitFor(() => expect(screen.getByTestId('pending-failed-reason')).toHaveTextContent(sentence));
     // 완성된 문장이라 어절 가운데서 꺾이지 않는다(5a M1, #5288) — `Sentence` 로 그린다. 깨뜨리면(날 `Text` 로) 빨개진다.
     expect(screen.getByTestId('pending-failed-reason').props.lineBreakStrategyIOS).toBe('hangul-word');
@@ -73,11 +76,13 @@ describe('PendingRow — 못 보낸 이유의 한 줄', () => {
 
   it('이유를 모르면 지금까지처럼 「전송 실패」만 말한다', async () => {
     mount(null);
+    fireEvent.press(await screen.findByTestId('message-bubble-press'));
     await waitFor(() => expect(screen.getByTestId('pending-failed-reason')).toHaveTextContent('전송 실패'));
   });
 
   it('영어 기기는 sentence case 문장이다', async () => {
     mount('offline', 'en-US');
+    fireEvent.press(await screen.findByTestId('message-bubble-press'));
     await waitFor(() =>
       expect(screen.getByTestId('pending-failed-reason')).toHaveTextContent("Couldn't send because you're offline"),
     );
@@ -101,6 +106,7 @@ describe('Timeline — 행마다 자기 이유를 받는다', () => {
         />
       </FixedScheme>,
     );
+    for (const bubble of await screen.findAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     const sentences = (await screen.findAllByTestId('pending-failed-reason')).map(node => node.props.children);
     expect(sentences).toEqual([
       '오프라인이라 보내지 못했어요',

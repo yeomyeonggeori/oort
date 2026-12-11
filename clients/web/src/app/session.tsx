@@ -38,6 +38,7 @@ import {
   getWorkspaceSwitchState,
   isActiveWorkspaceSwitchTarget,
   isCurrentSwitchRequest,
+  peekAddedWorkspaceSession,
   peekRevertSession,
   useWorkspaceSwitch,
 } from "@/app/workspaceSwitch";
@@ -171,11 +172,16 @@ export function useRestoredSession(): SessionLifecycle {
     setSession(null);
     setStatus("restoring");
     void (async () => {
-      let restored: LoginResponse | null = null;
+      // 「워크스페이스 추가」가 방금 받은 로그인으로 시작한 전환(#6849): 그 토큰이 이미 이 칸에 들어 있어
+      // 회전을 한 번 더 하지 않는다. 첫 내용(⑦)은 다른 전환과 같이 기다린다.
+      let restored: LoginResponse | null = peekAddedWorkspaceSession(
+        switchRequestId,
+        switchTargetSlot
+      );
       try {
-        await ensureSlotStoreReady(switchTargetSlot);
+        if (!restored) await ensureSlotStoreReady(switchTargetSlot);
         if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
-        restored = await restoreSession();
+        restored ??= await restoreSession();
         if (cancelled || !isCurrentSwitchRequest(switchRequestId)) return;
         if (!restored) {
           failWorkspaceSwitch(switchRequestId);

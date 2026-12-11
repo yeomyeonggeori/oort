@@ -59,11 +59,13 @@ import {
 } from '@momo/core/features/expressions/sendBundle';
 import type {Expression} from '@momo/core/features/expressions/types';
 import {forgetFailedSend, readStoredSends} from './failedSends';
+import type {SendFailure} from './sendMark';
 import {
   listenSendLine,
   restoreSendLine,
   sendLineDiscard,
   sendLineEntry,
+  sendLineFailure,
   sendLineFailureKind,
   sendLineResend,
   sendLineRows,
@@ -277,6 +279,18 @@ export interface UseTimelineResult {
    * 오류, 이 기기에 남은 것을 되살렸고 종류가 안 적힌 행)은 키가 없다 - 화면은 그때 「전송 실패」만 말한다.
    */
   failureKinds: ReadonlyMap<string, SendFailureKind>;
+  /**
+   * 못 보낸 글마다 줄의 사실(#6838): 이유 여덟 가운데 하나와 거절 판정. 말풍선 옆 연필(「입력창으로」)과 눌러 펼치는 이유 문장이 읽는다.
+   * 줄이 모르는 실패 행은 키가 없다.
+   */
+  failures: ReadonlyMap<string, SendFailure>;
+  /** 이 대화의 실패한 글을 모두 이 기기에서 지운다(#6838 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수를 돌려준다. */
+  discardAll: () => number;
+  /**
+   * 10초가 지난 기다리는 글을 지운다(#6838, 길게 누르면 뜨는 메뉴). 줄이 먼저 지운다: 요청이 날아가 있으면 줄이 거절하고(같은 열쇠의 요청을 서버가
+   * 받았을 수 있다) 행도 그대로다. 지웠으면 그 글의 요청은 더 나가지 않는다.
+   */
+  discardWaiting: (clientMsgId: string) => boolean;
   /**
    * 보내지 못한 메시지를 이 기기에서만 지운다(#5210). 판정은 코어 `discardPending` 이고 서버로 가는 길이
    * 없다. 지운 행을 돌려주고, 지우지 않았으면(보내는 중·이미 없음) null.
@@ -556,13 +570,23 @@ export function useTimeline(
   const [failureKinds, setFailureKinds] = useState<ReadonlyMap<string, SendFailureKind>>(
     () => new Map(),
   );
+  const [failures, setFailures] = useState<ReadonlyMap<string, SendFailure>>(() => new Map());
   const syncFailureKinds = useCallback(() => {
     const next = new Map<string, SendFailureKind>();
+    const facts = new Map<string, SendFailure>();
     for (const row of pendingRef.current) {
       if (!isFailedRow(row)) continue;
       const kind = sendLineFailureKind(row.clientMsgId);
       if (kind !== null) next.set(row.clientMsgId, kind);
+      const fact = sendLineFailure(row.clientMsgId);
+      if (fact !== null) facts.set(row.clientMsgId, fact);
     }
+    setFailures(current =>
+      current.size === facts.size &&
+      [...facts].every(([id, fact]) => current.get(id)?.reason === fact.reason && current.get(id)?.rejected === fact.rejected)
+        ? current
+        : facts,
+    );
     // 줄이 스스로 다시 보내는 동안 사건이 잦다: 같은 내용이면 같은 지도를 둬서 목록 전체를 다시 그리지 않는다.
     setFailureKinds(current =>
       current.size === next.size &&
@@ -771,8 +795,9 @@ export function useTimeline(
   // 나간다. 대상은 대화 화면 목록이 그리는 실패 행 전부다(`isChannelListEcho`: 밀어서 보낸 답글의 실패 행도 목록에 서므로 포함한다, #4888) - 단추가 센 수와
   // 보내는 수가 같다. 답글은 줄이 행의 `rootId` 로 답글 길을 탄다.
   const resendAll = useCallback(async () => {
+    // 거절된 글은 세지도 보내지도 않는다(#6838): 다시 보내도 같은 답이다 — 알약이 센 수(M)와 보내는 수가 같다.
     const failed = pendingRef.current.filter(
-      row => isFailedRow(row) && isChannelListEcho(row),
+      row => isFailedRow(row) && isChannelListEcho(row) && sendLineFailure(row.clientMsgId)?.rejected !== true,
     );
     for (const snapshot of failed) {
       const row = pendingRef.current.find(p => p.clientMsgId === snapshot.clientMsgId);
@@ -793,6 +818,30 @@ export function useTimeline(
       return result.discarded;
     },
     [updatePending, forgetRow, syncFailureKinds],
+  );
+
+  // 「모두 지우기」(#6838): 알약이 센 실패 행 전부(`isChannelListEcho` — 「모두 다시 보내기」와 같은 대상).
+  const discardAll = useCallback((): number => {
+    let gone = 0;
+    for (const row of pendingRef.current.filter(one => isFailedRow(one) && isChannelListEcho(one))) {
+      if (discard(row.clientMsgId) !== null) gone += 1;
+    }
+    return gone;
+  }, [discard]);
+
+  const discardWaiting = useCallback(
+    (clientMsgId: string): boolean => {
+      const row = pendingRef.current.find(p => p.clientMsgId === clientMsgId);
+      if (row === undefined || isFailedRow(row)) return false;
+      // 줄이 모르는 글은 지우지 않는다(줄이 거둬졌으면 이 행은 곧 실패 줄이다).
+      if (sendLineEntry(clientMsgId) === undefined) return false;
+      if (!sendLineDiscard(clientMsgId)) return false;
+      updatePending(list => removePending(list, clientMsgId));
+      forgetFailedSend(workspaceId, row.channelId, clientMsgId);
+      failureFeedbackRef.current.delete(clientMsgId);
+      return true;
+    },
+    [updatePending, workspaceId],
   );
 
   // ---- message actions (goal RN-C5) -----------------------------------------
@@ -1458,7 +1507,10 @@ export function useTimeline(
     resend,
     resendAll,
     failureKinds,
+    failures,
     discard,
+    discardAll,
+    discardWaiting,
     toggleReaction,
     editBody,
     removeMessage,

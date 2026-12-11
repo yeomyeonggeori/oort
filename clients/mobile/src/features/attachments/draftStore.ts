@@ -114,6 +114,29 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/**
+ * 이미 올라간 첨부를 입력창에 되돌린다(#6838 — 서버가 거절한 글의 「입력창으로」). 메시지에 묶이지 않은 첨부라 같은 id 로 다시 보낼 수 있다.
+ * 올리기가 끝난 칩(`uploaded`)으로 서고, 고른 파일이 없으니 썸네일 대신 아이콘이다. 상한(20개)을 넘는 것은 기존 거절 문장으로 말한다.
+ */
+export function adoptSentAttachments(key: string, attachments: readonly MessageAttachment[]): void {
+  if (attachments.length === 0) return;
+  const surface = read(key);
+  const incoming: AttachmentDraft[] = attachments
+    .filter(attachment => !surface.drafts.some(draft => draft.attachmentId === attachment.id))
+    .map(attachment => ({
+      localId: `sent-${attachment.id}`,
+      name: attachment.name,
+      mime: attachment.mime,
+      sizeBytes: attachment.sizeBytes,
+      sizeKnown: true,
+      status: 'uploaded',
+      progress: 1,
+      attachmentId: attachment.id,
+    }));
+  const {next, rejected} = admitDrafts(surface.drafts, incoming);
+  write(key, {...surface, drafts: next, rejected: surface.rejected + rejected});
+}
+
 /** null key is the attachment-free Composer shape used by isolated tests. */
 export function useAttachmentSurface(key: string | null): AttachmentSurface {
   return useSyncExternalStore(

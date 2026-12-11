@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { removeMyAvatar } from "@momo/core/lib/api";
+import type { PlainMessageKey } from "@momo/core/i18n";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { RosterMember } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
@@ -46,14 +48,15 @@ export function ProfileAvatarField({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const client = useQueryClient();
+  const formatMessage = useFormatMessage();
   const inputRef = useRef<HTMLInputElement>(null);
   const ownChangeRef = useRef<HTMLButtonElement>(null);
   const changeRef = externalChangeRef ?? ownChangeRef;
   const hintId = useId();
   const statusId = useId();
   const [progress, setProgress] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<PlainMessageKey | null>(null);
+  const [done, setDone] = useState<PlainMessageKey | null>(null);
 
   const refreshRoster = () =>
     client.invalidateQueries({ queryKey: ["roster", workspaceId] });
@@ -67,7 +70,7 @@ export function ProfileAvatarField({
     },
     onSuccess: async () => {
       await refreshRoster();
-      setDone(hadAvatarRef.current ? "프로필 사진을 바꿨어요." : "프로필 사진을 올렸어요.");
+      setDone(hadAvatarRef.current ? "settings.avatar.changed" : "settings.avatar.uploaded");
     },
     onError: (failure) => setError(memberAvatarUploadError(failure)),
   });
@@ -76,7 +79,7 @@ export function ProfileAvatarField({
     mutationFn: () => removeMyAvatar(workspaceId),
     onSuccess: async () => {
       await refreshRoster();
-      setDone("프로필 사진을 지웠어요.");
+      setDone("settings.avatar.removed");
       // 지운 단추는 사라졌다. 초점이 거기(또는 <body>)에 있으면 남는 단추로 옮긴다.
       const active = document.activeElement;
       if (
@@ -116,10 +119,14 @@ export function ProfileAvatarField({
   // 한 칸에 하나만 선다: 오류 > 진행 > 형제 잠금 사유 > 완료. 칸의 높이는 늘 예약해
   // 두므로(min-h-6) 문장이 나타나도 아래 폼이 밀리지 않는다.
   const status = uploading
-    ? `올리는 중 ${Math.round(progress * 100)}%.${hasAvatar ? " 끝나면 지울 수 있어요." : ""}`
+    ? formatMessage(hasAvatar ? "settings.avatar.uploadingProgressRemovable" : "settings.avatar.uploadingProgress", {
+        percent: String(Math.round(progress * 100)),
+      })
     : removing
-      ? "지우는 중이에요. 끝나면 다시 바꿀 수 있어요."
-      : done;
+      ? formatMessage("settings.avatar.removingStatus")
+      : done
+        ? formatMessage(done)
+        : null;
   const changeLocked = offline || removing;
   const describedBy =
     [hintId, offline ? "profile-offline-reason" : null, removing ? statusId : null]
@@ -138,8 +145,8 @@ export function ProfileAvatarField({
             uploading
               ? undefined
               : hasAvatar
-                ? "프로필 사진 바꾸기"
-                : "프로필 사진 올리기"
+                ? formatMessage("settings.avatar.changeAria")
+                : formatMessage("settings.avatar.uploadAria")
           }
           aria-describedby={describedBy}
           aria-disabled={changeLocked || undefined}
@@ -152,14 +159,18 @@ export function ProfileAvatarField({
           data-testid="profile-avatar-change"
         >
           {uploading && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {uploading ? "올리는 중" : hasAvatar ? "사진 바꾸기" : "사진 올리기"}
+          {uploading
+            ? formatMessage("settings.avatar.uploading")
+            : hasAvatar
+              ? formatMessage("settings.avatar.change")
+              : formatMessage("settings.avatar.upload")}
         </Button>
         {hasAvatar ? (
           <ConfirmButton
-            label="사진 지우기"
-            ariaLabel="프로필 사진 지우기"
-            question="프로필 사진을 지우면 이름의 첫 글자로 돌아가요."
-            confirmLabel="지우기"
+            label={formatMessage("settings.avatar.remove")}
+            ariaLabel={formatMessage("settings.avatar.removeAria")}
+            question={formatMessage("settings.avatar.removeQuestion")}
+            confirmLabel={formatMessage("settings.avatar.removeConfirm")}
             disabled={offline || uploading}
             describedBy={
               [offline ? "profile-offline-reason" : null, uploading ? statusId : null]
@@ -170,7 +181,7 @@ export function ProfileAvatarField({
               if (asking) setDone(null);
             }}
             busy={removing}
-            busyLabel="지우는 중"
+            busyLabel={formatMessage("settings.avatar.removing")}
             onConfirm={() => {
               setError(null);
               setDone(null);
@@ -192,7 +203,7 @@ export function ProfileAvatarField({
         />
       </div>
       <p id={hintId} className="text-meta text-ink-muted">
-        PNG, JPG, GIF, WebP. 5MB까지 올릴 수 있어요.
+        {formatMessage("settings.avatar.hint")}
       </p>
       <div className="min-h-6">
         <p
@@ -210,7 +221,7 @@ export function ProfileAvatarField({
             role="alert"
             data-testid="profile-avatar-error"
           >
-            {error}
+            {formatMessage(error)}
           </p>
         ) : null}
       </div>

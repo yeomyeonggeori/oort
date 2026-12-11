@@ -15,7 +15,9 @@ import { judgeAiMemoryStatus } from "@momo/core/features/ai/aiHubMemoryModel";
 import { isSurfaceProvided, serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import {
-  AI_TEAM_KEYS_COPY,
+  AI_TEAM_KEYS_KEYS,
+  AI_TEAM_FEATURE_KEYS,
+  teamKeyUsedByAgents,
   aiHubSection,
   glossaryEntry,
   teamKeyCompany,
@@ -205,7 +207,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
   const unlinkLocked = offline || (busy && !unlink.isPending);
   const pill = link ? linkPill({ link, offline, probe, checking: check.isPending }) : null;
   // 끊기 창 제목도 표와 같은 이름(회사)으로 부른다. 모르는 주소는 주소 이름 그대로.
-  const rowName = link ? teamKeyCompany(link.baseUrl).name : "";
+  const rowName = link ? teamKeyCompany(formatMessage, link.baseUrl).name : "";
 
   // 기본 AI 표가 읽는 팀 키 사실: AI과 같은 판정.
   const defaultsTeamKey: AiDefaultsTeamKey = linkQuery.isPending
@@ -309,7 +311,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
       >
         <CardHead
           icon={<KeyRound aria-hidden="true" />}
-          title={keysEntry.term}
+          title={formatMessage(keysEntry.termKey)}
           titleId="ai-team-keys-card-title"
           trailing={
             showAdd ? (
@@ -322,14 +324,14 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 data-testid="ai-team-add"
               >
                 <Plus aria-hidden="true" />
-                {AI_TEAM_KEYS_COPY.addKey}
+                {formatMessage(AI_TEAM_KEYS_KEYS.addKey)}
               </Button>
             ) : (
               <PermissionIndicator scope="operator" testId="ai-team-keys-permission" />
             )
           }
         />
-        <p className="max-w-2xl break-keep text-label text-ink-muted">{keysEntry.meaning}</p>
+        <p className="max-w-2xl break-keep text-label text-ink-muted">{formatMessage(keysEntry.meaningKey)}</p>
         {linkQuery.isPending ? (
           <Skeleton ready={false} rows={3} className="py-3" />
         ) : denied ? (
@@ -347,16 +349,16 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
               className={cn("hidden gap-3 border-b border-line px-2 py-2 text-meta text-ink-muted", hasRow && "sm:grid", COLS)}
               aria-hidden="true"
             >
-              <span>{AI_TEAM_KEYS_COPY.columns.company}</span>
-              <span>{AI_TEAM_KEYS_COPY.columns.key}</span>
-              <span>{AI_TEAM_KEYS_COPY.columns.usedBy}</span>
-              <span>{AI_TEAM_KEYS_COPY.columns.status}</span>
+              <span>{formatMessage(AI_TEAM_KEYS_KEYS.columns.company)}</span>
+              <span>{formatMessage(AI_TEAM_KEYS_KEYS.columns.key)}</span>
+              <span>{formatMessage(AI_TEAM_KEYS_KEYS.columns.usedBy)}</span>
+              <span>{formatMessage(AI_TEAM_KEYS_KEYS.columns.status)}</span>
             </div>
-            <ul className="flex min-w-0 flex-col" aria-label={AI_TEAM_KEYS_COPY.keysHeading}>
+            <ul className="flex min-w-0 flex-col" aria-label={formatMessage(AI_TEAM_KEYS_KEYS.keysHeading)}>
               {hasRow ? (
                 <KeyRow
                   testId="ai-link-row"
-                  company={teamKeyCompany(link.baseUrl)}
+                  company={teamKeyCompany(formatMessage, link.baseUrl)}
                   keyText={
                     configured
                       ? maskedBearer(link.bearerLast4)
@@ -364,8 +366,8 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                   }
                   keyMono={configured}
                   savedText={configured && link.updatedAtMs ? `${shortDate(link.updatedAtMs)} 저장` : null}
-                  badge={AI_TEAM_KEYS_COPY.firstKeyBadge}
-                  uses={usesFor(0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
+                  badge={formatMessage(AI_TEAM_KEYS_KEYS.firstKeyBadge)}
+                  uses={usesFor(formatMessage, 0, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
                   limits={legacy ? null : <KeyConsoleLink testId="ai-link-limits" baseUrl={link.baseUrl} />}
                   status={
                     <>
@@ -373,7 +375,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                       <span className="text-timestamp text-ink-muted" data-testid="ai-team-keys-checked">
                         {probe && !offline && probe.reason !== PROBE_NOT_RUN
                           ? `${formatMoment(probe.checkedAtMs)} 확인`
-                          : AI_TEAM_KEYS_COPY.lastCheckUnknown}
+                          : formatMessage(AI_TEAM_KEYS_KEYS.lastCheckUnknown)}
                       </span>
                     </>
                   }
@@ -427,7 +429,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                                   }}
                                   data-testid="ai-link-edit"
                                 >
-                                  {configured ? "키 바꾸기" : AI_TEAM_KEYS_COPY.addKey}
+                                  {configured ? "키 바꾸기" : formatMessage(AI_TEAM_KEYS_KEYS.addKey)}
                                 </DropdownMenuItem>
                               )}
                               {configured && (
@@ -454,9 +456,9 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 />
               ) : (
                 <li className="flex flex-col gap-1 px-2 py-3 text-body text-ink" data-testid="ai-link-empty">
-                  <span>{AI_TEAM_KEYS_COPY.emptyLine}</span>
+                  <span>{formatMessage(AI_TEAM_KEYS_KEYS.emptyLine)}</span>
                   <span className="text-meta text-ink-muted">
-                    {link.availability === "mock" ? AI_TEAM_KEYS_COPY.mockLine : AI_TEAM_KEYS_COPY.noAnswerLine}
+                    {link.availability === "mock" ? formatMessage(AI_TEAM_KEYS_KEYS.mockLine) : formatMessage(AI_TEAM_KEYS_KEYS.noAnswerLine)}
                   </span>
                 </li>
               )}
@@ -464,12 +466,12 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 <KeyRow
                   key={hop.position}
                   testId="ai-team-hop-row"
-                  company={teamKeyCompany(hop.baseUrl)}
-                  keyText={hop.bearerConfigured ? maskedBearer(hop.bearerLast4) : AI_TEAM_KEYS_COPY.keyNone}
+                  company={teamKeyCompany(formatMessage, hop.baseUrl)}
+                  keyText={hop.bearerConfigured ? maskedBearer(hop.bearerLast4) : formatMessage(AI_TEAM_KEYS_KEYS.keyNone)}
                   keyMono={hop.bearerConfigured}
                   savedText={hop.updatedAtMs ? `${shortDate(hop.updatedAtMs)} 저장` : null}
-                  badge={AI_TEAM_KEYS_COPY.fallbackBadge}
-                  uses={usesFor(hop.position, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
+                  badge={formatMessage(AI_TEAM_KEYS_KEYS.fallbackBadge)}
+                  uses={usesFor(formatMessage, hop.position, positions, defaultsKnown, agents, directory.isPending || hosted.isPending)}
                   status={<AiPill tone={hop.enabled ? "ok" : "mute"}>{hop.enabled ? "켜짐" : "꺼짐"}</AiPill>}
                   limits={hop.bearerConfigured ? <KeyConsoleLink testId="ai-team-hop-limits" baseUrl={hop.baseUrl} /> : null}
                   actions={null}
@@ -529,7 +531,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 data-testid="ai-team-chain-toggle"
               >
                 <ChevronRight className={cn("size-4 shrink-0 transition-transform", chainOpen && "rotate-90")} aria-hidden="true" />
-                {AI_TEAM_KEYS_COPY.chainToggle}
+                {formatMessage(AI_TEAM_KEYS_KEYS.chainToggle)}
               </button>
               {chainOpen && (
                 <div id="ai-team-keys-chain" className="min-w-0">
@@ -586,6 +588,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
 
 /** 이 키가 쓰이는 곳: 기능 이름과 대답하는 팀 에이전트. 읽지 못한 것은 아는 척하지 않는다. */
 function usesFor(
+  formatMessage: ReturnType<typeof useFormatMessage>,
   position: number,
   positions: { teamAgent: number | null; summary: number | null } | null,
   known: boolean,
@@ -593,8 +596,10 @@ function usesFor(
   loading: boolean
 ): { features: string[] | null; agents: string | null } {
   if (!known) return { features: null, agents: null };
-  const features = teamKeyFeatureUses(position, positions);
-  const answersAsTeamAgent = features.includes("팀 에이전트의 답");
+  const featureKeys = teamKeyFeatureUses(position, positions);
+  const answersAsTeamAgent = featureKeys.includes(AI_TEAM_FEATURE_KEYS.teamAgent);
+  const features = featureKeys.map((key) => formatMessage(key));
+  const usedBy = agents === null ? null : teamKeyUsedByAgents(agents.map((agent) => agent.name));
   return {
     features,
     agents: !answersAsTeamAgent
@@ -602,8 +607,10 @@ function usesFor(
       : loading
         ? ""
         : agents === null
-          ? AI_TEAM_KEYS_COPY.agentsUnknown
-          : AI_TEAM_KEYS_COPY.usedByAgents(agents.map((agent) => agent.name)),
+          ? formatMessage(AI_TEAM_KEYS_KEYS.agentsUnknown)
+          : usedBy
+            ? formatMessage(usedBy.key, usedBy.values as never)
+            : "",
   };
 }
 
@@ -631,6 +638,7 @@ function KeyRow({
   /** 키 줄 아래의 콘솔 링크 한 줄(#4110). */
   limits?: React.ReactNode;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <li className="flex min-w-0 flex-col gap-2 border-b border-line px-2 py-3" data-testid={testId}>
       <div className={cn("grid min-w-0 grid-cols-1 gap-2 sm:items-start sm:gap-3", COLS)}>
@@ -649,9 +657,9 @@ function KeyRow({
         </div>
         <div className="flex min-w-0 flex-col gap-1 text-meta" data-testid={`${testId}-uses`}>
           {uses.features === null ? (
-            <span className="text-ink-muted">{AI_TEAM_KEYS_COPY.usedByUnknown}</span>
+            <span className="text-ink-muted">{formatMessage(AI_TEAM_KEYS_KEYS.usedByUnknown)}</span>
           ) : uses.features.length === 0 ? (
-            <span className="text-ink-muted">{AI_TEAM_KEYS_COPY.usedByNobody}</span>
+            <span className="text-ink-muted">{formatMessage(AI_TEAM_KEYS_KEYS.usedByNobody)}</span>
           ) : (
             <span className="break-keep text-ink">{uses.features.join(" · ")}</span>
           )}
@@ -667,21 +675,23 @@ function KeyRow({
 
 /** 비운영자: 서버가 키를 보여 주지 않는다(403). 있다 없다를 지어내지 않고 요청 길만 둔다. */
 function NonOperatorNotice({ workspaceId, memberId }: { workspaceId: string; memberId: string }) {
+  const formatMessage = useFormatMessage();
   const directory = useDirectory(workspaceId);
   const { openDm, pendingMemberId, error } = useOpenDm();
   const operators = (directory.data ?? []).filter(
     (member) => member.kind === "human" && member.status === "active" && member.id !== memberId && member.role === "owner"
   );
   const first = operators[0];
+  const notice = teamKeyOperatorOnlyNotice(operators.length === 1 ? first.displayName : null);
   return (
     <div className="flex min-w-0 flex-col gap-3" role="status" data-testid="operator-notice">
       <p className="break-keep text-body text-ink" data-testid="ai-team-keys-readonly">
-        {teamKeyOperatorOnlyNotice(operators.length === 1 ? first.displayName : null)}
+        {formatMessage(notice.key, notice.values as never)}
       </p>
       <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-meta font-semibold text-ink-muted">{AI_TEAM_KEYS_COPY.requestHeading}</span>
+        <span className="text-meta font-semibold text-ink-muted">{formatMessage(AI_TEAM_KEYS_KEYS.requestHeading)}</span>
         {operators.length === 0 ? (
-          <span className="break-keep text-meta text-ink-muted">{AI_TEAM_KEYS_COPY.requestNoOperator}</span>
+          <span className="break-keep text-meta text-ink-muted">{formatMessage(AI_TEAM_KEYS_KEYS.requestNoOperator)}</span>
         ) : (
           <div className="flex flex-wrap gap-2">
             {operators.slice(0, 3).map((member) => (
@@ -695,7 +705,7 @@ function NonOperatorNotice({ workspaceId, memberId }: { workspaceId: string; mem
                 onClick={() => void openDm(member)}
                 data-testid="ai-team-keys-request"
               >
-                {AI_TEAM_KEYS_COPY.requestDm(member.displayName)}
+                {formatMessage("aiHub.teamKeys.requestDm", { name: member.displayName })}
               </Button>
             ))}
           </div>
@@ -705,7 +715,7 @@ function NonOperatorNotice({ workspaceId, memberId }: { workspaceId: string; mem
             {error.message}
           </span>
         )}
-        <span className="break-keep text-meta text-ink-muted">{AI_TEAM_KEYS_COPY.requestHint}</span>
+        <span className="break-keep text-meta text-ink-muted">{formatMessage(AI_TEAM_KEYS_KEYS.requestHint)}</span>
       </div>
     </div>
   );

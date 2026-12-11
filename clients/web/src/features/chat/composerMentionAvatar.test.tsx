@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
 import { ComposerAutocompleteList } from "./ComposerAutocompleteList";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { memberCandidates } from "./composerAutocomplete";
 
 // #3821: 멘션 목록은 사람과 에이전트의 사진(없으면 이니셜)을 같은 컴포넌트로 그린다.
@@ -35,7 +36,7 @@ describe("멘션 목록 아바타", () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    const candidates = memberCandidates(MEMBERS, "");
+    const candidates = memberCandidates(koreanFormatMessage, MEMBERS, "");
     act(() => {
       root?.render(
         createElement(ComposerAutocompleteList, {
@@ -54,6 +55,6 @@ describe("멘션 목록 아바타", () => {
   });
 
   it("후보가 명부 행을 그대로 들고 있어야 아바타를 그릴 수 있다", () => {
-    expect(memberCandidates(MEMBERS, "gro")[0]?.member?.id).toBe("a1");
+    expect(memberCandidates(koreanFormatMessage, MEMBERS, "gro")[0]?.member?.id).toBe("a1");
   });
 });

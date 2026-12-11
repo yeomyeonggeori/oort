@@ -269,11 +269,11 @@ function SheetBody({
 
         {sections.apps ? (
           <GroupCard
-            label={glossaryEntry('externalConnection').term}
+            label={formatMessage(glossaryEntry('externalConnection').termKey)}
             testID="ai-section-external">
             <ListRow
-              title={aiExternalRow('apps').title}
-              detail={aiExternalRow('apps').summary}
+              title={formatMessage(aiExternalRow('apps').titleKey)}
+              detail={formatMessage(aiExternalRow('apps').summaryKey)}
               accessory="chevron"
               onPress={choose(onOpenApps)}
               accessibilityHint={formatMessage('sidebar.ai.appsHint')}

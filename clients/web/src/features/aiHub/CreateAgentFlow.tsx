@@ -5,9 +5,8 @@ import { Button } from "@/design/ui/button";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip } from "@/design/ui/status-chip";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
-import {
-  AI_AGENTS_PANE_COPY as COPY,
-} from "@momo/core/features/ai/aiHubModel";
+import { AI_AGENTS_PANE_KEYS as KEYS } from "@momo/core/features/ai/aiHubModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import type { CreatedAgent } from "@momo/core/lib/api";
 import { CreateAgentDialog } from "@/features/agentHub/CreateAgentDialog";
@@ -42,6 +41,7 @@ function KindRow({
   option: CreateKindOption;
   onChoose: (id: CreateKindId) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const reasonId = useId();
   const locked = option.state === "locked";
   const Icon = KIND_ICON[option.id];
@@ -81,7 +81,7 @@ function KindRow({
             {locked && <Lock aria-hidden="true" className="size-3 shrink-0 text-ink-muted" />}
             {option.desktopHint && (
               <StatusChip tone="neutral" testId={`create-kind-${option.id}-desktop-hint`}>
-                {COPY.create.desktopHint}
+                {formatMessage(KEYS.create.desktopHint)}
               </StatusChip>
             )}
           </span>
@@ -122,11 +122,12 @@ export function CreateAgentFlow({
   opener?: HTMLElement | null;
   onCreated?: (created: CreatedAgent) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [flow, setFlow] = useState<CreateKindId | null>(null);
   const [draft, setDraft] = useState<AgentDraft>(EMPTY_AGENT_DRAFT);
   const [externalLaunch, setExternalLaunch] = useState<HostedWizardLaunch | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const options = createKindOptions({ mayCreate, externalProvided: isExternalProvided() });
+  const options = createKindOptions(formatMessage, { mayCreate, externalProvided: isExternalProvided() });
 
   const choose = (id: CreateKindId) => {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -138,11 +139,11 @@ export function CreateAgentFlow({
     <>
       <Dialog open={open && flow === null} onOpenChange={onOpenChange}>
         <DialogContent className="gap-3 p-6" opener={opener} data-testid="create-agent-chooser">
-          <DialogTitle className="text-title font-bold">{COPY.create.title}</DialogTitle>
+          <DialogTitle className="text-title font-bold">{formatMessage(KEYS.create.title)}</DialogTitle>
           <DialogDescription className="break-keep text-body text-ink-muted">
-            {COPY.create.description}
+            {formatMessage(KEYS.create.description)}
           </DialogDescription>
-          <ul aria-label={COPY.create.title} className="flex min-w-0 flex-col gap-2">
+          <ul aria-label={formatMessage(KEYS.create.title)} className="flex min-w-0 flex-col gap-2">
             {options.map((option) => (
               <KindRow key={option.id} option={option} onChoose={choose} />
             ))}
@@ -150,7 +151,7 @@ export function CreateAgentFlow({
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <PermissionIndicator scope="workspaceAdmin" testId="create-agent-permission" />
             <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              {COPY.create.cancel}
+              {formatMessage(KEYS.create.cancel)}
             </Button>
           </div>
         </DialogContent>

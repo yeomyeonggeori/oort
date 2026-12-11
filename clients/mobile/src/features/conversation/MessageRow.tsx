@@ -111,6 +111,7 @@ import React, {
 } from 'react';
 import {
   AccessibilityInfo,
+  ActionSheetIOS,
   ActivityIndicator,
   Animated,
   Image,
@@ -252,6 +253,9 @@ import {
   withinArrivalWindow,
 } from './sendArrival';
 import {useSlowSend} from './sendSlow';
+import {lastLineCenterFromBottom, SEND_REASON_KEYS, type SendFailure} from './sendMark';
+import {SendFailBelow, SendFailSide, SendPendingMark, useSendMark} from './SendMarks';
+import {useReduceMotion} from '../../lib/useReduceMotion';
 
 /** 표가 없는 표면(측정 하네스·검색 미리보기)에서 매번 새 Map 을 짓지 않으려고. */
 const EMPTY_GATES: ReadonlyMap<string, ApprovalGate> = new Map();
@@ -4749,6 +4753,10 @@ export function PendingRow({
   onResend,
   onDiscard,
   failureKind = null,
+  failure = null,
+  onPencil,
+  pencilBlocked = false,
+  onDiscardWaiting,
   arrivalSurface = ARRIVAL_SURFACE_CHANNEL,
   serverOffsetMs = 0,
 }: {
@@ -4786,6 +4794,17 @@ export function PendingRow({
    */
   failureKind?: SendFailureKind | null;
   /**
+   * 실패한 글의 사실(#6838, 줄의 기록 — `sendLineFailure`): 이유 여덟 가운데 하나와 거절 판정. 말풍선 배치에서 이유 문장은 이것을 먼저 읽고(없으면
+   * `failureKind`), 거절된 글(`rejected`)은 다시 보내기 자리에 연필이 선다(`onPencil` 을 줄 때).
+   */
+  failure?: SendFailure | null;
+  /** 거절된 글을 입력창으로 돌린다(#6838 「입력창으로」). 입력창이 받으면 줄은 지워진다. */
+  onPencil?: (clientMsgId: string) => void;
+  /** 입력창에 쓰던 글이 있어 연필이 흐리게 막혔다(덮지 않는다). */
+  pencilBlocked?: boolean;
+  /** 10초가 지난 기다리는 글을 지운다(#6838, 길게 누르면 뜨는 메뉴). 요청이 날아가 있는 동안은 메뉴의 지우기가 막힌다. */
+  onDiscardWaiting?: (clientMsgId: string) => void;
+  /**
    * #5624 — 서버 시계와 이 기기 시계의 차이(ms). 시각 글자에 더해 확정본(서버 시각)과 같은 시계를 말하게 한다. 묶음 판정과 같은 값이다.
    */
   serverOffsetMs?: number;
@@ -4800,11 +4819,20 @@ export function PendingRow({
     ? {block: quote, directory, attachmentCount: quoteAttachmentCount}
     : undefined;
 
-  // 오래 걸리는 전송만 시계 하나로 알린다(#4455). 시작 시각은 보낸 시각이다(`sendSlow.ts`).
+  // 오래 걸리는 전송만 시계 하나로 알린다(#4455). 시작 시각은 보낸 시각이다(`sendSlow.ts`). 줄 보기 배치는 이 시계 그대로다(#6838 범위 밖).
   const slow = useSlowSend(pending.createdAtMs, pending.status);
   // 메아리는 언제나 내 글이다 — 말풍선 배치면 오른쪽(#6187), 줄 보기 배치면 예전 그대로 왼쪽.
   const sideMine = useBubbleChoice()?.layout !== 'row';
   const {width: windowWidth, fontScale} = useWindowDimensions();
+  // 말풍선 배치의 보내기 표시(#6838, 시안 3판 P-1 ~ P-9): 1.5초 시계 · 10초 점(코어가 「다시 보내는 중」이라 한 글만) · 오프라인 시계만.
+  const {mark: sendMark, discard: waitingDiscard} = useSendMark(pending);
+  const reduceMotion = useReduceMotion();
+  // 마지막 글줄의 가운데(말풍선 아래 끝에서) — 실패 아이콘과 시각 없는 줄의 시계가 선다. 큰 글씨에서는 줄 높이가 배율만큼 커진다.
+  const lineCenter = lastLineCenterFromBottom(CONV.bubblePadY, line.body, fontScale);
+  // 폭 320의 가장 긴 말풍선: 실패 아이콘이 말풍선 아래로 내려간다(옆 칸이 재서 알린다).
+  const [failBelow, setFailBelow] = useState(false);
+  // 이유는 눌러 펼친다(옅은 말풍선을 누르면 한 줄). 펼친 동안만 줄이 그 한 줄만큼 는다.
+  const [reasonOpen, setReasonOpen] = useState(false);
 
   // 등장 (#4383 → #4455): 입력창 밑에서 올라와 자리에 앉는다 — **이 메아리가 마운트되는 한 번**,
   // 그리고 **보낸 지 자격 창 안에 그려졌을 때만**. 서버 사본(`MessageRow`)이 대체할 때는 움직이지
@@ -4858,7 +4886,7 @@ export function PendingRow({
 
   // VoiceOver (planner 결정 3): 정상 전송에는 낭독이 없다(곧 서버 사본으로 교체된다). 기준 시간을
   // 넘긴 전송에서만 이 시계가 「전송 중」으로 읽힌다. 실패는 기존 줄(「전송 실패」·「다시 보내기」)이다.
-  const slowMark = slow ? (
+  const slowMark = slow && !sideMine ? (
     <Image
       accessible
       accessibilityLabel={formatMessage('chat.pending.sending')}
@@ -4875,20 +4903,74 @@ export function PendingRow({
     pending.authorMemberId,
     formatMessage(missingMemberLabelKey(directory)),
   ).name;
+  const timeShown = endsGroup && shownTime !== undefined;
+  // 내 글의 시계 · 점(#6838). 시각이 있는 줄은 시각 왼쪽 6, 시각이 없는 줄은 다시 보내기 아이콘이 설 바로 그 자리.
+  const sideMark =
+    sideMine && sendMark !== 'none' ? (
+      <SendPendingMark mark={sendMark} reduceMotion={reduceMotion} float={timeShown ? undefined : lineCenter} />
+    ) : null;
   const echoSideMeta = (holdTime: boolean): React.JSX.Element => (
     <BubbleSideMeta
       side="start"
       time={endsGroup ? shownTime : undefined}
-      mark={slowMark ?? undefined}
+      // 덩어리 아래 한 줄(코드 블록 · 큰 이모티콘으로 끝나는 글)에는 기댈 글줄이 없어 시계를 띄우지 않고 그 줄에 세운다.
+      mark={holdTime && sideMark !== null ? <SendPendingMark mark={sendMark as Exclude<typeof sendMark, 'none'>} reduceMotion={reduceMotion} /> : sideMark ?? undefined}
       // 메아리 줄은 낭독 원소로 합치지 않는다 — 이름 줄이 없으니 시각 글자가 글쓴이 · 시각을 말한다.
       spoken={endsGroup && shownTime !== undefined ? `${echoAuthor}, ${shownTime}` : undefined}
       holdTime={holdTime}
     />
   );
+  // 실패한 글(#6838, 시안 3판 P-6 · P-7): 시각 · 시계가 있던 칸에 아이콘 둘(다시 보내기 — 거절된 글은 연필 — 가 말풍선 쪽, 지우기가 바깥쪽).
+  const rejectedPencil = failure?.rejected === true && onPencil !== undefined;
+  const failActions = {
+    onResend: onResend !== undefined && !rejectedPencil ? () => onResend(pending.clientMsgId) : undefined,
+    onPencil: rejectedPencil ? () => onPencil(pending.clientMsgId) : undefined,
+    pencilBlocked,
+    onDiscard: onDiscard ? () => onDiscard(pending.clientMsgId) : undefined,
+    reduceMotion,
+  };
+  const failSide =
+    sideMine && failed ? (
+      <SendFailSide
+        {...failActions}
+        center={lineCenter}
+        bubblePadX={CONV.bubblePadX}
+        onPlacement={placement => setFailBelow(placement.below)}
+      />
+    ) : null;
+  const failBelowNode = sideMine && failed ? <SendFailBelow {...failActions} /> : null;
+  const reasonText =
+    failure?.reason != null
+      ? formatMessage(SEND_REASON_KEYS[failure.reason])
+      : failureKind === null
+      ? formatMessage('timeline.send.failed')
+      : formatMessage(sendFailureReasonKey(failureKind));
+  // 실패로 바뀌는 그때 이유 한 줄을 한 번 읽는다(처음부터 실패로 선 줄 · 되살린 줄은 읽지 않는다).
+  const wasFailed = useRef(failed);
+  useEffect(() => {
+    if (failed && !wasFailed.current && sideMine) AccessibilityInfo.announceForAccessibility(reasonText);
+    wasFailed.current = failed;
+  }, [failed, sideMine, reasonText]);
+  // 10초가 지난 기다리는 글: 길게 누르면 지우기 메뉴(요청이 날아가 있는 동안은 막힌다 — 같은 열쇠의 요청을 서버가 받았을 수 있다).
+  const openWaitingMenu =
+    sideMine && !failed && waitingDiscard.offered && onDiscardWaiting !== undefined
+      ? () =>
+          ActionSheetIOS.showActionSheetWithOptions(
+            {
+              options: [formatMessage('timeline.send.discard'), formatMessage('timeline.send.cancel')],
+              destructiveButtonIndex: 0,
+              cancelButtonIndex: 1,
+              ...(waitingDiscard.enabled ? {} : {disabledButtonIndices: [0]}),
+            },
+            index => {
+              if (index === 0 && waitingDiscard.enabled) onDiscardWaiting(pending.clientMsgId);
+            },
+          )
+      : undefined;
   const sideMeta =
-    sideMine && !failed && ((endsGroup && shownTime !== undefined) || slowMark !== null) ? echoSideMeta(false) : null;
-  // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙).
-  const sideMetaHeld = sideMine && !failed ? echoSideMeta(true) : null;
+    sideMine && !failed && (timeShown || sideMark !== null) ? echoSideMeta(false) : failSide;
+  // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙). 실패한 글은 그 자리에 아이콘 둘.
+  const sideMetaHeld = sideMine && !failed ? echoSideMeta(true) : failBelowNode;
   // 내 글에 딸린 것(#6365): 서버 사본(`MessageRow`)과 같은 함수 · 같은 값으로 시각 칸의 덩어리를 고른다 — 보내는 중인 글이 서버 사본으로 바뀔 때 아무것도 옮겨 가지 않는다.
   // 메아리에는 링크 카드가 없다(카드는 서버가 읽은 뒤 온다).
   const mineMax = windowWidth * CONV.mineMaxRatio;
@@ -4911,6 +4993,10 @@ export function PendingRow({
         beside: mineInBody ? sideMeta : null,
         below: mineInBody ? sideMetaHeld : null,
         bleed: mineBleed,
+        onPress: failed ? () => setReasonOpen(open => !open) : undefined,
+        onLongPress: openWaitingMenu,
+        pressHint: failed ? formatMessage('timeline.send.showReason') : undefined,
+        expanded: failed ? reasonOpen : undefined,
         // 실패한 메아리는 칸이 없다(시안 6 B3) — 글쓴이 · 시각은 옅은 말풍선이 본문과 함께 말한다(#6187 코드 High 3). 재시도 단추는 따로 읽힌다.
         label:
           failed
@@ -4981,7 +5067,8 @@ export function PendingRow({
             body={pending.body}
             directory={directory}
             muted={failed}
-            selectable
+            // 말풍선이 단추가 된 줄(실패한 글의 이유 펼치기 · 기다리는 글의 메뉴, #6838)은 글자 고르기와 길게 누르기를 다투지 않는다.
+            selectable={!(sideMine && (failed || openWaitingMenu !== undefined))}
             selfMemberId={pending.authorMemberId}
             // 낙관적 메아리는 언제나 내 글이다 — 서버 사본이 대체할 때 모양이 안 바뀌어야 한다.
             bubble="mine"
@@ -5016,8 +5103,18 @@ export function PendingRow({
             {sideMetaHeld}
           </View>
         ) : null}
-        {failed ? (
-          <View style={[styles.failedRow, sideMine && styles.failedRowMine]}>
+        {/* 폭 320의 가장 긴 말풍선: 실패 아이콘이 말풍선 아래 오른쪽으로(말풍선과의 틈 2). */}
+        {failBelow && failBelowNode !== null ? failBelowNode : null}
+        {/* 이유 한 줄(#6838): 옅은 말풍선을 누른 동안만. 완성된 문장이라 `Sentence` 다. */}
+        {sideMine && failed && reasonOpen ? (
+          <View style={[styles.failedRow, styles.failedRowMine]}>
+            <Sentence style={styles.failedText} testID="pending-failed-reason">
+              {reasonText}
+            </Sentence>
+          </View>
+        ) : null}
+        {failed && !sideMine ? (
+          <View style={styles.failedRow}>
             {/* 완성된 문장이라 `Sentence` 다 — 어절 가운데서 꺾이지 않는다(5a M1, #5288). */}
             <Sentence style={styles.failedText} testID="pending-failed-reason">
               {failureKind === null

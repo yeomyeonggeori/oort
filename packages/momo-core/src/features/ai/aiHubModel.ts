@@ -1,7 +1,11 @@
-import type { PlainMessageKey } from "../../i18n/keys";
-import { particleFor } from "../../lib/koreanParticle";
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
+import type { LocaleService } from "../../i18n/context";
+import { takesFinalForm } from "../../lib/koreanParticle";
 import type { AiDefaultRowId, AiDefaultsTeamKey } from "../settings/aiDefaults";
 import { teamKeyHost } from "../settings/aiDefaults";
+
+/** 사전 키만 든 표(가지가 있어도 잎은 모두 값 없는 키). 화면이 그릴 때 `formatMessage`로 푼다(#6831). */
+type PlainKeyTree = { readonly [name: string]: PlainMessageKey | PlainKeyTree };
 
 // =============================================================================
 // 「AI」 허브 용어·라벨 모델 (AIH-1, #3391, claudedocs/ai-hub-2026-10/plan.md).
@@ -56,10 +60,17 @@ export type AiGlossaryId =
 
 export interface AiGlossaryEntry {
   id: AiGlossaryId;
-  /** 화면에 쓰는 말. */
+  /**
+   * 용어의 한국어 글. 화면은 `termKey`를 읽는다. 이 글은 메신저 지도 추출기와 ⌘K 명령 표(`commands/registry`)가
+   * 아직 고정 글자로 읽어서 남겨 둔다(추출기의 사전 키 지원 뒤 지운다, #6831). 사전 값과 같다는 것은 시험이 고정한다.
+   */
   term: string;
-  /** 화면에 쓰는 한 줄. */
+  /** 한 줄 뜻의 한국어 글. `term`과 같은 까닭으로 남겨 둔다. 화면은 `meaningKey`를 읽는다. */
   meaning: string;
+  /** 화면에 쓰는 말의 사전 키. */
+  termKey: PlainMessageKey;
+  /** 화면에 쓰는 한 줄의 사전 키. */
+  meaningKey: PlainMessageKey;
 }
 
 export const AI_GLOSSARY: readonly AiGlossaryEntry[] = [
@@ -67,46 +78,64 @@ export const AI_GLOSSARY: readonly AiGlossaryEntry[] = [
     id: "myAiAccount",
     term: "내 AI 계정",
     meaning: "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+    termKey: "aiHub.glossary.myAiAccountTerm",
+    meaningKey: "aiHub.glossary.myAiAccountMeaning",
   },
   {
     id: "teamAiKey",
     term: "팀 AI 키",
     meaning: "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
+    termKey: "aiHub.glossary.teamAiKeyTerm",
+    meaningKey: "aiHub.glossary.teamAiKeyMeaning",
   },
   {
     id: "personalKey",
     term: "개인 키 · 나만",
     meaning: "운영자가 한 사람에게 발급한 API 키. 그 사람의 본인 전용 에이전트만 써요.",
+    termKey: "aiHub.glossary.personalKeyTerm",
+    meaningKey: "aiHub.glossary.personalKeyMeaning",
   },
   {
     id: "defaultAi",
     term: "기본 AI",
     meaning: "기능마다 먼저 쓸 AI. 표에서 기능별로 골라요.",
+    termKey: "aiHub.glossary.defaultAiTerm",
+    meaningKey: "aiHub.glossary.defaultAiMeaning",
   },
   {
     id: "agent",
     term: "에이전트",
     meaning: "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
+    termKey: "aiHub.glossary.agentTerm",
+    meaningKey: "aiHub.glossary.agentMeaning",
   },
   {
     id: "callableBy",
     term: "부를 수 있는 사람",
     meaning: "누구나 또는 한 사람만. 에이전트마다 하나예요.",
+    termKey: "aiHub.glossary.callableByTerm",
+    meaningKey: "aiHub.glossary.callableByMeaning",
   },
   {
     id: "cost",
     term: "비용",
     meaning: "답할 때 나가는 돈이 누구 몫인지: 내 구독, 팀, 외부 운영자.",
+    termKey: "aiHub.glossary.costTerm",
+    meaningKey: "aiHub.glossary.costMeaning",
   },
   {
     id: "externalConnection",
     term: "외부 연결",
     meaning: "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
+    termKey: "aiHub.glossary.externalConnectionTerm",
+    meaningKey: "aiHub.glossary.externalConnectionMeaning",
   },
   {
     id: "myWork",
     term: "내 작업",
     meaning: "내 맥 터미널에서 내 계정으로 직접 하는 일.",
+    termKey: "aiHub.glossary.myWorkTerm",
+    meaningKey: "aiHub.glossary.myWorkMeaning",
   },
 ];
 
@@ -170,13 +199,38 @@ export interface AiExternalRow {
   fromSettings: string | null;
   /** 설정의 옛 구획 자리에 서는 한 문장. 옮겨 온 줄이 없으면 null. */
   settingsLine: string | null;
+  // ---- 화면이 읽는 사전 키(#6831). 위의 한국어 글은 메신저 지도 추출기가 고정 글자로 읽어 남겨 둔다
+  // (추출기의 사전 키 지원 뒤 지운다). 사전 한국어 값이 위 글과 같다는 것은 시험이 고정한다.
+  titleKey: PlainMessageKey;
+  legacyKey: PlainMessageKey | null;
+  detailLegacyKey: PlainMessageKey | null;
+  summaryKey: PlainMessageKey;
+  detailKeys: readonly PlainMessageKey[];
+  /** 개수 칩(「설치 3」). 센 값이 없는 줄은 null. */
+  countKey: AiExternalCountKey | null;
+  settingsLineKey: PlainMessageKey | null;
 }
+
+/** 외부 연결 줄의 개수 칩 사전 키(값 `count`). */
+export type AiExternalCountKey =
+  | "aiHub.externalRow.appsCount"
+  | "aiHub.externalRow.incomingCount"
+  | "aiHub.externalRow.outgoingCount"
+  | "aiHub.externalRow.externalAgentsCount"
+  | "aiHub.externalRow.hostedBotInviteCount";
 
 export const AI_EXTERNAL_BASE_PATH = "/ai/external";
 
 export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   {
     id: "apps",
+    titleKey: "aiHub.externalRow.appsTitle",
+    legacyKey: null,
+    detailLegacyKey: null,
+    summaryKey: "aiHub.externalRow.appsSummary",
+    detailKeys: ["aiHub.externalRow.appsDetail1"],
+    countKey: "aiHub.externalRow.appsCount",
+    settingsLineKey: "aiHub.externalRow.appsSettingsLine",
     title: AI_EXTERNAL_SUBSECTIONS.apps,
     legacy: null,
     detailLegacy: null,
@@ -192,6 +246,13 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   },
   {
     id: "github",
+    titleKey: "aiHub.externalRow.githubTitle",
+    legacyKey: null,
+    detailLegacyKey: null,
+    summaryKey: "aiHub.externalRow.githubSummary",
+    detailKeys: ["aiHub.externalRow.githubDetail1", "aiHub.externalRow.githubDetail2"],
+    countKey: null,
+    settingsLineKey: null,
     title: AI_EXTERNAL_SUBSECTIONS.github,
     legacy: null,
     detailLegacy: null,
@@ -208,6 +269,13 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   },
   {
     id: "incoming",
+    titleKey: "aiHub.externalRow.incomingTitle",
+    legacyKey: "aiHub.externalRow.incomingLegacy",
+    detailLegacyKey: "aiHub.externalRow.incomingDetailLegacy",
+    summaryKey: "aiHub.externalRow.incomingSummary",
+    detailKeys: ["aiHub.externalRow.incomingDetail1", "aiHub.externalRow.incomingDetail2"],
+    countKey: "aiHub.externalRow.incomingCount",
+    settingsLineKey: "aiHub.externalRow.incomingSettingsLine",
     title: AI_EXTERNAL_SUBSECTIONS.incoming,
     legacy: "웹훅",
     detailLegacy: "웹훅",
@@ -223,6 +291,13 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   },
   {
     id: "outgoing",
+    titleKey: "aiHub.externalRow.outgoingTitle",
+    legacyKey: "aiHub.externalRow.outgoingLegacy",
+    detailLegacyKey: "aiHub.externalRow.outgoingDetailLegacy",
+    summaryKey: "aiHub.externalRow.outgoingSummary",
+    detailKeys: ["aiHub.externalRow.outgoingDetail1", "aiHub.externalRow.outgoingDetail2"],
+    countKey: "aiHub.externalRow.outgoingCount",
+    settingsLineKey: "aiHub.externalRow.outgoingSettingsLine",
     title: AI_EXTERNAL_SUBSECTIONS.outgoing,
     legacy: "이벤트 구독",
     detailLegacy: "이벤트 구독",
@@ -238,6 +313,13 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   },
   {
     id: "externalAgents",
+    titleKey: "aiHub.externalRow.externalAgentsTitle",
+    legacyKey: "aiHub.externalRow.externalAgentsLegacy",
+    detailLegacyKey: "aiHub.externalRow.externalAgentsDetailLegacy",
+    summaryKey: "aiHub.externalRow.externalAgentsSummary",
+    detailKeys: ["aiHub.externalRow.externalAgentsDetail1", "aiHub.externalRow.externalAgentsDetail2"],
+    countKey: "aiHub.externalRow.externalAgentsCount",
+    settingsLineKey: "aiHub.externalRow.externalAgentsSettingsLine",
     title: AI_EXTERNAL_SUBSECTIONS.externalAgents,
     legacy: "에이전트 자격",
     detailLegacy: "에이전트 자격 · MCP · Agent Port",
@@ -253,6 +335,13 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   },
   {
     id: "hostedBotInvite",
+    titleKey: "aiHub.externalRow.hostedBotInviteTitle",
+    legacyKey: null,
+    detailLegacyKey: null,
+    summaryKey: "aiHub.externalRow.hostedBotInviteSummary",
+    detailKeys: [],
+    countKey: "aiHub.externalRow.hostedBotInviteCount",
+    settingsLineKey: null,
     title: AI_EXTERNAL_SUBSECTIONS.hostedBotInvite,
     legacy: null,
     detailLegacy: null,
@@ -265,18 +354,20 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   },
 ];
 
-/** 외부 연결 구획 문구 (AIH-8). */
-export const AI_EXTERNAL_COPY = {
-  permission: "만들고 지우는 건 소유자·관리자만 해요. 그 밖의 멤버는 볼 수만 있어요.",
-  open: "열기",
-  back: "외부 연결",
+/** 외부 연결 구획 문구의 사전 키 (AIH-8, #6831). 화면이 그릴 때 `formatMessage`로 푼다. */
+export const AI_EXTERNAL_KEYS = {
+  permission: "aiHub.external.permission",
+  open: "aiHub.overview.open",
+  back: "aiHub.tabs.external",
+  codeHostText: "aiHub.external.codeHostText",
+  codeHostAction: "aiHub.external.codeHostAction",
+  notFound: "aiHub.external.notFound",
+} as const satisfies Record<string, PlainMessageKey>;
+
+/** 외부 연결 구획의 링크 주소(문구가 아니다). */
+export const AI_EXTERNAL_LINKS = {
   inviteHref: "/ai/agents?create=1",
-  codeHost: {
-    text: "코드 실행 호스트(내 작업이 도는 맥·서버)는 「내 작업」 관련이라 설정에 있어요.",
-    action: "설정에서 열기",
-    href: "/settings?section=code",
-  },
-  notFound: "이 연결은 찾지 못했어요. 외부 연결에서 다시 골라 주세요.",
+  codeHostHref: "/settings?section=code",
 } as const;
 
 export function aiExternalRow(id: AiExternalRowId): AiExternalRow {
@@ -294,80 +385,86 @@ export function aiExternalRowFromSettings(section: string): AiExternalRow | null
 // 화면 문구 상수 (플랜 §5)
 // ---------------------------------------------------------------------------
 
+/** 허브 이름(고유 이름, 문구가 아니다). */
 export const AI_HUB_COPY = {
   name: "AI",
-  subtitle: "누가 어떤 AI를 쓰는지, 누가 부를 수 있는지, 비용이 누구 몫인지 한 곳에서 봐요.",
-  webAccountsNotice:
-    "Claude Code·Codex 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요.",
-  phoneAccountsNotice: "로그인은 맥에서 해요.",
-  loginNotStored: "로그인 정보는 oort에 저장하지 않아요.",
-  defaultAiDescription:
-    "기능마다 먼저 쓸 AI를 골라요. 고르지 않으면 팀 AI 키로 답해요. 내 구독은 내 줄에서만 고를 수 있고, 팀 에이전트는 내 구독을 쓰지 않아요.",
-  agentsPageTagline: "@로 부르는 AI 멤버예요.",
-  subscriptionHostOfflineDetail: "켜지면 답해요. 팀 키로 대신하지 않아요.",
+} as const;
+
+/** 허브 화면 문구의 사전 키(#6831). */
+export const AI_HUB_KEYS = {
+  subtitle: "aiHub.hub.subtitle",
+  webAccountsNotice: "aiHub.hub.webAccountsNotice",
+  phoneAccountsNotice: "aiHub.hub.phoneAccountsNotice",
+  loginNotStored: "aiHub.hub.loginNotStored",
+  defaultAiDescription: "aiHub.hub.defaultAiDescription",
+  agentsPageTagline: "aiHub.hub.agentsPageTagline",
+  subscriptionHostOfflineDetail: "aiHub.labels.macOffDetail",
   /** 에이전트 만들기 2종. 내 구독은 에이전트가 아니라 「내 도구」다(ADR-0198 D1). */
   createKinds: {
     team: {
-      title: "팀 에이전트",
-      description: "팀 AI 키로 답해요. 누구나 부르고, 비용은 팀 몫이에요.",
-      audience: "소유자·관리자",
+      title: "aiHub.create.teamTitle",
+      description: "aiHub.create.teamDescription",
+      audience: "aiHub.create.audienceOperators",
     },
     external: {
-      title: "다른 곳에서 도는 에이전트",
-      description: "직접 운영하는 에이전트를 초대해요. 비용은 운영하는 쪽이 내요.",
-      audience: "소유자·관리자",
+      title: "aiHub.create.externalTitle",
+      description: "aiHub.create.externalDescription",
+      audience: "aiHub.create.audienceOperators",
     },
   },
-} as const;
+} as const satisfies PlainKeyTree;
 
 /**
  * 「에이전트」 구획(/ai/agents) 화면 문구 (AIH-7, #3428). 표 머리·상태·만들기 3종 선택.
  * 칸의 값은 `aiAgentLabels` 가 만든다; 여기는 표 둘레의 말만 둔다.
  */
-export const AI_AGENTS_PANE_COPY = {
+export const AI_AGENTS_PANE_KEYS = {
   columns: {
-    agent: "에이전트",
-    brain: "쓰는 AI",
-    callable: "부를 수 있는 사람",
-    cost: "비용",
-    status: "상태",
+    agent: "aiHub.agents.columnAgent",
+    brain: "aiHub.agents.columnBrain",
+    callable: "aiHub.agents.columnCallable",
+    cost: "aiHub.agents.columnCost",
+    status: "aiHub.agents.columnStatus",
   },
-  tableLabel: "에이전트별 쓰는 AI · 부를 수 있는 사람 · 비용 · 상태",
-  loading: "에이전트를 불러오는 중이에요.",
-  error: "에이전트를 불러오지 못했어요.",
-  retry: "다시 불러오기",
-  empty: "아직 에이전트가 없어요.",
-  emptyCanCreate: "만들면 채널에서 @로 부를 수 있어요.",
-  emptyCannotCreate: "에이전트는 워크스페이스 소유자나 관리자가 만들 수 있어요.",
-  unknownBrain: "쓰는 AI를 아직 몰라요",
-  locked: "내가 부를 수 없어요",
-  inactive: "사용 중지",
-  paused: "일시정지",
-  active: "활성",
-  statusUnknown: "상태를 볼 수 없어요",
-  manageLine: "프로필 · 이력 · 연결 상세는 에이전트에서 봐요.",
-  manageLink: "에이전트 열기",
-  offline: "연결이 끊겼어요. 마지막으로 받은 내용을 보여 줘요.",
+  tableLabel: "aiHub.agents.tableLabel",
+  loading: "aiHub.agents.loading",
+  error: "aiHub.agents.loadFailed",
+  retry: "common.action.reload",
+  empty: "aiHub.agents.empty",
+  emptyCanCreate: "aiHub.agents.emptyCanCreate",
+  emptyCannotCreate: "aiHub.agents.emptyCannotCreate",
+  unknownBrain: "aiHub.overview.chipKindNotKnown",
+  locked: "aiHub.agents.locked",
+  inactive: "aiHub.agents.inactive",
+  paused: "aiHub.agents.paused",
+  active: "aiHub.agents.active",
+  statusUnknown: "aiHub.agents.statusUnknown",
+  manageLine: "aiHub.agents.manageLine",
+  manageLink: "aiHub.overview.openAgents",
+  offline: "aiHub.agents.offline",
   create: {
-    button: "에이전트 만들기",
-    title: "에이전트 만들기",
-    description: "어떤 AI로 답하게 할지 골라요.",
-    cancel: "닫기",
-    desktopHint: "데스크탑에서 해요",
-    webReason: "로그인과 만들기는 데스크탑 앱에서 해요. 웹에서는 만들 수 없어요.",
-    pending: "확인하는 중이에요.",
-    serverOff: "이 서버에서는 꺼져 있어요. 운영자에게 요청하세요.",
-    unavailable: "이 빌드에서는 쓸 수 없어요.",
-    denied: "소유자·관리자만 만들 수 있어요.",
-    externalOff: "이 빌드에서는 외부 에이전트를 초대할 수 없어요.",
+    button: "aiHub.overview.createAgent",
+    title: "aiHub.overview.createAgent",
+    description: "aiHub.create.description",
+    cancel: "common.action.close",
+    desktopHint: "aiHub.create.desktopHint",
+    webReason: "aiHub.create.webReason",
+    pending: "aiHub.create.pending",
+    serverOff: "aiHub.create.serverOff",
+    unavailable: "aiHub.create.unavailable",
+    denied: "aiHub.create.denied",
+    externalOff: "aiHub.create.externalOff",
   },
-} as const;
+} as const satisfies PlainKeyTree;
 
-/** 팀 키 비운영자 안내. 운영자 이름을 모르면 「운영자」로 말한다. */
-export function teamKeyOperatorOnlyNotice(operatorName?: string | null): string {
+/** 팀 키 비운영자 안내. 운영자 이름을 모르면 「운영자」로 말한다(이름이 있는 꼴과 없는 꼴은 다른 문장). */
+export function teamKeyOperatorOnlyNotice(
+  operatorName?: string | null
+): MessageRef<"aiHub.teamKeys.operatorOnlyNamed" | "aiHub.teamKeys.operatorOnly"> {
   const name = cleanName(operatorName);
-  const who = name ? `${name} 님` : "운영자";
-  return `팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 ${who}에게 요청하세요.`;
+  return name
+    ? { key: "aiHub.teamKeys.operatorOnlyNamed", values: { name } }
+    : { key: "aiHub.teamKeys.operatorOnly" };
 }
 
 // ---------------------------------------------------------------------------
@@ -387,74 +484,92 @@ export function teamKeyOperatorOnlyNotice(operatorName?: string | null): string 
 // 판정(`resolveRow`)과 어긋나지 않는지 본다.
 // ---------------------------------------------------------------------------
 
-/** 팀 AI 키 구획의 화면 문구. */
-export const AI_TEAM_KEYS_COPY = {
-  keysHeading: "넣어 둔 키",
-  addKey: "API 키 추가",
+/** 팀 AI 키 구획의 화면 문구 사전 키(#6831). */
+export const AI_TEAM_KEYS_KEYS = {
+  keysHeading: "aiHub.teamKeys.keysHeading",
+  addKey: "aiHub.teamKeys.addKey",
   columns: {
-    company: "AI 회사",
-    key: "키",
-    usedBy: "쓰는 곳",
-    status: "상태",
+    company: "aiHub.teamKeys.columnCompany",
+    key: "aiHub.teamKeys.columnKey",
+    usedBy: "aiHub.teamKeys.columnUsedBy",
+    status: "aiHub.teamKeys.columnStatus",
   },
-  keyNone: "아직 넣은 키가 없어요",
-  emptyLine: "아직 팀 AI 키가 없어요. 팀 에이전트가 대답하려면 API 키가 하나 필요해요.",
-  mockLine: "지금 팀 에이전트는 모의 응답으로만 대답해요.",
-  noAnswerLine: "지금 팀 에이전트는 대답하지 못해요.",
-  fallbackBadge: "예비",
-  firstKeyBadge: "맨 위 키",
-  firstKeyNote: "고르지 않은 기능은 맨 위 키를 써요.",
-  lastCheckUnknown: "이 화면에서는 아직 확인하지 않았어요",
-  usedByNobody: "쓰는 곳이 아직 없어요",
-  usedByUnknown: "쓰는 곳을 불러오지 못했어요",
-  usedByAgents: (names: readonly string[]) => {
-    if (names.length === 0) return "";
-    const head = names.slice(0, 2).map((n) => `@${n}`).join(", ");
-    return names.length > 2 ? `${head} 외 ${names.length - 2}명` : head;
-  },
-  agentsUnknown: "쓰는 에이전트를 불러오지 못했어요",
-  chainToggle: "예비 키와 시도 순서",
-  requestHeading: "운영자에게 요청",
-  requestDm: (name: string) => `${name} 님에게 메시지`,
-  requestNoOperator: "이 워크스페이스의 운영자를 찾지 못했어요. 이 서버를 운영하는 사람에게 요청하세요.",
-  requestHint: "키를 넣거나 바꾸는 일은 운영자가 해요.",
-  checkFirst: "연결 확인을 하면 줄마다 고를 수 있는 모델이 보여요.",
+  keyNone: "aiHub.teamKeys.keyNone",
+  emptyLine: "aiHub.teamKeys.emptyLine",
+  mockLine: "aiHub.teamKeys.mockLine",
+  noAnswerLine: "aiHub.teamKeys.noAnswerLine",
+  fallbackBadge: "aiHub.teamKeys.fallbackBadge",
+  firstKeyBadge: "aiHub.teamKeys.firstKeyBadge",
+  firstKeyNote: "aiHub.teamKeys.firstKeyNote",
+  lastCheckUnknown: "aiHub.teamKeys.lastCheckUnknown",
+  usedByNobody: "aiHub.teamKeys.usedByNobody",
+  usedByUnknown: "aiHub.teamKeys.usedByUnknown",
+  agentsUnknown: "aiHub.teamKeys.agentsUnknown",
+  chainToggle: "aiHub.teamKeys.chainToggle",
+  requestHeading: "aiHub.teamKeys.requestHeading",
+  requestNoOperator: "aiHub.teamKeys.requestNoOperator",
+  requestHint: "aiHub.teamKeys.requestHint",
+  checkFirst: "aiHub.teamKeys.checkFirst",
   defaultsColumns: {
-    feature: "이 기능은",
-    serves: "누구를 위해",
-    uses: "이 AI로",
-    unset: "고르지 않으면",
+    feature: "aiHub.defaults.columnFeature",
+    serves: "aiHub.defaults.columnServes",
+    uses: "aiHub.defaults.columnUses",
+    unset: "aiHub.defaults.columnUnset",
   },
-  defaultsFootTeam: "팀 줄은 운영자가 바꿔요. 모델을 직접 고른 에이전트는 자기 모델을 써요.",
-  defaultsFootPersonal: "내 줄은 내 구독을 고를 수 있어요. 팀 에이전트는 내 구독으로 넘어가지 않아요.",
-} as const;
+  defaultsFootTeam: "aiHub.defaults.footTeam",
+  defaultsFootPersonal: "aiHub.defaults.footPersonal",
+} as const satisfies PlainKeyTree;
 
-/** 서버가 알려준 주소로 AI 회사 이름을 붙인다. 모르는 주소는 주소 이름 그대로. */
-export function teamKeyCompany(baseUrl: string): { name: string; models: string | null } {
+/**
+ * 키를 쓰는 에이전트 줄(「@가, @나 외 2명」). 이름은 값으로 넣고 문장 틀은 사전에 둔다(#6831).
+ * 이름이 없으면 null(줄을 그리지 않는다).
+ */
+export function teamKeyUsedByAgents(
+  names: readonly string[]
+): MessageRef<"aiHub.teamKeys.usedByOne" | "aiHub.teamKeys.usedByTwo" | "aiHub.teamKeys.usedByMore"> | null {
+  if (names.length === 0) return null;
+  if (names.length === 1) return { key: "aiHub.teamKeys.usedByOne", values: { first: names[0] } };
+  if (names.length === 2) return { key: "aiHub.teamKeys.usedByTwo", values: { first: names[0], second: names[1] } };
+  return { key: "aiHub.teamKeys.usedByMore", values: { first: names[0], second: names[1], count: names.length - 2 } };
+}
+
+/**
+ * 서버가 알려준 주소로 AI 회사 이름을 붙인다. 모르는 주소는 주소 이름 그대로(값), 주소가 비면 「알 수 없는 주소」.
+ * 이름이 사전 문장일 수도, 주소 값일 수도 있어서 화면 언어의 `formatMessage`를 받는다(#6831).
+ */
+export function teamKeyCompany(
+  formatMessage: FormatMessage,
+  baseUrl: string
+): { name: string; models: string | null } {
   const host = teamKeyHost(baseUrl);
-  if (host === "api.anthropic.com") return { name: AI_HUB_OVERVIEW_COPY.providerLabel.anthropic, models: "Claude 모델" };
-  if (host === "api.openai.com") return { name: AI_HUB_OVERVIEW_COPY.providerLabel.openai, models: "GPT 모델" };
-  return { name: host === "" ? "알 수 없는 주소" : host, models: null };
+  if (host === "api.anthropic.com") {
+    return { name: AI_HUB_OVERVIEW_COPY.providerLabel.anthropic, models: formatMessage("aiHub.teamKeys.modelsClaude") };
+  }
+  if (host === "api.openai.com") {
+    return { name: AI_HUB_OVERVIEW_COPY.providerLabel.openai, models: formatMessage("aiHub.teamKeys.modelsGpt") };
+  }
+  return { name: host === "" ? formatMessage("aiHub.teamKeys.unknownAddress") : host, models: null };
 }
 
 export type AiTeamFeatureId = "appCommand" | "teamAgent" | "greeting" | "channelSummary";
 
-const TEAM_FEATURE_NAME: Readonly<Record<AiTeamFeatureId, string>> = {
-  appCommand: "말로 앱 설정 바꾸기",
-  teamAgent: "팀 에이전트의 답",
-  greeting: "첫 인사",
-  channelSummary: "채널 요약",
-};
+/** 연결 순서의 한 자리가 쓰이는 기능 이름의 사전 키. */
+export const AI_TEAM_FEATURE_KEYS = {
+  appCommand: "aiHub.teamKeys.featureAppCommand",
+  teamAgent: "aiHub.teamKeys.featureTeamAgent",
+  greeting: "aiHub.teamKeys.featureGreeting",
+  channelSummary: "aiHub.teamKeys.featureChannelSummary",
+} as const satisfies Record<AiTeamFeatureId, PlainMessageKey>;
 
 /**
- * 연결 순서의 한 자리(위치)가 쓰이는 기능. `defaultAi` 는 서버에 저장된 팀 줄이 가리키는 위치
+ * 연결 순서의 한 자리(위치)가 쓰이는 기능(이름의 사전 키). `defaultAi` 는 서버에 저장된 팀 줄이 가리키는 위치
  * (없으면 null = 고르지 않음). 위치 0 은 맨 위 키라서 고르지 않은 기능이 모두 거기로 간다.
  * 채널 요약은 줄을 고른 위치에서만 돈다(고르지 않으면 어디서도 돌지 않는다).
  */
 export function teamKeyFeatureUses(
   position: number,
   defaultAi: { teamAgent: number | null; summary: number | null } | null
-): string[] {
+): PlainMessageKey[] {
   const out: AiTeamFeatureId[] = [];
   const teamAgent = defaultAi?.teamAgent ?? null;
   const summary = defaultAi?.summary ?? null;
@@ -462,10 +577,10 @@ export function teamKeyFeatureUses(
   if (teamAgent === null ? position === 0 : teamAgent === position) out.push("teamAgent");
   if (summary === null ? position === 0 : summary === position) out.push("greeting");
   if (summary !== null && summary === position) out.push("channelSummary");
-  return out.map((id) => TEAM_FEATURE_NAME[id]);
+  return out.map((id) => AI_TEAM_FEATURE_KEYS[id]);
 }
 
-/** 「고르지 않으면」 일이 어떻게 되는지의 구조. 문장은 여기서 만든다. */
+/** 「고르지 않으면」 일이 어떻게 되는지의 구조. 문장은 여기서 고른다. */
 export type AiDefaultUnsetKind =
   | "teamKeyFirst" // 팀 AI 키 맨 위 키로 답한다. 키가 없으면 못 한다.
   | "greetingFirstSummaryOff" // 첫 인사는 맨 위 키, 채널 요약은 돌지 않는다.
@@ -475,24 +590,31 @@ export type AiDefaultUnsetKind =
 
 export interface AiDefaultFeatureRow {
   readonly rowId: AiDefaultRowId;
-  /** 기능 이름(평문). */
-  readonly feature: string;
-  /** 어디서 쓰는지 한 줄. */
-  readonly hint: string;
+  /** 기능 이름(평문) 사전 키. */
+  readonly featureKey: PlainMessageKey;
+  /** 어디서 쓰는지 한 줄 사전 키. */
+  readonly hintKey: PlainMessageKey;
   /** 누구를 위한 줄인가: 나만(이 기기) / 팀 모두. */
   readonly serves: "me" | "team";
-  readonly servesText: string;
+  readonly servesTextKey: PlainMessageKey;
   readonly whenUnset: AiDefaultUnsetKind;
 }
 
 export const AI_HUB_DEFAULT_ROWS: readonly AiDefaultFeatureRow[] = [
-  { rowId: "teamAgent", feature: "팀 에이전트가 대답할 때", hint: "멘션, DM, 팀이 보는 곳", serves: "team", servesText: "팀 모두", whenUnset: "teamKeyFirst" },
-  { rowId: "summary", feature: "첫 인사 · 채널 요약", hint: "서버가 만들고 팀이 봐요", serves: "team", servesText: "팀 모두", whenUnset: "greetingFirstSummaryOff" },
-  { rowId: "appCommand", feature: "말로 앱 설정 바꾸기", hint: "⌘K에서 「테마 바꿔 줘」 · 이 기기에만", serves: "me", servesText: "나만", whenUnset: "teamKeyFirst" },
-  { rowId: "localTerminal", feature: "내 맥 터미널을 열 때", hint: "새 세션을 열 때 먼저 쓸 계정 · 이 기기에만", serves: "me", servesText: "나만", whenUnset: "macDefaultLogin" },
-  { rowId: "remoteWork", feature: "폰에서 시작한 작업", hint: "내 맥에서 도는 원격 작업 · 이 기기에만", serves: "me", servesText: "나만", whenUnset: "askEachTime" },
-  { rowId: "guardrail", feature: "승인이 필요한지 판정할 때", hint: "가드레일", serves: "team", servesText: "팀 모두", whenUnset: "off" },
+  { rowId: "teamAgent", featureKey: "aiHub.defaults.featureTeamAgent", hintKey: "aiHub.defaults.hintTeamAgent", serves: "team", servesTextKey: "aiHub.defaults.servesTeam", whenUnset: "teamKeyFirst" },
+  { rowId: "summary", featureKey: "aiHub.defaults.featureSummary", hintKey: "aiHub.defaults.hintSummary", serves: "team", servesTextKey: "aiHub.defaults.servesTeam", whenUnset: "greetingFirstSummaryOff" },
+  { rowId: "appCommand", featureKey: "aiHub.teamKeys.featureAppCommand", hintKey: "aiHub.defaults.hintAppCommand", serves: "me", servesTextKey: "aiHub.defaults.servesMe", whenUnset: "teamKeyFirst" },
+  { rowId: "localTerminal", featureKey: "aiHub.defaults.featureLocalTerminal", hintKey: "aiHub.defaults.hintLocalTerminal", serves: "me", servesTextKey: "aiHub.defaults.servesMe", whenUnset: "macDefaultLogin" },
+  { rowId: "remoteWork", featureKey: "aiHub.defaults.featureRemoteWork", hintKey: "aiHub.defaults.hintRemoteWork", serves: "me", servesTextKey: "aiHub.defaults.servesMe", whenUnset: "askEachTime" },
+  { rowId: "guardrail", featureKey: "aiHub.defaults.featureGuardrail", hintKey: "aiHub.defaults.hintGuardrail", serves: "team", servesTextKey: "aiHub.defaults.servesTeam", whenUnset: "off" },
 ];
+
+/**
+ * 「팀 에이전트가 대답할 때」 줄 이름의 한국어 글. 아직 한국어로만 쓰인 `settings/teamAiNextStep` 문장이
+ * 표와 같은 이름을 부르게 잇는 다리다. 그 문장이 사전으로 옮겨 가면(설정 문구 칸) `featureKey`를 쓰고 이것은 지운다.
+ * 표의 키(`aiHub.defaults.featureTeamAgent`)의 한국어 값과 같다는 것은 시험이 고정한다.
+ */
+export const AI_TEAM_AGENT_ROW_NAME_KO = "팀 에이전트가 대답할 때";
 
 export function aiDefaultFeatureRow(rowId: AiDefaultRowId): AiDefaultFeatureRow {
   const found = AI_HUB_DEFAULT_ROWS.find((row) => row.rowId === rowId);
@@ -501,35 +623,31 @@ export function aiDefaultFeatureRow(rowId: AiDefaultRowId): AiDefaultFeatureRow 
 }
 
 /**
- * 「고르지 않으면」 문장. 팀 키 상태(`absent`/`mock`)에 따라 달라지는 것만 갈라진다.
+ * 「고르지 않으면」 문장의 사전 키. 팀 키 상태(`absent`/`mock`)에 따라 달라지는 것만 갈라진다.
  * 상태를 모를 때(`hidden`·`loading`·`error`)는 키가 있다고도 없다고도 하지 않는다.
  */
 export function defaultAiUnsetSentence(
   rowId: AiDefaultRowId,
   teamKey: AiDefaultsTeamKey["status"]
-): string {
+): PlainMessageKey {
   const kind = aiDefaultFeatureRow(rowId).whenUnset;
   const noKey = teamKey === "absent" || teamKey === "mock";
   switch (kind) {
     case "teamKeyFirst":
       if (rowId === "appCommand") {
-        return noKey
-          ? "팀 AI 키가 없어 쓸 수 없어요."
-          : "팀 AI 키 맨 위 키로 답해요.";
+        return noKey ? "aiHub.defaults.unsetAppCommandNoKey" : "aiHub.defaults.unsetAppCommandTopKey";
       }
-      if (teamKey === "mock") return "저장된 키가 없어 모의 응답으로만 대답해요. 내 구독으로 넘어가지 않아요.";
-      if (teamKey === "absent") return "팀 AI 키가 없어 대답하지 못해요. 내 구독으로 넘어가지 않아요.";
-      return "팀 AI 키 맨 위 키와 서버 기본 모델로 답해요. 내 구독으로 넘어가지 않아요.";
+      if (teamKey === "mock") return "aiHub.defaults.unsetTeamAgentMock";
+      if (teamKey === "absent") return "aiHub.defaults.unsetTeamAgentAbsent";
+      return "aiHub.defaults.unsetTeamAgentTopKey";
     case "greetingFirstSummaryOff":
-      return noKey
-        ? "팀 AI 키가 없어 요약은 쉬고, 첫 인사는 정해진 문구로 나가요."
-        : "첫 인사는 팀 AI 키 맨 위 키로 나가요. 채널 요약은 여기서 고를 때까지 만들지 않아요.";
+      return noKey ? "aiHub.defaults.unsetSummaryNoKey" : "aiHub.defaults.unsetSummaryTopKey";
     case "macDefaultLogin":
-      return "이 맥 기본 로그인으로 열려요.";
+      return "aiHub.defaults.unsetMacDefaultLogin";
     case "askEachTime":
-      return "매번 묻기로 해요. 어떤 계정으로 할지 그때 골라요.";
+      return "aiHub.defaults.unsetAskEachTime";
     case "off":
-      return "지금은 꺼져 있어요. 기존 승인 규칙을 그대로 써요.";
+      return "aiHub.defaults.unsetOff";
   }
 }
 
@@ -677,9 +795,12 @@ export const HARNESS_LABEL: Readonly<Record<AiHarness, string>> = {
   codex: "Codex",
 };
 
-/** 소유자를 문장 안에서 부르는 말. 이름을 모르면 「만든 사람」. */
-function ownerRef(c: AiAgentClassification): string {
-  return c.ownerName ? `${c.ownerName} 님` : "만든 사람";
+/** 화면 문장을 사전에서 꺼내는 함수(언어 서비스의 `formatMessage`). 화면이 그리는 언어로 넘긴다(#6831). */
+type FormatMessage = LocaleService["formatMessage"];
+
+/** 은/는 같은 조사는 받침으로 가려 `josa`로 넘기고, 사전의 `select`가 고른다(한국어 값만 쓴다). */
+function josaOf(name: string): "final" | "other" {
+  return takesFinalForm(name) ? "final" : "other";
 }
 
 /** 에이전트 상태 칸의 서버 사유 표시. 회색(muted) 한 가지 톤이다. */
@@ -690,12 +811,12 @@ export interface AiAgentStatusLabel {
   detail: string;
 }
 
-export const AI_AGENT_PAUSED_STATUS: AiAgentStatusLabel = {
-  label: "문의 중",
+/** 「문의 중」 상태의 사전 키(#6831). `aiAgentLabels`가 화면 언어로 푼다. */
+export const AI_AGENT_PAUSED_STATUS_KEYS = {
+  label: "aiHub.status.inquiry",
   tone: "muted",
-  detail:
-    "Claude 구독 대행은 Anthropic 약관 확인 전까지 꺼져 있어요. 내 맥 터미널이나 Remote Control로 직접 쓰는 건 그대로예요.",
-};
+  detail: "aiHub.labels.pausedDetail",
+} as const satisfies { label: PlainMessageKey; tone: "muted"; detail: PlainMessageKey };
 
 export interface AiAgentLabels {
   /** 표 「쓰는 AI」 열. */
@@ -725,12 +846,21 @@ export interface AiAgentLabels {
   lockedForViewer: boolean;
 }
 
-export function aiAgentLabels(c: AiAgentClassification): AiAgentLabels {
+/**
+ * 표 · 멘션 후보의 칸 문장. 보조 줄은 여러 문장을 한 틀에 넣어 만들므로 화면 언어의 `formatMessage`를 받는다(#6831).
+ * 소유자 이름을 알면 「<이름> 님」, 모르면 「만든 사람」 꼴의 키를 고른다(이름을 값으로 넣고 말은 사전에 둔다).
+ */
+export function aiAgentLabels(formatMessage: FormatMessage, c: AiAgentClassification): AiAgentLabels {
   const mine = c.ownership === "mine";
   const other = c.ownership === "other";
   // 소유자 이름을 알거나 남의 것이면 이름(또는 「만든 사람」)으로 말한다. 둘 다 아니면 중립.
   const named = c.ownerName !== null || other;
-  const harness = c.harness ? ` (${HARNESS_LABEL[c.harness]})` : "";
+  const owner = c.ownerName;
+  const harness = c.harness ? HARNESS_LABEL[c.harness] : null;
+  const onlyOwner = () =>
+    owner ? formatMessage("aiHub.labels.onlyOwnerNamed", { owner }) : formatMessage("aiHub.labels.onlyOwnerCreator");
+  const onlyMe = () => formatMessage("aiHub.labels.onlyMe");
+  const anyone = () => formatMessage("aiHub.labels.anyone");
 
   let brain: string | null = null;
   let callable: string | null = null;
@@ -740,62 +870,102 @@ export function aiAgentLabels(c: AiAgentClassification): AiAgentLabels {
   let mentionBadge: string | null = null;
 
   switch (c.brain) {
-    case "subscription":
-      brain = `${mine ? "내 구독" : "개인 구독"}${harness}`;
-      callable = mine ? "나만" : `${ownerRef(c)}만`;
-      cost = mine ? "내 구독" : `${ownerRef(c)} 구독`;
-      mentionBrain = mine ? "내 구독" : named ? `${ownerRef(c)} 개인 구독` : "개인 구독";
-      mentionCallable = mine ? "나만 부를 수 있어요" : `${ownerRef(c)}만 부를 수 있어요`;
-      mentionBadge = mine ? "내 구독" : named ? `${ownerRef(c)}만` : "개인 구독";
+    case "subscription": {
+      const mySub = formatMessage("aiHub.labels.mySubscription");
+      const personalSub = formatMessage("aiHub.labels.personalSubscription");
+      brain = harness
+        ? formatMessage(mine ? "aiHub.labels.mySubscriptionHarness" : "aiHub.labels.personalSubscriptionHarness", { harness })
+        : mine
+          ? mySub
+          : personalSub;
+      callable = mine ? onlyMe() : onlyOwner();
+      cost = mine
+        ? mySub
+        : owner
+          ? formatMessage("aiHub.labels.costOwnerNamed", { owner })
+          : formatMessage("aiHub.labels.costOwnerCreator");
+      mentionBrain = mine
+        ? mySub
+        : named
+          ? owner
+            ? formatMessage("aiHub.labels.ownerSubscriptionNamed", { owner })
+            : formatMessage("aiHub.labels.ownerSubscriptionCreator")
+          : personalSub;
+      mentionCallable = mine
+        ? formatMessage("aiHub.labels.callableOnlyMe")
+        : owner
+          ? formatMessage("aiHub.labels.callableOnlyOwnerNamed", { owner })
+          : formatMessage("aiHub.labels.callableOnlyOwnerCreator");
+      mentionBadge = mine ? mySub : named ? onlyOwner() : personalSub;
       break;
-    case "personal_key":
+    }
+    case "personal_key": {
       // 운영자가 사람마다 발급한 API 키. 그 사람의 본인 전용 에이전트만 쓴다. 구독이 아니다.
-      brain = "개인 키";
-      callable = mine ? "나만" : `${ownerRef(c)}만`;
-      cost = "개인 키";
-      mentionBrain = "개인 키";
-      mentionCallable = mine ? "나만" : `${ownerRef(c)}만`;
-      mentionBadge = "개인 키";
+      const personalKey = formatMessage("aiHub.labels.personalKey");
+      brain = personalKey;
+      callable = mine ? onlyMe() : onlyOwner();
+      cost = personalKey;
+      mentionBrain = personalKey;
+      mentionCallable = mine ? onlyMe() : onlyOwner();
+      mentionBadge = personalKey;
       break;
-    case "team_key":
-      brain = `팀 AI 키${c.providerLabel ? ` (${c.providerLabel})` : ""}`;
-      callable = "누구나";
-      cost = "팀";
-      mentionBrain = "팀 키";
-      mentionCallable = "누구나";
-      mentionBadge = "팀 키";
+    }
+    case "team_key": {
+      const teamKey = formatMessage("aiHub.labels.teamKey");
+      brain = c.providerLabel
+        ? formatMessage("aiHub.labels.teamAiKeyProvider", { provider: c.providerLabel })
+        : formatMessage("aiHub.labels.teamAiKey");
+      callable = anyone();
+      cost = formatMessage("aiHub.labels.costTeam");
+      mentionBrain = teamKey;
+      mentionCallable = anyone();
+      mentionBadge = teamKey;
       break;
-    case "external":
-      brain = "외부 (직접 운영)";
-      callable = "누구나";
-      cost = "외부 운영자";
-      mentionBrain = "외부";
-      mentionCallable = "누구나";
-      mentionBadge = "외부";
+    }
+    case "external": {
+      const external = formatMessage("aiHub.labels.external");
+      brain = formatMessage("aiHub.labels.externalSelfRun");
+      callable = anyone();
+      cost = formatMessage("aiHub.labels.costExternal");
+      mentionBrain = external;
+      mentionCallable = anyone();
+      mentionBadge = external;
       break;
+    }
     default:
       break;
   }
 
   // brain 을 모르는 채 callable 만 아는 경우(서버가 callable_by 만 내려준 경우)에도
   // 표의 칩은 그린다. 보조 줄은 두 값을 다 알 때만.
-  if (callable === null && c.callableBy === "everyone") callable = "누구나";
-  if (callable === null && c.callableBy === "owner") callable = `${ownerRef(c)}만`;
+  if (callable === null && c.callableBy === "everyone") callable = anyone();
+  if (callable === null && c.callableBy === "owner") callable = onlyOwner();
 
-  const status = c.unavailableReason === CLAUDE_SUBSCRIPTION_AGENT_PAUSED ? AI_AGENT_PAUSED_STATUS : null;
+  const status: AiAgentStatusLabel | null =
+    c.unavailableReason === CLAUDE_SUBSCRIPTION_AGENT_PAUSED
+      ? {
+          label: formatMessage(AI_AGENT_PAUSED_STATUS_KEYS.label),
+          tone: AI_AGENT_PAUSED_STATUS_KEYS.tone,
+          detail: formatMessage(AI_AGENT_PAUSED_STATUS_KEYS.detail),
+        }
+      : null;
 
   // 「문의 중」이면 맥 상태는 말하지 않는다(위 status 주석).
   let host: AiAgentLabels["host"] = null;
+  const hostOff = status === null && c.brain === "subscription" && c.hostOnline === false;
   if (status === null && c.brain === "subscription" && c.hostOnline === true) {
-    host = { label: mine ? "내 맥 켜짐" : "맥 켜짐", detail: null };
-  } else if (status === null && c.brain === "subscription" && c.hostOnline === false) {
-    host = { label: "맥 꺼짐", detail: AI_HUB_COPY.subscriptionHostOfflineDetail };
+    host = { label: formatMessage(mine ? "aiHub.labels.myMacOn" : "aiHub.labels.macOn"), detail: null };
+  } else if (hostOff) {
+    host = { label: formatMessage("aiHub.labels.macOff"), detail: formatMessage("aiHub.labels.macOffDetail") };
   }
 
-  const statusWord = status ? status.label : host?.label === "맥 꺼짐" ? "맥 꺼짐" : null;
-  const offlineSuffix = statusWord !== null ? ` · ${statusWord}` : "";
+  const statusWord = status ? status.label : hostOff && host ? host.label : null;
   const mentionLine =
-    mentionBrain !== null && mentionCallable !== null ? `${mentionBrain} · ${mentionCallable}${offlineSuffix}` : null;
+    mentionBrain !== null && mentionCallable !== null
+      ? statusWord !== null
+        ? formatMessage("aiHub.labels.mentionLineStatus", { brain: mentionBrain, callable: mentionCallable, status: statusWord })
+        : formatMessage("aiHub.labels.mentionLine", { brain: mentionBrain, callable: mentionCallable })
+      : null;
 
   return {
     brain,
@@ -806,8 +976,12 @@ export function aiAgentLabels(c: AiAgentClassification): AiAgentLabels {
     mentionLine,
     mentionBadge,
     mentionLineStatusFirst:
-      mentionLine !== null && statusWord !== null
-        ? `${statusWord} · ${mentionBrain} · ${mentionCallable}`
+      mentionLine !== null && statusWord !== null && mentionBrain !== null && mentionCallable !== null
+        ? formatMessage("aiHub.labels.mentionLineStatusFirst", {
+            status: statusWord,
+            brain: mentionBrain,
+            callable: mentionCallable,
+          })
         : mentionLine,
     lockedForViewer: (c.brain === "subscription" || c.brain === "personal_key") && other,
   };
@@ -817,9 +991,9 @@ export function aiAgentLabels(c: AiAgentClassification): AiAgentLabels {
 // 안내 문구 (보낸 사람에게만 보이는 정적 문구)
 // ---------------------------------------------------------------------------
 
-/** 「지후의 Claude Code는」 처럼 주제 조사를 붙인다. */
-function withTopic(name: string): string {
-  return `${name}${particleFor(name, "topic")}`;
+/** 비소유자가 부를 수 없는 에이전트인가(구독 · 개인 키 + 남의 것). */
+function isNonOwnerLocked(c: AiAgentClassification): boolean {
+  return (c.brain === "subscription" || c.brain === "personal_key") && c.ownership === "other";
 }
 
 /**
@@ -827,41 +1001,56 @@ function withTopic(name: string): string {
  * 비소유자가 아니거나 구독 에이전트가 아니면 null. 팀 에이전트가 없으면 앞 문장만.
  */
 export function nonOwnerNotice(
+  formatMessage: FormatMessage,
   c: AiAgentClassification,
   agentName: string,
   teamAgentName?: string | null
 ): string | null {
-  if ((c.brain !== "subscription" && c.brain !== "personal_key") || c.ownership !== "other") return null;
-  const owner = ownerRef(c);
-  const what = c.brain === "personal_key" ? "개인 키라서" : "개인 구독이라";
-  const first = `${withTopic(agentName)} ${owner} ${what} ${owner}만 부를 수 있어요.`;
+  if (!isNonOwnerLocked(c)) return null;
+  const base = {
+    agent: agentName,
+    josa: josaOf(agentName),
+    kind: c.brain === "personal_key" ? "personalKey" : "subscription",
+  } as const;
   const team = cleanName(teamAgentName);
-  if (!team) return first;
-  return `${first} 팀 키로 답하는 @${team}에게 물어보거나, ${owner}에게 부탁해 보세요.`;
+  const owner = c.ownerName;
+  if (owner) {
+    return team
+      ? formatMessage("aiHub.notice.nonOwnerTeamNamed", { ...base, owner, team })
+      : formatMessage("aiHub.notice.nonOwnerNamed", { ...base, owner });
+  }
+  return team
+    ? formatMessage("aiHub.notice.nonOwnerTeamCreator", { ...base, team })
+    : formatMessage("aiHub.notice.nonOwnerCreator", base);
 }
 
-/** 작성 중 composer 위 한 줄에서 가장 먼저 읽혀야 하는 말(큰 글자에서 꼬리가 잘려도 남는다). */
-export const COMPOSER_WILL_NOT_ANSWER = "보내도 답하지 않아요.";
+/** 작성 중 composer 위 한 줄에서 가장 먼저 읽혀야 하는 말의 사전 키(큰 글자에서 꼬리가 잘려도 남는다). */
+export const COMPOSER_WILL_NOT_ANSWER_KEY = "aiHub.notice.willNotAnswer" satisfies PlainMessageKey;
 
 /**
  * 작성 중 composer 위 한 줄. 비소유자일 때만.
  * `essentialFirst`: 큰 글자에서 두 줄에 안 드는 폰용 — 「보내도 답하지 않아요」를 문장 앞으로 올린다.
  */
 export function nonOwnerComposerNotice(
+  formatMessage: FormatMessage,
   c: AiAgentClassification,
   agentName: string,
   essentialFirst = false
 ): string | null {
-  if ((c.brain !== "subscription" && c.brain !== "personal_key") || c.ownership !== "other") return null;
-  const why = `${withTopic(agentName)} ${ownerRef(c)}만 부를 수 있어요.`;
-  return essentialFirst ? `${COMPOSER_WILL_NOT_ANSWER} ${why}` : `${why} ${COMPOSER_WILL_NOT_ANSWER}`;
+  if (!isNonOwnerLocked(c)) return null;
+  const values = { agent: agentName, josa: josaOf(agentName), order: essentialFirst ? "essentialFirst" : "reasonFirst" } as const;
+  return c.ownerName
+    ? formatMessage("aiHub.notice.composerNonOwnerNamed", { ...values, owner: c.ownerName })
+    : formatMessage("aiHub.notice.composerNonOwnerCreator", values);
 }
 
 /** 구독 에이전트의 맥이 꺼져 있을 때. 어떤 경우에도 팀 키로 대신한다고 하지 않는다. */
-export function hostOfflineNotice(c: AiAgentClassification): string | null {
+export function hostOfflineNotice(formatMessage: FormatMessage, c: AiAgentClassification): string | null {
   if (c.brain !== "subscription" || c.hostOnline !== false || c.unavailableReason !== null) return null;
-  const whose = c.ownership === "mine" ? "내 맥이" : `${ownerRef(c)} 맥이`;
-  return `${whose} 꺼져 있어요. 켜지면 답해요. 팀 키로 대신하지 않아요.`;
+  if (c.ownership === "mine") return formatMessage("aiHub.notice.hostOfflineMine");
+  return c.ownerName
+    ? formatMessage("aiHub.notice.hostOfflineNamed", { owner: c.ownerName })
+    : formatMessage("aiHub.notice.hostOfflineCreator");
 }
 
 // ---------------------------------------------------------------------------
@@ -1098,85 +1287,88 @@ export const AI_HUB_FROM_SETTINGS: Readonly<Record<string, AiHubSectionId>> = {
   events: "external",
 };
 
-/** 허브 화면과 옛 입구의 안내 문구 (플랜 §7). 한 줄 탭 문구는 `AI_HUB_TABS`·사전 키를 쓴다. */
-export const AI_HUB_NAV_COPY = {
-  movedToHub: "AI 화면으로 옮겼어요",
-  movedToHubAction: "AI에서 열기",
-  agentsPageLine: "설정·권한·비용은 AI 화면에서",
-  openAiAction: "AI에서 열기",
-  paneNote: "이 화면은 지금 있는 설정을 그대로 보여줘요. 곧 이 자리에 맞게 다시 짜요.",
-} as const;
+/** 허브 화면과 옛 입구의 안내 문구 사전 키 (플랜 §7, #6831). 한 줄 탭 문구는 `AI_HUB_TABS`·사전 키를 쓴다. */
+export const AI_HUB_NAV_KEYS = {
+  movedToHub: "aiHub.nav.movedToHub",
+  movedToHubAction: "aiHub.nav.openInAi",
+  agentsPageLine: "aiHub.nav.agentsPageLine",
+  openAiAction: "aiHub.nav.openInAi",
+  paneNote: "aiHub.nav.paneNote",
+} as const satisfies Record<string, PlainMessageKey>;
 
-/** 허브 개요 카드의 문구. 숫자가 없으면 없다고 말하고 0으로 채우지 않는다. */
+/** 허브 개요 카드의 고유 이름(문구가 아니다). 팀 키 연결 종류는 서버가 알려준 와이어 이름일 때만 쓴다. */
 export const AI_HUB_OVERVIEW_COPY = {
-  cardBadge: {
-    accounts: "나만 써요",
-    teamKeys: "팀이 같이 써요",
-  },
-  openLink: {
-    accounts: "내 도구 열기",
-    teamKeys: "팀 AI 키 열기",
-    agents: "에이전트 열기",
-    external: "외부 연결 열기",
-  },
-  chip: {
-    ready: "준비됨",
-    loginNeeded: "로그인 필요",
-    checking: "확인하는 중이에요",
-    connected: "연결됨",
-    notConnected: "아직 없어요",
-    desktopOnly: "로그인은 데스크탑 앱에서 해요",
-    operatorOnly: "소유자·관리자만 볼 수 있어요",
-    readFailed: "읽지 못했어요",
-    onlyMe: "나만 부름",
-    everyone: "모두 부름",
-    kindUnknown: "쓰는 AI를 아직 몰라요",
-  },
-  /** 팀 키 연결 종류. 서버가 알려준 와이어 이름일 때만 쓴다. */
   providerLabel: {
     anthropic: "Anthropic",
     openai: "OpenAI",
   },
-  nextAction: {
-    loginNeeded: "Claude Code나 Codex 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요.",
-    goAccounts: "내 도구로 가기",
-  },
-  webNote: "웹에서도 같은 화면이 열려요. 로그인이 필요한 줄만 「데스크탑 앱에서 해요」로 바뀌어요.",
-  createAgent: "에이전트 만들기",
-  count: {
-    people: (n: number) => `${n}명`,
-    items: (n: number) => `${n}개`,
-  },
 } as const;
+
+/**
+ * 허브 개요 카드의 문구 사전 키(#6831). 숫자가 없으면 없다고 말하고 0으로 채우지 않는다.
+ * 수가 끼는 말(「3명」 · 「6개」)은 `aiHub.overview.countPeople` · `countItems`를 바로 쓴다.
+ */
+export const AI_HUB_OVERVIEW_KEYS = {
+  cardBadge: {
+    accounts: "aiHub.overview.personalOnly",
+    teamKeys: "aiHub.overview.sharedByTeam",
+  },
+  openLink: {
+    accounts: "aiHub.overview.openMyTools",
+    teamKeys: "aiHub.overview.openTeamKeys",
+    agents: "aiHub.overview.openAgents",
+    external: "aiHub.overview.openExternal",
+  },
+  chip: {
+    ready: "aiHub.overview.chipReady",
+    loginNeeded: "aiHub.overview.chipLoginNeeded",
+    checking: "aiHub.overview.chipChecking",
+    connected: "common.state.connected",
+    notConnected: "aiHub.overview.chipNotConnected",
+    desktopOnly: "aiHub.overview.chipDesktopOnly",
+    operatorOnly: "aiHub.overview.chipOperatorOnly",
+    readFailed: "aiHub.overview.chipReadFailed",
+    onlyMe: "aiHub.overview.chipOnlyMe",
+    everyone: "aiHub.overview.chipEveryone",
+    kindUnknown: "aiHub.overview.chipKindNotKnown",
+  },
+  nextAction: {
+    loginNeeded: "aiHub.overview.nextLoginNeeded",
+    goAccounts: "aiHub.overview.nextGoMyTools",
+  },
+  webNote: "aiHub.overview.webNote",
+  createAgent: "aiHub.overview.createAgent",
+} as const satisfies PlainKeyTree;
 
 // ---------------------------------------------------------------------------
 // 내 AI 계정 구획 (AIH-4, #3399)
 // ---------------------------------------------------------------------------
 
-export const AI_HUB_ACCOUNTS_COPY = {
+/** 내 AI 계정 구획 문구의 사전 키(#6831). */
+export const AI_HUB_ACCOUNTS_KEYS = {
   /** 데스크탑 머리 아래 한 줄(시안 2-a). */
-  desktopSubtitle: "이 맥에 로그인한 구독이에요. 나만 쓰고, 로그인은 각 회사의 공식 CLI가 해요.",
+  desktopSubtitle: "aiHub.accounts.desktopSubtitle",
   /** 웹 머리 아래 한 줄(시안 2-b). */
-  webSubtitle: "웹에서는 보기만 해요.",
-  subscriptionHead: "구독",
-  subscriptionScope: "이 맥",
+  webSubtitle: "aiHub.accounts.webSubtitle",
+  subscriptionHead: "aiHub.accounts.subscriptionHead",
+  subscriptionScope: "aiHub.accounts.subscriptionScope",
   /** 구독 줄 옆 연결된 에이전트가 없을 때. */
-  noAgent: "아직 에이전트 없음",
+  noAgent: "aiHub.accounts.noAgent",
   /** 웹: 로그인은 못 하지만 길이 있다(막다른 길 금지). */
   web: {
-    myAgentsHead: "내가 만든 에이전트",
-    myAgentsScope: "서버에 있는 것만 보여요",
-    myAgentsEmpty: "아직 만든 에이전트가 없어요.",
-    myAgentsLoading: "에이전트를 불러오는 중이에요.",
-    myAgentsFailed: "에이전트를 불러오지 못했어요.",
-    apiKeyNote: "API 키는 웹에 저장하지 않아요.",
+    myAgentsHead: "aiHub.accounts.myAgentsHead",
+    myAgentsScope: "aiHub.accounts.myAgentsScope",
+    myAgentsEmpty: "aiHub.accounts.myAgentsEmpty",
+    myAgentsLoading: "aiHub.accounts.myAgentsLoading",
+    myAgentsFailed: "aiHub.accounts.myAgentsFailed",
+    apiKeyNote: "aiHub.accounts.webApiKeyNote",
   },
   /** 폰: 같은 상태를 작게. */
   phone: {
-    myAgentsHead: "내가 만든 에이전트",
-    apiKeyNote: "API 키는 폰에 저장하지 않아요.",
+    myAgentsHead: "aiHub.accounts.myAgentsHead",
+    apiKeyNote: "aiHub.accounts.phoneApiKeyNote",
   },
-} as const;
+} as const satisfies PlainKeyTree;
 
 /** 데스크탑 앱을 받는 곳과 이미 설치한 앱을 여는 주소(`oort` 스킴은 tauri.conf.json deep-link). */
 export const AI_HUB_DESKTOP_APP = {
@@ -1185,18 +1377,20 @@ export const AI_HUB_DESKTOP_APP = {
 } as const;
 
 /** 구독 줄 옆의 「에이전트 @이름」 또는 「아직 에이전트 없음」. */
-export function subscriptionAgentText(agentName: string | null | undefined): string {
+export function subscriptionAgentText(
+  agentName: string | null | undefined
+): MessageRef<"aiHub.accounts.agentNamed" | "aiHub.accounts.noAgent"> {
   const name = cleanName(agentName)?.replace(/^@/, "") ?? null;
-  return name ? `에이전트 @${name}` : AI_HUB_ACCOUNTS_COPY.noAgent;
+  return name ? { key: "aiHub.accounts.agentNamed", values: { name } } : { key: AI_HUB_ACCOUNTS_KEYS.noAgent };
 }
 
 export type SubscriptionAgentTone = "ok" | "neutral";
 
 export interface SubscriptionAgentStatus {
-  /** 줄 오른쪽 칩. 에이전트가 없으면 null. */
-  chip: { text: string; tone: SubscriptionAgentTone } | null;
-  /** 칩으로 못 담는 설명 한 줄. 없으면 null. */
-  detail: string | null;
+  /** 줄 오른쪽 칩(사전 키). 에이전트가 없으면 null. */
+  chip: { textKey: PlainMessageKey; tone: SubscriptionAgentTone } | null;
+  /** 칩으로 못 담는 설명 한 줄(사전 키). 없으면 null. */
+  detailKey: PlainMessageKey | null;
   /** 이 구독 에이전트를 지금 부를 수 있다고 말해도 되는가. */
   callable: boolean;
 }
@@ -1215,17 +1409,41 @@ export function subscriptionAgentStatus(
 ): SubscriptionAgentStatus {
   if (harness === "claude_code" && opts.claudeDriveEnabled !== true) {
     return {
-      chip: hasAgent ? { text: "문의 중", tone: "neutral" } : null,
-      detail:
-        "Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요.",
+      chip: hasAgent ? { textKey: "aiHub.status.inquiry", tone: "neutral" } : null,
+      detailKey: "aiHub.accounts.claudeDrivePausedDetail",
       callable: false,
     };
   }
   return {
-    chip: hasAgent ? { text: "나만 부름", tone: "ok" } : null,
-    detail: null,
+    chip: hasAgent ? { textKey: AI_HUB_OVERVIEW_KEYS.chip.onlyMe, tone: "ok" } : null,
+    detailKey: null,
     callable: hasAgent,
   };
+}
+
+/**
+ * 구독 줄 한 줄: 「Claude Code · 에이전트 @이름 · 문의 중. <설명>」(#6831). 조각을 화면에서 잇지 않도록 여기서
+ * 문장 틀(`aiHub.accounts.line*`)에 넣어 만든다. 다른 메시지를 값으로 넣으므로 formatter를 받는다.
+ */
+export function subscriptionAgentLine(
+  formatMessage: LocaleService["formatMessage"],
+  harness: AiHarness,
+  mine: { name: string } | null,
+  opts: { claudeDriveEnabled?: boolean | null } = {}
+): string {
+  const agentRef = subscriptionAgentText(mine?.name);
+  const agent = formatMessage(agentRef.key, agentRef.values as never);
+  const status = subscriptionAgentStatus(harness, mine !== null, opts);
+  const line = status.chip
+    ? formatMessage("aiHub.accounts.lineWithChip", {
+        harness: HARNESS_LABEL[harness],
+        agent,
+        chip: formatMessage(status.chip.textKey),
+      })
+    : formatMessage("aiHub.accounts.line", { harness: HARNESS_LABEL[harness], agent });
+  return status.detailKey
+    ? formatMessage("aiHub.accounts.lineWithDetail", { line, detail: formatMessage(status.detailKey) })
+    : line;
 }
 
 export interface MySubscriptionAgent {
@@ -1273,11 +1491,25 @@ export function mySubscriptionAgents(
  * 아무에게도 답하지 않는다. 사유가 없으면 null. 팀 키로 대신 답한다고 말하지 않는다.
  */
 export function pausedComposerNotice(
+  formatMessage: FormatMessage,
   c: AiAgentClassification,
   agentName: string,
   essentialFirst = false
 ): string | null {
-  if (c.unavailableReason !== CLAUDE_SUBSCRIPTION_AGENT_PAUSED) return null;
-  const why = `${withTopic(agentName)} Claude 구독 대행이 Anthropic 약관 확인 전까지 쉬고 있어요.`;
-  return essentialFirst ? `${COMPOSER_WILL_NOT_ANSWER} ${why}` : `${why} ${COMPOSER_WILL_NOT_ANSWER}`;
+  if (!isAgentPaused(c)) return null;
+  return formatMessage("aiHub.notice.composerPaused", {
+    agent: agentName,
+    josa: josaOf(agentName),
+    order: essentialFirst ? "essentialFirst" : "reasonFirst",
+  });
+}
+
+/** 이 에이전트는 Claude 구독 대행이 쉬는 중이라 지금 아무에게도 답하지 않는다. */
+export function isAgentPaused(c: AiAgentClassification): boolean {
+  return c.unavailableReason === CLAUDE_SUBSCRIPTION_AGENT_PAUSED;
+}
+
+/** 보는 사람이 불러도 답하지 않는다(못 부름 또는 Claude 문의 중). 문장 없이 사실만 본다. */
+export function willNotAnswer(c: AiAgentClassification): boolean {
+  return isNonOwnerLocked(c) || isAgentPaused(c);
 }

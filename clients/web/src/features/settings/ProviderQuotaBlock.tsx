@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { SLOT_MARKS } from "./messageSlots";
+import { SlotText } from "./SlotText";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
@@ -82,6 +85,7 @@ function useQuotaClock(): number {
 }
 
 export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
+  const formatMessage = useFormatMessage();
   const [accountSlot] = useState(getCurrentSlot);
   const quotaScopeKey = slotScopedName(workspaceId, accountSlot);
   const query = useQuery({
@@ -129,12 +133,12 @@ export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
 
   return (
     <SettingsSection
-      title="구독 잔여량"
+      title={formatMessage("settings.quota.title")}
       // The frame statement. It says whose numbers these are (the server's
       // provider subscriptions, not this workspace's ledger), which direction
       // they fill (what is LEFT), and that they are not the money below, which
       // is the one misread §5 found across the field.
-      description="이 서버가 연결한 AI 구독에 지금 남은 비율이에요. 아래 비용 집계와는 다른 값이에요."
+      description={formatMessage("settings.quota.description")}
       testId="usage-quota"
       // The block's ONE refresh, in all four states (R1 M6). Stays ENABLED while
       // fetching and reports the wait through aria-busy, because disabling it
@@ -151,7 +155,7 @@ export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
           aria-busy={query.isFetching}
           data-testid="usage-quota-refresh"
         >
-          {query.isFetching ? "불러오는 중" : "다시 불러오기"}
+          {query.isFetching ? formatMessage("common.state.loading") : formatMessage("common.action.reload")}
         </Button>
       }
     >
@@ -269,6 +273,7 @@ function QuotaBody({
   nowMs: number;
   elapsedMs: number;
 }) {
+  const formatMessage = useFormatMessage();
   if (empty) {
     // A 200 with an empty list is the honest answer of a server that has not
     // probed its providers yet, and it is not a failure. One line, no centered
@@ -277,8 +282,8 @@ function QuotaBody({
     // it a differently named button of its own was the R1 M6 finding.
     return (
       <EmptyInvite
-        headline="아직 보고된 구독 잔여량이 없어요."
-        detail="이 서버가 AI 제공자에게서 잔여량을 받아오면 제공자별로 단기와 주간 남은 비율이 여기에 보여요."
+        headline={formatMessage("settings.quota.emptyHeadline")}
+        detail={formatMessage("settings.quota.emptyDetail")}
         testId="usage-quota-empty"
       />
     );
@@ -364,6 +369,7 @@ function Gauge({
   nowMs: number;
   elapsedMs: number;
 }) {
+  const formatMessage = useFormatMessage();
   if (!snapshot) {
     // A server that reports one window and not the other leaves a real hole,
     // and a hole is stated. Drawing an empty bar here would read as 0% left.
@@ -376,7 +382,7 @@ function Gauge({
       >
         <span className="text-meta text-ink-muted">{windowLabel(windowKind)}</span>
         <span className="text-meta text-ink-muted">
-          아직 보고되지 않았어요
+          {formatMessage("settings.quota.notReported")}
         </span>
       </div>
     );
@@ -410,10 +416,14 @@ function Gauge({
           className={cn("shrink-0 text-body", PERCENT_TONE[gauge.tone])}
           data-testid="usage-quota-remaining"
         >
-          <span className="font-mono" data-numeric="">
-            {gauge.remainingPercent}%
-          </span>{" "}
-          남음
+          <SlotText
+            sentence={formatMessage("settings.quota.remaining", { percent: SLOT_MARKS[0] })}
+            slots={[
+              <span key="percent" className="font-mono" data-numeric="">
+                {gauge.remainingPercent}%
+              </span>,
+            ]}
+          />
         </span>
       </div>
       <progress
@@ -439,16 +449,17 @@ function Gauge({
           </span>
         )}
         <span data-testid="usage-quota-age">
-          마지막 확인{" "}
           {gauge.age.amount === null ? (
-            "방금 전"
+            formatMessage("settings.quota.checkedJustNow")
           ) : (
-            <>
-              <span className="font-mono" data-numeric="">
-                {gauge.age.amount}
-              </span>
-              {gauge.age.unit} 전
-            </>
+            <SlotText
+              sentence={formatMessage("settings.quota.checkedAgo", { amount: SLOT_MARKS[0], unit: gauge.age.unit })}
+              slots={[
+                <span key="amount" className="font-mono" data-numeric="">
+                  {gauge.age.amount}
+                </span>,
+              ]}
+            />
           )}
         </span>
       </p>
@@ -459,12 +470,12 @@ function Gauge({
           statement. */}
       {gauge.reset?.passed && (
         <p className="text-timestamp text-warn" data-testid="usage-quota-reset-passed">
-          리셋 시각이 지나 지금 잔여율은 이 값과 달라요.
+          {formatMessage("settings.quota.resetPassed")}
         </p>
       )}
       {gauge.age.stale && !gauge.reset?.passed && (
         <p className="text-timestamp text-warn" data-testid="usage-quota-outdated">
-          확인한 지 오래된 값이라 지금 잔여율과 다를 수 있어요.
+          {formatMessage("settings.quota.outdated")}
         </p>
       )}
     </div>

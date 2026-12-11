@@ -75,6 +75,7 @@ export function HiddenAgentUsage({ workspaceId }: { workspaceId: string }) {
 }
 
 function SubscriptionEditor({ workspaceId, row }: { workspaceId: string; row: AgentUsage }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const inputId = useId();
   const [value, setValue] = useState(row.subscriptionFee ? String(row.subscriptionFee.monthlyMicroUsd / 1_000_000) : "");
@@ -111,8 +112,8 @@ function SubscriptionEditor({ workspaceId, row }: { workspaceId: string; row: Ag
             disabled가 되는 순간 초점이 body로 떨어졌다(#4986). 진행은 단추의 aria-busy + 바뀐 낱말이 말한다(#1486 문법). */}
         <Input id={inputId} inputMode="decimal" value={value} readOnly={saving} onChange={event => setValue(event.target.value)} />
       </label>
-      <Button type="submit" variant="secondary" aria-busy={saving || undefined}>{saving ? "저장하고 있어요" : "저장"}</Button>
-      <span className="text-meta text-ink-muted">비워서 저장하면 정액을 지워요.</span>
+      <Button type="submit" variant="secondary" aria-busy={saving || undefined}>{saving ? formatMessage("settings.agentUsage.saving") : formatMessage("common.action.save")}</Button>
+      <span className="text-meta text-ink-muted">{formatMessage("settings.agentUsage.clearHint")}</span>
       <p className={failed ? "w-full text-meta text-danger" : "w-full text-meta text-ink-muted"} role={failed ? "alert" : "status"}>{message}</p>
     </form>
   );
@@ -157,7 +158,7 @@ export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
       <div className="flex flex-col gap-3 p-4" aria-busy={query.isFetching}>
         {unavailable ? <p role="status" className="text-meta text-ink-muted">{query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline") : formatMessage("settings.agentUsage.error")}</p>
           : query.isPending ? <p role="status">{formatMessage("settings.agentUsage.loading")}</p> : data ? <>
-            <p className="text-meta text-ink-muted">{data.range.from.slice(0, 10)} ~ {data.range.to.slice(0, 10)} (UTC)</p>
+            <p className="text-meta text-ink-muted">{formatMessage("settings.agentUsage.rangeUtc", { from: data.range.from.slice(0, 10), to: data.range.to.slice(0, 10) })}</p>
             {data.totals.workspace ? <p data-numeric>{formatMessage("settings.agentUsage.workspaceLine", { line: usageLine(formatMessage, data.totals.workspace) })}</p> : <>
               <p data-numeric>{formatMessage("settings.agentUsage.mineLine", { line: usageLine(formatMessage, data.totals.mine) })}</p>
               <p data-numeric>{formatMessage("settings.agentUsage.sharedLine", { line: usageLine(formatMessage, data.totals.shared) })}</p>
@@ -170,7 +171,7 @@ export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
                 // Ownership comes from the roster; absent facts never grant a write.
                 const editable = data.totals.workspace !== undefined && member?.callableBy === "everyone";
                 return <li className="min-w-0 py-3" key={row.agentMemberId}>
-                  <p className="break-words font-medium">{member?.displayName ?? "에이전트"}{member?.handle ? ` (@${member.handle})` : ""}</p>
+                  <p className="break-words font-medium">{member?.displayName ?? formatMessage("settings.agentUsage.unknownAgent")}{member?.handle ? ` (@${member.handle})` : ""}</p>
                   <p className="break-words text-meta text-ink-muted" data-numeric>{agentUsageLine(formatMessage, row, member?.brain)}</p>
                   {editable && <SubscriptionEditor key={row.agentMemberId} workspaceId={workspaceId} row={row} />}
                 </li>;
