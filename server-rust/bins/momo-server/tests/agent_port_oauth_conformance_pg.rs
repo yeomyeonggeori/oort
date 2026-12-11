@@ -3611,7 +3611,12 @@ async fn oa_t4_an_oauth_connection_has_no_static_path_and_no_mode_change() {
     )
     .await;
     assert_eq!(status, 409, "{text}");
-    assert_eq!(value["error"]["code"], json!("hosted_connection_managed"));
+    // openapi documents this 409 without an `error.code` (its code list does not
+    // name one); the string rides in `error.message`, as hosted_disconnect pins too.
+    assert_eq!(
+        value["error"]["message"],
+        json!("hosted_connection_managed")
+    );
 
     // The mode itself never moved.
     let (_, mode, _, _) = connection_row(&super_pool, fixture.workspace, connection_id).await;

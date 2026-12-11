@@ -1335,6 +1335,26 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/file-collections",
             get(routes::file_collections::list_workspace_collections),
         )
+        // ADR-0231 증보 #6249 · #6702 — messageless workspace vault originals (list, read,
+        // content bytes, redacted deletion-check, and delete). Same switch and full human app
+        // session gate; absent from agent, developer-token, push, and signed work-host tables.
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals",
+            get(routes::file_collections::list_vault_originals),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}",
+            get(routes::file_collections::get_vault_original)
+                .delete(routes::file_collections::delete_vault_original),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/content",
+            get(routes::file_collections::vault_original_content),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check",
+            get(routes::file_collections::check_vault_original_deletion),
+        )
         // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
         // LiveKit is only the optional media plane and grant verifier.
         .route(
