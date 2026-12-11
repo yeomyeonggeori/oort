@@ -262,7 +262,7 @@ async function measure(p: Page): Promise<Geometry> {
       listOpacity: list === null ? null : Number(getComputedStyle(list).opacity),
       timeText: time === undefined ? null : (time.textContent ?? "").trim(),
       timeLeft: time === undefined ? null : time.getBoundingClientRect().left,
-      sendingText: row.querySelector('[data-testid="pending-sending"]') !== null,
+      sendingText: row.querySelector('[data-testid="pending-sending"], [data-testid="pending-failed"]') !== null,
       mark: row.querySelector('[data-testid="pending-slow"]') !== null,
     };
   });
@@ -320,15 +320,19 @@ describe("보낼 때 행이 튀지 않는다 (#4468)", () => {
             if (echo.sendingText) problems.push(`${at}: 정상 전송인데 「전송 중」 글자가 서 있다`);
             if (echo.mark) problems.push(`${at}: 정상 전송인데 시계가 서 있다`);
 
-            // (2) 느린 전송: 시계가 서되 기하는 그대로
+            // (2) 느린 전송: 시계가 서되 글자 줄은 없고 본문 자리 · 색은 그대로. #6852: 표시가 글 옆에 서는지는 브라우저에서 재서 정한다
+            //     (`useSendMarkPlacement`). 이 시험의 마크업은 배치가 없는 jsdom이 그린 것이라 늘 「글 아래 한 줄」 꼴이다 — 그 한 줄이 넓은 창에서
+            //     정확히 22라는 것을 잰다. 글 옆에 설 때의 변화 0 · 자리는 `PendingRow.sendMarks.browser.test.ts`(진짜 행을 Chromium에서 띄움)가 잰다.
+            const below = 22;
             if (!slow.mark) problems.push(`${at}: 느린 전송인데 시계가 없다`);
             if (slow.sendingText) problems.push(`${at}: 느린 전송에 「전송 중」 글자 줄이 있다(시계 하나여야 한다)`);
-            if (Math.abs(slow.height - echo.height) > TOL) problems.push(`${at}: 시계가 서며 높이가 ${echo.height}에서 ${slow.height}로 바뀐다`);
+            if (Math.abs(slow.height - echo.height - below) > TOL) problems.push(`${at}: 글 아래 한 줄이 ${slow.height - echo.height}이다(${below}이어야 한다)`);
             if (Math.abs(slow.bodyOffset - echo.bodyOffset) > TOL) problems.push(`${at}: 시계가 서며 본문 자리가 ${echo.bodyOffset}에서 ${slow.bodyOffset}로 바뀐다`);
             if (slow.bodyColor !== echo.bodyColor) problems.push(`${at}: 시계가 서며 본문 색이 바뀐다`);
 
-            // (4) 실패는 그대로: 실패 줄이 서서 더 크고, 본문은 흐리다
-            if (!(failed.height >= echo.height + 14)) problems.push(`${at}: 실패 줄이 서지 않았다(실패 ${failed.height}, 정상 ${echo.height})`);
+            // (4) 실패: 줄에 이유 글 줄이 없고(#6852 — 아이콘 둘만, 같은 글 아래 한 줄), 본문은 흐리며 시계는 사라진다
+            if (Math.abs(failed.height - slow.height) > TOL) problems.push(`${at}: 시계 → 실패에서 높이가 ${slow.height}에서 ${failed.height}로 바뀐다`);
+            if (failed.sendingText) problems.push(`${at}: 실패한 행에 글자 줄이 있다`);
             if (failed.bodyColor === echo.bodyColor) problems.push(`${at}: 실패한 행의 본문이 흐리지 않다(${failed.bodyColor})`);
             if (failed.mark) problems.push(`${at}: 실패한 행에 시계가 서 있다`);
           }
@@ -365,7 +369,8 @@ describe("보낼 때 행이 튀지 않는다 (#4468)", () => {
               ],
             }
           );
-          const heights = new Set(frames.map((f) => Math.round(f.height * 2)));
+          // 단계 안에서는 프레임마다 높이가 같다. 단계 사이: 메아리 = 서버 사본, 느린 전송은 위 (2)의 글 아래 한 줄(jsdom 마크업)만큼이다.
+          const heights = new Set(frames.map((f) => Math.round((f.stage === "느린 전송" ? f.height - 22 : f.height) * 2)));
           const offsets = new Set(frames.map((f) => Math.round(f.bodyOffset * 2)));
           const colors = new Set(frames.map((f) => f.color));
           if (frames.length !== 12) problems.push(`프레임 ${frames.length}개만 쟀다`);

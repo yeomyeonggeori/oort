@@ -47,5 +47,6 @@
   "timeline.send.discardAllTitle": "要删除 {count, number} 条未发送的消息吗？",
   "timeline.send.discardAllBody": "仅从此设备删除，删除后无法恢复。",
   "timeline.send.discardAllConfirm": "删除 {count, number} 条",
-  "timeline.send.cancel": "取消"
+  "timeline.send.cancel": "取消",
+  "timeline.send.reasonAndAction": "{reason} · {action}"
 }

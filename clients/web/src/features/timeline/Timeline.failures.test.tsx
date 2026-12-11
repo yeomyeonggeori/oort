@@ -266,7 +266,7 @@ describe("Timeline: 보내지 못한 행", () => {
   });
 
   // 지키는 것: 원인 한 줄이 행마다 그 행의 종류를 따라간다(다른 행의 종류를 빌리지 않는다).
-  it("행마다 자기 원인 한 줄을 말하고, 종류가 없는 행은 「전송 실패」다", () => {
+  it("행마다 자기 이유를 말하고(아이콘의 낭독 설명 — #6852 줄에는 이유 글이 없다), 종류가 없는 행은 「알 수 없음」이다", () => {
     show({
       pending: [
         pendingRow("a", "failed", "첫째", 10),
@@ -278,8 +278,11 @@ describe("Timeline: 보내지 못한 행", () => {
         ["b", "rejected"],
       ]),
     });
-    const reasons = [...document.querySelectorAll('[data-testid="pending-failed-reason"]')].map((el) => el.textContent);
-    expect(reasons).toEqual(["오프라인이라 보내지 못했어요", "서버가 받지 못했어요", "전송 실패"]);
+    const reasons = [...document.querySelectorAll<HTMLElement>('[data-testid="pending-resend"]')].map(
+      (el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent
+    );
+    expect(reasons).toEqual(["오프라인이라 보내지 못했어요", "서버가 이 글을 받지 않았어요", "알 수 없는 문제로 보내지 못했어요"]);
+    expect(document.querySelectorAll('[data-testid="pending-failed-reason"]')).toHaveLength(0);
   });
 });
 

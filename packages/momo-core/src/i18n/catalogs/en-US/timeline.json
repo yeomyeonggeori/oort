@@ -270,6 +270,7 @@
   "timeline.send.failed": "Not sent",
   "timeline.send.resend": "Try again",
   "timeline.send.discard": "Delete",
+  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.edited.mark": "Edited",
   "timeline.edited.atTime": "Edited at {time}",
   "timeline.edited.atDay": "Edited {day} at {time}",

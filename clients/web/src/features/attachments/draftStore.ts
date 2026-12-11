@@ -430,6 +430,28 @@ export function takeSent(key: string): {
 }
 
 /**
+ * 거절된 글의 첨부를 입력창 트레이로 되돌린다(#6852 연필 「입력창으로」). 바이트는 이미 서버에 올라가 있고 거절된 글에 묶이지 않았으므로
+ * 같은 id 로 다시 실을 수 있다 — 칩은 처음부터 「올림」이다. 트레이에 이미 무엇이 있으면 덮지 않고 `false`(쓰던 것을 지키는 규칙은
+ * `seedComposerText`와 같다). 들였거나 들일 것이 없으면 `true`.
+ */
+export function adoptSentAttachments(key: string, attachments: readonly MessageAttachment[]): boolean {
+  if (attachments.length === 0) return true;
+  if (read(key).drafts.length > 0) return false;
+  const drafts: AttachmentDraft[] = attachments.map((attachment) => ({
+    localId: `sent:${attachment.id}`,
+    name: attachment.name,
+    mime: attachment.mime,
+    sizeBytes: attachment.sizeBytes,
+    sizeKnown: true,
+    status: "uploaded",
+    progress: 1,
+    attachmentId: attachment.id,
+  }));
+  update(key, () => drafts);
+  return true;
+}
+
+/**
  * 예약이 점유한 첨부**만** 트레이에서 뺀다 (ADR-0208 D11·D16).
  *
  * 보내기는 트레이를 통째로 비우지만(`takeSent`) 예약은 요청이 나는 동안 새로 붙인 파일이 있을 수 있어

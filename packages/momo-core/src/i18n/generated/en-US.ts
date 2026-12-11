@@ -47881,6 +47881,20 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "timeline.send.reasonAndAction": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "timeline.send.reasonBusy": [
     {
       "type": 0,

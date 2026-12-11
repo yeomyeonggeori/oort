@@ -222,7 +222,8 @@ describe("큰 이모지(R-9, #6768) — 실제 Chromium", () => {
         // 허락 없는 확정 줄(대화를 열 때 · 보내는 중인 줄이 확정될 때와 같은 자리).
         settled: html(createElement(MessageRow, { message: confirmed("🎉", ME), directory, startsGroup: true })),
         sending: html(createElement(PendingRow, { pending: echo("🎉", T0), directory, startsGroup: true })),
-        sendingOld: html(createElement(PendingRow, { pending: echo("🎉", T0 - 60_000), directory, startsGroup: true })),
+        // 튐 창(1초)은 지났고 시계(1.5초)는 아직 서지 않은 줄 — 시계 · 그 자리의 높이는 `PendingRow.sendMarks.browser.test.ts`가 잰다(#6852).
+        sendingOld: html(createElement(PendingRow, { pending: echo("🎉", T0 - 1_200), directory, startsGroup: true })),
         three: html(createElement(MessageRow, { message: confirmed("👍 🎉 🇰🇷", ME), directory, startsGroup: true })),
         four: html(createElement(MessageRow, { message: confirmed("🎉🎉🎉🎉", ME), directory, startsGroup: true })),
         elsewhere: html(createElement(MessageBody, { body: "🎉" })),

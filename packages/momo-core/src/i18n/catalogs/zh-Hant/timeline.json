@@ -47,5 +47,6 @@
   "timeline.send.discardAllTitle": "要刪除 {count, number} 則未傳送的訊息嗎？",
   "timeline.send.discardAllBody": "僅從此裝置刪除，刪除後無法復原。",
   "timeline.send.discardAllConfirm": "刪除 {count, number} 則",
-  "timeline.send.cancel": "取消"
+  "timeline.send.cancel": "取消",
+  "timeline.send.reasonAndAction": "{reason} · {action}"
 }

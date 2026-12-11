@@ -44336,6 +44336,20 @@ export const catalog: MessageCatalog = {
       "value": "개를 보내지 못했어요"
     }
   ],
+  "timeline.send.reasonAndAction": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "timeline.send.reasonBusy": [
     {
       "type": 0,

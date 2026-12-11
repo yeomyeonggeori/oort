@@ -5915,6 +5915,7 @@ export const messageKeys = [
   "timeline.send.discardAllTitle",
   "timeline.send.failed",
   "timeline.send.failedCount",
+  "timeline.send.reasonAndAction",
   "timeline.send.reasonBusy",
   "timeline.send.reasonForbidden",
   "timeline.send.reasonNotFound",
@@ -14323,6 +14324,10 @@ export const argumentSpecs = {
   "timeline.send.failedCount": {
     "count": "number"
   },
+  "timeline.send.reasonAndAction": {
+    "action": "string",
+    "reason": "string"
+  },
   "timeline.send.reasonBusy": {},
   "timeline.send.reasonForbidden": {},
   "timeline.send.reasonNotFound": {},
@@ -20776,6 +20781,7 @@ export interface MessageArgs {
   "timeline.send.discardAllTitle": { count: number };
   "timeline.send.failed": Record<string, never>;
   "timeline.send.failedCount": { count: number };
+  "timeline.send.reasonAndAction": { action: string; reason: string };
   "timeline.send.reasonBusy": Record<string, never>;
   "timeline.send.reasonForbidden": Record<string, never>;
   "timeline.send.reasonNotFound": Record<string, never>;

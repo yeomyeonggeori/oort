@@ -270,6 +270,7 @@
   "timeline.send.failed": "전송 실패",
   "timeline.send.resend": "다시 보내기",
   "timeline.send.discard": "지우기",
+  "timeline.send.reasonAndAction": "{reason} · {action}",
   "timeline.edited.mark": "수정됨",
   "timeline.edited.atTime": "{time}에 수정됨",
   "timeline.edited.atDay": "{day} {time}에 수정됨",

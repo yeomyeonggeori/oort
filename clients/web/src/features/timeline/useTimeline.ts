@@ -33,6 +33,8 @@ import { bundleCarriesOptions, planSendBundle } from "@momo/core/features/expres
 import type { Expression } from "@momo/core/features/expressions/types";
 import type { SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import { acquireSendLine, type SendLine } from "./sendLine";
+import { noteSendConfirmed } from "./sendMarkFade";
+import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { getCurrentSlot } from "@/lib/session";
 import {
   applyEditedMessage,
@@ -135,6 +137,15 @@ function sameFailureKinds(
   return true;
 }
 
+const NO_SEND_ENTRIES: ReadonlyMap<string, SendEntry> = new Map();
+
+/** 줄의 기록은 바뀔 때만 새 객체다(코어 `replace`): 같은 열쇠의 같은 객체면 그대로다. */
+function sameSendEntries(a: ReadonlyMap<string, SendEntry>, b: ReadonlyMap<string, SendEntry>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, entry] of a) if (b.get(id) !== entry) return false;
+  return true;
+}
+
 /**
  * 옛 쪽 읽기가 `failures` 번 이어 실패한 뒤, 맨 위 닿음으로 다시 읽기까지 둘 간격(#5662): 1초에서 두 배씩, 30초에서 멈춘다.
  * 「다시 시도」 단추는 이 간격을 넘는다.
@@ -209,12 +220,19 @@ export interface UseTimelineResult {
    */
   discard: (clientMsgId: string) => PendingMessage | null;
   /**
-   * 실패한 모든 행을 보낸 순서대로 같은 키로 다시 보낸다(#5221). 손으로 누른 것이므로 서버가 거절했던 글도 포함한다.
+   * 실패한 모든 행을 보낸 순서대로 같은 키로 다시 보낸다(#5221). 서버가 거절한 글은 다시 보내도 같은 답이라 세우지 않는다(#6852).
    * 네트워크로 또 실패하면 멈춘다(뒤의 글이 앞의 글을 앞지르지 않게). 서버가 거절한 글은 건너뛰고 이어 간다.
    */
   resendAll: () => Promise<void>;
   /** 실패한 행마다 원인 한 줄의 종류(#5221). 알 수 없는 오류는 항목이 없다. 되살린 행도 남겨 둔 종류가 돌아온다. */
   failureKinds: ReadonlyMap<string, SendFailureKind>;
+  /**
+   * 이 대화의 행마다 보내기 줄의 기록(#6852): 단계 · 이번 5분이 시작된 때 · 시도 수 · 실패 이유. 글 옆의 표시(시계 · 점 · 실패 아이콘 ·
+   * 연필)가 읽는다. 줄이 모르는 행은 키가 없다.
+   */
+  sendEntries: ReadonlyMap<string, SendEntry>;
+  /** 이 대화의 실패한 글(거절 포함)을 모두 이 기기에서 지운다(#6852 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수. */
+  discardAll: () => number;
   /**
    * 맨 위에 닿았을 때의 옛 쪽 읽기. 거부하지 않는다(실패는 `olderFailed`). 이미 읽는 중이면 하나 더 내지 않고, 실패가 이어지면
    * 닿을 때마다 바로 다시 내지 않고 간격을 둔다(#5662).
@@ -606,6 +624,7 @@ export function useTimeline(
   const [failureKinds, setFailureKinds] = useState<ReadonlyMap<string, SendFailureKind>>(
     () => new Map()
   );
+  const [sendEntries, setSendEntries] = useState<ReadonlyMap<string, SendEntry>>(() => NO_SEND_ENTRIES);
   // 이 타임라인이 마운트된 계정 칸. 보내기 줄과 이 기기의 저장본은 이 칸의 것이다(ADR-0227 D4 · I-3 · #6368).
   const [accountSlot] = useState(getCurrentSlot);
   const lineRef = useRef<SendLine | null>(null);
@@ -661,12 +680,23 @@ export function useTimeline(
     }
     const kinds = line === null ? NO_FAILURE_KINDS : line.failureKinds();
     setFailureKinds((previous) => (sameFailureKinds(previous, kinds) ? previous : new Map(kinds)));
+    // 줄의 기록(#6852): 스스로 다시 보내는 동안 행은 그대로라도 단계 · 시도 수가 바뀐다 - 점은 그것을 읽는다.
+    const entries = new Map<string, SendEntry>();
+    if (line !== null) {
+      for (const row of pendingRef.current) {
+        const entry = line.entryFor(row.clientMsgId);
+        if (entry !== undefined) entries.set(row.clientMsgId, entry);
+      }
+    }
+    setSendEntries((previous) => (sameSendEntries(previous, entries) ? previous : entries));
   }, []);
 
   // 서버가 확정한 글: 응답이 곧 확정본이라(seq) 실시간 프레임과 같은 문으로 들인다. 떠난 채널의 글은 들이지 않는다(그 채널을 다시 열면 읽힌다).
   // 행을 줄에서 빼기 **전에** 들여서(`applyBatch`가 `pendingRef`의 에코를 본다) 에코의 시각이 확정본으로 이어진다(#5624).
   const onConfirmedRef = useRef<(message: Message, row: PendingMessage | null) => void>(() => undefined);
   onConfirmedRef.current = (message, row) => {
+    // 확정으로 내려가는 대기 줄의 시계는 제자리에서 흐리게 사라진다(#6852).
+    if (row !== null) noteSendConfirmed(row.clientMsgId);
     if (row !== null) expressionStore?.recordSuccess(row.body, message.id);
     const channel = row?.channelId ?? message.channelId;
     // 나가기 전 글의 늦은 성공이 나간 뒤의 화면에 되살아나지 않게: 하한 아래 seq 는 그리지 않는다(`historyFloorOf`).
@@ -765,6 +795,13 @@ export function useTimeline(
     [syncPending]
   );
 
+  const discardAll = useCallback((): number => {
+    const channel = channelRef.current;
+    const gone = channel === null ? 0 : (lineRef.current?.discardAll(channel) ?? 0);
+    syncPending();
+    return gone;
+  }, [syncPending]);
+
   const backfillAfter = useCallback(
     async (channel: string, stillCurrent: () => boolean) => {
       let after = newestSeqRef.current ?? 0;
@@ -819,7 +856,11 @@ export function useTimeline(
     if (open.length !== pendingRef.current.length) {
       // 정착한 행은 보내기 줄에서도 뺀다(날아가는 요청이 없으면 저장본까지 - 되살아난 실패 행이 사실은 서버에 있던 글인 경우가 이것이다).
       const keep = new Set(open.map((p) => p.clientMsgId));
-      for (const row of pendingRef.current) if (!keep.has(row.clientMsgId)) lineRef.current?.settled(row.clientMsgId);
+      for (const row of pendingRef.current) {
+        if (keep.has(row.clientMsgId)) continue;
+        noteSendConfirmed(row.clientMsgId);
+        lineRef.current?.settled(row.clientMsgId);
+      }
       syncPending();
     }
   }, [state.messages, syncPending]);
@@ -1350,6 +1391,8 @@ export function useTimeline(
     discard,
     resendAll,
     failureKinds,
+    sendEntries,
+    discardAll,
     loadOlder,
     reload,
     loadingOlder,

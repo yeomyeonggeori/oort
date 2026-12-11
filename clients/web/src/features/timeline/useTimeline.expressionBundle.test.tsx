@@ -220,12 +220,11 @@ describe("이모티콘 + 글 한 번에 (표현 메시지 → 글 메시지)", (
     });
     const [firstRow, secondRow] = out.pending;
     expect(out.pending.map((row) => row.status)).toEqual(["failed", "failed"]);
-    // 모두 다시 보내기: 앞이 또 거절당해도(거절이면 다음 글로 이어 가는 규칙) 뒤는 앞이 목록에 있는 동안 나가지 않는다.
-    api.sendMessage.mockRejectedValueOnce(new ApiError(404, "expression gone"));
+    // 모두 다시 보내기: 거절된 묶음(앞 표현 · 뒤 글)은 다시 보내도 같은 답이라 세우지 않는다(#6852 W-9 ③). 글이 앞지르지도 않는다.
     await act(async () => {
       await out.resendAll!();
     });
-    expect(callIds()).toEqual([firstRow!.clientMsgId, firstRow!.clientMsgId]);
+    expect(callIds()).toEqual([firstRow!.clientMsgId]);
     expect(out.pending.map((row) => row.status)).toEqual(["failed", "failed"]);
     // 사람이 그림을 포기한다: 앞 행을 지우면 글은 앞이 없는 행이 되어 혼자 나간다.
     serverConfirms();
@@ -235,8 +234,8 @@ describe("이모티콘 + 글 한 번에 (표현 메시지 → 글 메시지)", (
     await act(async () => {
       await out.resend!(secondRow!.clientMsgId);
     });
-    expect(callIds().slice(2)).toEqual([secondRow!.clientMsgId]);
-    expect(callBodies().slice(2)).toEqual(["그래도 글은 가요"]);
+    expect(callIds().slice(1)).toEqual([secondRow!.clientMsgId]);
+    expect(callBodies().slice(1)).toEqual(["그래도 글은 가요"]);
     expect(out.pending).toEqual([]);
   });
 });

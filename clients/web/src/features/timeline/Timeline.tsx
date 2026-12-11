@@ -89,6 +89,7 @@ import {
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
 import { isFailedRow, type SendFailureKind } from "@momo/core/features/connection/sendFailure";
+import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import type { ConnectionCause } from "@momo/core/features/connection/model";
 import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBox";
@@ -309,6 +310,10 @@ export function Timeline({
   onDiscardPending,
   failureKinds,
   onResendAllPending,
+  sendEntries,
+  onPencilPending,
+  pencilBlocked = false,
+  onDiscardAllPending,
   loadCause = null,
   onAddMember,
   canConnectAgent = false,
@@ -413,6 +418,14 @@ export function Timeline({
   failureKinds?: ReadonlyMap<string, SendFailureKind>;
   /** 실패한 행이 둘 이상일 때 마지막 실패 행 아래 「모두 다시 보내기」가 부른다(#5221). 없으면 단추를 그리지 않는다. */
   onResendAllPending?: () => Promise<void> | void;
+  /** 행마다 보내기 줄의 기록(#6852). 글 옆의 시계 · 점 · 실패 아이콘 · 연필이 읽는다. */
+  sendEntries?: ReadonlyMap<string, SendEntry>;
+  /** 거절된 글의 연필(#6852 W-7): 글 · 인용 · 첨부를 입력창으로 돌리고 줄을 지운다. 없으면 거절된 글도 다시 보내기 아이콘이다. */
+  onPencilPending?: (clientMsgId: string) => void;
+  /** 입력창에 쓰던 글이 있어 연필이 흐리게 막힌다(W-7 ②). */
+  pencilBlocked?: boolean;
+  /** 알약의 「모두 지우기」(#6852 W-9 ②) — 확인은 행이 한 번 받는다. 없으면 단추를 그리지 않는다. */
+  onDiscardAllPending?: () => void;
   /** `status` 가 `error` 일 때 그 실패가 말하는 원인(#5221). 연결 쪽 원인이 아니면 `null`. */
   loadCause?: ConnectionCause | null;
   /**
@@ -555,10 +568,15 @@ export function Timeline({
     ]
   );
 
-  // 「모두 다시 보내기」는 실패한 행이 둘 이상일 때 **마지막** 실패 행 아래에 한 번만 선다(#5221).
+  // 「모두 다시 보내기」는 실패한 행이 둘 이상일 때 **마지막** 실패 행 아래에 한 번만 선다(#5221). 알약은 실패한 줄 모두(N)를 말하고,
+  // 다시 보내는 수(M)는 거절이 아닌 줄만이다(#6852 W-9 ③ — 거절된 글은 다시 보내도 같은 답이라 `resendAll`이 세우지 않는다).
   const failedPendingIds = useMemo(
     () => (pending ?? []).filter(isFailedRow).map((p) => p.clientMsgId),
     [pending]
+  );
+  const resendablePendingCount = useMemo(
+    () => failedPendingIds.filter((id) => sendEntries?.get(id)?.stage !== "rejected").length,
+    [failedPendingIds, sendEntries]
   );
   const items = useMemo(() => {
     const folded = foldDeletedRuns(
@@ -795,6 +813,17 @@ export function Timeline({
   // 하단 필이 센다. 사유는 `navigation.ts` (a)/(b).
   const unreadJumpCount = countUnreadJump(unreadCount);
   const unreadDividerIndex = unreadDividerIndexOf(items);
+  // 좁은 창에서 실패한 이어지는 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(#6852 예외 ②): 바로 위 항목도 실패한 대기 줄인 줄.
+  const stackedPendingIds = useMemo(() => {
+    const out = new Set<string>();
+    let previousFailed = false;
+    for (const item of items) {
+      const failedRow = item.kind === "pending" && isFailedRow(item.pending);
+      if (failedRow && previousFailed && !item.startsGroup) out.add(item.pending.clientMsgId);
+      previousFailed = failedRow;
+    }
+    return out;
+  }, [items]);
   const firstItemIndexRef = useRef(firstItemIndex);
   firstItemIndexRef.current = firstItemIndex;
   const unreadIndexRef = useRef(unreadDividerIndex);
@@ -1134,13 +1163,19 @@ export function Timeline({
                 onResend={onResendPending}
                 onDiscard={onDiscardPending}
                 failureKind={failureKinds?.get(item.pending.clientMsgId) ?? null}
-                resendAllCount={
+                sendEntry={sendEntries?.get(item.pending.clientMsgId)}
+                onPencil={onPencilPending}
+                pencilBlocked={pencilBlocked}
+                stacked={stackedPendingIds.has(item.pending.clientMsgId)}
+                failedCount={
                   failedPendingIds.length >= 2 &&
                   failedPendingIds[failedPendingIds.length - 1] === item.pending.clientMsgId
                     ? failedPendingIds.length
                     : undefined
                 }
+                resendableCount={resendablePendingCount}
                 onResendAll={onResendAllPending}
+                onDiscardAll={onDiscardAllPending}
               />
             );
           }

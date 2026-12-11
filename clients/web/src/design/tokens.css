@@ -7290,6 +7290,196 @@
   top: calc(var(--row-clock-y, 0) * 1px);
 }
 
+/* 보내기 표시 — 글 오른쪽의 시계 · 차오르는 점 · 실패 아이콘 둘 (#6852, 보내기 시안 12-10 3판 W-1 ~ W-12, owner 확정 2026-12-11) ------
+ *
+ * 자리는 `features/timeline/sendMark.ts`(값) · `useSendMarkPlacement.ts`(재기)가 정하고, 놓는 규칙은 여기 하나다(`[data-row-clock]`과
+ * 같은 나눔 — JSX `style`은 쓰지 않는다). 단위 px:
+ *
+ *   글 옆(`[data-send-layer="beside"]`)  폭 0 · 높이 0의 닻이 글의 마지막 줄 끝 · 그 줄의 가운데에 선다(스크립트가 본문 칸 기준의 px을
+ *                                       `--send-mark-x` · `--send-mark-y`로 건넨다). 절대 배치라 서고 져도 줄 높이가 변하지 않는다.
+ *     시계 16      닻에서 16(가운데가 다시 보내기 아이콘의 가운데와 같다). 점은 시계 오른쪽 4, 점 3 · 사이 2.
+ *     아이콘 둘    넓은 창: 면 24, 닻 ↔ 면 12 · 면 사이 20. 600 미만: 면 44(`tap-target`), 닻 ↔ 면 2 · 맞닿음.
+ *                  어느 폭이든 글 끝 ↔ 첫 아이콘 16 · 아이콘 사이 28이다.
+ *   글 아래(`[data-send-below]`)       글의 마지막 줄 아래, 오른쪽 끝. 흐름 안의 한 줄이라 넓은 창 +22 · 좁은 창 +44.
+ *     아이콘 둘    오른쪽 끝에 붙는다. 시계는 그때 다시 보내기 아이콘이 설 자리(가운데가 같다): 넓은 창 오른쪽 끝에서 64, 좁은 창 74.
+ *
+ * 움직임은 불투명도만(이름 붙인 움직임): 시계 · 점 나타남 `--motion-fast`, 실패로 바뀔 때 시계 · 점 사라짐 `--motion-fast` + 아이콘 둘 ·
+ * 본문 색 `--motion-standard`. 점 한 바퀴는 「답하는 중」 점(`responding-dot`)과 같은 1.2초, 0.4초마다 하나씩 켜지고 한 점이 켜지는 데
+ * 사다리 「즉시」(120ms = 한 바퀴의 10%)다. 동작 줄이기에서는 사다리가 0이고 점 셋이 가만히 서 있다. */
+[data-send-layer="beside"] {
+  position: absolute;
+  left: calc(var(--send-mark-x, 0) * 1px);
+  top: calc(var(--send-mark-y, 0) * 1px);
+  inline-size: 0;
+  block-size: 0;
+}
+
+[data-send-below] {
+  position: relative;
+  block-size: 22px;
+
+  @media (width < 600px) {
+    block-size: var(--tap-target);
+  }
+}
+
+[data-send-pending] {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  block-size: 16px;
+  color: var(--ink-muted);
+  animation: motion-fade-in var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+[data-send-layer="beside"] > [data-send-pending] {
+  left: 16px;
+  top: -8px;
+}
+
+[data-send-below] > [data-send-pending] {
+  left: calc(100% - 64px);
+  top: 3px;
+
+  @media (width < 600px) {
+    left: calc(100% - 74px);
+    top: 14px;
+  }
+}
+
+/* 실패로 바뀐 순간: 같은 자리에서 사라진다(아이콘 둘이 나타나는 동안). 눌리지도 읽히지도 않는다. */
+[data-send-pending][data-leaving] {
+  pointer-events: none;
+  animation: motion-fade-out var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+/* 보내진 글의 시계 · 점(#6852): 내려간 대기 줄의 표시를 같은 화면 자리에 복제해 `--motion-fast`로 흐리게 한 뒤 뗀다(`sendMarkFade.ts`). */
+[data-send-fade] {
+  position: fixed;
+  left: calc(var(--send-fade-x, 0) * 1px);
+  top: calc(var(--send-fade-y, 0) * 1px);
+  z-index: var(--layer-content-float);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  animation: motion-fade-out var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+[data-send-fade] [data-send-dots] {
+  animation: none;
+}
+
+[data-send-dots] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  animation: motion-fade-in var(--motion-fast) var(--motion-ease-standard) both;
+}
+
+[data-send-dots] > i {
+  inline-size: 3px;
+  block-size: 3px;
+  border-radius: 9999px;
+  background-color: currentcolor;
+  animation: send-dot-fill-1 1.2s linear infinite;
+}
+
+[data-send-dots] > i:nth-child(2) {
+  animation-name: send-dot-fill-2;
+}
+
+[data-send-dots] > i:nth-child(3) {
+  animation-name: send-dot-fill-3;
+}
+
+/* `:nth-child(n)`: 둘째 · 셋째 점의 이름 규칙(같은 특이도)보다 뒤에 서서 이긴다 — 셋 다 멈춘다. */
+@media (prefers-reduced-motion: reduce) {
+  [data-send-dots] > i:nth-child(n) {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+@keyframes send-dot-fill-1 {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes send-dot-fill-2 {
+  0%,
+  33.333% {
+    opacity: 0;
+  }
+  43.333%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes send-dot-fill-3 {
+  0%,
+  66.667% {
+    opacity: 0;
+  }
+  76.667%,
+  100% {
+    opacity: 1;
+  }
+}
+
+[data-send-actions] {
+  position: absolute;
+  display: flex;
+  gap: 20px;
+  color: var(--ink-muted);
+  animation: motion-fade-in var(--motion-standard) var(--motion-ease-standard) both;
+
+  @media (width < 600px) {
+    gap: 0;
+  }
+}
+
+[data-send-layer="beside"] > [data-send-actions] {
+  left: 12px;
+  top: -12px;
+
+  @media (width < 600px) {
+    left: 2px;
+    top: -22px;
+  }
+}
+
+[data-send-below] > [data-send-actions] {
+  right: 0;
+  top: -1px;
+
+  @media (width < 600px) {
+    top: 0;
+  }
+}
+
+/* 실패한 글의 본문이 흐려지는 색 바뀜(아이콘 둘과 같은 길이). 정상 전송은 색이 바뀌지 않는다(흐림은 실패한 줄만). */
+[data-send-body] :is(p, [data-testid="message-markdown"]) {
+  transition: color var(--motion-standard) var(--motion-ease-standard);
+}
+
+/* 좁은 창(600 미만): 줄 간격(34)이 누르는 면(44)보다 작아서, 실패한 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(면끼리 위아래로 맞닿고
+ * 겹치지 않는다). 혼자 실패한 줄 · 이름 줄 · 아이콘이 글 아래로 내려간 줄은 그대로다. */
+/* 여백은 밀도 변수(`--spacing-row`)를 읽지 않고 덧붙인다(밀도 변수를 읽는 곳은 닫힌 목록이다 — `densityTokens.test.ts`): 투명한 위 테두리라
+ * 행의 높이에 들고(가상 목록이 재는 상자 안 — 바깥 여백처럼 부모 밖으로 새지 않는다) 행의 올림 · 누름 채움도 그 자리까지 칠해진다. */
+@media (width < 600px) {
+  [data-send-row][data-send-stacked]:not([data-send-fail-place="below"]) {
+    border-block-start: 10px solid transparent;
+  }
+}
+
 /* 업로드 진행 막대 (#1202 첨부 축 · design-review B-3) ------------------------
  *
  * `<progress>`인 이유는 규율 두 개가 같은 답을 가리키기 때문이다. 첫째, 이 앱은

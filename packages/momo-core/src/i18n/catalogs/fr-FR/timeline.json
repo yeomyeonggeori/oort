@@ -47,5 +47,6 @@
   "timeline.send.discardAllTitle": "{count, plural, one {Supprimer # message non envoyé ?} other {Supprimer # messages non envoyés ?}}",
   "timeline.send.discardAllBody": "Ils ne sont supprimés que sur cet appareil. Cette action est irréversible.",
   "timeline.send.discardAllConfirm": "{count, plural, one {Supprimer # message} other {Supprimer # messages}}",
-  "timeline.send.cancel": "Annuler"
+  "timeline.send.cancel": "Annuler",
+  "timeline.send.reasonAndAction": "{reason} · {action}"
 }
