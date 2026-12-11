@@ -23,6 +23,10 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { publishMyAccounts } from "@/features/settings/aiDefaultsStore";
 import { chooseListbox } from "@/design/ui/listboxTestKit";
 import { AiTeamKeysPane } from "./AiTeamKeysPane";
+import enAiHubCatalog from "@momo/core/i18n/catalogs/en-US/aiHub.json";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // 「팀 AI 키」 구획 (AIH-6, #3400). 운영자 화면, 비운영자 읽기 전용, 비어 있는 서버, 추가 폼,
@@ -172,27 +176,30 @@ const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: bo
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
+// 코어 AI 문구가 사전 키가 된 뒤(#6831) 그 한국어 문장을 단정하는 시험은 한국어 언어 객체로 감싸 그린다.
+let koLocale: AppLocale;
+let koreanMode = false;
+
 function mount(cohosted: React.ReactNode = null): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() => {
-    root?.render(
+    const tree = createElement(
+      MemoryRouter,
+      null,
       createElement(
-        MemoryRouter,
-        null,
+        QueryClientProvider,
+        { client },
         createElement(
-          QueryClientProvider,
-          { client },
-          createElement(
-            SessionProvider,
-            { value: session() },
-            createElement(AiTeamKeysPane, { offline: false, workspaceId: WS, memberId: ME, cohosted })
-          )
+          SessionProvider,
+          { value: session() },
+          createElement(AiTeamKeysPane, { offline: false, workspaceId: WS, memberId: ME, cohosted })
         )
       )
     );
+    root?.render(koreanMode ? createElement(LocaleProvider, { locale: koLocale, children: tree }) : tree);
   });
   return host;
 }
@@ -218,7 +225,8 @@ const OPERATOR_ONLY = [
   "ai-team-keys-form",
 ];
 
-beforeAll(() => {
+beforeAll(async () => {
+  koLocale = await koreanLocale();
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   // Radix 메뉴(⋯)가 쓰는 브라우저 API(jsdom에 없음). 메뉴는 pointerdown으로 열린다.
@@ -241,6 +249,7 @@ async function openKeyMenu(): Promise<void> {
 }
 
 beforeEach(() => {
+  koreanMode = false;
   limitsReply.value = {};
   memoryApi.notice = memoryNotice(true);
   vi.mocked(fetchRoster).mockReset();
@@ -273,8 +282,39 @@ afterEach(() => {
   host = null;
 });
 
+
+describe("영어로 켠 「모델과 키」 (#6831)", () => {
+  it("카드 머리 · 키 표 · 기본 AI 표의 코어 AI 글에 한글이 0이다", async () => {
+    mount();
+    await until("ai-team-keys-table");
+    await until("ai-default-teamAgent");
+    const pane = q("ai-hub-pane-teamKeys");
+    const texts: string[] = [
+      document.getElementById("ai-team-keys-card-title")?.textContent ?? "",
+      pane?.querySelector("p")?.textContent ?? "",
+      // 표 머리 줄과 키 줄의 첫 칸(회사 · 표지 · 모델). 저장 날짜 · 연결 표지는 다른 칸의 글이라 범위 밖이다.
+      ...[...(q("ai-team-keys-table")?.firstElementChild?.querySelectorAll<HTMLElement>("span") ?? [])].map((el) => el.textContent ?? ""),
+      ...[...(q("ai-team-keys-table")?.querySelectorAll<HTMLElement>("li[data-testid] > div > div:first-child") ?? [])].map(
+        (el) => el.textContent ?? ""
+      ),
+      ...[...document.querySelectorAll<HTMLElement>('[data-testid$="-uses"] > span:first-child')].map((el) => el.textContent ?? ""),
+      ...[...document.querySelectorAll<HTMLElement>('[data-slot="feature"]')].map((el) => el.textContent ?? ""),
+      ...[...document.querySelectorAll<HTMLElement>('section[data-testid^="ai-defaults-group-"] h3')].map((el) => el.textContent ?? ""),
+      ...[...document.querySelectorAll<HTMLElement>('[data-testid^="ai-default-"][data-testid$="-unset"]')].map((el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        copy.querySelector("b")?.remove();
+        return copy.textContent ?? "";
+      }),
+    ];
+    expect(texts.filter((text) => text.trim() !== "").length).toBeGreaterThan(10);
+    expect(texts).toContain("Team AI key");
+    for (const text of texts) expect(text, text).not.toMatch(/[가-힣]/);
+  });
+});
+
 describe("운영자 화면", () => {
   it("키 표: 회사, 마스킹된 키, 쓰는 곳(기능과 에이전트), 확인 전 상태", async () => {
+    koreanMode = true;
     mount();
     const row = await until("ai-link-row");
     expect(row.textContent).toContain("Anthropic");
@@ -310,6 +350,7 @@ describe("운영자 화면", () => {
   });
 
   it("비어 있는 서버: 한 줄과 「API 키 추가」, 누르면 폼이 열린다(가짜 회사 행은 없다)", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     mount();
     const empty = await until("ai-link-empty");
@@ -340,6 +381,7 @@ describe("비운영자 화면(읽기 전용)", () => {
   });
 
   it("안내와 운영자에게 요청하는 길, 팀 줄은 읽기 전용이라고 말한다", async () => {
+    koreanMode = true;
     mount();
     await until("operator-notice");
     expect(q("ai-team-keys-readonly")?.textContent).toBe("팀 키는 운영자만 보고 바꿀 수 있어요. 필요하면 박운영 님에게 요청하세요.");
@@ -347,7 +389,8 @@ describe("비운영자 화면(읽기 전용)", () => {
     await until("ai-defaults-team-foot");
     expect(q("ai-defaults-team-foot")?.getAttribute("data-operator")).toBe("no");
     // 표 이름이 「무엇에 어느 AI를 쓰나」로 바뀌었다: 옛 이름(「기본 AI」)으로 부르지 않는다. 이 시험은 로캘을 올리지 않아 영어 사전으로 읽는다.
-    expect(q("ai-defaults-team-foot")?.textContent).toBe("Team rows are view-only. Only the operator can change them.");
+    expect(q("ai-defaults-team-foot")?.textContent).toBe("팀 줄은 볼 수만 있어요. 바꾸는 건 운영자가 해요.");
+    expect(enAiHubCatalog["aiHub.modelsKeys.readOnlyFoot"]).toBe("Team rows are view-only. Only the operator can change them.");
     expect(q("ai-defaults-team-foot")?.textContent).not.toContain("기본 AI");
   });
 
@@ -370,10 +413,11 @@ describe("비운영자 화면(읽기 전용)", () => {
 
 describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 않으면", () => {
   it("줄마다 모델 문장 그대로의 「고르지 않으면」이 선다", async () => {
+    koreanMode = true;
     mount();
     await until("ai-default-teamAgent-unset");
     const expectOne = (row: Parameters<typeof defaultAiUnsetSentence>[0], status: Parameters<typeof defaultAiUnsetSentence>[1]) =>
-      expect(q(`ai-default-${row}-unset`)?.textContent).toBe(`고르지 않으면 ${defaultAiUnsetSentence(row, status)}`);
+      expect(q(`ai-default-${row}-unset`)?.textContent).toBe(`고르지 않으면 ${koreanFormatMessage(defaultAiUnsetSentence(row, status))}`);
     await rtlWaitFor(() => expectOne("teamAgent", "present"));
     expectOne("summary", "present");
     expectOne("localTerminal", "present");
@@ -386,6 +430,7 @@ describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 �
   });
 
   it("팀 키가 모의 응답뿐인 서버에서는 문장도 모의 응답이라고 말한다", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     mount();
     await until("ai-link-empty");
@@ -438,6 +483,7 @@ describe("사용 한도 칸의 연결", () => {
 
 describe("개인 API 키 구획", () => {
   it("운영자에게는 발급 단추와 빈 목록 한 줄이 있고 준비 중이라 말하지 않는다", async () => {
+    koreanMode = true;
     mount();
     const area = await until("ai-personal-keys");
     await rtlWaitFor(() => expect(q("ai-personal-keys-empty")).not.toBeNull());
@@ -467,6 +513,7 @@ const HERMES_SLOT = createElement("div", { "data-ui-card": "", "data-testid": "a
 
 describe("모델과 키: 카드 차례 · 면 · 키 줄 단추", () => {
   it("첫 카드는 표이고, 차례는 표 → 팀 AI 키 → Hermes → 나머지다(문서 차례)", async () => {
+    koreanMode = true;
     limitsReply.value = {
       team_ai_limits_status: {
         limits: { dailyTokens: null, dailySearches: null, monthlyUsd: null },

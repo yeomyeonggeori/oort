@@ -5,9 +5,9 @@ import type { MemoryNotice } from "@momo/core/features/memory/model";
 import type { RosterMember } from "@momo/core/lib/api";
 import type { PermissionScope } from "@/design/ui/permission-indicator";
 import {
-  AI_EXTERNAL_SUBSECTIONS,
   AI_HUB_MEMORY_PATH,
   AI_HUB_OVERVIEW_COPY as COPY,
+  AI_HUB_OVERVIEW_KEYS,
   HARNESS_LABEL,
   aiHubSection,
   classifyAiAgent,
@@ -69,10 +69,10 @@ export type Read<T> =
 const loading = { state: "loading" } as const;
 export const READ_LOADING: Read<never> = loading;
 
-function head(id: AiHubSectionId, glossaryId: AiGlossaryId) {
+function head(id: AiHubSectionId, glossaryId: AiGlossaryId, formatMessage: LocaleService["formatMessage"]) {
   const section = aiHubSection(id);
   const entry = glossaryEntry(glossaryId);
-  return { id, title: entry.term, meaning: entry.meaning, to: section.path };
+  return { id, title: formatMessage(entry.termKey), meaning: formatMessage(entry.meaningKey), to: section.path };
 }
 
 // ---- 내 AI 계정 ---------------------------------------------------------------
@@ -88,7 +88,7 @@ export function accountsCard(
   formatMessage: LocaleService["formatMessage"]
 ): HubCardView {
   const base = {
-    ...head("accounts", "myAiAccount"),
+    ...head("accounts", "myAiAccount", formatMessage),
     title: formatMessage(TOOLS_KEYS.title),
     meaning: formatMessage(TOOLS_KEYS.cardMeaning),
     badge: formatMessage("aiHub.overview.personalOnly"),
@@ -168,38 +168,39 @@ export interface TeamKeyFacts {
 
 export function teamKeysCard(
   read: Read<TeamKeyFacts>,
-  formatMessage?: LocaleService["formatMessage"]
+  formatMessage: LocaleService["formatMessage"]
 ): HubCardView {
   const base = {
-    ...head("teamKeys", "teamAiKey"),
-    title: formatMessage ? formatMessage("aiHub.tabs.modelsAndKeys") : glossaryEntry("teamAiKey").term,
-    meaning: formatMessage ? formatMessage("aiHub.overview.modelsDescription") : glossaryEntry("teamAiKey").meaning,
+    ...head("teamKeys", "teamAiKey", formatMessage),
+    title: formatMessage("aiHub.tabs.modelsAndKeys"),
+    meaning: formatMessage("aiHub.overview.modelsDescription"),
     badge: null,
-    linkLabel: formatMessage ? formatMessage("aiHub.overview.open") : COPY.openLink.teamKeys,
+    linkLabel: formatMessage("aiHub.overview.open"),
     permission: null as PermissionScope | null,
   };
   if (read.state === "loading") {
     return {
       ...base,
-      chips: [{ text: formatMessage ? formatMessage("aiHub.overview.chipChecking") : COPY.chip.checking, tone: "neutral" }],
+      chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
       note: null,
     };
   }
   if (read.state === "denied") {
     // 비운영자(403): 키 값 · 제공자 · 상태 칩 0. 서버 몫 권한 표시(「운영자만 바꿔요」)만 세운다.
-    return { ...base, chips: [], note: teamKeyOperatorOnlyNotice(), permission: "operator" };
+    const notice = teamKeyOperatorOnlyNotice();
+    return { ...base, chips: [], note: formatMessage(notice.key, notice.values as never), permission: "operator" };
   }
   if (read.state === "error") {
     return {
       ...base,
-      chips: [{ text: formatMessage ? formatMessage("aiHub.overview.chipReadFailed") : COPY.chip.readFailed, tone: "warn" }],
+      chips: [{ text: formatMessage("aiHub.overview.chipReadFailed"), tone: "warn" }],
       note: null,
     };
   }
   if (!read.value.configured) {
     return {
       ...base,
-      chips: [{ text: formatMessage ? formatMessage("aiHub.overview.chipNotConnected") : COPY.chip.notConnected, tone: "neutral" }],
+      chips: [{ text: formatMessage("aiHub.overview.chipNotConnected"), tone: "neutral" }],
       note: null,
     };
   }
@@ -209,7 +210,7 @@ export function teamKeysCard(
       : read.value.format === "openai"
         ? COPY.providerLabel.openai
         : null;
-  const connectedLabel = formatMessage ? formatMessage("common.state.connected") : COPY.chip.connected;
+  const connectedLabel = formatMessage(AI_HUB_OVERVIEW_KEYS.chip.connected);
   return {
     ...base,
     chips: [{ text: provider ? `${provider} ${connectedLabel}` : connectedLabel, tone: "ok" }],
@@ -229,7 +230,7 @@ export function agentsCard(
   formatMessage: LocaleService["formatMessage"]
 ): HubCardView {
   const base = {
-    ...head("agents", "agent"),
+    ...head("agents", "agent", formatMessage),
     title: formatMessage("aiHub.tabs.agents"),
     meaning: formatMessage("aiHub.overview.agentsDescription"),
     linkLabel: formatMessage("aiHub.overview.open"),
@@ -374,57 +375,48 @@ const EXTERNAL_KEYS: ReadonlyArray<
     | "aiHub.overview.externalIncoming"
     | "aiHub.overview.externalOutgoing"
     | "aiHub.overview.externalAgents",
-    string,
   ]
 > = [
-  ["apps", "aiHub.overview.externalApps", AI_EXTERNAL_SUBSECTIONS.apps],
-  ["incoming", "aiHub.overview.externalIncoming", AI_EXTERNAL_SUBSECTIONS.incoming],
-  ["outgoing", "aiHub.overview.externalOutgoing", AI_EXTERNAL_SUBSECTIONS.outgoing],
-  ["externalAgents", "aiHub.overview.externalAgents", AI_EXTERNAL_SUBSECTIONS.externalAgents],
+  ["apps", "aiHub.overview.externalApps"],
+  ["incoming", "aiHub.overview.externalIncoming"],
+  ["outgoing", "aiHub.overview.externalOutgoing"],
+  ["externalAgents", "aiHub.overview.externalAgents"],
 ];
 
 export function externalCard(
   input: ExternalInput,
-  formatMessage?: LocaleService["formatMessage"]
+  formatMessage: LocaleService["formatMessage"]
 ): HubCardView {
   const base = {
-    ...head("external", "externalConnection"),
-    title: formatMessage ? formatMessage("aiHub.tabs.external") : glossaryEntry("externalConnection").term,
-    meaning: formatMessage
-      ? formatMessage("aiHub.overview.externalDescription")
-      : glossaryEntry("externalConnection").meaning,
-    linkLabel: formatMessage ? formatMessage("aiHub.overview.open") : COPY.openLink.external,
+    ...head("external", "externalConnection", formatMessage),
+    title: formatMessage("aiHub.tabs.external"),
+    meaning: formatMessage("aiHub.overview.externalDescription"),
+    linkLabel: formatMessage("aiHub.overview.open"),
   };
   // 서버가 싣지 않는 줄은 칩도 개수도 없다. 센 것의 집합에서 빠진다(못 읽은 줄과 다르다).
-  const reads = EXTERNAL_KEYS.flatMap(([key, labelKey, fallbackName]): Array<[string, Read<number>]> => {
+  const reads = EXTERNAL_KEYS.flatMap(([key, labelKey]): Array<[string, Read<number>]> => {
     const read = input[key];
     if (read.state === "absent") return [];
-    return [[formatMessage ? formatMessage(labelKey) : fallbackName, read]];
+    return [[formatMessage(labelKey), read]];
   });
   const hasDenied = reads.some(([, read]) => read.state === "denied");
-  const readFailedLabel = formatMessage ? formatMessage("aiHub.overview.chipReadFailed") : COPY.chip.readFailed;
-  const checkingLabel = formatMessage ? formatMessage("aiHub.overview.chipChecking") : COPY.chip.checking;
+  const readFailedLabel = formatMessage("aiHub.overview.chipReadFailed");
+  const checkingLabel = formatMessage("aiHub.overview.chipChecking");
   const chips: HubChip[] = [];
   for (const [name, read] of reads) {
     if (read.state === "ok") {
       chips.push({
-        text: formatMessage
-          ? formatMessage("aiHub.overview.externalChipCount", { name, count: read.value })
-          : `${name} ${read.value}`,
+        text: formatMessage("aiHub.overview.externalChipCount", { name, count: read.value }),
         tone: "neutral",
       });
     } else if (read.state === "error") {
       chips.push({
-        text: formatMessage
-          ? formatMessage("aiHub.overview.externalChipStatus", { name, status: readFailedLabel })
-          : `${name} ${readFailedLabel}`,
+        text: formatMessage("aiHub.overview.externalChipStatus", { name, status: readFailedLabel }),
         tone: "warn",
       });
     } else if (read.state === "loading") {
       chips.push({
-        text: formatMessage
-          ? formatMessage("aiHub.overview.externalChipStatus", { name, status: checkingLabel })
-          : `${name} ${checkingLabel}`,
+        text: formatMessage("aiHub.overview.externalChipStatus", { name, status: checkingLabel }),
         tone: "neutral",
       });
     }
@@ -435,11 +427,7 @@ export function externalCard(
     .filter((read): read is { state: "ok"; value: number } => read.state === "ok");
   const complete = known.length === reads.length;
   const total = known.reduce((sum, read) => sum + read.value, 0);
-  const badge = complete
-    ? formatMessage
-      ? formatMessage("aiHub.overview.countItems", { count: total })
-      : COPY.count.items(total)
-    : null;
+  const badge = complete ? formatMessage("aiHub.overview.countItems", { count: total }) : null;
   return {
     ...base,
     badge,

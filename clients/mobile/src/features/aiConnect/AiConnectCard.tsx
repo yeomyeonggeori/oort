@@ -1,10 +1,8 @@
 import type {MessageService, PlainMessageKey} from '@momo/core/i18n';
 import {
-  AI_HUB_ACCOUNTS_COPY,
-  HARNESS_LABEL,
+  AI_HUB_ACCOUNTS_KEYS,
   mySubscriptionAgents,
-  subscriptionAgentStatus,
-  subscriptionAgentText,
+  subscriptionAgentLine,
   type AiHarness,
 } from '@momo/core/features/ai/aiHubModel';
 import {agentMembers} from '@momo/core/features/agents/hubModel';
@@ -434,6 +432,7 @@ const MINE_HARNESSES: readonly AiHarness[] = ['claude_code', 'codex'];
  * 못 읽으면 없다고 하지 않고 줄을 만들지 않는다.
  */
 function AiConnectMineAgents({scope}: {scope: MineAgentsScope}): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const directory = useDirectory(scope.workspaceId);
   const hosted = useHostedConnections(scope.workspaceId);
@@ -448,23 +447,13 @@ function AiConnectMineAgents({scope}: {scope: MineAgentsScope}): React.JSX.Eleme
   return (
     <View testID="ai-connect-card-mine-agents">
       <Text style={styles.sectionHead} accessibilityRole="header">
-        {AI_HUB_ACCOUNTS_COPY.phone.myAgentsHead}
+        {formatMessage(AI_HUB_ACCOUNTS_KEYS.phone.myAgentsHead)}
       </Text>
       {MINE_HARNESSES.map(harness => {
         const agent = agents.find(a => a.harness === harness) ?? null;
-        const status = subscriptionAgentStatus(harness, agent !== null);
-        const head = [
-          HARNESS_LABEL[harness],
-          subscriptionAgentText(agent?.name),
-          status.chip?.text,
-        ]
-          .filter(Boolean)
-          .join(' · ');
         return (
           <View key={harness} style={styles.note} testID={`ai-connect-card-mine-${harness}`}>
-            <Sentence style={styles.noteText}>
-              {status.detail ? `${head}. ${status.detail}` : head}
-            </Sentence>
+            <Sentence style={styles.noteText}>{subscriptionAgentLine(formatMessage, harness, agent)}</Sentence>
           </View>
         );
       })}

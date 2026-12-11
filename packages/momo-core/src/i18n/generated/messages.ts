@@ -11,6 +11,41 @@ export const messageKeys = [
   "activity.empty.mineHeadline",
   "activity.header.description",
   "activity.header.title",
+  "aiHub.accounts.agentNamed",
+  "aiHub.accounts.claudeDrivePausedDetail",
+  "aiHub.accounts.desktopSubtitle",
+  "aiHub.accounts.line",
+  "aiHub.accounts.lineWithChip",
+  "aiHub.accounts.lineWithDetail",
+  "aiHub.accounts.myAgentsEmpty",
+  "aiHub.accounts.myAgentsFailed",
+  "aiHub.accounts.myAgentsHead",
+  "aiHub.accounts.myAgentsLoading",
+  "aiHub.accounts.myAgentsScope",
+  "aiHub.accounts.noAgent",
+  "aiHub.accounts.phoneApiKeyNote",
+  "aiHub.accounts.subscriptionHead",
+  "aiHub.accounts.subscriptionScope",
+  "aiHub.accounts.webApiKeyNote",
+  "aiHub.accounts.webSubtitle",
+  "aiHub.agents.active",
+  "aiHub.agents.columnAgent",
+  "aiHub.agents.columnBrain",
+  "aiHub.agents.columnCallable",
+  "aiHub.agents.columnCost",
+  "aiHub.agents.columnStatus",
+  "aiHub.agents.empty",
+  "aiHub.agents.emptyCanCreate",
+  "aiHub.agents.emptyCannotCreate",
+  "aiHub.agents.inactive",
+  "aiHub.agents.loadFailed",
+  "aiHub.agents.loading",
+  "aiHub.agents.locked",
+  "aiHub.agents.manageLine",
+  "aiHub.agents.offline",
+  "aiHub.agents.paused",
+  "aiHub.agents.statusUnknown",
+  "aiHub.agents.tableLabel",
   "aiHub.agents.tagline",
   "aiHub.attention.summaryUnsetDetail",
   "aiHub.attention.summaryUnsetTitle",
@@ -18,10 +53,110 @@ export const messageKeys = [
   "aiHub.attention.toolLoginDetail",
   "aiHub.attention.toolLoginExpired",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.create.audienceOperators",
+  "aiHub.create.denied",
+  "aiHub.create.description",
+  "aiHub.create.desktopHint",
+  "aiHub.create.externalDescription",
+  "aiHub.create.externalOff",
+  "aiHub.create.externalTitle",
+  "aiHub.create.pending",
+  "aiHub.create.serverOff",
+  "aiHub.create.teamDescription",
+  "aiHub.create.teamTitle",
+  "aiHub.create.unavailable",
+  "aiHub.create.webReason",
+  "aiHub.defaults.columnFeature",
+  "aiHub.defaults.columnServes",
+  "aiHub.defaults.columnUnset",
+  "aiHub.defaults.columnUses",
+  "aiHub.defaults.featureGuardrail",
+  "aiHub.defaults.featureLocalTerminal",
+  "aiHub.defaults.featureRemoteWork",
+  "aiHub.defaults.featureSummary",
+  "aiHub.defaults.featureTeamAgent",
+  "aiHub.defaults.footPersonal",
+  "aiHub.defaults.footTeam",
+  "aiHub.defaults.hintAppCommand",
+  "aiHub.defaults.hintGuardrail",
+  "aiHub.defaults.hintLocalTerminal",
+  "aiHub.defaults.hintRemoteWork",
+  "aiHub.defaults.hintSummary",
+  "aiHub.defaults.hintTeamAgent",
+  "aiHub.defaults.servesMe",
+  "aiHub.defaults.servesTeam",
+  "aiHub.defaults.unsetAppCommandNoKey",
+  "aiHub.defaults.unsetAppCommandTopKey",
+  "aiHub.defaults.unsetAskEachTime",
+  "aiHub.defaults.unsetMacDefaultLogin",
+  "aiHub.defaults.unsetOff",
+  "aiHub.defaults.unsetSummaryNoKey",
+  "aiHub.defaults.unsetSummaryTopKey",
+  "aiHub.defaults.unsetTeamAgentAbsent",
+  "aiHub.defaults.unsetTeamAgentMock",
+  "aiHub.defaults.unsetTeamAgentTopKey",
+  "aiHub.external.codeHostAction",
   "aiHub.external.codeHostSummary",
+  "aiHub.external.codeHostText",
   "aiHub.external.codeHostTitle",
   "aiHub.external.collapse",
   "aiHub.external.listLabel",
+  "aiHub.external.notFound",
+  "aiHub.external.permission",
+  "aiHub.externalRow.appsCount",
+  "aiHub.externalRow.appsDetail1",
+  "aiHub.externalRow.appsSettingsLine",
+  "aiHub.externalRow.appsSummary",
+  "aiHub.externalRow.appsTitle",
+  "aiHub.externalRow.externalAgentsCount",
+  "aiHub.externalRow.externalAgentsDetail1",
+  "aiHub.externalRow.externalAgentsDetail2",
+  "aiHub.externalRow.externalAgentsDetailLegacy",
+  "aiHub.externalRow.externalAgentsLegacy",
+  "aiHub.externalRow.externalAgentsSettingsLine",
+  "aiHub.externalRow.externalAgentsSummary",
+  "aiHub.externalRow.externalAgentsTitle",
+  "aiHub.externalRow.githubDetail1",
+  "aiHub.externalRow.githubDetail2",
+  "aiHub.externalRow.githubSummary",
+  "aiHub.externalRow.githubTitle",
+  "aiHub.externalRow.hostedBotInviteCount",
+  "aiHub.externalRow.hostedBotInviteSummary",
+  "aiHub.externalRow.hostedBotInviteTitle",
+  "aiHub.externalRow.incomingCount",
+  "aiHub.externalRow.incomingDetail1",
+  "aiHub.externalRow.incomingDetail2",
+  "aiHub.externalRow.incomingDetailLegacy",
+  "aiHub.externalRow.incomingLegacy",
+  "aiHub.externalRow.incomingSettingsLine",
+  "aiHub.externalRow.incomingSummary",
+  "aiHub.externalRow.incomingTitle",
+  "aiHub.externalRow.outgoingCount",
+  "aiHub.externalRow.outgoingDetail1",
+  "aiHub.externalRow.outgoingDetail2",
+  "aiHub.externalRow.outgoingDetailLegacy",
+  "aiHub.externalRow.outgoingLegacy",
+  "aiHub.externalRow.outgoingSettingsLine",
+  "aiHub.externalRow.outgoingSummary",
+  "aiHub.externalRow.outgoingTitle",
+  "aiHub.glossary.agentMeaning",
+  "aiHub.glossary.agentTerm",
+  "aiHub.glossary.callableByMeaning",
+  "aiHub.glossary.callableByTerm",
+  "aiHub.glossary.costMeaning",
+  "aiHub.glossary.costTerm",
+  "aiHub.glossary.defaultAiMeaning",
+  "aiHub.glossary.defaultAiTerm",
+  "aiHub.glossary.externalConnectionMeaning",
+  "aiHub.glossary.externalConnectionTerm",
+  "aiHub.glossary.myAiAccountMeaning",
+  "aiHub.glossary.myAiAccountTerm",
+  "aiHub.glossary.myWorkMeaning",
+  "aiHub.glossary.myWorkTerm",
+  "aiHub.glossary.personalKeyMeaning",
+  "aiHub.glossary.personalKeyTerm",
+  "aiHub.glossary.teamAiKeyMeaning",
+  "aiHub.glossary.teamAiKeyTerm",
   "aiHub.hero.agentBrainPair",
   "aiHub.hero.answeringTitle",
   "aiHub.hero.brainExternal",
@@ -36,6 +171,43 @@ export const messageKeys = [
   "aiHub.hero.operatorDecides",
   "aiHub.hero.otherAgents",
   "aiHub.hero.viewAgent",
+  "aiHub.hub.agentsPageTagline",
+  "aiHub.hub.defaultAiDescription",
+  "aiHub.hub.loginNotStored",
+  "aiHub.hub.phoneAccountsNotice",
+  "aiHub.hub.subtitle",
+  "aiHub.hub.webAccountsNotice",
+  "aiHub.labels.anyone",
+  "aiHub.labels.callableOnlyMe",
+  "aiHub.labels.callableOnlyOwnerCreator",
+  "aiHub.labels.callableOnlyOwnerNamed",
+  "aiHub.labels.costExternal",
+  "aiHub.labels.costOwnerCreator",
+  "aiHub.labels.costOwnerNamed",
+  "aiHub.labels.costTeam",
+  "aiHub.labels.external",
+  "aiHub.labels.externalSelfRun",
+  "aiHub.labels.macOff",
+  "aiHub.labels.macOffDetail",
+  "aiHub.labels.macOn",
+  "aiHub.labels.mentionLine",
+  "aiHub.labels.mentionLineStatus",
+  "aiHub.labels.mentionLineStatusFirst",
+  "aiHub.labels.myMacOn",
+  "aiHub.labels.mySubscription",
+  "aiHub.labels.mySubscriptionHarness",
+  "aiHub.labels.onlyMe",
+  "aiHub.labels.onlyOwnerCreator",
+  "aiHub.labels.onlyOwnerNamed",
+  "aiHub.labels.ownerSubscriptionCreator",
+  "aiHub.labels.ownerSubscriptionNamed",
+  "aiHub.labels.pausedDetail",
+  "aiHub.labels.personalKey",
+  "aiHub.labels.personalSubscription",
+  "aiHub.labels.personalSubscriptionHarness",
+  "aiHub.labels.teamAiKey",
+  "aiHub.labels.teamAiKeyProvider",
+  "aiHub.labels.teamKey",
   "aiHub.memory.actionOpenSettings",
   "aiHub.memory.actionViewMemory",
   "aiHub.memory.bannerPickAi",
@@ -65,20 +237,43 @@ export const messageKeys = [
   "aiHub.memory.whatControlsInSettings",
   "aiHub.memory.whatDmExcluded",
   "aiHub.memory.whatTitle",
+  "aiHub.mention.lockedHint",
+  "aiHub.mention.noticeAndOthers",
   "aiHub.modelsKeys.groupMineNote",
   "aiHub.modelsKeys.keyMore",
   "aiHub.modelsKeys.readOnlyFoot",
   "aiHub.modelsKeys.summaryRestingReason",
   "aiHub.modelsKeys.tableDescription",
   "aiHub.modelsKeys.tableTitle",
+  "aiHub.nav.agentsPageLine",
+  "aiHub.nav.movedToHub",
+  "aiHub.nav.openInAi",
+  "aiHub.nav.paneNote",
+  "aiHub.notice.composerNonOwnerCreator",
+  "aiHub.notice.composerNonOwnerNamed",
+  "aiHub.notice.composerPaused",
+  "aiHub.notice.hostOfflineCreator",
+  "aiHub.notice.hostOfflineMine",
+  "aiHub.notice.hostOfflineNamed",
+  "aiHub.notice.nonOwnerCreator",
+  "aiHub.notice.nonOwnerNamed",
+  "aiHub.notice.nonOwnerTeamCreator",
+  "aiHub.notice.nonOwnerTeamNamed",
+  "aiHub.notice.willNotAnswer",
   "aiHub.overview.agentsDescription",
   "aiHub.overview.callableEveryone",
   "aiHub.overview.callableOnePerson",
   "aiHub.overview.chipChecking",
   "aiHub.overview.chipDesktopOnly",
+  "aiHub.overview.chipEveryone",
+  "aiHub.overview.chipKindNotKnown",
   "aiHub.overview.chipKindUnknown",
+  "aiHub.overview.chipLoginNeeded",
   "aiHub.overview.chipNotConnected",
+  "aiHub.overview.chipOnlyMe",
+  "aiHub.overview.chipOperatorOnly",
   "aiHub.overview.chipReadFailed",
+  "aiHub.overview.chipReady",
   "aiHub.overview.countItems",
   "aiHub.overview.countPeople",
   "aiHub.overview.createAgent",
@@ -90,13 +285,52 @@ export const messageKeys = [
   "aiHub.overview.externalIncoming",
   "aiHub.overview.externalOutgoing",
   "aiHub.overview.modelsDescription",
+  "aiHub.overview.nextGoMyTools",
+  "aiHub.overview.nextLoginNeeded",
   "aiHub.overview.nudgeAction",
   "aiHub.overview.nudgeDetail",
   "aiHub.overview.nudgeTitle",
   "aiHub.overview.open",
+  "aiHub.overview.openAgents",
+  "aiHub.overview.openExternal",
+  "aiHub.overview.openMyTools",
   "aiHub.overview.openSection",
+  "aiHub.overview.openTeamKeys",
   "aiHub.overview.personalOnly",
+  "aiHub.overview.sharedByTeam",
   "aiHub.overview.statusListLabel",
+  "aiHub.overview.webNote",
+  "aiHub.personalKeys.columnCompany",
+  "aiHub.personalKeys.columnHolder",
+  "aiHub.personalKeys.columnIssuedAt",
+  "aiHub.personalKeys.columnStatus",
+  "aiHub.personalKeys.empty",
+  "aiHub.personalKeys.formAddressFixed",
+  "aiHub.personalKeys.formHolder",
+  "aiHub.personalKeys.formHolderPlaceholder",
+  "aiHub.personalKeys.formHolderRequired",
+  "aiHub.personalKeys.formKey",
+  "aiHub.personalKeys.formKeyCleared",
+  "aiHub.personalKeys.formKeyHint",
+  "aiHub.personalKeys.formKeyPlaceholder",
+  "aiHub.personalKeys.formKeyRequired",
+  "aiHub.personalKeys.formLabel",
+  "aiHub.personalKeys.formLabelHint",
+  "aiHub.personalKeys.formNoHolder",
+  "aiHub.personalKeys.formNoProviders",
+  "aiHub.personalKeys.formProvider",
+  "aiHub.personalKeys.formSubmit",
+  "aiHub.personalKeys.formSubmitting",
+  "aiHub.personalKeys.formTitle",
+  "aiHub.personalKeys.heading",
+  "aiHub.personalKeys.holderGone",
+  "aiHub.personalKeys.issue",
+  "aiHub.personalKeys.loadFailed",
+  "aiHub.personalKeys.operatorBody",
+  "aiHub.personalKeys.operatorOnly",
+  "aiHub.personalKeys.operatorScope",
+  "aiHub.personalKeys.revoke",
+  "aiHub.status.inquiry",
   "aiHub.tabs.agents",
   "aiHub.tabs.external",
   "aiHub.tabs.memory",
@@ -104,6 +338,41 @@ export const messageKeys = [
   "aiHub.tabs.myTools",
   "aiHub.tabs.navLabel",
   "aiHub.tabs.overview",
+  "aiHub.teamKeys.addKey",
+  "aiHub.teamKeys.agentsUnknown",
+  "aiHub.teamKeys.chainToggle",
+  "aiHub.teamKeys.checkFirst",
+  "aiHub.teamKeys.columnCompany",
+  "aiHub.teamKeys.columnKey",
+  "aiHub.teamKeys.columnStatus",
+  "aiHub.teamKeys.columnUsedBy",
+  "aiHub.teamKeys.emptyLine",
+  "aiHub.teamKeys.fallbackBadge",
+  "aiHub.teamKeys.featureAppCommand",
+  "aiHub.teamKeys.featureChannelSummary",
+  "aiHub.teamKeys.featureGreeting",
+  "aiHub.teamKeys.featureTeamAgent",
+  "aiHub.teamKeys.firstKeyBadge",
+  "aiHub.teamKeys.firstKeyNote",
+  "aiHub.teamKeys.keyNone",
+  "aiHub.teamKeys.keysHeading",
+  "aiHub.teamKeys.lastCheckUnknown",
+  "aiHub.teamKeys.mockLine",
+  "aiHub.teamKeys.modelsClaude",
+  "aiHub.teamKeys.modelsGpt",
+  "aiHub.teamKeys.noAnswerLine",
+  "aiHub.teamKeys.operatorOnly",
+  "aiHub.teamKeys.operatorOnlyNamed",
+  "aiHub.teamKeys.requestDm",
+  "aiHub.teamKeys.requestHeading",
+  "aiHub.teamKeys.requestHint",
+  "aiHub.teamKeys.requestNoOperator",
+  "aiHub.teamKeys.unknownAddress",
+  "aiHub.teamKeys.usedByMore",
+  "aiHub.teamKeys.usedByNobody",
+  "aiHub.teamKeys.usedByOne",
+  "aiHub.teamKeys.usedByTwo",
+  "aiHub.teamKeys.usedByUnknown",
   "app.runtimeBadge.desktopTitle",
   "app.runtimeBadge.webTitle",
   "app.shortcut.huddleMute",
@@ -5663,6 +5932,53 @@ export const argumentSpecs = {
   "activity.empty.mineHeadline": {},
   "activity.header.description": {},
   "activity.header.title": {},
+  "aiHub.accounts.agentNamed": {
+    "name": "string"
+  },
+  "aiHub.accounts.claudeDrivePausedDetail": {},
+  "aiHub.accounts.desktopSubtitle": {},
+  "aiHub.accounts.line": {
+    "agent": "string",
+    "harness": "string"
+  },
+  "aiHub.accounts.lineWithChip": {
+    "agent": "string",
+    "chip": "string",
+    "harness": "string"
+  },
+  "aiHub.accounts.lineWithDetail": {
+    "detail": "string",
+    "line": "string"
+  },
+  "aiHub.accounts.myAgentsEmpty": {},
+  "aiHub.accounts.myAgentsFailed": {},
+  "aiHub.accounts.myAgentsHead": {},
+  "aiHub.accounts.myAgentsLoading": {},
+  "aiHub.accounts.myAgentsScope": {},
+  "aiHub.accounts.noAgent": {},
+  "aiHub.accounts.phoneApiKeyNote": {},
+  "aiHub.accounts.subscriptionHead": {},
+  "aiHub.accounts.subscriptionScope": {},
+  "aiHub.accounts.webApiKeyNote": {},
+  "aiHub.accounts.webSubtitle": {},
+  "aiHub.agents.active": {},
+  "aiHub.agents.columnAgent": {},
+  "aiHub.agents.columnBrain": {},
+  "aiHub.agents.columnCallable": {},
+  "aiHub.agents.columnCost": {},
+  "aiHub.agents.columnStatus": {},
+  "aiHub.agents.empty": {},
+  "aiHub.agents.emptyCanCreate": {},
+  "aiHub.agents.emptyCannotCreate": {},
+  "aiHub.agents.inactive": {},
+  "aiHub.agents.loadFailed": {},
+  "aiHub.agents.loading": {},
+  "aiHub.agents.locked": {},
+  "aiHub.agents.manageLine": {},
+  "aiHub.agents.offline": {},
+  "aiHub.agents.paused": {},
+  "aiHub.agents.statusUnknown": {},
+  "aiHub.agents.tableLabel": {},
   "aiHub.agents.tagline": {},
   "aiHub.attention.summaryUnsetDetail": {},
   "aiHub.attention.summaryUnsetTitle": {},
@@ -5672,10 +5988,120 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.create.audienceOperators": {},
+  "aiHub.create.denied": {},
+  "aiHub.create.description": {},
+  "aiHub.create.desktopHint": {},
+  "aiHub.create.externalDescription": {},
+  "aiHub.create.externalOff": {},
+  "aiHub.create.externalTitle": {},
+  "aiHub.create.pending": {},
+  "aiHub.create.serverOff": {},
+  "aiHub.create.teamDescription": {},
+  "aiHub.create.teamTitle": {},
+  "aiHub.create.unavailable": {},
+  "aiHub.create.webReason": {},
+  "aiHub.defaults.columnFeature": {},
+  "aiHub.defaults.columnServes": {},
+  "aiHub.defaults.columnUnset": {},
+  "aiHub.defaults.columnUses": {},
+  "aiHub.defaults.featureGuardrail": {},
+  "aiHub.defaults.featureLocalTerminal": {},
+  "aiHub.defaults.featureRemoteWork": {},
+  "aiHub.defaults.featureSummary": {},
+  "aiHub.defaults.featureTeamAgent": {},
+  "aiHub.defaults.footPersonal": {},
+  "aiHub.defaults.footTeam": {},
+  "aiHub.defaults.hintAppCommand": {},
+  "aiHub.defaults.hintGuardrail": {},
+  "aiHub.defaults.hintLocalTerminal": {},
+  "aiHub.defaults.hintRemoteWork": {},
+  "aiHub.defaults.hintSummary": {},
+  "aiHub.defaults.hintTeamAgent": {},
+  "aiHub.defaults.servesMe": {},
+  "aiHub.defaults.servesTeam": {},
+  "aiHub.defaults.unsetAppCommandNoKey": {},
+  "aiHub.defaults.unsetAppCommandTopKey": {},
+  "aiHub.defaults.unsetAskEachTime": {},
+  "aiHub.defaults.unsetMacDefaultLogin": {},
+  "aiHub.defaults.unsetOff": {},
+  "aiHub.defaults.unsetSummaryNoKey": {},
+  "aiHub.defaults.unsetSummaryTopKey": {},
+  "aiHub.defaults.unsetTeamAgentAbsent": {},
+  "aiHub.defaults.unsetTeamAgentMock": {},
+  "aiHub.defaults.unsetTeamAgentTopKey": {},
+  "aiHub.external.codeHostAction": {},
   "aiHub.external.codeHostSummary": {},
+  "aiHub.external.codeHostText": {},
   "aiHub.external.codeHostTitle": {},
   "aiHub.external.collapse": {},
   "aiHub.external.listLabel": {},
+  "aiHub.external.notFound": {},
+  "aiHub.external.permission": {},
+  "aiHub.externalRow.appsCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.appsDetail1": {},
+  "aiHub.externalRow.appsSettingsLine": {},
+  "aiHub.externalRow.appsSummary": {},
+  "aiHub.externalRow.appsTitle": {},
+  "aiHub.externalRow.externalAgentsCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.externalAgentsDetail1": {},
+  "aiHub.externalRow.externalAgentsDetail2": {},
+  "aiHub.externalRow.externalAgentsDetailLegacy": {},
+  "aiHub.externalRow.externalAgentsLegacy": {},
+  "aiHub.externalRow.externalAgentsSettingsLine": {},
+  "aiHub.externalRow.externalAgentsSummary": {},
+  "aiHub.externalRow.externalAgentsTitle": {},
+  "aiHub.externalRow.githubDetail1": {},
+  "aiHub.externalRow.githubDetail2": {},
+  "aiHub.externalRow.githubSummary": {},
+  "aiHub.externalRow.githubTitle": {},
+  "aiHub.externalRow.hostedBotInviteCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.hostedBotInviteSummary": {},
+  "aiHub.externalRow.hostedBotInviteTitle": {},
+  "aiHub.externalRow.incomingCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.incomingDetail1": {},
+  "aiHub.externalRow.incomingDetail2": {},
+  "aiHub.externalRow.incomingDetailLegacy": {},
+  "aiHub.externalRow.incomingLegacy": {},
+  "aiHub.externalRow.incomingSettingsLine": {},
+  "aiHub.externalRow.incomingSummary": {},
+  "aiHub.externalRow.incomingTitle": {},
+  "aiHub.externalRow.outgoingCount": {
+    "count": "number"
+  },
+  "aiHub.externalRow.outgoingDetail1": {},
+  "aiHub.externalRow.outgoingDetail2": {},
+  "aiHub.externalRow.outgoingDetailLegacy": {},
+  "aiHub.externalRow.outgoingLegacy": {},
+  "aiHub.externalRow.outgoingSettingsLine": {},
+  "aiHub.externalRow.outgoingSummary": {},
+  "aiHub.externalRow.outgoingTitle": {},
+  "aiHub.glossary.agentMeaning": {},
+  "aiHub.glossary.agentTerm": {},
+  "aiHub.glossary.callableByMeaning": {},
+  "aiHub.glossary.callableByTerm": {},
+  "aiHub.glossary.costMeaning": {},
+  "aiHub.glossary.costTerm": {},
+  "aiHub.glossary.defaultAiMeaning": {},
+  "aiHub.glossary.defaultAiTerm": {},
+  "aiHub.glossary.externalConnectionMeaning": {},
+  "aiHub.glossary.externalConnectionTerm": {},
+  "aiHub.glossary.myAiAccountMeaning": {},
+  "aiHub.glossary.myAiAccountTerm": {},
+  "aiHub.glossary.myWorkMeaning": {},
+  "aiHub.glossary.myWorkTerm": {},
+  "aiHub.glossary.personalKeyMeaning": {},
+  "aiHub.glossary.personalKeyTerm": {},
+  "aiHub.glossary.teamAiKeyMeaning": {},
+  "aiHub.glossary.teamAiKeyTerm": {},
   "aiHub.hero.agentBrainPair": {
     "brain": "string",
     "name": "string"
@@ -5693,6 +6119,68 @@ export const argumentSpecs = {
   "aiHub.hero.operatorDecides": {},
   "aiHub.hero.otherAgents": {},
   "aiHub.hero.viewAgent": {},
+  "aiHub.hub.agentsPageTagline": {},
+  "aiHub.hub.defaultAiDescription": {},
+  "aiHub.hub.loginNotStored": {},
+  "aiHub.hub.phoneAccountsNotice": {},
+  "aiHub.hub.subtitle": {},
+  "aiHub.hub.webAccountsNotice": {},
+  "aiHub.labels.anyone": {},
+  "aiHub.labels.callableOnlyMe": {},
+  "aiHub.labels.callableOnlyOwnerCreator": {},
+  "aiHub.labels.callableOnlyOwnerNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.costExternal": {},
+  "aiHub.labels.costOwnerCreator": {},
+  "aiHub.labels.costOwnerNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.costTeam": {},
+  "aiHub.labels.external": {},
+  "aiHub.labels.externalSelfRun": {},
+  "aiHub.labels.macOff": {},
+  "aiHub.labels.macOffDetail": {},
+  "aiHub.labels.macOn": {},
+  "aiHub.labels.mentionLine": {
+    "brain": "string",
+    "callable": "string"
+  },
+  "aiHub.labels.mentionLineStatus": {
+    "brain": "string",
+    "callable": "string",
+    "status": "string"
+  },
+  "aiHub.labels.mentionLineStatusFirst": {
+    "brain": "string",
+    "callable": "string",
+    "status": "string"
+  },
+  "aiHub.labels.myMacOn": {},
+  "aiHub.labels.mySubscription": {},
+  "aiHub.labels.mySubscriptionHarness": {
+    "harness": "string"
+  },
+  "aiHub.labels.onlyMe": {},
+  "aiHub.labels.onlyOwnerCreator": {},
+  "aiHub.labels.onlyOwnerNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.ownerSubscriptionCreator": {},
+  "aiHub.labels.ownerSubscriptionNamed": {
+    "owner": "string"
+  },
+  "aiHub.labels.pausedDetail": {},
+  "aiHub.labels.personalKey": {},
+  "aiHub.labels.personalSubscription": {},
+  "aiHub.labels.personalSubscriptionHarness": {
+    "harness": "string"
+  },
+  "aiHub.labels.teamAiKey": {},
+  "aiHub.labels.teamAiKeyProvider": {
+    "provider": "string"
+  },
+  "aiHub.labels.teamKey": {},
   "aiHub.memory.actionOpenSettings": {},
   "aiHub.memory.actionViewMemory": {},
   "aiHub.memory.bannerPickAi": {},
@@ -5727,12 +6215,67 @@ export const argumentSpecs = {
   "aiHub.memory.whatControlsInSettings": {},
   "aiHub.memory.whatDmExcluded": {},
   "aiHub.memory.whatTitle": {},
+  "aiHub.mention.lockedHint": {},
+  "aiHub.mention.noticeAndOthers": {
+    "count": "number",
+    "first": "string"
+  },
   "aiHub.modelsKeys.groupMineNote": {},
   "aiHub.modelsKeys.keyMore": {},
   "aiHub.modelsKeys.readOnlyFoot": {},
   "aiHub.modelsKeys.summaryRestingReason": {},
   "aiHub.modelsKeys.tableDescription": {},
   "aiHub.modelsKeys.tableTitle": {},
+  "aiHub.nav.agentsPageLine": {},
+  "aiHub.nav.movedToHub": {},
+  "aiHub.nav.openInAi": {},
+  "aiHub.nav.paneNote": {},
+  "aiHub.notice.composerNonOwnerCreator": {
+    "agent": "string",
+    "josa": "string",
+    "order": "string"
+  },
+  "aiHub.notice.composerNonOwnerNamed": {
+    "agent": "string",
+    "josa": "string",
+    "order": "string",
+    "owner": "string"
+  },
+  "aiHub.notice.composerPaused": {
+    "agent": "string",
+    "josa": "string",
+    "order": "string"
+  },
+  "aiHub.notice.hostOfflineCreator": {},
+  "aiHub.notice.hostOfflineMine": {},
+  "aiHub.notice.hostOfflineNamed": {
+    "owner": "string"
+  },
+  "aiHub.notice.nonOwnerCreator": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string"
+  },
+  "aiHub.notice.nonOwnerNamed": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string",
+    "owner": "string"
+  },
+  "aiHub.notice.nonOwnerTeamCreator": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string",
+    "team": "string"
+  },
+  "aiHub.notice.nonOwnerTeamNamed": {
+    "agent": "string",
+    "josa": "string",
+    "kind": "string",
+    "owner": "string",
+    "team": "string"
+  },
+  "aiHub.notice.willNotAnswer": {},
   "aiHub.overview.agentsDescription": {},
   "aiHub.overview.callableEveryone": {
     "count": "number"
@@ -5742,11 +6285,17 @@ export const argumentSpecs = {
   },
   "aiHub.overview.chipChecking": {},
   "aiHub.overview.chipDesktopOnly": {},
+  "aiHub.overview.chipEveryone": {},
+  "aiHub.overview.chipKindNotKnown": {},
   "aiHub.overview.chipKindUnknown": {
     "count": "number"
   },
+  "aiHub.overview.chipLoginNeeded": {},
   "aiHub.overview.chipNotConnected": {},
+  "aiHub.overview.chipOnlyMe": {},
+  "aiHub.overview.chipOperatorOnly": {},
   "aiHub.overview.chipReadFailed": {},
+  "aiHub.overview.chipReady": {},
   "aiHub.overview.countItems": {
     "count": "number"
   },
@@ -5768,17 +6317,56 @@ export const argumentSpecs = {
   "aiHub.overview.externalIncoming": {},
   "aiHub.overview.externalOutgoing": {},
   "aiHub.overview.modelsDescription": {},
+  "aiHub.overview.nextGoMyTools": {},
+  "aiHub.overview.nextLoginNeeded": {},
   "aiHub.overview.nudgeAction": {},
   "aiHub.overview.nudgeDetail": {},
   "aiHub.overview.nudgeTitle": {},
   "aiHub.overview.open": {},
+  "aiHub.overview.openAgents": {},
+  "aiHub.overview.openExternal": {},
+  "aiHub.overview.openMyTools": {},
   "aiHub.overview.openSection": {
     "title": "string"
   },
+  "aiHub.overview.openTeamKeys": {},
   "aiHub.overview.personalOnly": {},
+  "aiHub.overview.sharedByTeam": {},
   "aiHub.overview.statusListLabel": {
     "title": "string"
   },
+  "aiHub.overview.webNote": {},
+  "aiHub.personalKeys.columnCompany": {},
+  "aiHub.personalKeys.columnHolder": {},
+  "aiHub.personalKeys.columnIssuedAt": {},
+  "aiHub.personalKeys.columnStatus": {},
+  "aiHub.personalKeys.empty": {},
+  "aiHub.personalKeys.formAddressFixed": {},
+  "aiHub.personalKeys.formHolder": {},
+  "aiHub.personalKeys.formHolderPlaceholder": {},
+  "aiHub.personalKeys.formHolderRequired": {},
+  "aiHub.personalKeys.formKey": {},
+  "aiHub.personalKeys.formKeyCleared": {},
+  "aiHub.personalKeys.formKeyHint": {},
+  "aiHub.personalKeys.formKeyPlaceholder": {},
+  "aiHub.personalKeys.formKeyRequired": {},
+  "aiHub.personalKeys.formLabel": {},
+  "aiHub.personalKeys.formLabelHint": {},
+  "aiHub.personalKeys.formNoHolder": {},
+  "aiHub.personalKeys.formNoProviders": {},
+  "aiHub.personalKeys.formProvider": {},
+  "aiHub.personalKeys.formSubmit": {},
+  "aiHub.personalKeys.formSubmitting": {},
+  "aiHub.personalKeys.formTitle": {},
+  "aiHub.personalKeys.heading": {},
+  "aiHub.personalKeys.holderGone": {},
+  "aiHub.personalKeys.issue": {},
+  "aiHub.personalKeys.loadFailed": {},
+  "aiHub.personalKeys.operatorBody": {},
+  "aiHub.personalKeys.operatorOnly": {},
+  "aiHub.personalKeys.operatorScope": {},
+  "aiHub.personalKeys.revoke": {},
+  "aiHub.status.inquiry": {},
   "aiHub.tabs.agents": {},
   "aiHub.tabs.external": {},
   "aiHub.tabs.memory": {},
@@ -5786,6 +6374,54 @@ export const argumentSpecs = {
   "aiHub.tabs.myTools": {},
   "aiHub.tabs.navLabel": {},
   "aiHub.tabs.overview": {},
+  "aiHub.teamKeys.addKey": {},
+  "aiHub.teamKeys.agentsUnknown": {},
+  "aiHub.teamKeys.chainToggle": {},
+  "aiHub.teamKeys.checkFirst": {},
+  "aiHub.teamKeys.columnCompany": {},
+  "aiHub.teamKeys.columnKey": {},
+  "aiHub.teamKeys.columnStatus": {},
+  "aiHub.teamKeys.columnUsedBy": {},
+  "aiHub.teamKeys.emptyLine": {},
+  "aiHub.teamKeys.fallbackBadge": {},
+  "aiHub.teamKeys.featureAppCommand": {},
+  "aiHub.teamKeys.featureChannelSummary": {},
+  "aiHub.teamKeys.featureGreeting": {},
+  "aiHub.teamKeys.featureTeamAgent": {},
+  "aiHub.teamKeys.firstKeyBadge": {},
+  "aiHub.teamKeys.firstKeyNote": {},
+  "aiHub.teamKeys.keyNone": {},
+  "aiHub.teamKeys.keysHeading": {},
+  "aiHub.teamKeys.lastCheckUnknown": {},
+  "aiHub.teamKeys.mockLine": {},
+  "aiHub.teamKeys.modelsClaude": {},
+  "aiHub.teamKeys.modelsGpt": {},
+  "aiHub.teamKeys.noAnswerLine": {},
+  "aiHub.teamKeys.operatorOnly": {},
+  "aiHub.teamKeys.operatorOnlyNamed": {
+    "name": "string"
+  },
+  "aiHub.teamKeys.requestDm": {
+    "name": "string"
+  },
+  "aiHub.teamKeys.requestHeading": {},
+  "aiHub.teamKeys.requestHint": {},
+  "aiHub.teamKeys.requestNoOperator": {},
+  "aiHub.teamKeys.unknownAddress": {},
+  "aiHub.teamKeys.usedByMore": {
+    "count": "number",
+    "first": "string",
+    "second": "string"
+  },
+  "aiHub.teamKeys.usedByNobody": {},
+  "aiHub.teamKeys.usedByOne": {
+    "first": "string"
+  },
+  "aiHub.teamKeys.usedByTwo": {
+    "first": "string",
+    "second": "string"
+  },
+  "aiHub.teamKeys.usedByUnknown": {},
   "app.runtimeBadge.desktopTitle": {},
   "app.runtimeBadge.webTitle": {},
   "app.shortcut.huddleMute": {},
@@ -13494,6 +14130,41 @@ export interface MessageArgs {
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.description": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "aiHub.accounts.agentNamed": { name: string };
+  "aiHub.accounts.claudeDrivePausedDetail": Record<string, never>;
+  "aiHub.accounts.desktopSubtitle": Record<string, never>;
+  "aiHub.accounts.line": { agent: string; harness: string };
+  "aiHub.accounts.lineWithChip": { agent: string; chip: string; harness: string };
+  "aiHub.accounts.lineWithDetail": { detail: string; line: string };
+  "aiHub.accounts.myAgentsEmpty": Record<string, never>;
+  "aiHub.accounts.myAgentsFailed": Record<string, never>;
+  "aiHub.accounts.myAgentsHead": Record<string, never>;
+  "aiHub.accounts.myAgentsLoading": Record<string, never>;
+  "aiHub.accounts.myAgentsScope": Record<string, never>;
+  "aiHub.accounts.noAgent": Record<string, never>;
+  "aiHub.accounts.phoneApiKeyNote": Record<string, never>;
+  "aiHub.accounts.subscriptionHead": Record<string, never>;
+  "aiHub.accounts.subscriptionScope": Record<string, never>;
+  "aiHub.accounts.webApiKeyNote": Record<string, never>;
+  "aiHub.accounts.webSubtitle": Record<string, never>;
+  "aiHub.agents.active": Record<string, never>;
+  "aiHub.agents.columnAgent": Record<string, never>;
+  "aiHub.agents.columnBrain": Record<string, never>;
+  "aiHub.agents.columnCallable": Record<string, never>;
+  "aiHub.agents.columnCost": Record<string, never>;
+  "aiHub.agents.columnStatus": Record<string, never>;
+  "aiHub.agents.empty": Record<string, never>;
+  "aiHub.agents.emptyCanCreate": Record<string, never>;
+  "aiHub.agents.emptyCannotCreate": Record<string, never>;
+  "aiHub.agents.inactive": Record<string, never>;
+  "aiHub.agents.loadFailed": Record<string, never>;
+  "aiHub.agents.loading": Record<string, never>;
+  "aiHub.agents.locked": Record<string, never>;
+  "aiHub.agents.manageLine": Record<string, never>;
+  "aiHub.agents.offline": Record<string, never>;
+  "aiHub.agents.paused": Record<string, never>;
+  "aiHub.agents.statusUnknown": Record<string, never>;
+  "aiHub.agents.tableLabel": Record<string, never>;
   "aiHub.agents.tagline": Record<string, never>;
   "aiHub.attention.summaryUnsetDetail": Record<string, never>;
   "aiHub.attention.summaryUnsetTitle": Record<string, never>;
@@ -13501,10 +14172,110 @@ export interface MessageArgs {
   "aiHub.attention.toolLoginDetail": Record<string, never>;
   "aiHub.attention.toolLoginExpired": { tool: string };
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.create.audienceOperators": Record<string, never>;
+  "aiHub.create.denied": Record<string, never>;
+  "aiHub.create.description": Record<string, never>;
+  "aiHub.create.desktopHint": Record<string, never>;
+  "aiHub.create.externalDescription": Record<string, never>;
+  "aiHub.create.externalOff": Record<string, never>;
+  "aiHub.create.externalTitle": Record<string, never>;
+  "aiHub.create.pending": Record<string, never>;
+  "aiHub.create.serverOff": Record<string, never>;
+  "aiHub.create.teamDescription": Record<string, never>;
+  "aiHub.create.teamTitle": Record<string, never>;
+  "aiHub.create.unavailable": Record<string, never>;
+  "aiHub.create.webReason": Record<string, never>;
+  "aiHub.defaults.columnFeature": Record<string, never>;
+  "aiHub.defaults.columnServes": Record<string, never>;
+  "aiHub.defaults.columnUnset": Record<string, never>;
+  "aiHub.defaults.columnUses": Record<string, never>;
+  "aiHub.defaults.featureGuardrail": Record<string, never>;
+  "aiHub.defaults.featureLocalTerminal": Record<string, never>;
+  "aiHub.defaults.featureRemoteWork": Record<string, never>;
+  "aiHub.defaults.featureSummary": Record<string, never>;
+  "aiHub.defaults.featureTeamAgent": Record<string, never>;
+  "aiHub.defaults.footPersonal": Record<string, never>;
+  "aiHub.defaults.footTeam": Record<string, never>;
+  "aiHub.defaults.hintAppCommand": Record<string, never>;
+  "aiHub.defaults.hintGuardrail": Record<string, never>;
+  "aiHub.defaults.hintLocalTerminal": Record<string, never>;
+  "aiHub.defaults.hintRemoteWork": Record<string, never>;
+  "aiHub.defaults.hintSummary": Record<string, never>;
+  "aiHub.defaults.hintTeamAgent": Record<string, never>;
+  "aiHub.defaults.servesMe": Record<string, never>;
+  "aiHub.defaults.servesTeam": Record<string, never>;
+  "aiHub.defaults.unsetAppCommandNoKey": Record<string, never>;
+  "aiHub.defaults.unsetAppCommandTopKey": Record<string, never>;
+  "aiHub.defaults.unsetAskEachTime": Record<string, never>;
+  "aiHub.defaults.unsetMacDefaultLogin": Record<string, never>;
+  "aiHub.defaults.unsetOff": Record<string, never>;
+  "aiHub.defaults.unsetSummaryNoKey": Record<string, never>;
+  "aiHub.defaults.unsetSummaryTopKey": Record<string, never>;
+  "aiHub.defaults.unsetTeamAgentAbsent": Record<string, never>;
+  "aiHub.defaults.unsetTeamAgentMock": Record<string, never>;
+  "aiHub.defaults.unsetTeamAgentTopKey": Record<string, never>;
+  "aiHub.external.codeHostAction": Record<string, never>;
   "aiHub.external.codeHostSummary": Record<string, never>;
+  "aiHub.external.codeHostText": Record<string, never>;
   "aiHub.external.codeHostTitle": Record<string, never>;
   "aiHub.external.collapse": Record<string, never>;
   "aiHub.external.listLabel": Record<string, never>;
+  "aiHub.external.notFound": Record<string, never>;
+  "aiHub.external.permission": Record<string, never>;
+  "aiHub.externalRow.appsCount": { count: number };
+  "aiHub.externalRow.appsDetail1": Record<string, never>;
+  "aiHub.externalRow.appsSettingsLine": Record<string, never>;
+  "aiHub.externalRow.appsSummary": Record<string, never>;
+  "aiHub.externalRow.appsTitle": Record<string, never>;
+  "aiHub.externalRow.externalAgentsCount": { count: number };
+  "aiHub.externalRow.externalAgentsDetail1": Record<string, never>;
+  "aiHub.externalRow.externalAgentsDetail2": Record<string, never>;
+  "aiHub.externalRow.externalAgentsDetailLegacy": Record<string, never>;
+  "aiHub.externalRow.externalAgentsLegacy": Record<string, never>;
+  "aiHub.externalRow.externalAgentsSettingsLine": Record<string, never>;
+  "aiHub.externalRow.externalAgentsSummary": Record<string, never>;
+  "aiHub.externalRow.externalAgentsTitle": Record<string, never>;
+  "aiHub.externalRow.githubDetail1": Record<string, never>;
+  "aiHub.externalRow.githubDetail2": Record<string, never>;
+  "aiHub.externalRow.githubSummary": Record<string, never>;
+  "aiHub.externalRow.githubTitle": Record<string, never>;
+  "aiHub.externalRow.hostedBotInviteCount": { count: number };
+  "aiHub.externalRow.hostedBotInviteSummary": Record<string, never>;
+  "aiHub.externalRow.hostedBotInviteTitle": Record<string, never>;
+  "aiHub.externalRow.incomingCount": { count: number };
+  "aiHub.externalRow.incomingDetail1": Record<string, never>;
+  "aiHub.externalRow.incomingDetail2": Record<string, never>;
+  "aiHub.externalRow.incomingDetailLegacy": Record<string, never>;
+  "aiHub.externalRow.incomingLegacy": Record<string, never>;
+  "aiHub.externalRow.incomingSettingsLine": Record<string, never>;
+  "aiHub.externalRow.incomingSummary": Record<string, never>;
+  "aiHub.externalRow.incomingTitle": Record<string, never>;
+  "aiHub.externalRow.outgoingCount": { count: number };
+  "aiHub.externalRow.outgoingDetail1": Record<string, never>;
+  "aiHub.externalRow.outgoingDetail2": Record<string, never>;
+  "aiHub.externalRow.outgoingDetailLegacy": Record<string, never>;
+  "aiHub.externalRow.outgoingLegacy": Record<string, never>;
+  "aiHub.externalRow.outgoingSettingsLine": Record<string, never>;
+  "aiHub.externalRow.outgoingSummary": Record<string, never>;
+  "aiHub.externalRow.outgoingTitle": Record<string, never>;
+  "aiHub.glossary.agentMeaning": Record<string, never>;
+  "aiHub.glossary.agentTerm": Record<string, never>;
+  "aiHub.glossary.callableByMeaning": Record<string, never>;
+  "aiHub.glossary.callableByTerm": Record<string, never>;
+  "aiHub.glossary.costMeaning": Record<string, never>;
+  "aiHub.glossary.costTerm": Record<string, never>;
+  "aiHub.glossary.defaultAiMeaning": Record<string, never>;
+  "aiHub.glossary.defaultAiTerm": Record<string, never>;
+  "aiHub.glossary.externalConnectionMeaning": Record<string, never>;
+  "aiHub.glossary.externalConnectionTerm": Record<string, never>;
+  "aiHub.glossary.myAiAccountMeaning": Record<string, never>;
+  "aiHub.glossary.myAiAccountTerm": Record<string, never>;
+  "aiHub.glossary.myWorkMeaning": Record<string, never>;
+  "aiHub.glossary.myWorkTerm": Record<string, never>;
+  "aiHub.glossary.personalKeyMeaning": Record<string, never>;
+  "aiHub.glossary.personalKeyTerm": Record<string, never>;
+  "aiHub.glossary.teamAiKeyMeaning": Record<string, never>;
+  "aiHub.glossary.teamAiKeyTerm": Record<string, never>;
   "aiHub.hero.agentBrainPair": { brain: string; name: string };
   "aiHub.hero.answeringTitle": Record<string, never>;
   "aiHub.hero.brainExternal": Record<string, never>;
@@ -13519,6 +14290,43 @@ export interface MessageArgs {
   "aiHub.hero.operatorDecides": Record<string, never>;
   "aiHub.hero.otherAgents": Record<string, never>;
   "aiHub.hero.viewAgent": Record<string, never>;
+  "aiHub.hub.agentsPageTagline": Record<string, never>;
+  "aiHub.hub.defaultAiDescription": Record<string, never>;
+  "aiHub.hub.loginNotStored": Record<string, never>;
+  "aiHub.hub.phoneAccountsNotice": Record<string, never>;
+  "aiHub.hub.subtitle": Record<string, never>;
+  "aiHub.hub.webAccountsNotice": Record<string, never>;
+  "aiHub.labels.anyone": Record<string, never>;
+  "aiHub.labels.callableOnlyMe": Record<string, never>;
+  "aiHub.labels.callableOnlyOwnerCreator": Record<string, never>;
+  "aiHub.labels.callableOnlyOwnerNamed": { owner: string };
+  "aiHub.labels.costExternal": Record<string, never>;
+  "aiHub.labels.costOwnerCreator": Record<string, never>;
+  "aiHub.labels.costOwnerNamed": { owner: string };
+  "aiHub.labels.costTeam": Record<string, never>;
+  "aiHub.labels.external": Record<string, never>;
+  "aiHub.labels.externalSelfRun": Record<string, never>;
+  "aiHub.labels.macOff": Record<string, never>;
+  "aiHub.labels.macOffDetail": Record<string, never>;
+  "aiHub.labels.macOn": Record<string, never>;
+  "aiHub.labels.mentionLine": { brain: string; callable: string };
+  "aiHub.labels.mentionLineStatus": { brain: string; callable: string; status: string };
+  "aiHub.labels.mentionLineStatusFirst": { brain: string; callable: string; status: string };
+  "aiHub.labels.myMacOn": Record<string, never>;
+  "aiHub.labels.mySubscription": Record<string, never>;
+  "aiHub.labels.mySubscriptionHarness": { harness: string };
+  "aiHub.labels.onlyMe": Record<string, never>;
+  "aiHub.labels.onlyOwnerCreator": Record<string, never>;
+  "aiHub.labels.onlyOwnerNamed": { owner: string };
+  "aiHub.labels.ownerSubscriptionCreator": Record<string, never>;
+  "aiHub.labels.ownerSubscriptionNamed": { owner: string };
+  "aiHub.labels.pausedDetail": Record<string, never>;
+  "aiHub.labels.personalKey": Record<string, never>;
+  "aiHub.labels.personalSubscription": Record<string, never>;
+  "aiHub.labels.personalSubscriptionHarness": { harness: string };
+  "aiHub.labels.teamAiKey": Record<string, never>;
+  "aiHub.labels.teamAiKeyProvider": { provider: string };
+  "aiHub.labels.teamKey": Record<string, never>;
   "aiHub.memory.actionOpenSettings": Record<string, never>;
   "aiHub.memory.actionViewMemory": Record<string, never>;
   "aiHub.memory.bannerPickAi": Record<string, never>;
@@ -13548,20 +14356,43 @@ export interface MessageArgs {
   "aiHub.memory.whatControlsInSettings": Record<string, never>;
   "aiHub.memory.whatDmExcluded": Record<string, never>;
   "aiHub.memory.whatTitle": Record<string, never>;
+  "aiHub.mention.lockedHint": Record<string, never>;
+  "aiHub.mention.noticeAndOthers": { count: number; first: string };
   "aiHub.modelsKeys.groupMineNote": Record<string, never>;
   "aiHub.modelsKeys.keyMore": Record<string, never>;
   "aiHub.modelsKeys.readOnlyFoot": Record<string, never>;
   "aiHub.modelsKeys.summaryRestingReason": Record<string, never>;
   "aiHub.modelsKeys.tableDescription": Record<string, never>;
   "aiHub.modelsKeys.tableTitle": Record<string, never>;
+  "aiHub.nav.agentsPageLine": Record<string, never>;
+  "aiHub.nav.movedToHub": Record<string, never>;
+  "aiHub.nav.openInAi": Record<string, never>;
+  "aiHub.nav.paneNote": Record<string, never>;
+  "aiHub.notice.composerNonOwnerCreator": { agent: string; josa: string; order: string };
+  "aiHub.notice.composerNonOwnerNamed": { agent: string; josa: string; order: string; owner: string };
+  "aiHub.notice.composerPaused": { agent: string; josa: string; order: string };
+  "aiHub.notice.hostOfflineCreator": Record<string, never>;
+  "aiHub.notice.hostOfflineMine": Record<string, never>;
+  "aiHub.notice.hostOfflineNamed": { owner: string };
+  "aiHub.notice.nonOwnerCreator": { agent: string; josa: string; kind: string };
+  "aiHub.notice.nonOwnerNamed": { agent: string; josa: string; kind: string; owner: string };
+  "aiHub.notice.nonOwnerTeamCreator": { agent: string; josa: string; kind: string; team: string };
+  "aiHub.notice.nonOwnerTeamNamed": { agent: string; josa: string; kind: string; owner: string; team: string };
+  "aiHub.notice.willNotAnswer": Record<string, never>;
   "aiHub.overview.agentsDescription": Record<string, never>;
   "aiHub.overview.callableEveryone": { count: number };
   "aiHub.overview.callableOnePerson": { count: number };
   "aiHub.overview.chipChecking": Record<string, never>;
   "aiHub.overview.chipDesktopOnly": Record<string, never>;
+  "aiHub.overview.chipEveryone": Record<string, never>;
+  "aiHub.overview.chipKindNotKnown": Record<string, never>;
   "aiHub.overview.chipKindUnknown": { count: number };
+  "aiHub.overview.chipLoginNeeded": Record<string, never>;
   "aiHub.overview.chipNotConnected": Record<string, never>;
+  "aiHub.overview.chipOnlyMe": Record<string, never>;
+  "aiHub.overview.chipOperatorOnly": Record<string, never>;
   "aiHub.overview.chipReadFailed": Record<string, never>;
+  "aiHub.overview.chipReady": Record<string, never>;
   "aiHub.overview.countItems": { count: number };
   "aiHub.overview.countPeople": { count: number };
   "aiHub.overview.createAgent": Record<string, never>;
@@ -13573,13 +14404,52 @@ export interface MessageArgs {
   "aiHub.overview.externalIncoming": Record<string, never>;
   "aiHub.overview.externalOutgoing": Record<string, never>;
   "aiHub.overview.modelsDescription": Record<string, never>;
+  "aiHub.overview.nextGoMyTools": Record<string, never>;
+  "aiHub.overview.nextLoginNeeded": Record<string, never>;
   "aiHub.overview.nudgeAction": Record<string, never>;
   "aiHub.overview.nudgeDetail": Record<string, never>;
   "aiHub.overview.nudgeTitle": Record<string, never>;
   "aiHub.overview.open": Record<string, never>;
+  "aiHub.overview.openAgents": Record<string, never>;
+  "aiHub.overview.openExternal": Record<string, never>;
+  "aiHub.overview.openMyTools": Record<string, never>;
   "aiHub.overview.openSection": { title: string };
+  "aiHub.overview.openTeamKeys": Record<string, never>;
   "aiHub.overview.personalOnly": Record<string, never>;
+  "aiHub.overview.sharedByTeam": Record<string, never>;
   "aiHub.overview.statusListLabel": { title: string };
+  "aiHub.overview.webNote": Record<string, never>;
+  "aiHub.personalKeys.columnCompany": Record<string, never>;
+  "aiHub.personalKeys.columnHolder": Record<string, never>;
+  "aiHub.personalKeys.columnIssuedAt": Record<string, never>;
+  "aiHub.personalKeys.columnStatus": Record<string, never>;
+  "aiHub.personalKeys.empty": Record<string, never>;
+  "aiHub.personalKeys.formAddressFixed": Record<string, never>;
+  "aiHub.personalKeys.formHolder": Record<string, never>;
+  "aiHub.personalKeys.formHolderPlaceholder": Record<string, never>;
+  "aiHub.personalKeys.formHolderRequired": Record<string, never>;
+  "aiHub.personalKeys.formKey": Record<string, never>;
+  "aiHub.personalKeys.formKeyCleared": Record<string, never>;
+  "aiHub.personalKeys.formKeyHint": Record<string, never>;
+  "aiHub.personalKeys.formKeyPlaceholder": Record<string, never>;
+  "aiHub.personalKeys.formKeyRequired": Record<string, never>;
+  "aiHub.personalKeys.formLabel": Record<string, never>;
+  "aiHub.personalKeys.formLabelHint": Record<string, never>;
+  "aiHub.personalKeys.formNoHolder": Record<string, never>;
+  "aiHub.personalKeys.formNoProviders": Record<string, never>;
+  "aiHub.personalKeys.formProvider": Record<string, never>;
+  "aiHub.personalKeys.formSubmit": Record<string, never>;
+  "aiHub.personalKeys.formSubmitting": Record<string, never>;
+  "aiHub.personalKeys.formTitle": Record<string, never>;
+  "aiHub.personalKeys.heading": Record<string, never>;
+  "aiHub.personalKeys.holderGone": Record<string, never>;
+  "aiHub.personalKeys.issue": Record<string, never>;
+  "aiHub.personalKeys.loadFailed": Record<string, never>;
+  "aiHub.personalKeys.operatorBody": Record<string, never>;
+  "aiHub.personalKeys.operatorOnly": Record<string, never>;
+  "aiHub.personalKeys.operatorScope": Record<string, never>;
+  "aiHub.personalKeys.revoke": Record<string, never>;
+  "aiHub.status.inquiry": Record<string, never>;
   "aiHub.tabs.agents": Record<string, never>;
   "aiHub.tabs.external": Record<string, never>;
   "aiHub.tabs.memory": Record<string, never>;
@@ -13587,6 +14457,41 @@ export interface MessageArgs {
   "aiHub.tabs.myTools": Record<string, never>;
   "aiHub.tabs.navLabel": Record<string, never>;
   "aiHub.tabs.overview": Record<string, never>;
+  "aiHub.teamKeys.addKey": Record<string, never>;
+  "aiHub.teamKeys.agentsUnknown": Record<string, never>;
+  "aiHub.teamKeys.chainToggle": Record<string, never>;
+  "aiHub.teamKeys.checkFirst": Record<string, never>;
+  "aiHub.teamKeys.columnCompany": Record<string, never>;
+  "aiHub.teamKeys.columnKey": Record<string, never>;
+  "aiHub.teamKeys.columnStatus": Record<string, never>;
+  "aiHub.teamKeys.columnUsedBy": Record<string, never>;
+  "aiHub.teamKeys.emptyLine": Record<string, never>;
+  "aiHub.teamKeys.fallbackBadge": Record<string, never>;
+  "aiHub.teamKeys.featureAppCommand": Record<string, never>;
+  "aiHub.teamKeys.featureChannelSummary": Record<string, never>;
+  "aiHub.teamKeys.featureGreeting": Record<string, never>;
+  "aiHub.teamKeys.featureTeamAgent": Record<string, never>;
+  "aiHub.teamKeys.firstKeyBadge": Record<string, never>;
+  "aiHub.teamKeys.firstKeyNote": Record<string, never>;
+  "aiHub.teamKeys.keyNone": Record<string, never>;
+  "aiHub.teamKeys.keysHeading": Record<string, never>;
+  "aiHub.teamKeys.lastCheckUnknown": Record<string, never>;
+  "aiHub.teamKeys.mockLine": Record<string, never>;
+  "aiHub.teamKeys.modelsClaude": Record<string, never>;
+  "aiHub.teamKeys.modelsGpt": Record<string, never>;
+  "aiHub.teamKeys.noAnswerLine": Record<string, never>;
+  "aiHub.teamKeys.operatorOnly": Record<string, never>;
+  "aiHub.teamKeys.operatorOnlyNamed": { name: string };
+  "aiHub.teamKeys.requestDm": { name: string };
+  "aiHub.teamKeys.requestHeading": Record<string, never>;
+  "aiHub.teamKeys.requestHint": Record<string, never>;
+  "aiHub.teamKeys.requestNoOperator": Record<string, never>;
+  "aiHub.teamKeys.unknownAddress": Record<string, never>;
+  "aiHub.teamKeys.usedByMore": { count: number; first: string; second: string };
+  "aiHub.teamKeys.usedByNobody": Record<string, never>;
+  "aiHub.teamKeys.usedByOne": { first: string };
+  "aiHub.teamKeys.usedByTwo": { first: string; second: string };
+  "aiHub.teamKeys.usedByUnknown": Record<string, never>;
   "app.runtimeBadge.desktopTitle": Record<string, never>;
   "app.runtimeBadge.webTitle": Record<string, never>;
   "app.shortcut.huddleMute": Record<string, never>;

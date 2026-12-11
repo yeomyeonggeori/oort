@@ -19,7 +19,7 @@ import {
   listPersonalKeys,
   PERSONAL_KEY_MINE_KEYS,
   PERSONAL_KEY_STATUS_KEYS,
-  PERSONAL_KEYS_COPY as COPY,
+  PERSONAL_KEYS_OPERATOR_KEYS as KEYS,
   personalKeyErrorKey,
   personalKeyRevokeBody,
   personalKeyRevokeTitle,
@@ -30,6 +30,7 @@ import {
 import { teamKeyPresets } from "@momo/core/features/settings/teamKeyForm";
 import type { ProviderLink } from "@momo/core/features/settings/api";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   companyOfKey,
   issuableHolders,
@@ -74,7 +75,7 @@ export function PersonalKeysOperatorSection({
   });
   const directory = useDirectory(workspaceId);
   const roster = directory.data ?? [];
-  const nameOf = (id: string) => roster.find((member) => member.id.toLowerCase() === id)?.displayName ?? COPY.holderGone;
+  const nameOf = (id: string) => roster.find((member) => member.id.toLowerCase() === id)?.displayName ?? formatMessage(KEYS.holderGone);
 
   const [issueOpen, setIssueOpen] = useState(false);
   const [revoking, setRevoking] = useState<PersonalKey | null>(null);
@@ -109,9 +110,9 @@ export function PersonalKeysOperatorSection({
     <section aria-labelledby="ai-personal-keys-title" className="flex min-w-0 flex-col" data-testid="ai-personal-keys">
       <div className="flex min-w-0 flex-wrap items-center gap-3 pb-2">
         <h3 id="ai-personal-keys-title" className="text-body font-bold text-ink">
-          {COPY.heading}
+          {formatMessage(KEYS.heading)}
         </h3>
-        <span className="text-meta text-ink-muted">{COPY.operatorScope}</span>
+        <span className="text-meta text-ink-muted">{formatMessage(KEYS.operatorScope)}</span>
         <span className="flex-1" />
         {!forbidden && (
         <Button
@@ -128,15 +129,15 @@ export function PersonalKeysOperatorSection({
           data-testid="ai-personal-issue"
         >
           <Plus aria-hidden="true" />
-          {COPY.issue}
+          {formatMessage(KEYS.issue)}
         </Button>
         )}
       </div>
       <p className="max-w-2xl break-keep pt-3 text-meta text-ink-muted">
         <span className="me-1 inline-flex whitespace-nowrap rounded-sm bg-muted-soft px-1 py-px text-timestamp font-semibold">
-          {entry.term}
+          {formatMessage(entry.termKey)}
         </span>
-        {COPY.operatorBody}
+        {formatMessage(KEYS.operatorBody)}
       </p>
       {offline && (
         <p id={OFFLINE_NOTE_ID} className="break-keep pt-2 text-meta text-ink-muted">
@@ -148,18 +149,18 @@ export function PersonalKeysOperatorSection({
         <Skeleton ready={false} rows={2} className="py-3" />
       ) : forbidden ? (
         <p className="break-keep px-2 py-3 text-body text-ink-muted" role="status" data-testid="ai-personal-keys-forbidden">
-          {COPY.operatorOnly}
+          {formatMessage(KEYS.operatorOnly)}
         </p>
       ) : keys.isError ? (
         <InlineBanner
-          message={COPY.loadFailed}
+          message={formatMessage(KEYS.loadFailed)}
           actionLabel={formatMessage(PERSONAL_KEY_MINE_KEYS.retry)}
           onAction={() => void keys.refetch()}
           testId="ai-personal-keys-error"
         />
       ) : list.length === 0 ? (
         <p className="px-2 py-3 text-body text-ink" data-testid="ai-personal-keys-empty">
-          {COPY.empty}
+          {formatMessage(KEYS.empty)}
         </p>
       ) : (
         <>
@@ -167,13 +168,13 @@ export function PersonalKeysOperatorSection({
             className={cn("hidden gap-3 border-b border-line px-2 py-2 text-meta text-ink-muted sm:grid", COLS)}
             aria-hidden="true"
           >
-            <span>{COPY.columns.holder}</span>
-            <span>{COPY.columns.company}</span>
-            <span>{COPY.columns.issuedAt}</span>
-            <span>{COPY.columns.status}</span>
+            <span>{formatMessage(KEYS.columns.holder)}</span>
+            <span>{formatMessage(KEYS.columns.company)}</span>
+            <span>{formatMessage(KEYS.columns.issuedAt)}</span>
+            <span>{formatMessage(KEYS.columns.status)}</span>
             <span />
           </div>
-          <ul className="flex min-w-0 flex-col" aria-label={COPY.heading} data-testid="ai-personal-keys-list">
+          <ul className="flex min-w-0 flex-col" aria-label={formatMessage(KEYS.heading)} data-testid="ai-personal-keys-list">
             {list.map((key) => (
               <li
                 key={key.id}
@@ -217,7 +218,7 @@ export function PersonalKeysOperatorSection({
                       }}
                       data-testid="ai-personal-key-revoke"
                     >
-                      {COPY.revoke}
+                      {formatMessage(KEYS.revoke)}
                     </Button>
                   ) : (
                     <span aria-hidden="true" className="hidden sm:block" />
@@ -285,8 +286,8 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
   const client = useQueryClient();
   const [holder, setHolder] = useState("");
   const [presetId, setPresetId] = useState(presets[0]?.id ?? "");
-  const [holderError, setHolderError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [holderError, setHolderError] = useState<PlainMessageKey | null>(null);
+  const [fieldError, setFieldError] = useState<PlainMessageKey | null>(null);
   const keyRef = useRef<HTMLInputElement>(null);
   const labelRef = useRef<HTMLInputElement>(null);
   const secretRef = useRef("");
@@ -333,7 +334,7 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
     event.preventDefault();
     if (offline || issue.isPending || preset === null) return;
     if (holder === "") {
-      setHolderError(COPY.form.holderRequired);
+      setHolderError(KEYS.form.holderRequired);
       document.getElementById("ai-personal-issue-holder")?.focus();
       return;
     }
@@ -341,7 +342,7 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
     const field = keyRef.current;
     const value = field?.value.trim() ?? "";
     if (value === "") {
-      setFieldError(COPY.form.keyRequired);
+      setFieldError(KEYS.form.keyRequired);
       field?.focus();
       return;
     }
@@ -360,25 +361,25 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
   return (
     <>
       <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{COPY.form.title}</DialogTitle>
-        <DialogDescription className="break-keep">{COPY.operatorBody}</DialogDescription>
+        <DialogTitle>{formatMessage(KEYS.form.title)}</DialogTitle>
+        <DialogDescription className="break-keep">{formatMessage(KEYS.operatorBody)}</DialogDescription>
       </div>
       <form
         onSubmit={submit}
         noValidate
         autoComplete="off"
         data-form-type="other"
-        aria-label={COPY.form.title}
+        aria-label={formatMessage(KEYS.form.title)}
         className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
         data-testid="ai-personal-issue-form"
       >
         <div className="flex min-w-0 flex-col gap-1">
           <label id="ai-personal-issue-holder-label" htmlFor="ai-personal-issue-holder" className="text-meta font-semibold text-ink">
-            {COPY.form.holder}
+            {formatMessage(KEYS.form.holder)}
           </label>
           {holders.length === 0 ? (
             <p className="break-keep text-meta text-ink-muted" data-testid="ai-personal-issue-no-holder">
-              {COPY.form.noHolder}
+              {formatMessage(KEYS.form.noHolder)}
             </p>
           ) : (
             <ListboxSelect
@@ -390,9 +391,9 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
                 setHolderError(null);
               }}
               aria-invalid={holderError ? true : undefined}
-              placeholder={COPY.form.holderPlaceholder}
+              placeholder={formatMessage(KEYS.form.holderPlaceholder)}
               options={[
-                { value: "", label: COPY.form.holderPlaceholder },
+                { value: "", label: formatMessage(KEYS.form.holderPlaceholder) },
                 ...holders.map((row) => ({ value: row.id, label: row.name })),
               ]}
               data-testid="ai-personal-issue-holder"
@@ -400,16 +401,16 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
           )}
           {holderError && (
             <p className="break-keep text-meta text-danger" role="alert">
-              {holderError}
+              {formatMessage(holderError)}
             </p>
           )}
         </div>
 
         <fieldset className="flex min-w-0 flex-wrap gap-2">
-          <legend className="mb-1 w-full text-meta font-semibold text-ink">{COPY.form.provider}</legend>
+          <legend className="mb-1 w-full text-meta font-semibold text-ink">{formatMessage(KEYS.form.provider)}</legend>
           {presets.length === 0 ? (
             <p className="break-keep text-meta text-ink-muted" data-testid="ai-personal-issue-no-presets">
-              {COPY.form.noProviders}
+              {formatMessage(KEYS.form.noProviders)}
             </p>
           ) : (
             presets.map((row) => (
@@ -433,7 +434,7 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
 
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="ai-personal-issue-key" className="text-meta font-semibold text-ink">
-            {COPY.form.key}
+            {formatMessage(KEYS.form.key)}
           </label>
           <SecretInput
             id="ai-personal-issue-key"
@@ -447,7 +448,7 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
             data-lpignore="true"
             data-bwignore=""
             data-form-type="other"
-            placeholder={COPY.form.keyPlaceholder}
+            placeholder={formatMessage(KEYS.form.keyPlaceholder)}
             className="font-mono"
             aria-describedby={HINT_ID}
             aria-invalid={fieldError ? true : undefined}
@@ -456,17 +457,17 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
           />
           {fieldError && (
             <p className="break-keep text-meta text-danger" role="alert">
-              {fieldError}
+              {formatMessage(fieldError)}
             </p>
           )}
           <p id={HINT_ID} className="break-keep text-meta text-ink-muted">
-            {COPY.form.keyHint}
+            {formatMessage(KEYS.form.keyHint)}
           </p>
         </div>
 
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="ai-personal-issue-label" className="text-meta font-semibold text-ink">
-            {COPY.form.label}
+            {formatMessage(KEYS.form.label)}
           </label>
           <Input
             id="ai-personal-issue-label"
@@ -476,14 +477,14 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
             maxLength={100}
             data-testid="ai-personal-issue-label"
           />
-          <p className="break-keep text-meta text-ink-muted">{COPY.form.labelHint}</p>
+          <p className="break-keep text-meta text-ink-muted">{formatMessage(KEYS.form.labelHint)}</p>
         </div>
 
-        <p className="break-keep text-meta text-ink-muted">{COPY.form.addressFixed}</p>
+        <p className="break-keep text-meta text-ink-muted">{formatMessage(KEYS.form.addressFixed)}</p>
 
         {issue.isError && (
           <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-personal-issue-error">
-            {formatMessage(personalKeyErrorKey(issue.error, "issue"))} {COPY.form.keyCleared}
+            {formatMessage(personalKeyErrorKey(issue.error, "issue"))} {formatMessage(KEYS.form.keyCleared)}
           </p>
         )}
         {offline && <p className="break-keep text-meta text-ink-muted">{formatMessage(PERSONAL_KEY_MINE_KEYS.offlineForm)}</p>}
@@ -497,7 +498,7 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
             onClick={() => onOpenChange(false)}
             data-testid="ai-personal-issue-cancel"
           >
-            {COPY.form.cancel}
+            {formatMessage(KEYS.form.cancel)}
           </Button>
           <Button
             type="submit"
@@ -507,7 +508,7 @@ function IssueForm({ onOpenChange, workspaceId, offline, holders, presets }: Iss
             aria-busy={issue.isPending || undefined}
             data-testid="ai-personal-issue-submit"
           >
-            {issue.isPending ? COPY.form.submitting : COPY.form.submit}
+            {issue.isPending ? formatMessage(KEYS.form.submitting) : formatMessage(KEYS.form.submit)}
           </Button>
         </div>
       </form>

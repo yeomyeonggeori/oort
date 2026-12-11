@@ -17,7 +17,7 @@ import {
   type PersonalAssistantBadge,
   type PersonalAssistantRow,
 } from "@momo/core/features/hostedAgents/personalAssistants";
-import { AI_EXTERNAL_COPY } from "@momo/core/features/ai/aiHubModel";
+import { AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
 import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
@@ -267,12 +267,12 @@ export function PersonalAssistantsList({
       )}
       {!list.isPending && !denied && !mayCreate && rosterSettled && (
         <p className="break-keep text-meta text-ink-muted" data-testid="assistants-permission">
-          {AI_EXTERNAL_COPY.permission}
+          {formatMessage(AI_EXTERNAL_KEYS.permission)}
         </p>
       )}
       {denied && (
         <p className="break-keep text-meta text-ink-muted" data-testid="assistants-denied">
-          {AI_EXTERNAL_COPY.permission}
+          {formatMessage(AI_EXTERNAL_KEYS.permission)}
         </p>
       )}
       <p className="break-keep text-meta text-ink-muted" data-testid="assistants-boundary">

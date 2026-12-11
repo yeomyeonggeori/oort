@@ -37,7 +37,7 @@ import {
 } from "@momo/core/features/settings/defaultAi";
 import {
   AI_HUB_DEFAULT_ROWS,
-  AI_TEAM_KEYS_COPY,
+  AI_TEAM_KEYS_KEYS,
   aiDefaultFeatureRow,
   defaultAiUnsetSentence,
 } from "@momo/core/features/ai/aiHubModel";
@@ -175,7 +175,7 @@ export function AiDefaultsTable({
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-defaults-group-head="">
                   <h3 id={headId} className="text-meta font-semibold text-ink-muted">
-                    {aiDefaultFeatureRow(groupRows[0]!.id).servesText}
+                    {formatMessage(aiDefaultFeatureRow(groupRows[0]!.id).servesTextKey)}
                   </h3>
                   {serves === "team" ? (
                     <PermissionIndicator scope="operator" testId="ai-defaults-group-team-permission" />
@@ -225,7 +225,7 @@ export function AiDefaultsTable({
           ))}
         </ul>
       )}
-      <AiFoot>{variant === "hub" ? AI_TEAM_KEYS_COPY.defaultsFootPersonal : PERSONAL_FOOT}</AiFoot>
+      <AiFoot>{variant === "hub" ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootPersonal) : PERSONAL_FOOT}</AiFoot>
       {operator !== null && (
         <AiFoot>
           <span data-testid="ai-defaults-team-foot" data-operator={operator ? "yes" : "no"}>
@@ -235,7 +235,7 @@ export function AiDefaultsTable({
                 : TEAM_FOOT_MEMBER
               : team?.status === "ready"
                 ? variant === "hub"
-                  ? AI_TEAM_KEYS_COPY.defaultsFootTeam
+                  ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootTeam)
                   : TEAM_DEFAULTS_APPLIED
                 : team?.status === "error"
                   ? TEAM_FOOT_OPERATOR
@@ -476,7 +476,7 @@ function DefaultRow({
         <div data-slot="feature" className="flex min-w-0 flex-col gap-0.5">
           <span className="flex min-w-0 flex-wrap items-center gap-2">
             <span id={titleId} className="break-keep text-body font-semibold text-ink">
-              {hubRow.feature}
+              {formatMessage(hubRow.featureKey)}
             </span>
             {summaryResting ? (
               <StatusChip tone="warn" testId={`ai-default-${row.id}-resting-chip`}>
@@ -484,13 +484,13 @@ function DefaultRow({
               </StatusChip>
             ) : null}
           </span>
-          <span className="break-keep text-meta text-ink-muted">{hubRow.hint}</span>
+          <span className="break-keep text-meta text-ink-muted">{formatMessage(hubRow.hintKey)}</span>
         </div>
         <div data-slot="choice" className="flex min-w-0 flex-col gap-1">
           {choice}
           <span className="break-keep text-timestamp text-ink-muted" data-testid={`ai-default-${row.id}-unset`}>
             <b className="font-semibold text-ink">고르지 않으면 </b>
-            {defaultAiUnsetSentence(row.id, input.teamKey.status)}
+            {formatMessage(defaultAiUnsetSentence(row.id, input.teamKey.status))}
           </span>
           {lines.map((line) => (
             <span

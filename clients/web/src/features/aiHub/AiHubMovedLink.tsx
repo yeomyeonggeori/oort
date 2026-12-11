@@ -5,10 +5,11 @@ import { SettingsRow } from "@/features/settings/shell/SettingsRow";
 import { SettingsSection } from "@/features/settings/shell/SettingsSection";
 import {
   AI_HUB_FROM_SETTINGS,
-  AI_HUB_NAV_COPY,
+  AI_HUB_NAV_KEYS,
   aiExternalRowFromSettings,
   aiHubSection,
 } from "@momo/core/features/ai/aiHubModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
  * 옛 설정 구획(AI 연결·에이전트 자격·앱·웹훅·이벤트 구독) 안내 (플랜 §7).
@@ -19,16 +20,17 @@ import {
  * (T3) 이 행만 남는다.
  */
 export function AiHubMovedLink({ section }: { section: string }) {
+  const formatMessage = useFormatMessage();
   const target = AI_HUB_FROM_SETTINGS[section];
   if (target === undefined) return null;
   const row = aiExternalRowFromSettings(section);
   const to = row?.path ?? aiHubSection(target).path;
   return (
     <SettingsSection testId="ai-hub-moved-link" className="mb-4">
-      <SettingsRow label={row?.settingsLine ?? AI_HUB_NAV_COPY.movedToHub}>
+      <SettingsRow label={formatMessage(row?.settingsLineKey ?? AI_HUB_NAV_KEYS.movedToHub)}>
         <Button asChild variant="secondary" size="sm">
           <Link to={to}>
-            {AI_HUB_NAV_COPY.movedToHubAction}
+            {formatMessage(AI_HUB_NAV_KEYS.movedToHubAction)}
             <ArrowUpRight aria-hidden />
           </Link>
         </Button>

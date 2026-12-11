@@ -153,7 +153,7 @@ export function useComposerAutocomplete({
   const channelLocale = useChannelNameLocale();
   const candidates = useMemo(() => {
     if (kind === null || queryText === null) return NO_CANDIDATES;
-    if (kind === "mention") return memberCandidates(members, queryText, undefined, viewerHumanId);
+    if (kind === "mention") return memberCandidates(formatMessage, members, queryText, undefined, viewerHumanId);
     if (kind === "channel") return channelCandidates(channels, queryText, undefined, channelLocale);
     if (kind === "command") {
       return commandsEnabled
