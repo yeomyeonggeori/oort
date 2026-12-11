@@ -2332,6 +2332,12 @@ export const catalog: MessageCatalog = {
       "value": "缩窄面板"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "只说预设的话 · 接入 AI 后就会醒来"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -4698,6 +4704,134 @@ export const catalog: MessageCatalog = {
       "value": "在 Mac 应用中连接后会显示在这里。"
     }
   ],
+  "onboarding.startCards.agentAction": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "onboarding.startCards.agentDetail": [
+    {
+      "type": 0,
+      "value": "之前跳过了？在这里重新连接。"
+    }
+  ],
+  "onboarding.startCards.agentReentry": [
+    {
+      "type": 0,
+      "value": "随时可以通过命令面板中的“本机上的智能体”再次打开。"
+    }
+  ],
+  "onboarding.startCards.agentTitle": [
+    {
+      "type": 0,
+      "value": "本机上的智能体"
+    }
+  ],
+  "onboarding.startCards.aiAction": [
+    {
+      "type": 0,
+      "value": "打开"
+    }
+  ],
+  "onboarding.startCards.aiDetail": [
+    {
+      "type": 0,
+      "value": "在一处查看全队都能调用的 AI 和只有你调用的智能体。"
+    }
+  ],
+  "onboarding.startCards.aiDone": [
+    {
+      "type": 0,
+      "value": "已打开 AI 页面"
+    }
+  ],
+  "onboarding.startCards.aiReentry": [
+    {
+      "type": 0,
+      "value": "随时可以在 设置 › AI 中再次打开。"
+    }
+  ],
+  "onboarding.startCards.aiTitle": [
+    {
+      "type": 0,
+      "value": "接入 AI"
+    }
+  ],
+  "onboarding.startCards.close": [
+    {
+      "type": 0,
+      "value": "关闭“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”卡片"
+    }
+  ],
+  "onboarding.startCards.foldNote": [
+    {
+      "type": 0,
+      "value": "完成的卡片会收起"
+    }
+  ],
+  "onboarding.startCards.heading": [
+    {
+      "type": 0,
+      "value": "入门卡片"
+    }
+  ],
+  "onboarding.startCards.inviteAction": [
+    {
+      "type": 0,
+      "value": "邀请"
+    }
+  ],
+  "onboarding.startCards.inviteDetail": [
+    {
+      "type": 0,
+      "value": "发送链接或通过邮件邀请。"
+    }
+  ],
+  "onboarding.startCards.inviteDone": [
+    {
+      "type": 0,
+      "value": "已创建邀请链接"
+    }
+  ],
+  "onboarding.startCards.inviteReentry": [
+    {
+      "type": 0,
+      "value": "随时可以在 设置 › 成员与邀请 中邀请。"
+    }
+  ],
+  "onboarding.startCards.inviteTitle": [
+    {
+      "type": 0,
+      "value": "邀请成员"
+    }
+  ],
+  "onboarding.startCards.sidebarAgents": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "onboarding.startCards.sidebarConnect": [
+    {
+      "type": 0,
+      "value": "连接智能体"
+    }
+  ],
+  "onboarding.startCards.sidebarOnlyMe": [
+    {
+      "type": 0,
+      "value": "仅自己"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 1,
@@ -6583,6 +6717,158 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "处理中"
+    }
+  ],
+  "timeline.send.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "timeline.send.discardAll": [
+    {
+      "type": 0,
+      "value": "全部删除"
+    }
+  ],
+  "timeline.send.discardAllBody": [
+    {
+      "type": 0,
+      "value": "仅从此设备删除，删除后无法恢复。"
+    }
+  ],
+  "timeline.send.discardAllConfirm": [
+    {
+      "type": 0,
+      "value": "删除 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条"
+    }
+  ],
+  "timeline.send.discardAllTitle": [
+    {
+      "type": 0,
+      "value": "要删除 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条未发送的消息吗？"
+    }
+  ],
+  "timeline.send.failedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条消息未发送"
+    }
+  ],
+  "timeline.send.reasonBusy": [
+    {
+      "type": 0,
+      "value": "服务器繁忙，未能发送。请稍后再试"
+    }
+  ],
+  "timeline.send.reasonForbidden": [
+    {
+      "type": 0,
+      "value": "你无法在此对话中发送消息"
+    }
+  ],
+  "timeline.send.reasonNotFound": [
+    {
+      "type": 0,
+      "value": "找不到要回复的消息，未能发送"
+    }
+  ],
+  "timeline.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "处于离线状态，未能发送"
+    }
+  ],
+  "timeline.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "服务器未接受此消息"
+    }
+  ],
+  "timeline.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "无法连接服务器，未能发送"
+    }
+  ],
+  "timeline.send.reasonServerError": [
+    {
+      "type": 0,
+      "value": "服务器出现问题，未能发送"
+    }
+  ],
+  "timeline.send.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "因未知问题未能发送"
+    }
+  ],
+  "timeline.send.resendAll": [
+    {
+      "type": 0,
+      "value": "全部重新发送（"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条）"
+    }
+  ],
+  "timeline.send.retrying": [
+    {
+      "type": 0,
+      "value": "正在重新发送"
+    }
+  ],
+  "timeline.send.showReason": [
+    {
+      "type": 0,
+      "value": "查看原因"
+    }
+  ],
+  "timeline.send.toComposer": [
+    {
+      "type": 0,
+      "value": "放回输入框"
+    }
+  ],
+  "timeline.send.toComposerBlocked": [
+    {
+      "type": 0,
+      "value": "输入框里已有未发送的内容"
+    }
+  ],
+  "timeline.send.waitingOnline": [
+    {
+      "type": 0,
+      "value": "联网后发送"
     }
   ],
   "timeline.unread.newLabel": [

@@ -98,7 +98,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   clearOwnerOnboardingPending();
-  markOwnerOnboardingStage("invite");
+  markOwnerOnboardingStage("workspace-profile");
   createInvite.mockReset();
   createInvite.mockResolvedValue(issued);
   fetchWorkspace.mockReset();
@@ -218,7 +218,10 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
     expect(onSkip).not.toHaveBeenCalled();
   });
 
-  it("점은 claim 경로 다섯 중 셋째다(ADR-0185 증보 §5-2, 팀 AI 단계 #4945)", () => {
+  // 2026-12-10 증보(ADR-0185 §5-2 · ADR-0193 D26, #6840): 초대 장은 claim 경로의 점 줄에서 빠지고 첫 대화의
+  // 시작 카드가 된다. 옛 시험(「다섯 중 셋째」)이 재던 「첫 주인 장의 점 줄이 경로 표대로 선다」를 새 표(셋 중 둘째 = S1)로
+  // 재고, 첫 주인 장에 초대 화면이 서지 않는 것을 함께 잰다.
+  it("점은 claim 경로 셋 중 둘째(S1)이고, 첫 주인 장에 초대 화면이 서지 않는다(#6840)", () => {
     const host = mount(
       createElement(OwnerOnboarding, {
         session,
@@ -229,11 +232,13 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
     expect(host.querySelector('[data-testid="onboarding-progress"]')).toBeNull();
     const dots = host.querySelector('[data-testid="onboarding-dots"]');
     expect(dots, "dots").not.toBeNull();
-    expect(dots?.getAttribute("data-total")).toBe("5");
-    expect(dots?.getAttribute("data-current")).toBe("3");
+    expect(dots?.getAttribute("data-total")).toBe("3");
+    expect(dots?.getAttribute("data-current")).toBe("2");
     expect(
       host.querySelector('[data-testid="onboarding-dots-label"]')?.textContent
-    ).toBe("5단계 중 3단계");
+    ).toBe("3단계 중 2단계");
+    expect(host.querySelector('[data-testid="onboarding-s2"]')).toBeNull();
+    expect(createInvite).not.toHaveBeenCalled();
   });
 
   it("탈출구 문장이 재진입 위치를 말한다", () => {
@@ -279,6 +284,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
   });
 
   it("focuses the stage heading on mount (M-6)", async () => {
+    // 첫 주인 장은 이제 S1 하나다(#6840). 장이 설 때 제목에 초점이 가는 규칙은 그대로 잰다.
     const host = mount(
       createElement(OwnerOnboarding, {
         session,
@@ -286,7 +292,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
         onFinished: vi.fn(),
       })
     );
-    const heading = host.querySelector('[data-testid="onboarding-s2-title"]');
+    const heading = host.querySelector('[data-testid="onboarding-s1-title"]');
     expect(heading).not.toBeNull();
     await act(async () => {
       await Promise.resolve();
@@ -416,21 +422,15 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
       onLine: true,
       clipboard: { writeText },
     });
+    // 초대 장은 첫 주인 장에서 내려갔다(#6840). 장 부품은 그대로라 워크스페이스 이름을 받아 같은 글을 만드는지 잰다.
     const host = mount(
-      createElement(OwnerOnboarding, {
-        session,
-        replaceSessionMember: vi.fn(),
-        onFinished: vi.fn(),
+      createElement(InviteStage, {
+        workspaceId: WS,
+        workspaceName: "새벽",
+        onSkip: vi.fn(),
+        onContinue: vi.fn(),
       })
     );
-    await vi.waitFor(() => {
-      expect(fetchWorkspace).toHaveBeenCalled();
-    });
-    await act(async () => {
-      await Promise.resolve(fetchWorkspace.mock.results[0]?.value);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
     await act(async () => {
       click("onboarding-s2-issue");
     });

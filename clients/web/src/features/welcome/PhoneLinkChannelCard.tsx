@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/design/ui/button";
 import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
+import { ObjetSlot } from "@/design/objet/ObjetSlot";
 import { cn } from "@/design/lib/cn";
 import { DeviceLinkCard } from "@/features/settings/DeviceLinkCard";
 import {
@@ -48,12 +49,27 @@ function BandKometto({ face, small = false }: { face: Face; small?: boolean }) {
 
 const bandActionClass = "h-band-action px-3 text-body font-semibold";
 
+/**
+ * 카드의 겉모양(#6840). `band`는 예전 컴포저 위 코메토 띠(지금은 쓰는 곳 없이 남은 기본값), `card`는 첫 대화의
+ * 「시작 카드」 묶음 안의 모양이다: 코메토 대신 폰 오브제(ADR-0193 D22 — 코메토는 환영 장 · 킥오프 띠에만),
+ * 다른 시작 카드와 같은 테두리 카드. 동작 · 문장 · 초점 · 저장소는 두 모양이 같다.
+ */
+export type PhoneLinkCardLook = "band" | "card";
+
+function CardArt({ look, face, small = false }: { look: PhoneLinkCardLook; face: Face; small?: boolean }) {
+  if (look === "card") return <ObjetSlot name="phone" size="small" />;
+  return <BandKometto face={face} small={small} />;
+}
+
 export function PhoneLinkChannelCard({
   workspaceId,
   onDismissed,
   offline = false,
+  look = "band",
 }: {
   workspaceId: string;
+  /** 겉모양. 시작 카드 묶음 안에서는 `card`. */
+  look?: PhoneLinkCardLook;
   /** 연결이 끊기면 기기 연결 카드가 발급 대신 오프라인 사유를 말한다. */
   offline?: boolean;
   /** 마지막 [닫기] 뒤 포커스를 돌려줄 자리(컴포저). */
@@ -112,10 +128,14 @@ export function PhoneLinkChannelCard({
     ).split(linkSlot);
     return (
       <div
-        className="kometto-band flex items-center gap-3 rounded-lg py-1 pl-2 pr-1"
+        className={cn(
+          "flex items-center gap-3 rounded-lg py-1 pl-2 pr-1",
+          look === "card" ? "border border-dashed border-line" : "kometto-band"
+        )}
         data-testid="phone-link-card-collapsed"
+        data-look={look}
       >
-        <BandKometto face="sleepy" small />
+        <CardArt look={look} face="sleepy" small />
         <p role="status" className="min-w-0 flex-1 break-keep text-body text-ink-muted">
           {beforeLink}
           <Link
@@ -157,13 +177,17 @@ export function PhoneLinkChannelCard({
   return (
     <section
       ref={sectionRef}
-      className="kometto-band flex flex-col gap-3 rounded-lg bg-surface-muted py-2 pl-2 pr-card"
+      className={cn(
+        "flex flex-col gap-3 rounded-lg py-2 pl-2",
+        look === "card" ? "border border-line bg-surface pr-2" : "kometto-band bg-surface-muted pr-card"
+      )}
       aria-label={formatMessage("connect.phoneLinkCard.label")}
       data-testid="phone-link-card"
       data-state={linked ? "linked" : open ? "open" : "idle"}
+      data-look={look}
     >
       <div className="flex flex-wrap items-center gap-3">
-        <BandKometto face={face} />
+        <CardArt look={look} face={face} />
         <div role="status" className="min-w-0 flex-1 break-keep">
           <p className="text-body font-semibold text-ink">{formatMessage(title)}</p>
           {detail && <p className="text-meta text-ink-muted">{formatMessage(detail)}</p>}

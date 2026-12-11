@@ -192,3 +192,40 @@ describe("메시지 이름 옆 「에이전트」 배지 제거 (#4065)", () => 
     expect(root.querySelector('[data-testid="row-agent-sr"]')).toBeNull();
   });
 });
+
+// #6826 (장면 K-10): 기본 신원(코메토)의 대화 줄 — 이름은 서버가 준 핸들을 지금 규칙대로(「@kometto」, 예외 0),
+// 얼굴은 기본 밀도(32)에서 K6 배지, 화면 낭독은 얼굴을 읽지 않고 「에이전트」 낱말은 그대로다.
+describe("기본 신원의 대화 줄 (#6826)", () => {
+  const KOMETTO = "00000000-0000-7000-8000-0000000006a1";
+  function mountKometto(): HTMLElement {
+    host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      mountedRoot?.render(
+        wrap(
+          createElement(MessageRow, {
+            message: msg(KOMETTO),
+            startsGroup: true,
+            directory: makeDirectory([
+              roster(OTHER, "human", "김인턴", "intern-kim"),
+              { ...roster(KOMETTO, "agent", "코메토", "kometto"), defaultIdentity: true, asleep: true },
+            ]),
+          }),
+          client
+        )
+      );
+    });
+    return host;
+  }
+
+  it("이름 줄은 「@kometto」, 얼굴은 배지, 낭독 낱말은 지금 그대로", () => {
+    const root = mountKometto();
+    expect(root.textContent).toContain("@kometto");
+    const face = root.querySelector('[data-testid="row-avatar"]');
+    expect(face?.getAttribute("aria-hidden")).toBe("true");
+    expect(face?.getAttribute("data-brand-face")).toBe("badge");
+    expect(root.querySelector('[data-testid="row-agent-sr"]')?.textContent).toContain("에이전트");
+  });
+});

@@ -7,6 +7,7 @@ import {
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
 import type {RosterMember} from '@momo/core/lib/api';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {defaultIdentityStatusKey} from '@momo/core/features/workspace/avatar';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
@@ -140,6 +141,7 @@ export function MemberProfileSheet({
   const availability = dmAvailability(member, selfMemberId);
   const isSelf = availability.kind === 'self';
   const isAgent = member.kind === 'agent';
+  const asleepKey = defaultIdentityStatusKey(member);
   const canOpenDm = availability.kind === 'ready' && online;
   const owner = member.ownerHumanId ? memberFor(directory, member.ownerHumanId) : null;
   const emailText = email?.trim() ? email.trim() : null;
@@ -323,6 +325,10 @@ export function MemberProfileSheet({
                 title={owner ? formatMessage('directory.profile.phoneOwner', {name: owner.displayName}) : formatMessage('directory.profile.ownerUnknown')}
                 testID="profile-owner"
               />
+            ) : null}
+            {asleepKey !== null ? (
+              // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826, 장면 K-10). 깨어났거나 모르면 이 줄이 없다.
+              <ListRow title={formatMessage(asleepKey)} testID="profile-asleep" />
             ) : null}
           </GroupCard>
         ) : null}

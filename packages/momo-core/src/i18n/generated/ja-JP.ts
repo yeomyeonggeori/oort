@@ -2328,6 +2328,12 @@ export const catalog: MessageCatalog = {
       "value": "パネルを狭く表示"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "決まった言葉だけ話します · AIをつなぐと目覚めます"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -4674,6 +4680,134 @@ export const catalog: MessageCatalog = {
       "value": "Macアプリで接続するとここに表示されます。"
     }
   ],
+  "onboarding.startCards.agentAction": [
+    {
+      "type": 0,
+      "value": "接続"
+    }
+  ],
+  "onboarding.startCards.agentDetail": [
+    {
+      "type": 0,
+      "value": "スキップした場合は、ここから接続できます。"
+    }
+  ],
+  "onboarding.startCards.agentReentry": [
+    {
+      "type": 0,
+      "value": "コマンドパレットの「このコンピューターのエージェント」からいつでも開き直せます。"
+    }
+  ],
+  "onboarding.startCards.agentTitle": [
+    {
+      "type": 0,
+      "value": "このコンピューターのエージェント"
+    }
+  ],
+  "onboarding.startCards.aiAction": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
+  "onboarding.startCards.aiDetail": [
+    {
+      "type": 0,
+      "value": "チーム全員が呼べるAIと、自分だけが呼ぶエージェントを一か所で見られます。"
+    }
+  ],
+  "onboarding.startCards.aiDone": [
+    {
+      "type": 0,
+      "value": "AI画面を開きました"
+    }
+  ],
+  "onboarding.startCards.aiReentry": [
+    {
+      "type": 0,
+      "value": "設定 › AIからいつでも開き直せます。"
+    }
+  ],
+  "onboarding.startCards.aiTitle": [
+    {
+      "type": 0,
+      "value": "AIをつなぐ"
+    }
+  ],
+  "onboarding.startCards.close": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」カードを閉じる"
+    }
+  ],
+  "onboarding.startCards.foldNote": [
+    {
+      "type": 0,
+      "value": "終えたカードはたたまれます"
+    }
+  ],
+  "onboarding.startCards.heading": [
+    {
+      "type": 0,
+      "value": "はじめのカード"
+    }
+  ],
+  "onboarding.startCards.inviteAction": [
+    {
+      "type": 0,
+      "value": "招待"
+    }
+  ],
+  "onboarding.startCards.inviteDetail": [
+    {
+      "type": 0,
+      "value": "リンクを送るか、メールで招待します。"
+    }
+  ],
+  "onboarding.startCards.inviteDone": [
+    {
+      "type": 0,
+      "value": "招待リンクを作成しました"
+    }
+  ],
+  "onboarding.startCards.inviteReentry": [
+    {
+      "type": 0,
+      "value": "設定 › メンバーと招待からいつでも招待できます。"
+    }
+  ],
+  "onboarding.startCards.inviteTitle": [
+    {
+      "type": 0,
+      "value": "メンバーを招待"
+    }
+  ],
+  "onboarding.startCards.sidebarAgents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "onboarding.startCards.sidebarConnect": [
+    {
+      "type": 0,
+      "value": "エージェントを接続"
+    }
+  ],
+  "onboarding.startCards.sidebarOnlyMe": [
+    {
+      "type": 0,
+      "value": "自分だけ"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 1,
@@ -6539,6 +6673,150 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作業中"
+    }
+  ],
+  "timeline.send.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "timeline.send.discardAll": [
+    {
+      "type": 0,
+      "value": "すべて削除"
+    }
+  ],
+  "timeline.send.discardAllBody": [
+    {
+      "type": 0,
+      "value": "この端末からのみ削除されます。削除したメッセージは元に戻せません。"
+    }
+  ],
+  "timeline.send.discardAllConfirm": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を削除"
+    }
+  ],
+  "timeline.send.discardAllTitle": [
+    {
+      "type": 0,
+      "value": "送信できなかった"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件のメッセージを削除しますか？"
+    }
+  ],
+  "timeline.send.failedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を送信できませんでした"
+    }
+  ],
+  "timeline.send.reasonBusy": [
+    {
+      "type": 0,
+      "value": "サーバーが混み合っているため送信できませんでした。しばらくしてからもう一度送信してください"
+    }
+  ],
+  "timeline.send.reasonForbidden": [
+    {
+      "type": 0,
+      "value": "この会話には送信できません"
+    }
+  ],
+  "timeline.send.reasonNotFound": [
+    {
+      "type": 0,
+      "value": "返信先のメッセージが見つからないため送信できませんでした"
+    }
+  ],
+  "timeline.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "オフラインのため送信できませんでした"
+    }
+  ],
+  "timeline.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "サーバーがこのメッセージを受け付けませんでした"
+    }
+  ],
+  "timeline.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "サーバーに接続できず送信できませんでした"
+    }
+  ],
+  "timeline.send.reasonServerError": [
+    {
+      "type": 0,
+      "value": "サーバーで問題が起きたため送信できませんでした"
+    }
+  ],
+  "timeline.send.reasonUnknown": [
+    {
+      "type": 0,
+      "value": "不明な問題のため送信できませんでした"
+    }
+  ],
+  "timeline.send.resendAll": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件すべて再送信"
+    }
+  ],
+  "timeline.send.retrying": [
+    {
+      "type": 0,
+      "value": "再送信中"
+    }
+  ],
+  "timeline.send.showReason": [
+    {
+      "type": 0,
+      "value": "理由を表示"
+    }
+  ],
+  "timeline.send.toComposer": [
+    {
+      "type": 0,
+      "value": "入力欄に戻す"
+    }
+  ],
+  "timeline.send.toComposerBlocked": [
+    {
+      "type": 0,
+      "value": "入力欄に書きかけの文章があります"
+    }
+  ],
+  "timeline.send.waitingOnline": [
+    {
+      "type": 0,
+      "value": "接続したら送信します"
     }
   ],
   "timeline.unread.newLabel": [

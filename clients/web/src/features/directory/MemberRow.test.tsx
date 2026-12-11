@@ -247,3 +247,44 @@ describe("MemberRow: two layers and the email (#5782)", () => {
     expect(el.querySelector('[data-testid="custom-status-text"]')).toBeNull();
   });
 });
+
+// #6826 (장면 K-10): 기본 신원(코메토)의 줄 — 32px 얼굴은 K6 배지, 잠든 동안은 상태 글이 관리 줄 자리에 선다.
+describe("MemberRow: the default identity (#6826)", () => {
+  const subtitle = (el: HTMLElement) =>
+    el.querySelector('[data-testid="directory-row-subtitle"]')?.textContent ?? "";
+  const owner = () => member({ id: ME, displayName: "김도현", handle: "dohyeon", role: "owner" });
+  const kometto = (over: Partial<RosterMember> = {}) =>
+    member({
+      id: AGENT,
+      kind: "agent",
+      displayName: "코메토",
+      handle: "kometto",
+      ownerHumanId: ME,
+      defaultIdentity: true,
+      ...over,
+    });
+
+  it("asleep: 「코메토」 · 「@kometto · 정해진 말만 해요 · AI를 붙이면 깨어나요」, and the name says it too", () => {
+    const row = kometto({ asleep: true });
+    const el = render(row, "connected", [owner(), row]);
+    expect(el.querySelector('[data-testid="directory-row-name"]')?.textContent).toBe("코메토");
+    expect(subtitle(el)).toBe("@kometto · 정해진 말만 해요 · AI를 붙이면 깨어나요");
+    expect(name(el)).toContain("정해진 말만 해요 · AI를 붙이면 깨어나요");
+    const face = el.querySelector('[data-testid="row-avatar"]');
+    expect(face?.getAttribute("data-face-size")).toBe("32");
+    expect(face?.getAttribute("data-brand-face")).toBe("badge");
+  });
+
+  it("awake, or no verdict: the agent line as it is today, and the same face", () => {
+    for (const row of [kometto({ asleep: false }), kometto()]) {
+      const el = render(row, "connected", [owner(), row]);
+      expect(subtitle(el)).toBe("@kometto · 김도현 님이 관리");
+      expect(el.textContent).not.toContain("정해진 말만");
+      expect(el.querySelector('[data-testid="row-avatar"]')?.getAttribute("data-brand-face")).toBe("badge");
+      act(() => root?.unmount());
+      root = null;
+      host?.remove();
+      host = null;
+    }
+  });
+});

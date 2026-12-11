@@ -742,6 +742,16 @@ export type BubbleEdge = {
    * 이름 줄이 없는 내 글은 이 문장이 글쓴이 · 시각을 말할 자리다. 칩과 단추는 말풍선 밖이라 독립 초점을 지킨다.
    */
   label?: string;
+  /**
+   * 말풍선을 누르면(#6838, 보내기 시안 3판 P-6 — 실패한 글의 이유를 눌러 펼친다). 주면 말풍선이 단추가 되고 행의 낭독 문장(`label`)을 단추가 말한다.
+   */
+  onPress?: () => void;
+  /** 말풍선을 길게 누르면(#6838 — 10초가 지난 기다리는 글의 메뉴). */
+  onLongPress?: () => void;
+  /** 누르면 무엇이 되는지(낭독 힌트). */
+  pressHint?: string;
+  /** 누르면 펼치는 것이 펼쳐져 있나(낭독의 펼침 상태). */
+  expanded?: boolean;
 };
 
 export function MessageBody({
@@ -891,11 +901,17 @@ export function MessageBody({
     // 이 말풍선이 시각 칸과 한 줄로 묶이는가(묶이면 열쇠는 줄이 진다). 남의 글은 시각이 없어도 같은 줄이다(아래).
     const lined = edged !== undefined && last;
     labelPending = false;
-    const shell = (
+    // 내 글의 말풍선이 단추인가(#6838): 그러면 낭독 문장은 단추가 말하고 말풍선 상자는 말하지 않는다.
+    const press =
+      edged !== undefined && endEdge === undefined && (edged.onPress !== undefined || edged.onLongPress !== undefined)
+        ? edged
+        : undefined;
+    const shellSpoken = press === undefined ? spoken : undefined;
+    const box = (
       <View
-        accessible={spoken !== undefined ? true : undefined}
-        accessibilityLabel={spoken}
-        key={lined ? undefined : key}
+        accessible={shellSpoken !== undefined ? true : undefined}
+        accessibilityLabel={shellSpoken}
+        key={lined || press !== undefined ? undefined : key}
         testID="message-bubble"
         onLayout={
           probe === null
@@ -923,6 +939,23 @@ export function MessageBody({
         )}
       </View>
     );
+    const shell =
+      press === undefined ? (
+        box
+      ) : (
+        <Pressable
+          key={lined ? undefined : key}
+          accessibilityRole="button"
+          accessibilityLabel={spoken}
+          accessibilityHint={press.pressHint}
+          accessibilityState={press.expanded === undefined ? undefined : {expanded: press.expanded}}
+          onPress={press.onPress}
+          onLongPress={press.onLongPress}
+          style={styles.bubblePress}
+          testID="message-bubble-press">
+          {box}
+        </Pressable>
+      );
     if (endEdge !== undefined) {
       if (!last) return shell;
       // 남의 글의 시각이 서는 말풍선 줄: [말풍선][시각 칸], 왼쪽 맞춤 · 아래 맞춤(#6188 — 내 글 줄의 거울).
@@ -1109,6 +1142,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   bubble: {alignSelf: 'flex-start', maxWidth: '100%'},
   // 내 글의 말풍선(#6187): 줄의 오른쪽 끝에 서고 줄지 않는다 — 옆 칸이 무엇을 들든 폭은 `maxWidth`(pt)와 내용이 정한다.
   bubbleEdge: {alignSelf: 'flex-end', flexShrink: 0},
+  // 단추가 된 내 말풍선(#6838)의 상자 — 말풍선과 같은 자리 · 같은 폭(줄지 않는다).
+  bubblePress: {alignSelf: 'flex-end', flexShrink: 0},
   // 남의 글의 말풍선(#6188): 왼쪽 그대로 · 줄지 않는다 — 폭은 `maxWidth`(본문 칸 − 시각 칸)와 내용이 정하고 시각 칸이 남는 자리에 선다.
   bubbleEdgeEnd: {flexShrink: 0},
   // 남의 글의 시각 줄: [덩어리][시각 칸], 왼쪽 맞춤.

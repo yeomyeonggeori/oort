@@ -16,7 +16,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useRequestThreadLanding } from "@/features/timeline/useRequestThreadLanding";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -148,7 +147,9 @@ import { openAiConnectReentry } from "@/features/welcome/aiConnectReentry";
 import { countActiveAgents } from "@/features/welcome/welcomeKickoff";
 import { useWelcomeKickoff } from "@/features/welcome/useWelcomeKickoff";
 import { WelcomeKickoffStage } from "@/features/welcome/WelcomeKickoffStage";
-import { PhoneLinkChannelCard } from "@/features/welcome/PhoneLinkChannelCard";
+import { StartCards } from "@/features/welcome/StartCards";
+import { shouldMountStartCards } from "@/features/welcome/startCardsModel";
+import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import type { AiConnectLine } from "@momo/core/features/commands/registry";
 import { AiConnectCard } from "./AiConnectCard";
 import { CommandSuggestion } from "./SettingsOpenCard";
@@ -160,11 +161,6 @@ import {
 import { MissedSummary } from "@/features/memory/MissedSummary";
 import { CommandSuggestSlot } from "@/features/timeline/commandSuggestSlot";
 import { registerLocalCardHost } from "./localCards";
-import { shouldMountPhoneLinkCard } from "@/features/welcome/phoneLinkCard";
-import {
-  peekKickoffSettled,
-  subscribeFirstRun,
-} from "@/features/welcome/firstRunGate";
 
 // =============================================================================
 // Channel surface (R-1 §3): header, offline banner, timeline, composer, thread
@@ -411,19 +407,10 @@ export function ChatShell() {
     directory,
     realtime: stressCount > 0 ? null : realtime,
   });
-  const kickoffSettled = useSyncExternalStore(
-    subscribeFirstRun,
-    peekKickoffSettled,
-    peekKickoffSettled
-  );
-  const phoneLinkCardMounted =
-    stressCount === 0 &&
-    channelId !== null &&
-    shouldMountPhoneLinkCard({
-      channel,
-      kickoffPhase: welcome.phase,
-      kickoffSettled,
-    });
+  // 첫 대화의 시작 카드 묶음(#6840, ADR-0193 D26): 첫 대화 채널에서만, 글 목록 위. 킥오프 띠와
+  // 함께 설 수 있다(차례: 카드 묶음 → 글 → 띠 → 입력창). 「폰에서도」 카드도 이 묶음 안에 선다.
+  const startCardsMounted =
+    stressCount === 0 && channelId !== null && shouldMountStartCards(channel);
   const welcomeBandPhase =
     stressCount === 0 && channelId !== null && welcome.phase !== "hidden"
       ? welcome.phase
@@ -1778,6 +1765,27 @@ export function ChatShell() {
             />
           )}
 
+        {startCardsMounted && (
+          <StartCards
+            workspaceId={workspaceId}
+            // 명부를 읽는 중 → 묶음 자리 비움 / 한 번도 못 읽음 → 카드를 세우지 않음(오류 띠 없음) / 읽음.
+            // 주기 다시 읽기가 한 번 실패해도 받아 둔 명부가 있으면 카드는 그대로다.
+            roster={
+              directoryQuery.isPending
+                ? "pending"
+                : directoryQuery.error && directoryQuery.data === undefined
+                  ? "error"
+                  : "ready"
+            }
+            role={memberFor(directory, session.member.id)?.role}
+            hasPersonalAgent={directory.members.some(
+              (member) => myPersonalAgent(member, session.member.id) !== null
+            )}
+            offline={offline}
+            onPhoneDismissed={focusComposer}
+          />
+        )}
+
         <div
           // `timeline-inset`(DS2-6): 넓은 창에서 좌우 8을 더해 메시지 행(px-4)이
           // 판의 머리·컴포저와 같은 24 선에 선다(시안 A `.a-mbody` 좌우 24).
@@ -1922,23 +1930,14 @@ export function ChatShell() {
 
         {/* 폰에는 액션이 있다는 것을 말해 주는 것이 화면에 하나도 없었다
             (R2 H4). 손가락 기기에서만, 한 번만, 컴포저 바로 위에서. */}
-        {/* 「폰에서도」 카드 (#2818, ADR-0193 D7): 첫 대화 채널에서만, 킥오프가
-            끝난 뒤, 타임라인 아래(오프너를 가리지 않는다) 컴포저 바로 위. */}
-        {/* 첫 대화 코메토 띠 (#2817, ADR-0193 D5): 같은 자리의 「폰에서도」 카드와
-            phase로 갈린다. 띠가 접힌 뒤(hidden + 정착)에야 카드가 선다. */}
+        {/* 첫 대화 코메토 띠 (#2817, ADR-0193 D5): 컴포저 바로 위. 「폰에서도」 카드는 이제
+            글 목록 위의 시작 카드 묶음 안에 서서(#6840, ADR-0193 D26) 이 자리를 나누지 않는다. */}
         {welcomeBandPhase && (
           <WelcomeKickoffStage
             phase={welcomeBandPhase}
             reducedMotion={welcome.reducedMotion}
             speaker={welcome.speaker}
             onExitComplete={welcome.onExitComplete}
-          />
-        )}
-        {phoneLinkCardMounted && (
-          <PhoneLinkChannelCard
-            workspaceId={workspaceId}
-            offline={offline}
-            onDismissed={focusComposer}
           />
         )}
         {stressCount === 0 && channelId !== null && <LongPressHint />}

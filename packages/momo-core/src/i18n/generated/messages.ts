@@ -1893,6 +1893,7 @@ export const messageKeys = [
   "desktop.workSession.listTitle",
   "desktop.workSession.pageTitle",
   "directory.count.summary",
+  "directory.defaultIdentity.asleep",
   "directory.lifecycle.cancel",
   "directory.lifecycle.errorForbidden",
   "directory.lifecycle.errorLastOwner",
@@ -3432,6 +3433,26 @@ export const messageKeys = [
   "onboarding.phoneNotificationSample.now",
   "onboarding.phoneNotificationSample.workBody",
   "onboarding.phoneNotificationSample.workTitle",
+  "onboarding.startCards.agentAction",
+  "onboarding.startCards.agentDetail",
+  "onboarding.startCards.agentReentry",
+  "onboarding.startCards.agentTitle",
+  "onboarding.startCards.aiAction",
+  "onboarding.startCards.aiDetail",
+  "onboarding.startCards.aiDone",
+  "onboarding.startCards.aiReentry",
+  "onboarding.startCards.aiTitle",
+  "onboarding.startCards.close",
+  "onboarding.startCards.foldNote",
+  "onboarding.startCards.heading",
+  "onboarding.startCards.inviteAction",
+  "onboarding.startCards.inviteDetail",
+  "onboarding.startCards.inviteDone",
+  "onboarding.startCards.inviteReentry",
+  "onboarding.startCards.inviteTitle",
+  "onboarding.startCards.sidebarAgents",
+  "onboarding.startCards.sidebarConnect",
+  "onboarding.startCards.sidebarOnlyMe",
   "onboarding.subscriptionRegisterCalm.badgeDisabled",
   "onboarding.subscriptionRegisterCalm.badgePaused",
   "onboarding.subscriptionRegisterCalm.detailCleanup",
@@ -5568,10 +5589,30 @@ export const messageKeys = [
   "timeline.requestBundle.waitingNamed",
   "timeline.runException.open",
   "timeline.runException.settings",
+  "timeline.send.cancel",
   "timeline.send.discard",
+  "timeline.send.discardAll",
+  "timeline.send.discardAllBody",
+  "timeline.send.discardAllConfirm",
+  "timeline.send.discardAllTitle",
   "timeline.send.failed",
+  "timeline.send.failedCount",
+  "timeline.send.reasonBusy",
+  "timeline.send.reasonForbidden",
+  "timeline.send.reasonNotFound",
+  "timeline.send.reasonOffline",
+  "timeline.send.reasonRejected",
+  "timeline.send.reasonServer",
+  "timeline.send.reasonServerError",
+  "timeline.send.reasonUnknown",
   "timeline.send.resend",
+  "timeline.send.resendAll",
+  "timeline.send.retrying",
   "timeline.send.sending",
+  "timeline.send.showReason",
+  "timeline.send.toComposer",
+  "timeline.send.toComposerBlocked",
+  "timeline.send.waitingOnline",
   "timeline.spawnHost.candidateWithReason",
   "timeline.spawnHost.choiceLabel",
   "timeline.spawnHost.noEligibleHost",
@@ -8449,6 +8490,7 @@ export const argumentSpecs = {
     "agents": "number",
     "people": "number"
   },
+  "directory.defaultIdentity.asleep": {},
   "directory.lifecycle.cancel": {},
   "directory.lifecycle.errorForbidden": {},
   "directory.lifecycle.errorLastOwner": {
@@ -10523,6 +10565,28 @@ export const argumentSpecs = {
   "onboarding.phoneNotificationSample.now": {},
   "onboarding.phoneNotificationSample.workBody": {},
   "onboarding.phoneNotificationSample.workTitle": {},
+  "onboarding.startCards.agentAction": {},
+  "onboarding.startCards.agentDetail": {},
+  "onboarding.startCards.agentReentry": {},
+  "onboarding.startCards.agentTitle": {},
+  "onboarding.startCards.aiAction": {},
+  "onboarding.startCards.aiDetail": {},
+  "onboarding.startCards.aiDone": {},
+  "onboarding.startCards.aiReentry": {},
+  "onboarding.startCards.aiTitle": {},
+  "onboarding.startCards.close": {
+    "title": "string"
+  },
+  "onboarding.startCards.foldNote": {},
+  "onboarding.startCards.heading": {},
+  "onboarding.startCards.inviteAction": {},
+  "onboarding.startCards.inviteDetail": {},
+  "onboarding.startCards.inviteDone": {},
+  "onboarding.startCards.inviteReentry": {},
+  "onboarding.startCards.inviteTitle": {},
+  "onboarding.startCards.sidebarAgents": {},
+  "onboarding.startCards.sidebarConnect": {},
+  "onboarding.startCards.sidebarOnlyMe": {},
   "onboarding.subscriptionRegisterCalm.badgeDisabled": {},
   "onboarding.subscriptionRegisterCalm.badgePaused": {},
   "onboarding.subscriptionRegisterCalm.detailCleanup": {},
@@ -13530,10 +13594,38 @@ export const argumentSpecs = {
     "text": "string"
   },
   "timeline.runException.settings": {},
+  "timeline.send.cancel": {},
   "timeline.send.discard": {},
+  "timeline.send.discardAll": {},
+  "timeline.send.discardAllBody": {},
+  "timeline.send.discardAllConfirm": {
+    "count": "number"
+  },
+  "timeline.send.discardAllTitle": {
+    "count": "number"
+  },
   "timeline.send.failed": {},
+  "timeline.send.failedCount": {
+    "count": "number"
+  },
+  "timeline.send.reasonBusy": {},
+  "timeline.send.reasonForbidden": {},
+  "timeline.send.reasonNotFound": {},
+  "timeline.send.reasonOffline": {},
+  "timeline.send.reasonRejected": {},
+  "timeline.send.reasonServer": {},
+  "timeline.send.reasonServerError": {},
+  "timeline.send.reasonUnknown": {},
   "timeline.send.resend": {},
+  "timeline.send.resendAll": {
+    "count": "number"
+  },
+  "timeline.send.retrying": {},
   "timeline.send.sending": {},
+  "timeline.send.showReason": {},
+  "timeline.send.toComposer": {},
+  "timeline.send.toComposerBlocked": {},
+  "timeline.send.waitingOnline": {},
   "timeline.spawnHost.candidateWithReason": {
     "name": "string",
     "reason": "string"
@@ -15920,6 +16012,7 @@ export interface MessageArgs {
   "desktop.workSession.listTitle": Record<string, never>;
   "desktop.workSession.pageTitle": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
+  "directory.defaultIdentity.asleep": Record<string, never>;
   "directory.lifecycle.cancel": Record<string, never>;
   "directory.lifecycle.errorForbidden": Record<string, never>;
   "directory.lifecycle.errorLastOwner": { owner: string };
@@ -17459,6 +17552,26 @@ export interface MessageArgs {
   "onboarding.phoneNotificationSample.now": Record<string, never>;
   "onboarding.phoneNotificationSample.workBody": Record<string, never>;
   "onboarding.phoneNotificationSample.workTitle": Record<string, never>;
+  "onboarding.startCards.agentAction": Record<string, never>;
+  "onboarding.startCards.agentDetail": Record<string, never>;
+  "onboarding.startCards.agentReentry": Record<string, never>;
+  "onboarding.startCards.agentTitle": Record<string, never>;
+  "onboarding.startCards.aiAction": Record<string, never>;
+  "onboarding.startCards.aiDetail": Record<string, never>;
+  "onboarding.startCards.aiDone": Record<string, never>;
+  "onboarding.startCards.aiReentry": Record<string, never>;
+  "onboarding.startCards.aiTitle": Record<string, never>;
+  "onboarding.startCards.close": { title: string };
+  "onboarding.startCards.foldNote": Record<string, never>;
+  "onboarding.startCards.heading": Record<string, never>;
+  "onboarding.startCards.inviteAction": Record<string, never>;
+  "onboarding.startCards.inviteDetail": Record<string, never>;
+  "onboarding.startCards.inviteDone": Record<string, never>;
+  "onboarding.startCards.inviteReentry": Record<string, never>;
+  "onboarding.startCards.inviteTitle": Record<string, never>;
+  "onboarding.startCards.sidebarAgents": Record<string, never>;
+  "onboarding.startCards.sidebarConnect": Record<string, never>;
+  "onboarding.startCards.sidebarOnlyMe": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgeDisabled": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgePaused": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.detailCleanup": Record<string, never>;
@@ -19595,10 +19708,30 @@ export interface MessageArgs {
   "timeline.requestBundle.waitingNamed": { name: string };
   "timeline.runException.open": { text: string };
   "timeline.runException.settings": Record<string, never>;
+  "timeline.send.cancel": Record<string, never>;
   "timeline.send.discard": Record<string, never>;
+  "timeline.send.discardAll": Record<string, never>;
+  "timeline.send.discardAllBody": Record<string, never>;
+  "timeline.send.discardAllConfirm": { count: number };
+  "timeline.send.discardAllTitle": { count: number };
   "timeline.send.failed": Record<string, never>;
+  "timeline.send.failedCount": { count: number };
+  "timeline.send.reasonBusy": Record<string, never>;
+  "timeline.send.reasonForbidden": Record<string, never>;
+  "timeline.send.reasonNotFound": Record<string, never>;
+  "timeline.send.reasonOffline": Record<string, never>;
+  "timeline.send.reasonRejected": Record<string, never>;
+  "timeline.send.reasonServer": Record<string, never>;
+  "timeline.send.reasonServerError": Record<string, never>;
+  "timeline.send.reasonUnknown": Record<string, never>;
   "timeline.send.resend": Record<string, never>;
+  "timeline.send.resendAll": { count: number };
+  "timeline.send.retrying": Record<string, never>;
   "timeline.send.sending": Record<string, never>;
+  "timeline.send.showReason": Record<string, never>;
+  "timeline.send.toComposer": Record<string, never>;
+  "timeline.send.toComposerBlocked": Record<string, never>;
+  "timeline.send.waitingOnline": Record<string, never>;
   "timeline.spawnHost.candidateWithReason": { name: string; reason: string };
   "timeline.spawnHost.choiceLabel": Record<string, never>;
   "timeline.spawnHost.noEligibleHost": Record<string, never>;

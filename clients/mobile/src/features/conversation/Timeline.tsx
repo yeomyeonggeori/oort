@@ -86,6 +86,7 @@ import {
 import {ResendAllBar} from './ResendAllBar';
 import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import {resendAllOffer} from './resendAllOffer';
+import type {SendFailure} from './sendMark';
 import {SystemLine} from './SystemLine';
 import {isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
 import {HuddleRecordRow} from '../huddle/HuddleRecordRow';
@@ -980,6 +981,11 @@ function TimelineInner({
   onResendAll,
   onDiscardPending,
   failureKinds,
+  failures,
+  onDiscardAll,
+  onDiscardWaiting,
+  onPencil,
+  pencilBlocked = false,
   actions,
   emptyOverride,
   selfSendToken,
@@ -1104,6 +1110,16 @@ function TimelineInner({
   onDiscardPending?: (clientMsgId: string) => void;
   /** 못 보낸 행마다 원인 한 줄의 종류(#5222). 키가 없는 행은 「전송 실패」만 말한다. */
   failureKinds?: ReadonlyMap<string, SendFailureKind>;
+  /** 못 보낸 행마다 줄의 사실(#6838): 이유 여덟 가운데 하나와 거절 판정(연필은 거절된 글에만). */
+  failures?: ReadonlyMap<string, SendFailure>;
+  /** 실패한 글을 모두 지운다(#6838 알약의 「모두 지우기」, 확인 시트 뒤). 없으면 알약에 「모두 지우기」가 서지 않는다. */
+  onDiscardAll?: () => void;
+  /** 10초가 지난 기다리는 글을 지운다(#6838, 길게 누르면 뜨는 메뉴). */
+  onDiscardWaiting?: (clientMsgId: string) => void;
+  /** 거절된 글을 입력창으로 돌린다(#6838). 없으면 거절된 글도 다시 보내기다. */
+  onPencil?: (clientMsgId: string) => void;
+  /** 입력창에 쓰던 글이 있어 연필이 흐리게 막혔다. */
+  pencilBlocked?: boolean;
   /**
    * What each row may do. Absent on read-only mounts — the measurement harness
    * renders this component with no session behind it, and a row that offered
@@ -3256,11 +3272,11 @@ function TimelineInner({
   // 에코가 확정본으로 바뀌어도 run 첫 읽기 전에 예약한 칸은 그대로 남아요.
   const reservedRequests = useRef(new Set<string>());
 
-  // 「모두 다시 보내기」(#5222): 실패한 글이 둘 이상이면 첫 실패 줄 위에 한 번만 선다. 단추가 줄에 붙은 것이 아니라 줄 **위**의 형제라
-  // 줄의 모양(#5210 아이콘 둘)과 서로 건드리지 않는다.
+  // 보내지 못한 글이 여럿일 때의 알약(#5222 → #6838 P-8): 실패한 글이 둘 이상이면 **마지막 실패 줄 아래에** 한 번만 선다. 알약이 줄에 붙은 것이 아니라
+  // 줄 **아래**의 형제라 줄의 모양(아이콘 둘)과 서로 건드리지 않는다. 거절된 글은 「모두 다시 보내기」에 세지 않는다.
   const resendAll = useMemo(
-    () => (onResendAll === undefined ? null : resendAllOffer(pending)),
-    [onResendAll, pending],
+    () => (onResendAll === undefined ? null : resendAllOffer(pending, id => failures?.get(id)?.rejected === true)),
+    [onResendAll, pending, failures],
   );
 
   const renderItem = useCallback(
@@ -3304,6 +3320,10 @@ function TimelineInner({
             onResend={onResendPending}
             onDiscard={onDiscardPending}
             failureKind={failureKinds?.get(item.pending.clientMsgId) ?? null}
+            failure={failures?.get(item.pending.clientMsgId) ?? null}
+            onPencil={onPencil}
+            pencilBlocked={pencilBlocked}
+            onDiscardWaiting={onDiscardWaiting}
             arrivalSurface={arrivalSurface}
           />
         );
@@ -3311,8 +3331,13 @@ function TimelineInner({
           requestThoughts && channelKind === 'dm' ? <View>{pendingRow}<RequestThinkingLine directory={directory} nowMs={nowMs} /></View> : pendingRow;
         return resendAll !== null && onResendAll !== undefined && item.pending.clientMsgId === resendAll.anchorId ? (
           <View>
-            <ResendAllBar count={resendAll.count} onPress={onResendAll} />
             {withThoughts}
+            <ResendAllBar
+              count={resendAll.count}
+              resendable={resendAll.resendable}
+              onPress={onResendAll}
+              onDiscardAll={onDiscardAll}
+            />
           </View>
         ) : (
           withThoughts
@@ -3454,6 +3479,11 @@ function TimelineInner({
       resendAll,
       onDiscardPending,
       failureKinds,
+      failures,
+      onDiscardAll,
+      onDiscardWaiting,
+      onPencil,
+      pencilBlocked,
       actions,
       anchorSeq,
       anchorRef,

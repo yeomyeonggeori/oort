@@ -35,21 +35,28 @@ describe("onboarding first step (ADR-0193 D7)", () => {
 });
 
 describe("owner onboarding stages (ADR-0185)", () => {
-  it("totalSteps_is_3: 프로필 → 초대 → 팀 AI(건너뛸 수 있는 마지막 칸, #4945)", () => {
-    expect(ownerOnboardingTotalSteps()).toBe(3);
-    expect(OWNER_ONBOARDING_STAGES).toHaveLength(3);
-    expect(OWNER_ONBOARDING_STAGES).toEqual(["workspace-profile", "invite", "team-ai"]);
-    expect(ownerOnboardingProgressLabel("workspace-profile")).toBe("1/3");
-    expect(ownerOnboardingProgressLabel("invite")).toBe("2/3");
-    expect(ownerOnboardingProgressLabel("team-ai")).toBe("3/3");
+  // 2026-12-10 증보(ADR-0185 §5-2 해석, #6840): 「전체 스텝」은 들어오기 안의 첫 주인 단계 수다.
+  // 초대 · 팀 AI는 첫 대화의 시작 카드로 내려가 그 수는 1이다. 옛 「= 3」 단정이 재던 것(단계 표 · 카운터 ·
+  // 첫 단계 · 다음 단계)을 같은 함수로 새 값에서 다시 잰다.
+  it("totalSteps_is_1: 들어오기 안의 첫 주인 단계는 워크스페이스 · 내 이름 하나", () => {
+    expect(ownerOnboardingTotalSteps()).toBe(1);
+    expect(OWNER_ONBOARDING_STAGES).toHaveLength(1);
+    expect(OWNER_ONBOARDING_STAGES).toEqual(["workspace-profile"]);
+    expect(ownerOnboardingProgressLabel("workspace-profile")).toBe("1/1");
     expect(initialOwnerOnboardingStage()).toBe("workspace-profile");
-    expect(OWNER_ONBOARDING_MOUNTED[0]).toBe("workspace-profile");
+    expect(OWNER_ONBOARDING_MOUNTED).toEqual(["workspace-profile"]);
     expect(resolveOwnerOnboardingStage(null)).toBe("workspace-profile");
-    expect(resolveOwnerOnboardingStage("invite")).toBe("invite");
-    expect(resolveOwnerOnboardingStage("team-ai")).toBe("team-ai");
-    expect(nextOwnerOnboardingStage("workspace-profile")).toBe("invite");
-    expect(nextOwnerOnboardingStage("invite")).toBe("team-ai");
-    expect(nextOwnerOnboardingStage("team-ai")).toBeNull();
+    expect(nextOwnerOnboardingStage("workspace-profile")).toBeNull();
+  });
+
+  it("초대 · 팀 AI는 단계 목록에 없다(시작 카드로 내려감) — 옛 표지 값은 단계로 읽히지 않는다", () => {
+    expect(OWNER_ONBOARDING_STAGES as readonly string[]).not.toContain("invite");
+    expect(OWNER_ONBOARDING_STAGES as readonly string[]).not.toContain("team-ai");
+    expect(OWNER_ONBOARDING_MOUNTED as readonly string[]).not.toContain("invite");
+    expect(OWNER_ONBOARDING_MOUNTED as readonly string[]).not.toContain("team-ai");
+    // 앞 판이 남긴 대기 표지가 「invite」여도 S1(첫 단계)로 접힌다 — 화면 전체의 초대 장은 다시 서지 않는다.
+    expect(resolveOwnerOnboardingStage("invite")).toBe("workspace-profile");
+    expect(resolveOwnerOnboardingStage("team-ai")).toBe("workspace-profile");
   });
 });
 

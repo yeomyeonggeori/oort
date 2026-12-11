@@ -325,6 +325,8 @@ async function buildHarnessJs(): Promise<string> {
     platform: "browser",
     target: "es2022",
     tsconfig: join(WEB_ROOT, "tsconfig.app.json"),
+    // 대화 줄의 얼굴이 기본 신원(코메토)의 K6 배지 래스터를 싣는다(#6826). 하네스는 움직임 · 초점을 재므로 data URL로 싣는다.
+    loader: { ".png": "dataurl" },
     define: {
       "process.env.NODE_ENV": '"test"',
       "import.meta.env": "{}",

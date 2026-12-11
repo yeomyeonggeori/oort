@@ -180,12 +180,13 @@ describe("OnboardingDots", () => {
     const states = [...host.querySelectorAll(".onboarding-dot")].map((d) =>
       d.getAttribute("data-state")
     );
-    expect(states).toEqual(["done", "current", "todo", "todo", "todo"]);
+    // claim 경로의 점 줄은 claim · S1 · AI 연결 셋이다(초대 · 팀 AI는 시작 카드로, #6840).
+    expect(states).toEqual(["done", "current", "todo"]);
     for (const dot of host.querySelectorAll(".onboarding-dot")) {
       expect(dot.getAttribute("aria-hidden")).toBe("true");
     }
     const label = q("onboarding-dots-label");
-    expect(label?.textContent).toBe("5단계 중 2단계");
+    expect(label?.textContent).toBe("3단계 중 2단계");
     expect(label?.className).toContain("sr-only");
   });
 });
@@ -235,10 +236,12 @@ describe("표정 에셋 매핑은 한 곳이다", () => {
       .filter((file) => /assets\/brand\/kometto/.test(readFileSync(file, "utf8")))
       .map((file) => relative(srcRoot, file))
       .sort();
-    // KomettoMark is the S0 hero logo (not an expression); the mapping is the
-    // only other door. A new importer is a second mapping.
+    // KomettoMark is the S0 hero logo and DefaultIdentityFace is the default
+    // identity's avatar badge (#6826) — neither is an expression; the mapping
+    // is the only door for expressions. A new importer is a second mapping.
     expect(importers).toEqual([
       "design/brand/KomettoMark.tsx",
+      "features/common/DefaultIdentityFace.tsx",
       "features/onboarding/guide/komettoExpressions.ts",
     ]);
   });

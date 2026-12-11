@@ -108,7 +108,8 @@ describe('보내기 한 번 = 표현 메시지 → 글 메시지', () => {
 
 describe('첫 메시지가 실패하면', () => {
   async function failHead(view: ReturnType<typeof hook>) {
-    send.mockRejectedValueOnce(new ApiError(422, 'rejected', 'invalid'));
+    // 다시 보낼 수 있는 실패(알 수 없는 오류)로 만든다 — 거절(4xx)된 글은 「모두 다시 보내기」에 세지도 보내지도 않는다(#6838).
+    send.mockRejectedValueOnce(new Error('unknown'));
     await act(async () => {
       await view.result.current.send('글도 보낼래요', undefined, undefined, undefined, {expression: THUMBS});
     });

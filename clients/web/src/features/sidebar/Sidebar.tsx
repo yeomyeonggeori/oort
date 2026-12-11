@@ -146,6 +146,7 @@ import { findSidebarChannelRow } from "./sidebarRowFocus";
 import { dmLeaveMode, dmLeaveOffered } from "@momo/core/features/channels/dmLeave";
 import { dmCloseOffered } from "@momo/core/features/sidebar/dmVisibility";
 import { rosterLoaded } from "@momo/core/features/sidebar/goneDm";
+import { SidebarMyAgent } from "./SidebarMyAgent";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
   setSidebarSectionCollapsed,
@@ -1599,6 +1600,14 @@ export function Sidebar({
                     </li>
                   )}
               </SidebarSection>
+
+              {/* 「에이전트」 줄(#6840, 시안 O6): 내 개인 에이전트의 이름과 「나만」, 없으면 「에이전트 연결」. */}
+              <SidebarMyAgent
+                rosterReady={rosterReady}
+                members={directoryQuery.directory.members}
+                selfId={session.member.id}
+                role={selfMember?.role}
+              />
 
               {/* The turn pill covers a bounded number of (channel, agent) pairs.
                   Past that bound a row's empty trailing cell means "not watched",
