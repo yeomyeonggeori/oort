@@ -47,6 +47,20 @@ use apps_pg::{
 use momo_auth::{
     issue_dev_card_in_tx, DevTool, NewDevCard, DEV_FIXED_POLICY, DEV_READ_ONLY_SCOPES, DEV_SCOPES,
 };
+
+/// Every scope a channel-restricted connection may carry: `DEV_SCOPES` but the two a channel
+/// restriction cannot narrow (「새 DM 열기」 · 「멤버 보기」, ADR-0216 증보 D22 · D28).
+const RESTRICTABLE_SCOPES: [&str; 8] = [
+    "dev:identity",
+    "dev:channels:read",
+    "dev:messages:read",
+    "dev:messages:write",
+    "dev:inbox:read",
+    "dev:search",
+    "dev:reactions:write",
+    "dev:read-state:write",
+];
+
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use reqwest::Method;
@@ -697,7 +711,9 @@ async fn a_restricted_token_cannot_read_a_channel_outside_its_list_and_is_told_w
         .await;
     w.say(s.b, s.colleague.id, "B-ROOM-HISTORY", Say::default())
         .await;
-    let restricted = w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a])).await;
+    let restricted = w
+        .card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+        .await;
     let open = w.card(s.holder.id, &DEV_SCOPES, None).await;
     let nowhere = Uuid::new_v4();
 
@@ -777,7 +793,9 @@ async fn a_restricted_token_cannot_read_a_thread_outside_its_list_and_is_told_wh
         },
     )
     .await;
-    let restricted = w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a])).await;
+    let restricted = w
+        .card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+        .await;
     let open = w.card(s.holder.id, &DEV_SCOPES, None).await;
     let nowhere = Uuid::new_v4();
 
@@ -824,7 +842,9 @@ async fn a_restricted_token_cannot_send_outside_its_list_and_is_told_what_a_miss
     let _guard = test_lock().await;
     let s = studio().await;
     let w = &s.w;
-    let restricted = w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a])).await;
+    let restricted = w
+        .card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+        .await;
     let open = w.card(s.holder.id, &DEV_SCOPES, None).await;
     let nowhere = Uuid::new_v4();
     let secret_text = "B-ROOM-WRITE-ATTEMPT";
@@ -893,7 +913,9 @@ async fn the_channel_list_of_a_restricted_token_omits_every_other_channel_and_th
     let _guard = test_lock().await;
     let s = studio().await;
     let w = &s.w;
-    let restricted = w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a])).await;
+    let restricted = w
+        .card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+        .await;
     let open = w.card(s.holder.id, &DEV_SCOPES, None).await;
     let (a, b) = (s.a.to_string(), s.b.to_string());
 
@@ -957,7 +979,9 @@ async fn the_inbox_of_a_restricted_token_lists_and_counts_only_its_channels_and_
     .await
     .expect("count planted items");
     assert_eq!(planted, 4, "the fixture must hold four unread items");
-    let restricted = w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a])).await;
+    let restricted = w
+        .card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+        .await;
     let open = w.card(s.holder.id, &DEV_SCOPES, None).await;
     let (a, b) = (s.a.to_string(), s.b.to_string());
     let all_four: BTreeSet<String> = [a_quote, a_mention, b_quote, b_mention]
@@ -1044,7 +1068,9 @@ async fn an_inbox_page_of_a_restricted_token_is_full_and_ends_where_its_channels
     // B's items are newer than A's, so without the restriction B's fill the first pages.
     let (a_quote, a_mention) = s.plant_unread(s.a, "A-ROOM", 60).await;
     let (_, b_mention) = s.plant_unread(s.b, "B-ROOM", 5).await;
-    let restricted = w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a])).await;
+    let restricted = w
+        .card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+        .await;
     let open = w.card(s.holder.id, &DEV_SCOPES, None).await;
 
     // Positive control: unrestricted, the newest single item is B's.
@@ -1099,7 +1125,9 @@ async fn a_member_who_left_a_listed_channel_is_refused_there_and_gets_it_back_wh
     let (a_quote, a_mention) = s.plant_unread(s.a, "A-ROOM", 10).await;
     let (b_quote, b_mention) = s.plant_unread(s.b, "B-ROOM", 5).await;
     // The token lists A and B; the person is in both.
-    let token = w.card(s.holder.id, &DEV_SCOPES, Some(&[s.a, s.b])).await;
+    let token = w
+        .card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a, s.b]))
+        .await;
     let nowhere = Uuid::new_v4();
     let (a, b) = (s.a.to_string(), s.b.to_string());
 

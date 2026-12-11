@@ -8886,12 +8886,15 @@ pub struct CloudBoxReconcileResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevAccessPolicyResponse {
-    /// `admins` | `members` | `off` (absent in DB = `admins`).
+    /// `admins` | `members` | `off` (absent in DB = `members`, 증보 D13).
     pub policy: &'static str,
     /// Scopes currently allowed by the workspace ceiling (absent in DB = all `dev:` scopes).
     /// Always includes `dev:identity`.
     pub allowed_scopes: Vec<String>,
-    /// The caller's role is one the switch admits, so the create button is live.
+    /// 「게스트의 연결 허용」 (증보 D16 · D29; absent in DB = `true`).
+    pub guests_allowed: bool,
+    /// The caller's role is one the switch (and, for a guest, 「게스트의 연결 허용」) admits,
+    /// so the create button is live.
     pub can_create: bool,
     /// Owner or admin: may update policy/cap, list every member's credentials and revoke down the ladder.
     pub can_manage_all: bool,
@@ -8911,15 +8914,19 @@ pub struct UpdateDevAccessPolicyRequest {
     /// `dev:identity`, or unknown/reserved scope = 400.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]
     pub allowed_scopes: OptionalPatch<Vec<String>>,
+    /// 「게스트의 연결 허용」 (증보 D16 · D29). Omitted = unchanged; explicit `null` = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub guests_allowed: OptionalPatch<bool>,
 }
 
-/// `PATCH …/dev-access` 200 response: the updated policy/cap and how many live
-/// developer token rows were revoked in the same transaction on narrowing.
+/// `PATCH …/dev-access` 200 response: the updated policy/cap/guest toggle and how many
+/// live developer token rows were revoked in the same transaction on narrowing.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateDevAccessPolicyResponse {
     pub policy: &'static str,
     pub allowed_scopes: Vec<String>,
+    pub guests_allowed: bool,
     pub revoked_tokens: u64,
 }
 
@@ -8933,8 +8940,8 @@ pub struct UpdateDevAccessPolicyResponse {
 pub struct CreateDevCredentialRequest {
     /// 1..=80 characters after trimming, no control characters.
     pub name: String,
-    /// `claude_code` | `codex` | `cli` | `other` — what the maker says it is for, never a
-    /// verified fact.
+    /// `claude_code` | `codex` | `cli` | `other` | `grok_build` | `antigravity` — what the
+    /// maker says it is for, never a verified fact.
     pub tool: String,
     /// Omitted = the 「읽기만」 preset. `dev:identity` is always added.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]

@@ -2906,10 +2906,12 @@ paths:
         developer token is refused with 403 `dev_route_not_allowed`, first by the
         closed route table of the developer door and again by this handler.
         `policy` is the workspace's stored switch, `admins` | `members` | `off`
-        (defaults to `admins` when no row is stored). `allowedScopes` is the
-        workspace's stored scope ceiling (defaults to all `DevScope` values when
-        no cap is stored). `canCreate` says whether the switch admits the caller's
-        role today (a guest or an agent member never), and `canManageAll` whether
+        (defaults to `members` when no row is stored, ADR-0216 amendment D13).
+        `allowedScopes` is the workspace's stored scope ceiling (defaults to all
+        `DevScope` values when no cap is stored) and `guestsAllowed` its
+        「게스트의 연결 허용」 (defaults to `true`). `canCreate` says whether the
+        switch admits the caller's role today (a guest only under `members` with
+        `guestsAllowed`; an agent member never), and `canManageAll` whether
         the caller is an owner or admin, who may list every member's developer
         tokens, revoke down the ladder (`revokeDevCredential`), and change this
         switch and ceiling (`updateDevAccessPolicy`).
@@ -18441,9 +18443,10 @@ components:
         is served but not described in this document yet. (L8) `POST /v1/mcp/me`
         (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
         needs the scope of the REST row it wraps.
-        The scope vocabulary is `dev:identity`, `dev:channels:read`,
-        `dev:messages:read`, `dev:messages:write` and `dev:inbox:read`; `dev:search`
-        is a reserved name that is never issued. Everything else is closed to a
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). The
+        amendment's five new scopes (`dev:search`, `dev:reactions:write`,
+        `dev:dms:open`, `dev:read-state:write`, `dev:members:read`) can be issued
+        but open no route of this table yet. Everything else is closed to a
         developer token: making, listing or revoking developer tokens, passwords and
         sessions, approval decisions, work spawns and permissions, structure changes,
         message edits, deletes, pins, reactions and attachments, search, realtime
@@ -21177,20 +21180,27 @@ components:
     # (only whether there is a limit).
     DevScope:
       type: string
-      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read"]
+      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read"]
       description: >
-        A developer token's scope vocabulary (ADR-0216 D4), kept in its own `dev:`
-        namespace so that no existing scope check (`messages:*`, `realtime:*`, …)
-        can wave a developer token through by accident. `dev:identity` is always
-        granted: whoami, logout and the people's MCP. `dev:channels:read` lists
-        channels, `dev:messages:read` reads history and threads,
-        `dev:messages:write` sends (the only scope that lets a tool speak as its
-        person) and `dev:inbox:read` reads the inbox. `dev:search` is a reserved
-        name that is never issued.
+        A developer token's scope vocabulary (ADR-0216 D4 · amendment D15), kept in
+        its own `dev:` namespace so that no existing scope check (`messages:*`,
+        `realtime:*`, …) can wave a developer token through by accident.
+        `dev:identity` is always granted: whoami, logout and the people's MCP.
+        `dev:channels:read` lists channels, `dev:messages:read` reads history and
+        threads, `dev:messages:write` sends and `dev:inbox:read` reads the inbox.
+        `dev:search`, `dev:reactions:write`, `dev:dms:open`,
+        `dev:read-state:write` and `dev:members:read` can be issued (amendment
+        D15); the routes and tools they open are added separately. Combination
+        rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
+        `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
+        all three read scopes; a channel-restricted connection cannot carry
+        `dev:dms:open` or `dev:members:read`. A guest's connection may carry the
+        read scopes only (400 `dev_scope_denied` at issuance; 403
+        `dev_scope_denied` on use for any other scope, judged on every request).
 
     DevTool:
       type: string
-      enum: [claude_code, codex, cli, other]
+      enum: [claude_code, codex, cli, other, grok_build, antigravity]
       description: >
         What the maker of a token says it is for. A value the maker chose, never a
         verified fact, so no screen shows it as one, and it is not what
@@ -21199,16 +21209,17 @@ components:
     DevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, allowedScopes, canCreate, canManageAll]
+      required: [policy, allowedScopes, guestsAllowed, canCreate, canManageAll]
       properties:
         policy:
           type: string
           enum: [admins, members, "off"]
           description: >
-            The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3): `admins`
-            (owner and admin), `members` (also members) or `off` (nobody). A guest
-            or an agent member is admitted under no value. Defaults to `admins`
-            when no policy row is stored.
+            The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3 · amendment
+            D13): `admins` (owner and admin), `members` (also members, and guests
+            while `guestsAllowed` is on — read scopes only) or `off` (nobody). An
+            agent member is admitted under no value. Defaults to `members` when no
+            policy row is stored.
         allowedScopes:
           type: array
           items:
@@ -21217,9 +21228,16 @@ components:
             The workspace's allowed developer scope ceiling (ADR-0216 amendment D16).
             Defaults to all `DevScope` values when no cap is stored, and always
             includes `dev:identity`.
+        guestsAllowed:
+          type: boolean
+          description: >
+            「게스트의 연결 허용」 (ADR-0216 amendment D16 · D29). Defaults to `true`.
+            When `false`, a guest's connection is refused from its next request
+            (403 `dev_access_denied`; browser-login exchange and refresh answer
+            `invalid_grant`) without being revoked.
         canCreate:
           type: boolean
-          description: The switch admits the caller's role today, so the create button is live.
+          description: The switch (and, for a guest, `guestsAllowed`) admits the caller's role today, so the create button is live.
         canManageAll:
           type: boolean
           description: >
@@ -21232,8 +21250,8 @@ components:
       additionalProperties: false
       description: >
         Closed partial update for `PATCH /v1/workspaces/{workspaceId}/dev-access`
-        (ADR-0216 D3 · amendment D16, #6695). At least one of `policy` or
-        `allowedScopes` must be supplied. Explicit `null` on either field is
+        (ADR-0216 D3 · amendment D16, #6695, #6817). At least one of `policy`,
+        `allowedScopes` or `guestsAllowed` must be supplied. Explicit `null` on any field is
         refused (400) so a missing client value never silently widens access;
         passing all current `DevScope` values saves that explicit allow-list
         rather than resetting the workspace back to unconfigured.
@@ -21251,11 +21269,16 @@ components:
             `dev:identity` (omitting `dev:identity` or passing `null` returns 400).
             Saved as an explicit allow-list even when all current `DevScope` values
             are included, so scopes added later remain closed by default.
+        guestsAllowed:
+          type: boolean
+          description: >
+            New 「게스트의 연결 허용」 value. Turning it off revokes nothing; each
+            change writes one `dev_token.guests_allowed_updated` audit row.
 
     UpdateDevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, allowedScopes, revokedTokens]
+      required: [policy, allowedScopes, guestsAllowed, revokedTokens]
       properties:
         policy:
           type: string
@@ -21264,6 +21287,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevScope"
+        guestsAllowed:
+          type: boolean
         revokedTokens:
           type: integer
           format: int64
@@ -21300,11 +21325,14 @@ components:
           description: >
             Omit for the 「읽기만」 preset: `dev:identity`, `dev:channels:read`,
             `dev:messages:read` and `dev:inbox:read`. Otherwise every entry must be
-            one of the five scopes (case-insensitive after trimming; `dev:search`
-            and unknown names are a 400), and `dev:identity` is always added. The
-            stored array is de-duplicated and in the order of `DevScope`. `[]` and
-            `null` are a 400. `dev:messages:write` is what lets a tool send as the
-            person; it is not in the preset.
+            a `DevScope` (case-insensitive after trimming; unknown names are a 400),
+            and `dev:identity` is always added. The stored array is de-duplicated and
+            in the order of `DevScope`. `[]` and `null` are a 400. A combination the
+            amendment D15 rules refuse is a 400 `dev_scope_combination` (a
+            read-dependent scope without all three read scopes; `dev:dms:open` or
+            `dev:members:read` together with `channelIds`). A guest asking for more
+            than the read scopes is a 400 `dev_scope_denied`. `dev:messages:write` is
+            what lets a tool send as the person; it is not in the preset.
         channelIds:
           type: array
           minItems: 1
