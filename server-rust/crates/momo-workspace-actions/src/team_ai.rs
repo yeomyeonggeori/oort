@@ -507,6 +507,344 @@ async fn write_settings_keys_in_tx(
 }
 
 // ---------------------------------------------------------------------------
+// the default identity (#6772)
+// ---------------------------------------------------------------------------
+
+/// The display name of the team AI seated in a workspace born after #6772 (owner decision
+/// 2026-12-10). A workspace that turned the helper on before keeps [`TEAM_AI_DISPLAY_NAME`].
+pub const DEFAULT_IDENTITY_DISPLAY_NAME: &str = "코메토";
+/// The handle of that member (owner decision 2026-12-10). The switch's own path
+/// ([`enable_in_tx`]) keeps [`TEAM_AI_HANDLE`].
+pub const DEFAULT_IDENTITY_HANDLE: &str = "kometto";
+/// `workspace.settings` key naming the member seated as the default identity. **Server-written
+/// only**: it is not in the settings PATCH allow-list, so nobody can nominate another agent as the
+/// default identity. The roster's `defaultIdentity` reads it together with
+/// [`SETTINGS_MEMBER_KEY`].
+pub const SETTINGS_DEFAULT_IDENTITY_KEY: &str = "team_ai_default_identity_member_id";
+/// `workspace.settings` key holding the last verdict on whether the team AI key opens
+/// (`momo_settings::team_key_opens`), as a JSON boolean. **Server-written only** (not in the settings
+/// PATCH allow-list) and only on a workspace that has a default identity
+/// ([`record_team_key_opens_in_tx`]). The roster's `asleep` reads this value — it never opens the
+/// instance key row on a reader's request. The seat writes the first value; the wake-up sweep keeps
+/// it current. Absent or not a boolean = undecided, and the roster then says nothing about sleep.
+pub const SETTINGS_KEY_OPENS_KEY: &str = "team_ai_key_opens";
+/// Audit action: the default identity was seated (one row per workspace).
+pub const AUDIT_DEFAULT_IDENTITY_SEATED: &str = "team_ai.default_identity.seated";
+/// Audit action: seating failed on a database error and was rolled back to its savepoint; the
+/// workspace (or the first owner's account) was created without a default identity.
+pub const AUDIT_DEFAULT_IDENTITY_SEAT_FAILED: &str = "team_ai.default_identity.seat_failed";
+/// Audit action: the handle [`DEFAULT_IDENTITY_HANDLE`] already belonged to a member, so nothing
+/// was seated and the holder kept it.
+pub const AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN: &str = "team_ai.default_identity.handle_taken";
+const DEFAULT_IDENTITY_AUDIT_SCHEMA: &str = "momo.team_ai.default_identity.v1";
+
+/// What [`seat_default_identity_in_tx`] did. None of these is an error: a workspace is created (or
+/// its first owner signs in) whatever the outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeatOutcome {
+    /// A new member was created, switched on and given a seat in the default channel.
+    Seated { member_id: Uuid },
+    /// The workspace already has a team AI, or its switch was already decided. Nothing written.
+    AlreadyPresent,
+    /// A member already holds [`DEFAULT_IDENTITY_HANDLE`]. It keeps it; one audit row says so.
+    HandleTaken,
+    /// The owner the member would be attributed to is not an active, non-guest person. Nothing
+    /// written.
+    OwnerNotEligible,
+    /// Seating hit a database error. Only [`seat_default_identity_guarded_in_tx`] returns this: the
+    /// seat's own writes were rolled back to its savepoint and one audit row says so; the caller's
+    /// transaction goes on.
+    Failed,
+}
+
+/// The member recorded as the default identity, when there is one.
+pub fn default_identity_member_id(settings: &Value) -> Option<Uuid> {
+    settings
+        .get(SETTINGS_DEFAULT_IDENTITY_KEY)
+        .and_then(Value::as_str)
+        .and_then(|raw| Uuid::parse_str(raw).ok())
+}
+
+/// Is `member_id` this workspace's default identity? Both server-written keys must name it: the
+/// default-identity key and the team AI member key. Never judged by handle, display name or
+/// `agent.config`, which other paths can write.
+pub fn is_default_identity(settings: &Value, member_id: Uuid) -> bool {
+    default_identity_member_id(settings) == Some(member_id)
+        && TeamAiWorkspace::from_settings(settings).member_id == Some(member_id)
+}
+
+/// The roster's `asleep` for the default identity: the recorded verdict, inverted. `None` when no
+/// verdict is recorded or the stored value is not a JSON boolean — the roster then carries no
+/// `asleep` key.
+pub fn default_identity_asleep(settings: &Value) -> Option<bool> {
+    settings
+        .get(SETTINGS_KEY_OPENS_KEY)
+        .and_then(Value::as_bool)
+        .map(|opens| !opens)
+}
+
+/// Record the verdict on whether the team AI key opens (`opens`, already decided by the caller —
+/// this function never reads the key row). Writes only on a workspace that has a default identity,
+/// and only when the value changes; returns whether it wrote. Runs in the caller's tenant
+/// transaction. The seat's caller writes the first value; the wake-up sweep calls this again.
+pub async fn record_team_key_opens_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    opens: bool,
+) -> Result<bool, DbError> {
+    let written = sqlx::query(
+        "UPDATE workspace \
+            SET settings = settings || jsonb_build_object($2::text, $3::boolean) \
+          WHERE id = $1 \
+            AND settings ? $4 \
+            AND settings -> $2::text IS DISTINCT FROM to_jsonb($3::boolean)",
+    )
+    .bind(workspace_id)
+    .bind(SETTINGS_KEY_OPENS_KEY)
+    .bind(opens)
+    .bind(SETTINGS_DEFAULT_IDENTITY_KEY)
+    .execute(&mut *conn)
+    .await?;
+    Ok(written.rows_affected() > 0)
+}
+
+/// [`seat_default_identity_in_tx`] inside its own savepoint (ADR-0201 증보 #6774 P22): a database
+/// error while seating rolls back the seat's writes only, writes one
+/// [`AUDIT_DEFAULT_IDENTITY_SEAT_FAILED`] row and returns [`SeatOutcome::Failed`], so the first
+/// owner's account (or the operator's new workspace) is still created — without a default identity.
+/// An error from the savepoint statements or the audit row itself is returned: then the
+/// connection is unusable and the caller's transaction fails as it would have anyway.
+pub async fn seat_default_identity_guarded_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+) -> Result<SeatOutcome, DbError> {
+    sqlx::query("SAVEPOINT default_identity_seat")
+        .execute(&mut *conn)
+        .await?;
+    match seat_default_identity_in_tx(conn, workspace_id, owner_member_id).await {
+        Ok(outcome) => {
+            sqlx::query("RELEASE SAVEPOINT default_identity_seat")
+                .execute(&mut *conn)
+                .await?;
+            Ok(outcome)
+        }
+        Err(error) => {
+            sqlx::query("ROLLBACK TO SAVEPOINT default_identity_seat")
+                .execute(&mut *conn)
+                .await?;
+            sqlx::query("RELEASE SAVEPOINT default_identity_seat")
+                .execute(&mut *conn)
+                .await?;
+            let sqlstate = seat_error_sqlstate(&error);
+            audit::write_audit(
+                conn,
+                &audit::AuditEntry::new(workspace_id, AUDIT_DEFAULT_IDENTITY_SEAT_FAILED)
+                    .by(owner_member_id)
+                    .via_token(None)
+                    .with_schema(
+                        DEFAULT_IDENTITY_AUDIT_SCHEMA,
+                        json!({
+                            "handle": DEFAULT_IDENTITY_HANDLE,
+                            "reason": "database_error",
+                            "sqlstate": sqlstate,
+                        }),
+                    ),
+            )
+            .await?;
+            Ok(SeatOutcome::Failed)
+        }
+    }
+}
+
+/// The five-character SQLSTATE of a seat error, when Postgres gave one — a closed vocabulary, so it
+/// may go into the audit row; the error text never does.
+fn seat_error_sqlstate(error: &DbError) -> Option<String> {
+    let DbError::Sqlx(sqlx::Error::Database(database)) = error else {
+        return None;
+    };
+    database
+        .code()
+        .map(|code| code.into_owned())
+        .filter(|code| code.len() == 5 && code.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// Has this workspace's team AI already been decided — a member exists, the switch was set either
+/// way, or a default identity was recorded? Then seating writes nothing: an existing workspace
+/// keeps its name, its handle and its switch.
+fn team_ai_already_decided(settings: &Value) -> bool {
+    [
+        SETTINGS_MEMBER_KEY,
+        SETTINGS_FLAG_KEY,
+        SETTINGS_DEFAULT_IDENTITY_KEY,
+    ]
+    .iter()
+    .any(|key| settings.get(*key).is_some())
+}
+
+/// Seat the default identity in a workspace that is being born: create the team AI member as
+/// [`DEFAULT_IDENTITY_DISPLAY_NAME`] / [`DEFAULT_IDENTITY_HANDLE`], owned by the workspace's first
+/// owner, switch it on, register its aliases and give it a seat in the default channel (found by
+/// `channel.is_default`, never by name). Same transaction as the creation, under the caller's
+/// tenant scope; no RLS bypass.
+///
+/// Idempotent: a workspace whose team AI was already decided is left exactly as it is
+/// ([`SeatOutcome::AlreadyPresent`]), so a retried request or an old workspace never gains a second
+/// team AI. A member that already holds the handle keeps it ([`SeatOutcome::HandleTaken`] and one
+/// audit row).
+///
+/// Lock order is the settings PATCH's: the workspace row first, then the alias lock.
+pub async fn seat_default_identity_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+) -> Result<SeatOutcome, DbError> {
+    let settings: Option<Value> =
+        sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1 FOR UPDATE")
+            .bind(workspace_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some(settings) = settings else {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    };
+    momo_messaging::team_ai_alias::lock_aliases_in_tx(conn, workspace_id).await?;
+    if team_ai_already_decided(&settings) {
+        return Ok(SeatOutcome::AlreadyPresent);
+    }
+    // A person (or any member) who holds the handle keeps it: the default identity never takes a
+    // name away from somebody. Compared case-folded: the join rule only makes lowercase handles,
+    // but rows written by other paths (an older seed, the bootstrap SQL) are not held to it, and
+    // `Kometto` beside `kometto` would be two look-alike names (mentions match handles
+    // case-insensitively).
+    let holder: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, kind::text FROM member \
+          WHERE workspace_id = $1 AND lower(handle) = $2 \
+          ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(DEFAULT_IDENTITY_HANDLE)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((holder_id, holder_kind)) = holder {
+        write_handle_taken_audit(conn, workspace_id, owner_member_id, holder_id, &holder_kind)
+            .await?;
+        return Ok(SeatOutcome::HandleTaken);
+    }
+    let created = momo_agent::provisioning::create_agent_identity_in_tx(
+        conn,
+        workspace_id,
+        &momo_agent::provisioning::NewAgentMember {
+            display_name: DEFAULT_IDENTITY_DISPLAY_NAME.to_string(),
+            handle: DEFAULT_IDENTITY_HANDLE.to_string(),
+            model: PLACEHOLDER_MODEL.to_string(),
+            model_source: momo_agent::provisioning::ModelSource::InstanceDefault,
+            base_url: PLACEHOLDER_BASE_URL.to_string(),
+            system_prompt: None,
+            config: json!({ TEAM_AI_CONFIG_MARKER: true }),
+            owner_human_id: owner_member_id,
+            registration: momo_agent::AgentRegistrationMetadata::team(
+                owner_member_id,
+                Some(owner_member_id),
+            ),
+        },
+    )
+    .await?;
+    let member_id = match created {
+        momo_agent::provisioning::AgentCreation::Created(member) => member.id,
+        momo_agent::provisioning::AgentCreation::DuplicateHandle => {
+            // Taken between the read above and the insert (the handle's unique index decided).
+            write_handle_taken_audit(conn, workspace_id, owner_member_id, Uuid::nil(), "unknown")
+                .await?;
+            return Ok(SeatOutcome::HandleTaken);
+        }
+        momo_agent::provisioning::AgentCreation::InvalidOwner => {
+            return Ok(SeatOutcome::OwnerNotEligible);
+        }
+    };
+    momo_agent::provisioning::upsert_agent_profile_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        owner_member_id,
+        &momo_agent::provisioning::AgentProfileSpec {
+            instructions: String::new(),
+            model_pref: None,
+            effort_pref: None,
+            enabled_tools: vec![momo_agent::tools::WORKSPACE_ACTION_PROPOSE.to_string()],
+            triggers: json!({"mention": true}),
+        },
+    )
+    .await?;
+    momo_agent::provisioning::set_agent_paused_in_tx(
+        conn,
+        workspace_id,
+        member_id,
+        owner_member_id,
+        false,
+    )
+    .await?;
+    sqlx::query(
+        "UPDATE workspace SET settings = settings || $2::jsonb, updated_at = now() WHERE id = $1",
+    )
+    .bind(workspace_id)
+    .bind(json!({
+        SETTINGS_FLAG_KEY: true,
+        SETTINGS_MEMBER_KEY: member_id.to_string(),
+        SETTINGS_DEFAULT_IDENTITY_KEY: member_id.to_string(),
+    }))
+    .execute(&mut *conn)
+    .await?;
+    register_aliases_in_tx(conn, workspace_id, member_id).await?;
+    let joined_default_channel =
+        momo_agent::ensure_agent_in_general_in_tx(conn, workspace_id, member_id).await?;
+    // ADR-0201 증보 v3 B3: no `team_ai_roles` key is written, so every role bundle starts on — the
+    // same first value the switch's own path gives.
+    audit::write_audit(
+        conn,
+        &audit::AuditEntry::new(workspace_id, AUDIT_DEFAULT_IDENTITY_SEATED)
+            .by(owner_member_id)
+            .about(member_id)
+            .target("member", member_id)
+            .via_token(None)
+            .with_schema(
+                DEFAULT_IDENTITY_AUDIT_SCHEMA,
+                json!({
+                    "handle": DEFAULT_IDENTITY_HANDLE,
+                    "owner_member_id": owner_member_id,
+                    "default_channel_joined": joined_default_channel,
+                }),
+            ),
+    )
+    .await?;
+    Ok(SeatOutcome::Seated { member_id })
+}
+
+async fn write_handle_taken_audit(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+    holder_id: Uuid,
+    holder_kind: &str,
+) -> Result<(), DbError> {
+    audit::write_audit(
+        conn,
+        &audit::AuditEntry::new(workspace_id, AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN)
+            .by(owner_member_id)
+            .via_token(None)
+            .with_schema(
+                DEFAULT_IDENTITY_AUDIT_SCHEMA,
+                json!({
+                    "handle": DEFAULT_IDENTITY_HANDLE,
+                    "holder_member_id": holder_id,
+                    "holder_kind": holder_kind,
+                }),
+            ),
+    )
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // the daily ceiling (D4)
 // ---------------------------------------------------------------------------
 
@@ -3279,5 +3617,85 @@ mod tests {
             AFTER_READ_ROLES_SENTENCE
         );
         assert!(AFTER_READ_INVITE_SENTENCE.contains("직접 말해 주세요"));
+    }
+}
+
+#[cfg(test)]
+mod default_identity_tests {
+    use super::*;
+
+    #[test]
+    fn the_default_identity_needs_both_server_written_keys() {
+        let member = Uuid::from_u128(7);
+        let both = json!({
+            SETTINGS_MEMBER_KEY: member.to_string(),
+            SETTINGS_DEFAULT_IDENTITY_KEY: member.to_string(),
+        });
+        assert!(is_default_identity(&both, member));
+        assert!(!is_default_identity(&both, Uuid::from_u128(8)));
+        // A helper turned on through the switch has the member key only.
+        let switch_only = json!({ SETTINGS_MEMBER_KEY: member.to_string() });
+        assert!(!is_default_identity(&switch_only, member));
+        // The two keys naming different members name nobody.
+        let split = json!({
+            SETTINGS_MEMBER_KEY: Uuid::from_u128(8).to_string(),
+            SETTINGS_DEFAULT_IDENTITY_KEY: member.to_string(),
+        });
+        assert!(!is_default_identity(&split, member));
+    }
+
+    #[test]
+    fn a_decided_team_ai_is_never_seated_over() {
+        assert!(!team_ai_already_decided(&json!({})));
+        assert!(!team_ai_already_decided(&json!({"welcome_prompt": "x"})));
+        for key in [
+            SETTINGS_MEMBER_KEY,
+            SETTINGS_FLAG_KEY,
+            SETTINGS_DEFAULT_IDENTITY_KEY,
+        ] {
+            assert!(team_ai_already_decided(&json!({ key: false })), "{key}");
+        }
+    }
+
+    #[test]
+    fn asleep_reads_only_a_recorded_boolean() {
+        assert_eq!(
+            default_identity_asleep(&json!({})),
+            None,
+            "nothing recorded"
+        );
+        assert_eq!(
+            default_identity_asleep(&json!({ SETTINGS_KEY_OPENS_KEY: false })),
+            Some(true)
+        );
+        assert_eq!(
+            default_identity_asleep(&json!({ SETTINGS_KEY_OPENS_KEY: true })),
+            Some(false)
+        );
+        for not_a_bool in [json!("true"), json!(1), json!(null), json!({})] {
+            assert_eq!(
+                default_identity_asleep(&json!({ SETTINGS_KEY_OPENS_KEY: not_a_bool.clone() })),
+                None,
+                "{not_a_bool}"
+            );
+        }
+    }
+
+    /// The handle rule makes lowercase handles only, so `Kometto` cannot be joined with — the seat
+    /// still folds case for rows other paths wrote (`seat_default_identity_in_tx`).
+    #[test]
+    fn the_handle_rule_is_lowercase_only() {
+        assert!(momo_settings::is_valid_handle(DEFAULT_IDENTITY_HANDLE));
+        for upper in ["Kometto", "KOMETTO", "kometTo"] {
+            assert!(!momo_settings::is_valid_handle(upper), "{upper}");
+        }
+    }
+
+    #[test]
+    fn the_new_identity_does_not_reuse_the_switch_identity() {
+        assert_ne!(DEFAULT_IDENTITY_HANDLE, TEAM_AI_HANDLE);
+        assert_ne!(DEFAULT_IDENTITY_DISPLAY_NAME, TEAM_AI_DISPLAY_NAME);
+        assert_eq!(DEFAULT_IDENTITY_HANDLE, "kometto");
+        assert_eq!(DEFAULT_IDENTITY_DISPLAY_NAME, "코메토");
     }
 }

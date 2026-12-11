@@ -215,6 +215,57 @@ tags:
       (ADR-0181).
 
 paths:
+  # ADR-0234 D1 · D2 (#6713): installation status endpoint (default off behind OORT_STATUS_ENABLED=true).
+  /v1/status:
+    get:
+      operationId: getInstallationStatus
+      summary: Installation health summary (public one-line) or detailed counters (operator status token)
+      description: >
+        Default-off installation status route (`OORT_STATUS_ENABLED=true` opens it; off answers 404).
+        Without credentials, returns a cached two-field summary (`status`, `checked_at`) only.
+        With `X-Oort-Status-Token` matching `OORT_STATUS_TOKEN`, returns per-component health and
+        aggregate queue counters with zero tenant identifiers, URLs, keys, or raw error text.
+        Invalid tokens or `Authorization` headers are refused with `401` and per-IP rate limiting (`429`).
+      security: []
+      parameters:
+      - in: header
+        name: X-Oort-Status-Token
+        required: false
+        schema:
+          type: string
+        description: Optional read-only operator status token for detailed component counters.
+      responses:
+        '200':
+          description: Installation is `ok` or `degraded` (two-field public shape without token; detailed shape with valid operator status token).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PublicStatusResponse'
+                - $ref: '#/components/schemas/DetailedStatusResponse'
+        '401':
+          description: Invalid `X-Oort-Status-Token` or disallowed `Authorization` header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Route closed (`OORT_STATUS_ENABLED` is off).
+        '429':
+          description: Per-IP failed status token rate limit exceeded (`Retry-After` header set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Installation core path (`database` or `relay`) is `down`.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/PublicStatusResponse'
+                - $ref: '#/components/schemas/DetailedStatusResponse'
+
   # ADR-0218: direct expression storage. Import/actions are #4829.
   /v1/workspaces/{ws}/expressions:
     parameters:
@@ -5958,7 +6009,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Gate closed, connection missing, or unknown path, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
-        "409": {description: Connection is not active, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Connection is not active, or its host holds an Agent Port event subscription (one receiver per connection - ADR-0162 증보 12 EV9), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     delete:
       tags: [agents]
       operationId: unregisterHostedAgentDoorbell
@@ -6020,6 +6071,76 @@ paths:
                 properties:
                   error: {type: string}
                   retryAfterSeconds: {type: integer, minimum: 1}
+
+  /v1/workspaces/{workspaceId}/agent-port-events:
+    get:
+      tags: [agents]
+      operationId: getAgentPortEventsSwitch
+      summary: Read the workspace switch of Agent Port event subscriptions (ADR-0162 증보 12 EV8).
+      description: >
+        Human workspace owner/admin only. `enabled` is the workspace switch (off when never set);
+        `installEnabled` is the install switch `MOMO_AGENT_PORT_EVENTS_ENABLED` (open only on the
+        exact lowercase word `true`). The event door opens only when both are on. Not on the agent
+        bearer or developer token route tables.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The two switches.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventsSwitch"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+    put:
+      tags: [agents]
+      operationId: setAgentPortEventsSwitch
+      summary: Turn the workspace switch of Agent Port event subscriptions on or off (ADR-0162 증보 12 EV8).
+      description: >
+        Human workspace owner/admin only. Turning it off ends every event subscription and pending
+        first verification of the workspace in the same transaction (EV6). A change of value writes
+        one `agent_port.events.switch_changed` audit line; a repeat of the same value writes none.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/SetAgentPortEventsSwitchRequest"}}}
+      responses:
+        "200":
+          description: The two switches after the change.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventsSwitch"}}}
+        "400": {description: Malformed body or an unknown field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/event-signal:
+    get:
+      tags: [agents]
+      operationId: getHostedAgentEventSignalStatus
+      summary: A hosted connection's event signal status (ADR-0162 증보 12 EV10).
+      description: >
+        Human workspace owner/admin only. Whether the connection's host holds an event
+        subscription, when the last content-free signal left and how it ended, how many left
+        today, the hourly and daily caps, and whether repeated failures suspended it. The
+        receiving address is shown as its host name only; there is no field for the path or
+        the signing secret. A connection without a subscription answers `subscribed: false`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The signal status.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventSignalStatus"}}}
+        "400": {description: Malformed connection id, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/dm-approvals:
     get:
@@ -12890,12 +13011,17 @@ paths:
       description: >
         The destination is DNS-resolved and checked against private, loopback,
         link-local, multicast, and reserved ranges before the row is created.
-        Production requires HTTPS. The secret is derived from a non-secret
-        random reference and returned only by this response; list/update/delete
-        never expose either the secret or reference. Workspace subscriptions
-        deliver events from live public channels only; private channels, DMs,
-        group DMs, archived channels, and connector-marked messages are
-        excluded at both enqueue and delivery time.
+        Production requires HTTPS. For `oort` (default), the signing secret is
+        derived from a non-secret random reference and returned only by this
+        response; list/update/delete never expose either the secret or reference.
+        For `slack` and `discord` formats, only each service's official HTTPS
+        webhook host and path grammar is accepted, the URL is AEAD-sealed at
+        rest, no signing secret is issued, and every response/audit/log exposes
+        only the host and last four characters.
+        Workspace subscriptions deliver events from live public channels only;
+        private channels, DMs, group DMs, archived channels, and
+        connector-marked messages are excluded at both enqueue and delivery
+        time, for every format.
       security:
         - bearerAuth: []
       parameters:
@@ -22229,6 +22355,23 @@ components:
             a public system line in the channel saying so, and the rest of the
             profile (instructions, enabled tools, triggers) stays behind the
             owner-gated profile read.
+        defaultIdentity:
+          type: boolean
+          enum: [true]
+          description: >
+            #6772. `true` on exactly one row: the team AI member the server seated as the
+            workspace's default identity when the workspace was born. Read from server-written
+            settings, never from a name or handle. Absent on every other row, including a team AI
+            turned on through the settings switch and every workspace born before #6772.
+        asleep:
+          type: boolean
+          description: >
+            #6772. On the default-identity row only. `true` while the team AI key does not open
+            (the same verdict that makes the worker post its static welcome line), `false` once it
+            does. The server's **recorded** verdict — written when the default identity is seated
+            and kept current by the server afterwards — not a key check made on this read, so it
+            can trail a key change. Every viewer that can read the row gets the same value. Absent
+            when no verdict is recorded; a client then says nothing about sleep.
         brain:
           type: string
           enum: [subscription, team_key, external, instance_default, personal_key]
@@ -24760,6 +24903,37 @@ components:
         reused: {type: boolean}
         pairingCredential: {type: string, description: Returned once. PostgreSQL stores only sha256. Absent when the connection is already active.}
         pairingExpiresAtMs: {type: integer, format: int64}
+
+    AgentPortEventsSwitch:
+      type: object
+      additionalProperties: false
+      required: [enabled, installEnabled]
+      properties:
+        enabled: {type: boolean, description: The workspace switch. Off when never set.}
+        installEnabled: {type: boolean, description: The install switch MOMO_AGENT_PORT_EVENTS_ENABLED (exact lowercase true).}
+
+    SetAgentPortEventsSwitchRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+
+    AgentPortEventSignalStatus:
+      type: object
+      additionalProperties: false
+      required: [connectionId, subscribed, sentToday, dailyCap, hourlyCap, suspended]
+      properties:
+        connectionId: {type: string, format: uuid}
+        subscribed: {type: boolean}
+        receiverHost: {type: string, nullable: true, description: Host name of the receiving address only. Never the path.}
+        expiresAtMs: {type: integer, format: int64, nullable: true, description: When the subscription ends unless the host renews it.}
+        lastSentAtMs: {type: integer, format: int64, nullable: true}
+        lastResult: {type: string, nullable: true, pattern: '^[a-z0-9_]{1,32}$', description: Closed result token such as ok_200, gone_410, capped, timeout.}
+        sentToday: {type: integer, format: int64, minimum: 0}
+        dailyCap: {type: integer, format: int64, minimum: 1}
+        hourlyCap: {type: integer, format: int64, minimum: 1}
+        suspended: {type: boolean, description: "Stopped itself after consecutive delivery failures. A new subscribe call clears it only after a fresh verification round trip succeeds (a new subscription id is issued); a refresh never extends a stopped subscription, which ends at its expiry."}
 
     HostedDoorbellRingResponse:
       type: object
@@ -29349,16 +29523,33 @@ components:
       type: string
       enum: [mention, approval_request, work.status_changed]
 
+    EventSubscriptionFormat:
+      type: string
+      enum: [oort, slack, discord]
+      default: oort
+
     EventSubscription:
       type: object
       additionalProperties: false
       required:
-        [id, workspaceId, url, eventKinds, enabled, deliveryFailureCount,
+        [id, workspaceId, format, url, eventKinds, enabled, deliveryFailureCount,
          createdBy, updatedBy, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        url: {type: string, format: uri, maxLength: 2048}
+        format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        url:
+          type: string
+          maxLength: 2048
+          description: >
+            Plaintext public webhook URL for `oort` format, or masked display
+            value (`host/••••XXXX`) for `slack` and `discord` formats.
+        urlMasked:
+          type: string
+          maxLength: 255
+          description: >
+            Masked destination (`host/••••XXXX`) for sealed `slack`/`discord`
+            subscriptions; omitted for `oort` subscriptions.
         eventKinds:
           type: array
           minItems: 1
@@ -29370,7 +29561,7 @@ components:
         disabledAtMs: {type: integer, format: int64}
         disabledReason:
           type: string
-          enum: [disabled_by_admin, server_5xx_threshold]
+          enum: [disabled_by_admin, server_5xx_threshold, destination_gone]
         createdBy: {type: string, format: uuid}
         updatedBy: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
@@ -29389,6 +29580,7 @@ components:
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         enabled: {type: boolean, default: true}
+        format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
 
     UpdateEventSubscriptionRequest:
       type: object
@@ -29423,13 +29615,13 @@ components:
     CreatedEventSubscriptionResponse:
       type: object
       additionalProperties: false
-      required: [eventSubscription, secret, signatureVersion, algorithm]
+      required: [eventSubscription]
       properties:
         eventSubscription:
           $ref: "#/components/schemas/EventSubscription"
         secret:
           type: string
-          description: One-time HMAC signing secret. Never returned again.
+          description: One-time HMAC signing secret for `oort` format. Omitted for unsigned `slack`/`discord` formats and never returned again.
         signatureVersion: {type: string, enum: [v1]}
         algorithm: {type: string, enum: [HMAC-SHA256]}
 
@@ -34214,3 +34406,124 @@ components:
         value:
           type: object
           nullable: true
+
+    # ADR-0234 D1 · D2 (#6713): installation status responses.
+    PublicStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checked_at]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down]
+        checked_at:
+          type: string
+          format: date-time
+
+    StatusErrorCode:
+      type: string
+      enum:
+        - db_error
+        - upstream_error
+        - publish_failed
+        - delivery_failed
+        - push_failed
+        - job_failed
+        - queue_lagging
+        - heartbeat_stale
+        - heartbeat_missing
+        - drain_stalled
+        - scheduler_blocked
+        - storage_unavailable
+
+    StatusDatabaseComponent:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        migrations_applied:
+          type: integer
+          format: int64
+          minimum: 0
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    StatusWorkerComponent:
+      type: object
+      additionalProperties: false
+      required: [status, pending, oldest_pending_seconds, recent_failures]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        pending:
+          type: integer
+          format: int64
+          minimum: 0
+        oldest_pending_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+        recent_failures:
+          type: integer
+          format: int64
+          minimum: 0
+        last_seen_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    StatusStorageComponent:
+      type: object
+      additionalProperties: false
+      required: [status, backend]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down, inactive]
+        backend:
+          type: string
+          enum: [local, google, stub, unavailable, other]
+        last_error_code:
+          $ref: '#/components/schemas/StatusErrorCode'
+
+    InstallationStatusComponents:
+      type: object
+      additionalProperties: false
+      required: [database, relay, webhook-sender, notifier, agent-worker, scheduler, storage]
+      properties:
+        database:
+          $ref: '#/components/schemas/StatusDatabaseComponent'
+        relay:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        webhook-sender:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        notifier:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        agent-worker:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        scheduler:
+          $ref: '#/components/schemas/StatusWorkerComponent'
+        storage:
+          $ref: '#/components/schemas/StatusStorageComponent'
+
+    DetailedStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [status, version, checked_at, components]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, down]
+        version:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        components:
+          $ref: '#/components/schemas/InstallationStatusComponents'

@@ -262,6 +262,17 @@ Digest-mode claim is `--published-image … --claim` then
 `--compose up -d --pull missing --wait` (no build overlay). The first-day
 GUI after claim is [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
+**The team AI seated at claim (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
+owner claims the account — and when the operator creates another workspace —
+the api seats one team AI member (코메토, handle `kometto`) in that workspace's
+default channel. Unset, blank or exactly `true` keeps this on; any other value
+(for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
+start. Existing workspaces never change either way. The password path
+(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Give the api and the
+agent-worker the same `HERMES_API_KEY` and `PROVIDER_LINK_MASTER_KEY`: the
+api records whether the team key opens when it seats, and the worker answers
+by the same rule.
+
 ## 4. Sign in
 
 Open the address step 2 printed — default **`http://localhost:8088`** — in
