@@ -4709,6 +4709,45 @@ impl AgentWorker {
     // loop
     // -----------------------------------------------------------------------
 
+    /// Record one heartbeat row for `agent-worker` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(&self) -> Result<momo_db::WorkerHeartbeatUpdate, WorkerError> {
+        let update = match momo_outbox::query_agent_job_queue_stats(&self.pool).await {
+            Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+                momo_db::WorkerService::AgentWorker,
+                stats.pending,
+                stats.oldest_pending_seconds,
+                stats.recent_failures,
+                momo_db::DEFAULT_LAG_DEGRADED_SECS,
+                momo_db::HeartbeatErrorCode::JobFailed,
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "agent worker heartbeat stats query failed");
+                momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::AgentWorker)
+            }
+        };
+        momo_db::upsert_worker_heartbeat(&self.pool, &update).await?;
+        Ok(update)
+    }
+
+    async fn run_heartbeat_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                changed = stop.changed() => {
+                    if changed.is_err() || *stop.borrow() {
+                        break;
+                    }
+                }
+                _ = ticker.tick() => {
+                    if let Err(error) = self.beat_heartbeat_once().await {
+                        tracing::warn!(error = %error, "agent worker heartbeat upsert failed");
+                    }
+                }
+            }
+        }
+    }
+
     /// Run until `shutdown` resolves: NOTIFY-driven drains with a poll fallback, and — beside
     /// them, on its own schedule — the memory summary loop (#3162).
     ///
@@ -4724,6 +4763,7 @@ impl AgentWorker {
         self.embed.warm();
         tokio::join!(
             jobs,
+            self.run_heartbeat_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),

@@ -18,11 +18,18 @@
 
 pub mod audit;
 pub mod error;
+pub mod heartbeat;
 pub mod migrate;
 pub mod pool;
 pub mod tenant;
 
 pub use error::DbError;
+pub use heartbeat::{
+    default_heartbeat_interval, list_worker_heartbeats, upsert_worker_heartbeat, DrainProgress,
+    HeartbeatErrorCode, HeartbeatStatus, WorkerHeartbeatRow, WorkerHeartbeatUpdate, WorkerService,
+    DEFAULT_HEARTBEAT_INTERVAL_SECS, DEFAULT_HEARTBEAT_STALE_SECS, DEFAULT_LAG_DEGRADED_SECS,
+    DEFAULT_RELAY_DRAIN_STALL_SECS,
+};
 pub use migrate::{run_migrations, MigrationReport, SeedMode};
 pub use pool::{connect, PoolConfig};
 pub use tenant::{
