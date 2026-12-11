@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// #4945: 팀 AI 단계는 S2(초대) 다음의 세 번째 칸이다. 건너뛰어도 되고, 새로고침해도 그 자리로 돌아온다.
+// #4945 → #6840: 팀 AI 단계는 첫 주인 장에서 내려가 첫 대화의 시작 카드가 됐다. 이 파일은 그 장이 다시 서지 않는 것을 잰다.
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -9,9 +9,9 @@ import type { LoginResponse } from "@momo/core/lib/api";
 import { OwnerOnboarding } from "./OwnerOnboarding";
 import {
   clearOwnerOnboardingPending,
-  hasOwnerOnboardingFlag,
   markOwnerOnboardingPending,
-  markOwnerOnboardingStage,
+  OWNER_ONBOARDING_KEY,
+  ownerOnboardingShouldMount,
   readOwnerOnboardingStage,
 } from "./ownerOnboardingStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -145,50 +145,43 @@ function q(testId: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${testId}"]`);
 }
 
-async function click(testId: string) {
-  const node = q(testId);
-  expect(node, testId).not.toBeNull();
-  await act(async () => {
-    (node as HTMLElement).click();
-  });
-  await settle();
-}
-
 function writeCount(): number {
   return Object.values(writes).reduce((sum, fn) => sum + fn.mock.calls.length, 0);
 }
 
-describe("팀 AI 단계는 초대 다음 세 번째 칸이다 (#4945)", () => {
-  it("초대를 마치면 팀 AI 단계(5단계 중 4단계)가 서고, 건너뛰면 쓰기 0회로 온보딩이 끝난다", async () => {
+// 2026-12-10 증보(ADR-0185 · ADR-0193 D26, #6840): 팀 AI(와 초대) 장은 첫 주인 장에서 내려가 첫 대화의 「시작 카드」가
+// 지금 AI 화면을 연다. 옛 두 시험이 재던 것 — 「첫 주인 장의 차례가 표대로 선다」 · 「팀 AI 쪽 쓰기는 사람이 고를 때만」 ·
+// 「멈춘 자리에서 이어진다」 — 를 새 꼴로 잰다.
+describe("첫 주인 장에 팀 AI · 초대 장이 서지 않는다 (#6840, 옛 #4945)", () => {
+  it("claim 뒤 첫 주인 장은 S1 하나이고, 팀 AI · 초대 장이 서지 않으며 팀 AI 쪽 쓰기는 0회다", async () => {
     markOwnerOnboardingPending();
-    markOwnerOnboardingStage("invite");
     const onFinished = vi.fn();
     mount(onFinished);
     await settle();
-    expect(q("onboarding-s2")).not.toBeNull();
+    expect(q("onboarding-s1")).not.toBeNull();
     expect(q("onboarding-team-ai")).toBeNull();
-
-    await click("onboarding-s2-skip");
-    expect(q("onboarding-team-ai")).not.toBeNull();
     expect(q("onboarding-s2")).toBeNull();
+    expect(readOwnerOnboardingStage()).toBe("workspace-profile");
+    expect(q("onboarding-dots-label")?.textContent).toBe("3단계 중 2단계");
     expect(onFinished).not.toHaveBeenCalled();
-    expect(readOwnerOnboardingStage()).toBe("team-ai");
-    expect(hasOwnerOnboardingFlag("invite")).toBe(false);
-    expect(q("onboarding-dots-label")?.textContent).toBe("5단계 중 4단계");
-
-    await click("onboarding-team-ai-skip");
-    expect(onFinished).toHaveBeenCalledTimes(1);
     expect(writeCount()).toBe(0);
   });
 
-  it("팀 AI 단계에서 새로고침해도 그 자리로 돌아오고, 이전 단계는 다시 묻지 않는다", async () => {
-    markOwnerOnboardingPending();
-    markOwnerOnboardingStage("team-ai");
-    expect(readOwnerOnboardingStage()).toBe("team-ai");
+  it("앞 판이 팀 AI · 초대 장에서 멈춘 표지를 남겨도 그 장으로 돌아오지 않는다", async () => {
+    sessionStorage.setItem(OWNER_ONBOARDING_KEY, JSON.stringify({ invite: true, "team-ai": true }));
+    expect(readOwnerOnboardingStage()).toBeNull();
+    expect(ownerOnboardingShouldMount()).toBe(false);
+    // S1을 건너뛴 채 팀 AI 장에 있었던 사람: S1만 다시 묻는다(이어 하기는 남은 단계 그대로).
+    sessionStorage.setItem(
+      OWNER_ONBOARDING_KEY,
+      JSON.stringify({ "workspace-profile": true, "team-ai": true })
+    );
+    expect(readOwnerOnboardingStage()).toBe("workspace-profile");
     mount(vi.fn());
     await settle();
-    expect(q("onboarding-team-ai")).not.toBeNull();
-    expect(q("onboarding-s1")).toBeNull();
+    expect(q("onboarding-s1")).not.toBeNull();
+    expect(q("onboarding-team-ai")).toBeNull();
     expect(q("onboarding-s2")).toBeNull();
+    expect(writeCount()).toBe(0);
   });
 });

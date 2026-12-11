@@ -2474,6 +2474,12 @@ export const catalog: MessageCatalog = {
       "value": "Estrechar panel"
     }
   ],
+  "directory.defaultIdentity.asleep": [
+    {
+      "type": 0,
+      "value": "Solo respuestas predefinidas · Conecta una IA para despertarlo"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -4658,6 +4664,234 @@ export const catalog: MessageCatalog = {
       "value": "Herramientas en esta computadora"
     }
   ],
+  "onboarding.look.detail": [
+    {
+      "type": 0,
+      "value": "Elige un modo de color y un tema. Puedes cambiarlos cuando quieras en Configuración."
+    }
+  ],
+  "onboarding.look.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista de temas, así que solo se muestran los temas integrados. Encuentra el resto en Configuración › Apariencia."
+    }
+  ],
+  "onboarding.look.noticeAdjusted": [
+    {
+      "type": 0,
+      "value": "Este tema solo tiene versión "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "clara"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "oscura"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", así que el modo de color ahora es "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Claro"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oscuro"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.noticeMovedMode": [
+    {
+      "type": 0,
+      "value": "Ese tema no tiene versión "
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "clara"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "oscura"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", así que cambiamos a "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.noticeMovedPair": [
+    {
+      "type": 0,
+      "value": "Ese tema solo tiene un nivel de brillo, así que cambiamos a "
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.look.reelLabel": [
+    {
+      "type": 0,
+      "value": "Elegir un tema"
+    }
+  ],
+  "onboarding.look.reelNext": [
+    {
+      "type": 0,
+      "value": "Ver temas siguientes"
+    }
+  ],
+  "onboarding.look.reelPrev": [
+    {
+      "type": 0,
+      "value": "Ver temas anteriores"
+    }
+  ],
+  "onboarding.look.schemeDark": [
+    {
+      "type": 0,
+      "value": "Oscuro"
+    }
+  ],
+  "onboarding.look.schemeLegend": [
+    {
+      "type": 0,
+      "value": "Modo de color"
+    }
+  ],
+  "onboarding.look.schemeLight": [
+    {
+      "type": 0,
+      "value": "Claro"
+    }
+  ],
+  "onboarding.look.schemeSystem": [
+    {
+      "type": 0,
+      "value": "Automático"
+    }
+  ],
+  "onboarding.look.themeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tema"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "onboarding.look.themeDawnsky": [
+    {
+      "type": 0,
+      "value": "Cielo del alba"
+    }
+  ],
+  "onboarding.look.themeGraphite": [
+    {
+      "type": 0,
+      "value": "Grafito"
+    }
+  ],
+  "onboarding.look.themeLabel": [
+    {
+      "type": 0,
+      "value": "Tema"
+    }
+  ],
+  "onboarding.look.themeNoeul": [
+    {
+      "type": 0,
+      "value": "Franja de atardecer"
+    }
+  ],
+  "onboarding.look.title": [
+    {
+      "type": 0,
+      "value": "Elegir un aspecto"
+    }
+  ],
   "onboarding.phoneFinish.macAgentDetail": [
     {
       "type": 0,
@@ -4710,6 +4944,134 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Los agentes que conectes en la app de Mac aparecen aquí."
+    }
+  ],
+  "onboarding.startCards.agentAction": [
+    {
+      "type": 0,
+      "value": "Conectar"
+    }
+  ],
+  "onboarding.startCards.agentDetail": [
+    {
+      "type": 0,
+      "value": "¿Lo omitiste? Conéctalo aquí."
+    }
+  ],
+  "onboarding.startCards.agentReentry": [
+    {
+      "type": 0,
+      "value": "Puedes volver a abrirlo cuando quieras desde la paleta de comandos: «Agentes en esta computadora»."
+    }
+  ],
+  "onboarding.startCards.agentTitle": [
+    {
+      "type": 0,
+      "value": "Agentes en esta computadora"
+    }
+  ],
+  "onboarding.startCards.aiAction": [
+    {
+      "type": 0,
+      "value": "Abrir"
+    }
+  ],
+  "onboarding.startCards.aiDetail": [
+    {
+      "type": 0,
+      "value": "Ve en un solo lugar la IA que todo el equipo puede llamar y los agentes que solo llamas tú."
+    }
+  ],
+  "onboarding.startCards.aiDone": [
+    {
+      "type": 0,
+      "value": "Página de IA abierta"
+    }
+  ],
+  "onboarding.startCards.aiReentry": [
+    {
+      "type": 0,
+      "value": "Puedes volver a abrirla cuando quieras desde Ajustes › IA."
+    }
+  ],
+  "onboarding.startCards.aiTitle": [
+    {
+      "type": 0,
+      "value": "Añadir IA"
+    }
+  ],
+  "onboarding.startCards.close": [
+    {
+      "type": 0,
+      "value": "Cerrar la tarjeta «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "onboarding.startCards.foldNote": [
+    {
+      "type": 0,
+      "value": "Las tarjetas terminadas se pliegan"
+    }
+  ],
+  "onboarding.startCards.heading": [
+    {
+      "type": 0,
+      "value": "Para empezar"
+    }
+  ],
+  "onboarding.startCards.inviteAction": [
+    {
+      "type": 0,
+      "value": "Invitar"
+    }
+  ],
+  "onboarding.startCards.inviteDetail": [
+    {
+      "type": 0,
+      "value": "Envía un enlace o invita por correo."
+    }
+  ],
+  "onboarding.startCards.inviteDone": [
+    {
+      "type": 0,
+      "value": "Enlace de invitación creado"
+    }
+  ],
+  "onboarding.startCards.inviteReentry": [
+    {
+      "type": 0,
+      "value": "Puedes invitar cuando quieras desde Ajustes › Miembros e invitaciones."
+    }
+  ],
+  "onboarding.startCards.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Invitar al equipo"
+    }
+  ],
+  "onboarding.startCards.sidebarAgents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
+  "onboarding.startCards.sidebarConnect": [
+    {
+      "type": 0,
+      "value": "Conectar un agente"
+    }
+  ],
+  "onboarding.startCards.sidebarOnlyMe": [
+    {
+      "type": 0,
+      "value": "Solo yo"
     }
   ],
   "scheduled.action.rowMenu": [

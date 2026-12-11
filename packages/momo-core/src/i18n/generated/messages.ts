@@ -1624,6 +1624,7 @@ export const messageKeys = [
   "desktop.workSession.listTitle",
   "desktop.workSession.pageTitle",
   "directory.count.summary",
+  "directory.defaultIdentity.asleep",
   "directory.lifecycle.cancel",
   "directory.lifecycle.errorForbidden",
   "directory.lifecycle.errorLastOwner",
@@ -3098,6 +3099,24 @@ export const messageKeys = [
   "onboarding.localAgent.statusNotFound",
   "onboarding.localAgent.title",
   "onboarding.localAgent.toolsHeading",
+  "onboarding.look.detail",
+  "onboarding.look.loadFailed",
+  "onboarding.look.noticeAdjusted",
+  "onboarding.look.noticeMovedMode",
+  "onboarding.look.noticeMovedPair",
+  "onboarding.look.reelLabel",
+  "onboarding.look.reelNext",
+  "onboarding.look.reelPrev",
+  "onboarding.look.schemeDark",
+  "onboarding.look.schemeLegend",
+  "onboarding.look.schemeLight",
+  "onboarding.look.schemeSystem",
+  "onboarding.look.themeCount",
+  "onboarding.look.themeDawnsky",
+  "onboarding.look.themeGraphite",
+  "onboarding.look.themeLabel",
+  "onboarding.look.themeNoeul",
+  "onboarding.look.title",
   "onboarding.phoneAiCard.close",
   "onboarding.phoneAiCard.expand",
   "onboarding.phoneAiCard.foot",
@@ -3145,6 +3164,26 @@ export const messageKeys = [
   "onboarding.phoneNotificationSample.now",
   "onboarding.phoneNotificationSample.workBody",
   "onboarding.phoneNotificationSample.workTitle",
+  "onboarding.startCards.agentAction",
+  "onboarding.startCards.agentDetail",
+  "onboarding.startCards.agentReentry",
+  "onboarding.startCards.agentTitle",
+  "onboarding.startCards.aiAction",
+  "onboarding.startCards.aiDetail",
+  "onboarding.startCards.aiDone",
+  "onboarding.startCards.aiReentry",
+  "onboarding.startCards.aiTitle",
+  "onboarding.startCards.close",
+  "onboarding.startCards.foldNote",
+  "onboarding.startCards.heading",
+  "onboarding.startCards.inviteAction",
+  "onboarding.startCards.inviteDetail",
+  "onboarding.startCards.inviteDone",
+  "onboarding.startCards.inviteReentry",
+  "onboarding.startCards.inviteTitle",
+  "onboarding.startCards.sidebarAgents",
+  "onboarding.startCards.sidebarConnect",
+  "onboarding.startCards.sidebarOnlyMe",
   "onboarding.subscriptionRegisterCalm.badgeDisabled",
   "onboarding.subscriptionRegisterCalm.badgePaused",
   "onboarding.subscriptionRegisterCalm.detailCleanup",
@@ -7815,6 +7854,7 @@ export const argumentSpecs = {
     "agents": "number",
     "people": "number"
   },
+  "directory.defaultIdentity.asleep": {},
   "directory.lifecycle.cancel": {},
   "directory.lifecycle.errorForbidden": {},
   "directory.lifecycle.errorLastOwner": {
@@ -9797,6 +9837,33 @@ export const argumentSpecs = {
   "onboarding.localAgent.statusNotFound": {},
   "onboarding.localAgent.title": {},
   "onboarding.localAgent.toolsHeading": {},
+  "onboarding.look.detail": {},
+  "onboarding.look.loadFailed": {},
+  "onboarding.look.noticeAdjusted": {
+    "mode": "string"
+  },
+  "onboarding.look.noticeMovedMode": {
+    "mode": "string",
+    "theme": "string"
+  },
+  "onboarding.look.noticeMovedPair": {
+    "theme": "string"
+  },
+  "onboarding.look.reelLabel": {},
+  "onboarding.look.reelNext": {},
+  "onboarding.look.reelPrev": {},
+  "onboarding.look.schemeDark": {},
+  "onboarding.look.schemeLegend": {},
+  "onboarding.look.schemeLight": {},
+  "onboarding.look.schemeSystem": {},
+  "onboarding.look.themeCount": {
+    "count": "number"
+  },
+  "onboarding.look.themeDawnsky": {},
+  "onboarding.look.themeGraphite": {},
+  "onboarding.look.themeLabel": {},
+  "onboarding.look.themeNoeul": {},
+  "onboarding.look.title": {},
   "onboarding.phoneAiCard.close": {},
   "onboarding.phoneAiCard.expand": {},
   "onboarding.phoneAiCard.foot": {},
@@ -9862,6 +9929,28 @@ export const argumentSpecs = {
   "onboarding.phoneNotificationSample.now": {},
   "onboarding.phoneNotificationSample.workBody": {},
   "onboarding.phoneNotificationSample.workTitle": {},
+  "onboarding.startCards.agentAction": {},
+  "onboarding.startCards.agentDetail": {},
+  "onboarding.startCards.agentReentry": {},
+  "onboarding.startCards.agentTitle": {},
+  "onboarding.startCards.aiAction": {},
+  "onboarding.startCards.aiDetail": {},
+  "onboarding.startCards.aiDone": {},
+  "onboarding.startCards.aiReentry": {},
+  "onboarding.startCards.aiTitle": {},
+  "onboarding.startCards.close": {
+    "title": "string"
+  },
+  "onboarding.startCards.foldNote": {},
+  "onboarding.startCards.heading": {},
+  "onboarding.startCards.inviteAction": {},
+  "onboarding.startCards.inviteDetail": {},
+  "onboarding.startCards.inviteDone": {},
+  "onboarding.startCards.inviteReentry": {},
+  "onboarding.startCards.inviteTitle": {},
+  "onboarding.startCards.sidebarAgents": {},
+  "onboarding.startCards.sidebarConnect": {},
+  "onboarding.startCards.sidebarOnlyMe": {},
   "onboarding.subscriptionRegisterCalm.badgeDisabled": {},
   "onboarding.subscriptionRegisterCalm.badgePaused": {},
   "onboarding.subscriptionRegisterCalm.detailCleanup": {},
@@ -15018,6 +15107,7 @@ export interface MessageArgs {
   "desktop.workSession.listTitle": Record<string, never>;
   "desktop.workSession.pageTitle": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
+  "directory.defaultIdentity.asleep": Record<string, never>;
   "directory.lifecycle.cancel": Record<string, never>;
   "directory.lifecycle.errorForbidden": Record<string, never>;
   "directory.lifecycle.errorLastOwner": { owner: string };
@@ -16492,6 +16582,24 @@ export interface MessageArgs {
   "onboarding.localAgent.statusNotFound": Record<string, never>;
   "onboarding.localAgent.title": Record<string, never>;
   "onboarding.localAgent.toolsHeading": Record<string, never>;
+  "onboarding.look.detail": Record<string, never>;
+  "onboarding.look.loadFailed": Record<string, never>;
+  "onboarding.look.noticeAdjusted": { mode: string };
+  "onboarding.look.noticeMovedMode": { mode: string; theme: string };
+  "onboarding.look.noticeMovedPair": { theme: string };
+  "onboarding.look.reelLabel": Record<string, never>;
+  "onboarding.look.reelNext": Record<string, never>;
+  "onboarding.look.reelPrev": Record<string, never>;
+  "onboarding.look.schemeDark": Record<string, never>;
+  "onboarding.look.schemeLegend": Record<string, never>;
+  "onboarding.look.schemeLight": Record<string, never>;
+  "onboarding.look.schemeSystem": Record<string, never>;
+  "onboarding.look.themeCount": { count: number };
+  "onboarding.look.themeDawnsky": Record<string, never>;
+  "onboarding.look.themeGraphite": Record<string, never>;
+  "onboarding.look.themeLabel": Record<string, never>;
+  "onboarding.look.themeNoeul": Record<string, never>;
+  "onboarding.look.title": Record<string, never>;
   "onboarding.phoneAiCard.close": Record<string, never>;
   "onboarding.phoneAiCard.expand": Record<string, never>;
   "onboarding.phoneAiCard.foot": Record<string, never>;
@@ -16539,6 +16647,26 @@ export interface MessageArgs {
   "onboarding.phoneNotificationSample.now": Record<string, never>;
   "onboarding.phoneNotificationSample.workBody": Record<string, never>;
   "onboarding.phoneNotificationSample.workTitle": Record<string, never>;
+  "onboarding.startCards.agentAction": Record<string, never>;
+  "onboarding.startCards.agentDetail": Record<string, never>;
+  "onboarding.startCards.agentReentry": Record<string, never>;
+  "onboarding.startCards.agentTitle": Record<string, never>;
+  "onboarding.startCards.aiAction": Record<string, never>;
+  "onboarding.startCards.aiDetail": Record<string, never>;
+  "onboarding.startCards.aiDone": Record<string, never>;
+  "onboarding.startCards.aiReentry": Record<string, never>;
+  "onboarding.startCards.aiTitle": Record<string, never>;
+  "onboarding.startCards.close": { title: string };
+  "onboarding.startCards.foldNote": Record<string, never>;
+  "onboarding.startCards.heading": Record<string, never>;
+  "onboarding.startCards.inviteAction": Record<string, never>;
+  "onboarding.startCards.inviteDetail": Record<string, never>;
+  "onboarding.startCards.inviteDone": Record<string, never>;
+  "onboarding.startCards.inviteReentry": Record<string, never>;
+  "onboarding.startCards.inviteTitle": Record<string, never>;
+  "onboarding.startCards.sidebarAgents": Record<string, never>;
+  "onboarding.startCards.sidebarConnect": Record<string, never>;
+  "onboarding.startCards.sidebarOnlyMe": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgeDisabled": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgePaused": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.detailCleanup": Record<string, never>;

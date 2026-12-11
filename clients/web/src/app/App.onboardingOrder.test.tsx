@@ -210,9 +210,9 @@ async function mountApp(): Promise<HTMLElement> {
 //   ④ 도중에 끄고 다시 켜면 멈춘 장에서 이어지고, 그동안에는 「본 것」을 찍지 않는다.
 // =============================================================================
 
-/** 틀의 주 단추로 장을 끝까지 넘긴다(#6816): 환영 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」. */
+/** 틀의 주 단추로 장을 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」. */
 async function finishStage(host: HTMLElement): Promise<void> {
-  for (const expected of ["welcome", "local-agent", "done"]) {
+  for (const expected of ["welcome", "look", "local-agent", "done"]) {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
     });
@@ -296,7 +296,7 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
       host.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
       await Promise.resolve();
     });
-    expect(readOnboardingFlowStep()).toBe("local-agent");
+    expect(readOnboardingFlowStep()).toBe("look");
 
     // 앱을 끈다(화면을 내린다). 저장소는 그대로 둔다.
     act(() => mountedRoot?.unmount());
@@ -307,7 +307,7 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
 
     host = await mountApp();
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe("local-agent");
+      expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe("look");
     });
     expect(shellWatch?.shellSeen()).toBe(0);
     expect(onboardingSeenOnThisDevice()).toBe(false);
@@ -319,7 +319,7 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
     expect(recordLoginFirstRun(session, { desktop: true })).toBe(true);
 
     let host = await mountApp();
-    for (const expected of ["welcome", "local-agent"]) {
+    for (const expected of ["welcome", "look", "local-agent"]) {
       await vi.waitFor(() => {
         expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
       });

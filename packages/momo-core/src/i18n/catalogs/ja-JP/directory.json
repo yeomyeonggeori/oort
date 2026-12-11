@@ -1,4 +1,5 @@
 {
+  "directory.defaultIdentity.asleep": "決まった言葉だけ話します · AIをつなぐと目覚めます",
   "directory.lifecycle.suspendHint": "ログインと書き込みを止めます。メッセージとチャンネルは残り、利用を再開すると元どおり使えます。",
   "directory.roleName.owner": "オーナー",
   "directory.roleName.admin": "管理者",

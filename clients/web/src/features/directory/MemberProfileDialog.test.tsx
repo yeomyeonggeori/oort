@@ -458,6 +458,24 @@ describe("멤버 프로필 구성 (#5780)", () => {
     expect(byId("member-profile-owner")?.textContent).toBe("김도현 님이 관리");
     expect(byId("member-profile-email")).toBeNull();
     expect(byId("member-profile-manage")).toBeNull();
+    // 기본 신원이 아닌 에이전트에는 잠든 상태 글이 없다(#6826).
+    expect(byId("member-profile-asleep")).toBeNull();
+  });
+
+  // #6826 (장면 K-10): 기본 신원(코메토)이 잠든 동안 프로필에 상태 글이 서고, 깨어났거나 모르면 없다.
+  it.each([
+    [true, "정해진 말만 해요 · AI를 붙이면 깨어나요"],
+    [false, null],
+    [undefined, null],
+  ] as const)("기본 신원 asleep=%s → 상태 글 %s, 얼굴은 늘 K6 배지", async (asleep, text) => {
+    const kometto = rosterMember({ ...AGENT, displayName: "코메토", handle: "kometto", defaultIdentity: true, asleep });
+    mountProfile({ viewer: OWNER, targetId: AGENT_ID, roster: [OWNER, kometto] });
+    await waitForDialog();
+    expect(byId("member-profile-asleep")?.textContent ?? null).toBe(text);
+    expect(byId("member-profile-owner")?.textContent).toBe("김도현 님이 관리");
+    const face = byId("profile-avatar");
+    expect(face?.getAttribute("data-brand-face")).toBe("badge");
+    expect(face?.querySelector('[data-testid="default-identity-badge"]')).not.toBeNull();
   });
 });
 

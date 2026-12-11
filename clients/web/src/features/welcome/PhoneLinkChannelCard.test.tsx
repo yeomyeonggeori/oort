@@ -9,11 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { writeDeviceLinkLive } from "@/features/settings/deviceLinkLive";
 import { deviceLinkFixtureIssue } from "@/features/settings/deviceLinkFixture";
 import { PhoneLinkChannelCard } from "./PhoneLinkChannelCard";
-import {
-  PHONE_LINK_CARD_KEYS,
-  PHONE_LINK_SETTINGS_HREF,
-  shouldMountPhoneLinkCard,
-} from "./phoneLinkCard";
+import { PHONE_LINK_CARD_KEYS, PHONE_LINK_SETTINGS_HREF } from "./phoneLinkCard";
+import { shouldMountStartCards } from "./startCardsModel";
 import {
   clearPhoneLinkCardForTests,
   collapsePhoneLinkCard,
@@ -157,17 +154,13 @@ describe("phoneLinkCardStore (이 기기에 저장)", () => {
   });
 });
 
-describe("shouldMountPhoneLinkCard (첫 대화 채널, 킥오프 뒤)", () => {
-  const general = { kind: "public", name: "general" };
-
-  it("기본 공개 채널 + 킥오프가 끝났으면 선다", () => {
-    expect(
-      shouldMountPhoneLinkCard({
-        channel: general,
-        kickoffPhase: "hidden",
-        kickoffSettled: true,
-      })
-    ).toBe(true);
+// #6840 (ADR-0193 D26): 폰 카드는 이제 첫 대화의 「시작 카드」 묶음 안에 서고, 묶음이 서는 채널은
+// `shouldMountStartCards` 한 곳이 정한다. 옛 「킥오프 띠가 서 있으면 서지 않는다(오프너가 먼저)」는 D26의 차례(카드 묶음 →
+// 글 → 띠)로 바뀌어, 띠와 함께 서는지는 ChatShell.phoneLinkCard.test.tsx(홀드 중에도 섬)와 WelcomeKickoff.chromium.test.ts
+// (처음부터 서 있고 띠와 겹치지 않음)가 잰다.
+describe("폰 카드가 서는 채널 (shouldMountStartCards, 첫 대화 채널)", () => {
+  it("기본 공개 채널이면 선다", () => {
+    expect(shouldMountStartCards({ kind: "public", name: "general" })).toBe(true);
   });
 
   it("다른 채널·DM에는 서지 않는다", () => {
@@ -177,33 +170,8 @@ describe("shouldMountPhoneLinkCard (첫 대화 채널, 킥오프 뒤)", () => {
       { kind: "dm", name: undefined },
       null,
     ]) {
-      expect(
-        shouldMountPhoneLinkCard({
-          channel,
-          kickoffPhase: "hidden",
-          kickoffSettled: true,
-        })
-      ).toBe(false);
+      expect(shouldMountStartCards(channel)).toBe(false);
     }
-  });
-
-  it("킥오프 띠가 서 있거나 판정 전이면 서지 않는다(오프너가 먼저)", () => {
-    for (const kickoffPhase of ["stage", "backstop", "exiting"]) {
-      expect(
-        shouldMountPhoneLinkCard({
-          channel: general,
-          kickoffPhase,
-          kickoffSettled: true,
-        })
-      ).toBe(false);
-    }
-    expect(
-      shouldMountPhoneLinkCard({
-        channel: general,
-        kickoffPhase: "hidden",
-        kickoffSettled: false,
-      })
-    ).toBe(false);
   });
 });
 

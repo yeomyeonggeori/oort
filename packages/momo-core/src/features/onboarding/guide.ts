@@ -127,7 +127,8 @@ export function onboardingDotScreens(
     case "invite":
       return ["join", "ai-connect"];
     case "claim":
-      return ["claim", "workspace-profile", "invite", "team-ai", "ai-connect"];
+      // 초대 · 팀 AI는 첫 대화의 시작 카드로 내려갔다(ADR-0185 · ADR-0193 2026-12-10 증보, #6840).
+      return ["claim", "workspace-profile", "ai-connect"];
   }
 }
 

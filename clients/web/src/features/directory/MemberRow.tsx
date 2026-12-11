@@ -12,6 +12,7 @@ import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
 import { AvatarWithPresence } from "@/features/presence/HumanPresence";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
 import { CHIP_CLASS } from "@/features/common/chip";
+import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
 import {
   memberRowLabel,
   profileEmail,
@@ -73,10 +74,17 @@ export function MemberRow({
   const status = statusKey === null ? null : t(statusKey);
   const { visible: custom, nowMs } = useCustomStatusView(member);
 
+  // 기본 신원(코메토)이 잠든 동안은 에이전트 줄의 상태 글 자리에 「정해진 말만 해요 · …」가 선다(#6826, 장면 K-10).
+  // 깨어났거나 서버가 판정을 적지 않았으면 `null`이고 지금 줄 그대로다. 두 겹 고정이라 셋째 줄을 만들지 않는다.
+  const asleepKey = defaultIdentityStatusKey(member);
   const subtitle = [
     `@${member.handle}`,
     email,
-    owner ? t("memberList.row.ownedBy", { name: owner.displayName }) : null,
+    asleepKey
+      ? t(asleepKey)
+      : owner
+        ? t("memberList.row.ownedBy", { name: owner.displayName })
+        : null,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");

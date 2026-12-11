@@ -26,8 +26,10 @@ function at3(step: FlowId): OnboardingFlowState<FlowId> {
 }
 
 describe("들어온 뒤 온보딩의 단계 목록 (#6725)", () => {
-  it("지금 목록은 환영 → 에이전트 연결 → 끝이다(#6816). 환영이 첫 장, 끝 장이 마지막이다", () => {
-    expect(ONBOARDING_FLOW_STEPS).toEqual(["welcome", "local-agent", "done"]);
+  it("지금 목록은 환영 → 모양 → 에이전트 연결 → 끝이다(#6816 · #6839). 환영이 첫 장, 끝 장이 마지막이다", () => {
+    expect(ONBOARDING_FLOW_STEPS).toEqual(["welcome", "look", "local-agent", "done"]);
+    // 모양 장은 환영 바로 다음이다(시안 O2: 둘째 장).
+    expect(currentOnboardingStep(nextOnboardingStep(ONBOARDING_FLOW_STEPS, at3("welcome")))).toBe("look");
     const state = startOnboardingFlow(ONBOARDING_FLOW_STEPS);
     expect(currentOnboardingStep(state)).toBe("welcome");
     // 첫 장에서 이전은 제자리다.

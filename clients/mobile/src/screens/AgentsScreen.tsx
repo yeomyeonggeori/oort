@@ -26,10 +26,12 @@ import {
   UNKNOWN_AGENT_NAME,
 } from '@momo/core/features/agents/turnCopy';
 import {
+  memberFor,
   memberNameParts,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {Avatar} from '../features/conversation/Avatar';
+import {defaultIdentityStatusKey} from '@momo/core/features/workspace/avatar';
 import {
   agentRowMeta,
   buildAgentRows,
@@ -366,9 +368,11 @@ function Row({
     liveness === null || liveness === undefined
       ? null
       : livenessView(liveness, nowMs, formatMessage).text;
-  const base = aliveText
-    ? `${row.accessibilityLabel}, ${aliveText}`
-    : row.accessibilityLabel;
+  // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826, 장면 K-10). 깨어났거나 서버가 판정을 적지 않았으면 없다.
+  const asleepKey = defaultIdentityStatusKey(memberFor(directory, row.memberId));
+  const asleepText = asleepKey ? formatMessage(asleepKey) : null;
+  const known = asleepText ? `${row.accessibilityLabel}, ${asleepText}` : row.accessibilityLabel;
+  const base = aliveText ? `${known}, ${aliveText}` : known;
   const label = turn
     ? `${base}, ${
         railLive ? turn.label : `${turn.label} ${TURN_STALE_SENTENCE}`
@@ -399,6 +403,11 @@ function Row({
         <Text style={styles.rowMeta} numberOfLines={2}>
           {agentRowMeta(row)}
         </Text>
+        {asleepText ? (
+          <Text style={styles.rowMeta} numberOfLines={2} testID={`agent-asleep-${row.memberId}`}>
+            {asleepText}
+          </Text>
+        ) : null}
         {usage && <Sentence style={styles.rowMeta}>{usage}</Sentence>}
         {/* 「활성」 같은 연결 상태가 아니라 지금 살아 있는가. 서버가 모르는 에이전트에는
             아무것도 서지 않는다. */}

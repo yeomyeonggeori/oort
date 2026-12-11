@@ -91,6 +91,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/notifications/preference.ts": { kind: "account", what: "알림을 껐다는 표시(ADR-0227 D5 표)", erased: "accountData" },
   "web:features/welcome/firstAgentStore.ts": { kind: "account", what: "첫 에이전트 대기 표지", erased: "accountData" },
   "web:features/welcome/phoneLinkCardStore.ts": { kind: "account", what: "폰 연결 카드 — 칸 · 워크스페이스 열쇠", erased: "accountData" },
+  "web:features/welcome/startCardsStore.ts": { kind: "account", what: "첫 대화 시작 카드 — 칸 · 워크스페이스 열쇠", erased: "accountData" },
   "web:features/welcome/welcomeKickoff.ts": { kind: "account", what: "환영 시작을 본 표시", erased: "accountData" },
   "web:features/workbench/agent/agentPanes.ts": { kind: "account", what: "작업대 칸 ↔ 에이전트 세션 묶음", erased: "accountData" },
   "web:features/workbench/local/share/repoChannelStore.ts": { kind: "account", what: "저장소 ↔ 채널 공유 — 세대 · 워크스페이스 열쇠", erased: "accountData" },
