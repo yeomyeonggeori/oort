@@ -284,6 +284,11 @@ pub struct AppState {
     /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
     /// previously created pending handoffs remain readable and reassignable.
     pub work_item_handoff_notifications_enabled: bool,
+    /// #6772 — seat the default identity (코메토) when a workspace is born: the first owner's claim
+    /// and the operator's `POST /v1/workspaces`. `main` reads `MOMO_DEFAULT_IDENTITY_SEAT`
+    /// (**on unless an operator sets it to anything but `true`**). [`AppState::new`] leaves it off,
+    /// so a test that does not ask for it sees a workspace born exactly as before #6772.
+    pub default_identity_seat_enabled: bool,
     /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
@@ -509,6 +514,7 @@ impl AppState {
             attachment_list_enabled: true,
             message_refs_enabled: true,
             work_item_handoff_notifications_enabled: false,
+            default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             channel_access_layer_enabled: false,
             group_dm_enabled: false,
@@ -961,6 +967,13 @@ impl AppState {
         self
     }
 
+    /// Set the default-identity seat switch (#6772). Default here: off; `main` turns it on unless
+    /// the operator declined (`MOMO_DEFAULT_IDENTITY_SEAT`).
+    pub fn with_default_identity_seat_enabled(mut self, enabled: bool) -> Self {
+        self.default_identity_seat_enabled = enabled;
+        self
+    }
+
     /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
     pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
         self.channel_archive_enabled = enabled;
@@ -1321,6 +1334,26 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/file-collections",
             get(routes::file_collections::list_workspace_collections),
+        )
+        // ADR-0231 증보 #6249 · #6702 — messageless workspace vault originals (list, read,
+        // content bytes, redacted deletion-check, and delete). Same switch and full human app
+        // session gate; absent from agent, developer-token, push, and signed work-host tables.
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals",
+            get(routes::file_collections::list_vault_originals),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}",
+            get(routes::file_collections::get_vault_original)
+                .delete(routes::file_collections::delete_vault_original),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/content",
+            get(routes::file_collections::vault_original_content),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check",
+            get(routes::file_collections::check_vault_original_deletion),
         )
         // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
         // LiveKit is only the optional media plane and grant verifier.
@@ -2396,6 +2429,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell/ring",
             post(routes::hosted_agent_doorbell::ring),
         )
+        // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
+        // signal status. Admin only; the door itself lives on the Agent Port.
+        .route(
+            "/v1/workspaces/{ws}/agent-port-events",
+            get(routes::agent_port_events::get_switch).put(routes::agent_port_events::put_switch),
+        )
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal",
+            get(routes::agent_port_events::get_signal_status),
+        )
         // B5.3a completes the pair: B5.2 could read a profile and respect
         // `paused`, but nothing could write either — an agent's behaviour was
         // fixed at birth and the only way to stop one was to remove it from
@@ -2455,6 +2498,23 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/expression-grants",
             get(routes::expression_grants::list),
+        )
+        // #6668 (ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56) — per-agent team memory
+        // read grants: admin eligible list, per-agent status read, admin grant/revoke, and owner
+        // opt-out/resume. Full person app session only; absent from agent/dev/work-host allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/memory/agent-grants",
+            get(routes::agent_team_memory_grants::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
+            get(routes::agent_team_memory_grants::get)
+                .put(routes::agent_team_memory_grants::grant)
+                .delete(routes::agent_team_memory_grants::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
+            put(routes::agent_team_memory_grants::put_owner_opt_out),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",

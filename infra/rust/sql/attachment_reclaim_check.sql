@@ -71,6 +71,8 @@ WITH cand AS (
                       WHERE m.workspace_id = a.workspace_id AND m.drive_file_id = a.drive_file_id)
      AND NOT EXISTS (SELECT 1 FROM workspace_avatar_media w
                       WHERE w.workspace_id = a.workspace_id AND w.drive_file_id = a.drive_file_id)
+     AND NOT EXISTS (SELECT 1 FROM file_vault_original v
+                      WHERE v.workspace_id = a.workspace_id AND v.attachment_id = a.id)
 ),
 sample AS (
   SELECT id FROM cand ORDER BY created_at, id LIMIT 500
@@ -101,6 +103,9 @@ reasons AS (
              OR EXISTS (SELECT 1 FROM workspace_avatar_media wam
                          WHERE wam.workspace_id = a.workspace_id AND wam.drive_file_id = a.drive_file_id)
              THEN 'same Drive object as an avatar media row'
+           WHEN EXISTS (SELECT 1 FROM file_vault_original fvo
+                         WHERE fvo.workspace_id = a.workspace_id AND fvo.attachment_id = a.id)
+             THEN 'published as a workspace vault original'
            ELSE 'CANDIDATE'
          END AS reason,
          a.size_bytes
@@ -141,7 +146,9 @@ SELECT section, key, n, bytes
                     'scheduled_message_attachment_attachment_id_fkey',
                     'self_media_token_attachment_id_fkey',
                     'attachment_media_attachment_fkey',
-                    'file_collection_item_attachment_fkey')
+                    'file_collection_item_attachment_fkey',
+                    'file_vault_original_attachment_fkey',
+                    'file_collection_event_attachment_fkey')
                   THEN ' (known)'
                   ELSE ' (UNKNOWN: a new reference kind, read the ADR-0151 증보 2 reference table before turning the delete on)'
                 END,
@@ -163,6 +170,11 @@ SELECT section, key, n, bytes
         OR EXISTS (SELECT 1 FROM huddle_transcription_track t
                     WHERE t.workspace_id = c.workspace_id
                       AND (t.source_attachment_id = c.id OR t.transcript_attachment_id = c.id))
+    UNION ALL
+    SELECT 5, 'candidate_with_a_reference', 'file_vault_original_row', count(*)::bigint, 0::bigint
+      FROM cand c
+     WHERE EXISTS (SELECT 1 FROM file_vault_original v
+                    WHERE v.workspace_id = c.workspace_id AND v.attachment_id = c.id)
     UNION ALL
     SELECT 5, 'flag_drift_all_attachments', 'reservation_row_without_reserved_flag', count(*)::bigint, 0::bigint
       FROM attachment a

@@ -10,7 +10,7 @@
 //! | `the_twenty_first_card_is_a_409_until_one_is_revoked` | R5(d): 20 cards by the real route, the 21st → 409 `dev_credential_limit` with no new row; another member still issues; one revoked → the 21st is a 201 and the next is a 409 again | the limit is dropped or counted per workspace, a revoked card still counts |
 //! | `a_missing_or_wrong_current_password_issues_nothing_and_a_wrong_one_leaves_one_denial_row` | R7: no `currentPassword` / an empty one → 400; a wrong one → 403 `current_password_incorrect` with one `dev_token.issue_denied` row (`password_mismatch`) per attempt; an account with no password → 403 `current_password_unavailable`; every refusal leaves the `token` rows as they were; the right one → 201; no password is ever stored in an audit row | the password check is not run, the denial row is not written, a refusal still inserts |
 //! | `five_wrong_passwords_in_a_window_lock_the_member_out_even_for_the_right_one` | R7: a right password → 201 first, five wrong ones → 403 each, the sixth try → 429 + `Retry-After` and then **the right password is a 429 too**, no row and no denial row from a 429; another member in the same workspace is unaffected | the failure budget is dropped, the right password is compared in a full window, a right password spends a slot, the key is the workspace or the address |
-//! | `only_owners_and_admins_may_issue_under_the_default_policy` | R8(a): owner and admin → 201 and the card works; member and guest → 403 `dev_access_denied`, no row, a `policy_denied` denial row, and the same 403 for a wrong password (no password oracle for a refused role); the domain function refuses them too (`PolicyDenied`) when called directly; `GET dev-access` says who can create and who can manage all | the switch is not judged at issuance (route: the wrong-password case turns into `current_password_incorrect`; function: the direct call issues), member is admitted, the password is compared before the role |
+//! | `every_human_role_may_issue_by_default_and_only_owners_and_admins_under_admins` | R8(a): owner and admin → 201 and the card works; member and guest → 403 `dev_access_denied`, no row, a `policy_denied` denial row, and the same 403 for a wrong password (no password oracle for a refused role); the domain function refuses them too (`PolicyDenied`) when called directly; `GET dev-access` says who can create and who can manage all | the switch is not judged at issuance (route: the wrong-password case turns into `current_password_incorrect`; function: the direct call issues), member is admitted, the password is compared before the role |
 //! | `an_admin_demoted_to_member_is_refused_on_the_next_request_without_any_sweep` | R8(b): the demotion goes through the real role route, the card's row is **not** revoked, and its next request is 403 `dev_access_denied`; another admin's card still opens | the door stops judging the role on use |
 //! | `the_ladder_decides_who_may_revoke_whose_and_a_hidden_card_is_the_same_404_as_no_card` | R21(a): a member or guest asking about someone else's card (a card, a login lineage) gets the same status, body bytes and headers as for an id that does not exist, and the card stays live; admin → owner's card 403; admin → member's/guest's 200; owner → anyone's 200 and a repeat 200 with one audit row; another workspace's id 404 and untouched | the ladder check is dropped from `revoke`, "hidden" becomes a distinguishable answer, the owner/workspace predicate is lost |
 //! | `only_owners_and_admins_may_list_everyones_credentials` | R21(b): `?scope=all` → 403 for member and guest, 200 with everyone's cards for owner and admin; the default list is the caller's own; a revoked card leaves the list | the role check of `list` is dropped, the default list widens |
@@ -469,6 +469,21 @@ impl World {
         ]
     }
 
+    /// Store the workspace's switch directly (the PATCH route is #6695's subject, not this
+    /// file's): the tests about a role the switch refuses run under `admins`, because a
+    /// workspace with nothing stored now admits every human role (ADR-0216 증보 D13).
+    async fn set_policy(&self, policy: &str) {
+        sqlx::query(
+            "INSERT INTO workspace_dev_access_policy (workspace_id, policy) VALUES ($1, $2) \
+             ON CONFLICT (workspace_id) DO UPDATE SET policy = EXCLUDED.policy",
+        )
+        .bind(self.workspace)
+        .bind(policy)
+        .execute(&self.su)
+        .await
+        .expect("store the switch");
+    }
+
     /// Change a role the way a demotion leaves the rows: nothing is swept (the route that
     /// would sweep is not the subject here; the real role route is used where its behaviour
     /// is the point).
@@ -689,7 +704,7 @@ async fn the_secret_is_in_the_201_alone_and_in_no_list_whoami_or_audit_row() {
             &owner,
             json!({
                 "name": "이도현의 노트북", "tool": "claude_code",
-                "scopes": ["dev:channels:read", "dev:messages:write"],
+                "scopes": ["dev:messages:write", "dev:inbox:read", "dev:channels:read", "dev:messages:read"],
                 "channelIds": [channel], "currentPassword": PASSWORD,
             }),
         )
@@ -713,8 +728,14 @@ async fn the_secret_is_in_the_201_alone_and_in_no_list_whoami_or_audit_row() {
     assert_eq!(issued["tool"], "claude_code");
     assert_eq!(
         issued["scopes"],
-        json!(["dev:identity", "dev:channels:read", "dev:messages:write"]),
-        "`dev:identity` is always on, in table order"
+        json!([
+            "dev:identity",
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:messages:write",
+            "dev:inbox:read"
+        ]),
+        "`dev:identity` is always on, in table order (the write scope needs every read scope, 증보 D15)"
     );
     assert_eq!(
         issued["channelIds"],
@@ -1209,13 +1230,48 @@ async fn five_wrong_passwords_in_a_window_lock_the_member_out_even_for_the_right
 
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (#4660)"]
-async fn only_owners_and_admins_may_issue_under_the_default_policy() {
+async fn every_human_role_may_issue_by_default_and_only_owners_and_admins_under_admins() {
     let _guard = test_lock().await;
     let w = World::boot().await;
     let owner = w.person("owner", "이도현").await;
     let admin = w.person("admin", "박서연").await;
     let member = w.person("member", "최민수").await;
     let guest = w.person("guest", "정하윤").await;
+
+    // ADR-0216 증보 D13 · O6: nothing stored = `members` — a member gets a card (the 「읽기만」
+    // default), and so does a guest while 「게스트의 연결 허용」 is on (its first value).
+    for (who, role) in [(&member, "member"), (&guest, "guest")] {
+        let card = w.issue_card(who, &format!("{role} default")).await;
+        let me = w.whoami(&card.secret).await;
+        expect_status(&me, 200, &format!("a {role}'s card under the default"));
+        assert_eq!(me.json()["memberId"], who.id.to_string());
+        assert_eq!(
+            me.json()["scopes"],
+            json!(momo_auth::DEV_READ_ONLY_SCOPES),
+            "the default selection is still read-only"
+        );
+    }
+    for (who, role) in [
+        (&owner, "owner"),
+        (&admin, "admin"),
+        (&member, "member"),
+        (&guest, "guest"),
+    ] {
+        let view = w.policy(&who.jwt).await;
+        expect_status(&view, 200, &format!("GET dev-access as {role} (default)"));
+        assert_eq!(view.json()["policy"], "members");
+        assert_eq!(view.json()["guestsAllowed"], true);
+        assert_eq!(
+            view.json()["canCreate"],
+            true,
+            "{role} may create under the default"
+        );
+    }
+
+    // The rest of this test is the switch at `admins`: only owners and admins.
+    w.set_policy("admins").await;
+    let member_default_rows = w.dev_rows(member.id).await;
+    let guest_default_rows = w.dev_rows(guest.id).await;
 
     // Owner and admin: a card, and it is a card that opens the door as them.
     for (who, name) in [(&owner, "이도현의 노트북"), (&admin, "박서연의 노트북")] {
@@ -1242,7 +1298,12 @@ async fn only_owners_and_admins_may_issue_under_the_default_policy() {
             "dev_access_denied",
             &format!("{role}, wrong password"),
         );
-        assert_eq!(w.dev_rows(who.id).await, 0, "a {role} got a row");
+        let before = if role == "member" {
+            member_default_rows
+        } else {
+            guest_default_rows
+        };
+        assert_eq!(w.dev_rows(who.id).await, before, "a {role} got a row");
     }
     let denials = w.audit("dev_token.issue_denied").await;
     for (who, role) in [(&member, "member"), (&guest, "guest")] {
@@ -1273,7 +1334,12 @@ async fn only_owners_and_admins_may_issue_under_the_default_policy() {
             Some("PolicyDenied"),
             "the domain function admitted a {role} under `admins`"
         );
-        assert_eq!(w.dev_rows(who.id).await, 0);
+        let before = if role == "member" {
+            member_default_rows
+        } else {
+            guest_default_rows
+        };
+        assert_eq!(w.dev_rows(who.id).await, before);
     }
 
     // The switch's own view of the caller.
@@ -1290,6 +1356,7 @@ async fn only_owners_and_admins_may_issue_under_the_default_policy() {
             json!({
                 "policy": "admins",
                 "allowedScopes": momo_auth::DEV_SCOPES,
+                "guestsAllowed": true,
                 "canCreate": can_create,
                 "canManageAll": can_manage_all,
             }),
@@ -1311,6 +1378,8 @@ async fn an_admin_demoted_to_member_is_refused_on_the_next_request_without_any_s
     let admin = w.person("admin", "박서연").await;
     let other_admin = w.person("admin", "최민수").await;
 
+    // A member is outside `admins` (the default, `members`, would admit the demoted admin).
+    w.set_policy("admins").await;
     let card = w.issue_card(&admin, "박서연의 노트북").await;
     let other_card = w.issue_card(&other_admin, "최민수의 노트북").await;
     expect_status(&w.whoami(&card.secret).await, 200, "before the demotion");

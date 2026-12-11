@@ -497,16 +497,22 @@ mod tests {
         }
     }
 
-    /// ADR-0231 D7 (#6648): a signed work host is not a person and reaches none of the three
-    /// file-list / file-collection read routes, with any verb.
+    /// ADR-0231 D7 (#6648) & 증보 #6249 (#6702): a signed work host is not a person and reaches
+    /// none of the file-list, file-collection, or workspace vault original read/delete routes,
+    /// with any verb.
     #[test]
     fn a_signed_host_cannot_read_file_collections() {
         let ws = Uuid::from_u128(1);
         let channel = Uuid::from_u128(2);
+        let original = Uuid::from_u128(3);
         for path in [
             format!("/v1/workspaces/{ws}/channels/{channel}/files"),
             format!("/v1/workspaces/{ws}/channels/{channel}/file-collections"),
             format!("/v1/workspaces/{ws}/file-collections"),
+            format!("/v1/workspaces/{ws}/file-vault/originals"),
+            format!("/v1/workspaces/{ws}/file-vault/originals/{original}"),
+            format!("/v1/workspaces/{ws}/file-vault/originals/{original}/content"),
+            format!("/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check"),
         ] {
             for method in [
                 Method::GET,
@@ -533,6 +539,29 @@ mod tests {
             format!("/v1/workspaces/{ws}/work-items/1/events"),
             format!("/v1/workspaces/{ws}/work-item-handoffs"),
             format!("/v1/workspaces/{ws}/work-item-handoffs/notifications"),
+        ] {
+            for method in [
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+            ] {
+                assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
+        }
+    }
+
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 R55/R56 (#6668): a signed work host is not a person
+    /// and cannot reach any per-agent team memory grant route, with any verb.
+    #[test]
+    fn a_signed_host_cannot_reach_agent_team_memory_grants() {
+        let ws = Uuid::from_u128(1);
+        let agent = Uuid::from_u128(2);
+        for path in [
+            format!("/v1/workspaces/{ws}/memory/agent-grants"),
+            format!("/v1/workspaces/{ws}/agents/{agent}/team-memory-grant"),
+            format!("/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out"),
         ] {
             for method in [
                 Method::GET,

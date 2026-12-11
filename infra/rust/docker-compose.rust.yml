@@ -279,6 +279,14 @@ services:
       OUTBOUND_WEBHOOK_MASTER_KEY: ${OUTBOUND_WEBHOOK_MASTER_KEY:?set OUTBOUND_WEBHOOK_MASTER_KEY — run scripts/oort upgrade to backfill it (re-issues nothing)}
       # ADR-0171: exact lowercase `true` only. Unset = doorbell register routes 404.
       MOMO_DOORBELL_ENABLED: ${MOMO_DOORBELL_ENABLED:-}
+      # ADR-0162 증보 12 EV8 (#6767): the install switch of Agent Port event
+      # subscriptions. Exact lowercase `true` only; unset = the event door is
+      # absent (the methods answer like unknown ones). Optional `:-` (off by
+      # default, #1781 class). Give webhook-sender the same two values.
+      MOMO_AGENT_PORT_EVENTS_ENABLED: ${MOMO_AGENT_PORT_EVENTS_ENABLED:-}
+      # P8: receiving host names, comma or space separated, compared exactly.
+      # Empty = zero subscriptions even with the switch on.
+      MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS: ${MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS:-}
       # HAP-E6 / ADR-0162: prerequisite of the doorbell. Exact lowercase `true`
       # only. Unset = mentions skip hosted inbox (`hosted_delivery_not_enabled`)
       # so a doorbell that is "on" still has nothing to ring. Optional `:-`
@@ -338,6 +346,9 @@ services:
       # no-admin channel fallback notices. `:-` keeps existing stacks off without a new required
       # key. Read at start-up.
       MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED: ${MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-}
+      # #6772: seat the default identity (코메토) in each new workspace. ON by default; unset,
+      # blank or exact `true` keep it on, any other value turns it off. Read at start-up.
+      MOMO_DEFAULT_IDENTITY_SEAT: ${MOMO_DEFAULT_IDENTITY_SEAT:-}
       # ADR-0110: the ONLY authority for the realtime address handed to clients.
       # No default — a wrong guess silently points every client at nothing.
       MOMO_CENTRIFUGO_WS_URL: ${MOMO_CENTRIFUGO_WS_URL:?set MOMO_CENTRIFUGO_WS_URL}
@@ -624,6 +635,11 @@ services:
       # and bound automatic fires per connection per sliding hour (default 30, min 1).
       MOMO_DOORBELL_WORK_ONLY: ${MOMO_DOORBELL_WORK_ONLY:-}
       MOMO_DOORBELL_HOURLY_CAP: ${MOMO_DOORBELL_HOURLY_CAP:-}
+      # ADR-0162 증보 12 (#6767): the same two values as api. The sender makes
+      # the first verification and every signal, and re-checks the allowlist
+      # before each request; unset = the event drain is idle.
+      MOMO_AGENT_PORT_EVENTS_ENABLED: ${MOMO_AGENT_PORT_EVENTS_ENABLED:-}
+      MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS: ${MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS:-}
       # Same optional pass-through as api. Sender drain consumes inbox rows the
       # api only writes when this gate is open; without the variable here the
       # two processes cannot be inspected or restarted as one unit.

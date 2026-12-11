@@ -70,8 +70,8 @@
     "totalRows": 95,
     "roleCount": 7,
     "totalCells": 665,
-    "verifiedRows": 8,
-    "unverifiedRows": 87
+    "verifiedRows": 9,
+    "unverifiedRows": 86
   },
   "rows": [
     {
@@ -562,9 +562,12 @@
         "self_agent": "×",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "채널 보관"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r22_archived_channel_new_post_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/channels/{ch}/messages 실제 입구에서 보관 전 여섯 자리 역할의 글 201(양성 대조) 뒤 보관하면 공간 관리자·채널 관리자·멤버·게스트·주인·자신 × 409 channel_archived, 운영자[공간 밖 설치 운영자 4xx · 대상 공간 멤버+운영자 자격 409] ×, 저장된 글 0건 · 비공개 채널 비멤버 응답은 보관 전후 같음 · 멤버의 글 읽기 결과 보관 전후 같음 · 되살린 뒤 같은 멤버의 같은 요청 201. 나머지 쓰기 입구(답글·반응 달기/떼기·고치기·이어 쓰기 조각·예약 걸기·예약 전송)는 server-rust/crates/momo-messaging/archived-channel-write-entries.json 목록과 channel_archive_pg.rs 가 입구마다 음성·양성으로 잰다"
       }
     },
     {

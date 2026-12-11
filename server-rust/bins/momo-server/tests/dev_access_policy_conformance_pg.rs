@@ -12,7 +12,7 @@
 //!
 //! | test | proves | goes red if |
 //! |---|---|---|
-//! | `untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_next_request` | AC-1, AC-2, AC-9, AC-11, AC-12: absent row = `admins` + all scopes; dynamic switch applies on next request; non-admin never sees others' credentials | switch reverts to fixed `DEV_FIXED_POLICY`, or read route exposes others' credentials |
+//! | `untouched_workspace_defaults_to_members_uncapped_and_switch_applies_on_next_request` | AC-1, AC-2, AC-9, AC-11, AC-12 · ADR-0216 증보 D13: absent row = `members` + all scopes + guests allowed (a guest reads only); dynamic switch applies on next request; non-admin never sees others' credentials | switch reverts to fixed `DEV_FIXED_POLICY`, or read route exposes others' credentials |
 //! | `only_owner_or_admin_full_app_session_can_update_policy` | AC-3: every non-admin / non-full-human credential (member, guest, agent, dev token, push_fetch, push_action, general settings PATCH) is refused; owner/admin full session succeeds | any wrong credential or general settings route can mutate the switch/cap |
 //! | `narrowing_or_disabling_switch_atomically_revokes_affected_tokens_and_never_revives_them` | AC-4, AC-11: narrowing (`members -> admins`, `admins -> off`) revokes affected cards, login access+refresh lineages, and pending browser logins in the same tx; re-widening never revives them | narrowing revocation is removed or tokens revive on re-widen |
 //! | `scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_widen` | AC-5, AC-6, AC-7, AC-11: `dev:identity` non-cappable (400); create returns 400 `dev_scope_capped`; existing token stays live, REST returns 403 `dev_scope_capped`, human MCP hides and refuses capped tool, `whoami` reports `scopes` + `cappedScopes`; widening restores next request | use-time scope-cap check is removed, MCP ignores effective scopes, or `whoami` omits `cappedScopes` |
@@ -309,6 +309,20 @@ impl World {
             .await
     }
 
+    /// Store `admins` for this workspace directly (no route, no audit row): the tests written
+    /// around a switch that starts at `admins` keep that premise now that nothing stored reads
+    /// `members` (ADR-0216 증보 D13).
+    async fn start_at_admins(&self) {
+        sqlx::query(
+            "INSERT INTO workspace_dev_access_policy (workspace_id, policy) VALUES ($1, 'admins') \
+             ON CONFLICT (workspace_id) DO UPDATE SET policy = EXCLUDED.policy",
+        )
+        .bind(self.ws)
+        .execute(&self.su)
+        .await
+        .expect("store admins");
+    }
+
     async fn patch_policy(&self, bearer: &str, body: Value) -> Reply {
         self.send(
             Method::PATCH,
@@ -444,7 +458,7 @@ fn mcp_tool_names(reply: &Reply) -> BTreeSet<String> {
 
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (#6695)"]
-async fn untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_next_request() {
+async fn untouched_workspace_defaults_to_members_uncapped_and_switch_applies_on_next_request() {
     let _guard = test_lock().await;
     let w = World::boot().await;
     let owner = w.person("owner", "이도현").await;
@@ -453,7 +467,8 @@ async fn untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_n
     let guest = w.person("guest", "정유진").await;
     let ch = seed_channel(&w.su, w.ws, "public", &[owner.id, member.id]).await;
 
-    // Untouched workspace: zero rows in workspace_dev_access_policy -> default `admins` + all scopes.
+    // Untouched workspace: zero rows in workspace_dev_access_policy -> default `members` + all scopes
+    // + guests allowed (ADR-0216 증보 D13 · D16 · O6).
     let policy_rows: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM workspace_dev_access_policy WHERE workspace_id = $1",
     )
@@ -466,27 +481,35 @@ async fn untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_n
         "untouched workspace has no stored policy row"
     );
 
-    for (who, role, can_create, can_manage_all) in [
-        (&owner, "owner", true, true),
-        (&admin, "admin", true, true),
-        (&member, "member", false, false),
-        (&guest, "guest", false, false),
+    for (who, role, can_manage_all) in [
+        (&owner, "owner", true),
+        (&admin, "admin", true),
+        (&member, "member", false),
+        (&guest, "guest", false),
     ] {
         let reply = w.get_policy(who).await;
         expect_status(&reply, 200, &format!("GET /dev-access as {role}"));
         assert_eq!(
             reply.json(),
             json!({
-                "policy": "admins",
+                "policy": "members",
                 "allowedScopes": all_scopes(),
-                "canCreate": can_create,
+                "guestsAllowed": true,
+                "canCreate": true,
                 "canManageAll": can_manage_all,
             }),
             "default policy view for {role}"
         );
     }
 
-    // Under default `admins`, member cannot issue and cannot list others' credentials.
+    // Switch `members -> admins` (narrowing): from the very next request a member cannot issue
+    // and cannot list others' credentials.
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"policy": "admins"}))
+            .await,
+        200,
+        "PATCH policy -> admins",
+    );
     expect_code(
         &w.issue_card(&member, "민수-실패", &read_only_scopes())
             .await,
@@ -514,6 +537,7 @@ async fn untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_n
         json!({
             "policy": "members",
             "allowedScopes": all_scopes(),
+            "guestsAllowed": true,
             "revokedTokens": 0,
         })
     );
@@ -525,6 +549,7 @@ async fn untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_n
         json!({
             "policy": "members",
             "allowedScopes": all_scopes(),
+            "guestsAllowed": true,
             "canCreate": true,
             "canManageAll": false,
         })
@@ -575,13 +600,30 @@ async fn untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_n
         "member card sees joined channel"
     );
 
-    // Guest is NEVER admitted even under `members`.
+    // A guest is admitted under `members` with 「읽기」 only (증보 D29), and not once
+    // 「게스트의 연결 허용」 is off.
+    assert_eq!(w.get_policy(&guest).await.json()["canCreate"], json!(true));
+    expect_code(
+        &w.issue_card(&guest, "유진-쓰기", &all_scopes()).await,
+        400,
+        "dev_scope_denied",
+        "guest asking for more than read",
+    );
+    let _guest_card = w
+        .must_issue_card(&guest, "유진-읽기", &read_only_scopes())
+        .await;
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"guestsAllowed": false}))
+            .await,
+        200,
+        "PATCH guestsAllowed -> false",
+    );
     assert_eq!(w.get_policy(&guest).await.json()["canCreate"], json!(false));
     expect_code(
         &w.issue_card(&guest, "유진-불가", &read_only_scopes()).await,
         403,
         "dev_access_denied",
-        "guest refused under members",
+        "guest refused while guests are not allowed",
     );
 
     // Switch `members -> off`: takes effect on the very next request for everyone including owner.
@@ -622,6 +664,8 @@ async fn untouched_workspace_defaults_to_admins_uncapped_and_switch_applies_on_n
 async fn only_owner_or_admin_full_app_session_can_update_policy() {
     let _guard = test_lock().await;
     let w = World::boot().await;
+    // This test's premise: the switch starts at `admins` (증보 D13 made `members` the default).
+    w.start_at_admins().await;
     let owner = w.person("owner", "이도현").await;
     let admin = w.person("admin", "박서연").await;
     let member = w.person("member", "최민수").await;
@@ -1026,6 +1070,8 @@ async fn narrowing_or_disabling_switch_atomically_revokes_affected_tokens_and_ne
 async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_widen() {
     let _guard = test_lock().await;
     let w = World::boot().await;
+    // This test's premise: the switch starts at `admins` (증보 D13 made `members` the default).
+    w.start_at_admins().await;
     let owner = w.person("owner", "이도현").await;
     let admin = w.person("admin", "박서연").await;
     let ch = seed_channel(&w.su, w.ws, "public", &[owner.id, admin.id]).await;
@@ -1036,7 +1082,7 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
         json!({"allowedScopes": null}),
         json!({"allowedScopes": []}),
         json!({"allowedScopes": [SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_MESSAGES_READ]}),
-        json!({"allowedScopes": [SCOPE_DEV_IDENTITY, "dev:search"]}),
+        json!({"allowedScopes": [SCOPE_DEV_IDENTITY, "dev:work:read"]}),
     ] {
         expect_status(
             &w.patch_policy(&owner.jwt, bad_cap.clone()).await,
@@ -1083,6 +1129,7 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
         json!({
             "policy": "admins",
             "allowedScopes": read_only_scopes(),
+            "guestsAllowed": true,
             "revokedTokens": 0,
         })
     );
@@ -1200,9 +1247,17 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
     let capped_whoami = w.whoami(&full_card.secret).await;
     expect_status(&capped_whoami, 200, "REST whoami under cap");
     assert_eq!(capped_whoami.json()["scopes"], json!(all_scopes()));
+    // Every scope outside the read-only cap is reported blocked (the 증보 D15 ones included).
     assert_eq!(
         capped_whoami.json()["cappedScopes"],
-        json!([SCOPE_DEV_MESSAGES_WRITE])
+        json!([
+            SCOPE_DEV_MESSAGES_WRITE,
+            "dev:search",
+            "dev:reactions:write",
+            "dev:dms:open",
+            "dev:read-state:write",
+            "dev:members:read"
+        ])
     );
 
     let mcp_whoami_reply = w
@@ -1217,7 +1272,7 @@ async fn scope_cap_enforced_on_create_rest_human_mcp_whoami_and_restores_on_wide
     assert_eq!(mcp_whoami["scopes"], json!(all_scopes()));
     assert_eq!(
         mcp_whoami["cappedScopes"],
-        json!([SCOPE_DEV_MESSAGES_WRITE])
+        capped_whoami.json()["cappedScopes"]
     );
 
     // Self-logout (`DELETE /dev-access/self`) keeps working under any cap because `dev:identity` is preserved.
@@ -1295,16 +1350,19 @@ async fn browser_login_approve_and_code_exchange_enforce_scope_cap() {
             "/v1/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&scope={}&resource={}&state=s2&code_challenge={}&code_challenge_method=S256",
             pct(CLIENT_ID),
             pct(REDIRECT_URI),
-            pct("dev:identity dev:channels:read dev:messages:write"),
+            pct("dev:identity dev:channels:read dev:messages:read dev:messages:write dev:inbox:read"),
             pct(DEV_RESOURCE),
             pct(challenge),
         )
     };
 
+    // The write scope needs every read scope (ADR-0216 증보 D15).
     let write_approved_scopes = vec![
         SCOPE_DEV_IDENTITY,
         SCOPE_DEV_CHANNELS_READ,
+        SCOPE_DEV_MESSAGES_READ,
         SCOPE_DEV_MESSAGES_WRITE,
+        SCOPE_DEV_INBOX_READ,
     ];
 
     // (1a) Narrow cap to read-only -> explicit approval requesting `dev:messages:write` returns
@@ -1480,6 +1538,8 @@ async fn browser_login_approve_and_code_exchange_enforce_scope_cap() {
 async fn policy_and_scope_cap_changes_write_exact_audit_rows_without_secrets() {
     let _guard = test_lock().await;
     let w = World::boot().await;
+    // This test's premise: the switch starts at `admins` (증보 D13 made `members` the default).
+    w.start_at_admins().await;
     let owner = w.person("owner", "이도현").await;
     let admin = w.person("admin", "박서연").await;
 
@@ -1589,6 +1649,8 @@ async fn policy_and_scope_cap_changes_write_exact_audit_rows_without_secrets() {
 async fn widening_scope_cap_to_all_scopes_keeps_explicit_allow_list_in_db() {
     let _guard = test_lock().await;
     let w = World::boot().await;
+    // This test's premise: the switch starts at `admins` (증보 D13 made `members` the default).
+    w.start_at_admins().await;
     let owner = w.person("owner", "공간 소유자").await;
 
     let expected_all: Vec<String> = all_scopes().into_iter().map(str::to_string).collect();
@@ -1642,6 +1704,7 @@ async fn widening_scope_cap_to_all_scopes_keeps_explicit_allow_list_in_db() {
         json!({
             "policy": "members",
             "allowedScopes": all_scopes(),
+            "guestsAllowed": true,
             "revokedTokens": 0,
         })
     );
@@ -1680,6 +1743,7 @@ async fn widening_scope_cap_to_all_scopes_keeps_explicit_allow_list_in_db() {
         json!({
             "policy": "members",
             "allowedScopes": all_scopes(),
+            "guestsAllowed": true,
             "canCreate": true,
             "canManageAll": true,
         })
@@ -1748,6 +1812,8 @@ async fn widening_scope_cap_to_all_scopes_keeps_explicit_allow_list_in_db() {
 async fn workspace_dev_access_policy_enforces_rls_force_check_constraints_and_momo_app_grants() {
     let _guard = test_lock().await;
     let w = World::boot().await;
+    // This test's premise: the switch starts at `admins` (증보 D13 made `members` the default).
+    w.start_at_admins().await;
     let owner_a = w.person("owner", "이도현").await;
     let ws_b = seed_workspace(&w.su).await;
     let owner_b = w.person_in(ws_b, "owner", "강민호").await;
@@ -1842,7 +1908,7 @@ async fn workspace_dev_access_policy_enforces_rls_force_check_constraints_and_mo
         ),
         (
             "unknown scope",
-            "UPDATE workspace_dev_access_policy SET allowed_scopes = ARRAY['dev:identity', 'dev:search']::text[] WHERE workspace_id = $1",
+            "UPDATE workspace_dev_access_policy SET allowed_scopes = ARRAY['dev:identity', 'dev:work:read']::text[] WHERE workspace_id = $1",
         ),
         (
             "missing dev:identity",
@@ -1864,4 +1930,666 @@ async fn workspace_dev_access_policy_enforces_rls_force_check_constraints_and_mo
             "DB CHECK for {label} should return SQLSTATE 23514, got {err:?}"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0216 증보 D13 · D15 · D16 · D29 (#6817) — every member by default, guests read only,
+// scope combinations, the guest toggle, and the member → guest sweep
+// ---------------------------------------------------------------------------
+
+fn posted_id(reply: &Reply) -> Uuid {
+    let body = reply.json();
+    let raw = body["id"]
+        .as_str()
+        .or_else(|| body["message"]["id"].as_str())
+        .unwrap_or_else(|| panic!("a posted message id in {body}"));
+    Uuid::parse_str(raw).expect("message uuid")
+}
+
+impl World {
+    async fn post_as(&self, bearer: &str, channel: Uuid, body: Value) -> Reply {
+        self.send(
+            Method::POST,
+            &format!("/v1/workspaces/{}/channels/{channel}/messages", self.ws),
+            Some(bearer),
+            Some(body),
+        )
+        .await
+    }
+
+    async fn get_as(&self, bearer: &str, path: &str) -> Reply {
+        self.send(Method::GET, path, Some(bearer), None).await
+    }
+
+    /// One message inserted with plain SQL (the projection triggers fire as for the real
+    /// writers): how a server-written notice or a mention lands without a sending route.
+    async fn say_raw(&self, channel: Uuid, author: Uuid, body: &str, props: Value) -> Uuid {
+        let seq: i64 = sqlx::query_scalar(
+            "UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $1 RETURNING last_seq",
+        )
+        .bind(channel)
+        .fetch_one(&self.su)
+        .await
+        .expect("bump channel_seq");
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, \
+                                  author_member_id, type, body, props) \
+             VALUES ($1, $2, $3, $4, 0, 0, $5, 'text', $6, $7)",
+        )
+        .bind(id)
+        .bind(self.ws)
+        .bind(channel)
+        .bind(seq)
+        .bind(author)
+        .bind(body)
+        .bind(props)
+        .execute(&self.su)
+        .await
+        .expect("seed message");
+        id
+    }
+
+    async fn set_role_raw(&self, member: Uuid, role: &str) {
+        sqlx::query(
+            "UPDATE workspace_membership SET role = $3::membership_role \
+              WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(self.ws)
+        .bind(member)
+        .bind(role)
+        .execute(&self.su)
+        .await
+        .expect("change a role without any route");
+    }
+
+    async fn audit_rows(&self, action: &str) -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = $2 ORDER BY id",
+        )
+        .bind(self.ws)
+        .bind(action)
+        .fetch_all(&self.su)
+        .await
+        .expect("read audit rows")
+    }
+}
+
+/// R25 · 증보 D15: a read-dependent scope without every read scope, and a channel-restricted card
+/// with 「새 DM 열기」 or 「멤버 보기」, are 400 `dev_scope_combination` and store nothing; the
+/// coherent sets (read-only default, write with every read, a restricted card with search and
+/// reactions) are issued. Remove the combination check and the 400s turn into 201s.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn scope_combinations_are_judged_at_issuance() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let member = w.person("member", "최민수").await;
+    let ch = seed_channel(&w.su, w.ws, "public", &[member.id]).await;
+    let rows_before = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM token WHERE workspace_id = $1 AND kind = 'dev'",
+        )
+        .bind(w.ws)
+        .fetch_one(&w.su)
+        .await
+        .expect("count dev rows")
+    };
+    let start = rows_before().await;
+    for (what, body) in [
+        (
+            "send without the inbox",
+            json!({"scopes": ["dev:channels:read", "dev:messages:read", "dev:messages:write"]}),
+        ),
+        ("search alone", json!({"scopes": ["dev:search"]})),
+        (
+            "reactions without messages",
+            json!({"scopes": ["dev:channels:read", "dev:inbox:read", "dev:reactions:write"]}),
+        ),
+        (
+            "a new DM on a restricted card",
+            json!({"scopes": ["dev:channels:read", "dev:messages:read", "dev:inbox:read", "dev:dms:open"], "channelIds": [ch]}),
+        ),
+        (
+            "the roster on a restricted card",
+            json!({"scopes": ["dev:members:read"], "channelIds": [ch]}),
+        ),
+    ] {
+        let mut request = json!({"name": what, "tool": "cli", "currentPassword": PASSWORD});
+        for (key, value) in body.as_object().expect("object") {
+            request[key] = value.clone();
+        }
+        let reply = w
+            .send(
+                Method::POST,
+                &dev_path(w.ws, "/credentials"),
+                Some(&member.jwt),
+                Some(request),
+            )
+            .await;
+        expect_code(&reply, 400, "dev_scope_combination", what);
+    }
+    assert_eq!(
+        rows_before().await,
+        start,
+        "a refused combination stored a row"
+    );
+
+    // Coherent sets go through (a member, under the default switch).
+    let _ = w
+        .must_issue_card(&member, "읽기만", &read_only_scopes())
+        .await;
+    let _ = w.must_issue_card(&member, "전부", &all_scopes()).await;
+    let restricted = w
+        .send(
+            Method::POST,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member.jwt),
+            Some(json!({
+                "name": "고른 채널만", "tool": "grok_build", "currentPassword": PASSWORD,
+                "scopes": ["dev:channels:read", "dev:messages:read", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:read-state:write"],
+                "channelIds": [ch],
+            })),
+        )
+        .await;
+    expect_status(
+        &restricted,
+        201,
+        "a restricted card with search and reactions",
+    );
+    assert_eq!(restricted.json()["tool"], "grok_build");
+    let roster_only = w
+        .send(
+            Method::POST,
+            &dev_path(w.ws, "/credentials"),
+            Some(&member.jwt),
+            Some(json!({
+                "name": "명부만", "tool": "antigravity", "currentPassword": PASSWORD,
+                "scopes": ["dev:members:read"],
+            })),
+        )
+        .await;
+    expect_status(&roster_only, 201, "the roster needs nothing else");
+    assert_eq!(
+        roster_only.json()["scopes"],
+        json!(["dev:identity", "dev:members:read"])
+    );
+}
+
+/// R32 · 증보 D14 2 · D29 · I-12 — the role ceiling on **every use**: a member's card that carries
+/// every scope keeps working as a member; the moment the role becomes `guest` by a path that
+/// sweeps nothing (a direct row update), the next request may read but not write — REST answers
+/// 403 `dev_scope_denied`, the MCP lists no `oort_me_post` and refuses to call it, whoami shows the
+/// write scopes as blocked. Back to member, the same (unrevoked) card writes again. Remove the
+/// role check in the door and the guest's post is a 201.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn a_member_turned_guest_by_any_path_reads_only_on_the_next_request() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let holder = w.person("member", "최민수").await;
+    let ch = seed_channel(&w.su, w.ws, "public", &[holder.id]).await;
+    let card = w.must_issue_card(&holder, "민수-전부", &all_scopes()).await;
+    expect_status(
+        &w.post_as(
+            &card.secret,
+            ch,
+            json!({"body": "멤버일 때", "clientMsgId": Uuid::new_v4()}),
+        )
+        .await,
+        201,
+        "a member's card sends",
+    );
+
+    w.set_role_raw(holder.id, "guest").await;
+    assert!(
+        !w.is_token_revoked(card.id).await,
+        "the raw path swept nothing"
+    );
+    let before = w.message_count(ch).await;
+    expect_code(
+        &w.post_as(
+            &card.secret,
+            ch,
+            json!({"body": "게스트로는 못 보냄", "clientMsgId": Uuid::new_v4()}),
+        )
+        .await,
+        403,
+        "dev_scope_denied",
+        "a guest's card sending",
+    );
+    let tools = mcp_tool_names(&w.mcp_rpc(&card.secret, "tools/list", json!({})).await);
+    assert!(!tools.contains("oort_me_post"), "{tools:?}");
+    assert!(tools.contains("oort_me_read"), "{tools:?}");
+    let called = w
+        .mcp_rpc(
+            &card.secret,
+            "tools/call",
+            json!({"name": "oort_me_post", "arguments": {"channelId": ch, "body": "MCP로도 못 보냄", "clientMsgId": Uuid::new_v4()}}),
+        )
+        .await;
+    assert!(
+        called.status != 200
+            || called.json()["error"].is_object()
+            || called.json()["result"]["isError"] == json!(true),
+        "the guest's MCP post is refused: {}",
+        called.text()
+    );
+    assert_eq!(
+        w.message_count(ch).await,
+        before,
+        "nothing was sent as a guest"
+    );
+    let me = w.whoami(&card.secret).await;
+    expect_status(&me, 200, "a guest's whoami");
+    let blocked: BTreeSet<String> = me.json()["cappedScopes"]
+        .as_array()
+        .expect("cappedScopes")
+        .iter()
+        .map(|scope| scope.as_str().expect("scope").to_string())
+        .collect();
+    assert!(blocked.contains("dev:messages:write"), "{blocked:?}");
+    assert!(!blocked.contains("dev:messages:read"), "{blocked:?}");
+    expect_status(
+        &w.get_as(&card.secret, &format!("/v1/workspaces/{}/channels", w.ws))
+            .await,
+        200,
+        "a guest's card still reads",
+    );
+
+    // Control: the same card, the role back to member — the write opens again (nothing was revoked).
+    w.set_role_raw(holder.id, "member").await;
+    expect_status(
+        &w.post_as(
+            &card.secret,
+            ch,
+            json!({"body": "다시 멤버", "clientMsgId": Uuid::new_v4()}),
+        )
+        .await,
+        201,
+        "the member's card sends again",
+    );
+}
+
+/// 증보 D13 · D29 · T29: becoming a guest through the real role route ends the person's cards,
+/// login lineages and waiting browser-login codes in the same transaction, and making the person
+/// a member again revives none of them. Remove the sweep in the role change and the card answers
+/// 200 again after the second change.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn becoming_a_guest_through_the_role_route_revokes_every_connection_for_good() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let holder = w.person("member", "최민수").await;
+    let bystander = w.person("member", "정유진").await;
+    let card = w.must_issue_card(&holder, "민수-전부", &all_scopes()).await;
+    let read_card = w
+        .must_issue_card(&holder, "민수-읽기", &read_only_scopes())
+        .await;
+    let other = w
+        .must_issue_card(&bystander, "유진", &read_only_scopes())
+        .await;
+    // A waiting browser-login code of the holder (the shape an approval leaves).
+    sqlx::query(
+        "INSERT INTO dev_login_authorization \
+           (workspace_id, member_id, request_nonce, client_id, redirect_uri, resource, \
+            requested_scopes, approved_scopes, code_challenge, code_challenge_method, \
+            status, code_hash, code_expires_at) \
+         VALUES ($1, $2, gen_random_uuid(), 'oort-cli', 'http://127.0.0.1:24680/callback', \
+                 'https://example.test/v1/mcp/me', ARRAY['dev:identity']::text[], \
+                 ARRAY['dev:identity']::text[], 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', 'S256', 'approved', \
+                 digest('pending-code', 'sha256'), now() + interval '60 seconds')",
+    )
+    .bind(w.ws)
+    .bind(holder.id)
+    .execute(&w.su)
+    .await
+    .expect("seed a waiting code");
+
+    let demoted = w
+        .send(
+            Method::PATCH,
+            &format!("/v1/workspaces/{}/members/{}/role", w.ws, holder.id),
+            Some(&owner.jwt),
+            Some(json!({"role": "guest"})),
+        )
+        .await;
+    expect_status(&demoted, 200, "the owner makes the member a guest");
+    assert!(
+        w.is_token_revoked(card.id).await,
+        "the full card is revoked"
+    );
+    assert!(
+        w.is_token_revoked(read_card.id).await,
+        "the read-only card is revoked too"
+    );
+    let waiting: String = sqlx::query_scalar(
+        "SELECT status FROM dev_login_authorization WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(holder.id)
+    .fetch_one(&w.su)
+    .await
+    .expect("read the waiting code");
+    assert_eq!(waiting, "revoked", "the waiting code is burned");
+    assert!(
+        !w.is_token_revoked(other.id).await,
+        "nobody else's card moved"
+    );
+
+    let promoted = w
+        .send(
+            Method::PATCH,
+            &format!("/v1/workspaces/{}/members/{}/role", w.ws, holder.id),
+            Some(&owner.jwt),
+            Some(json!({"role": "member"})),
+        )
+        .await;
+    expect_status(&promoted, 200, "a member again");
+    expect_status(
+        &w.whoami(&card.secret).await,
+        401,
+        "the full card stays dead",
+    );
+    expect_status(
+        &w.whoami(&read_card.secret).await,
+        401,
+        "the read card stays dead",
+    );
+    expect_status(
+        &w.whoami(&other.secret).await,
+        200,
+        "the bystander's card works",
+    );
+}
+
+/// R32 · 증보 D29 · I-6: a guest's connection reads exactly what the same guest's app session
+/// reads — the channel list (an uninvited channel absent from both), a channel's messages, a
+/// thread, the inbox — and an uninvited channel's messages are refused alike.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn a_guests_connection_reads_what_the_guests_app_session_reads() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let guest = w.person("guest", "정유진").await;
+    let invited = seed_channel(&w.su, w.ws, "public", &[owner.id, guest.id]).await;
+    let uninvited = seed_channel(&w.su, w.ws, "public", &[owner.id]).await;
+    let root = w
+        .post_as(
+            &owner.jwt,
+            invited,
+            json!({"body": "게스트도 보는 글", "clientMsgId": Uuid::new_v4()}),
+        )
+        .await;
+    expect_status(&root, 201, "a root in the invited channel");
+    let root_id = posted_id(&root);
+    expect_status(
+        &w.post_as(
+            &owner.jwt,
+            invited,
+            json!({"body": "답글", "clientMsgId": Uuid::new_v4(), "rootId": root_id}),
+        )
+        .await,
+        201,
+        "a reply",
+    );
+    expect_status(
+        &w.post_as(
+            &owner.jwt,
+            uninvited,
+            json!({"body": "게스트는 못 보는 글", "clientMsgId": Uuid::new_v4()}),
+        )
+        .await,
+        201,
+        "a message in the uninvited channel",
+    );
+    // A server-written notice that names its owner: a guest reads the nameless copy (#6521).
+    let notice = w
+        .say_raw(
+            invited,
+            owner.id,
+            "이도현님의 개인 에이전트예요",
+            json!({"source": "server.subscription_agent.notice.v1", "subscription_notice": "non_owner"}),
+        )
+        .await;
+    // A mention of the guest: an inbox item, so the inbox leg compares a real item.
+    let mention = w
+        .say_raw(
+            invited,
+            owner.id,
+            "유진님 확인 부탁해요",
+            json!({"mention_member_ids": [guest.id.to_string()]}),
+        )
+        .await;
+    let card = w
+        .must_issue_card(&guest, "유진-읽기", &read_only_scopes())
+        .await;
+
+    let channels_path = format!("/v1/workspaces/{}/channels", w.ws);
+    let paths = [
+        channels_path.clone(),
+        format!("/v1/workspaces/{}/channels/{invited}/messages", w.ws),
+        format!(
+            "/v1/workspaces/{}/channels/{invited}/messages/{root_id}/replies",
+            w.ws
+        ),
+        format!("/v1/workspaces/{}/inbox", w.ws),
+    ];
+    for path in &paths {
+        let app = w.get_as(&guest.jwt, path).await;
+        let dev = w.get_as(&card.secret, path).await;
+        expect_status(&app, 200, &format!("app {path}"));
+        expect_status(&dev, 200, &format!("dev {path}"));
+        assert_eq!(
+            dev.json(),
+            app.json(),
+            "the connection and the session differ on {path}"
+        );
+    }
+    let history = w
+        .get_as(
+            &card.secret,
+            &format!("/v1/workspaces/{}/channels/{invited}/messages", w.ws),
+        )
+        .await
+        .text();
+    assert!(
+        history.contains(&notice.to_string()),
+        "the notice is in the page"
+    );
+    assert!(
+        !history.contains("이도현님의 개인 에이전트예요"),
+        "the guest's connection reads the owner's name a guest's session does not"
+    );
+    assert!(
+        history.contains("개인 에이전트예요. 팀이 함께 부르는 에이전트는"),
+        "the guest-safe copy"
+    );
+    let inbox = w
+        .get_as(&card.secret, &format!("/v1/workspaces/{}/inbox", w.ws))
+        .await
+        .text();
+    assert!(
+        inbox.contains(&mention.to_string()),
+        "the inbox leg compared a real item: {inbox}"
+    );
+    let listed: Vec<String> = w.get_as(&card.secret, &channels_path).await.json()["channels"]
+        .as_array()
+        .expect("channels")
+        .iter()
+        .map(|channel| channel["id"].as_str().expect("id").to_string())
+        .collect();
+    assert!(listed.contains(&invited.to_string()));
+    assert!(
+        !listed.contains(&uninvited.to_string()),
+        "an uninvited channel is listed"
+    );
+    let foreign = format!("/v1/workspaces/{}/channels/{uninvited}/messages", w.ws);
+    let app = w.get_as(&guest.jwt, &foreign).await;
+    let dev = w.get_as(&card.secret, &foreign).await;
+    assert_ne!(app.status, 200, "the app session read an uninvited channel");
+    assert_eq!(
+        dev.status,
+        app.status,
+        "an uninvited channel: {} vs {}",
+        dev.text(),
+        app.text()
+    );
+    assert!(!dev.text().contains("게스트는 못 보는 글"));
+}
+
+/// 증보 D16 · D29 · I-9: 「게스트의 연결 허용」 is stored, changed only through the dedicated route
+/// (explicit `null` is 400, a member cannot change it), recorded as one audit row per change and
+/// none for a no-op; off refuses a guest's connection (403 `dev_access_denied`, REST and MCP) and
+/// a guest's issuance from the next request without revoking anything or touching a member; on
+/// again, the same card works. A removed guest's card reads nothing.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn the_guest_toggle_refuses_guest_connections_from_the_next_request() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let member = w.person("member", "최민수").await;
+    let guest = w.person("guest", "정유진").await;
+    let guest_card = w.must_issue_card(&guest, "유진", &read_only_scopes()).await;
+    let member_card = w
+        .must_issue_card(&member, "민수", &read_only_scopes())
+        .await;
+    expect_status(&w.whoami(&guest_card.secret).await, 200, "a guest's card");
+
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"guestsAllowed": null}))
+            .await,
+        400,
+        "explicit null",
+    );
+    expect_status(
+        &w.patch_policy(&member.jwt, json!({"guestsAllowed": false}))
+            .await,
+        403,
+        "a member cannot change it",
+    );
+    expect_status(
+        &w.patch_policy(&guest_card.secret, json!({"guestsAllowed": false}))
+            .await,
+        403,
+        "a developer token cannot change it",
+    );
+    let off = w
+        .patch_policy(&owner.jwt, json!({"guestsAllowed": false}))
+        .await;
+    expect_status(&off, 200, "the owner turns guests off");
+    assert_eq!(off.json()["guestsAllowed"], json!(false));
+    assert_eq!(off.json()["revokedTokens"], json!(0));
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"guestsAllowed": false}))
+            .await,
+        200,
+        "the same value again",
+    );
+    let rows = w.audit_rows("dev_token.guests_allowed_updated").await;
+    assert_eq!(
+        rows.len(),
+        1,
+        "one row per change, none for a no-op: {rows:?}"
+    );
+    assert_eq!(rows[0]["before"], json!(true));
+    assert_eq!(rows[0]["after"], json!(false));
+
+    expect_code(
+        &w.whoami(&guest_card.secret).await,
+        403,
+        "dev_access_denied",
+        "guest whoami",
+    );
+    let mcp = w.mcp_rpc(&guest_card.secret, "tools/list", json!({})).await;
+    assert_eq!(mcp.status, 403, "{}", mcp.text());
+    expect_code(
+        &w.issue_card(&guest, "유진-새로", &read_only_scopes()).await,
+        403,
+        "dev_access_denied",
+        "a guest's issuance",
+    );
+    assert!(
+        !w.is_token_revoked(guest_card.id).await,
+        "turning guests off revokes nothing"
+    );
+    expect_status(
+        &w.whoami(&member_card.secret).await,
+        200,
+        "a member is untouched",
+    );
+
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"guestsAllowed": true}))
+            .await,
+        200,
+        "on again",
+    );
+    expect_status(
+        &w.whoami(&guest_card.secret).await,
+        200,
+        "the same guest card works again",
+    );
+
+    // A removed guest reads nothing (the door's own predicate).
+    sqlx::query("UPDATE member SET deleted_at = now() WHERE workspace_id = $1 AND id = $2")
+        .bind(w.ws)
+        .bind(guest.id)
+        .execute(&w.su)
+        .await
+        .expect("remove the guest");
+    expect_status(
+        &w.whoami(&guest_card.secret).await,
+        401,
+        "a removed guest's card",
+    );
+    expect_status(
+        &w.get_as(
+            &guest_card.secret,
+            &format!("/v1/workspaces/{}/channels", w.ws),
+        )
+        .await,
+        401,
+        "a removed guest's channel list",
+    );
+}
+
+/// 증보 D13: narrowing `members -> admins` sweeps a guest's connections too, in the same
+/// transaction, and widening back revives none of them.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6817)"]
+async fn narrowing_to_admins_sweeps_guest_connections_for_good() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let owner = w.person("owner", "이도현").await;
+    let guest = w.person("guest", "정유진").await;
+    let guest_card = w.must_issue_card(&guest, "유진", &read_only_scopes()).await;
+    let owner_card = w.must_issue_card(&owner, "도현", &read_only_scopes()).await;
+    let narrow = w
+        .patch_policy(&owner.jwt, json!({"policy": "admins"}))
+        .await;
+    expect_status(&narrow, 200, "members -> admins");
+    assert!(narrow.json()["revokedTokens"].as_u64().unwrap_or(0) >= 1);
+    assert!(
+        w.is_token_revoked(guest_card.id).await,
+        "the guest's card is revoked"
+    );
+    assert!(
+        !w.is_token_revoked(owner_card.id).await,
+        "the owner's card stays"
+    );
+    expect_status(
+        &w.patch_policy(&owner.jwt, json!({"policy": "members"}))
+            .await,
+        200,
+        "admins -> members",
+    );
+    expect_status(
+        &w.whoami(&guest_card.secret).await,
+        401,
+        "the guest's card stays dead",
+    );
 }

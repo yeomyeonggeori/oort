@@ -1542,9 +1542,10 @@ async fn the_operators_check_sql_agrees_with_the_sweep_and_would_notice_a_refere
         .collect();
     assert_eq!(
         fks.len(),
-        7,
-        "the seven foreign keys into attachment (A1-A4, the self-media token, the video media row, \
-         and file_collection_item_attachment_fkey from ADR-0231 #6648): {fks:?}"
+        9,
+        "the nine foreign keys into attachment (A1-A4, the self-media token, the video media row, \
+         file_collection_item_attachment_fkey from ADR-0231 #6648, and \
+         file_vault_original_attachment_fkey + file_collection_event_attachment_fkey from ADR-0231 #6702): {fks:?}"
     );
     assert!(
         fks.iter().all(|key| key.ends_with("(known)")),
