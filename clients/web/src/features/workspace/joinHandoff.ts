@@ -1,8 +1,9 @@
-import { JOIN_URL_PARAMS } from "@momo/core/features/auth/deepLink";
+import { JOIN_URL_PARAMS, type JoinPrefill } from "@momo/core/features/auth/deepLink";
 import type { EntryDecision } from "@/features/auth/entryInput";
 
 // =============================================================================
-// 「이미 있는 곳에 참여」가 로그인 화면으로 링크를 넘기는 길 (#5785, QA 14 1단).
+// 「초대로 참여」(옛 「이미 있는 곳에 참여」)가 링크를 다루는 길 (#5785, QA 14 1단 → #6849).
+// #6849부터 지금 서버의 초대는 로그아웃 없이 창 안에서 참여한다(`AddWorkspaceDialog`). 아래 넘김 설명은 그 앞의 기록이다.
 //
 // 앱은 로그인을 하나만 든다(세션 묶음과 전환은 ADR-0161 4b-3, 아직 없음). 그래서 로그인한 채로는
 // 다른 워크스페이스에 들어갈 수 없고, 참여는 「로그아웃 → 로그인 화면」이다. 이 파일은 그 넘김의
@@ -52,6 +53,25 @@ export function joinTargetFromEntry(decision: EntryDecision): JoinEntryResult {
     case "invalid":
       return { ok: false, reason: "invalid", message: decision.message };
   }
+}
+
+/**
+ * 로그인한 채 받은 참여 링크(ADR-0227 D8 · I-9, #6849)에서 확인 걸음이 물을 대상. 초대 코드가 있으면 그 초대,
+ * 서버 주소만 있으면 **다른** 서버일 때만 그 주소다. 지금 서버의 주소만 실린 링크는 더할 것이 없어 null(창을 열지 않음).
+ * 링크는 대상을 정할 뿐이다: 더하거나 바꾸는 일은 사람이 확인 걸음에서 「계속」을 누른 뒤에만 일어난다.
+ */
+export function joinTargetFromSignedInLink(
+  prefill: JoinPrefill | null,
+  currentBase: string
+): JoinTarget | null {
+  if (!prefill) return null;
+  if (prefill.inviteCode !== "") {
+    return { kind: "invite", serverUrl: prefill.serverUrl, inviteCode: prefill.inviteCode };
+  }
+  if (prefill.serverUrl !== "" && !isSameServer(prefill.serverUrl, currentBase)) {
+    return { kind: "server", serverUrl: prefill.serverUrl };
+  }
+  return null;
 }
 
 /**

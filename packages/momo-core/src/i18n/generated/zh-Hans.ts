@@ -831,6 +831,12 @@ export const catalog: MessageCatalog = {
       "value": "登录到其他工作区"
     }
   ],
+  "auth.signIn.reauthWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "这是此设备之前登录过的工作区。重新登录时无法更改。"
+    }
+  ],
   "auth.signIn.tooManyAttempts": [
     {
       "type": 0,
@@ -6875,6 +6881,136 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新消息"
+    }
+  ],
+  "workspace.add.accountBody": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " · 当前工作区保持登录。"
+    }
+  ],
+  "workspace.add.createdGuide": [
+    {
+      "type": 0,
+      "value": "其他人通过邀请链接加入。点击“登录”后会再确认一次密码。"
+    }
+  ],
+  "workspace.add.emailHint": [
+    {
+      "type": 0,
+      "value": "你在该工作区使用的邮箱。"
+    }
+  ],
+  "workspace.add.enterLater": [
+    {
+      "type": 0,
+      "value": "稍后登录"
+    }
+  ],
+  "workspace.add.enterPasswordHint": [
+    {
+      "type": 0,
+      "value": "与你在当前工作区使用的密码相同。新工作区中的账号已用同一密码创建。"
+    }
+  ],
+  "workspace.add.enterTitle": [
+    {
+      "type": 0,
+      "value": "登录 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.add.joinEmailHint": [
+    {
+      "type": 0,
+      "value": "你将在此工作区使用的邮箱。"
+    }
+  ],
+  "workspace.add.joinPasswordHint": [
+    {
+      "type": 0,
+      "value": "每个工作区的账号各自独立。可以与当前工作区的密码不同。"
+    }
+  ],
+  "workspace.add.joinSubmit": [
+    {
+      "type": 0,
+      "value": "加入并登录"
+    }
+  ],
+  "workspace.add.linkBody": [
+    {
+      "type": 0,
+      "value": "你通过收到的链接打开了此页面。在你点击“继续”之前，不会添加或切换任何内容。"
+    }
+  ],
+  "workspace.add.linkTargetInvite": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 的邀请链接。"
+    }
+  ],
+  "workspace.add.linkTargetServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 的地址。"
+    }
+  ],
+  "workspace.add.linkTitle": [
+    {
+      "type": 0,
+      "value": "要加入这个工作区吗？"
+    }
+  ],
+  "workspace.add.passwordHint": [
+    {
+      "type": 0,
+      "value": "每个工作区的账号各自独立。请输入该工作区的密码。"
+    }
+  ],
+  "workspace.add.serverLabel": [
+    {
+      "type": 0,
+      "value": "服务器"
+    }
+  ],
+  "workspace.add.signInLead": [
+    {
+      "type": 0,
+      "value": "用工作区名称、邮箱和密码登录。当前工作区保持不变。"
+    }
+  ],
+  "workspace.add.signInTitle": [
+    {
+      "type": 0,
+      "value": "我已有账号"
+    }
+  ],
+  "workspace.add.slugLabel": [
+    {
+      "type": 0,
+      "value": "英文名称"
+    }
+  ],
+  "workspace.add.workspaceHint": [
+    {
+      "type": 0,
+      "value": "创建时设定的英文名称。也可以填写工作区 ID。"
     }
   ],
   "workspace.rail.reauthLabel": [

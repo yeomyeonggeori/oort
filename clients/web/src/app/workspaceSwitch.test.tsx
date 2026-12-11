@@ -102,6 +102,11 @@ const WORKSPACE_FIXTURES: Record<
     message: "감마 아키텍처 메모",
     draft: "감마 초안",
   },
+  "00000000-0000-7000-8000-0000000000a4": {
+    name: "델타연구소",
+    message: "델타 실험 일지",
+    draft: "델타 초안",
+  },
 };
 
 vi.mock("@/app/AppShell", async () => {
@@ -204,6 +209,8 @@ import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
 import {
   WORKSPACE_SWITCH_SLOW_MS,
+  beginWorkspaceAdd,
+  endWorkspaceAdd,
   resetWorkspaceSwitchForTest,
 } from "@/app/workspaceSwitch";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -216,9 +223,11 @@ const SERVER = "https://oort.example.test";
 const WS1 = "00000000-0000-7000-8000-0000000000a1";
 const WS2 = "00000000-0000-7000-8000-0000000000a2";
 const WS3 = "00000000-0000-7000-8000-0000000000a3";
+const WS4 = "00000000-0000-7000-8000-0000000000a4";
 const M1 = "00000000-0000-7000-8000-000000000101";
 const M2 = "00000000-0000-7000-8000-000000000102";
 const M3 = "00000000-0000-7000-8000-000000000103";
+const M4 = "00000000-0000-7000-8000-000000000104";
 
 function loginFor(
   memberId: string,
@@ -244,6 +253,7 @@ function loginFor(
 const SESSION_1 = loginFor(M1, WS1, "alpha", "구성원1", "1");
 const SESSION_2 = loginFor(M2, WS2, "beta", "구성원2", "2");
 const SESSION_3 = loginFor(M3, WS3, "gamma", "구성원3", "3");
+const SESSION_4 = loginFor(M4, WS4, "delta", "구성원4", "4");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -276,8 +286,18 @@ async function seedThreeAccounts() {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).endsWith("/v1/auth/login")) {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { email?: string };
-        const res = body.email?.startsWith("gamma@") ? SESSION_3 : SESSION_2;
+        const body = JSON.parse(String(init?.body ?? "{}")) as { email?: string; password?: string };
+        if (body.password === "wrong") {
+          return new Response(JSON.stringify({ error: { message: "invalid credentials" } }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const res = body.email?.startsWith("gamma@")
+          ? SESSION_3
+          : body.email?.startsWith("delta@")
+            ? SESSION_4
+            : SESSION_2;
         return new Response(JSON.stringify(res), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -628,7 +648,14 @@ describe("Acceptance #5 — 20초 초과 안내 · 실패 복귀 · 전환 중 �
     const workspaceInput = host!.querySelector<HTMLInputElement>('[data-testid="login-workspace"]')!;
     expect(emailInput.value).toBe("beta@example.test");
     expect(passwordInput.value).toBe("");
-    expect(workspaceInput.value).toBe(WS2);
+    // #6849: 칸은 날 ID가 아니라 이 기기 장부의 이름을 보이고 고칠 수 없다(보내는 값은 그대로 ID).
+    expect(workspaceInput.value).toBe("베타엔지니어링");
+    expect(workspaceInput.value).not.toBe(WS2);
+    expect(workspaceInput.readOnly).toBe(true);
+    expect(host!.querySelector("#connect-workspace-hint")?.textContent).toBe(
+      "이 기기에 로그인해 두었던 워크스페이스예요. 다시 로그인할 때는 바꿀 수 없어요."
+    );
+    expect(host!.querySelector('[data-testid="login-workspace-toggle"]')).toBeNull();
 
     // 「뒤로」를 누르면 앞 워크스페이스(1번)가 그대로 유지된다
     await act(async () => {
@@ -720,5 +747,122 @@ describe("장부 이름 사본과 스냅샷 참조 안정성", () => {
     expect(updatedSnap).not.toBe(firstSnap);
     expect(updatedSnap.accounts[0]?.workspaceName).toBe("새이름팀");
     expect(localStorage.getItem("momo.web.session.v1")).toBe(rawSessionBefore);
+  });
+});
+
+// =============================================================================
+// #6849 (ADR-0227 D8 · I-8) — 로그인한 채 「워크스페이스 추가」가 계정을 더한다. 대화상자가 하는 일 그대로
+// (`beginWorkspaceAdd` → `addAccount` → `endWorkspaceAdd`)를 실제 App · session.ts 위에서 돌린다.
+// =============================================================================
+
+async function addLikeTheDialog(
+  credentials: { email: string; password: string; workspace?: string },
+  label: string
+) {
+  const fromSlot = sessionMod.getCurrentSlot();
+  expect(beginWorkspaceAdd({ fromSession: SESSION_1, fromSlot, targetLabel: label })).toBe(true);
+  try {
+    return await sessionMod.addAccount(credentials);
+  } finally {
+    endWorkspaceAdd();
+  }
+}
+
+describe("#6849 — 로그아웃 없이 더하기: 타일 +1 · 새 워크스페이스로 전환 · 앞 계정 그대로", () => {
+  it("더한 순간 앞 셸이 내려가고(첫 그림부터 앞 내용 0) 새 칸이 열린다. 방금 받은 로그인을 써서 회전을 더 하지 않는다", async () => {
+    await mountOnSlot1();
+    const restoresBefore = mocks.restoreCalls;
+    const gate = deferred<unknown[]>();
+    mocks.listChannelsImpl = () => gate.promise;
+    let result: Awaited<ReturnType<typeof addLikeTheDialog>> | null = null;
+
+    await act(async () => {
+      result = await addLikeTheDialog({ email: "delta@example.test", password: "pw", workspace: "delta" }, "delta");
+      await Promise.resolve();
+    });
+
+    expect(result).toEqual({ kind: "added", slot: 4 });
+    expect(sessionMod.getCurrentSlot()).toBe(4);
+    // 전환 상태로 올라가 앞 워크스페이스의 셸 · 대화 · 초안이 DOM에 없다(첫 내용 응답 전).
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="active-app-shell"]')).toBeNull();
+    expect(host!.textContent).not.toContain("알파 비밀 회의 안건");
+    expect(host!.textContent).not.toContain("알파 작성 중인 초안");
+    expect(mocks.realtimeDisposed).toContain(WS1);
+
+    await act(async () => {
+      gate.resolve([]);
+      await gate.promise;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS4);
+    // 더하기가 받은 로그인으로 열었다: 새 칸에서 복원 회전을 하지 않았다.
+    expect(mocks.restoreCalls).toBe(restoresBefore);
+    // 타일이 하나 늘고, 앞 계정(1번)은 로그인한 채 그대로다.
+    const tiles = host!.querySelectorAll("[data-workspace-slot]");
+    expect(tiles.length).toBe(4);
+    expect(host!.querySelector('[data-workspace-slot="4"]')?.getAttribute("aria-current")).toBe("true");
+    expect(host!.querySelector('[data-workspace-slot="1"]')?.getAttribute("data-account-state")).toBe("ok");
+
+    // 앞 타일로 돌아가면 다시 로그인 없이 열린다(복원이 그 칸의 토큰으로 돈다).
+    mocks.restoreImpl = async () => (sessionMod.getCurrentSlot() === 1 ? SESSION_1 : null);
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-workspace-slot="1"]')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS1);
+    expect(host!.querySelector('[data-testid="onboarding-sign-in"]')).toBeNull();
+  });
+
+  it("이미 이 기기에 든 계정을 다시 더하면 타일 수는 그대로이고 그 계정으로 바뀐다", async () => {
+    await mountOnSlot1();
+    mocks.restoreImpl = async () => (sessionMod.getCurrentSlot() === 2 ? SESSION_2 : null);
+    let result: Awaited<ReturnType<typeof addLikeTheDialog>> | null = null;
+    await act(async () => {
+      result = await addLikeTheDialog({ email: "beta@example.test", password: "pw", workspace: "beta" }, "beta");
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result).toEqual({ kind: "existing", slot: 2 });
+    expect(sessionMod.getCurrentSlot()).toBe(2);
+    expect(host!.querySelectorAll("[data-workspace-slot]").length).toBe(3);
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS2);
+  });
+
+  it("더하다 거절되면(틀린 비밀번호) 지금 워크스페이스의 화면 · 세션 · 칸은 그대로다", async () => {
+    await mountOnSlot1();
+    const shellBefore = host!.querySelector('[data-testid="active-app-shell"]');
+    const ledgerBefore = localStorage.getItem("momo.accounts.ledger.v1");
+    await act(async () => {
+      await expect(
+        addLikeTheDialog({ email: "delta@example.test", password: "wrong", workspace: "delta" }, "delta")
+      ).rejects.toThrow();
+    });
+    expect(sessionMod.getCurrentSlot()).toBe(1);
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).toBeNull();
+    // 같은 셸 노드가 그대로다(내렸다 다시 세우지도 않았다).
+    expect(host!.querySelector('[data-testid="active-app-shell"]')).toBe(shellBefore);
+    expect(host!.querySelectorAll("[data-workspace-slot]").length).toBe(3);
+    expect(sessionMod.getAccessToken()).toBe("at-1");
+    if (ledgerBefore !== null) expect(localStorage.getItem("momo.accounts.ledger.v1")).toBe(ledgerBefore);
+  });
+
+  it("더하기가 아닌 칸 바뀜(타일 누름)은 더하기 표지를 쓰지 않는다: 끝난 더하기 뒤의 전환은 평소대로 복원한다", async () => {
+    await mountOnSlot1();
+    const restoresBefore = mocks.restoreCalls;
+    mocks.restoreImpl = async () => (sessionMod.getCurrentSlot() === 3 ? SESSION_3 : null);
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-workspace-slot="3"]')!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.restoreCalls).toBe(restoresBefore + 1);
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS3);
   });
 });

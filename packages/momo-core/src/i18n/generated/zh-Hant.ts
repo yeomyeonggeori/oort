@@ -831,6 +831,12 @@ export const catalog: MessageCatalog = {
       "value": "登入其他工作區"
     }
   ],
+  "auth.signIn.reauthWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "這是此裝置之前登入過的工作區。重新登入時無法變更。"
+    }
+  ],
   "auth.signIn.tooManyAttempts": [
     {
       "type": 0,
@@ -6875,6 +6881,136 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新訊息"
+    }
+  ],
+  "workspace.add.accountBody": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " · 目前的工作區保持登入。"
+    }
+  ],
+  "workspace.add.createdGuide": [
+    {
+      "type": 0,
+      "value": "其他人透過邀請連結加入。按下「登入」後會再確認一次密碼。"
+    }
+  ],
+  "workspace.add.emailHint": [
+    {
+      "type": 0,
+      "value": "你在該工作區使用的電子郵件。"
+    }
+  ],
+  "workspace.add.enterLater": [
+    {
+      "type": 0,
+      "value": "稍後登入"
+    }
+  ],
+  "workspace.add.enterPasswordHint": [
+    {
+      "type": 0,
+      "value": "與你在目前工作區使用的密碼相同。新工作區中的帳號已用同一密碼建立。"
+    }
+  ],
+  "workspace.add.enterTitle": [
+    {
+      "type": 0,
+      "value": "登入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.add.joinEmailHint": [
+    {
+      "type": 0,
+      "value": "你將在此工作區使用的電子郵件。"
+    }
+  ],
+  "workspace.add.joinPasswordHint": [
+    {
+      "type": 0,
+      "value": "每個工作區的帳號各自獨立。可以與目前工作區的密碼不同。"
+    }
+  ],
+  "workspace.add.joinSubmit": [
+    {
+      "type": 0,
+      "value": "加入並登入"
+    }
+  ],
+  "workspace.add.linkBody": [
+    {
+      "type": 0,
+      "value": "你透過收到的連結開啟了此頁面。在你按下「繼續」之前，不會新增或切換任何內容。"
+    }
+  ],
+  "workspace.add.linkTargetInvite": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 的邀請連結。"
+    }
+  ],
+  "workspace.add.linkTargetServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 的位址。"
+    }
+  ],
+  "workspace.add.linkTitle": [
+    {
+      "type": 0,
+      "value": "要加入這個工作區嗎？"
+    }
+  ],
+  "workspace.add.passwordHint": [
+    {
+      "type": 0,
+      "value": "每個工作區的帳號各自獨立。請輸入該工作區的密碼。"
+    }
+  ],
+  "workspace.add.serverLabel": [
+    {
+      "type": 0,
+      "value": "伺服器"
+    }
+  ],
+  "workspace.add.signInLead": [
+    {
+      "type": 0,
+      "value": "用工作區名稱、電子郵件和密碼登入。目前的工作區維持不變。"
+    }
+  ],
+  "workspace.add.signInTitle": [
+    {
+      "type": 0,
+      "value": "我已有帳號"
+    }
+  ],
+  "workspace.add.slugLabel": [
+    {
+      "type": 0,
+      "value": "英文名稱"
+    }
+  ],
+  "workspace.add.workspaceHint": [
+    {
+      "type": 0,
+      "value": "建立時設定的英文名稱。也可以填寫工作區 ID。"
     }
   ],
   "workspace.rail.reauthLabel": [

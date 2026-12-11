@@ -917,6 +917,7 @@ export const messageKeys = [
   "auth.signIn.invalidCredentials",
   "auth.signIn.link",
   "auth.signIn.otherWorkspace",
+  "auth.signIn.reauthWorkspaceHint",
   "auth.signIn.submit",
   "auth.signIn.submitting",
   "auth.signIn.suspended",
@@ -6143,16 +6144,23 @@ export const messageKeys = [
   "timeline.workTool.runComplete",
   "timeline.workTool.runEvent",
   "timeline.workTool.unknown",
+  "workspace.add.accountBody",
   "workspace.add.back",
   "workspace.add.cancel",
+  "workspace.add.createdGuide",
   "workspace.add.createLead",
   "workspace.add.createLeadNotOperator",
   "workspace.add.createTitle",
+  "workspace.add.emailHint",
+  "workspace.add.enterLater",
+  "workspace.add.enterPasswordHint",
+  "workspace.add.enterTitle",
   "workspace.add.joinChecking",
   "workspace.add.joinClaim",
   "workspace.add.joinConfirmAction",
   "workspace.add.joinConfirmBody",
   "workspace.add.joinConfirmTitle",
+  "workspace.add.joinEmailHint",
   "workspace.add.joinEmpty",
   "workspace.add.joinField",
   "workspace.add.joinHint",
@@ -6164,18 +6172,30 @@ export const messageKeys = [
   "workspace.add.joinOpenInvite",
   "workspace.add.joinOpenServer",
   "workspace.add.joinOpenTitle",
+  "workspace.add.joinPasswordHint",
   "workspace.add.joinPasteAction",
   "workspace.add.joinPasteBody",
   "workspace.add.joinPasteTitle",
   "workspace.add.joinSameServer",
+  "workspace.add.joinSubmit",
   "workspace.add.joinTargetInvite",
   "workspace.add.joinTargetInviteOnly",
   "workspace.add.joinTargetServer",
   "workspace.add.joinTitle",
   "workspace.add.joinUnreachable",
   "workspace.add.lead",
+  "workspace.add.linkBody",
+  "workspace.add.linkTargetInvite",
+  "workspace.add.linkTargetServer",
+  "workspace.add.linkTitle",
   "workspace.add.operatorContact",
+  "workspace.add.passwordHint",
+  "workspace.add.serverLabel",
+  "workspace.add.signInLead",
+  "workspace.add.signInTitle",
+  "workspace.add.slugLabel",
   "workspace.add.title",
+  "workspace.add.workspaceHint",
   "workspace.create.created",
   "workspace.create.idLabel",
   "workspace.create.lead",
@@ -7495,6 +7515,7 @@ export const argumentSpecs = {
   "auth.signIn.invalidCredentials": {},
   "auth.signIn.link": {},
   "auth.signIn.otherWorkspace": {},
+  "auth.signIn.reauthWorkspaceHint": {},
   "auth.signIn.submit": {},
   "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
@@ -14680,16 +14701,27 @@ export const argumentSpecs = {
   "timeline.workTool.runComplete": {},
   "timeline.workTool.runEvent": {},
   "timeline.workTool.unknown": {},
+  "workspace.add.accountBody": {
+    "server": "string"
+  },
   "workspace.add.back": {},
   "workspace.add.cancel": {},
+  "workspace.add.createdGuide": {},
   "workspace.add.createLead": {},
   "workspace.add.createLeadNotOperator": {},
   "workspace.add.createTitle": {},
+  "workspace.add.emailHint": {},
+  "workspace.add.enterLater": {},
+  "workspace.add.enterPasswordHint": {},
+  "workspace.add.enterTitle": {
+    "name": "string"
+  },
   "workspace.add.joinChecking": {},
   "workspace.add.joinClaim": {},
   "workspace.add.joinConfirmAction": {},
   "workspace.add.joinConfirmBody": {},
   "workspace.add.joinConfirmTitle": {},
+  "workspace.add.joinEmailHint": {},
   "workspace.add.joinEmpty": {},
   "workspace.add.joinField": {},
   "workspace.add.joinHint": {},
@@ -14705,10 +14737,12 @@ export const argumentSpecs = {
     "server": "string"
   },
   "workspace.add.joinOpenTitle": {},
+  "workspace.add.joinPasswordHint": {},
   "workspace.add.joinPasteAction": {},
   "workspace.add.joinPasteBody": {},
   "workspace.add.joinPasteTitle": {},
   "workspace.add.joinSameServer": {},
+  "workspace.add.joinSubmit": {},
   "workspace.add.joinTargetInvite": {
     "server": "string"
   },
@@ -14721,8 +14755,22 @@ export const argumentSpecs = {
     "server": "string"
   },
   "workspace.add.lead": {},
+  "workspace.add.linkBody": {},
+  "workspace.add.linkTargetInvite": {
+    "server": "string"
+  },
+  "workspace.add.linkTargetServer": {
+    "server": "string"
+  },
+  "workspace.add.linkTitle": {},
   "workspace.add.operatorContact": {},
+  "workspace.add.passwordHint": {},
+  "workspace.add.serverLabel": {},
+  "workspace.add.signInLead": {},
+  "workspace.add.signInTitle": {},
+  "workspace.add.slugLabel": {},
   "workspace.add.title": {},
+  "workspace.add.workspaceHint": {},
   "workspace.create.created": {
     "name": "string"
   },
@@ -15730,6 +15778,7 @@ export interface MessageArgs {
   "auth.signIn.invalidCredentials": Record<string, never>;
   "auth.signIn.link": Record<string, never>;
   "auth.signIn.otherWorkspace": Record<string, never>;
+  "auth.signIn.reauthWorkspaceHint": Record<string, never>;
   "auth.signIn.submit": Record<string, never>;
   "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
@@ -20956,16 +21005,23 @@ export interface MessageArgs {
   "timeline.workTool.runComplete": Record<string, never>;
   "timeline.workTool.runEvent": Record<string, never>;
   "timeline.workTool.unknown": Record<string, never>;
+  "workspace.add.accountBody": { server: string };
   "workspace.add.back": Record<string, never>;
   "workspace.add.cancel": Record<string, never>;
+  "workspace.add.createdGuide": Record<string, never>;
   "workspace.add.createLead": Record<string, never>;
   "workspace.add.createLeadNotOperator": Record<string, never>;
   "workspace.add.createTitle": Record<string, never>;
+  "workspace.add.emailHint": Record<string, never>;
+  "workspace.add.enterLater": Record<string, never>;
+  "workspace.add.enterPasswordHint": Record<string, never>;
+  "workspace.add.enterTitle": { name: string };
   "workspace.add.joinChecking": Record<string, never>;
   "workspace.add.joinClaim": Record<string, never>;
   "workspace.add.joinConfirmAction": Record<string, never>;
   "workspace.add.joinConfirmBody": Record<string, never>;
   "workspace.add.joinConfirmTitle": Record<string, never>;
+  "workspace.add.joinEmailHint": Record<string, never>;
   "workspace.add.joinEmpty": Record<string, never>;
   "workspace.add.joinField": Record<string, never>;
   "workspace.add.joinHint": Record<string, never>;
@@ -20977,18 +21033,30 @@ export interface MessageArgs {
   "workspace.add.joinOpenInvite": { server: string };
   "workspace.add.joinOpenServer": { server: string };
   "workspace.add.joinOpenTitle": Record<string, never>;
+  "workspace.add.joinPasswordHint": Record<string, never>;
   "workspace.add.joinPasteAction": Record<string, never>;
   "workspace.add.joinPasteBody": Record<string, never>;
   "workspace.add.joinPasteTitle": Record<string, never>;
   "workspace.add.joinSameServer": Record<string, never>;
+  "workspace.add.joinSubmit": Record<string, never>;
   "workspace.add.joinTargetInvite": { server: string };
   "workspace.add.joinTargetInviteOnly": Record<string, never>;
   "workspace.add.joinTargetServer": { server: string };
   "workspace.add.joinTitle": Record<string, never>;
   "workspace.add.joinUnreachable": { server: string };
   "workspace.add.lead": Record<string, never>;
+  "workspace.add.linkBody": Record<string, never>;
+  "workspace.add.linkTargetInvite": { server: string };
+  "workspace.add.linkTargetServer": { server: string };
+  "workspace.add.linkTitle": Record<string, never>;
   "workspace.add.operatorContact": Record<string, never>;
+  "workspace.add.passwordHint": Record<string, never>;
+  "workspace.add.serverLabel": Record<string, never>;
+  "workspace.add.signInLead": Record<string, never>;
+  "workspace.add.signInTitle": Record<string, never>;
+  "workspace.add.slugLabel": Record<string, never>;
   "workspace.add.title": Record<string, never>;
+  "workspace.add.workspaceHint": Record<string, never>;
   "workspace.create.created": { name: string };
   "workspace.create.idLabel": Record<string, never>;
   "workspace.create.lead": Record<string, never>;

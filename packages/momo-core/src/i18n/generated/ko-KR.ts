@@ -7134,6 +7134,12 @@ export const catalog: MessageCatalog = {
       "value": "다른 워크스페이스로 로그인"
     }
   ],
+  "auth.signIn.reauthWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "이 기기에 로그인해 두었던 워크스페이스예요. 다시 로그인할 때는 바꿀 수 없어요."
+    }
+  ],
   "auth.signIn.submit": [
     {
       "type": 0,
@@ -46221,6 +46227,16 @@ export const catalog: MessageCatalog = {
       "value": "oort 도구"
     }
   ],
+  "workspace.add.accountBody": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " · 지금 워크스페이스는 로그인한 채로 그대로 있어요."
+    }
+  ],
   "workspace.add.back": [
     {
       "type": 0,
@@ -46231,6 +46247,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "취소"
+    }
+  ],
+  "workspace.add.createdGuide": [
+    {
+      "type": 0,
+      "value": "다른 사람은 초대 링크로 들어와요. 「들어가기」를 누르면 비밀번호를 한 번 확인해요."
     }
   ],
   "workspace.add.createLead": [
@@ -46249,6 +46271,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "새 워크스페이스 만들기"
+    }
+  ],
+  "workspace.add.emailHint": [
+    {
+      "type": 0,
+      "value": "그 워크스페이스에서 쓰는 이메일이에요."
+    }
+  ],
+  "workspace.add.enterLater": [
+    {
+      "type": 0,
+      "value": "나중에 들어가기"
+    }
+  ],
+  "workspace.add.enterPasswordHint": [
+    {
+      "type": 0,
+      "value": "지금 워크스페이스에서 쓰는 비밀번호와 같아요. 새 워크스페이스에 내 계정이 같은 비밀번호로 만들어졌어요."
+    }
+  ],
+  "workspace.add.enterTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 들어가기"
     }
   ],
   "workspace.add.joinChecking": [
@@ -46281,6 +46331,12 @@ export const catalog: MessageCatalog = {
       "value": "로그아웃하고 넘어갈까요?"
     }
   ],
+  "workspace.add.joinEmailHint": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 쓸 이메일이에요."
+    }
+  ],
   "workspace.add.joinEmpty": [
     {
       "type": 0,
@@ -46302,13 +46358,13 @@ export const catalog: MessageCatalog = {
   "workspace.add.joinLead": [
     {
       "type": 0,
-      "value": "주소나 초대 링크로 들어가요. 다른 서버는 로그아웃한 뒤 로그인 화면에서 그 링크를 넣고, 이 서버의 초대는 로그아웃한 뒤 로그인 화면에서 이어 가요."
+      "value": "초대 링크로 들어가요. 이 서버의 초대는 지금 워크스페이스를 그대로 두고 이 창에서 참여해요. 다른 서버는 로그아웃한 뒤 로그인 화면에서 그 링크를 넣어요."
     }
   ],
   "workspace.add.joinLeadWeb": [
     {
       "type": 0,
-      "value": "주소나 초대 링크로 들어가요. 다른 서버는 새 탭에서 열고, 이 서버의 초대는 로그아웃한 뒤 로그인 화면에서 이어 가요."
+      "value": "초대 링크로 들어가요. 이 서버의 초대는 지금 워크스페이스를 그대로 두고 이 창에서 참여해요. 다른 서버는 새 탭에서 열어요."
     }
   ],
   "workspace.add.joinNext": [
@@ -46355,6 +46411,12 @@ export const catalog: MessageCatalog = {
       "value": "새 탭에서 열까요?"
     }
   ],
+  "workspace.add.joinPasswordHint": [
+    {
+      "type": 0,
+      "value": "워크스페이스마다 계정이 따로예요. 지금 워크스페이스의 비밀번호와 달라도 돼요."
+    }
+  ],
   "workspace.add.joinPasteAction": [
     {
       "type": 0,
@@ -46376,7 +46438,13 @@ export const catalog: MessageCatalog = {
   "workspace.add.joinSameServer": [
     {
       "type": 0,
-      "value": "이미 이 서버에 있어요. 같은 서버의 다른 워크스페이스는 로그아웃한 뒤 로그인 화면의 「다른 워크스페이스로 로그인」에서 워크스페이스 ID로 들어가요."
+      "value": "이미 이 서버에 있어요. 이 서버의 다른 워크스페이스는 「이미 계정이 있어요」로 들어가거나, 받은 초대 링크를 넣어요."
+    }
+  ],
+  "workspace.add.joinSubmit": [
+    {
+      "type": 0,
+      "value": "참여하고 들어가기"
     }
   ],
   "workspace.add.joinTargetInvite": [
@@ -46408,7 +46476,7 @@ export const catalog: MessageCatalog = {
   "workspace.add.joinTitle": [
     {
       "type": 0,
-      "value": "이미 있는 곳에 참여"
+      "value": "초대로 참여"
     }
   ],
   "workspace.add.joinUnreachable": [
@@ -46427,16 +46495,84 @@ export const catalog: MessageCatalog = {
       "value": "새 워크스페이스를 만들거나, 이미 있는 워크스페이스에 들어가요."
     }
   ],
+  "workspace.add.linkBody": [
+    {
+      "type": 0,
+      "value": "받은 링크로 열었어요. 「계속」을 누르기 전에는 아무것도 더하거나 바꾸지 않아요."
+    }
+  ],
+  "workspace.add.linkTargetInvite": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 서버의 초대 링크예요."
+    }
+  ],
+  "workspace.add.linkTargetServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 서버의 주소예요."
+    }
+  ],
+  "workspace.add.linkTitle": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에 참여할까요?"
+    }
+  ],
   "workspace.add.operatorContact": [
     {
       "type": 0,
-      "value": "초대를 받았다면 「이미 있는 곳에 참여」로 들어갈 수 있어요. 없다면 이 서버를 운영하는 사람에게 문의하세요."
+      "value": "초대를 받았다면 「초대로 참여」로 들어갈 수 있어요. 없다면 이 서버를 운영하는 사람에게 문의하세요."
+    }
+  ],
+  "workspace.add.passwordHint": [
+    {
+      "type": 0,
+      "value": "워크스페이스마다 계정이 따로예요. 그 워크스페이스의 비밀번호를 넣어요."
+    }
+  ],
+  "workspace.add.serverLabel": [
+    {
+      "type": 0,
+      "value": "서버"
+    }
+  ],
+  "workspace.add.signInLead": [
+    {
+      "type": 0,
+      "value": "워크스페이스 이름 · 이메일 · 비밀번호로 들어가요. 지금 워크스페이스는 그대로 있어요."
+    }
+  ],
+  "workspace.add.signInTitle": [
+    {
+      "type": 0,
+      "value": "이미 계정이 있어요"
+    }
+  ],
+  "workspace.add.slugLabel": [
+    {
+      "type": 0,
+      "value": "영문 이름"
     }
   ],
   "workspace.add.title": [
     {
       "type": 0,
       "value": "워크스페이스 추가"
+    }
+  ],
+  "workspace.add.workspaceHint": [
+    {
+      "type": 0,
+      "value": "만들 때 정한 영문 이름이에요. 워크스페이스 ID도 받아요."
     }
   ],
   "workspace.create.created": [

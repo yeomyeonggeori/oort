@@ -29,6 +29,7 @@ function record(refreshToken: string, member = memberOf("m-1", WS1)) {
 
 const sent: Array<{ url: string; body: string; authorization: string | null }> = [];
 let loginAnswer: { status: number; body: unknown } = { status: 401, body: { error: { message: "no" } } };
+let joinAnswer: { status: number; body: unknown } = { status: 404, body: { error: { message: "invalid invite" } } };
 
 function stubServer() {
   vi.stubGlobal(
@@ -38,6 +39,9 @@ function stubServer() {
       sent.push({ url, body: String(init?.body ?? ""), authorization: new Headers(init?.headers).get("Authorization") });
       if (url.endsWith("/v1/auth/login")) {
         return new Response(JSON.stringify(loginAnswer.body), { status: loginAnswer.status, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.endsWith("/v1/join")) {
+        return new Response(JSON.stringify(joinAnswer.body), { status: joinAnswer.status, headers: { "Content-Type": "application/json" } });
       }
       return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
     })
@@ -72,6 +76,7 @@ beforeEach(() => {
   sessionStorage.clear();
   sent.length = 0;
   loginAnswer = { status: 401, body: { error: { message: "no" } } };
+  joinAnswer = { status: 404, body: { error: { message: "invalid invite" } } };
   stubServer();
   localStorage.setItem(LEGACY_SERVER_KEY, SERVER);
 });
@@ -150,6 +155,103 @@ describe("adding an account (D8)", () => {
     expect(session.switchAccount(1)).toBe(true);
     expect(session.getRefreshToken()).toBe("rt-1");
     expect(session.getAccessToken()).toBeNull();
+  });
+});
+
+describe("adding an account by invite (D8 ②, #6849)", () => {
+  const CODE = "Q".repeat(24);
+
+  it("a join that succeeds takes slot 2 under its own keys and leaves slot 1's sign-in as it was (I-8)", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const { session } = await boot();
+    const legacy = localStorage.getItem(LEGACY_SESSION_KEY);
+    joinAnswer = {
+      status: 200,
+      body: {
+        accessToken: "at-2",
+        refreshToken: "rt-2",
+        realtimeWebSocketUrl: "wss://oort.example.com/ws",
+        member: memberOf("m-2", WS2),
+        createdMember: true,
+      },
+    };
+    await expect(
+      session.addAccountByInvite({ code: CODE, email: "New@Example.com", password: "pw-new-1", displayName: "새사람" })
+    ).resolves.toEqual({ kind: "added", slot: 2 });
+    const join = sent.find((request) => request.url.endsWith("/v1/join"));
+    expect(join?.url.startsWith(SERVER)).toBe(true);
+    expect(JSON.parse(join!.body)).toMatchObject({ code: CODE, email: "new@example.com", password: "pw-new-1", displayName: "새사람" });
+    // The join is not adopted into the account that was on screen.
+    expect(localStorage.getItem(LEGACY_SESSION_KEY)).toBe(legacy);
+    expect(session.getCurrentSlot()).toBe(2);
+    expect(JSON.parse(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)!).refreshToken).toBe("rt-2");
+    expect(session.switchAccount(1)).toBe(true);
+    expect(session.getRefreshToken()).toBe("rt-1");
+  });
+
+  it("a join that is refused leaves the current account, its keys and the ledger as they were", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const { session } = await boot();
+    const before = snapshot();
+    joinAnswer = { status: 409, body: { error: { message: "invite already redeemed" } } };
+    await expect(session.addAccountByInvite({ code: CODE, email: "new@example.com", password: "pw" })).rejects.toThrow();
+    expect(snapshot()).toEqual(before);
+    expect(session.getCurrentSlot()).toBe(1);
+    expect(session.getRefreshToken()).toBe("rt-1");
+  });
+
+  it("refuses another origin before the invite is sent (I-15)", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const { session } = await boot();
+    await expect(
+      session.addAccountByInvite({ code: CODE, email: "new@example.com", password: "pw", server: "https://other.example.com" })
+    ).rejects.toThrow();
+    expect(sent).toEqual([]);
+  });
+
+  it("a full device (nine sign-ins) answers full and never sends the join: a join creates a member (O-1)", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const { session } = await boot();
+    for (let n = 2; n <= 9; n++) {
+      loginAnswer = {
+        status: 200,
+        body: {
+          accessToken: `at-${n}`,
+          refreshToken: `rt-${n}`,
+          realtimeWebSocketUrl: "wss://oort.example.com/ws",
+          member: memberOf(`m-${n}`, `00000000-0000-7000-8000-0000000000b${n}`),
+        },
+      };
+      await expect(session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: `team-${n}` })).resolves.toEqual({
+        kind: "added",
+        slot: n,
+      });
+    }
+    sent.length = 0;
+    joinAnswer = {
+      status: 200,
+      body: { accessToken: "at-x", refreshToken: "rt-x", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-x", WS2), createdMember: true },
+    };
+    await expect(session.addAccountByInvite({ code: CODE, email: "new@example.com", password: "pw" })).resolves.toEqual({ kind: "full" });
+    expect(sent.filter((request) => request.url.endsWith("/v1/join"))).toEqual([]);
+    expect(session.getCurrentSlot()).toBe(9);
+  });
+
+  it("the device is full at nine usable lines; a line waiting for its sign-in is not full (O-1)", async () => {
+    const { session } = await boot();
+    const row = (slot: number, state: "ok" | "reauth" = "ok") => ({
+      slot,
+      generation: `g-${slot}`,
+      origin: SERVER,
+      workspaceId: WS1,
+      memberId: `m-${slot}`,
+      addedAtMs: slot,
+      state,
+    });
+    const nine = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((slot) => row(slot));
+    expect(session.accountSlotsFull({ version: 1, rows: nine, lastSlot: 1 })).toBe(true);
+    expect(session.accountSlotsFull({ version: 1, rows: nine.slice(0, 8), lastSlot: 1 })).toBe(false);
+    expect(session.accountSlotsFull({ version: 1, rows: [...nine.slice(0, 8), row(9, "reauth")], lastSlot: 1 })).toBe(false);
   });
 });
 

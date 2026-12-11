@@ -2031,12 +2031,41 @@ export async function joinWithInvite(
   password: string,
   displayName?: string
 ): Promise<JoinResponse> {
+  const base = apiBase();
+  const joinResponse = await requestJoin(code, email, password, displayName, base);
+  adoptSignIn(joinResponse, base);
+  return joinResponse;
+}
+
+/**
+ * POST /v1/join WITHOUT adopting the answer (ADR-0227 D8 · I-8): the invite
+ * analogue of `authenticate`. Adding a workspace from the signed-in app leaves
+ * the current account untouched until the new account has a slot; `base` is
+ * the server the invite belongs to and the caller admits its origin first
+ * (I-15). Nothing is stored here.
+ */
+export function redeemInvite(
+  code: string,
+  email: string,
+  password: string,
+  displayName: string | undefined,
+  base: string
+): Promise<JoinResponse> {
+  return requestJoin(code, email, password, displayName, base);
+}
+
+async function requestJoin(
+  code: string,
+  email: string,
+  password: string,
+  displayName: string | undefined,
+  base: string
+): Promise<JoinResponse> {
   // Normalised rather than merely trimmed, and the derivations read the same
   // value: the row this creates will hold `lower(btrim(...))`, so deriving the
   // display name from any other spelling would name the account after a string
   // it does not contain (`ADA@…` had been shouting "ADA" back at people).
   const normalizedEmail = normalizeEmail(email);
-  const base = apiBase();
   const res = await rawRequest(
     "/v1/join",
     {
@@ -2059,9 +2088,7 @@ export async function joinWithInvite(
     true
   );
   if (!res.ok) throw parseError(res);
-  const joinResponse = joinResponseFromWire(res.json<unknown>());
-  adoptSignIn(joinResponse, base);
-  return joinResponse;
+  return joinResponseFromWire(res.json<unknown>());
 }
 
 /**

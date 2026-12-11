@@ -7713,6 +7713,12 @@ export const catalog: MessageCatalog = {
       "value": "Sign in to another workspace"
     }
   ],
+  "auth.signIn.reauthWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "The workspace this device was signed in to. It can't be changed when signing in again."
+    }
+  ],
   "auth.signIn.submit": [
     {
       "type": 0,
@@ -50036,6 +50042,16 @@ export const catalog: MessageCatalog = {
       "value": "oort tool"
     }
   ],
+  "workspace.add.accountBody": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " · Your current workspace stays signed in."
+    }
+  ],
   "workspace.add.back": [
     {
       "type": 0,
@@ -50046,6 +50062,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cancel"
+    }
+  ],
+  "workspace.add.createdGuide": [
+    {
+      "type": 0,
+      "value": "Others join with an invite link. “Sign in” asks for your password once."
     }
   ],
   "workspace.add.createLead": [
@@ -50064,6 +50086,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Create a new workspace"
+    }
+  ],
+  "workspace.add.emailHint": [
+    {
+      "type": 0,
+      "value": "The email you use in that workspace."
+    }
+  ],
+  "workspace.add.enterLater": [
+    {
+      "type": 0,
+      "value": "Sign in later"
+    }
+  ],
+  "workspace.add.enterPasswordHint": [
+    {
+      "type": 0,
+      "value": "Same as the password you use in your current workspace. Your account in the new workspace was created with it."
+    }
+  ],
+  "workspace.add.enterTitle": [
+    {
+      "type": 0,
+      "value": "Sign in to "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.add.joinChecking": [
@@ -50096,6 +50146,12 @@ export const catalog: MessageCatalog = {
       "value": "Sign out and continue?"
     }
   ],
+  "workspace.add.joinEmailHint": [
+    {
+      "type": 0,
+      "value": "The email you'll use in this workspace."
+    }
+  ],
   "workspace.add.joinEmpty": [
     {
       "type": 0,
@@ -50117,13 +50173,13 @@ export const catalog: MessageCatalog = {
   "workspace.add.joinLead": [
     {
       "type": 0,
-      "value": "Use an address or an invite link. For another server, sign out and enter it on the sign-in screen; an invite to this server signs you out and continues on the sign-in screen."
+      "value": "Use an invite link. An invite to this server joins right here and keeps your current workspace signed in. For another server, sign out and enter the link on the sign-in screen."
     }
   ],
   "workspace.add.joinLeadWeb": [
     {
       "type": 0,
-      "value": "Use an address or an invite link. Another server opens in a new tab; an invite to this server signs you out and continues on the sign-in screen."
+      "value": "Use an invite link. An invite to this server joins right here and keeps your current workspace signed in. Another server opens in a new tab."
     }
   ],
   "workspace.add.joinNext": [
@@ -50178,6 +50234,12 @@ export const catalog: MessageCatalog = {
       "value": "Open in a new tab?"
     }
   ],
+  "workspace.add.joinPasswordHint": [
+    {
+      "type": 0,
+      "value": "Each workspace has its own account. It can differ from your current workspace's password."
+    }
+  ],
   "workspace.add.joinPasteAction": [
     {
       "type": 0,
@@ -50199,7 +50261,13 @@ export const catalog: MessageCatalog = {
   "workspace.add.joinSameServer": [
     {
       "type": 0,
-      "value": "You're already on this server. For another workspace on it, sign out and use “Sign in to another workspace” on the sign-in screen with its workspace ID."
+      "value": "You're already on this server. For another workspace on it, use “I already have an account” or paste the invite link you received."
+    }
+  ],
+  "workspace.add.joinSubmit": [
+    {
+      "type": 0,
+      "value": "Join and sign in"
     }
   ],
   "workspace.add.joinTargetInvite": [
@@ -50239,7 +50307,7 @@ export const catalog: MessageCatalog = {
   "workspace.add.joinTitle": [
     {
       "type": 0,
-      "value": "Join one that already exists"
+      "value": "Join with an invite"
     }
   ],
   "workspace.add.joinUnreachable": [
@@ -50262,16 +50330,92 @@ export const catalog: MessageCatalog = {
       "value": "Create a new workspace, or get into one that already exists."
     }
   ],
+  "workspace.add.linkBody": [
+    {
+      "type": 0,
+      "value": "You opened a link. Nothing is added or switched until you choose “Continue”."
+    }
+  ],
+  "workspace.add.linkTargetInvite": [
+    {
+      "type": 0,
+      "value": "An invite link for "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workspace.add.linkTargetServer": [
+    {
+      "type": 0,
+      "value": "The address of "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workspace.add.linkTitle": [
+    {
+      "type": 0,
+      "value": "Join this workspace?"
+    }
+  ],
   "workspace.add.operatorContact": [
     {
       "type": 0,
-      "value": "If you have an invite, use “Join one that already exists”. Otherwise, ask the person who runs this server."
+      "value": "If you have an invite, use “Join with an invite”. Otherwise, ask the person who runs this server."
+    }
+  ],
+  "workspace.add.passwordHint": [
+    {
+      "type": 0,
+      "value": "Each workspace has its own account. Enter that workspace's password."
+    }
+  ],
+  "workspace.add.serverLabel": [
+    {
+      "type": 0,
+      "value": "Server"
+    }
+  ],
+  "workspace.add.signInLead": [
+    {
+      "type": 0,
+      "value": "Sign in with the workspace name, email and password. Your current workspace stays as it is."
+    }
+  ],
+  "workspace.add.signInTitle": [
+    {
+      "type": 0,
+      "value": "I already have an account"
+    }
+  ],
+  "workspace.add.slugLabel": [
+    {
+      "type": 0,
+      "value": "English name"
     }
   ],
   "workspace.add.title": [
     {
       "type": 0,
       "value": "Add a workspace"
+    }
+  ],
+  "workspace.add.workspaceHint": [
+    {
+      "type": 0,
+      "value": "The English name set when it was created. A workspace ID works too."
     }
   ],
   "workspace.create.created": [
