@@ -120,7 +120,14 @@ import {
   Composer,
   type ComposerSendOptions,
 } from '../features/conversation/Composer';
-import {channelDraftKey, seedDraft} from '../features/conversation/drafts';
+import {
+  channelDraftKey,
+  readDraft,
+  seedDraft,
+  threadDraftKey,
+  useDraftFilled,
+} from '../features/conversation/drafts';
+import {adoptSentAttachments, attachmentSurfaceKey} from '../features/attachments/draftStore';
 import {conversationFloor} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
 import {conversationTailHeight} from '../features/conversation/TypingBar';
@@ -1859,7 +1866,10 @@ export default function ConversationScreen({
     resend,
     resendAll,
     failureKinds,
+    failures,
     discard,
+    discardAll,
+    discardWaiting,
     reload,
   } = timeline;
   const openThread = useCallback((message: Message) => {
@@ -1889,6 +1899,48 @@ export default function ConversationScreen({
   const onDiscardPending = useCallback(
     (clientMsgId: string) => void discard(clientMsgId),
     [discard],
+  );
+  // 보내지 못한 글이 여럿일 때 알약의 「모두 지우기」(#6838, 확인 시트는 알약이 받는다)와 10초가 지난 기다리는 글의 지우기(길게 누르면 뜨는 메뉴).
+  const onDiscardAll = useCallback(() => void discardAll(), [discardAll]);
+  const onDiscardWaiting = useCallback(
+    (clientMsgId: string) => void discardWaiting(clientMsgId),
+    [discardWaiting],
+  );
+  // 서버가 거절한 글의 연필(「입력창으로」, #6838 P-7): 글 · 인용 · 첨부를 입력창으로 돌리고 줄을 지운다. 입력창에 쓰던 글이 있으면 덮지 않는다 —
+  // 연필이 흐려지고(`pencilBlocked`), 그래도 눌리면(사이에 글을 썼다) 입력창이 거절해 줄도 그대로 둔다. 순서가 뒤집히면 글을 잃는다: 줄은 입력창이
+  // 받은 **뒤에만** 지운다.
+  const composerFilled = useDraftFilled(channelDraftKey(channelId));
+  const pencilRowsRef = useRef(timeline.pending);
+  pencilRowsRef.current = timeline.pending;
+  const pencilMessagesRef = useRef(messages);
+  pencilMessagesRef.current = messages;
+  const onPencil = useCallback(
+    (clientMsgId: string) => {
+      const row = pencilRowsRef.current.find(p => p.clientMsgId === clientMsgId);
+      if (row === undefined) return;
+      const key = row.rootId === undefined ? channelDraftKey(channelId) : threadDraftKey(row.rootId);
+      if (row.body.trim() !== '') {
+        if (!seedDraft(key, row.body, Date.now(), channelId)) return;
+      } else if (readDraft(key).trim() !== '') {
+        return;
+      }
+      if (row.rootId === undefined && row.replyToId !== undefined) {
+        const target = pencilMessagesRef.current.find(message => uuidEq(message.id, row.replyToId));
+        if (target !== undefined) {
+          setQuote(quoteDraftFor(formatMenuMessage, target));
+          cancelReply();
+        }
+      }
+      if (row.attachments !== undefined && row.attachments.length > 0) {
+        adoptSentAttachments(
+          attachmentSurfaceKey({workspaceId, channelId, ...(row.rootId === undefined ? {} : {rootId: row.rootId})}),
+          row.attachments,
+        );
+      }
+      discard(clientMsgId);
+      if (row.rootId === undefined) focusComposer();
+    },
+    [channelId, workspaceId, discard, cancelReply, focusComposer, formatMenuMessage],
   );
   const closeThread = useCallback(() => {
     setThread(null);
@@ -2471,6 +2523,11 @@ export default function ConversationScreen({
               onResendAll={onResendAll}
               onDiscardPending={onDiscardPending}
               failureKinds={failureKinds}
+              failures={failures}
+              onDiscardAll={onDiscardAll}
+              onDiscardWaiting={onDiscardWaiting}
+              onPencil={onPencil}
+              pencilBlocked={composerFilled}
               jumpTarget={jumpTarget ?? undefined}
               searchHighlight={searchHighlight}
               onJumpMissed={onJumpMissed}

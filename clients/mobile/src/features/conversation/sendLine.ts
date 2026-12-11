@@ -22,6 +22,7 @@ import type {RealtimeStatus} from '@momo/core/lib/realtimeEvents';
 import type {DisplayEvent} from '../../realtime/connectionDisplay';
 import {deviceOnlineNow} from '../connection/deviceOnline';
 import {readStoredSend, removeStoredSend, writeStoredSend} from './failedSends';
+import type {SendFailure} from './sendMark';
 
 // =============================================================================
 // 폰의 보내기 줄 — 세션에 하나 (#6805, 코어 #6720 `sendQueueRunner.ts` 의 폰 배선).
@@ -61,6 +62,8 @@ interface Held {
 let runner: SendQueueRunner | null = null;
 const held = new Map<string, Held>();
 const listeners = new Set<Listener>();
+/** 기기 온라인이 바뀐 것을 듣는 화면(말풍선 옆 표시 — 오프라인이면 점 대신 시계만, #6838). */
+const onlineListeners = new Set<() => void>();
 /** 줄이 서기 전에 받은 마지막 소켓 상태. 끊긴 사이에 줄이 서면 다시 붙는 순간을 「돌아왔다」로 읽게 넘긴다. */
 let socketUp: boolean | null = null;
 
@@ -188,6 +191,24 @@ export function sendLineFailureKind(clientMsgId: string): SendFailureKind | null
   return sendFailureKindOfReason(entry.reason);
 }
 
+/**
+ * 실패로 남은 글의 사실(#6838): 이유 여덟 가운데 하나와 거절 판정. 연필(「입력창으로」)은 `rejected` 에만 선다 — 이유를 접은 원인 한 줄
+ * (`sendLineFailureKind`)로 가르면 서버 5xx 세 번의 실패도 「서버가 받지 못했어요」로 접혀 연필이 선다. 실패가 아니면 `null`.
+ */
+export function sendLineFailure(clientMsgId: string): SendFailure | null {
+  const entry = sendLineEntry(clientMsgId);
+  if (entry === undefined || pendingStatusOf(entry.stage) !== 'failed') return null;
+  return {reason: entry.reason, rejected: entry.stage === 'rejected'};
+}
+
+/** 기기 온라인이 바뀌는 것을 듣는다. 돌려주는 함수가 듣기를 그친다. */
+export function listenSendLineOnline(listener: () => void): () => void {
+  onlineListeners.add(listener);
+  return () => {
+    onlineListeners.delete(listener);
+  };
+}
+
 /** 줄이 아는 이 채널 · 이 사람의 글, 쓴 차례대로. 모양(`status`)은 줄의 단계에서 온다: 스스로 다시 보내는 동안은 보내는 모양이다. */
 export function sendLineRows(
   workspaceId: string,
@@ -217,6 +238,7 @@ export function listenSendLine(listener: Listener): () => void {
 /** 기기 온라인이 바뀌었다(연결 공급자의 NetInfo 보고). 꺼지면 요청을 하나도 내지 않고, 켜지면 기다리는 글을 곧바로 보낸다. */
 export function sendLineDeviceOnline(online: boolean): void {
   runner?.deviceOnlineChanged(online);
+  for (const listener of [...onlineListeners]) listener();
 }
 
 /** 소켓의 사건(연결 공급자가 받는 것). 다시 붙으면 기다리는 글을 곧바로 보내고, 끊기면 다음에 붙을 때를 기다린다. */

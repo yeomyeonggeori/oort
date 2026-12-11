@@ -158,7 +158,9 @@ const PRESSABLE_CEILING: Readonly<Counts> = {
   'features/appUpdate': 1,
   'features/attachments': 24,
   'features/connection': 1,
-  'features/conversation': 65,
+  // #6838: 보내지 못한 글의 말풍선 옆 아이콘(연필 포함) · 눌러 이유를 펼치는 말풍선 · 알약의 「모두 지우기」(owner 확정 2026-12-11 시안 3판 P-6 ~ P-8).
+  // 폰 공용 아이콘 단추 부품이 생기면 옮기고 65로 되돌려요.
+  'features/conversation': 66,
   'features/decisionStage': 6,
   'features/directory': 2,
   'features/emoji': 6,
@@ -189,7 +191,8 @@ const TEXT_INPUT_CEILING: Readonly<Counts> = {
 
 const SPACE_CONSTANT_CEILING: Readonly<Counts> = {
   'features/attachments': 18,
-  'features/conversation': 73,
+  // #6838: 보내기 표시의 확정 간격(점 사이 2 · 시계와 점 4 · 말풍선 아래 틈 2 · 알약 누르는 자리 덧댐 6 — owner 확정 2026-12-11)을 이름 상수로.
+  'features/conversation': 77,
   'features/expressions': 4,
   'features/onboarding': 20,
   'features/profile': 1,
@@ -202,7 +205,8 @@ const RADIUS_CONSTANT_CEILING: Readonly<Counts> = {
   'design': 3,
   'features/agents': 2,
   'features/attachments': 6,
-  'features/conversation': 31,
+  // #6838: 차오르는 점(지름 3)의 둥근 모서리.
+  'features/conversation': 32,
   'features/directory': 1,
   'features/expressions': 2,
   'features/onboarding': 10,

@@ -441,6 +441,7 @@ describe('sendArrival (#4455)', () => {
           />
         </FixedScheme>,
       );
+      for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
       expect(screen.getByText('전송 실패')).toBeTruthy();
       // 옅기는 채움의 몫이다(#5294): 말풍선 전체의 불투명도 막이 아니라 옅힌 채움이라 글자가 바탕으로 녹지 않는다(대비는 messageBubble.test.tsx).
       const bubble = flat(screen.getByTestId('message-bubble').props.style);
@@ -493,6 +494,7 @@ describe('sendArrival (#4455)', () => {
         </FixedScheme>,
       );
       expect(screen.queryByLabelText('전송 중')).toBeNull();
+      for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
       expect(screen.getByText('전송 실패')).toBeTruthy();
       expect(screen.getByTestId('pending-resend')).toBeTruthy();
     });
@@ -533,6 +535,7 @@ describe('sendArrival (#4455)', () => {
         <FixedScheme scheme="dark">{echo({createdAtMs: NOW, status: 'failed'})}</FixedScheme>,
       );
       expect(screen.queryByTestId('pending-slow')).toBeNull();
+      for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
       expect(screen.getByText('전송 실패')).toBeTruthy();
     });
 

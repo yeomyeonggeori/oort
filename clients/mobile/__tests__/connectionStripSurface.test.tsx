@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import {act, cleanup, render, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
 import '../src/boot/polyfills';
@@ -87,6 +87,7 @@ describe('SEND-FAILED-ALL 표면', () => {
     render(<SurfacesHarness name="send-failed-all" scheme="light" />);
     expect(screen.getAllByTestId('resend-all')).toHaveLength(1);
     expect(screen.getByTestId('resend-all').props.accessibilityLabel).toBe('3개 모두 다시 보내기');
+    for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     const reasons = screen.getAllByTestId('pending-failed-reason').map(node => node.props.children);
     expect(reasons).toEqual([
       '오프라인이라 보내지 못했어요',

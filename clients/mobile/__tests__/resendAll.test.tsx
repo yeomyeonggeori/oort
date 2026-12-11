@@ -22,7 +22,9 @@ import {flat, member} from './testkit';
 //   · 어디에 서나: 실패가 둘 이상일 때 첫 실패 줄 위에 한 번만(`resendAllOffer`, 순수).
 //   · 무엇을 하나: 실패한 글 전부를 보낸 순서대로, 각자 같은 멱등 키로 한 번씩, 앞의 글이 끝난 뒤 다음 글을
 //     (`useTimeline.resendAll` → 보내기 줄, #6805). 서버에 닿지 못하면 줄이 스스로 다시 보내고(실패 줄 없이, 뒤 글은 기다린다),
-//     서버가 거절한 글은 그 글만 실패로 남기고 이어 간다. 실패 셋은 거절로 만든다: 닿지 못한 글은 5분 뒤에야 실패 줄이다.
+//     서버가 거절한 글은 그 글만 실패로 남기고 이어 간다. 실패 셋은 알 수 없는 오류로 만든다: 닿지 못한 글은 5분 뒤에야 실패 줄이고,
+//     거절된 글은 「모두 다시 보내기」에 세지도 보내지도 않는다(#6838).
+//   · 알약의 자리(#6838 P-8): 마지막 실패 줄 **아래**에 한 번만. 「N개를 보내지 못했어요」 + 「M개 모두 다시 보내기」(거절 뺌) + 「모두 지우기」(확인 시트).
 // =============================================================================
 
 jest.mock('@momo/core/lib/api', () => ({
@@ -56,9 +58,14 @@ describe('resendAllOffer — 어디에 서나', () => {
     expect(resendAllOffer([row('a', NOW), row('b', NOW + 1, 'sending')])).toBeNull();
   });
 
-  it('둘 이상이면 보낸 순서로 가장 먼저 실패한 줄 위에 한 번만 서고, 실패한 수를 센다', () => {
+  it('둘 이상이면 보낸 순서로 가장 나중에 실패한 줄 아래에 한 번만 서고, 실패한 수를 센다 (#6838 — 웹과 같은 자리)', () => {
     const offer = resendAllOffer([row('late', NOW + 5), row('sending', NOW + 6, 'sending'), row('early', NOW)]);
-    expect(offer).toEqual({anchorId: 'early', count: 2});
+    expect(offer).toEqual({anchorId: 'late', count: 2, resendable: 2});
+  });
+
+  it('거절된 글은 다시 보낼 수(M)에 세지 않는다 — 실패한 수(N)에는 센다', () => {
+    const offer = resendAllOffer([row('a', NOW), row('b', NOW + 1), row('c', NOW + 2)], id => id === 'b');
+    expect(offer).toEqual({anchorId: 'c', count: 3, resendable: 2});
   });
 });
 
@@ -87,7 +94,10 @@ describe('ResendAllBar — 그리기', () => {
     const onPress = mount(3);
     const button = await screen.findByTestId('resend-all');
     expect(button.props.accessibilityLabel).toBe('3개 모두 다시 보내기');
-    expect(flat(button.props.style).minHeight).toBeGreaterThanOrEqual(44);
+    // 알약은 32 높이이고 누르는 자리는 위아래 덧댐까지 44 이상이다.
+    const pill = flat(screen.getByTestId('resend-all-pill').props.style);
+    expect((pill.height as number) + button.props.hitSlop.top + button.props.hitSlop.bottom).toBeGreaterThanOrEqual(44);
+    expect(screen.getByTestId('resend-all-count')).toHaveTextContent('3개를 보내지 못했어요');
     fireEvent.press(button);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -117,7 +127,7 @@ describe('Timeline — 단추는 첫 실패 줄 위에 한 번만 선다', () =>
     );
   }
 
-  it('실패 셋이면 단추는 하나이고 첫 실패 줄 바로 앞에 서며, 누르면 onResendAll 을 한 번 부른다', async () => {
+  it('실패 셋이면 알약은 하나이고 마지막 실패 줄 바로 뒤에 서며, 누르면 onResendAll 을 한 번 부른다 (#6838)', async () => {
     const onResendAll = jest.fn();
     mountTimeline([row('a', NOW), row('b', NOW + 1), row('c', NOW + 2)], onResendAll);
     const bars = screen.getAllByTestId('resend-all');
@@ -125,7 +135,7 @@ describe('Timeline — 단추는 첫 실패 줄 위에 한 번만 선다', () =>
     expect(bars[0].props.accessibilityLabel).toBe('3개 모두 다시 보내기');
     // 줄마다 새로고침 아이콘은 그대로 있다(#5210).
     expect(screen.getAllByTestId('pending-resend')).toHaveLength(3);
-    // 단추는 첫 실패 줄 앞에 선다: 그리는 순서로 읽으면 단추가 모든 새로고침 아이콘보다 먼저다.
+    // 알약은 마지막 실패 줄 뒤에 선다: 그리는 순서로 읽으면 알약이 모든 새로고침 아이콘보다 나중이다.
     // 호스트 요소만 센다(합성 요소는 같은 testID 를 한 번 더 든다).
     const order = screen.UNSAFE_root
       .findAll(
@@ -134,7 +144,7 @@ describe('Timeline — 단추는 첫 실패 줄 위에 한 번만 선다', () =>
         {deep: true},
       )
       .map((node: {props: {testID?: string}}) => node.props.testID);
-    expect(order).toEqual(['resend-all', 'pending-resend', 'pending-resend', 'pending-resend']);
+    expect(order).toEqual(['pending-resend', 'pending-resend', 'pending-resend', 'resend-all']);
     fireEvent.press(bars[0]);
     expect(onResendAll).toHaveBeenCalledTimes(1);
   });
@@ -175,7 +185,7 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
 
   beforeEach(() => {
     send.mockReset();
-    send.mockRejectedValue(new ApiError(422, 'rejected', 'invalid'));
+    send.mockRejectedValue(new Error('unknown'));
   });
   /** 줄이 이어 보내는 요청들(앞 글의 답 → 다음 글)이 끝나기를 기다린다. */
   async function drain() {
@@ -288,7 +298,7 @@ describe('useTimeline.resendAll — 같은 키로 한 번씩, 보낸 순서대�
   it('밀어서 보낸 답글의 실패 행도 대화 목록에 서므로(#4888) 단추가 센 수대로 함께 보낸다: 글은 글 길로, 답글은 같은 키·같은 뿌리로 답글 길로', async () => {
     const reply = jest.mocked(sendThreadReply);
     reply.mockReset();
-    reply.mockRejectedValue(new ApiError(422, 'rejected', 'invalid'));
+    reply.mockRejectedValue(new Error('unknown'));
     const view = hook();
     await act(async () => {
       await view.result.current.send('채널 글');

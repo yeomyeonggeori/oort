@@ -1,7 +1,7 @@
 import type {ImageSourcePropType} from 'react-native';
 
 // =============================================================================
-// AI 계정 카드의 글리프 넷 (#2945 GC-4).
+// AI 계정 카드의 글리프 넷 (#2945 GC-4) + 보내지 못한 글의 「입력창으로」 연필(#6838, Lucide `pencil`).
 //
 // 경로는 시안 `claudedocs/chat-genui-connect/mockups.html`의 `#i-plug`·`#i-eye`·
 // `#i-laptop`·`#i-refresh`이고, 출처는 셸 아이콘과 같은 Lucide(ISC) 계열이다. 폰에는
@@ -20,4 +20,5 @@ export const CARD_ICONS = {
   eye: require('./card-eye.png') as ImageSourcePropType,
   laptop: require('./card-laptop.png') as ImageSourcePropType,
   refresh: require('./card-refresh.png') as ImageSourcePropType,
+  pencil: require('./card-pencil.png') as ImageSourcePropType,
 } as const;

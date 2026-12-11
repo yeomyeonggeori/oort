@@ -18,7 +18,8 @@ import {Composer, type ComposerSendOptions} from './Composer';
 import {ConversationHeader} from './ConversationHeader';
 import {CONV} from './convDesign';
 import {ConversationLayout} from './ConversationLayout';
-import {seedDraft, threadDraftKey} from './drafts';
+import {readDraft, seedDraft, threadDraftKey, useDraftFilled} from './drafts';
+import {adoptSentAttachments, attachmentSurfaceKey} from '../attachments/draftStore';
 import {useConnectionGates} from '../connection/useConnectionGates';
 import {threadArrivalSurface} from './sendArrival';
 import {Timeline} from './Timeline';
@@ -188,6 +189,30 @@ export function ThreadPanel({
   const followCopy = threadFollowCopy(followView.following, formatMessage);
 
   const {loadReplies} = timeline;
+  // 스레드의 보내기 표시(#6838 P-9 — 대화와 같은 규칙): 거절된 답글의 연필은 이 스레드의 입력창으로 돌린다. 쓰던 글이 있으면 덮지 않는다.
+  const threadComposerFilled = useDraftFilled(threadDraftKey(root.id));
+  const {discard: discardThreadRow, discardWaiting: discardThreadWaiting, repliesPending} = timeline;
+  const onThreadPencil = useCallback(
+    (clientMsgId: string) => {
+      const row = repliesPending(root.id).find(p => p.clientMsgId === clientMsgId);
+      if (row === undefined) return;
+      const key = threadDraftKey(root.id);
+      if (row.body.trim() !== '') {
+        if (!seedDraft(key, row.body, Date.now(), channelId)) return;
+      } else if (readDraft(key).trim() !== '') {
+        return;
+      }
+      if (row.attachments !== undefined && row.attachments.length > 0 && workspaceId !== undefined && channelId !== undefined) {
+        adoptSentAttachments(attachmentSurfaceKey({workspaceId, channelId, rootId: root.id}), row.attachments);
+      }
+      discardThreadRow(clientMsgId);
+    },
+    [root.id, channelId, workspaceId, discardThreadRow, repliesPending],
+  );
+  const onThreadDiscardWaiting = useCallback(
+    (clientMsgId: string) => void discardThreadWaiting(clientMsgId),
+    [discardThreadWaiting],
+  );
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
@@ -578,6 +603,10 @@ export function ThreadPanel({
                 arrivalSurface={threadArrivalSurface(root.id)}
                 onResendPending={clientMsgId => void timeline.resend(clientMsgId)}
                 onDiscardPending={clientMsgId => void timeline.discard(clientMsgId)}
+                failures={timeline.failures}
+                onDiscardWaiting={onThreadDiscardWaiting}
+                onPencil={onThreadPencil}
+                pencilBlocked={threadComposerFilled}
                 jumpTarget={jumpTarget}
                 onReaderTookList={onReaderTookList}
               />

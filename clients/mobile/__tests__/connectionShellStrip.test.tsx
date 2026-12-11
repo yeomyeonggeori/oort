@@ -222,6 +222,9 @@ describe('대화 화면 (진짜 AppShell): 보내지 못한 글 여럿', () => {
         if (call[0] === 'change') (call[1] as (next: string) => void)('active');
       }
     });
+    // 실패 줄은 아이콘 둘(줄마다)이고 이유는 눌러 펼친다(#6838).
+    await waitFor(() => expect(screen.getAllByTestId('pending-resend')).toHaveLength(2));
+    for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     await waitFor(() => expect(screen.getAllByTestId('pending-failed-reason')).toHaveLength(2));
     // 이유는 줄마다 한 문장: 서버에 닿지 못했다(상태 코드·서버 원문 없음). 단추는 하나.
     for (const reason of screen.getAllByTestId('pending-failed-reason')) {
@@ -242,6 +245,7 @@ describe('대화 화면 (진짜 AppShell): 보내지 못한 글 여럿', () => {
     expect(sent.map(row => row.body)).toEqual(['첫째 글', '둘째 글']);
     expect(sent[0].clientMsgId).toBe(firstKeys[0]);
     await waitFor(() => expect(screen.queryByTestId('pending-failed-reason')).toBeNull());
+    expect(screen.queryByTestId('pending-resend')).toBeNull();
     expect(screen.queryByTestId('resend-all')).toBeNull();
     clock.mockRestore();
   });
