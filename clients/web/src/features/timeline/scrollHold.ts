@@ -30,6 +30,31 @@ import { AT_BOTTOM_SLACK_PX } from "./navigation";
  * 때만 빼고).
  */
 export const SCROLLING_QUIET_MS = 150;
+
+// ---- 「목록이 움직이는 중인가」 한 곳 (#6847) ----------------------------------------------------------------------------
+//
+// 반응 칩의 움직임(R-1 ~ R-4)은 목록이 스크롤되는 동안 도착한 변화에서 서지 않고 바로 선다. 그 판정을 화면마다 따로 두지 않고, 대화 목록 ·
+// 스레드 답글 목록의 스크롤을 이미 지켜보는 이 모듈이 진다: 이 모듈이 놓지 않은 스크롤(사람의 휠 · 터치 · 키, 가상 목록의 보정, 「최신
+// 메시지로 이동」)이 `SCROLLING_QUIET_MS` 안에 있었으면 「움직이는 중」이다. 이 모듈이 스스로 놓은 스크롤(바닥 붙이기 · 보던 줄 지키기)은
+// 화면의 글을 제자리에 두려는 것이라 셈에서 뺀다 — 맨 아래 글에 첫 칩이 생겨 줄이 자라면 바닥 붙이기가 스크롤을 옮기는데, 그것을 세면
+// 다음 칩이 서지 못한다. 창 150ms 는 이 모듈이 「스크롤이 조용해졌다」고 보는 같은 값이다(위 머리말: 가상 목록의 50ms 타이머가 늦어도 겹치지 않게).
+const heldScrollers = new WeakMap<Element, { lastForeignScrollAt: number }>();
+
+/** `node` 를 품은, 이 모듈이 지켜보는 스크롤 상자. 없으면 null(갤러리 · 시험 하네스처럼 붙들지 않는 자리). */
+export function heldScrollerAround(node: Element | null): HTMLElement | null {
+  for (let at = node; at !== null; at = at.parentElement) {
+    if (heldScrollers.has(at)) return at as HTMLElement;
+  }
+  return null;
+}
+
+/** `node` 를 품은 목록이 지금 스크롤되는 중인가(이 모듈이 놓지 않은 스크롤이 `SCROLLING_QUIET_MS` 안에 있었다). */
+export function listScrollingAround(node: Element | null, nowMs: number = performance.now()): boolean {
+  const scroller = heldScrollerAround(node);
+  if (scroller === null) return false;
+  const record = heldScrollers.get(scroller);
+  return record !== undefined && nowMs - record.lastForeignScrollAt <= SCROLLING_QUIET_MS;
+}
 /** 휠 · 터치가 이 안에 왔으면 지금의 스크롤은 사람의 손이 움직인 것으로 본다(휠 이벤트는 그 스크롤 이벤트보다 한두 프레임 먼저 온다). */
 export const HAND_SCROLL_MS = SCROLLING_QUIET_MS * 2;
 /** `expectScripted` 가 연 창의 길이. 이 안의 스크롤은 휠이 끼어들어도 스크립트의 것으로 친다(부드러운 스크롤은 시작이 늦을 수 있다). */
@@ -169,6 +194,8 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   let anchor = wasAtBottom ? null : readAnchor();
   let lastForeignScrollAt = Number.NEGATIVE_INFINITY;
   let lastForeignDirection: "up" | "down" = "down";
+  const activity = { lastForeignScrollAt };
+  heldScrollers.set(scroller, activity);
   /** 이 모듈이 방금 놓은 scrollTop. 그 값으로 오는 스크롤 이벤트는 사람의 스크롤이 아니다. */
   let placed: number | null = null;
   /** 스크롤 이벤트에서 「곧 올 ResizeObserver 에게 맡긴」 내용 높이. 다음 스크롤 이벤트까지 그대로면 관찰자는 오지 않는다. */
@@ -265,6 +292,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     }
     if (top !== lastTop) lastForeignDirection = top < lastTop ? "up" : "down";
     lastForeignScrollAt = performance.now();
+    activity.lastForeignScrollAt = lastForeignScrollAt;
     if (bottomLanding) {
       // 바닥에 닿았으면 끝. 아니면 스크롤이 조용해지기(이 스크롤이 마지막이기)를 기다려 마무리한다.
       if (distanceToBottom(scroller) <= 0.5) endLanding();
@@ -396,6 +424,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     stop: () => {
       if (settleFrame !== 0) cancelAnimationFrame(settleFrame);
       endLanding();
+      if (heldScrollers.get(scroller) === activity) heldScrollers.delete(scroller);
       scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("wheel", onHandInput);
       scroller.removeEventListener("touchmove", onHandInput);
