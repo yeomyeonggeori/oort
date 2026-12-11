@@ -22327,6 +22327,23 @@ components:
             a public system line in the channel saying so, and the rest of the
             profile (instructions, enabled tools, triggers) stays behind the
             owner-gated profile read.
+        defaultIdentity:
+          type: boolean
+          enum: [true]
+          description: >
+            #6772. `true` on exactly one row: the team AI member the server seated as the
+            workspace's default identity when the workspace was born. Read from server-written
+            settings, never from a name or handle. Absent on every other row, including a team AI
+            turned on through the settings switch and every workspace born before #6772.
+        asleep:
+          type: boolean
+          description: >
+            #6772. On the default-identity row only. `true` while the team AI key does not open
+            (the same verdict that makes the worker post its static welcome line), `false` once it
+            does. The server's **recorded** verdict — written when the default identity is seated
+            and kept current by the server afterwards — not a key check made on this read, so it
+            can trail a key change. Every viewer that can read the row gets the same value. Absent
+            when no verdict is recorded; a client then says nothing about sleep.
         brain:
           type: string
           enum: [subscription, team_key, external, instance_default, personal_key]

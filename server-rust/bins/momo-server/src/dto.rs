@@ -3973,6 +3973,18 @@ pub struct RosterMemberDto {
     /// not look identical to a list that draws a sleep badge.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused: Option<bool>,
+    /// #6772: `true` on exactly one row — the workspace's default identity (코메토), the team AI
+    /// member the server seated when the workspace was born. Read from the two server-written
+    /// settings keys, never from a name or handle. Absent on every other row, including other
+    /// agents and a team AI turned on through the switch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_identity: Option<bool>,
+    /// #6772: on the default-identity row only — `true` while the team AI key does not open
+    /// (the same verdict that sends the worker's welcome to its static line), `false` once it does.
+    /// **Absent when the server could not decide** (the key read failed): a client then says
+    /// nothing about sleep. Never on another row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asleep: Option<bool>,
     /// `member.presence_status` — ADR-0160 ③, human only (`auto`/`away`/`dnd`).
     ///
     /// Skipped for an agent (프레즌스 사람 전용, D4) like every other kind-specific

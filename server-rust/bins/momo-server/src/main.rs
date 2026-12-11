@@ -466,6 +466,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_work_item_handoff_notifications_enabled(
             momo_server::config::work_item_handoff_notifications_enabled_from_env(),
         )
+        // #6772: a new workspace seats the default identity (코메토) unless an operator sets
+        // MOMO_DEFAULT_IDENTITY_SEAT to anything but `true`.
+        .with_default_identity_seat_enabled(
+            momo_server::config::default_identity_seat_enabled_from_env(),
+        )
         // ADR-0229 D3 · R19 (#6457 · #6550): channel archive/unarchive is off by default;
         // exact `true` (after trimming whitespace) opens both routes. Already-archived state
         // and auto-archive on leave are unchanged.

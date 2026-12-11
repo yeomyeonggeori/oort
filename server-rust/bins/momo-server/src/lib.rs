@@ -284,6 +284,11 @@ pub struct AppState {
     /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
     /// previously created pending handoffs remain readable and reassignable.
     pub work_item_handoff_notifications_enabled: bool,
+    /// #6772 — seat the default identity (코메토) when a workspace is born: the first owner's claim
+    /// and the operator's `POST /v1/workspaces`. `main` reads `MOMO_DEFAULT_IDENTITY_SEAT`
+    /// (**on unless an operator sets it to anything but `true`**). [`AppState::new`] leaves it off,
+    /// so a test that does not ask for it sees a workspace born exactly as before #6772.
+    pub default_identity_seat_enabled: bool,
     /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
@@ -509,6 +514,7 @@ impl AppState {
             attachment_list_enabled: true,
             message_refs_enabled: true,
             work_item_handoff_notifications_enabled: false,
+            default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             channel_access_layer_enabled: false,
             group_dm_enabled: false,
@@ -958,6 +964,13 @@ impl AppState {
     /// Set the work-item departure handoff notification switch (ADR-0229 D3, #6499). Default: off.
     pub fn with_work_item_handoff_notifications_enabled(mut self, enabled: bool) -> Self {
         self.work_item_handoff_notifications_enabled = enabled;
+        self
+    }
+
+    /// Set the default-identity seat switch (#6772). Default here: off; `main` turns it on unless
+    /// the operator declined (`MOMO_DEFAULT_IDENTITY_SEAT`).
+    pub fn with_default_identity_seat_enabled(mut self, enabled: bool) -> Self {
+        self.default_identity_seat_enabled = enabled;
         self
     }
 
