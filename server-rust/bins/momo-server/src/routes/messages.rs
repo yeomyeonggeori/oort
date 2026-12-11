@@ -263,7 +263,7 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
     momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
     momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT,   // group DM lifecycle (ADR-0221 D12, #6609)
     momo_messaging::DM_SYSTEM_KIND_RENAMED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
-    momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED, // group DM lifecycle (ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED, // group DM (`dm_agents.rs`, ADR-0221 D12, #5391)
     crate::routes::agent_runs::CANCEL_PROPS_KIND, // 「사람이 실행을 중단했어요」
     "agent_paused",                         // `momo_agent::mention::paused_mention_props`
     "work_session",                         // the session card (`momo_t3::card_props`)
@@ -2508,7 +2508,10 @@ mod tests {
     /// merely starts like one of the list is the client's own.
     #[test]
     fn client_props_cannot_carry_a_server_only_kind() {
-        for kind in SERVER_ONLY_PROPS_KINDS {
+        for kind in ["agent_invited", "dm_agent_membership"]
+            .into_iter()
+            .chain(SERVER_ONLY_PROPS_KINDS)
+        {
             let mut props = BTreeMap::new();
             props.insert("kind".to_string(), kind.to_string());
             props.insert(
@@ -2683,10 +2686,26 @@ mod tests {
                 "{file} writes {kind}, which a client could then write too"
             );
         }
-        assert!(
-            worker("dm_agents.rs").contains("DM_SYSTEM_KIND_AGENT_MEMBERSHIP"),
-            "dm_agents.rs must write its kind through DM_SYSTEM_KIND_AGENT_MEMBERSHIP"
-        );
+        let dm_agents_compact = worker("dm_agents.rs").replace(' ', "");
+        for (const_name, kind) in [
+            (
+                "DM_SYSTEM_KIND_AGENT_MEMBERSHIP",
+                momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+            ),
+            (
+                "DM_SYSTEM_KIND_AGENT_INVITED",
+                momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED,
+            ),
+        ] {
+            assert!(
+                dm_agents_compact.contains(&format!("\"kind\":momo_messaging::{const_name}")),
+                "dm_agents.rs must write its kind through momo_messaging::{const_name}"
+            );
+            assert!(
+                is_server_owned_props_entry("kind", kind),
+                "dm_agents.rs writes {kind}, which a client could then write too"
+            );
+        }
         let dm_compact = worker("dm.rs").replace(' ', "");
         for const_name in ["DM_SYSTEM_KIND_GROUP_CREATED", "DM_SYSTEM_KIND_RENAMED"] {
             assert!(
@@ -4019,6 +4038,7 @@ mod tests {
             token_id: Uuid::from_u128(0xd0),
             form: momo_auth::dev_token::DevForm::Card,
             scopes: vec!["dev:identity".into(), "dev:messages:write".into()],
+            capped_scopes: Vec::new(),
             channel_ids,
         }
     }

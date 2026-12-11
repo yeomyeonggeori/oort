@@ -53,6 +53,7 @@
 //! | `t33_a_step_that_cannot_commit_because_its_helper_is_gone_ends_the_task` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_task_commit`'s `Committed::Gone` branch |
 //! | `t34_a_step_that_answers_after_its_helper_is_gone_ends_the_task` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_finish`'s no-run branch |
 //! | `t35_a_first_turn_that_cannot_start_a_task_leaves_no_row` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_task_begin`'s `Began::Gone` branch |
+//! | `t37_a_task_step_of_the_default_identity_keeps_the_persona` | #6794 (KM12) | pass `Persona::Off` to the prompt rebuilt after a read or to the task step's prompt (`run_team_ai_task_step`), or build the persona for every team AI |
 //! | `t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not` | #5029 (r1 L3d) | drop `team_ai_task_end_failed` from `settle_retryable`'s last attempt, or call it on every failure |
 
 use std::collections::VecDeque;
@@ -4021,4 +4022,67 @@ async fn t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not
     );
     restore_claims_of(&su, run).await;
     assert_eq!(model.calls(), 1, "the failing step never reached the model");
+}
+
+/// ADR-0201 증보 2026-12-10 KM12 (#6794): the persona rides **every** prompt of the default identity — the
+/// first call, the prompt rebuilt after a read and a later step of its task carry the same one block; the
+/// old helper's three carry none.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
+    use momo_workspace_actions::kometto_persona::{Persona, SETTINGS_DEFAULT_IDENTITY_KEY};
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    let block = Persona::Kometto { memory_on: true }.block();
+
+    for default_identity in [false, true] {
+        reset_instance(&su).await;
+        let t = seed(&su, &pool).await;
+        seed_link(&su, t.owner_id).await;
+        if default_identity {
+            sqlx::query(
+                "UPDATE workspace SET settings = settings || jsonb_build_object($2::text, $3::text) \
+                  WHERE id = $1",
+            )
+            .bind(t.workspace_id)
+            .bind(SETTINGS_DEFAULT_IDENTITY_KEY)
+            .bind(t.agent_id.to_string())
+            .execute(&su)
+            .await
+            .unwrap();
+        }
+        let model = ScriptedModel::new([
+            read_channel(&t.channel_name),
+            cont(&["다음"], "N1"),
+            say("끝났어요."),
+        ]);
+        let w = worker_with(model.clone(), |_| {}).await;
+        enqueue(&pool, &t, t.owner_id, "@oort-helper 오래 조사해 줘").await;
+        drain(&w).await;
+
+        let requests = model.requests();
+        assert_eq!(
+            requests.len(),
+            3,
+            "a first call, the call after its read, and one step"
+        );
+        assert_ne!(
+            system_prompt(&requests[0]),
+            system_prompt(&requests[1]),
+            "anti-vacuity: the second call carries the prompt rebuilt after the read"
+        );
+        for request in &requests {
+            assert_eq!(
+                system_prompt(request).matches(&block).count(),
+                usize::from(default_identity),
+                "{}",
+                system_prompt(request)
+            );
+        }
+        assert!(
+            system_prompt(&requests[2]).contains("단계야"),
+            "anti-vacuity: the third request is the task step"
+        );
+    }
 }

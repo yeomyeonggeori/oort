@@ -1,0 +1,3 @@
+# agent-upload-token-lockdown (#6013; ADR-0151 증보 10 P2): momo_app alone holds SELECT/INSERT/UPDATE/DELETE;
+# measured by the agent_upload_token drift scan in the same test.
+agent_upload_token

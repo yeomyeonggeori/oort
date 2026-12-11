@@ -307,10 +307,15 @@ pub enum HostedOauthRefusal {
     InvalidApproval,
     /// The dedicated agent identity is gone.
     Expired,
+    /// ADR-0162 증보 11 OA1: the waiting OAuth connection is past its deadline
+    /// (or has none). A late decision is refused; the deadline sweep, not this
+    /// refusal, is what moves the row to `expired`.
+    DeadlinePassed,
 }
 
 /// The eligible OAuth connections in this workspace: `pairing_pending`,
-/// `auth_mode='oauth'`, with a live dedicated sentinel.
+/// `auth_mode='oauth'`, inside their deadline (ADR-0162 증보 11 OA1 — a NULL
+/// deadline is not inside it), with a live dedicated sentinel.
 pub async fn list_oauth_candidates_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -321,7 +326,7 @@ pub async fn list_oauth_candidates_in_tx(
            FROM hosted_agent_connection hc \
            JOIN member m ON m.workspace_id = hc.workspace_id AND m.id = hc.agent_member_id \
           WHERE hc.workspace_id = $1 AND hc.status = 'pairing_pending' \
-            AND hc.auth_mode = 'oauth' \
+            AND hc.auth_mode = 'oauth' AND hc.pairing_expires_at > now() \
             AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
           ORDER BY hc.created_at DESC, hc.id DESC LIMIT 50",
     )
@@ -372,19 +377,26 @@ pub async fn approve_hosted_oauth_request_in_tx(
         Err(_) => return Ok(Err(HostedOauthRefusal::NotFound)),
     };
 
-    let locked: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT agent_member_id, status::text FROM hosted_agent_connection \
+    let locked: Option<(Uuid, String, bool)> = sqlx::query_as(
+        "SELECT agent_member_id, status::text, \
+                COALESCE(pairing_expires_at > now(), false) AS in_time \
+           FROM hosted_agent_connection \
           WHERE workspace_id = $1 AND id = $2 AND auth_mode = 'oauth' FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(connection_id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((agent_member_id, status)) = locked else {
+    let Some((agent_member_id, status, in_time)) = locked else {
         return Ok(Err(HostedOauthRefusal::NotFound));
     };
     if status != "pairing_pending" {
         return Ok(Err(HostedOauthRefusal::WrongState));
+    }
+    // ADR-0162 증보 11 OA1: a decision after the deadline is late, whatever the
+    // caller swept first.
+    if !in_time {
+        return Ok(Err(HostedOauthRefusal::DeadlinePassed));
     }
     if !hosted_identity_is_live_in_tx(conn, workspace_id, agent_member_id).await? {
         return Ok(Err(HostedOauthRefusal::Expired));
@@ -505,19 +517,26 @@ pub async fn deny_hosted_oauth_request_in_tx(
         Ok(nonce) => nonce,
         Err(_) => return Ok(Err(HostedOauthRefusal::NotFound)),
     };
-    let locked: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT agent_member_id, status::text FROM hosted_agent_connection \
+    let locked: Option<(Uuid, String, bool)> = sqlx::query_as(
+        "SELECT agent_member_id, status::text, \
+                COALESCE(pairing_expires_at > now(), false) AS in_time \
+           FROM hosted_agent_connection \
           WHERE workspace_id = $1 AND id = $2 AND auth_mode = 'oauth' FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(connection_id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((agent_member_id, status)) = locked else {
+    let Some((agent_member_id, status, in_time)) = locked else {
         return Ok(Err(HostedOauthRefusal::NotFound));
     };
     if status != "pairing_pending" {
         return Ok(Err(HostedOauthRefusal::WrongState));
+    }
+    // ADR-0162 증보 11 OA1: a decision after the deadline is late, whatever the
+    // caller swept first.
+    if !in_time {
+        return Ok(Err(HostedOauthRefusal::DeadlinePassed));
     }
     let inserted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO hosted_oauth_authorization_request \

@@ -106,10 +106,22 @@ impl ProviderConfig {
 
     /// Swift `availability` (:551-558).
     pub fn availability(&self) -> &'static str {
+        self.availability_with_key_state(
+            !self.bearer.trim().is_empty(),
+            is_unsafe_secret(&self.bearer),
+        )
+    }
+
+    /// Availability computed from non-secret key presence/safety booleans,
+    /// without holding a plaintext bearer on the API side (#6665).
+    pub fn availability_with_key_state(&self, key_present: bool, key_unsafe: bool) -> &'static str {
         match self.mode {
             ProviderMode::LocalMock | ProviderMode::InternalHostMock => "mock",
             ProviderMode::ExternalHermes => {
-                if self.validation_errors(true, None).is_empty() {
+                if self
+                    .validation_errors_with_key_state(true, None, key_present, key_unsafe)
+                    .is_empty()
+                {
                     "available"
                 } else {
                     "degraded"
@@ -128,16 +140,43 @@ impl ProviderConfig {
         strict_environment: bool,
         allow_local_loopback: Option<bool>,
     ) -> Vec<String> {
+        self.validation_errors_with_key_state(
+            strict_environment,
+            allow_local_loopback,
+            !self.bearer.trim().is_empty(),
+            is_unsafe_secret(&self.bearer),
+        )
+    }
+
+    /// [`validation_errors`](Self::validation_errors) taking non-secret key
+    /// presence/safety booleans so callers that never hold the plaintext bearer
+    /// compute the exact same diagnostics (#6665).
+    pub fn validation_errors_with_key_state(
+        &self,
+        strict_environment: bool,
+        allow_local_loopback: Option<bool>,
+        key_present: bool,
+        key_unsafe: bool,
+    ) -> Vec<String> {
         let mut errors = Vec::new();
         let local_loopback_allowed = allow_local_loopback.unwrap_or(self.allow_local_loopback);
         let trimmed = self.base_url.trim();
+        let key_errs = |present: bool, unsafe_val: bool| -> Vec<String> {
+            if !present {
+                vec!["HERMES_API_KEY is missing".to_string()]
+            } else if unsafe_val {
+                vec!["HERMES_API_KEY uses a placeholder/dev value".to_string()]
+            } else {
+                Vec::new()
+            }
+        };
         if trimmed.is_empty() {
             errors.push("HERMES_BASE_URL is missing".to_string());
         } else if self.mode == ProviderMode::ExternalHermes || strict_environment {
             match split_url(trimmed) {
                 None => {
                     errors.push("HERMES_BASE_URL must be an absolute HTTP(S) URL".to_string());
-                    errors.extend(self.key_errors());
+                    errors.extend(key_errs(key_present, key_unsafe));
                     return errors;
                 }
                 Some(parts) => {
@@ -176,18 +215,8 @@ impl ProviderConfig {
                 }
             }
         }
-        errors.extend(self.key_errors());
+        errors.extend(key_errs(key_present, key_unsafe));
         errors
-    }
-
-    fn key_errors(&self) -> Vec<String> {
-        if self.bearer.trim().is_empty() {
-            return vec!["HERMES_API_KEY is missing".to_string()];
-        }
-        if is_unsafe_secret(&self.bearer) {
-            return vec!["HERMES_API_KEY uses a placeholder/dev value".to_string()];
-        }
-        Vec::new()
     }
 }
 
