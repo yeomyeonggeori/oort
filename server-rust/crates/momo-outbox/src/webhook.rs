@@ -252,8 +252,8 @@ pub async fn mark_failed_in_tx(
 
 /// Back to `pending` with a backoff, inside the caller's transaction, fenced by
 /// `lease_owner`. `attempts` is untouched — the claim already incremented it,
-/// which is what makes retry counting deterministic. Returns `false` if the row
-/// was already reclaimed.
+/// which is what makes retry counting deterministic. The delay is clamped to
+/// `[1, 3600]` seconds. Returns `false` if the row was already reclaimed.
 pub async fn requeue_in_tx(
     conn: &mut PgConnection,
     id: i64,
@@ -261,6 +261,7 @@ pub async fn requeue_in_tx(
     backoff_seconds: i64,
     reason: &str,
 ) -> Result<bool, sqlx::Error> {
+    let clamped = backoff_seconds.clamp(1, 3_600) as i32;
     let result = sqlx::query(
         "UPDATE outbox \
             SET status = 'pending', \
@@ -276,7 +277,43 @@ pub async fn requeue_in_tx(
     )
     .bind(id)
     .bind(lease_owner)
-    .bind(backoff_seconds as i32)
+    .bind(clamped)
+    .bind(reason)
+    .execute(&mut *conn)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Defer a claimed row before any HTTP attempt because its subscription is
+/// currently paced or cooling down from an earlier `429`/`X-RateLimit-*` signal.
+/// Rolls back the claim's `attempts` increment so pacing never burns retries.
+/// Fenced by `lease_owner` like every other settlement: a row another sender
+/// has reclaimed is left alone. Returns `false` if the row was already reclaimed.
+pub async fn defer_for_rate_limit_in_tx(
+    conn: &mut PgConnection,
+    id: i64,
+    lease_owner: Uuid,
+    delay_seconds: i64,
+    reason: &str,
+) -> Result<bool, sqlx::Error> {
+    let clamped = delay_seconds.clamp(1, 3_600) as i32;
+    let result = sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', \
+                attempts = GREATEST(attempts - 1, 0), \
+                available_at = now() + ($3::int * interval '1 second'), \
+                last_error = $4, \
+                lease_owner = NULL, \
+                lease_acquired_at = NULL, \
+                lease_expires_at = NULL \
+          WHERE id = $1 \
+            AND kind = 'webhook_delivery' \
+            AND status = 'processing' \
+            AND lease_owner = $2",
+    )
+    .bind(id)
+    .bind(lease_owner)
+    .bind(clamped)
     .bind(reason)
     .execute(&mut *conn)
     .await?;

@@ -61,6 +61,7 @@ mod agent_port_picture;
 pub mod agent_reaction;
 mod agent_reaction_emoji;
 pub mod approval_card;
+pub mod archive_guard;
 pub mod attachment;
 pub mod attachment_media;
 pub mod attachment_reclaim;
@@ -164,6 +165,10 @@ pub use agent_port_picture::{
     UploadIssueRefused, UploadWriteRefused, AGENT_PORT_PICTURES_PER_AGENT_DAILY,
     AGENT_PORT_PICTURES_PER_MESSAGE, AGENT_UPLOADS_PATH_PREFIX, AGENT_UPLOAD_DAILY_ISSUES,
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
+};
+pub use archive_guard::{
+    channel_archived_in_tx, channel_archived_key_share_in_tx, CHANNEL_ARCHIVED_CODE,
+    CHANNEL_ARCHIVED_MESSAGE,
 };
 pub use attachment::{
     channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
