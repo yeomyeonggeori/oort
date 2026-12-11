@@ -153,6 +153,17 @@ pub async fn channel_eligible(conn: &mut PgConnection, channel_id: Uuid) -> Resu
         .await?)
 }
 
+/// Is team memory switched on for `channel_id`? `mem_channel_switch`: the workspace row is
+/// `enabled` and not `paused` (no row = on, ADR-0196 D9) **and** the channel is neither excluded nor
+/// paused. The team AI's persona reads it (#6794) so its correction line never rides a turn whose
+/// team memory is off. Memory tx only — `momo_worker` itself may not read `mem_settings`.
+pub async fn channel_switch(conn: &mut PgConnection, channel_id: Uuid) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar("SELECT mem_channel_switch($1)")
+        .bind(channel_id)
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
 #[derive(Debug, Clone)]
 pub struct CursorState {
     pub last_seq: i64,

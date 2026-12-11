@@ -406,8 +406,18 @@ async fn the_manifest_flow_seals_inside_the_callback_and_leaks_nothing() {
     assert_eq!(body["configured"], json!(false));
     assert_eq!(body["masterKeyConfigured"], json!(true));
     assert_eq!(body["publicAddressConfigured"], json!(true));
-    // The status names the permission set it will ask for.
-    assert_eq!(body["permissions"].as_object().unwrap().len(), 5);
+    // The status names the permission set it will ask for: three reads, two writes
+    // (ADR-0205 증보 2026-12-10 §1).
+    assert_eq!(
+        body["permissions"],
+        json!({
+            "metadata": "read",
+            "issues": "read",
+            "checks": "read",
+            "contents": "write",
+            "pull_requests": "write",
+        })
+    );
 
     // Bad input is a 400, never a state row.
     for bad in [
@@ -433,7 +443,7 @@ async fn the_manifest_flow_seals_inside_the_callback_and_leaks_nothing() {
         .unwrap();
     assert_eq!(claims, 0);
 
-    // Start: the manifest asks for exactly the five reads and carries a one-time state.
+    // Start: the manifest asks for exactly three reads and two writes and carries a one-time state.
     let (status, _, started) = seen
         .record(
             http.post(format!("{base}/v1/integrations/github/app/manifest"))
@@ -457,7 +467,16 @@ async fn the_manifest_flow_seals_inside_the_callback_and_leaks_nothing() {
         names,
         ["checks", "contents", "issues", "metadata", "pull_requests"]
     );
-    assert!(permissions.values().all(|level| level == "read"));
+    assert_eq!(
+        started["manifest"]["default_permissions"],
+        json!({
+            "metadata": "read",
+            "issues": "read",
+            "checks": "read",
+            "contents": "write",
+            "pull_requests": "write",
+        })
+    );
     assert_eq!(started["manifest"]["public"], json!(false));
     assert_eq!(
         started["manifest"]["request_oauth_on_install"],

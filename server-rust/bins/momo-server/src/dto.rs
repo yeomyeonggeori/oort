@@ -4659,7 +4659,17 @@ pub struct CreateGroupDirectMessageRequest {
     pub client_request_id: String,
 }
 
-/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2, #6454).
+/// One pre-admission agent consent request raised when creating a group DM (ADR-0221 D6, #5391).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupDmAgentRequestDto {
+    pub admission_id: String,
+    pub agent_member_id: String,
+    pub approval_ids: Vec<String>,
+    pub expires_at_ms: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2 · D6, #6454 · #5391).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateGroupDirectMessageResponse {
@@ -4667,9 +4677,8 @@ pub struct CreateGroupDirectMessageResponse {
     /// `true` when this call created a new group DM (`201`), `false` on an
     /// identical retry of the same `clientRequestId` (`200`).
     pub created: bool,
-    /// Pre-admission agent requests raised at creation (ADR-0221 D6). Empty
-    /// until server-2 lands.
-    pub agent_requests: Vec<serde_json::Value>,
+    /// Pre-admission agent requests raised at creation (ADR-0221 D6).
+    pub agent_requests: Vec<GroupDmAgentRequestDto>,
 }
 
 /// `PATCH /v1/workspaces/{ws}/dms/{ch}` response (ADR-0221 D3, #6454).
@@ -6023,6 +6032,11 @@ pub struct HostedAgentConnectionDto {
     pub active_credential_id: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// ADR-0162 증보 11 OA1 — the consent deadline of a waiting `oauth`
+    /// connection (`authMode: "oauth"` + `status: "pairing_pending"`). Omitted on
+    /// every other row, so a static connection reads byte-identical to before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub authorization_expires_at_ms: Option<i64>,
     /// ADR-0171. Omitted when no doorbell is registered so a flag-off GET is
     /// byte-identical to the pre-doorbell response.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6203,6 +6217,17 @@ pub struct CreateHostedAgentConnectionResponse {
     pub pairing_expires_at_ms: i64,
 }
 
+/// ADR-0162 증보 11 OA1 — a waiting `oauth` connection. No credential of any
+/// kind: the connection is completed by the resource owner's consent and the
+/// client's code exchange, never by a value carried in this response.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateHostedOauthAgentConnectionResponse {
+    pub connection: HostedAgentConnectionDto,
+    /// The consent deadline; past it the connection is `expired`.
+    pub authorization_expires_at_ms: i64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedAgentConnectionResponse {
@@ -6216,6 +6241,11 @@ pub struct HostedAgentConnectionResponse {
 #[derive(Debug, Serialize)]
 pub struct HostedAgentConnectionListResponse {
     pub connections: Vec<HostedAgentConnectionDto>,
+    /// ADR-0162 증보 11 OA1 · P2 — `true` when this server's OAuth arm is open
+    /// (switch on, issuer and consent surface set, at least one registered
+    /// client). Omitted while it is closed. Admin-only, like the list itself.
+    #[serde(rename = "oauthAvailable", skip_serializing_if = "Option::is_none")]
+    pub oauth_available: Option<bool>,
 }
 
 /// One provider artifact a disconnect must account for (ADR-0162 HAP-E6).

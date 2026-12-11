@@ -1,0 +1,4 @@
+# work-item-event-lockdown (#6070; ADR-0222 D3 · R1): the work item event ledger and its counter
+# are outside the ALL-TABLES grant.
+work_item_event
+work_item_event_counter

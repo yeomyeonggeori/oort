@@ -6,6 +6,18 @@
 #   check_migration_numbers.sh [DIR]               duplicate check only (no git)
 #   check_migration_numbers.sh --base REF [DIR]    duplicate check, then compare
 #                                                  DIR on disk with REF
+#   check_migration_numbers.sh --contiguous [--base REF] [DIR]
+#                                                  also require every number
+#                                                  from 001 to the largest
+# Flags go before DIR; anything after DIR is rejected (exit 2).
+#
+# Where each form runs (#6835): a PR tree may hold a gap above the published
+# floor (a lower number still open in another PR), so a PR is checked with
+# --base REF only. A track or main tree is checked with --contiguous, and the
+# integrator's landing gate checks the merged tree with --base REF --contiguous
+# and closes a gap with scripts/migration_number.sh move before landing. The
+# plain form stays duplicate-only because scripts/migrate.sh runs it on every
+# tree it applies, PR trees included.
 #
 # --base REF (#6810): every migration file REF has under the same path must
 # still be on disk with the same name and the same bytes, and every file REF
@@ -20,26 +32,40 @@
 set -eu
 
 BASE_REF=
-case "${1:-}" in
-  --base)
-    if [ "$#" -lt 2 ] || [ -z "$2" ]; then
-      echo "[migration-numbers] FAIL: --base needs a git ref (e.g. --base origin/track/engine)" >&2
-      exit 2
-    fi
-    BASE_REF=$2
-    shift 2
-    ;;
-  --base=*)
-    BASE_REF=${1#--base=}
-    if [ -z "$BASE_REF" ]; then
-      echo "[migration-numbers] FAIL: --base needs a git ref (e.g. --base origin/track/engine)" >&2
-      exit 2
-    fi
-    shift
-    ;;
-esac
+CONTIGUOUS=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --base)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "[migration-numbers] FAIL: --base needs a git ref (e.g. --base origin/track/engine)" >&2
+        exit 2
+      fi
+      BASE_REF=$2
+      shift 2
+      ;;
+    --base=*)
+      BASE_REF=${1#--base=}
+      if [ -z "$BASE_REF" ]; then
+        echo "[migration-numbers] FAIL: --base needs a git ref (e.g. --base origin/track/engine)" >&2
+        exit 2
+      fi
+      shift
+      ;;
+    --contiguous)
+      CONTIGUOUS=1
+      shift
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
 
 MIGRATIONS_DIR=${1:-server/Migrations}
+if [ "$#" -gt 1 ]; then
+  echo "[migration-numbers] FAIL: unexpected argument after DIR: $2 (flags go before DIR)" >&2
+  exit 2
+fi
 if [ ! -d "$MIGRATIONS_DIR" ]; then
   echo "[migration-numbers] migrations directory unavailable: $MIGRATIONS_DIR" >&2
   exit 1
@@ -88,6 +114,26 @@ fi
 
 count=$(wc -l <"$TMP_ROOT/numbers" | tr -d '[:space:]')
 echo "[migration-numbers] PASS: $count migration files have unique numeric prefixes"
+
+if [ "$CONTIGUOUS" -eq 1 ]; then
+  # Numbers are unique here, so 001..max with no gap means exactly max files.
+  cut -f1 "$TMP_ROOT/numbers" | LANG=C sort -n >"$TMP_ROOT/sorted_numbers"
+  max_number=$(tail -n 1 "$TMP_ROOT/sorted_numbers")
+  missing=$(awk 'BEGIN { expected = 1 }
+    $1 < 1 { next }
+    { while (expected < $1) { printf "%03d ", expected; expected++ } expected = $1 + 1 }' \
+    "$TMP_ROOT/sorted_numbers")
+  below=$(awk '$1 < 1 { printf "%03d ", $1 }' "$TMP_ROOT/sorted_numbers")
+  if [ -n "$missing" ] || [ -n "$below" ]; then
+    max_label=$(printf '%03d' "$max_number")
+    echo "[migration-numbers] FAIL: not contiguous from 001 to $max_label:" >&2
+    [ -z "$missing" ] || echo "  - missing: ${missing% }" >&2
+    [ -z "$below" ] || echo "  - below 001: ${below% }" >&2
+    echo "  hint: close the gap before landing: scripts/migration_number.sh move <higher> <missing>" >&2
+    exit 1
+  fi
+  echo "[migration-numbers] PASS: contiguous from 001 to $(printf '%03d' "$max_number")"
+fi
 
 if [ -z "$BASE_REF" ]; then
   exit 0

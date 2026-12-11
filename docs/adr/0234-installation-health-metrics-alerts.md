@@ -48,6 +48,7 @@
 | 돌려주는 답 | `{"status":"ok \| degraded \| down","checked_at":"<RFC3339>"}` **한 줄뿐** | 전체 `status` · `version`(서버 판 번호) · `checked_at` · 구성 요소별 `status` · 대기 줄 수(`pending`) · 가장 오래 기다린 시간(`oldest_pending_seconds` / `oldest_job_seconds`) · 최근 실패 수(`recent_failures`, 뜻은 아래) · 마지막 박동 경과(`last_seen_seconds`) · 닫힌 까닭 값(`last_error_code`) |
 | 반드시 숨기는 것 | 판 번호, 구성 요소 이름, 숫자 전부 | 워크스페이스 이름 · 수, 멤버 수, 채널 이름, 웹훅 · 경보 주소, 키 · 토큰, 오류 글 원문(닫힌 코드로만), 워크스페이스별 숫자 |
 
+- **HTTP 상태 코드**(채택 뒤 구현에 맞춤): 전체 `status`가 `down`이면 `503`, `ok` · `degraded`이면 `200`이에요. 인증 없는 한 줄 답과 운영자 상태 토큰의 자세한 답이 같은 규칙을 따르고, 본문의 `status` 낱말은 두 코드 모두에서 그대로 실려요.
 - 세 낱말의 뜻:
   - `ok`: 모든 활성 구성 요소가 정상이에요.
   - `degraded`: 사람이 글을 보내고 받는 데는 되지만 어딘가 밀리거나 보조 워커가 멈춰 있어요(예: `webhook-sender` 멈춤, `relay` 밀림, 푸시 실패 누적).
@@ -253,4 +254,5 @@ owner 결정 밖에서 planner가 제안 · 정리한 처음 값과 세부 규�
 | D1 구성 요소 `inactive` | 꺼 둔 워커 · 기본으로 돌지 않는 워커는 `inactive`, 장애로 세지 않음 | `server-rust/bins/momo-server/src/routes/status.rs:288-300,345-356` |
 | D2 드레인 진척 시각 열 | 박동 표의 `last_drain_progress_at`, DB 시계 기준 저장 · 읽기 | `server-rust/crates/momo-db/src/heartbeat.rs:212-230,276-330` · 그 PR의 박동 표 migration |
 | D2 꺼 둔 워커 설정 | `OORT_STATUS_DISABLED_WORKERS`, `relay` · 모르는 이름은 기동 거부 | `server-rust/bins/momo-server/src/config.rs:3218-3250` · `infra/rust/README.md`의 같은 이름 줄 |
+| D1 HTTP 상태 코드(`#6833`에서 더함) | 전체 `down` → `503`, `ok` · `degraded` → `200`, 인증 없는 답과 자세한 답이 같은 규칙 | `server-rust/bins/momo-server/src/routes/status.rs:65-70,741,756` |
 | 남는 위험 4 | `relay` 여럿이면 한 행을 나눠 씀 | 박동 행이 `service`마다 하나(`heartbeat.rs`의 upsert) |
