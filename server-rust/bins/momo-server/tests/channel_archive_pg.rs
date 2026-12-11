@@ -3483,3 +3483,158 @@ async fn archive_and_unarchive_reject_unauthorized_without_waiting_on_membership
         "pub_archived must be live in DB after release"
     );
 }
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666) — every listed write entry: refused while archived with zero stored change,
+// and the same request by the same member succeeds once the channel is restored. The cases are
+// keyed by the entry ids of server-rust/crates/momo-messaging/archived-channel-write-entries.json, and the test fails when
+// the list names this test for an entry that has no case here.
+// ---------------------------------------------------------------------------
+
+const ARCHIVED_WRITE_ENTRIES: &str =
+    include_str!("../../../crates/momo-messaging/archived-channel-write-entries.json");
+
+/// What a write entry stored, read with the superuser so RLS does not hide anything.
+async fn archived_write_fingerprint(
+    su: &PgPool,
+    ch: Uuid,
+    root: Uuid,
+) -> (i64, i64, Option<String>) {
+    let messages: i64 = sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+        .bind(ch)
+        .fetch_one(su)
+        .await
+        .expect("count messages");
+    let reactions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM reaction r JOIN message m ON m.id = r.message_id WHERE m.channel_id = $1",
+    )
+    .bind(ch)
+    .fetch_one(su)
+    .await
+    .expect("count reactions");
+    let body: Option<String> = sqlx::query_scalar("SELECT body FROM message WHERE id = $1")
+        .bind(root)
+        .fetch_one(su)
+        .await
+        .expect("root body");
+    (messages, reactions, body)
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6666 archived channel writes)"]
+async fn archived_channel_closes_every_listed_write_entry() {
+    let _guard = test_lock().await;
+    let rig = boot_rig("r22-entries", true).await;
+    let ws = rig.ws.id;
+    let ch = insert_channel(
+        &rig.su,
+        ws,
+        "public",
+        Some("r22-entries"),
+        false,
+        rig.ws.admin.id,
+    )
+    .await;
+    seed_membership(&rig.su, ws, ch, rig.ws.admin.id, "admin").await;
+    seed_membership(&rig.su, ws, ch, rig.ws.member.id, "member").await;
+
+    let send_url = format!("{}/v1/workspaces/{ws}/channels/{ch}/messages", rig.base);
+    // The member's own root message: the target of the reply, the reactions and the edit.
+    let (st, text, root) = call_raw(
+        &rig.http,
+        Method::POST,
+        &send_url,
+        &rig.member,
+        Some(&json!({ "clientMsgId": Uuid::new_v4(), "body": "root" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "seed root: {text}");
+    let root_id: Uuid = root["id"].as_str().expect("root id").parse().expect("uuid");
+    let reaction_url = format!(
+        "{}/v1/workspaces/{ws}/messages/{root_id}/reactions/%F0%9F%91%8D",
+        rig.base
+    );
+    let edit_url = format!("{}/v1/workspaces/{ws}/messages/{root_id}", rig.base);
+    // A reaction to take off while archived.
+    let (st, text, _) = call_raw(&rig.http, Method::PUT, &reaction_url, &rig.member, None).await;
+    assert_eq!(st, StatusCode::OK, "seed reaction: {text}");
+
+    // id → (method, url, body). Each runs once while archived (refused) and once restored (allowed).
+    let cases = |phase: &str| -> Vec<(&'static str, Method, String, Option<Value>)> {
+        vec![
+            (
+                "message.thread_reply",
+                Method::POST,
+                send_url.clone(),
+                Some(json!({ "clientMsgId": Uuid::new_v4(), "rootId": root_id, "body": phase })),
+            ),
+            (
+                "reaction.remove",
+                Method::DELETE,
+                reaction_url.clone(),
+                None,
+            ),
+            ("reaction.add", Method::PUT, reaction_url.clone(), None),
+            (
+                "message.edit",
+                Method::PATCH,
+                edit_url.clone(),
+                Some(json!({ "body": format!("edited {phase}") })),
+            ),
+        ]
+    };
+    let parsed: Value = serde_json::from_str(ARCHIVED_WRITE_ENTRIES).expect("entry list");
+    let named_here: BTreeSet<String> = parsed["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter(|entry| {
+            entry["negativeTest"].as_str().is_some_and(|test| {
+                test.ends_with("#archived_channel_closes_every_listed_write_entry")
+            })
+        })
+        .map(|entry| entry["id"].as_str().expect("id").to_string())
+        .collect();
+    let covered: BTreeSet<String> = cases("probe")
+        .iter()
+        .map(|case| case.0.to_string())
+        .collect();
+    assert_eq!(
+        covered, named_here,
+        "every entry the list assigns to this test has a case"
+    );
+
+    let (st, text, _) = post_archive(&rig.http, &rig.base, ws, ch, &rig.admin).await;
+    assert_eq!(st, StatusCode::OK, "archive: {text}");
+    let before = archived_write_fingerprint(&rig.su, ch, root_id).await;
+    for (id, method, url, body) in cases("archived") {
+        let (st, text, json) = call_raw(&rig.http, method, &url, &rig.member, body.as_ref()).await;
+        assert_eq!(
+            st,
+            StatusCode::CONFLICT,
+            "{id} must be refused while archived: {text}"
+        );
+        assert_eq!(json["error"]["code"], "channel_archived", "{id}: {text}");
+        assert_eq!(
+            archived_write_fingerprint(&rig.su, ch, root_id).await,
+            before,
+            "{id} stored nothing while archived"
+        );
+    }
+
+    let (st, text, _) =
+        post_unarchive(&rig.http, &rig.base, ws, ch, &rig.admin, Some(&json!({}))).await;
+    assert_eq!(st, StatusCode::OK, "unarchive: {text}");
+    for (id, method, url, body) in cases("restored") {
+        let (st, text, _) = call_raw(&rig.http, method, &url, &rig.member, body.as_ref()).await;
+        assert!(
+            st.is_success(),
+            "{id} succeeds after unarchive: {st} {text}"
+        );
+    }
+    assert_ne!(
+        archived_write_fingerprint(&rig.su, ch, root_id).await,
+        before,
+        "the restored writes landed"
+    );
+}

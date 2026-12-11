@@ -444,7 +444,10 @@ pub async fn load_readable_attachment_in_tx(
            LEFT JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id \
           WHERE a.id = $1 AND a.channel_id = $2 \
             AND ( (a.message_id IS NOT NULL AND m.state <> 'deleted' AND m.deleted_at IS NULL) \
-               OR (a.message_id IS NULL AND a.uploader_member_id = $3) )"
+               OR (a.message_id IS NULL AND a.uploader_member_id = $3 \
+                   AND NOT EXISTS (SELECT 1 FROM file_vault_original v \
+                                    WHERE v.workspace_id = a.workspace_id \
+                                      AND v.attachment_id = a.id)) )"
     );
     let row = sqlx::query(&sql)
         .bind(attachment_id)
@@ -594,6 +597,60 @@ pub async fn link_attachments_in_tx(
     via_token_id: Option<Uuid>,
     attachment_ids: &[Uuid],
 ) -> Result<Result<(), AttachmentLinkRejected>, DbError> {
+    link_attachments_in_tx_inner(
+        conn,
+        workspace_id,
+        channel_id,
+        message_id,
+        message_seq,
+        uploader_member_id,
+        via_token_id,
+        attachment_ids,
+        false,
+    )
+    .await
+}
+
+/// REST message send variant of [`link_attachments_in_tx`] (runs on the `momo_app` pool) that
+/// additionally refuses any attachment already published (or tombstoned) in `file_vault_original`
+/// so a vault original can never be hijacked or resurrected into a chat message (#6702).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn link_attachments_for_message_send_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+    uploader_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    attachment_ids: &[Uuid],
+) -> Result<Result<(), AttachmentLinkRejected>, DbError> {
+    link_attachments_in_tx_inner(
+        conn,
+        workspace_id,
+        channel_id,
+        message_id,
+        message_seq,
+        uploader_member_id,
+        via_token_id,
+        attachment_ids,
+        true,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn link_attachments_in_tx_inner(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+    uploader_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    attachment_ids: &[Uuid],
+    forbid_vault_originals: bool,
+) -> Result<Result<(), AttachmentLinkRejected>, DbError> {
     if let Err(rejected) = validate_attachment_id_list(attachment_ids) {
         return Ok(Err(rejected));
     }
@@ -631,6 +688,21 @@ pub async fn link_attachments_in_tx(
         }
         if existing_message.is_some() {
             return Ok(Err(AttachmentLinkRejected::AlreadyLinked));
+        }
+        if forbid_vault_originals {
+            let is_vault_original: bool = sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 FROM file_vault_original \
+                    WHERE workspace_id = $1 AND attachment_id = $2 \
+                 )",
+            )
+            .bind(workspace_id)
+            .bind(attachment_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            if is_vault_original {
+                return Ok(Err(AttachmentLinkRejected::AlreadyLinked));
+            }
         }
 
         // The message's `seq` rides the same UPDATE (ADR-0151 증보 11 VD9): the channel's media list

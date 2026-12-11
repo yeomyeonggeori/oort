@@ -547,6 +547,20 @@ impl DriveArchive for LocalDriveArchive {
         "local"
     }
 
+    async fn health_check(&self) -> Result<(), DriveError> {
+        let root_ok = tokio::fs::metadata(&self.root)
+            .await
+            .is_ok_and(|meta| meta.is_dir());
+        let objects_ok = tokio::fs::metadata(self.root.join(OBJECTS_DIR))
+            .await
+            .is_ok_and(|meta| meta.is_dir());
+        if root_ok && objects_ok {
+            Ok(())
+        } else {
+            Err(DriveError::UpstreamFailure)
+        }
+    }
+
     fn accepts_stub_uploads(&self) -> bool {
         !self.read_only
     }
@@ -2691,6 +2705,31 @@ mod tests {
             received,
             first.len() + 1_000,
             "what was still there arrived"
+        );
+    }
+
+    #[tokio::test]
+    async fn health_check_reflects_archive_directory_readiness_and_unavailable_stub() {
+        let (dir, _guard) = temp_root();
+        let archive = LocalDriveArchive::open(dir.to_str(), "http://127.0.0.1:9").expect("open");
+        assert_eq!(
+            archive.health_check().await,
+            Ok(()),
+            "fresh local archive must pass health_check"
+        );
+
+        fs::remove_dir_all(dir.join(OBJECTS_DIR)).expect("remove objects dir");
+        assert_eq!(
+            archive.health_check().await,
+            Err(DriveError::UpstreamFailure),
+            "missing objects dir must fail health_check"
+        );
+
+        let unavailable = crate::UnavailableDriveArchive;
+        assert_eq!(
+            unavailable.health_check().await,
+            Err(DriveError::Unavailable),
+            "unavailable stub must report DriveError::Unavailable"
         );
     }
 }

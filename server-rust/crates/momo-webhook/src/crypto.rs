@@ -28,7 +28,7 @@
 //! reference are unrelated values, so a leak of one direction's material cannot
 //! be replayed into the other.
 
-use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
+use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -337,6 +337,133 @@ pub fn masked_doorbell_secret(secret: &str) -> String {
     format!("••••{tail}")
 }
 
+// ---------------------------------------------------------------------------
+// ADR-0233 D9 outbound subscription URL AEAD (#6714) — Slack & Discord URLs
+//
+// Slack and Discord incoming webhook URLs carry no HMAC signature: the URL
+// itself is the bearer capability (leaked URLs allow posting or, on Discord,
+// unauthenticated PATCH/DELETE). We seal the URL at rest using the same
+// versioned AES-256-GCM framing as doorbell secrets, with:
+//   1. its own key derivation domain (cannot cross-open a doorbell box), and
+//   2. workspace_id + format bound as AAD (cannot be swapped across tenants or
+//      subscription formats even by direct DB row tampering).
+// ---------------------------------------------------------------------------
+
+/// Sealed-box format version for outbound subscription URLs. Byte 0 of `url_sealed`.
+pub const SUBSCRIPTION_URL_SEALED_VERSION: u8 = 0x01;
+const SUBSCRIPTION_URL_KEY_DOMAIN: &[u8] = b"momo.event_subscription.url.key.v1\n";
+const SUBSCRIPTION_URL_AAD_PREFIX: &str = "momo.event_subscription.url.v1";
+
+/// Maximum plaintext URL length accepted for sealing (matches `MAX_URL_BYTES`).
+pub const SUBSCRIPTION_URL_MAX_BYTES: usize = crate::outbound::MAX_URL_BYTES;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SubscriptionUrlSealError {
+    #[error("outbound webhook master key must not be empty")]
+    EmptyMasterKey,
+    #[error("subscription URL must not be empty")]
+    EmptyPlaintext,
+    #[error("subscription URL exceeds the sealed-box bound")]
+    TooLong,
+    #[error("sealed subscription URL box carries an unknown format version")]
+    BadVersion,
+    #[error("sealed subscription URL box is malformed")]
+    MalformedCiphertext,
+    #[error("sealed subscription URL box did not open to valid UTF-8")]
+    InvalidUtf8,
+}
+
+fn subscription_url_symmetric_key(master_key: &str) -> Key<Aes256Gcm> {
+    let mut hasher = Sha256::new();
+    hasher.update(SUBSCRIPTION_URL_KEY_DOMAIN);
+    hasher.update(master_key.as_bytes());
+    let digest = hasher.finalize();
+    *Key::<Aes256Gcm>::from_slice(&digest)
+}
+
+fn subscription_url_aad(
+    workspace_id: Uuid,
+    format: crate::subscriptions::SubscriptionFormat,
+) -> String {
+    format!(
+        "{SUBSCRIPTION_URL_AAD_PREFIX}\n{}\n{}",
+        hyphenated(workspace_id),
+        format.as_str()
+    )
+}
+
+/// Encrypt a Slack/Discord webhook URL into `version || nonce || ciphertext || tag`,
+/// authenticated with `(workspace_id, format)` as AAD.
+pub fn seal_subscription_url(
+    plaintext: &str,
+    master_key: &str,
+    workspace_id: Uuid,
+    format: crate::subscriptions::SubscriptionFormat,
+) -> Result<Vec<u8>, SubscriptionUrlSealError> {
+    if master_key.trim().is_empty() {
+        return Err(SubscriptionUrlSealError::EmptyMasterKey);
+    }
+    let trimmed = plaintext.trim();
+    if trimmed.is_empty() {
+        return Err(SubscriptionUrlSealError::EmptyPlaintext);
+    }
+    if trimmed.len() > SUBSCRIPTION_URL_MAX_BYTES {
+        return Err(SubscriptionUrlSealError::TooLong);
+    }
+    let cipher = Aes256Gcm::new(&subscription_url_symmetric_key(master_key));
+    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let aad = subscription_url_aad(workspace_id, format);
+    let ciphertext = cipher
+        .encrypt(
+            &nonce,
+            Payload {
+                msg: trimmed.as_bytes(),
+                aad: aad.as_bytes(),
+            },
+        )
+        .map_err(|_| SubscriptionUrlSealError::MalformedCiphertext)?;
+    let mut out = Vec::with_capacity(1 + DOORBELL_NONCE_LEN + ciphertext.len());
+    out.push(SUBSCRIPTION_URL_SEALED_VERSION);
+    out.extend_from_slice(nonce.as_slice());
+    out.extend_from_slice(&ciphertext);
+    Ok(out)
+}
+
+/// Open a stored Slack/Discord webhook URL box back to the destination URL the
+/// sender will validate and POST to.
+pub fn open_subscription_url(
+    sealed: &[u8],
+    master_key: &str,
+    workspace_id: Uuid,
+    format: crate::subscriptions::SubscriptionFormat,
+) -> Result<String, SubscriptionUrlSealError> {
+    if master_key.trim().is_empty() {
+        return Err(SubscriptionUrlSealError::EmptyMasterKey);
+    }
+    let (version, body) = sealed
+        .split_first()
+        .ok_or(SubscriptionUrlSealError::MalformedCiphertext)?;
+    if *version != SUBSCRIPTION_URL_SEALED_VERSION {
+        return Err(SubscriptionUrlSealError::BadVersion);
+    }
+    if body.len() <= DOORBELL_NONCE_LEN + DOORBELL_TAG_LEN {
+        return Err(SubscriptionUrlSealError::MalformedCiphertext);
+    }
+    let (nonce_bytes, ciphertext) = body.split_at(DOORBELL_NONCE_LEN);
+    let cipher = Aes256Gcm::new(&subscription_url_symmetric_key(master_key));
+    let aad = subscription_url_aad(workspace_id, format);
+    let opened = cipher
+        .decrypt(
+            Nonce::from_slice(nonce_bytes),
+            Payload {
+                msg: ciphertext,
+                aad: aad.as_bytes(),
+            },
+        )
+        .map_err(|_| SubscriptionUrlSealError::MalformedCiphertext)?;
+    String::from_utf8(opened).map_err(|_| SubscriptionUrlSealError::InvalidUtf8)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -531,6 +658,111 @@ mod tests {
         assert!(
             !guarded.contains(secret),
             "removing the mask helper would fail this assertion"
+        );
+    }
+
+    #[test]
+    fn sealed_subscription_url_round_trips_and_binds_workspace_format_and_domain() {
+        use crate::subscriptions::SubscriptionFormat;
+
+        let ws_a = Uuid::from_u128(0xAA);
+        let ws_b = Uuid::from_u128(0xBB);
+        let marker = "MARKER_SLACK_SECRET_TOKEN_9876";
+        let raw = format!("https://hooks.slack.com/services/T00000000/B00000000/{marker}");
+
+        let sealed =
+            seal_subscription_url(&raw, "outbound-master", ws_a, SubscriptionFormat::Slack)
+                .expect("seal");
+        assert_eq!(sealed[0], SUBSCRIPTION_URL_SEALED_VERSION);
+        assert!(
+            !String::from_utf8_lossy(&sealed).contains(marker),
+            "sealed ciphertext must never contain the plaintext URL marker"
+        );
+
+        let opened =
+            open_subscription_url(&sealed, "outbound-master", ws_a, SubscriptionFormat::Slack)
+                .expect("open");
+        assert_eq!(opened, raw);
+
+        // Wrong master key fails.
+        assert_eq!(
+            open_subscription_url(&sealed, "other-master", ws_a, SubscriptionFormat::Slack),
+            Err(SubscriptionUrlSealError::MalformedCiphertext)
+        );
+        // Cross-tenant swap fails (AAD binds workspace_id).
+        assert_eq!(
+            open_subscription_url(&sealed, "outbound-master", ws_b, SubscriptionFormat::Slack),
+            Err(SubscriptionUrlSealError::MalformedCiphertext)
+        );
+        // Format swap fails (AAD binds format).
+        assert_eq!(
+            open_subscription_url(
+                &sealed,
+                "outbound-master",
+                ws_a,
+                SubscriptionFormat::Discord
+            ),
+            Err(SubscriptionUrlSealError::MalformedCiphertext)
+        );
+        // Doorbell opener cannot open a subscription URL box even under the same master key.
+        assert_eq!(
+            open_doorbell_secret(&sealed, "outbound-master"),
+            Err(DoorbellSealError::MalformedCiphertext)
+        );
+        // Conversely, subscription URL opener cannot open a doorbell box.
+        let doorbell_box = seal_doorbell_secret("doorbell-secret-val", "outbound-master").unwrap();
+        assert_eq!(
+            open_subscription_url(
+                &doorbell_box,
+                "outbound-master",
+                ws_a,
+                SubscriptionFormat::Slack
+            ),
+            Err(SubscriptionUrlSealError::MalformedCiphertext)
+        );
+    }
+
+    #[test]
+    fn sealed_subscription_url_enforces_bounds_and_version() {
+        use crate::subscriptions::SubscriptionFormat;
+
+        let ws = Uuid::from_u128(1);
+        assert_eq!(
+            seal_subscription_url(
+                "https://hooks.slack.com/services/T1/B1/abcdefgh1234",
+                "   ",
+                ws,
+                SubscriptionFormat::Slack
+            ),
+            Err(SubscriptionUrlSealError::EmptyMasterKey)
+        );
+        assert_eq!(
+            seal_subscription_url("   ", "k", ws, SubscriptionFormat::Slack),
+            Err(SubscriptionUrlSealError::EmptyPlaintext)
+        );
+        let too_long = format!(
+            "https://hooks.slack.com/services/T1/B1/{}",
+            "a".repeat(SUBSCRIPTION_URL_MAX_BYTES)
+        );
+        assert_eq!(
+            seal_subscription_url(&too_long, "k", ws, SubscriptionFormat::Slack),
+            Err(SubscriptionUrlSealError::TooLong)
+        );
+        let mut sealed = seal_subscription_url(
+            "https://hooks.slack.com/services/T1/B1/abcdefgh1234",
+            "k",
+            ws,
+            SubscriptionFormat::Slack,
+        )
+        .unwrap();
+        sealed[0] = 0x99;
+        assert_eq!(
+            open_subscription_url(&sealed, "k", ws, SubscriptionFormat::Slack),
+            Err(SubscriptionUrlSealError::BadVersion)
+        );
+        assert_eq!(
+            open_subscription_url(&sealed, "", ws, SubscriptionFormat::Slack),
+            Err(SubscriptionUrlSealError::EmptyMasterKey)
         );
     }
 }

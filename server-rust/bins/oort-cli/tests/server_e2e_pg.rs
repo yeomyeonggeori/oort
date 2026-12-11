@@ -42,6 +42,7 @@ use momo_server::config::{
     CohostedAgentConfig, SettingsConfig,
 };
 use momo_server::{build_app, AppState};
+use oort_cli::login::REQUESTED_SCOPES;
 use oort_cli::store::{Backend, Store};
 use reqwest::{redirect::Policy, Client, Url};
 use serde_json::{json, Value};
@@ -806,13 +807,13 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
         &oort(&home, &["read", "#general", "--json"], None).await,
     );
 
-    // 2. a second login with every scope chosen on the consent screen
+    // 2. a second login with every scope the CLI asks for chosen on the consent screen
     let pending = start_browser_login(&home, &w.origin, "시험 노트북");
     let request = w.consent_request(&pending).await;
-    let callback = w.approve(&request, Some(&DEV_SCOPES)).await;
+    let callback = w.approve(&request, Some(&REQUESTED_SCOPES)).await;
     w.visit(&callback).await;
     let login = ok_json("browser login (all)", &pending.finish().await);
-    assert_eq!(login["scopes"], json!(DEV_SCOPES));
+    assert_eq!(login["scopes"], json!(REQUESTED_SCOPES));
     let posted = ok_json(
         "post",
         &oort(
