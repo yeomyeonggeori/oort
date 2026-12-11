@@ -20,20 +20,31 @@ function at(step: ThreeId): OnboardingFlowState<ThreeId> {
   return { kind: "step", step };
 }
 
+type FlowId = (typeof ONBOARDING_FLOW_STEPS)[number];
+function at3(step: FlowId): OnboardingFlowState<FlowId> {
+  return { kind: "step", step };
+}
+
 describe("들어온 뒤 온보딩의 단계 목록 (#6725)", () => {
-  it("지금 목록은 에이전트 연결 장 하나다", () => {
-    expect(ONBOARDING_FLOW_STEPS).toEqual(["local-agent"]);
+  it("지금 목록은 환영 → 모양 → 에이전트 연결 → 끝이다(#6816 · #6839). 환영이 첫 장, 끝 장이 마지막이다", () => {
+    expect(ONBOARDING_FLOW_STEPS).toEqual(["welcome", "look", "local-agent", "done"]);
+    // 모양 장은 환영 바로 다음이다(시안 O2: 둘째 장).
+    expect(currentOnboardingStep(nextOnboardingStep(ONBOARDING_FLOW_STEPS, at3("welcome")))).toBe("look");
     const state = startOnboardingFlow(ONBOARDING_FLOW_STEPS);
-    expect(currentOnboardingStep(state)).toBe("local-agent");
-    // 하나뿐이면 다음은 곧 끝이고, 이전은 제자리다.
-    expect(nextOnboardingStep(ONBOARDING_FLOW_STEPS, state)).toEqual({ kind: "finished", how: "done" });
+    expect(currentOnboardingStep(state)).toBe("welcome");
+    // 첫 장에서 이전은 제자리다.
     expect(previousOnboardingStep(ONBOARDING_FLOW_STEPS, state)).toEqual(state);
-    const progress = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, state);
-    expect(progress?.total).toBe(1);
-    expect(progress?.current).toBe(1);
-    expect(progress?.dots).toEqual(["current"]);
-    expect(progress?.canGoBack).toBe(false);
-    expect(progress?.isLast).toBe(true);
+    const first = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, state);
+    expect(first?.total).toBe(ONBOARDING_FLOW_STEPS.length);
+    expect(first?.current).toBe(1);
+    expect(first?.canGoBack).toBe(false);
+    expect(first?.isLast).toBe(false);
+    // 끝 장의 다음은 끝(끝냄)이다.
+    const last = at3("done");
+    const lastProgress = onboardingFlowProgress(ONBOARDING_FLOW_STEPS, last);
+    expect(lastProgress?.isLast).toBe(true);
+    expect(lastProgress?.canGoBack).toBe(true);
+    expect(nextOnboardingStep(ONBOARDING_FLOW_STEPS, last)).toEqual({ kind: "finished", how: "done" });
   });
 
   it("단계를 더하면 차례 · 점 수 · 이전/다음이 함께 맞아진다", () => {

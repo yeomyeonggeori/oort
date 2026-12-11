@@ -47,6 +47,7 @@ import { SettingsRoute } from "@/features/settings/SettingsRoute";
 import { AgentHubRoute } from "@/features/agentHub/AgentHubRoute";
 import { AiHubRoute } from "@/features/aiHub/AiHubRoute";
 import { MemoryBrowserRoute } from "@/features/memory/MemoryBrowserRoute";
+import { MemorySettingsRoute } from "@/features/memory/MemorySettingsRoute";
 import { WorkstreamListRoute } from "@/features/workstreams/WorkstreamListRoute";
 import { WorkstreamDetailRoute } from "@/features/workstreams/WorkstreamDetailRoute";
 import { SearchRoute } from "@/features/search/SearchRoute";
@@ -470,6 +471,16 @@ export function App() {
             element={
               isSurfaceProvided("teamMemory") ? (
                 <MemoryBrowserRoute />
+              ) : (
+                <SurfaceUnavailableRoute surface="teamMemory" />
+              )
+            }
+          />
+          <Route
+            path="memory/settings"
+            element={
+              isSurfaceProvided("teamMemory") ? (
+                <MemorySettingsRoute />
               ) : (
                 <SurfaceUnavailableRoute surface="teamMemory" />
               )

@@ -8,8 +8,10 @@
 // #2753: 도크는 isSurfaceProvided("work") 뒤에 있다. 이 헬퍼는 그 표면을
 // 선언한 빌드 모드(serverSurfaces GATE_FIXTURE_SURFACES)에서만 부른다.
 
-/** 채널 하단 터미널 도크. 채널 스코프 관전 진입. */
+/** 채널 하단 터미널 도크. 채널 스코프 관전 진입(⋮ 메뉴 → 터미널, #6680). */
 export async function openTerminalDock(page) {
+  await page.getByTestId("channel-title-menu").click();
+  await page.getByTestId("open-terminal-dock").waitFor();
   await page.getByTestId("open-terminal-dock").click();
   await page.getByTestId("terminal-dock").waitFor();
 }

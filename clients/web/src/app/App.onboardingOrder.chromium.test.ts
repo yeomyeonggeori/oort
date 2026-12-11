@@ -84,7 +84,7 @@ const SESSION = {
 /** 문서가 읽히기 전에 걸리는 관찰자: 셸 · 온보딩 장이 처음 보인 차례를 남긴다. */
 const OBSERVER = `(() => {
   const SHELL = '#sidebar-channel-pane, [data-testid="channel-list"], [data-testid="composer-input"], [data-testid="open-sidebar-drawer"]';
-  const STAGE = '[data-testid="first-agent-stage"]';
+  const STAGE = '[data-testid="onboarding-flow"]';
   const state = { order: [], shell: 0, stage: 0 };
   window.__onboardingOrder = state;
   const scan = () => {
@@ -150,7 +150,7 @@ describe.skipIf(!availability.ok)("가입 직후 첫 화면은 온보딩이다 �
       await page.getByTestId("login-submit").click();
 
       await page
-        .getByTestId("first-agent-stage")
+        .getByTestId("onboarding-flow")
         .waitFor({ state: "visible", timeout: 30_000 })
         .catch(async (err: unknown) => {
           throw new Error(`onboarding stage missing ${await dump()} (${String(err)})`);
@@ -159,7 +159,11 @@ describe.skipIf(!availability.ok)("가입 직후 첫 화면은 온보딩이다 �
       expect(atStage.shell, JSON.stringify(atStage)).toBe(0);
       expect(atStage.order).toEqual(["stage"]);
 
-      await page.getByTestId("first-agent-continue").click({ timeout: 30_000 });
+      // 틀의 주 단추로 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」.
+      for (const step of ["welcome", "look", "local-agent", "done"]) {
+        await page.locator(`[data-testid="onboarding-flow"][data-step="${step}"]`).waitFor({ state: "visible", timeout: 30_000 });
+        await page.getByTestId("onboarding-flow-next").click({ timeout: 30_000 });
+      }
       await page.waitForFunction(
         () => (window as unknown as { __onboardingOrder: { shell: number } }).__onboardingOrder.shell > 0,
         undefined,
@@ -168,7 +172,7 @@ describe.skipIf(!availability.ok)("가입 직후 첫 화면은 온보딩이다 �
       const after = await page.evaluate(() => (window as unknown as { __onboardingOrder: { order: string[] } }).__onboardingOrder);
       // 양성 대조: 같은 관찰자가 셸을 본다. 차례는 장 → 셸이다.
       expect(after.order).toEqual(["stage", "shell"]);
-      expect(await page.getByTestId("first-agent-stage").count()).toBe(0);
+      expect(await page.getByTestId("onboarding-flow").count()).toBe(0);
     } finally {
       await browser.close();
     }

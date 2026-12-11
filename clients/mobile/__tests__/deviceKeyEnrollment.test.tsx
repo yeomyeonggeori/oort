@@ -38,10 +38,14 @@ import {DeviceKeyPanel} from '../src/features/deviceKey/DeviceKeyPanel';
 import {resetPlaceHeldForTests, useDeviceKey} from '../src/features/deviceKey/useDeviceKey';
 import {deviceLinkDevice} from '../src/features/deviceLink/deviceIdentity';
 import {
+  isPhoneOnboardingHeld,
   noteConnectRoute,
   resetConnectRoute,
   setNotifyPrimerHeld,
+  settlePhoneFinish,
 } from '../src/features/onboarding/phoneFlow';
+import {NotificationPrimerGate} from '../src/features/onboarding/NotificationPrimer';
+import {resetPhoneOnboardingMarksForTest} from '../src/features/onboarding/phoneOnboardingMarks';
 import {SessionProvider, useSession} from '../src/session/useSession';
 import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {__setNonSecretStore} from '../src/storage/kv';
@@ -203,6 +207,7 @@ function memoryStore() {
 
 beforeEach(async () => {
   __setNonSecretStore(memoryStore());
+  resetPhoneOnboardingMarksForTest();
   __resetSessionStore();
   __resetServerBaseCache();
   setServerBase(BASE);
@@ -940,6 +945,8 @@ describe('DeviceKeyPanel — each state on screen', () => {
 // ---- QR link → key → sheet ------------------------------------------------------
 
 function renderGate() {
+  // 이 묶음은 시트 하나를 잰다: 앞 장 P3 「준비됐어요」(#6785)는 이미 닫혔다고 둔다. P3과 시트의 차례는 아래 「P3 then the sheet」가 잰다.
+  settlePhoneFinish();
   const client = new QueryClient({
     defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {gcTime: 0}},
   });
@@ -1045,6 +1052,79 @@ describe('the QR link gate', () => {
     await act(async () => {});
     expect(posts()).toHaveLength(1);
     expect(screen.queryByTestId('device-key-link-sheet')).toBeNull();
+  });
+});
+
+// ---- #6785: P3 「준비됐어요」 then the sheet — never both in one frame ----------------
+//
+// ADR-0193 증보 2026-12-10 D27 · planner 결정 13: QR로 들어온 사람에게는 P3이 먼저 서고, P3이 닫힌 뒤에 기기 키 시트가 선다.
+// 두 화면이 함께 떠 있는 프레임이 0이어야 한다 — 커밋마다 표본을 떠서 잰다(마지막 상태만 보면 한 프레임 겹침을 놓친다).
+
+describe('P3 then the sheet (#6785)', () => {
+  type Frame = {finish: boolean; sheet: boolean};
+
+  function renderBoth(frames: Frame[]) {
+    const client = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {gcTime: 0}},
+    });
+    const sample = () => {
+      try {
+        frames.push({
+          finish: screen.queryByTestId('phone-finish') !== null,
+          sheet: screen.queryByTestId('device-key-link-sheet') !== null,
+        });
+      } catch {
+        // 첫 커밋은 `render`가 돌아오기 전이라 `screen`이 아직 없다. 그 프레임은 render 직후의 단정이 잰다.
+      }
+    };
+    return render(
+      <React.Profiler id="p3-and-sheet" onRender={sample}>
+        <QueryClientProvider client={client}>
+          <SessionProvider member={LOGIN_BODY.member as never}>
+            <NotificationPrimerGate />
+            <DeviceKeyLinkGate />
+          </SessionProvider>
+        </QueryClientProvider>
+      </React.Profiler>,
+    );
+  }
+
+  it('QR sign-in: P3 stands first, the key is still made, and the sheet rises only after 「oort 시작하기」 — zero frames with both', async () => {
+    const frames: Frame[] = [];
+    noteConnectRoute('qr');
+    renderBoth(frames);
+    // 첫 프레임: P3만.
+    expect(screen.getByTestId('phone-finish')).toBeTruthy();
+    expect(screen.queryByTestId('device-key-link-sheet')).toBeNull();
+    // 키는 P3 뒤에서 만들어진다(시트만 기다린다).
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.queryByTestId('device-key-link-sheet')).toBeNull();
+    expect(isPhoneOnboardingHeld()).toBe(true);
+
+    fireEvent.press(screen.getByTestId('phone-finish-start'));
+    await waitFor(() => expect(screen.getByTestId('device-key-link-sheet')).toBeTruthy());
+    expect(screen.queryByTestId('phone-finish')).toBeNull();
+
+    // 표본이 두 화면을 각각 본 적이 있어야 「함께 0」이 헛돌지 않는다.
+    expect(frames.some(frame => frame.finish)).toBe(true);
+    expect(frames.some(frame => frame.sheet)).toBe(true);
+    expect(frames.filter(frame => frame.finish && frame.sheet)).toEqual([]);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('an account that already saw P3 on this phone: no P3, and the sheet does not wait for one', async () => {
+    noteConnectRoute('qr');
+    const first = renderBoth([]);
+    fireEvent.press(screen.getByTestId('phone-finish-start'));
+    await waitFor(() => expect(screen.getByTestId('device-key-link-sheet')).toBeTruthy());
+    first.unmount();
+
+    // 같은 계정이 이 폰에 다시 들어온다.
+    noteConnectRoute('qr');
+    renderBoth([]);
+    await waitFor(() => expect(isPhoneOnboardingHeld()).toBe(false));
+    expect(screen.queryByTestId('phone-finish')).toBeNull();
   });
 });
 

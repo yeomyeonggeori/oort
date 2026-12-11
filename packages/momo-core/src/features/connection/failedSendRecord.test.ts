@@ -57,6 +57,23 @@ describe("남겨 둔 못 보낸 글의 모양", () => {
   });
 
   // #6720 지키는 것: 보내기 줄 기록은 덧붙이기만 한다. 옛 꼴은 기록 없이 그대로 읽히고, 어긋난 기록은 없는 것으로 읽힌다(항목은 남는다).
+  it("주인 표지의 「보내는 중」(#6804)은 참일 때만 적히고 되읽힌다. 참이 아닌 값은 없는 것으로 읽는다", () => {
+    const row: PendingMessage = {
+      clientMsgId: "k1",
+      channelId: "c1",
+      authorMemberId: "m1",
+      body: "글",
+      createdAtMs: 1,
+      sinceSeq: null,
+      status: "sending",
+    };
+    const mark = { firstSentAt: 1, attempts: 1, serverErrors: 0, state: "active" as const, reason: null, owner: "tab-a", aliveAt: 2 };
+    expect(parseFailedSend(serializeFailedSend(row, null, 2, { ...mark, inFlight: true }))?.send).toEqual({ ...mark, inFlight: true });
+    expect(parseFailedSend(serializeFailedSend(row, null, 2, mark))?.send).toEqual(mark);
+    const odd = JSON.stringify({ row, kind: null, atMs: 2, send: { ...mark, inFlight: "yes" } });
+    expect(parseFailedSend(odd)?.send).toEqual(mark);
+  });
+
   it("보내기 줄 기록은 덧붙인 칸이고 되읽으면 같다. 옛 꼴은 칸 없이, 어긋난 기록은 없는 것으로 읽는다", () => {
     const send = { firstSentAt: T0, attempts: 2, serverErrors: 1, state: "active" as const, reason: "server" as const, owner: "tab-a", aliveAt: T0 + 5 };
     expect(parseFailedSend(serializeFailedSend(row, null, T0, send))?.send).toEqual(send);

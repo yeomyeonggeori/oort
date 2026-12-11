@@ -2,10 +2,74 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "aiHub.agents.tagline": [
+    {
+      "type": 0,
+      "value": "@で呼び出すAIメンバーです。行を選ぶとそのエージェントのプロフィールと履歴が開きます。"
+    }
+  ],
+  "aiHub.attention.summaryUnsetDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルの要約とチームのメモリの新しい要約は作成されません。"
+    }
+  ],
+  "aiHub.attention.summaryUnsetTitle": [
+    {
+      "type": 0,
+      "value": "要約に使う AI が未設定です。"
+    }
+  ],
+  "aiHub.attention.title": [
+    {
+      "type": 0,
+      "value": "確認が必要"
+    }
+  ],
+  "aiHub.attention.toolLoginDetail": [
+    {
+      "type": 0,
+      "value": "マイツールで再ログインしてください。使うのは自分だけです。"
+    }
+  ],
+  "aiHub.attention.toolLoginExpired": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " のログインが切れました。"
+    }
+  ],
   "aiHub.cohosted.promptLaterNote": [
     {
       "type": 0,
       "value": "後で接続する場合は、AI画面の「概要」または「モデルとキー」から接続できます。"
+    }
+  ],
+  "aiHub.external.codeHostSummary": [
+    {
+      "type": 0,
+      "value": "「自分の作業」が動くMac・サーバーなので設定にあります。"
+    }
+  ],
+  "aiHub.external.codeHostTitle": [
+    {
+      "type": 0,
+      "value": "コード実行ホスト"
+    }
+  ],
+  "aiHub.external.collapse": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "aiHub.external.listLabel": [
+    {
+      "type": 0,
+      "value": "その他の接続"
     }
   ],
   "aiHub.hero.agentBrainPair": [
@@ -2593,6 +2657,74 @@ export const catalog: MessageCatalog = {
       "value": "起動しました"
     }
   ],
+  "downloads.action.retryDownload": [
+    {
+      "type": 0,
+      "value": "もう一度ダウンロード"
+    }
+  ],
+  "downloads.announcement.missing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " は削除されました"
+    }
+  ],
+  "downloads.card.downloaded": [
+    {
+      "type": 0,
+      "value": "ダウンロードしました"
+    }
+  ],
+  "downloads.card.savedLocation": [
+    {
+      "type": 0,
+      "value": "ダウンロードフォルダに保存しました"
+    }
+  ],
+  "downloads.card.savedLocationNamed": [
+    {
+      "type": 0,
+      "value": "ダウンロード · "
+    },
+    {
+      "type": 1,
+      "value": "fileName"
+    }
+  ],
+  "expressions.approval.adminsDecide": [
+    {
+      "type": 0,
+      "value": "オーナーと管理者が決定できます。"
+    }
+  ],
+  "expressions.approval.approveRetry": [
+    {
+      "type": 0,
+      "value": "登録できませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "expressions.approval.decisionForbidden": [
+    {
+      "type": 0,
+      "value": "このリクエストを決定する権限がありません。"
+    }
+  ],
+  "expressions.approval.declineRetry": [
+    {
+      "type": 0,
+      "value": "拒否できませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "expressions.approval.guestsCannotDecide": [
+    {
+      "type": 0,
+      "value": "ゲストはこのリクエストを決定できません。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -3109,6 +3241,18 @@ export const catalog: MessageCatalog = {
       "value": "ログイン状態はMacで確認してください。"
     }
   ],
+  "myTools.defaults.detail": [
+    {
+      "type": 0,
+      "value": "話してアプリ設定を変える・Macのターミナル・スマホで始めた作業は「モデルとキー」の「自分だけ」グループにあります。"
+    }
+  ],
+  "myTools.defaults.title": [
+    {
+      "type": 0,
+      "value": "自分の既定値3つ"
+    }
+  ],
   "myTools.disconnect.failedLogout": [
     {
       "type": 0,
@@ -3323,6 +3467,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ログインを確認しています。"
+    }
+  ],
+  "myTools.onlyMe.band": [
+    {
+      "type": 0,
+      "value": "ここにあるものは自分だけが使います。チームのエージェントは自分のサブスクリプションを使いません。"
     }
   ],
   "myTools.overview.toolChip": [
@@ -3949,10 +4099,110 @@ export const catalog: MessageCatalog = {
       "value": "デスクトップアプリを入手"
     }
   ],
+  "myTools.web.loginBand": [
+    {
+      "type": 0,
+      "value": "ログインはデスクトップアプリで行います。ログイン情報がブラウザに渡らないよう、Macにインストールした公式ツールだけでログインします。"
+    }
+  ],
   "myTools.web.openApp": [
     {
       "type": 0,
       "value": "インストール済み: oortアプリを開く"
+    }
+  ],
+  "onboarding.flow.back": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "onboarding.flow.connectedChip": [
+    {
+      "type": 0,
+      "value": "接続済み · @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "onboarding.flow.continue": [
+    {
+      "type": 0,
+      "value": "続ける"
+    }
+  ],
+  "onboarding.flow.doneDetail": [
+    {
+      "type": 0,
+      "value": "覚えておくと便利なショートカットです。"
+    }
+  ],
+  "onboarding.flow.doneTitle": [
+    {
+      "type": 0,
+      "value": "準備ができました"
+    }
+  ],
+  "onboarding.flow.shortcutSearch": [
+    {
+      "type": 0,
+      "value": "検索と移動"
+    }
+  ],
+  "onboarding.flow.shortcutSidebar": [
+    {
+      "type": 0,
+      "value": "サイドバーの折りたたみと展開"
+    }
+  ],
+  "onboarding.flow.shortcutTerminal": [
+    {
+      "type": 0,
+      "value": "ターミナルを開く"
+    }
+  ],
+  "onboarding.flow.skip": [
+    {
+      "type": 0,
+      "value": "今はスキップ"
+    }
+  ],
+  "onboarding.flow.start": [
+    {
+      "type": 0,
+      "value": "oortを始める"
+    }
+  ],
+  "onboarding.flow.welcomeAccess": [
+    {
+      "type": 0,
+      "value": "連携と権限"
+    }
+  ],
+  "onboarding.flow.welcomeAgent": [
+    {
+      "type": 0,
+      "value": "エージェントを接続"
+    }
+  ],
+  "onboarding.flow.welcomeDetail": [
+    {
+      "type": 0,
+      "value": "見た目を選び、権限を許可し、このコンピューターのエージェントを接続します。1分ほどで終わります。"
+    }
+  ],
+  "onboarding.flow.welcomeLook": [
+    {
+      "type": 0,
+      "value": "見た目を選ぶ"
+    }
+  ],
+  "onboarding.flow.welcomeTitle": [
+    {
+      "type": 0,
+      "value": "oortを始める"
     }
   ],
   "onboarding.localAgent.actionConnect": [
@@ -4161,6 +4411,267 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このコンピューターのツール"
+    }
+  ],
+  "onboarding.look.detail": [
+    {
+      "type": 0,
+      "value": "カラーモードとテーマを選びます。設定からいつでも変更できます。"
+    }
+  ],
+  "onboarding.look.loadFailed": [
+    {
+      "type": 0,
+      "value": "テーマ一覧を読み込めなかったため、標準のテーマだけを表示しています。ほかのテーマは「設定 › 外観」で選べます。"
+    }
+  ],
+  "onboarding.look.noticeAdjusted": [
+    {
+      "type": 0,
+      "value": "このテーマは"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "のみのため、カラーモードを"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "に合わせました。"
+    }
+  ],
+  "onboarding.look.noticeMovedMode": [
+    {
+      "type": 0,
+      "value": "このテーマには"
+    },
+    {
+      "type": 5,
+      "value": "mode",
+      "options": {
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "がないため、"
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "に切り替えました。"
+    }
+  ],
+  "onboarding.look.noticeMovedPair": [
+    {
+      "type": 0,
+      "value": "このテーマは片方の明るさしかないため、"
+    },
+    {
+      "type": 1,
+      "value": "theme"
+    },
+    {
+      "type": 0,
+      "value": "に切り替えました。"
+    }
+  ],
+  "onboarding.look.reelLabel": [
+    {
+      "type": 0,
+      "value": "テーマを選ぶ"
+    }
+  ],
+  "onboarding.look.reelNext": [
+    {
+      "type": 0,
+      "value": "次のテーマを表示"
+    }
+  ],
+  "onboarding.look.reelPrev": [
+    {
+      "type": 0,
+      "value": "前のテーマを表示"
+    }
+  ],
+  "onboarding.look.schemeDark": [
+    {
+      "type": 0,
+      "value": "ダーク"
+    }
+  ],
+  "onboarding.look.schemeLegend": [
+    {
+      "type": 0,
+      "value": "カラーモード"
+    }
+  ],
+  "onboarding.look.schemeLight": [
+    {
+      "type": 0,
+      "value": "ライト"
+    }
+  ],
+  "onboarding.look.schemeSystem": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "onboarding.look.themeCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "種類"
+    }
+  ],
+  "onboarding.look.themeDawnsky": [
+    {
+      "type": 0,
+      "value": "夜明けの空"
+    }
+  ],
+  "onboarding.look.themeGraphite": [
+    {
+      "type": 0,
+      "value": "グラファイト"
+    }
+  ],
+  "onboarding.look.themeLabel": [
+    {
+      "type": 0,
+      "value": "テーマ"
+    }
+  ],
+  "onboarding.look.themeNoeul": [
+    {
+      "type": 0,
+      "value": "夕焼けの帯"
+    }
+  ],
+  "onboarding.look.title": [
+    {
+      "type": 0,
+      "value": "見た目を選ぶ"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Macアプリで接続すると、スマートフォンからも呼べます。"
+    }
+  ],
+  "onboarding.phoneFinish.macAgentTitle": [
+    {
+      "type": 0,
+      "value": "エージェントの接続はMacアプリで"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOff": [
+    {
+      "type": 0,
+      "value": "通知はプロフィール › 通知でオンにできます"
+    }
+  ],
+  "onboarding.phoneFinish.notificationsOn": [
+    {
+      "type": 0,
+      "value": "通知を許可済み"
+    }
+  ],
+  "onboarding.phoneFinish.start": [
+    {
+      "type": 0,
+      "value": "oortを始める"
+    }
+  ],
+  "onboarding.phoneFinish.title": [
+    {
+      "type": 0,
+      "value": "準備ができました"
+    }
+  ],
+  "onboarding.phoneHome.agentAnswersWhenMacOn": [
+    {
+      "type": 0,
+      "value": "Macがオンの間に返信します"
+    }
+  ],
+  "onboarding.phoneHome.macAgentClose": [
+    {
+      "type": 0,
+      "value": "エージェント接続の案内を閉じる"
+    }
+  ],
+  "onboarding.phoneHome.macAgentDetail": [
+    {
+      "type": 0,
+      "value": "Macアプリで接続するとここに表示されます。"
     }
   ],
   "scheduled.action.rowMenu": [
@@ -5134,6 +5645,54 @@ export const catalog: MessageCatalog = {
       "value": "チャンネルの閲覧と投稿ができます。"
     }
   ],
+  "settings.memory.backToMemory": [
+    {
+      "type": 0,
+      "value": "記憶"
+    }
+  ],
+  "settings.memory.backToMemoryAria": [
+    {
+      "type": 0,
+      "value": "記憶に戻る"
+    }
+  ],
+  "settings.memory.backToPrevious": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "settings.memory.backToSettings": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.backToSettingsAria": [
+    {
+      "type": 0,
+      "value": "設定に戻る"
+    }
+  ],
+  "settings.memory.entryButton": [
+    {
+      "type": 0,
+      "value": "設定"
+    }
+  ],
+  "settings.memory.openRow": [
+    {
+      "type": 0,
+      "value": "記憶を開く"
+    }
+  ],
+  "settings.memory.title": [
+    {
+      "type": 0,
+      "value": "記憶設定"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,
@@ -5800,10 +6359,22 @@ export const catalog: MessageCatalog = {
       "value": "先にこのチャンネルにエージェントをメンバーとして追加してください。"
     }
   ],
+  "timeline.approval.channelRosterUnread": [
+    {
+      "type": 0,
+      "value": "メンバーを確認してから選べます。"
+    }
+  ],
   "timeline.approval.channelsRefused": [
     {
       "type": 0,
       "value": "選んだチャンネルの中に、今は接続できないものがあります。一覧をもう一度確認してください。"
+    }
+  ],
+  "timeline.approval.rosterUnread": [
+    {
+      "type": 0,
+      "value": "チャンネルのメンバーを確認できませんでした。"
     }
   ],
   "timeline.approvalRole.agentEditor": [

@@ -384,6 +384,8 @@
   "timeline.workRequest.sheetHint": "Check the text in the sheet, then send it yourself.",
   "timeline.approval.channelNeedsMember": "First add this agent to this channel as a member.",
   "timeline.approval.channelAgentIn": "This agent is already in this channel.",
+  "timeline.approval.channelRosterUnread": "You can choose this once the members are checked.",
+  "timeline.approval.rosterUnread": "Couldn't check the channel members.",
   "timeline.approval.channelsRefused": "Some of the channels you picked can't be connected right now. Please check the list again.",
   "timeline.actionFailure.generic": "Couldn't finish the request. Try again in a moment.",
   "timeline.actionFailure.editDeleted": "You can't edit a deleted message.",

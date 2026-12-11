@@ -671,12 +671,12 @@ function huddleControlIds(scene) {
   return [scene.huddle === "active" ? "huddle-join" : "huddle-start"];
 }
 
-/** 단추 집합의 기대. DM은 서는 단추가 종류마다 달라 개수 하한만 본다. */
+/** 단추 집합의 기대 (#6680: 돋보기 · 멤버 수 · 허들이 한 그릇, ⋮는 그릇 밖; 터미널·고정은 ⋮ 안). */
 function expectedControls(scene, withPlan, width) {
   const drawer = width < 600 ? ["open-sidebar-drawer"] : [];
-  if (scene.kind === "dm") return { min: drawer.length + 2 + (withPlan ? 2 : 0) };
-  const base = ["open-pin-list", "channel-member-count", ...huddleControlIds(scene), "channel-title-menu"];
-  const dock = withPlan ? ["work-plan-dock", "open-terminal-dock"] : [];
+  if (scene.kind === "dm") return { min: drawer.length + 2 + (withPlan ? 1 : 0) };
+  const base = ["channel-search", "channel-member-count", ...huddleControlIds(scene), "channel-title-menu"];
+  const dock = withPlan ? ["work-plan-dock"] : [];
   return { ids: [...drawer, ...dock, ...base] };
 }
 

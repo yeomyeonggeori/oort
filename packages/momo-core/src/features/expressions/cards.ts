@@ -2,7 +2,8 @@ import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { expressionFailureKey } from "./cardCopy";
 import { matchesExpressionContract } from "./contracts";
 import { LINK_AWAITING_APPROVAL_CODE, MANUAL_UPLOAD_CODES } from "./types";
-import type { ExpressionApproval, ExpressionChoice, ExpressionDraft, ExpressionKind, ExpressionLinkChoice, ManualUploadCode } from "./types";
+import type { ExpressionAddPolicy, ExpressionApproval, ExpressionChoice, ExpressionDraft, ExpressionKind, ExpressionLinkChoice, ManualUploadCode } from "./types";
+import type { MembershipRole } from "../../lib/api";
 
 const MANUAL_UPLOAD_KEYS: Record<ManualUploadCode, PlainMessageKey> = {
   source_blocked: "expressions.manual.sourceBlocked",
@@ -41,6 +42,22 @@ function awaitingLinkHost(draft: ExpressionDraft): string | null {
   } catch { return null; }
 }
 
+/**
+ * Where an agent's approval card points its 「출처」 line (#5966, 시안 11 X5-나): the site's front page and nothing more.
+ * The server already sends an agent candidate's link as `https://host/` (ADR-0218 D5, `card_link_host_only`), and the
+ * card keeps that promise on its own side too: whatever comes in, a path, a query, a fragment or user info never
+ * reaches the `href`. Anything that is not an https or http address is no link at all. (A link a person pasted into
+ * their own import keeps `sourceLink` as it was.)
+ */
+function hostOnlyLink(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.hostname === "") return null;
+    return `${url.protocol}//${url.host}/`;
+  } catch { return null; }
+}
+
 /** Approval status is independent: a failed fetch leaves the request pending. */
 export function expressionDraftCard(draft: ExpressionDraft, nowMs: number, pending = true) {
   const expired = nowMs >= draft.expiresAtMs;
@@ -49,6 +66,8 @@ export function expressionDraftCard(draft: ExpressionDraft, nowMs: number, pendi
   return {
     state: !pending ? "settled" as const : expired ? "expired" as const : draft.state,
     sourceLink: draft.origin.sourceUrl,
+    /** The same source as its site alone (#5966): what an agent's approval card links to. */
+    sourceSiteLink: hostOnlyLink(draft.origin.sourceUrl),
     preview: open && draft.state === "ready" ? draft.media : null,
     canApprove: open && draft.state === "ready",
     canUpload: open && draft.state === "manual_upload_required",
@@ -60,6 +79,27 @@ export function expressionDraftCard(draft: ExpressionDraft, nowMs: number, pendi
     lineKey: !pending ? "expressions.set.settledDone" : expired ? "expressions.set.settledExpired" :
       draft.state === "manual_upload_required" ? manualUploadKey(draft.code) : "expressions.draft.question" satisfies PlainMessageKey,
   };
+}
+
+/** Whether the person looking at an `expression.create` card may decide it, and if not, the one line said instead. */
+export type ExpressionDecider =
+  | { canDecide: true }
+  | { canDecide: false; reasonKey: "expressions.approval.adminsDecide" | "expressions.approval.guestsCannotDecide" };
+
+/**
+ * Who may decide an `expression.create` card, read the way the server's decision route reads it (ADR-0186 v8 X8-3,
+ * `momo_expressions::adder_allows`): a person who is not a guest and is within the team's add policy as it is now
+ * (`members`: anyone; `admins`: owners and admins). The card shows a line in place of its buttons for anyone else
+ * (#5966, 시안 11 X5-나), so nobody presses a button the server will refuse.
+ *
+ * This only takes buttons away. A role the roster has not told us yet decides nothing here: the buttons stay and the
+ * server, which checks again on every decision, answers. The face rule (only the pictured person) is the card's own
+ * per-candidate lock and is not repeated here.
+ */
+export function expressionDecider(role: MembershipRole | undefined, addPolicy: ExpressionAddPolicy): ExpressionDecider {
+  if (role === "guest") return { canDecide: false, reasonKey: "expressions.approval.guestsCannotDecide" };
+  if (addPolicy === "admins" && role === "member") return { canDecide: false, reasonKey: "expressions.approval.adminsDecide" };
+  return { canDecide: true };
 }
 
 /** One 「원본 사진」 line. `attachmentId` is set only when there is a picture to try to show. */

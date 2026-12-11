@@ -1,7 +1,9 @@
 import { useId, useRef, useState } from "react";
-import { Lock } from "lucide-react";
+import { ChevronRight, Globe, Lock, Users } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { StatusChip } from "@/design/ui/status-chip";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
 import { AI_AGENTS_PANE_KEYS as KEYS } from "@momo/core/features/ai/aiHubModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -26,6 +28,12 @@ import { createKindOptions, type CreateKindId, type CreateKindOption } from "./a
 
 const isExternalProvided = () => isSurfaceProvided("hostedAgentPairing");
 
+const KIND_ICON: Record<CreateKindId, typeof Users> = { team: Users, external: Globe };
+
+/**
+ * 고르는 카드 하나(시안 10 H6): 아이콘 칸 36 · 이름 · 한 줄 설명 · ›. 못 고르는 카드는 흐리게 두고 까닭을 카드 안에 적는다.
+ * 카드 전체가 단추 하나다(손 단추: 아이콘 칸 · 두 줄 글 · 까닭 줄을 한 초점 고리로 감싸는 큰 선택 면은 공용 `Button` 알약이 그리지 못한다).
+ */
 function KindRow({
   option,
   onChoose,
@@ -36,12 +44,13 @@ function KindRow({
   const formatMessage = useFormatMessage();
   const reasonId = useId();
   const locked = option.state === "locked";
+  const Icon = KIND_ICON[option.id];
   return (
-    <li className="border-b border-line last:border-b-0">
+    <li className="min-w-0">
       <button
         type="button"
         // 잠긴 버튼도 포커스를 받아야 사유를 들을 수 있다: disabled 대신 aria-disabled.
-        // 눌림 효과는 누를 수 있는 줄에만 있다. 사유는 버튼 안에 있어 포커스 링이 한 덩어리로 감싼다.
+        // 눌림 효과는 누를 수 있는 카드에만 있다. 사유는 버튼 안에 있어 포커스 링이 한 덩어리로 감싼다.
         aria-disabled={locked || undefined}
         aria-describedby={option.reason ? reasonId : undefined}
         onClick={() => {
@@ -50,34 +59,46 @@ function KindRow({
         data-testid={`create-kind-${option.id}`}
         data-state={option.state}
         className={cn(
-          "tap-target flex w-full min-w-0 flex-col gap-1 px-1 py-3 text-left focus-visible:focus-ring",
+          "tap-target flex w-full min-w-0 items-center gap-3 rounded-lg bg-sheet px-card py-3 text-left focus-visible:focus-ring",
           locked ? "cursor-not-allowed" : "hover:bg-surface-hover active:bg-surface-pressed"
         )}
       >
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className={cn("break-keep text-body font-semibold", locked ? "text-ink-muted" : "text-ink")}>
-            {option.title}
-          </span>
-          {locked && <Lock aria-hidden="true" className="size-3 shrink-0 text-ink-muted" />}
-          <span
-            className="rounded-sm bg-muted-soft px-1 py-px text-timestamp font-semibold text-ink-muted"
-            data-testid={`create-kind-${option.id}-audience`}
-          >
-            {option.desktopHint ? formatMessage(KEYS.create.desktopHint) : option.audience}
-          </span>
+        <span
+          aria-hidden="true"
+          data-kind-icon=""
+          className={cn(
+            "flex size-admin-tile shrink-0 items-center justify-center rounded-md bg-surface-muted [&_svg]:size-4",
+            locked ? "text-ink-muted" : "text-ink"
+          )}
+        >
+          <Icon />
         </span>
-        <span className={cn("break-keep text-meta", locked ? "text-ink-faint" : "text-ink-muted")}>
-          {option.description}
-        </span>
-        {option.reason && (
-          <span
-            id={reasonId}
-            className="break-keep text-meta text-ink-muted"
-            data-testid={`create-kind-${option.id}-reason`}
-          >
-            {option.reason}
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className={cn("break-keep text-body font-semibold", locked ? "text-ink-muted" : "text-ink")}>
+              {option.title}
+            </span>
+            {locked && <Lock aria-hidden="true" className="size-3 shrink-0 text-ink-muted" />}
+            {option.desktopHint && (
+              <StatusChip tone="neutral" testId={`create-kind-${option.id}-desktop-hint`}>
+                {formatMessage(KEYS.create.desktopHint)}
+              </StatusChip>
+            )}
           </span>
-        )}
+          <span className={cn("break-keep text-meta", locked ? "text-ink-faint" : "text-ink-muted")}>
+            {option.description}
+          </span>
+          {option.reason && (
+            <span
+              id={reasonId}
+              className="break-keep text-meta text-ink-muted"
+              data-testid={`create-kind-${option.id}-reason`}
+            >
+              {option.reason}
+            </span>
+          )}
+        </span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
       </button>
     </li>
   );
@@ -122,12 +143,13 @@ export function CreateAgentFlow({
           <DialogDescription className="break-keep text-body text-ink-muted">
             {formatMessage(KEYS.create.description)}
           </DialogDescription>
-          <ul aria-label={formatMessage(KEYS.create.title)} className="flex min-w-0 flex-col border-t border-line">
+          <ul aria-label={formatMessage(KEYS.create.title)} className="flex min-w-0 flex-col gap-2">
             {options.map((option) => (
               <KindRow key={option.id} option={option} onChoose={choose} />
             ))}
           </ul>
-          <div className="flex justify-end">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <PermissionIndicator scope="workspaceAdmin" testId="create-agent-permission" />
             <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
               {formatMessage(KEYS.create.cancel)}
             </Button>

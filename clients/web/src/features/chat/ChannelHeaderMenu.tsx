@@ -1,10 +1,14 @@
-import { useMemo, useRef, useState } from "react";
-import { EllipsisVertical } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { Check, EllipsisVertical, Pin, SquareTerminal } from "lucide-react";
 import { type Channel, type MembershipRole } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
+import { pinList, type PinListStatus, type PinMap } from "@momo/core/features/timeline/pins";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { type DialogFocusTarget } from "@/design/ui/dialog";
@@ -14,8 +18,11 @@ import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
 import { ChannelMemoryDialog } from "@/features/memory/ChannelMemoryDialog";
 import { ChannelGithubDialog } from "@/features/github/ChannelGithubDialog";
+import { PinListMenu } from "@/features/timeline/PinListMenu";
 import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentation";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import { type Directory } from "@/features/workspace/useWorkspace";
+import { DmAgentsMenuSection } from "./DmAgentsMenu";
 import {
   ChannelActionMenuItems,
   ChannelLeaveConfirmDialog,
@@ -28,9 +35,9 @@ import {
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
-// 채널 헤더 ⋮ 메뉴 (검수 피드백 #3 · #1865). 트리거는 헤더 우측 라운드 버튼
-// 그룹의 마지막이다. 헤더의 다른 버튼(고정 목록·터미널)이 이미 `dropdown-menu`로
-// 여닫히므로 같은 프리미티브를 쓴다 — 새 컨트롤 문법을 만들 이유가 없다.
+// 대화 헤더 ⋮ 메뉴 (검수 피드백 #3 · #1865 · #6680). 트리거는 헤더 오른쪽 끝의
+// 단독 34px 단추다(왼쪽 그릇 밖). 고정한 메시지 · 조건부 터미널 · 채널/DM 액션을
+// 한 `dropdown-menu` 프리미티브 안에 담는다.
 //
 // 항목:
 //   * 주제 보기       — 토픽이 있을 때만. 기존 읽기 다이얼로그를 연다. 갱신
@@ -69,6 +76,30 @@ const LEAVE_DM_HANDED_OFF = () => undefined;
 /** 「이름 바꾸기」 항목을 세우는 표지. 다이얼로그는 메뉴가 다 내려간 뒤 연다(아래 `onCloseAutoFocus`). */
 const RENAME_HANDED_OFF = () => undefined;
 
+export type ChannelHeaderMenuPins = {
+  pins: PinMap;
+  status: PinListStatus;
+  directory: Directory;
+  onJump: (messageId: string, seq: number) => void;
+  onRetry: () => void;
+};
+
+export type ChannelHeaderMenuTerminal = {
+  /** 데스크탑(맥 앱) 로컬 터미널 도크인가. 참이면 단축키(⌃`) 표지를 붙인다. */
+  local: boolean;
+  /** 현재 터미널 도크가 열려 있는가. */
+  open: boolean;
+  /** 메뉴가 다 내려간 뒤(#2741) ⋮ 단추를 들려 도크를 여닫는다. */
+  onToggle: (opener: HTMLElement | null) => void;
+};
+
+export type ChannelHeaderMenuDmAgents = {
+  directory: Directory;
+  onChanged: () => Promise<unknown>;
+};
+
+type MenuHandOffKey = ChannelActionKey | "pins" | "terminal";
+
 export function ChannelHeaderMenu({
   workspaceId,
   channel,
@@ -76,6 +107,10 @@ export function ChannelHeaderMenu({
   selfMemberId,
   selfRole,
   onLeaveDm,
+  pins,
+  terminal,
+  dmAgents,
+  triggerRef: externalTriggerRef,
 }: {
   workspaceId: string;
   channel: Channel;
@@ -90,8 +125,23 @@ export function ChannelHeaderMenu({
    * (#2741) ⋮ 단추를 들려 부른다 - 확인 창은 사이드바의 `DmLeaveHost` 가 세우고, 취소하면 캐럿이 이 단추로 돌아온다.
    */
   onLeaveDm?: (opener: HTMLElement | null) => void;
+  /** 고정한 메시지 목록(#6680). 넘기면 ⋮ 안에 「고정한 메시지」 줄이 서고, 누르면 고정 목록이 열린다. */
+  pins?: ChannelHeaderMenuPins;
+  /** 터미널 도크 진입(#6680). 데스크탑 로컬 도크이거나 작업 표면이 열려 있는 브라우저일 때만 넘긴다. */
+  terminal?: ChannelHeaderMenuTerminal;
+  /** DM 에이전트 내보내기(#6680). 내보낼 수 있는 에이전트가 있을 때만 메뉴 아래 구역이 선다. */
+  dmAgents?: ChannelHeaderMenuDmAgents;
+  /** 외부에서 ⋮ 단추에 초점을 돌려놓을 때(예: 관전 도크 닫힘) 넘기는 ref. */
+  triggerRef?: MutableRefObject<HTMLButtonElement | null>;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const setTriggerNode = useCallback(
+    (node: HTMLButtonElement | null) => {
+      triggerRef.current = node;
+      if (externalTriggerRef) externalTriggerRef.current = node;
+    },
+    [externalTriggerRef]
+  );
   // 닫히는 순간의 최신 ⋮ 단추를 읽는다(첫 렌더의 null 스냅샷 방지, #5913).
   const triggerOpener = useMemo<DialogFocusTarget>(
     () => ({
@@ -104,26 +154,18 @@ export function ChannelHeaderMenu({
     }),
     []
   );
-  // 메뉴가 넘겨 준 항목. 다이얼로그는 메뉴가 **다 내려간 뒤**에 연다 (#2741).
-  //
-  // 전에는 같은 손에서 `setOpen(false)`와 `setTopicOpen(true)`를 함께 불렀다.
-  // 닫힌 메뉴 콘텐츠는 Presence가 언마운트할 때까지(비동기, 모션 0ms인
-  // reduced-motion에서도) DOM에 남아 자기 Esc 층을 쥐고 있고, 그 층이 다이얼로그
-  // 위에서 Esc를 가로채(preventDefault) 다이얼로그가 열린 채 남았다 —
-  // gate:channel-header의 멈춤(메뉴 `data-state=closed` 잔존 4/4 실패, 부재 4/4
-  // 통과). 원인은 모션 길이가 아니라 언마운트 전까지 남는 층이다. 메뉴의 닫힘
-  // 포커스 콜백은 콘텐츠가 실제로 언마운트될 때 불리므로, 거기서 다이얼로그를
-  // 열면 두 층이 겹치는 순간이 없다.
-  //
-  // 남는 것: 선택 직후 언마운트 전에 누른 Esc는 여전히 (닫히는) 메뉴 층이 받고,
-  // 다이얼로그는 그 뒤에 열린다. 최종 상태(다이얼로그가 열려 있음)는 수리 전과
-  // 같다 — 이 수리가 없애는 것은 「열린 다이얼로그에서 Esc가 먹히는」 경우다.
-  const pendingHandOffRef = useRef<ChannelActionKey | null>(null);
+  // 메뉴가 넘겨 준 항목. 다이얼로그·고정 목록·도크는 메뉴가 **다 내려간 뒤**에 연다 (#2741).
+  const pendingHandOffRef = useRef<MenuHandOffKey | null>(null);
   const [open, setOpen] = useState(false);
+  const [pinListOpen, setPinListOpen] = useState(false);
   const [topicOpen, setTopicOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  useEffect(() => {
+    setPinListOpen(false);
+    pendingHandOffRef.current = null;
+  }, [channel.id]);
   const topic = normalizeChannelTopic(channel.topic ?? "");
   const formatMessage = useFormatMessage();
   const menuRef = channelActionMenuRef(title, channel);
@@ -141,6 +183,15 @@ export function ChannelHeaderMenu({
     onRename: RENAME_HANDED_OFF,
   });
 
+  const pinCount = pins ? pinList(pins.pins).length : 0;
+  const showPinCount = pins !== undefined && pins.status === "ready" && pinCount > 0;
+  // 낭독 이름은 보이는 글자로 시작한다(보이는 이름 = 낭독 이름): 「고정한 메시지」, 수가 서면 그 수를 뒤에 붙인다.
+  // 읽지 못했거나(loading · failed) 0개이면 수를 말하지 않는다 — 읽지 못한 것을 세지 않는다.
+  const pinsText = formatMessage("timeline.pins.listNone");
+  const pinMenuLabel = showPinCount ? `${pinsText} ${pinCount}` : pinsText;
+  const hasTopTools = pins !== undefined || terminal !== undefined;
+  const hasChannelActions = actions.items("header").length > 0;
+
   return (
     <>
       <DropdownMenu
@@ -150,7 +201,10 @@ export function ChannelHeaderMenu({
           // 다시 열었으면 앞 선택은 끝났다. 앞 콘텐츠가 내려가기 전에 다시 열면
           // 그 콘텐츠는 언마운트되지 않으므로, 열쇠를 남겨 두면 이번 메뉴를
           // 선택 없이 닫을 때 앞 다이얼로그가 뒤늦게 열린다 (#2741 R1 M1).
-          if (next) pendingHandOffRef.current = null;
+          if (next) {
+            pendingHandOffRef.current = null;
+            setPinListOpen(false);
+          }
           // 닫히면 이전 실패는 다음 열기까지 따라오지 않는다.
           if (!next) actions.clearError();
         }}
@@ -160,7 +214,7 @@ export function ChannelHeaderMenu({
         <Tooltip label={menuLabel} side="bottom" align="end">
           <DropdownMenuTrigger asChild>
             <IconButton
-              ref={triggerRef}
+              ref={setTriggerNode}
               size="default"
               label={menuLabel}
               tooltip={false}
@@ -178,9 +232,15 @@ export function ChannelHeaderMenu({
             const pending = pendingHandOffRef.current;
             if (pending === null) return;
             pendingHandOffRef.current = null;
-            // 주제/나가기 다이얼로그로 넘기는 동안 트리거로 되돌리면, 닫힘
-            // 복귀가 다이얼로그 auto-focus와 같은 틱에서 싸운다 (#1865 H-3).
+            if (pending === "terminal") {
+              if (!terminal?.open) event.preventDefault();
+              terminal?.onToggle(triggerRef.current);
+              return;
+            }
+            // 다이얼로그·고정 목록으로 넘기는 동안 트리거로 되돌리면, 닫힘
+            // 복귀가 새 표면의 auto-focus와 같은 틱에서 싸운다 (#1865 H-3).
             event.preventDefault();
+            if (pending === "pins") setPinListOpen(true);
             if (pending === "topic") setTopicOpen(true);
             if (pending === "memory") setMemoryOpen(true);
             if (pending === "github") setGithubOpen(true);
@@ -189,6 +249,69 @@ export function ChannelHeaderMenu({
             if (pending === "leave-dm") onLeaveDm?.(triggerRef.current);
           }}
         >
+          {pins !== undefined && (
+            <DropdownMenuItem
+              data-testid="open-pin-list"
+              data-pin-count={pinCount}
+              data-pin-status={pins.status}
+              aria-label={pinMenuLabel}
+              onSelect={(event) => {
+                event.preventDefault();
+                pendingHandOffRef.current = "pins";
+                setOpen(false);
+              }}
+            >
+              <Pin className="size-4 shrink-0" aria-hidden="true" />
+              <span>{pinsText}</span>
+              {showPinCount && (
+                <span
+                  className="ml-auto shrink-0 pl-4 text-meta text-ink-muted"
+                  data-numeric
+                  aria-hidden="true"
+                >
+                  {pinCount}
+                </span>
+              )}
+            </DropdownMenuItem>
+          )}
+          {terminal !== undefined && (
+            <DropdownMenuCheckboxItem
+              data-testid="open-terminal-dock"
+              checked={terminal.open}
+              aria-keyshortcuts={terminal.local ? "Control+`" : undefined}
+              aria-label={formatMessage("chat.shell.terminal")}
+              onSelect={(event) => {
+                event.preventDefault();
+                pendingHandOffRef.current = "terminal";
+                setOpen(false);
+              }}
+            >
+              <SquareTerminal className="size-4 shrink-0" aria-hidden="true" />
+              <span>{formatMessage("chat.shell.terminal")}</span>
+              {(terminal.local || terminal.open) && (
+                <span
+                  className="ml-auto flex shrink-0 items-center gap-2 pl-4"
+                  aria-hidden="true"
+                >
+                  {terminal.local && (
+                    <span
+                      className="text-meta text-ink-muted"
+                      data-testid="open-terminal-shortcut"
+                    >
+                      ⌃`
+                    </span>
+                  )}
+                  {terminal.open && (
+                    <Check
+                      className="size-4 shrink-0 text-ink-muted"
+                      data-testid="open-terminal-checked"
+                    />
+                  )}
+                </span>
+              )}
+            </DropdownMenuCheckboxItem>
+          )}
+          {hasTopTools && hasChannelActions && <DropdownMenuSeparator />}
           <ChannelActionMenuItems
             surface="header"
             prefix="channel"
@@ -198,8 +321,32 @@ export function ChannelHeaderMenu({
               setOpen(false);
             }}
           />
+          {dmAgents !== undefined && channel.kind === "dm" && (
+            <DmAgentsMenuSection
+              workspaceId={workspaceId}
+              channel={channel}
+              directory={dmAgents.directory}
+              onChanged={dmAgents.onChanged}
+              onDone={() => setOpen(false)}
+              showSeparator={hasTopTools || hasChannelActions}
+            />
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {pins !== undefined && (
+        <PinListMenu
+          open={pinListOpen}
+          onOpenChange={setPinListOpen}
+          anchorRef={triggerRef}
+          opener={triggerOpener}
+          pins={pins.pins}
+          status={pins.status}
+          directory={pins.directory}
+          onJump={pins.onJump}
+          onRetry={pins.onRetry}
+        />
+      )}
 
       <ChannelLeaveConfirmDialog
         actions={actions}

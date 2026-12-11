@@ -15,6 +15,7 @@ import {
   findSend,
   forgetSend,
   isActiveStage,
+  isInFlightStage,
   markSending,
   pendingStatusOf,
   pullSends,
@@ -159,7 +160,20 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
       reason: entry.reason,
       owner: deps.ownerId,
       aliveAt: now,
+      // #6804: 요청이 날아가는 동안은 표지에 적는다 - 다른 창이 그 사이에 지우지 않게(`discard`).
+      ...(isInFlightStage(entry.stage) ? { inFlight: true } : {}),
     };
+  }
+
+  /**
+   * 다른 창(실행기)이 이 글을 쥐고 아직 살아 있나(#6804). 저장본이 없거나 주인이 이 실행기거나 주인이 20초 넘게 소식이 없으면 `null`.
+   * 이 실행기의 줄에 같은 글이 실패로 남아 있어도 저장본의 주인이 앞선다.
+   */
+  function liveOtherMark(clientMsgId: string, now: number): SendMark | null {
+    if (store === null || !persisted.has(clientMsgId)) return null;
+    const mark = store.read(clientMsgId)?.send;
+    if (mark === undefined || mark.owner === deps.ownerId || !ownerAlive(mark, now)) return null;
+    return mark;
   }
 
   function recordOf(entry: SendEntry, now: number): StoredFailedSend | null {
@@ -451,6 +465,8 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
       const entry = findSend(queue, clientMsgId);
       if (entry === undefined || isActiveStage(entry.stage)) return false;
       const now = deps.now();
+      // #6804: 다른 창이 이미 다시 보내고 있는 글이면 표지를 가로채지 않는다(한 글의 요청은 한 창에서만).
+      if (liveOtherMark(clientMsgId, now)?.state === "active") return false;
       const next = resendSend(queue, clientMsgId, now);
       setQueue(next, now);
       for (const one of next.entries) {
@@ -466,6 +482,8 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
       return true;
     },
     discard(clientMsgId) {
+      // #6804: 다른 창의 요청이 날아가는 중인 글은 지우지 않는다. 지우면 그 요청이 서버에 닿아 지운 글이 확정본으로 선다.
+      if (liveOtherMark(clientMsgId, deps.now())?.inFlight === true) return { discarded: false, refused: "sending" };
       const result = discardSend(queue, clientMsgId);
       if (!result.discarded) return { discarded: false, ...(result.refused === undefined ? {} : { refused: result.refused }) };
       queue = result.queue;

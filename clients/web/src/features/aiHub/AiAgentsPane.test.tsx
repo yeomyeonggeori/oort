@@ -9,10 +9,10 @@ import { fetchRoster, type RosterMember } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { listHostedConnections } from "@momo/core/features/hostedAgents/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
-import { AiAgentsPane } from "./AiAgentsPane";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { AiAgentsPane } from "./AiAgentsPane";
 
 // AIH-7 (#3428): 에이전트 표와 만들기 2종(팀·외부. 구독은 「내 도구」, ADR-0198).
 // - 칸의 문장은 서버 값 → core 라벨. 개인 키는 「개인 키 · 나만」, Claude 구독 대행이 꺼진 에이전트는 회색 「문의 중」.
@@ -82,6 +82,7 @@ const session: SessionContextValue = {
 const act_ = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+let koLocale: AppLocale;
 
 function mount(path = "/ai/agents") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -96,14 +97,14 @@ function mount(path = "/ai/agents") {
             { initialEntries: [path] },
             createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane)))
           )
-        : createElement(LocaleProvider, {
-            locale: koLocale,
-            children: createElement(
-              MemoryRouter,
-              { initialEntries: [path] },
-              createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane)))
-            ),
-          })
+        : createElement(
+            MemoryRouter,
+            { initialEntries: [path] },
+            createElement(LocaleProvider, {
+              locale: koLocale,
+              children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane))),
+            })
+          )
     );
   });
 }
@@ -125,12 +126,11 @@ const cell = (kind: string, handle: string) => {
 };
 
 // 표의 칸은 코어 사전 키를 화면 언어로 푼다(#6831): 한국어 단정은 한국어 언어 객체로 감싸 그린다.
-let koLocale: AppLocale;
 /** 공급자 없이 그리면 번들된 영어다: 영어 화면 단정에서만 켠다. */
 let englishMode = false;
 beforeAll(async () => {
-  koLocale = await koreanLocale();
   act_.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
   window.HTMLElement.prototype.scrollIntoView ??= () => undefined;
 });
 beforeEach(() => {
@@ -309,23 +309,30 @@ describe("에이전트 만들기 2종", () => {
   });
 
   it("팀·외부 둘만 보이고 구독 종류는 없다", async () => {
-    mount();
+    // 만들기 창은 화면 머리의 주 단추(`?create=1`)로 연다(시안 10 H6: 탭 안에는 주 단추가 없다).
+    mount("/ai/agents?create=1");
     await until("ai-agents-table");
-    act(() => fireEvent.click(q("ai-agents-create") as HTMLElement));
     await until("create-agent-chooser");
     expect(["team", "external"].map((k) => q(`create-kind-${k}`)?.getAttribute("data-state"))).toEqual([
       "available", "available",
     ]);
     expect(q("create-kind-mySubscription")).toBeNull();
     expect(q("create-kind-team")?.textContent).toContain("팀 AI 키로 답해요");
-    expect(q("create-kind-team-audience")?.textContent).toBe("소유자·관리자");
-    expect(q("create-kind-external-audience")?.textContent).toBe("소유자·관리자");
+    // 시안 10 H6: 고르는 카드 둘 — 아이콘 칸 · 이름 · 한 줄 설명 · › 가 한 단추 안에 있고, 누가 만드는지는 카드 밖의 권한 표시 한 줄이다.
+    for (const kind of ["team", "external"]) {
+      const option = q(`create-kind-${kind}`) as HTMLElement;
+      expect(option.tagName).toBe("BUTTON");
+      expect(option.querySelector("[data-kind-icon]")).not.toBeNull();
+      expect(option.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
+    }
+    expect(q("create-kind-external")?.textContent).toContain("직접 운영하는 에이전트를 초대해요");
+    expect(q("create-agent-permission")?.getAttribute("data-permission-scope")).toBe("workspaceAdmin");
+    expect(q("create-agent-chooser")?.querySelectorAll("button[data-testid^='create-kind-']")).toHaveLength(2);
   });
 
   it("팀 에이전트를 고르면 기존 만들기 창이 열린다", async () => {
-    mount();
+    mount("/ai/agents?create=1");
     await until("ai-agents-table");
-    act(() => fireEvent.click(q("ai-agents-create") as HTMLElement));
     await until("create-agent-chooser");
     act(() => fireEvent.click(q("create-kind-team") as HTMLElement));
     await waitFor(() => expect(document.querySelector("form#create-agent-form")).not.toBeNull());
@@ -335,5 +342,109 @@ describe("에이전트 만들기 2종", () => {
   it("개요의 「에이전트 만들기」가 ?create=1 로 오면 고르는 창이 바로 열린다", async () => {
     mount("/ai/agents?create=1");
     await until("create-agent-chooser");
+  });
+});
+
+describe("만들기 창의 권한 분기 (시안 10 H6)", () => {
+  it("음성: 멤버가 ?create=1 로 열면 두 카드 모두 눌리지 않고, 까닭 글이 그 카드 안에 있으며, 눌러도 다음 창이 열리지 않는다", async () => {
+    vi.mocked(fetchRoster).mockResolvedValue(ROSTER("member"));
+    mount("/ai/agents?create=1");
+    await until("ai-agents-table");
+    await until("create-agent-chooser");
+    for (const kind of ["team", "external"]) {
+      const option = q(`create-kind-${kind}`) as HTMLElement;
+      expect(option.getAttribute("role") ?? option.tagName.toLowerCase()).toBe("button");
+      expect(option.getAttribute("aria-disabled")).toBe("true");
+      expect(option.getAttribute("data-state")).toBe("locked");
+      const reason = q(`create-kind-${kind}-reason`) as HTMLElement;
+      expect(reason.textContent).toBe("소유자·관리자만 만들 수 있어요.");
+      expect(option.contains(reason)).toBe(true);
+      expect(option.getAttribute("aria-describedby")).toBe(reason.id);
+    }
+    act(() => fireEvent.click(q("create-kind-team") as HTMLElement));
+    act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
+    expect(document.querySelector("form#create-agent-form")).toBeNull();
+    expect(q("create-agent-chooser")).not.toBeNull();
+  });
+
+  it("양성: 소유자는 두 카드 모두 눌리고 까닭 글이 없다", async () => {
+    mount("/ai/agents?create=1");
+    await until("ai-agents-table");
+    await until("create-agent-chooser");
+    for (const kind of ["team", "external"]) {
+      expect(q(`create-kind-${kind}`)?.hasAttribute("aria-disabled")).toBe(false);
+      expect(q(`create-kind-${kind}-reason`)).toBeNull();
+    }
+  });
+});
+
+describe("명부 모양 (시안 10 H6)", () => {
+  const PRIMARY = "bg-primary";
+
+  it("한 카드 안의 줄 표: 줄마다 링크 하나(줄 전체)가 그 에이전트를 열고, 밑줄 글 링크와 「에이전트 열기」는 없다", async () => {
+    mount();
+    const table = await until("ai-agents-table");
+    expect(table.closest("[data-ui-card]")).not.toBeNull();
+    expect(document.querySelectorAll("thead th[scope='col']")).toHaveLength(5);
+    const ids: Record<string, string> = { 김인턴: "a1", "지후-codex": "a2", "서연-codex": "a3", "지후-키": "a4", "지후-claude": "a5", hermes: "a6" };
+    const rows = [...document.querySelectorAll<HTMLElement>("tbody tr")];
+    expect(rows).toHaveLength(6);
+    for (const row of rows) {
+      const links = row.querySelectorAll("a");
+      expect(links).toHaveLength(1);
+      const handle = (row.getAttribute("data-testid") ?? "").replace("ai-agent-row-", "");
+      // 「에이전트 열기」가 닿던 사이드바 「에이전트」 화면의 그 에이전트다.
+      expect(links[0].getAttribute("href")).toBe(`/agents?agent=${ids[handle]}`);
+      // 줄 전체가 눌리는 자리: 줄이 기준 상자이고 링크의 덮개가 줄을 덮는다.
+      expect(row.className).toMatch(/(^|\s)relative(\s|$)/);
+      expect(links[0].className).toContain("after:absolute");
+      expect(links[0].className).toContain("after:inset-0");
+      expect(row.querySelector("[data-row-chevron]")).not.toBeNull();
+    }
+    const pane = q("ai-hub-pane-agents") as HTMLElement;
+    expect(q("ai-hub-open-agent-list")).toBeNull();
+    expect(pane.textContent).not.toContain("에이전트 열기");
+    expect([...pane.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
+    expect(q("ai-agents-tagline")?.textContent).toBe("@로 부르는 AI 멤버예요. 줄을 누르면 그 에이전트의 프로필과 이력이 열려요.");
+  });
+
+  it("상태 · 부를 수 있는 사람의 칩은 공용 상태 칩 한 꼴이고(모서리 6 · 알약 0), 얼굴은 대화 화면의 얼굴 부품이다", async () => {
+    mount();
+    await until("ai-agents-table");
+    const chips = [...document.querySelectorAll<HTMLElement>("[data-testid^='ai-agent-callable-'] [data-tone], [data-testid^='ai-agent-status-'] [data-tone]")];
+    expect(chips.length).toBeGreaterThanOrEqual(12);
+    for (const chip of chips) {
+      expect(chip.hasAttribute("data-status-chip")).toBe(true);
+      expect(chip.className).not.toMatch(/rounded-(full|sm)/);
+      expect(chip.className).toContain("rounded-md");
+    }
+    // 한 사람만 부를 수 있는 에이전트에는 자물쇠, 누구나 부르는 에이전트에는 없다.
+    expect(q("ai-agent-callable-지후-codex")?.querySelector("svg")).not.toBeNull();
+    expect(q("ai-agent-callable-김인턴")?.querySelector("svg")).toBeNull();
+    for (const row of document.querySelectorAll("tbody tr")) {
+      const face = row.querySelector("[data-testid='member-avatar']");
+      expect(face?.getAttribute("data-avatar-kind")).toBe("agent");
+    }
+  });
+
+  it("에이전트 0명: 빈 상태 하나 · 탭 안의 주 단추 하나(소유자), 멤버는 주 단추 0", async () => {
+    vi.mocked(fetchRoster).mockResolvedValue([person(ME, "한지후", "owner")]);
+    mount();
+    await until("ai-agents-empty");
+    const pane = q("ai-hub-pane-agents") as HTMLElement;
+    expect(pane.querySelectorAll("[data-testid='ai-agents-empty']")).toHaveLength(1);
+    expect(pane.querySelectorAll("[data-testid='ai-agents-empty-card']")).toHaveLength(1);
+    const primaries = [...pane.querySelectorAll("button, a")].filter((el) => el.className.includes(PRIMARY));
+    expect(primaries.map((el) => el.textContent)).toEqual(["에이전트 만들기"]);
+    act(() => fireEvent.click(q("ai-agents-empty-create") as HTMLElement));
+    await until("create-agent-chooser");
+  });
+
+  it("에이전트 0명 · 멤버: 빈 상태는 서지만 주 단추는 없다", async () => {
+    vi.mocked(fetchRoster).mockResolvedValue([person(ME, "한지후", "member")]);
+    mount();
+    await until("ai-agents-empty");
+    const pane = q("ai-hub-pane-agents") as HTMLElement;
+    expect([...pane.querySelectorAll("button, a")].filter((el) => el.className.includes(PRIMARY))).toEqual([]);
   });
 });

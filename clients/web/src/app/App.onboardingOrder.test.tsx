@@ -158,7 +158,7 @@ function watchShell(host: HTMLElement): { shellSeen: () => number; stageSeen: ()
   let stage = 0;
   const scan = () => {
     if (host.querySelector('[data-testid="app-shell"]')) shell += 1;
-    if (host.querySelector('[data-testid="first-agent-stage"]')) stage += 1;
+    if (host.querySelector('[data-testid="onboarding-flow"]')) stage += 1;
   };
   const observer = new MutationObserver(scan);
   observer.observe(host, { subtree: true, childList: true });
@@ -210,12 +210,25 @@ async function mountApp(): Promise<HTMLElement> {
 //   ④ 도중에 끄고 다시 켜면 멈춘 장에서 이어지고, 그동안에는 「본 것」을 찍지 않는다.
 // =============================================================================
 
+/** 틀의 주 단추로 장을 끝까지 넘긴다(#6816 · #6839): 환영 → 모양 → 내 컴퓨터의 에이전트 → 끝 → 「oort 시작하기」. */
 async function finishStage(host: HTMLElement): Promise<void> {
+  for (const expected of ["welcome", "look", "local-agent", "done"]) {
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+      await Promise.resolve();
+    });
+  }
+}
+
+async function skipFromFirstStep(host: HTMLElement): Promise<void> {
   await vi.waitFor(() => {
-    expect(host.querySelector('[data-testid="first-agent-continue"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe("welcome");
   });
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="first-agent-continue"]')?.click();
+    host.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-skip"]')?.click();
     await Promise.resolve();
   });
 }
@@ -228,12 +241,12 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
 
     const host = await mountApp();
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="first-agent-stage"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
     });
     expect(shellWatch?.shellSeen()).toBe(0);
     expect(host.querySelector('[data-testid="channel-list"]')).toBeNull();
     // 멈춘 장이 기록된다(이어 하기). 온보딩 중에는 이 기기에 「본 것」을 찍지 않는다.
-    expect(readOnboardingFlowStep()).toBe("local-agent");
+    expect(readOnboardingFlowStep()).toBe("welcome");
     expect(onboardingSeenOnThisDevice()).toBe(false);
 
     await finishStage(host);
@@ -242,7 +255,7 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
     });
     // 양성 대조: 같은 관찰자가 셸을 본다 — 위의 0이 관찰자의 헛돎이 아니다.
     expect(shellWatch?.shellSeen()).toBeGreaterThan(0);
-    expect(host.querySelector('[data-testid="first-agent-stage"]')).toBeNull();
+    expect(host.querySelector('[data-testid="onboarding-flow"]')).toBeNull();
     expect(readFirstAgentMarker(session.member.workspaceId)).toBe("done");
     expect(readOnboardingFlowStep()).toBeNull();
     expect(onboardingSeenOnThisDevice()).toBe(true);
@@ -275,9 +288,15 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
 
     let host = await mountApp();
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="first-agent-stage"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
     });
-    expect(readOnboardingFlowStep()).toBe("local-agent");
+    expect(readOnboardingFlowStep()).toBe("welcome");
+    // 첫 장이 아닌 장에서 멈춘다(#6816): 그래야 「이어 감」과 「처음부터」가 갈린다.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+      await Promise.resolve();
+    });
+    expect(readOnboardingFlowStep()).toBe("look");
 
     // 앱을 끈다(화면을 내린다). 저장소는 그대로 둔다.
     act(() => mountedRoot?.unmount());
@@ -288,11 +307,75 @@ describe("들어온 뒤 온보딩은 앱보다 앞에 선다 (#6725)", () => {
 
     host = await mountApp();
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="first-agent-stage"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe("look");
     });
     expect(shellWatch?.shellSeen()).toBe(0);
     expect(onboardingSeenOnThisDevice()).toBe(false);
     expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
+  });
+
+  it("④′ 에이전트 장에서 「계속」한 뒤 끝 장에서 끄고 켜도 끝 장에서 이어진다(그 장이 끝냄 표지를 먼저 써도)", async () => {
+    applyLogin(session);
+    expect(recordLoginFirstRun(session, { desktop: true })).toBe(true);
+
+    let host = await mountApp();
+    for (const expected of ["welcome", "look", "local-agent"]) {
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe(expected);
+      });
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
+        await Promise.resolve();
+      });
+    }
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe("done");
+    });
+    // 에이전트 장의 「계속」이 이미 끝냄 표지를 썼다: 게이트를 잡고 있는 것은 멈춘 장 하나다.
+    expect(readFirstAgentMarker(session.member.workspaceId)).toBe("done");
+    expect(firstAgentIsPending(session.member.workspaceId)).toBe(false);
+    expect(readOnboardingFlowStep()).toBe("done");
+
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    shellWatch?.stop();
+    mountedHost?.remove();
+    resetKickoffHoldForTests();
+
+    host = await mountApp();
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="onboarding-flow"]')?.getAttribute("data-step")).toBe("done");
+    });
+    expect(shellWatch?.shellSeen()).toBe(0);
+    expect(onboardingSeenOnThisDevice()).toBe(false);
+  });
+
+  it("⑤ 첫 장(환영)에서 「지금은 건너뛰기」: 셸이 서고, 건너뜀 표지가 남고, 다시 켜도 온보딩이 돌아오지 않는다(#6816)", async () => {
+    applyLogin(session);
+    recordFreshSignupFirstRun(session);
+
+    let host = await mountApp();
+    await skipFromFirstStep(host);
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="app-shell"]')).not.toBeNull();
+    });
+    expect(host.querySelector('[data-testid="onboarding-flow"]')).toBeNull();
+    expect(readFirstAgentMarker(session.member.workspaceId)).toBe("skipped");
+    expect(firstAgentIsPending(session.member.workspaceId)).toBe(false);
+    expect(readOnboardingFlowStep()).toBeNull();
+    expect(onboardingSeenOnThisDevice()).toBe(true);
+
+    // 앱을 끄고 다시 켠다: 게이트가 다시 온보딩을 세우지 않는다.
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    shellWatch?.stop();
+    mountedHost?.remove();
+    resetKickoffHoldForTests();
+    host = await mountApp();
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="app-shell"]')).not.toBeNull();
+    });
+    expect(shellWatch?.stageSeen()).toBe(0);
   });
 });
 
@@ -302,7 +385,7 @@ describe("기존 첫 에이전트 문 (#2216)", () => {
     markFirstAgentPending(session.member.workspaceId);
     const host = await mountApp();
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-testid="first-agent-stage"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="onboarding-flow"]')).not.toBeNull();
     });
     expect(shellWatch?.shellSeen()).toBe(0);
   });

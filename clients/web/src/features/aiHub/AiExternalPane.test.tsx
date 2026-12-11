@@ -75,20 +75,39 @@ async function mountAt(path: string): Promise<HTMLElement> {
 const OK = (value: number) => ({ state: "ok" as const, value });
 
 describe("외부 연결 목차 (AIH-8)", () => {
-  it("여섯 줄: 용어집 이름, 옛 이름 괄호(영어 약자 없음), 열기 링크", async () => {
+  it("네 갈래 카드 + 줄 셋(시안 10 H7): 용어집 이름, 옛 이름은 설명 끝에 작게, 「열기」가 닿는 주소 일곱은 그대로", async () => {
     reads.input = { apps: OK(2), incoming: OK(1), outgoing: OK(2), externalAgents: OK(1) };
     const el = await mountAt("/");
-    // #3773: 목차 위에 「개인 비서」 목록이 선다(상세 본문이 아니라 목차 머리).
-    expect(el.querySelector('[data-testid="body-assistants"]')).not.toBeNull();
-    const rows = [...el.querySelectorAll('[data-testid^="ai-external-row-"]')];
-    expect(rows.map((r) => r.querySelector("h3")?.firstChild?.textContent)).toEqual([
+    const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
+    expect(cards.map((c) => c.querySelector("h3")?.textContent)).toEqual([
       "앱",
-      "GitHub 알림",
       "채널로 들어오는 주소",
       "밖으로 보내는 알림",
       "외부 에이전트 연결",
-      "호스티드 봇 초대",
     ]);
+    // 구획 카드는 공용 카드 면이고 두 칸 격자 안에 선다.
+    for (const card of cards) expect(card.hasAttribute("data-ui-card")).toBe(true);
+    const rows = [...el.querySelectorAll('[data-external-kind="row"]')].map((r) => r.getAttribute("data-testid"));
+    expect(rows).toEqual(["ai-external-row-github", "ai-external-row-assistants", "ai-external-code-host"]);
+    // 옛 이름은 설명 끝의 작은 꼬리다.
+    expect(el.querySelector('[data-testid="ai-external-legacy-incoming"]')?.textContent).toBe("웹훅");
+    expect(el.querySelector('[data-testid="ai-external-legacy-outgoing"]')?.textContent).toBe("이벤트 구독");
+    // 수 칩의 수가 가짜 답의 수와 같다.
+    const chip = (id: string) => el.querySelector(`[data-testid="ai-external-chip-${id}"]`)?.textContent ?? null;
+    expect([chip("apps"), chip("incoming"), chip("outgoing"), chip("externalAgents"), chip("hostedBotInvite")]).toEqual([
+      "설치 2",
+      "주소 1",
+      "구독 2",
+      "연결 1",
+      "봇 1",
+    ]);
+    // 개인 비서는 한 줄로 접혀 있고, 열면 지금 목록과 호스티드 봇 초대가 선다(#3773).
+    expect(el.querySelector('[data-testid="body-assistants"]')).toBeNull();
+    const toggle = el.querySelector('[data-testid="ai-external-assistants-toggle"]') as HTMLElement;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(el.querySelector('[data-testid="body-assistants"]')).not.toBeNull();
     const hrefs = AI_EXTERNAL_ROWS.map((row) => el.querySelector(`[data-testid="ai-external-open-${row.id}"]`)?.getAttribute("href"));
     expect(hrefs).toEqual([
       "/ai/external/apps",
@@ -98,13 +117,14 @@ describe("외부 연결 목차 (AIH-8)", () => {
       "/ai/external/agents",
       "/ai/agents?create=1",
     ]);
+    expect(el.querySelector('[data-testid="ai-external-code-host-link"]')?.getAttribute("href")).toBe("/settings?section=code");
     expect(el.textContent).not.toMatch(/MCP|Agent Port/);
     expect(el.textContent).not.toContain("합류");
-    expect(el.querySelector('[data-testid="ai-external-permission"]')?.textContent).toBe(
-      "만들고 지우는 건 소유자·관리자만 해요. 그 밖의 멤버는 볼 수만 있어요."
-    );
-    expect(koreanFormatMessage(AI_EXTERNAL_KEYS.permission)).toBe(el.querySelector('[data-testid="ai-external-permission"]')?.textContent);
-    expect(el.querySelector('[data-testid="ai-external-code-host-link"]')?.getAttribute("href")).toBe("/settings?section=code");
+    expect(el.querySelector('[data-testid="ai-external-permission"]')?.getAttribute("data-permission-scope")).toBe("workspaceAdmin");
+    expect(el.querySelector('[data-testid="ai-external-description"]')?.textContent).toBe("oort 밖과 주고받는 통로예요.");
+    // 밑줄 글 링크 0: 「열기」 · 「설정에서 열기」는 조용한 단추다.
+    expect([...el.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
+    for (const a of el.querySelectorAll("a")) expect(a.className).toContain("rounded-full");
   });
 
   it("개수 칩: 읽은 값만 센다. 권한이 없으면 숫자 대신 안내, 읽는 중에는 칩이 없다", async () => {
@@ -129,17 +149,16 @@ describe("외부 연결 목차 (AIH-8)", () => {
     reads.bots = { state: "ok", value: 1 };
   });
 
-  it("서버가 앱 목록을 싣지 않으면 「앱」 줄이 접힌다: 다섯 줄만 서고 칩도 없다 (#3860)", async () => {
+  it("서버가 앱 목록을 싣지 않으면 「앱」 카드가 접힌다: 카드 셋만 서고 칩도 없다 (#3860)", async () => {
     reads.input = { apps: { state: "absent" }, incoming: OK(1), outgoing: OK(2), externalAgents: OK(1) };
     const el = await mountAt("/");
-    const rows = [...el.querySelectorAll('[data-testid^="ai-external-row-"]')];
-    expect(rows.map((r) => r.querySelector("h3")?.firstChild?.textContent)).toEqual([
-      "GitHub 알림",
+    const cards = [...el.querySelectorAll('[data-external-kind="card"]')];
+    expect(cards.map((r) => r.querySelector("h3")?.textContent)).toEqual([
       "채널로 들어오는 주소",
       "밖으로 보내는 알림",
       "외부 에이전트 연결",
-      "호스티드 봇 초대",
     ]);
+    expect(el.querySelectorAll('[data-external-kind="row"]')).toHaveLength(3);
     // 접힌 줄은 칩도 열기 링크도 남기지 않는다. 「읽지 못했어요」는 다시 시도하라는 말이다.
     expect(el.querySelector('[data-testid="ai-external-row-apps"]')).toBeNull();
     expect(el.querySelector('[data-testid="ai-external-chip-apps"]')).toBeNull();

@@ -340,7 +340,7 @@ export function SearchRoute() {
                   detail={channelScopeRefusalCopy(formatMessage, scopedChannel).detail}
                   actions={
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       onClick={() => setScope("workspace")}
                       data-testid="search-scope-refused-escalate"
@@ -382,7 +382,7 @@ export function SearchRoute() {
                   // 남으므로 다시 칠 일도 없다.
                   actions={
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       onClick={() => setScope("workspace")}
                       data-testid="search-empty-escalate"
@@ -423,7 +423,7 @@ export function SearchRoute() {
                 {search.hasMore && (
                   <div className="px-4 py-3">
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       onClick={search.loadMore}
                       aria-busy={search.isLoadingMore || undefined}

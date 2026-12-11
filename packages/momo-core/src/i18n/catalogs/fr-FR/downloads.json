@@ -1,1 +1,7 @@
-{}
+{
+  "downloads.action.retryDownload": "Télécharger à nouveau",
+  "downloads.card.downloaded": "Téléchargé",
+  "downloads.card.savedLocation": "Enregistré dans Téléchargements",
+  "downloads.card.savedLocationNamed": "Téléchargements · {fileName}",
+  "downloads.announcement.missing": "{name} a été supprimé"
+}

@@ -163,7 +163,14 @@ function Row({
   );
 }
 
-export function PersonalAssistantsList({ className }: { className?: string }) {
+export function PersonalAssistantsList({
+  className,
+  headless = false,
+}: {
+  className?: string;
+  /** 머리(제목 · 앞글)를 접는다: 「외부 연결」의 「개인 비서」 줄이 같은 제목과 앞글을 이미 말한 뒤 펼쳐 보일 때(시안 10 H7). */
+  headless?: boolean;
+}) {
   const { workspaceId, session } = useSession();
   const formatMessage = useFormatMessage();
   const offline = useOffline();
@@ -209,15 +216,18 @@ export function PersonalAssistantsList({ className }: { className?: string }) {
   return (
     <section
       className={cn("flex min-w-0 flex-col gap-3", className)}
-      aria-labelledby="assistants-heading"
+      aria-labelledby={headless ? undefined : "assistants-heading"}
+      aria-label={headless ? COPY.title : undefined}
       data-testid="personal-assistants"
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 id="assistants-heading" className="text-title font-semibold text-ink">
-          {COPY.title}
-        </h3>
-        <p className="max-w-2xl break-keep text-body text-ink-muted">{COPY.lead}</p>
-      </div>
+      {!headless && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 id="assistants-heading" className="text-title font-semibold text-ink">
+            {COPY.title}
+          </h3>
+          <p className="max-w-2xl break-keep text-body text-ink-muted">{COPY.lead}</p>
+        </div>
+      )}
       {offline && (
         <InlineBanner
           tone="neutral"

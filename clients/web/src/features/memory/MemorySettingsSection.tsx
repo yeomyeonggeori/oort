@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
@@ -42,9 +41,10 @@ import {
   useWorkspaceMemoryMutation,
 } from "./useMemory";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { focusFirstMemorySettingControl } from "./memorySettingsNavigation";
 
 // =============================================================================
-// 설정 › 기억 (ADR-0196 D9, #3165).
+// 기억 설정 (ADR-0196 D9, #3165 → QA 시안 12-09 Q6, #6679).
 //
 // Two blocks with different audiences. 「내 기억」 is every member's own pause.
 // 「워크스페이스」 is the admin switch and pause; a member who is not an admin
@@ -54,9 +54,6 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // through.
 // =============================================================================
 
-const MEMORY_BROWSER_LEAD =
-  "팀이 기억해 두기로 한 것을 보고, 근거를 따라가고, 고치거나 잊을 수 있어요.";
-
 const ADMIN_REASON_ID = "memory-workspace-admin-reason";
 
 const PAGE_LEAD =
@@ -65,9 +62,14 @@ const PAGE_LEAD =
 export function MemorySettingsSection({
   workspaceId,
   offline,
+  autoFocusFirstControl = false,
+  fallbackFocusRef,
 }: {
   workspaceId: string;
   offline: boolean;
+  /** 기억 설정 하위 화면 진입 시 설정의 첫 조절로 초점을 옮긴다 (#6679). */
+  autoFocusFirstControl?: boolean;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { session } = useSession();
   const directoryQuery = useDirectory(workspaceId);
@@ -84,6 +86,26 @@ export function MemorySettingsSection({
   // Focus goes into the question when it opens and back to the switch when it closes.
   const enableConfirmRef = useRef<HTMLButtonElement | null>(null);
   const enableWasAsking = useRef(false);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const didAutoFocus = useRef(false);
+
+  useEffect(() => {
+    if (!autoFocusFirstControl || didAutoFocus.current || settings.isPending) return;
+    didAutoFocus.current = true;
+    // 로딩 중에 사용자가 이미 이 기억 설정 화면 안(예: 머리 뒤로 단추)으로 초점을 옮겼다면 뺏지 않는다.
+    // 셸·사이드바에 남아 있던 낡은 초점은 건너뛰지 않고 설정의 첫 조절로 옮긴다(#6679).
+    const active = document.activeElement;
+    const routeEl = pageRef.current?.closest('[data-testid="memory-settings-route"]');
+    if (
+      active instanceof HTMLElement &&
+      routeEl !== null &&
+      routeEl !== undefined &&
+      routeEl.contains(active)
+    ) {
+      return;
+    }
+    focusFirstMemorySettingControl(pageRef.current, fallbackFocusRef?.current);
+  }, [autoFocusFirstControl, fallbackFocusRef, settings.isPending, settings.isError]);
   useEffect(() => {
     if (askingEnable) {
       enableWasAsking.current = true;
@@ -113,7 +135,7 @@ export function MemorySettingsSection({
     // 에이전트 계정이거나 멤버가 아니라는 뜻이다. 다시 불러와도 같은 답이라 단추를 두지 않는다.
     const forbidden = settings.error instanceof ApiError && settings.error.status === 403;
     return (
-      <div className="flex min-w-0 flex-col gap-8" data-testid="memory-page">
+      <div ref={pageRef} className="flex min-w-0 flex-col gap-8" data-testid="memory-page">
         <SettingsSection title="기억" description={PAGE_LEAD}>
           <CardBody>
             {forbidden ? (
@@ -166,7 +188,7 @@ export function MemorySettingsSection({
       .join(" ");
 
   return (
-    <div className="flex min-w-0 flex-col gap-8" data-testid="memory-page">
+    <div ref={pageRef} className="flex min-w-0 flex-col gap-8" data-testid="memory-page">
       {offline && (
         <InlineBanner
           tone="neutral"
@@ -178,18 +200,6 @@ export function MemorySettingsSection({
       {writeError !== null && (
         <InlineBanner message={writeError} testId="memory-write-error" />
       )}
-
-      <SettingsSection title="기억 살펴보기">
-        <SettingsRow label="팀 기억 열기" description={MEMORY_BROWSER_LEAD}>
-          <Link
-            to="/memory"
-            className="tap-target inline-flex h-control-sm items-center rounded-md bg-surface-muted px-3 text-meta text-ink press hover:bg-surface-hover focus-visible:focus-ring"
-            data-testid="memory-open-browser"
-          >
-            기억 열기
-          </Link>
-        </SettingsRow>
-      </SettingsSection>
 
       <SettingsSection
         title="내 기억"

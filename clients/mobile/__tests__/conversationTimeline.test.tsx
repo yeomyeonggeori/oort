@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Member, Message} from '@momo/core/lib/api';
 import {isStrictlyOrdered} from '@momo/core/features/timeline/model';
 import {
@@ -953,8 +954,9 @@ describe('보내기 — 낙관적 반영과 화해', () => {
     const log = installFetch({
       send: () => {
         attempt += 1;
+        // 서버가 받지 않은 글(거절)은 곧바로 실패 줄이다. 서버에 닿지 못했거나 5xx 면 보내기 줄이 먼저 스스로 다시 보낸다(#6805).
         return attempt === 1
-          ? jsonResponse(500, {error: {message: 'boom'}})
+          ? jsonResponse(422, {error: {message: 'boom'}})
           : jsonResponse(200, message(100, {authorMemberId: SELF_ID, body: '안녕'}));
       },
     });
@@ -1284,3 +1286,6 @@ describe('#2633 — 첫 구독이 머리 페이지보다 먼저 와도 방 역�
     );
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());
