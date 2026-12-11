@@ -248,10 +248,12 @@ describe('읽기 — seq 가 유일한 순서 권위다', () => {
     expect(result.current.reachedStart).toBe(true);
   });
 
-  // #5757: 서버는 대화의 맨 처음에 `nextBefore: null` 을 준다. 그것이 「끝」으로 읽히지 않으면 짧은 대화에서 더 읽기가 끝없이 되풀이된다.
-  it('머리 읽기가 nextBefore: null 이면 끝이고, 더 읽지 않는다', async () => {
+  // #5757 · #5763: 실제 서버는 글이 든 쪽에는 언제나 `nextBefore` 숫자를 주고(대화 맨 처음이 든 쪽 포함),
+  // 더 옛 글이 없는 빈 쪽에만 `nextBefore: null` 을 준다. 코어 `fetchMessages` 가 이를 끝으로 읽지 못하면
+  // 빈 대화나 맨 위에서 옛 쪽 읽기가 끝없이 되풀이된다.
+  it('빈 대화의 머리 읽기(messages: [], nextBefore: null)는 곧장 끝이고, 더 읽지 않는다', async () => {
     const log = installFetch({
-      messages: () => jsonResponse(200, {messages: [message(1), message(2)], nextBefore: null}),
+      messages: () => jsonResponse(200, {messages: [], nextBefore: null}),
     });
     const {rail} = makeRail();
     const {result} = renderTimeline(rail);
@@ -264,14 +266,16 @@ describe('읽기 — seq 가 유일한 순서 권위다', () => {
     expect(log.urls.filter(u => u.includes('before='))).toHaveLength(0);
   });
 
-  it('위로 읽은 쪽이 nextBefore: null 이면 끝이 서고 세 번째 읽기는 없다', async () => {
-    let call = 0;
+  it('실제 쪽 나눔 뒤 빈 쪽(nextBefore: null)에서 끝이 한 번만 서고 그 뒤 다시 읽지 않는다', async () => {
     const log = installFetch({
-      messages: () => {
-        call += 1;
-        return call === 1
-          ? jsonResponse(200, {messages: [message(10), message(11)], nextBefore: 10})
-          : jsonResponse(200, {messages: [message(8), message(9)], nextBefore: null});
+      messages: url => {
+        if (url.includes('before=10')) {
+          return jsonResponse(200, {messages: [message(9), message(8)], nextBefore: 8});
+        }
+        if (url.includes('before=8')) {
+          return jsonResponse(200, {messages: [], nextBefore: null});
+        }
+        return jsonResponse(200, {messages: [message(11), message(10)], nextBefore: 10});
       },
     });
     const {rail} = makeRail();
@@ -279,13 +283,57 @@ describe('읽기 — seq 가 유일한 순서 권위다', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.reachedStart).toBe(false);
 
+    // 둘째 쪽(마지막 글 쪽)도 실제 서버처럼 숫자 `nextBefore: 8` 을 준다 — 아직 끝이 아니다.
+    await act(async () => {
+      await result.current.loadOlder();
+    });
+    expect(result.current.state.messages.map(m => m.seq)).toEqual([8, 9, 10, 11]);
+    expect(result.current.reachedStart).toBe(false);
+
+    // 셋째 읽기(`before=8`)가 빈 쪽 + `nextBefore: null` — 여기서 끝이 한 번만 선다.
     await act(async () => {
       await result.current.loadOlder();
     });
     expect(result.current.reachedStart).toBe(true);
+
+    // 끝이 선 뒤에는 다시 불러도 옛 쪽 요청이 나가지 않는다.
     await act(async () => {
       await result.current.loadOlder();
     });
+    expect(log.urls.filter(u => u.includes('before='))).toEqual([
+      expect.stringContaining('before=10'),
+      expect.stringContaining('before=8'),
+    ]);
+  });
+
+  it('같은 순간 loadOlder 를 두 번 불러도 옛 쪽 읽기는 한 번만 나간다 (#5763)', async () => {
+    let releaseOlder: ((res: Response) => void) | null = null;
+    const log = installFetch({
+      messages: url => {
+        if (url.includes('before=10')) {
+          return new Promise<Response>(resolve => {
+            releaseOlder = resolve;
+          });
+        }
+        return jsonResponse(200, {messages: [message(11), message(10)], nextBefore: 10});
+      },
+    });
+    const {rail} = makeRail();
+    const {result} = renderTimeline(rail);
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    await act(async () => {
+      void result.current.loadOlder();
+      void result.current.loadOlder();
+      await Promise.resolve();
+    });
+    expect(log.urls.filter(u => u.includes('before='))).toHaveLength(1);
+
+    await act(async () => {
+      releaseOlder?.(jsonResponse(200, {messages: [message(9), message(8)], nextBefore: 8}));
+      await Promise.resolve();
+    });
+    expect(result.current.state.messages.map(m => m.seq)).toEqual([8, 9, 10, 11]);
     expect(log.urls.filter(u => u.includes('before='))).toHaveLength(1);
   });
 });

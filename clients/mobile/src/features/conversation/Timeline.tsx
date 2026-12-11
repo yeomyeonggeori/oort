@@ -24,6 +24,7 @@ import {
   Text,
   View,
   findNodeHandle,
+  useWindowDimensions,
   type CellRendererProps,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -69,8 +70,8 @@ import {
   shouldShowJumpUnread,
   type DividerViewportRelation,
 } from './jumpPills';
-import {EmptyState, ErrorState, LoadingState} from '../../design/atoms';
-import {font, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
+import {BAR_CONTROL_MAX_SCALE, EmptyState, ErrorState, LoadingState} from '../../design/atoms';
+import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../../design/refresh';
 import {usePalette, useStyles} from '../../design/theme';
 import {
@@ -3776,15 +3777,22 @@ function TimelineInner({
     () => contentTopInset > 0 ? [CONTENT_ALIGNMENT, {paddingTop: contentTopInset}] : CONTENT_ALIGNMENT,
     [contentTopInset],
   );
+  const {fontScale} = useWindowDimensions();
+  const headerHeight = timelineHeaderHeight(fontScale);
   const listHeader = useMemo(
     () => (
       <>
         {headerContent}
-        <View style={styles.header} testID="timeline-header">
+        <View style={[styles.header, {height: headerHeight}]} testID="timeline-header">
           {loadingOlder ? (
             <ActivityIndicator color={palette.accentText} />
           ) : reachedStart && items.length > 0 ? (
-            <Text style={styles.headerLabel}>{formatMessage('chat.timeline.start')}</Text>
+            <Text
+              style={styles.headerLabel}
+              numberOfLines={1}
+              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
+              {formatMessage('chat.timeline.start')}
+            </Text>
           ) : null}
         </View>
       </>
@@ -3792,7 +3800,7 @@ function TimelineInner({
     // 스킴이 바뀌면 `styles` 는 **다른 객체**가 되고, 그때 이 메모도 다시 계산되어야
     // 한다 (U2). `useStyles` 의 캐시가 (팩토리 × 스킴) 당 하나이므로 같은 스킴이
     // 이어지는 동안 이 참조는 변하지 않고, 메모는 스킴이 실제로 바뀔 때만 깨진다.
-    [headerContent, loadingOlder, reachedStart, items.length, palette, styles, formatMessage],
+    [headerContent, headerHeight, loadingOlder, reachedStart, items.length, palette, styles, formatMessage],
   );
 
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
@@ -4091,18 +4099,28 @@ export function useTimelineScrolledUp(): boolean {
 export const Timeline = React.memo(TimelineInner);
 Timeline.displayName = 'Timeline';
 
-/** 머리 칸 안쪽 높이: `ActivityIndicator` 기본(small) 크기. */
+/** 머리 칸 안쪽 높이 최소값: `ActivityIndicator` 기본(small) 크기. */
 const HEADER_SLOT = 20;
+
+/**
+ * 목록 머리 칸의 고정 높이(#5757 · #5763).
+ * 빈 칸 · 돌림표(`HEADER_SLOT` 20pt) · 시작 문구(`line.meta` × min(글자 배율, 바 단추 상한))가
+ * 같은 글자 배율에서 모두 같은 높이를 먹어, 상태가 바뀔 때 목록 길이가 바뀌지 않는다.
+ */
+export function timelineHeaderHeight(fontScale: number): number {
+  const inner = Math.max(HEADER_SLOT, Math.ceil(line.meta * Math.min(fontScale, BAR_CONTROL_MAX_SCALE)));
+  return inner + space.sm * 2;
+}
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   header: {
-    // 돌림표(20pt)가 서도 서지 않아도 같은 높이 — 읽는 동안만 목록이 20pt 늘었다 줄면 맨 아래 따라가기가 계속 끊긴다(#5757).
-    minHeight: HEADER_SLOT + space.sm * 2,
+    // 돌림표(20pt) · 시작 문구 · 빈 칸이 같은 높이(인라인 `timelineHeaderHeight`) — 읽는 동안만 목록이 늘었다 줄면 맨 아래 따라가기가 계속 끊긴다(#5757 · #5763).
     paddingVertical: space.sm,
     paddingHorizontal: SAFE_GUTTER,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  headerLabel: {fontSize: font.meta, color: color.textFaint},
+  headerLabel: {fontSize: font.meta, lineHeight: line.meta, color: color.textFaint},
   footer: {height: space.sm},
   /** 필이 떠 있을 틀. 목록과 같은 자리·같은 크기다. */
   pillFrame: {flex: 1},

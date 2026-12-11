@@ -4,7 +4,8 @@ import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import * as RN from 'react-native';
+import {ActivityIndicator, StyleSheet} from 'react-native';
 
 import {WorkingRow} from '../src/features/conversation/MessageRow';
 import {NEUTRAL_ANCHOR_TEST_ID} from '../src/features/conversation/neutralAnchor';
@@ -270,24 +271,89 @@ describe('리스트 구성 — 정방향과 프리펜드 보정', () => {
   });
 });
 
-describe('머리 칸 높이 (#5757)', () => {
-  // 읽는 동안만 돌림표가 서서 목록 길이가 늘었다 줄면 맨 아래 따라가기가 계속 끊긴다. 읽는 중·아닐 때·시작에 닿았을 때 높이가 같아야 한다.
-  const headerHeight = () =>
-    StyleSheet.flatten(screen.getByTestId('timeline-header').props.style).minHeight;
-  it('돌림표가 서도 서지 않아도 같은 자리를 잡는다', () => {
-    const first = renderTimeline({loadingOlder: false});
-    const idle = headerHeight();
-    first.unmount();
-    const second = renderTimeline({loadingOlder: true});
-    const loading = headerHeight();
-    second.unmount();
-    const third = renderTimeline({reachedStart: true});
-    const atStart = headerHeight();
-    third.unmount();
-    expect(idle).toBeGreaterThanOrEqual(20 + 16);
-    expect(loading).toBe(idle);
-    expect(atStart).toBe(idle);
-  });
+describe('머리 칸 높이 (#5757 · #5763)', () => {
+  // 읽는 동안만 돌림표가 서거나 큰 글씨에서 시작 문구가 칸을 밀어 목록 길이가 바뀌면 맨 아래 따라가기가 끊긴다.
+  // 스타일 속성의 `minHeight` 만 읽지 않고, 실제 렌더된 자식(돌림표 · 시작 문구 글 상자 · 빈 칸)과 여백으로 배치된 높이를 잰다.
+  afterEach(() => jest.restoreAllMocks());
+
+  function laidOutHeader(fontScale: number): {
+    height: number;
+    innerCapacity: number;
+    childHeight: number;
+    hasSpinner: boolean;
+    hasStartText: boolean;
+  } {
+    const header = screen.getByTestId('timeline-header');
+    const style = (StyleSheet.flatten(header.props.style) ?? {}) as Record<string, unknown>;
+    const padV = typeof style.paddingVertical === 'number' ? style.paddingVertical : 0;
+    const padTop = typeof style.paddingTop === 'number' ? style.paddingTop : padV;
+    const padBottom = typeof style.paddingBottom === 'number' ? style.paddingBottom : padV;
+    const spinners = header.findAllByType(ActivityIndicator);
+    const texts = header.findAll((node: ReactTestInstance) => node.type === 'Text');
+    let childHeight = 0;
+    if (spinners.length > 0) {
+      childHeight = Math.max(childHeight, spinners[0].props.size === 'large' ? 36 : 20);
+    }
+    for (const text of texts) {
+      const textStyle = (StyleSheet.flatten(text.props.style) ?? {}) as Record<string, unknown>;
+      // 좁은 폭에서 두 줄로 접히면 시작 문구 때만 높이가 뛴다.
+      expect(text.props.numberOfLines).toBe(1);
+      const baseLine =
+        typeof textStyle.lineHeight === 'number'
+          ? textStyle.lineHeight
+          : Math.ceil((typeof textStyle.fontSize === 'number' ? textStyle.fontSize : 14) * 1.25);
+      const cap = typeof text.props.maxFontSizeMultiplier === 'number' ? text.props.maxFontSizeMultiplier : Infinity;
+      childHeight = Math.max(childHeight, baseLine * Math.min(fontScale, cap));
+    }
+    const contentHeight = padTop + childHeight + padBottom;
+    const explicitHeight = typeof style.height === 'number' ? style.height : null;
+    const minHeight = typeof style.minHeight === 'number' ? style.minHeight : 0;
+    const height = explicitHeight ?? Math.max(minHeight, contentHeight);
+    const innerCapacity = height - padTop - padBottom;
+    return {
+      height,
+      innerCapacity,
+      childHeight,
+      hasSpinner: spinners.length > 0,
+      hasStartText: texts.length > 0,
+    };
+  }
+
+  it.each([0.823, 1, 1.3, 1.6, 3.571])(
+    '글자 배율 %p: 빈 칸 · 돌림표 · 대화 시작 문구의 배치된 실제 높이가 같고 자식이 잘리지 않는다',
+    fontScale => {
+      jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({
+        width: 390,
+        height: 844,
+        scale: 3,
+        fontScale,
+      });
+
+      const first = renderTimeline({loadingOlder: false, reachedStart: false});
+      const idle = laidOutHeader(fontScale);
+      first.unmount();
+
+      const second = renderTimeline({loadingOlder: true, reachedStart: false});
+      const loading = laidOutHeader(fontScale);
+      second.unmount();
+
+      const third = renderTimeline({loadingOlder: false, reachedStart: true});
+      const atStart = laidOutHeader(fontScale);
+      third.unmount();
+
+      expect(idle.hasSpinner).toBe(false);
+      expect(idle.hasStartText).toBe(false);
+      expect(loading.hasSpinner).toBe(true);
+      expect(atStart.hasStartText).toBe(true);
+
+      // 돌림표(20pt)와 시작 문구 모두 칸 안쪽 높이 안에 들어가고, 세 상태의 실제 배치 높이가 같다.
+      expect(loading.childHeight).toBeLessThanOrEqual(loading.innerCapacity);
+      expect(atStart.childHeight).toBeLessThanOrEqual(atStart.innerCapacity);
+      expect(idle.height).toBeGreaterThanOrEqual(20 + 16);
+      expect(loading.height).toBe(idle.height);
+      expect(atStart.height).toBe(idle.height);
+    },
+  );
 });
 
 describe('네 가지 상태', () => {

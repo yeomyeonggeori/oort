@@ -15,6 +15,8 @@
 //                위 읽기: 화면 위 밖의 줄에 카드가 붙을 때 보던 줄(창 좌표) ≤ 2px · 되돌아옴 0.
 //   반응         반응 하나가 붙고 떨어짐(`reaction.added` · `reaction.removed`) — 링크 카드와 같은 문턱.
 //   더 불러오기  맨 위에 닿아 옛 쪽이 앞에 붙음(가상 목록의 `firstItemIndex` 보정) — 보던 줄 ≤ 2px · 되돌아옴 0.
+//   빈 쪽+소개 줄 대화의 맨 처음(seq 1)까지 읽힌 상태에서 맨 위에 닿아 빈 쪽(`nextBefore: null`)이 오고 채널 소개 줄만 앞에 붙음(#5763) —
+//                보던 줄 ≤ 2px · 되돌아옴 0 · 끝이 선 뒤 옛 쪽을 다시 읽지 않음.
 // 기존 게이트 셋의 장면은 다시 짜지 않고 불러 합친다(자식 프로세스로 돌리고 `*_OUT` 의 프레임 기록에서 숫자 넷을 낸다). 칸의 판정은
 // 그 게이트의 판정 그대로이고 숫자 넷은 곁에 적는다:
 //   typing-jitter(입력 · 상대 작성 중) · expression-jitter(가만히 — 다시 읽기 · 포커스 · 세대 교체 · 다시 연결 · 오프라인 · 등록/숨김 ·
@@ -33,7 +35,7 @@
 //   TIMELINE_STILL_PORT=<포트>        새 장면의 미리보기 포트(기본 5240). 기존 게이트는 +1 · +2 · +3 을 쓴다
 //   TIMELINE_STILL_ENGINES=webkit,chromium,firefox   (기본 셋 다. firefox 는 판이 없으면 「못 잼」 한 줄)
 //   TIMELINE_STILL_WIDTHS=1280,900,390               (기본 셋 다)
-//   TIMELINE_STILL_SCENES=entry,entry-card,entry-small,card,reaction,older   새 장면 고르기
+//   TIMELINE_STILL_SCENES=entry,entry-card,entry-small,card,reaction,older,older-intro   새 장면 고르기
 //   TIMELINE_STILL_SETS=new,typing,expression,send   새 장면 · 불러올 기존 게이트 고르기
 //   TIMELINE_STILL_LOAD_MAX=<수>       부하 문턱(기본 12)
 //   TIMELINE_STILL_LOAD_WAIT=<초>      장면마다 부하가 문턱 아래로 내려오기를 기다리는 최대 시간(기본 0 = 기다리지 않음)
@@ -85,7 +87,7 @@ import {
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENGINES = ["webkit", "chromium", "firefox"];
 const WIDTHS = ["1280", "900", "390"];
-const SCENES = ["entry", "entry-card", "entry-small", "card", "reaction", "older"];
+const SCENES = ["entry", "entry-card", "entry-small", "card", "reaction", "older", "older-intro"];
 const SETS = ["new", "typing", "expression", "send"];
 // 환경 값은 미리보기를 띄우기 전에 읽는다: 틀린 값은 장면을 건너뛰지 않고 여기서 실패한다.
 const port = positiveIntEnv("TIMELINE_STILL_PORT", 5240);
@@ -139,6 +141,28 @@ const SMALL_SIZES = [12, 24];
 const SMALL_WIDTHS = [1280, 390];
 const SMALL_MIN_OVERFLOW = 100;
 const smallRows = (count) => history({ overrides: { 15: "그 부분은 내일 다시 볼게요.", 17: "네, 정리해서 올릴게요." } }).slice(0, count);
+
+/**
+ * 맨 위 빈 쪽 + 소개 줄 장면(#5763): 두 쪽짜리 대화(70줄 — 첫 쪽 50줄 `seq 21..70`, 둘째 쪽 20줄 `seq 1..20`, 셋째 쪽 빈 쪽 + `nextBefore: null`).
+ * 진입 첫 프레임에 가상 목록이 한 번 옛 쪽을 스스로 불러도 아직 `seq 1` 의 `nextBefore: 1` 이 남아 소개 줄이 미리 서지 않는다.
+ * 큰 이모티콘 줄은 글로 바꿔 그림 로딩으로 인한 높이 변화와 섞이지 않게 한다.
+ */
+const olderIntroRows = history({
+  olderCount: 8,
+  overrides: {
+    15: "지난 회의에서 정리한 내용이에요.",
+    17: "네, 그 순서대로 진행하면 좋겠어요.",
+    34: "표현 세 개 대신 글로 확인해 둘게요.",
+    38: "이 줄도 글로 둘게요.",
+    42: "배포 일정은 내일 다시 확인해요.",
+    50: "이모티콘 대신 일반 문장 줄이에요.",
+    53: "확인했습니다.",
+    55: "내일 오전 회의 때 볼게요.",
+    56: "정리 고마워요.",
+    58: "체크리스트 끝났어요.",
+    61: "마지막 줄도 글로 둡니다.",
+  },
+});
 
 // ---------------------------------------------------------------------------------------------- 부하
 
@@ -541,6 +565,126 @@ async function contentScenes(browser, engine, vp, recordOnly) {
 }
 
 /**
+ * 맨 위에서 빈 쪽(`nextBefore: null`)이 오고 채널 소개 줄만 앞에 붙는 순간(#5763).
+ * 먼저 대화의 첫 줄(`seq 1`)까지 붙여 두고(실제 서버 모양이라 `nextBefore: 1` 이 남아 아직 소개 줄 없음),
+ * 그다음 맨 위에 닿아 `before=1` 빈 쪽이 도착하며 소개 줄만 앞에 붙을 때 보던 줄 이동 0과 되풀이 없음을 잰다.
+ */
+async function olderIntroScene(browser, engine, vp) {
+  const { context, backend, page } = await newContext(browser, vp, { conversation: olderIntroRows });
+  try {
+    backend.state.olderDelayMs = 150;
+    await openDm(page, backend, origin, { settle: true, minImages: 0, minOverflow: 200 });
+    const firstRowId = olderIntroRows[0].id;
+
+    // 1단계: `seq 1` 이 들어 있는 마지막 글 쪽까지 먼저 붙인다(아직 `nextBefore: 1` 이라 소개 줄 없음).
+    const firstPageLoaded = () => backend.state.olderBefores.includes(21);
+    for (let step = 0; step < 3 && !firstPageLoaded(); step += 1) {
+      await page.evaluate((selector) => {
+        document.querySelector(selector).scrollTop = 0;
+      }, scrollerSelector);
+      const deadline = Date.now() + 2_000;
+      while (Date.now() < deadline && !firstPageLoaded()) await wait(100);
+      if (!firstPageLoaded()) {
+        await page.evaluate((selector) => {
+          document.querySelector(selector).scrollTop = 1_500;
+        }, scrollerSelector);
+        await wait(400);
+      }
+    }
+    const settleDeadline = Date.now() + 5_000;
+    while (backend.state.olderInFlight > 0 && Date.now() < settleDeadline) await wait(100);
+    await wait(500);
+    if (!firstPageLoaded()) {
+      return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: [`마지막 글 쪽(before=21)을 읽지 못했다(기록: ${JSON.stringify(backend.state.olderBefores)})`] } };
+    }
+    if (backend.state.olderBefores.includes(1)) {
+      return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["재기 창을 열기 전에 빈 쪽(before=1)을 이미 읽어 버렸다"] } };
+    }
+    const introBefore = await page.locator('[data-testid="message-channel-intro"]').count();
+    if (introBefore > 0) {
+      return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["빈 쪽을 읽기 전에 이미 채널 소개 줄이 서 있다"] } };
+    }
+
+    // 2단계: 빈 쪽(`before=1`) 응답을 2.5초로 늦춘 뒤, 조금 내렸다가 맨 위로 올려 `before=1` 요청을 일으킨다.
+    const readsBefore = backend.state.olderReads;
+    backend.state.olderDelayMs = 2_500;
+    await page.evaluate((selector) => {
+      const scroller = document.querySelector(selector);
+      scroller.scrollTop = Math.min(800, Math.max(200, Math.floor((scroller.scrollHeight - scroller.clientHeight) * 0.4)));
+    }, scrollerSelector);
+    await wait(400);
+    await page.evaluate((selector) => {
+      document.querySelector(selector).scrollTop = 0;
+    }, scrollerSelector);
+    let nudges = 0;
+    for (; nudges < 2; nudges += 1) {
+      const deadline = Date.now() + 1_200;
+      while (Date.now() < deadline && backend.state.olderReads === readsBefore) await wait(100);
+      if (backend.state.olderReads !== readsBefore) break;
+      await page.evaluate((selector) => {
+        document.querySelector(selector).scrollTop = 1_000;
+      }, scrollerSelector);
+      await wait(400);
+      await page.evaluate((selector) => {
+        document.querySelector(selector).scrollTop = 0;
+      }, scrollerSelector);
+    }
+    if (backend.state.olderReads === readsBefore) {
+      return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["맨 위에 닿아도 빈 쪽(before=1) 읽기가 나가지 않았다"] } };
+    }
+    const introAtOpen = await page.locator('[data-testid="message-channel-intro"]').count();
+    if (introAtOpen > 0) {
+      return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["재기 창을 열기 전에 소개 줄이 먼저 붙었다"] } };
+    }
+    const watchId = await page.evaluate(
+      ({ selector, fallbackId }) => {
+        const scroller = document.querySelector(selector);
+        const edge = scroller.getBoundingClientRect().top;
+        for (const node of scroller.querySelectorAll("[data-message-id]")) {
+          if (node.getBoundingClientRect().top >= edge) return node.getAttribute("data-message-id");
+        }
+        return scroller.querySelector(`[data-message-id="${fallbackId}"]`) ? fallbackId : null;
+      },
+      { selector: scrollerSelector, fallbackId: firstRowId }
+    );
+    if (watchId === null) {
+      return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["맨 위에 보던 줄이 없다"] } };
+    }
+
+    const record = await recordWindow(page, { name: "w", messageId: watchId, edge: "top" }, async () => {
+      const deadline = Date.now() + 8_000;
+      while (Date.now() < deadline && backend.state.olderInFlight > 0) await wait(100);
+      const introDeadline = Date.now() + 2_000;
+      while (Date.now() < introDeadline && (await page.locator('[data-testid="message-channel-intro"]').count()) === 0) await wait(100);
+    }, 1_500);
+
+    const numbers = numbersFromRecord(record, { watch: "w" });
+    const readsDelta = backend.state.olderReads - readsBefore;
+    const introHeight = await page.evaluate((selector) => {
+      const el = document.querySelector(selector)?.querySelector('[data-testid="message-channel-intro"]');
+      return el ? Math.round(el.getBoundingClientRect().height * 100) / 100 : null;
+    }, scrollerSelector);
+    const heights = record.frames.map((frame) => frame.sh).filter((value) => typeof value === "number");
+    const grew = heights.length ? Math.round((heights[heights.length - 1] - heights[0]) * 100) / 100 : 0;
+    const extraReasons = [];
+    if (!backend.state.olderBefores.includes(1)) extraReasons.push(`빈 쪽 커서(before=1) 요청이 없었다(${JSON.stringify(backend.state.olderBefores)})`);
+    if (introHeight === null || introHeight <= 0) extraReasons.push(`빈 쪽 응답 뒤 채널 소개 줄이 서지 않았다(읽기 ${readsDelta}번)`);
+    if (readsDelta > 1) extraReasons.push(`끝이 선 뒤에도 옛 쪽 읽기가 되풀이됐다(읽기 ${readsDelta}번)`);
+
+    const judged = judgeCell(numbers, { kind: "reading" });
+    const reasons = [...judged.reasons, ...extraReasons];
+    const verdict = extraReasons.length > 0 ? { verdict: "FAIL", reasons } : judged;
+    return {
+      numbers,
+      verdict,
+      note: `빈 쪽 + 소개 줄 +${introHeight ?? 0}px · 목록 높이 +${grew}px · scrollTop ${record.frames[0]?.top}→${record.frames.at(-1)?.top} · 읽기 ${readsDelta}번${nudges > 0 ? ` · ${nudges}번 내렸다 올림` : ""}`,
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+/**
  * 엔진 판 확인(미리보기를 띄우기 전): Playwright 가 기대하는 판이 캐시에 없는 엔진은 「못 잼」 한 줄로 적고 새 장면 · 기존 게이트 모두에서
  * 뺀다. WebKit · Chromium 은 꼭 재야 하는 엔진이라(`required`) 그 「못 잼」은 통과가 아니다(#5641 검수 r1 M4). Firefox 는 기록만이다.
  */
@@ -602,6 +746,11 @@ async function runNewScenes() {
                 });
                 for (const cell of cells.slice(before)) cell.run = run;
               }
+            }
+            if (sceneNames.includes("older-intro")) {
+              await measureCell({ ...tag, sceneKey: "older-intro", scene: "맨 위 빈 쪽 + 소개 줄", kind: "reading" }, () =>
+                olderIntroScene(browser, name, vp)
+              );
             }
           }
         }

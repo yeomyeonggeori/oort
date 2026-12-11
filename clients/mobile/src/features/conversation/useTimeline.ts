@@ -390,6 +390,8 @@ export function useTimeline(
   const [serverOffsetMs, setServerOffsetMs] = useState(serverClockOffsetNowMs);
   const serverOffsetRef = useRef(serverOffsetMs);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const olderVisitRef = useRef(0);
+  const olderFlightRef = useRef<number | null>(null);
   const [reachedStart, setReachedStart] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [reactions, setReactions] = useState<ReactionMap>(emptyReactions);
@@ -1073,6 +1075,9 @@ export function useTimeline(
     setState(emptyTimeline());
     setStatus('loading');
     setLoadedChannelId(null);
+    olderVisitRef.current += 1;
+    olderFlightRef.current = null;
+    setLoadingOlder(false);
     setReachedStart(false);
     setRecoveryMarkers([]);
     setResume({lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0});
@@ -1352,15 +1357,18 @@ export function useTimeline(
   }, [channelId, loadPins]);
 
   const loadOlder = useCallback(async () => {
-    if (!channelId || loadingOlder || reachedStart) return;
+    const visit = olderVisitRef.current;
+    if (!channelId || reachedStart || olderFlightRef.current === visit) return;
     const oldest = state.oldestSeq;
     if (oldest === null) return;
+    olderFlightRef.current = visit;
     setLoadingOlder(true);
     try {
       const page = await fetchMessages(workspaceId, channelId, {
         before: oldest,
         limit: PAGE_LIMIT,
       });
+      if (channelRef.current !== channelId || olderVisitRef.current !== visit) return;
       // 위로 읽은 쪽은 `applyBatch` 를 지나지 않는다 — 그 줄의 id 도 「이미 든 줄」이다(끊긴 사이 그 오래된 줄이 수정돼 되쏘기로 오면 새 줄이 아니다).
       for (const message of page.messages) knownIdsRef.current.add(messageIdKey(message.id));
       setState(s => reconcileMessages(s, page.messages));
@@ -1371,13 +1379,13 @@ export function useTimeline(
       // pull again. Replacing a readable timeline with an error because its
       // NEXT page failed is the trade `status: "error"` is reserved for.
     } finally {
+      if (olderFlightRef.current === visit) olderFlightRef.current = null;
       setLoadingOlder(false);
     }
   }, [
     workspaceId,
     channelId,
     state.oldestSeq,
-    loadingOlder,
     reachedStart,
     hydrateUnfurls,
   ]);
@@ -1389,6 +1397,8 @@ export function useTimeline(
       if (!startedIn || from === null) return SeekOutcome.Failed;
       if (reachedStart) return SeekOutcome.Start;
       // 읽는 동안 손으로 올리는 읽기(`loadOlder`)가 같은 쪽을 또 읽지 않게 한다.
+      const visit = olderVisitRef.current;
+      olderFlightRef.current = visit;
       setLoadingOlder(true);
       try {
         const pages: Message[] = [];
@@ -1431,6 +1441,7 @@ export function useTimeline(
       } catch {
         return SeekOutcome.Failed;
       } finally {
+        if (olderFlightRef.current === visit) olderFlightRef.current = null;
         setLoadingOlder(false);
       }
     },
