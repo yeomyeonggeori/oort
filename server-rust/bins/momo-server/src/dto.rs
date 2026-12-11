@@ -6148,7 +6148,9 @@ pub struct HostedAgentConnectionListResponse {
     pub connections: Vec<HostedAgentConnectionDto>,
     /// ADR-0162 증보 11 OA1 · P2 — `true` when this server's OAuth arm is open
     /// (switch on, issuer and consent surface set, at least one registered
-    /// client). Omitted while it is closed. Admin-only, like the list itself.
+    /// client). Omitted while it is closed, and always omitted for a caller who
+    /// is not a workspace owner/admin (#6651: a member's list carries only their
+    /// own personal connections).
     #[serde(rename = "oauthAvailable", skip_serializing_if = "Option::is_none")]
     pub oauth_available: Option<bool>,
 }

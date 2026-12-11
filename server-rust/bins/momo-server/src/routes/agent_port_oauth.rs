@@ -58,7 +58,7 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::dev_login_oauth;
-use crate::routes::hosted_agent_connections::expire_waiting_oauth_connections_in_tx;
+use crate::routes::hosted_agent_connections::expire_waiting_oauth_connections_as_admin_in_tx;
 use crate::routes::shared::{agent_tenant_tx, require_human, settle_db, workspace_scope};
 use crate::AppState;
 
@@ -394,10 +394,16 @@ pub async fn preview(
                 if !qual.is_active_non_guest_human() {
                     return Ok(Err(ApiError::not_found("not found")));
                 }
-                let is_admin = qual.role.is_some_and(|role| role.is_admin());
                 // ADR-0162 증보 11 OA1: a waiting connection past its deadline is
-                // expired here (and audited once), so it is no candidate.
-                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
+                // expired here (and audited once) — on an admin's request only
+                // (#6651). A non-admin's preview, including its 404, writes
+                // nothing; the candidate list compares the deadline itself.
+                let is_admin = expire_waiting_oauth_connections_as_admin_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_member_id,
+                )
+                .await?;
                 let all_candidates = list_oauth_candidates_in_tx(conn, workspace_id).await?;
                 let mut candidates = Vec::with_capacity(all_candidates.len());
                 for candidate in all_candidates {
@@ -526,8 +532,15 @@ async fn decide(
                 {
                     return Ok(Err(ApiError::not_found("not found")));
                 }
-                // ADR-0162 증보 11 OA1: a late decision meets an expired row.
-                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
+                // ADR-0162 증보 11 OA1: a late decision meets an expired row
+                // (swept on an admin's request; a non-admin owner's late decision
+                // is refused by the ledger's own deadline check and writes nothing).
+                expire_waiting_oauth_connections_as_admin_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_member_id,
+                )
+                .await?;
                 if !approve {
                     let denied = deny_hosted_oauth_request_in_tx(
                         conn,

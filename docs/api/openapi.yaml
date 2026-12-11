@@ -5833,9 +5833,9 @@ paths:
       security: [{bearerAuth: []}]
       parameters: [{$ref: "#/components/parameters/WorkspaceId"}]
       responses:
-        "200": {description: Hosted connections, content: {application/json: {schema: {$ref: "#/components/schemas/HostedAgentConnectionListResponse"}}}}
+        "200": {description: "Hosted connections the caller may manage (#6651 · ADR-0229 R04). A workspace owner/admin sees team and pending connections and never another person's personal one; any other active non-guest member sees only their own personal connections, and the response never carries server settings such as oauthAvailable. A non-admin request writes nothing (no deadline sweep).", content: {application/json: {schema: {$ref: "#/components/schemas/HostedAgentConnectionListResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: Active non-guest human workspace member required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}:
     get:
@@ -25071,7 +25071,8 @@ components:
           enum: [true]
           description: >
             ADR-0162 증보 11 OA1 · P2. Present (true) only while this server's
-            OAuth arm is open; omitted while it is closed.
+            OAuth arm is open and the caller is a workspace owner/admin; omitted
+            while it is closed and always omitted for any other member (#6651).
 
     ConfirmHostedAgentConnectionRequest:
       type: object

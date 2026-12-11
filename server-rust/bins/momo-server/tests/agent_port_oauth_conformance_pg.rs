@@ -3641,9 +3641,115 @@ async fn oa_t4_an_oauth_connection_has_no_static_path_and_no_mode_change() {
     );
 }
 
-/// OA-T5 — `oauthAvailable` is read by a logged-in workspace admin and nobody
-/// else; a disabled server omits it. Red if the list stops requiring an admin
-/// (a member reads it), or if the cell is written while the switch is off.
+/// A personal hosted agent owned by `owner` — classified the way
+/// self-registration classifies one (owner-only scope), active, paused until a
+/// connection activates it.
+async fn seed_personal_hosted_agent(
+    pool: &PgPool,
+    workspace: Uuid,
+    owner: Uuid,
+    label: &str,
+) -> Uuid {
+    let agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member(id, workspace_id, kind, status, display_name, handle) \
+         VALUES($1,$2,'agent','active',$3,$4)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(label)
+    .bind(format!("{label}-{}", &agent.simple().to_string()[..8]))
+    .execute(pool)
+    .await
+    .expect("seed personal agent member");
+    sqlx::query(
+        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config, \
+                           invocation_scope, subscription_harness, uses_owner_key, \
+                           classification, classification_status, classification_source, \
+                           classified_at) \
+         VALUES($1,$2,'hosted-agent','https://hosted-agent.invalid/disabled',$3, \
+                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb,'owner_only','codex',false, \
+                'personal','classified','self_registration',now())",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(owner)
+    .execute(pool)
+    .await
+    .expect("seed personal agent row");
+    sqlx::query(
+        "INSERT INTO workspace_membership(workspace_id, member_id, role) VALUES($1,$2,'member')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .execute(pool)
+    .await
+    .expect("seed personal agent membership");
+    sqlx::query(
+        "INSERT INTO agent_profile(agent_member_id, workspace_id, updated_by, paused) \
+         VALUES($1,$2,$3,true)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(owner)
+    .execute(pool)
+    .await
+    .expect("seed personal agent profile");
+    agent
+}
+
+/// A waiting connection inside its deadline: `static_bearer` with a pairing
+/// challenge, or `oauth` with none (migration 074).
+async fn seed_waiting_connection(
+    pool: &PgPool,
+    workspace: Uuid,
+    agent: Uuid,
+    created_by: Uuid,
+    auth_mode: &str,
+) -> Uuid {
+    let id = Uuid::new_v4();
+    let sql = if auth_mode == "oauth" {
+        "INSERT INTO hosted_agent_connection( \
+           id,workspace_id,agent_member_id,status,auth_mode,pairing_expires_at,created_by) \
+         VALUES($1,$2,$3,'pairing_pending','oauth',now() + interval '15 minutes',$4)"
+    } else {
+        "INSERT INTO hosted_agent_connection( \
+           id,workspace_id,agent_member_id,status,auth_mode,audience,pairing_challenge_hash, \
+           pairing_expires_at,approved_channel_ids,approved_scopes,created_by) \
+         VALUES($1,$2,$3,'pairing_pending','static_bearer','/v1/mcp/agent-port', \
+           digest('pair-' || $1::text,'sha256'),now() + interval '10 minutes', \
+           '{}'::uuid[],ARRAY['agent:port:connect']::text[],$4)"
+    };
+    sqlx::query(sql)
+        .bind(id)
+        .bind(workspace)
+        .bind(agent)
+        .bind(created_by)
+        .execute(pool)
+        .await
+        .expect("seed waiting connection");
+    id
+}
+
+/// The connection ids of a list answer.
+fn listed_ids(list: &Value) -> Vec<Uuid> {
+    list["connections"]
+        .as_array()
+        .expect("connections")
+        .iter()
+        .filter_map(|row| row["id"].as_str())
+        .filter_map(|id| Uuid::parse_str(id).ok())
+        .collect()
+}
+
+/// OA-T5 — `oauthAvailable` is a server setting: a logged-in workspace admin
+/// reads it, and nobody else does. Since #6651 (ADR-0229 R04) an active
+/// non-admin member also gets 200 from the list — with exactly their own
+/// personal connections, no other person's or team connection, and no
+/// top-level cell but `connections`. A disabled server omits the cell for the
+/// admin too. Red if the cell is attached for a non-admin, if the list stops
+/// filtering rows by manager, or if the cell is written while the switch is
+/// off.
 #[tokio::test]
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
 async fn oa_t5_oauth_available_is_read_by_a_logged_in_admin_only() {
@@ -3654,6 +3760,21 @@ async fn oa_t5_oauth_available_is_read_by_a_logged_in_admin_only() {
     let enabled = start_server(momo_app_pool().await, true).await;
     let disabled = start_server(momo_app_pool().await, false).await;
 
+    // A non-admin member who owns one personal connection.
+    let (mine_owner, mine_jwt) = seed_human(&super_pool, fixture.workspace, "member", "Mine").await;
+    let mine_agent =
+        seed_personal_hosted_agent(&super_pool, fixture.workspace, mine_owner, "mineagent").await;
+    let mine = seed_waiting_connection(
+        &super_pool,
+        fixture.workspace,
+        mine_agent,
+        mine_owner,
+        "static_bearer",
+    )
+    .await;
+
+    // Positive control: the admin reads the cell and the fixture's connections,
+    // and not the member's personal one.
     let (status, list, text) = list_hosted(
         &client,
         &enabled,
@@ -3663,9 +3784,28 @@ async fn oa_t5_oauth_available_is_read_by_a_logged_in_admin_only() {
     .await;
     assert_eq!(status, 200, "{text}");
     assert_eq!(list["oauthAvailable"], json!(true), "{text}");
+    let ids = listed_ids(&list);
+    assert!(ids.contains(&fixture.oauth_connection), "{text}");
+    assert!(ids.contains(&fixture.static_connection), "{text}");
+    assert!(
+        !ids.contains(&mine),
+        "another person's personal connection: {text}"
+    );
+
+    for (label, jwt, own) in [
+        ("member", fixture.member_jwt.as_str(), Vec::new()),
+        ("personal owner", mine_jwt.as_str(), vec![mine]),
+    ] {
+        let (status, list, text) =
+            list_hosted(&client, &enabled, fixture.workspace, Some(jwt)).await;
+        assert_eq!(status, 200, "{label}: {text}");
+        let keys: Vec<&String> = list.as_object().expect("an object").keys().collect();
+        assert_eq!(keys, vec!["connections"], "{label}: {text}");
+        assert!(!text.contains("oauthAvailable"), "{label}: {text}");
+        assert_eq!(listed_ids(&list), own, "{label}: only their own: {text}");
+    }
 
     for (label, jwt) in [
-        ("member", Some(fixture.member_jwt.as_str())),
         ("no credential", None),
         ("not a credential", Some("not-a-token")),
     ] {
@@ -3683,6 +3823,189 @@ async fn oa_t5_oauth_available_is_read_by_a_logged_in_admin_only() {
     .await;
     assert_eq!(status, 200, "{text}");
     assert!(list.get("oauthAvailable").is_none(), "{text}");
+}
+
+/// OA-T3b (#6651) — the deadline sweep is a write, so it runs only on a request
+/// that passed the workspace-admin check (the track's original place). A
+/// non-admin member's list and refused (404) preview and decision, and a
+/// non-admin personal owner's list, detail, 200 preview and own decision, leave
+/// a waiting connection that is past its deadline exactly as it was: same row,
+/// no `expired` audit row, no audit row at all from the reads and refusals.
+/// Then an admin's list moves it, once. Red if any of those surfaces sweeps
+/// before or without the admin check.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn oa_t3_a_non_admin_request_never_runs_the_deadline_sweep() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+    let workspace = fixture.workspace;
+
+    // A non-admin personal owner with one static and one in-time OAuth connection.
+    let (mine_owner, mine_jwt) = seed_human(&super_pool, workspace, "member", "Mine").await;
+    let static_agent =
+        seed_personal_hosted_agent(&super_pool, workspace, mine_owner, "minestatic").await;
+    let mine_static = seed_waiting_connection(
+        &super_pool,
+        workspace,
+        static_agent,
+        mine_owner,
+        "static_bearer",
+    )
+    .await;
+    let oauth_agent =
+        seed_personal_hosted_agent(&super_pool, workspace, mine_owner, "mineoauth").await;
+    let mine_oauth =
+        seed_waiting_connection(&super_pool, workspace, oauth_agent, mine_owner, "oauth").await;
+
+    // The stale one: the fixture's waiting OAuth connection, past its deadline.
+    let stale = fixture.oauth_connection;
+    move_deadline_past(&super_pool, workspace, stale).await;
+    let workspace_audit = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM audit_log WHERE workspace_id=$1")
+            .bind(workspace)
+            .fetch_one(&super_pool)
+            .await
+            .expect("count audit rows")
+    };
+    let stale_before = connection_row(&super_pool, workspace, stale).await;
+    assert_eq!(stale_before.0, "pairing_pending");
+    let audit_before = workspace_audit().await;
+    let (_, location) = authorize(&client, &base, &[]).await;
+    let envelope = request_envelope(&location);
+    let stale_body = json!({
+        "request": envelope,
+        "connectionId": stale,
+        "approvedScopes": ["agent:port:connect"],
+        "approvedChannelIds": [],
+    });
+
+    // A member who manages nothing: list 200, preview and decisions refused.
+    let (status, _, text) = list_hosted(&client, &base, workspace, Some(&fixture.member_jwt)).await;
+    assert_eq!(status, 200, "member list: {text}");
+    let (status, _) =
+        preview_candidates(&client, &base, workspace, &fixture.member_jwt, &envelope).await;
+    assert_eq!(status, 404, "member preview");
+    for verb in ["approve", "deny"] {
+        let (status, body) = decide(
+            &client,
+            &base,
+            &fixture,
+            &fixture.member_jwt,
+            verb,
+            stale_body.clone(),
+        )
+        .await;
+        assert_eq!(status, 404, "member {verb}: {body}");
+    }
+
+    // The personal owner: list, detail and preview of their own, and a refused
+    // decision on the stale team-side connection.
+    let (status, list, text) = list_hosted(&client, &base, workspace, Some(&mine_jwt)).await;
+    assert_eq!(status, 200, "owner list: {text}");
+    let mut ids = listed_ids(&list);
+    ids.sort();
+    let mut own = vec![mine_static, mine_oauth];
+    own.sort();
+    assert_eq!(ids, own, "owner list: {text}");
+    let (status, _, text) = workspace_call(
+        &client,
+        reqwest::Method::GET,
+        format!("{base}/v1/workspaces/{workspace}/hosted-agent-connections/{mine_static}"),
+        Some(&mine_jwt),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "owner detail: {text}");
+    let (status, candidates) =
+        preview_candidates(&client, &base, workspace, &mine_jwt, &envelope).await;
+    assert_eq!(status, 200, "owner preview");
+    assert_eq!(candidates, vec![mine_oauth]);
+    let (status, body) = decide(
+        &client,
+        &base,
+        &fixture,
+        &mine_jwt,
+        "deny",
+        stale_body.clone(),
+    )
+    .await;
+    assert_eq!(
+        status, 404,
+        "owner decision on a connection that is not theirs: {body}"
+    );
+
+    assert_eq!(
+        connection_row(&super_pool, workspace, stale).await,
+        stale_before,
+        "a non-admin read or refusal moved the stale connection"
+    );
+    assert_eq!(
+        workspace_audit().await,
+        audit_before,
+        "a non-admin read or refusal wrote an audit row"
+    );
+
+    // The owner's own decision is a real write (its own denial row), but it
+    // still sweeps nothing.
+    let (status, body) = decide(
+        &client,
+        &base,
+        &fixture,
+        &mine_jwt,
+        "deny",
+        json!({
+            "request": envelope,
+            "connectionId": mine_oauth,
+            "approvedScopes": [],
+            "approvedChannelIds": [],
+        }),
+    )
+    .await;
+    assert!(
+        status < 300 || status == 302 || status == 303,
+        "owner deny: {status} {body}"
+    );
+    assert_eq!(
+        connection_row(&super_pool, workspace, stale).await,
+        stale_before,
+        "an owner's decision swept the workspace"
+    );
+    assert_eq!(
+        audit_count(
+            &super_pool,
+            workspace,
+            "hosted_agent.connection.expired",
+            stale
+        )
+        .await,
+        0
+    );
+
+    // Positive control: an admin's list sweeps it, once.
+    let (status, list, text) =
+        list_hosted(&client, &base, workspace, Some(&fixture.owner_jwt)).await;
+    assert_eq!(status, 200, "{text}");
+    let shown = list["connections"]
+        .as_array()
+        .expect("connections")
+        .iter()
+        .find(|row| row["id"] == json!(stale.to_string()))
+        .expect("the admin lists the stale connection")
+        .clone();
+    assert_eq!(shown["status"], json!("expired"), "{shown}");
+    assert_eq!(
+        audit_count(
+            &super_pool,
+            workspace,
+            "hosted_agent.connection.expired",
+            stale
+        )
+        .await,
+        1
+    );
 }
 
 /// The issue's tenancy line — another workspace's waiting connection is no

@@ -618,11 +618,12 @@ async fn write_connection_created_audit(
 }
 
 /// ADR-0162 증보 11 OA1 — move every waiting `oauth` connection past its
-/// deadline to `expired` and write one audit row per connection moved. Called
-/// in the tenant transaction of each surface that shows or decides a waiting
-/// connection (the admin list and detail, the consent preview and decision), so
-/// a passed deadline is what any of them sees. No actor: the deadline expired
-/// it, not the caller who happened to look.
+/// deadline to `expired` and write one audit row per connection moved. No
+/// actor: the deadline expired it, not the caller who happened to look.
+///
+/// Route handlers do not call this directly: they call
+/// [`expire_waiting_oauth_connections_as_admin_in_tx`], so the sweep runs only
+/// on a request that passed the workspace-admin check.
 pub(crate) async fn expire_waiting_oauth_connections_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: uuid::Uuid,
@@ -645,6 +646,28 @@ pub(crate) async fn expire_waiting_oauth_connections_in_tx(
         .await?;
     }
     Ok(())
+}
+
+/// The sweep above, run only when the caller is an active workspace
+/// owner/admin (#6651). The surfaces that show or decide a waiting connection
+/// (list, detail, consent preview and decision) call this after their own
+/// gate. Those gates also admit a non-admin personal owner and refuse others
+/// with an answer that still commits the transaction; neither may write the
+/// workspace-wide sweep or its audit rows. Their reads stay correct without it:
+/// the candidate list and the approve/deny ledger already compare the deadline
+/// themselves. Returns whether the caller is an admin.
+pub(crate) async fn expire_waiting_oauth_connections_as_admin_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: uuid::Uuid,
+    actor_member_id: uuid::Uuid,
+) -> Result<bool, momo_db::DbError> {
+    let is_admin = active_workspace_role(conn, workspace_id, actor_member_id)
+        .await?
+        .is_some_and(|role| role.is_admin());
+    if is_admin {
+        expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
+    }
+    Ok(is_admin)
 }
 
 /// The identity half both arms share: member + agent row, paused profile and
@@ -951,9 +974,11 @@ pub async fn list(
     let liveness_thresholds = crate::config::liveness_thresholds();
     // ADR-0162 증보 11 OA1 · P2: the one cell that tells the admin screen whether
     // to offer the OAuth arm. Absent — not `false` — while the switch is off, so
-    // a disabled server's list is byte for byte what it was.
-    let oauth_available = state.agent_port.config.oauth.is_enabled().then_some(true);
-    let dtos = settle_db(
+    // a disabled server's list is byte for byte what it was. A server setting,
+    // so it is attached for an admin caller only (#6651): a non-admin member
+    // reads their own personal connections and nothing about the server.
+    let oauth_switch_on = state.agent_port.config.oauth.is_enabled();
+    let (dtos, caller_is_admin) = settle_db(
         "hosted_agent_connections.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -966,7 +991,9 @@ pub async fn list(
                         "active non-guest workspace member required",
                     )));
                 }
-                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
+                let caller_is_admin =
+                    expire_waiting_oauth_connections_as_admin_in_tx(conn, workspace_id, actor)
+                        .await?;
                 let all_rows = list_hosted_connections_in_tx(conn, workspace_id).await?;
                 // #6651 (ADR-0229 D1-3 · R04 · Acceptance #2 · #7): filter rows
                 // BEFORE attaching doorbell/liveness so non-owner admins and
@@ -1004,14 +1031,14 @@ pub async fn list(
                     .collect();
                 attach_invocation_scopes(conn, workspace_id, &mut dtos, claude_enabled).await?;
                 attach_liveness(conn, workspace_id, &mut dtos, &liveness_thresholds).await?;
-                Ok(Ok(dtos))
+                Ok(Ok((dtos, caller_is_admin)))
             })
         })
         .await,
     )?;
     Ok(Json(HostedAgentConnectionListResponse {
         connections: dtos,
-        oauth_available,
+        oauth_available: (oauth_switch_on && caller_is_admin).then_some(true),
     }))
 }
 
@@ -1041,7 +1068,7 @@ pub async fn get(
                 {
                     return Ok(Err(error));
                 }
-                expire_waiting_oauth_connections_in_tx(conn, workspace_id).await?;
+                expire_waiting_oauth_connections_as_admin_in_tx(conn, workspace_id, actor).await?;
                 let Some(row) =
                     get_hosted_connection_in_tx(conn, workspace_id, connection_id).await?
                 else {
