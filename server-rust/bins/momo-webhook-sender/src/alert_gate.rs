@@ -255,4 +255,23 @@ mod tests {
         let idle = [(600, Unknown), (700, Unknown), (800, Normal)];
         assert_eq!(run(&mut gate, t0, Kind::Relay, &idle), vec![]);
     }
+
+    /// #7050 review M1: failures while waiting neither fire nor reset the window (they count as abnormal).
+    #[test]
+    fn failures_while_waiting_hold_the_window_open() {
+        let mut gate = AlertGate::new(SUSTAIN);
+        let t0 = Instant::now();
+        let steps = [
+            (0, Abnormal),
+            (60, Unknown),
+            (120, Unknown),
+            (200, Unknown),
+            (210, Abnormal),
+            (300, Abnormal),
+        ];
+        assert_eq!(
+            run(&mut gate, t0, Kind::Relay, &steps),
+            vec![(210, Fire(Kind::Relay))]
+        );
+    }
 }
