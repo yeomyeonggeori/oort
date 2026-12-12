@@ -276,7 +276,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | `--motion-instant` | 120ms | 피드백 — 눌림·색·툴팁 |
 | `--motion-fast` | 180ms | 작은 표면 나타남(이동 알약·서식 막대·줄 도구 막대·툴팁·칩) · 메뉴·팝오버 닫힘(`POPOVER_MOTION` `motion-exit`) |
 | `--motion-standard` | 240ms | 상태 변화 — 패널·리스트 삽입 · 메뉴·팝오버 열림(`POPOVER_MOTION` `motion-enter`, 닫힘은 `--motion-fast` 180). 데스크톱 사이드바 접기(셸 상태 변화) = `--motion-standard` 240 · 390 오버레이 드로어·스크림(`--elevation-float` 표면) = `--motion-fast` 180 대칭 |
-| `send-arrive` (폰 `motion.ts` `SEND_ARRIVE_*` · 데스크탑도 같은 오름) | 300ms | 보낸 내 메시지의 등장(#4455). `standard` 240과 `arrival` 500 사이 칸. Buzz `easeOutCubic`(.215,.61,.355,1) · 시작 거리 자기 높이 ×1.5(머리 행 ×2.5) · 보낸 지 1초 안에 그려진 것만 · 확정본이 등장 도중에 와도 오름이 끝날 때까지(+60ms) 메아리를 자리에 둔다. 동작 줄이기면 0 — 자리에 선다. 증보 8 S-3에 따라 내 말풍선만 보낸 쪽 아래 모서리를 기준으로 커졌다 돌아온다 |
+| `send-arrive` (폰 `motion.ts` `SEND_ARRIVE_*` · 웹·데스크탑은 후속 칸) | 300ms | 보낸 내 메시지의 등장(#4455). `standard` 240과 `arrival` 500 사이 칸. Buzz `easeOutCubic`(.215,.61,.355,1) · 시작 거리 자기 높이 ×1.5(머리 행 ×2.5) · 보낸 지 1초 안에 그려진 것만 · 확정본이 등장 도중에 와도 오름이 끝날 때까지(+60ms) 메아리를 자리에 둔다. 동작 줄이기면 0 — 자리에 선다. 증보 8 S-3에 따라 내 말풍선만 보낸 쪽 아래 모서리를 기준으로 커졌다 돌아온다 |
 | `--motion-arrival` | 500ms | 합성 도착 — 새 메시지·첫 진입. UX-R1d: `motion-enter-conversation` + `@utility enter-conversation` |
 | `--motion-modal-open` / `--motion-modal-close` | 200ms / 150ms | D4 예외 2호. `motion.ts`의 `MODAL_*_MOTION` 이 소비 |
 | `--motion-ease-standard` | `cubic-bezier(0.25, 1, 0.5, 1)` | 기존 `ease-out` 손기입의 흡수처 |
@@ -306,7 +306,7 @@ reduced-motion(D9): 사다리 네 duration과 모달 200/150은 `0ms`가 된다.
 
 오르트 로더(#3961, 시안 A 「공전」, owner 2026-10-17)는 연결 끊김·다시 연결 중·첫 로딩에서 도는 브랜드 표시다. 링은 가만히 있고 위성이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다(한 주기 1.8s). 움직이는 속성은 `transform`·`opacity`뿐이다. 감소된 동작에서는 회전 대신 정지 마크 + 투명도 1↔0.5이고, 진행 중이 아닌 자리(오프라인·재시도 실패)는 정지 마크다(움직임이 곧 「지금 시도 중」이라는 주장이라서). 마크 사용 규칙은 `docs/brand/mark/README.md` 「로더」.
 
-**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰과 데스크탑의 공통 오름 `send-arrive` 300ms는 값이 아니라 관계 `standard < send-arrive < arrival` 을 `sendArrival.test.tsx` 가 단정한다(§6 「폰에 값을 더할 때」). 반응 움직임 값(#6738)도 두 화면이 공유한다: 폰 `REACTION_*` 상수(스프링 · 길이 120 · 180 · 240 · 모양 · 어긋남 값)는 웹 짝이 있어 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 웹 `motion.ts` · `motion.css`를 읽어 바이트로 대조한다. 그 밖의 폰 움직임 값은 그대로다. 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
+**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰 시험 `sendArrival.test.tsx`는 오름 `send-arrive` 300ms가 `standard < send-arrive < arrival` 관계를 지키는지 확인한다(§6 「폰에 값을 더할 때」). 웹·데스크탑은 후속 칸에서 같은 오름을 구현한다(증보 8 S-3, 웹 `--motion-send-arrive`). 반응 움직임 값(#6738)은 두 화면이 공유한다. 폰 `REACTION_*` 상수(스프링 · 길이 120 · 180 · 240 · 모양 · 어긋남 값)는 웹 짝이 있어 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 웹 `motion.ts` · `motion.css`를 읽어 바이트로 대조한다. 그 밖의 폰 움직임 값은 지금처럼 웹 짝이 없다. 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
 
 아직 이 축이 안 재는 것(owed, 이 PR이 닫지 않음):
 
@@ -324,7 +324,7 @@ reduced-motion(D9): 사다리 네 duration과 모달 200/150은 `0ms`가 된다.
 | **44** | `--tap-target` + `@utility tap-target`(600px 미만에서만 자란다) | `TOUCH_TARGET` | WCAG 2.5.5 / Apple HIG |
 | **24** | `--touch-target` + `@utility touch-target`(`hover: none`에서만) | — | WCAG 2.5.8 AA 바닥선. 본문에 섞여 사는 링크용 |
 
-44는 두 클라가 같은 값을 들고 `designSystem.test.ts`가 대조한다. 24는 폰에 짝이 없다. 폰 반응 알약은 세로만 슬롭으로 44를 맞춘다. 가로는 알약 폭과 틈을 합친 만큼씩 나눠 이웃 알약과 겹치지 않게 한다(증보 8 R-1).
+44는 두 클라가 같은 값을 들고 `designSystem.test.ts`가 대조한다. 24는 폰에 짝이 없다. 폰 반응 알약은 세로만 슬롭으로 44를 맞춘다. 가로는 면 폭 + 면 사이 6(수 없는 알약은 25 + 6 = 31)으로 나눠 이웃 알약과 겹치지 않게 한다(증보 8 R-1).
 
 **폰에서 44는 손으로 적는 값이 아니라 도출되어야 하는 값이다.** `slopTo(size)`가 콘텐츠 상자 크기에서 슬롭을 계산한다 — 슬롭을 손으로 적었을 때 아무도 산수를 다시 확인하지 않아서 답글 표식 29pt · 롤업 29pt · 오류 닫기 33pt가 출하됐던 것이 이 함수가 생긴 이유다(감사 M-14).
 
@@ -416,7 +416,7 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 
 ### 2.10 대화 안 이미지 카드의 크기·모서리·해상도 (#5189, owner 2026-11-02)
 
-말풍선 보기에서 사진·영상과 여러 장 격자의 모서리·간격은 증보 8 A-1·A-2를 우선한다.
+말풍선 보기에서도 사진·그림 첨부는 #5189의 반경 묶음을 그대로 따른다. 10과 높이의 1/4 중 작은 쪽을 쓴다. 증보 8 A-1의 기본 반경 18은 글 말풍선에만 쓴다. 여러 장은 A-2에 따라 틈을 2로 두고 격자 바깥 네 모서리만 둥글게 한다.
 
 > 계기(요약): owner 데스크탑 검수에서 원본은 네모인데 대화 안 카드는 양끝이 둥글고, 미리보기를 열기 전에는 안의 글자가 구분이 안 간다고 했다. 가로로 긴 화면 캡처(2072×110)에서 두드러졌다.
 
