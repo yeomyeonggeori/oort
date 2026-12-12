@@ -1,0 +1,364 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, Clock, Copy, Info, X } from "lucide-react";
+import { useSession } from "@/app/session";
+import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, type DialogFocusTarget } from "@/design/ui/dialog";
+import { Input } from "@/design/ui/input";
+import { BlockedReason } from "@/features/common/BlockedReason";
+import { InlineBanner } from "@/features/common/States";
+import { useOffline } from "@/features/common/useOffline";
+import { Field } from "@/features/settings/SettingsFields";
+import {
+  agentDisplayNameIssue,
+  agentDisplayNameIssueMessage,
+  agentHandleIssue,
+  agentHandleIssueMessage,
+  normalizeAgentHandle,
+} from "@/features/agentHub/createModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import { absoluteApiBase } from "@/lib/serverBase";
+import { ApiError } from "@momo/core/lib/api";
+import { createHostedOauthConnection } from "@momo/core/features/hostedAgents/api";
+import { hostedFailureMessage } from "@momo/core/features/hostedAgents/model";
+import { hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
+import { agentPortEndpoint } from "@momo/core/features/hostedAgents/presets";
+import { ChoiceList } from "./ChoiceList";
+import { hostedListQueryKey } from "./hostedCredentialScope";
+
+// =============================================================================
+// 주소 연결(OAuth) 만들기의 앞 두 걸음 (ADR-0162 증보 11 OA1, 시안 12-11 2판 X-0 ㉮ · X-1 · X-2).
+//
+// 서버가 목록 응답에 `oauthAvailable: true`를 실을 때만 부르는 쪽(CreateAgentFlow)이 이 창을 연다.
+// 걸음 · 주 단추 · 뒤로 가기는 코어 `hostedOauthWizard` 한 곳이 정하고, 이 파일은 그 답을 그린다.
+// 「연결 값」을 고르면 `onCredential`로 지금의 흐름에 넘긴다. 기다림 · 연결됨 · 기한 지남은 다음 조각이라
+// 그 걸음이 오면 창을 닫고, 만든 연결은 목록에서 이어 간다.
+// =============================================================================
+
+const STEP_KEYS = [
+  "hostedAgents.oauthSteps.method",
+  "hostedAgents.oauthSteps.name",
+  "hostedAgents.oauthSteps.address",
+  "hostedAgents.oauthSteps.wait",
+  "hostedAgents.oauthSteps.connected",
+] as const;
+
+const PAGE = {
+  method: { n: 1, title: "hostedAgents.oauthMethod.title", lead: "hostedAgents.oauthMethod.lead" },
+  name: { n: 2, title: "hostedAgents.oauthName.title", lead: "hostedAgents.oauthName.lead" },
+  address: { n: 3, title: "hostedAgents.oauthAddress.title", lead: "hostedAgents.oauthAddress.lead" },
+} as const;
+
+const METHOD = {
+  address: { title: "hostedAgents.oauthMethod.addressTitle", detail: "hostedAgents.oauthMethod.addressDetail" },
+  credential: { title: "hostedAgents.oauthMethod.credentialTitle", detail: "hostedAgents.oauthMethod.credentialDetail" },
+} as const;
+
+type Method = keyof typeof METHOD;
+
+export function OauthConnectDialog({ open, onOpenChange, onCredential, opener }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** 「연결 값」을 골랐다. 지금의 흐름(프리셋 고르기 → 연결 값 마법사)이 이어받는다. */
+  onCredential: () => void;
+  opener?: DialogFocusTarget | null;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open && <Body onClose={() => onOpenChange(false)} onCredential={onCredential} opener={opener ?? null} />}
+    </Dialog>
+  );
+}
+
+function Note({ icon: Icon, children, testId }: { icon: typeof Info; children: string; testId?: string }) {
+  return (
+    <p className="flex min-w-0 items-start gap-2 break-keep text-meta text-ink-muted" data-testid={testId}>
+      <Icon aria-hidden="true" className="mt-px size-4 shrink-0" />
+      {children}
+    </p>
+  );
+}
+
+function Body({ onClose, onCredential, opener }: {
+  onClose: () => void;
+  onCredential: () => void;
+  opener: DialogFocusTarget | null;
+}) {
+  const { workspaceId } = useSession();
+  const client = useQueryClient();
+  const offline = useOffline();
+  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // 같은 틱에 두 번 눌러도 요청은 하나다(busy 단추는 다시 그린 뒤에야 누름을 막는다).
+  const inFlight = useRef(false);
+  const [picked, setPicked] = useState<Method>("address");
+  const [method, setMethod] = useState<Method | undefined>(undefined);
+  const [draft, setDraft] = useState({ displayName: "", handle: "" });
+  const [touched, setTouched] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [nowMs, setNowMs] = useState(0);
+
+  const create = useMutation({
+    mutationFn: () =>
+      createHostedOauthConnection(workspaceId, {
+        displayName: draft.displayName.trim(),
+        handle: normalizeAgentHandle(draft.handle),
+      }),
+    onSuccess: () => {
+      setNowMs(Date.now());
+      void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
+    },
+    onSettled: () => {
+      inFlight.current = false;
+    },
+  });
+  const connection = create.data?.connection ?? null;
+  const view = connection
+    ? hostedOauthWizard({ connection, address: copied ? "copied" : "copy", nowMs })
+    : hostedOauthWizard({ oauthAvailable: true, method, creating: create.isPending });
+  const page = view.step in PAGE ? PAGE[view.step as keyof typeof PAGE] : null;
+
+  // 장이 넘어가면 초점은 새 장의 제목으로 간다. 이 조각이 그리지 않는 걸음이면 창을 닫는다.
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [view.step]);
+  useEffect(() => {
+    if (page === null) onClose();
+  }, [page, onClose]);
+  if (page === null) return null;
+
+  const nameIssue = agentDisplayNameIssue(draft.displayName);
+  const handleIssue = agentHandleIssue(draft.handle);
+  const endpoint = agentPortEndpoint(absoluteApiBase());
+  const error = create.error;
+  const refused = error instanceof ApiError && error.status === 400;
+  const retryable = error !== null && !(error instanceof ApiError && error.status < 500);
+  const deadline = "deadline" in view ? view.deadline : null;
+
+  function next() {
+    const target = hostedOauthWizard({ oauthAvailable: true, method: picked });
+    if (target.step === "credential") onCredential();
+    else setMethod(picked);
+  }
+
+  function submit() {
+    setTouched(true);
+    if (inFlight.current || offline || nameIssue || handleIssue) return;
+    inFlight.current = true;
+    create.mutate();
+  }
+
+  async function copy() {
+    if (endpoint === null) return;
+    try {
+      await navigator.clipboard.writeText(endpoint);
+      setCopied(true);
+    } catch {
+      // 클립보드가 막혀도 주소 글자는 그대로 보여 고를 수 있다.
+    }
+  }
+
+  const failure = refused
+    ? formatMessage("hostedAgents.oauthName.createFailed")
+    : error !== null ? hostedFailureMessage(formatMessage, "create", error) : null;
+
+  return (
+    <DialogContent
+      opener={opener}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        titleRef.current?.focus();
+      }}
+      data-testid="oauth-connect"
+      data-step={view.step}
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2 pl-6 pr-2 pt-2">
+        <div className="onboarding-dots" aria-hidden="true">
+          {STEP_KEYS.map((key, index) => (
+            <span key={key} className="onboarding-dot" data-state={index + 1 === page.n ? "current" : index + 1 < page.n ? "done" : "todo"} />
+          ))}
+        </div>
+        <span className="text-meta text-ink-muted" data-numeric="" data-testid="oauth-connect-counter">
+          {formatMessage("hostedAgents.oauthSteps.counter", {
+            current: page.n,
+            total: STEP_KEYS.length,
+            step: formatMessage(STEP_KEYS[page.n - 1]),
+          })}
+        </span>
+        <Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label={formatMessage("common.action.close")} onClick={onClose}>
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-6 px-6 pt-3">
+        <div className="flex min-w-0 flex-col gap-2">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">
+            {formatMessage(page.title)}
+          </DialogTitle>
+          <DialogDescription>{formatMessage(page.lead)}</DialogDescription>
+        </div>
+        {offline && (
+          <InlineBanner variant="band" tone="neutral" message={<BlockedReason frame="keepViewIssueLater" />} testId="oauth-connect-offline" />
+        )}
+
+        {view.step === "method" && (
+          <>
+            <ChoiceList
+              name="oauth-method"
+              legend={formatMessage("hostedAgents.oauthSteps.method")}
+              multiple={false}
+              items={view.methods.filter((id): id is Method => id in METHOD).map((id) => ({
+                id,
+                label: formatMessage(METHOD[id].title),
+                detail: formatMessage(METHOD[id].detail),
+                ...(id === "address" ? { tag: formatMessage("hostedAgents.oauthMethod.recommended") } : {}),
+              }))}
+              selected={[picked]}
+              onChange={(next) => setPicked(next[0] === "credential" ? "credential" : "address")}
+              testId="oauth-method"
+            />
+            <Note icon={Info}>{formatMessage("hostedAgents.oauthMethod.lockedNote")}</Note>
+          </>
+        )}
+
+        {view.step === "name" && (
+          <form id={formId} noValidate className="flex min-w-0 flex-col gap-4" onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}>
+            {failure !== null && (
+              <InlineBanner
+                variant="band"
+                message={failure}
+                actionLabel={retryable ? formatMessage("common.action.retry") : undefined}
+                onAction={retryable ? submit : undefined}
+                testId="oauth-create-failed"
+              />
+            )}
+            <Field
+              label={formatMessage("hostedAgents.oauthName.nameLabel")}
+              htmlFor="oauth-display-name"
+              error={touched && nameIssue ? agentDisplayNameIssueMessage(nameIssue) : null}
+            >
+              <Input
+                id="oauth-display-name"
+                value={draft.displayName}
+                disabled={offline}
+                onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
+                data-testid="oauth-display-name"
+              />
+            </Field>
+            <Field
+              label={formatMessage("hostedAgents.oauthName.handleLabel")}
+              htmlFor="oauth-handle"
+              hint={formatMessage("hostedAgents.oauthName.handleHint")}
+              error={touched && handleIssue ? agentHandleIssueMessage(handleIssue) : null}
+            >
+              <Input
+                id="oauth-handle"
+                value={draft.handle}
+                disabled={offline}
+                onChange={(event) => setDraft({ ...draft, handle: event.target.value })}
+                data-testid="oauth-handle"
+              />
+            </Field>
+            <Note icon={Info}>{formatMessage("hostedAgents.oauthName.newAgentNote")}</Note>
+          </form>
+        )}
+
+        {view.step === "address" && endpoint === null && (
+          <InlineBanner
+            variant="band"
+            tone="neutral"
+            message={formatMessage("hostedAgents.oauthAddress.serverUnknown")}
+            testId="oauth-address-unknown"
+          />
+        )}
+        {view.step === "address" && endpoint !== null && (
+          <>
+            <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-surface-muted p-3">
+              <span className="min-w-0 flex-1 break-all font-mono text-body" data-testid="oauth-address">{endpoint}</span>
+              <Button
+                type="button"
+                size="lg"
+                variant={copied ? "ghost" : "default"}
+                className={cn("ml-auto", copied && "bg-surface shadow-sm")}
+                onClick={() => void copy()}
+                data-testid="oauth-copy"
+              >
+                {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {formatMessage(copied ? "hostedAgents.oauthAddress.copied" : "hostedAgents.oauthAddress.copy")}
+              </Button>
+            </div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="text-meta font-semibold text-ink-muted">{formatMessage("hostedAgents.oauthAddress.todoTitle")}</p>
+              <ol className="flex min-w-0 list-decimal flex-col gap-2 pl-6 text-body">
+                <li>{formatMessage("hostedAgents.oauthAddress.todoOpen")}</li>
+                <li>{formatMessage("hostedAgents.oauthAddress.todoPaste")}</li>
+                <li>{formatMessage("hostedAgents.oauthAddress.todoApprove")}</li>
+              </ol>
+            </div>
+            {deadline && connection && (
+              <Note icon={Clock} testId="oauth-due">
+                {formatMessage("hostedAgents.oauthAddress.due", {
+                  endsAt: locale.formatTime(deadline.expiresAtMs),
+                  minutes: Math.round((deadline.expiresAtMs - connection.createdAtMs) / 60_000),
+                })}
+              </Note>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 p-6">
+        {view.step === "method" && (
+          <Button type="button" onClick={next} data-testid="oauth-continue">
+            {formatMessage("hostedAgents.oauthMethod.continue")}
+          </Button>
+        )}
+        {view.step === "name" && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-disabled={!view.canGoBack || undefined}
+              className={cn(!view.canGoBack && "opacity-50")}
+              onClick={() => {
+                if (!view.canGoBack) return;
+                create.reset();
+                setMethod(undefined);
+              }}
+              data-testid="oauth-back"
+            >
+              {formatMessage("hostedAgents.oauthName.back")}
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              busy={create.isPending}
+              aria-disabled={offline || undefined}
+              className={cn(offline && "opacity-50")}
+              data-testid="oauth-submit"
+            >
+              {formatMessage(create.isPending ? "hostedAgents.oauthName.submitting" : "hostedAgents.oauthName.submit")}
+            </Button>
+          </>
+        )}
+        {view.step === "address" && (
+          <Button
+            type="button"
+            variant={endpoint !== null && view.primary === "pasted" ? "default" : "secondary"}
+            onClick={onClose}
+            data-testid="oauth-pasted"
+          >
+            {formatMessage(endpoint === null ? "common.action.close" : "hostedAgents.oauthAddress.pasted")}
+          </Button>
+        )}
+      </div>
+    </DialogContent>
+  );
+}

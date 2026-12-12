@@ -3,6 +3,7 @@ import {
   getHostedConnection,
   listHostedConnections,
 } from "@momo/core/features/hostedAgents/api";
+import { hostedOAuthAvailable } from "@momo/core/features/hostedAgents/listRow";
 import {
   parseHostedConnection,
   parseHostedConnections,
@@ -60,6 +61,18 @@ export function hostedListQuery(workspaceId: string) {
     queryFn: async () =>
       parseHostedConnections(await listHostedConnections(workspaceId)),
     // 403 은 "누가 할 수 있는가"를 그리는 분기이지 일시 오류가 아니다.
+    retry: false,
+  };
+}
+
+/**
+ * 주소 연결(OAuth)을 이 서버에서 쓸 수 있는가(ADR-0162 증보 11 OA1). 관리자 목록 응답의
+ * `oauthAvailable`이 정확히 `true`일 때만 참이다. 같은 이유로 모듈 스코프에서 만든다.
+ */
+export function hostedOauthAvailableQuery(workspaceId: string) {
+  return {
+    queryKey: ["hosted-agents", "oauth-available", workspaceId] as const,
+    queryFn: async () => hostedOAuthAvailable(await listHostedConnections(workspaceId)),
     retry: false,
   };
 }
