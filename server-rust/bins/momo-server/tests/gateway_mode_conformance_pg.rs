@@ -59,12 +59,17 @@ const GATEWAY_SECRET: &str = "srv-b6-gateway-shared-9f2c4a7b1e5d";
 /// is a **global** claim (no workspace predicate, no tenant GUC), so a leftover
 /// row from another binary would land in this suite's batch. Every assertion
 /// below is additionally scoped to this test's fresh `workspace_id`.
+///
+/// The sweep names every method the claim takes (`WORKER_JOB_METHODS`:
+/// `publish` **and** `resume_approval`), not just the one this suite enqueues —
+/// `sec07_gateway_pg` leaves a pending `resume_approval` row behind (#7044).
 async fn settle_residual_worker_jobs(su: &PgPool) {
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
-          WHERE kind = 'agent_job' AND method = 'publish' \
+          WHERE kind = 'agent_job' AND method = ANY($1) \
             AND status IN ('pending', 'processing')",
     )
+    .bind(momo_outbox::WORKER_JOB_METHODS.map(str::to_string).to_vec())
     .execute(su)
     .await
     .expect("sweep residual worker agent_jobs");
