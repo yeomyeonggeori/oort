@@ -1,3 +1,5 @@
+import { contrast } from '@momo/core/design/color';
+import { blend } from '@momo/core/design/scrim';
 import type {
   Member,
   Message,
@@ -12,11 +14,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react-native';
 import React from 'react';
-import { AccessibilityInfo, Linking, Share } from 'react-native';
+import { AccessibilityInfo, Linking, Share, StyleSheet } from 'react-native';
 
-import { TOUCH_TARGET } from '../src/design/tokens';
+import { FixedScheme } from '../src/design/theme';
+import { rgbaToHex8, TOUCH_TARGET } from '../src/design/tokens';
 import { AttachmentList } from '../src/features/attachments/AttachmentList';
 import { resetAttachmentContentForTest } from '../src/features/attachments/content';
 import { SAVE_RECEIPT_MS } from '../src/features/attachments/useSaveAttachment';
@@ -366,12 +370,50 @@ describe('Buzz 식 첨부 (#3820)', () => {
     expect(screen.queryByTestId('attachment-viewer')).toBeNull();
   });
 
-  it('A-2: 여덟 장 중 여섯째 +2를 열어도 보기에는 여덟 장이 남아요', async () => {
-    render(<AttachmentList channelId="ch" shape={{mine: true, conversation: 'dm', cornerPosition: 'single',
+  function photoGrid(length: number) {
+    return <AttachmentList channelId="ch" shape={{mine: true, conversation: 'dm', cornerPosition: 'single',
       shapePosition: 'single', showName: false, avatarSize: 0,
       corners: {topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18}}}
-      attachments={Array.from({length: 8}, (_, i) =>
-        attachment({id: String(i), name: 'p.png', mime: 'image/png', sizeBytes: 4096}))} />);
+      attachments={Array.from({length}, (_, i) =>
+        attachment({id: String(i), name: 'p.png', mime: 'image/png', sizeBytes: 4096}))} />;
+  }
+
+  describe.each(['light', 'dark'] as const)('A-2 사진 격자 (%s)', scheme => {
+    it.each([
+      {length: 6, label: null},
+      {length: 7, label: '+1'},
+      {length: 8, label: '+2'},
+    ])('$length장일 때 여섯째 칸의 남은 장수와 흰 사진 위 대비를 확인해요', async ({length, label}) => {
+      render(<FixedScheme scheme={scheme}>{photoGrid(length)}</FixedScheme>);
+      const tiles = screen.getAllByTestId('attachment-preview');
+      expect(tiles).toHaveLength(6);
+      await waitFor(() => expect(screen.getAllByTestId('attachment-preview-image')).toHaveLength(6));
+      const grid = within(screen.getByTestId('attachment-image-group'));
+      expect(grid.queryAllByText(/.+/)).toHaveLength(label === null ? 0 : 1);
+      if (label === null) return;
+
+      const count = within(tiles[5]).getByText(label);
+      const ink = StyleSheet.flatten(count.props.style);
+      // Text를 감싼 React 컴포넌트를 건너뛰고 바로 뒤에 그려진 덮개를 읽어요.
+      let parent = count.parent;
+      while (parent && typeof parent.type !== 'string') parent = parent.parent;
+      const cover = StyleSheet.flatten(parent?.props.style);
+      const rgba = rgbaToHex8(cover.backgroundColor);
+      const alpha = parseInt(rgba.slice(7), 16) / 255;
+      // blend는 앞 여섯 자리만 읽으므로 글자색의 알파를 놓치지 않게 해요.
+      expect(ink.color).toMatch(/^#[0-9a-f]{6}$/i);
+      const onWhite = (opacity: number) => {
+        const background = blend(rgba.slice(0, 7), '#ffffff', opacity * (cover.opacity ?? 1));
+        const text = blend(ink.color, background, ink.opacity ?? 1);
+        return contrast(text, background);
+      };
+      expect(onWhite(alpha)).toBeGreaterThanOrEqual(4.5);
+      expect(onWhite(0)).toBeLessThan(4.5);
+    });
+  });
+
+  it('A-2: 여덟 장 중 여섯째 +2를 열어도 보기에는 여덟 장이 남아요', async () => {
+    render(photoGrid(8));
     const items = screen.getAllByTestId('attachment-item');
     expect(items).toHaveLength(6);
     expect(flatten(screen.getByText('+2').props.style).fontSize).toBe(18);

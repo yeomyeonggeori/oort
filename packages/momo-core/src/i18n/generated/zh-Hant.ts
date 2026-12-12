@@ -3619,7 +3619,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthAddress.copyFailed": [
     {
       "type": 0,
-      "value": "無法複製地址。請選取地址文字後自行複製。"
+      "value": "無法複製網址。請選取網址文字後自行複製。"
     }
   ],
   "hostedAgents.oauthAddress.due": [

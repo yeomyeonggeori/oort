@@ -1,6 +1,6 @@
 import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
-import { num, responseRecord, WireShapeError } from "../../lib/wire";
+import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
 import {
@@ -14,7 +14,7 @@ import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
 // =============================================================================
 // REST client for hosted agent connections (ADR-0162 HAP-E3, openapi `agents`).
 //
-// 열 동작만 있고 전부 이미 서버에 있다. 새로 지어낸 wire 는 없다:
+//   GET  /v1/workspaces/{ws}/members/me/personal-external-registration    registration
 //   POST /v1/workspaces/{ws}/hosted-agent-connections                       create
 //   GET  /v1/workspaces/{ws}/hosted-agent-connections                       list
 //   GET  /v1/workspaces/{ws}/hosted-agent-connections/{id}                  get
@@ -68,6 +68,19 @@ async function hostedRequest(
     throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code, res.retryAfterSeconds);
   }
   return responseRecord(res.json<unknown>());
+}
+
+export function personalExternalRegistrationQueryKey(workspaceId: string, memberId: string) {
+  return ["hosted-agents", "personal-external-registration", workspaceId, memberId] as const;
+}
+
+export async function getMyPersonalExternalRegistration(workspaceId: string): Promise<boolean> {
+  const response = await hostedRequest(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/personal-external-registration`
+  );
+  const canRegister = bool(response, "canRegister");
+  if (canRegister === undefined) throw new WireShapeError();
+  return canRegister;
 }
 
 function collection(workspaceId: string): string {

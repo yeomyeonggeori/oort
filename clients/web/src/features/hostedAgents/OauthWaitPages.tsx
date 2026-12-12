@@ -27,6 +27,10 @@ import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 
 type Address = "copy" | "copied" | undefined;
 export type OauthWatch = ReturnType<typeof useOauthWatch>;
+/** 스스로 도는 확인이 이만큼 잇달아 실패해야 「불러오지 못했어요」 장이 선다(5초 확인 한 번의 흔들림으로 장이 바뀌지 않게). */
+const OAUTH_AUTO_MISS_LIMIT = 3;
+/** 읽기의 종류: 스스로 도는 확인(열 때 · 돌아올 때 포함) · 사람이 누른 확인 · 기한 때 한 번 읽기. */
+type ReadKind = "auto" | "pressed" | "deadline";
 // 라틴 핸들(@bot)도 읽는 소리로 조사를 고른다.
 const josa = (word: string) => (takesFinalForm(word) ? "final" : "other");
 
@@ -53,17 +57,23 @@ export function useOauthWatch(
   const [attempts, setAttempts] = useState(0);
   // 누른 확인만 단추를 바꾼다. 스스로 도는 확인 · 돌아올 때 · 기한 때의 읽기는 단추를 건드리지 않는다.
   const [checking, setChecking] = useState(false);
+  // 누른 확인 · 기한 때 읽기의 실패는 바로 「불러오지 못했어요」다. 스스로 도는 확인은 잇달아 실패한 수만 센다.
   const [failed, setFailed] = useState(false);
+  const [misses, setMisses] = useState(0);
+  // 겹친 확인은 요청 하나를 나눠 쓰므로, 실패는 요청마다 한 번만 센다.
+  const missed = useRef<Promise<HostedAgentConnection> | null>(null);
   // 기한 뒤에 시작해 성공한 읽기. 이것이 있어야 X-5를 그린다(그 사이 다른 곳에서 승인했을 수 있다).
   const [readAt, setReadAt] = useState<{ id: string; atMs: number } | null>(null);
   const since = useRef<number | null>(null);
-  // 새 연결(「다시 연결하기」 뒤)은 횟수 · 실패를 처음부터 센다.
+  // 새 연결(「다시 연결하기」 뒤)은 실패를 처음부터 센다.
   const [watchedId, setWatchedId] = useState(connection?.id);
   if (connection?.id !== watchedId) {
     setWatchedId(connection?.id);
     setAttempts(0);
     setFailed(false);
+    setMisses(0);
   }
+  const shownFailed = failed || misses >= OAUTH_AUTO_MISS_LIMIT;
   const raw = connection ? hostedOauthWizard({ connection, address, nowMs }) : null;
   const step = raw?.step;
   const deadlineMs = raw && "deadline" in raw ? raw.deadline?.expiresAtMs : undefined;
@@ -72,29 +82,36 @@ export function useOauthWatch(
   // 주소 장이면 주소 장 그대로 둔다(장 · 초점이 기다림을 거쳐 두 번 옮겨 가지 않게).
   // 기한 때 읽기가 실패하면 기다림 걸음으로 내려 「불러오지 못했어요 · 다시 시도」 장이 서게 한다.
   const view = holding && connection
-    ? hostedOauthWizard({ connection, address: failed ? undefined : address, nowMs: (deadlineMs ?? nowMs) - 1 })
+    ? hostedOauthWizard({ connection, address: shownFailed ? undefined : address, nowMs: (deadlineMs ?? nowMs) - 1 })
     : raw;
 
-  const fetchOnce = useCallback(async (pressed: boolean) => {
+  const fetchOnce = useCallback(async (kind: ReadKind) => {
     const current = checker.current;
     if (!current) return;
+    const pressed = kind === "pressed";
     // 겹친 확인은 요청 하나를 나눠 쓰므로, 그 요청이 시작된 때를 함께 쓴다.
     const atMs = since.current ?? Math.max(Date.now(), clock.current);
     since.current = atMs;
     if (pressed) setChecking(true);
+    const request = current.run();
     try {
-      const next = await current.run();
+      const next = await request;
       setFailed(false);
+      setMisses(0);
       setReadAt({ id: current.id, atMs });
       read.current(next);
     } catch {
-      setFailed(true);
+      if (kind !== "auto") setFailed(true);
+      else if (missed.current !== request) {
+        missed.current = request;
+        setMisses((count) => count + 1);
+      }
     } finally {
       since.current = null;
       if (pressed) setChecking(false);
     }
   }, []);
-  const check = useCallback(() => fetchOnce(true), [fetchOnce]);
+  const check = useCallback(() => fetchOnce("pressed"), [fetchOnce]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -118,19 +135,19 @@ export function useOauthWatch(
     if (delay === 0) return;
     const timer = window.setTimeout(() => {
       setAttempts((count) => count + 1);
-      void fetchOnce(false);
+      void fetchOnce("auto");
     }, delay);
     return () => window.clearTimeout(timer);
   }, [delay, attempts, fetchOnce]);
 
-  // 다시 보이게 되면 30초를 기다리지 않고 한 번 바로 읽는다(간격 · 상한은 그대로 센다).
+  // 다시 보이게 되면 5초를 기다리지 않고 한 번 바로 읽는다(그 뒤로 다시 5초 간격, 상한은 기한).
   const wasVisible = useRef(visible);
   useEffect(() => {
     const back = visible && !wasVisible.current;
     wasVisible.current = visible;
     if (back && step && hostedOauthPollDelay(step, true, true) > 0) {
       setAttempts((count) => count + 1);
-      void fetchOnce(false);
+      void fetchOnce("auto");
     }
   }, [visible, step, attempts, fetchOnce]);
 
@@ -141,17 +158,17 @@ export function useOauthWatch(
     openRead.current = false;
     if (hostedOauthPollDelay(step, true, true) > 0) {
       setAttempts((count) => count + 1);
-      void fetchOnce(false);
+      void fetchOnce("auto");
     }
   }, [visible, step, fetchOnce]);
 
   // 기한을 넘기면 서버를 한 번 읽고 그 답으로 장을 정한다(실패하면 다시 시도는 사람이 한다).
   // 기한 전에 시작한 읽기가 기한 뒤에 끝나면(readAt이 바뀌면) 기한 뒤의 읽기를 한 번 더 한다.
   useEffect(() => {
-    if (holding && visible) void fetchOnce(false);
+    if (holding && visible) void fetchOnce("deadline");
   }, [holding, visible, deadlineMs, readAt, fetchOnce]);
 
-  return { view, check, checking, failed, holding };
+  return { view, check, checking, failed: shownFailed, holding };
 }
 
 export function Line({ icon: Icon, children, testId }: { icon: typeof Info; children: ReactNode; testId?: string }) {

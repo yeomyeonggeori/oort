@@ -53,6 +53,7 @@
     "gate:image-card": "npm run build && node gates/gate-image-card.mjs",
     "gate:refresh-tabs": "npm run build && node gates/gate-refresh-tabs.mjs",
     "gate:nightly": "node scripts/run-web-engine-nightly.mjs",
+    "test:browser": "WEB_NIGHTLY_ENGINES=chromium WEB_NIGHTLY_ONLY=browser-tests WEB_NIGHTLY_BROWSER_KIND=browser node scripts/run-web-engine-nightly.mjs",
     "capture:attachment": "npm run build && ATTACH_GATE_SHOTS=1 node gates/gate-attachment.mjs",
     "build:design": "tsc -b && vite build --mode design",
     "capture:design": "npm run build:design && node scripts/capture-screens.mjs",

@@ -1,7 +1,7 @@
 import type {Member} from '@momo/core/lib/api';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
-import * as policy from '../src/features/hostedAgents/queries';
+import {personalExternalRegistrationQueryKey} from '@momo/core/features/hostedAgents/api';
 import {contrast} from '@momo/core/design/color';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -87,6 +87,7 @@ const SELF_ID = '11111111-1111-4111-8111-111111111111';
 const AGENT_ID = 'cccccccc-1111-4111-8111-cccccccccccc';
 const PERSON_ID = 'dddddddd-1111-4111-8111-dddddddddddd';
 const BASE = 'https://api.example.com';
+const registrationUrl = `${BASE}/v1/workspaces/${WS}/members/me/personal-external-registration`;
 
 const SELF: Member = {
   id: SELF_ID,
@@ -154,6 +155,9 @@ function installFetch(
   // 서 있다면 다시 읽기가 아니라 시트가 먼저 넣은 것이고, 추가한 사람이 「멤버」로 서면 낙관적 갱신이다.
   let createdOnce = false;
   const mock = jest.fn(async (url: string, init?: RequestInit) => {
+    if (url === registrationUrl && (init?.method ?? 'GET') === 'GET') {
+      return jsonResponse(200, {canRegister: true});
+    }
     if (url.includes('/dms') && init?.method === 'POST') {
       return jsonResponse(200, {channel: DM_CHANNEL, created: true});
     }
@@ -1611,12 +1615,10 @@ describeCloseContract({
 
 describe('폰 바깥 연결 입구', () => {
   const koFm = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
-  const registration = jest.spyOn(policy, 'useRegistrationEnabled');
-  beforeEach(() => { registration.mockReturnValue(true); });
-  afterAll(() => registration.mockRestore());
+  const registrationKey = personalExternalRegistrationQueryKey(WS, SELF_ID);
 
   it.each(['guest', 'member'] as const)('E-5a 새 DM %s 입구와 검색어 복귀', async role => {
-    installFetch(0, role);
+    const fetchMock = installFetch(0, role);
     await renderReady();
     openMenu();
     fireEvent.press(await screen.findByTestId('plus-menu-dm'));
@@ -1624,15 +1626,73 @@ describe('폰 바깥 연결 입구', () => {
     await waitFor(() => expect(queryClient?.getQueryData(['roster', WS])).toBeTruthy());
     if (role === 'guest') {
       expect(screen.queryByTestId('phone-entry')).toBeNull();
+      expect(fetchMock.mock.calls.some(([url]) => url === registrationUrl)).toBe(false);
       return;
     }
     fireEvent.changeText(screen.getByTestId('new-dm-search'), 'nomatch');
-    fireEvent.press(await screen.findByTestId('phone-entry'));
+    const row = await screen.findByTestId('phone-entry');
+    expect(row).toBeEnabled();
+    expect(queryClient?.getQueryData(registrationKey)).toBe(true);
+    expect(queryClient?.getQueryData(personalExternalRegistrationQueryKey(WS, PERSON_ID))).toBeUndefined();
+    expect(queryClient?.getQueryData(personalExternalRegistrationQueryKey('other', SELF_ID))).toBeUndefined();
+    fireEvent.press(row);
     const guide = within(screen.getByTestId('desktop-guide'));
     expect(guide.getByText(koFm('hostedAgents.entry.guideDm'))).toBeTruthy();
     expect(guide.queryByText(koFm('hostedAgents.entry.guideChannel'))).toBeNull();
     fireEvent.press(screen.getByTestId('desktop-guide-close'));
     expect(screen.getByTestId('new-dm-search').props.value).toBe('nomatch');
+  });
+
+  it('등록 허용을 읽는 동안은 후보만 보인다', async () => {
+    const fetchMock = installFetch(0, 'member');
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === registrationUrl ? new Promise<Response>(() => {}) : original(url, init));
+    await renderReady();
+    fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
+    fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    await screen.findByTestId('mention-list');
+    expect(queryClient?.getQueryState(registrationKey)?.fetchStatus).toBe('fetching');
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+
+  it.each(['member', 'admin'] as const)('등록이 꺼진 %s의 입구는 까닭만 보이고 잠긴다', async role => {
+    const fetchMock = installFetch(0, role);
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === registrationUrl ? jsonResponse(200, {canRegister: false}) : original(url, init));
+    await renderReady();
+    openMenu();
+    fireEvent.press(await screen.findByTestId('plus-menu-dm'));
+    const row = await screen.findByTestId('phone-entry');
+    expect(row).toBeDisabled();
+    expect(within(row).getByText(koFm(role === 'admin'
+      ? 'hostedAgents.entry.disabledAdmin' : 'hostedAgents.entry.disabledMember'))).toBeTruthy();
+    expect(within(row).queryByText(koFm('hostedAgents.entry.settings'))).toBeNull();
+    fireEvent.press(row);
+    expect(screen.queryByTestId('desktop-guide')).toBeNull();
+  });
+
+  it.each([
+    [403, {error: {code: 'forbidden'}}],
+    [200, {}],
+    [200, {canRegister: 'true'}],
+  ] as const)('등록 허용 다시 읽기 %i %j이면 이전에 열렸어도 숨긴다', async (status, body) => {
+    const fetchMock = installFetch(0, 'member');
+    await renderReady();
+    fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
+    fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    expect(await screen.findByTestId('phone-entry')).toBeEnabled();
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === registrationUrl ? jsonResponse(status, body) : original(url, init));
+    await act(async () => {
+      await queryClient?.refetchQueries({queryKey: registrationKey});
+      jest.advanceTimersByTime(0);
+    });
+    expect(queryClient?.getQueryState(registrationKey)?.status).toBe('error');
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
   });
 
   it.each(['mention', 'dm'] as const)('%s 명부 다시 읽기에 실패해도 입구를 유지한다', async source => {

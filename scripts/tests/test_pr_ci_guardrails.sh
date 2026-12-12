@@ -1868,6 +1868,8 @@ end
 hf = find_use.call(pr, 'header_fit', 'actions/cache/restore@')
 nw = find_use.call(pr, 'node_web', 'actions/cache/restore@')
 errs << "npm 키: header_fit 의 복원 key 가 node_web 과 달라요(같은 잠금 파일을 읽어요)" unless hf && nw && with.call(hf)['key'] == with.call(nw)['key']
+wb = find_use.call(pr, 'web_browser', 'actions/cache/restore@')
+errs << "npm 키: web_browser 의 복원 key 가 node_web 과 달라요(같은 잠금 파일을 읽어요)" unless wb && nw && with.call(wb)['key'] == with.call(nw)['key']
 
 # 컴파일 명령 인자 — Security pack: PR 의 run_target 한 줄 ↔ 데우기의 컴파일 줄
 pack_line = pack_text.lines.find { |l| l =~ /^\s*cargo test --locked --manifest-path "\$MANIFEST" -p "\$pkg" --test "\$test" -- --ignored/ }
@@ -1950,11 +1952,55 @@ cc_mut pr-keys-merged pr 'shared-key 가 같아요' sed 's#shared-key: oort-secu
 cc_mut warm-npm-key warm 'node_web 데우기 조회 의 key 가 PR 복원과 달라요' sed 's#-web-\${{ hashFiles#-wbe-${{ hashFiles#'
 cc_mut warm-npm-lookup warm 'lookup-only: true 가 없어요' sed 's#lookup-only: true#lookup-only: false#'
 cc_mut pr-header-fit-key pr 'header_fit 의 복원 key 가 node_web 과 달라요' cc_repl_job header_fit '-web-' '-wbe-'
+cc_mut pr-web-browser-key pr 'web_browser 의 복원 key 가 node_web 과 달라요' cc_repl_job web_browser '-web-' '-wbe-'
 # 컴파일 명령 인자
 cc_mut warm-pack-locked warm 'Security pack 의 cargo 인자가 데우기와 달라요' sed 's#cargo test --locked --manifest-path "\$PWD/server-rust/Cargo.toml" -p#cargo test --manifest-path "$PWD/server-rust/Cargo.toml" -p#'
 cc_mut warm-pack-run warm '컴파일에 --no-run 이 없어요' sed 's#--test "\$target" --no-run#--test "$target"#'
 cc_mut pr-rust-locked pr 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's#cargo nextest run --workspace --locked#cargo nextest run --workspace#'
 cc_mut warm-rust-manifest warm 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's#--manifest-path server-rust/Cargo.toml --no-run#--manifest-path server-rust/other/Cargo.toml --no-run#'
+
+# --- #7015: 웹 브라우저 시험 잡(`web_browser`)의 계약 -------------------------------------------------------------
+# `node_web` 은 브라우저를 받지 않아 `*.browser.test.ts` 가 전부 skipIf 로 건너뛴다. `web_browser` 잡이 크로미엄 하나만 받아
+# `npm run test:browser` 로 그 시험을 돌리고, 그 스크립트가 야간 러너를 「엔진 없으면 실패 · 0건 통과 파일은 실패」 스위치로 부른다.
+# 잡이 사라지거나, 웹 레인 선택에서 빠지거나, 실패를 삼키거나, 엔진을 넓히거나, 스위치 환경 값이 빠지면 빨강이어야 한다.
+WEB_PACKAGE_JSON="$REPO_ROOT/clients/web/package.json"
+web_browser_compliant() { # <pr-ci.yml> <clients/web/package.json> — 계약을 지키면 0
+  local wb script want
+  wb="$(job_block "$1" web_browser | grep -Ev '^[[:space:]]*#')" || return 1
+  [ -n "$wb" ] || return 1
+  grep -Fxq '    needs: changes' <<<"$wb" || return 1
+  grep -Fxq "    if: needs.changes.outputs.node == 'true'" <<<"$wb" || return 1
+  grep -Fxq '          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '"'1'" <<<"$wb" || return 1
+  grep -Fxq '        run: npx playwright install --with-deps chromium' <<<"$wb" || return 1
+  grep -Fxq '        run: npm --prefix clients/web run test:browser' <<<"$wb" || return 1
+  if grep -Fq 'continue-on-error' <<<"$wb"; then return 1; fi
+  if grep -Eiq 'webkit|firefox' <<<"$wb"; then return 1; fi
+  script="$(ruby -rjson -e 'print((JSON.parse(File.read(ARGV[0]))["scripts"] || {})["test:browser"].to_s)' "$2")" || return 1
+  for want in WEB_NIGHTLY_ENGINES=chromium WEB_NIGHTLY_ONLY=browser-tests WEB_NIGHTLY_BROWSER_KIND=browser 'node scripts/run-web-engine-nightly.mjs'; do
+    grep -Fq -- "$want" <<<"$script" || return 1
+  done
+  if grep -Eiq 'webkit|SKIP_BROWSER_TESTS' <<<"$script"; then return 1; fi
+  return 0
+}
+web_browser_compliant "$WORKFLOW" "$WEB_PACKAGE_JSON" || fail "web_browser 잡(또는 clients/web 의 test:browser 스크립트)이 계약을 어겨요(#7015)"
+WB_DIR="$TMP_DIR/web-browser"
+mkdir -p "$WB_DIR"
+wb_mut() { # <이름> <pr|pkg> <입력(stdin)→출력(stdout) 명령…> — 사본 하나에 변이를 내고 빨강인지 본다
+  local name="$1" which="$2" pr="$WORKFLOW" pkg="$WEB_PACKAGE_JSON" src dst
+  shift 2
+  if [ "$which" = pr ]; then src="$WORKFLOW"; dst="$WB_DIR/$name.yml"; pr="$dst"; else src="$WEB_PACKAGE_JSON"; dst="$WB_DIR/$name.json"; pkg="$dst"; fi
+  "$@" <"$src" >"$dst"
+  cmp -s "$src" "$dst" && fail "web_browser $name: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
+  if web_browser_compliant "$pr" "$pkg"; then fail "web_browser $name: 변이가 통과했어요"; fi
+}
+wb_mut job-renamed pr sed 's#^  web_browser:$#  web_browsers:#'
+wb_mut unconditional pr cc_repl_job web_browser "    if: needs.changes.outputs.node == 'true'" "    if: always()"
+wb_mut runs-plain-test pr cc_repl_job web_browser 'run: npm --prefix clients/web run test:browser' 'run: npm --prefix clients/web run test'
+wb_mut adds-webkit pr cc_repl_job web_browser 'install --with-deps chromium' 'install --with-deps chromium webkit'
+wb_mut swallows-failure pr cc_after '    name: TS web — 브라우저 시험 (크로미엄)' '    continue-on-error: true'
+wb_mut no-engine-switch pkg sed 's#WEB_NIGHTLY_ENGINES=chromium ##'
+wb_mut no-only-switch pkg sed 's#WEB_NIGHTLY_ONLY=browser-tests ##'
+wb_mut no-kind-switch pkg sed 's#WEB_NIGHTLY_BROWSER_KIND=browser ##'
 
 # (4) nextest 는 doc 시험을 안 돌린다 — rustdoc 이 시험으로 도는 문서 주석 코드 펜스가 생기면 rust 잡에 `cargo test --doc` 가 있어야 한다.
 # 실행되는 펜스 = info string 이 없거나 rust 속성(rust·no_run·should_panic·ignore·compile_fail·editionNNNN·test_harness)뿐인 것.
@@ -2013,4 +2059,4 @@ for required in \
   grep -Fq "$required" "$MONITOR" || fail "track monitor missing: $required"
 done
 
-echo "[pr-ci-guard-test] PASS targets, complete rename-aware classifier fixtures (rust/node/policy lanes), big-PR lane matching without SIGPIPE, classifier faults failing the step, executed gate verdicts, retired web-legacy lane absence, per-tree node jobs, path-selected policy job, gitleaks PR-range fail-closed lane, stable fail-closed gate, REVIEW.md risk table lock, mutation proofs, cache-warm contract (push-only triggers, contents:read, PR jobs never save caches, warm/PR key material and compile arguments equal, nextest doc-test guard), and monitor triggers"
+echo "[pr-ci-guard-test] PASS targets, complete rename-aware classifier fixtures (rust/node/policy lanes), big-PR lane matching without SIGPIPE, classifier faults failing the step, executed gate verdicts, retired web-legacy lane absence, per-tree node jobs, path-selected policy job, gitleaks PR-range fail-closed lane, stable fail-closed gate, REVIEW.md risk table lock, mutation proofs, cache-warm contract (push-only triggers, contents:read, PR jobs never save caches, warm/PR key material and compile arguments equal, nextest doc-test guard), web_browser chromium job contract (#7015), and monitor triggers"

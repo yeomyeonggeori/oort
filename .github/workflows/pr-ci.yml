@@ -49,6 +49,7 @@
 # 게이트는 `docs/LOCAL_PR_GATE.md`의 로컬 게이트 몫으로 남는다. 웹 게이트 중 둘은
 # 예외다: `gate:channel-header-fit`은 머리를 건드린 PR에서 `header_fit` 잡이 돌리고(#5185),
 # `gate:theme-bundle`은 테마 경로가 바뀐 PR에서 `node_web` 잡이 프로덕션 빌드와 함께 돌린다(#6529).
+# 웹 브라우저 시험(`*.browser.test.ts`)은 웹 경로가 바뀐 PR에서 `web_browser` 잡이 크로미엄으로 돌린다(#7015).
 # 남은 휴면 워크플로(release-desktop)는 무접촉이다.
 # (W-S1 #1215: `ci-build`·`release-ios`·`release-macos` 셋은 Swift 클라 3트리와
 #  함께 삭제됐다 — 전부 `workflow_dispatch` 전용이었고 자동 실행 0이었다.)
@@ -751,10 +752,10 @@ jobs:
   # 것과 다른 명령이 된다. 셋 모두 `node` 레인 하나(`changes` 출력)로 선택되고, `gate` 가
   # 잡마다 선택/결과를 교차검증한다.
   #
-  # npm 캐시는 읽기만 한다(#5494). 잡마다 `setup-node` 의 `cache: npm` 대신 `actions/cache/restore` 를 쓴다(`header_fit` 포함):
+  # npm 캐시는 읽기만 한다(#5494). 잡마다 `setup-node` 의 `cache: npm` 대신 `actions/cache/restore` 를 쓴다(`header_fit`·`web_browser` 포함):
   # `setup-node` 는 저장을 끌 수 없어서 PR 마다 PR 전용 범위(다른 PR 이 못 읽는 곳)에 캐시를 쌓았다. 저장은 기준 브랜치 push 때
   # `ci-cache-warm.yml` 이 한다. 키는 `setup-node` 가 쓰던 입력 그대로(`cache-dependency-path` 의 잠금 파일 해시)에 트리 이름을
-  # 붙인 것이고(`header_fit` 은 `node_web` 과 같은 잠금 파일이라 같은 키), 그 파일의 같은 이름 잡과 글자 그대로 같아야 한다.
+  # 붙인 것이고(`header_fit`·`web_browser` 는 `node_web` 과 같은 잠금 파일이라 같은 키), 그 파일의 같은 이름 잡과 글자 그대로 같아야 한다.
   # `package-manager-cache: false` 는 package.json 에 `packageManager` 가 생겨도 `setup-node` 가 몰래 저장하지 않게 막는다.
   node_core:
     name: TS core — npm 라이선스 게이트 + 타입체크 + 단위 시험
@@ -1066,6 +1067,66 @@ jobs:
         # 빌드는 이 스크립트가 `huddle-gate` 모드로 직접 한다(허들 접속을 가짜로 대신하는 컴파일 시점 분기라서, 일반
         # 빌드를 먼저 돌리거나 `npm run build`로 갈음할 수 없다).
         run: npm --prefix clients/web run gate:channel-header-fit
+
+  # ── ③-c 웹 브라우저 시험 레인 (#7015, #7002 검수 후속) ─────────────────────────
+  # `clients/web/src/**/*.browser.test.ts`는 레이아웃 px·계산된 스타일·초점을 실제 엔진으로 재는 시험이다. `node_web`은
+  # 브라우저를 받지 않아(`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`) 이 시험들이 전부 `skipIf`로 건너뛰고 초록이 된다. 그래서
+  # 깨짐이 PR에서 보이지 않고 야간(`web-nightly.yml`)에서야 드러났다. 이 잡이 크로미엄 하나만 받아 그 시험들을 PR에서 돌린다.
+  # 웹킷(데스크탑 셸 엔진)은 검증 줄 회차와 야간 몫으로 남긴다.
+  #
+  # 엔진이 없을 때 건너뛰지 않고 실패하는 스위치는 이 잡에만 켠다: `npm run test:browser`(`clients/web/package.json`)가
+  # 야간 러너(`scripts/run-web-engine-nightly.mjs`)를 `WEB_NIGHTLY_ENGINES=chromium`·`WEB_NIGHTLY_ONLY=browser-tests`·
+  # `WEB_NIGHTLY_BROWSER_KIND=browser`로 부른다. 러너는 시작 전에 크로미엄 실행 파일이 없으면 닫혀서 실패하고, 단정이 0건 통과한
+  # 파일(전부 건너뜀)과 실행 0건을 실패로 센다. `node_web`과 개발자 로컬의 `npm test`는 그대로 건너뛰는 규약이다.
+  # 빼는 파일(러너의 `EXCLUDED_BROWSER_TESTS`): jsdom 전용 `.browser.test.tsx` 둘(이미 `node_web`에서 돈다)과 macOS 전용
+  # `composerPaste.browser.test.ts`.
+  #
+  # 선택은 `node_web`과 같은 `node` 레인이다(웹 경로가 바뀐 PR). `node_web`과 나란히 돌아서, 그보다 길어지지 않는 한 PR 대기를
+  # 늘리지 않는다. `header_fit`과 같은 까닭으로 `gate`의 `needs`에는 아직 없다: 필수 상태로 쓸지는 정책 결정이고, 그때
+  # `gate`의 `needs`·`*_RESULT`·`require_optional_lane`과 `scripts/tests/test_pr_ci_guardrails.sh`를 함께 고친다. 상태 이름은
+  # 아래 `name:`이 정본이다 — 필수 상태로 등록한 뒤에는 바꾸지 않는다.
+  web_browser:
+    name: TS web — 브라우저 시험 (크로미엄)
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    # 행 방지용 상한. 러너 첫 실측은 이 잡을 넣은 PR에서 처음 잰다(그 PR 본문에 적는다). 다른 웹 잡과 같은 15분에서 시작한다.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      # `node_web` 과 같은 잠금 파일이라 같은 키를 읽는다 — `ci-cache-warm.yml` 의 `node_web` 잡이 저장한 캐시다. 읽기 전용(#5494).
+      - name: npm 캐시 복원(읽기 전용 — 저장은 ci-cache-warm.yml)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: oort-npm-${{ runner.os }}-${{ runner.arch }}-web-${{ hashFiles('package-lock.json', 'clients/web/package-lock.json') }}
+          restore-keys: |
+            oort-npm-${{ runner.os }}-${{ runner.arch }}-web-
+
+      - name: npm ci (워크스페이스 루트 = packages/momo-core)
+        run: npm ci
+
+      - name: npm ci (clients/web)
+        # `node_web`과 같은 이유로 설치 중에는 브라우저를 받지 않는다. 필요한 크로미엄 하나는 아래 단계가 받는다.
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm ci --prefix clients/web
+
+      - name: 크로미엄만 내려받기 (OS 의존 포함)
+        # `working-directory`가 있어야 `npx`가 `clients/web`에 설치된 playwright를 쓴다(`header_fit`과 같은 까닭).
+        working-directory: clients/web
+        run: npx playwright install --with-deps chromium
+
+      - name: test:browser — clients/web (*.browser.test.ts, 크로미엄, 엔진 없으면 실패)
+        run: npm --prefix clients/web run test:browser
 
   # Branch protection requires this one stable context. Optional path lanes may
   # be skipped, but a failure/cancellation in any selected lane keeps it red.

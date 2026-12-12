@@ -44,6 +44,8 @@ import {
   SEND_BUBBLE_START_SCALE,
 } from '../src/design/motion';
 import {PILL_HEIGHT} from '../src/features/conversation/JumpPill';
+import {SEND_ICON_FROM_BUBBLE, SEND_ICON_GAP, SEND_MARK} from '../src/features/conversation/sendMark';
+import {SEND_MARK_PLACE} from '@momo/core/features/timeline/sendMarkPlace';
 
 // =============================================================================
 // 오르트 구름 — 비색(非色) 축의 웹 정본 대조 (#1211 D2·D3)
@@ -895,6 +897,21 @@ function phoneSpringEndMs(
 
 /** 한 프레임(60Hz). 두 표면의 박자가 이 안에서 맞아야 한다. */
 const ONE_FRAME_MS = 16;
+
+describe('보내기 표시 자리의 웹 짝 (#7051, 보내기 3판 「말풍선 옆 16 · 마지막 글줄 가운데」)', () => {
+  it('말풍선 ↔ 첫 아이콘 16이 코어 · 폰 · 웹 tokens.css에서 한 값이다', () => {
+    expect(SEND_MARK_PLACE.fromBubble).toBe(16);
+    expect(SEND_ICON_FROM_BUBBLE).toBe(SEND_MARK_PLACE.fromBubble);
+    expect(webPx('send-mark-from-bubble')).toBe(SEND_MARK_PLACE.fromBubble);
+  });
+
+  it('아이콘 16 · 아이콘 사이 28 · 누르는 자리 44(웹 600 미만 `--tap-target`)가 같다', () => {
+    expect(SEND_MARK.icon).toBe(SEND_MARK_PLACE.icon);
+    expect(SEND_ICON_GAP).toBe(SEND_MARK_PLACE.iconGap);
+    expect(SEND_MARK.hit).toBe(SEND_MARK_PLACE.hit);
+    expect(webPx('tap-target')).toBe(SEND_MARK.hit);
+  });
+});
 
 describe('움직임 · send-arrive 값의 웹 짝 (#7027)', () => {
   it('오름 길이는 폰과 웹 TS, CSS에서 모두 300ms다', () => {

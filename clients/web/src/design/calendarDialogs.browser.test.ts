@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 
 // =============================================================================
@@ -424,7 +425,7 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
                 // Esc는 상자를 닫고 연 단추로 초점을 돌려준다.
                 // Radix DialogContent의 onCloseAutoFocus는 unmount의 setTimeout(0)에서 실행되므로
                 // 다음 태스크까지 기다려 실제 복귀 결과를 잰다.
-                await page.keyboard.press("Escape");
+                await pressEscapeWhenReady(page);
                 await page.getByTestId(item.dialogId).waitFor({ state: "hidden", timeout: 5_000 });
                 await page
                   .waitForFunction(
