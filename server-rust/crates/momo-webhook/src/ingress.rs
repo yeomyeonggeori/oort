@@ -288,3 +288,197 @@ pub async fn attach_receipt_message(
 pub fn native_hmac_secret(master_key: &str, secret_ref: &str) -> String {
     crypto::native_secret(master_key, secret_ref)
 }
+
+/// Receive state of an inbound address (`ingress_status`, ADR-0115 amendment 1,
+/// ADR-0235 D2). `paused` can be turned back on; `revoked` cannot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IngressStatus {
+    Active,
+    Paused,
+    Revoked,
+}
+
+/// How far an address may automate (ADR-0235 D2). Only the decision input;
+/// the stored labels are owned by the slice that persists address settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomationStage {
+    NotifyOnly,
+    OpenWork,
+    PullRequest,
+}
+
+/// The address settings the receive gate reads, and nothing else. There is
+/// deliberately no payload field: a delivery body never decides whether an
+/// address receives or automates (ADR-0235 D1, invariant 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AddressGateState {
+    pub ingress_status: IngressStatus,
+    /// Automation stop (ADR-0235 D9): receiving and the channel post continue,
+    /// only jobs stop. Independent from `ingress_status`.
+    pub automation_paused: bool,
+    pub assigned_agent_id: Option<Uuid>,
+    pub automation_stage: AutomationStage,
+}
+
+/// What the receive path does with an authenticated delivery, from address
+/// state alone. Runs after signature/token verification so an unauthenticated
+/// caller never learns the state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IngressGate {
+    /// `paused` or `revoked`: 0 posts, 0 signals, 0 jobs.
+    Reject,
+    /// Accept and post; 0 job candidates.
+    PostOnly,
+    /// Accept and post, then run the remaining ADR-0235 D4 checks (channel,
+    /// agent membership, assignee person, limits, switches). Not a permission
+    /// to run anything by itself.
+    NextChecks,
+}
+
+/// ADR-0235 D4 first cut: receive stop and automation stop are separate.
+pub fn ingress_gate(state: &AddressGateState) -> IngressGate {
+    let AddressGateState {
+        ingress_status,
+        automation_paused,
+        assigned_agent_id,
+        automation_stage,
+    } = *state;
+    match ingress_status {
+        IngressStatus::Active => {}
+        IngressStatus::Paused => return IngressGate::Reject,
+        IngressStatus::Revoked => return IngressGate::Reject,
+    }
+    if automation_paused {
+        return IngressGate::PostOnly;
+    }
+    if assigned_agent_id.is_none() {
+        return IngressGate::PostOnly;
+    }
+    if automation_stage == AutomationStage::NotifyOnly {
+        return IngressGate::PostOnly;
+    }
+    IngressGate::NextChecks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STATUSES: [IngressStatus; 3] = [
+        IngressStatus::Active,
+        IngressStatus::Paused,
+        IngressStatus::Revoked,
+    ];
+    const STAGES: [AutomationStage; 3] = [
+        AutomationStage::NotifyOnly,
+        AutomationStage::OpenWork,
+        AutomationStage::PullRequest,
+    ];
+
+    fn agent() -> Option<Uuid> {
+        Some(Uuid::from_u128(0x7094))
+    }
+
+    fn gate(
+        ingress_status: IngressStatus,
+        automation_paused: bool,
+        assigned_agent_id: Option<Uuid>,
+        automation_stage: AutomationStage,
+    ) -> IngressGate {
+        // Exhaustive literal on purpose: adding an input field breaks this test.
+        ingress_gate(&AddressGateState {
+            ingress_status,
+            automation_paused,
+            assigned_agent_id,
+            automation_stage,
+        })
+    }
+
+    #[test]
+    fn status_by_automation_table_of_six() {
+        use IngressGate::{NextChecks, PostOnly, Reject};
+        use IngressStatus::{Active, Paused, Revoked};
+        let table = [
+            (Active, false, NextChecks),
+            (Active, true, PostOnly),
+            (Paused, false, Reject),
+            (Paused, true, Reject),
+            (Revoked, false, Reject),
+            (Revoked, true, Reject),
+        ];
+        for (status, paused, expected) in table {
+            let got = gate(status, paused, agent(), AutomationStage::PullRequest);
+            assert_eq!(got, expected, "{status:?} automation_paused={paused}");
+        }
+    }
+
+    #[test]
+    fn receive_stop_and_revoke_reject_whatever_else_is_set() {
+        for status in [IngressStatus::Paused, IngressStatus::Revoked] {
+            for paused in [false, true] {
+                for assigned in [None, agent()] {
+                    for stage in STAGES {
+                        let got = gate(status, paused, assigned, stage);
+                        assert_eq!(got, IngressGate::Reject, "{status:?} {paused} {stage:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn active_address_without_agent_or_notify_only_posts_without_job() {
+        for stage in STAGES {
+            let got = gate(IngressStatus::Active, false, None, stage);
+            assert_eq!(got, IngressGate::PostOnly, "no agent, {stage:?}");
+        }
+        let got = gate(
+            IngressStatus::Active,
+            false,
+            agent(),
+            AutomationStage::NotifyOnly,
+        );
+        assert_eq!(got, IngressGate::PostOnly);
+        for stage in [AutomationStage::OpenWork, AutomationStage::PullRequest] {
+            assert_eq!(
+                gate(IngressStatus::Active, false, agent(), stage),
+                IngressGate::NextChecks,
+                "{stage:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_both_switches_on_reach_the_next_checks() {
+        let mut next = 0;
+        let mut rejected = 0;
+        for status in STATUSES {
+            for paused in [false, true] {
+                for assigned in [None, agent()] {
+                    for stage in STAGES {
+                        match gate(status, paused, assigned, stage) {
+                            IngressGate::NextChecks => next += 1,
+                            IngressGate::Reject => rejected += 1,
+                            IngressGate::PostOnly => {}
+                        }
+                    }
+                }
+            }
+        }
+        // 36 states: 24 reject (paused/revoked), 2 reach the next checks.
+        assert_eq!((rejected, next), (24, 2));
+    }
+
+    #[test]
+    fn the_gate_reads_address_state_only() {
+        // A delivery body cannot be passed: the signature is pinned here.
+        let pinned: fn(&AddressGateState) -> IngressGate = ingress_gate;
+        let state = AddressGateState {
+            ingress_status: IngressStatus::Active,
+            automation_paused: true,
+            assigned_agent_id: agent(),
+            automation_stage: AutomationStage::PullRequest,
+        };
+        assert_eq!(pinned(&state), IngressGate::PostOnly);
+    }
+}
