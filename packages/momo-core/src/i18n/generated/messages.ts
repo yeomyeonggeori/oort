@@ -2513,6 +2513,87 @@ export const messageKeys = [
   "expressions.suggest.replaced",
   "expressions.suggest.settingHint",
   "expressions.suggest.settingLabel",
+  "hostedAgents.list.create",
+  "hostedAgents.list.emptyDetail",
+  "hostedAgents.list.emptyTitle",
+  "hostedAgents.list.loadFailed",
+  "hostedAgents.listChip.expiredMeta",
+  "hostedAgents.listChip.methodAddress",
+  "hostedAgents.listChip.methodCredential",
+  "hostedAgents.listChip.pendingMeta",
+  "hostedAgents.listChip.statusActive",
+  "hostedAgents.listChip.statusDetected",
+  "hostedAgents.listChip.statusExpired",
+  "hostedAgents.listChip.statusPending",
+  "hostedAgents.oauthAddress.copied",
+  "hostedAgents.oauthAddress.copy",
+  "hostedAgents.oauthAddress.due",
+  "hostedAgents.oauthAddress.lead",
+  "hostedAgents.oauthAddress.pasted",
+  "hostedAgents.oauthAddress.serverUnknown",
+  "hostedAgents.oauthAddress.title",
+  "hostedAgents.oauthAddress.todoApprove",
+  "hostedAgents.oauthAddress.todoOpen",
+  "hostedAgents.oauthAddress.todoPaste",
+  "hostedAgents.oauthAddress.todoTitle",
+  "hostedAgents.oauthConnected.detail",
+  "hostedAgents.oauthConnected.disconnectNote",
+  "hostedAgents.oauthConnected.finishingDetail",
+  "hostedAgents.oauthConnected.finishingTitle",
+  "hostedAgents.oauthConnected.noChannelDetail",
+  "hostedAgents.oauthConnected.noChannelNote",
+  "hostedAgents.oauthConnected.title",
+  "hostedAgents.oauthConnected.tryAction",
+  "hostedAgents.oauthConnected.tryDetail",
+  "hostedAgents.oauthConnected.tryTitle",
+  "hostedAgents.oauthExpired.addressKept",
+  "hostedAgents.oauthExpired.detail",
+  "hostedAgents.oauthExpired.handleBound",
+  "hostedAgents.oauthExpired.noReissue",
+  "hostedAgents.oauthExpired.reconnect",
+  "hostedAgents.oauthExpired.reissueRejected",
+  "hostedAgents.oauthExpired.title",
+  "hostedAgents.oauthMethod.addressDetail",
+  "hostedAgents.oauthMethod.addressTitle",
+  "hostedAgents.oauthMethod.checkFailed",
+  "hostedAgents.oauthMethod.continue",
+  "hostedAgents.oauthMethod.credentialDetail",
+  "hostedAgents.oauthMethod.credentialTitle",
+  "hostedAgents.oauthMethod.lead",
+  "hostedAgents.oauthMethod.lockedNote",
+  "hostedAgents.oauthMethod.recommended",
+  "hostedAgents.oauthMethod.title",
+  "hostedAgents.oauthName.back",
+  "hostedAgents.oauthName.createFailed",
+  "hostedAgents.oauthName.handleHint",
+  "hostedAgents.oauthName.handleLabel",
+  "hostedAgents.oauthName.lead",
+  "hostedAgents.oauthName.nameLabel",
+  "hostedAgents.oauthName.newAgentNote",
+  "hostedAgents.oauthName.submit",
+  "hostedAgents.oauthName.submitting",
+  "hostedAgents.oauthName.title",
+  "hostedAgents.oauthSteps.address",
+  "hostedAgents.oauthSteps.connected",
+  "hostedAgents.oauthSteps.counter",
+  "hostedAgents.oauthSteps.method",
+  "hostedAgents.oauthSteps.name",
+  "hostedAgents.oauthSteps.wait",
+  "hostedAgents.oauthWait.checking",
+  "hostedAgents.oauthWait.checkNow",
+  "hostedAgents.oauthWait.closeNote",
+  "hostedAgents.oauthWait.copyAgain",
+  "hostedAgents.oauthWait.endsAround",
+  "hostedAgents.oauthWait.estimateNote",
+  "hostedAgents.oauthWait.lead",
+  "hostedAgents.oauthWait.loadFailedDetail",
+  "hostedAgents.oauthWait.loadFailedTitle",
+  "hostedAgents.oauthWait.lockedNote",
+  "hostedAgents.oauthWait.remaining",
+  "hostedAgents.oauthWait.soonNote",
+  "hostedAgents.oauthWait.timeLeftLabel",
+  "hostedAgents.oauthWait.title",
+  "hostedAgents.oauthWait.until",
   "huddles.bar.allowMicrophone",
   "huddles.bar.connecting",
   "huddles.bar.joined",
@@ -9659,6 +9740,123 @@ export const argumentSpecs = {
   },
   "expressions.suggest.settingHint": {},
   "expressions.suggest.settingLabel": {},
+  "hostedAgents.list.create": {},
+  "hostedAgents.list.emptyDetail": {},
+  "hostedAgents.list.emptyTitle": {},
+  "hostedAgents.list.loadFailed": {},
+  "hostedAgents.listChip.expiredMeta": {},
+  "hostedAgents.listChip.methodAddress": {},
+  "hostedAgents.listChip.methodCredential": {},
+  "hostedAgents.listChip.pendingMeta": {},
+  "hostedAgents.listChip.statusActive": {},
+  "hostedAgents.listChip.statusDetected": {},
+  "hostedAgents.listChip.statusExpired": {},
+  "hostedAgents.listChip.statusPending": {},
+  "hostedAgents.oauthAddress.copied": {},
+  "hostedAgents.oauthAddress.copy": {},
+  "hostedAgents.oauthAddress.due": {
+    "endsAt": "string",
+    "minutes": "number"
+  },
+  "hostedAgents.oauthAddress.lead": {},
+  "hostedAgents.oauthAddress.pasted": {},
+  "hostedAgents.oauthAddress.serverUnknown": {},
+  "hostedAgents.oauthAddress.title": {},
+  "hostedAgents.oauthAddress.todoApprove": {},
+  "hostedAgents.oauthAddress.todoOpen": {},
+  "hostedAgents.oauthAddress.todoPaste": {},
+  "hostedAgents.oauthAddress.todoTitle": {},
+  "hostedAgents.oauthConnected.detail": {
+    "channels": "string",
+    "handle": "string",
+    "name": "string",
+    "nameJosa": "string"
+  },
+  "hostedAgents.oauthConnected.disconnectNote": {},
+  "hostedAgents.oauthConnected.finishingDetail": {
+    "minutes": "number"
+  },
+  "hostedAgents.oauthConnected.finishingTitle": {},
+  "hostedAgents.oauthConnected.noChannelDetail": {},
+  "hostedAgents.oauthConnected.noChannelNote": {},
+  "hostedAgents.oauthConnected.title": {},
+  "hostedAgents.oauthConnected.tryAction": {
+    "channel": "string"
+  },
+  "hostedAgents.oauthConnected.tryDetail": {
+    "handle": "string",
+    "handleJosa": "string"
+  },
+  "hostedAgents.oauthConnected.tryTitle": {
+    "channel": "string"
+  },
+  "hostedAgents.oauthExpired.addressKept": {},
+  "hostedAgents.oauthExpired.detail": {
+    "minutes": "number"
+  },
+  "hostedAgents.oauthExpired.handleBound": {
+    "handle": "string",
+    "handleJosa": "string"
+  },
+  "hostedAgents.oauthExpired.noReissue": {},
+  "hostedAgents.oauthExpired.reconnect": {},
+  "hostedAgents.oauthExpired.reissueRejected": {},
+  "hostedAgents.oauthExpired.title": {},
+  "hostedAgents.oauthMethod.addressDetail": {},
+  "hostedAgents.oauthMethod.addressTitle": {},
+  "hostedAgents.oauthMethod.checkFailed": {},
+  "hostedAgents.oauthMethod.continue": {},
+  "hostedAgents.oauthMethod.credentialDetail": {},
+  "hostedAgents.oauthMethod.credentialTitle": {},
+  "hostedAgents.oauthMethod.lead": {},
+  "hostedAgents.oauthMethod.lockedNote": {},
+  "hostedAgents.oauthMethod.recommended": {},
+  "hostedAgents.oauthMethod.title": {},
+  "hostedAgents.oauthName.back": {},
+  "hostedAgents.oauthName.createFailed": {},
+  "hostedAgents.oauthName.handleHint": {},
+  "hostedAgents.oauthName.handleLabel": {},
+  "hostedAgents.oauthName.lead": {},
+  "hostedAgents.oauthName.nameLabel": {},
+  "hostedAgents.oauthName.newAgentNote": {},
+  "hostedAgents.oauthName.submit": {},
+  "hostedAgents.oauthName.submitting": {},
+  "hostedAgents.oauthName.title": {},
+  "hostedAgents.oauthSteps.address": {},
+  "hostedAgents.oauthSteps.connected": {},
+  "hostedAgents.oauthSteps.counter": {
+    "current": "number",
+    "step": "string",
+    "total": "number"
+  },
+  "hostedAgents.oauthSteps.method": {},
+  "hostedAgents.oauthSteps.name": {},
+  "hostedAgents.oauthSteps.wait": {},
+  "hostedAgents.oauthWait.checking": {},
+  "hostedAgents.oauthWait.checkNow": {},
+  "hostedAgents.oauthWait.closeNote": {},
+  "hostedAgents.oauthWait.copyAgain": {},
+  "hostedAgents.oauthWait.endsAround": {
+    "endsAt": "string"
+  },
+  "hostedAgents.oauthWait.estimateNote": {
+    "createdAt": "string",
+    "minutes": "number"
+  },
+  "hostedAgents.oauthWait.lead": {},
+  "hostedAgents.oauthWait.loadFailedDetail": {},
+  "hostedAgents.oauthWait.loadFailedTitle": {},
+  "hostedAgents.oauthWait.lockedNote": {},
+  "hostedAgents.oauthWait.remaining": {
+    "minutes": "number",
+    "seconds": "number"
+  },
+  "hostedAgents.oauthWait.soonNote": {},
+  "hostedAgents.oauthWait.timeLeftLabel": {},
+  "hostedAgents.oauthWait.title": {},
+  "hostedAgents.oauthWait.until": {
+    "endsAt": "string"
+  },
   "huddles.bar.allowMicrophone": {},
   "huddles.bar.connecting": {},
   "huddles.bar.joined": {},
@@ -17379,6 +17577,87 @@ export interface MessageArgs {
   "expressions.suggest.replaced": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "hostedAgents.list.create": Record<string, never>;
+  "hostedAgents.list.emptyDetail": Record<string, never>;
+  "hostedAgents.list.emptyTitle": Record<string, never>;
+  "hostedAgents.list.loadFailed": Record<string, never>;
+  "hostedAgents.listChip.expiredMeta": Record<string, never>;
+  "hostedAgents.listChip.methodAddress": Record<string, never>;
+  "hostedAgents.listChip.methodCredential": Record<string, never>;
+  "hostedAgents.listChip.pendingMeta": Record<string, never>;
+  "hostedAgents.listChip.statusActive": Record<string, never>;
+  "hostedAgents.listChip.statusDetected": Record<string, never>;
+  "hostedAgents.listChip.statusExpired": Record<string, never>;
+  "hostedAgents.listChip.statusPending": Record<string, never>;
+  "hostedAgents.oauthAddress.copied": Record<string, never>;
+  "hostedAgents.oauthAddress.copy": Record<string, never>;
+  "hostedAgents.oauthAddress.due": { endsAt: string; minutes: number };
+  "hostedAgents.oauthAddress.lead": Record<string, never>;
+  "hostedAgents.oauthAddress.pasted": Record<string, never>;
+  "hostedAgents.oauthAddress.serverUnknown": Record<string, never>;
+  "hostedAgents.oauthAddress.title": Record<string, never>;
+  "hostedAgents.oauthAddress.todoApprove": Record<string, never>;
+  "hostedAgents.oauthAddress.todoOpen": Record<string, never>;
+  "hostedAgents.oauthAddress.todoPaste": Record<string, never>;
+  "hostedAgents.oauthAddress.todoTitle": Record<string, never>;
+  "hostedAgents.oauthConnected.detail": { channels: string; handle: string; name: string; nameJosa: string };
+  "hostedAgents.oauthConnected.disconnectNote": Record<string, never>;
+  "hostedAgents.oauthConnected.finishingDetail": { minutes: number };
+  "hostedAgents.oauthConnected.finishingTitle": Record<string, never>;
+  "hostedAgents.oauthConnected.noChannelDetail": Record<string, never>;
+  "hostedAgents.oauthConnected.noChannelNote": Record<string, never>;
+  "hostedAgents.oauthConnected.title": Record<string, never>;
+  "hostedAgents.oauthConnected.tryAction": { channel: string };
+  "hostedAgents.oauthConnected.tryDetail": { handle: string; handleJosa: string };
+  "hostedAgents.oauthConnected.tryTitle": { channel: string };
+  "hostedAgents.oauthExpired.addressKept": Record<string, never>;
+  "hostedAgents.oauthExpired.detail": { minutes: number };
+  "hostedAgents.oauthExpired.handleBound": { handle: string; handleJosa: string };
+  "hostedAgents.oauthExpired.noReissue": Record<string, never>;
+  "hostedAgents.oauthExpired.reconnect": Record<string, never>;
+  "hostedAgents.oauthExpired.reissueRejected": Record<string, never>;
+  "hostedAgents.oauthExpired.title": Record<string, never>;
+  "hostedAgents.oauthMethod.addressDetail": Record<string, never>;
+  "hostedAgents.oauthMethod.addressTitle": Record<string, never>;
+  "hostedAgents.oauthMethod.checkFailed": Record<string, never>;
+  "hostedAgents.oauthMethod.continue": Record<string, never>;
+  "hostedAgents.oauthMethod.credentialDetail": Record<string, never>;
+  "hostedAgents.oauthMethod.credentialTitle": Record<string, never>;
+  "hostedAgents.oauthMethod.lead": Record<string, never>;
+  "hostedAgents.oauthMethod.lockedNote": Record<string, never>;
+  "hostedAgents.oauthMethod.recommended": Record<string, never>;
+  "hostedAgents.oauthMethod.title": Record<string, never>;
+  "hostedAgents.oauthName.back": Record<string, never>;
+  "hostedAgents.oauthName.createFailed": Record<string, never>;
+  "hostedAgents.oauthName.handleHint": Record<string, never>;
+  "hostedAgents.oauthName.handleLabel": Record<string, never>;
+  "hostedAgents.oauthName.lead": Record<string, never>;
+  "hostedAgents.oauthName.nameLabel": Record<string, never>;
+  "hostedAgents.oauthName.newAgentNote": Record<string, never>;
+  "hostedAgents.oauthName.submit": Record<string, never>;
+  "hostedAgents.oauthName.submitting": Record<string, never>;
+  "hostedAgents.oauthName.title": Record<string, never>;
+  "hostedAgents.oauthSteps.address": Record<string, never>;
+  "hostedAgents.oauthSteps.connected": Record<string, never>;
+  "hostedAgents.oauthSteps.counter": { current: number; step: string; total: number };
+  "hostedAgents.oauthSteps.method": Record<string, never>;
+  "hostedAgents.oauthSteps.name": Record<string, never>;
+  "hostedAgents.oauthSteps.wait": Record<string, never>;
+  "hostedAgents.oauthWait.checking": Record<string, never>;
+  "hostedAgents.oauthWait.checkNow": Record<string, never>;
+  "hostedAgents.oauthWait.closeNote": Record<string, never>;
+  "hostedAgents.oauthWait.copyAgain": Record<string, never>;
+  "hostedAgents.oauthWait.endsAround": { endsAt: string };
+  "hostedAgents.oauthWait.estimateNote": { createdAt: string; minutes: number };
+  "hostedAgents.oauthWait.lead": Record<string, never>;
+  "hostedAgents.oauthWait.loadFailedDetail": Record<string, never>;
+  "hostedAgents.oauthWait.loadFailedTitle": Record<string, never>;
+  "hostedAgents.oauthWait.lockedNote": Record<string, never>;
+  "hostedAgents.oauthWait.remaining": { minutes: number; seconds: number };
+  "hostedAgents.oauthWait.soonNote": Record<string, never>;
+  "hostedAgents.oauthWait.timeLeftLabel": Record<string, never>;
+  "hostedAgents.oauthWait.title": Record<string, never>;
+  "hostedAgents.oauthWait.until": { endsAt: string };
   "huddles.bar.allowMicrophone": Record<string, never>;
   "huddles.bar.connecting": Record<string, never>;
   "huddles.bar.joined": Record<string, never>;

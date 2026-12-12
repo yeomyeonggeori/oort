@@ -2955,6 +2955,808 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "hostedAgents.list.create": [
+    {
+      "type": 0,
+      "value": "Créer une connexion"
+    }
+  ],
+  "hostedAgents.list.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Faites entrer comme membres des agents qui tournent ailleurs."
+    }
+  ],
+  "hostedAgents.list.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Aucune connexion pour l'instant."
+    }
+  ],
+  "hostedAgents.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste des connexions. Vérifiez votre réseau et réessayez."
+    }
+  ],
+  "hostedAgents.listChip.expiredMeta": [
+    {
+      "type": 0,
+      "value": "À recréer"
+    }
+  ],
+  "hostedAgents.listChip.methodAddress": [
+    {
+      "type": 0,
+      "value": "Connexion par adresse"
+    }
+  ],
+  "hostedAgents.listChip.methodCredential": [
+    {
+      "type": 0,
+      "value": "Valeur de connexion"
+    }
+  ],
+  "hostedAgents.listChip.pendingMeta": [
+    {
+      "type": 0,
+      "value": "En attente du consentement"
+    }
+  ],
+  "hostedAgents.listChip.statusActive": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "hostedAgents.listChip.statusDetected": [
+    {
+      "type": 0,
+      "value": "Détectée"
+    }
+  ],
+  "hostedAgents.listChip.statusExpired": [
+    {
+      "type": 0,
+      "value": "Expirée"
+    }
+  ],
+  "hostedAgents.listChip.statusPending": [
+    {
+      "type": 0,
+      "value": "En attente de connexion"
+    }
+  ],
+  "hostedAgents.oauthAddress.copied": [
+    {
+      "type": 0,
+      "value": "Copiée"
+    }
+  ],
+  "hostedAgents.oauthAddress.copy": [
+    {
+      "type": 0,
+      "value": "Copier l'adresse"
+    }
+  ],
+  "hostedAgents.oauthAddress.due": [
+    {
+      "type": 0,
+      "value": "Terminez l'approbation avant "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": ". Après "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", il faudra vous reconnecter."
+    }
+  ],
+  "hostedAgents.oauthAddress.lead": [
+    {
+      "type": 0,
+      "value": "Cette adresse est tout ce que vous avez à copier."
+    }
+  ],
+  "hostedAgents.oauthAddress.pasted": [
+    {
+      "type": 0,
+      "value": "C'est collé"
+    }
+  ],
+  "hostedAgents.oauthAddress.serverUnknown": [
+    {
+      "type": 0,
+      "value": "Cet appareil n'a pas pu lire l'adresse du serveur auquel il est connecté, l'adresse ne peut donc pas être affichée. Vérifiez l'adresse du serveur dans les réglages, puis rouvrez cette fenêtre."
+    }
+  ],
+  "hostedAgents.oauthAddress.title": [
+    {
+      "type": 0,
+      "value": "Copiez l'adresse et collez-la dans ce service"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoApprove": [
+    {
+      "type": 0,
+      "value": "Quand l'écran oort s'ouvre, choisissez les canaux et approuvez."
+    }
+  ],
+  "hostedAgents.oauthAddress.todoOpen": [
+    {
+      "type": 0,
+      "value": "Dans les réglages, ouvrez « Ajouter un connecteur (serveur MCP) »."
+    }
+  ],
+  "hostedAgents.oauthAddress.todoPaste": [
+    {
+      "type": 0,
+      "value": "Collez-la dans le champ d'adresse. Si on vous demande de choisir l'authentification, choisissez OAuth."
+    }
+  ],
+  "hostedAgents.oauthAddress.todoTitle": [
+    {
+      "type": 0,
+      "value": "À faire dans ce service"
+    }
+  ],
+  "hostedAgents.oauthConnected.detail": [
+    {
+      "type": 0,
+      "value": "Vous pouvez appeler "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") dans les canaux approuvés "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "nameJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.disconnectNote": [
+    {
+      "type": 0,
+      "value": "Pour le déconnecter, appuyez sur « Déconnecter » dans les détails de l'agent."
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingDetail": [
+    {
+      "type": 0,
+      "value": "Cela change dès que ce service a terminé la connexion. Cela prend généralement moins de "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingTitle": [
+    {
+      "type": 0,
+      "value": "Approuvé. Finalisation de la connexion"
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelDetail": [
+    {
+      "type": 0,
+      "value": "Aucun canal n'est encore approuvé, il n'y a donc nulle part où l'appeler."
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelNote": [
+    {
+      "type": 0,
+      "value": "Aucun canal n'a été choisi sur leur écran d'approbation. Une fois un canal approuvé, vous pourrez l'y appeler."
+    }
+  ],
+  "hostedAgents.oauthConnected.title": [
+    {
+      "type": 0,
+      "value": "Connecté"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryAction": [
+    {
+      "type": 0,
+      "value": "L'appeler dans "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryDetail": [
+    {
+      "type": 0,
+      "value": "Appelez @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " et il répond sur place."
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.tryTitle": [
+    {
+      "type": 0,
+      "value": "Essayez de l'appeler dans "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.oauthExpired.addressKept": [
+    {
+      "type": 0,
+      "value": "L'adresse collée dans ce service reste utilisable."
+    }
+  ],
+  "hostedAgents.oauthExpired.detail": [
+    {
+      "type": 0,
+      "value": "Aucune approbation n'est arrivée en "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Reconnectez-vous depuis le début."
+    }
+  ],
+  "hostedAgents.oauthExpired.handleBound": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " est lié à cette connexion. Choisissez un autre @nom pour la nouvelle connexion."
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthExpired.noReissue": [
+    {
+      "type": 0,
+      "value": "Les connexions par adresse n'ont pas de valeur à réémettre, il n'y a donc pas de « Réémettre »."
+    }
+  ],
+  "hostedAgents.oauthExpired.reconnect": [
+    {
+      "type": 0,
+      "value": "Se reconnecter"
+    }
+  ],
+  "hostedAgents.oauthExpired.reissueRejected": [
+    {
+      "type": 0,
+      "value": "Cette connexion n'a pas de valeur à réémettre. Créez une nouvelle connexion."
+    }
+  ],
+  "hostedAgents.oauthExpired.title": [
+    {
+      "type": 0,
+      "value": "Le délai est écoulé, la connexion n'a pas abouti"
+    }
+  ],
+  "hostedAgents.oauthMethod.addressDetail": [
+    {
+      "type": 0,
+      "value": "Collez l'adresse oort dans ce service et approuvez sur l'écran qui s'ouvre. Aucun secret à transférer."
+    }
+  ],
+  "hostedAgents.oauthMethod.addressTitle": [
+    {
+      "type": 0,
+      "value": "Connecter avec une adresse"
+    }
+  ],
+  "hostedAgents.oauthMethod.checkFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier si la connexion par adresse est disponible. Vous pouvez vous connecter dès maintenant avec une valeur de connexion."
+    }
+  ],
+  "hostedAgents.oauthMethod.continue": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialDetail": [
+    {
+      "type": 0,
+      "value": "Saisissez directement dans les réglages de ce service une valeur créée par oort. À utiliser quand le service n'accepte pas les connexions par adresse."
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialTitle": [
+    {
+      "type": 0,
+      "value": "Connecter en copiant une valeur de connexion"
+    }
+  ],
+  "hostedAgents.oauthMethod.lead": [
+    {
+      "type": 0,
+      "value": "Faites venir dans cette équipe un agent que vous utilisez déjà ailleurs. Choisissez la méthode acceptée par ce service."
+    }
+  ],
+  "hostedAgents.oauthMethod.lockedNote": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas changer de méthode une fois la connexion créée. Pour en changer, créez une nouvelle connexion."
+    }
+  ],
+  "hostedAgents.oauthMethod.recommended": [
+    {
+      "type": 0,
+      "value": "Recommandé"
+    }
+  ],
+  "hostedAgents.oauthMethod.title": [
+    {
+      "type": 0,
+      "value": "Comment voulez-vous le connecter ?"
+    }
+  ],
+  "hostedAgents.oauthName.back": [
+    {
+      "type": 0,
+      "value": "Retour"
+    }
+  ],
+  "hostedAgents.oauthName.createFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer la connexion. Ce serveur n'accepte pas les connexions par adresse pour le moment. Pour utiliser une valeur de connexion, revenez en arrière et choisissez une autre méthode."
+    }
+  ],
+  "hostedAgents.oauthName.handleHint": [
+    {
+      "type": 0,
+      "value": "Utilisez des minuscules, des chiffres, des traits d'union et des tirets bas."
+    }
+  ],
+  "hostedAgents.oauthName.handleLabel": [
+    {
+      "type": 0,
+      "value": "Nom pour l'appeler dans les canaux"
+    }
+  ],
+  "hostedAgents.oauthName.lead": [
+    {
+      "type": 0,
+      "value": "Vos coéquipiers verront ce nom dans les listes et les conversations, et l'utiliseront pour l'appeler dans les canaux."
+    }
+  ],
+  "hostedAgents.oauthName.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "hostedAgents.oauthName.newAgentNote": [
+    {
+      "type": 0,
+      "value": "Un nouvel agent, utilisé uniquement par cette connexion, est créé. Il ne s'ajoute pas à un agent existant."
+    }
+  ],
+  "hostedAgents.oauthName.submit": [
+    {
+      "type": 0,
+      "value": "Obtenir l'adresse"
+    }
+  ],
+  "hostedAgents.oauthName.submitting": [
+    {
+      "type": 0,
+      "value": "Création de l'adresse"
+    }
+  ],
+  "hostedAgents.oauthName.title": [
+    {
+      "type": 0,
+      "value": "Comment l'appeler ?"
+    }
+  ],
+  "hostedAgents.oauthSteps.address": [
+    {
+      "type": 0,
+      "value": "Coller l'adresse"
+    }
+  ],
+  "hostedAgents.oauthSteps.connected": [
+    {
+      "type": 0,
+      "value": "Connecté"
+    }
+  ],
+  "hostedAgents.oauthSteps.counter": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "hostedAgents.oauthSteps.method": [
+    {
+      "type": 0,
+      "value": "Méthode"
+    }
+  ],
+  "hostedAgents.oauthSteps.name": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "hostedAgents.oauthSteps.wait": [
+    {
+      "type": 0,
+      "value": "Attendre l'approbation"
+    }
+  ],
+  "hostedAgents.oauthWait.checking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "hostedAgents.oauthWait.checkNow": [
+    {
+      "type": 0,
+      "value": "Vérifier maintenant"
+    }
+  ],
+  "hostedAgents.oauthWait.closeNote": [
+    {
+      "type": 0,
+      "value": "Fermer n'interrompt pas l'attente. Vous pouvez la rouvrir depuis la liste des connexions."
+    }
+  ],
+  "hostedAgents.oauthWait.copyAgain": [
+    {
+      "type": 0,
+      "value": "Copier à nouveau l'adresse"
+    }
+  ],
+  "hostedAgents.oauthWait.endsAround": [
+    {
+      "type": 0,
+      "value": "Se termine vers "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    }
+  ],
+  "hostedAgents.oauthWait.estimateNote": [
+    {
+      "type": 0,
+      "value": "Cette fenêtre a été rouverte : le temps restant exact est inconnu. C'est "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " après la création de la connexion ("
+    },
+    {
+      "type": 1,
+      "value": "createdAt"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "hostedAgents.oauthWait.lead": [
+    {
+      "type": 0,
+      "value": "La connexion se fait dès que vous approuvez sur l'écran oort ouvert par ce service. Vous pouvez laisser cette fenêtre ouverte en attendant."
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "Vérifiez votre réseau et réessayez."
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedTitle": [
+    {
+      "type": 0,
+      "value": "Impossible de charger l'état de la connexion"
+    }
+  ],
+  "hostedAgents.oauthWait.lockedNote": [
+    {
+      "type": 0,
+      "value": "Tant que vous n'avez pas approuvé, cet agent ne peut rien lire."
+    }
+  ],
+  "hostedAgents.oauthWait.remaining": [
+    {
+      "type": 0,
+      "value": "Il reste "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "=0": {
+          "value": []
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute "
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes "
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seconde"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " secondes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthWait.soonNote": [
+    {
+      "type": 0,
+      "value": "Bientôt terminé. Terminez l'approbation sur leur écran."
+    }
+  ],
+  "hostedAgents.oauthWait.timeLeftLabel": [
+    {
+      "type": 0,
+      "value": "Temps restant"
+    }
+  ],
+  "hostedAgents.oauthWait.title": [
+    {
+      "type": 0,
+      "value": "En attente d'approbation de l'autre côté"
+    }
+  ],
+  "hostedAgents.oauthWait.until": [
+    {
+      "type": 0,
+      "value": "Jusqu'à "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    }
+  ],
   "huddles.bar.connecting": [
     {
       "type": 0,

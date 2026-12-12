@@ -2779,6 +2779,750 @@ export const catalog: MessageCatalog = {
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
     }
   ],
+  "hostedAgents.list.create": [
+    {
+      "type": 0,
+      "value": "建立連線"
+    }
+  ],
+  "hostedAgents.list.emptyDetail": [
+    {
+      "type": 0,
+      "value": "把在別處執行的代理加入為成員。"
+    }
+  ],
+  "hostedAgents.list.emptyTitle": [
+    {
+      "type": 0,
+      "value": "還沒有連線。"
+    }
+  ],
+  "hostedAgents.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入連線清單。請檢查網路後重試。"
+    }
+  ],
+  "hostedAgents.listChip.expiredMeta": [
+    {
+      "type": 0,
+      "value": "需要重新建立"
+    }
+  ],
+  "hostedAgents.listChip.methodAddress": [
+    {
+      "type": 0,
+      "value": "網址連線"
+    }
+  ],
+  "hostedAgents.listChip.methodCredential": [
+    {
+      "type": 0,
+      "value": "連線值"
+    }
+  ],
+  "hostedAgents.listChip.pendingMeta": [
+    {
+      "type": 0,
+      "value": "等待同意"
+    }
+  ],
+  "hostedAgents.listChip.statusActive": [
+    {
+      "type": 0,
+      "value": "啟用中"
+    }
+  ],
+  "hostedAgents.listChip.statusDetected": [
+    {
+      "type": 0,
+      "value": "已偵測"
+    }
+  ],
+  "hostedAgents.listChip.statusExpired": [
+    {
+      "type": 0,
+      "value": "已過期"
+    }
+  ],
+  "hostedAgents.listChip.statusPending": [
+    {
+      "type": 0,
+      "value": "等待連線"
+    }
+  ],
+  "hostedAgents.oauthAddress.copied": [
+    {
+      "type": 0,
+      "value": "已複製"
+    }
+  ],
+  "hostedAgents.oauthAddress.copy": [
+    {
+      "type": 0,
+      "value": "複製網址"
+    }
+  ],
+  "hostedAgents.oauthAddress.due": [
+    {
+      "type": 0,
+      "value": "請在 "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": " 前完成核准。超過 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分鐘"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "後需要重新連線。"
+    }
+  ],
+  "hostedAgents.oauthAddress.lead": [
+    {
+      "type": 0,
+      "value": "只需搬運這一行網址。"
+    }
+  ],
+  "hostedAgents.oauthAddress.pasted": [
+    {
+      "type": 0,
+      "value": "已貼上"
+    }
+  ],
+  "hostedAgents.oauthAddress.serverUnknown": [
+    {
+      "type": 0,
+      "value": "此裝置無法讀取所連伺服器的網址，因此無法顯示網址。請在設定中確認伺服器網址後重新開啟此視窗。"
+    }
+  ],
+  "hostedAgents.oauthAddress.title": [
+    {
+      "type": 0,
+      "value": "複製網址並貼到對方服務中"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoApprove": [
+    {
+      "type": 0,
+      "value": "oort 畫面跳出後，選擇頻道並核准。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoOpen": [
+    {
+      "type": 0,
+      "value": "在設定中開啟「新增連接器(MCP 伺服器)」。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoPaste": [
+    {
+      "type": 0,
+      "value": "貼到網址欄。如果要求選擇驗證方式，請選 OAuth。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoTitle": [
+    {
+      "type": 0,
+      "value": "在對方服務中要做的事"
+    }
+  ],
+  "hostedAgents.oauthConnected.detail": [
+    {
+      "type": 0,
+      "value": "可以在已核准的頻道 "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": " 中呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")。"
+    },
+    {
+      "type": 5,
+      "value": "nameJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.disconnectNote": [
+    {
+      "type": 0,
+      "value": "如需中斷，請在代理詳情中點「中斷連線」。"
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingDetail": [
+    {
+      "type": 0,
+      "value": "對方服務完成連線後會立即更新。通常在 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分鐘"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "內完成。"
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingTitle": [
+    {
+      "type": 0,
+      "value": "已獲核准，正在完成連線"
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelDetail": [
+    {
+      "type": 0,
+      "value": "還沒有已核准的頻道，暫時無處呼叫。"
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelNote": [
+    {
+      "type": 0,
+      "value": "對方的核准畫面上沒有選擇頻道。核准頻道後即可在該頻道中呼叫。"
+    }
+  ],
+  "hostedAgents.oauthConnected.title": [
+    {
+      "type": 0,
+      "value": "已連線"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryAction": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中呼叫"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryDetail": [
+    {
+      "type": 0,
+      "value": "輸入 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 呼叫，它會當場回覆。"
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.tryTitle": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中試著呼叫一下"
+    }
+  ],
+  "hostedAgents.oauthExpired.addressKept": [
+    {
+      "type": 0,
+      "value": "貼在對方服務中的網址仍可繼續使用。"
+    }
+  ],
+  "hostedAgents.oauthExpired.detail": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分鐘"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "內未收到核准。請從頭重新連線。"
+    }
+  ],
+  "hostedAgents.oauthExpired.handleBound": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 已綁定到此連線。新連線請另取一個 @名稱。"
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthExpired.noReissue": [
+    {
+      "type": 0,
+      "value": "用網址連線時沒有需要重新取得的值，所以沒有「重新核發」。"
+    }
+  ],
+  "hostedAgents.oauthExpired.reconnect": [
+    {
+      "type": 0,
+      "value": "重新連線"
+    }
+  ],
+  "hostedAgents.oauthExpired.reissueRejected": [
+    {
+      "type": 0,
+      "value": "此連線沒有可重新取得的值。請新建連線。"
+    }
+  ],
+  "hostedAgents.oauthExpired.title": [
+    {
+      "type": 0,
+      "value": "已逾時，未能連線"
+    }
+  ],
+  "hostedAgents.oauthMethod.addressDetail": [
+    {
+      "type": 0,
+      "value": "把 oort 網址貼到對方服務裡，在跳出的畫面上核准即可。不需要搬運任何密鑰。"
+    }
+  ],
+  "hostedAgents.oauthMethod.addressTitle": [
+    {
+      "type": 0,
+      "value": "用一行網址連線"
+    }
+  ],
+  "hostedAgents.oauthMethod.checkFailed": [
+    {
+      "type": 0,
+      "value": "無法確認能否用網址連線。現在可以直接用連線值連線。"
+    }
+  ],
+  "hostedAgents.oauthMethod.continue": [
+    {
+      "type": 0,
+      "value": "繼續"
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialDetail": [
+    {
+      "type": 0,
+      "value": "把 oort 產生的值直接填進對方的設定。適用於不支援網址連線的服務。"
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialTitle": [
+    {
+      "type": 0,
+      "value": "複製連線值來連線"
+    }
+  ],
+  "hostedAgents.oauthMethod.lead": [
+    {
+      "type": 0,
+      "value": "把你在別處已經在用的代理帶進這個團隊。請選擇對方服務支援的方式。"
+    }
+  ],
+  "hostedAgents.oauthMethod.lockedNote": [
+    {
+      "type": 0,
+      "value": "連線建立後無法更改方式。如需更改，請新建連線。"
+    }
+  ],
+  "hostedAgents.oauthMethod.recommended": [
+    {
+      "type": 0,
+      "value": "推薦"
+    }
+  ],
+  "hostedAgents.oauthMethod.title": [
+    {
+      "type": 0,
+      "value": "要如何連線？"
+    }
+  ],
+  "hostedAgents.oauthName.back": [
+    {
+      "type": 0,
+      "value": "上一步"
+    }
+  ],
+  "hostedAgents.oauthName.createFailed": [
+    {
+      "type": 0,
+      "value": "無法建立連線。此伺服器目前不接受網址連線。如要使用連線值，請點「上一步」重新選擇方式。"
+    }
+  ],
+  "hostedAgents.oauthName.handleHint": [
+    {
+      "type": 0,
+      "value": "使用小寫英文字母、數字、連字號和底線。"
+    }
+  ],
+  "hostedAgents.oauthName.handleLabel": [
+    {
+      "type": 0,
+      "value": "在頻道中呼叫的名稱"
+    }
+  ],
+  "hostedAgents.oauthName.lead": [
+    {
+      "type": 0,
+      "value": "團隊成員會在清單和對話中看到它，並在頻道裡用它來呼叫。"
+    }
+  ],
+  "hostedAgents.oauthName.nameLabel": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "hostedAgents.oauthName.newAgentNote": [
+    {
+      "type": 0,
+      "value": "會建立一個僅供此連線使用的新代理，不會附加到既有的代理上。"
+    }
+  ],
+  "hostedAgents.oauthName.submit": [
+    {
+      "type": 0,
+      "value": "取得網址"
+    }
+  ],
+  "hostedAgents.oauthName.submitting": [
+    {
+      "type": 0,
+      "value": "正在產生網址"
+    }
+  ],
+  "hostedAgents.oauthName.title": [
+    {
+      "type": 0,
+      "value": "要怎麼稱呼它？"
+    }
+  ],
+  "hostedAgents.oauthSteps.address": [
+    {
+      "type": 0,
+      "value": "貼上網址"
+    }
+  ],
+  "hostedAgents.oauthSteps.connected": [
+    {
+      "type": 0,
+      "value": "已連線"
+    }
+  ],
+  "hostedAgents.oauthSteps.counter": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "hostedAgents.oauthSteps.method": [
+    {
+      "type": 0,
+      "value": "方式"
+    }
+  ],
+  "hostedAgents.oauthSteps.name": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "hostedAgents.oauthSteps.wait": [
+    {
+      "type": 0,
+      "value": "等待核准"
+    }
+  ],
+  "hostedAgents.oauthWait.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查"
+    }
+  ],
+  "hostedAgents.oauthWait.checkNow": [
+    {
+      "type": 0,
+      "value": "立即檢查"
+    }
+  ],
+  "hostedAgents.oauthWait.closeNote": [
+    {
+      "type": 0,
+      "value": "關閉後仍會繼續等待。可以從連線清單重新開啟。"
+    }
+  ],
+  "hostedAgents.oauthWait.copyAgain": [
+    {
+      "type": 0,
+      "value": "再次複製網址"
+    }
+  ],
+  "hostedAgents.oauthWait.endsAround": [
+    {
+      "type": 0,
+      "value": "約 "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": " 結束"
+    }
+  ],
+  "hostedAgents.oauthWait.estimateNote": [
+    {
+      "type": 0,
+      "value": "由於重新開啟了此視窗，無法得知準確的剩餘時間。這是建立連線的時間("
+    },
+    {
+      "type": 1,
+      "value": "createdAt"
+    },
+    {
+      "type": 0,
+      "value": ")加上 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分鐘"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "hostedAgents.oauthWait.lead": [
+    {
+      "type": 0,
+      "value": "在對方服務開啟的 oort 畫面上核准後即可連線。你可以讓這個視窗保持開啟。"
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "請檢查網路後重試。"
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedTitle": [
+    {
+      "type": 0,
+      "value": "無法載入連線狀態"
+    }
+  ],
+  "hostedAgents.oauthWait.lockedNote": [
+    {
+      "type": 0,
+      "value": "核准之前，這個代理什麼都讀不到。"
+    }
+  ],
+  "hostedAgents.oauthWait.remaining": [
+    {
+      "type": 0,
+      "value": "還剩 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "=0": {
+          "value": []
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分 "
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 秒"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthWait.soonNote": [
+    {
+      "type": 0,
+      "value": "即將結束。請在對方畫面上完成核准。"
+    }
+  ],
+  "hostedAgents.oauthWait.timeLeftLabel": [
+    {
+      "type": 0,
+      "value": "剩餘時間"
+    }
+  ],
+  "hostedAgents.oauthWait.title": [
+    {
+      "type": 0,
+      "value": "正在等待對方核准"
+    }
+  ],
+  "hostedAgents.oauthWait.until": [
+    {
+      "type": 0,
+      "value": "截至 "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    }
+  ],
   "huddles.bar.connecting": [
     {
       "type": 0,

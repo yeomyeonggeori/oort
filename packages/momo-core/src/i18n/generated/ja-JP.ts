@@ -2771,6 +2771,734 @@ export const catalog: MessageCatalog = {
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
     }
   ],
+  "hostedAgents.list.create": [
+    {
+      "type": 0,
+      "value": "接続を作成"
+    }
+  ],
+  "hostedAgents.list.emptyDetail": [
+    {
+      "type": 0,
+      "value": "ほかの場所で動くエージェントをメンバーとして迎えます。"
+    }
+  ],
+  "hostedAgents.list.emptyTitle": [
+    {
+      "type": 0,
+      "value": "まだ接続がありません。"
+    }
+  ],
+  "hostedAgents.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "接続一覧を読み込めませんでした。ネットワークを確認して、もう一度お試しください。"
+    }
+  ],
+  "hostedAgents.listChip.expiredMeta": [
+    {
+      "type": 0,
+      "value": "新しく作る必要があります"
+    }
+  ],
+  "hostedAgents.listChip.methodAddress": [
+    {
+      "type": 0,
+      "value": "アドレス接続"
+    }
+  ],
+  "hostedAgents.listChip.methodCredential": [
+    {
+      "type": 0,
+      "value": "接続値"
+    }
+  ],
+  "hostedAgents.listChip.pendingMeta": [
+    {
+      "type": 0,
+      "value": "同意を待っています"
+    }
+  ],
+  "hostedAgents.listChip.statusActive": [
+    {
+      "type": 0,
+      "value": "有効"
+    }
+  ],
+  "hostedAgents.listChip.statusDetected": [
+    {
+      "type": 0,
+      "value": "検出済み"
+    }
+  ],
+  "hostedAgents.listChip.statusExpired": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "hostedAgents.listChip.statusPending": [
+    {
+      "type": 0,
+      "value": "接続待ち"
+    }
+  ],
+  "hostedAgents.oauthAddress.copied": [
+    {
+      "type": 0,
+      "value": "コピーしました"
+    }
+  ],
+  "hostedAgents.oauthAddress.copy": [
+    {
+      "type": 0,
+      "value": "アドレスをコピー"
+    }
+  ],
+  "hostedAgents.oauthAddress.due": [
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": "までに承認を済ませてください。"
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "分"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "を過ぎると新しく接続し直す必要があります。"
+    }
+  ],
+  "hostedAgents.oauthAddress.lead": [
+    {
+      "type": 0,
+      "value": "移すのはこのアドレス1行だけです。"
+    }
+  ],
+  "hostedAgents.oauthAddress.pasted": [
+    {
+      "type": 0,
+      "value": "貼り付けました"
+    }
+  ],
+  "hostedAgents.oauthAddress.serverUnknown": [
+    {
+      "type": 0,
+      "value": "この端末が接続先サーバーのアドレスを読み取れなかったため、アドレスを表示できません。設定でサーバーのアドレスを確認してから、このウィンドウを開き直してください。"
+    }
+  ],
+  "hostedAgents.oauthAddress.title": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーして相手のサービスに貼り付けます"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoApprove": [
+    {
+      "type": 0,
+      "value": "oort の画面が開いたら、チャンネルを選んで承認します。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoOpen": [
+    {
+      "type": 0,
+      "value": "設定で「コネクタ(MCP サーバー)を追加」を開きます。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoPaste": [
+    {
+      "type": 0,
+      "value": "アドレス欄に貼り付けます。認証方式を聞かれたら OAuth です。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoTitle": [
+    {
+      "type": 0,
+      "value": "相手のサービスですること"
+    }
+  ],
+  "hostedAgents.oauthConnected.detail": [
+    {
+      "type": 0,
+      "value": "承認したチャンネル "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": " で "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")を呼べます。"
+    },
+    {
+      "type": 5,
+      "value": "nameJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.disconnectNote": [
+    {
+      "type": 0,
+      "value": "切断したいときは、エージェント詳細の「接続を解除」を押します。"
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingDetail": [
+    {
+      "type": 0,
+      "value": "相手のサービスが接続を終えるとすぐに切り替わります。通常"
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "分"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "以内に終わります。"
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingTitle": [
+    {
+      "type": 0,
+      "value": "承認されました。接続を仕上げています"
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelDetail": [
+    {
+      "type": 0,
+      "value": "承認したチャンネルがまだないため、呼べる場所がありません。"
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelNote": [
+    {
+      "type": 0,
+      "value": "相手の承認画面でチャンネルが選ばれていません。チャンネルを承認すると、そのチャンネルで呼べます。"
+    }
+  ],
+  "hostedAgents.oauthConnected.title": [
+    {
+      "type": 0,
+      "value": "接続しました"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryAction": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " で呼んでみる"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryDetail": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " と呼ぶと、その場で返事します。"
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.tryTitle": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " で一度呼んでみましょう"
+    }
+  ],
+  "hostedAgents.oauthExpired.addressKept": [
+    {
+      "type": 0,
+      "value": "相手のサービスに貼り付けたアドレスはそのまま使えます。"
+    }
+  ],
+  "hostedAgents.oauthExpired.detail": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "分"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "以内に承認がありませんでした。最初から接続し直してください。"
+    }
+  ],
+  "hostedAgents.oauthExpired.handleBound": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " はこの接続に結び付いています。新しい接続には別の @名前を決めます。"
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthExpired.noReissue": [
+    {
+      "type": 0,
+      "value": "アドレスで接続するときは再発行する値がないため、「再発行」はありません。"
+    }
+  ],
+  "hostedAgents.oauthExpired.reconnect": [
+    {
+      "type": 0,
+      "value": "もう一度接続する"
+    }
+  ],
+  "hostedAgents.oauthExpired.reissueRejected": [
+    {
+      "type": 0,
+      "value": "この接続には再発行する値がありません。新しく接続してください。"
+    }
+  ],
+  "hostedAgents.oauthExpired.title": [
+    {
+      "type": 0,
+      "value": "時間が過ぎたため接続されませんでした"
+    }
+  ],
+  "hostedAgents.oauthMethod.addressDetail": [
+    {
+      "type": 0,
+      "value": "oort のアドレスを相手のサービスに貼り付け、表示された画面で承認すれば完了です。移す秘密の値はありません。"
+    }
+  ],
+  "hostedAgents.oauthMethod.addressTitle": [
+    {
+      "type": 0,
+      "value": "アドレス1行で接続"
+    }
+  ],
+  "hostedAgents.oauthMethod.checkFailed": [
+    {
+      "type": 0,
+      "value": "アドレスで接続できるか確認できませんでした。接続値ならすぐに接続できます。"
+    }
+  ],
+  "hostedAgents.oauthMethod.continue": [
+    {
+      "type": 0,
+      "value": "続ける"
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialDetail": [
+    {
+      "type": 0,
+      "value": "oort が作った値を相手の設定に直接入れます。アドレス接続を受け付けないサービスのときに使います。"
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialTitle": [
+    {
+      "type": 0,
+      "value": "接続値を移して接続"
+    }
+  ],
+  "hostedAgents.oauthMethod.lead": [
+    {
+      "type": 0,
+      "value": "ほかの場所ですでに使っているエージェントをこのチームに迎えます。相手のサービスが受け付ける方法を選んでください。"
+    }
+  ],
+  "hostedAgents.oauthMethod.lockedNote": [
+    {
+      "type": 0,
+      "value": "接続を作成した後は方法を変更できません。変更するには新しく接続します。"
+    }
+  ],
+  "hostedAgents.oauthMethod.recommended": [
+    {
+      "type": 0,
+      "value": "おすすめ"
+    }
+  ],
+  "hostedAgents.oauthMethod.title": [
+    {
+      "type": 0,
+      "value": "どの方法で接続しますか?"
+    }
+  ],
+  "hostedAgents.oauthName.back": [
+    {
+      "type": 0,
+      "value": "戻る"
+    }
+  ],
+  "hostedAgents.oauthName.createFailed": [
+    {
+      "type": 0,
+      "value": "接続を作成できませんでした。このサーバーは現在アドレス接続を受け付けていません。接続値で行うには「戻る」から方法を選び直してください。"
+    }
+  ],
+  "hostedAgents.oauthName.handleHint": [
+    {
+      "type": 0,
+      "value": "英小文字、数字、ハイフン、アンダースコアで入力します。"
+    }
+  ],
+  "hostedAgents.oauthName.handleLabel": [
+    {
+      "type": 0,
+      "value": "チャンネルで呼ぶ名前"
+    }
+  ],
+  "hostedAgents.oauthName.lead": [
+    {
+      "type": 0,
+      "value": "チームメンバーが一覧や会話で目にし、チャンネルで呼ぶときの名前です。"
+    }
+  ],
+  "hostedAgents.oauthName.nameLabel": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "hostedAgents.oauthName.newAgentNote": [
+    {
+      "type": 0,
+      "value": "この接続だけが使う新しいエージェントが作られます。既存のエージェントには追加されません。"
+    }
+  ],
+  "hostedAgents.oauthName.submit": [
+    {
+      "type": 0,
+      "value": "アドレスを受け取る"
+    }
+  ],
+  "hostedAgents.oauthName.submitting": [
+    {
+      "type": 0,
+      "value": "アドレスを作成中"
+    }
+  ],
+  "hostedAgents.oauthName.title": [
+    {
+      "type": 0,
+      "value": "何と呼びますか?"
+    }
+  ],
+  "hostedAgents.oauthSteps.address": [
+    {
+      "type": 0,
+      "value": "アドレスを貼り付け"
+    }
+  ],
+  "hostedAgents.oauthSteps.connected": [
+    {
+      "type": 0,
+      "value": "接続済み"
+    }
+  ],
+  "hostedAgents.oauthSteps.counter": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "hostedAgents.oauthSteps.method": [
+    {
+      "type": 0,
+      "value": "方法"
+    }
+  ],
+  "hostedAgents.oauthSteps.name": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "hostedAgents.oauthSteps.wait": [
+    {
+      "type": 0,
+      "value": "承認を待つ"
+    }
+  ],
+  "hostedAgents.oauthWait.checking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "hostedAgents.oauthWait.checkNow": [
+    {
+      "type": 0,
+      "value": "今すぐ確認"
+    }
+  ],
+  "hostedAgents.oauthWait.closeNote": [
+    {
+      "type": 0,
+      "value": "閉じても待機は続きます。接続一覧からもう一度開けます。"
+    }
+  ],
+  "hostedAgents.oauthWait.copyAgain": [
+    {
+      "type": 0,
+      "value": "アドレスをもう一度コピー"
+    }
+  ],
+  "hostedAgents.oauthWait.endsAround": [
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": "ごろに終わります"
+    }
+  ],
+  "hostedAgents.oauthWait.estimateNote": [
+    {
+      "type": 0,
+      "value": "このウィンドウを開き直したため、正確な残り時間はわかりません。接続を作成した時刻("
+    },
+    {
+      "type": 1,
+      "value": "createdAt"
+    },
+    {
+      "type": 0,
+      "value": ")に"
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "分"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "を足した時刻です。"
+    }
+  ],
+  "hostedAgents.oauthWait.lead": [
+    {
+      "type": 0,
+      "value": "相手のサービスが開いた oort の画面で承認すると接続されます。このウィンドウは開いたままで大丈夫です。"
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "ネットワークを確認して、もう一度お試しください。"
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedTitle": [
+    {
+      "type": 0,
+      "value": "接続状態を読み込めませんでした"
+    }
+  ],
+  "hostedAgents.oauthWait.lockedNote": [
+    {
+      "type": 0,
+      "value": "承認するまで、このエージェントは何も読めません。"
+    }
+  ],
+  "hostedAgents.oauthWait.remaining": [
+    {
+      "type": 0,
+      "value": "残り"
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "=0": {
+          "value": []
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "分"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "秒"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthWait.soonNote": [
+    {
+      "type": 0,
+      "value": "まもなく終わります。相手の画面で承認を済ませてください。"
+    }
+  ],
+  "hostedAgents.oauthWait.timeLeftLabel": [
+    {
+      "type": 0,
+      "value": "残り時間"
+    }
+  ],
+  "hostedAgents.oauthWait.title": [
+    {
+      "type": 0,
+      "value": "相手側での承認を待っています"
+    }
+  ],
+  "hostedAgents.oauthWait.until": [
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": "まで"
+    }
+  ],
   "huddles.bar.connecting": [
     {
       "type": 0,
