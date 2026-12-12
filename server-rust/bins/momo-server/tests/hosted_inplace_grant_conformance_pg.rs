@@ -16,7 +16,6 @@
 //!
 //! | `read_tier_6996::the_job_snapshot_and_the_call_threads_follow_the_stored_read_tier_6996` | #6996 | a job's `work.recentMessages` (claim and `oort_job_start`) follows the same floor as the page (③ 8 · ② 4 · ① 3 ids); ①'s thread opens only for a human's mention that made a run of this agent (a run-less mention and another agent's call do not); the agent's own top-level post is not ①; revoked-only reads ①; `after` stays in the floor; inbox events carry no content |
 //! | `read_tier_7014::the_gateway_job_snapshot_follows_the_stored_read_tier_7014` | #7014 | the REST gateway's `payload.recent_messages` follows the same floor at hand-out (no row + layer off: payload equals the queued one · ③ 5 · ② 4 · ① 3 ids); the job's own trigger stays at ① even outside the floor; the workspace's team AI keeps all five at ① (D3 helper exception) |
-//! | `read_tier_7014::the_agent_port_snapshot_needs_messages_read_7014` | #7014 | without `messages:read` the claim and `oort_job_start` carry no `work.recentMessages` (the prompt still rides); with it back the same lease carries the snapshot |
 //! | `read_tier_6982::agent_port_conversation_read_follows_the_stored_read_tier_6982` | #6982 | the conversation read and a claimed job's conversation follow the stored read tier (③ 8 · ② 6 · ① 3 ids); a refused range equals an empty approved channel; a seat with no stored tier reads the whole channel with the access layer off and only its calls with it on |
 //!
 //! Run through `scripts/verify_agent_port_tools.sh` so the database is isolated.
