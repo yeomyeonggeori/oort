@@ -576,6 +576,19 @@ async fn sec07_g1_1_a_mention_queues_a_pending_gateway_job_and_a_private_doorbel
         "the bell is a notification that names the durable row, not the work"
     );
     assert_eq!(bells[0]["data"]["seq"], json!(job_id));
+    // #7023 (ADR-0229 D3): the conversation snapshot stays on the durable row, where the REST
+    // claim holds it to the read tier; the realtime bell never carries it.
+    assert!(
+        job_payload["recent_messages"]
+            .as_array()
+            .is_some_and(|snapshot| !snapshot.is_empty()),
+        "the durable job keeps its snapshot: {job_payload}"
+    );
+    assert!(
+        bells[0]["data"]["payload"].get("recent_messages").is_none(),
+        "the bell must not carry the conversation snapshot: {}",
+        bells[0]
+    );
 }
 
 /// **No bearer, or the legacy secret on an instance that disabled it → 401, and

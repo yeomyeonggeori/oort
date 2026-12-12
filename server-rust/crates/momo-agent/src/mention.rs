@@ -919,6 +919,10 @@ pub fn mention_job_payload(
 /// The realtime wake-up for a BYOA gateway — Swift `agentJobBroadcastPayload`
 /// (:2348-2373). A **notification, not the work item**: it carries the outbox id
 /// so a gateway that receives it (twice, or out of order) claims the durable row.
+///
+/// #7023 (ADR-0229 D3): the queued conversation snapshot (`recent_messages`) never rides the
+/// wake-up. The adapter reads it from the REST claim, which holds it to the agent's stored read
+/// tier at hand-out; a copy on the realtime stream would carry the surrounding messages unfiltered.
 pub fn mention_job_broadcast_payload(
     workspace_id: Uuid,
     agent_member_id: Uuid,
@@ -934,6 +938,7 @@ pub fn mention_job_broadcast_payload(
     );
     let mut inner = job_payload.clone();
     if let Some(object) = inner.as_object_mut() {
+        object.remove("recent_messages");
         object.insert("agent_job_outbox_id".into(), json!(job_outbox_id));
         object.insert("delivery".into(), json!(MENTION_JOB_METHOD_GATEWAY));
     }
@@ -1634,6 +1639,57 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("agentwork:ws"));
+    }
+
+    /// #7023 — the wake-up carries no conversation snapshot: the durable job keeps it (the REST
+    /// claim holds it to the read tier), the realtime bell does not, and nothing else is dropped.
+    #[test]
+    fn the_gateway_wake_up_carries_no_conversation_snapshot() {
+        let agent = candidate();
+        let routing = inherited(&agent);
+        let run_id = Uuid::from_u128(9);
+        let window = [
+            json!({"message_id": Uuid::from_u128(41).to_string(), "body": "surrounding words"}),
+            json!({"message_id": Uuid::from_u128(42).to_string(), "body": "the call"}),
+        ];
+        let job = mention_job_payload(&trigger(), &agent, &routing, run_id, &window, 0, "worker");
+        assert_eq!(
+            job["recent_messages"].as_array().map(Vec::len),
+            Some(2),
+            "the durable job keeps its snapshot: {job}"
+        );
+        let wake = mention_job_broadcast_payload(
+            Uuid::from_u128(1),
+            agent.member_id,
+            77,
+            run_id,
+            &job,
+            1_700_000_000_000,
+        );
+        let inner = wake["data"]["payload"]
+            .as_object()
+            .expect("the bell carries an object");
+        assert!(
+            !inner.contains_key("recent_messages"),
+            "the bell must not carry the snapshot: {wake}"
+        );
+        assert!(
+            !wake.to_string().contains("surrounding words"),
+            "no snapshot text anywhere on the bell: {wake}"
+        );
+        let job_keys: std::collections::BTreeSet<&str> = job
+            .as_object()
+            .expect("job object")
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != "recent_messages")
+            .collect();
+        let bell_keys: std::collections::BTreeSet<&str> = inner
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != "agent_job_outbox_id")
+            .collect();
+        assert_eq!(bell_keys, job_keys, "only the snapshot leaves the bell");
     }
 
     /// One audit schema for all three outcomes, and the fail-closed policy label
