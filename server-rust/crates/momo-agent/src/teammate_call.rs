@@ -573,12 +573,103 @@ pub async fn channel_call_value_in_tx(
 }
 
 /// 한 채널에 앉은 개인 바깥 연결 하나의 팀원 호출 값 — 읽는 응답(설정 화면 · 멘션 고르개)이 싣는
-/// 것은 이 셋뿐이다: 어느 에이전트인가, 누가 주인인가, 지금 값.
+/// 것은 이것뿐이다: 어느 에이전트인가, 누가 주인인가, 지금 값, 그리고 읽는 사람에게 돌려줄 판정의
+/// 재료(주인이 지금 활성 비게스트인가 · 그 채널에 저장된 읽는 단계). (#6976)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChannelCallValue {
     pub agent_member_id: Uuid,
     pub owner_member_id: Uuid,
     pub value: TeammateCallValue,
+    /// 주인이 지금 공간의 활성 비게스트 사람인가(T6). 아니면 아무도 부르지 못한다.
+    pub owner_standing: bool,
+    /// 그 채널에 저장된 읽는 단계(살아 있는 승인 행, 없으면 ①). 응답에는
+    /// [`reported_read_tier`]를 거쳐서만 나간다.
+    pub stored_read_tier: crate::channel_read_grant::ChannelReadTier,
+    /// `agent.connector_owner_human_id` — 앱 권한으로 도는 에이전트면 그 사람만 부른다(E3 · D16).
+    /// 팀원 호출보다 앞선다(ADR-0193 D19 증보 T4 끝 문단).
+    pub connector_owner_member_id: Option<Uuid>,
+    /// 에이전트가 그 채널의 활성 멤버인가 — 아니면 멘션은 아무것도 만들지 않는다.
+    pub agent_in_channel: bool,
+}
+
+/// 주인의 활성 비게스트 여부(T6) — 값 바꾸기 · 두 읽기가 같은 글을 쓴다.
+const OWNER_STANDING_SQL: &str = "EXISTS (SELECT 1 FROM member h \
+                          JOIN workspace_membership wm \
+                            ON wm.workspace_id = h.workspace_id AND wm.member_id = h.id \
+                         WHERE h.workspace_id = a.workspace_id AND h.id = a.personal_external_owner_id \
+                           AND h.kind = 'human' AND h.status = 'active' AND h.deleted_at IS NULL \
+                           AND wm.role <> 'guest')";
+
+/// Agent Port의 대화 읽기(`oort_conversation_read` · 일감 꼴의 시작 대화)가 바깥 연결에 대해
+/// 채널의 읽는 단계(ADR-0229 D3 · ADR-0162 N2)를 **집행하는가**. 지금은 아니다 — 승인 채널이면
+/// 그 채널의 지난 글까지 읽힌다(`momo-server`의 `gated_channel_page`). 그래서 읽는 응답은 저장된
+/// 단계가 아니라 지금 실제로 열린 범위(③)를 말한다: 저장된 ①을 말하면 화면이 「확인 전에도
+/// 채널 글로 읽힐 수 있어요」를 빼는데, 실제로는 읽힌다(ADR-0193 D19 증보 T2). 집행이 들어오는
+/// 칸이 이 값을 `true`로 바꾼다.
+pub const AGENT_PORT_READ_TIER_ENFORCED: bool = false;
+
+/// 읽는 응답이 싣는 읽는 단계 — 넓게 틀린다(좁게 말하지 않는다). [`AGENT_PORT_READ_TIER_ENFORCED`].
+pub fn reported_read_tier(
+    stored: crate::channel_read_grant::ChannelReadTier,
+) -> crate::channel_read_grant::ChannelReadTier {
+    if AGENT_PORT_READ_TIER_ENFORCED {
+        stored
+    } else {
+        crate::channel_read_grant::ChannelReadTier::History
+    }
+}
+
+/// 그 채널을 지금 읽는 비게스트 사람(`reader_member_id`)이 이 연결을 부르면 가는 길 — 멘션 ·
+/// 스레드 답글 깨우기와 **같은** [`teammate_route`]로 판다(고르개가 집행과 어긋나지 않게).
+/// 읽는 라우트는 이미 그 사람이 그 채널의 활성 비게스트 사람임을 확인했다.
+pub fn reader_route(entry: &ChannelCallValue, reader_member_id: Uuid) -> TeammateRoute {
+    teammate_route(
+        &PersonalExternal {
+            owner_member_id: entry.owner_member_id,
+            owner_display_name: String::new(),
+            owner_standing: entry.owner_standing,
+            channel_value: Some(entry.value),
+        },
+        reader_member_id,
+        true,
+        false,
+    )
+}
+
+/// 채널 읽기가 읽는 사람에게 돌려주는 두 사실(#6976).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReaderCall {
+    /// 읽는 사람의 부름이 일감이나 확인 요청이 된다.
+    pub can_call: bool,
+    /// 읽는 사람의 부름이 주인의 확인을 기다린다(T3). 주인 자신에게는 늘 `false`.
+    pub confirm_first: bool,
+}
+
+/// 읽는 사람의 부름이 가는 길의 **권한** 쪽: 앱 권한 에이전트의 「주인만」(멘션이 먼저 보는 문),
+/// 에이전트의 채널 자리, 그다음 [`reader_route`]. 멈춤 · 설치 스위치 같은 운영 상태는 싣지 않는다.
+pub fn reader_call(entry: &ChannelCallValue, reader_member_id: Uuid) -> ReaderCall {
+    let closed = ReaderCall {
+        can_call: false,
+        confirm_first: false,
+    };
+    if entry
+        .connector_owner_member_id
+        .is_some_and(|owner| owner != reader_member_id)
+        || !entry.agent_in_channel
+    {
+        return closed;
+    }
+    match reader_route(entry, reader_member_id) {
+        TeammateRoute::Closed(_) => closed,
+        TeammateRoute::ConfirmFirst => ReaderCall {
+            can_call: true,
+            confirm_first: true,
+        },
+        TeammateRoute::Owner | TeammateRoute::Teammate => ReaderCall {
+            can_call: true,
+            confirm_first: false,
+        },
+    }
 }
 
 /// 그 채널에 지금 앉아 있는(활성 연결의 채널 집합 안) 개인 바깥 연결마다의 값. 값 행이 없으면
@@ -588,9 +679,13 @@ pub async fn channel_call_values_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
 ) -> Result<Vec<ChannelCallValue>, DbError> {
-    let rows = sqlx::query(
+    let rows = sqlx::query(&format!(
         "SELECT a.member_id AS agent_member_id, a.personal_external_owner_id AS owner_member_id, \
-                p.value \
+                p.value, {OWNER_STANDING_SQL} AS owner_standing, g.tier AS read_tier, \
+                a.connector_owner_human_id, \
+                EXISTS (SELECT 1 FROM membership am \
+                         WHERE am.workspace_id = a.workspace_id AND am.channel_id = $2 \
+                           AND am.member_id = a.member_id AND am.left_at IS NULL) AS agent_in_channel \
            FROM agent a \
            JOIN hosted_agent_connection hc \
              ON hc.workspace_id = a.workspace_id AND hc.agent_member_id = a.member_id \
@@ -598,10 +693,13 @@ pub async fn channel_call_values_in_tx(
            LEFT JOIN hosted_channel_call_policy p \
              ON p.workspace_id = a.workspace_id AND p.agent_member_id = a.member_id \
             AND p.channel_id = $2 \
+           LEFT JOIN agent_channel_read_grant g \
+             ON g.workspace_id = a.workspace_id AND g.agent_member_id = a.member_id \
+            AND g.channel_id = $2 AND g.revoked_at IS NULL \
           WHERE a.workspace_id = $1 AND a.personal_external_owner_id IS NOT NULL \
             AND $2 = ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
-          ORDER BY a.member_id",
-    )
+          ORDER BY a.member_id"
+    ))
     .bind(workspace_id)
     .bind(channel_id)
     .fetch_all(&mut *conn)
@@ -614,9 +712,110 @@ pub async fn channel_call_values_in_tx(
                 agent_member_id: row.try_get("agent_member_id").map_err(DbError::from)?,
                 owner_member_id: row.try_get("owner_member_id").map_err(DbError::from)?,
                 value: TeammateCallValue::from_stored(value.as_deref()),
+                owner_standing: row.try_get("owner_standing").map_err(DbError::from)?,
+                stored_read_tier: stored_tier(row)?,
+                connector_owner_member_id: row
+                    .try_get("connector_owner_human_id")
+                    .map_err(DbError::from)?,
+                agent_in_channel: row.try_get("agent_in_channel").map_err(DbError::from)?,
             })
         })
         .collect()
+}
+
+fn stored_tier(
+    row: &sqlx::postgres::PgRow,
+) -> Result<crate::channel_read_grant::ChannelReadTier, DbError> {
+    let raw: Option<String> = row.try_get("read_tier").map_err(DbError::from)?;
+    // 행이 없거나(회수 포함) 모르는 낱말이면 ①. 응답은 어차피 [`reported_read_tier`]를 거친다.
+    Ok(raw
+        .as_deref()
+        .and_then(crate::channel_read_grant::ChannelReadTier::parse)
+        .unwrap_or(crate::channel_read_grant::ChannelReadTier::MentionThread))
+}
+
+/// 주인의 「내 도구」 카드가 읽는 한 채널(#6976, R96): 그 연결이 앉은 채널 · 지금 값 · 주인이 그
+/// 채널을 지금 읽는가 · 저장된 읽는 단계.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConnectionChannelValue {
+    pub channel_id: Uuid,
+    pub value: TeammateCallValue,
+    pub owner_reads_now: bool,
+    pub stored_read_tier: crate::channel_read_grant::ChannelReadTier,
+}
+
+/// 한 개인 바깥 연결이 앉은 채널마다의 값 — 그 연결의 **활성 비게스트 주인**에게만. 주인이 아니거나
+/// 개인 바깥 연결이 아니거나 연결이 없으면 `None`(부르는 라우트가 없는 연결과 같은 답을 준다).
+/// 채널은 연결이 활성일 때의 승인 집합 가운데 보관되지 않은 공개 · 비공개 채널뿐이다(1:1 · 그룹
+/// DM은 채널 값이 아니라 주인의 DM 승인을 따른다 — ADR-0193 D19 증보 T1).
+pub async fn connection_channel_values_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Option<Vec<ConnectionChannelValue>>, DbError> {
+    let owner = sqlx::query(&format!(
+        "SELECT a.member_id AS agent_member_id, hc.status = 'active' AS active, \
+                {OWNER_STANDING_SQL} AS owner_standing \
+           FROM hosted_agent_connection hc \
+           JOIN agent a ON a.workspace_id = hc.workspace_id AND a.member_id = hc.agent_member_id \
+          WHERE hc.workspace_id = $1 AND hc.id = $2 AND a.personal_external_owner_id = $3"
+    ))
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(owner) = owner else {
+        return Ok(None);
+    };
+    if !owner
+        .try_get::<bool, _>("owner_standing")
+        .map_err(DbError::from)?
+    {
+        return Ok(None);
+    }
+    if !owner.try_get::<bool, _>("active").map_err(DbError::from)? {
+        return Ok(Some(Vec::new()));
+    }
+    let agent_member_id: Uuid = owner.try_get("agent_member_id").map_err(DbError::from)?;
+    let rows = sqlx::query(
+        "SELECT c.id AS channel_id, p.value, g.tier AS read_tier, \
+                EXISTS (SELECT 1 FROM membership ms \
+                         WHERE ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+                           AND ms.member_id = $4 AND ms.left_at IS NULL \
+                           AND COALESCE(ms.role::text, '') <> 'guest') AS owner_reads_now \
+           FROM channel c \
+           LEFT JOIN hosted_channel_call_policy p \
+             ON p.workspace_id = c.workspace_id AND p.agent_member_id = $3 AND p.channel_id = c.id \
+           LEFT JOIN agent_channel_read_grant g \
+             ON g.workspace_id = c.workspace_id AND g.agent_member_id = $3 \
+            AND g.channel_id = c.id AND g.revoked_at IS NULL \
+          WHERE c.workspace_id = $1 \
+            AND c.id = ANY(hosted_connection_channel_ids($1, $2)) \
+            AND c.kind IN ('public', 'private') AND c.archived_at IS NULL \
+          ORDER BY c.id",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(agent_member_id)
+    .bind(actor_member_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    rows.iter()
+        .map(|row| {
+            let value: Option<String> = row.try_get("value").map_err(DbError::from)?;
+            Ok(ConnectionChannelValue {
+                channel_id: row.try_get("channel_id").map_err(DbError::from)?,
+                value: TeammateCallValue::from_stored(value.as_deref()),
+                owner_reads_now: row.try_get("owner_reads_now").map_err(DbError::from)?,
+                stored_read_tier: stored_tier(row)?,
+            })
+        })
+        .collect::<Result<Vec<_>, DbError>>()
+        .map(Some)
 }
 
 /// 값 바꾸기의 결과.
@@ -1771,5 +1970,85 @@ mod tests {
         assert_eq!(forwarded[FORWARDED_BY_OWNER_KEY], true);
         assert_eq!(forwarded[FORWARDED_BY_DISPLAY_NAME_KEY], "주인");
         assert_eq!(invoker_relation_of_payload(&json!({})), None);
+    }
+
+    /// #6976: the channel read's caller-relative answer comes from the same route the mention
+    /// pass takes, and the read tier is said wide while Agent Port reads do not enforce it.
+    #[test]
+    fn e2_the_reader_route_follows_the_value_and_the_read_tier_is_said_wide() {
+        use crate::channel_read_grant::ChannelReadTier;
+        let owner = Uuid::from_u128(1);
+        let entry = |value, owner_standing| ChannelCallValue {
+            agent_member_id: Uuid::from_u128(9),
+            owner_member_id: owner,
+            value,
+            owner_standing,
+            stored_read_tier: ChannelReadTier::MentionThread,
+            connector_owner_member_id: None,
+            agent_in_channel: true,
+        };
+        use TeammateCallValue::{ConfirmFirst, OwnerOnly, Teammates};
+        assert_eq!(
+            reader_route(&entry(OwnerOnly, true), owner),
+            TeammateRoute::Owner
+        );
+        assert_eq!(
+            reader_route(&entry(OwnerOnly, true), TEAMMATE),
+            TeammateRoute::Closed(ClosedReason::OwnerOnly)
+        );
+        assert_eq!(
+            reader_route(&entry(Teammates, true), TEAMMATE),
+            TeammateRoute::Teammate
+        );
+        assert_eq!(
+            reader_route(&entry(ConfirmFirst, true), TEAMMATE),
+            TeammateRoute::ConfirmFirst
+        );
+        assert_eq!(
+            reader_route(&entry(ConfirmFirst, true), owner),
+            TeammateRoute::Owner
+        );
+        for value in [OwnerOnly, Teammates, ConfirmFirst] {
+            for reader in [owner, TEAMMATE] {
+                assert_eq!(
+                    reader_route(&entry(value, false), reader),
+                    TeammateRoute::Closed(ClosedReason::OwnerAway)
+                );
+            }
+        }
+        for stored in ChannelReadTier::ALL {
+            assert_eq!(reported_read_tier(stored), ChannelReadTier::History);
+        }
+        let open = |can_call, confirm_first| ReaderCall {
+            can_call,
+            confirm_first,
+        };
+        assert_eq!(
+            reader_call(&entry(Teammates, true), TEAMMATE),
+            open(true, false)
+        );
+        assert_eq!(
+            reader_call(&entry(ConfirmFirst, true), TEAMMATE),
+            open(true, true)
+        );
+        assert_eq!(
+            reader_call(&entry(ConfirmFirst, true), owner),
+            open(true, false)
+        );
+        assert_eq!(
+            reader_call(&entry(OwnerOnly, true), TEAMMATE),
+            open(false, false)
+        );
+        // An app-attached agent's 「주인만」 comes first (T4): a teammate is closed even at 「팀원도」;
+        // its connector owner is not.
+        let mut attached = entry(Teammates, true);
+        attached.connector_owner_member_id = Some(owner);
+        assert_eq!(reader_call(&attached, TEAMMATE), open(false, false));
+        assert_eq!(reader_call(&attached, owner), open(true, false));
+        // Not seated as a member of the channel: nobody's mention makes anything.
+        let mut away = entry(Teammates, true);
+        away.agent_in_channel = false;
+        assert_eq!(reader_call(&away, TEAMMATE), open(false, false));
+        assert_eq!(reader_call(&away, owner), open(false, false));
     }
 }

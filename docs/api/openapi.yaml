@@ -6059,6 +6059,13 @@ paths:
         Only a person who reads the channel now — an active non-guest member of it, the channel
         not archived — gets an answer; anyone else, a guest included, gets the not-found answer a
         missing channel gets, so no owner is named to a guest.
+        Each entry also says what the reader's own call would do here (ADR-0193 D19 T2, #6976):
+        `canCall` (by the permission side of the mention rule — an app-attached agent's owner gate,
+        the agent's seat in the channel, the channel value — the call becomes a job or a request)
+        and `confirmFirst` (it waits for the owner). A closed call carries no reason, and the
+        agent's running state (paused, delivery switches) is not part of it. `readTier` is how far
+        the agent can read this channel; it is never narrower than what the agent actually reads.
+        Every read is taken fresh, so a changed value shows on the next read.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -6079,14 +6086,60 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [agentMemberId, ownerMemberId, value]
+                      required: [agentMemberId, ownerMemberId, value, canCall, confirmFirst, readTier]
                       properties:
                         agentMemberId: {type: string, format: uuid}
                         ownerMemberId: {type: string, format: uuid}
                         value: {type: string, enum: [owner_only, teammates, confirm_first]}
+                        canCall: {type: boolean, description: "By the permission side of the mention rule, the reader's own mention here becomes a job or a confirm-first request."}
+                        confirmFirst: {type: boolean, description: "The reader's own call waits for the owner (never true for the owner)."}
+                        readTier: {type: string, enum: [mention_thread, since_approved, history]}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Not a human member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: Not a human member, or not this workspace, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "404": {description: Not a person who reads this channel now (a guest included), or no such channel, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/teammate-calls:
+    get:
+      tags: [agents]
+      operationId: listHostedConnectionTeammateCallValues
+      summary: The owner's view of a member's own external connection — every seated channel and its teammate-call value (ADR-0193 D19 T1, ADR-0229 R96).
+      description: >
+        What the owner's settings card reads. Each entry is a live public or private channel in the
+        active connection's approved set, its value (`owner_only` when none was set) and whether
+        the owner reads that channel now; `readTier` is present only for a channel the owner reads
+        now (same meaning as in the channel read). Only the connection's active non-guest owner
+        gets an answer; anyone else — a workspace admin, a teammate or a guest included — gets the
+        not-found answer a missing connection gets. No channel name and no counts. A connection
+        that is not active lists no channel.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The seated channels and their values (possibly none).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [connectionId, channels]
+                properties:
+                  connectionId: {type: string, format: uuid}
+                  channels:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [channelId, value, ownerInChannel]
+                      properties:
+                        channelId: {type: string, format: uuid}
+                        value: {type: string, enum: [owner_only, teammates, confirm_first]}
+                        ownerInChannel: {type: boolean}
+                        readTier: {type: string, enum: [mention_thread, since_approved, history]}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not a human member, or not this workspace, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: Not this connection's active owner, or no such connection, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/channels/{channelId}/teammate-call:
     put:
