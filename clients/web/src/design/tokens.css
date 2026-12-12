@@ -7429,6 +7429,10 @@
 .bubble-shape[data-bubble-join~="tr"] { border-top-right-radius: var(--bubble-r-join); }
 .bubble-shape[data-bubble-join~="bl"] { border-bottom-left-radius: var(--bubble-r-join); }
 .bubble-shape[data-bubble-join~="br"] { border-bottom-right-radius: var(--bubble-r-join); }
+/* 묶음에 이어 붙을 때 앞 내 말풍선의 보낸 쪽 아래 모서리 18 → 4는 짧은 움직임이다(증보 8 S-3, #7006). 받은 글의 모서리는 바로 바뀐다. */
+.bubble-row[data-bubble-side="mine"] .bubble-shape {
+  transition: border-bottom-right-radius var(--motion-fast) var(--motion-ease-standard);
+}
 .bubble-row .bubble-shape:is([data-bubble-content="largeEmoji"], [data-bubble-bare]) {
   padding: 0;
   background-color: transparent;

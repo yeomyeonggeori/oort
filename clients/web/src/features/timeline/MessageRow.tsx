@@ -157,6 +157,7 @@ import { useReminderMutations } from "@/features/reminders/useReminders";
 import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";
 import { useConversationEntrance } from "./conversationEntrance";
+import { useSendArrive } from "./sendArrive";
 import { commandSuggestCard } from "@momo/core/features/timeline/commandSuggest";
 import { CommandSuggestSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
@@ -399,6 +400,7 @@ export function MessageRow({
   rollup: listRollup,
   playEntrance = false,
   onEntranceConsumed,
+  sendArriveKey,
   runStatus,
   showThought = false,
 }: {
@@ -503,6 +505,8 @@ export function MessageRow({
   playEntrance?: boolean;
   /** Parent consumes the grant on the first painted frame (flash-unmount keeps it). */
   onEntranceConsumed?: () => void;
+  /** 이 글이 이 화면의 메아리였으면 그 `clientMsgId`(목록이 `echoPins`로 넣는다). 메아리의 등장(S-3)이 도는 중이면 남은 만큼을 이어 받는다. */
+  sendArriveKey?: string;
   /**
    * #3824 — 내가 보낸 이 메시지가 일으킨 run들(서버 진행 읽기). 목록이 넣는다(`Timeline`):
    * 행이 직접 스토어를 구독하면 아무 run이나 바뀔 때 모든 줄이 다시 그려진다. 넣지 않으면
@@ -957,6 +961,8 @@ export function MessageRow({
   // 말풍선 꼴에서 말풍선이 서는 행이면 올렸을 때의 막대는 말풍선 닻에 선다(D-3b). 본문 없는 글 · 고치는 중 · 넓은 카드는 줄 자리 그대로다.
   const bubblePlain = (editing && actions !== undefined) || (drawnQuote === null && !(keepsBody && idleNotice === null && (deleted || hasBody)));
   const bubbleShaped = bubble !== undefined && !bubblePlain && bubble.content !== "fullCard";
+  // 내 글 등장(S-3, #7006): 확정된 줄은 스스로 시작하지 않고, 메아리가 오름 도중에 바뀌었을 때만 이어 받는다(`sendArrive.ts`).
+  useSendArrive(rowRef, bubbleShaped && bubble?.side === "mine" && bubble.content !== "largeEmoji" ? sendArriveKey : undefined, undefined, bubble?.showName);
   // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 28 · 시각이 선다(덩어리 모양은 아래 `attBlock`).
   const bubbleBare = bubble !== undefined && bubblePlain && !editing && !deleted && attachments.length > 0;
   // 첨부 덩어리(A-1 ~ A-4): 글이 있으면 글 말풍선 아래 따로 선 덩어리(사이 2 · 맞닿는 보낸 쪽 4), 없으면 바탕 없는 첨부만.

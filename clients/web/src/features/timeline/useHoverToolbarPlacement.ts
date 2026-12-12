@@ -53,7 +53,7 @@ export function useHoverToolbarPlacement(frozen: boolean) {
       const neighbors = row ? toolbarNeighbors(row, scroller) : null;
       const rest = rowRect ? restToolbarRect({ bar: bar.getBoundingClientRect(), row: rowRect, placed }) : bar.getBoundingClientRect();
       const scrollerRect = scroller.getBoundingClientRect();
-      // 창 끝 안으로 비끼는 값을 먼저 정하고 비낀 상자로 겹침 · 뒤집기를 판정한다(#6986, #6966 검수 M1): 판정한 자리가 실제로 서는 자리다.
+      // 창 끝 안으로 비끼는 값을 먼저 정하고 비낀 상자로 겹침 · 뒤집기를 판정한다(#6986, #6966 검수 M1): 판정한 자리가 실제로 서는 자리다 — 판정이 더한 1~2px 비끼기가 창 끝을 넘으면 아래 줄이 창 안으로 다시 묶어, 서는 자리가 판정한 자리보다 그만큼 안쪽일 수 있다.
       const inset = clampToolbarNudge(rest, scrollerRect, 0);
       const placement = placeToolbar({
         bar: { ...rest, left: rest.left + inset, right: rest.right + inset },

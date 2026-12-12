@@ -38,6 +38,7 @@ import { lightboxAttachments } from "@/features/attachments/imageLightboxModel";
 import {
   IMAGE_FIT_KNOWN,
   IMAGE_FIT_UNKNOWN,
+  INLINE_IMAGE,
   inlineImageBox,
   isCompactImage,
   type NaturalSize,
@@ -72,6 +73,7 @@ import { ThemeFileCard } from "./ThemeFileCard";
 //
 //   이미지(상한 아래)  테두리 없는 인라인 그림. 한 장은 최대 폭·높이 안에서 비율을
 //                      지키고, 여러 장은 정사각 격자(2열, 5장부터 3열).
+//                      말풍선 꼴은 여섯 장까지 · 2열 홀수 장의 넓은 첫 장 · 「+N」(아래 말풍선 꼴 절).
 //                      **파일명·크기·타입 줄이 없다.** 그림이 곧 내용이다.
 //   PDF               컴팩트 파일 카드(아이콘 · 이름 · 「PDF · 크기」).
 //   그 밖의 전부       같은 카드. 호버하면 내려받기가 선다(PDF 는 미리보기도).
@@ -149,11 +151,11 @@ function rememberNaturalSize(key: string, size: NaturalSize): void {
 const PREVIEW_FRAME_CLASS =
   "flex h-preview-frame w-pane max-w-full items-center justify-center overflow-hidden rounded-md bg-surface-hover press hover:bg-surface-raised focus-visible:focus-ring";
 
-/** 그림이 온 뒤(또는 크기를 아는 한 장이 오는 동안)의 틀. 모서리는 그림과 같은 `image-corner` 다(고정 반경은 낮은 띠를 알약으로 만든다). */
+/** 그림이 온 뒤(또는 크기를 아는 한 장이 오는 동안)의 틀. 모서리는 그림과 같은 클래스다: 줄 꼴 `image-corner` · 말풍선 꼴 `bubble-att-picture`(둘 다 렌더된 변의 25% 상한 — 고정 반경은 낮은 띠를 알약으로 만든다). */
 const CLIP_CLASS = "block max-w-full overflow-hidden press focus-visible:focus-ring";
 
 // ---- 말풍선 꼴의 첨부 덩어리 (ADR-0189 증보 8 A-1 ~ A-4) ------------------------------------
-// 모서리 · 격자 자리는 코어 `attachmentLayout`이 정하고(사진 · 타일은 표시 높이의 1/4 상한), 여기서는 px을 CSS 변수로 건넨다
+// 모서리 · 격자 자리는 코어 `attachmentLayout`이 정하고(한 장은 규칙 상자 높이의 1/4 상한, 격자는 타일 한 변의 1/4 상한), 여기서는 px을 CSS 변수로 건넨다
 // (JSX `style` 없음 — tokens.css `.bubble-att-*`가 읽는다). 줄 꼴은 `bubble`이 없어 지금 그대로다.
 
 /** 행이 넘기는 말풍선 꼴의 자리. 없으면 줄 꼴이다. */
@@ -166,8 +168,8 @@ export interface AttachmentBubble {
 }
 type Block = ReturnType<typeof attachmentLayout>[number];
 type Corners = Block["corners"];
-/** 격자 타일 한 변: tokens.css `--spacing-inline-image-tile`(2열) · `-sm`(3열)과 같은 값(웹 상한 그대로). */
-const BUBBLE_TILES = { 2: 176, 3: 112 } as const;
+/** 격자 타일 한 변: `INLINE_IMAGE`가 tokens.css `--spacing-inline-image-tile`(2열) · `-sm`(3열)과 대조된 값을 든다(웹 상한 그대로). */
+const BUBBLE_TILES = { 2: INLINE_IMAGE.tile, 3: INLINE_IMAGE.tileSmall } as const;
 const CORNER_VARS = [["--att-tl", "topLeft"], ["--att-tr", "topRight"], ["--att-br", "bottomRight"], ["--att-bl", "bottomLeft"]] as const;
 const WIDE_TILE = ["bubble-att-wide"] as const;
 const COL_START = ["col-start-1", "col-start-2", "col-start-3"] as const;
@@ -272,7 +274,7 @@ function ImageTile({
   const single = layout === "single";
   const tileClass =
     layout === "grid-3" ? "size-inline-image-tile-sm" : "size-inline-image-tile";
-  // 한 장일 때만 규칙 상자를 쓴다. 격자 타일은 정사각 고정이라 자연 크기가 필요 없다.
+  // 한 장일 때만 규칙 상자를 쓴다. 격자 타일은 크기가 정해져 있어(정사각, 말풍선 꼴의 넓은 첫 장은 두 칸 폭) 자연 크기가 필요 없다.
   const sizeKey = naturalSizeKey(currentAccountKey(), attachment.id);
   const [natural, setNatural] = useState<NaturalSize | null>(
     () => naturalSizes.get(sizeKey) ?? null
@@ -288,7 +290,7 @@ function ImageTile({
   const ready = preview.status === "ready";
   const reserved = fixedFrame ? !ready : single && box !== null && waiting;
   // 그림과 그 자리(`<canvas>`)가 같은 클래스를 쓴다: 자리를 세우는 상자와 그림이 서는 상자가 갈라질 길이 없다.
-  // 말풍선 꼴은 표시 높이(규칙 상자의 높이)를 코어에 넘겨야 낮은 그림이 알약이 되지 않는다(#6939).
+  // 말풍선 꼴은 원본 높이가 아니라 규칙 상자의 높이(`box.height`)를 코어에 넘겨야 줄어 선 낮은 그림이 알약이 되지 않는다(#6939).
   const corners = bubbleCorners?.(box?.height) ?? null;
   useCornerVars(figureRef, corners);
   const corner = corners === null ? "image-corner" : "bubble-att-picture";
@@ -391,7 +393,7 @@ function ImageTile({
             alt={label}
             // 자연 크기를 아는 한 장: 규칙 상자를 HTML 치수로 준다(인라인 스타일이 아니라
             // 속성이다). `h-auto max-w-full` 이 열이 좁을 때(스레드 패널) 비율을 지킨 채
-            // 줄이고, 상자 높이가 줄면 `image-corner` 의 퍼센트가 반경을 함께 줄인다.
+            // 줄이고, 상자 높이가 줄면 모서리 클래스(`image-corner` · `bubble-att-picture`)의 퍼센트가 반경을 함께 줄인다.
             {...(box === null ? {} : { width: box.width, height: box.height })}
             onLoad={single ? (event) => learnNaturalSize(event.currentTarget) : undefined}
             className={pictureClass}

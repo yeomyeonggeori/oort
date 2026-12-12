@@ -14,6 +14,7 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
 import { messageLayoutOf, type MessageLayout } from "./bubbleRows";
 import { Timeline } from "./Timeline";
+import { resetSendArriveLedger } from "./sendArrive";
 
 vi.mock("react-virtuoso", () => ({
   Virtuoso: forwardRef(function MockVirtuoso(
@@ -65,12 +66,12 @@ const MESSAGES = [
   text(4, ME),
 ];
 
-function show(layout: MessageLayout | undefined, channelKind: "dm" | "public", dmGroup: DmGroupFacts | null = null, pending?: PendingMessage[]): HTMLElement {
+function show(layout: MessageLayout | undefined, channelKind: "dm" | "public", dmGroup: DmGroupFacts | null = null, pending?: PendingMessage[], extra: Record<string, unknown> = {}): HTMLElement {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const timeline = createElement(Timeline, {
-    messages: MESSAGES, directory: makeDirectory([person(ME, "나"), person(PEER, "상대")]), status: "ready", reachedStart: true, channelKind, dmGroup, pending, ...(layout ? { messageLayout: layout } : {}),
+    messages: MESSAGES, directory: makeDirectory([person(ME, "나"), person(PEER, "상대")]), status: "ready", reachedStart: true, channelKind, dmGroup, pending, ...(layout ? { messageLayout: layout } : {}), ...extra,
     actions: { myMemberId: ME, onToggleReaction: vi.fn(), onTogglePin: vi.fn(), onEditMessage: vi.fn(), onDeleteMessage: vi.fn() },
   });
   act(() => root?.render(createElement(SessionProvider, { value: session }, createElement(OpenMemberProfileContext.Provider, { value: () => undefined },
@@ -119,5 +120,46 @@ describe("웹 말풍선 배선 — 말풍선 기본 · 줄 보기 · DM과 채�
     expect(row?.querySelector("[data-testid=\"bubble-shape\"]")?.textContent).toContain("보내는 중");
     expect(row?.querySelector(".bubble-send-slot [data-testid=\"pending-mark\"]")).not.toBeNull();
     expect(row?.querySelector(".bubble-shape [data-testid=\"pending-mark\"]")).toBeNull();
+  });
+});
+
+// 내 글 등장(ADR-0189 증보 8 S-3, #7006)의 배선: 보내는 중 줄이 스스로 시작하고, 확정된 줄은 이 화면의 메아리(`echoPins`)였을 때만 이어 받는다.
+describe("내 글 등장 배선 (S-3, #7006)", () => {
+  const NOW = BASE_MS + 10_000;
+  const echo = (createdAtMs: number): PendingMessage => ({ clientMsgId: "c-arrive", channelId: CH, authorMemberId: ME, body: "방금", createdAtMs, sinceSeq: 4, status: "sending" });
+  const pendingRow = (el: HTMLElement) => el.querySelector<HTMLElement>("[data-testid=\"timeline-pending\"]");
+  const confirmed = text(5, ME, { body: "방금" });
+  const lastRow = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>("[data-testid=\"timeline-message\"]")).at(-1);
+  afterEach(() => {
+    vi.useRealTimers();
+    resetSendArriveLedger();
+  });
+
+  it("방금 보낸 내 말풍선은 등장 표지를 달고, 몸통은 줄의 바로 아래 자식이며 그 안에 말풍선이 있다", () => {
+    vi.useFakeTimers({ now: NOW });
+    const row = pendingRow(show(undefined, "dm", null, [echo(NOW)]));
+    expect(row?.hasAttribute("data-send-arrive")).toBe(true);
+    expect(row?.querySelector(":scope > [data-row-body] .bubble-shape")).not.toBeNull();
+  });
+
+  it("줄 보기 · 보낸 지 1초가 지나 처음 그려진 글은 달지 않는다", () => {
+    vi.useFakeTimers({ now: NOW });
+    expect(pendingRow(show("row", "dm", null, [echo(NOW)]))?.hasAttribute("data-send-arrive")).toBe(false);
+    act(() => root?.unmount());
+    expect(pendingRow(show(undefined, "dm", null, [{ ...echo(NOW - 1_001), clientMsgId: "c-late" }]))?.hasAttribute("data-send-arrive")).toBe(false);
+  });
+
+  it("메아리가 오름 도중 확정되면 확정된 줄이 남은 만큼을 이어 받고, 이 화면의 메아리가 아니었으면 아무것도 달지 않는다", () => {
+    vi.useFakeTimers({ now: NOW });
+    show(undefined, "dm", null, [echo(NOW)]);
+    act(() => vi.advanceTimersByTime(100));
+    act(() => root?.unmount());
+    const pins = new Map([[confirmed.id.toLowerCase(), { atMs: NOW, clientMsgId: "c-arrive" }]]);
+    const row = lastRow(show(undefined, "dm", null, [], { messages: [...MESSAGES, confirmed], echoPins: pins }));
+    expect(row?.hasAttribute("data-send-arrive")).toBe(true);
+    expect(row?.style.getPropertyValue("--send-arrive-delay")).toBe(`${-100}ms`);
+    expect(row?.querySelector(":scope > [data-row-body] .bubble-shape")).not.toBeNull();
+    act(() => root?.unmount());
+    expect(lastRow(show(undefined, "dm", null, [], { messages: [...MESSAGES, confirmed] }))?.hasAttribute("data-send-arrive")).toBe(false);
   });
 });

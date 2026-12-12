@@ -105,7 +105,7 @@ export function Harness({ rows }: { rows: number }) {
   return (
     <div ref={scrollerRef} id="scroller" className="timeline-scroller">
       {Array.from({ length: rows }, (_, row) => (
-        <div key={`${epoch}:${row}`} data-message-id={messageId(row)} data-testid="message-row" data-row={row}>
+        <div key={`${epoch}:${row}`} data-message-id={messageId(row)} data-testid="message-row" data-row={row} className="group">
           <p>글 {row}</p>
           <ReactionChips
             messageId={messageId(row)}

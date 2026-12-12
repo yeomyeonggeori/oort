@@ -12,6 +12,7 @@ import {
   DEVICE_LINK_CAMERA_OPENING_KEY,
   DEVICE_LINK_EXPIRED_KEY,
   DEVICE_LINK_MALFORMED_KEY,
+  DEVICE_LINK_POLL_MS,
   DEVICE_LINK_QR_INSTRUCTION_KEY,
   DEVICE_LINK_SAS_WAIT_KEY,
   DEVICE_LINK_TOKEN_LEN,
@@ -25,6 +26,7 @@ import {deviceLinkDevice} from '../src/features/deviceLink/deviceIdentity';
 import {focusTextInput} from '../src/features/deviceLink/focusTextInput';
 import {__resetSessionStore, keychainSettled} from '../src/storage/secureSession';
 import {__resetServerBaseCache} from '../src/storage/serverBase';
+import {installAppClock} from './fixtures/fakeClock';
 
 // 문장은 사전(`auth.json`)에 있다(#6064). 폰 화면은 제공자가 없으면 한국어로 읽으므로, 시험은 같은 한국어 생성물로 키를 풀어
 // 예전 한국어 문장을 그대로 단정한다.
@@ -456,15 +458,25 @@ describe('R2 H-2 SAS offline and unreachable states', () => {
       }
       return jsonResponse(500, {error: {message: 'unexpected'}});
     });
-    render(<ConnectScreen />);
-    await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
-    expect(screen.getByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeTruthy();
-    await waitFor(
-      () => expect(keychainItems.size).toBeGreaterThan(0),
-      {timeout: 8000},
-    );
-    expect(probes).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeNull();
+    installAppClock();
+    try {
+      render(<ConnectScreen />);
+      await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
+      expect(screen.getByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeTruthy();
+      await keychainSettled();
+      expect(probes).toBe(1);
+      expect(keychainItems.size).toBe(0);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(DEVICE_LINK_POLL_MS);
+      });
+      await keychainSettled();
+      expect(probes).toBe(2);
+      expect(keychainItems.size).toBeGreaterThan(0);
+      expect(screen.queryByText(DEVICE_LINK_UNREACHABLE_COPY)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   }, 10000);
 });
 

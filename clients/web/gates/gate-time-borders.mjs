@@ -39,6 +39,13 @@
 //     expected failure: "a touch reader sees the header's time repeated"
 //   BORDERS_GATE_PROVE_RED_CLOCK_SIDE=1 npm run gate:borders
 //     expected failure: "a continuation row's time is not on the right"
+//   BORDERS_GATE_PROVE_RED_BUBBLE_TIME=1 npm run gate:borders
+//     expected failure: "a bubble showed its time before the end of its minute"
+//
+// 꼴 (#6999): 4 · 5 · 6번과 터치 갈래는 줄 보기 장면(개인 설정 `bubble.layout = "row"`)에서 위 그대로 재고, 기본 꼴인
+// 말풍선 장면에서는 같은 뜻을 말풍선의 말로 잰다(`exerciseBubble`): 시각은 같은 분의 마지막 말풍선에만 서고(묶음 끝 시각),
+// 모양 묶음은 3분까지 이어지되 분이 바뀌면 시각이 다시 선다(3분 경계). 간격 · 꼬리는 시안 D-2 · R-5a의 값이다.
+// 줄 보기 장면이 먼저 돌아 위 red proof는 그 장면에서 기대한 문장으로 붉다.
 //
 // red seam은 **CSS만** 바꾼다(드라이버 행동). 제품 소스를 지우거나 단언을 빼라고
 // 요구하지 않으므로 증명은 반복 가능하다. TAIL은 본문 열을 flex로 만들어 꼬리를 칩
@@ -56,6 +63,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { assertLayout, openLayout } from "./message-layout.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -98,6 +106,7 @@ const proveRedGap = process.env.BORDERS_GATE_PROVE_RED_GAP === "1";
 const proveRedNumeric = process.env.BORDERS_GATE_PROVE_RED_NUMERIC === "1";
 const proveRedTouch = process.env.BORDERS_GATE_PROVE_RED_TOUCH === "1";
 const proveRedClockSide = process.env.BORDERS_GATE_PROVE_RED_CLOCK_SIDE === "1";
+const proveRedBubbleTime = process.env.BORDERS_GATE_PROVE_RED_BUBBLE_TIME === "1";
 
 // 행 id는 소문자다 — 행이 `data-message-id`를 소문자로 내놓는다.
 const OLD_MSG = "0199bbbb-0000-7000-8000-0000000000c1";
@@ -106,6 +115,10 @@ const HEAD_MSG = "0199bbbb-0000-7000-8000-0000000000c3";
 const CONT1_MSG = "0199bbbb-0000-7000-8000-0000000000c4";
 const CONT2_MSG = "0199bbbb-0000-7000-8000-0000000000c5";
 const TAIL_MSG = "0199bbbb-0000-7000-8000-0000000000c6";
+// 3분 경계 (#6999): 같은 사람 셋 — 9:20 · 9:22(분은 다르고 3분 안) · 9:26(3분 밖).
+const MIN20_MSG = "0199bbbb-0000-7000-8000-0000000000c7";
+const MIN22_MSG = "0199bbbb-0000-7000-8000-0000000000c8";
+const MIN26_MSG = "0199bbbb-0000-7000-8000-0000000000c9";
 
 const session = {
   accessToken: "gate-only-not-a-credential",
@@ -181,6 +194,9 @@ const HEAD_AT = dayAt(0, 9, 12);
 const CONT1_AT = HEAD_AT + 15_000;
 const CONT2_AT = HEAD_AT + 30_000;
 const TAIL_AT = HEAD_AT + 45_000;
+const MIN20_AT = dayAt(0, 9, 20) + 10_000;
+const MIN22_AT = dayAt(0, 9, 22) + 40_000;
+const MIN26_AT = dayAt(0, 9, 26);
 
 function row(over) {
   return {
@@ -254,6 +270,9 @@ function historyPage() {
         last_reply_at: TAIL_AT + 60_000,
       },
     }),
+    row({ id: MIN20_MSG, seq: 50, authorMemberId: peerId, body: "롤백 절차 읽었습니다.", createdAtMs: MIN20_AT }),
+    row({ id: MIN22_MSG, seq: 51, authorMemberId: peerId, body: "두 번째 단계만 순서를 바꾸면 좋겠어요.", createdAtMs: MIN22_AT }),
+    row({ id: MIN26_MSG, seq: 52, authorMemberId: peerId, body: "나머지는 그대로 가요.", createdAtMs: MIN26_AT }),
   ];
 }
 
@@ -511,7 +530,7 @@ function dividerTexts(page) {
   );
 }
 
-async function exercise(browser) {
+async function exercise(browser, layout) {
   const traffic = makeTraffic();
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
@@ -519,10 +538,12 @@ async function exercise(browser) {
     // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
     locale: "ko-KR",
   });
+  await openLayout(context, layout);
   const page = await context.newPage();
   await installRealtimeSocket(page);
   await installRoutes(context, traffic);
   await login(page);
+  await assertLayout(page, layout, "gate-time-borders");
 
   if (proveRedTail) {
     // red seam: 본문 열을 flex로 만들고 꼬리에 `order`를 줘서 칩 아래로 내린다.
@@ -637,6 +658,12 @@ async function exercise(browser) {
           "자릿폭에 밀어 넣으면 음절 사이가 벌어진다 (같은 레포의 RunClock 실측: 「7월  29일」)"
       );
     }
+  }
+
+  if (layout === "bubble") {
+    await exerciseBubble(page);
+    await context.close();
+    return;
   }
 
   // ---- 4. 연속 행의 시각 (H-3) ----------------------------------------------
@@ -837,10 +864,97 @@ async function exercise(browser) {
 }
 
 /**
+ * 말풍선 꼴의 4 · 5 · 6번 (#6999, ADR-0189 증보 8). 간격의 정본은 `tokens.css`다(코어 `ROW_SPACE`를 읽는 것과 같은 까닭으로 파일을 읽는다).
+ */
+function bubbleRowSpace() {
+  const css = readFileSync(resolve(webRoot, "src/design/tokens.css"), "utf8");
+  const between = css.match(/\n\.bubble-row \{[^}]*?padding: (\d+)px/);
+  const within = css.match(/\n\.bubble-row:is\(\[data-bubble-shape="middle"\], \[data-bubble-shape="last"\]\) \{\s*padding-top: (\d+)px;/);
+  if (between === null || within === null) {
+    throw new Error("tokens.css의 말풍선 간격을 읽지 못했다: 모양이 바뀌었다면 이 게이트도 함께 고칠 것");
+  }
+  return { within: Number(within[1]), between: Number(between[1]) };
+}
+
+async function exerciseBubble(page) {
+  if (proveRedBubbleTime) {
+    // red seam: 숨은 말풍선 시각을 모두 세운다 = 같은 분 안 말풍선마다 「09:12」가 되풀이되는 상태.
+    await page.addStyleTag({ content: ".bubble-time{opacity:1!important}" });
+  }
+  const ids = [HEAD_MSG, CONT1_MSG, CONT2_MSG, TAIL_MSG, MIN20_MSG, MIN22_MSG, MIN26_MSG];
+  const facts = await page.evaluate((list) => list.map((id) => {
+    const node = document.querySelector(`[data-testid="timeline-message"][data-message-id="${id}"]`);
+    const time = node?.querySelector('[data-testid="bubble-time"]') ?? null;
+    return {
+      shape: node?.getAttribute("data-bubble-shape") ?? null,
+      time: time === null ? -1 : Number(getComputedStyle(time).opacity),
+      datetime: time?.getAttribute("datetime") ?? null,
+      names: node?.querySelectorAll('[data-testid="bubble-name"]').length ?? -1,
+      faces: node?.querySelectorAll('[data-testid="bubble-avatar"]').length ?? -1,
+      pad: node === null ? -1 : parseFloat(getComputedStyle(node).paddingTop),
+    };
+  }), ids);
+  console.log(`[bubble] ${JSON.stringify(facts)}`);
+  const [head, cont1, cont2, tail, min20, min22, min26] = facts;
+
+  // ---- 4. 묶음 끝 시각: 같은 분의 시각은 그 분의 마지막 말풍선 하나에만 선다 ----
+  for (const [name, fact] of [["머리", head], ["이어진 줄 1", cont1], ["이어진 줄 2", cont2]]) {
+    if (fact.time > 0.01) {
+      throw new Error(
+        `a bubble showed its time before the end of its minute: ${name} 말풍선의 시각 불투명도가 ${fact.time}다. ` +
+          "같은 분 묶음에서 그 값은 언제나 묶음 끝 시각과 같다 (ADR-0189 증보 8)"
+      );
+    }
+  }
+  if (tail.time < 0.99) throw new Error(`같은 분 묶음의 끝 말풍선에 시각이 서지 않는다(불투명도 ${tail.time})`);
+  for (const fact of facts) {
+    if (!fact.datetime || Number.isNaN(Date.parse(fact.datetime))) {
+      throw new Error("숨은 말풍선 시각의 마크업이 사라졌다: 보조기술은 그대로 읽어야 한다");
+    }
+  }
+  // ---- 4b. 3분 경계: 모양 묶음은 3분까지 이어지고, 분이 바뀌면 시각은 다시 선다 ----
+  const seen = [min20, min22, min26].map((fact) => [fact.shape, fact.time >= 0.99, fact.names, fact.faces]);
+  const want = [["first", true, 1, 0], ["last", true, 0, 1], ["single", true, 1, 1]];
+  if (JSON.stringify(seen) !== JSON.stringify(want)) {
+    throw new Error(
+      `3분 경계가 화면에 닿지 않았다: [모양, 시각, 이름, 사진] ${JSON.stringify(seen)} · 기대 ${JSON.stringify(want)}. ` +
+        "9:20 · 9:22는 한 모양 묶음(이름은 처음, 사진은 끝)이고 각자 분의 끝이라 시각이 서며, 9:26은 3분 밖이라 새 묶음이다"
+    );
+  }
+
+  // ---- 5. 묶음 안 분절: 간격은 시안 값이다(모양 묶음 안 2 · 묶음 사이 16) ----
+  const space = bubbleRowSpace();
+  const inside = [cont1.pad, cont2.pad, tail.pad, min22.pad];
+  console.log(`[gap] 말풍선 묶음 안 ${JSON.stringify(inside)}px · 묶음 사이 ${min26.pad}px (tokens.css ${space.within} / ${space.between})`);
+  if (inside.some((pad) => pad !== space.within) || min26.pad !== space.between || space.within >= space.between) {
+    throw new Error(
+      `말풍선 간격이 시안 값과 다르다: 묶음 안 ${JSON.stringify(inside)} · 묶음 사이 ${min26.pad} ` +
+        `(tokens.css ${space.within} / ${space.between})`
+    );
+  }
+
+  // ---- 6. 꼬리와 알약 (시안 R-1 · R-5a): 알약은 말풍선 아래 모서리에 걸리고, 「수정됨」 꼬리는 알약 아래다 ----
+  const order = await page.evaluate((id) => {
+    const node = document.querySelector(`[data-testid="timeline-message"][data-message-id="${id}"]`);
+    const shape = node?.querySelector(".bubble-shape");
+    const chips = node?.querySelector('[data-testid="reaction-chips"]');
+    const meta = node?.querySelector('[data-testid="message-meta"]');
+    if (!shape || !chips || !meta) return null;
+    const [s, c, m] = [shape, chips, meta].map((el) => el.getBoundingClientRect());
+    return { shapeBottom: Math.round(s.bottom), chipsTop: Math.round(c.top), chipsBottom: Math.round(c.bottom), metaTop: Math.round(m.top), edited: meta.querySelector('[data-testid="edited-mark"]') !== null };
+  }, TAIL_MSG);
+  console.log(`[order] ${JSON.stringify(order)}`);
+  if (order === null || !order.edited) throw new Error(`말풍선 꼴의 꼬리 · 알약 · 「수정됨」이 한 행에 함께 서지 않았다 (${JSON.stringify(order)})`);
+  if (!(order.chipsTop < order.shapeBottom) || order.metaTop < order.chipsBottom) {
+    throw new Error(`알약이 말풍선 아래 모서리에 걸리지 않았거나 꼬리가 알약 위로 올라왔다 (${JSON.stringify(order)}, 시안 R-1 · R-5a)`);
+  }
+}
+
+/**
  * 4번의 터치 갈래 (#5624 M2). hover 없는 390 폭에서 연속 행의 거터 시각은 정지 상태로 서지 않고(같은 분 묶음에서 그 값은 언제나
  * 머리 시각과 같다 — 폰 앱 #3386), 묶음 머리의 시각은 선다. 마크업(`<time datetime>`)은 남아 보조기술이 그대로 읽는다.
  */
-async function exerciseTouch(browser) {
+async function exerciseTouch(browser, layout) {
   const traffic = makeTraffic();
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -850,6 +964,7 @@ async function exerciseTouch(browser) {
     // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
     locale: "ko-KR",
   });
+  await openLayout(context, layout);
   const page = await context.newPage();
   await installRealtimeSocket(page);
   await installRoutes(context, traffic);
@@ -872,12 +987,16 @@ async function exerciseTouch(browser) {
   }
   const hoverless = await page.evaluate(() => window.matchMedia("(hover: none)").matches);
   if (!hoverless) throw new Error("이 컨텍스트에 hover가 있다: 터치 갈래를 재려는 판이 아니다");
-  const contTime = rowLocator(page, CONT1_MSG).getByTestId("row-time");
+  await rowLocator(page, CONT1_MSG).waitFor();
+  await assertLayout(page, layout, "gate-time-borders 터치");
+  // 줄 보기는 거터 시계와 머리 시각, 말풍선은 숨은 말풍선 시각과 같은 분의 끝 말풍선 시각(#6999)을 잰다.
+  const timeId = layout === "row" ? "row-time" : "bubble-time";
+  const contTime = rowLocator(page, CONT1_MSG).getByTestId(timeId);
   await contTime.scrollIntoViewIfNeeded();
   await wait(250);
   const contOpacity = await contTime.evaluate((node) => Number(getComputedStyle(node).opacity));
-  const headOpacity = await rowLocator(page, HEAD_MSG)
-    .getByTestId("row-time")
+  const headOpacity = await rowLocator(page, layout === "row" ? HEAD_MSG : TAIL_MSG)
+    .getByTestId(timeId)
     .evaluate((node) => Number(getComputedStyle(node).opacity));
   const machineTime = await contTime.getAttribute("datetime");
   console.log(`[touch] 연속 행 시각 ${contOpacity} · 머리 시각 ${headOpacity} · datetime ${machineTime ? "있음" : "없음"}`);
@@ -936,8 +1055,11 @@ async function main() {
   try {
     const browser = await chromium.launch();
     try {
-      await exercise(browser);
-      await exerciseTouch(browser);
+      // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
+      await exercise(browser, "row");
+      await exerciseTouch(browser, "row");
+      await exercise(browser, "bubble");
+      await exerciseTouch(browser, "bubble");
       if (process.env.BORDERS_GATE_SHOTS === "1") await captureShots(browser);
     } finally {
       await browser.close();
