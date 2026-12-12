@@ -4286,6 +4286,102 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-limits:
+    get:
+      tags: [agents]
+      operationId: listModelKeyLimits
+      summary: List per-key optional monthly spend limits and this workspace's recorded period spend estimates.
+      description: >
+        ADR-0147 addendum 2026-12-02 D1 / 로18 ① (#6510). Requires a human full
+        app session in `{workspaceId}`. An active workspace owner or admin sees
+        this workspace's team key limits plus their own personal key limits; an
+        active regular member sees only their own personal key limits. Guests
+        are refused (403). Numbers under `workspaceSpendEstimate` are strictly
+        this workspace's recorded spend estimates — never a provider-wide actual
+        balance. No key material or fingerprint is returned.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Visible key limits paired with their open workspace period spend estimates.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelKeyLimitList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}:
+    put:
+      tags: [agents]
+      operationId: putModelKeyLimit
+      summary: Set or clear one key's optional monthly spend limit (with atomic audit).
+      description: >
+        ADR-0147 addendum 2026-12-02 D1 / 로18 ① (#6510). `keyRefId` is a
+        position-independent, secret-independent UUID reference resolved
+        server-side from persisted key records; scope and owner are determined
+        strictly by the server (never from client claims). Team key limits
+        require an active owner or admin of `{workspaceId}` (installation
+        operator credentials alone are refused). Personal key limits require the
+        active non-guest human owner recorded on the key. Missing references,
+        cross-workspace references, and references the caller cannot manage all
+        return the exact same `404` response so existence and scope never leak.
+        `keyScope` in the request body is verified strictly for parity only
+        after authorization succeeds. `optionalLimitMicroUsd` is required:
+        `null` means no limit, `0` means an explicit zero limit, up to
+        `1000000000000` (1,000,000 USD in integer micro-USD). Writes one
+        `model_key_limit.updated` audit entry in the same tenant transaction;
+        if audit insertion fails, the limit change rolls back.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: keyRefId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutModelKeyLimitRequest"
+      responses:
+        "200":
+          description: Limit updated and audited in one transaction.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelKeyLimit"
+        "400":
+          description: Invalid `keyScope`, out-of-range `optionalLimitMicroUsd`, unknown `periodTz`, or `keyScope` mismatch for an authorized caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human in this workspace on a full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such key reference in this workspace, or the caller is not permitted to manage it (identical status and body).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-boxes:
     post:
       tags: [cloud-box]
@@ -25835,9 +25931,14 @@ components:
           format: int64
           description: >
             ADR-0162 amendment 11 OA1. The consent deadline of a waiting OAuth
-            connection; present only when authMode is oauth and status is
-            pairing_pending (create, list and get). Past it the connection is
-            expired. Absent on every other row, static pending rows included.
+            connection, in epoch milliseconds; present only when authMode is
+            oauth and status is pairing_pending (create, list and get). The
+            list and get rows carry the same value as the create answer's
+            top-level authorizationExpiresAtMs. Past it the connection is
+            expired. Absent on every other row: every static_bearer row
+            (pending included) and every oauth row past waiting (detected,
+            active, expired, cleanup_pending, disconnected). It is read by
+            whoever may read the row; it adds no reader.
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
@@ -36143,6 +36244,149 @@ components:
         value:
           type: object
           nullable: true
+
+    PutModelKeyLimitRequest:
+      type: object
+      description: >
+        Request body for `PUT /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}`
+        (#6510). `optionalLimitMicroUsd` is required so omission cannot silently
+        clear a cap: `null` means no limit, `0` means an explicit zero limit.
+        The server resolves authoritative scope and owner strictly from persisted
+        key records; `keyScope` is checked for parity only after authorization.
+      additionalProperties: false
+      required: [keyScope, optionalLimitMicroUsd]
+      properties:
+        keyScope:
+          type: string
+          enum: [team, personal]
+          description: >
+            Expected key scope for parity check after server-side key resolution
+            and authorization succeed. Never used to determine scope or owner.
+        optionalLimitMicroUsd:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+        periodTz:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: >
+            Optional IANA time zone name (validated against PostgreSQL
+            `pg_timezone_names`). Omitted preserves the existing period time zone
+            (default `UTC` on first write).
+
+    WorkspaceSpendEstimate:
+      type: object
+      description: >
+        This workspace's recorded spend and reservation figures for one key
+        reference's open monthly period. Never an external or provider-wide
+        actual balance.
+      additionalProperties: false
+      required:
+        - periodTz
+        - periodStartMs
+        - periodEndMs
+        - confirmedSpentMicroUsd
+        - activeReservedMicroUsd
+        - unknownReservedMicroUsd
+        - unpricedAttemptCount
+      properties:
+        periodTz:
+          type: string
+        periodStartMs:
+          type: integer
+          format: int64
+        periodEndMs:
+          type: integer
+          format: int64
+        confirmedSpentMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        activeReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        unknownReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        unpricedAttemptCount:
+          type: integer
+          minimum: 0
+
+    ModelKeyLimit:
+      type: object
+      description: >
+        One key reference's optional monthly limit and this workspace's recorded
+        open-period spend estimate (#6510). Carries zero key material, zero
+        fingerprints, and no provider-wide balance field.
+      additionalProperties: false
+      required:
+        - schema
+        - scopeNote
+        - keyRefId
+        - keyScope
+        - optionalLimitMicroUsd
+        - periodTz
+        - limitVersion
+        - updatedAtMs
+        - workspaceSpendEstimate
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_limit.v0]
+        scopeNote:
+          type: string
+          enum: [workspace_recorded_estimate_only]
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        optionalLimitMicroUsd:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+        periodTz:
+          type: string
+        limitVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        updatedBy:
+          type: string
+          format: uuid
+        updatedAtMs:
+          type: integer
+          format: int64
+        workspaceSpendEstimate:
+          $ref: "#/components/schemas/WorkspaceSpendEstimate"
+
+    ModelKeyLimitList:
+      type: object
+      description: Visible per-key limits in one workspace (#6510).
+      additionalProperties: false
+      required: [schema, scopeNote, limits]
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_limits.v0]
+        scopeNote:
+          type: string
+          enum: [workspace_recorded_estimate_only]
+        limits:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyLimit"
 
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:

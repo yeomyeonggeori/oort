@@ -123,33 +123,78 @@ fn ws_isolation_exceptions_file_parses_and_rejects_malformed_lines() {
         !exceptions.is_empty(),
         "rls_ws_isolation_exceptions.txt must not vanish"
     );
+    // #7035: every line carries a policy fingerprint, so each malformed case below keeps a valid
+    // one (`FP`) and fails only on its own rule; the well-formed line proves the cases are not
+    // rejected for the fingerprint alone.
+    const FP: &str = "0123456789abcdef0123456789abcdef";
+    let good = format!("public.alpha a_pol,b_pol {FP} # valid reason here\n");
+    assert_eq!(
+        parse_ws_isolation_exceptions(&good),
+        Ok(vec![WsIsolationException {
+            table: "public.alpha".to_string(),
+            policies: vec!["a_pol".to_string(), "b_pol".to_string()],
+            fingerprint: FP.to_string(),
+            reason: "valid reason here".to_string(),
+        }]),
+        "a well-formed line must parse"
+    );
     for (case, bad) in [
-        ("missing reason", "public.foo p1,p2\n"),
-        ("too-short reason", "public.foo p1,p2 # short\n"),
-        ("unqualified table", "foo p1,p2 # valid reason here\n"),
+        ("missing reason", format!("public.foo p1,p2 {FP}\n")),
+        ("too-short reason", format!("public.foo p1,p2 {FP} # short\n")),
+        (
+            "unqualified table",
+            format!("foo p1,p2 {FP} # valid reason here\n"),
+        ),
         (
             "only ws_isolation",
-            "public.foo ws_isolation # no exception needed\n",
+            format!("public.foo ws_isolation {FP} # no exception needed\n"),
         ),
         (
             "unsorted tables",
-            "public.zeta p1 # valid reason here\npublic.alpha p1 # valid reason here\n",
+            format!(
+                "public.zeta p1 {FP} # valid reason here\npublic.alpha p1 {FP} # valid reason here\n"
+            ),
         ),
         (
             "duplicate tables",
-            "public.alpha p1 # valid reason here\npublic.alpha p2 # valid reason here\n",
+            format!(
+                "public.alpha p1 {FP} # valid reason here\npublic.alpha p2 {FP} # valid reason here\n"
+            ),
         ),
         (
             "unsorted policies",
-            "public.alpha z_pol,a_pol # valid reason here\n",
+            format!("public.alpha z_pol,a_pol {FP} # valid reason here\n"),
         ),
         (
             "duplicate policies",
-            "public.alpha a_pol,a_pol # valid reason here\n",
+            format!("public.alpha a_pol,a_pol {FP} # valid reason here\n"),
+        ),
+        (
+            "missing fingerprint",
+            "public.alpha a_pol,b_pol # valid reason here\n".to_string(),
+        ),
+        (
+            "short fingerprint",
+            "public.alpha a_pol,b_pol 0123456789abcdef0123456789abcde # valid reason here\n"
+                .to_string(),
+        ),
+        (
+            "uppercase fingerprint",
+            "public.alpha a_pol,b_pol 0123456789ABCDEF0123456789abcdef # valid reason here\n"
+                .to_string(),
+        ),
+        (
+            "non-hex fingerprint",
+            "public.alpha a_pol,b_pol 0123456789abcdef0123456789abcdeg # valid reason here\n"
+                .to_string(),
+        ),
+        (
+            "extra token",
+            format!("public.alpha a_pol,b_pol {FP} {FP} # valid reason here\n"),
         ),
     ] {
         assert!(
-            parse_ws_isolation_exceptions(bad).is_err(),
+            parse_ws_isolation_exceptions(&bad).is_err(),
             "parser must reject {case}"
         );
     }
@@ -1391,20 +1436,23 @@ async fn control_ws_isolation_exception_is_exact_and_catches_extra_or_stale() {
          CREATE POLICY ws_isolation ON sec04_neg.exc USING ({WS_EQ});
          CREATE POLICY extra_one ON sec04_neg.exc AS RESTRICTIVE FOR SELECT USING (true);"
     );
-    let pin = vec![WsIsolationException {
-        table: "sec04_neg.exc".to_string(),
-        policies: vec!["extra_one".to_string(), "ws_isolation".to_string()],
-        reason: "reviewed restrictive policy".to_string(),
-    }];
-    let stale_pin = vec![
-        pin[0].clone(),
-        WsIsolationException {
-            table: "sec04_neg.ghost".to_string(),
-            policies: vec!["extra_one".to_string()],
-            reason: "stale table entry".to_string(),
-        },
-    ];
     let found = in_scratch(&pool, &ddl, |p, s| async move {
+        let fingerprint = table_policy_fingerprint(&p, "sec04_neg.exc").await;
+        let pin = vec![WsIsolationException {
+            table: "sec04_neg.exc".to_string(),
+            policies: vec!["extra_one".to_string(), "ws_isolation".to_string()],
+            fingerprint: fingerprint.clone(),
+            reason: "reviewed restrictive policy".to_string(),
+        }];
+        let stale_pin = vec![
+            pin[0].clone(),
+            WsIsolationException {
+                table: "sec04_neg.ghost".to_string(),
+                policies: vec!["extra_one".to_string()],
+                fingerprint,
+                reason: "stale table entry".to_string(),
+            },
+        ];
         let mut all = ws_isolation_only_violations_against(&p, Some(s), &pin).await;
         all.push("---1".to_string());
         all.extend(ws_isolation_only_violations_against(&p, Some(s), &stale_pin).await);
@@ -1437,6 +1485,170 @@ async fn control_ws_isolation_exception_is_exact_and_catches_extra_or_stale() {
             .iter()
             .any(|l| l.starts_with("sec04_neg.exc: RLS policies")),
         "adding one more policy to an excepted table must be red: {found:#?}"
+    );
+}
+
+/// #6968: the exception file pins a policy set by exact names. One scratch tenant table carries
+/// `ws_isolation` plus a second *permissive* policy (named to sort after `ws_isolation`, so the
+/// policy-count check, not the first-name check, has to catch it), judged four ways:
+///   1. no exception line        -> red (an allowing policy beside `ws_isolation` is never silent);
+///   2. the exact pinned set     -> green (positive control: a reviewed exception passes);
+///   3. a misspelled policy name -> red (the pin must name the policies that really exist);
+///   4. the pinned policy dropped -> red (a line whose policy is gone is stale).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn control_permissive_extra_policy_is_green_only_under_an_exact_exception() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let ddl = format!(
+        "CREATE TABLE sec04_neg.allow2 (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.allow2 ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.allow2 FORCE ROW LEVEL SECURITY;
+         CREATE POLICY ws_isolation ON sec04_neg.allow2 USING ({WS_EQ});
+         CREATE POLICY zz_extra_allow ON sec04_neg.allow2 FOR SELECT USING (true);"
+    );
+    let found = in_scratch(&pool, &ddl, |p, s| async move {
+        let fingerprint = table_policy_fingerprint(&p, "sec04_neg.allow2").await;
+        let pin = |policies: &[&str]| {
+            vec![WsIsolationException {
+                table: "sec04_neg.allow2".to_string(),
+                policies: policies.iter().map(|p| (*p).to_string()).collect(),
+                fingerprint: fingerprint.clone(),
+                reason: "reviewed permissive policy".to_string(),
+            }]
+        };
+        let exact = pin(&["ws_isolation", "zz_extra_allow"]);
+        let misspelled = pin(&["ws_isolation", "zz_extra_alow"]);
+        let mut seg: Vec<Vec<String>> = Vec::new();
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &[]).await);
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &exact).await);
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &misspelled).await);
+        sqlx::raw_sql("DROP POLICY zz_extra_allow ON sec04_neg.allow2")
+            .execute(&p)
+            .await
+            .expect("drop zz_extra_allow");
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &exact).await);
+        seg.into_iter()
+            .enumerate()
+            .flat_map(|(i, lines)| {
+                std::iter::once(format!("--- {i} ({})", lines.len())).chain(lines)
+            })
+            .collect()
+    })
+    .await;
+    let segment = |i: usize| -> Vec<&String> {
+        let start = found
+            .iter()
+            .position(|l| l.starts_with(&format!("--- {i} (")))
+            .unwrap_or_else(|| panic!("segment {i} missing: {found:#?}"));
+        found[start + 1..]
+            .iter()
+            .take_while(|l| !l.starts_with("--- "))
+            .collect()
+    };
+    let unpinned = segment(0);
+    assert!(
+        unpinned.len() == 1
+            && unpinned[0].starts_with("sec04_neg.allow2: expected only RLS policy"),
+        "a permissive policy beside ws_isolation must be red without an exception: {found:#?}"
+    );
+    assert!(
+        segment(1).is_empty(),
+        "the exact pinned set must be green: {found:#?}"
+    );
+    let typo = segment(2);
+    assert!(
+        typo.len() == 1 && typo[0].starts_with("sec04_neg.allow2: RLS policies"),
+        "a misspelled policy name in the exception must be red: {found:#?}"
+    );
+    let gone = segment(3);
+    assert!(
+        gone.len() == 1 && gone[0].starts_with("sec04_neg.allow2: RLS policies"),
+        "an exception whose policy no longer exists must be red: {found:#?}"
+    );
+}
+
+/// #7035: the exception line also pins [`table_policy_fingerprint`], so a listed policy cannot be
+/// re-created under the same name with another kind, command or role list. One scratch tenant
+/// table carries `ws_isolation` plus `zz_app_read` (permissive, SELECT, TO momo_app); the pin is
+/// taken once from that state and every later state is judged against the same pin:
+///   0. as pinned                                   -> green (positive control);
+///   1. TO widened to a runtime role outside the app -> red (same names, so only the fingerprint sees it);
+///   2. same policy re-created AS RESTRICTIVE        -> red;
+///   3. same policy re-created FOR ALL               -> red;
+///   4. re-created exactly as pinned                 -> green (the fingerprint is deterministic).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn control_ws_isolation_exception_pins_policy_kind_command_and_roles() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let ddl = format!(
+        "CREATE TABLE sec04_neg.fpin (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.fpin ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.fpin FORCE ROW LEVEL SECURITY;
+         CREATE POLICY ws_isolation ON sec04_neg.fpin USING ({WS_EQ});
+         CREATE POLICY zz_app_read ON sec04_neg.fpin FOR SELECT TO momo_app USING ({WS_EQ});"
+    );
+    let recreate = |rest: &str| {
+        format!("DROP POLICY zz_app_read ON sec04_neg.fpin; CREATE POLICY zz_app_read ON sec04_neg.fpin {rest} USING ({WS_EQ})")
+    };
+    let steps = [
+        "ALTER POLICY zz_app_read ON sec04_neg.fpin TO momo_app, momo_worker".to_string(),
+        recreate("AS RESTRICTIVE FOR SELECT TO momo_app"),
+        recreate("FOR ALL TO momo_app"),
+        recreate("FOR SELECT TO momo_app"),
+    ];
+    let found = in_scratch(&pool, &ddl, |p, s| async move {
+        let pin = vec![WsIsolationException {
+            table: "sec04_neg.fpin".to_string(),
+            policies: vec!["ws_isolation".to_string(), "zz_app_read".to_string()],
+            fingerprint: table_policy_fingerprint(&p, "sec04_neg.fpin").await,
+            reason: "reviewed app read policy".to_string(),
+        }];
+        let mut seg: Vec<Vec<String>> =
+            vec![ws_isolation_only_violations_against(&p, Some(s), &pin).await];
+        for step in &steps {
+            sqlx::raw_sql(step).execute(&p).await.expect(step);
+            seg.push(ws_isolation_only_violations_against(&p, Some(s), &pin).await);
+        }
+        seg.into_iter()
+            .enumerate()
+            .flat_map(|(i, lines)| {
+                std::iter::once(format!("--- {i} ({})", lines.len())).chain(lines)
+            })
+            .collect()
+    })
+    .await;
+    let segment = |i: usize| -> Vec<&String> {
+        let start = found
+            .iter()
+            .position(|l| l.starts_with(&format!("--- {i} (")))
+            .unwrap_or_else(|| panic!("segment {i} missing: {found:#?}"));
+        found[start + 1..]
+            .iter()
+            .take_while(|l| !l.starts_with("--- "))
+            .collect()
+    };
+    assert!(
+        segment(0).is_empty(),
+        "the pinned definition must be green: {found:#?}"
+    );
+    for (i, what) in [
+        (1, "TO widened beyond momo_app"),
+        (2, "kind turned restrictive"),
+        (3, "command turned FOR ALL"),
+    ] {
+        let red = segment(i);
+        assert!(
+            red.len() == 1
+                && red[0]
+                    .starts_with("sec04_neg.fpin: RLS policy definitions changed (fingerprint "),
+            "{what} under the same policy name must be red: {found:#?}"
+        );
+    }
+    assert!(
+        segment(4).is_empty(),
+        "re-created exactly as pinned must be green again: {found:#?}"
     );
 }
 

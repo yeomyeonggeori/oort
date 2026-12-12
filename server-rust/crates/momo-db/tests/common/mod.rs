@@ -48,11 +48,11 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     ),
     (
         "public.provider_link",
-        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039)",
+        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
     ),
     (
         "public.provider_link_chain",
-        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042)",
+        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
     ),
     (
         "public.quota_snapshot",
@@ -167,10 +167,12 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
     ),
     // #6517 (ADR-0228 D5): adds SELECT-only policies for NOLOGIN NOBYPASSRLS
     // role `momo_vault_ref_definer` (id / enabled rows, reference columns only).
-    ("public.provider_link", "e05f3c6542846edbea4ae7fface72545"),
+    // #6510 (ADR-0147 증보 2026-12-02): adds SELECT-only policies for NOLOGIN
+    // NOBYPASSRLS role `momo_key_ref_definer` (*_model_key_ledger.sql).
+    ("public.provider_link", "3d56fb51e7769736cf026acde6dfcb49"),
     (
         "public.provider_link_chain",
-        "c2d4b57b50ce65e8378c9d5a742328a1",
+        "a4d610ea54f9bf327036cc5754ef302c",
     ),
     ("public.quota_snapshot", "20bb5cd78ea0d0c3a24b6240e8731732"),
     ("public.workspace", "e435c9abcb23d0e40611dc8749018dc4"),
@@ -202,6 +204,7 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "public.mem_search_items(text, integer, uuid, text)",
     "public.mem_summary_provider()",
     "public.mem_topic_summary_ok(uuid)",
+    "public.model_key_team_ref_exists(uuid, boolean)",
 ];
 
 /// `current_setting('app.workspace_id'` as `pg_get_expr` renders it. A bare
@@ -969,11 +972,14 @@ pub async fn unprotected_write_violations(
 }
 
 /// One line from `infra/rust/sql/rls_ws_isolation_exceptions.txt` (#6864):
-/// `schema.table policy1,policy2,... # reason`.
+/// `schema.table policy1,policy2,... <md5> # reason`. The `<md5>` (#7035) is
+/// [`table_policy_fingerprint`] of the table, so a policy re-created under the same name with
+/// another kind, command, role list or expression no longer matches the line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WsIsolationException {
     pub table: String,
     pub policies: Vec<String>,
+    pub fingerprint: String,
     pub reason: String,
 }
 
@@ -985,7 +991,7 @@ fn is_valid_pg_ident(s: &str) -> bool {
 
 /// Parse `infra/rust/sql/rls_ws_isolation_exceptions.txt` fail-closed.
 /// Rejects unsorted tables, duplicate tables, unsorted/duplicate/empty policy lists,
-/// a redundant `["ws_isolation"]` entry, or a missing/short reason.
+/// a redundant `["ws_isolation"]` entry, a missing/malformed fingerprint, or a missing/short reason.
 pub fn parse_ws_isolation_exceptions(text: &str) -> Result<Vec<WsIsolationException>, String> {
     let mut out: Vec<WsIsolationException> = Vec::new();
     for (idx, raw) in text.lines().enumerate() {
@@ -1004,9 +1010,20 @@ pub fn parse_ws_isolation_exceptions(text: &str) -> Result<Vec<WsIsolationExcept
             ));
         }
         let parts: Vec<&str> = lhs.split_whitespace().collect();
-        if parts.len() != 2 {
+        if parts.len() != 3 {
             return Err(format!(
-                "line {}: expected `schema.table policy1,policy2,... # reason`, got {line:?}",
+                "line {}: expected `schema.table policy1,policy2,... <md5> # reason`, got {line:?}",
+                idx + 1
+            ));
+        }
+        let fingerprint = parts[2];
+        if fingerprint.len() != 32
+            || !fingerprint
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+        {
+            return Err(format!(
+                "line {}: fingerprint must be 32 lowercase hex characters: {fingerprint:?}",
                 idx + 1
             ));
         }
@@ -1060,6 +1077,7 @@ pub fn parse_ws_isolation_exceptions(text: &str) -> Result<Vec<WsIsolationExcept
         out.push(WsIsolationException {
             table: table.to_string(),
             policies,
+            fingerprint: fingerprint.to_string(),
             reason: reason.to_string(),
         });
     }
@@ -1078,8 +1096,10 @@ pub fn load_ws_isolation_exceptions() -> Vec<WsIsolationException> {
 
 /// (1d) Every tenant table (`workspace_id` column) must carry **only** the single RLS policy
 /// named `ws_isolation`, unless pinned in `infra/rust/sql/rls_ws_isolation_exceptions.txt` with
-/// its exact policy list (#6864). Attaching a second policy — permissive or restrictive — turns
-/// this check red, and any stale exception entry turns it red as well.
+/// its exact policy list (#6864) and policy fingerprint (#7035). Attaching a second policy —
+/// permissive or restrictive — turns this check red, so does re-creating a listed policy under the
+/// same name with another kind, command, role list or expression, and any stale exception entry
+/// turns it red as well.
 pub async fn ws_isolation_only_violations(pool: &PgPool, schemas: Option<&[&str]>) -> Vec<String> {
     let allow = if schemas.is_none() {
         load_ws_isolation_exceptions()
@@ -1118,6 +1138,14 @@ pub async fn ws_isolation_only_violations_against(
                     "{table}: RLS policies {actual:?} differ from rls_ws_isolation_exceptions.txt expected {:?}",
                     exc.policies
                 ));
+            } else {
+                let fp = table_policy_fingerprint(pool, &table).await;
+                if fp != exc.fingerprint {
+                    out.push(format!(
+                        "{table}: RLS policy definitions changed (fingerprint {fp}, pinned {}): re-review rls_ws_isolation_exceptions.txt",
+                        exc.fingerprint
+                    ));
+                }
             }
         } else if actual.len() != 1 || actual[0] != "ws_isolation" {
             out.push(format!(

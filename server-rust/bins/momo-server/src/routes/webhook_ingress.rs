@@ -362,6 +362,14 @@ async fn commit_ingress(
     rendered: RenderedMessage,
     raw_payload: Option<&ParsedRawJson>,
 ) -> Result<Result<IngressOutcome, ApiError>, momo_db::DbError> {
+    // ADR-0229 R22 (#6971): the receipt and the message land together or not at all. The
+    // handler's `Ok(Err(_))` channel commits, so a refusal found after the receipt INSERT (the
+    // spine refusing an archived or unprovisioned channel) rolls back to this savepoint first —
+    // otherwise a half receipt survives and the same delivery, retried once the channel is
+    // unarchived, is turned away instead of taken.
+    momo_db::sqlx::query("SAVEPOINT webhook_ingress")
+        .execute(&mut *conn)
+        .await?;
     let receipt_id = match insert_receipt(
         conn,
         workspace_id,
@@ -441,6 +449,11 @@ async fn commit_ingress(
     {
         Ok(sent) => sent,
         Err(momo_db::DbError::Sqlx(momo_db::sqlx::Error::RowNotFound)) => {
+            // Same answer as before (the archive is not told to the sender); only the receipt
+            // — and any row the spine wrote before its second archive read — is undone.
+            momo_db::sqlx::query("ROLLBACK TO SAVEPOINT webhook_ingress")
+                .execute(&mut *conn)
+                .await?;
             return Ok(Err(ApiError::not_found(
                 "webhook channel is not provisioned",
             )));

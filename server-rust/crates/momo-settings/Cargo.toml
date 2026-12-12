@@ -7,9 +7,13 @@ rust-version.workspace = true
 
 [dependencies]
 # The RLS GUC seam and the audit writer. Every statement in this crate takes a
-# caller-supplied `&mut PgConnection`, so `momo_db::with_tenant_tx` /
-# `with_provider_link_admin_tx` stay the only wiring points for the GUCs
-# (invariant #6).
+# caller-supplied `&mut PgConnection`, so `momo_db`'s transaction guards stay
+# the only wiring points for the GUCs (invariant #6): `with_tenant_tx` /
+# `with_tenant_tx_prelude` for tenant paths (including model-key limits, which
+# check team key refs via `model_key_team_ref_exists` without the admin GUC),
+# `with_worker_key_ledger_tx` for worker ledger calls, and
+# `with_provider_link_admin_tx` / `with_provider_link_admin_readonly_tx` for
+# `app.provider_link_admin`.
 momo-db = { path = "../momo-db" }
 # #1768 — workspace-role ladders (`can_*_for`) are the single authority; this
 # crate owns the membership mutations that ask them inside the same tenant tx.

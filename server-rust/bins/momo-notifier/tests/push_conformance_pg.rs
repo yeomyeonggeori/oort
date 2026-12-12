@@ -26,6 +26,7 @@
 //! | `judgment_never_reaches_another_tenants_devices` | drop a `workspace_id` predicate from the judgment join |
 //! | `the_drain_claims_only_push_candidate_rows` | widen the claim's `kind` filter |
 //! | `a_muted_channel_suppresses_the_notification` | drop the `notification_pref` join |
+//! | `pushes_queued_before_an_archive_are_not_sent_after_it` (ADR-0229 R22, #6971) | drop `c.archived_at IS NULL` from the judgment's message join |
 //! | `dnd_suppresses_every_reason` (ADR-0124 증보 1) | drop the `notification_rule.dnd` predicate |
 //! | `a_mention_exception_delivers_through_a_channel_mute` (증보 1) | drop the `mention_overrides_mute` arm from the mute clause |
 //! | `dnd_outranks_a_mention_exception` (증보 1) | move the `dnd` predicate below the mention-exception arm |
@@ -662,6 +663,122 @@ async fn a_muted_channel_suppresses_the_notification() {
         vec![("done".to_string(), 1)],
         "nobody to notify is a completed candidate, not a failure"
     );
+}
+
+/// ADR-0229 R22 (#6971): pushes queued before a channel was archived are not sent after it. Two
+/// mentions of the recipient in a public channel are enqueued while it is live; the channel is
+/// archived before the drain runs, and the drain consumes both candidates and dispatches nothing.
+/// The control: once the channel is unarchived, a new mention in the same fixture is dispatched —
+/// so the zero above is the archive, not a fixture that could never push.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn pushes_queued_before_an_archive_are_not_sent_after_it() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let secrets = Secrets::mint();
+    let dm = seed_dm_fixture(&su, &secrets).await;
+
+    // A public channel in the same workspace, both people seated (archiving is a public/private
+    // channel's state; a DM's `archived_at` means something else).
+    let channel_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, created_by) \
+         VALUES ($1, $2, 'public', $3, $4)",
+    )
+    .bind(channel_id)
+    .bind(dm.workspace_id)
+    .bind(format!("r22-{}", &channel_id.simple().to_string()[..8]))
+    .bind(dm.author_id)
+    .execute(&su)
+    .await
+    .expect("seed public channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(channel_id)
+        .bind(dm.workspace_id)
+        .execute(&su)
+        .await
+        .expect("seed channel_seq");
+    for member_id in [dm.author_id, dm.recipient_id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(dm.workspace_id)
+        .bind(channel_id)
+        .bind(member_id)
+        .execute(&su)
+        .await
+        .expect("seat member in the public channel");
+    }
+    let fixture = Fixture { channel_id, ..dm };
+    focus_candidates(&su, &[fixture.workspace_id]).await;
+
+    let queued = [
+        send_mention_message(&su, &fixture, &secrets.body, 1, fixture.recipient_id).await,
+        send_mention_message(&su, &fixture, &secrets.body, 2, fixture.recipient_id).await,
+    ];
+    let set_archived = |archived: bool| {
+        let su = su.clone();
+        async move {
+            sqlx::query(
+                "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() END WHERE id = $1",
+            )
+            .bind(channel_id)
+            .bind(archived)
+            .execute(&su)
+            .await
+            .expect("set channel archived_at");
+        }
+    };
+    set_archived(true).await;
+
+    let relay = RecordingDispatcher::accepting();
+    let pool = momo_notifier_pool().await;
+    let stats = drain(&pool, relay.clone())
+        .drain_once(32)
+        .await
+        .expect("drain");
+    assert_eq!(stats.claimed, 2, "both queued candidates are consumed");
+    assert!(
+        relay.sent().is_empty(),
+        "a push queued before the archive must not be sent after it: {:?}",
+        relay.sent()
+    );
+    assert_eq!(
+        candidate_status(&su, fixture.workspace_id).await,
+        vec![("done".to_string(), 1), ("done".to_string(), 1)],
+        "nobody to notify is a completed candidate, not a failure"
+    );
+    for message_id in queued {
+        let rows: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM push_dispatch_log WHERE message_id = $1")
+                .bind(message_id)
+                .fetch_one(&su)
+                .await
+                .expect("count dispatch log");
+        assert_eq!(
+            rows, 0,
+            "an archived channel's queued push leaves no dispatch-log row"
+        );
+    }
+
+    // Control: the same people, the same channel, live again — a new mention is pushed.
+    set_archived(false).await;
+    let fresh = send_mention_message(&su, &fixture, &secrets.body, 3, fixture.recipient_id).await;
+    let relay = RecordingDispatcher::accepting();
+    drain(&pool, relay.clone())
+        .drain_once(32)
+        .await
+        .expect("drain after unarchive");
+    let sent = relay.sent();
+    assert_eq!(
+        sent.len(),
+        1,
+        "the live channel's mention is pushed: {sent:?}"
+    );
+    assert_eq!(sent[0].message_id, fresh.to_string());
+    assert_eq!(sent[0].channel_id, fixture.channel_id.to_string());
+    assert_eq!(sent[0].reason, "mention");
 }
 
 /// ADR-0124 증보 1: a member's DND row suppresses every reason across the whole

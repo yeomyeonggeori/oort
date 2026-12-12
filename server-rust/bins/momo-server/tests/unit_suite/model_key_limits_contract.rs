@@ -1,0 +1,305 @@
+//! Contract & lockdown parity tests for #6510 (ADR-0147 증보 2026-12-02 D1 · 로18 ①), no DB:
+//!
+//! * `docs/api/openapi.yaml` and the wire DTOs in `momo_server::routes::model_key_limits` name
+//!   the exact same fields (`PutModelKeyLimitRequest`, `ModelKeyLimit`, `ModelKeyLimitList`,
+//!   `WorkspaceSpendEstimate`).
+//! * `optionalLimitMicroUsd` is declared `nullable: true` and distinguishes `null` ("한도 없음")
+//!   from `0` ("선택 한도 0").
+//! * Zero key material, zero fingerprints, and zero provider-wide "actual remaining balance"
+//!   field names appear in either OpenAPI schemas or serialized responses.
+//! * Both endpoints are listed in `scripts/openapi_sampled_on_rust.txt`.
+//! * The `-- BEGIN model-key-ledger-lockdown` .. `-- END model-key-ledger-lockdown` block is
+//!   byte-identical between `infra/rust/sql/bootstrap_roles.sql` and
+//!   `infra/rust/sql/bootstrap_runtime_roles.sql`.
+
+use chrono::{TimeZone, Utc};
+use momo_server::routes::model_key_limits::{
+    dto_from_parts, ModelKeyLimitListResponse, MODEL_KEY_LIMITS_SCHEMA, MODEL_KEY_LIMIT_SCHEMA,
+    WORKSPACE_SPEND_SCOPE_NOTE,
+};
+use momo_settings::{
+    KeyLimitScope, ModelKeyLimitRecord, OptionalKeyLimit, WorkspaceKeyPeriodBalance,
+};
+use serde_json::Value;
+use uuid::Uuid;
+
+fn spec() -> String {
+    std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../docs/api/openapi.yaml"
+    ))
+    .expect("read openapi.yaml")
+}
+
+fn schema_block<'a>(spec: &'a str, schema: &str) -> &'a str {
+    let header = format!("\n    {schema}:\n");
+    let start = spec
+        .find(&header)
+        .unwrap_or_else(|| panic!("schema `{schema}` missing from openapi.yaml"))
+        + header.len();
+    let rest = &spec[start..];
+    let mut end = rest.len();
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        if !line.trim().is_empty() && !line.starts_with("      ") {
+            end = offset;
+            break;
+        }
+        offset += line.len();
+    }
+    &rest[..end]
+}
+
+fn property_names(spec: &str, schema: &str) -> Vec<String> {
+    let block = schema_block(spec, schema);
+    let mut in_properties = false;
+    let mut names = Vec::new();
+    for line in block.lines() {
+        let indent = line.len() - line.trim_start().len();
+        let text = line.trim();
+        if indent == 6 && text == "properties:" {
+            in_properties = true;
+            continue;
+        }
+        if indent == 6 && !text.is_empty() {
+            in_properties = false;
+        }
+        if in_properties && indent == 8 {
+            if let Some((name, _)) = text.split_once(':') {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names.sort();
+    names
+}
+
+fn keys(value: &Value) -> Vec<String> {
+    let mut out: Vec<String> = value
+        .as_object()
+        .expect("JSON object")
+        .keys()
+        .cloned()
+        .collect();
+    out.sort();
+    out
+}
+
+fn extract_lockdown_block(sql: &str, path: &str) -> String {
+    const BEGIN: &str = "-- BEGIN model-key-ledger-lockdown";
+    const END: &str = "-- END model-key-ledger-lockdown";
+    let start = sql
+        .find(BEGIN)
+        .unwrap_or_else(|| panic!("{path}: missing `{BEGIN}` marker"));
+    let end_rel = sql[start..]
+        .find(END)
+        .unwrap_or_else(|| panic!("{path}: missing `{END}` marker"));
+    sql[start..start + end_rel + END.len()].to_string()
+}
+
+#[test]
+fn openapi_schemas_match_model_key_limit_wire_dtos_and_forbid_secrets_or_actual_balance() {
+    let yaml = spec();
+
+    let ws = Uuid::from_u128(0x1111);
+    let key = Uuid::from_u128(0x2222);
+    let owner = Uuid::from_u128(0x3333);
+    let start = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap();
+    let end = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+
+    let balance = WorkspaceKeyPeriodBalance {
+        workspace_id: ws,
+        key_ref_id: key,
+        period_tz: "Asia/Seoul".to_string(),
+        period_start: start,
+        period_end: end,
+        confirmed_spent_micro_usd: 8_000_000,
+        active_reserved_micro_usd: 2_000_000,
+        unknown_reserved_micro_usd: 0,
+        unpriced_attempt_count: 0,
+    };
+
+    // Full DTO with every optional field populated (personal key).
+    let personal_dto = dto_from_parts(
+        &ModelKeyLimitRecord {
+            workspace_id: ws,
+            key_ref_id: key,
+            key_scope: KeyLimitScope::Personal,
+            owner_member_id: Some(owner),
+            optional_limit: OptionalKeyLimit::Unlimited,
+            period_tz: "Asia/Seoul".to_string(),
+            limit_version: 1,
+            updated_by: Some(owner),
+            updated_at: start,
+        },
+        &balance,
+    );
+    let item_json = serde_json::to_value(&personal_dto).expect("serialize ModelKeyLimitDto");
+    let list_json = serde_json::to_value(ModelKeyLimitListResponse {
+        schema: MODEL_KEY_LIMITS_SCHEMA,
+        scope_note: WORKSPACE_SPEND_SCOPE_NOTE,
+        limits: vec![personal_dto],
+    })
+    .expect("serialize ModelKeyLimitListResponse");
+
+    assert_eq!(item_json["schema"], MODEL_KEY_LIMIT_SCHEMA);
+    assert_eq!(item_json["scopeNote"], WORKSPACE_SPEND_SCOPE_NOTE);
+    assert!(
+        item_json["optionalLimitMicroUsd"].is_null(),
+        "Unlimited must serialize as explicit JSON null"
+    );
+
+    assert_eq!(
+        keys(&item_json),
+        property_names(&yaml, "ModelKeyLimit"),
+        "ModelKeyLimitDto fields must match OpenAPI ModelKeyLimit exactly"
+    );
+    assert_eq!(
+        keys(&item_json["workspaceSpendEstimate"]),
+        property_names(&yaml, "WorkspaceSpendEstimate"),
+        "WorkspaceSpendEstimateDto fields must match OpenAPI WorkspaceSpendEstimate exactly"
+    );
+    assert_eq!(
+        keys(&list_json),
+        property_names(&yaml, "ModelKeyLimitList"),
+        "ModelKeyLimitListResponse fields must match OpenAPI ModelKeyLimitList exactly"
+    );
+    assert_eq!(
+        property_names(&yaml, "PutModelKeyLimitRequest"),
+        vec![
+            "keyScope".to_string(),
+            "optionalLimitMicroUsd".to_string(),
+            "periodTz".to_string(),
+        ]
+    );
+
+    // Schema must explicitly mark optionalLimitMicroUsd nullable: true and closed objects.
+    for schema_name in [
+        "PutModelKeyLimitRequest",
+        "WorkspaceSpendEstimate",
+        "ModelKeyLimit",
+        "ModelKeyLimitList",
+    ] {
+        let block = schema_block(&yaml, schema_name);
+        assert!(
+            block.contains("additionalProperties: false"),
+            "{schema_name} must be closed (`additionalProperties: false`)"
+        );
+        let props = property_names(&yaml, schema_name);
+        for prop in &props {
+            let lower = prop.to_ascii_lowercase();
+            for forbidden in [
+                "remainingbalance",
+                "actualbalance",
+                "providerbalance",
+                "accountbalance",
+                "creditbalance",
+                "apikey",
+                "bearer",
+                "ciphertext",
+                "fingerprint",
+            ] {
+                assert!(
+                    !lower.contains(forbidden),
+                    "OpenAPI schema `{schema_name}` property `{prop}` must not expose `{forbidden}`"
+                );
+            }
+        }
+    }
+    assert!(
+        schema_block(&yaml, "ModelKeyLimit").contains("nullable: true"),
+        "ModelKeyLimit.optionalLimitMicroUsd must declare nullable: true"
+    );
+    assert!(
+        schema_block(&yaml, "PutModelKeyLimitRequest").contains("nullable: true"),
+        "PutModelKeyLimitRequest.optionalLimitMicroUsd must declare nullable: true"
+    );
+
+    // PUT operation must document uniform 404 for missing or inaccessible key references.
+    let put_header = "\n  /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}:\n";
+    let put_start = yaml
+        .find(put_header)
+        .expect("PUT model-key-limits path in openapi.yaml")
+        + put_header.len();
+    let put_rest = &yaml[put_start..];
+    let put_end = put_rest.find("\n  /").unwrap_or(put_rest.len());
+    let put_slice = &put_rest[..put_end];
+    assert!(
+        put_slice.contains("\"404\":"),
+        "PUT /model-key-limits/{{keyRefId}} must document 404 for missing or inaccessible references"
+    );
+}
+
+#[test]
+fn both_model_key_limit_operations_are_registered_in_sampled_manifest() {
+    let sampled = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../scripts/openapi_sampled_on_rust.txt"
+    ))
+    .expect("read openapi_sampled_on_rust.txt");
+    for line in [
+        "GET /v1/workspaces/{workspaceId}/model-key-limits",
+        "PUT /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}",
+    ] {
+        assert!(
+            sampled.lines().any(|l| l.trim() == line),
+            "missing `{line}` in scripts/openapi_sampled_on_rust.txt"
+        );
+    }
+}
+
+#[test]
+fn bootstrap_roles_and_runtime_roles_have_identical_model_key_ledger_lockdown_block() {
+    let migrations_dir = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../server/Migrations"
+    ));
+    let mut ledger_migrations: Vec<_> = std::fs::read_dir(migrations_dir)
+        .expect("read server/Migrations")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.ends_with("_model_key_ledger.sql"))
+        })
+        .collect();
+    ledger_migrations.sort();
+    assert_eq!(
+        ledger_migrations.len(),
+        1,
+        "expected exactly one *_model_key_ledger.sql migration"
+    );
+    let migration_path = &ledger_migrations[0];
+    let migration = std::fs::read_to_string(migration_path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", migration_path.display()));
+    let dev = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql/bootstrap_roles.sql"
+    ))
+    .expect("read bootstrap_roles.sql");
+    let runtime = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql/bootstrap_runtime_roles.sql"
+    ))
+    .expect("read bootstrap_runtime_roles.sql");
+
+    let migration_label = migration_path.display().to_string();
+    let migration_block = extract_lockdown_block(&migration, &migration_label);
+    let dev_block = extract_lockdown_block(&dev, "bootstrap_roles.sql");
+    let runtime_block = extract_lockdown_block(&runtime, "bootstrap_runtime_roles.sql");
+    assert_eq!(
+        migration_block, dev_block,
+        "model-key-ledger-lockdown block drifted between {migration_label} and bootstrap_roles.sql"
+    );
+    assert_eq!(
+        dev_block, runtime_block,
+        "model-key-ledger-lockdown block drifted between bootstrap_roles.sql and bootstrap_runtime_roles.sql"
+    );
+    assert!(dev_block.contains("momo_key_ledger_worker"));
+    assert!(dev_block.contains("momo_key_ledger_definer"));
+    assert!(dev_block.contains("momo_key_ref_definer"));
+    assert!(dev_block.contains("public.model_key_team_ref_exists(uuid, boolean)"));
+    assert!(dev_block
+        .contains("GRANT momo_key_ledger_worker TO momo_worker WITH INHERIT FALSE, SET TRUE"));
+}
