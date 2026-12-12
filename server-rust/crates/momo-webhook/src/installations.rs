@@ -202,19 +202,33 @@ pub struct CreatedInstallation {
     pub key_id: Uuid,
 }
 
-/// Is this an active channel in this workspace? A create against an archived or
-/// foreign channel is a 404, decided before any of the four writes.
-pub async fn active_channel_exists(
+/// May `actor_member_id` bind a new installation to this channel? ADR-0115
+/// 증보 1 · ADR-0235 D2 (ADR-0229 R19 · R79): an unarchived **public** channel
+/// of this workspace, or an unarchived **private** one the actor is an active
+/// member of. A 1:1 or group DM (`kind = 'dm'`), an archived or foreign channel
+/// and a private channel the actor is not in all answer `false` — the caller
+/// turns every one into the same 404, so a private channel's existence is not
+/// disclosed to a workspace admin outside it. Decided inside the caller's tenant
+/// transaction, before any of the four writes. The confidential-channel
+/// narrowing (ADR-0231) is added to this one predicate when that schema lands.
+pub async fn channel_accepts_installation_by(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
+    actor_member_id: Uuid,
 ) -> Result<bool, DbError> {
     let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM channel \
-          WHERE id = $1 AND workspace_id = $2 AND archived_at IS NULL",
+        "SELECT 1 FROM channel c \
+          WHERE c.id = $1 AND c.workspace_id = $2 AND c.archived_at IS NULL \
+            AND c.kind IN ('public', 'private') \
+            AND (c.kind = 'public' OR EXISTS ( \
+                  SELECT 1 FROM membership m \
+                   WHERE m.workspace_id = c.workspace_id AND m.channel_id = c.id \
+                     AND m.member_id = $3 AND m.left_at IS NULL))",
     )
     .bind(channel_id)
     .bind(workspace_id)
+    .bind(actor_member_id)
     .fetch_optional(&mut *conn)
     .await?;
     Ok(found.is_some())
