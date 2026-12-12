@@ -1440,6 +1440,84 @@ async fn control_ws_isolation_exception_is_exact_and_catches_extra_or_stale() {
     );
 }
 
+/// #6968: the exception file pins a policy set by exact names. One scratch tenant table carries
+/// `ws_isolation` plus a second *permissive* policy (named to sort after `ws_isolation`, so the
+/// policy-count check, not the first-name check, has to catch it), judged four ways:
+///   1. no exception line        -> red (an allowing policy beside `ws_isolation` is never silent);
+///   2. the exact pinned set     -> green (positive control: a reviewed exception passes);
+///   3. a misspelled policy name -> red (the pin must name the policies that really exist);
+///   4. the pinned policy dropped -> red (a line whose policy is gone is stale).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn control_permissive_extra_policy_is_green_only_under_an_exact_exception() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let ddl = format!(
+        "CREATE TABLE sec04_neg.allow2 (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.allow2 ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.allow2 FORCE ROW LEVEL SECURITY;
+         CREATE POLICY ws_isolation ON sec04_neg.allow2 USING ({WS_EQ});
+         CREATE POLICY zz_extra_allow ON sec04_neg.allow2 FOR SELECT USING (true);"
+    );
+    let pin = |policies: &[&str]| {
+        vec![WsIsolationException {
+            table: "sec04_neg.allow2".to_string(),
+            policies: policies.iter().map(|p| (*p).to_string()).collect(),
+            reason: "reviewed permissive policy".to_string(),
+        }]
+    };
+    let exact = pin(&["ws_isolation", "zz_extra_allow"]);
+    let misspelled = pin(&["ws_isolation", "zz_extra_alow"]);
+    let found = in_scratch(&pool, &ddl, |p, s| async move {
+        let mut seg: Vec<Vec<String>> = Vec::new();
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &[]).await);
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &exact).await);
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &misspelled).await);
+        sqlx::raw_sql("DROP POLICY zz_extra_allow ON sec04_neg.allow2")
+            .execute(&p)
+            .await
+            .expect("drop zz_extra_allow");
+        seg.push(ws_isolation_only_violations_against(&p, Some(s), &exact).await);
+        seg.into_iter()
+            .enumerate()
+            .flat_map(|(i, lines)| {
+                std::iter::once(format!("--- {i} ({})", lines.len())).chain(lines)
+            })
+            .collect()
+    })
+    .await;
+    let segment = |i: usize| -> Vec<&String> {
+        let start = found
+            .iter()
+            .position(|l| l.starts_with(&format!("--- {i} (")))
+            .unwrap_or_else(|| panic!("segment {i} missing: {found:#?}"));
+        found[start + 1..]
+            .iter()
+            .take_while(|l| !l.starts_with("--- "))
+            .collect()
+    };
+    let unpinned = segment(0);
+    assert!(
+        unpinned.len() == 1
+            && unpinned[0].starts_with("sec04_neg.allow2: expected only RLS policy"),
+        "a permissive policy beside ws_isolation must be red without an exception: {found:#?}"
+    );
+    assert!(
+        segment(1).is_empty(),
+        "the exact pinned set must be green: {found:#?}"
+    );
+    let typo = segment(2);
+    assert!(
+        typo.len() == 1 && typo[0].starts_with("sec04_neg.allow2: RLS policies"),
+        "a misspelled policy name in the exception must be red: {found:#?}"
+    );
+    let gone = segment(3);
+    assert!(
+        gone.len() == 1 && gone[0].starts_with("sec04_neg.allow2: RLS policies"),
+        "an exception whose policy no longer exists must be red: {found:#?}"
+    );
+}
+
 /// #6767 (ADR-0162 증보 12, `agent-port-event-lockdown`): the four event tables are RLS FORCE with
 /// `ws_isolation`, and only the api role and the sender's relay role hold exactly the statements the
 /// code runs. RED: granting the worker anything, dropping the relay's DELETE (the 410 delete and the
