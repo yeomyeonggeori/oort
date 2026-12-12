@@ -12,7 +12,17 @@ export type BubbleRow = GroupingRow & {
 };
 
 export type BubbleLayoutRow = BubbleRow | { kind: "day" | "unread" | "recovery" | "system" | "working" };
-type BubblePosition = "single" | "first" | "middle" | "last";
+export type BubblePosition = "single" | "first" | "middle" | "last";
+
+export function bubbleCorners(mine: boolean, top: boolean, bottom: boolean, radius: number = DEFAULT_BUBBLE_RADIUS) {
+  const small = Math.min(4, radius);
+  return {
+    topLeft: !mine && top ? small : radius,
+    topRight: mine && top ? small : radius,
+    bottomLeft: !mine && bottom ? small : radius,
+    bottomRight: mine && bottom ? small : radius,
+  };
+}
 
 function position(above: boolean, below: boolean): BubblePosition {
   if (above) return below ? "middle" : "last";
@@ -46,7 +56,6 @@ export function bubbleLayout({
   radius?: number;
 }) {
   const messages = rows.map(row => row.kind === "message" || row.kind === "pending" ? row : null);
-  const small = Math.min(4, radius);
   let end = -1;
   let firstBubble = -1;
   let lastBubble = -1;
@@ -76,12 +85,7 @@ export function bubbleLayout({
     return {
       shapePosition: position(above, !!next),
       cornerPosition: position(top, bottom),
-      corners: {
-        topLeft: !mine && top ? small : radius,
-        topRight: mine && top ? small : radius,
-        bottomLeft: !mine && bottom ? small : radius,
-        bottomRight: mine && bottom ? small : radius,
-      },
+      corners: bubbleCorners(mine, top, bottom, radius),
       showTime: current.content !== "fullCard" &&
         (!next || (next.startsGroup ?? startsAuthorGroup(current, next))),
       showName: identity && i === firstBubble && conversation !== "dm",
