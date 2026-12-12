@@ -2547,6 +2547,7 @@ export const messageKeys = [
   "hostedAgents.entry.guests",
   "hostedAgents.entry.guideCard",
   "hostedAgents.entry.guideChannel",
+  "hostedAgents.entry.guideDm",
   "hostedAgents.entry.guideMention",
   "hostedAgents.entry.guideReason",
   "hostedAgents.entry.guideTitle",
@@ -10002,6 +10003,7 @@ export const argumentSpecs = {
   "hostedAgents.entry.guests": {},
   "hostedAgents.entry.guideCard": {},
   "hostedAgents.entry.guideChannel": {},
+  "hostedAgents.entry.guideDm": {},
   "hostedAgents.entry.guideMention": {},
   "hostedAgents.entry.guideReason": {},
   "hostedAgents.entry.guideTitle": {},
@@ -18099,6 +18101,7 @@ export interface MessageArgs {
   "hostedAgents.entry.guests": Record<string, never>;
   "hostedAgents.entry.guideCard": Record<string, never>;
   "hostedAgents.entry.guideChannel": Record<string, never>;
+  "hostedAgents.entry.guideDm": Record<string, never>;
   "hostedAgents.entry.guideMention": Record<string, never>;
   "hostedAgents.entry.guideReason": Record<string, never>;
   "hostedAgents.entry.guideTitle": Record<string, never>;

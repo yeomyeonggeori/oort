@@ -67,3 +67,8 @@ export function useHostedConnection(workspaceId: string, connectionId: string) {
     retry: false,
   });
 }
+
+// 서버가 현재 공간의 등록 허용 값을 제공하기 전에는 미정으로 둔다.
+export function useRegistrationEnabled(): boolean | undefined {
+  return undefined;
+}

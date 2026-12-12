@@ -142,6 +142,7 @@
   "hostedAgents.entry.guideTitle": "接続はデスクトップで行います",
   "hostedAgents.entry.guideReason": "相手のサービスの設定にアドレスを貼り付けて承認するため、スマホでは開始できません。",
   "hostedAgents.entry.guideChannel": "デスクトップアプリでこのチャンネルを開きます。",
+  "hostedAgents.entry.guideDm": "デスクトップアプリで新しいDMを開きます。",
   "hostedAgents.entry.guideMention": "入力欄に @ を入力し、一番下の「自分のエージェントを接続」を押します。",
   "hostedAgents.entry.guideCard": "コメトに「自分のエージェントを接続して」と頼むと、デスクトップでカードから開始できます。",
   "hostedAgents.entry.phoneRequest": "{agent} の #{channel} への追加を申請しますか？{agentJosa, select, other {}}",

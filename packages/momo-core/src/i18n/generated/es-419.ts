@@ -3293,6 +3293,12 @@ export const catalog: MessageCatalog = {
       "value": "Abre este canal en la aplicación de escritorio."
     }
   ],
+  "hostedAgents.entry.guideDm": [
+    {
+      "type": 0,
+      "value": "Abre un nuevo chat privado en la aplicación de escritorio."
+    }
+  ],
   "hostedAgents.entry.guideMention": [
     {
       "type": 0,

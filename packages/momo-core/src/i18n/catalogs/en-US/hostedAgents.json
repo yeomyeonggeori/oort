@@ -142,6 +142,7 @@
   "hostedAgents.entry.guideTitle": "Connect on desktop",
   "hostedAgents.entry.guideReason": "You’ll need to paste an address into the other service’s settings and approve access, so you can’t start on your phone.",
   "hostedAgents.entry.guideChannel": "Open this channel in the desktop app.",
+  "hostedAgents.entry.guideDm": "Open a new DM in the desktop app.",
   "hostedAgents.entry.guideMention": "Type @ in the message box and select “Connect my agent” at the bottom.",
   "hostedAgents.entry.guideCard": "Ask Kometto to “Connect my agent” and you can start from the card on desktop.",
   "hostedAgents.entry.phoneRequest": "Request to add {agent} to #{channel}?{agentJosa, select, other {}}",

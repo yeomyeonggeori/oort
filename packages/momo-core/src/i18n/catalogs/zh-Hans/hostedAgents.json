@@ -142,6 +142,7 @@
   "hostedAgents.entry.guideTitle": "请在桌面端连接",
   "hostedAgents.entry.guideReason": "需要在对方服务的设置中粘贴地址并授权，因此无法在手机上开始。",
   "hostedAgents.entry.guideChannel": "在桌面应用中打开此频道。",
+  "hostedAgents.entry.guideDm": "在桌面应用中打开新私聊。",
   "hostedAgents.entry.guideMention": "在输入框中输入 @，选择底部的“连接我的智能体”。",
   "hostedAgents.entry.guideCard": "请 Kometto “连接我的智能体”，即可在桌面端从卡片开始。",
   "hostedAgents.entry.phoneRequest": "申请将 {agent} 添加到 #{channel}？{agentJosa, select, other {}}",
