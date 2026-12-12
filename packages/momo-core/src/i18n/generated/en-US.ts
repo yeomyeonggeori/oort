@@ -12756,6 +12756,18 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "Collapse reactions"
+    }
+  ],
   "chat.row.reactionMine": [
     {
       "type": 1,
@@ -12798,6 +12810,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ", my reaction"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more reaction"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more reactions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.row.resend": [
@@ -20478,6 +20562,683 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Emoticon suggestions"
+    }
+  ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "My externally hosted agent · Not in this channel"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "My agents outside this channel"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "Request to add to channel"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "Who can call the agent"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "Only you at first. Once the agent joins, you can change this per channel."
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "Bring in your agent from another service."
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "After the agent joins, "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can change this per channel."
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "Request addition to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "A workspace admin in this channel must approve the addition. At first, only you can call the agent."
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "Bring in your agent from another service. Once connected, request to add it to this channel."
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "Once connected, you can request to add your agent to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "Request to add your agent to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "Connect an external agent"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 0,
+      "value": "You can now reach "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") in a DM. In channels, wait for approval first."
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "This is the channel you were viewing."
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "You can’t approve your own request. Another workspace admin in this channel decides."
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "Use the desktop app"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "Bring in an agent you use elsewhere."
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "Personal external connections are disabled for members. Enable them so you and other members can connect your own agents."
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "This workspace has disabled personal external connections for members. You can connect once an owner or admin enables them."
+    }
+  ],
+  "hostedAgents.entry.disabledReply": [
+    {
+      "type": 0,
+      "value": "You can’t connect right now. This workspace has disabled personal external connections for members. An owner or admin can enable them."
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 0,
+      "value": "Open a DM with "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "You can open a DM without approval. The agent replies even without a mention."
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "To add the agent to a channel, send a request from the card in My tools."
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "Once connected, you can open a DM."
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "Try it now in a DM"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "No agents yet."
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Connect your agent from another service and request to add it to this channel."
+    }
+  ],
+  "hostedAgents.entry.guestReply": [
+    {
+      "type": 0,
+      "value": "Guests can’t connect agents. You can connect one once you become a full workspace member."
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "This channel has guests. The request card will say so."
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "Ask Kometto to “Connect my agent” and you can start from the card on desktop."
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "Open this channel in the desktop app."
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "Type @ in the message box and select “Connect my agent” at the bottom."
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "You’ll need to paste an address into the other service’s settings and approve access, so you can’t start on your phone."
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "Connect on desktop"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "Only me at first"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " at first"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "You can also request this later from the card in My tools."
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load your agents."
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "You can start here once an owner or admin enables connections."
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "Owners and admins add members to channels. You can request to add your agent."
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "My externally hosted agent"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "No agents can be called in this channel."
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 0,
+      "value": "You requested to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to this channel. Once approved, you can call the agent here."
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "You can’t request this because you’re not in the channel."
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline and can’t start connecting right now."
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open the DM. Your agent is connected. Check your network and try again."
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "Opening"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 0,
+      "value": "Personal agent of "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " · Only the owner can request addition"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 0,
+      "value": "Suggested the “Connect an external agent” card to "
+    },
+    {
+      "type": 1,
+      "value": "member"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 0,
+      "value": "Personal agent of "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "Bring in an agent you use elsewhere"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 0,
+      "value": "This personal agent belongs to "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": ". It runs outside oort using the subscription of "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · My personal agent running outside oort"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "A workspace admin in this channel must approve the addition. You can’t approve your own request."
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "Connect on desktop. Open this card there to get started."
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "Suggested by Kometto"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "Personal external connections for members"
+    }
+  ],
+  "hostedAgents.entry.reply": [
+    {
+      "type": 0,
+      "value": "I can’t connect it for you. Type @ and select “Connect my agent” at the bottom of the list to get started."
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "Request addition"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "A request card will appear in that channel. The agent joins once a workspace admin in the channel approves."
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "Requested by"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to the channel"
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to a channel?"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "Read access"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "Even in a channel, the agent only acts when called and doesn’t read past messages."
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "You can’t approve your own request."
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "Send request"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t send the request. Check your network and try again."
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 0,
+      "value": "You requested to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to this channel"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "Go to settings to enable"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/agent"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "Connect my agent · Won’t send a message"
+    }
+  ],
+  "hostedAgents.entry.suggested": [
+    {
+      "type": 0,
+      "value": "Suggested by @kometto"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "Team AI"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "As before, create connections for the whole team under External connections on the AI screen."
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "Connect my agent"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "Awaiting approval"
     }
   ],
   "hostedAgents.list.create": [

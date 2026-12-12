@@ -3,5 +3,9 @@
   "chat.typing.two": "{name}、{second} 正在輸入",
   "chat.typing.many": "{name} 與其他{count, number}人正在輸入",
   "chat.personalCall.destination": "我的 Mac · {host} · {tool}",
-  "chat.personalCall.openDeviceSettings": "開啟設定 › 裝置"
+  "chat.personalCall.openDeviceSettings": "開啟設定 › 裝置",
+  "chat.row.reactionMore": "{count, plural, other {+#}}",
+  "chat.row.reactionMoreLabel": "{count, plural, other {再顯示 # 個回應}}",
+  "chat.row.reactionCollapse": "收合",
+  "chat.row.reactionCollapseLabel": "收合回應"
 }
