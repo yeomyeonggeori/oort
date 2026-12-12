@@ -375,6 +375,26 @@ async function waitForFocusSettle(page: import("playwright").Page): Promise<void
   );
 }
 
+// Radix는 ArrowDown 뒤 타이머에서 초점을 옮긴다. 같은 항목에 다음 키를 보내지 않는다.
+async function reachMenuItem(
+  page: import("playwright").Page,
+  menuId: string,
+  targetId: string,
+  limit: number
+): Promise<boolean> {
+  const menu = page.getByTestId(menuId);
+  let excludePrevious = "";
+  for (let i = 0; i < limit; i += 1) {
+    const current = await menu
+      .locator(`[role="menuitem"]:focus[data-testid]${excludePrevious}`)
+      .getAttribute("data-testid", { timeout: 5_000 });
+    if (current === targetId) return true;
+    excludePrevious = `:not([data-testid="${current}"])`;
+    await page.keyboard.press("ArrowDown");
+  }
+  return false;
+}
+
 describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브라우저)", () => {
   let css = "";
   let bundleJs = "";
@@ -482,17 +502,7 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
             await page.keyboard.press("Enter");
             await page.getByTestId("message-action-menu").waitFor({ timeout: 5_000 });
 
-            let reachedRemind = false;
-            for (let i = 0; i < 12; i += 1) {
-              const current = await page.evaluate(
-                () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
-              );
-              if (current === "menu-remind") {
-                reachedRemind = true;
-                break;
-              }
-              await page.keyboard.press("ArrowDown");
-            }
+            const reachedRemind = await reachMenuItem(page, "message-action-menu", "menu-remind", 12);
             expect(reachedRemind, `${engine} keyboard: reaches menu-remind item`).toBe(true);
 
             await page.keyboard.press("Enter");
@@ -589,17 +599,7 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
 
             await page.keyboard.press("Enter");
             await page.getByTestId("reminder-snooze-menu").waitFor({ timeout: 5_000 });
-            let reachedCustom = false;
-            for (let i = 0; i < 10; i += 1) {
-              const cur = await page.evaluate(
-                () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
-              );
-              if (cur === "reminder-snooze-custom") {
-                reachedCustom = true;
-                break;
-              }
-              await page.keyboard.press("ArrowDown");
-            }
+            const reachedCustom = await reachMenuItem(page, "reminder-snooze-menu", "reminder-snooze-custom", 10);
             expect(reachedCustom, `${engine} reminders-panel keyboard: reaches reminder-snooze-custom`).toBe(true);
 
             await page.keyboard.press("Enter");
