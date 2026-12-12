@@ -1,4 +1,6 @@
 import { useId, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useSession } from "@/app/session";
 import { ChevronRight, Globe, Lock, Users } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -13,6 +15,8 @@ import { CreateAgentDialog } from "@/features/agentHub/CreateAgentDialog";
 import { EMPTY_AGENT_DRAFT, type AgentDraft } from "@/features/agentHub/createModel";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
+import { hostedOauthAvailableQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { OauthConnectDialog } from "@/features/hostedAgents/OauthConnectDialog";
 import { externalPresetSeed } from "@momo/core/features/hostedAgents/externalPresets";
 import { ExternalPresetPicker } from "./ExternalPresetPicker";
 import { createKindOptions, type CreateKindId, type CreateKindOption } from "./aiAgentsModel";
@@ -127,11 +131,20 @@ export function CreateAgentFlow({
   const [draft, setDraft] = useState<AgentDraft>(EMPTY_AGENT_DRAFT);
   const [externalLaunch, setExternalLaunch] = useState<HostedWizardLaunch | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const options = createKindOptions(formatMessage, { mayCreate, externalProvided: isExternalProvided() });
+  const externalProvided = isExternalProvided();
+  // 서버가 주소 연결을 쓸 수 있다고 알려 준 때만 새 흐름이 선다. 모르거나 못 쓰면 지금 흐름 그대로다.
+  const { workspaceId } = useSession();
+  const oauthAvailable = useQuery({
+    ...hostedOauthAvailableQuery(workspaceId),
+    enabled: open && mayCreate && externalProvided,
+  }).data === true;
+  const [oauth, setOauth] = useState(false);
+  const options = createKindOptions(formatMessage, { mayCreate, externalProvided });
 
   const choose = (id: CreateKindId) => {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     onOpenChange(false);
+    setOauth(id === "external" && oauthAvailable);
     setFlow(id);
   };
 
@@ -168,11 +181,19 @@ export function CreateAgentFlow({
         onCreated={(created) => onCreated?.(created)}
       />
       <ExternalPresetPicker
-        open={flow === "external" && externalLaunch === null}
+        open={flow === "external" && !oauth && externalLaunch === null}
         onOpenChange={(next) => {
           if (!next) setFlow(null);
         }}
         onChoose={(presetId) => setExternalLaunch({ presetId, ...externalPresetSeed(presetId) })}
+        opener={opener ?? openerRef.current}
+      />
+      <OauthConnectDialog
+        open={flow === "external" && oauth}
+        onOpenChange={(next) => {
+          if (!next) setFlow(null);
+        }}
+        onCredential={() => setOauth(false)}
         opener={opener ?? openerRef.current}
       />
       <HostedAgentWizard
