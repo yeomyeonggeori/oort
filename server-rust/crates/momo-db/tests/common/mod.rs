@@ -48,11 +48,11 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     ),
     (
         "public.provider_link",
-        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039)",
+        "instance-wide upstream singleton; RLS keyed on app.provider_link_admin (039) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
     ),
     (
         "public.provider_link_chain",
-        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042)",
+        "instance-wide upstream cascade; RLS keyed on app.provider_link_admin (042) plus read-only column-scoped key-ref definer SELECT (*_model_key_ledger.sql)",
     ),
     (
         "public.quota_snapshot",
@@ -167,10 +167,12 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
     ),
     // #6517 (ADR-0228 D5): adds SELECT-only policies for NOLOGIN NOBYPASSRLS
     // role `momo_vault_ref_definer` (id / enabled rows, reference columns only).
-    ("public.provider_link", "e05f3c6542846edbea4ae7fface72545"),
+    // #6510 (ADR-0147 증보 2026-12-02): adds SELECT-only policies for NOLOGIN
+    // NOBYPASSRLS role `momo_key_ref_definer` (*_model_key_ledger.sql).
+    ("public.provider_link", "3d56fb51e7769736cf026acde6dfcb49"),
     (
         "public.provider_link_chain",
-        "c2d4b57b50ce65e8378c9d5a742328a1",
+        "a4d610ea54f9bf327036cc5754ef302c",
     ),
     ("public.quota_snapshot", "20bb5cd78ea0d0c3a24b6240e8731732"),
     ("public.workspace", "e435c9abcb23d0e40611dc8749018dc4"),
@@ -202,6 +204,7 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "public.mem_search_items(text, integer, uuid, text)",
     "public.mem_summary_provider()",
     "public.mem_topic_summary_ok(uuid)",
+    "public.model_key_team_ref_exists(uuid, boolean)",
 ];
 
 /// `current_setting('app.workspace_id'` as `pg_get_expr` renders it. A bare

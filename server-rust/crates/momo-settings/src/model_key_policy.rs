@@ -1387,6 +1387,114 @@ pub fn evaluate_after_attempt_failure(
     }
 }
 
+/// Three-way pre-call judgment for one candidate key (ADR-0147 증보 D2, #6510 Goal):
+/// 「들어간다 · 이 키만 건너뛴다 · 멈춘다」.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyLimitVerdict {
+    /// Fits within the key's optional limit (or unlimited) and every active ceiling.
+    Fits,
+    /// Skip this key only for this call (limit reached or request max exceeds remaining
+    /// confirmed allowance); 0 reservation, 0 spend increase, eligible to evaluate next candidate.
+    SkipKeyOnly {
+        reason: ModelKeyStopReason,
+        detail: CandidateDecisionDetail,
+    },
+    /// Stop immediately; 0 reservation and 0 next-candidate evaluations.
+    Stop {
+        reason: ModelKeyStopReason,
+        detail: CandidateDecisionDetail,
+    },
+}
+
+impl KeyLimitVerdict {
+    /// Whether this verdict permits evaluating a next candidate key (`0` next-candidate
+    /// evaluations when `false`).
+    pub fn allows_next_candidate(self) -> bool {
+        matches!(self, Self::SkipKeyOnly { .. })
+    }
+}
+
+/// Evaluate one key against its optional limit, active/unknown reservations, and call-level
+/// task/workspace ceilings to yield the three-way pre-call verdict (`Fits` / `SkipKeyOnly` / `Stop`)
+/// together with `next_candidate_evaluations` (`1` only when skipping this key, `0` otherwise).
+///
+/// Pricing/unit-cost invariant (ADR-0147 증보 D2 · #6510 AC6):
+/// * If **any** cap applies (key optional limit, task budget, or workspace monthly cap) and
+///   `estimated_max_cost_micro_usd` is `None`, stops immediately with
+///   [`ModelKeyStopReason::BudgetExceeded`] and `next_candidate_evaluations == 0`.
+/// * Never coerces an unknown/unpriced cost to `0`.
+pub fn judge_single_key_pre_call(
+    cand: &KeyCandidate,
+    estimated_max_cost_micro_usd: Option<i64>,
+    task_budget: Option<BudgetWindowState>,
+    workspace_monthly_cap: Option<BudgetWindowState>,
+    now_ms: i64,
+) -> (KeyLimitVerdict, usize) {
+    // 1. Missing pricing / max cost blocks whenever ANY cap applies (key, task, or workspace).
+    let has_any_cap = cand.optional_limit_micro_usd.is_some()
+        || task_budget.is_some()
+        || workspace_monthly_cap.is_some();
+    if has_any_cap && estimated_max_cost_micro_usd.is_none() {
+        return (
+            KeyLimitVerdict::Stop {
+                reason: ModelKeyStopReason::BudgetExceeded,
+                detail: CandidateDecisionDetail::MissingUnitPriceOrMaxCost,
+            },
+            0,
+        );
+    }
+
+    // 2. Call-level ceilings override any per-key limit (ADR-0147 증보 D2 · #6510 AC2).
+    if let Some(ws_cap) = workspace_monthly_cap {
+        let request_max = estimated_max_cost_micro_usd.expect("checked above");
+        if !ws_cap.can_reserve(request_max) {
+            return (
+                KeyLimitVerdict::Stop {
+                    reason: ModelKeyStopReason::BudgetExceeded,
+                    detail: CandidateDecisionDetail::SingleKeyNoFallback,
+                },
+                0,
+            );
+        }
+    }
+    if let Some(task_cap) = task_budget {
+        let request_max = estimated_max_cost_micro_usd.expect("checked above");
+        if !task_cap.can_reserve(request_max) {
+            return (
+                KeyLimitVerdict::Stop {
+                    reason: ModelKeyStopReason::BudgetExceeded,
+                    detail: CandidateDecisionDetail::SingleKeyNoFallback,
+                },
+                0,
+            );
+        }
+    }
+
+    // 3. Per-key holds and optional limit check.
+    let decision = evaluate_single_candidate(cand, estimated_max_cost_micro_usd, now_ms);
+    if decision.selected {
+        return (KeyLimitVerdict::Fits, 0);
+    }
+    let reason = decision.reason.unwrap_or(ModelKeyStopReason::Unknown);
+    if reason.allows_next_candidate() {
+        (
+            KeyLimitVerdict::SkipKeyOnly {
+                reason,
+                detail: decision.detail,
+            },
+            1,
+        )
+    } else {
+        (
+            KeyLimitVerdict::Stop {
+                reason,
+                detail: decision.detail,
+            },
+            0,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

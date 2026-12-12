@@ -35,7 +35,8 @@ pub use pool::{connect, PoolConfig};
 pub use tenant::{
     rebind_tenant_guc, with_github_app_admin_tx, with_github_tx,
     with_provider_link_admin_readonly_tx, with_provider_link_admin_tx,
-    with_provider_quota_ingest_tx, with_tenant_tx, with_tenant_tx_prelude, GithubGuc, GithubScope,
+    with_provider_quota_ingest_tx, with_tenant_tx, with_tenant_tx_prelude,
+    with_worker_key_ledger_tx, GithubGuc, GithubScope,
 };
 
 // Re-export the sqlx types domain crates build on, so B1+ crates depend on one

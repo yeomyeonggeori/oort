@@ -416,3 +416,38 @@ where
         }
     }
 }
+
+/// Worker-scoped model-key ledger transaction (#6510 / ADR-0147 증보 D1·D2 로18 ①).
+///
+/// The agent worker connects as the BYPASSRLS `momo_worker` role (needed for
+/// cross-tenant outbox polling), which holds **zero** table privileges on
+/// `model_key_limit`, `model_key_period_balance`, and `model_key_attempt`.
+/// This guard drops the transaction to `momo_key_ledger_worker` (NOLOGIN,
+/// NOBYPASSRLS, `INHERIT FALSE, SET TRUE`) and binds `app.workspace_id` via
+/// `SET LOCAL`, so every ledger call runs through the narrow run-bound
+/// SECURITY DEFINER functions under FORCE RLS.
+pub async fn with_worker_key_ledger_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, DbError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, DbError>> + Send,
+{
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL ROLE momo_key_ledger_worker")
+        .execute(&mut *tx)
+        .await?;
+    bind_workspace_guc(&mut tx, workspace_id).await?;
+    match body(&mut tx).await {
+        Ok(value) => {
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
