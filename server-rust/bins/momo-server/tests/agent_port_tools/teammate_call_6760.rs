@@ -2664,3 +2664,254 @@ async fn e2_with_registration_off_the_reads_open_nothing() {
     .expect("count rows");
     assert_eq!(rows, 0);
 }
+
+// ---------------------------------------------------------------------------------------------
+// #7075 — the member registration switch off pauses every personal door (ADR-0162 증보 13
+// 「되돌리기」, ADR-0229 R87): the two reads, the owner's work request, the thread wake, the
+// confirm-first forward, the 「맡기기」 candidates. Team connections stay; switching back restores.
+// ---------------------------------------------------------------------------------------------
+
+async fn work_request_7075(
+    client: &reqwest::Client,
+    base: &str,
+    jwt: &str,
+    workspace: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+) -> (u16, Value) {
+    post_json_6760(
+        client,
+        base,
+        jwt,
+        &format!("/v1/workspaces/{workspace}/channels/{channel}/agent-runs"),
+        json!({
+            "agent_member_id": agent,
+            "client_run_id": Uuid::new_v4(),
+            "input": {"type": "work", "title": "정리", "brief": "열린 일을 정리해 주세요"},
+        }),
+    )
+    .await
+}
+
+async fn agent_runs_7075(su: &PgPool, workspace: Uuid, agent: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .fetch_one(su)
+    .await
+    .expect("run count")
+}
+
+/// The channel read's `canCall` equals the switch for the owner and the teammate (the mention
+/// pass's own predicate); the owner's work request on the personal connection is refused with
+/// the switch off — no run, no job — while the team connection's request in the same channel is
+/// created; switched back on, the owner's request is created again.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn registration_7075_reads_and_the_owners_work_request_follow_the_switch() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let (ws, channel, team) = (px.workspace, px.channel_a, px.fixture.hosted_agent);
+    let read = format!("/v1/workspaces/{ws}/channels/{channel}/teammate-calls");
+
+    for enabled in [false, true] {
+        set_registration_6984(&su, ws, enabled).await;
+        for jwt in [&px.owner_jwt, &px.teammate_jwt] {
+            let (status, body) = get_json_6760(&client, &base, jwt, &read).await;
+            assert_eq!(status, 200, "{body}");
+            let (can_call, confirm_first) = call_facts_6976(&body, px.agent);
+            assert_eq!(can_call, json!(enabled), "switch {enabled}: {body}");
+            assert_eq!(confirm_first, json!(false), "{body}");
+        }
+
+        let runs_before = agent_runs_7075(&su, ws, px.agent).await;
+        let jobs_before = agent_jobs_6760(&su, &px).await;
+        let (status, body) =
+            work_request_7075(&client, &base, &px.owner_jwt, ws, channel, px.agent).await;
+        if enabled {
+            assert_eq!(status, 201, "switch on: {body}");
+            assert_eq!(agent_runs_7075(&su, ws, px.agent).await, runs_before + 1);
+            assert_eq!(agent_jobs_6760(&su, &px).await, jobs_before + 1);
+        } else {
+            assert_eq!(status, 403, "switch off: {body}");
+            assert_eq!(
+                body["error"]["code"],
+                momo_agent::teammate_call::CODE_PERSONAL_EXTERNAL_DISABLED,
+                "{body}"
+            );
+            assert_eq!(agent_runs_7075(&su, ws, px.agent).await, runs_before);
+            assert_eq!(agent_jobs_6760(&su, &px).await, jobs_before);
+            // The team connection in the same channel does not read the switch.
+            let team_runs = agent_runs_7075(&su, ws, team).await;
+            let (status, body) =
+                work_request_7075(&client, &base, &px.teammate_jwt, ws, channel, team).await;
+            assert_eq!(status, 201, "team connection: {body}");
+            assert_eq!(agent_runs_7075(&su, ws, team).await, team_runs + 1);
+        }
+    }
+}
+
+/// A teammate's plain reply in the personal agent's own thread (a thread wake, T6) makes no job
+/// with the switch off and one once it is back on.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn registration_7075_the_thread_wake_follows_the_switch() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app.clone(), true).await;
+    let client = reqwest::Client::new();
+    let (ws, channel, agent) = (px.workspace, px.channel_a, px.agent);
+    let root = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let mut message =
+                momo_messaging::NewMessage::text(channel, agent, "끝났어요".to_string());
+            message.client_msg_id = Some(Uuid::new_v4());
+            let sent = momo_messaging::send_message_in_tx(conn, ws, message).await?;
+            Ok(sent.message.id)
+        })
+    })
+    .await
+    .expect("the agent opens the thread");
+    let reply = |text: &'static str| {
+        let (client, base, jwt) = (client.clone(), base.clone(), px.teammate_jwt.clone());
+        async move {
+            let (status, body) = post_json_6760(
+                &client,
+                &base,
+                &jwt,
+                &format!("/v1/workspaces/{ws}/channels/{channel}/messages"),
+                json!({"clientMsgId": Uuid::new_v4(), "body": text, "rootId": root}),
+            )
+            .await;
+            assert_eq!(status, 201, "{body}");
+        }
+    };
+
+    set_registration_6984(&su, ws, false).await;
+    reply("로그도 봐 줄래요?").await;
+    assert_eq!(agent_jobs_6760(&su, &px).await, 0, "switch off: no wake");
+    set_registration_6984(&su, ws, true).await;
+    reply("이것도 봐 줄래요?").await;
+    assert_eq!(agent_jobs_6760(&su, &px).await, 1, "switch on: one wake");
+}
+
+/// A confirm-first request raised while the switch was on, forwarded after it was turned off:
+/// not forwarded, no job. Switched back on, a new request forwarded makes exactly one job.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn registration_7075_a_forward_after_the_switch_is_off_makes_no_job() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let ws = px.workspace;
+    assert_eq!(
+        put_value_6976(&client, &base, &px, px.channel_a, "confirm_first").await,
+        200
+    );
+    let pending = || async {
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM hosted_teammate_forward WHERE workspace_id=$1 AND status='pending' \
+              ORDER BY created_at",
+        )
+        .bind(ws)
+        .fetch_all(&su)
+        .await
+        .expect("pending forwards");
+        ids
+    };
+    let ask_and_forward = |n: u32| {
+        let (client, base) = (client.clone(), base.clone());
+        let (teammate_jwt, owner_jwt) = (px.teammate_jwt.clone(), px.owner_jwt.clone());
+        let body = format!("@{} 부탁 {n}", px.handle_name);
+        let channel = px.channel_a;
+        async move {
+            say_2915(&client, &base, &teammate_jwt, ws, channel, &body).await;
+            (client, base, owner_jwt)
+        }
+    };
+
+    let (c, b, owner_jwt) = ask_and_forward(1).await;
+    let first = pending().await;
+    assert_eq!(first.len(), 1);
+    set_registration_6984(&su, ws, false).await;
+    let (status, decided) = post_json_6760(
+        &c,
+        &b,
+        &owner_jwt,
+        &format!(
+            "/v1/workspaces/{ws}/teammate-forwards/{}/decision",
+            first[0]
+        ),
+        json!({"forward": true}),
+    )
+    .await;
+    assert_eq!(status, 200, "{decided}");
+    assert_ne!(decided["status"], "forwarded", "{decided}");
+    assert_eq!(agent_jobs_6760(&su, &px).await, 0);
+
+    set_registration_6984(&su, ws, true).await;
+    let (c, b, owner_jwt) = ask_and_forward(2).await;
+    let second = pending().await;
+    assert_eq!(second.len(), 1);
+    let (status, decided) = post_json_6760(
+        &c,
+        &b,
+        &owner_jwt,
+        &format!(
+            "/v1/workspaces/{ws}/teammate-forwards/{}/decision",
+            second[0]
+        ),
+        json!({"forward": true}),
+    )
+    .await;
+    assert_eq!(status, 200, "{decided}");
+    assert_eq!(decided["status"], "forwarded", "{decided}");
+    assert_eq!(agent_jobs_6760(&su, &px).await, 1);
+}
+
+/// (Low) The 「맡기기」 candidates list the owner's own connection only while the switch is on;
+/// every other candidate is the same either way.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn registration_7075_the_hand_over_candidates_follow_the_switch() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let (ws, channel, owner) = (px.workspace, px.channel_a, px.fixture.human);
+    let candidates = |app: PgPool| async move {
+        let rows = momo_db::with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(
+                momo_workspace_actions::team_ai::delegation_candidates_in_tx(
+                    conn,
+                    ws,
+                    Uuid::nil(),
+                    channel,
+                    owner,
+                ),
+            )
+        })
+        .await
+        .expect("candidates");
+        rows.into_iter().map(|(id, _, _)| id).collect::<Vec<Uuid>>()
+    };
+    set_registration_6984(&su, ws, true).await;
+    let on = candidates(app.clone()).await;
+    assert!(on.contains(&px.agent), "switch on: {on:?}");
+    set_registration_6984(&su, ws, false).await;
+    let off = candidates(app.clone()).await;
+    assert!(!off.contains(&px.agent), "switch off: {off:?}");
+    let others: Vec<Uuid> = on.into_iter().filter(|id| *id != px.agent).collect();
+    assert_eq!(off, others);
+}
