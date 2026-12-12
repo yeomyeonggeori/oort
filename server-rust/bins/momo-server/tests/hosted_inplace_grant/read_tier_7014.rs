@@ -1,5 +1,7 @@
 //! #7014 — ADR-0229 D3 읽는 단계: the REST gateway's job snapshot (`payload.recent_messages`) is
-//! held to the agent's stored read floor at hand-out, with the job's own trigger always in it.
+//! held to the agent's stored read floor at hand-out, with the job's own trigger always in it, and
+//! the Agent Port's queued snapshot (`work.recentMessages`) leaves only with `messages:read`
+//! (#7030, ADR-0162 증보 16).
 //!
 //! One channel, five messages (the fifth is a real call through the REST send):
 //!
@@ -304,4 +306,93 @@ async fn the_gateway_job_snapshot_follows_the_stored_read_tier_7014() {
         all,
         "the team helper keeps its answer room at ①"
     );
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7030)"]
+async fn the_agent_port_snapshot_needs_messages_read_7030() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su).await;
+    let base = start_gateway_server_7014(momo_app_pool().await).await;
+    let client = reqwest::Client::new();
+    let scope = |op: &'static str| {
+        let su = su.clone();
+        let (ws, connection) = (f.workspace, f.connection);
+        async move {
+            sqlx::query(&format!(
+                "UPDATE token SET scopes = {op} \
+                  WHERE workspace_id = $1 AND hosted_connection_id = $2"
+            ))
+            .bind(ws)
+            .bind(connection)
+            .execute(&su)
+            .await
+            .expect("change the bearer's scopes");
+        }
+    };
+    scope("array_remove(scopes, 'messages:read')").await;
+    let sent = send(
+        &client,
+        &base,
+        &f,
+        &f.owner.jwt,
+        f.home,
+        &format!("@{} 요약해 줘요", f.agent_handle),
+    )
+    .await;
+    let live_call = Uuid::parse_str(sent["id"].as_str().unwrap()).unwrap();
+
+    let claimed = tool(&client, &base, &f.bearer, "oort_jobs_claim", json!({})).await;
+    let jobs = claimed["result"]["structuredContent"]["jobs"]
+        .as_array()
+        .unwrap_or_else(|| panic!("jobs: {claimed}"))
+        .clone();
+    assert_eq!(jobs.len(), 1, "{claimed}");
+    let work = &jobs[0]["work"];
+    assert!(
+        work.get("recentMessages").is_none(),
+        "claim without messages:read: {work}"
+    );
+    assert!(jobs[0].get("conversation").is_none(), "{claimed}");
+    assert!(
+        work["prompt"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("요약해 줘요"),
+        "the trigger still rides the job: {work}"
+    );
+    let handle = jobs[0]["leaseHandle"].as_str().unwrap().to_string();
+    let start = |handle: String| {
+        let (client, base, bearer) = (client.clone(), base.clone(), f.bearer.clone());
+        async move {
+            let value = tool(
+                &client,
+                &base,
+                &bearer,
+                "oort_job_start",
+                json!({"leaseHandle": handle}),
+            )
+            .await;
+            let work = value["result"]["structuredContent"]["job"]["work"].clone();
+            assert!(work.is_object(), "{value}");
+            work
+        }
+    };
+    let work = start(handle.clone()).await;
+    assert!(
+        work.get("recentMessages").is_none(),
+        "start without messages:read: {work}"
+    );
+
+    // The same lease with the scope back: the snapshot is there again (positive control).
+    scope("array_append(scopes, 'messages:read')").await;
+    let work = start(handle).await;
+    let ids: BTreeSet<Uuid> = work["recentMessages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("recentMessages: {work}"))
+        .iter()
+        .map(|entry| Uuid::parse_str(entry["message_id"].as_str().unwrap()).unwrap())
+        .collect();
+    assert!(ids.contains(&live_call), "{work}");
 }
