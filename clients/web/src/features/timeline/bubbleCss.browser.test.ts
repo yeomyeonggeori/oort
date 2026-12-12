@@ -255,3 +255,83 @@ describe.skipIf(ENGINES.length === 0)("첨부 덩어리 계산값 (A-1 ~ A-3)", 
     }
   }, 60_000);
 });
+
+// 보내는 중 줄의 보내기 표시(#7051, 보내기 시안 3판 「말풍선 옆 16 · 마지막 글줄 가운데」 — 폰과 같은 자리). 클래스는 `PendingRow` ·
+// `PendingMark` · `SendFailureActions` · `MessageBody`가 찍는 그대로이고, 글리프(svg)와 말풍선 상자를 좌표로 잰다.
+const glyph = (id: string) => `<svg id="${id}" class="size-4" viewBox="0 0 16 16" aria-hidden="true"></svg>`;
+const sendMarkHtml = (id: string) => `<span data-send-pending><span class="flex rounded-full">${glyph(`${id}-g1`)}</span><span id="${id}-dots" data-send-dots><i></i><i></i><i></i></span></span>`;
+const sendFailHtml = (id: string) => ["g1", "g2"].map((g, i) => `<button id="${id}-b${i + 1}" type="button" class="tap-target inline-flex size-6 shrink-0 items-center justify-center rounded-full">${glyph(`${id}-${g}`)}</button>`).join("");
+const sendRow = (id: string, text: string, mark: "none" | "clock" | "fail") =>
+  `<div id="${id}" class="bubble-row" data-bubble-side="mine" data-bubble-shape="single"><div data-row-body class="min-w-0 flex-1"><div class="bubble-line">` +
+  `<div class="bubble-anchor" data-bubble-anchor><div id="${id}-shape" class="bubble-shape"><div data-send-body><p id="${id}-text" class="whitespace-pre-wrap break-words text-body leading-relaxed">${text}</p></div></div></div>` +
+  (mark === "none" ? "" : `<span class="bubble-send-slot">${mark === "clock" ? sendMarkHtml(id) : `<span data-send-actions>${sendFailHtml(id)}</span>`}</span>`) +
+  `<time id="${id}-time" class="bubble-time text-meta font-medium" data-shown>10:41</time></div></div></div>`;
+const SEND_ROWS = ["short", "long"].flatMap((kind) => (["none", "clock", "fail"] as const).map((mark) => sendRow(`${kind}-${mark}`, kind === "short" ? "올렸어요" : LONG, mark))).join("");
+
+describe.skipIf(ENGINES.length === 0)("보내는 중 줄의 보내기 표시 자리 (#7051 · 보내기 3판)", () => {
+  it.each(ENGINES)("%s: 말풍선 ↔ 시계 · 첫 아이콘 16 · 아이콘 사이 28 · 세로는 마지막 글줄 가운데 · 줄 높이 그대로 · 넓은 창 면 24 / 폭 400 면 44 · 넘침 0 · 키보드 차례", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const css = await compileTokensCss(["min-w-0", "flex-1", "size-4", "flex", "rounded-full", "tap-target", "inline-flex", "size-6", "shrink-0", "items-center", "justify-center", "whitespace-pre-wrap", "break-words", "text-body", "leading-relaxed", "text-meta", "font-medium"]);
+      for (const viewport of [{ width: 1200, hit: 24, hitGap: 12 }, { width: 400, hit: 44, hitGap: 2 }]) {
+        const page = await browser.newPage({ viewport: { width: viewport.width, height: 900 } });
+        await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0} *{animation:none!important}</style></head><body>${SEND_ROWS}</body></html>`);
+        const m = await page.evaluate(() => {
+          const box = (id: string) => document.getElementById(id)!.getBoundingClientRect();
+          const lastLineMid = (id: string) => {
+            const range = document.createRange();
+            range.selectNodeContents(document.getElementById(id)!.firstChild!);
+            const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+            const last = rects[rects.length - 1]!;
+            return (last.top + last.bottom) / 2;
+          };
+          const mid = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+          return ["short", "long"].map((kind) => {
+            const shape = box(`${kind}-clock-shape`), fail = box(`${kind}-fail-shape`);
+            const clock = box(`${kind}-clock-g1`), g1 = box(`${kind}-fail-g1`), g2 = box(`${kind}-fail-g2`), b1 = box(`${kind}-fail-b1`), b2 = box(`${kind}-fail-b2`);
+            return {
+              clock: [shape.left - clock.right, clock.left - box(`${kind}-clock-dots`).right, clock.width, mid(clock) - lastLineMid(`${kind}-clock-text`)],
+              fail: [fail.left - g1.right, g1.left - g2.right, g1.width, mid(g1) - lastLineMid(`${kind}-fail-text`), mid(g2) - mid(g1)],
+              hit: [Math.round(b1.width), Math.round(b1.height), fail.left - b1.right, b1.left - b2.right, mid(b1) - mid(g1), (b1.left + b1.right) / 2 - (g1.left + g1.right) / 2],
+              heights: ["none", "clock", "fail"].map((mark) => box(`${kind}-${mark}`).height),
+              widths: ["none", "fail"].map((mark) => box(`${kind}-${mark}-shape`).width),
+              // 시각이 표시와 겹치지 않는다(시각은 칸 바깥): 표시의 바깥 끝 − 시각 오른끝 ≥ 0. 시각이 밀린 거리는 인계에 적는다.
+              timeClear: [box(`${kind}-clock-dots`).left - box(`${kind}-clock-time`).right, b2.left - box(`${kind}-fail-time`).right],
+              timeShift: ["clock", "fail"].map((mark) => box(`${kind}-none-time`).right - box(`${kind}-${mark}-time`).right),
+              // 누르는 면 가운데를 누르면 그 단추다(덮이지 않음 · 창 안).
+              pointHits: [b1, b2].map((rect, n) => document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)?.closest("button")?.id === `${kind}-fail-b${n + 1}`),
+            };
+          });
+        });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        for (const [i, row] of m.entries()) {
+          const at = `${viewport.width} ${i === 0 ? "한 줄" : "여러 줄"}`;
+          expect([at, row.clock[0], row.clock[1], row.clock[2]]).toEqual([at, 16, 4, 16]);
+          expect([at, Math.abs(row.clock[3]) <= 0.5]).toEqual([at, true]);
+          expect([at, row.fail[0], row.fail[1], row.fail[2], row.fail[4]]).toEqual([at, 16, 28, 16, 0]);
+          expect([at, Math.abs(row.fail[3]) <= 0.5]).toEqual([at, true]);
+          expect([at, ...row.hit]).toEqual([at, viewport.hit, viewport.hit, viewport.hitGap, viewport.hit === 24 ? 20 : 0, 0, 0]);
+          // 표시가 서고 실패로 바뀌어도 줄 높이가 그대로다(표시는 절대 배치). 단 폭 400의 가장 긴 말풍선은 옆자리 90이 말풍선 폭을 줄여
+          // 글이 다시 접힌다(#6966부터 그대로 — 인계 「planner가 정할 것」): 그때는 말풍선이 좁아진 만큼만 자란다.
+          expect([at, row.heights[1] - row.heights[0]]).toEqual([at, 0]);
+          if (viewport.width === 400 && i === 1) expect(row.widths[1]).toBeLessThan(row.widths[0]);
+          else expect([at, row.heights[2] - row.heights[0]]).toEqual([at, 0]);
+          expect([at, row.timeClear[0] >= 0, row.timeClear[1] >= 0]).toEqual([at, true, true]);
+          expect([at, ...row.pointHits]).toEqual([at, true, true]);        }
+        expect([viewport.width, overflow]).toEqual([viewport.width, 0]);
+        // 키보드: Tab 두 번이 다시 보내기 → 지우기(첫 실패 줄). WebKit은 기본 설정에서 Tab이 단추를 건너뛰어 Chromium에서만 잰다.
+        if (engine === "chromium") {
+          await page.keyboard.press("Tab");
+          const first = await page.evaluate(() => document.activeElement?.id);
+          await page.keyboard.press("Tab");
+          const second = await page.evaluate(() => document.activeElement?.id);
+          expect([first, second]).toEqual(["short-fail-b1", "short-fail-b2"]);
+        }
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
