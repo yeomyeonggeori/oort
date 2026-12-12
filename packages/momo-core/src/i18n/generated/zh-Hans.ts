@@ -2779,6 +2779,750 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "hostedAgents.list.create": [
+    {
+      "type": 0,
+      "value": "创建连接"
+    }
+  ],
+  "hostedAgents.list.emptyDetail": [
+    {
+      "type": 0,
+      "value": "把在别处运行的智能体加入为成员。"
+    }
+  ],
+  "hostedAgents.list.emptyTitle": [
+    {
+      "type": 0,
+      "value": "还没有连接。"
+    }
+  ],
+  "hostedAgents.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载连接列表。请检查网络后重试。"
+    }
+  ],
+  "hostedAgents.listChip.expiredMeta": [
+    {
+      "type": 0,
+      "value": "需要重新创建"
+    }
+  ],
+  "hostedAgents.listChip.methodAddress": [
+    {
+      "type": 0,
+      "value": "地址连接"
+    }
+  ],
+  "hostedAgents.listChip.methodCredential": [
+    {
+      "type": 0,
+      "value": "连接值"
+    }
+  ],
+  "hostedAgents.listChip.pendingMeta": [
+    {
+      "type": 0,
+      "value": "等待同意"
+    }
+  ],
+  "hostedAgents.listChip.statusActive": [
+    {
+      "type": 0,
+      "value": "活跃"
+    }
+  ],
+  "hostedAgents.listChip.statusDetected": [
+    {
+      "type": 0,
+      "value": "已检测到"
+    }
+  ],
+  "hostedAgents.listChip.statusExpired": [
+    {
+      "type": 0,
+      "value": "已过期"
+    }
+  ],
+  "hostedAgents.listChip.statusPending": [
+    {
+      "type": 0,
+      "value": "等待连接"
+    }
+  ],
+  "hostedAgents.oauthAddress.copied": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "hostedAgents.oauthAddress.copy": [
+    {
+      "type": 0,
+      "value": "复制地址"
+    }
+  ],
+  "hostedAgents.oauthAddress.due": [
+    {
+      "type": 0,
+      "value": "请在 "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": " 前完成批准。超过 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "后需要重新连接。"
+    }
+  ],
+  "hostedAgents.oauthAddress.lead": [
+    {
+      "type": 0,
+      "value": "只需搬运这一行地址。"
+    }
+  ],
+  "hostedAgents.oauthAddress.pasted": [
+    {
+      "type": 0,
+      "value": "已粘贴"
+    }
+  ],
+  "hostedAgents.oauthAddress.serverUnknown": [
+    {
+      "type": 0,
+      "value": "此设备无法读取所连服务器的地址，因此无法显示地址。请在设置中确认服务器地址后重新打开此窗口。"
+    }
+  ],
+  "hostedAgents.oauthAddress.title": [
+    {
+      "type": 0,
+      "value": "复制地址并粘贴到对方服务中"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoApprove": [
+    {
+      "type": 0,
+      "value": "oort 页面弹出后，选择频道并批准。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoOpen": [
+    {
+      "type": 0,
+      "value": "在设置中打开“添加连接器(MCP 服务器)”。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoPaste": [
+    {
+      "type": 0,
+      "value": "粘贴到地址栏。如果要求选择认证方式，请选 OAuth。"
+    }
+  ],
+  "hostedAgents.oauthAddress.todoTitle": [
+    {
+      "type": 0,
+      "value": "在对方服务中要做的事"
+    }
+  ],
+  "hostedAgents.oauthConnected.detail": [
+    {
+      "type": 0,
+      "value": "可以在已批准的频道 "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": " 中呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")。"
+    },
+    {
+      "type": 5,
+      "value": "nameJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.disconnectNote": [
+    {
+      "type": 0,
+      "value": "如需断开，请在智能体详情中点“断开连接”。"
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingDetail": [
+    {
+      "type": 0,
+      "value": "对方服务完成连接后会立即更新。通常在 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "内完成。"
+    }
+  ],
+  "hostedAgents.oauthConnected.finishingTitle": [
+    {
+      "type": 0,
+      "value": "已获批准，正在完成连接"
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelDetail": [
+    {
+      "type": 0,
+      "value": "还没有已批准的频道，暂时无处呼叫。"
+    }
+  ],
+  "hostedAgents.oauthConnected.noChannelNote": [
+    {
+      "type": 0,
+      "value": "对方的批准页面上没有选择频道。批准频道后即可在该频道中呼叫。"
+    }
+  ],
+  "hostedAgents.oauthConnected.title": [
+    {
+      "type": 0,
+      "value": "已连接"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryAction": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中呼叫"
+    }
+  ],
+  "hostedAgents.oauthConnected.tryDetail": [
+    {
+      "type": 0,
+      "value": "输入 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 呼叫，它会当场回复。"
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConnected.tryTitle": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中试着呼叫一下"
+    }
+  ],
+  "hostedAgents.oauthExpired.addressKept": [
+    {
+      "type": 0,
+      "value": "粘贴在对方服务中的地址仍可继续使用。"
+    }
+  ],
+  "hostedAgents.oauthExpired.detail": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "内未收到批准。请从头重新连接。"
+    }
+  ],
+  "hostedAgents.oauthExpired.handleBound": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " 已绑定到此连接。新连接请另起一个 @名称。"
+    },
+    {
+      "type": 5,
+      "value": "handleJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthExpired.noReissue": [
+    {
+      "type": 0,
+      "value": "用地址连接时没有需要重新获取的值，所以没有“重新发放”。"
+    }
+  ],
+  "hostedAgents.oauthExpired.reconnect": [
+    {
+      "type": 0,
+      "value": "重新连接"
+    }
+  ],
+  "hostedAgents.oauthExpired.reissueRejected": [
+    {
+      "type": 0,
+      "value": "此连接没有可重新获取的值。请新建连接。"
+    }
+  ],
+  "hostedAgents.oauthExpired.title": [
+    {
+      "type": 0,
+      "value": "已超时，未能连接"
+    }
+  ],
+  "hostedAgents.oauthMethod.addressDetail": [
+    {
+      "type": 0,
+      "value": "把 oort 地址粘贴到对方服务里，在弹出的页面上批准即可。无需搬运任何密钥。"
+    }
+  ],
+  "hostedAgents.oauthMethod.addressTitle": [
+    {
+      "type": 0,
+      "value": "用一行地址连接"
+    }
+  ],
+  "hostedAgents.oauthMethod.checkFailed": [
+    {
+      "type": 0,
+      "value": "无法确认能否用地址连接。现在可以直接用连接值连接。"
+    }
+  ],
+  "hostedAgents.oauthMethod.continue": [
+    {
+      "type": 0,
+      "value": "继续"
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialDetail": [
+    {
+      "type": 0,
+      "value": "把 oort 生成的值直接填进对方的设置。适用于不支持地址连接的服务。"
+    }
+  ],
+  "hostedAgents.oauthMethod.credentialTitle": [
+    {
+      "type": 0,
+      "value": "复制连接值来连接"
+    }
+  ],
+  "hostedAgents.oauthMethod.lead": [
+    {
+      "type": 0,
+      "value": "把你在别处已经在用的智能体带进这个团队。请选择对方服务支持的方式。"
+    }
+  ],
+  "hostedAgents.oauthMethod.lockedNote": [
+    {
+      "type": 0,
+      "value": "连接创建后无法更改方式。如需更改，请新建连接。"
+    }
+  ],
+  "hostedAgents.oauthMethod.recommended": [
+    {
+      "type": 0,
+      "value": "推荐"
+    }
+  ],
+  "hostedAgents.oauthMethod.title": [
+    {
+      "type": 0,
+      "value": "要如何连接？"
+    }
+  ],
+  "hostedAgents.oauthName.back": [
+    {
+      "type": 0,
+      "value": "上一步"
+    }
+  ],
+  "hostedAgents.oauthName.createFailed": [
+    {
+      "type": 0,
+      "value": "无法创建连接。此服务器目前不接受地址连接。如要使用连接值，请点“上一步”重新选择方式。"
+    }
+  ],
+  "hostedAgents.oauthName.handleHint": [
+    {
+      "type": 0,
+      "value": "使用小写英文字母、数字、连字符和下划线。"
+    }
+  ],
+  "hostedAgents.oauthName.handleLabel": [
+    {
+      "type": 0,
+      "value": "在频道中呼叫的名称"
+    }
+  ],
+  "hostedAgents.oauthName.lead": [
+    {
+      "type": 0,
+      "value": "团队成员会在列表和对话中看到它，并在频道里用它来呼叫。"
+    }
+  ],
+  "hostedAgents.oauthName.nameLabel": [
+    {
+      "type": 0,
+      "value": "名称"
+    }
+  ],
+  "hostedAgents.oauthName.newAgentNote": [
+    {
+      "type": 0,
+      "value": "会创建一个仅供此连接使用的新智能体，不会附加到已有的智能体上。"
+    }
+  ],
+  "hostedAgents.oauthName.submit": [
+    {
+      "type": 0,
+      "value": "获取地址"
+    }
+  ],
+  "hostedAgents.oauthName.submitting": [
+    {
+      "type": 0,
+      "value": "正在生成地址"
+    }
+  ],
+  "hostedAgents.oauthName.title": [
+    {
+      "type": 0,
+      "value": "要怎么称呼它？"
+    }
+  ],
+  "hostedAgents.oauthSteps.address": [
+    {
+      "type": 0,
+      "value": "粘贴地址"
+    }
+  ],
+  "hostedAgents.oauthSteps.connected": [
+    {
+      "type": 0,
+      "value": "已连接"
+    }
+  ],
+  "hostedAgents.oauthSteps.counter": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "hostedAgents.oauthSteps.method": [
+    {
+      "type": 0,
+      "value": "方式"
+    }
+  ],
+  "hostedAgents.oauthSteps.name": [
+    {
+      "type": 0,
+      "value": "名称"
+    }
+  ],
+  "hostedAgents.oauthSteps.wait": [
+    {
+      "type": 0,
+      "value": "等待批准"
+    }
+  ],
+  "hostedAgents.oauthWait.checking": [
+    {
+      "type": 0,
+      "value": "正在检查"
+    }
+  ],
+  "hostedAgents.oauthWait.checkNow": [
+    {
+      "type": 0,
+      "value": "立即检查"
+    }
+  ],
+  "hostedAgents.oauthWait.closeNote": [
+    {
+      "type": 0,
+      "value": "关闭后仍会继续等待。可以从连接列表重新打开。"
+    }
+  ],
+  "hostedAgents.oauthWait.copyAgain": [
+    {
+      "type": 0,
+      "value": "再次复制地址"
+    }
+  ],
+  "hostedAgents.oauthWait.endsAround": [
+    {
+      "type": 0,
+      "value": "约 "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    },
+    {
+      "type": 0,
+      "value": " 结束"
+    }
+  ],
+  "hostedAgents.oauthWait.estimateNote": [
+    {
+      "type": 0,
+      "value": "由于重新打开了此窗口，无法得知准确的剩余时间。这是创建连接的时间("
+    },
+    {
+      "type": 1,
+      "value": "createdAt"
+    },
+    {
+      "type": 0,
+      "value": ")加上 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "hostedAgents.oauthWait.lead": [
+    {
+      "type": 0,
+      "value": "在对方服务打开的 oort 页面上批准后即可连接。你可以让这个窗口保持打开。"
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "请检查网络后重试。"
+    }
+  ],
+  "hostedAgents.oauthWait.loadFailedTitle": [
+    {
+      "type": 0,
+      "value": "无法加载连接状态"
+    }
+  ],
+  "hostedAgents.oauthWait.lockedNote": [
+    {
+      "type": 0,
+      "value": "批准之前，这个智能体什么都读不到。"
+    }
+  ],
+  "hostedAgents.oauthWait.remaining": [
+    {
+      "type": 0,
+      "value": "还剩 "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "=0": {
+          "value": []
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 分 "
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 秒"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthWait.soonNote": [
+    {
+      "type": 0,
+      "value": "即将结束。请在对方页面上完成批准。"
+    }
+  ],
+  "hostedAgents.oauthWait.timeLeftLabel": [
+    {
+      "type": 0,
+      "value": "剩余时间"
+    }
+  ],
+  "hostedAgents.oauthWait.title": [
+    {
+      "type": 0,
+      "value": "正在等待对方批准"
+    }
+  ],
+  "hostedAgents.oauthWait.until": [
+    {
+      "type": 0,
+      "value": "截至 "
+    },
+    {
+      "type": 1,
+      "value": "endsAt"
+    }
+  ],
   "huddles.bar.connecting": [
     {
       "type": 0,
