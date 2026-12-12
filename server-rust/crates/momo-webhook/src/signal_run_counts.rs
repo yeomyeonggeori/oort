@@ -31,7 +31,7 @@ SELECT count(DISTINCT ar.id) FILTER (WHERE wr.installation_id = $2 \
          AS address_last_hour, \
        count(DISTINCT ar.id) FILTER (WHERE wr.installation_id = $2) AS address_last_day, \
        count(DISTINCT ar.id) FILTER (WHERE ar.agent_member_id = $3) AS agent_last_day \
-  FROM (SELECT COALESCE($4::timestamptz, now()) AS at) w \
+  FROM (SELECT COALESCE($4::timestamptz, clock_timestamp()) AS at) w \
   JOIN agent_run ar \
     ON ar.workspace_id = $1 \
    AND ar.created_at > w.at - interval '24 hours' \
@@ -40,7 +40,11 @@ SELECT count(DISTINCT ar.id) FILTER (WHERE wr.installation_id = $2 \
     ON wr.workspace_id = ar.workspace_id \
    AND wr.message_id = ar.trigger_message_id";
 
-/// Signal runs already used, as of the transaction's `now()`.
+/// Signal runs already used, as of the moment of the count (`clock_timestamp()`).
+///
+/// Not the transaction's `now()`: a run's `created_at` is its own transaction's start, so a run
+/// another transaction made and committed after this one began would sit above `now()` and be
+/// missed. Every committed run started before the count, so the wall clock bounds them all.
 pub async fn count_signal_runs(
     conn: &mut PgConnection,
     workspace_id: Uuid,

@@ -7,9 +7,10 @@
 //! | test | goes red when |
 //! |---|---|
 //! | `the_agent_day_sums_every_address_and_holds_a_fresh_one` | the agent count is narrowed to the address |
-//! | `another_agents_runs_and_ordinary_runs_stay_out` | the agent predicate is dropped or the receipt join becomes a left join (dropping only `ar.workspace_id = $1` stays green: RLS still bounds it) |
+//! | `another_agents_runs_and_ordinary_runs_stay_out` | the agent predicate is dropped, the address count is narrowed to the agent, or the receipt join becomes a left join (dropping only `ar.workspace_id = $1` stays green: RLS still bounds it) |
 //! | `windows_are_the_last_sixty_minutes_and_the_last_twenty_four_hours` | either window changes length, the day becomes a calendar day or the upper bound goes |
-//! | `the_default_count_is_as_of_the_transaction_clock` | `count_signal_runs` stops reading `now()` |
+//! | `the_default_count_is_as_of_the_transaction_clock` | `count_signal_runs` stops reading the database clock |
+//! | `the_default_count_sees_a_run_committed_after_its_transaction_began` | the default upper bound goes back to the transaction's `now()` |
 
 use chrono::{DateTime, Utc};
 use momo_db::sqlx;
@@ -183,6 +184,9 @@ async fn another_agents_runs_and_ordinary_runs_stay_out() {
     runs(&su, &s, Some(a1), other, "2 hours", 60).await;
     runs(&su, &s, None, mine, "2 hours", 60).await;
 
+    // An address counts every run started from it, whichever agent took it.
+    assert_eq!(counts(&app, s.ws, a1, mine).await, used(0, 60, 0));
+
     let fresh = counts(&app, s.ws, a2, mine).await;
     assert_eq!(
         fresh,
@@ -251,4 +255,42 @@ async fn the_default_count_is_as_of_the_transaction_clock() {
         .expect("count signal runs");
     tx.rollback().await.expect("rollback");
     assert_eq!(now, used(1, 1, 1));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_default_count_sees_a_run_committed_after_its_transaction_began() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let s = seed(&su, "sig-race", 1, 1).await;
+    let (agent, address) = (s.agents[0], s.addresses[0]);
+    // The receive transaction begins first ...
+    let mut tx = app.begin().await.expect("begin");
+    sqlx::raw_sql(&format!("SET LOCAL app.workspace_id = '{}'", s.ws))
+        .execute(&mut *tx)
+        .await
+        .expect("SET LOCAL app.workspace_id");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    // ... then another transaction makes a run (created_at = its own start) and commits.
+    runs(&su, &s, Some(address), agent, "0 minutes", 1).await;
+    sqlx::raw_sql(&format!(
+        "UPDATE agent_run SET created_at = now() WHERE workspace_id = '{}'",
+        s.ws
+    ))
+    .execute(&su)
+    .await
+    .expect("stamp the run with its committing transaction's clock");
+    let later: bool = sqlx::query_scalar(
+        "SELECT now() < (SELECT max(created_at) FROM agent_run WHERE workspace_id = $1)",
+    )
+    .bind(s.ws)
+    .fetch_one(&mut *tx)
+    .await
+    .expect("compare clocks");
+    assert!(later, "the run sits above this transaction's now()");
+    let seen = count_signal_runs(&mut tx, s.ws, address, agent)
+        .await
+        .expect("count signal runs");
+    tx.rollback().await.expect("rollback");
+    assert_eq!(seen, used(1, 1, 1));
 }
