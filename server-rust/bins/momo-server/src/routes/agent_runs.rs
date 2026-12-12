@@ -1516,10 +1516,65 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // the publish here (:527-571); doing that in Rust would put a second
     // `INSERT INTO message` in the workspace and break invariant #3's single
     // egress for a line that is in every other respect an ordinary message.
+    //
+    // ADR-0229 R22 (#6666): an archived channel takes no new line, and the stop must still
+    // land — so the line alone is skipped there; the run, jobs, approvals and audit above and
+    // below commit as usual. Read under `KEY SHARE` (archive holds `FOR UPDATE`): a channel
+    // read as live stays live until this transaction ends, so the spine below cannot refuse
+    // for the archive and any refusal it returns is still an error that rolls back.
+    let archived = momo_messaging::channel_archived_key_share_in_tx(conn, run.channel_id).await?;
+    let system_message_id = if archived {
+        None
+    } else {
+        Some(
+            send_cancel_line_in_tx(
+                conn,
+                workspace_id,
+                run_id,
+                member_id,
+                (run.channel_id, run.agent_member_id),
+                &linked_json,
+            )
+            .await?,
+        )
+    };
+
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, CANCEL_AUDIT_ACTION)
+            .by(member_id)
+            .about(run.agent_member_id)
+            .target("agent_run", run_id)
+            .via_token(via_token_id)
+            .run(run_id)
+            .with_schema(
+                CANCEL_AUDIT_SCHEMA,
+                json!({
+                    "previous_status": run.status.as_db_label(),
+                    "linked_work_session_ids": linked_json,
+                    "work_sessions_terminated": false,
+                    "system_message_id": system_message_id.map(|id| id.to_string()),
+                }),
+            ),
+    )
+    .await?;
+
+    Ok(Ok(linked))
+}
+
+/// The stop's system line (see [`cancel_in_tx`]); returns the new message id.
+async fn send_cancel_line_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    member_id: Uuid,
+    (channel_id, agent_member_id): (Uuid, Uuid),
+    linked_json: &[String],
+) -> Result<Uuid, momo_db::DbError> {
     let props = json!({
         "kind": CANCEL_PROPS_KIND,
         "run_id": run_id.to_string(),
-        "agent_member_id": run.agent_member_id.to_string(),
+        "agent_member_id": agent_member_id.to_string(),
         "cancelled_by": member_id.to_string(),
         "linked_work_session_ids": linked_json,
         "work_sessions_terminated": false,
@@ -1528,7 +1583,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         conn,
         workspace_id,
         NewMessage {
-            channel_id: run.channel_id,
+            channel_id,
             // Authored by the person who stopped it. The agent did not say this,
             // and attributing it to the agent would make the timeline read as
             // though it had chosen to stop.
@@ -1549,28 +1604,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         },
     )
     .await?;
-
-    write_audit(
-        conn,
-        &AuditEntry::new(workspace_id, CANCEL_AUDIT_ACTION)
-            .by(member_id)
-            .about(run.agent_member_id)
-            .target("agent_run", run_id)
-            .via_token(via_token_id)
-            .run(run_id)
-            .with_schema(
-                CANCEL_AUDIT_SCHEMA,
-                json!({
-                    "previous_status": run.status.as_db_label(),
-                    "linked_work_session_ids": linked_json,
-                    "work_sessions_terminated": false,
-                    "system_message_id": sent.message.id.to_string(),
-                }),
-            ),
-    )
-    .await?;
-
-    Ok(Ok(linked))
+    Ok(sent.message.id)
 }
 
 /// The standard stop, shared by human cancellation and agent departure. The

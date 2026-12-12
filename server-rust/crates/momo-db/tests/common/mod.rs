@@ -67,6 +67,10 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
         "static lifecycle transition lookup (053), no per-tenant rows; RLS is off, so writes are revoked from every runtime role instead (catalog-readonly-lockdown, #4372)",
     ),
     (
+        "public.worker_heartbeat",
+        "installation-wide worker liveness and aggregate queue counters (ADR-0234 D2, #6713), no workspace/channel/member data; RLS is off, momo_app is SELECT-only and only worker roles hold SELECT/INSERT/UPDATE (worker-heartbeat-lockdown)",
+    ),
+    (
         "public.workspace",
         "the tenant root: its primary key `id` is the tenant, policy is id = app.workspace_id (schema_v0)",
     ),
@@ -960,6 +964,174 @@ pub async fn unprotected_write_violations(
             .await
             .expect("stale unprotected write query");
         out.extend(stale);
+    }
+    out
+}
+
+/// One line from `infra/rust/sql/rls_ws_isolation_exceptions.txt` (#6864):
+/// `schema.table policy1,policy2,... # reason`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WsIsolationException {
+    pub table: String,
+    pub policies: Vec<String>,
+    pub reason: String,
+}
+
+fn is_valid_pg_ident(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_lowercase())
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// Parse `infra/rust/sql/rls_ws_isolation_exceptions.txt` fail-closed.
+/// Rejects unsorted tables, duplicate tables, unsorted/duplicate/empty policy lists,
+/// a redundant `["ws_isolation"]` entry, or a missing/short reason.
+pub fn parse_ws_isolation_exceptions(text: &str) -> Result<Vec<WsIsolationException>, String> {
+    let mut out: Vec<WsIsolationException> = Vec::new();
+    for (idx, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((lhs, reason_raw)) = line.split_once('#') else {
+            return Err(format!("line {}: missing `# reason`: {line:?}", idx + 1));
+        };
+        let reason = reason_raw.trim();
+        if reason.len() < 10 {
+            return Err(format!(
+                "line {}: reason must be at least 10 characters: {line:?}",
+                idx + 1
+            ));
+        }
+        let parts: Vec<&str> = lhs.split_whitespace().collect();
+        if parts.len() != 2 {
+            return Err(format!(
+                "line {}: expected `schema.table policy1,policy2,... # reason`, got {line:?}",
+                idx + 1
+            ));
+        }
+        let table = parts[0];
+        let Some((schema, rel)) = table.split_once('.') else {
+            return Err(format!(
+                "line {}: table must be schema-qualified (`public.name`): {table:?}",
+                idx + 1
+            ));
+        };
+        if !is_valid_pg_ident(schema) || !is_valid_pg_ident(rel) {
+            return Err(format!("line {}: invalid table name {table:?}", idx + 1));
+        }
+        if let Some(prev) = out.last() {
+            if prev.table.as_str() >= table {
+                return Err(format!(
+                    "line {}: tables must be strictly sorted and unique ({} before {})",
+                    idx + 1,
+                    prev.table,
+                    table
+                ));
+            }
+        }
+        let mut policies: Vec<String> = Vec::new();
+        for pol in parts[1].split(',') {
+            if !is_valid_pg_ident(pol) {
+                return Err(format!(
+                    "line {}: invalid policy name {pol:?} for {table}",
+                    idx + 1
+                ));
+            }
+            if let Some(prev_pol) = policies.last() {
+                if prev_pol.as_str() >= pol {
+                    return Err(format!(
+                        "line {}: policy list for {table} must be strictly sorted and unique ({prev_pol} before {pol})",
+                        idx + 1
+                    ));
+                }
+            }
+            policies.push(pol.to_string());
+        }
+        if policies.is_empty() {
+            return Err(format!("line {}: empty policy list for {table}", idx + 1));
+        }
+        if policies.len() == 1 && policies[0] == "ws_isolation" {
+            return Err(format!(
+                "line {}: {table} lists only `ws_isolation` (no exception needed)",
+                idx + 1
+            ));
+        }
+        out.push(WsIsolationException {
+            table: table.to_string(),
+            policies,
+            reason: reason.to_string(),
+        });
+    }
+    Ok(out)
+}
+
+/// Load `infra/rust/sql/rls_ws_isolation_exceptions.txt` fail-closed.
+pub fn load_ws_isolation_exceptions() -> Vec<WsIsolationException> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql/rls_ws_isolation_exceptions.txt"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {path}: {error}"));
+    parse_ws_isolation_exceptions(&text).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// (1d) Every tenant table (`workspace_id` column) must carry **only** the single RLS policy
+/// named `ws_isolation`, unless pinned in `infra/rust/sql/rls_ws_isolation_exceptions.txt` with
+/// its exact policy list (#6864). Attaching a second policy — permissive or restrictive — turns
+/// this check red, and any stale exception entry turns it red as well.
+pub async fn ws_isolation_only_violations(pool: &PgPool, schemas: Option<&[&str]>) -> Vec<String> {
+    let allow = if schemas.is_none() {
+        load_ws_isolation_exceptions()
+    } else {
+        Vec::new()
+    };
+    ws_isolation_only_violations_against(pool, schemas, &allow).await
+}
+
+/// [`ws_isolation_only_violations`] with an explicit exception list (negative controls).
+pub async fn ws_isolation_only_violations_against(
+    pool: &PgPool,
+    schemas: Option<&[&str]>,
+    exceptions: &[WsIsolationException],
+) -> Vec<String> {
+    let sql = format!(
+        "SELECT n.nspname || '.' || c.relname, \
+                COALESCE(ARRAY(SELECT p.polname::text FROM pg_policy p WHERE p.polrelid = c.oid), ARRAY[]::text[]) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE c.relkind IN ('r','p') AND {SCOPE} AND {HAS_WORKSPACE_ID} \
+          ORDER BY 1"
+    );
+    let rows: Vec<(String, Vec<String>)> = sqlx::query_as(&sql)
+        .bind(owned(schemas))
+        .fetch_all(pool)
+        .await
+        .expect("ws_isolation-only policy scan");
+    let mut out = Vec::new();
+    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for (table, mut actual) in rows {
+        actual.sort();
+        if let Some(exc) = exceptions.iter().find(|e| e.table == table) {
+            seen.insert(table.clone());
+            if actual != exc.policies {
+                out.push(format!(
+                    "{table}: RLS policies {actual:?} differ from rls_ws_isolation_exceptions.txt expected {:?}",
+                    exc.policies
+                ));
+            }
+        } else if actual.len() != 1 || actual[0] != "ws_isolation" {
+            out.push(format!(
+                "{table}: expected only RLS policy [\"ws_isolation\"], got {actual:?}"
+            ));
+        }
+    }
+    for exc in exceptions {
+        if !seen.contains(&exc.table) {
+            out.push(format!(
+                "{}: rls_ws_isolation_exceptions.txt entry is stale (table gone or has no workspace_id)",
+                exc.table
+            ));
+        }
     }
     out
 }

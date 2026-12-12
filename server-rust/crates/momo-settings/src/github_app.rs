@@ -10,12 +10,14 @@
 //!    cannot open them, and this one cannot open any other. The wire layout is
 //!    the same `version(0x01) || nonce(12) || ct || tag(16)` the provider link
 //!    uses ([`crate::crypto`]).
-//! 2. **Phase 1 never opens the PEM.** [`open_github_pem`] exists because phase 2
-//!    (installation tokens) will need it and because the seal must round-trip in
-//!    tests, but it has **zero call sites** in non-test code. `tests::
-//!    the_pem_open_function_has_no_call_site_outside_this_file` greps the whole
-//!    Rust tree for the identifier and fails the moment a handler, worker or
-//!    binary names it (ADR-0205 D1, acceptance 7).
+//! 2. **One place opens the PEM: the worker's GitHub gate.** [`open_github_pem`]
+//!    has exactly **one** call site in the whole Rust tree, in
+//!    `bins/momo-agent-worker/src/github_gate.rs` — the single GitHub gate
+//!    module of ADR-0205 as amended 2026-12-10 §2-3 (invariant 2, acceptance
+//!    A2). The api binary names it zero times. `tests::
+//!    the_pem_open_function_has_exactly_one_call_site_in_the_worker_gate` walks
+//!    the whole Rust tree and fails the moment a handler, another worker module,
+//!    another binary or a test names it.
 //! 3. **The manifest asks for exactly five permissions: three reads, two writes.**
 //!    [`GITHUB_DEFAULT_PERMISSIONS`] is the whole `default_permissions` object
 //!    (ADR-0205 D6 as amended 2026-12-10 §1, acceptance A1): `metadata` ·
@@ -179,8 +181,9 @@ pub fn open_github_webhook_secret(sealed: &[u8], master_key: &str) -> Result<Str
 
 /// Open the sealed App private key.
 ///
-/// **Phase 1 has no caller.** Do not add one outside `#[cfg(test)]`: the
-/// grep guard in this file's tests fails the build of the PR that does.
+/// **One caller: the worker's GitHub gate** (`momo-agent-worker`'s
+/// `github_gate.rs`, ADR-0205 증보 2026-12-10 §2-3). Do not add another: the
+/// walk in this file's tests fails the PR that does.
 pub fn open_github_pem(sealed: &[u8], master_key: &str) -> Result<String, CryptoError> {
     open_github_secret(sealed, master_key, GithubSecretSlot::Pem)
 }
@@ -604,6 +607,66 @@ pub async fn read_github_app_status(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// the worker gate's reads (ADR-0205 증보 2026-12-10 §2-3)
+// ---------------------------------------------------------------------------
+
+/// Does a GitHub `permissions` object hold both writes the manifest asks for
+/// (`contents: write` and `pull_requests: write`)? A missing object, a missing
+/// line, a read, an `admin` or a non-string is `false`.
+///
+/// One truth for both readers: the signed `installation` event (its
+/// `installation.permissions`) and the worker gate's live check (the
+/// `permissions` of `GET /app/installations/{id}`).
+pub fn permissions_grant_both_writes(permissions: Option<&serde_json::Value>) -> bool {
+    let level = |name: &str| {
+        permissions
+            .and_then(|permissions| permissions.get(name))
+            .and_then(serde_json::Value::as_str)
+    };
+    level("contents") == Some("write") && level("pull_requests") == Some("write")
+}
+
+/// The registered App's id and its **sealed** private key — what the worker's
+/// GitHub gate needs to sign an App JWT. Nothing else of the row.
+///
+/// `Debug` prints the id and the box length only.
+pub struct SealedAppKey {
+    pub app_id: i64,
+    pem_ciphertext: Vec<u8>,
+}
+
+impl SealedAppKey {
+    /// The sealed box, for the one opener.
+    pub fn sealed_pem(&self) -> &[u8] {
+        &self.pem_ciphertext
+    }
+}
+
+impl std::fmt::Debug for SealedAppKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SealedAppKey")
+            .field("app_id", &self.app_id)
+            .field("sealed_len", &self.pem_ciphertext.len())
+            .finish()
+    }
+}
+
+/// Read the App id and the sealed PEM. The worker connects as its all-tenant
+/// role (the existing exception of 140_github_app.sql); a tenant session sees
+/// no row (`github_app` answers only the operator and ingress GUCs).
+pub async fn read_sealed_app_key(conn: &mut PgConnection) -> Result<Option<SealedAppKey>, DbError> {
+    let row: Option<(i64, Vec<u8>)> =
+        sqlx::query_as("SELECT app_id, pem_ciphertext FROM github_app WHERE id = true LIMIT 1")
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row.map(|(app_id, pem_ciphertext)| SealedAppKey {
+        app_id,
+        pem_ciphertext,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -928,7 +991,7 @@ mod tests {
         }
     }
 
-    // -- acceptance 7: the grep guard ---------------------------------------
+    // -- acceptance 7 / 증보 A2: the opener walk -----------------------------
 
     fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -949,12 +1012,28 @@ mod tests {
         }
     }
 
-    /// Every `.rs` file under `server-rust/` except this one must not contain the
-    /// identifier — that covers handlers, workers, binaries, other crates **and**
-    /// their integration tests. Inside this file the identifier may appear only
-    /// at its definition (before the `#[cfg(test)]` marker) and in tests.
+    /// The production half of a file: everything before its `#[cfg(test)] mod tests`.
+    fn production_half(text: &str) -> &str {
+        text.split("#[cfg(test)]\nmod tests")
+            .next()
+            .expect("production half")
+    }
+
+    /// Lines that name `needle` outside a `//` comment.
+    fn naming_lines<'a>(text: &'a str, needle: &str) -> Vec<&'a str> {
+        text.lines()
+            .filter(|line| line.contains(needle) && !line.trim_start().starts_with("//"))
+            .collect()
+    }
+
+    /// ADR-0205 증보 2026-12-10 invariant 2 / acceptance A2: the PEM opener is named in exactly
+    /// two files of `server-rust/` — here (its definition, plus tests) and the worker's GitHub gate
+    /// (one call, in production code). Every other `.rs` file — the api binary, every other
+    /// worker module, every other binary and crate, **and every integration test** — names it
+    /// zero times, comments included. Both files are matched by canonical path, so a second
+    /// `github_app.rs` or `github_gate.rs` elsewhere inherits no exemption.
     #[test]
-    fn the_pem_open_function_has_no_call_site_outside_this_file() {
+    fn the_pem_open_function_has_exactly_one_call_site_in_the_worker_gate() {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
             .canonicalize()
             .expect("canonical manifest dir");
@@ -965,17 +1044,21 @@ mod tests {
         let mut files = Vec::new();
         rust_sources(&root, &mut files);
         assert!(files.len() > 100, "the walk found {} files", files.len());
-        // Exactly this file, by canonical path: a second `github_app.rs` elsewhere (the route
-        // module has the same name) must NOT inherit the exemption.
         let this_file = manifest.join("src/github_app.rs");
+        let gate_file = root.join("bins/momo-agent-worker/src/github_gate.rs");
         assert!(
             files.contains(&this_file),
             "the walk must reach this very file"
         );
+        assert!(
+            files.contains(&gate_file),
+            "the walk must reach the worker's GitHub gate"
+        );
         let needle = ["open_github", "_pem"].concat();
         let mut offenders = Vec::new();
+        let mut api_offenders = Vec::new();
         for path in &files {
-            if *path == this_file {
+            if *path == this_file || *path == gate_file {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(path) else {
@@ -983,32 +1066,83 @@ mod tests {
             };
             if text.contains(&needle) {
                 offenders.push(path.display().to_string());
+                if path.starts_with(root.join("bins/momo-server")) {
+                    api_offenders.push(path.display().to_string());
+                }
             }
         }
         assert!(
+            api_offenders.is_empty(),
+            "the api binary names the PEM opener: {api_offenders:?} (ADR-0205 증보 2026-12-10 \
+             invariant 2: zero in the api)"
+        );
+        assert!(
             offenders.is_empty(),
-            "PEM-opening function named outside momo-settings/src/github_app.rs: {offenders:?} \
-             (ADR-0205 D1: phase 1 never opens the PEM)"
+            "PEM-opening function named outside momo-settings/src/github_app.rs and the worker's \
+             github_gate.rs: {offenders:?} (ADR-0205 증보 2026-12-10 invariant 2)"
         );
 
-        // Inside this file: the production half (before the test module) names it once, at the definition.
-        let own = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/github_app.rs"),
-        )
-        .expect("read self");
-        let production = own
-            .split("#[cfg(test)]\nmod tests")
-            .next()
-            .expect("production half");
-        let in_prod: Vec<&str> = production
-            .lines()
-            .filter(|line| line.contains(&needle) && !line.trim_start().starts_with("//"))
-            .collect();
+        // Here: the production half names it once, at the definition.
+        let own = std::fs::read_to_string(&this_file).expect("read self");
+        let in_prod = naming_lines(production_half(&own), &needle);
         assert_eq!(
             in_prod.len(),
             1,
-            "only the definition may name the PEM opener in production code: {in_prod:?}"
+            "only the definition may name the PEM opener in this file's production code: {in_prod:?}"
         );
         assert!(in_prod[0].contains("pub fn "));
+
+        // The gate: exactly one naming line in the whole file, and it is in production code.
+        let gate = std::fs::read_to_string(&gate_file).expect("read the gate");
+        let in_gate = naming_lines(&gate, &needle);
+        assert_eq!(
+            in_gate.len(),
+            1,
+            "the worker gate opens the PEM at exactly one place: {in_gate:?}"
+        );
+        assert_eq!(
+            naming_lines(production_half(&gate), &needle).len(),
+            1,
+            "the gate's one opener is production code, not a test"
+        );
+        assert!(
+            !in_gate[0].contains("pub fn "),
+            "the gate calls the opener; it does not wrap it in a public function: {in_gate:?}"
+        );
+    }
+
+    /// Both writes, as strings, are 「승인됨」; anything else is 「아직」. The same truth the signed
+    /// receiver and the worker gate's live check read.
+    #[test]
+    fn both_writes_are_needed_for_the_write_grant() {
+        use serde_json::json;
+        assert!(permissions_grant_both_writes(Some(&json!({
+            "metadata": "read", "issues": "read", "checks": "read",
+            "contents": "write", "pull_requests": "write",
+        }))));
+        for not_yet in [
+            json!({"metadata": "read", "contents": "read", "pull_requests": "read"}),
+            json!({"contents": "write", "pull_requests": "read"}),
+            json!({"contents": "read", "pull_requests": "write"}),
+            json!({"contents": "write"}),
+            json!({"contents": "admin", "pull_requests": "admin"}),
+            json!({"contents": true, "pull_requests": true}),
+            json!(null),
+            json!({}),
+        ] {
+            assert!(!permissions_grant_both_writes(Some(&not_yet)), "{not_yet}");
+        }
+        assert!(!permissions_grant_both_writes(None));
+    }
+
+    #[test]
+    fn a_sealed_app_key_prints_no_ciphertext() {
+        let key = SealedAppKey {
+            app_id: 7,
+            pem_ciphertext: b"CIPHERTEXT-MARKER-6853".to_vec(),
+        };
+        let printed = format!("{key:?}");
+        assert!(!printed.contains("CIPHERTEXT-MARKER"), "{printed}");
+        assert!(printed.contains("app_id: 7"), "{printed}");
     }
 }

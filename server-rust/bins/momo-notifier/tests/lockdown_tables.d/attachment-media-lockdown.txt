@@ -1,3 +1,5 @@
-# attachment-media-lockdown (#4673 C5; ADR-0151 증보 5 D5); measured by the attachment_media drift
-# scans in the same test.
+# attachment-media-lockdown (#4673 C5; ADR-0151 증보 5 D5):
+# momo_app holds SELECT/INSERT/UPDATE; momo_helper_read holds column SELECT on every column except poster_bytes.
 attachment_media
+allow attachment_media momo_app SELECT,INSERT,UPDATE
+col-select attachment_media momo_helper_read except:poster_bytes

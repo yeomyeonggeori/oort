@@ -682,7 +682,21 @@ fn send_rejection(rejected: SendRejected) -> ApiError {
             MESSAGE_BEFORE_LEAVE,
             "this message was sent before the conversation was left",
         ),
+        // ADR-0229 R22 (#6666): one closed reason for every write into an archived channel.
+        SendRejected::ChannelArchived => channel_archived_refusal(),
     }
+}
+
+/// ADR-0229 R22 (#6666): the one refusal every write into an archived public or private channel
+/// gets — send, reply, edit, reaction, scheduled create. 409: the request is well-formed and the
+/// caller may write here again once the channel is restored. Only reached after the membership /
+/// visibility checks, so a private channel's non-member still gets the answer it got before.
+pub(crate) fn channel_archived_refusal() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        momo_messaging::CHANNEL_ARCHIVED_CODE,
+        momo_messaging::CHANNEL_ARCHIVED_MESSAGE,
+    )
 }
 
 /// ADR-0177 증보 D17: the code of a send retry whose earlier message is below the sender's floor.
@@ -1588,6 +1602,8 @@ fn message_scope_ids(
 /// making "you may not edit this" indistinguishable from a typo'd id.
 fn interaction_refusal(refused: InteractionRefused) -> ApiError {
     let status = match refused {
+        // ADR-0229 R22 (#6666): the same coded refusal the send answers.
+        InteractionRefused::ChannelArchived => return channel_archived_refusal(),
         InteractionRefused::NotFound => StatusCode::NOT_FOUND,
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit

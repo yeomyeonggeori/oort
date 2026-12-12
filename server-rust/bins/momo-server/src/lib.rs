@@ -73,7 +73,7 @@ use momo_db::PgPool;
 use crate::config::{
     AgentGatewaySettings, AgentPortConfig, CloudBoxConfig, CorsConfig, DeviceKeySettings,
     EphemeralSettings, LiveKitConfig, MentionSettings, RateLimitConfig, RealtimeSettings,
-    SchedulerSettings, SettingsConfig, T3Settings, WebhookSettings,
+    SchedulerSettings, SettingsConfig, StatusSettings, T3Settings, WebhookSettings,
 };
 use crate::error::ApiError;
 use crate::rate_limit::SlidingWindowRateLimiter;
@@ -284,6 +284,11 @@ pub struct AppState {
     /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
     /// previously created pending handoffs remain readable and reassignable.
     pub work_item_handoff_notifications_enabled: bool,
+    /// #6772 — seat the default identity (코메토) when a workspace is born: the first owner's claim
+    /// and the operator's `POST /v1/workspaces`. `main` reads `MOMO_DEFAULT_IDENTITY_SEAT`
+    /// (**on unless an operator sets it to anything but `true`**). [`AppState::new`] leaves it off,
+    /// so a test that does not ask for it sees a workspace born exactly as before #6772.
+    pub default_identity_seat_enabled: bool,
     /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
@@ -310,6 +315,16 @@ pub struct AppState {
     /// (ADR-0208 D15). `false` on every state nobody started a tick for (tests drive
     /// `scheduler::run_tick` directly).
     pub scheduler_blocked: Arc<std::sync::atomic::AtomicBool>,
+    /// ADR-0234 D2 (#6713) — in-process scheduler tick liveness snapshot observed by
+    /// `GET /v1/status` without widening `momo_app` DB privileges.
+    pub scheduler_health: Arc<scheduler::SchedulerHealth>,
+    /// ADR-0234 D1 (#6713) — installation status endpoint (`GET /v1/status`) switch, operator
+    /// token, stale threshold, and public cache TTL. **Off by default** (`OORT_STATUS_ENABLED=true`
+    /// mounts `/v1/status`).
+    pub status: Arc<StatusSettings>,
+    /// ADR-0234 D1 · P1 (#6713) — short single-flight cache for unauthenticated `GET /v1/status`
+    /// answers (default 5s) so external uptime polling does not amplify DB load.
+    pub status_cache: Arc<routes::status::StatusCache>,
     /// #4443 (ADR-0151 증보 2 D4) — the workspaces whose attachment uploads this process has
     /// served since it started. `create_upload` fills it (from the principal's own workspace,
     /// never from a request body); the local-volume reclaim tick
@@ -499,11 +514,15 @@ impl AppState {
             attachment_list_enabled: true,
             message_refs_enabled: true,
             work_item_handoff_notifications_enabled: false,
+            default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             channel_access_layer_enabled: false,
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
+            status: Arc::new(StatusSettings::default()),
+            status_cache: Arc::new(routes::status::StatusCache::new()),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
                 status_reaction_sweep::StatusReactionTouched::default(),
@@ -854,6 +873,13 @@ impl AppState {
         self
     }
 
+    /// Attach installation status settings (ADR-0234 D1 · #6713) and start a fresh public cache.
+    pub fn with_status(mut self, settings: StatusSettings) -> Self {
+        self.status = Arc::new(settings);
+        self.status_cache = Arc::new(routes::status::StatusCache::new());
+        self
+    }
+
     /// Attach the operator's MOMO-300 knobs (B4.3), and with them a **fresh**
     /// limiter — the window is per-process state, so replacing the config
     /// replaces the counters it was measured against.
@@ -938,6 +964,13 @@ impl AppState {
     /// Set the work-item departure handoff notification switch (ADR-0229 D3, #6499). Default: off.
     pub fn with_work_item_handoff_notifications_enabled(mut self, enabled: bool) -> Self {
         self.work_item_handoff_notifications_enabled = enabled;
+        self
+    }
+
+    /// Set the default-identity seat switch (#6772). Default here: off; `main` turns it on unless
+    /// the operator declined (`MOMO_DEFAULT_IDENTITY_SEAT`).
+    pub fn with_default_identity_seat_enabled(mut self, enabled: bool) -> Self {
+        self.default_identity_seat_enabled = enabled;
         self
     }
 
@@ -1308,6 +1341,26 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/file-collections",
             get(routes::file_collections::list_workspace_collections),
+        )
+        // ADR-0231 증보 #6249 · #6702 — messageless workspace vault originals (list, read,
+        // content bytes, redacted deletion-check, and delete). Same switch and full human app
+        // session gate; absent from agent, developer-token, push, and signed work-host tables.
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals",
+            get(routes::file_collections::list_vault_originals),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}",
+            get(routes::file_collections::get_vault_original)
+                .delete(routes::file_collections::delete_vault_original),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/content",
+            get(routes::file_collections::vault_original_content),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check",
+            get(routes::file_collections::check_vault_original_deletion),
         )
         // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
         // LiveKit is only the optional media plane and grant verifier.
@@ -2383,6 +2436,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell/ring",
             post(routes::hosted_agent_doorbell::ring),
         )
+        // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
+        // signal status. Admin only; the door itself lives on the Agent Port.
+        .route(
+            "/v1/workspaces/{ws}/agent-port-events",
+            get(routes::agent_port_events::get_switch).put(routes::agent_port_events::put_switch),
+        )
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal",
+            get(routes::agent_port_events::get_signal_status),
+        )
         // B5.3a completes the pair: B5.2 could read a profile and respect
         // `paused`, but nothing could write either — an agent's behaviour was
         // fixed at birth and the only way to stop one was to remove it from
@@ -2442,6 +2505,23 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/expression-grants",
             get(routes::expression_grants::list),
+        )
+        // #6668 (ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56) — per-agent team memory
+        // read grants: admin eligible list, per-agent status read, admin grant/revoke, and owner
+        // opt-out/resume. Full person app session only; absent from agent/dev/work-host allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/memory/agent-grants",
+            get(routes::agent_team_memory_grants::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
+            get(routes::agent_team_memory_grants::get)
+                .put(routes::agent_team_memory_grants::grant)
+                .delete(routes::agent_team_memory_grants::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
+            put(routes::agent_team_memory_grants::put_owner_opt_out),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",
@@ -2735,11 +2815,21 @@ pub fn build_app(state: AppState) -> Router {
     // deployed environment cannot reach this branch via the stub (that is a
     // boot error); `local` is allowed there because the bytes survive a restart.
     let accepts_stub_uploads = state.drive.accepts_stub_uploads();
+    let status_enabled = state.status.enabled;
 
     let app = Router::new()
         .route("/healthz", get(routes::health::health))
         // Swift serves `/health`; every verification script polls it. Keep both.
-        .route("/health", get(routes::health::health))
+        .route("/health", get(routes::health::health));
+    // ADR-0234 D1 · 되돌리기 (#6713) — installation status endpoint. Mounted only while
+    // `OORT_STATUS_ENABLED=true` (default off): off, `GET /v1/status` and every other method
+    // answer the exact same 404 as an unknown path.
+    let app = if status_enabled {
+        app.route("/v1/status", get(routes::status::status))
+    } else {
+        app
+    };
+    let app = app
         .route("/v1/auth/login", post(routes::auth_routes::login))
         .route("/v1/auth/refresh", post(routes::auth_routes::refresh))
         .route("/v1/auth/logout", post(routes::auth_routes::logout))

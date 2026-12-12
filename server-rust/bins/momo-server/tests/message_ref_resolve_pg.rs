@@ -852,12 +852,19 @@ impl World {
         channel_ids: Option<Vec<Uuid>>,
     ) -> String {
         use momo_auth::dev_token::{
-            issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+            issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, DEV_UNRESTRICTED_ONLY_SCOPES,
+            FIXED_POLICY,
         };
+        // A channel-restricted card may not hold the unrestricted-only scopes (#6817).
+        let restricted = channel_ids.is_some();
         let card = NewDevCard {
             label: "ref-6366-dev".to_string(),
             tool: DevTool::Cli,
-            scopes: DEV_SCOPES.iter().map(|s| s.to_string()).collect(),
+            scopes: DEV_SCOPES
+                .iter()
+                .filter(|s| !(restricted && DEV_UNRESTRICTED_ONLY_SCOPES.contains(s)))
+                .map(|s| s.to_string())
+                .collect(),
             channel_ids,
             expires_in_days: 30,
         };
