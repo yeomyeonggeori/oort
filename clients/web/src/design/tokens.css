@@ -490,6 +490,9 @@
    * 설정 미리보기뿐이다 — 디렉터리·받은편지함의 아바타는 대화 밀도를 따르지 않는다. */
   --spacing-message-avatar: 32px;
 
+  /* 말풍선 꼴의 상대 사진 한 변 28 (ADR-0189 증보 8 D-2). 대화 밀도를 따르지 않는다. `size-bubble-avatar`. */
+  --spacing-bubble-avatar: 28px;
+
   /* 마크다운 블록(문단·목록·코드) 사이 간격 (AP-2a #4189). 지금까지 `gap-2`(8)였고 밀도가
    * 6·10으로 바꾼다. 같은 말을 `--spacing-2`로 쓰면 8px가 모든 곳에서 밀도를 따라야 하므로
    * 이름이 필요하다. */
@@ -7288,6 +7291,83 @@
   left: calc(var(--row-clock-x, 0) * 1px);
   right: auto;
   top: calc(var(--row-clock-y, 0) * 1px);
+}
+
+/* 말풍선 꼴 (ADR-0189 증보 8 D-2 · C-1b · C-2, 개발 스위치 뒤) ------------------------------------------------------------------
+ *
+ * 판정은 코어 `bubbleLayout`(`features/timeline/bubbleRows.ts`)이 하고 행은 `data-bubble-*`로만 찍는다. 단위 px:
+ * 대화 칸 가운데 최대 720 · 좌우 16 · 묶음 사이 16 · 묶음 안 2 · 받은 글 왼쪽 52(16 + 사진 28 + 틈 8) · 말풍선 75% 안에서 최대 420 ·
+ * 최소 45 · 안 여백 12 × 8 · 큰 반경 18 · 보낸 쪽 맞닿는 모서리 4 · 시각은 말풍선 옆 아래(틈 4 · 칸 38). 색은 받은 글 눌림 면,
+ * 내 글 신호색 채움(시안의 `--o-pr` · `--o-sg`). 간격은 padding이다: 가상 목록은 줄의 상자 높이를 잰다. */
+.bubble-row {
+  display: flex;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 16px 16px 0;
+}
+.bubble-row:is([data-bubble-shape="middle"], [data-bubble-shape="last"]) {
+  padding-top: 2px;
+}
+.bubble-row[data-bubble-side="mine"] [data-row-body] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.bubble-row[data-bubble-side="other"] [data-row-body] > :not(.bubble-line, .bubble-name) {
+  margin-inline-start: 36px;
+}
+.bubble-name {
+  margin: 0 0 2px 48px;
+}
+.bubble-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-line {
+  flex-direction: row-reverse;
+}
+.bubble-avatar {
+  display: flex;
+  flex: none;
+  width: 28px;
+  margin-inline-end: 4px;
+}
+.bubble-shape {
+  --bubble-r: 18px;
+  --bubble-r-join: 4px;
+  min-width: 45px;
+  max-width: min(75%, 420px);
+  padding: 8px 12px;
+  border-radius: var(--bubble-r);
+  background-color: var(--surface-pressed);
+  overflow-wrap: anywhere;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-shape {
+  --ink: var(--on-signal);
+  --ink-muted: var(--on-signal);
+  background-color: var(--signal);
+  color: var(--on-signal);
+}
+.bubble-shape[data-bubble-join~="tl"] { border-top-left-radius: var(--bubble-r-join); }
+.bubble-shape[data-bubble-join~="tr"] { border-top-right-radius: var(--bubble-r-join); }
+.bubble-shape[data-bubble-join~="bl"] { border-bottom-left-radius: var(--bubble-r-join); }
+.bubble-shape[data-bubble-join~="br"] { border-bottom-right-radius: var(--bubble-r-join); }
+.bubble-row .bubble-shape[data-bubble-content="largeEmoji"] {
+  padding: 0;
+  background-color: transparent;
+}
+.bubble-time {
+  flex: none;
+  min-width: 38px;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-time {
+  text-align: end;
+}
+.bubble-time:not([data-shown]) {
+  opacity: 0;
 }
 
 /* 보내기 표시 — 글 오른쪽의 시계 · 차오르는 점 · 실패 아이콘 둘 (#6852, 보내기 시안 12-10 3판 W-1 ~ W-12, owner 확정 2026-12-11) ------

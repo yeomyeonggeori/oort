@@ -54,6 +54,7 @@ export const NAMED_MEASURES = [
   "row-fixed",
   "row-head",
   "message-avatar",
+  "bubble-avatar",
   "prose",
   "list-item",
   "thread-face",

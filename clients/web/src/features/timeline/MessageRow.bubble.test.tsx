@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+// 웹 말풍선 ①(시안 D-2): 목록이 넣은 말풍선 자리대로 행이 서는지 본다. 자리가 없으면 줄 꼴 그대로다.
+
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Message, RosterMember } from "@momo/core/lib/api";
+import { makeDirectory } from "@momo/core/features/workspace/directory";
+import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import type { BubbleView } from "./bubbleRows";
+import { MessageRow } from "./MessageRow";
+
+vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
+vi.mock("@/features/emoji/EmojiPickerDialog", () => ({ EmojiPickerDialog: () => null }));
+
+const WS = "00000000-0000-7000-8000-000000000001";
+const CH = "00000000-0000-7000-8000-000000000002";
+const ME = "00000000-0000-7000-8000-0000000001ff";
+const PEER = "00000000-0000-7000-8000-000000000101";
+const koLocale = await koreanLocale();
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: false, media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+});
+
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  root = null;
+  host = null;
+});
+
+const person = (id: string, name: string): RosterMember => ({
+  id, workspaceId: WS, kind: "human", status: "active", displayName: name, handle: name, role: "member", channelCount: 1, channelIds: [CH], capabilities: [], createdAtMs: 1, updatedAtMs: 1,
+});
+
+const session: SessionContextValue = {
+  session: { accessToken: "a", refreshToken: "r", member: { id: ME, workspaceId: WS, kind: "human", displayName: "나", handle: "me" }, realtimeWebSocketUrl: "wss://example.test/ws" },
+  workspaceId: WS, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined,
+};
+
+function mount(author: string, bubble?: BubbleView): HTMLElement {
+  const message: Message = { id: "0199eeee-0000-7000-8000-000000000501", channelId: CH, seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: author, type: "text", body: "배포 노트 초안", state: "sent", createdAtMs: 1000 };
+  const row = createElement(MessageRow, { message, startsGroup: true, bubble, directory: makeDirectory([person(ME, "나"), person(PEER, "상대")]) });
+  const client = new QueryClient();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root?.render(createElement(LocaleProvider, { locale: koLocale, children: createElement(SessionProvider, { value: session },
+    createElement(OpenMemberProfileContext.Provider, { value: () => undefined }, createElement(QueryClientProvider, { client }, row))) })));
+  return host;
+}
+
+const view = (over: Partial<BubbleView>): BubbleView => ({ side: "other", shape: "last", joins: ["tl"], showTime: true, showName: false, avatarSize: 28, ...over });
+const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
+
+describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
+  it("받은 글: 묶음 마지막 말풍선 옆 사진, 이름 줄 · 줄 꼴 머리 · 거터 없음, 맞닿는 모서리와 시각", () => {
+    const el = mount(PEER, view({}));
+    const row = q(el, "timeline-message");
+    expect(row?.getAttribute("data-bubble-side")).toBe("other");
+    expect(row?.getAttribute("data-bubble-shape")).toBe("last");
+    expect(q(el, "bubble-shape")?.getAttribute("data-bubble-join")).toBe("tl");
+    expect(q(el, "bubble-shape")?.textContent).toContain("배포 노트 초안");
+    expect(q(el, "bubble-avatar")).not.toBeNull();
+    expect(q(el, "row-avatar")).toBeNull();
+    expect(q(el, "row-time")).toBeNull();
+    expect(q(el, "bubble-name")).toBeNull();
+    expect(q(el, "bubble-time")?.hasAttribute("data-shown")).toBe(true);
+  });
+
+  it("사진은 코어가 준 자리에만, 시각은 DOM에 남되 같은 분의 끝에서만 보인다", () => {
+    const el = mount(PEER, view({ shape: "first", joins: ["bl"], avatarSize: 0, showTime: false }));
+    expect(q(el, "bubble-line")?.querySelector(".bubble-avatar")).not.toBeNull();
+    expect(q(el, "bubble-avatar")).toBeNull();
+    expect(q(el, "bubble-time")?.hasAttribute("data-shown")).toBe(false);
+  });
+
+  it("내 글은 오른쪽이고 사진 칸이 없다", () => {
+    const el = mount(ME, view({ side: "mine", joins: ["tr", "br"], avatarSize: 0 }));
+    expect(q(el, "timeline-message")?.getAttribute("data-bubble-side")).toBe("mine");
+    expect(q(el, "bubble-line")?.querySelector(".bubble-avatar")).toBeNull();
+    expect(q(el, "bubble-shape")?.getAttribute("data-bubble-join")).toBe("tr br");
+  });
+
+  it("자리가 없으면 줄 꼴 그대로다", () => {
+    const el = mount(PEER);
+    expect(q(el, "timeline-message")?.hasAttribute("data-bubble-side")).toBe(false);
+    expect(q(el, "bubble-line")).toBeNull();
+    expect(q(el, "row-avatar")).not.toBeNull();
+    expect(q(el, "row-time")).not.toBeNull();
+  });
+});
