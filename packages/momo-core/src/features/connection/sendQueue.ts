@@ -49,6 +49,8 @@ export type SendStage =
   | "rejected";
 
 export interface SendEntry {
+  /** 실행기에서 받은 기록은 읽을 때마다 다른 창의 요청이 아직 진행 중인지 알려 준다. */
+  readonly inFlightElsewhere?: boolean;
   readonly clientMsgId: string;
   readonly channelId: string;
   /** 묶음의 앞 메시지 열쇠(`PendingMessage.after`). */
@@ -89,6 +91,15 @@ export function isActiveStage(stage: SendStage): boolean {
 /** 요청이 날아가는 중인가(#6804). 화면 쪽이 단계 낱말을 직접 적지 않게 한다. */
 export function isInFlightStage(stage: SendStage): boolean {
   return stage === "sending";
+}
+
+/** 현재 보이는 글 중 모두 지우기에 들어가는 실패 · 거절만 센다. */
+export function countDiscardableSends(entries: Iterable<SendEntry>): number {
+  let count = 0;
+  for (const entry of entries) {
+    if (!isActiveStage(entry.stage) && !entry.inFlightElsewhere) count += 1;
+  }
+  return count;
 }
 
 /** 대기 줄의 `status` 두 값으로 접는다. 실패 둘만 `failed`이고 나머지는 `sending`이다. */
