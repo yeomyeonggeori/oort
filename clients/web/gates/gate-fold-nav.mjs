@@ -35,6 +35,10 @@
 //   FOLD_GATE_PROVE_RED_ROWSTOP=1 npm run gate:fold
 //     expected failure: "a row with no controls is not reachable by keyboard"
 //
+// 꼴 (#6999): 포인터 · 터치 두 갈래를 줄 보기 장면(개인 설정 `bubble.layout = "row"`)에서 먼저, 기본 꼴인 말풍선 장면에서
+// 다시 돈다. 줄 보기는 거터 시계(`[data-row-clock]`)와 머리 시각을, 말풍선은 숨은 말풍선 시각과 **같은 분의 끝 말풍선** 시각을
+// 잰다 — 14:20 묶음은 지운 글로 끝나므로 그 분의 시각은 지운 글의 말풍선에 선다(`artifacts/fold-nav/deleted-minute-end-*.png`).
+//
 // 예산의 숫자는 **정본 파일을 읽는다**(`src/features/timeline/fold.ts`). 여기에
 // 베껴 적으면 「두 벌이 조용히 갈라진다」는, 이 레포가 U4-4R에서 한 번 치른 값을
 // 게이트가 다시 저지르는 것이 된다. 접기 임계를 되돌리면(예산을 무한대로) 아래
@@ -46,6 +50,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { assertLayout, openLayout } from "./message-layout.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -521,16 +526,37 @@ async function publishLive(page, id, seq, body) {
 
 // ---- 1~5. 접기와 항법 (포인터가 있는 창) -------------------------------------
 
-async function exercisePointer(browser) {
+/** 같은 분 묶음이 지운 글로 끝날 때 그 분의 시각이 서는 자리 (#6999). 판정하지 않고 자리를 찍고 캡처를 남긴다. */
+async function captureDeletedMinute(page, name) {
+  const outDir = resolve(webRoot, "artifacts/fold-nav");
+  mkdirSync(outDir, { recursive: true });
+  await rowLocator(page, TOMBSTONE_MSG).scrollIntoViewIfNeeded();
+  await wait(200);
+  const where = await page.evaluate((ids) => ids.map((id) => {
+    const node = document.querySelector(`[data-testid="timeline-message"][data-message-id="${id}"]`);
+    const time = node?.querySelector('[data-testid="bubble-time"]');
+    const shape = node?.querySelector(".bubble-shape")?.getBoundingClientRect();
+    const box = time?.getBoundingClientRect();
+    return { id: id.slice(-2), opacity: time ? Number(getComputedStyle(time).opacity) : null, time: box ? [Math.round(box.left), Math.round(box.bottom)] : null, shape: shape ? [Math.round(shape.left), Math.round(shape.right), Math.round(shape.bottom)] : null };
+  }), [GROUP_HEAD_MSG, CONT_MSG, TOMBSTONE_MSG]);
+  console.log(`[deleted-minute] ${name}: ${JSON.stringify(where)}`);
+  await page.screenshot({ path: resolve(outDir, `deleted-minute-end-${name}.png`) });
+}
+
+async function exercisePointer(browser, layout) {
   const context = await browser.newContext({
     locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
+  await openLayout(context, layout);
   const page = await context.newPage();
   await installRealtimeSocket(page);
   await installRoutes(context);
   await login(page);
+  await assertLayout(page, layout, "gate-fold-nav 포인터");
+  // 시각의 표지: 줄 보기는 거터 시계, 말풍선은 말풍선 옆 시각(같은 분의 끝 말풍선에서만 보인다).
+  const clock = layout === "row" ? "[data-row-clock]" : '[data-testid="bubble-time"]';
 
   if (proveRedFold) {
     // red seam: 접기 컨트롤을 화면에서 지운다. 예산은 그대로 도므로 본문은 여전히
@@ -744,11 +770,11 @@ async function exercisePointer(browser) {
         "행 하나가 키보드에 청구하는 값이 둘이 됐다 (rowFocus.ts)"
     );
   }
-  // 그 정거장이 실제로 시각을 연다.
+  // 그 정거장이 실제로 시각을 연다(말풍선: 지운 글이 14:20 묶음의 끝이라 그 분의 시각이 그 말풍선에 선다).
   await tombstone.evaluate((node) => node.focus());
   await wait(200);
   const focusedClock = await tombstone
-    .locator("[data-row-clock]")
+    .locator(clock)
     .evaluate((node) => Number(getComputedStyle(node).opacity));
   console.log(`[rowstop] 포커스 뒤 거터 시계 불투명도 ${focusedClock}`);
   if (focusedClock < 0.99) {
@@ -760,7 +786,7 @@ async function exercisePointer(browser) {
 
   // 포인터가 있는 창의 정지 상태는 그대로다 — 최소 개입의 실측 (리뷰 W-4).
   const restingClock = await rowLocator(page, CONT_MSG)
-    .locator("[data-row-clock]")
+    .locator(clock)
     .evaluate((node) => Number(getComputedStyle(node).opacity));
   console.log(`[rowtime] 포인터 창의 정지 상태 불투명도 ${restingClock}`);
   if (restingClock > 0.01) {
@@ -769,13 +795,14 @@ async function exercisePointer(browser) {
         "덮는 묶음마다 시계를 켜면 타임라인의 밀도가 시계에 먹힌다"
     );
   }
+  if (layout === "bubble") await captureDeletedMinute(page, "pointer");
 
   await context.close();
 }
 
 // ---- 6. hover가 없는 기기 (리뷰 W-4) ----------------------------------------
 
-async function exerciseTouch(browser) {
+async function exerciseTouch(browser, layout) {
   const context = await browser.newContext({
     locale: "ko-KR",
     viewport: { width: 390, height: 844 },
@@ -783,10 +810,13 @@ async function exerciseTouch(browser) {
     hasTouch: true,
     reducedMotion: "reduce",
   });
+  await openLayout(context, layout);
   const page = await context.newPage();
   await installRealtimeSocket(page);
   await installRoutes(context);
   await login(page, { narrow: true });
+  await assertLayout(page, layout, "gate-fold-nav 터치");
+  const clockOf = layout === "row" ? "[data-row-clock]" : '[data-testid="bubble-time"]';
 
   if (proveRedRowTime) {
     // red seam: 이어진 줄의 거터 시각을 터치에서 다시 상시로 세운다 = 같은 분 묶음에서
@@ -807,7 +837,7 @@ async function exerciseTouch(browser) {
   const contRow = rowLocator(page, CONT_MSG);
   await contRow.scrollIntoViewIfNeeded();
   await wait(300);
-  const clock = contRow.locator("[data-row-clock]");
+  const clock = contRow.locator(clockOf);
   if ((await clock.count()) !== 1) {
     throw new Error("연속 행에 거터의 시각 마크업이 없다");
   }
@@ -818,7 +848,10 @@ async function exerciseTouch(browser) {
     .locator('[data-testid="message-hover-toolbar"]')
     .count();
   // 그 행이 쓰인 분은 머리가 말한다: 같은 묶음 머리의 시각은 정지 상태로 서 있어야 한다.
-  const headTime = rowLocator(page, GROUP_HEAD_MSG).locator('[data-testid="row-time"]');
+  // 줄 보기는 묶음 머리, 말풍선은 같은 분의 끝(지운 글의 말풍선)이 그 분의 시각을 말한다.
+  const headTime = layout === "row"
+    ? rowLocator(page, GROUP_HEAD_MSG).locator('[data-testid="row-time"]')
+    : rowLocator(page, TOMBSTONE_MSG).locator('[data-testid="bubble-time"]');
   const headOpacity =
     (await headTime.count()) === 0
       ? 0
@@ -845,6 +878,7 @@ async function exerciseTouch(browser) {
         "자체가 없어야 한다 (#1743)"
     );
   }
+  if (layout === "bubble") await captureDeletedMinute(page, "touch");
 
   await context.close();
 }
@@ -933,8 +967,11 @@ async function main() {
   try {
     const browser = await chromium.launch();
     try {
-      await exercisePointer(browser);
-      await exerciseTouch(browser);
+      // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
+      await exercisePointer(browser, "row");
+      await exerciseTouch(browser, "row");
+      await exercisePointer(browser, "bubble");
+      await exerciseTouch(browser, "bubble");
       if (process.env.FOLD_GATE_SHOTS === "1") {
         await captureShots(browser);
         await captureTouchShots(browser);

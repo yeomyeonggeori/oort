@@ -394,7 +394,7 @@ function roleFontPx(name: string): number {
   return Number(match[1]) * 16;
 }
 
-describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 28 · 16 · 13 · 44다 (#4879)", () => {
+describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 26 · 16 · 13 · 44다 (#4879)", () => {
   it("쓴 클래스는 전부 규칙이 있고, 칩이 읽는 토큰이 목표 값이다", async () => {
     const { mine, other, add } = mountChipRow();
     const used = new Set<string>();
