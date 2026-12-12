@@ -1326,6 +1326,7 @@ pub async fn get_channel_teammate_calls(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let actor = principal.member_id;
+    let access_layer_enabled = state.channel_access_layer_enabled;
     let values = settle_db(
         "hosted_agent_connections.get_channel_teammate_calls",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -1340,12 +1341,25 @@ pub async fn get_channel_teammate_calls(
                 {
                     return Ok(Err(ApiError::not_found("channel not found")));
                 }
-                Ok(Ok(momo_agent::teammate_call::channel_call_values_in_tx(
+                let values = momo_agent::teammate_call::channel_call_values_in_tx(
                     conn,
                     workspace_id,
                     channel_id,
                 )
-                .await?))
+                .await?;
+                let mut said = Vec::with_capacity(values.len());
+                for entry in values {
+                    let tier = said_read_tier_in_tx(
+                        conn,
+                        workspace_id,
+                        entry.agent_member_id,
+                        channel_id,
+                        access_layer_enabled,
+                    )
+                    .await?;
+                    said.push((entry, tier));
+                }
+                Ok(Ok(said))
             })
         })
         .await,
@@ -1354,7 +1368,7 @@ pub async fn get_channel_teammate_calls(
         "channelId": channel_id,
         "agents": values
             .iter()
-            .map(|entry| {
+            .map(|(entry, read_tier)| {
                 // #6976 (ADR-0193 D19 증보 T2): what THIS reader's call would do here — the
                 // app-attached owner gate, the agent's seat, then the mention pass's own
                 // `teammate_route` — never the reason a call is closed.
@@ -1365,10 +1379,7 @@ pub async fn get_channel_teammate_calls(
                     "value": entry.value.as_wire(),
                     "canCall": call.can_call,
                     "confirmFirst": call.confirm_first,
-                    "readTier": momo_agent::teammate_call::reported_read_tier(
-                        entry.stored_read_tier,
-                    )
-                    .as_str(),
+                    "readTier": read_tier.as_str(),
                 })
             })
             .collect::<Vec<_>>(),
@@ -1392,18 +1403,34 @@ pub async fn get_connection_teammate_calls(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let connection_id = path_uuid(&connection, "invalid hosted connection id")?;
     let actor = principal.member_id;
+    let access_layer_enabled = state.channel_access_layer_enabled;
     let channels = settle_db(
         "hosted_agent_connections.get_connection_teammate_calls",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                Ok(momo_agent::teammate_call::connection_channel_values_in_tx(
+                let Some(channels) = momo_agent::teammate_call::connection_channel_values_in_tx(
                     conn,
                     workspace_id,
                     connection_id,
                     actor,
                 )
                 .await?
-                .ok_or_else(|| ApiError::not_found("hosted connection not found")))
+                else {
+                    return Ok(Err(ApiError::not_found("hosted connection not found")));
+                };
+                let mut said = Vec::with_capacity(channels.len());
+                for entry in channels {
+                    let tier = said_read_tier_in_tx(
+                        conn,
+                        workspace_id,
+                        entry.agent_member_id,
+                        entry.channel_id,
+                        access_layer_enabled,
+                    )
+                    .await?;
+                    said.push((entry, tier));
+                }
+                Ok(Ok(said))
             })
         })
         .await,
@@ -1412,22 +1439,40 @@ pub async fn get_connection_teammate_calls(
         "connectionId": connection_id,
         "channels": channels
             .iter()
-            .map(|entry| {
+            .map(|(entry, read_tier)| {
                 let mut value = json!({
                     "channelId": entry.channel_id,
                     "value": entry.value.as_wire(),
                     "ownerInChannel": entry.owner_reads_now,
                 });
                 if entry.owner_reads_now {
-                    value["readTier"] = json!(momo_agent::teammate_call::reported_read_tier(
-                        entry.stored_read_tier,
-                    )
-                    .as_str());
+                    value["readTier"] = json!(read_tier.as_str());
                 }
                 value
             })
             .collect::<Vec<_>>(),
     })))
+}
+
+/// The `readTier` the two teammate-call reads say for one seat (#7085): the floor the Agent Port
+/// reads enforce there ([`crate::routes::agent_port_tools::agent_port_floor_in_tx`] — the same
+/// judgment, the same access-layer switch), in tier words.
+async fn said_read_tier_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<momo_agent::ChannelReadTier, momo_db::DbError> {
+    let floor = crate::routes::agent_port_tools::agent_port_floor_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await?;
+    Ok(momo_agent::teammate_call::reported_read_tier(floor))
 }
 
 /// `message.props.source` of the seat-request card a personal connection's owner raises (PX2).

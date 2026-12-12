@@ -22,7 +22,8 @@
 //!
 //! Also: the agent's own top-level post is not ①; a seat whose only row is revoked reads ① even
 //! with the access layer off; an `after` cursor under ② stays inside the floor; the inbox carries
-//! no message content at all (ids, seq and origin only).
+//! no message content at all (ids, seq and origin only), and none for a message outside the floor
+//! (#7085).
 use super::*;
 
 use chrono::{DateTime, Duration, Utc};
@@ -329,17 +330,25 @@ async fn the_job_snapshot_and_the_call_threads_follow_the_stored_read_tier_6996(
     assert!(!page_ids_6996(&page).contains(&own_post), "{page}");
     assert_eq!(page_ids_6996(&page), calls);
 
-    // M-2: the inbox carries references only — no body, for a message inside the floor or not.
+    // M-2: the inbox carries references only — no body. #7085: a message outside the floor has no
+    // reference at all (the same message shows under ③ in `read_tier_7085`).
     let inbox = tool(&client, &base, &f.bearer, "oort_inbox_read", json!({})).await;
     let events = inbox["result"]["structuredContent"]["events"]
         .as_array()
         .unwrap_or_else(|| panic!("events: {inbox}"))
         .clone();
+    assert!(!events.is_empty(), "the job references remain: {inbox}");
     assert!(
         events
             .iter()
+            .any(|event| event["messageId"] == json!(live_call)),
+        "a message inside the floor keeps its reference: {inbox}"
+    );
+    assert!(
+        !events
+            .iter()
             .any(|event| event["messageId"] == json!(plain)),
-        "the out-of-floor message has a reference to check: {inbox}"
+        "the out-of-floor message leaves no reference: {inbox}"
     );
     let allowed = BTreeSet::from(["kind", "channelId", "messageId", "origin", "messageSeq"]);
     for event in &events {
