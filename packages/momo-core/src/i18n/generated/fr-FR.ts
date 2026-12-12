@@ -3165,6 +3165,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ") en privé. Dans un canal, attendez l’approbation de l’ajout."
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.current": [
@@ -3201,12 +3210,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Les connexions externes personnelles sont désactivées dans cet espace. Un propriétaire ou administrateur peut les activer."
-    }
-  ],
-  "hostedAgents.entry.disabledReply": [
-    {
-      "type": 0,
-      "value": "Connexion impossible pour le moment. Cet espace a désactivé les connexions externes personnelles. Un propriétaire ou administrateur peut les activer."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3262,12 +3265,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vous pouvez connecter votre agent externe et demander son ajout à ce canal."
-    }
-  ],
-  "hostedAgents.entry.guestReply": [
-    {
-      "type": 0,
-      "value": "Les invités ne peuvent pas connecter d’agent. Vous pourrez le faire une fois membre à part entière de l’espace."
     }
   ],
   "hostedAgents.entry.guests": [
@@ -3554,12 +3551,6 @@ export const catalog: MessageCatalog = {
       "value": "Connexions externes personnelles des membres"
     }
   ],
-  "hostedAgents.entry.reply": [
-    {
-      "type": 0,
-      "value": "Je ne peux pas le connecter à votre place. Tapez @ et choisissez « Connecter mon agent » en bas de la liste."
-    }
-  ],
   "hostedAgents.entry.request": [
     {
       "type": 0,
@@ -3590,6 +3581,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " au canal"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.requestTitle": [
@@ -3684,12 +3684,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connecter mon agent · Aucun message envoyé"
-    }
-  ],
-  "hostedAgents.entry.suggested": [
-    {
-      "type": 0,
-      "value": "Suggestion de @kometto"
     }
   ],
   "hostedAgents.entry.teamAi": [

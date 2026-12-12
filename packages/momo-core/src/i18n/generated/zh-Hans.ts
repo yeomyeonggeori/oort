@@ -2963,6 +2963,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ")。频道内需先获准添加。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.current": [
@@ -2999,12 +3008,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此工作区已关闭成员个人外部连接注册。所有者或管理员启用后即可连接。"
-    }
-  ],
-  "hostedAgents.entry.disabledReply": [
-    {
-      "type": 0,
-      "value": "现在无法连接。此工作区已关闭成员个人外部连接注册，所有者或管理员可以启用。"
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3064,12 +3067,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可连接你在其他服务中使用的智能体并申请加入此频道。"
-    }
-  ],
-  "hostedAgents.entry.guestReply": [
-    {
-      "type": 0,
-      "value": "访客无法连接智能体。成为工作区正式成员后即可连接。"
     }
   ],
   "hostedAgents.entry.guests": [
@@ -3352,12 +3349,6 @@ export const catalog: MessageCatalog = {
       "value": "成员个人外部连接注册"
     }
   ],
-  "hostedAgents.entry.reply": [
-    {
-      "type": 0,
-      "value": "我无法代你连接。输入 @，选择列表底部的“连接我的智能体”即可开始。"
-    }
-  ],
   "hostedAgents.entry.request": [
     {
       "type": 0,
@@ -3388,6 +3379,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 添加到频道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.requestTitle": [
@@ -3482,12 +3482,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "连接我的智能体 · 不会发送消息"
-    }
-  ],
-  "hostedAgents.entry.suggested": [
-    {
-      "type": 0,
-      "value": "@kometto 的建议"
     }
   ],
   "hostedAgents.entry.teamAi": [

@@ -2955,6 +2955,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "）を今すぐ1対1で呼べます。チャンネルでは追加承認後に呼べます。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.current": [
@@ -2991,12 +3000,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このワークスペースではメンバーの個人外部接続の登録が無効です。所有者か管理者が有効にすると接続できます。"
-    }
-  ],
-  "hostedAgents.entry.disabledReply": [
-    {
-      "type": 0,
-      "value": "今は接続できません。このワークスペースではメンバーの個人外部接続の登録が無効です。所有者か管理者が有効にできます。"
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3052,12 +3055,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "他のサービスの自分のエージェントを接続し、このチャンネルへの追加を申請できます。"
-    }
-  ],
-  "hostedAgents.entry.guestReply": [
-    {
-      "type": 0,
-      "value": "ゲストはエージェントを接続できません。ワークスペースの正式メンバーになると接続できます。"
     }
   ],
   "hostedAgents.entry.guests": [
@@ -3328,12 +3325,6 @@ export const catalog: MessageCatalog = {
       "value": "メンバーの個人外部接続の登録"
     }
   ],
-  "hostedAgents.entry.reply": [
-    {
-      "type": 0,
-      "value": "代わりに接続はできません。@ を入力し、一覧の一番下の「自分のエージェントを接続」を押してください。"
-    }
-  ],
   "hostedAgents.entry.request": [
     {
       "type": 0,
@@ -3359,7 +3350,16 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " のチャンネルへの追加を申請"
+      "value": "をチャンネルに追加するよう申請"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.requestTitle": [
@@ -3446,12 +3446,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "自分のエージェントを接続 · メッセージは送信しません"
-    }
-  ],
-  "hostedAgents.entry.suggested": [
-    {
-      "type": 0,
-      "value": "@kometto からの提案"
     }
   ],
   "hostedAgents.entry.teamAi": [

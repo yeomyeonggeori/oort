@@ -20690,6 +20690,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ") in a DM. In channels, wait for approval first."
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.current": [
@@ -20726,12 +20735,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This workspace has disabled personal external connections for members. You can connect once an owner or admin enables them."
-    }
-  ],
-  "hostedAgents.entry.disabledReply": [
-    {
-      "type": 0,
-      "value": "You can’t connect right now. This workspace has disabled personal external connections for members. An owner or admin can enable them."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -20787,12 +20790,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connect your agent from another service and request to add it to this channel."
-    }
-  ],
-  "hostedAgents.entry.guestReply": [
-    {
-      "type": 0,
-      "value": "Guests can’t connect agents. You can connect one once you become a full workspace member."
     }
   ],
   "hostedAgents.entry.guests": [
@@ -21079,12 +21076,6 @@ export const catalog: MessageCatalog = {
       "value": "Personal external connections for members"
     }
   ],
-  "hostedAgents.entry.reply": [
-    {
-      "type": 0,
-      "value": "I can’t connect it for you. Type @ and select “Connect my agent” at the bottom of the list to get started."
-    }
-  ],
   "hostedAgents.entry.request": [
     {
       "type": 0,
@@ -21115,6 +21106,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " to the channel"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.requestTitle": [
@@ -21209,12 +21209,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connect my agent · Won’t send a message"
-    }
-  ],
-  "hostedAgents.entry.suggested": [
-    {
-      "type": 0,
-      "value": "Suggested by @kometto"
     }
   ],
   "hostedAgents.entry.teamAi": [

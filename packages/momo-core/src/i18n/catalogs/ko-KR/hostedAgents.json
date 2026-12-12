@@ -89,7 +89,7 @@
   "hostedAgents.entry.request": "추가 요청",
   "hostedAgents.entry.otherOwner": "{owner} 님의 개인 에이전트 · 주인만 요청할 수 있어요",
   "hostedAgents.entry.channelLead": "끝나면 #{channel}에 추가 요청으로 이어져요.",
-  "hostedAgents.entry.connected": "{agent}(@{handle})는 지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요.",
+  "hostedAgents.entry.connected": "{agent}(@{handle}){agentJosa, select, final {은} other {는}} 지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요.",
   "hostedAgents.entry.channelNext": "#{channel}에 추가를 요청할까요?",
   "hostedAgents.entry.channelApproval": "이 채널에 있는 공간 관리자가 승인하면 들어가요. 처음에는 나만 불러요.",
   "hostedAgents.entry.channelAction": "#{channel}에 추가 요청",
@@ -135,8 +135,6 @@
   "hostedAgents.entry.slashHint": "내 에이전트 연결 · 메시지로 보내지 않아요",
   "hostedAgents.entry.opening": "여는 중",
   "hostedAgents.entry.openFailed": "1:1을 열지 못했어요. 연결은 끝났어요. 네트워크를 확인하고 다시 시도하세요.",
-  "hostedAgents.entry.reply": "연결은 제가 대신 할 수 없어요. @를 쳐서 목록 맨 아래의 「내 에이전트 연결」을 누르면 직접 시작할 수 있어요.",
-  "hostedAgents.entry.suggested": "@kometto가 제안했어요",
   "hostedAgents.entry.cardDetail": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요.",
   "hostedAgents.entry.otherSuggestion": "{member}에게 「바깥 에이전트 연결」 카드를 제안했어요",
   "hostedAgents.entry.desktop": "데스크탑에서 해요",
@@ -157,10 +155,8 @@
   "hostedAgents.entry.teamHint": "팀 모두가 부르는 연결은 지금처럼 AI 화면의 「외부 연결」에서 만들어요.",
   "hostedAgents.entry.registration": "멤버의 개인 바깥 연결 등록",
   "hostedAgents.entry.memberHint": "채널에 멤버를 추가하는 것은 소유자·관리자가 해요. 내 에이전트는 추가를 요청할 수 있어요.",
-  "hostedAgents.entry.disabledReply": "지금은 연결할 수 없어요. 이 워크스페이스는 멤버의 개인 바깥 연결 등록을 꺼 뒀고, 소유자·관리자가 켤 수 있어요.",
   "hostedAgents.entry.lockedCard": "소유자·관리자가 켜면 여기서 시작할 수 있어요.",
-  "hostedAgents.entry.guestReply": "게스트는 에이전트를 연결할 수 없어요. 워크스페이스의 정식 멤버가 되면 그때 연결할 수 있어요.",
   "hostedAgents.entry.offline": "오프라인이라 지금은 연결을 시작할 수 없어요.",
   "hostedAgents.entry.teamAi": "팀 AI",
-  "hostedAgents.entry.requestLabel": "{agent} 채널에 추가 요청"
+  "hostedAgents.entry.requestLabel": "{agent}{agentJosa, select, final {을} other {를}} 채널에 추가 요청"
 }

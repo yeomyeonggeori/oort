@@ -2963,6 +2963,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ")。頻道內須先核准加入。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.current": [
@@ -2999,12 +3008,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此工作區已關閉成員個人外部連線註冊。擁有者或管理員啟用後即可連接。"
-    }
-  ],
-  "hostedAgents.entry.disabledReply": [
-    {
-      "type": 0,
-      "value": "現在無法連接。此工作區已關閉成員個人外部連線註冊，擁有者或管理員可以啟用。"
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3064,12 +3067,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可連接你在其他服務使用的代理程式並申請加入此頻道。"
-    }
-  ],
-  "hostedAgents.entry.guestReply": [
-    {
-      "type": 0,
-      "value": "訪客無法連接代理程式。成為工作區正式成員後即可連接。"
     }
   ],
   "hostedAgents.entry.guests": [
@@ -3352,12 +3349,6 @@ export const catalog: MessageCatalog = {
       "value": "成員個人外部連線註冊"
     }
   ],
-  "hostedAgents.entry.reply": [
-    {
-      "type": 0,
-      "value": "我無法代你連接。輸入 @，選擇清單底部的「連接我的代理程式」即可開始。"
-    }
-  ],
   "hostedAgents.entry.request": [
     {
       "type": 0,
@@ -3388,6 +3379,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 加入頻道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.requestTitle": [
@@ -3482,12 +3482,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "連接我的代理程式 · 不會傳送訊息"
-    }
-  ],
-  "hostedAgents.entry.suggested": [
-    {
-      "type": 0,
-      "value": "@kometto 的建議"
     }
   ],
   "hostedAgents.entry.teamAi": [
