@@ -6,6 +6,9 @@ import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {sendMessage} from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
 import React from 'react';
+import {Animated, Dimensions, StyleSheet} from 'react-native';
+import * as preference from '../src/lib/useReduceMotion';
+import * as sendLine from '../src/features/conversation/sendLine';
 
 import '../src/boot/polyfills';
 import {FixedScheme} from '../src/design/theme';
@@ -37,6 +40,10 @@ import {member} from './testkit';
 //   · 기다리는 글의 지우기: 지우면 그 글의 요청이 더 나가지 않는다.
 // jest 는 배치를 하지 않는다 — 시뮬레이터의 실제 자리 · 줄 높이는 화면 검수 몫이다(`runtime-unverified`).
 // =============================================================================
+
+jest.mock('../src/session/useSession', () => ({
+  useSession: () => ({workspaceId: 'ws', member: {id: 'self'}, signOut: jest.fn()}),
+}));
 
 jest.mock('@momo/core/lib/api', () => ({
   ...jest.requireActual('@momo/core/lib/api'),
@@ -158,6 +165,91 @@ describe('표시의 때 — 1.5초 · 10초 · 오프라인', () => {
     expect(waitingDiscardable(entry(), NOW + 10_000)).toEqual({offered: true, enabled: true});
     expect(waitingDiscardable(entry({stage: 'sending'}), NOW + 10_000)).toEqual({offered: true, enabled: false});
     expect(waitingDiscardable(entry({stage: 'rejected'}), NOW + 60_000)).toEqual({offered: false, enabled: false});
+  });
+});
+
+describe('P-1 ~ P-9 보내기 전환', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(NOW + 2000);
+    jest.spyOn(sendLine, 'sendLineEntry').mockReturnValue(entry());
+  });
+  afterEach(() => {
+    cleanup();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  const row = (status: PendingMessage['status'], body: string) => (
+    <FixedScheme scheme="light">
+      <PendingRow
+        pending={pending({status, body, attachments: body ? [] : [{id: 'f', name: 'a.pdf', mime: 'application/pdf', sizeBytes: 10}]})}
+        startsGroup directory={DIRECTORY} onResend={jest.fn()} onDiscard={jest.fn()}
+      />
+    </FixedScheme>
+  );
+
+  it.each(['', '```\na\n```', 'abc\n\n```\na\n```'])('첨부 또는 덩어리 끝 %s의 표시 칸 높이가 그대로다', body => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(true);
+    const view = render(row('sending', body));
+    const height = () => {
+      const slot = screen.getByTestId(body ? 'pending-footer' : 'attachment-trailing-line');
+      const style = StyleSheet.flatten(slot.props.style);
+      if (body) return style.minHeight;
+      expect(style.flexDirection).toBe('row');
+      return screen.queryByTestId('pending-fail-actions')
+        ? StyleSheet.flatten(screen.getByTestId('pending-fail-actions').props.style).position
+        : StyleSheet.flatten(screen.getByTestId('pending-mark').props.style).height;
+    };
+    expect(height()).toBe(body ? 46 : 12);
+    act(() => jest.advanceTimersByTime(8000));
+    expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBeTruthy();
+    expect(height()).toBe(body ? 46 : 12);
+    view.rerender(row('failed', body));
+    expect(screen.queryByTestId('pending-mark')).toBeNull();
+    expect(screen.getByTestId('pending-resend')).toBeTruthy();
+    expect(height()).toBe(body ? 46 : 'absolute');
+  });
+
+  it('폭 320에서도 파일 옆에 실패 단추 둘이 들어간다', () => {
+    const base = Dimensions.get('window');
+    const win = {...base, width: 320};
+    Dimensions.set({window: win, screen: win});
+    try {
+      const view = render(row('failed', ''));
+      const width = StyleSheet.flatten(screen.getByTestId('attachment-file-card').props.style).maxWidth;
+      const slot = win.width - 2 * (ROW_FACE.outer + ROW_FACE.inner) - width - SEND_MARK.sideGap;
+      expect(sendSideRoom(slot)).toBeGreaterThanOrEqual(90);
+      fireEvent(screen.getByTestId('pending-fail-side'), 'layout', {nativeEvent: {layout: {width: slot}}});
+      expect(screen.queryByTestId('pending-fail-below')).toBeNull();
+      view.unmount();
+    } finally {
+      Dimensions.set({window: base, screen: base});
+    }
+  });
+
+  it('실패할 때 점이 사라진 다음에만 단추가 나타난다', () => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(false);
+    const timing = jest.spyOn(Animated, 'timing').mockImplementation(
+      () => ({start: jest.fn(), stop: jest.fn(), reset: jest.fn()}) as never,
+    );
+    const view = render(row('sending', 'abc'));
+    act(() => jest.advanceTimersByTime(8000));
+    const dots = screen.getByTestId('pending-dots', {includeHiddenElements: true});
+    const bubble = screen.getByTestId('message-bubble');
+    timing.mockClear();
+    view.rerender(row('failed', 'abc'));
+    expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBe(dots);
+    expect(screen.queryByTestId('pending-resend')).toBeNull();
+    expect(screen.getByTestId('message-bubble')).not.toBe(bubble);
+    expect(screen.getByTestId('message-bubble-press')).toBeTruthy();
+    const leave = timing.mock.calls.findIndex(([, c]) => c.toValue === 0 && c.duration === 180);
+    expect(leave).toBeGreaterThanOrEqual(0);
+    expect(timing.mock.calls.filter(([, c]) => c.duration === 240)).toHaveLength(1);
+    act(() => timing.mock.results[leave].value.start.mock.calls[0][0]({finished: true}));
+    expect(screen.queryByTestId('pending-mark')).toBeNull();
+    expect(screen.getByTestId('pending-resend')).toBeTruthy();
+    expect(timing.mock.calls.filter(([, c]) => c.duration === 240)).toHaveLength(2);
   });
 });
 

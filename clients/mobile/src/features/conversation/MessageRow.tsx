@@ -253,8 +253,8 @@ import {
   withinArrivalWindow,
 } from './sendArrival';
 import {useSlowSend} from './sendSlow';
-import {lastLineCenterFromBottom, SEND_REASON_KEYS, type SendFailure} from './sendMark';
-import {SendFailBelow, SendFailSide, SendPendingMark, useSendMark} from './SendMarks';
+import {lastLineCenterFromBottom, SEND_ACTIONS_ROOM, SEND_MARK, SEND_REASON_KEYS, type SendFailure} from './sendMark';
+import {SendFailBelow, SendFailSide, SendPendingMark, useSendMark, useSendTransition} from './SendMarks';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 
 /** 표가 없는 표면(측정 하네스·검색 미리보기)에서 매번 새 Map 을 짓지 않으려고. */
@@ -3770,7 +3770,7 @@ function MessageRowInner({
         {quoteHeadSpec && quoteSpot === 'row' ? (
           // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이고, 이 줄의 맨 아래 덩어리면 그 옆에 시각이 선다(수리 1).
           <Capped
-            maxWidth={sideMine ? mineMax : otherMax}
+            maxWidth={sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax}
             side={sideMine ? 'start' : 'end'}
             bleed={sideMine ? mineBleed : 0}
             trailing={sideMine ? (mineHost === 'quote' ? sideMeta : null) : otherHost === 'quote' ? otherTime : null}>
@@ -4704,6 +4704,11 @@ export function WorkingRow({
   );
 }
 
+// 첨부는 본문 여백이 없다. 좁은 폭에서도 옆 단추가 사진을 덮거나 아래로 떨어지지 않게 두 사본의 상한을 맞춘다.
+function attachmentMaxWidth(width: number, mineMax: number): number {
+  return Math.min(mineMax, width - 2 * ROW_FACE.outer - ROW_FACE.inner - SEND_ACTIONS_ROOM);
+}
+
 /**
  * A local echo: on screen the instant it is sent, with no seq and no clock.
  *
@@ -4744,6 +4749,8 @@ export function WorkingRow({
  */
 export function PendingRow({
   pending,
+  marked,
+  settling = false,
   startsGroup,
   endsGroup = true,
   directory,
@@ -4761,6 +4768,8 @@ export function PendingRow({
   serverOffsetMs = 0,
 }: {
   pending: PendingMessage;
+  marked?: Set<string>;
+  settling?: boolean;
   startsGroup: boolean;
   /** 묶음의 마지막 줄인가(#6187) — 서버 사본(`MessageRow` 의 같은 이름)과 같은 규칙으로 이 줄에만 시각이 선다. */
   endsGroup?: boolean;
@@ -4825,8 +4834,16 @@ export function PendingRow({
   const sideMine = useBubbleChoice()?.layout !== 'row';
   const {width: windowWidth, fontScale} = useWindowDimensions();
   // 말풍선 배치의 보내기 표시(#6838, 시안 3판 P-1 ~ P-9): 1.5초 시계 · 10초 점(코어가 「다시 보내는 중」이라 한 글만) · 오프라인 시계만.
-  const {mark: sendMark, discard: waitingDiscard} = useSendMark(pending);
+  const {mark: currentMark, discard: waitingDiscard} = useSendMark(pending);
   const reduceMotion = useReduceMotion();
+  const {shown: sendMark, leaving, finish, tone} = useSendTransition(currentMark, failed, settling, reduceMotion || !sideMine);
+  const showFailure = failed && !leaving;
+  useLayoutEffect(() => {
+    if (!marked || !sideMine || reduceMotion || currentMark === 'none' || settling) return undefined;
+    const id = pending.clientMsgId;
+    marked.add(id);
+    return () => { marked.delete(id); };
+  }, [marked, sideMine, reduceMotion, currentMark, settling, pending.clientMsgId]);
   // 마지막 글줄의 가운데(말풍선 아래 끝에서) — 실패 아이콘과 시각 없는 줄의 시계가 선다. 큰 글씨에서는 줄 높이가 배율만큼 커진다.
   const lineCenter = lastLineCenterFromBottom(CONV.bubblePadY, line.body, fontScale);
   // 폭 320의 가장 긴 말풍선: 실패 아이콘이 말풍선 아래로 내려간다(옆 칸이 재서 알린다).
@@ -4905,16 +4922,21 @@ export function PendingRow({
   ).name;
   const timeShown = endsGroup && shownTime !== undefined;
   // 내 글의 시계 · 점(#6838). 시각이 있는 줄은 시각 왼쪽 6, 시각이 없는 줄은 다시 보내기 아이콘이 설 바로 그 자리.
-  const sideMark =
+  const sideMark = (holdTime: boolean) =>
     sideMine && sendMark !== 'none' ? (
-      <SendPendingMark mark={sendMark} reduceMotion={reduceMotion} float={timeShown ? undefined : lineCenter} />
+      <SendPendingMark
+        leave={leaving ? finish : undefined}
+        mark={sendMark}
+        reduceMotion={reduceMotion}
+        float={timeShown || holdTime ? undefined : lineCenter}
+      />
     ) : null;
   const echoSideMeta = (holdTime: boolean): React.JSX.Element => (
     <BubbleSideMeta
       side="start"
       time={endsGroup ? shownTime : undefined}
       // 덩어리 아래 한 줄(코드 블록 · 큰 이모티콘으로 끝나는 글)에는 기댈 글줄이 없어 시계를 띄우지 않고 그 줄에 세운다.
-      mark={holdTime && sideMark !== null ? <SendPendingMark mark={sendMark as Exclude<typeof sendMark, 'none'>} reduceMotion={reduceMotion} /> : sideMark ?? undefined}
+      mark={sideMark(holdTime) ?? undefined}
       // 메아리 줄은 낭독 원소로 합치지 않는다 — 이름 줄이 없으니 시각 글자가 글쓴이 · 시각을 말한다.
       spoken={endsGroup && shownTime !== undefined ? `${echoAuthor}, ${shownTime}` : undefined}
       holdTime={holdTime}
@@ -4930,7 +4952,7 @@ export function PendingRow({
     reduceMotion,
   };
   const failSide =
-    sideMine && failed ? (
+    sideMine && showFailure ? (
       <SendFailSide
         {...failActions}
         center={lineCenter}
@@ -4938,7 +4960,7 @@ export function PendingRow({
         onPlacement={placement => setFailBelow(placement.below)}
       />
     ) : null;
-  const failBelowNode = sideMine && failed ? <SendFailBelow {...failActions} /> : null;
+  const failBelowNode = sideMine && showFailure ? <SendFailBelow {...failActions} /> : null;
   const reasonText =
     failure?.reason != null
       ? formatMessage(SEND_REASON_KEYS[failure.reason])
@@ -4953,7 +4975,7 @@ export function PendingRow({
   }, [failed, sideMine, reasonText]);
   // 10초가 지난 기다리는 글: 길게 누르면 지우기 메뉴(요청이 날아가 있는 동안은 막힌다 — 같은 열쇠의 요청을 서버가 받았을 수 있다).
   const openWaitingMenu =
-    sideMine && !failed && waitingDiscard.offered && onDiscardWaiting !== undefined
+    sideMine && !failed && !settling && waitingDiscard.offered && onDiscardWaiting !== undefined
       ? () =>
           ActionSheetIOS.showActionSheetWithOptions(
             {
@@ -4968,9 +4990,13 @@ export function PendingRow({
           )
       : undefined;
   const sideMeta =
-    sideMine && !failed && (timeShown || sideMark !== null) ? echoSideMeta(false) : failSide;
+    sideMine && !showFailure && (timeShown || sendMark !== 'none') ? echoSideMeta(false) : failSide;
   // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙). 실패한 글은 그 자리에 아이콘 둘.
-  const sideMetaHeld = sideMine && !failed ? echoSideMeta(true) : failBelowNode;
+  const sideMetaHeld = sideMine ? (
+    <View style={styles.pendingFooter} testID="pending-footer">
+      {showFailure ? failBelowNode : echoSideMeta(true)}
+    </View>
+  ) : null;
   // 내 글에 딸린 것(#6365): 서버 사본(`MessageRow`)과 같은 함수 · 같은 값으로 시각 칸의 덩어리를 고른다 — 보내는 중인 글이 서버 사본으로 바뀔 때 아무것도 옮겨 가지 않는다.
   // 메아리에는 링크 카드가 없다(카드는 서버가 읽은 뒤 온다).
   const mineMax = windowWidth * CONV.mineMaxRatio;
@@ -4993,6 +5019,7 @@ export function PendingRow({
         beside: mineInBody ? sideMeta : null,
         below: mineInBody ? sideMetaHeld : null,
         bleed: mineBleed,
+        sendTone: tone,
         onPress: failed ? () => setReasonOpen(open => !open) : undefined,
         onLongPress: openWaitingMenu,
         pressHint: failed ? formatMessage('timeline.send.showReason') : undefined,
@@ -5091,7 +5118,7 @@ export function PendingRow({
             }
             sentAtMs={pending.createdAtMs}
             // 내 글(#6365): 서버 사본과 같은 폭 상한 · 오른쪽 끝 줄 · 맨 아래 칸의 왼쪽에 시각 칸.
-            maxWidth={sideMine ? mineMax : undefined}
+            maxWidth={sideMine ? attachmentMaxWidth(windowWidth, mineMax) : undefined}
             trailing={sideMine ? (mineHost === 'attachments' ? sideMeta : null) : undefined}
             side={sideMine ? 'start' : undefined}
             bleed={sideMine ? mineBleed : undefined}
@@ -5454,6 +5481,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 말풍선 없이 선 내 글의 시각 칸 — 그 덩어리 아래 오른쪽 한 줄(`MessageBody` 의 `edgeBelow` 와 같은 모양).
   // 칸은 줄 폭을 다 받고(칩이 쓸 폭을 재려고 — `SideMetaRoom`) 안의 것들이 오른쪽 끝에 붙는다.
   sideMetaBelow: {alignItems: 'stretch'},
+  pendingFooter: {minHeight: SEND_MARK.hit + SEND_MARK.hitGap, justifyContent: 'flex-end'},
   failedText: {fontSize: font.meta, color: color.danger},
   resend: {
     minHeight: TOUCH_TARGET,

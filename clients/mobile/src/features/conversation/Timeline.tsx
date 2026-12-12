@@ -31,6 +31,7 @@ import {
   type ScrollViewProps,
   type ViewToken,
 } from 'react-native';
+import {SEND_BUBBLE_TONE_MS} from '../../design/motion';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {DockFollowContext} from './dockFollow';
 import {DRAG_REST_FOLLOW_HOLD_MS, joinTouchHandlers, useDragRest} from './dragRest';
@@ -48,10 +49,10 @@ import {AnchoredScrollView, createNeutralAnchorStore} from './neutralAnchor';
 import {
   ARRIVAL_SURFACE_CHANNEL,
   arrivalsInFlight,
+  carriesInlinePhoto,
   ECHO_LINGER_MS,
   holdSettledArrivals,
   isStandbyItem,
-  photoEchoesOf,
   sameEchoes,
   settledEchoes,
   subscribeArrivals,
@@ -538,7 +539,8 @@ const NO_REACTIONS: ReactionMap = {};
 /** 같은 이유의 상수 (이슈 #1112). */
 const NO_PINS: PinMap = {};
 /** 남는 메아리가 없는 상태 — 매번 새 빈 배열이면 효과가 매 렌더 다시 걸린다. */
-const NO_ECHOES: readonly EchoItem[] = [];
+type LingeringEcho = EchoItem & {settling: boolean};
+const NO_ECHOES: readonly LingeringEcho[] = [];
 
 /**
  * 측정 seam 이 남기는 스크롤 기록 한 줄 (#4613). 앱에서는 아무도 읽지 않는다 — 하네스가 `scrollLogRef` 에 배열을 꽂을 때만 쌓인다.
@@ -1476,18 +1478,27 @@ function TimelineInner({
   // **렌더 중 파생 상태**다: 서 있던 사진 메아리가 사라졌고 그 확정본이 이미 목록에 있다는 것을 **같은 렌더에서** 알아야 서버 사본이
   // 마운트되는 그 커밋에 메아리가 함께 남는다(효과로 정하면 한 프레임 늦는다). 비교는 지난 렌더의 목록과 하므로 조건이 참일 때만 상태를
   // 바꾸고(React 가 이 렌더를 버리고 곧바로 다시 그린다) 무한 루프가 없다.
-  const photoEchoes = useMemo(() => photoEchoesOf(afterHold), [afterHold]);
-  const [seenEchoes, setSeenEchoes] = useState<readonly EchoItem[]>(photoEchoes);
-  const [lingering, setLingering] = useState<readonly EchoItem[]>(NO_ECHOES);
-  if (!sameEchoes(seenEchoes, photoEchoes)) {
-    setSeenEchoes(photoEchoes);
-    const departed = seenEchoes.filter(echo => !photoEchoes.some(now => now.key === echo.key));
-    const settled = settledEchoes(departed, afterHold);
+  // 시계가 실제로 선 행도 사진과 같은 키로 잠시 남긴다. 표시는 행 안에서만 바뀌며 목록을 깨우지 않는다.
+  const [marked] = useState(() => new Set<string>());
+  const activeEchoes = useMemo(
+    () => afterHold.filter((item): item is EchoItem => item.kind === 'pending' && item.pending.status !== 'failed'),
+    [afterHold],
+  );
+  const [seenEchoes, setSeenEchoes] = useState<readonly EchoItem[]>(activeEchoes);
+  const [lingering, setLingering] = useState(NO_ECHOES);
+  if (!sameEchoes(seenEchoes, activeEchoes)) {
+    setSeenEchoes(activeEchoes);
+    const present = new Set(afterHold.filter(item => item.kind === 'pending').map(item => item.key));
+    const departed = seenEchoes.filter(echo =>
+      !present.has(echo.key) && (marked.has(echo.pending.clientMsgId) || carriesInlinePhoto(echo.pending)),
+    );
+    const settled = settledEchoes(departed, afterHold).map(echo => ({...echo, settling: marked.has(echo.pending.clientMsgId)}));
     if (settled.length > 0) setLingering(current => [...current, ...settled]);
   }
   useEffect(() => {
     if (lingering.length === 0) return undefined;
-    const timer = setTimeout(() => setLingering(NO_ECHOES), ECHO_LINGER_MS);
+    const delay = lingering.some(echo => echo.settling) ? SEND_BUBBLE_TONE_MS : ECHO_LINGER_MS;
+    const timer = setTimeout(() => setLingering(NO_ECHOES), delay);
     return () => clearTimeout(timer);
   }, [lingering]);
   const stream = useMemo(() => {
@@ -3294,6 +3305,8 @@ function TimelineInner({
         const pendingRow = (
           <PendingRow
             pending={item.pending}
+            marked={marked}
+            settling={'settling' in item && item.settling === true}
             startsGroup={item.startsGroup}
             endsGroup={item.endsGroup}
             serverOffsetMs={serverOffsetMs}
@@ -3492,6 +3505,7 @@ function TimelineInner({
       threads,
       markReplies,
       showRollup,
+      marked,
       arrivalSurface,
       quoteLookup,
       quoteFor,

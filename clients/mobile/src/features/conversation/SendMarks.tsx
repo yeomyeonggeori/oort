@@ -5,6 +5,8 @@ import {CONV_ICONS, SHELL_ICONS} from '../../design/icons';
 import {CARD_ICONS} from '../../design/icons/cardIcons';
 import {
   EASE_OUT,
+  SEND_BUBBLE_TONE_MS,
+  SEND_MARK_LEAVE_MS,
   SEND_DOT_FILL_MS,
   SEND_DOT_STEP_MS,
   SEND_FAIL_APPEAR_MS,
@@ -76,18 +78,52 @@ export function useSendMark(pending: PendingMessage): {
   return {mark, discard: pending.status === 'failed' ? {offered: false, enabled: false} : waitingDiscardable(entry, now)};
 }
 
+/** 확정본으로 교체되거나 실패할 때까지 그리던 표시를 그대로 지운다. */
+export function useSendTransition(mark: SendMark, failed: boolean, settling: boolean, reduce: boolean) {
+  const done = failed || settling;
+  const [last, setLast] = useState(mark);
+  const [wasDone, setWasDone] = useState(done);
+  const [tone, setTone] = useState<Animated.Value>();
+  if (!done && last !== mark) setLast(mark);
+  if (done !== wasDone) {
+    setWasDone(done);
+    setTone(done && !reduce ? new Animated.Value(0) : undefined);
+  }
+  useEffect(() => {
+    if (!tone) return undefined;
+    if (reduce) {
+      tone.setValue(1);
+      return undefined;
+    }
+    const run = Animated.timing(tone, {toValue: 1, duration: SEND_BUBBLE_TONE_MS, easing: EASE_OUT, useNativeDriver: true});
+    run.start();
+    return () => run.stop();
+  }, [tone, reduce]);
+  if (done && reduce && last !== 'none') setLast('none');
+  const leaving = done && !reduce && last !== 'none';
+  const finish = React.useCallback(() => setLast('none'), []);
+  return {shown: done ? (leaving ? last : 'none') : mark, leaving, finish, tone};
+}
+
 /** 0 → 1, 동작 줄이기면 곧바로. */
-function useFadeIn(ms: number, reduceMotion: boolean): Animated.Value {
+function useFadeIn(ms: number, reduceMotion: boolean, leave?: () => void): Animated.Value {
   const [value] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   useEffect(() => {
     if (reduceMotion) {
       value.setValue(1);
       return undefined;
     }
-    const run = Animated.timing(value, {toValue: 1, duration: ms, easing: EASE_OUT, useNativeDriver: true});
-    run.start();
+    const run = Animated.timing(value, {
+      toValue: leave ? 0 : 1,
+      duration: leave ? SEND_MARK_LEAVE_MS : ms,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    });
+    run.start(result => {
+      if (result?.finished) leave?.();
+    });
     return () => run.stop();
-  }, [value, ms, reduceMotion]);
+  }, [value, ms, reduceMotion, leave]);
   return value;
 }
 
@@ -149,7 +185,9 @@ export function SendPendingMark({
   mark,
   reduceMotion,
   float,
+  leave,
 }: {
+  leave?: () => void;
   mark: Exclude<SendMark, 'none'>;
   reduceMotion: boolean;
   /** 시각이 없는 줄: 옆 칸 아래 끝에서 마지막 글줄 가운데까지(pt). */
@@ -157,7 +195,7 @@ export function SendPendingMark({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const opacity = useFadeIn(SEND_MARK_APPEAR_MS, reduceMotion);
+  const opacity = useFadeIn(SEND_MARK_APPEAR_MS, reduceMotion, leave);
   const dotted = mark === 'dots';
   const announced = useRef(false);
   useEffect(() => {
