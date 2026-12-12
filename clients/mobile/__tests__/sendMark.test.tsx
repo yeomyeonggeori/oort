@@ -230,6 +230,30 @@ describe('P-1 ~ P-9 보내기 전환', () => {
   }
   const footerHeight = () => height(screen.getByTestId('row-side-meta-below'));
 
+  it('P-6 첨부만, 코드만, 코드 끝도 글과 같은 이유 줄 하나만 늘었다 접힌다', () => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(true);
+    const view = render(row('failed', 'abc'));
+    const deltas = ['abc', '', '```\na\n```', 'abc\n\n```\na\n```'].map(body => {
+      view.rerender(row('failed', body));
+      const measure = () => height(screen.getByTestId('pending-row'));
+      const closed = measure();
+      const button = screen.getAllByTestId('message-bubble-press').at(-1)!;
+      expect(button.props.accessibilityHint).toBe('이유 보기');
+      expect(button.props.accessibilityState.expanded).toBe(false);
+      const target = !body ? screen.getByTestId('attachment-item') : body === 'abc' ? button : screen.getByText('a');
+      fireEvent.press(target);
+      expect(screen.getByTestId('pending-failed-reason')).toBeTruthy();
+      expect(button.props.accessibilityState.expanded).toBe(true);
+      const delta = measure() - closed;
+      fireEvent.press(button);
+      expect(screen.queryByTestId('pending-failed-reason')).toBeNull();
+      expect(measure()).toBe(closed);
+      return delta;
+    });
+    expect(deltas[0]).toBeGreaterThan(0);
+    expect(deltas).toEqual(Array(4).fill(deltas[0]));
+  });
+
   it.each(['```\na\n```', 'abc\n\n```\na\n```'])('코드 끝 %s은 빠른 전송 · 시계 · 점 · 성공에서 확정본과 높이가 같다', body => {
     jest.spyOn(preference, 'useReduceMotion').mockReturnValue(false);
     jest.spyOn(Animated, 'timing').mockImplementation(
@@ -387,6 +411,42 @@ describe('PendingRow — 실패한 내 말풍선 옆', () => {
     expect(pencil.props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
     fireEvent.press(pencil);
     expect(onPencil).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, '답글을 스레드 입력창으로'],
+    [SELF, '답글을 스레드 입력창으로'],
+    ['other', '답글을 작성자님 스레드 입력창으로'],
+  ] as const)('P-7 대화 목록의 연필은 원글 작성자 %s에 맞춰 목적지를 읽는다', (author, label) => {
+    const rootId = 'root';
+    mount({
+      pending: pending({rootId}),
+      directory: makeDirectory([
+        member({id: SELF, displayName: '내 이름'}),
+        member({id: 'other', displayName: '작성자'}),
+      ]),
+      replyHome: {rootId, root: author ? message(1, {id: rootId, authorMemberId: author}) : null},
+      failure: {reason: 'unknown', rejected: true},
+      onPencil: jest.fn(),
+    });
+    expect(screen.getByTestId('pending-pencil').props.accessibilityLabel).toBe(label);
+  });
+
+  it.each([
+    ['offline', '오프라인이라 보내지 못했어요'],
+    ['server', '서버에 닿지 못해 보내지 못했어요'],
+    ['busy', '서버가 바빠 보내지 못했어요. 잠시 뒤에 다시 보내 주세요'],
+    ['serverError', '서버에 문제가 있어 보내지 못했어요'],
+    ['forbidden', '이 대화에는 보낼 수 없어요'],
+    ['notFound', '답하려던 글을 찾을 수 없어 보내지 못했어요'],
+    ['rejected', '서버가 이 글을 받지 않았어요'],
+    ['unknown', '알 수 없는 문제로 보내지 못했어요'],
+  ] as const)('이유 %s는 문장만 정한다. 거절 판정이 없으면 연필이 없다', (reason, sentence) => {
+    mount({failure: {reason, rejected: false}, onPencil: jest.fn()});
+    fireEvent.press(screen.getByTestId('message-bubble-press'));
+    expect(screen.getByTestId('pending-failed-reason').props.children).toBe(sentence);
+    expect(screen.queryByTestId('pending-pencil')).toBeNull();
+    expect(screen.getByTestId('pending-resend')).toBeTruthy();
   });
 
   it('이유는 갈래마다 완결된 한 문장이고 눌러 펼친 동안만 선다', () => {

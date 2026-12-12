@@ -90,7 +90,8 @@ export function ThreadPanel({
   onOpenWorkRequest,
   followable = true,
 }: {
-  root: Message;
+  /** 되살린 실패 답글은 원글이 아직 대화 목록에 없을 수 있다. */
+  root: Message | Pick<Message, 'id'>;
   /**
    * 머리에 「따라가기」를 둘 수 있는 곳인가(#4890). DM 채널의 스레드는 따라가지 않는다(모든 메시지가 이미 알림이다 — 서버도
    * 400 `thread_follow_not_applicable`). 대화 화면이 채널 종류를 안다. 생략하면 둘 수 있다.
@@ -246,11 +247,11 @@ export function ThreadPanel({
   // may have been edited or deleted since, and a thread showing a stale root
   // would be the one place in the app where a tombstone did not arrive.
   const liveRoot = useMemo(
-    () => timeline.state.messages.find(m => uuidEq(m.id, root.id)) ?? root,
+    () => timeline.state.messages.find(m => uuidEq(m.id, root.id)) ?? ('authorMemberId' in root ? root : undefined),
     [timeline.state.messages, root],
   );
 
-  const messages = useMemo(() => [liveRoot, ...replies], [liveRoot, replies]);
+  const messages = useMemo(() => liveRoot ? [liveRoot, ...replies] : replies, [liveRoot, replies]);
 
   // 답글을 다 받아 그린 뒤인가 — 착지 점프와 읽음 신호가 같은 때를 쓴다.
   const ready = status === 'ready';
@@ -555,9 +556,6 @@ export function ThreadPanel({
                 contentTopInset={headerInset}
                 messages={messages}
                 directory={directory}
-                // The root is always present, so this list is never empty. There is
-                // no "no replies yet" line beside the composer either (#4690): the
-                // composer's own placeholder 「답글 쓰기」 is the whole invitation.
                 status="ready"
                 pending={pending}
                 // #5624 — 답글 에코도 같은 훅의 장부·시계 차이로 묶는다(확정 때 머리가 섰다 사라지지 않게).
@@ -592,7 +590,7 @@ export function ThreadPanel({
                 // 아니라 **그 줄이 여기서 할 말이 없다**는 것이었다.
                 showRollup={false}
                 requestThoughts
-                requestRootId={hasAgentRequest(liveRoot, directory) ? root.id : undefined}
+                requestRootId={liveRoot && hasAgentRequest(liveRoot, directory) ? root.id : undefined}
                 approvalGates={approvalGates}
                 approvalReceipts={approvalReceipts}
                 approvalOffline={!gates.canDecide}

@@ -132,7 +132,8 @@ import {landedFace, pressFace, ROW_FACE} from './rowFace';
 import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
-import {MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
+import {threadDraftKey, useDraftFilled} from './drafts';
+import {BubblePress, MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
 import {bodyHasBubble, holdsSideChunk, mineTimeHost, standaloneQuoteHead, type SideTimeSpot} from './groupEnds';
 import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
@@ -4945,10 +4946,22 @@ export function PendingRow({
   );
   // 실패한 글(#6838, 시안 3판 P-6 · P-7): 시각 · 시계가 있던 칸에 아이콘 둘(다시 보내기 — 거절된 글은 연필 — 가 말풍선 쪽, 지우기가 바깥쪽).
   const rejectedPencil = failure?.rejected === true && onPencil !== undefined;
+  const threadFilled = useDraftFilled(
+    rejectedPencil && replyHome ? threadDraftKey(replyHome.root?.id ?? replyHome.rootId) : undefined,
+  );
+  const rootAuthor = replyHome?.root?.authorMemberId;
+  const rootName = rootAuthor && !uuidEq(rootAuthor, pending.authorMemberId)
+    ? memberNameParts(directory, rootAuthor, '').name
+    : '';
   const failActions = {
     onResend: onResend !== undefined && !rejectedPencil ? () => onResend(pending.clientMsgId) : undefined,
     onPencil: rejectedPencil ? () => onPencil(pending.clientMsgId) : undefined,
-    pencilBlocked,
+    pencilLabel: !rejectedPencil || !replyHome
+      ? undefined
+      : rootName
+      ? formatMessage('timeline.send.toThreadComposerNamed', {name: rootName})
+      : formatMessage('timeline.send.toThreadComposer'),
+    pencilBlocked: replyHome ? threadFilled : pencilBlocked,
     onDiscard: onDiscard ? () => onDiscard(pending.clientMsgId) : undefined,
     reduceMotion,
   };
@@ -5110,6 +5123,11 @@ export function PendingRow({
             channelId={pending.channelId}
             attachments={pending.attachments}
             muted={failed}
+            renderContent={!echoHasBody && bodyEdge?.onPress ? content => (
+              <BubblePress edge={bodyEdge} label={pending.attachments?.map(file => file.name).join(', ')}>
+                <View pointerEvents="none">{content}</View>
+              </BubblePress>
+            ) : undefined}
             // 메아리는 언제나 내 글이다 — 서버 사본이 대체해도 뷰어 위쪽 띠가 바뀌지 않는다(#4297).
             senderName={
               memberNameParts(

@@ -943,7 +943,7 @@ export default function ConversationScreen({
   const onTyping = useTypingSender(workspaceId, channelId, railLive);
 
   // ---- the action surface ---------------------------------------------------
-  const [thread, setThread] = useState<Message | null>(null);
+  const [thread, setThread] = useState<Message | Pick<Message, 'id'> | null>(null);
   // 열린 스레드를 **보고 있는가**(스레드 화면이 떠 있고 앱이 앞이다): 채널 목록의 그 루트 요약 줄은 남의 새 답글에도 안 읽은
   // 수를 0으로 읽는다. 스레드 화면이 읽음 신호를 보내는 조건(`ThreadPanel`)과 같은 앱 앞 판정이다(#5032). 스레드가 열려 있을
   // 때만 구독한다 — 열려 있지 않으면 이 화면은 앱 앞뒤 전환에 다시 그려지지 않는다.
@@ -1872,7 +1872,7 @@ export default function ConversationScreen({
     discardWaiting,
     reload,
   } = timeline;
-  const openThread = useCallback((message: Message) => {
+  const openThread = useCallback((message: Message | Pick<Message, 'id'>) => {
     setThreadLanding(null);
     setNotificationNotice(current => (current?.inThread ? null : current));
     setThread(message);
@@ -1918,9 +1918,14 @@ export default function ConversationScreen({
     (clientMsgId: string) => {
       const row = pencilRowsRef.current.find(p => p.clientMsgId === clientMsgId);
       if (row === undefined) return;
-      const key = row.rootId === undefined ? channelDraftKey(channelId) : threadDraftKey(row.rootId);
+      const root = row.rootId === undefined
+        ? undefined
+        : pencilMessagesRef.current.find(message => uuidEq(message.id, row.rootId)) ?? {id: row.rootId};
+      const key = root ? threadDraftKey(root.id) : channelDraftKey(channelId);
       if (row.body.trim() !== '') {
         if (!seedDraft(key, row.body, Date.now(), channelId)) return;
+        // 아직 열리지 않은 스레드 입력창은 저장본을 읽는다. 저장되지 않았으면 실패 행을 남긴다.
+        if (root && readDraft(key) !== row.body) return;
       } else if (readDraft(key).trim() !== '') {
         return;
       }
@@ -1933,14 +1938,15 @@ export default function ConversationScreen({
       }
       if (row.attachments !== undefined && row.attachments.length > 0) {
         adoptSentAttachments(
-          attachmentSurfaceKey({workspaceId, channelId, ...(row.rootId === undefined ? {} : {rootId: row.rootId})}),
+          attachmentSurfaceKey({workspaceId, channelId, ...(root ? {rootId: root.id} : {})}),
           row.attachments,
         );
       }
       discard(clientMsgId);
-      if (row.rootId === undefined) focusComposer();
+      if (root) openThread(root);
+      else focusComposer();
     },
-    [channelId, workspaceId, discard, cancelReply, focusComposer, formatMenuMessage],
+    [channelId, workspaceId, discard, cancelReply, focusComposer, formatMenuMessage, openThread],
   );
   const closeThread = useCallback(() => {
     setThread(null);

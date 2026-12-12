@@ -514,7 +514,9 @@ function BlockNode({
   mentions,
   probeKey,
   probeBody,
+  codePress,
 }: {
+  codePress?: BubbleEdge;
   block: Block;
   muted: boolean;
   selectable: boolean;
@@ -550,19 +552,21 @@ function BlockNode({
               펜스 마커도 안 들어간다: 붙여 넣을 곳은 마크다운을 모른다. */}
           <CodeCopyButton text={literal(block.text)} />
         </View>
-        <ScrollView
-          horizontal
-          // 가로로 끌리는 것이 이 상자의 일이다. 긴 로그 한 줄이 대화 전체를
-          // 옆으로 끌고 가면 안 되므로, 스크롤은 여기서 끝난다.
-          style={styles.codeScroll}
-          contentContainerStyle={styles.codeContent}
-          showsHorizontalScrollIndicator>
-          <Text
-            selectable={selectable}
-            style={[styles.code, muted && styles.muted]}>
-            {literal(block.text)}
-          </Text>
-        </ScrollView>
+        <BubblePress edge={codePress} label={codePress?.label}>
+          <ScrollView
+            horizontal
+            // 가로로 끌리는 것이 이 상자의 일이다. 긴 로그 한 줄이 대화 전체를
+            // 옆으로 끌고 가면 안 되므로, 스크롤은 여기서 끝난다.
+            style={styles.codeScroll}
+            contentContainerStyle={styles.codeContent}
+            showsHorizontalScrollIndicator>
+            <Text
+              selectable={selectable}
+              style={[styles.code, muted && styles.muted]}>
+              {literal(block.text)}
+            </Text>
+          </ScrollView>
+        </BubblePress>
       </View>
     );
   }
@@ -755,6 +759,29 @@ export type BubbleEdge = {
   /** 누르면 펼치는 것이 펼쳐져 있나(낭독의 펼침 상태). */
   expanded?: boolean;
 };
+
+export function BubblePress({edge, label, children, prose}: {
+  edge?: BubbleEdge;
+  label?: string;
+  children: React.ReactNode;
+  prose?: boolean;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  if (!edge) return <>{children}</>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={edge.pressHint}
+      accessibilityState={edge.expanded === undefined ? undefined : {expanded: edge.expanded}}
+      onPress={edge.onPress}
+      onLongPress={edge.onLongPress}
+      style={prose ? styles.bubblePress : undefined}
+      testID="message-bubble-press">
+      {children}
+    </Pressable>
+  );
+}
 
 export function MessageBody({
   body,
@@ -954,18 +981,9 @@ export function MessageBody({
       press === undefined ? (
         box
       ) : (
-        <Pressable
-          key={lined ? undefined : key}
-          accessibilityRole="button"
-          accessibilityLabel={spoken}
-          accessibilityHint={press.pressHint}
-          accessibilityState={press.expanded === undefined ? undefined : {expanded: press.expanded}}
-          onPress={press.onPress}
-          onLongPress={press.onLongPress}
-          style={styles.bubblePress}
-          testID="message-bubble-press">
+        <BubblePress key={lined ? undefined : key} edge={press} label={spoken} prose>
           {box}
-        </Pressable>
+        </BubblePress>
       );
     if (endEdge !== undefined) {
       if (!last) return shell;
@@ -1107,6 +1125,7 @@ export function MessageBody({
       <BlockNode
         key={index}
         block={block}
+        codePress={index === blocks.length - 1 && mineEdge?.onPress ? mineEdge : undefined}
         muted={muted}
         selectable={selectable}
         mentions={mentions}

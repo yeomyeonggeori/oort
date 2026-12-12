@@ -662,6 +662,7 @@ export function AttachmentList({
   sentAtMs,
   maxWidth,
   trailing,
+  renderContent,
   side = 'end',
   bleed = 0,
   themeCard,
@@ -678,6 +679,8 @@ export function AttachmentList({
    * 안 주면(`undefined`, 내 글 · 메아리) 줄 없이 예전 그대로다.
    */
   trailing?: React.ReactNode;
+  /** 첨부만 있는 실패 글의 누름 영역. 옆의 다시 보내기와 지우기는 포함하지 않는다. */
+  renderContent?: (content: React.ReactNode) => React.ReactNode;
   /**
    * 시각 칸이 덩어리의 어느 쪽에 서는가(#6365, 시안 6 B4). `'end'`(기본)는 남의 글이다 — 덩어리가 왼쪽이고 칸이 오른쪽. `'start'`는 내 글의 거울이다:
    * **모든** 칸이 줄의 오른쪽 끝에 서고(시각이 있든 없든 같은 줄 — `trailing` 이 `null` 이어도), 시각 칸은 맨 아래 칸의 왼쪽에 선다. `maxWidth` 는 말풍선과
@@ -735,7 +738,9 @@ export function AttachmentList({
       // 내 글(#6365): 모든 칸이 오른쪽 끝 줄에 선다. 시각 칸은 맨 아래 칸의 왼쪽(시각이 없으면 `null` — 줄 모양은 그대로).
       <View style={[styles.trailingLine, styles.trailingLineStart, {marginLeft: -bleed}]} testID="attachment-trailing-line">
         {at === lastAt ? trailing : null}
-        <View style={[styles.trailingChunk, width === undefined ? null : {width}]}>{node}</View>
+        <View style={[styles.trailingChunk, width === undefined ? null : {width}]}>
+          {renderContent ? renderContent(node) : node}
+        </View>
       </View>
     ) : trailing === undefined || at !== lastAt ? (
       node

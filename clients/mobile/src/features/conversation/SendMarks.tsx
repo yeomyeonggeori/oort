@@ -228,6 +228,7 @@ interface FailActionsProps {
   /** 실패 아이콘 쪽 한 칸: 거절된 글은 연필(「입력창으로」), 아니면 다시 보내기. */
   onResend?: () => void;
   onPencil?: () => void;
+  pencilLabel?: string;
   /** 입력창에 쓰던 글이 있어 연필이 흐리게 막혔다. */
   pencilBlocked?: boolean;
   onDiscard?: () => void;
@@ -237,6 +238,7 @@ interface FailActionsProps {
 function FailButtons({
   onResend,
   onPencil,
+  pencilLabel,
   pencilBlocked = false,
   onDiscard,
   shift = 0,
@@ -260,7 +262,7 @@ function FailButtons({
       {onPencil ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={formatMessage('timeline.send.toComposer')}
+          accessibilityLabel={pencilLabel ?? formatMessage('timeline.send.toComposer')}
           accessibilityHint={pencilBlocked ? formatMessage('timeline.send.toComposerBlocked') : undefined}
           accessibilityState={{disabled: pencilBlocked}}
           disabled={pencilBlocked}

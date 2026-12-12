@@ -1,3 +1,6 @@
+import {writeStoredSend} from '../src/features/conversation/failedSends';
+import {stopSendLine} from '../src/features/conversation/sendLine';
+import {channelDraftKey, readDraft, saveDraft, threadDraftKey} from '../src/features/conversation/drafts';
 import {
   CHANNEL_COPY_FAILURE_KEY,
   CHANNEL_LEAVE_KEY,
@@ -1756,6 +1759,39 @@ describe('화면 — 채널 목록을 모르는 동안과 대화가 바뀔 때 (
     const view = render(tree(which));
     return {view, tree};
   }
+
+  it('거절된 답글의 연필은 대화 초안을 보존하고 원글이 아직 없어도 스레드 입력창을 연다', async () => {
+    installFetch();
+    const rootId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+    const body = '다시 쓸 답글';
+    const now = Date.now();
+    const channelId = WORLD.general;
+    saveDraft(channelDraftKey(channelId), '대화 초안', now, channelId);
+    expect(writeStoredSend(WS, {
+      row: {clientMsgId: 'reply', channelId, rootId, authorMemberId: SELF_ID, body, status: 'failed', sinceSeq: null, createdAtMs: now},
+      kind: 'rejected', atMs: now,
+      send: {firstSentAt: now, attempts: 1, serverErrors: 0, state: 'rejected', reason: 'forbidden', owner: 'phone', aliveAt: now},
+    })).toBe(true);
+    const {view} = mountScreen(jest.fn());
+    try {
+      const pencil = await screen.findByTestId('pending-pencil');
+      act(() => saveDraft(threadDraftKey(rootId), '기존 답글', now, channelId));
+      expect(pencil).toBeDisabled();
+      fireEvent.press(pencil);
+      expect(screen.queryByTestId('thread-title')).toBeNull();
+      expect(readDraft(threadDraftKey(rootId))).toBe('기존 답글');
+      act(() => saveDraft(threadDraftKey(rootId), '', now, channelId));
+      fireEvent.press(pencil);
+      await screen.findByTestId('thread-title');
+      await waitFor(() => expect(screen.getByTestId('composer-input').props.value).toBe(body));
+      expect(readDraft(threadDraftKey(rootId))).toBe(body);
+      expect(readDraft(channelDraftKey(channelId))).toBe('대화 초안');
+      expect(screen.queryByTestId('pending-pencil', {includeHiddenElements: true})).toBeNull();
+    } finally {
+      view.unmount();
+      stopSendLine();
+    }
+  });
 
   it('채널 목록이 이 대화를 모르면 ⋮ 는 그래도 열린다 — 고정 목록만 서고 정보·알림·닫기·나가기는 없다, 머리는 이름만이다', async () => {
     installFetch({serverClosure: true});
