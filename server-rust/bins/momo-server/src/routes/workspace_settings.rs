@@ -210,6 +210,17 @@ pub async fn patch(
             "file_collections can only be changed from a person's app session",
         ));
     }
+    // ADR-0229 R87 (#6760): the member-registration switch for external connections moves only
+    // from a workspace owner/admin's full person app session, like the switches above.
+    if request
+        .get(momo_settings::MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "member_personal_hosted_connections can only be changed from a person's app session",
+        ));
+    }
     let include_status = wants_limits_status(&query)?;
     // ADR-0201 증보 v3 B3 (#5040): a screen may carry the consent record of the 「공급자로 가는
     // 내용」 line on the PATCH it already sends. It is a record, not a setting — so it is taken out

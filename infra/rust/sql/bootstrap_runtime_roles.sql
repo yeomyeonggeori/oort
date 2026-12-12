@@ -1976,4 +1976,46 @@ BEGIN
 END $$;
 -- END webhook-raw-payload-lockdown
 
+-- BEGIN personal-external-teammate-call-lockdown (#6760; ADR-0162 증보 13 PX1 ~ PX6 · ADR-0229 R87 ~ R92).
+-- Identical in the personal_external_teammate_call migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. The RLS-bound application role (momo_app) holds
+-- SELECT/INSERT/UPDATE on the three tables (no DELETE). Two cross-tenant runtime roles read ONE
+-- table, because a predicate they already run reads it: momo_worker SELECTs
+-- hosted_channel_call_policy (momo_agent::load_mention_candidates_in_tx, called by
+-- bins/momo-agent-worker/src/a2a.rs for an agent's mention) and momo_notifier SELECTs
+-- hosted_channel_call_policy (momo_outbox::teammate_call_stop_sql!, embedded in
+-- lock_woken_job_facts_in_tx, called by bins/momo-notifier/src/run_stall_sweep.rs). PUBLIC, every
+-- other runtime role and SET ROLE targets hold zero privileges. Zero new BYPASSRLS roles are created.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hosted_channel_call_policy', 'hosted_teammate_forward', 'hosted_seat_request'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r IN ('momo_worker', 'momo_notifier') AND t = 'hosted_channel_call_policy' THEN ARRAY['SELECT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END personal-external-teammate-call-lockdown
+
 COMMIT;

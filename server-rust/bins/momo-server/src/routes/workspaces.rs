@@ -391,6 +391,17 @@ pub async fn leave(
                 // (#2677) and device key (#3022) made under them.
                 end_member_sessions_in_tx(conn, workspace_id, member_id, RevocationCause::Left)
                     .await?;
+                // ADR-0162 증보 13 PX1 (#6760): the leaving owner's own external connections stop
+                // in this same transaction.
+                super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    member_id,
+                    via_token_id,
+                    super::hosted_agent_connections::OwnerDeparture::Left,
+                )
+                .await?;
                 // ADR-0208 D14 point 3: a member who left has nobody to re-read a held
                 // schedule; what they armed is cancelled, its body erased.
                 momo_messaging::cancel_member_schedules_in_tx(

@@ -14,6 +14,12 @@
 //! workspace's stale eyes within [`momo_messaging::status_reaction::FOLLOW_UP_REMOVAL_BOUND_SECS`] of
 //! that workspace's first request — before that, nobody reads that workspace through this api.
 //!
+//! **The same pass also closes expired 「확인 뒤 전달」 requests** (#6760 fix2,
+//! [`crate::routes::agent_mentions::close_expired_forwards_in_tx`]) — same touched set, same bound:
+//! a request in a workspace this process has not served since it started is closed on that
+//! workspace's first request after a restart, and until then the decision route still judges its
+//! deadline (no job can come of it either way).
+//!
 //! **No window.** Each pass starts from the eye rows themselves
 //! (`sweep_settled_eyes_in_tx`), so a run that ended long before this process started is found.
 
@@ -59,6 +65,25 @@ pub async fn sweep_once(
             Err(_) => tracing::warn!(
                 "agent status eye follow-up removal: one workspace failed (database error)"
             ),
+        }
+        // #6760 fix2: the same pass closes the workspace's 「확인 뒤 전달」 requests whose deadline
+        // passed with nobody deciding, in a transaction of its own (one failing does not undo the
+        // eyes). Before this only a decision judged the deadline.
+        let closed = momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                crate::routes::agent_mentions::close_expired_forwards_in_tx(conn, workspace_id)
+                    .await
+            })
+        })
+        .await;
+        match closed {
+            Ok(count) if count > 0 => {
+                tracing::info!(closed = count, "expired teammate forward requests closed")
+            }
+            Ok(_) => {}
+            Err(_) => {
+                tracing::warn!("teammate forward expiry: one workspace failed (database error)")
+            }
         }
     }
     *cursor = batch.last().copied();
