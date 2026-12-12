@@ -29,6 +29,7 @@ import type { Message } from "@momo/core/lib/api";
 import {
   isClockMark,
   isFailMark,
+  discardBlockedElsewhere,
   nextSendMarkAt,
   sendMarkOf,
   sendReasonKey,
@@ -150,6 +151,7 @@ export function PendingRow({
   stacked = false,
   failedCount,
   resendableCount,
+  discardableCount,
   onResendAll,
   onDiscardAll,
   serverOffsetMs = 0,
@@ -181,6 +183,11 @@ export function PendingRow({
    */
   failedCount?: number;
   resendableCount?: number;
+  /**
+   * 「모두 지우기」가 지금 지울 글의 수(#6920, 줄의 `discardableCount`). 다른 창이 보내는 중인 글은 빠진다. 확인 창은 이 수를 말한다. 없으면
+   * `failedCount`다.
+   */
+  discardableCount?: number;
   onResendAll?: () => Promise<void> | void;
   /** 「모두 지우기」 — 확인을 한 번 받은 뒤에 부른다(W-9 ②). */
   onDiscardAll?: () => void;
@@ -223,6 +230,9 @@ export function PendingRow({
     return () => clearTimeout(timer);
   }, [nextAt]);
   const waitingMenu = waitingDiscardable(sendEntry, nowMs);
+  // 다른 창의 요청이 나가 있는 글(#6920): 지우기는 꺼진 모양이다. 코어 줄 기록의 값만 읽는다(바뀌면 줄이 알린다).
+  const blockedElsewhere = discardBlockedElsewhere(sendEntry);
+  const discardCount = discardableCount ?? failedCount ?? 0;
   const rejected = state === "rejected";
   const reason = formatMessage(sendReasonKey(sendEntry?.reason, failureKind));
 
@@ -294,6 +304,7 @@ export function PendingRow({
       onPencil={rejected && onPencil ? () => onPencil(pending.clientMsgId) : undefined}
       pencilBlocked={pencilBlocked}
       onDiscard={onDiscard && (() => onDiscard(pending.clientMsgId))}
+      discardBlocked={blockedElsewhere ? formatMessage("timeline.send.sending") : undefined}
     />
   );
   const mark = (clockShown || (failShown && leavingClock)) && (
@@ -450,6 +461,7 @@ export function PendingRow({
                     variant="ghost"
                     size="sm"
                     data-testid="pending-discard-all"
+                    disabled={discardCount === 0}
                     onClick={() => setConfirmingDiscardAll(true)}
                   >
                     {formatMessage("timeline.send.discardAll")}
@@ -460,10 +472,10 @@ export function PendingRow({
                     open={confirmingDiscardAll}
                     onOpenChange={setConfirmingDiscardAll}
                     tone="destructive"
-                    title={formatMessage("timeline.send.discardAllTitle", { count: failedCount })}
+                    title={formatMessage("timeline.send.discardAllTitle", { count: discardCount })}
                     description={formatMessage("timeline.send.discardAllBody")}
-                    confirmLabel={formatMessage("timeline.send.discardAllConfirm", { count: failedCount })}
-                    busyLabel={formatMessage("timeline.send.discardAllConfirm", { count: failedCount })}
+                    confirmLabel={formatMessage("timeline.send.discardAllConfirm", { count: discardCount })}
+                    busyLabel={formatMessage("timeline.send.discardAllConfirm", { count: discardCount })}
                     cancelLabel={formatMessage("timeline.send.cancel")}
                     testId="pending-discard-all-confirm"
                     onConfirm={() => {
@@ -494,7 +506,7 @@ export function PendingRow({
             <ContextMenuItem
               tone="danger"
               data-testid="pending-menu-discard"
-              disabled={!failShown && !waitingMenu.enabled}
+              disabled={blockedElsewhere || (!failShown && !waitingMenu.enabled)}
               onSelect={() => onDiscard(pending.clientMsgId)}
             >
               {formatMessage("timeline.send.discard")}

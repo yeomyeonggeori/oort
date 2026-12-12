@@ -28,6 +28,7 @@ export function idleTimelineMock(
     failureKinds: new Map(),
     sendEntries: new Map(),
     discardAll: () => 0,
+    discardableCount: 0,
     loadOlder: async () => undefined,
     reload: () => undefined,
     loadingOlder: false,

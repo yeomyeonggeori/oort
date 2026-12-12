@@ -106,8 +106,14 @@ function mount(props: {
   resendableCount?: number;
   onResendAll?: () => Promise<void> | void;
   onDiscardAll?: () => void;
+  onDiscard?: (id: string) => void;
+  discardableCount?: number;
 }) {
-  return render(
+  return render(rowElement(props));
+}
+
+function rowElement(props: Parameters<typeof mount>[0]) {
+  return (
     <LocaleProvider locale={korean}>
       <SessionProvider value={sessionValue()}>
         <PendingRow
@@ -115,7 +121,7 @@ function mount(props: {
           startsGroup
           directory={directory}
           onResend={vi.fn()}
-          onDiscard={vi.fn()}
+          onDiscard={props.onDiscard ?? vi.fn()}
           failureKind={props.failureKind}
           sendEntry={props.sendEntry}
           onPencil={props.onPencil}
@@ -124,6 +130,7 @@ function mount(props: {
           resendableCount={props.resendableCount}
           onResendAll={props.onResendAll}
           onDiscardAll={props.onDiscardAll}
+          discardableCount={props.discardableCount}
         />
       </SessionProvider>
     </LocaleProvider>
@@ -135,6 +142,14 @@ function visibleText(element: HTMLElement): string {
   const copy = element.cloneNode(true) as HTMLElement;
   for (const node of Array.from(copy.querySelectorAll('[hidden], [data-testid="tooltip"]'))) node.remove();
   return copy.textContent ?? "";
+}
+
+/** 이 단추의 접근 설명 모두(`aria-describedby`의 id 여럿, #6920). */
+function describedText(button: HTMLElement): string {
+  return (button.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
 }
 
 /** 이 단추의 접근 설명(`aria-describedby`가 가리키는 글). */
@@ -402,5 +417,40 @@ describe("PendingRow: 여러 글의 알약 (#6852 W-9)", () => {
       expect(screen.queryByTestId("pending-resend-all")).toBeNull();
       unmount();
     }
+  });
+});
+
+describe("PendingRow: 다른 창이 보내는 중인 글 (#6920)", () => {
+  it("지우기 X 는 꺼진 모양이고 눌러도 부르지 않으며 까닭을 읽는다 - 코어 값이 꺼지면 다시 켜진다", () => {
+    let away = true;
+    // 코어 실행기의 기록처럼 읽을 때마다 값을 본다(같은 객체).
+    const live = { ...entry("failed", "server"), get inFlightElsewhere() { return away; } } as SendEntry;
+    const onDiscard = vi.fn();
+    const view = mount({ sendEntry: live, onDiscard });
+    const x = screen.getByTestId("pending-discard");
+    expect(x.getAttribute("aria-disabled")).toBe("true");
+    expect(describedText(x)).toContain("전송 중");
+    fireEvent.click(x);
+    expect(onDiscard).not.toHaveBeenCalled();
+    away = false;
+    view.rerender(rowElement({ sendEntry: live, onDiscard }));
+    const again = screen.getByTestId("pending-discard");
+    expect(again.getAttribute("aria-disabled")).toBeNull();
+    expect(describedText(again)).not.toContain("전송 중");
+    fireEvent.click(again);
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it("「모두 지우기」의 확인 창은 지울 수(다른 창이 보내는 중인 글을 뺀 수)를 말하고, 알약 문장은 실패한 수 그대로다", () => {
+    mount({ failedCount: 3, resendableCount: 3, discardableCount: 2, onResendAll: vi.fn(), onDiscardAll: vi.fn() });
+    expect(screen.getByTestId("pending-failed-count").textContent).toBe("3개를 보내지 못했어요");
+    fireEvent.click(screen.getByTestId("pending-discard-all"));
+    expect(screen.getByText("보내지 못한 글 2개를 지울까요?")).toBeTruthy();
+    expect(screen.getByTestId("pending-discard-all-confirm-confirm").textContent).toContain("2개 지우기");
+  });
+
+  it("지울 글이 하나도 없으면 「모두 지우기」가 꺼진다", () => {
+    mount({ failedCount: 2, resendableCount: 2, discardableCount: 0, onResendAll: vi.fn(), onDiscardAll: vi.fn() });
+    expect((screen.getByTestId("pending-discard-all") as HTMLButtonElement).disabled).toBe(true);
   });
 });

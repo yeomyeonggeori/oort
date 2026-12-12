@@ -15,7 +15,7 @@ import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { clearAllDrafts, readFailedSends, readStoredSends } from "@/features/chat/draftStore";
 import { getCurrentSlot } from "@/lib/session";
 import { useTimeline } from "./useTimeline";
-import { acquireSendLine, useSessionSendLine } from "./sendLine";
+import { acquireSendLine, createSendLine, useSessionSendLine } from "./sendLine";
 import type { RealtimeHandle } from "@/lib/realtime";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -78,6 +78,8 @@ type Out = {
   /** #6852 - 행마다 보내기 줄의 기록(단계 · 이유). */
   sendEntries: ReadonlyMap<string, SendEntry>;
   discardAll: (() => number) | null;
+  /** #6920 - 「모두 지우기」가 지금 지울 수. */
+  discardableCount: number;
 };
 const out: Out = {
   send: null,
@@ -89,6 +91,7 @@ const out: Out = {
   failureKinds: new Map(),
   sendEntries: new Map(),
   discardAll: null,
+  discardableCount: 0,
 };
 
 function Probe({ channelId, rt = realtime }: { channelId: string; rt?: RealtimeHandle }): ReactElement {
@@ -104,6 +107,7 @@ function Probe({ channelId, rt = realtime }: { channelId: string; rt?: RealtimeH
       (t as { failureKinds?: ReadonlyMap<string, SendFailureKind> }).failureKinds ?? new Map();
     out.sendEntries = t.sendEntries;
     out.discardAll = t.discardAll;
+    out.discardableCount = t.discardableCount;
   });
   return createElement("div");
 }
@@ -826,6 +830,39 @@ describe("스레드 답글은 같은 줄을 타도 대화 화면에 서지 않�
       expect(out.messages.filter((one) => one.id === "m-reply-1").map((one) => one.rootId)).toEqual([ROOT_ID]);
     } finally {
       handle.release();
+    }
+  });
+});
+
+describe("다른 창이 보내는 중인 글 (#6920)", () => {
+  // 지키는 것: 코어 기록의 `inFlightElsewhere`는 같은 객체의 값만 바뀐다. 훅은 그 값이 바뀔 때마다 새 지도로 다시 그린다(요청이 나갈 때 · 다른
+  // 창이 사라져 표지의 수명이 다할 때). 지울 수도 같이 움직인다.
+  it("다른 창의 요청이 나가면 · 끝나면 기록 지도가 새것이 되고(기록 객체는 그대로) 지울 수가 따라 움직인다", async () => {
+    const a = await sendRejected("첫째", new Error("boom"));
+    const before = out.sendEntries;
+    const entry = before.get(a);
+    expect(entry?.inFlightElsewhere).toBe(false);
+    api.sendMessage.mockReturnValue(deferred<Message>().promise);
+    const other = createSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() }, { ownerId: "other-window" });
+    try {
+      void other.resend(a);
+      await advance(1);
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent("storage", { key: "other-window-write" }));
+      });
+      expect(out.sendEntries).not.toBe(before);
+      expect(out.sendEntries.get(a)).toBe(entry);
+      expect(entry?.inFlightElsewhere).toBe(true);
+      expect(out.discardableCount).toBe(0);
+      other.stop();
+      const during = out.sendEntries;
+      await advance(21_000);
+      expect(out.sendEntries).not.toBe(during);
+      expect(out.sendEntries.get(a)).toBe(entry);
+      expect(entry?.inFlightElsewhere).toBe(false);
+      expect(out.discardableCount).toBe(1);
+    } finally {
+      other.stop();
     }
   });
 });

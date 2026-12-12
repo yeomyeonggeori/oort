@@ -88,6 +88,7 @@ import {
 } from "./MessageRow";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
+import { stackedFailedIds } from "./sendMark";
 import { isFailedRow, type SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
@@ -314,6 +315,7 @@ export function Timeline({
   onPencilPending,
   pencilBlocked = false,
   onDiscardAllPending,
+  discardablePendingCount,
   loadCause = null,
   onAddMember,
   canConnectAgent = false,
@@ -426,6 +428,8 @@ export function Timeline({
   pencilBlocked?: boolean;
   /** 알약의 「모두 지우기」(#6852 W-9 ②) — 확인은 행이 한 번 받는다. 없으면 단추를 그리지 않는다. */
   onDiscardAllPending?: () => void;
+  /** 「모두 지우기」가 지금 지울 글의 수(#6920). 다른 창이 보내는 중인 글은 빠진다. 확인 창이 이 수를 말한다. */
+  discardablePendingCount?: number;
   /** `status` 가 `error` 일 때 그 실패가 말하는 원인(#5221). 연결 쪽 원인이 아니면 `null`. */
   loadCause?: ConnectionCause | null;
   /**
@@ -813,17 +817,18 @@ export function Timeline({
   // 하단 필이 센다. 사유는 `navigation.ts` (a)/(b).
   const unreadJumpCount = countUnreadJump(unreadCount);
   const unreadDividerIndex = unreadDividerIndexOf(items);
-  // 좁은 창에서 실패한 이어지는 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(#6852 예외 ②): 바로 위 항목도 실패한 대기 줄인 줄.
-  const stackedPendingIds = useMemo(() => {
-    const out = new Set<string>();
-    let previousFailed = false;
-    for (const item of items) {
-      const failedRow = item.kind === "pending" && isFailedRow(item.pending);
-      if (failedRow && previousFailed && !item.startsGroup) out.add(item.pending.clientMsgId);
-      previousFailed = failedRow;
-    }
-    return out;
-  }, [items]);
+  // 좁은 창에서 실패한 이어지는 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(#6852 예외 ②): 판정은 `sendMark.ts`의 `stackedFailedIds` 하나다.
+  const stackedPendingIds = useMemo(
+    () =>
+      stackedFailedIds(
+        items.map((item) =>
+          item.kind === "pending"
+            ? { id: item.pending.clientMsgId, failed: isFailedRow(item.pending), startsGroup: item.startsGroup }
+            : { id: null, failed: false, startsGroup: false }
+        )
+      ),
+    [items]
+  );
   const firstItemIndexRef = useRef(firstItemIndex);
   firstItemIndexRef.current = firstItemIndex;
   const unreadIndexRef = useRef(unreadDividerIndex);
@@ -1174,6 +1179,7 @@ export function Timeline({
                     : undefined
                 }
                 resendableCount={resendablePendingCount}
+                discardableCount={discardablePendingCount}
                 onResendAll={onResendAllPending}
                 onDiscardAll={onDiscardAllPending}
               />

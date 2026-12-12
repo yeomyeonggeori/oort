@@ -26,6 +26,7 @@ export function SendFailureActions({
   onPencil,
   pencilBlocked = false,
   onDiscard,
+  discardBlocked,
   resending = false,
 }: {
   /** 왜 보내지 못했나 — 완결된 한 문장(사전 문구). 아이콘에 올리거나 초점이 가면 이름과 함께 풍선에 서고, 낭독은 설명으로 읽는다. */
@@ -38,11 +39,17 @@ export function SendFailureActions({
   pencilBlocked?: boolean;
   /** 없으면 X 를 그리지 않는다. */
   onDiscard?: () => void;
+  /**
+   * 지금은 지울 수 없는 까닭(#6920 — 다른 창이 이 글을 보내는 중). 주면 X 가 꺼진 모양이고(눌러도 부르지 않는다) 풍선 · 낭독이 이 까닭을
+   * 읽는다. 연필의 막힘과 같은 꼴이다.
+   */
+  discardBlocked?: string;
   /** 다시 보내는 요청이 도는 동안 두 번 누르지 못하게 한다. */
   resending?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const reasonId = useId();
+  const blockedId = useId();
   if (!onResend && !onPencil && !onDiscard) return null;
   const resendLabel = formatMessage("timeline.send.resend");
   const pencilLabel = formatMessage("timeline.send.toComposer");
@@ -53,6 +60,11 @@ export function SendFailureActions({
       <span id={reasonId} hidden>
         {reason}
       </span>
+      {discardBlocked !== undefined && (
+        <span id={blockedId} hidden>
+          {discardBlocked}
+        </span>
+      )}
       {(onPencil || onResend) && (
         // 다시 보내기와 연필은 같은 자리 · 같은 면의 한 단추다(거절된 글은 연필). 이름 · 풍선 · 막힘만 갈린다.
         <Tooltip
@@ -85,14 +97,17 @@ export function SendFailureActions({
         </Tooltip>
       )}
       {onDiscard && (
-        <Tooltip label={tip(discardLabel)}>
+        <Tooltip label={discardBlocked ?? tip(discardLabel)}>
           <button
             type="button"
             aria-label={discardLabel}
-            aria-describedby={reasonId}
+            aria-describedby={discardBlocked === undefined ? reasonId : `${reasonId} ${blockedId}`}
+            aria-disabled={discardBlocked === undefined ? undefined : true}
             data-testid="pending-discard"
-            onClick={onDiscard}
-            className="tap-target inline-flex size-6 shrink-0 items-center justify-center rounded-full text-danger press-instant-fill hover:bg-surface-pressed focus-visible:focus-ring"
+            onClick={() => {
+              if (discardBlocked === undefined) onDiscard?.();
+            }}
+            className="tap-target inline-flex size-6 shrink-0 items-center justify-center rounded-full text-danger press-instant-fill hover:bg-surface-pressed focus-visible:focus-ring aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
