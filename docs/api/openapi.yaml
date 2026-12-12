@@ -2906,10 +2906,12 @@ paths:
         developer token is refused with 403 `dev_route_not_allowed`, first by the
         closed route table of the developer door and again by this handler.
         `policy` is the workspace's stored switch, `admins` | `members` | `off`
-        (defaults to `admins` when no row is stored). `allowedScopes` is the
-        workspace's stored scope ceiling (defaults to all `DevScope` values when
-        no cap is stored). `canCreate` says whether the switch admits the caller's
-        role today (a guest or an agent member never), and `canManageAll` whether
+        (defaults to `members` when no row is stored, ADR-0216 amendment D13).
+        `allowedScopes` is the workspace's stored scope ceiling (defaults to all
+        `DevScope` values when no cap is stored) and `guestsAllowed` its
+        「게스트의 연결 허용」 (defaults to `true`). `canCreate` says whether the
+        switch admits the caller's role today (a guest only under `members` with
+        `guestsAllowed`; an agent member never), and `canManageAll` whether
         the caller is an owner or admin, who may list every member's developer
         tokens, revoke down the ladder (`revokeDevCredential`), and change this
         switch and ceiling (`updateDevAccessPolicy`).
@@ -9894,6 +9896,236 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/memory/agent-grants:
+    get:
+      tags: [memory]
+      operationId: listAgentTeamMemoryGrants
+      summary: List workspace agents eligible for per-agent team memory read grants (workspace admin only).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Full human
+        app session of an active workspace owner/admin only; all other roles
+        (non-admin agent owner, installation operator without target-workspace
+        admin role, ordinary member, channel admin, guest, agent bearer, admin
+        of another workspace) are refused with 403 and receive zero rows.
+        Returns each non-deleted agent's identity, classification, owner,
+        invocation scope, execution place, and current grant/opt-out state —
+        never memory titles, bodies, or counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Eligible agents and their current team memory grant status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant:
+    get:
+      tags: [memory]
+      operationId: getAgentTeamMemoryGrant
+      summary: Read one agent's current team memory grant state (workspace admin or agent owner).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668). Full
+        human app session of a workspace owner/admin or the target agent's
+        active non-guest owner only. Returns zero memory titles, bodies, or
+        counts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Current team memory grant state for the agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin or agent owner required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found (returned to workspace admins only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [memory]
+      operationId: grantAgentTeamMemory
+      summary: Grant team memory reading to one agent (workspace admin only, R55).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
+        workspace owner/admin on a full person session only. Idempotent:
+        re-granting an already-granted agent changes zero rows and writes zero
+        audit records (`changed: false`). A real transition writes one
+        `memory.agent_grant.granted` audit row without memory content.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Team memory grant state after granting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [memory]
+      operationId: revokeAgentTeamMemory
+      summary: Revoke team memory reading from one agent (workspace admin only, R55).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 (#6668). Active human
+        workspace owner/admin on a full person session only. Idempotent:
+        revoking when no live grant exists changes zero rows and writes zero
+        audit records (`changed: false`). A real revocation writes one
+        `memory.agent_grant.revoked` audit row and takes effect on the next
+        read after commit.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Team memory grant state after revoking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace or agent id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/owner-opt-out:
+    put:
+      tags: [memory]
+      operationId: putAgentTeamMemoryOwnerOptOut
+      summary: Turn off or resume team memory reading on the caller's own agent (agent owner only, R56).
+      description: >
+        ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R56 (#6668). Only the
+        target agent's active non-guest human owner on a full person session
+        may call this route; non-owners (including workspace admins who do not
+        own the agent) are refused with 403. Turning off (`optedOut: true`)
+        succeeds immediately. Resuming (`optedOut: false`) succeeds ONLY while
+        a workspace admin grant is currently live; otherwise returns 409
+        `team_memory_admin_grant_required` with zero writes and zero audits.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutOwnerTeamMemoryOptOutRequest"
+      responses:
+        "200":
+          description: Updated team memory grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace id, agent id, or request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Target agent owner required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Owner cannot resume without a currently live workspace admin grant (`error.code = team_memory_admin_grant_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown field or malformed JSON payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -13598,6 +13830,331 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/file-vault/originals:
+    get:
+      tags: [attachments]
+      operationId: listVaultFileOriginals
+      summary: List active messageless workspace vault originals readable by the caller (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Workspace guests are refused with 403.
+        Returns only active messageless originals whose anchor channel the caller
+        currently belongs to as a non-guest human member. Totals and `nextCursor`
+        count readable originals only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: channelId
+          in: query
+          required: false
+          description: Filter by anchor channel UUID (readable channels only).
+          schema:
+            type: string
+            format: uuid
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [direct_upload, zip_extract, drive_copy]
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [image, video, audio, document, archive, other]
+        - name: uploaderId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: fromMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: toMs
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: limit
+          in: query
+          required: false
+          description: Page size (default 50, clamped to 1..100).
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of readable vault originals and readable total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultFileOriginalListResponse"
+        "400":
+          description: Invalid filter value, date range, query length, or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch `file_collections` is off (`file_collections_disabled`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-vault/originals/{originalId}:
+    get:
+      tags: [attachments]
+      operationId: getVaultFileOriginal
+      summary: Read metadata for one messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections`. Readable only by a current
+        non-guest human member of the original's anchor channel. Non-members
+        (including workspace admins outside the anchor channel) and deleted
+        originals answer 404 `vault_original_not_found`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Readable vault original metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultFileOriginal"
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / outside anchor-channel visibility (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [attachments]
+      operationId: deleteVaultFileOriginal
+      summary: Delete one messageless workspace vault original and close all open references (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Allowed for the anchor channel's
+        non-guest uploader, an anchor channel admin/owner, or a workspace
+        admin/owner inside the anchor channel. Only when all three are absent
+        may an outside workspace admin delete via redacted fallback. Closes all
+        open collection references for that version and records one change-log
+        entry (actor, timestamp, version). Response never carries file name or
+        channel name.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Vault original deleted and open references closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteVaultFileOriginalResponse"
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not permitted to delete (`vault_original_delete_forbidden`), or primary deleter still present (`vault_original_delete_primary_present`), or not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / outside visibility (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-vault/originals/{originalId}/content:
+    get:
+      tags: [attachments]
+      operationId: getVaultFileOriginalContent
+      summary: Stream bytes for one readable messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections`. Authorizes current non-guest
+        anchor-channel membership before reading `Range` headers or Drive bytes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stored vault original bytes streamed from Drive.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Requested byte range of the vault original.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, inactive member, or workspace guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / not readable (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "416":
+          description: Unsatisfiable byte range on a readable vault original.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Drive archive refused credentials (`drive_access_denied`) or upstream failure (`drive_upstream_failed`, with `Retry-After`).
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Drive archive not configured (`drive_not_configured`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/file-vault/originals/{originalId}/deletion-check:
+    get:
+      tags: [attachments]
+      operationId: checkVaultFileOriginalDeletion
+      summary: Check deletion authority and confirmation preview for one messageless workspace vault original (ADR-0231 증보 #6249 나 · #6702).
+      description: >
+        A person's full app session only. Evaluates the exact same deletion
+        authority rules as `DELETE /file-vault/originals/{originalId}`. When
+        authorized via `workspace_admin_fallback` (all three primary deleters
+        absent), `fileName`, `anchorChannelId`, and `anchorChannelName` are
+        strictly omitted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: originalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Caller is permitted to delete this vault original.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultFileOriginalDeletionCheckResponse"
+        "400":
+          description: Invalid original UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not permitted to delete (`vault_original_delete_forbidden`), or primary deleter still present (`vault_original_delete_primary_present`), or not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace switch off (`file_collections_disabled`), or original missing / deleted / outside visibility (`vault_original_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/attachments/uploads:
     post:
       tags: [attachments]
@@ -17165,6 +17722,47 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/messages/{messageId}/webhook-payload:
+    get:
+      tags: [webhooks]
+      operationId: getMessageWebhookPayload
+      summary: Read the redacted raw JSON payload stored for a raw_json webhook message.
+      description: >
+        Signed-in human full app session only. Returns the redacted, bounded raw JSON
+        payload stored separately from `message.body` for a `raw_json` incoming webhook
+        message, solely to a current active member (`left_at IS NULL`) of the message's
+        channel while the message is live and before the payload retention expiry.
+        Response carries `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Redacted raw JSON payload and redaction/truncation counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookRawPayloadResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Message/payload not found, caller is not a current channel member, or payload expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/webhooks/{workspaceId}/{installationId}:
     post:
       tags: [webhooks]
@@ -17236,12 +17834,16 @@ paths:
     post:
       tags: [webhooks]
       operationId: receiveSlackCompatibleWebhook
-      summary: Receive a Slack-compatible incoming webhook.
+      summary: Receive a URL-token incoming webhook (slack_compatible or raw_json).
       description: >
         The URL token is the credential and must be treated as a secret.
-        Supported Slack/Mattermost text and legacy attachment fields are
-        rendered; identity overrides are ignored. `blocks` is explicitly
-        rejected with 400. First delivery returns 201 and a body-hash/window
+        For `slack_compatible` installations, supported Slack/Mattermost text and
+        legacy attachment fields are rendered and `blocks` is rejected with 400.
+        For `raw_json` installations, arbitrary bounded JSON objects are accepted
+        (size/depth/keys/array/key-length limits reject overflow without truncating
+        structure), secrets are redacted before separate storage, single long strings
+        are truncated with a marker, and only a server-rendered plain-text summary is
+        posted to the channel. First delivery returns 201 and a body-hash/window
         duplicate returns 200.
       security: []
       parameters:
@@ -17256,7 +17858,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SlackCompatibleWebhookPayload"
+              oneOf:
+                - $ref: "#/components/schemas/SlackCompatibleWebhookPayload"
+                - $ref: "#/components/schemas/RawJsonWebhookPayload"
       responses:
         "200":
           description: Duplicate delivery; original receipt returned.
@@ -17271,7 +17875,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WebhookIngressResponse"
         "400":
-          description: Malformed JSON, missing content, or unsupported blocks.
+          description: Malformed JSON, missing content, unsupported blocks, or raw_json structural limit exceeded.
           content:
             application/json:
               schema:
@@ -17285,7 +17889,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "413":
-          description: Body exceeds 262144 bytes.
+          description: Body exceeds the mode limit (262144 bytes for slack_compatible; 65536 bytes for raw_json).
           content:
             application/json:
               schema:
@@ -18441,9 +19045,10 @@ components:
         is served but not described in this document yet. (L8) `POST /v1/mcp/me`
         (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
         needs the scope of the REST row it wraps.
-        The scope vocabulary is `dev:identity`, `dev:channels:read`,
-        `dev:messages:read`, `dev:messages:write` and `dev:inbox:read`; `dev:search`
-        is a reserved name that is never issued. Everything else is closed to a
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). The
+        amendment's five new scopes (`dev:search`, `dev:reactions:write`,
+        `dev:dms:open`, `dev:read-state:write`, `dev:members:read`) can be issued
+        but open no route of this table yet. Everything else is closed to a
         developer token: making, listing or revoking developer tokens, passwords and
         sessions, approval decisions, work spawns and permissions, structure changes,
         message edits, deletes, pins, reactions and attachments, search, realtime
@@ -20717,7 +21322,11 @@ components:
                 (#6648, `GET …/channels/{channelId}/files`,
                 `GET …/channels/{channelId}/file-collections`,
                 `GET …/file-collections`): 404 `file_collections_disabled`
-                (workspace switch `workspace.settings.file_collections` is off).
+                (workspace switch `workspace.settings.file_collections` is off);
+                ADR-0231 증보 #6249 (#6702, `…/file-vault/originals*`): 404
+                `file_collections_disabled`, 404 `vault_original_not_found`, 403
+                `vault_original_delete_forbidden`, 403
+                `vault_original_delete_primary_present`.
                 The approval receipt status `dev_cannot_decide` is a receipt's
                 `status`, not an `error.code`.
 
@@ -21177,20 +21786,27 @@ components:
     # (only whether there is a limit).
     DevScope:
       type: string
-      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read"]
+      enum: ["dev:identity", "dev:channels:read", "dev:messages:read", "dev:messages:write", "dev:inbox:read", "dev:search", "dev:reactions:write", "dev:dms:open", "dev:read-state:write", "dev:members:read"]
       description: >
-        A developer token's scope vocabulary (ADR-0216 D4), kept in its own `dev:`
-        namespace so that no existing scope check (`messages:*`, `realtime:*`, …)
-        can wave a developer token through by accident. `dev:identity` is always
-        granted: whoami, logout and the people's MCP. `dev:channels:read` lists
-        channels, `dev:messages:read` reads history and threads,
-        `dev:messages:write` sends (the only scope that lets a tool speak as its
-        person) and `dev:inbox:read` reads the inbox. `dev:search` is a reserved
-        name that is never issued.
+        A developer token's scope vocabulary (ADR-0216 D4 · amendment D15), kept in
+        its own `dev:` namespace so that no existing scope check (`messages:*`,
+        `realtime:*`, …) can wave a developer token through by accident.
+        `dev:identity` is always granted: whoami, logout and the people's MCP.
+        `dev:channels:read` lists channels, `dev:messages:read` reads history and
+        threads, `dev:messages:write` sends and `dev:inbox:read` reads the inbox.
+        `dev:search`, `dev:reactions:write`, `dev:dms:open`,
+        `dev:read-state:write` and `dev:members:read` can be issued (amendment
+        D15); the routes and tools they open are added separately. Combination
+        rules (400 `dev_scope_combination`): `dev:messages:write`, `dev:search`,
+        `dev:reactions:write`, `dev:dms:open` and `dev:read-state:write` each need
+        all three read scopes; a channel-restricted connection cannot carry
+        `dev:dms:open` or `dev:members:read`. A guest's connection may carry the
+        read scopes only (400 `dev_scope_denied` at issuance; 403
+        `dev_scope_denied` on use for any other scope, judged on every request).
 
     DevTool:
       type: string
-      enum: [claude_code, codex, cli, other]
+      enum: [claude_code, codex, cli, other, grok_build, antigravity]
       description: >
         What the maker of a token says it is for. A value the maker chose, never a
         verified fact, so no screen shows it as one, and it is not what
@@ -21199,16 +21815,17 @@ components:
     DevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, allowedScopes, canCreate, canManageAll]
+      required: [policy, allowedScopes, guestsAllowed, canCreate, canManageAll]
       properties:
         policy:
           type: string
           enum: [admins, members, "off"]
           description: >
-            The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3): `admins`
-            (owner and admin), `members` (also members) or `off` (nobody). A guest
-            or an agent member is admitted under no value. Defaults to `admins`
-            when no policy row is stored.
+            The workspace's 「명령줄·AI 도구 접근」 switch (ADR-0216 D3 · amendment
+            D13): `admins` (owner and admin), `members` (also members, and guests
+            while `guestsAllowed` is on — read scopes only) or `off` (nobody). An
+            agent member is admitted under no value. Defaults to `members` when no
+            policy row is stored.
         allowedScopes:
           type: array
           items:
@@ -21217,9 +21834,16 @@ components:
             The workspace's allowed developer scope ceiling (ADR-0216 amendment D16).
             Defaults to all `DevScope` values when no cap is stored, and always
             includes `dev:identity`.
+        guestsAllowed:
+          type: boolean
+          description: >
+            「게스트의 연결 허용」 (ADR-0216 amendment D16 · D29). Defaults to `true`.
+            When `false`, a guest's connection is refused from its next request
+            (403 `dev_access_denied`; browser-login exchange and refresh answer
+            `invalid_grant`) without being revoked.
         canCreate:
           type: boolean
-          description: The switch admits the caller's role today, so the create button is live.
+          description: The switch (and, for a guest, `guestsAllowed`) admits the caller's role today, so the create button is live.
         canManageAll:
           type: boolean
           description: >
@@ -21232,8 +21856,8 @@ components:
       additionalProperties: false
       description: >
         Closed partial update for `PATCH /v1/workspaces/{workspaceId}/dev-access`
-        (ADR-0216 D3 · amendment D16, #6695). At least one of `policy` or
-        `allowedScopes` must be supplied. Explicit `null` on either field is
+        (ADR-0216 D3 · amendment D16, #6695, #6817). At least one of `policy`,
+        `allowedScopes` or `guestsAllowed` must be supplied. Explicit `null` on any field is
         refused (400) so a missing client value never silently widens access;
         passing all current `DevScope` values saves that explicit allow-list
         rather than resetting the workspace back to unconfigured.
@@ -21251,11 +21875,16 @@ components:
             `dev:identity` (omitting `dev:identity` or passing `null` returns 400).
             Saved as an explicit allow-list even when all current `DevScope` values
             are included, so scopes added later remain closed by default.
+        guestsAllowed:
+          type: boolean
+          description: >
+            New 「게스트의 연결 허용」 value. Turning it off revokes nothing; each
+            change writes one `dev_token.guests_allowed_updated` audit row.
 
     UpdateDevAccessPolicyResponse:
       type: object
       additionalProperties: false
-      required: [policy, allowedScopes, revokedTokens]
+      required: [policy, allowedScopes, guestsAllowed, revokedTokens]
       properties:
         policy:
           type: string
@@ -21264,6 +21893,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DevScope"
+        guestsAllowed:
+          type: boolean
         revokedTokens:
           type: integer
           format: int64
@@ -21300,11 +21931,14 @@ components:
           description: >
             Omit for the 「읽기만」 preset: `dev:identity`, `dev:channels:read`,
             `dev:messages:read` and `dev:inbox:read`. Otherwise every entry must be
-            one of the five scopes (case-insensitive after trimming; `dev:search`
-            and unknown names are a 400), and `dev:identity` is always added. The
-            stored array is de-duplicated and in the order of `DevScope`. `[]` and
-            `null` are a 400. `dev:messages:write` is what lets a tool send as the
-            person; it is not in the preset.
+            a `DevScope` (case-insensitive after trimming; unknown names are a 400),
+            and `dev:identity` is always added. The stored array is de-duplicated and
+            in the order of `DevScope`. `[]` and `null` are a 400. A combination the
+            amendment D15 rules refuse is a 400 `dev_scope_combination` (a
+            read-dependent scope without all three read scopes; `dev:dms:open` or
+            `dev:members:read` together with `channelIds`). A guest asking for more
+            than the read scopes is a 400 `dev_scope_denied`. `dev:messages:write` is
+            what lets a tool send as the person; it is not in the preset.
         channelIds:
           type: array
           minItems: 1
@@ -27105,6 +27739,78 @@ components:
       properties:
         paused: {type: boolean}
 
+    PutOwnerTeamMemoryOptOutRequest:
+      type: object
+      additionalProperties: false
+      required: [optedOut]
+      properties:
+        optedOut: {type: boolean}
+
+    AgentTeamMemoryGrantOwner:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: {type: string, format: uuid}
+        displayName: {type: string}
+
+    AgentTeamMemoryGrant:
+      type: object
+      required:
+        - agentId
+        - handle
+        - displayName
+        - status
+        - classificationStatus
+        - invocationScope
+        - executionPlace
+        - adminGranted
+        - ownerOptedOut
+        - canReadTeamMemory
+      properties:
+        agentId: {type: string, format: uuid}
+        handle: {type: string}
+        displayName: {type: string}
+        status: {type: string}
+        classification: {type: string, enum: [personal, team]}
+        classificationStatus: {type: string, enum: [classified, pending]}
+        owner: {$ref: "#/components/schemas/AgentTeamMemoryGrantOwner"}
+        invocationScope: {type: string, enum: [owner_only, workspace]}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        adminGranted: {type: boolean}
+        grantedByMemberId: {type: string, format: uuid}
+        grantedAtMs: {type: integer, format: int64}
+        revokedByMemberId: {type: string, format: uuid}
+        revokedAtMs: {type: integer, format: int64}
+        ownerOptedOut: {type: boolean}
+        ownerOptedOutAtMs: {type: integer, format: int64}
+        canReadTeamMemory: {type: boolean}
+
+    AgentTeamMemoryGrantListResponse:
+      type: object
+      required: [schema, agents]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grants.v1]}
+        agents:
+          type: array
+          items: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+
+    AgentTeamMemoryGrantResponse:
+      type: object
+      required: [schema, grant]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grant.v1]}
+        grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+
+    AgentTeamMemoryGrantMutationResponse:
+      type: object
+      required: [schema, grant, changed]
+      properties:
+        schema: {type: string, enum: [momo.memory.agent_grant.v1]}
+        grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
+        changed: {type: boolean}
+
     CreateChannelRequest:
       type: object
       required: [kind, name]
@@ -31673,10 +32379,50 @@ components:
         totalCapped:
           type: boolean
 
+    VaultFileOriginRef:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - source
+        - anchorChannelId
+        - versionNo
+        - publishedByMemberId
+        - publishedByActive
+        - publishedAtMs
+      description: Messageless workspace vault original metadata on a collection item (ADR-0231 증보 #6249 · #6702).
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [direct_upload, zip_extract, drive_copy]
+        anchorChannelId:
+          type: string
+          format: uuid
+        anchorChannelName:
+          type: string
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        publishedByMemberId:
+          type: string
+          format: uuid
+        publishedByActive:
+          type: boolean
+        publishedAtMs:
+          type: integer
+          format: int64
+
     FileCollectionItem:
       type: object
       additionalProperties: false
-      required: [id, collectionId, attachment, uploaderMemberId, addedByMemberId, addedAtMs, message]
+      required: [id, collectionId, attachment, uploaderMemberId, addedByMemberId, addedAtMs]
+      description: >
+        One authorized item inside a collection. Exactly one of `message` (chat message attachment)
+        or `vaultOriginal` (messageless workspace vault original) is present.
       properties:
         id:
           type: string
@@ -31702,6 +32448,124 @@ components:
           format: int64
         message:
           $ref: "#/components/schemas/FileMessageRef"
+        vaultOriginal:
+          $ref: "#/components/schemas/VaultFileOriginRef"
+
+    VaultFileOriginal:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - source
+        - anchorChannelId
+        - versionNo
+        - publishedByMemberId
+        - publishedByActive
+        - publishedAtMs
+        - attachment
+      description: One authorized messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [direct_upload, zip_extract, drive_copy]
+        anchorChannelId:
+          type: string
+          format: uuid
+        anchorChannelName:
+          type: string
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        publishedByMemberId:
+          type: string
+          format: uuid
+        publishedByActive:
+          type: boolean
+        publishedAtMs:
+          type: integer
+          format: int64
+        attachment:
+          $ref: "#/components/schemas/MessageAttachment"
+
+    VaultFileOriginalListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, total]
+      description: Page response for `listVaultFileOriginals` (ADR-0231 증보 #6249 · #6702).
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultFileOriginal"
+        nextCursor:
+          type: string
+          nullable: true
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+
+    VaultFileOriginalDeletionCheckResponse:
+      type: object
+      additionalProperties: false
+      required: [originalId, versionNo, canDelete, mode, openReferenceCount]
+      description: >
+        Deletion eligibility and confirmation preview for `checkVaultFileOriginalDeletion`.
+        When `mode` is `workspace_admin_fallback`, `fileName`, `anchorChannelId`, and
+        `anchorChannelName` are strictly omitted.
+      properties:
+        originalId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        canDelete:
+          type: boolean
+        mode:
+          type: string
+          enum: [primary, workspace_admin_fallback]
+        openReferenceCount:
+          type: integer
+          format: int64
+          minimum: 0
+        fileName:
+          type: string
+        anchorChannelId:
+          type: string
+          format: uuid
+        anchorChannelName:
+          type: string
+
+    DeleteVaultFileOriginalResponse:
+      type: object
+      additionalProperties: false
+      required: [originalId, versionNo, deletedAtMs, closedReferenceCount, mode]
+      description: >
+        Response for `deleteVaultFileOriginal`. Deliberately omits file name and anchor channel name.
+      properties:
+        originalId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        deletedAtMs:
+          type: integer
+          format: int64
+        closedReferenceCount:
+          type: integer
+          format: int64
+          minimum: 0
+        mode:
+          type: string
+          enum: [primary, workspace_admin_fallback]
 
     FileCollection:
       type: object
@@ -32901,7 +33765,7 @@ components:
           format: uuid
         mode:
           type: string
-          enum: [native, slack_compatible]
+          enum: [native, slack_compatible, raw_json]
         label:
           type: string
           minLength: 1
@@ -32931,7 +33795,7 @@ components:
           format: uuid
         mode:
           type: string
-          enum: [native, slack_compatible]
+          enum: [native, slack_compatible, raw_json]
         label: {type: string}
         status:
           type: string
@@ -32956,8 +33820,9 @@ components:
       type: object
       description: >
         One-time credential response. Native mode includes secret,
-        signatureVersion, and algorithm; Slack-compatible mode embeds the
-        opaque secret only in url. Absent mode-specific fields are omitted.
+        signatureVersion, and algorithm; URL-token modes (slack_compatible and
+        raw_json) embed the opaque secret only in url. Absent mode-specific
+        fields are omitted.
       required: [installation, keyId, url]
       properties:
         installation:
@@ -33039,6 +33904,65 @@ components:
             type: object
             additionalProperties: true
       additionalProperties: true
+
+    RawJsonWebhookPayload:
+      type: object
+      description: >
+        Arbitrary bounded JSON object accepted by raw_json incoming webhooks
+        (max 65536 bytes, depth 8, 128 total keys, array length 50, key length 128).
+        Secrets are redacted before storage and single long strings (>1000 chars)
+        are truncated with a marker.
+      additionalProperties: true
+
+    WebhookRawPayloadResponse:
+      type: object
+      required:
+        - id
+        - messageId
+        - channelId
+        - installationId
+        - receiptId
+        - payload
+        - payloadBytes
+        - redactedCount
+        - truncatedStringCount
+        - createdAtMs
+        - expiresAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        installationId:
+          type: string
+          format: uuid
+        receiptId:
+          type: string
+          format: uuid
+        payload:
+          type: object
+          additionalProperties: true
+          description: Redacted and single-string-truncated JSON object.
+        payloadBytes:
+          type: integer
+          format: int32
+        redactedCount:
+          type: integer
+          format: int32
+        truncatedStringCount:
+          type: integer
+          format: int32
+        createdAtMs:
+          type: integer
+          format: int64
+        expiresAtMs:
+          type: integer
+          format: int64
 
     # ---- Hosted Agent Port MCP JSON-RPC (ADR-0162 / HAP-E2) ---------------
     AgentPortClientInfo:

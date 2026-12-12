@@ -417,8 +417,9 @@ services:
       MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
       # ADR-0205 D1 / #3947 — seals the GitHub App private key and webhook
       # secret. Optional `:-`: unset ⇒ only the GitHub 알림 surface answers 503,
-      # every other route is untouched. api ONLY: agent-worker and hermes never
-      # receive it (ADR-0203 D6-2 — the helper must not hold an oort secret).
+      # every other route is untouched. api seals with it; agent-worker (below) is
+      # the one other holder — its single GitHub gate opens the App key (ADR-0205
+      # 증보 2026-12-10 §2-3). hermes never receives it (ADR-0203 D6-2).
       GITHUB_APP_MASTER_KEY: ${GITHUB_APP_MASTER_KEY:-}
       # ADR-0234 D1 (#6713) — installation status route (`GET /v1/status`, default off).
       # Optional `:-`: empty keeps `/v1/status` unmounted (404). `OORT_STATUS_TOKEN` is
@@ -683,6 +684,12 @@ services:
       MODEL_VAULT_SEAL_HOST: ${MODEL_VAULT_SEAL_HOST:-0.0.0.0}
       MODEL_VAULT_SEAL_PORT: ${MODEL_VAULT_SEAL_PORT:-8091}
       MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
+      # ADR-0205 증보 2026-12-10 §2-3 (#6853): the worker's single GitHub gate is the only code that
+      # opens the App's private key (installation-permission check, one-repository reads). Same
+      # expression as api; optional `:-` (unset ⇒ the gate answers github_not_configured). Never
+      # passed to hermes (ADR-0203 D6-2). The gate's read door has its own switch,
+      # OORT_GITHUB_REPO_READ (exactly `1`), which this file does not set: off by default.
+      GITHUB_APP_MASTER_KEY: ${GITHUB_APP_MASTER_KEY:-}
       # SH-6a-e / #2215 — same two keys as api. The worker is the process that
       # actually dials the host provider; extra_hosts below makes
       # host.docker.internal resolve on Linux.

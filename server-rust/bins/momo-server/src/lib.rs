@@ -1255,6 +1255,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/messages/{id}/unfurls",
             get(routes::unfurl::list).delete(routes::unfurl::remove),
         )
+        // #6711 — redacted raw JSON webhook payload sidecar read. Current channel
+        // member with a person's full app session only (absent from agent,
+        // developer-token, push-fetch, and push-action tables).
+        .route(
+            "/v1/workspaces/{ws}/messages/{id}/webhook-payload",
+            get(routes::webhooks::get_raw_payload),
+        )
         .route(
             "/v1/workspaces/{ws}/unfurls/{id}/image",
             get(routes::unfurl::image),
@@ -1334,6 +1341,26 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/file-collections",
             get(routes::file_collections::list_workspace_collections),
+        )
+        // ADR-0231 증보 #6249 · #6702 — messageless workspace vault originals (list, read,
+        // content bytes, redacted deletion-check, and delete). Same switch and full human app
+        // session gate; absent from agent, developer-token, push, and signed work-host tables.
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals",
+            get(routes::file_collections::list_vault_originals),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}",
+            get(routes::file_collections::get_vault_original)
+                .delete(routes::file_collections::delete_vault_original),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/content",
+            get(routes::file_collections::vault_original_content),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check",
+            get(routes::file_collections::check_vault_original_deletion),
         )
         // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
         // LiveKit is only the optional media plane and grant verifier.
@@ -2478,6 +2505,23 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/expression-grants",
             get(routes::expression_grants::list),
+        )
+        // #6668 (ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56) — per-agent team memory
+        // read grants: admin eligible list, per-agent status read, admin grant/revoke, and owner
+        // opt-out/resume. Full person app session only; absent from agent/dev/work-host allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/memory/agent-grants",
+            get(routes::agent_team_memory_grants::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
+            get(routes::agent_team_memory_grants::get)
+                .put(routes::agent_team_memory_grants::grant)
+                .delete(routes::agent_team_memory_grants::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
+            put(routes::agent_team_memory_grants::put_owner_opt_out),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",

@@ -572,9 +572,10 @@ generator's output, so the domain comes first:
      copy of it (ADR-0004 증보 4 D2(a) — re-issues nothing) and says so on
      stderr. Without it they are fresh randoms and every issued native ingress /
      event-subscription / doorbell secret dies.
-   - `GITHUB_APP_MASTER_KEY` (ADR-0205, #3947) reaches **api only** (one shared
-     reference, optional: empty ⇒ only the GitHub 알림 surface is 503). Do not add
-     it to agent-worker, relay or any Hermes service. The owner sets the value;
+   - `GITHUB_APP_MASTER_KEY` (ADR-0205, #3947) reaches **api and agent-worker
+     only** (one shared reference, optional: empty ⇒ only the GitHub 알림 surface is
+     503; the worker's single GitHub gate opens the App key, #6853). Do not add it
+     to relay or any Hermes service. The owner sets the value;
      the generator emits a fresh random for a new project. `MOMO_PUBLIC_BASE_URL`
      (#4221) is api only as well. An install that predates #3947 adds both by
      hand: see "GitHub App on this instance".
@@ -630,16 +631,20 @@ client-IP gate passes; nobody else gets the link until it does.
 ## GitHub App on this instance (ADR-0205, #4221)
 
 The GitHub surface (`/v1/integrations/github/*`) reads two **api** variables.
-No other service holds either: `check_railway_catalog.py` walks every service
-of the catalog, by name and by `${{shared.GITHUB_APP_MASTER_KEY}}` reference.
+`MOMO_PUBLIC_BASE_URL` is api only; `GITHUB_APP_MASTER_KEY` is also on
+**agent-worker**, whose single GitHub gate is the one code that opens the App's
+private key (ADR-0205 증보 2026-12-10 §2-3, #6853). No other service holds either:
+`check_railway_catalog.py` walks every service of the catalog, by name and by
+`${{shared.GITHUB_APP_MASTER_KEY}}` reference.
 
 - `GITHUB_APP_MASTER_KEY` = `${{shared.GITHUB_APP_MASTER_KEY}}`: the key that
   seals the App's private key and webhook secret in the database. Absent, the
   GitHub routes answer 503 (an unsigned webhook is refused with 401 first) and
   every other route is untouched. It must differ from `JWT_HMAC`, both webhook
   master keys and `PROVIDER_LINK_MASTER_KEY` (the api refuses to boot
-  otherwise). It never reaches agent-worker, relay, webhook-sender, notifier or
-  the Hermes service (ADR-0205 D1, ADR-0203 D6-2).
+  otherwise). agent-worker gets the same reference (its GitHub gate; the read
+  door there stays shut until `OORT_GITHUB_REPO_READ=1`). It never reaches relay,
+  webhook-sender, notifier or the Hermes service (ADR-0203 D6-2).
 - `MOMO_PUBLIC_BASE_URL` = `https://${{shared.OORT_SITE_ADDRESS}}`: what the
   App manifest tells GitHub to call (webhook, redirect, setup URL), and the
   origin of the invite links an approval decision answers with (ADR-0186). The
@@ -686,6 +691,11 @@ running instance once pasted. The generator is for a new project.
    reference is not verifiable from the repo; the api service's Variables tab
    takes the same two values. If `OORT_SITE_ADDRESS` is not the bare host,
    type `https://<domain>` for `MOMO_PUBLIC_BASE_URL` instead.
+   An install made before #6853 also gives agent-worker the key (its GitHub
+   gate; nothing there reads a repository until `OORT_GITHUB_REPO_READ=1`):
+   ```sh
+   railway variable set 'GITHUB_APP_MASTER_KEY=${{shared.GITHUB_APP_MASTER_KEY}}' -s agent-worker --skip-deploys
+   ```
 4. **After that deployment** (`<domain>` is the caddy public host):
    - As the instance operator, `GET /v1/integrations/github/app` answers 200
      with `masterKeyConfigured` and `publicAddressConfigured` both `true`. The

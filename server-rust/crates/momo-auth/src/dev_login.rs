@@ -42,9 +42,9 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::dev_token::{
-    envelope_workspace_id, issue_dev_login_with_policy_in_tx, mint_dev_envelope,
-    normalized_dev_scopes, revoke_dev_lineage, DevAccessPolicy, DevIssueError, DevTool,
-    IssuedDevLogin, NewDevLogin, WorkspaceDevAccessPolicy, ACCESS_TTL_SECONDS,
+    dev_scope_combination_error, envelope_workspace_id, issue_dev_login_with_policy_in_tx,
+    mint_dev_envelope, normalized_dev_scopes, revoke_dev_lineage, DevAccessPolicy, DevIssueError,
+    DevTool, IssuedDevLogin, NewDevLogin, WorkspaceDevAccessPolicy, ACCESS_TTL_SECONDS,
 };
 use crate::jwt::AuthError;
 use crate::token_store::lock_member_wide_sweep_in_tx;
@@ -283,6 +283,10 @@ pub async fn approve_dev_login_request_with_policy_in_tx(
         .iter()
         .all(|scope| claims.scp.iter().any(|requested| requested == scope))
     {
+        return Ok(Err(DevLoginRefusal::InvalidApproval));
+    }
+    // 증보 D15: an OAuth lineage is never channel-restricted, so only the read rule bites.
+    if dev_scope_combination_error(&approved, false).is_some() {
         return Ok(Err(DevLoginRefusal::InvalidApproval));
     }
     if !ws_policy.capped_scopes_for(&approved).is_empty() {

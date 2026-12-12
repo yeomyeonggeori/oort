@@ -999,7 +999,8 @@ jq -e \
     .services["agent-worker"].environment.PROVIDER_LINK_MASTER_KEY == $master and
     .services["agent-worker"].environment.MOMO_INSTANCE_ID == $instance_id and
     (.services.api.environment | has("GITHUB_APP_MASTER_KEY")) and
-    ([.services | to_entries[] | select(.key != "api") | select(.value.environment | type == "object") | select(.value.environment | has("GITHUB_APP_MASTER_KEY"))] | length == 0) and
+    (.services["agent-worker"].environment.GITHUB_APP_MASTER_KEY == .services.api.environment.GITHUB_APP_MASTER_KEY) and
+    ([.services | to_entries[] | select(.key != "api" and .key != "agent-worker") | select(.value.environment | type == "object") | select(.value.environment | has("GITHUB_APP_MASTER_KEY"))] | length == 0) and
     .services.centrifugo.environment.CENTRIFUGO_CLIENT_ALLOWED_ORIGINS == $centrifugo and
     .services.api.environment.MOMO_DRIVE_ARCHIVE_BACKEND == $drive_backend and
     .services.api.environment.MOMO_DRIVE_LOCAL_DIR == $drive_dir and

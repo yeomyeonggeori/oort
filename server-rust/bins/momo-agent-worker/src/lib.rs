@@ -89,6 +89,8 @@ pub mod context;
 pub mod egress;
 pub mod embed;
 pub mod extract;
+// ADR-0205 증보 2026-12-10 §2-3 (#6853): the single GitHub gate. Not wired into the turn loop yet.
+pub mod github_gate;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
 /// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).

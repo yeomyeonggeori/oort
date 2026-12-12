@@ -929,7 +929,25 @@ pub struct ChannelFileListResponse {
     pub total_capped: bool,
 }
 
+/// Vault-original reference carried on collection items whose source is a messageless
+/// workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginRefDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+}
+
 /// One authorized item inside a `FileCollectionDto`.
+///
+/// Exactly one of `message` or `vault_original` is present.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileCollectionItemDto {
@@ -943,7 +961,84 @@ pub struct FileCollectionItemDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub added_at_ms: i64,
-    pub message: FileMessageRefDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<FileMessageRefDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vault_original: Option<VaultFileOriginRefDto>,
+}
+
+/// `GET /v1/workspaces/{ws}/file-vault/originals` query (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalsQuery {
+    pub channel_id: Option<String>,
+    pub source: Option<String>,
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// One authorized messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+    pub attachment: momo_messaging::MessageAttachment,
+}
+
+/// Page response for `GET /v1/workspaces/{ws}/file-vault/originals` (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalListResponse {
+    pub items: Vec<VaultFileOriginalDto>,
+    pub next_cursor: Option<String>,
+    pub total: i64,
+}
+
+/// Deletion eligibility and confirmation preview for
+/// `GET /v1/workspaces/{ws}/file-vault/originals/{id}/deletion-check`.
+///
+/// For `mode = "workspace_admin_fallback"` (all 3 primary deleters absent), `file_name`,
+/// `anchor_channel_id`, and `anchor_channel_name` are ALWAYS omitted.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDeletionCheckResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub can_delete: bool,
+    pub mode: String,
+    pub open_reference_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+}
+
+/// Response for `DELETE /v1/workspaces/{ws}/file-vault/originals/{id}`.
+///
+/// Deliberately carries no file name or anchor channel name.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteVaultFileOriginalResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub deleted_at_ms: i64,
+    pub closed_reference_count: i64,
+    pub mode: String,
 }
 
 /// One authorized collection with its readable item count and readable items (ADR-0231 D1 · D7).
@@ -7154,6 +7249,24 @@ pub struct WebhookRevokeResponse {
     pub revoked: bool,
 }
 
+/// Redacted raw JSON payload stored for a `raw_json` webhook message (#6711).
+/// Returned only to a current member of the message's channel with `no-store`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookRawPayloadResponse {
+    pub id: String,
+    pub message_id: String,
+    pub channel_id: String,
+    pub installation_id: String,
+    pub receipt_id: String,
+    pub payload: serde_json::Value,
+    pub payload_bytes: i32,
+    pub redacted_count: i32,
+    pub truncated_string_count: i32,
+    pub created_at_ms: i64,
+    pub expires_at_ms: i64,
+}
+
 // ---------------------------------------------------------------------------
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------
@@ -8886,12 +8999,15 @@ pub struct CloudBoxReconcileResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevAccessPolicyResponse {
-    /// `admins` | `members` | `off` (absent in DB = `admins`).
+    /// `admins` | `members` | `off` (absent in DB = `members`, 증보 D13).
     pub policy: &'static str,
     /// Scopes currently allowed by the workspace ceiling (absent in DB = all `dev:` scopes).
     /// Always includes `dev:identity`.
     pub allowed_scopes: Vec<String>,
-    /// The caller's role is one the switch admits, so the create button is live.
+    /// 「게스트의 연결 허용」 (증보 D16 · D29; absent in DB = `true`).
+    pub guests_allowed: bool,
+    /// The caller's role is one the switch (and, for a guest, 「게스트의 연결 허용」) admits,
+    /// so the create button is live.
     pub can_create: bool,
     /// Owner or admin: may update policy/cap, list every member's credentials and revoke down the ladder.
     pub can_manage_all: bool,
@@ -8911,15 +9027,19 @@ pub struct UpdateDevAccessPolicyRequest {
     /// `dev:identity`, or unknown/reserved scope = 400.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]
     pub allowed_scopes: OptionalPatch<Vec<String>>,
+    /// 「게스트의 연결 허용」 (증보 D16 · D29). Omitted = unchanged; explicit `null` = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub guests_allowed: OptionalPatch<bool>,
 }
 
-/// `PATCH …/dev-access` 200 response: the updated policy/cap and how many live
-/// developer token rows were revoked in the same transaction on narrowing.
+/// `PATCH …/dev-access` 200 response: the updated policy/cap/guest toggle and how many
+/// live developer token rows were revoked in the same transaction on narrowing.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateDevAccessPolicyResponse {
     pub policy: &'static str,
     pub allowed_scopes: Vec<String>,
+    pub guests_allowed: bool,
     pub revoked_tokens: u64,
 }
 
@@ -8933,8 +9053,8 @@ pub struct UpdateDevAccessPolicyResponse {
 pub struct CreateDevCredentialRequest {
     /// 1..=80 characters after trimming, no control characters.
     pub name: String,
-    /// `claude_code` | `codex` | `cli` | `other` — what the maker says it is for, never a
-    /// verified fact.
+    /// `claude_code` | `codex` | `cli` | `other` | `grok_build` | `antigravity` — what the
+    /// maker says it is for, never a verified fact.
     pub tool: String,
     /// Omitted = the 「읽기만」 preset. `dev:identity` is always added.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]

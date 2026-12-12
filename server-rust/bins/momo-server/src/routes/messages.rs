@@ -152,6 +152,18 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
             key,
             "error_code" | "team_ai_model" | "tools_used" | "web_citations"
         )
+        // #6711 — webhook ingress provenance and raw-payload indicators written only
+        // by `routes/webhook_ingress.rs`. Neither a member nor an external sender may
+        // forge webhook metadata on a message.
+        || matches!(
+            key,
+            "webhook_installation_id"
+                | "webhook_mode"
+                | "webhook_label"
+                | "webhook_has_raw_payload"
+                | "webhook_redacted_count"
+                | "webhook_truncated_string_count"
+        )
         // ADR-0201 증보 2026-12-10 (#6773, KM-V3): `scripted` is the default identity's 「정해진 말」
         // block (line, word key, place values, doors). A screen draws the 「정해진 말」 chip and the
         // doors off it, so only the one scripted writer (`kometto_scripted::post_scripted_in_tx`,
