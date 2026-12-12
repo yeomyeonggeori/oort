@@ -7,6 +7,8 @@
 //   ② 대조: 위로 올려 읽던 중 **남의** 말이 오면 화면은 그대로(±8px)이고 필이 1개를 센다(지금 규칙 그대로).
 //   ③ 스레드: 답글 목록을 맨 위로 올려 둔 채 답글을 달면 → 답글 목록이 맨 아래이고 단 답글이 화면 안이다.
 //   ④ 묶음: 같은 사람이 47분·50분에 한 말은 머리 둘, 같은 분(52분)의 두 말은 머리 하나다(머리 = 아바타 단추가 선 행).
+//      줄 보기 장면(개인 설정)에서 그대로 재고, 말풍선 기본 장면(#6966)에서는 같은 뜻을 코어 `bubbleLayout` 규칙으로 잰다(#6999):
+//      시각은 분의 끝 말풍선에만(47 · 50 · 52분 둘째), 3분 안의 넷은 한 모양 묶음(이름은 처음 · 사진은 끝 하나).
 // 서버는 이 파일의 가짜 `/v1`과 가짜 실시간(센트리퓨고 JSON 프로토콜의 최소판, 페이지 안의 WebSocket 대역)이다. 인물·대화는 지어낸 것이다.
 //
 // 사용: npm run build && node gates/gate-send-follow.mjs
@@ -37,6 +39,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { printEngineAnchorHeader, scrollerOverflowAnchor } from "./engine-anchor.mjs";
+import { assertLayout, openLayout } from "./message-layout.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { listEnv, motionOf, nothingRan, rapidSettleWithin, SEND_KNOWN, shortfallWithin } from "./still-measure.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
@@ -436,9 +439,82 @@ async function capture(page, engine, name) {
   await page.screenshot({ path: resolve(captureDir, `${engine}-${name}.png`) });
 }
 
+/**
+ * ④ 묶음 — 줄 보기 장면(개인 설정 `bubble.layout = "row"`). 기존 단정 그대로: 머리 = 거터 사진(`row-avatar-profile`)이 선 행.
+ * 같은 사람이 47분 · 50분에 한 말은 머리 둘, 같은 52분의 두 말은 머리 하나(#5603 `startsAuthorGroup`). 장면 기록(`records`)에는 넣지 않는다.
+ */
+async function groupsRowScene(browser, engine, colorScheme) {
+  const failures = [];
+  const where = `${engine}/${colorScheme}/row`;
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR", colorScheme });
+  try {
+    await openLayout(context, "row");
+    await installBackend(context);
+    const page = await context.newPage();
+    await installRealtimeSocket(page);
+    await openChannel(page);
+    await assertLayout(page, "row", `send-follow ${where}`);
+    const heads = await page.evaluate((ids) => {
+      const out = {};
+      for (const id of ids) {
+        const el = document.querySelector(`[data-testid="timeline-message"][data-message-id="${id}"]`);
+        out[id] = el === null ? null : el.querySelector('[data-testid="row-avatar-profile"]') !== null;
+      }
+      return out;
+    }, [MIN47_MSG, MIN50_MSG, SAME1_MSG, SAME2_MSG]);
+    console.log(`[${where}] 머리: 47분 ${heads[MIN47_MSG]} · 50분 ${heads[MIN50_MSG]} · 52분 첫 ${heads[SAME1_MSG]} · 52분 둘째 ${heads[SAME2_MSG]}`);
+    if (heads[MIN47_MSG] !== true || heads[MIN50_MSG] !== true) failures.push(`${where} ④: 47분·50분의 말이 머리 둘이 아니다 (${JSON.stringify(heads)})`);
+    if (heads[SAME1_MSG] !== true || heads[SAME2_MSG] !== false) failures.push(`${where} ④: 같은 52분의 두 말이 머리 하나가 아니다 (${JSON.stringify(heads)})`);
+  } finally {
+    await context.close();
+  }
+  return failures;
+}
+
+/**
+ * ④ 묶음 — 말풍선 장면. 기대값은 화면에서 본 값이 아니라 코어 `bubbleLayout`(packages/momo-core/src/features/timeline/bubbleLayout.ts)에서 낸다.
+ * 픽스처는 같은 받은 사람의 15:47:10 · 15:50:05 · 15:52:05 · 15:52:40(앞 줄은 다른 사람)이다.
+ *  - 분 규칙(#5603, `showTime` = 다음 줄이 `startsAuthorGroup`): 시각은 그 분의 끝 말풍선에만 선다 → 47분 · 50분 · 52분 둘째에 서고 52분 첫 말에는 숨는다.
+ *    줄 보기의 「47 · 50분 머리 둘 · 같은 52분 머리 하나」와 같은 뜻이다.
+ *  - 모양 규칙(`sameShape`: 같은 사람 · 앞 줄과 3분 미만): 간격이 2:55 · 2:00 · 0:35라 넷이 한 모양 묶음이다 →
+ *    모양 first / middle / middle / last, 이름(`showName`)은 묶음 첫 말풍선 하나, 사진(`avatarSize` 28)은 묶음 끝 하나.
+ */
+async function groupsBubble(page, where) {
+  const failures = [];
+  const facts = await page.evaluate((ids) => ids.map((id) => {
+    const node = document.querySelector(`[data-testid="timeline-message"][data-message-id="${id}"]`);
+    const time = node?.querySelector('[data-testid="bubble-time"]') ?? null;
+    return {
+      shape: node?.getAttribute("data-bubble-shape") ?? null,
+      time: time === null ? -1 : Number(getComputedStyle(time).opacity),
+      names: node?.querySelectorAll('[data-testid="bubble-name"]').length ?? -1,
+      faces: node?.querySelectorAll('[data-testid="bubble-avatar"]').length ?? -1,
+    };
+  }), [MIN47_MSG, MIN50_MSG, SAME1_MSG, SAME2_MSG]);
+  console.log(`[${where}] 말풍선 묶음: 47분 · 50분 · 52분 첫 · 52분 둘째 ${JSON.stringify(facts)}`);
+  // 시각: 보임(≥ 0.99) · 숨음(≤ 0.01) 둘 중 하나여야 한다. 그 사이 값은 판정하지 않고 실패로 둔다.
+  const times = facts.map((fact) => (fact.time >= 0.99 ? true : fact.time >= 0 && fact.time <= 0.01 ? false : null));
+  if (JSON.stringify(times) !== JSON.stringify([true, true, false, true])) {
+    failures.push(
+      `${where} ④ 말풍선: 같은 분까지만 한 묶음이 아니다 — 시각 [47분, 50분, 52분 첫, 52분 둘째] ${JSON.stringify(times)} · 기대 [true,true,false,true] ` +
+        `(분마다 그 분의 끝 말풍선에만 시각, #5603 · 코어 showTime) ${JSON.stringify(facts)}`
+    );
+  }
+  const shape = facts.map((fact) => [fact.shape, fact.names, fact.faces]);
+  const want = [["first", 1, 0], ["middle", 0, 0], ["middle", 0, 0], ["last", 0, 1]];
+  if (JSON.stringify(shape) !== JSON.stringify(want)) {
+    failures.push(
+      `${where} ④ 말풍선: 3분 안의 네 말이 한 모양 묶음이 아니다 — [모양, 이름, 사진] ${JSON.stringify(shape)} · 기대 ${JSON.stringify(want)} ` +
+        "(코어 sameShape 3분 · 이름은 묶음 첫 말풍선 · 사진은 묶음 끝)"
+    );
+  }
+  return failures;
+}
+
 async function runScenes(browser, engine, colorScheme) {
   const failures = [];
   const where = `${engine}/${colorScheme}`;
+  failures.push(...(await groupsRowScene(browser, engine, colorScheme)));
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR", colorScheme });
   await installBackend(context);
   const page = await context.newPage();
@@ -446,19 +522,9 @@ async function runScenes(browser, engine, colorScheme) {
   await openChannel(page);
   console.log(`[${where}] 타임라인 스크롤러 overflow-anchor=${await scrollerOverflowAnchor(page, SCROLLER)}`);
 
-  // ④ 묶음: 같은 사람 47분 · 50분은 머리 둘, 같은 52분 두 말은 머리 하나.
-  const heads = await page.evaluate((ids) => {
-    const out = {};
-    for (const id of ids) {
-      const el = document.querySelector(`[data-testid="timeline-message"][data-message-id="${id}"]`);
-      // 묶음 머리: 줄 보기는 거터 사진, 말풍선 기본(#6966)은 이름 줄(묶음 첫 말풍선 위, 받은 글)이 머리다(#6986).
-      out[id] = el === null ? null : el.querySelector('[data-testid="row-avatar-profile"], [data-testid="bubble-name"]') !== null;
-    }
-    return out;
-  }, [MIN47_MSG, MIN50_MSG, SAME1_MSG, SAME2_MSG]);
-  console.log(`[${where}] 머리: 47분 ${heads[MIN47_MSG]} · 50분 ${heads[MIN50_MSG]} · 52분 첫 ${heads[SAME1_MSG]} · 52분 둘째 ${heads[SAME2_MSG]}`);
-  if (heads[MIN47_MSG] !== true || heads[MIN50_MSG] !== true) failures.push(`${where} ④: 47분·50분의 말이 머리 둘이 아니다 (${JSON.stringify(heads)})`);
-  if (heads[SAME1_MSG] !== true || heads[SAME2_MSG] !== false) failures.push(`${where} ④: 같은 52분의 두 말이 머리 하나가 아니다 (${JSON.stringify(heads)})`);
+  // ④ 묶음 — 말풍선 기본 장면(#6966): 같은 뜻을 코어 `bubbleLayout` 규칙으로 잰다(줄 보기 장면은 `groupsRowScene`).
+  await assertLayout(page, "bubble", `send-follow ${where}`);
+  failures.push(...(await groupsBubble(page, where)));
   await capture(page, `${engine}-${colorScheme}`, "1-groups-47-50-and-same-minute");
 
   // 기준: 바닥에서 보낸다(수리 전에도 따라가던 길). 위에서 보낸 결과가 이것과 같아야 한다.
@@ -1006,7 +1072,7 @@ async function main() {
     );
     return;
   }
-  console.log(`PASS send-follow: ${engineNames.join("·")} — 위에서 보내면 맨 아래(≤2px, 1초 뒤에도) · 남의 말은 제자리(±8px)·필 1 · 스레드 답글 맨 아래 · 47/50분 머리 둘 · 같은 분 머리 하나`);
+  console.log(`PASS send-follow: ${engineNames.join("·")} — 위에서 보내면 맨 아래(≤2px, 1초 뒤에도) · 남의 말은 제자리(±8px)·필 1 · 스레드 답글 맨 아래 · 47/50분 머리 둘 · 같은 분 머리 하나(줄 보기 사진 · 말풍선 분 끝 시각 · 3분 모양 묶음)`);
 }
 
 await main();

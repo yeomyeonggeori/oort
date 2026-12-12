@@ -218,6 +218,21 @@ describe("웹 반응 알약 행 (#6974 · 시안 R-1 · R-4)", () => {
     expect(q(el, "timeline-message")?.hasAttribute("data-bubble-rx")).toBe(true);
   });
 
+  it("첨부만 있는 글 + 반응: 알약은 바탕 없는 첨부 덩어리에 한 번만 서고, 꼬리 아래 칩 줄은 서지 않으며, 행이 「알약 있음」 표지를 단다", () => {
+    rowChips = [{ emoji: "👍", count: 2, mine: false, memberIds: [PEER, ME] }];
+    const attachments = [{ id: "f1", name: "견적.pdf", mime: "application/pdf", sizeBytes: 9000 }] as Message["attachments"];
+    const el = mount(PEER, view({}), { body: "", attachments }, false, true);
+    expect(q(el, "bubble-shape")).toBeNull();
+    const bare = q(el, "bubble-bare");
+    expect(bare).not.toBeNull();
+    const rx = el.querySelectorAll("[data-testid=\"reaction-chips\"]");
+    expect(rx).toHaveLength(1);
+    expect(rx[0].parentElement?.hasAttribute("data-bubble-anchor")).toBe(true);
+    expect(rx[0].parentElement?.contains(bare)).toBe(true);
+    expect(rx[0].querySelector("[data-testid=\"reaction-chip\"]")?.classList.contains("reaction-pill")).toBe(true);
+    expect(q(el, "timeline-message")?.hasAttribute("data-bubble-rx")).toBe(true);
+  });
+
   it("본문 없는 넓은 카드 행은 첨부 덩어리를 세우지 않고 칩 줄을 지킨다", () => {
     rowChips = [{ emoji: "👍", count: 2, mine: false, memberIds: [PEER, ME] }];
     const attachments = [{ id: "f1", name: "견적.pdf", mime: "application/pdf", sizeBytes: 9000 }] as Message["attachments"];

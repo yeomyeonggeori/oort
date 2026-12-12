@@ -1,3 +1,4 @@
+import {contrast} from '@momo/core/design/color';
 import type {Message} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -8,7 +9,7 @@ import {Dimensions} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {paletteFrom} from '../src/design/tokens';
-import {conversationFloor} from '../src/features/conversation/bubble';
+import {bubbleFor, conversationFloor} from '../src/features/conversation/bubble';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
 import {AttachmentList} from '../src/features/attachments/AttachmentList';
@@ -517,11 +518,24 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
       status: 'failed', leaseState: 'live', stepCount: 1, ahead: [], createdAtMs: BASE, updatedAtMs: BASE}]});
     if (endReason) {
       expect(screen.queryByTestId('message-run-status-row-r')).toBeNull();
-      expect(stripBottom() + 16).toBe(14);
+      const groupGap = 16;
+      const gapBelowPills = 14;
+      expect(stripBottom() + groupGap).toBe(gapBelowPills);
     } else {
       const status = flat(screen.getByTestId('message-run-status-open-r').props.style);
       expect(stripBottom() + flat(screen.getByTestId('message-press').props.style).gap + status.marginTop).toBe(6);
     }
+  });
+
+  it('숨은 후보 뒤 실제 첫 상태 줄만 위 여백을 빼요', () => {
+    const m = message(1, OTHER, 'x', BASE);
+    row(m, {...reacted, runStatus: ['hidden', 'first', 'second'].map(id => ({
+      id, channelId: 'ch', agentMemberId: AGENT, triggerMessageId: m.id,
+      phase: id === 'hidden' ? 'cancelled' : 'failed', endReason: id === 'hidden' ? 'approval_rejected' : undefined,
+      status: 'failed', leaseState: 'live', stepCount: 1, ahead: [], createdAtMs: BASE, updatedAtMs: BASE,
+    }))});
+    expect(['first', 'second'].map(id =>
+      flat(screen.getByTestId(`message-run-status-open-${id}`).props.style).marginTop)).toEqual([0, 4]);
   });
 
   it('반응 없는 말풍선은 폭을 다시 재지 않아요', () => {
@@ -561,6 +575,65 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
       width: 64, height: 36, borderTopLeftRadius: 4, borderTopRightRadius: 9, borderBottomLeftRadius: 9});
   });
 
+  const photos = (length: number) => Array.from({length}, (_, i) =>
+    ({id: 'grid' + i, name: 'p.png', mime: 'image/png', sizeBytes: 1024}));
+
+  it('A-2 · A-4: 글 아래 세 장은 첫 장만 두 칸이고 알약과 시각은 격자에 붙어요', () => {
+    setWidth(393);
+    const m = message(1, OTHER, 'x', BASE, {attachments: photos(3)});
+    render(timeline([m], {reactions: {[m.id]: {'👍': [SELF]}}}));
+    const group = screen.getByTestId('attachment-image-group');
+    expect(flat(group.props.style)).toMatchObject({gap: 2, width: 274});
+    expect(flat(screen.getByTestId('message-press').props.style).gap).toBe(2);
+    expect(flat(screen.getByTestId('attachment-list').props.style).paddingTop).toBe(0);
+    expect(bubbleOf('x').borderBottomLeftRadius).toBe(4);
+    const [top, left, right] = screen.getAllByTestId('attachment-preview').map(n => flat(n.props.style));
+    expect(top).toMatchObject({width: 274, height: 136, borderTopLeftRadius: 4, borderTopRightRadius: 18,
+      borderBottomLeftRadius: 0, borderBottomRightRadius: 0});
+    expect(left).toMatchObject({width: 136, borderTopLeftRadius: 0, borderBottomLeftRadius: 18, borderBottomRightRadius: 0});
+    expect(right).toMatchObject({borderTopRightRadius: 0, borderBottomRightRadius: 18, borderBottomLeftRadius: 0});
+    expect(within(screen.getByTestId('attachment-trailing-line')).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    fireEvent(group.parent!, 'layout', {nativeEvent: {layout: {width: 41}}});
+    expect(flat(screen.getByTestId('reaction-chips').props.style).paddingLeft).toBe(6);
+  });
+
+  it('A-2: 여덟 장의 낭독은 전체 수를 읽고 여섯째 칸에만 남은 수가 보여요', () => {
+    setWidth(393);
+    render(timeline([message(1, SELF, '', BASE, {attachments: photos(8)})]));
+    expect(screen.getByTestId('message-row').props.accessibilityLabel).toContain('사진 8장');
+    const tiles = screen.getAllByTestId('attachment-preview');
+    expect(tiles).toHaveLength(6);
+    expect(flat(tiles[5].props.style)).toMatchObject({width: 88, height: 88, borderBottomRightRadius: 18});
+    expect(within(tiles[5]).getByText('+2')).toBeTruthy();
+    expect(screen.getAllByText('+2')).toHaveLength(1);
+  });
+
+  it('A-2: 좁은 세 열은 실제 높이의 1/4까지만 둥글어요', () => {
+    setWidth(320);
+    render(timeline([message(1, SELF, '', BASE, {attachments: photos(5)})]));
+    const frames = screen.getAllByTestId('attachment-preview').map(n => flat(n.props.style));
+    expect(screen.getByTestId('message-row').props.accessibilityLabel).toContain('사진 5장');
+    expect(frames[0]).toMatchObject({height: 68, width: 68, borderTopLeftRadius: 17});
+    expect(frames[3].borderBottomLeftRadius).toBe(0);
+    expect(frames[4].borderBottomRightRadius).toBe(17);
+  });
+
+  it('A-3: 꾸민 받은 말풍선 위에서 이름과 정보, 내려받기 글자 대비는 4.5 이상이에요', () => {
+    const palette = paletteFrom('dawnsky', 'light');
+    const bubble = {other: {bg: palette.text, fg: palette.surface}};
+    const file = {id: 'custom', name: 'a.pdf', mime: 'application/pdf', sizeBytes: 1024};
+    render(<FixedScheme scheme="light" bubble={bubble}><AttachmentList channelId="ch" shape={single}
+      attachments={[file]} /></FixedScheme>);
+    const bg = flat(screen.getByTestId('attachment-file-card').props.style).backgroundColor;
+    expect(bg).toBe(bubble.other.bg);
+    for (const node of [screen.getByText('a'), screen.getByText('.pdf'), screen.getByTestId('attachment-meta'),
+      screen.getByTestId('attachment-download-idle')]) {
+      const fg = flat(node.props.style).color;
+      expect(fg).toBe(bubble.other.fg);
+      expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('A-1 · A-3: 사진 뒤 포스터 없는 영상은 파일 칸으로 이어져요', () => {
     const photo = {id: 'still', name: 'a.png', mime: 'image/png', sizeBytes: 1024};
     const video = {id: 'movie', name: 'a.mp4', mime: 'video/mp4', sizeBytes: 1024};
@@ -581,7 +654,7 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(style.borderWidth ?? 0).toBe(0);
     expect(flat(screen.getByTestId('attachment-card-icon').props.style).backgroundColor)
       .toBe(conversationFloor(paletteFrom('dawnsky', 'light')));
-    expect(style).toMatchObject({maxWidth: 250, backgroundColor: flat(screen.getByTestId('reaction-chip-👍').props.style).backgroundColor,
+    expect(style).toMatchObject({maxWidth: 250, backgroundColor: bubbleFor(paletteFrom('dawnsky', 'light')).other.bg,
       borderTopLeftRadius: author === SELF ? 18 : 4, borderTopRightRadius: author === SELF ? 4 : 18, borderBottomRightRadius: 18});
     expect(flat(screen.getByTestId('attachment-item').props.style)).toMatchObject({paddingVertical: 10, paddingHorizontal: 12});
     const inset = () => flat(screen.getByTestId('reaction-chips').props.style)[author === SELF ? 'paddingRight' : 'paddingLeft'];
@@ -847,7 +920,7 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
       [tile, tile],
       [tile, tile],
     ]);
-    expect(2 * tile + 4).toBeLessThanOrEqual(cap);
+    expect(2 * tile + 2).toBeLessThanOrEqual(cap);
     expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
     expect(within(screen.getByTestId('attachment-trailing-line')).getByTestId('row-time', HIDDEN)).toBeTruthy();
     view.unmount();
@@ -1175,9 +1248,9 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
   });
 
   it.each([
-    [320, 102],
+    [320, 103],
     [393, 136],
-    [375, 129],
+    [375, 130],
     [430, 136],
   ])('폭 %ipt: 내 사진 · 사진 둘 · 링크 카드 · 파일은 오른쪽 끝 줄에서 첨부 상한(화면 × 0.75와 실패 단추 자리를 남긴 폭 중 작은 값) 안, 시각은 그 왼쪽 칸 하나', (width, tile) => {
     setWidth(width);
@@ -1200,7 +1273,7 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     lineOf('attachment-trailing-line');
     expect(screen.getAllByTestId('attachment-preview').map(node => flat(node.props.style).width)).toEqual([tile, tile]);
     expect(tile).toBeGreaterThan(0);
-    expect(2 * tile + 4).toBeLessThanOrEqual(attachmentCap(width));
+    expect(2 * tile + 2).toBeLessThanOrEqual(attachmentCap(width));
     two.unmount();
     const file = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [pdf]})]));
     lineOf('attachment-trailing-line');
@@ -1236,6 +1309,11 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     const cardWidth = flat(screen.getByTestId('unfurl-group').props.style).width;
     expect(photoWidth).toBeCloseTo(attachmentCap(320), 5);
     expect(cardWidth).toBeCloseTo(photoWidth, 5);
+    expect(flat(screen.getByTestId('attachment-preview').props.style)).toMatchObject({
+      borderTopRightRadius: 4, borderBottomRightRadius: 4, borderBottomLeftRadius: 18});
+    expect(flat(screen.getByTestId('unfurl-card').props.style).borderTopRightRadius).toBe(4);
+    expect(within(screen.getByTestId('unfurl-trailing-line')).getByTestId('row-time', HIDDEN)).toBeTruthy();
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
   });
 
   // 남의 글에 딸린 것의 줄은 거울이 아니다(#6188 그대로): 왼쪽 맞춤이고 줄이 본문 칸 밖으로 나가지 않는다.
@@ -1258,10 +1336,10 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
   });
 
   it.each([
-    [320, 5, 206],
-    [393, 4, 276],
-    [430, 5, 272],
-    [375, 6, 263],
+    [320, 5, 208],
+    [393, 4, 274],
+    [430, 5, 268],
+    [375, 6, 262],
   ])('폭 %ipt: 사진 %i장 묶음은 열 수 · 타일로 폭을 못 박아 오른쪽 끝을 맞추고 상한 안에서 줄을 바꾼다(한 줄 네 장 없음)', (width, count, expected) => {
     setWidth(width);
     const photos = Array.from({length: count}, (_, index) => photo(`g${index}`));
