@@ -20,9 +20,9 @@ import { SegmentedControl } from "./segmented-control";
 //   (2) 포인터는 전처럼 라벨이 받는다: 칸 가운데에서 맞는 요소가 라디오가 아니라 라벨(또는 그 안)이고, 누르면 그 칸이 골라진다.
 //   (3) 초점 따라가기: 스크롤 상자 아래 밖에 있는 세그먼트에 Tab으로 닿으면 상자가 움직여 고른 칸이 온전히 보이고, Shift+Tab으로
 //       앞 단추에 갔다가 다시 Tab으로 와도 그렇다(설정 › 모양 검수 r3 B-1c의 부품 판).
-//   (4) 비활성 묶음은 반투명(`opacity-50`)이므로 그 안의 라디오는 투명도가 아니라 잘라서 감춘다(`radio-cover-dimmable`, #7045).
-//       반투명 묶음 안의 투명 라디오는 리눅스 크로미엄에서 묶음을 수리 전과 다른 픽셀로 그렸다(#7040 탐침). 맥에서는 그 차이가 나지
-//       않으므로 픽셀이 아니라 계산된 스타일로 잰다. 모든 상태 · 엔진에서 픽셀은 수리 전과 같아야 한다(허용치 없음).
+//   (4) 비활성 묶음은 반투명(`opacity-50`)이므로, 그때 라벨 안의 아이콘 · 글자는 배치된 요소(`position: relative`)다
+//       (`radio-cover-dimmable`, #7045). 그렇지 않으면 리눅스 크로미엄에서 비활성 묶음이 수리 전과 다른 픽셀로 그려졌다(#7040 · #7045
+//       탐침). 맥에서는 그 차이가 나지 않으므로 픽셀이 아니라 계산된 스타일로 잰다. 모든 상태 · 엔진에서 픽셀은 수리 전과 같아야 한다(허용치 없음).
 // 사보타주: `radio-cover`의 라디오를 `sr-only` 기하로 바꾸면 (3)이 붉고, `pointer-events: none`을 걷으면 (2)가 붉고, 라벨의
 // `position: relative`를 걷으면 (1)의 상자 단정과 (3)이 붉다.
 // =============================================================================
@@ -158,7 +158,8 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                     return {
                       label: [r.x, r.y, r.width, r.height],
                       input: [i.x, i.y, i.width, i.height],
-                      look: { opacity: s.opacity, clipPath: s.clipPath, display: s.display, visibility: s.visibility },
+                      look: { display: s.display, visibility: s.visibility },
+                      content: [...l.children].filter((c) => c !== input).map((c) => getComputedStyle(c).position),
                     };
                   })
                 );
@@ -194,10 +195,10 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                   const old = b.boxes[n]!;
                   if (box.label.some((v, k) => Math.abs(v - old.label[k]!) > 0.01)) problems.push(`${at} ${kind} 칸 ${n}: 자리·크기가 수리 전과 다르다 ${JSON.stringify(box.label)} ≠ ${JSON.stringify(old.label)}`);
                   if (box.input.some((v, k) => Math.abs(v - box.label[k]!) > 0.01)) problems.push(`${at} ${kind} 칸 ${n}: 라디오 상자 ${JSON.stringify(box.input)}가 칸 ${JSON.stringify(box.label)}과 다르다`);
-                  // (4) 반투명 묶음 안에 투명 라디오를 두지 않는다(#7045): 비활성 라디오는 불투명도 1에 `sr-only`와 같은 잘라 감추기다. 활성
-                  // 라디오는 그대로 투명하다. 어느 쪽이든 접근성 트리에서 빠지는 감추기(`display: none` · `visibility: hidden`)는 쓰지 않는다.
-                  const want = kind === "disabled" ? { opacity: "1", clipPath: "inset(50%)" } : { opacity: "0", clipPath: "none" };
-                  if (box.look.opacity !== want.opacity || box.look.clipPath !== want.clipPath) problems.push(`${at} ${kind} 칸 ${n}: 라디오 감추기가 ${JSON.stringify(box.look)}(기대 ${JSON.stringify(want)})`);
+                  // (4) 비활성일 때 라벨 내용(아이콘 · 글자)은 배치된 요소다(#7045). 활성일 때는 전처럼 배치되지 않는다. 라디오는 어느 쪽이든
+                  // 접근성 트리에서 빠지는 감추기(`display: none` · `visibility: hidden`)를 쓰지 않는다.
+                  const want = kind === "disabled" ? "relative" : "static";
+                  if (box.content.length === 0 || box.content.some((pos) => pos !== want)) problems.push(`${at} ${kind} 칸 ${n}: 라벨 내용의 position이 ${JSON.stringify(box.content)}(기대 ${want})`);
                   if (box.look.display === "none" || box.look.visibility !== "visible") problems.push(`${at} ${kind} 칸 ${n}: 라디오가 접근성 트리에서 빠지는 감추기 ${JSON.stringify(box.look)}`);
                 });
               }
