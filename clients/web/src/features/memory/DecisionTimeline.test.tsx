@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { createElement } from "react";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import type { MemoryItemEvent } from "@momo/core/features/memory/model";
@@ -146,7 +147,7 @@ afterEach(() => {
 async function render(
   options: { role?: "member" | "guest" | "admin"; route?: string; mobile?: boolean } = {}
 ) {
-  const view = mount(createElement(MemoryBrowserRoute), {
+  const view = mount(<LocaleProvider locale={await koreanLocale()}><MemoryBrowserRoute /></LocaleProvider>, {
     role: options.role ?? "member",
     route: options.route ?? "/memory?view=timeline",
     mobile: options.mobile === true,
