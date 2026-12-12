@@ -1263,6 +1263,7 @@ async fn inbox_read(
     let cursor = optional_str(args, "cursor", MAX_CURSOR_BYTES)?.map(str::to_string);
     let limit = optional_i64(args, "limit")?.unwrap_or(HOSTED_INBOX_LIMIT_DEFAULT);
     let secret = state.agent_port.envelope_secret().to_string();
+    let access_layer_enabled = state.channel_access_layer_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -1276,7 +1277,7 @@ async fn inbox_read(
             // it is also the cursor-secret rotation contract: an agent whose
             // cursor stops opening must re-establish, never silently restart
             // from the beginning and replay the whole ledger.
-            let page = match list_hosted_inbox_in_tx(
+            let mut page = match list_hosted_inbox_in_tx(
                 conn,
                 caller.workspace_id,
                 caller.agent_member_id,
@@ -1290,6 +1291,7 @@ async fn inbox_read(
                 Ok(page) => page,
                 Err(_) => return Ok(Err(ToolFailure::Unavailable)),
             };
+            hold_inbox_to_read_floor(conn, caller, &mut page.events, access_layer_enabled).await?;
             // ADR-0229 R22 (#6666): the page hides the job references of an archived
             // channel, so an agent that only reads its inbox would never claim them. Close
             // those jobs here (run `cancelled`, job `done`) — the claim's own closure —
@@ -1604,6 +1606,36 @@ pub(crate) async fn agent_read_floor_in_tx(
     channel_id: Uuid,
     access_layer_enabled: bool,
 ) -> Result<Option<ChannelPageReadFloor>, DbError> {
+    Ok(agent_port_floor_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await?
+    .map(|floor| match floor {
+        momo_agent::AgentPortReadFloor::MentionThreads => {
+            ChannelPageReadFloor::MentionThreads { agent_member_id }
+        }
+        momo_agent::AgentPortReadFloor::MentionThreadsOrSince(approved_at) => {
+            ChannelPageReadFloor::MentionThreadsOrSince {
+                agent_member_id,
+                approved_at,
+            }
+        }
+    }))
+}
+
+/// [`agent_read_floor_in_tx`] in the agent crate's words — the value the teammate-call reads say as
+/// `readTier` (#7085), so what they say is exactly what the reads above enforce.
+pub(crate) async fn agent_port_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<momo_agent::AgentPortReadFloor>, DbError> {
     let tiered: bool = momo_db::sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM channel \
           WHERE workspace_id = $1 AND id = $2 AND kind IN ('public', 'private'))",
@@ -1622,21 +1654,41 @@ pub(crate) async fn agent_read_floor_in_tx(
         agent_member_id,
     )
     .await?;
-    Ok(
-        momo_agent::agent_port_read_floor(&snapshot, access_layer_enabled).map(
-            |floor| match floor {
-                momo_agent::AgentPortReadFloor::MentionThreads => {
-                    ChannelPageReadFloor::MentionThreads { agent_member_id }
-                }
-                momo_agent::AgentPortReadFloor::MentionThreadsOrSince(approved_at) => {
-                    ChannelPageReadFloor::MentionThreadsOrSince {
-                        agent_member_id,
-                        approved_at,
-                    }
-                }
-            },
-        ),
-    )
+    Ok(momo_agent::agent_port_read_floor(
+        &snapshot,
+        access_layer_enabled,
+    ))
+}
+
+/// The read floor of each channel, judged once per call (#7085 G): a claim of many jobs, or an
+/// inbox page of many references, asks [`agent_read_floor_in_tx`] once per channel instead of once
+/// per item. One call is one transaction, so the stored tier cannot change under the cache.
+#[derive(Default)]
+pub(crate) struct ReadFloorCache(std::collections::HashMap<Uuid, Option<ChannelPageReadFloor>>);
+
+impl ReadFloorCache {
+    pub(crate) async fn floor_in_tx(
+        &mut self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        agent_member_id: Uuid,
+        channel_id: Uuid,
+        access_layer_enabled: bool,
+    ) -> Result<Option<ChannelPageReadFloor>, DbError> {
+        if let Some(floor) = self.0.get(&channel_id) {
+            return Ok(*floor);
+        }
+        let floor = agent_read_floor_in_tx(
+            conn,
+            workspace_id,
+            agent_member_id,
+            channel_id,
+            access_layer_enabled,
+        )
+        .await?;
+        self.0.insert(channel_id, floor);
+        Ok(floor)
+    }
 }
 
 /// The latest messages of a job's channel for a composite tool, or `None` when
@@ -1793,23 +1845,25 @@ async fn hold_job_snapshot_to_read_floor(
     channel_id: Uuid,
     work: &mut Value,
     access_layer_enabled: bool,
+    floors: &mut ReadFloorCache,
 ) -> Result<(), DbError> {
     let Some(snapshot) = work.get("recentMessages").and_then(Value::as_array) else {
         return Ok(());
     };
-    if let Some(kept) = snapshot_within_read_floor_in_tx(
-        conn,
-        caller.workspace_id,
-        caller.agent_member_id,
-        channel_id,
-        snapshot,
-        None,
-        access_layer_enabled,
-    )
-    .await?
-    {
-        work["recentMessages"] = Value::Array(kept);
-    }
+    let Some(floor) = floors
+        .floor_in_tx(
+            conn,
+            caller.workspace_id,
+            caller.agent_member_id,
+            channel_id,
+            access_layer_enabled,
+        )
+        .await?
+    else {
+        return Ok(());
+    };
+    let kept = snapshot_within_floor_in_tx(conn, channel_id, snapshot, None, floor).await?;
+    work["recentMessages"] = Value::Array(kept);
     Ok(())
 }
 
@@ -1839,6 +1893,20 @@ pub(crate) async fn snapshot_within_read_floor_in_tx(
     else {
         return Ok(None);
     };
+    Ok(Some(
+        snapshot_within_floor_in_tx(conn, channel_id, snapshot, keep, floor).await?,
+    ))
+}
+
+/// The entries of `snapshot` that `floor` admits, plus `keep` (see
+/// [`snapshot_within_read_floor_in_tx`]).
+async fn snapshot_within_floor_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    snapshot: &[Value],
+    keep: Option<Uuid>,
+    floor: ChannelPageReadFloor,
+) -> Result<Vec<Value>, DbError> {
     let entry_id = |entry: &Value| {
         entry
             .get("message_id")
@@ -1847,15 +1915,66 @@ pub(crate) async fn snapshot_within_read_floor_in_tx(
     };
     let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
     let readable = message_ids_within_floor_in_tx(conn, channel_id, &ids, floor).await?;
-    Ok(Some(
-        snapshot
-            .iter()
-            .filter(|entry| {
-                entry_id(entry).is_some_and(|id| readable.contains(&id) || keep == Some(id))
-            })
-            .cloned()
-            .collect(),
-    ))
+    Ok(snapshot
+        .iter()
+        .filter(|entry| {
+            entry_id(entry).is_some_and(|id| readable.contains(&id) || keep == Some(id))
+        })
+        .cloned()
+        .collect())
+}
+
+/// ADR-0229 D3 (#7085): a `message` reference whose message the agent's stored read floor in that
+/// channel does not admit leaves the inbox page — the same condition the conversation read uses
+/// ([`message_ids_within_floor_in_tx`]), so the page shows neither the id, the seq nor the origin
+/// of a message the agent may not read. The cursor already stepped past it (the ledger position is
+/// the scanned one), so it is skipped exactly once, like every hidden row. Job and run references
+/// stay: they are this agent's own work, and a job's trigger is always the agent's to see.
+async fn hold_inbox_to_read_floor(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    events: &mut Vec<momo_messaging::HostedInboxEvent>,
+    access_layer_enabled: bool,
+) -> Result<(), DbError> {
+    let mut by_channel: std::collections::BTreeMap<Uuid, Vec<Uuid>> =
+        std::collections::BTreeMap::new();
+    for event in events.iter() {
+        if event.event_kind != "message" {
+            continue;
+        }
+        if let (Some(channel_id), Some(message_id)) =
+            (event.source_channel_id, event.source_message_id)
+        {
+            by_channel.entry(channel_id).or_default().push(message_id);
+        }
+    }
+    let mut floors = ReadFloorCache::default();
+    let mut refused = std::collections::HashSet::new();
+    for (channel_id, ids) in by_channel {
+        let Some(floor) = floors
+            .floor_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+                channel_id,
+                access_layer_enabled,
+            )
+            .await?
+        else {
+            continue;
+        };
+        let readable = message_ids_within_floor_in_tx(conn, channel_id, &ids, floor).await?;
+        refused.extend(ids.into_iter().filter(|id| !readable.contains(id)));
+    }
+    if !refused.is_empty() {
+        events.retain(|event| {
+            event.event_kind != "message"
+                || !event
+                    .source_message_id
+                    .is_some_and(|message_id| refused.contains(&message_id))
+        });
+    }
+    Ok(())
 }
 
 /// The channel a job's payload names (the claim already required it to be in the
@@ -2417,6 +2536,7 @@ async fn jobs_claim(
             };
 
             let mut jobs = Vec::with_capacity(claimed.len());
+            let mut floors = ReadFloorCache::default();
             for job in claimed {
                 // Defence in depth: the hosted claim already refuses to lease a
                 // row whose `payload.run_id` is not uuid-shaped, so this branch
@@ -2497,6 +2617,7 @@ async fn jobs_claim(
                         job_channel_id_value,
                         work,
                         access_layer_enabled,
+                        &mut floors,
                     )
                     .await?;
                 }
@@ -2868,6 +2989,7 @@ async fn job_start(
                     job_channel,
                     work,
                     access_layer_enabled,
+                    &mut ReadFloorCache::default(),
                 )
                 .await?;
             }

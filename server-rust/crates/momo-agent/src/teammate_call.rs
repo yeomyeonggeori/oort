@@ -591,8 +591,8 @@ pub struct ChannelCallValue {
     pub value: TeammateCallValue,
     /// 주인이 지금 공간의 활성 비게스트 사람인가(T6). 아니면 아무도 부르지 못한다.
     pub owner_standing: bool,
-    /// 그 채널에 저장된 읽는 단계(살아 있는 승인 행, 없으면 ①). 응답에는
-    /// [`reported_read_tier`]를 거쳐서만 나간다.
+    /// 그 채널에 저장된 읽는 단계(살아 있는 승인 행, 없으면 ①). 응답의 `readTier`는 이 값이
+    /// 아니라 집행 바닥을 [`reported_read_tier`]로 바꾼 것이다(#7085).
     pub stored_read_tier: crate::channel_read_grant::ChannelReadTier,
     /// `agent.connector_owner_human_id` — 앱 권한으로 도는 에이전트면 그 사람만 부른다(E3 · D16).
     /// 팀원 호출보다 앞선다(ADR-0193 D19 증보 T4 끝 문단).
@@ -609,22 +609,28 @@ const OWNER_STANDING_SQL: &str = "EXISTS (SELECT 1 FROM member h \
                            AND h.kind = 'human' AND h.status = 'active' AND h.deleted_at IS NULL \
                            AND wm.role <> 'guest')";
 
-/// Agent Port의 대화 읽기(`oort_conversation_read` · 일감 꼴의 시작 대화)가 바깥 연결에 대해
-/// 채널의 읽는 단계(ADR-0229 D3 · ADR-0162 N2)를 **집행하는가**. 지금은 아니다 — 승인 채널이면
-/// 그 채널의 지난 글까지 읽힌다(`momo-server`의 `gated_channel_page`). 그래서 읽는 응답은 저장된
-/// 단계가 아니라 지금 실제로 열린 범위(③)를 말한다: 저장된 ①을 말하면 화면이 「확인 전에도
-/// 채널 글로 읽힐 수 있어요」를 빼는데, 실제로는 읽힌다(ADR-0193 D19 증보 T2). 집행이 들어오는
-/// 칸이 이 값을 `true`로 바꾼다.
-pub const AGENT_PORT_READ_TIER_ENFORCED: bool = false;
+/// Agent Port의 대화 읽기(`oort_conversation_read` · 일감 꼴의 시작 대화 · 일감의 주변 글)가 바깥
+/// 연결에 대해 채널의 읽는 단계(ADR-0229 D3 · ADR-0162 N2)를 **집행하는가**. 집행한다(#6982 ·
+/// #6996): `momo-server`의 `gated_channel_page`가 [`crate::agent_port_read_floor`]의 바닥으로 쪽을
+/// 좁힌다. 그래서 읽는 응답은 그 바닥을 그대로 말한다(#7085). 끄면(`false`) 늘 ③ — 넓게 말하는
+/// 쪽으로 되돌아간다.
+pub const AGENT_PORT_READ_TIER_ENFORCED: bool = true;
 
-/// 읽는 응답이 싣는 읽는 단계 — 넓게 틀린다(좁게 말하지 않는다). [`AGENT_PORT_READ_TIER_ENFORCED`].
+/// 읽는 응답이 싣는 읽는 단계(#7085, ADR-0193 D19 증보 T2) — **집행과 같은 판정**의 결과
+/// (`floor` = [`crate::agent_port_read_floor`]가 그 자리에 돌려준 값, 서버의 대화 읽기가 쓰는 바로
+/// 그 값)를 단계 낱말로 바꾼다: 바닥 없음 = ③(행 없음 + 접근 층 꺼짐 · 저장된 ③ · DM), ② = ②,
+/// ① = ①(회수 행만 · 행 없음 + 접근 층 켬 포함). 실제로 읽히는 범위보다 좁게도 넓게도 말하지 않는다.
 pub fn reported_read_tier(
-    stored: crate::channel_read_grant::ChannelReadTier,
+    floor: Option<crate::channel_read_grant::AgentPortReadFloor>,
 ) -> crate::channel_read_grant::ChannelReadTier {
-    if AGENT_PORT_READ_TIER_ENFORCED {
-        stored
-    } else {
-        crate::channel_read_grant::ChannelReadTier::History
+    use crate::channel_read_grant::{AgentPortReadFloor, ChannelReadTier};
+    if !AGENT_PORT_READ_TIER_ENFORCED {
+        return ChannelReadTier::History;
+    }
+    match floor {
+        None => ChannelReadTier::History,
+        Some(AgentPortReadFloor::MentionThreadsOrSince(_)) => ChannelReadTier::SinceApproved,
+        Some(AgentPortReadFloor::MentionThreads) => ChannelReadTier::MentionThread,
     }
 }
 
@@ -742,7 +748,7 @@ fn stored_tier(
     row: &sqlx::postgres::PgRow,
 ) -> Result<crate::channel_read_grant::ChannelReadTier, DbError> {
     let raw: Option<String> = row.try_get("read_tier").map_err(DbError::from)?;
-    // 행이 없거나(회수 포함) 모르는 낱말이면 ①. 응답은 어차피 [`reported_read_tier`]를 거친다.
+    // 행이 없거나(회수 포함) 모르는 낱말이면 ①. 응답의 `readTier`는 이 값이 아니라 집행 바닥이다(#7085).
     Ok(raw
         .as_deref()
         .and_then(crate::channel_read_grant::ChannelReadTier::parse)
@@ -753,6 +759,8 @@ fn stored_tier(
 /// 채널을 지금 읽는가 · 저장된 읽는 단계.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConnectionChannelValue {
+    /// 그 연결의 에이전트 — 응답의 `readTier`를 집행 바닥으로 다시 판정할 때 쓴다(#7085).
+    pub agent_member_id: Uuid,
     pub channel_id: Uuid,
     pub value: TeammateCallValue,
     pub owner_reads_now: bool,
@@ -823,6 +831,7 @@ pub async fn connection_channel_values_in_tx(
         .map(|row| {
             let value: Option<String> = row.try_get("value").map_err(DbError::from)?;
             Ok(ConnectionChannelValue {
+                agent_member_id,
                 channel_id: row.try_get("channel_id").map_err(DbError::from)?,
                 value: TeammateCallValue::from_stored(value.as_deref()),
                 owner_reads_now: row.try_get("owner_reads_now").map_err(DbError::from)?,
@@ -2040,9 +2049,19 @@ mod tests {
                 );
             }
         }
-        for stored in ChannelReadTier::ALL {
-            assert_eq!(reported_read_tier(stored), ChannelReadTier::History);
-        }
+        // #7085: the read tier said is the enforced floor, word for word.
+        assert!(AGENT_PORT_READ_TIER_ENFORCED);
+        assert_eq!(reported_read_tier(None), ChannelReadTier::History);
+        assert_eq!(
+            reported_read_tier(Some(crate::AgentPortReadFloor::MentionThreadsOrSince(
+                chrono::Utc::now()
+            ))),
+            ChannelReadTier::SinceApproved
+        );
+        assert_eq!(
+            reported_read_tier(Some(crate::AgentPortReadFloor::MentionThreads)),
+            ChannelReadTier::MentionThread
+        );
         let open = |can_call, confirm_first| ReaderCall {
             can_call,
             confirm_first,
