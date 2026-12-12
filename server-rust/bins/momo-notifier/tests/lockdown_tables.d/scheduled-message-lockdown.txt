@@ -1,0 +1,5 @@
+# scheduled-message-lockdown (ADR-0208 D3): momo_app holds all four DML verbs,
+# relay/worker/notifier and every other role hold nothing.
+scheduled_message%
+expect-tables 2
+allow scheduled_message% momo_app SELECT,INSERT,UPDATE,DELETE

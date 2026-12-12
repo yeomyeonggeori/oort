@@ -1,0 +1,6 @@
+# file-collections-lockdown (#6648; ADR-0231 D6 · D7):
+# momo_app alone holds SELECT/INSERT/UPDATE/DELETE; every other role holds nothing.
+file_collection
+file_collection_item
+allow file_collection momo_app SELECT,INSERT,UPDATE,DELETE
+allow file_collection_item momo_app SELECT,INSERT,UPDATE,DELETE

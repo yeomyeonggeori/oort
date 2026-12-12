@@ -34,7 +34,7 @@ use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::Router;
 use momo_auth::{Principal, PrincipalKind};
 use momo_server::config::RateLimitConfig;
@@ -146,6 +146,18 @@ async fn serve(config: RateLimitConfig) -> Edge {
         .route(
             "/huddle-start",
             post(handled).route_layer(gate(MemberWrite::HuddleStart)),
+        )
+        .route(
+            "/group-dm-create",
+            post(handled).route_layer(gate(MemberWrite::GroupDmCreate)),
+        )
+        .route(
+            "/group-dm-rename",
+            post(handled).route_layer(gate(MemberWrite::GroupDmRename)),
+        )
+        .route(
+            "/search-messages",
+            get(handled).route_layer(gate(MemberWrite::MessageSearch)),
         )
         .route(
             "/chain",
@@ -399,4 +411,139 @@ async fn huddle_start_holds_humans_agents_and_work_hosts_to_the_same_budget() {
         6,
         "only the two admitted starts per credential reached the handler"
     );
+}
+
+#[tokio::test]
+async fn group_dm_create_and_rename_have_separate_member_write_budgets_and_survive_db_down() {
+    let edge = serve(RateLimitConfig {
+        group_dm_create_per_member_limit: 2,
+        group_dm_rename_per_member_limit: 1,
+        ..RateLimitConfig::default()
+    })
+    .await;
+    let alice = Uuid::new_v4();
+    let bob = Uuid::new_v4();
+
+    // Create budget is 2; 3rd is 429 + Retry-After even when Postgres is unreachable.
+    assert_eq!(edge.status("/group-dm-create", alice, "human").await, 201);
+    assert_eq!(edge.status("/group-dm-create", alice, "human").await, 201);
+    let refused_create = edge.post("/group-dm-create", Some(alice), "human").await;
+    assert_eq!(refused_create.status().as_u16(), 429);
+    let retry_create: u64 = refused_create
+        .headers()
+        .get("retry-after")
+        .expect("Retry-After")
+        .to_str()
+        .expect("ascii")
+        .parse()
+        .expect("whole seconds");
+    assert!((1..=60).contains(&retry_create));
+    assert_eq!(
+        refused_create.json::<Value>().await.expect("json"),
+        json!({"error": {"message": "rate limit exceeded"}})
+    );
+
+    // Exhausting create must NOT block alice's rename or bob's create.
+    assert_eq!(edge.status("/group-dm-create", bob, "human").await, 201);
+    assert_eq!(edge.status("/group-dm-rename", alice, "human").await, 201);
+    let refused_rename = edge.post("/group-dm-rename", Some(alice), "human").await;
+    assert_eq!(refused_rename.status().as_u16(), 429);
+    assert_eq!(
+        edge.hits.load(Ordering::SeqCst),
+        4,
+        "only the admitted calls (2 alice create, 1 bob create, 1 alice rename) reached the handler"
+    );
+}
+
+#[tokio::test]
+async fn message_search_enforces_per_member_budget_and_isolates_others_and_survives_db_down() {
+    let edge = serve(RateLimitConfig {
+        message_search_per_member_limit: 2,
+        message_send_per_member_limit: 50,
+        message_send_per_agent_limit: 100,
+        ..RateLimitConfig::default()
+    })
+    .await;
+    let alice = Uuid::new_v4();
+    let bob = Uuid::new_v4();
+
+    let search_get = |member: Option<Uuid>, kind: &str| {
+        let mut req = edge
+            .http
+            .get(format!("{}/search-messages", edge.base))
+            .header("x-kind", kind);
+        if let Some(m) = member {
+            req = req.header("x-member", m.to_string());
+        }
+        async move { req.send().await.expect("search get") }
+    };
+
+    // 1st and 2nd searches pass (stand_in_auth mints a distinct token_id per request, modelling
+    // two devices of the same member sharing one member_id bucket).
+    assert_eq!(
+        search_get(Some(alice), "human").await.status().as_u16(),
+        201
+    );
+    assert_eq!(
+        search_get(Some(alice), "human").await.status().as_u16(),
+        201
+    );
+
+    // 3rd search is 429 + Retry-After + standard envelope even with DB unreachable, and never
+    // invokes the handler.
+    let refused = search_get(Some(alice), "human").await;
+    assert_eq!(refused.status().as_u16(), 429);
+    let retry_after: u64 = refused
+        .headers()
+        .get("retry-after")
+        .expect("429 carries Retry-After")
+        .to_str()
+        .expect("ascii")
+        .parse()
+        .expect("whole seconds");
+    assert!((1..=60).contains(&retry_after));
+    assert_eq!(
+        refused.json::<Value>().await.expect("error envelope"),
+        json!({"error": {"message": "rate limit exceeded"}})
+    );
+
+    // Another member's search budget and Alice's send surface are untouched.
+    assert_eq!(search_get(Some(bob), "human").await.status().as_u16(), 201);
+    assert_eq!(edge.status("/send", alice, "human").await, 201);
+
+    // Agent and WorkHost credentials are held to the same search limit (never the agent send limit).
+    for kind in ["agent", "work_host"] {
+        let caller = Uuid::new_v4();
+        assert_eq!(search_get(Some(caller), kind).await.status().as_u16(), 201);
+        assert_eq!(search_get(Some(caller), kind).await.status().as_u16(), 201);
+        assert_eq!(
+            search_get(Some(caller), kind).await.status().as_u16(),
+            429,
+            "{kind} must be refused past message_search_per_member_limit"
+        );
+    }
+
+    assert_eq!(
+        edge.hits.load(Ordering::SeqCst),
+        8,
+        "only the admitted calls (2 alice search, 1 bob search, 1 alice send, 2 agent, 2 work_host) reached the handler"
+    );
+
+    // Positive control: limit 0 disables the search axis.
+    let unlimited = serve(RateLimitConfig {
+        message_search_per_member_limit: 0,
+        ..RateLimitConfig::default()
+    })
+    .await;
+    for _ in 0..5 {
+        let res = unlimited
+            .http
+            .get(format!("{}/search-messages", unlimited.base))
+            .header("x-member", alice.to_string())
+            .header("x-kind", "human")
+            .send()
+            .await
+            .expect("unlimited search");
+        assert_eq!(res.status().as_u16(), 201);
+    }
 }

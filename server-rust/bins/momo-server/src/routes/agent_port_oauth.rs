@@ -30,7 +30,7 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form, Json};
 use momo_auth::{
-    active_workspace_role, approve_hosted_oauth_request_in_tx, consume_hosted_oauth_code_in_tx,
+    approve_hosted_oauth_request_in_tx, consume_hosted_oauth_code_in_tx,
     deny_hosted_oauth_request_in_tx, hosted_oauth_access_workspace_id,
     hosted_oauth_code_workspace_id, hosted_oauth_refresh_workspace_id, hosted_oauth_request_key,
     list_oauth_candidates_in_tx, lock_hosted_oauth_code_in_tx,
@@ -58,6 +58,7 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::dev_login_oauth;
+use crate::routes::hosted_agent_connections::expire_waiting_oauth_connections_as_admin_in_tx;
 use crate::routes::shared::{agent_tenant_tx, require_human, settle_db, workspace_scope};
 use crate::AppState;
 
@@ -142,10 +143,13 @@ pub(super) fn found(location: &str) -> Response {
 // Metadata (RFC 9728, RFC 8414)
 // ---------------------------------------------------------------------------
 
-/// `GET /.well-known/oauth-protected-resource/v1/mcp/agent-port`
+/// `GET /.well-known/oauth-protected-resource/v1/mcp/agent-port` and
+/// `GET /.well-known/oauth-protected-resource`
 ///
 /// Path-specific per RFC 9728 §3.1: the resource identifier carries a path, so
 /// its metadata lives under the well-known prefix followed by that exact path.
+/// ADR-0162 증보 11 OA2 mounts the path-less address on this same handler, so the
+/// two answer the same bytes (the Agent Port's one resource) and are 404 together.
 /// A request for any other path never reaches this handler.
 pub async fn protected_resource(State(state): State<AppState>) -> Response {
     let oauth = &state.agent_port.config.oauth;
@@ -357,23 +361,6 @@ fn verified_claims(
         .map_err(|_| ApiError::not_found("not found"))
 }
 
-async fn require_admin(
-    conn: &mut momo_db::PgConnection,
-    workspace_id: uuid::Uuid,
-    actor_member_id: uuid::Uuid,
-) -> Result<Result<(), ApiError>, momo_db::DbError> {
-    if active_workspace_role(conn, workspace_id, actor_member_id)
-        .await?
-        .is_some_and(|role| role.is_admin())
-    {
-        Ok(Ok(()))
-    } else {
-        // Non-enumerable: an ordinary member learns nothing about whether a
-        // pending authorization request exists.
-        Ok(Err(ApiError::not_found("not found")))
-    }
-}
-
 /// `GET /v1/workspaces/{ws}/oauth/authorization-requests/preview`
 pub async fn preview(
     State(state): State<AppState>,
@@ -398,10 +385,49 @@ pub async fn preview(
         "hosted_oauth.preview",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
-                    return Ok(Err(error));
+                let Some(qual) =
+                    momo_agent::member_qualification_in_tx(conn, workspace_id, actor_member_id)
+                        .await?
+                else {
+                    return Ok(Err(ApiError::not_found("not found")));
+                };
+                if !qual.is_active_non_guest_human() {
+                    return Ok(Err(ApiError::not_found("not found")));
                 }
-                Ok(Ok(list_oauth_candidates_in_tx(conn, workspace_id).await?))
+                // ADR-0162 증보 11 OA1: a waiting connection past its deadline is
+                // expired here (and audited once) — on an admin's request only
+                // (#6651). A non-admin's preview, including its 404, writes
+                // nothing; the candidate list compares the deadline itself.
+                let is_admin = expire_waiting_oauth_connections_as_admin_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_member_id,
+                )
+                .await?;
+                let all_candidates = list_oauth_candidates_in_tx(conn, workspace_id).await?;
+                let mut candidates = Vec::with_capacity(all_candidates.len());
+                for candidate in all_candidates {
+                    let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                        conn,
+                        workspace_id,
+                        candidate.agent_member_id,
+                    )
+                    .await?
+                    else {
+                        continue;
+                    };
+                    if momo_agent::agent_connection_manager_authorizes(
+                        &subject,
+                        actor_member_id,
+                        Some(qual),
+                    ) {
+                        candidates.push(candidate);
+                    }
+                }
+                if !is_admin && candidates.is_empty() {
+                    return Ok(Err(ApiError::not_found("not found")));
+                }
+                Ok(Ok(candidates))
             })
         })
         .await,
@@ -495,9 +521,26 @@ async fn decide(
         "hosted_oauth.decide",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
-                    return Ok(Err(error));
+                if crate::routes::hosted_agent_connections::require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor_member_id,
+                )
+                .await?
+                .is_err()
+                {
+                    return Ok(Err(ApiError::not_found("not found")));
                 }
+                // ADR-0162 증보 11 OA1: a late decision meets an expired row
+                // (swept on an admin's request; a non-admin owner's late decision
+                // is refused by the ledger's own deadline check and writes nothing).
+                expire_waiting_oauth_connections_as_admin_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_member_id,
+                )
+                .await?;
                 if !approve {
                     let denied = deny_hosted_oauth_request_in_tx(
                         conn,
@@ -636,7 +679,7 @@ fn refusal_error(refusal: HostedOauthRefusal) -> ApiError {
         HostedOauthRefusal::NotFound | HostedOauthRefusal::Expired => {
             ApiError::not_found("not found")
         }
-        HostedOauthRefusal::WrongState => ApiError::new(
+        HostedOauthRefusal::WrongState | HostedOauthRefusal::DeadlinePassed => ApiError::new(
             StatusCode::CONFLICT,
             "connection is not awaiting authorization",
         ),

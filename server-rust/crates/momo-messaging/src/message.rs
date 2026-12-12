@@ -3,16 +3,18 @@
 //! [`send_message_in_tx`] is the whole invariant story in one function, and it
 //! mirrors Swift `MessageRoutes.swift:123-282` step for step:
 //!
-//! 1. **gapless seq (invariant #4).** A single statement row-locks the channel's
-//!    `channel_seq` row (`UPDATE channel_seq SET last_seq = last_seq + 1 …
-//!    RETURNING`) and inserts the message with that seq in the same statement.
+//! 1. **gapless seq (invariant #4).** Row-locks the channel's `channel_seq` row
+//!    (`SELECT last_seq FROM channel_seq WHERE channel_id = $1 FOR NO KEY UPDATE`),
+//!    attempts the idempotent message insert with `last_seq + 1`, and advances
+//!    `channel_seq.last_seq` **only when a new row was inserted**.
 //!    The row lock serializes concurrent sends to one channel, so seqs are
-//!    contiguous; `message_seq_uniq UNIQUE(channel_id, seq)` (`001_init.sql:184`)
-//!    is the DB backstop if anyone ever swaps the lock for a non-serial scheme.
+//!    contiguous and a deduped retry never bumps `channel_seq.last_seq`;
+//!    `message_seq_uniq UNIQUE(channel_id, seq)` (`001_init.sql:184`) is the DB
+//!    backstop if anyone ever swaps the lock for a non-serial scheme.
 //! 2. **idempotency.** `ON CONFLICT (channel_id, author_member_id, client_msg_id)
-//!    DO NOTHING` makes a retried send a no-op; on a 0-row insert we re-select the
-//!    prior row and return its original seq (exactly-once *effect*). A retry emits
-//!    no second broadcast.
+//!    DO NOTHING` makes a retried send a no-op; on a 0-row insert we leave
+//!    `channel_seq.last_seq` untouched, re-select the prior row and return its
+//!    original seq (exactly-once *effect*). A retry emits no second broadcast.
 //! 3. **single write path + atomicity (invariant #3).** The broadcast is enqueued
 //!    through [`momo_outbox::emit_outbox`] — the workspace's only sanctioned
 //!    outbox egress — on the *same* connection/transaction as the message insert.
@@ -57,9 +59,9 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::attachment::{
-    decode_paged_attachments, link_attachments_in_tx, message_attachments_in_tx,
-    message_attachments_without_media_in_tx, AttachmentLinkRejected, MessageAttachment,
-    PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
+    decode_paged_attachments, link_attachments_for_message_send_in_tx, link_attachments_in_tx,
+    message_attachments_in_tx, message_attachments_without_media_in_tx, AttachmentLinkRejected,
+    MessageAttachment, PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
 };
 use crate::error::{MessagingError, ProvenanceRejected};
 use crate::interaction::{opening_stream_props, STREAM_PROPS_KEY};
@@ -694,10 +696,16 @@ pub enum SendRejected {
     Attachment(#[from] AttachmentLinkRejected),
     /// ADR-0177 증보 D17 (#5822): a retry whose `client_msg_id` names a message this sender can no
     /// longer read — it is below the floor they set by leaving the 1:1. Nothing was inserted (the
-    /// idempotency conflict proves the row exists), and the bumped seq must roll back with the
-    /// transaction like every other refusal.
+    /// idempotency conflict proves the row exists), `channel_seq.last_seq` was not advanced, and
+    /// the transaction rolls back like every other refusal.
     #[error("the retried message is from before this conversation was left")]
     BeforeHistoryFloor,
+    /// ADR-0229 R22 (#6666): the channel is an archived public or private channel. Refused before
+    /// the insert when the archive was already visible, or right after it when the archive
+    /// committed while this send waited on the channel row — either way the transaction must roll
+    /// back (`crate::archive_guard`).
+    #[error("this channel is archived and takes no new writes")]
+    ChannelArchived,
 }
 
 /// What the idempotent insert found.
@@ -706,6 +714,8 @@ enum Inserted {
     Row(Box<StoredMessage>, bool),
     /// The `client_msg_id` conflicted with a row the transaction cannot read (ADR-0177 증보 D17).
     HiddenDuplicate,
+    /// ADR-0229 R22 (#6666): the channel is archived. See [`insert_message_in_tx`].
+    ChannelArchived,
 }
 
 impl Inserted {
@@ -715,19 +725,34 @@ impl Inserted {
         match self {
             Inserted::Row(message, deduped) => Ok((*message, deduped)),
             Inserted::HiddenDuplicate => Err(DbError::from(sqlx::Error::RowNotFound)),
+            // ADR-0229 R22 (#6666): the paths with no rejection channel (server-composed lines, an
+            // agent's answer, a run line) fail exactly as a send into an unknown channel does —
+            // an error the caller propagates, so its transaction rolls back and nothing lands.
+            Inserted::ChannelArchived => Err(DbError::from(sqlx::Error::RowNotFound)),
         }
     }
 }
 
-/// Steps 1+2 of the spine: row-locked seq bump and idempotent insert, in one
-/// statement. Returns the stored row and whether it was a dedup hit.
+/// Steps 1+2 of the spine: row-locked seq allocation and idempotent insert,
+/// advancing `channel_seq.last_seq` only when a new row is actually inserted.
+/// Returns the stored row and whether it was a dedup hit.
 ///
 /// Split out of [`send_message_in_tx`] (B1.2) so a caller can interleave work
 /// between the insert and the broadcast — specifically the mention pass, which
 /// must run *before* the payload is built because Swift's payload carries
-/// `props.mention_member_ids`. The statement itself is byte-for-byte the B1 one,
-/// plus `sent_via` (ADR-0216 D8): `NULL` — the column's own default — for every caller
-/// but the developer-token send, so nothing any other path writes changes.
+/// `props.mention_member_ids`. Also carries `sent_via` (ADR-0216 D8): `NULL` —
+/// the column's own default — for every caller but the developer-token send, so
+/// nothing any other path writes changes.
+///
+/// Why the seq bump is conditional instead of a data-modifying CTE (#6719):
+/// in PostgreSQL a `WITH bumped AS (UPDATE channel_seq ...)` CTE always runs
+/// to completion even when the outer `INSERT ... ON CONFLICT DO NOTHING` inserts
+/// 0 rows. Committing a deduped retry after that CTE leaves `channel_seq.last_seq`
+/// ahead of `MAX(message.seq)`, which inflates other members' unread counts and
+/// creates seq gaps for subsequent messages. Locking `channel_seq` first with
+/// `FOR NO KEY UPDATE` keeps the exact same per-channel serialization and lock
+/// order, while updating `last_seq` only in the `Some(row)` arm keeps retries
+/// side-effect-free.
 ///
 /// `sent_via` is a parameter of the spine rather than a field of [`NewMessage`] on
 /// purpose. `NewMessage` is built as a literal by dozens of producers, and a field there
@@ -745,25 +770,44 @@ async fn insert_message_in_tx(
     sent_via: Option<SentVia>,
     also_in_channel: bool,
 ) -> Result<Inserted, DbError> {
+    // ADR-0229 R22 (#6666) — an archived public/private channel takes no message, from any
+    // producer. Read first so a refused send writes nothing at all (not even the seq bump), and
+    // read again after the insert below (see there).
+    if crate::archive_guard::channel_archived_in_tx(&mut *conn, input.channel_id).await? {
+        return Ok(Inserted::ChannelArchived);
+    }
+    let channel_id = input.channel_id;
+
     let hlc_ts = input
         .hlc_ts
         .unwrap_or_else(|| Utc::now().timestamp_millis());
     let hlc_count = input.hlc_count.unwrap_or(0);
 
-    // Step 1+2: row-lock seq bump + idempotent insert in one statement.
+    // Step 1: Row-lock `channel_seq` before inserting, without advancing `last_seq` yet.
+    // `FOR NO KEY UPDATE` matches the lock strength the old `UPDATE` acquired, serializing
+    // concurrent sends and concurrent retries on the same channel (under READ COMMITTED,
+    // waiting callers re-read the committed `last_seq` via EvalPlanQual on wake-up).
+    let current_seq: Option<i64> = sqlx::query_scalar(
+        "SELECT last_seq FROM channel_seq WHERE channel_id = $1 FOR NO KEY UPDATE",
+    )
+    .bind(input.channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(current_seq) = current_seq else {
+        return Err(DbError::from(sqlx::Error::RowNotFound));
+    };
+    let next_seq = current_seq + 1;
+
+    // Step 2: Idempotent insert with the candidate seq. A duplicate
+    // `(channel_id, author_member_id, client_msg_id)` hits `ON CONFLICT DO NOTHING`,
+    // inserts 0 rows, fires no `AFTER INSERT` triggers, and leaves `channel_seq.last_seq`
+    // unchanged.
     let insert_sql = format!(
-        "WITH bumped AS ( \
-           UPDATE channel_seq \
-              SET last_seq = last_seq + 1 \
-            WHERE channel_id = $1 \
-           RETURNING last_seq AS seq \
-         ) \
-         INSERT INTO message \
+        "INSERT INTO message \
            (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, \
             type, body, props, root_id, reply_to_id, client_msg_id, run_id, sent_via, \
             also_in_channel) \
-         SELECT $2, $1, b.seq, $3, $4, $5, $6::message_type, $7, $8, $9, $10, $11, $12, $13, $14 \
-           FROM bumped b \
+         VALUES ($2, $1, $15, $3, $4, $5, $6::message_type, $7, $8, $9, $10, $11, $12, $13, $14) \
          ON CONFLICT (channel_id, author_member_id, client_msg_id) DO NOTHING \
          RETURNING {STORED_COLS}"
     );
@@ -782,15 +826,27 @@ async fn insert_message_in_tx(
         .bind(input.run_id)
         .bind(sent_via.map(SentVia::as_db_label))
         .bind(also_in_channel)
+        .bind(next_seq)
         .fetch_optional(&mut *conn)
         .await?;
 
     let inserted = match inserted {
-        Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), false),
+        Some(row) => {
+            // Step 3: Commit the seq bump ONLY when a row was actually inserted.
+            // `message_last_readable_seq_trg` (AFTER INSERT) has already updated
+            // `last_readable_seq`; updating only `last_seq` preserves it.
+            sqlx::query("UPDATE channel_seq SET last_seq = $2 WHERE channel_id = $1")
+                .bind(input.channel_id)
+                .bind(next_seq)
+                .execute(&mut *conn)
+                .await?;
+            Inserted::Row(Box::new(decode_stored(&row)?), false)
+        }
         None => {
             // 0 rows → idempotency hit: re-select the prior message and return
             // its original seq (exactly-once effect). Only reachable with a
-            // non-NULL client_msg_id (NULL never conflicts).
+            // non-NULL client_msg_id (NULL never conflicts). `channel_seq` was
+            // locked in Step 1 and never bumped.
             let select_sql = format!(
                 "SELECT {STORED_COLS} FROM message \
                   WHERE channel_id = $1 AND author_member_id = $2 AND client_msg_id = $3"
@@ -804,26 +860,88 @@ async fn insert_message_in_tx(
             match existing {
                 Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), true),
                 None => {
-                    // No visible prior row and no insert. Either the channel_seq row was absent
-                    // (unknown channel — nothing was attempted), or the insert DID conflict and the
-                    // earlier row is hidden from this transaction by a `message` read policy
-                    // (ADR-0177 증보 D17: a retry from before the sender left the 1:1).
-                    let channel_known: bool = sqlx::query_scalar(
-                        "SELECT EXISTS (SELECT 1 FROM channel_seq WHERE channel_id = $1)",
-                    )
-                    .bind(input.channel_id)
-                    .fetch_one(&mut *conn)
-                    .await?;
-                    if !channel_known {
-                        return Err(DbError::from(sqlx::Error::RowNotFound));
-                    }
+                    // `channel_seq` existed in Step 1 (unknown channels already
+                    // returned `RowNotFound`), so the insert DID conflict and the
+                    // earlier row is hidden from this transaction by a `message`
+                    // read policy (ADR-0177 증보 D17: a retry from before the
+                    // sender left the 1:1).
                     Inserted::HiddenDuplicate
                 }
             }
         }
     };
 
+    // ADR-0229 R22 (#6666) — the second read, and the one that closes the race. The insert's
+    // `message.channel_id` foreign key took `KEY SHARE` on the channel row, which conflicts with
+    // the `FOR UPDATE` an archive holds (`lock_channel_archive_target_in_tx`). So either the archive
+    // committed before that lock was granted — and this new statement sees it — or the archive is
+    // now waiting for this transaction and will land after the message. The caller gets the
+    // refusal and must roll back (every caller propagates it).
+    if crate::archive_guard::channel_archived_in_tx(&mut *conn, channel_id).await? {
+        return Ok(Inserted::ChannelArchived);
+    }
+
     Ok(inserted)
+}
+
+/// Source tag stamped on server-composed subscription / personal-agent notices
+/// (`momo_agent::SUBSCRIPTION_NOTICE_SOURCE`).
+pub const SUBSCRIPTION_NOTICE_SOURCE: &str = "server.subscription_agent.notice.v1";
+
+/// Guest-safe nameless copy for a `non_owner` personal-agent notice (#6521).
+/// Carries 0 chars of owner display name or owner id.
+pub const GUEST_NON_OWNER_NOTICE_BODY: &str =
+    "개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.";
+
+/// Guest-safe nameless copy for a `connector_non_owner` notice (#6521).
+/// Carries 0 chars of owner display name or owner id.
+pub const GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY: &str =
+    "이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.";
+
+/// Returns the guest-safe nameless notice sentence for a server-written
+/// subscription/connector non-owner notice `kind`, or `None` for any other kind.
+pub fn guest_redacted_subscription_notice_body_by_kind(kind: &str) -> Option<&'static str> {
+    match kind {
+        "non_owner" => Some(GUEST_NON_OWNER_NOTICE_BODY),
+        "connector_non_owner" => Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY),
+        _ => None,
+    }
+}
+
+/// If `props` marks a server-written non-owner notice that names an owner in
+/// `message.body`, returns the guest-safe nameless replacement body (#6521).
+pub fn guest_redacted_subscription_notice_body(props: &Value) -> Option<&'static str> {
+    if props.get("source").and_then(Value::as_str) != Some(SUBSCRIPTION_NOTICE_SOURCE) {
+        return None;
+    }
+    props
+        .get("subscription_notice")
+        .and_then(Value::as_str)
+        .and_then(guest_redacted_subscription_notice_body_by_kind)
+}
+
+/// Apply guest-viewer owner-name redaction in place across a history/replies page
+/// (covering both each message's own body and any quoted `reply_to` body).
+/// Deleted tombstones remain untouched (`body = None`).
+pub fn redact_paged_messages_for_guest(messages: &mut [PagedMessage]) {
+    for paged in messages {
+        if paged.message.deleted_at.is_none() && paged.message.state != "deleted" {
+            if let Some(redacted) = guest_redacted_subscription_notice_body(&paged.message.props) {
+                paged.message.body = Some(redacted.to_string());
+            }
+        }
+        if let Some(quoted) = paged.reply_to.as_mut() {
+            if quoted.deleted_at.is_none() && quoted.state != "deleted" {
+                if let Some(redacted) = quoted
+                    .subscription_notice_kind
+                    .as_deref()
+                    .and_then(guest_redacted_subscription_notice_body_by_kind)
+                {
+                    quoted.body = Some(redacted.to_string());
+                }
+            }
+        }
+    }
 }
 
 /// Step 3 (+ the optional B1.2 mention pass): finish a send by enqueuing the
@@ -843,6 +961,7 @@ async fn finish_send_in_tx(
     threads: ThreadPolicy,
     attachments_policy: AttachmentPolicy,
     refs: &[MessageRefStub],
+    broadcast_body_override: Option<&str>,
 ) -> Result<SentMessage, DbError> {
     if deduped {
         // A retry still reports the root's rollup: the caller asked "what is
@@ -953,7 +1072,17 @@ async fn finish_send_in_tx(
     };
 
     // ADR-0216 D8 · ADR-0226 D5 — the payload describes the row, marker and ref stubs included.
-    let payload = stored_broadcast_payload(workspace_id, &message, &attachments, refs);
+    // #6521: when a non-owner notice is posted into a channel with an active guest,
+    // `broadcast_body_override` emits the nameless sentence on the shared channel
+    // realtime stream while Postgres keeps the member sentence for non-guest reads.
+    let payload = match broadcast_body_override {
+        Some(redacted_body) => {
+            let mut broadcast_message = message.clone();
+            broadcast_message.body = Some(redacted_body.to_string());
+            stored_broadcast_payload(workspace_id, &broadcast_message, &attachments, refs)
+        }
+        None => stored_broadcast_payload(workspace_id, &message, &attachments, refs),
+    };
     let outbox_id = emit_outbox(
         &mut *conn,
         workspace_id,
@@ -1035,6 +1164,7 @@ pub async fn send_message_in_tx(
         ThreadPolicy::Skip,
         AttachmentPolicy::Skip,
         &[],
+        None,
     )
     .await
 }
@@ -1068,6 +1198,19 @@ pub async fn send_thread_notice_in_tx(
     workspace_id: Uuid,
     input: NewMessage,
 ) -> Result<SentMessage, DbError> {
+    send_thread_notice_with_broadcast_body_in_tx(conn, workspace_id, input, None).await
+}
+
+/// [`send_thread_notice_in_tx`] with an optional `broadcast_body_override`
+/// emitted in the channel `message.new` outbox payload (#6521: keeps the stored
+/// member sentence in Postgres while preventing guest subscribers on a channel
+/// from receiving an owner display name over realtime).
+pub async fn send_thread_notice_with_broadcast_body_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+    broadcast_body_override: Option<&str>,
+) -> Result<SentMessage, DbError> {
     let (message, deduped) = insert_message_in_tx(conn, workspace_id, input, None, false)
         .await?
         .into_row()?;
@@ -1080,6 +1223,7 @@ pub async fn send_thread_notice_in_tx(
         ThreadPolicy::Maintain,
         AttachmentPolicy::Skip,
         &[],
+        broadcast_body_override,
     )
     .await
 }
@@ -1140,6 +1284,7 @@ pub async fn send_thread_notice_with_run_pictures_in_tx(
         ThreadPolicy::Maintain,
         AttachmentPolicy::ProjectWithoutMedia,
         &[],
+        None,
     )
     .await?))
 }
@@ -1323,6 +1468,7 @@ where
         match insert_message_in_tx(conn, workspace_id, input, sent_via, also_in_channel).await? {
             Inserted::Row(message, deduped) => (*message, deduped),
             Inserted::HiddenDuplicate => return Ok(Err(SendRejected::BeforeHistoryFloor)),
+            Inserted::ChannelArchived => return Ok(Err(SendRejected::ChannelArchived)),
         };
 
     if let Some(signature) = signature {
@@ -1345,7 +1491,7 @@ where
     // attachment already linked — to this very message — and refuse a request
     // that had in fact succeeded.
     if !deduped && !attachment_ids.is_empty() {
-        if let Err(rejected) = link_attachments_in_tx(
+        if let Err(rejected) = link_attachments_for_message_send_in_tx(
             &mut *conn,
             workspace_id,
             channel_id,
@@ -1374,6 +1520,7 @@ where
         ThreadPolicy::Maintain,
         AttachmentPolicy::Project,
         &ref_stubs,
+        None,
     )
     .await?;
 
@@ -1835,6 +1982,10 @@ pub struct QuotedMessage {
     /// depending on which path resolved it. The projection therefore states the
     /// client's predicate in SQL rather than trusting the writers.
     pub props_kind: Option<String>,
+    /// Server-stamped `props->>'subscription_notice'` when `props->>'source'`
+    /// matches [`SUBSCRIPTION_NOTICE_SOURCE`] on a live quoted row (#6521).
+    /// Internal read metadata used for guest redaction; never serialized.
+    pub subscription_notice_kind: Option<String>,
 }
 
 /// The history/replies column list with the rollup join attached. Column names
@@ -1856,7 +2007,12 @@ const PAGED_COLS: &str = "m.id, m.workspace_id, m.channel_id, m.seq, m.hlc_ts, m
            AND jsonb_typeof(q.props->'kind') = 'string' \
            AND (q.props->>'kind') <> '' \
           THEN q.props->>'kind' \
-     END AS quote_props_kind";
+     END AS quote_props_kind, \
+     CASE WHEN q.state::text <> 'deleted' \
+           AND q.deleted_at IS NULL \
+           AND q.props->>'source' = 'server.subscription_agent.notice.v1' \
+          THEN q.props->>'subscription_notice' \
+     END AS quote_subscription_notice_kind";
 
 /// [`PAGED_COLS`] plus the attachment aggregate. A second constant rather than
 /// an extension of the first because `interaction.rs` keeps its own column list
@@ -1915,6 +2071,7 @@ fn decode_quoted(row: &sqlx::postgres::PgRow) -> Result<Option<QuotedMessage>, s
         deleted_at: row.try_get("quote_deleted_at")?,
         quotes_another: row.try_get("quote_quotes_another")?,
         props_kind: row.try_get("quote_props_kind")?,
+        subscription_notice_kind: row.try_get("quote_subscription_notice_kind")?,
     }))
 }
 
@@ -3468,5 +3625,125 @@ mod tests {
             json!(crate::interaction::OPENING_STREAM_REV)
         );
         assert_eq!(opened.props[STREAM_PROPS_KEY]["streaming"], json!(true));
+    }
+
+    #[test]
+    fn guest_redaction_strips_owner_name_from_non_owner_notices_and_quotes() {
+        let owner_name = "비공개주인별명";
+        let now = DateTime::from_timestamp_millis(1_700_000_000_000).expect("ts");
+        let notice_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "non_owner",
+            "notice_for_member_id": Uuid::from_u128(9).to_string(),
+        });
+        let connector_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "connector_non_owner",
+            "notice_for_member_id": Uuid::from_u128(9).to_string(),
+        });
+        let other_notice_props = json!({
+            "source": SUBSCRIPTION_NOTICE_SOURCE,
+            "subscription_notice": "disabled",
+        });
+
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&notice_props),
+            Some(GUEST_NON_OWNER_NOTICE_BODY)
+        );
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&connector_props),
+            Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY)
+        );
+        assert_eq!(
+            guest_redacted_subscription_notice_body(&other_notice_props),
+            None
+        );
+        assert!(!GUEST_NON_OWNER_NOTICE_BODY.contains(owner_name));
+        assert!(!GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY.contains(owner_name));
+
+        let mut pages = vec![
+            PagedMessage {
+                message: StoredMessage {
+                    id: Uuid::from_u128(1),
+                    workspace_id: Uuid::from_u128(2),
+                    channel_id: Uuid::from_u128(3),
+                    seq: 1,
+                    hlc_ts: 0,
+                    hlc_count: 0,
+                    author_member_id: Uuid::from_u128(4),
+                    message_type: MessageType::Text,
+                    state: "sent".into(),
+                    body: Some(format!(
+                        "{owner_name}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+                    )),
+                    props: notice_props,
+                    root_id: None,
+                    reply_to_id: None,
+                    created_at: now,
+                    edited_at: None,
+                    deleted_at: None,
+                    sent_via: None,
+                    also_in_channel: false,
+                },
+                thread: None,
+                reply_to: Some(QuotedMessage {
+                    id: Uuid::from_u128(5),
+                    seq: 0,
+                    author_member_id: Uuid::from_u128(4),
+                    message_type: MessageType::Text,
+                    body: Some(format!(
+                        "{owner_name}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요."
+                    )),
+                    state: "sent".into(),
+                    edited_at: None,
+                    deleted_at: None,
+                    quotes_another: false,
+                    props_kind: None,
+                    subscription_notice_kind: Some("non_owner".into()),
+                }),
+                attachments: Vec::new(),
+            },
+            PagedMessage {
+                message: StoredMessage {
+                    id: Uuid::from_u128(6),
+                    workspace_id: Uuid::from_u128(2),
+                    channel_id: Uuid::from_u128(3),
+                    seq: 2,
+                    hlc_ts: 0,
+                    hlc_count: 0,
+                    author_member_id: Uuid::from_u128(7),
+                    message_type: MessageType::Text,
+                    state: "sent".into(),
+                    body: Some("일반 대화는 그대로".into()),
+                    props: json!({}),
+                    root_id: None,
+                    reply_to_id: None,
+                    created_at: now,
+                    edited_at: None,
+                    deleted_at: None,
+                    sent_via: None,
+                    also_in_channel: false,
+                },
+                thread: None,
+                reply_to: None,
+                attachments: Vec::new(),
+            },
+        ];
+
+        redact_paged_messages_for_guest(&mut pages);
+
+        let redacted_body = pages[0].message.body.as_deref().unwrap();
+        assert_eq!(redacted_body, GUEST_NON_OWNER_NOTICE_BODY);
+        assert!(!redacted_body.contains(owner_name));
+
+        let redacted_quote = pages[0].reply_to.as_ref().unwrap().body.as_deref().unwrap();
+        assert_eq!(redacted_quote, GUEST_NON_OWNER_NOTICE_BODY);
+        assert!(!redacted_quote.contains(owner_name));
+
+        assert_eq!(
+            pages[1].message.body.as_deref(),
+            Some("일반 대화는 그대로"),
+            "ordinary messages stay untouched"
+        );
     }
 }

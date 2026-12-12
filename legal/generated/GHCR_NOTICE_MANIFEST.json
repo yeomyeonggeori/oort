@@ -7,15 +7,15 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "b7ab551def3cbdfd15012be885e72d51f6154131ec8dcc95526fc642b0a30393",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "b20c100ba1e687d027e1ee035428b2f144f735b154e88438b9a1a22071f79fbe",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "ad47cb710d2fe38d6740e1a1b1f6cd2ad5f33832d6d3e9d4631be974983aa762"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540",
-    "server_rust_cargo_lock_sha256": "d8ad92832ee6be77aa5b02cd991963a4fe86d27fbd0f7e5fc68ca07559310ba9",
+    "clients_web_package_lock_sha256": "1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26",
+    "server_rust_cargo_lock_sha256": "baf3d22752c1a7b2720c2a463f4d2ff8766ac41d85e60c3c7aaed1076d7c35b6",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
       "Apache-2.0.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "b7ab551def3cbdfd15012be885e72d51f6154131ec8dcc95526fc642b0a30393",
-    "sha256_manifest_sha256": "3ea833cb24dc68a5668fa7e891687b75d995c50a55eaec4c68655f7127bf5eee"
+    "bundle_sha256": "b20c100ba1e687d027e1ee035428b2f144f735b154e88438b9a1a22071f79fbe",
+    "sha256_manifest_sha256": "e273adcb79434e5708bf1964dfea7b6bf776664b9ad73d88ee6f906195d15728"
   },
   "packages": [
     {
@@ -6047,7 +6047,7 @@
       "repository": "https://github.com/serde-rs/json",
       "source": "package-tree",
       "spdx": "MIT OR Apache-2.0",
-      "version": "1.0.151"
+      "version": "1.0.157"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works",
@@ -15324,7 +15324,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BSD-3-Clause",
-      "version": "7.6.5"
+      "version": "7.6.6"
     },
     {
       "copyright": "Copyright Mathias Bynens <https://mathiasbynens.be/>",

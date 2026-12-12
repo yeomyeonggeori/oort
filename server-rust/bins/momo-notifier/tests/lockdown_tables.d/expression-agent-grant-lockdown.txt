@@ -1,0 +1,7 @@
+# expression-agent-grant-lockdown (#6069; ADR-0218 증보 13 §19 Y2.1 · Y2.3): momo_app alone holds
+# SELECT/INSERT/UPDATE on grants and SELECT/INSERT/UPDATE/DELETE on calls (also measured by
+# expression_self_register_pg::only_the_api_holds_the_grant_tables).
+expression_agent_call
+expression_agent_grant
+allow expression_agent_call momo_app SELECT,INSERT,UPDATE,DELETE
+allow expression_agent_grant momo_app SELECT,INSERT,UPDATE

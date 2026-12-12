@@ -1,0 +1,5 @@
+# self-media-token-lockdown (#4820 C2a L6; ADR-0218 G4):
+# momo_app holds SELECT/UPDATE; momo_worker holds SELECT/INSERT/DELETE; every other role holds nothing.
+self_media_token
+allow self_media_token momo_app SELECT,UPDATE
+allow self_media_token momo_worker SELECT,INSERT,DELETE

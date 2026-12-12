@@ -43,6 +43,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::{DateTime, Duration, Utc};
 use momo_agent::approval::{
@@ -66,7 +67,7 @@ use crate::dto::{
     WorkItemHandoffNotificationQuery, WorkItemPendingHandoffDto,
 };
 use crate::error::ApiError;
-use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope};
+use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope, DbRejectable};
 use crate::routes::work_items::{checked_text_no_cf, person_session, DEFAULT_PAGE, MAX_PAGE};
 use crate::AppState;
 
@@ -76,6 +77,71 @@ pub const HANDOFF_NO_ADMIN_CHANNEL_NOTICE: &str = "담당자가 떠난 일감이
 
 /// `props.kind` of the fallback channel notice message.
 pub const HANDOFF_NOTICE_PROPS_KIND: &str = "work_item_handoff_notice";
+
+/// Display name of the workspace's dedicated non-login system author for fallback no-admin
+/// channel notices (#6534).
+pub const HANDOFF_SYSTEM_AUTHOR_DISPLAY_NAME: &str = "System";
+
+/// Machine code for retryable Postgres lock / deadlock / serialization contention on work-item
+/// and handoff-coupled membership paths (#6564 Acceptance #3, aligned with ADR-0222 #6463).
+pub const CODE_WORK_ITEM_LOCK_CONFLICT: &str = "work_item_lock_conflict";
+
+/// `Retry-After` seconds sent with retryable `409 Conflict` lock/deadlock responses (#6564).
+pub const WORK_ITEM_LOCK_RETRY_AFTER_SECONDS: u64 = 1;
+
+const SQLSTATE_DEADLOCK_DETECTED: &str = "40P01";
+const SQLSTATE_LOCK_NOT_AVAILABLE: &str = "55P03";
+const SQLSTATE_SERIALIZATION_FAILURE: &str = "40001";
+
+/// Maximum re-lock iterations for [`submit_work_item_question_in_tx`] when concurrent reassignments
+/// keep changing `work_item.assignee_member_id` between peek and `work_item FOR UPDATE` (#6564).
+const MAX_QUESTION_ASSIGNEE_LOCK_ATTEMPTS: usize = 8;
+
+/// Return the Postgres SQLSTATE when `error` is a retryable lock/deadlock/serialization failure
+/// (`40P01` deadlock_detected, `55P03` lock_not_available, `40001` serialization_failure).
+///
+/// Used both to stop [`post_no_admin_channel_notice_guarded_in_tx`] from swallowing lock/deadlock
+/// errors inside its SAVEPOINT and to map them in [`settle_work_item_db`] to retryable `409`
+/// responses instead of opaque `500`s (#6564 Acceptance #3).
+pub fn retryable_lock_sqlstate(error: &DbError) -> Option<&'static str> {
+    let DbError::Sqlx(sqlx::Error::Database(db)) = error else {
+        return None;
+    };
+    match db.code().as_deref()? {
+        SQLSTATE_DEADLOCK_DETECTED => Some(SQLSTATE_DEADLOCK_DETECTED),
+        SQLSTATE_LOCK_NOT_AVAILABLE => Some(SQLSTATE_LOCK_NOT_AVAILABLE),
+        SQLSTATE_SERIALIZATION_FAILURE => Some(SQLSTATE_SERIALIZATION_FAILURE),
+        _ => None,
+    }
+}
+
+/// Settle a database transaction on work-item and handoff-coupled membership routes: retryable
+/// Postgres lock/deadlock/serialization failures (`40P01`, `55P03`, `40001`) map to a closed,
+/// retryable `409 Conflict` with `Retry-After` instead of an opaque `500` (#6564 Acceptance #3).
+/// Unrelated DB errors stay opaque `500` via [`settle_db`], and domain rejections pass through
+/// untouched without adding `Retry-After`.
+pub(crate) fn settle_work_item_db<T>(
+    context: &str,
+    outcome: DbRejectable<T>,
+) -> Result<T, ApiError> {
+    if let Err(ref error) = outcome {
+        if let Some(sqlstate) = retryable_lock_sqlstate(error) {
+            tracing::warn!(
+                context,
+                sqlstate,
+                code = CODE_WORK_ITEM_LOCK_CONFLICT,
+                "work-item path hit retryable lock/deadlock contention; answering retryable 409"
+            );
+            return Err(ApiError::coded(
+                StatusCode::CONFLICT,
+                CODE_WORK_ITEM_LOCK_CONFLICT,
+                "the resource is busy due to a concurrent update; please retry",
+            )
+            .with_retry_after(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS));
+        }
+    }
+    settle_db(context, outcome)
+}
 
 /// Thin realtime event emitted on each eligible home-channel manager's personal channel
 /// (`user:read-state#<MEMBER>`). Carries IDs only — never title, body, or channel name.
@@ -91,10 +157,11 @@ pub const DEFAULT_QUESTION_RESPONSE_TTL_SECONDS: i32 = 3_600;
 pub const MIN_QUESTION_RESPONSE_TTL_SECONDS: i32 = 60;
 pub const MAX_QUESTION_RESPONSE_TTL_SECONDS: i32 = 604_800;
 
-/// Namespace UUIDs for deterministic `client_msg_id` generation (UUIDv5).
+/// Namespace UUIDs for deterministic ID generation (UUIDv5).
 const NS_HANDOFF_CHANNEL_NOTICE: Uuid = Uuid::from_u128(0x6499_0001_0000_4000_8000_0000_0000_0001);
 const NS_HELD_QUESTION_CARD: Uuid = Uuid::from_u128(0x6499_0002_0000_4000_8000_0000_0000_0002);
 const NS_DIRECT_QUESTION_CARD: Uuid = Uuid::from_u128(0x6499_0003_0000_4000_8000_0000_0000_0003);
+const NS_HANDOFF_SYSTEM_AUTHOR: Uuid = Uuid::from_u128(0x6534_0001_0000_4000_8000_0000_0000_0001);
 
 /// Why a member departed the workspace and triggered work-item handoff (ADR-0222 F1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,16 +209,17 @@ pub struct HandoffRecipientCandidate {
 }
 
 /// Decide whether `candidate` may receive an individual handoff notification for a work item's
-/// home channel (ADR-0222 F1.4 · ADR-0229 R62).
+/// home channel (ADR-0222 F1.4 · ADR-0229 R62), optionally excluding `excluded_member_id`.
 ///
 /// Only active, non-guest humans who are **currently in the work item's home channel** and hold
 /// either channel admin (`owner`/`admin` in that channel) or workspace admin (`owner`/`admin` in
 /// the workspace) qualify. A workspace admin outside the home channel is refused.
-pub fn is_eligible_handoff_recipient(
+pub fn is_eligible_handoff_recipient_excluding(
     candidate: &HandoffRecipientCandidate,
-    departed_member_id: Uuid,
+    excluded_member_id: Option<Uuid>,
 ) -> bool {
-    if candidate.member_id == departed_member_id || !candidate.is_active_human {
+    if excluded_member_id.is_some_and(|id| candidate.member_id == id) || !candidate.is_active_human
+    {
         return false;
     }
     let Some(ws_role) = candidate.workspace_role else {
@@ -169,6 +237,15 @@ pub fn is_eligible_handoff_recipient(
         || candidate
             .home_channel_role
             .is_some_and(|role| role.is_admin())
+}
+
+/// Decide whether `candidate` may receive an individual handoff notification for a work item's
+/// home channel (ADR-0222 F1.4 · ADR-0229 R62).
+pub fn is_eligible_handoff_recipient(
+    candidate: &HandoffRecipientCandidate,
+    departed_member_id: Uuid,
+) -> bool {
+    is_eligible_handoff_recipient_excluding(candidate, Some(departed_member_id))
 }
 
 /// Decide whether a visible home-channel viewer may reassign a work item (ADR-0222 F1.1 · F1.4,
@@ -214,6 +291,16 @@ pub fn handoff_channel_fallback_client_msg_id(
 ) -> Uuid {
     let name = format!("{workspace_id}:{departure_id}:{home_channel_id}");
     Uuid::new_v5(&NS_HANDOFF_CHANNEL_NOTICE, name.as_bytes())
+}
+
+/// Deterministic `member.id` of the workspace's dedicated non-login system author used for
+/// fallback no-admin channel notices (#6534 Acceptance #4).
+///
+/// Created lazily as `member(kind = 'agent', status = 'active')` with no `agent`,
+/// `workspace_membership`, or `membership` row so it cannot sign in, cannot run as an agent,
+/// and never appears on rosters or recipient lists.
+pub fn handoff_system_author_member_id(workspace_id: Uuid) -> Uuid {
+    Uuid::new_v5(&NS_HANDOFF_SYSTEM_AUTHOR, workspace_id.as_bytes())
 }
 
 /// Deterministic `client_msg_id` for a released held E6 question card.
@@ -385,6 +472,7 @@ pub enum WorkItemQuestionRejected {
     InvalidTtl,
     InvalidIdempotencyKey,
     AssigneeIneligible,
+    AssigneeChangedConcurrently,
 }
 
 /// Record departure handoffs, home-channel manager notifications, and no-admin channel notices
@@ -416,6 +504,66 @@ pub async fn record_departure_handoffs_in_tx(
         ..DepartureHandoffReport::default()
     };
 
+    // Global lock ordering (#6564 Acceptance #2):
+    //   L0: lock_membership_mutation(ws) — taken first by membership lifecycle mutations,
+    //       channel removal, and channel archive/unarchive (`lock_channel_archive_target_in_tx`)
+    //   L1: membership (ORDER BY ms.id ASC FOR SHARE; channel leave takes `channel FOR NO KEY UPDATE`
+    //       so concurrent sends' `message.channel_id` FK `FOR KEY SHARE` never blocks)
+    //   L2: member (ORDER BY m.id ASC FOR SHARE OF m; lifecycle locks take `member FOR NO KEY UPDATE`
+    //       so concurrent sends' `message.author_member_id` FK `FOR KEY SHARE` never blocks)
+    //   L3: work_item (ORDER BY w.id ASC FOR UPDATE)
+    //   L4: work_item_handoff (FOR UPDATE)
+    //   L5: work_item_held_question (FOR UPDATE)
+    //   L6: channel_seq / message
+    //
+    // Pre-load and lock recipients for every non-archived home channel touched by this departure
+    // (both this member's open items and any pending handoffs where this member was notified)
+    // BEFORE locking `work_item FOR UPDATE`, so workspace departures, channel leaves, and role
+    // demotions all follow the exact same acyclic `L1 -> L2 -> L3 -> L4` order.
+    let prelock_channels: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT ch_id FROM ( \
+           SELECT w.home_channel_id AS ch_id \
+             FROM work_item w \
+             JOIN channel c \
+               ON c.workspace_id = w.workspace_id AND c.id = w.home_channel_id \
+              AND c.archived_at IS NULL \
+            WHERE w.workspace_id = $1 \
+              AND w.assignee_member_id = $2 \
+              AND w.state = 'open' \
+           UNION \
+           SELECT h.home_channel_id AS ch_id \
+             FROM work_item_handoff h \
+             JOIN work_item w \
+               ON w.workspace_id = h.workspace_id AND w.id = h.work_item_id \
+              AND w.state = 'open' \
+             JOIN channel c \
+               ON c.workspace_id = h.workspace_id AND c.id = h.home_channel_id \
+              AND c.archived_at IS NULL \
+            WHERE h.workspace_id = $1 \
+              AND h.status = 'pending' \
+              AND h.fallback_message_id IS NULL \
+              AND EXISTS ( \
+                    SELECT 1 FROM work_item_handoff_notification n \
+                     WHERE n.workspace_id = h.workspace_id \
+                       AND n.handoff_id = h.id \
+                       AND n.recipient_member_id = $2 \
+                  ) \
+         ) channels \
+         ORDER BY ch_id ASC",
+    )
+    .bind(workspace_id)
+    .bind(departed_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut recipients_by_channel: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for ch_id in prelock_channels {
+        let loaded =
+            eligible_handoff_recipients_in_tx(conn, workspace_id, ch_id, departed_member_id)
+                .await?;
+        recipients_by_channel.insert(ch_id, loaded);
+    }
+
     // Lock open work items still assigned to the departing member in deterministic ID order.
     // Closed (`done`/`cancelled`) or already-reassigned items are excluded by the WHERE clause
     // (re-evaluated under READ COMMITTED row locks if a concurrent reassignment committed first).
@@ -435,12 +583,8 @@ pub async fn record_departure_handoffs_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    if open_items.is_empty() {
-        return Ok(report);
-    }
-
-    // Cache current home-channel eligible recipients per channel within this transaction.
-    let mut recipients_by_channel: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    // Cache fallback notices per channel within this transaction so both this member's own open
+    // items and any channels that just lost their last manager post at most one notice per channel.
     let mut fallback_msg_by_channel: HashMap<Uuid, Option<Uuid>> = HashMap::new();
 
     for (work_item_id, work_item_number, home_channel_id, is_archived) in open_items {
@@ -613,7 +757,6 @@ pub async fn record_departure_handoffs_in_tx(
                     conn,
                     workspace_id,
                     home_channel_id,
-                    departed_member_id,
                     effective_departure_id,
                 )
                 .await?;
@@ -658,20 +801,322 @@ pub async fn record_departure_handoffs_in_tx(
         }
     }
 
+    // #6534 Acceptance #2: if the departing member was notified on an existing pending handoff
+    // whose home channel now has 0 eligible managers left, post the fallback no-admin system line
+    // so notifications never terminate solely on departed managers.
+    ensure_no_admin_notices_for_channels_losing_manager_in_tx(
+        conn,
+        workspace_id,
+        departed_member_id,
+        departure_id,
+        &mut recipients_by_channel,
+        &mut fallback_msg_by_channel,
+        &mut report,
+    )
+    .await?;
+
     Ok(report)
 }
 
-/// Query candidate recipients for `home_channel_id` and apply [`is_eligible_handoff_recipient`].
+/// When a member who was previously notified on a pending handoff leaves a home channel, is
+/// removed from a home channel, is demoted from channel/workspace admin (or demoted to guest), or
+/// is suspended, verify whether any affected non-archived home channel now has 0 eligible managers
+/// left and — if so — post the single title-free system notice (`HANDOFF_NO_ADMIN_CHANNEL_NOTICE`)
+/// and attach `fallback_message_id` to every open pending handoff in that channel (#6564 Acceptance #2).
 ///
-/// The SQL loads active non-guest humans who are either members of `home_channel_id` or workspace
-/// admins, together with `in_home_channel` (`ms.id IS NOT NULL`) and `home_channel_role`, and
-/// delegates the final channel-membership + role decision to [`is_eligible_handoff_recipient`].
-pub async fn eligible_handoff_recipients_in_tx(
+/// Follows the global acyclic lock ordering (`L1: membership FOR SHARE` -> `L2: member FOR SHARE`
+/// -> `L3: work_item FOR UPDATE` -> `L4: work_item_handoff FOR UPDATE` -> `L6: channel_seq/message`)
+/// so concurrent workspace departures, channel leaves, role demotions, and work-item reassignments
+/// never deadlock. Respects `notifications_enabled` (same switch rule as workspace departure).
+pub async fn ensure_no_admin_notices_after_manager_loss_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    affected_member_id: Uuid,
+    event_id: Uuid,
+    channel_filter: Option<Uuid>,
+    notifications_enabled: bool,
+) -> Result<usize, DbError> {
+    if !notifications_enabled {
+        return Ok(0);
+    }
+
+    // Step 1 (unlocked discovery): find non-archived home channels where `affected_member_id` was
+    // notified on an open pending handoff that does not yet have a fallback notice. Fast no-op
+    // (0 extra row locks) for ordinary channel leaves and role changes with no pending handoffs.
+    let candidate_channels: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT h.home_channel_id \
+           FROM work_item_handoff h \
+           JOIN work_item w \
+             ON w.workspace_id = h.workspace_id AND w.id = h.work_item_id \
+            AND w.state = 'open' \
+           JOIN channel c \
+             ON c.workspace_id = h.workspace_id AND c.id = h.home_channel_id \
+            AND c.archived_at IS NULL \
+          WHERE h.workspace_id = $1 \
+            AND h.status = 'pending' \
+            AND h.fallback_message_id IS NULL \
+            AND ($3::uuid IS NULL OR h.home_channel_id = $3) \
+            AND EXISTS ( \
+                  SELECT 1 FROM work_item_handoff_notification n \
+                   WHERE n.workspace_id = h.workspace_id \
+                     AND n.handoff_id = h.id \
+                     AND n.recipient_member_id = $2 \
+                ) \
+          ORDER BY h.home_channel_id ASC",
+    )
+    .bind(workspace_id)
+    .bind(affected_member_id)
+    .bind(channel_filter)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    if candidate_channels.is_empty() {
+        return Ok(0);
+    }
+
+    // Step 2 (L1 -> L2, BEFORE locking `work_item`): lock home-channel `membership` rows and
+    // candidate `member` rows `FOR SHARE` and evaluate current post-mutation eligibility with
+    // `excluded_member_id = None` (so a channel-demoted member who is still a workspace admin, or
+    // a workspace-demoted member who is still a channel admin, is still counted as eligible).
+    let mut no_admin_channels: Vec<Uuid> = Vec::new();
+    for ch_id in candidate_channels {
+        let recipients =
+            eligible_handoff_recipients_excluding_in_tx(conn, workspace_id, ch_id, None).await?;
+        if recipients.is_empty() {
+            no_admin_channels.push(ch_id);
+        }
+    }
+
+    if no_admin_channels.is_empty() {
+        return Ok(0);
+    }
+
+    // Step 3 (L3 -> L4): lock all open pending handoffs without a fallback notice in the now
+    // manager-less channels in deterministic `work_item.id ASC` order. Under READ COMMITTED, if a
+    // concurrent transaction already attached `fallback_message_id` or closed/reassigned the
+    // handoff, Postgres re-evaluates the WHERE clause and yields 0 rows for that handoff so the
+    // channel notice is posted at most once.
+    let affected_handoffs: Vec<(Uuid, Uuid, i64, Uuid)> = sqlx::query_as(
+        "SELECT h.id, h.work_item_id, w.number, h.home_channel_id \
+           FROM work_item_handoff h \
+           JOIN work_item w \
+             ON w.workspace_id = h.workspace_id AND w.id = h.work_item_id \
+           JOIN channel c \
+             ON c.workspace_id = h.workspace_id AND c.id = h.home_channel_id \
+            AND c.archived_at IS NULL \
+          WHERE h.workspace_id = $1 \
+            AND h.home_channel_id = ANY($2::uuid[]) \
+            AND h.status = 'pending' \
+            AND h.fallback_message_id IS NULL \
+            AND w.state = 'open' \
+          ORDER BY w.id ASC \
+          FOR UPDATE OF w, h",
+    )
+    .bind(workspace_id)
+    .bind(&no_admin_channels)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut fallback_msg_by_channel: HashMap<Uuid, Option<Uuid>> = HashMap::new();
+    let mut posted_count = 0usize;
+
+    for (handoff_id, work_item_id, work_item_number, home_channel_id) in affected_handoffs {
+        let notice_msg_id = if let Some(cached) = fallback_msg_by_channel.get(&home_channel_id) {
+            *cached
+        } else {
+            let posted = post_no_admin_channel_notice_guarded_in_tx(
+                conn,
+                workspace_id,
+                home_channel_id,
+                event_id,
+            )
+            .await?;
+            if let Some((_, true)) = posted {
+                posted_count += 1;
+            }
+            let msg_id = posted.map(|(id, _)| id);
+            fallback_msg_by_channel.insert(home_channel_id, msg_id);
+            msg_id
+        };
+
+        if let Some(msg_id) = notice_msg_id {
+            sqlx::query(
+                "UPDATE work_item_handoff \
+                    SET fallback_message_id = COALESCE(fallback_message_id, $3), \
+                        updated_at = now() \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(handoff_id)
+            .bind(msg_id)
+            .execute(&mut *conn)
+            .await?;
+
+            write_audit(
+                conn,
+                &AuditEntry::new(workspace_id, "work_item.handoff_fallback_posted")
+                    .about(affected_member_id)
+                    .target("work_item", work_item_id)
+                    .with_schema(
+                        "momo.work_item.handoff_fallback_posted.v1",
+                        json!({
+                            "handoff_id": handoff_id.to_string(),
+                            "number": work_item_number,
+                            "home_channel_id": home_channel_id.to_string(),
+                            "departure_id": event_id.to_string(),
+                            "fallback_message_id": msg_id.to_string(),
+                        }),
+                    ),
+            )
+            .await?;
+        }
+    }
+
+    Ok(posted_count)
+}
+
+/// When a departing member was previously notified on an open pending handoff whose home channel
+/// now has 0 eligible managers left, post the single title-free system notice in that channel and
+/// attach `fallback_message_id` (#6534 Acceptance #2 · #4).
+async fn ensure_no_admin_notices_for_channels_losing_manager_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    departed_member_id: Uuid,
+    departure_id: Uuid,
+    recipients_by_channel: &mut HashMap<Uuid, Vec<Uuid>>,
+    fallback_msg_by_channel: &mut HashMap<Uuid, Option<Uuid>>,
+    report: &mut DepartureHandoffReport,
+) -> Result<(), DbError> {
+    let affected_handoffs: Vec<(Uuid, Uuid, i64, Uuid)> = sqlx::query_as(
+        "SELECT h.id, h.work_item_id, w.number, h.home_channel_id \
+           FROM work_item_handoff h \
+           JOIN work_item w \
+             ON w.workspace_id = h.workspace_id AND w.id = h.work_item_id \
+           JOIN channel c \
+             ON c.workspace_id = h.workspace_id AND c.id = h.home_channel_id \
+            AND c.archived_at IS NULL \
+          WHERE h.workspace_id = $1 \
+            AND h.status = 'pending' \
+            AND h.fallback_message_id IS NULL \
+            AND w.state = 'open' \
+            AND EXISTS ( \
+                  SELECT 1 FROM work_item_handoff_notification n \
+                   WHERE n.workspace_id = h.workspace_id \
+                     AND n.handoff_id = h.id \
+                     AND n.recipient_member_id = $2 \
+                ) \
+          ORDER BY w.id ASC \
+          FOR UPDATE OF w, h",
+    )
+    .bind(workspace_id)
+    .bind(departed_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    for (handoff_id, work_item_id, work_item_number, home_channel_id) in affected_handoffs {
+        let recipients = if let Some(cached) = recipients_by_channel.get(&home_channel_id) {
+            cached.clone()
+        } else {
+            let loaded = eligible_handoff_recipients_in_tx(
+                conn,
+                workspace_id,
+                home_channel_id,
+                departed_member_id,
+            )
+            .await?;
+            recipients_by_channel.insert(home_channel_id, loaded.clone());
+            loaded
+        };
+
+        if !recipients.is_empty() {
+            continue;
+        }
+
+        let notice_msg_id = if let Some(cached) = fallback_msg_by_channel.get(&home_channel_id) {
+            *cached
+        } else {
+            let posted = post_no_admin_channel_notice_guarded_in_tx(
+                conn,
+                workspace_id,
+                home_channel_id,
+                departure_id,
+            )
+            .await?;
+            if let Some((_, true)) = posted {
+                report.fallback_notices_posted += 1;
+            }
+            let msg_id = posted.map(|(id, _)| id);
+            fallback_msg_by_channel.insert(home_channel_id, msg_id);
+            msg_id
+        };
+
+        if let Some(msg_id) = notice_msg_id {
+            sqlx::query(
+                "UPDATE work_item_handoff \
+                    SET fallback_message_id = COALESCE(fallback_message_id, $3), \
+                        updated_at = now() \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(handoff_id)
+            .bind(msg_id)
+            .execute(&mut *conn)
+            .await?;
+
+            write_audit(
+                conn,
+                &AuditEntry::new(workspace_id, "work_item.handoff_fallback_posted")
+                    .about(departed_member_id)
+                    .target("work_item", work_item_id)
+                    .with_schema(
+                        "momo.work_item.handoff_fallback_posted.v1",
+                        json!({
+                            "handoff_id": handoff_id.to_string(),
+                            "number": work_item_number,
+                            "home_channel_id": home_channel_id.to_string(),
+                            "departure_id": departure_id.to_string(),
+                            "fallback_message_id": msg_id.to_string(),
+                        }),
+                    ),
+            )
+            .await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Query candidate recipients for `home_channel_id` and apply
+/// [`is_eligible_handoff_recipient_excluding`].
+///
+/// The SQL first locks active `membership` rows in `home_channel_id` (`FOR SHARE`) and then loads
+/// candidate `member` rows (`FOR SHARE OF m`), keeping the same `L1: membership` -> `L2: member`
+/// lock order as `terminate_workspace_membership_in_tx` and `leave_channel_in_tx` so concurrent
+/// workspace departures, channel leaves, and role demotions serialize without deadlocks
+/// (#6534 · #6564 Acceptance #2).
+async fn eligible_handoff_recipients_excluding_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     home_channel_id: Uuid,
-    departed_member_id: Uuid,
+    excluded_member_id: Option<Uuid>,
 ) -> Result<Vec<Uuid>, DbError> {
+    // Load-bearing recipient serialization (#6534 · #6564 Acceptance #2): lock active home-channel
+    // membership rows first so an uncommitted channel leave, channel demotion, or workspace
+    // departure commits before candidate selection evaluates the snapshot.
+    let _: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT ms.id \
+           FROM membership ms \
+          WHERE ms.workspace_id = $1 \
+            AND ms.channel_id = $2 \
+            AND ms.left_at IS NULL \
+          ORDER BY ms.id ASC \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(home_channel_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
     let rows = sqlx::query(
         "SELECT m.id, \
                 (m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL) AS is_active_human, \
@@ -691,7 +1136,8 @@ pub async fn eligible_handoff_recipients_in_tx(
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
             AND (ms.id IS NOT NULL OR wm.role IN ('owner', 'admin')) \
-          ORDER BY m.id ASC",
+          ORDER BY m.id ASC \
+          FOR SHARE OF m",
     )
     .bind(workspace_id)
     .bind(home_channel_id)
@@ -712,11 +1158,27 @@ pub async fn eligible_handoff_recipients_in_tx(
             in_home_channel,
             home_channel_role: ch_raw.as_deref().and_then(WorkspaceRole::from_db_label),
         };
-        if is_eligible_handoff_recipient(&candidate, departed_member_id) {
+        if is_eligible_handoff_recipient_excluding(&candidate, excluded_member_id) {
             eligible.insert(member_id);
         }
     }
     Ok(eligible.into_iter().collect())
+}
+
+/// Query candidate recipients for `home_channel_id` excluding `departed_member_id`.
+pub async fn eligible_handoff_recipients_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    home_channel_id: Uuid,
+    departed_member_id: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
+    eligible_handoff_recipients_excluding_in_tx(
+        conn,
+        workspace_id,
+        home_channel_id,
+        Some(departed_member_id),
+    )
+    .await
 }
 
 /// Emit one thin broadcast frame on the recipient's personal channel (`user:read-state#<MEMBER>`).
@@ -754,48 +1216,110 @@ async fn emit_handoff_notification_frame_in_tx(
     Ok(())
 }
 
+/// Ensure the workspace's dedicated non-login system author `member` row exists in the current
+/// tenant transaction (#6534 Acceptance #4).
+///
+/// Uses a deterministic UUIDv5 `id` and unique handle `oort-system-<hex>` with `kind = 'agent'`,
+/// `status = 'active'`, and no `agent`, `workspace_membership`, or `membership` row.
+pub async fn ensure_handoff_system_author_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Uuid, DbError> {
+    let system_member_id = handoff_system_author_member_id(workspace_id);
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(system_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if exists {
+        return Ok(system_member_id);
+    }
+
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("work-item-handoff-system-author:{workspace_id}"))
+        .execute(&mut *conn)
+        .await?;
+
+    let handle = format!("oort-system-{}", system_member_id.simple());
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'agent', 'active', $3, $4) \
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(system_member_id)
+    .bind(workspace_id)
+    .bind(HANDOFF_SYSTEM_AUTHOR_DISPLAY_NAME)
+    .bind(&handle)
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(system_member_id)
+}
+
 /// Post the single title-free, body-free fallback system notice inside `home_channel_id` when no
-/// eligible home-channel manager exists. Guarded by a SAVEPOINT so departure always completes
-/// even if the channel lacks a `channel_seq` row.
+/// eligible home-channel manager exists. Authored by the workspace's dedicated system author
+/// ([`ensure_handoff_system_author_in_tx`], never the departed member — #6534 Acceptance #4) and
+/// guarded by a SAVEPOINT so departure always completes even if the channel lacks a `channel_seq`
+/// row.
 ///
 /// Returns `Ok(Some((message_id, newly_posted)))` on success, `Ok(None)` if guarded rollback ran.
 async fn post_no_admin_channel_notice_guarded_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     home_channel_id: Uuid,
-    departed_member_id: Uuid,
     departure_id: Uuid,
 ) -> Result<Option<(Uuid, bool)>, DbError> {
     let client_msg_id =
         handoff_channel_fallback_client_msg_id(workspace_id, departure_id, home_channel_id);
     let mut sp = conn.begin().await?;
-    let sent = send_message_in_tx(
-        &mut sp,
-        workspace_id,
-        NewMessage {
-            channel_id: home_channel_id,
-            author_member_id: departed_member_id,
-            message_type: MessageType::System,
-            body: Some(HANDOFF_NO_ADMIN_CHANNEL_NOTICE.to_string()),
-            props: json!({
-                "kind": HANDOFF_NOTICE_PROPS_KIND,
-                "departure_id": departure_id.to_string(),
-            }),
-            root_id: None,
-            reply_to_id: None,
-            client_msg_id: Some(client_msg_id),
-            run_id: None,
-            hlc_ts: None,
-            hlc_count: None,
-        },
-    )
-    .await;
+    let sent = match ensure_handoff_system_author_in_tx(&mut sp, workspace_id).await {
+        Ok(system_author_id) => {
+            send_message_in_tx(
+                &mut sp,
+                workspace_id,
+                NewMessage {
+                    channel_id: home_channel_id,
+                    author_member_id: system_author_id,
+                    message_type: MessageType::System,
+                    body: Some(HANDOFF_NO_ADMIN_CHANNEL_NOTICE.to_string()),
+                    props: json!({
+                        "kind": HANDOFF_NOTICE_PROPS_KIND,
+                        "departure_id": departure_id.to_string(),
+                    }),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(client_msg_id),
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await
+        }
+        Err(error) => Err(error),
+    };
     match sent {
         Ok(sent) => {
             sp.commit().await?;
             Ok(Some((sent.message.id, !sent.deduped)))
         }
         Err(error) => {
+            // Load-bearing non-swallowing guard (#6564 Acceptance #3): never swallow retryable
+            // deadlock (`40P01`), lock-timeout (`55P03`), or serialization (`40001`) errors inside
+            // the savepoint — otherwise the outer departure/demotion commits while silently
+            // dropping the no-admin fallback notice.
+            if let Some(sqlstate) = retryable_lock_sqlstate(&error) {
+                tracing::warn!(
+                    workspace_id = %workspace_id,
+                    channel_id = %home_channel_id,
+                    sqlstate,
+                    "work_item_handoff fallback channel notice hit lock/deadlock error; propagating instead of swallowing"
+                );
+                let _ = sp.rollback().await;
+                return Err(error);
+            }
             tracing::warn!(
                 workspace_id = %workspace_id,
                 channel_id = %home_channel_id,
@@ -898,9 +1422,34 @@ pub async fn active_channel_role_in_tx(
     Ok(raw.as_deref().and_then(WorkspaceRole::from_db_label))
 }
 
-/// Whether `member_id` is currently an active, non-guest human member of `home_channel_id`
-/// (ADR-0222 F1.1 · F1.5).
-pub async fn is_eligible_work_item_assignee_in_tx(
+/// Lock a single `member` row `FOR SHARE` so concurrent workspace departure
+/// (`UPDATE member SET status = 'deleted'`) serializes with work-item assignment and creation
+/// (#6534 Acceptance #1).
+///
+/// Callers that also take `work_item FOR UPDATE` MUST call this **before** locking `work_item`
+/// so every path follows the same `member` -> `work_item` -> `work_item_handoff` lock order as
+/// `terminate_workspace_membership_in_tx` + `record_departure_handoffs_in_tx`.
+pub async fn lock_member_for_handoff_serialization_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<(), DbError> {
+    // Load-bearing serialization (#6534 Acceptance #1): removing `FOR SHARE` lets a concurrent
+    // assignment pass against a pre-commit snapshot while departure is uncommitted, leaving an
+    // open work item assigned to a deleted member with 0 pending handoffs.
+    let _: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM member \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+async fn is_eligible_work_item_assignee_unlocked_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     home_channel_id: Uuid,
@@ -926,6 +1475,22 @@ pub async fn is_eligible_work_item_assignee_in_tx(
     .fetch_one(&mut *conn)
     .await?;
     Ok(eligible)
+}
+
+/// Whether `member_id` is currently an active, non-guest human member of `home_channel_id`
+/// (ADR-0222 F1.1 · F1.5 · #6534 Acceptance #1).
+///
+/// Locks `member(member_id)` `FOR SHARE` before evaluating eligibility on a fresh READ COMMITTED
+/// statement snapshot, serializing with concurrent workspace departure.
+pub async fn is_eligible_work_item_assignee_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    home_channel_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, DbError> {
+    lock_member_for_handoff_serialization_in_tx(conn, workspace_id, member_id).await?;
+    is_eligible_work_item_assignee_unlocked_in_tx(conn, workspace_id, home_channel_id, member_id)
+        .await
 }
 
 /// Load pending handoff summaries for a batch of visible work items (`WorkItemDto.pendingHandoff`).
@@ -1154,6 +1719,28 @@ pub async fn resolve_handoff_and_release_questions_in_tx(
 /// * If the work item has a `pending` departure handoff, the question is held in
 ///   `work_item_held_question` with 0 approvals and 0 messages sent.
 /// * Otherwise, it is dispatched immediately to the current eligible assignee.
+///
+/// # Security preconditions (required before wiring to any HTTP route or agent tool — #6534)
+///
+/// This function is a transaction-layer helper with **no production caller** (guarded by the
+/// static test `submit_work_item_question_has_no_unwired_production_callers` in
+/// `tests/work_item_handoff_pg.rs`). It trusts `input.requested_by` and `input.run_id` as given
+/// and performs **no caller authorization**.
+///
+/// Any future route or agent tool that wires this function MUST verify all of the following inside
+/// the same tenant transaction before calling it, obtain a separate security review, and replace
+/// the static unwired-caller test with positive and negative authorization tests:
+///
+/// 1. **Caller identity bound to `run_id`:** verify that the authenticated caller is the active
+///    agent (with a valid lease / running execution) or authorized requester of `input.run_id` in
+///    `workspace_id`, and derive `input.requested_by` from the verified caller/run rather than
+///    trusting unverified request input.
+/// 2. **Run–work-item binding and home-channel access:** verify that `input.run_id` belongs to
+///    `input.work_item_id` and that the caller has current active access to the work item's
+///    non-archived `home_channel_id` (same channel boundary as work-item reads/writes).
+/// 3. **Channel-wide visibility of question text:** `question_text` is posted as an
+///    `approval_request` message visible to every member of `home_channel_id`; callers must not
+///    place private data from outside that channel's audience into `question_text`.
 pub async fn submit_work_item_question_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1177,18 +1764,65 @@ pub async fn submit_work_item_question_in_tx(
         return Ok(Err(WorkItemQuestionRejected::InvalidIdempotencyKey));
     }
 
-    let item: Option<(i64, Uuid, String, Uuid)> = sqlx::query_as(
-        "SELECT number, home_channel_id, state, assignee_member_id \
-           FROM work_item \
-          WHERE workspace_id = $1 AND id = $2 \
-          FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(input.work_item_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some((work_item_number, home_channel_id, state, assignee_member_id)) = item else {
-        return Ok(Err(WorkItemQuestionRejected::WorkItemNotFound));
+    // Preserve global lock ordering (`member` -> `work_item` -> `work_item_handoff`) AND guarantee
+    // that the locked assignee equals the assignee read under `work_item FOR UPDATE` (#6564
+    // Acceptance #4). Each attempt runs inside a SAVEPOINT: if a concurrent reassignment changed
+    // `assignee_member_id` between peek and `work_item FOR UPDATE`, rolling back the savepoint
+    // releases both locks cleanly and the loop retries with the newly observed assignee locked
+    // first. Releasing the savepoint (`sp.commit()`) hands both locks to the outer transaction.
+    let mut target_assignee: Option<Uuid> = None;
+    let mut locked_item: Option<(i64, Uuid, String, Uuid)> = None;
+    for _attempt in 0..MAX_QUESTION_ASSIGNEE_LOCK_ATTEMPTS {
+        let mut sp = conn.begin().await?;
+        let candidate = match target_assignee {
+            Some(id) => id,
+            None => {
+                let peeked: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT assignee_member_id FROM work_item WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(input.work_item_id)
+                .fetch_optional(&mut *sp)
+                .await?;
+                match peeked {
+                    Some(id) => id,
+                    None => {
+                        sp.rollback().await?;
+                        return Ok(Err(WorkItemQuestionRejected::WorkItemNotFound));
+                    }
+                }
+            }
+        };
+
+        lock_member_for_handoff_serialization_in_tx(&mut sp, workspace_id, candidate).await?;
+
+        let item: Option<(i64, Uuid, String, Uuid)> = sqlx::query_as(
+            "SELECT number, home_channel_id, state, assignee_member_id \
+               FROM work_item \
+              WHERE workspace_id = $1 AND id = $2 \
+              FOR UPDATE",
+        )
+        .bind(workspace_id)
+        .bind(input.work_item_id)
+        .fetch_optional(&mut *sp)
+        .await?;
+        let Some((work_item_number, home_channel_id, state, assignee_member_id)) = item else {
+            sp.rollback().await?;
+            return Ok(Err(WorkItemQuestionRejected::WorkItemNotFound));
+        };
+
+        if assignee_member_id == candidate {
+            sp.commit().await?;
+            locked_item = Some((work_item_number, home_channel_id, state, assignee_member_id));
+            break;
+        }
+
+        sp.rollback().await?;
+        target_assignee = Some(assignee_member_id);
+    }
+
+    let Some((work_item_number, home_channel_id, state, assignee_member_id)) = locked_item else {
+        return Ok(Err(WorkItemQuestionRejected::AssigneeChangedConcurrently));
     };
     if state != "open" {
         return Ok(Err(WorkItemQuestionRejected::WorkItemClosed));
@@ -1246,14 +1880,16 @@ pub async fn submit_work_item_question_in_tx(
         }));
     }
 
-    if !is_eligible_work_item_assignee_in_tx(
+    // `member(assignee_member_id) FOR SHARE` is already held from the converged re-lock loop above,
+    // so evaluating eligibility here reads a post-commit snapshot serialized with departure.
+    let assignee_eligible = is_eligible_work_item_assignee_unlocked_in_tx(
         conn,
         workspace_id,
         home_channel_id,
         assignee_member_id,
     )
-    .await?
-    {
+    .await?;
+    if !assignee_eligible {
         return Ok(Err(WorkItemQuestionRejected::AssigneeIneligible));
     }
 
@@ -1428,7 +2064,7 @@ pub async fn list_handoffs(
     let limit = parse_limit(query.limit.as_deref())?;
     let viewer = principal.member_id;
 
-    let handoffs = settle_db(
+    let handoffs = settle_work_item_db(
         "work_item_handoffs.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -1549,7 +2185,7 @@ pub async fn list_notifications(
     let limit = parse_limit(query.limit.as_deref())?;
     let viewer = principal.member_id;
 
-    let notifications = settle_db(
+    let notifications = settle_work_item_db(
         "work_item_handoffs.list_notifications",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -1925,5 +2561,200 @@ mod tests {
         let q2 = held_question_card_client_msg_id(ws, ch_a);
         assert_eq!(q1, q2);
         assert_ne!(q1, id1);
+    }
+
+    #[test]
+    fn system_author_id_is_deterministic_per_workspace_and_distinct_across_workspaces() {
+        let ws_a = Uuid::from_u128(200);
+        let ws_b = Uuid::from_u128(201);
+
+        let sys_a1 = handoff_system_author_member_id(ws_a);
+        let sys_a2 = handoff_system_author_member_id(ws_a);
+        let sys_b = handoff_system_author_member_id(ws_b);
+
+        assert_eq!(sys_a1, sys_a2);
+        assert_ne!(sys_a1, sys_b);
+        assert_ne!(sys_a1, ws_a);
+        assert_eq!(sys_a1.get_version_num(), 5);
+        assert_eq!(HANDOFF_SYSTEM_AUTHOR_DISPLAY_NAME, "System");
+    }
+
+    #[test]
+    fn eligibility_without_exclusion_keeps_dual_role_manager_and_rejects_guest_demotion() {
+        let member_id = Uuid::from_u128(300);
+
+        // Positive control 1: channel role demoted to member, still a workspace admin in the channel.
+        let still_ws_admin = HandoffRecipientCandidate {
+            member_id,
+            is_active_human: true,
+            workspace_role: Some(WorkspaceRole::Admin),
+            in_home_channel: true,
+            home_channel_role: Some(WorkspaceRole::Member),
+        };
+        assert!(is_eligible_handoff_recipient_excluding(
+            &still_ws_admin,
+            None
+        ));
+
+        // Positive control 2: workspace role demoted to member, still a channel admin in the channel.
+        let still_ch_admin = HandoffRecipientCandidate {
+            member_id,
+            is_active_human: true,
+            workspace_role: Some(WorkspaceRole::Member),
+            in_home_channel: true,
+            home_channel_role: Some(WorkspaceRole::Admin),
+        };
+        assert!(is_eligible_handoff_recipient_excluding(
+            &still_ch_admin,
+            None
+        ));
+
+        // Negative control 1: workspace role demoted to guest disqualifies even a channel admin.
+        let demoted_to_guest = HandoffRecipientCandidate {
+            member_id,
+            is_active_human: true,
+            workspace_role: Some(WorkspaceRole::Guest),
+            in_home_channel: true,
+            home_channel_role: Some(WorkspaceRole::Admin),
+        };
+        assert!(!is_eligible_handoff_recipient_excluding(
+            &demoted_to_guest,
+            None
+        ));
+
+        // Negative control 2: left the home channel -> ineligible even if workspace admin.
+        let left_channel = HandoffRecipientCandidate {
+            member_id,
+            is_active_human: true,
+            workspace_role: Some(WorkspaceRole::Admin),
+            in_home_channel: false,
+            home_channel_role: None,
+        };
+        assert!(!is_eligible_handoff_recipient_excluding(
+            &left_channel,
+            None
+        ));
+
+        // Negative control 3: plain member in both scopes -> ineligible.
+        let demoted_plain = HandoffRecipientCandidate {
+            member_id,
+            is_active_human: true,
+            workspace_role: Some(WorkspaceRole::Member),
+            in_home_channel: true,
+            home_channel_role: Some(WorkspaceRole::Member),
+        };
+        assert!(!is_eligible_handoff_recipient_excluding(
+            &demoted_plain,
+            None
+        ));
+    }
+
+    #[derive(Debug)]
+    struct FakeSqlstate(&'static str);
+
+    impl std::fmt::Display for FakeSqlstate {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(
+                f,
+                "simulated postgres error on work_item_handoff ({})",
+                self.0
+            )
+        }
+    }
+
+    impl std::error::Error for FakeSqlstate {}
+
+    impl sqlx::error::DatabaseError for FakeSqlstate {
+        fn message(&self) -> &str {
+            "simulated postgres lock/deadlock error"
+        }
+        fn code(&self) -> Option<std::borrow::Cow<'_, str>> {
+            Some(std::borrow::Cow::Borrowed(self.0))
+        }
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+        fn kind(&self) -> sqlx::error::ErrorKind {
+            sqlx::error::ErrorKind::Other
+        }
+    }
+
+    /// #6564 Acceptance #3: deadlock (`40P01`), lock wait failure (`55P03`), and serialization
+    /// failure (`40001`) map to retryable `409 Conflict` with `Retry-After` and closed code,
+    /// while unrelated DB errors stay opaque `500` and domain rejections keep their status.
+    #[tokio::test]
+    async fn retryable_lock_sqlstates_map_to_409_with_retry_after_and_others_stay_500() {
+        use axum::response::IntoResponse as _;
+
+        for sqlstate in [
+            SQLSTATE_DEADLOCK_DETECTED,
+            SQLSTATE_LOCK_NOT_AVAILABLE,
+            SQLSTATE_SERIALIZATION_FAILURE,
+        ] {
+            let db_err = DbError::Sqlx(sqlx::Error::Database(Box::new(FakeSqlstate(sqlstate))));
+            assert_eq!(retryable_lock_sqlstate(&db_err), Some(sqlstate));
+
+            let err =
+                settle_work_item_db::<()>("work_items.test", Err(db_err)).expect_err(sqlstate);
+            assert_eq!(err.status, StatusCode::CONFLICT, "{sqlstate}");
+            assert_eq!(err.code, Some(CODE_WORK_ITEM_LOCK_CONFLICT), "{sqlstate}");
+            assert_eq!(
+                err.retry_after_seconds,
+                Some(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS),
+                "{sqlstate}"
+            );
+
+            let resp = err.into_response();
+            assert_eq!(resp.status(), StatusCode::CONFLICT, "{sqlstate}");
+            assert_eq!(
+                resp.headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok()),
+                Some(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS.to_string().as_str()),
+                "{sqlstate} must emit Retry-After header"
+            );
+            let bytes = axum::body::to_bytes(resp.into_body(), 16 * 1024)
+                .await
+                .unwrap();
+            let json: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(
+                json["error"]["code"].as_str(),
+                Some(CODE_WORK_ITEM_LOCK_CONFLICT)
+            );
+            let msg = json["error"]["message"].as_str().unwrap_or_default();
+            assert!(
+                !msg.contains(sqlstate) && !msg.contains("work_item_handoff"),
+                "client message must not leak raw SQLSTATE or table names: {msg}"
+            );
+        }
+
+        for sqlstate in ["23505", "42501", "23503", "XX000"] {
+            let db_err = DbError::Sqlx(sqlx::Error::Database(Box::new(FakeSqlstate(sqlstate))));
+            assert_eq!(retryable_lock_sqlstate(&db_err), None);
+            let err =
+                settle_work_item_db::<()>("work_items.test", Err(db_err)).expect_err(sqlstate);
+            assert_eq!(err.status, StatusCode::INTERNAL_SERVER_ERROR, "{sqlstate}");
+            assert_eq!(err.code, None, "{sqlstate}");
+            assert_eq!(err.retry_after_seconds, None, "{sqlstate}");
+        }
+
+        // Domain 409 passes through untouched without Retry-After.
+        let domain_err = settle_work_item_db::<()>(
+            "work_items.test",
+            Ok(Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "work item is already closed",
+            ))),
+        )
+        .expect_err("domain conflict");
+        assert_eq!(domain_err.status, StatusCode::CONFLICT);
+        assert_eq!(domain_err.code, None);
+        assert_eq!(domain_err.retry_after_seconds, None);
     }
 }

@@ -22,6 +22,7 @@
 //! | `a_deleted_personal_agent_does_not_block_turning_on_again` (#3591 M2) | drop the delete branch of `personal_agent_member_guard` (migration 123) |
 //! | `a_full_pool_is_refused_before_the_nonce_is_spent` | drop `acquire_slot_in_tx` |
 //! | `shell_and_unregistered_tools_are_refused` | drop `remote_host_refuses_tool_in_tx` or `work_tool_is_enabled_in_tx` |
+//! | `a_tool_off_the_macs_list_and_a_tool_that_would_not_start_each_say_so` (#6743) | drop the `tool_not_allowlisted` or `agent_start_failed` arm of `SpawnRefusalReason::from_host_label`, or match a label by prefix or case; the re-ack check pins that a settled control is not acknowledged again |
 //!
 //! `#[ignore]` — needs a real Postgres plus the runtime roles:
 //!
@@ -725,7 +726,10 @@ impl Stage {
         .expect("agent row");
         if let Some(harness) = harness {
             sqlx::query(
-                "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = $3 \
+                "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = $3, \
+                                  classification = 'personal', classification_status = 'classified', \
+                                  classification_source = 'legacy_personal_alias', \
+                                  classified_at = now() \
                   WHERE workspace_id = $1 AND member_id = $2",
             )
             .bind(self.workspace)
@@ -3626,6 +3630,83 @@ async fn a_refused_spawn_leaves_one_closed_line_where_it_was_called() {
     assert_eq!(stop_notices(&s).await.len(), 2);
 }
 
+/// #6743: the two refusals a new Mac meets most — a tool its work host was not set up to run and a
+/// tool that would not start — each leave one line with a word and a sentence of their own, at the
+/// place the owner called from and in the same voice as every refusal. A near miss of either label
+/// is still `other` with the plain sentence, the label's text is in no line, and a refusal that was
+/// already settled is never written twice.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_tool_off_the_macs_list_and_a_tool_that_would_not_start_each_say_so() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    // (host label, closed word, words only that reason's sentence has — empty for `other`)
+    let cases = [
+        (
+            "tool_not_allowlisted",
+            "tool_not_allowed",
+            "이 맥은 아직 이 도구를 돌리게 돼 있지 않아요",
+        ),
+        (
+            "agent_start_failed",
+            "start_failed",
+            "도구를 띄우지 못했어요",
+        ),
+        ("tool_not_allowlisted_v2", "other", ""),
+        ("Agent_Start_Failed", "other", ""),
+        ("agent_start_failed:claude", "other", ""),
+    ];
+    for (index, (label, reason, says)) in cases.into_iter().enumerate() {
+        let call = s
+            .say(
+                &s.access,
+                s.channel,
+                None,
+                &format!("내 맥에서 빌드 봐 줘 ({index})"),
+            )
+            .await;
+        let control = s.dispatched_spawn(Some(call)).await;
+        let (status, acked) = s
+            .ack(control, json!({ "ok": false, "errorLabel": label }))
+            .await;
+        assert_eq!(status, 200, "{label}: {acked}");
+
+        let lines = stop_notices(&s).await;
+        assert_eq!(lines.len(), index + 1, "{label}: one line each: {lines:?}");
+        let (body, root, author, props) = &lines[index];
+        assert_eq!(
+            *root,
+            Some(call),
+            "{label}: under the message the owner called from"
+        );
+        assert_eq!(*author, s.person, "{label}");
+        assert_eq!(props["code"], "spawn_refused", "{label}");
+        assert_eq!(props["reason"], reason, "{label}");
+        assert_eq!(props["control_id"], control.to_string(), "{label}");
+        if says.is_empty() {
+            assert_eq!(body, "맥에서 작업을 시작하지 못했어요", "{label}");
+        } else {
+            assert!(
+                body.starts_with("맥에서 작업을 시작하지 못했어요 — ") && body.contains(says),
+                "{label}: {body}"
+            );
+        }
+        assert!(!body.contains(label), "{label}: {body}");
+        assert!(
+            !props.to_string().contains(&format!("\"{label}\"")),
+            "{label}: {props}"
+        );
+
+        // The Mac answers the same control again: refused as settled, and no second line.
+        let (status, again) = s
+            .ack(control, json!({ "ok": false, "errorLabel": label }))
+            .await;
+        assert_eq!(status, 409, "{label}: {again}");
+        assert_eq!(stop_notices(&s).await.len(), index + 1, "{label}");
+    }
+}
+
 /// #5594 (ADR-0188 D8 「실패」, ADR-0220 P2 ④): the Mac ended a session with an error nobody asked
 /// for — one line in its thread. A kill the owner asked for, a clean end and the owner's own end
 /// are not failures.
@@ -3680,5 +3761,100 @@ async fn a_host_ended_session_with_an_error_tells_the_owner_but_a_kill_or_a_clea
         stop_notices(&s).await.len(),
         1,
         "a requested stop, the host's own stop and a clean end are not failures"
+    );
+}
+
+/// #6521 (Acceptance #2 · ADR-0198 증보 3 D8): a personal agent whose
+/// classification is still `Pending` cannot start a personal-billed signed
+/// spawn — returns 409 `classification_pending` with 0 `work_control`, 0
+/// `human_control_nonce`, and 0 `audit_log` rows written. Flipping the same
+/// agent to `Classified` + `Personal` lets the owner's signed spawn succeed
+/// (positive control). Removing `pending_guard_allows` from
+/// `personal_agent_ok_in_tx` turns this test red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_pending_classification_personal_agent_cannot_spawn_and_writes_zero_rows() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+
+    let agent = s.agent(s.person, Some("claude_code")).await;
+    // Reset to `pending` (legacy unclassified state) so the pending guard is exercised.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = NULL, \
+                classification_status = 'pending', \
+                classification_source = NULL, \
+                classification_pending_reason = 'missing_evidence', \
+                classified_at = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.workspace)
+    .bind(agent)
+    .execute(&s.su)
+    .await
+    .expect("reset agent to pending");
+
+    let before_controls = s.spawn_controls().await;
+    let before_nonces = s.spent_nonces().await;
+    let before_audits = s
+        .count("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+        .await;
+
+    let mut req = s.req();
+    req.agent = Some(agent);
+    let (status, body, _nonce) = s.spawn(&req).await;
+    assert_eq!(
+        status, 409,
+        "pending personal agent must be refused: {body}"
+    );
+    assert_eq!(
+        body["error"]["code"],
+        json!(momo_agent::CODE_CLASSIFICATION_PENDING),
+        "closed error code must name classification_pending: {body}"
+    );
+    assert_eq!(
+        s.spawn_controls().await,
+        before_controls,
+        "0 work_control rows written on pending refusal"
+    );
+    assert_eq!(
+        s.spent_nonces().await,
+        before_nonces,
+        "0 nonces spent on pending refusal"
+    );
+    assert_eq!(
+        s.count("SELECT count(*) FROM audit_log WHERE workspace_id = $1")
+            .await,
+        before_audits,
+        "0 audit_log rows written on pending refusal"
+    );
+
+    // Positive control: once settled as Classified + Personal, the exact same
+    // owner spawn succeeds and writes 1 work_control row.
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = 'legacy_personal_alias', \
+                classification_pending_reason = NULL, \
+                classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.workspace)
+    .bind(agent)
+    .execute(&s.su)
+    .await
+    .expect("classify personal agent");
+
+    let (ok_status, ok_body, _ok_nonce) = s.spawn(&req).await;
+    assert_eq!(
+        ok_status, 201,
+        "classified personal agent must be allowed to spawn: {ok_body}"
+    );
+    assert_eq!(
+        s.spawn_controls().await,
+        before_controls + 1,
+        "positive control wrote 1 work_control row"
     );
 }

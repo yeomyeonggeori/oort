@@ -1,0 +1,5 @@
+# cloud-box-lockdown (#3500 M1; ADR-0197 D10): momo_app holds SELECT/INSERT/UPDATE only;
+# relay, worker, notifier and every other role hold nothing.
+cloud_box%
+expect-tables 3
+allow cloud_box% momo_app SELECT,INSERT,UPDATE

@@ -43,6 +43,8 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    #[error("invalid model vault config: {0}")]
+    InvalidModelVault(&'static str),
 }
 
 #[derive(Debug, Clone)]
@@ -67,6 +69,9 @@ pub struct WorkerConfig {
     /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key ref, and
     /// wrap generation.
     pub model_vault: momo_settings::ModelVaultConfig,
+    /// ADR-0228 D4 금1 ②-1 (#6665): private internal-only HTTP door that seals
+    /// model keys on behalf of `momo-server`.
+    pub model_vault_seal: ModelVaultSealServerConfig,
     pub request_timeout: Duration,
     /// `AGENT_MODEL` — used only when the job payload carries no model.
     pub default_model: String,
@@ -206,6 +211,45 @@ pub struct WorkerConfig {
     /// off (and throughout 아16 before 아17 wires transmission switching), the worker's outbound
     /// transport path stays identical to pre-#6469 behaviour.
     pub live_key_failover_enabled: bool,
+}
+
+/// Private HTTP listener settings for `momo-agent-worker`'s internal model
+/// vault seal door (ADR-0228 D4 금1 ②-1, #6665).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ModelVaultSealServerConfig {
+    /// `MODEL_VAULT_SEAL_HOST` (default `127.0.0.1` so local runs never expose
+    /// the seal door on non-loopback interfaces; private container networks set
+    /// `0.0.0.0` with 0 published ports).
+    pub host: String,
+    /// `MODEL_VAULT_SEAL_PORT` (default `8091`).
+    pub port: u16,
+    /// `MODEL_VAULT_INTERNAL_AUTH_KEY` — mutual HMAC secret shared strictly
+    /// between `momo-server` and `momo-agent-worker`, distinct from
+    /// `PROVIDER_LINK_MASTER_KEY`. Never logged.
+    pub internal_auth_key: Option<String>,
+}
+
+impl Default for ModelVaultSealServerConfig {
+    fn default() -> Self {
+        ModelVaultSealServerConfig {
+            host: "127.0.0.1".to_string(),
+            port: momo_settings::DEFAULT_MODEL_VAULT_SEAL_PORT,
+            internal_auth_key: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for ModelVaultSealServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelVaultSealServerConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field(
+                "internal_auth_key_configured",
+                &self.internal_auth_key.is_some(),
+            )
+            .finish()
+    }
 }
 
 /// The deadline of the one request to Hermes, by kind.
@@ -822,6 +866,51 @@ pub fn egress_policy(
     }
 }
 
+fn model_vault_from_env() -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    model_vault_from_lookup_os(|name| std::env::var_os(name))
+}
+
+fn model_vault_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    momo_settings::ModelVaultConfig::from_lookup_os(lookup)
+        .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))
+}
+
+fn model_vault_seal_from_env(
+    provider_link_master_key: Option<&str>,
+) -> Result<ModelVaultSealServerConfig, ConfigError> {
+    model_vault_seal_from_lookup_os(|name| std::env::var_os(name), provider_link_master_key)
+}
+
+fn model_vault_seal_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+    provider_link_master_key: Option<&str>,
+) -> Result<ModelVaultSealServerConfig, ConfigError> {
+    let host = momo_settings::parse_seal_host_os(lookup(momo_settings::MODEL_VAULT_SEAL_HOST_ENV))
+        .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))?;
+    let port = momo_settings::parse_seal_port_os(lookup(momo_settings::MODEL_VAULT_SEAL_PORT_ENV))
+        .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))?;
+    let internal_auth_key = momo_settings::parse_internal_auth_key_os(lookup(
+        momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+    ))
+    .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))?;
+    if let Some(auth_key) = internal_auth_key.as_deref() {
+        if let Err(msg) = momo_settings::check_internal_auth_key_separation(
+            auth_key,
+            provider_link_master_key,
+            &[],
+        ) {
+            return Err(ConfigError::InvalidModelVault(msg));
+        }
+    }
+    Ok(ModelVaultSealServerConfig {
+        host,
+        port,
+        internal_auth_key,
+    })
+}
+
 impl WorkerConfig {
     pub fn from_env() -> Result<WorkerConfig, ConfigError> {
         let database_url = env("WORKER_DATABASE_URL")
@@ -836,6 +925,9 @@ impl WorkerConfig {
             env("HERMES_BASE_URL").is_some(),
             momo_settings::EgressPolicy::from_env,
         );
+        let model_vault = model_vault_from_env()?;
+        let provider_link_master_key = env("PROVIDER_LINK_MASTER_KEY");
+        let model_vault_seal = model_vault_seal_from_env(provider_link_master_key.as_deref())?;
 
         Ok(WorkerConfig {
             database_url,
@@ -848,8 +940,9 @@ impl WorkerConfig {
             egress,
             // An all-whitespace key is no key: treating it as one would make the
             // decrypt fail in a way that reads as "wrong key" instead of "unset".
-            provider_link_master_key: env("PROVIDER_LINK_MASTER_KEY"),
-            model_vault: momo_settings::ModelVaultConfig::from_env(),
+            provider_link_master_key,
+            model_vault,
+            model_vault_seal,
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
             default_model: env("AGENT_MODEL").unwrap_or_else(|| "hermes-agent".to_string()),
             max_output_tokens: env_number("AGENT_MAX_OUTPUT_TOKENS", 1024i32)?.max(1),
@@ -916,6 +1009,7 @@ impl WorkerConfig {
             provider: ProviderConfig::default(),
             provider_link_master_key: None,
             model_vault: momo_settings::ModelVaultConfig::default(),
+            model_vault_seal: ModelVaultSealServerConfig::default(),
             request_timeout: Duration::from_millis(120_000),
             default_model: "hermes-agent".to_string(),
             max_output_tokens: 1024,
@@ -967,6 +1061,15 @@ impl WorkerConfig {
         model_vault: momo_settings::ModelVaultConfig,
     ) -> WorkerConfig {
         self.model_vault = model_vault;
+        self
+    }
+
+    /// Attach internal model vault seal door settings (ADR-0228 D4 금1 ②-1, #6665).
+    pub fn with_model_vault_seal(
+        mut self,
+        model_vault_seal: ModelVaultSealServerConfig,
+    ) -> WorkerConfig {
+        self.model_vault_seal = model_vault_seal;
         self
     }
 
@@ -1637,5 +1740,100 @@ mod tests {
             WorkerConfig::for_target("postgres://x/y").team_ai_hermes_daily_cap,
             HermesCeiling::NoCeiling
         );
+    }
+
+    /// #6476 Acceptance #3: worker model vault config rejects invalid key ref,
+    /// wrap generation, and installation id at boot (never silently defaulting)
+    /// and reads installation id from the exact same `MOMO_INSTANCE_ID` source
+    /// as `momo-server`.
+    #[test]
+    fn model_vault_config_fails_worker_boot_on_invalid_values_and_reads_shared_instance_id() {
+        let ok = model_vault_from_lookup_os(|k| match k {
+            momo_settings::MOMO_INSTANCE_ID_ENV => Some("inst-worker-6476".into()),
+            momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV => Some("vault-key-v2".into()),
+            momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV => Some("3".into()),
+            _ => None,
+        })
+        .expect("valid model vault settings boot worker");
+        assert_eq!(ok.installation_id.as_deref(), Some("inst-worker-6476"));
+        assert_eq!(ok.master_key_ref, "vault-key-v2");
+        assert_eq!(ok.wrap_generation, 3);
+
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "bad\nref"),
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "   "),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "0"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "-2"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "abc"),
+            (momo_settings::MOMO_INSTANCE_ID_ENV, "inst\nbad"),
+        ] {
+            let err = model_vault_from_lookup_os(|k| (k == env_key).then(|| bad_val.into()))
+                .expect_err("invalid model vault setting must refuse worker boot");
+            let msg = err.to_string();
+            assert!(
+                matches!(err, ConfigError::InvalidModelVault(_)) && msg.contains(env_key),
+                "expected InvalidModelVault naming {env_key}, got {msg}"
+            );
+        }
+    }
+
+    #[test]
+    fn model_vault_seal_config_validates_and_enforces_key_separation() {
+        let auth_key_owned = ["mv-auth-", &"a1b2".repeat(10)].concat();
+        let auth_key = auth_key_owned.as_str();
+        let master_key_owned = ["pl-master-", &"c3d4".repeat(10)].concat();
+        let master_key = master_key_owned.as_str();
+
+        let ok = model_vault_seal_from_lookup_os(
+            |k| match k {
+                momo_settings::MODEL_VAULT_SEAL_HOST_ENV => Some("0.0.0.0".into()),
+                momo_settings::MODEL_VAULT_SEAL_PORT_ENV => Some("8091".into()),
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV => Some(auth_key.into()),
+                _ => None,
+            },
+            Some(master_key),
+        )
+        .expect("distinct auth key and valid bind address must pass");
+        assert_eq!(ok.host, "0.0.0.0");
+        assert_eq!(ok.port, 8091);
+        assert_eq!(ok.internal_auth_key.as_deref(), Some(auth_key));
+        assert!(!format!("{ok:?}").contains(auth_key));
+
+        // Same value as PROVIDER_LINK_MASTER_KEY must fail boot.
+        let same_err = model_vault_seal_from_lookup_os(
+            |k| (k == momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV).then(|| master_key.into()),
+            Some(master_key),
+        )
+        .expect_err("reusing PROVIDER_LINK_MASTER_KEY must refuse worker boot");
+        assert!(same_err
+            .to_string()
+            .contains("MODEL_VAULT_INTERNAL_AUTH_KEY"));
+        assert!(!same_err.to_string().contains(master_key));
+
+        // Bad port / host / short auth key must refuse worker boot.
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_SEAL_PORT_ENV, "0"),
+            (momo_settings::MODEL_VAULT_SEAL_PORT_ENV, "not-a-port"),
+            (momo_settings::MODEL_VAULT_SEAL_HOST_ENV, "bad host"),
+            (
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+                "too-short",
+            ),
+            (
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+                "${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}",
+            ),
+        ] {
+            let err = model_vault_seal_from_lookup_os(
+                |k| (k == env_key).then(|| bad_val.into()),
+                Some(master_key),
+            )
+            .expect_err("invalid seal config must refuse boot");
+            assert!(
+                matches!(err, ConfigError::InvalidModelVault(_))
+                    && err.to_string().contains(env_key),
+                "expected error naming {env_key}, got {err}"
+            );
+        }
     }
 }

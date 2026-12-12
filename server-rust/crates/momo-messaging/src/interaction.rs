@@ -197,6 +197,11 @@ pub enum InteractionRefused {
     /// arbitrate between a marked ending and a `streaming: true` beside it.
     #[error("stream outcome may only accompany the final slice")]
     StreamOutcomeNotFinal,
+    /// ADR-0229 R22 (#6666): the message lives in an archived public or private channel. Judged
+    /// after [`lock_and_authorize`] (so a non-member keeps [`InteractionRefused::NotAMember`]),
+    /// for edits, streamed slices and both reaction verbs.
+    #[error("this channel is archived and takes no new writes")]
+    ChannelArchived,
 }
 
 /// The row-locked message an interaction is about to act on (Swift
@@ -593,6 +598,25 @@ async fn lock_and_authorize(
     Ok(Ok(locked))
 }
 
+/// ADR-0229 R22 (#6666): [`lock_and_authorize`], then refuse when the message's channel is an
+/// archived public or private channel. The edit, the streamed slice and both reaction verbs come
+/// through here; delete and pin keep [`lock_and_authorize`] (not writes of something new).
+async fn lock_and_authorize_write(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Result<LockedMessage, InteractionRefused>, DbError> {
+    let locked = match lock_and_authorize(&mut *conn, message_id, actor_member_id).await? {
+        Ok(locked) => locked,
+        Err(refused) => return Ok(Err(refused)),
+    };
+    if crate::archive_guard::channel_archived_key_share_in_tx(&mut *conn, locked.channel_id).await?
+    {
+        return Ok(Err(InteractionRefused::ChannelArchived));
+    }
+    Ok(Ok(locked))
+}
+
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` — rewrite a message's body.
 ///
 /// Author-only, and the check is here rather than in the route because it is a
@@ -620,7 +644,7 @@ pub async fn edit_message_in_tx(
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
     }
-    let locked = match lock_and_authorize(&mut *conn, message_id, actor_member_id).await? {
+    let locked = match lock_and_authorize_write(&mut *conn, message_id, actor_member_id).await? {
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
@@ -1076,7 +1100,7 @@ pub async fn stream_message_body_in_tx(
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
     }
-    let locked = match lock_and_authorize(&mut *conn, message_id, actor_member_id).await? {
+    let locked = match lock_and_authorize_write(&mut *conn, message_id, actor_member_id).await? {
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
@@ -1373,7 +1397,7 @@ pub async fn set_reaction_in_tx(
     emoji: &str,
     action: ReactionAction,
 ) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
-    let locked = match lock_and_authorize(&mut *conn, message_id, member_id).await? {
+    let locked = match lock_and_authorize_write(&mut *conn, message_id, member_id).await? {
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
@@ -1570,9 +1594,19 @@ pub struct PinnedMessage {
     pub created_at: DateTime<Utc>,
     pub pinned_by: Uuid,
     pub pinned_at: DateTime<Utc>,
+    /// Guest-safe nameless replacement body for server-written non-owner notices
+    /// (#6521). Internal read metadata; never serialized.
+    guest_redacted_body: Option<&'static str>,
 }
 
 impl PinnedMessage {
+    /// Replace `body` with the guest-safe nameless sentence when this pinned row
+    /// is a server-written non-owner notice (#6521).
+    pub fn redact_for_guest(&mut self) {
+        if let Some(redacted) = self.guest_redacted_body {
+            self.body = Some(redacted.to_string());
+        }
+    }
     /// The wire object, snake_case like every other broadcast payload.
     ///
     /// **Ids are lowercase here**, unlike the reaction wire. That uppercase is a
@@ -1643,9 +1677,11 @@ pub fn build_pin_payload(workspace_id: Uuid, delta: &PinDelta) -> Value {
 /// The `message`/`message_pin` columns a pin list entry is decoded from.
 const PIN_COLS: &str = "p.message_id, p.channel_id, p.pinned_by, p.pinned_at, \
      m.seq, m.author_member_id, m.type::text AS message_type, m.state::text AS state, \
-     m.body, m.created_at";
+     m.body, m.props AS message_props, m.created_at";
 
 fn decode_pin(row: &sqlx::postgres::PgRow) -> Result<PinnedMessage, sqlx::Error> {
+    let props: Value = row.try_get("message_props")?;
+    let guest_redacted_body = crate::message::guest_redacted_subscription_notice_body(&props);
     Ok(PinnedMessage {
         message_id: row.try_get("message_id")?,
         channel_id: row.try_get("channel_id")?,
@@ -1657,6 +1693,7 @@ fn decode_pin(row: &sqlx::postgres::PgRow) -> Result<PinnedMessage, sqlx::Error>
         created_at: row.try_get("created_at")?,
         pinned_by: row.try_get("pinned_by")?,
         pinned_at: row.try_get("pinned_at")?,
+        guest_redacted_body,
     })
 }
 

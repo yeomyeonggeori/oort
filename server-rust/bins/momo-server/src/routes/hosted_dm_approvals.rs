@@ -119,6 +119,11 @@ fn approval_error(error: HostedDmApprovalError) -> ApiError {
         HostedDmApprovalError::OwnerDm => {
             ApiError::new(StatusCode::CONFLICT, "the owner's DM is always open")
         }
+        HostedDmApprovalError::ClassificationPending => ApiError::coded(
+            StatusCode::CONFLICT,
+            momo_agent::CODE_CLASSIFICATION_PENDING,
+            "agent classification is pending; resolve classification before widening invocation",
+        ),
     }
 }
 
@@ -139,14 +144,32 @@ pub async fn list(
             else {
                 return Ok(Err(ApiError::not_found("hosted connection not found")));
             };
+            let is_personal = connection.classification_status
+                == momo_agent::AgentClassificationStatus::Classified
+                && connection.classification == Some(momo_agent::AgentClassification::Personal);
             let is_owner = connection.owner_member_id == Some(actor);
-            let is_admin = active_workspace_role(conn, workspace_id, actor)
-                .await?
-                .is_some_and(|role| role.is_admin());
-            if !is_owner && !is_admin {
-                return Ok(Err(ApiError::forbidden(
-                    "the agent's owner or a workspace admin required",
-                )));
+            let qual = momo_agent::member_qualification_in_tx(conn, workspace_id, actor).await?;
+            if is_personal {
+                // #6651 (ADR-0229 R04): a personal agent's DM-approval connection
+                // settings are readable ONLY by its active non-guest owner.
+                let allowed = is_owner
+                    && qual.is_some_and(
+                        momo_agent::MemberQualificationFacts::is_active_non_guest_human,
+                    );
+                if !allowed {
+                    return Ok(Err(ApiError::forbidden(
+                        "only the agent's owner can read this personal agent's DM approvals",
+                    )));
+                }
+            } else {
+                let is_admin = active_workspace_role(conn, workspace_id, actor)
+                    .await?
+                    .is_some_and(|role| role.is_admin());
+                if !is_owner && !is_admin {
+                    return Ok(Err(ApiError::forbidden(
+                        "the agent's owner or a workspace admin required",
+                    )));
+                }
             }
             let dms = list_hosted_agent_dms_in_tx(conn, workspace_id, &connection).await?;
             Ok(Ok(HostedDmApprovalsResponse {

@@ -9,12 +9,17 @@ pub mod agent_gateway;
 pub mod agent_initiative;
 pub mod agent_media;
 pub mod agent_mentions;
+/// #6651 (ADR-0229 D1-3 · R06) — owner notifications when a workspace admin stops or removes a personal agent.
+pub mod agent_owner_notifications;
 /// ADR-0162 / HAP-E2 — stateless dual-era MCP Agent Port.
 pub mod agent_port;
+pub mod agent_port_events;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
 pub mod agent_provider_pin;
 pub mod agent_runs;
+/// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
+pub mod agent_team_memory_grants;
 pub mod agent_uploads;
 pub mod agents;
 pub mod app_notice;
@@ -63,6 +68,8 @@ pub mod event_subscriptions;
 pub mod expression_grants;
 pub mod expression_photo;
 pub mod expressions;
+/// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
+pub mod file_collections;
 pub mod github_app;
 pub mod github_ingress;
 pub mod health;
@@ -77,6 +84,9 @@ pub mod inbox;
 pub mod invites;
 pub mod join;
 pub mod login_relay;
+/// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document
+/// (human app session only, closed values <= 16KB, optimistic rev CAS, no outbox/audit).
+pub mod member_appearance;
 /// ADR-0161 증보 (#3277) — the member avatar media surface (self-only write,
 /// workspace-wide read).
 pub mod member_avatar;
@@ -131,6 +141,8 @@ pub mod self_profile;
 pub mod shared;
 /// ADR-0177 / #1932 — member-owned sidebar sections (human-only, no outbox).
 pub mod sidebar_prefs;
+/// ADR-0234 D1 · D2 (#6713) — installation status (`GET /v1/status`).
+pub mod status;
 pub mod subscription_agents;
 pub mod terminal_attach;
 /// ADR-0206 증보 1 / #4889 — `PUT`/`DELETE …/messages/{root}/follow`: follow a thread, or stop.

@@ -236,6 +236,15 @@ digest 모드 claim은 `--published-image … --claim` 그다음
 `--compose up -d --pull missing --wait`(빌드 오버레이 없음). claim 뒤
 첫 하루 GUI는 [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
+**claim 때 앉는 팀 AI (`MOMO_DEFAULT_IDENTITY_SEAT`).** 첫 주인이 계정을
+받을 때 — 그리고 운영자가 워크스페이스를 더 만들 때 — api가 그 워크스페이스의
+기본 채널에 팀 AI 멤버 하나(코메토, 핸들 `kometto`)를 앉힌다. 비우거나 빈 값,
+정확히 `true`면 켬이고, 그 밖의 값(예: `MOMO_DEFAULT_IDENTITY_SEAT=false`)은
+끔이다. api가 시작할 때 한 번 읽는다. 이미 있는 워크스페이스는 어느 쪽이든
+바뀌지 않는다. 비밀번호 길(`MOMO_INITIAL_OWNER_PASSWORD`)로는 앉지 않는다.
+api와 agent-worker에는 같은 `HERMES_API_KEY` · `PROVIDER_LINK_MASTER_KEY`를
+둔다: api는 앉힐 때 팀 키가 풀리는지를 적어 두고, 워커는 같은 규칙으로 답한다.
+
 ## 4. 로그인
 
 브라우저에서 2단계가 인쇄한 주소 — 기본 **`http://localhost:8088`** — 를 연다.
@@ -525,6 +534,41 @@ env 는 백필하지 않는다. `--platform railway`(별칭 `--railway`)는 이 
 `_meta` 에다 `mcp-name` 요청 헤더가 필요하다
 ([`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.4).
 
+#### OAuth 만 받는 호스트 (`MOMO_AGENT_PORT_OAUTH_*`)
+
+어떤 MCP 호스트는 OAuth 로만 붙는다(고정 자격을 넣는 칸이 없다). 그런
+호스트를 위해 Agent Port 는 자기 OAuth 2.1 인가 서버를 갖고 있다(ADR-0162
+증보 1 · 11). 아래 api 변수 넷을 모두 쓰기 전에는 **꺼져** 있다. compose 는
+이 넷을 **api** 에 건네고, 비어 있으면 아무것도 바뀌지 않는다.
+
+```text
+MOMO_AGENT_PORT_OAUTH_ENABLED=true
+MOMO_AGENT_PORT_OAUTH_ISSUER=https://oort.example.com
+MOMO_AGENT_PORT_OAUTH_CONSENT_URL=https://oort.example.com/oauth/consent
+MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
+```
+
+- **발급자** — 고정 https 주소 하나, 사람들이 여는 공개 주소다(경로 없음,
+  끝 `/` 없음). 서버가 알리는 OAuth 주소는 모두 이 값에서만 만들어지고
+  요청 헤더에서 오지 않는다. 그래서 호스트가 닿는 주소여야 한다.
+- **동의 화면 주소** — 웹 앱의 동의 화면: 발급자 뒤에 `/oauth/consent`.
+- **클라이언트 목록** — 허용할 호스트를 운영자가 적는다: `id=돌아갈주소`,
+  한 클라이언트의 돌아갈 주소 여럿은 `|`, 클라이언트 여럿은 `;` 로 잇는다.
+  id 는 200자 이하의 영숫자와 `- . _ ~ :` 이다(`oort-cli` 는 예약).
+  돌아갈 주소는 조각(`#`) 없는 정확한 https 주소(로컬 앱은
+  `http://127.0.0.1:<포트>` / `http://[::1]:<포트>`)이고 글자 그대로 비교한다.
+  스스로 등록하는 클라이언트도, 클라이언트 비밀도 없다.
+- **틀리면 서버가 뜨지 않는다**: `ENABLED=true` 인데 발급자가 https 주소
+  하나가 아니거나, 동의 화면 주소가 절대 https 주소가 아니거나, 클라이언트
+  목록이 읽히지 않으면(비어 있어도) api 가 기동을 거부한다. 정확히 소문자
+  `true` 만 켠다.
+- **api** 를 재시작하면 엣지가 세 주소를 api 로 넘긴다:
+  `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-protected-resource/v1/mcp/agent-port`,
+  `/.well-known/oauth-authorization-server`. OAuth 가 꺼져 있으면 셋 다 404
+  다. 켜면 자격 없는 Agent Port 호출의 401 이 첫 문서를 가리키고, OAuth
+  연결의 `tools/list` 가 도구마다 읽기 전용인지 싣는다.
+
 #### 구독 에이전트 킬 스위치 (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 
 구독 경로(자기 맥의 Claude Code·Codex를 자기 요금제로 로그인해 붙인 것)로
@@ -774,11 +818,31 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
   거부하고 `oort doctor`가 blocker로 알린다. **api에만** 전달한다 —
   agent-worker와 Hermes에는 넘기지 않는다.
 
-**앱이 요청하는 권한**(읽기만): `metadata`, `issues`, `pull_requests`,
-`checks`, `contents`. 쓰기 권한은 없다. 설치할 때는 “All repositories”가 아니라
-**“Only select repositories”** 로 한다. `contents: read`는 설치 화면에서 계정
-소유자에게 그대로 보이고, 좁게 설치하면 자격증명이 새도 읽히는 범위가 그
-저장소들로 줄어든다.
+**앱이 요청하는 권한**(정확히 다섯 줄, ADR-0205 증보 2026-12-10): `metadata`,
+`issues`, `checks`는 **읽기**, `contents`와 `pull_requests`는 **쓰기**다 —
+`contents: write`는 가지를 만들고 커밋하려고, `pull_requests: write`는 PR을
+열려고 받는다(신호 흐름, ADR-0235). 그 밖의 권한(`workflows`, `administration`,
+`secrets`, `actions`, `deployments`, 이슈 쓰기)은 받지 않는다. 설치할 때는
+“All repositories”가 아니라 **“Only select repositories”** 로 한다. 두 쓰기
+권한은 설치 화면에서 계정 소유자에게 그대로 보이고, 좁게 설치하면 자격증명이
+새도 닿는 범위가 그 저장소들로 줄어든다.
+
+**이 변경 전에 등록한 앱의 권한 올리기.** GitHub는 매니페스트를 앱을 등록할 때
+한 번만 읽는다. 그래서 oort를 올려도 이미 등록한 앱의 권한은 **저절로 오르지
+않는다.** GitHub에서 두 걸음이 필요하다.
+
+1. 앱 등록 소유자가 앱 설정 → 「Permissions & events」에서 **Contents**와
+   **Pull requests**를 **Read and write**로 바꾸고(다른 권한은 그대로 둔다)
+   저장한다.
+2. 앱을 설치한 계정마다 그 계정의 소유자가 새 권한을 승인한다(GitHub가 검토
+   요청 메일을 보낸다).
+
+2단계 전까지 GitHub는 옛 읽기 권한을 그대로 둔다. 알림은 계속 오고, oort는 그
+설치를 「아직」으로 적는다(`GET /v1/workspaces/{ws}/github`의
+`writePermissionsAccepted: false`). 서명된 `installation.new_permissions_accepted`
+사건이 두 쓰기 권한을 보여 주면 「승인됨」으로 적는다. **다시 내리려면** 앱
+설정에서 Contents와 Pull requests를 「Read-only」로 되돌린다 — 권한을 내리는
+것은 승인 없이 모든 설치에 바로 적용된다.
 
 **서버가 내려가 있는 동안의 이벤트는 사라진다(1단계).** GitHub는 실패한 전달을
 자동으로 다시 보내지 않는다. 놓친 전달 재조회는 2단계 기능이다.
@@ -789,7 +853,8 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
 봉인한 값은 열리지 않으므로 다시 입력). 값만 바꾸고 옛 행이 열리길 기대하지 마라.
 
 **키와 DB 덤프가 함께 유출되면** 설치된 모든 저장소의 PR·이슈·체크와 **코드**
-(`contents`)를 읽을 수 있다. 대응 순서:
+(`contents`)를 읽을 수 있고, 쓰기 권한을 승인한 설치에서는 **쓸** 수도 있다(가지 ·
+커밋 · PR — 기본 가지는 가지 보호만이 막는다). 대응 순서:
 
 1. GitHub에서 앱 개인키를 지우고 webhook secret을 교체한다.
 2. oort에서 새 `GITHUB_APP_MASTER_KEY`를 넣고 api를 재시작한 뒤 새 자격증명을
@@ -797,6 +862,16 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
 3. 필요하면 GitHub에서 앱을 삭제하고 다시 등록한다.
 
 “선택한 저장소만” 설치해 두면 1단계의 피해 반경이 작다.
+
+## 일감 인계 알림 (ADR-0222 F1 · ADR-0229 D3)
+
+`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED`는 **기본 꺼짐**이다(소문자
+`true`만 켜지며, `infra/rust/local.secrets.env`를 바꾼 뒤 `api`를 재시작한다).
+
+- **기능 스위치가 꺼진 동안 떠난 사람의 일감은 나중에 스위치를 켜도 인계
+  대기가 생기지 않는다(되짚기 없음).**
+- 스위치를 끄면 새 퇴장의 인계 발송만 멈추며, 끄기 전에 이미 만들어진 인계
+  대기는 그대로 읽고 다시 맡길 수 있다.
 
 ## 멈추기 · 지우기
 
@@ -841,6 +916,7 @@ oort down -v
 | 화면은 뜨는데 메시지가 실시간으로 안 온다 | outbox가 빠졌는지 먼저 본다(아래 질의). `broadcast \| done` 이면 서버 쪽은 끝난 것이고 브라우저 쪽을 본다(`oort logs api`). `pending`/`failed` 면 relay다(`oort logs relay`). |
 | 설정 › AI 연결이 **403** | 이 인스턴스에 등재된 운영자가 없다. `grep PLATFORM_ADMIN_EMAILS infra/rust/local.secrets.env` — 줄이 없으면 `scripts/self_host_env.sh --local-build`(또는 자신이 고른 모드)를 다시 실행하면 그 줄만 덧붙는다. 그 뒤 `oort up -d`로 api 재시작. [§5](#5-에이전트가-대답하게-하기-ai-연결). |
 | 설정 › AI 연결이 **503** | api가 `PROVIDER_LINK_MASTER_KEY` 없이 떴다. 2단계가 만든 env에는 있다 — 손으로 만든 env를 쓰고 있다면 그 줄을 채우고 `oort up -d`. |
+| `MOMO_INSTANCE_ID` · `MODEL_VAULT_*` 오류로 `api`·`agent-worker`가 부팅을 멈춤 | `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, `MODEL_VAULT_WRAP_GENERATION` 설정값 끝의 줄바꿈(`\r`/`\n`)이나 제어 문자는 이제 기본값으로 넘어가지 않고 부팅을 멈춘다. 제어 문자를 없애고 두 서비스를 함께 재시작한다. |
 | 에이전트를 만들었는데 대답이 없다 | 키를 아직 안 넣었거나(§5), 넣은 엔드포인트가 응답하지 않는 것이다. 채널에 「응답하지 못했습니다」류 메시지가 뜨면 후자다(`oort logs agent-worker`). |
 | `--compose up` 이 다른 체크아웃이 같은 프로젝트/볼륨을 쓴다고 거절 | 그 체크아웃에서 `down`(볼륨은 남김) 하거나, 이 클론의 `COMPOSE_PROJECT_NAME` 과 `DB_VOLUME_NAME` 을 **함께** 바꾼다. [두 체크아웃](#두-체크아웃을-같이-쓸-때). |
 | 업그레이드 후 로그인이 안 되고 DB가 비어 보인다 | 새 env 가 `oort-pgdata` 가 아닌 볼륨을 가리키고 있을 수 있다. 데이터가 삭제된 것이 아니다 — `docker volume ls` 로 `oort-pgdata` 를 확인하고, `DB_VOLUME_NAME=oort-pgdata` 로 채택하거나 기본 프로젝트명 `oort` 로 env 를 다시 만든다. |

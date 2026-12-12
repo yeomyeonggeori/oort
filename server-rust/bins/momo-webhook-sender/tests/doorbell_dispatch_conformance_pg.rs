@@ -216,13 +216,7 @@ async fn seed_hosted(pool: &PgPool) -> Hosted {
     }
 }
 
-async fn register_doorbell(pool: &PgPool, hosted: &Hosted) {
-    // BYPASSRLS drain sees every tenant. Isolate this test's row so a sibling
-    // test's pending wake cannot inflate the fire count.
-    sqlx::query("DELETE FROM hosted_agent_doorbell")
-        .execute(pool)
-        .await
-        .expect("isolate doorbells");
+async fn insert_doorbell_row(pool: &PgPool, hosted: &Hosted) {
     let sealed = seal_doorbell_secret(DOORBELL_SECRET, TEST_MASTER_KEY).expect("seal");
     sqlx::query(
         "INSERT INTO hosted_agent_doorbell \
@@ -236,6 +230,16 @@ async fn register_doorbell(pool: &PgPool, hosted: &Hosted) {
     .execute(pool)
     .await
     .expect("doorbell");
+}
+
+async fn register_doorbell(pool: &PgPool, hosted: &Hosted) {
+    // BYPASSRLS drain sees every tenant. Isolate this test's row so a sibling
+    // test's pending wake cannot inflate the fire count.
+    sqlx::query("DELETE FROM hosted_agent_doorbell")
+        .execute(pool)
+        .await
+        .expect("isolate doorbells");
+    insert_doorbell_row(pool, hosted).await;
 }
 
 async fn append_message(pool: &PgPool, hosted: &Hosted, author: Uuid, body: &str) {
@@ -287,8 +291,24 @@ fn worker(
     DoorbellWorker::new(pool, transport, config)
 }
 
-/// AC3: burst inside the window → ≤2 fires (leading + trailing).
-/// RED: fire-every-event would ring 5 times.
+fn worker_with_options(
+    pool: PgPool,
+    transport: RecordingTransport,
+    enabled: bool,
+    work_only: bool,
+    hourly_cap: u32,
+) -> DoorbellWorker<RecordingTransport> {
+    let mut config = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_doorbell_enabled(enabled)
+        .with_doorbell_work_only(work_only)
+        .with_doorbell_hourly_cap(hourly_cap);
+    config.doorbell_cooldown = Duration::from_secs(60);
+    config.allow_development_http = true;
+    DoorbellWorker::new(pool, transport, config)
+}
+
+/// AC3 (ADR-0171 D4) + #6712 AC6 (narrowing off): burst inside the window → ≤2 fires
+/// (leading + trailing). RED: fire-every-event would ring 5 times.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn a_cooldown_window_coalesces_a_burst_to_leading_and_trailing() {
@@ -297,7 +317,13 @@ async fn a_cooldown_window_coalesces_a_burst_to_leading_and_trailing() {
     let hosted = seed_hosted(&pool).await;
     register_doorbell(&pool, &hosted).await;
     let transport = RecordingTransport::new();
-    let worker = worker(pool.clone(), transport.clone(), true);
+    let worker = worker_with_options(
+        pool.clone(),
+        transport.clone(),
+        true,
+        false,
+        momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
+    );
 
     append_human_message(&pool, &hosted).await;
     let first = worker.drain_once().await.expect("drain 1");
@@ -381,7 +407,14 @@ async fn a_disconnected_connection_fires_zero_doorbells() {
 
     append_human_message(&pool, &hosted).await;
     let transport = RecordingTransport::new();
-    let worker = worker(pool.clone(), transport.clone(), true);
+    // Run with narrowing off so a missing disconnect cleanup would still fire on the message.
+    let worker = worker_with_options(
+        pool.clone(),
+        transport.clone(),
+        true,
+        false,
+        momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
+    );
     let stats = worker.drain_once().await.expect("drain");
     assert_eq!(stats.fired, 0);
     assert_eq!(transport.rings.load(Ordering::SeqCst), 0);
@@ -411,14 +444,22 @@ async fn an_agents_own_message_does_not_ring_its_doorbell() {
         "Q-LOOP red: fan_out including the author would bump inbox_seq"
     );
     let transport = RecordingTransport::new();
-    let worker = worker(pool.clone(), transport.clone(), true);
+    // Run with narrowing off so a Q-LOOP regression (author message entering inbox)
+    // would actually fire the doorbell rather than being masked by work-only narrowing.
+    let worker = worker_with_options(
+        pool.clone(),
+        transport.clone(),
+        true,
+        false,
+        momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
+    );
     let stats = worker.drain_once().await.expect("drain");
     assert_eq!(stats.fired, 0);
     assert_eq!(transport.rings.load(Ordering::SeqCst), 0);
 }
 
-/// AC6: flag off drain is a no-op even with pending inbox.
-/// RED: ignoring doorbell_enabled would fire.
+/// AC6 (ADR-0171 D6) + #6712 AC8: flag off drain is a no-op even with pending inbox
+/// messages, jobs, and run notices. RED: ignoring doorbell_enabled would fire.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn flag_off_dispatch_is_a_noop() {
@@ -427,6 +468,8 @@ async fn flag_off_dispatch_is_a_noop() {
     let hosted = seed_hosted(&pool).await;
     register_doorbell(&pool, &hosted).await;
     append_human_message(&pool, &hosted).await;
+    append_job(&pool, &hosted).await;
+    append_run(&pool, &hosted, "cancelled").await;
     let transport = RecordingTransport::new();
     let worker = worker(pool.clone(), transport.clone(), false);
     let stats = worker.drain_once().await.expect("drain");
@@ -460,7 +503,7 @@ async fn a_manual_ring_fires_the_same_content_free_signal_once_without_an_inbox_
     let worker = worker(pool.clone(), transport.clone(), true);
 
     // a real ring just happened: the cooldown window is open
-    append_human_message(&pool, &hosted).await;
+    append_job(&pool, &hosted).await;
     assert_eq!(worker.drain_once().await.expect("drain").fired, 1);
     assert_eq!(transport.rings.load(Ordering::SeqCst), 1);
 
@@ -524,7 +567,7 @@ async fn a_manual_ring_fires_the_same_content_free_signal_once_without_an_inbox_
 
 /// A queued hosted run with its gateway job and the inbox `agent_job` reference, exactly
 /// the three rows the real producer writes in one transaction.
-async fn append_job(pool: &PgPool, hosted: &Hosted) -> Uuid {
+async fn append_job_with_reason(pool: &PgPool, hosted: &Hosted, wake_reason: Option<&str>) -> Uuid {
     let run = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO agent_run(id,workspace_id,agent_member_id,channel_id,idempotency_key) \
@@ -541,12 +584,18 @@ async fn append_job(pool: &PgPool, hosted: &Hosted) -> Uuid {
     let job: i64 = sqlx::query_scalar(
         "INSERT INTO outbox(workspace_id,kind,status,method,payload,partition_key) \
          VALUES($1,'agent_job','pending','gateway', \
-           jsonb_build_object('run_id',upper($2::text),'agent_member_id',upper($3::text)),$3) \
+           CASE WHEN $4::text IS NULL THEN \
+             jsonb_build_object('run_id',upper($2::text),'agent_member_id',upper($3::text)) \
+           ELSE \
+             jsonb_build_object('run_id',upper($2::text),'agent_member_id',upper($3::text),'wake_reason',$4) \
+           END, \
+           $3) \
          RETURNING id",
     )
     .bind(hosted.workspace)
     .bind(run.to_string())
     .bind(hosted.agent)
+    .bind(wake_reason)
     .fetch_one(pool)
     .await
     .expect("job");
@@ -570,6 +619,47 @@ async fn append_job(pool: &PgPool, hosted: &Hosted) -> Uuid {
     run
 }
 
+async fn append_job(pool: &PgPool, hosted: &Hosted) -> Uuid {
+    append_job_with_reason(pool, hosted, None).await
+}
+
+/// A run-state notification (`event_kind = 'agent_run'`) for a hosted connection — the exact
+/// reference written by human run cancel (`agent_runs.rs`) and approval decision (`approvals.rs`).
+async fn append_run(pool: &PgPool, hosted: &Hosted, status: &str) -> Uuid {
+    let run = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run(id,workspace_id,agent_member_id,channel_id,status,idempotency_key) \
+         VALUES($1,$2,$3,$4,$5::run_status,$6)",
+    )
+    .bind(run)
+    .bind(hosted.workspace)
+    .bind(hosted.agent)
+    .bind(hosted.channel)
+    .bind(status)
+    .bind(run.to_string())
+    .execute(pool)
+    .await
+    .expect("run row");
+    let (workspace, agent, connection, channel) = (
+        hosted.workspace,
+        hosted.agent,
+        hosted.connection,
+        hosted.channel,
+    );
+    with_tenant_tx(pool, workspace, move |conn| {
+        Box::pin(async move {
+            momo_messaging::append_run_reference_in_tx(
+                conn, workspace, agent, connection, channel, run,
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("run reference");
+    run
+}
+
 async fn expire_window(pool: &PgPool, hosted: &Hosted, seconds: i32) {
     sqlx::query(
         "UPDATE hosted_agent_doorbell \
@@ -583,7 +673,8 @@ async fn expire_window(pool: &PgPool, hosted: &Hosted, seconds: i32) {
 }
 
 /// RED: without `coalesce_action_with_jobs` the job would be `MarkTrailing` and wait out
-/// the 60 s window (the 4-minute-old complaint's first suspect). Message-only stays coalesced.
+/// the 60 s window (the 4-minute-old complaint's first suspect). Message-only stays coalesced
+/// when narrowing is explicitly disabled (`MOMO_DOORBELL_WORK_ONLY=false`).
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn a_tracked_job_wakes_inside_the_cooldown_but_a_message_does_not() {
@@ -592,7 +683,13 @@ async fn a_tracked_job_wakes_inside_the_cooldown_but_a_message_does_not() {
     let hosted = seed_hosted(&pool).await;
     register_doorbell(&pool, &hosted).await;
     let transport = RecordingTransport::new();
-    let worker = worker(pool.clone(), transport.clone(), true);
+    let worker = worker_with_options(
+        pool.clone(),
+        transport.clone(),
+        true,
+        false,
+        momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
+    );
 
     append_human_message(&pool, &hosted).await;
     assert_eq!(worker.drain_once().await.expect("leading").fired, 1);
@@ -907,4 +1004,311 @@ async fn one_ring_marks_at_most_twenty_waiting_runs() {
     .await
     .expect("count");
     assert_eq!(marked, momo_webhook::DOORBELL_RUNG_RUNS_PER_RING);
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0171 증보 (#6712) — work-only narrowing + per-connection sliding hourly cap.
+// ---------------------------------------------------------------------------
+
+async fn read_inbox_kinds(pool: &PgPool, hosted: &Hosted) -> Vec<String> {
+    let (workspace, agent, connection) = (hosted.workspace, hosted.agent, hosted.connection);
+    with_tenant_tx(pool, workspace, move |conn| {
+        Box::pin(async move {
+            let page = momo_messaging::list_hosted_inbox_in_tx(
+                conn,
+                workspace,
+                agent,
+                connection,
+                None,
+                50,
+                "doorbell-dispatch-test-cursor-secret",
+            )
+            .await?
+            .expect("inbox readable");
+            Ok(page
+                .events
+                .into_iter()
+                .map(|event| event.event_kind)
+                .collect())
+        })
+    })
+    .await
+    .expect("list inbox")
+}
+
+/// #6712 AC1 + AC7: plain channel messages without a mention never ring the doorbell,
+/// do not arm a trailing wake inside an open window, still land in the hosted inbox,
+/// and appear together on the next inbox read.
+///
+/// Tamper: removing the `work_only` guard or including `'message'` in
+/// `has_new_wake_event` makes the first drain fire (RED).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn plain_messages_do_not_ring_doorbell_and_remain_in_inbox_for_later_read() {
+    ensure_schema();
+    let pool = superuser_pool().await;
+    let hosted = seed_hosted(&pool).await;
+    register_doorbell(&pool, &hosted).await;
+    let transport = RecordingTransport::new();
+    let worker = worker(pool.clone(), transport.clone(), true);
+
+    append_message(&pool, &hosted, hosted.human, "ordinary channel chatter 1").await;
+    append_message(&pool, &hosted, hosted.human, "ordinary channel chatter 2").await;
+
+    let pass1 = worker.drain_once().await.expect("drain plain messages");
+    assert_eq!(
+        pass1.fired, 0,
+        "AC1/AC7 red: plain messages must never ring when narrowing is on: {pass1:?}"
+    );
+    assert_eq!(pass1.filtered, 1, "{pass1:?}");
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 0);
+
+    // Watermark advanced without opening a cooldown window or arming trailing.
+    let (seen, pending, window): (i64, bool, Option<chrono::DateTime<chrono::Utc>>) =
+        sqlx::query_as(
+            "SELECT last_seen_inbox_seq, pending_trailing, window_started_at \
+               FROM hosted_agent_doorbell WHERE connection_id = $1",
+        )
+        .bind(hosted.connection)
+        .fetch_one(&pool)
+        .await
+        .expect("doorbell state");
+    assert_eq!(seen, 2);
+    assert!(!pending, "plain messages must not arm pending_trailing");
+    assert!(
+        window.is_none(),
+        "plain messages must not open a cooldown window"
+    );
+
+    // Subsequent poll does not re-claim or spin.
+    let quiet = worker.drain_once().await.expect("quiet drain");
+    assert_eq!((quiet.claimed, quiet.fired), (0, 0), "{quiet:?}");
+
+    // Now a delegated job arrives -> rings once, and reading the inbox returns both
+    // the earlier plain messages AND the job in sequence order.
+    append_job_with_reason(&pool, &hosted, Some("mention")).await;
+    let wake = worker.drain_once().await.expect("job drain");
+    assert_eq!(wake.fired, 1, "{wake:?}");
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 1);
+
+    // Inside the now-open cooldown window, another plain message must NOT arm
+    // pending_trailing (otherwise a phantom trailing ring would fire after 60 s).
+    append_message(&pool, &hosted, hosted.human, "chatter inside window").await;
+    let mid = worker.drain_once().await.expect("mid chatter");
+    assert_eq!(
+        (mid.fired, mid.coalesced, mid.filtered),
+        (0, 0, 1),
+        "{mid:?}"
+    );
+    expire_window(&pool, &hosted, 61).await;
+    let after_window = worker.drain_once().await.expect("after window");
+    assert_eq!(
+        after_window.fired, 0,
+        "plain chatter inside the window must not trigger a trailing fire: {after_window:?}"
+    );
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 1);
+
+    // All three plain messages and the job are present in the inbox on the next read.
+    let kinds = read_inbox_kinds(&pool, &hosted).await;
+    assert_eq!(kinds, vec!["message", "message", "agent_job", "message"]);
+}
+
+/// #6712 AC2 + AC4 (positive control): delegated work (`agent_job`: mention, DM,
+/// thread reply) and run notices (`agent_run`: cancel, approval outcome) ring under
+/// the exact existing cadence rules and keep the constant content-free payload.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn delegated_work_and_run_notices_ring_with_existing_cadence_and_constant_body() {
+    ensure_schema();
+    let pool = superuser_pool().await;
+    let hosted = seed_hosted(&pool).await;
+    register_doorbell(&pool, &hosted).await;
+    let transport = RecordingTransport::new();
+    let worker = worker(pool.clone(), transport.clone(), true);
+
+    // 1. Mention job (window closed) -> Leading.
+    append_job_with_reason(&pool, &hosted, Some("mention")).await;
+    let r1 = worker.drain_once().await.expect("mention");
+    assert_eq!((r1.fired, r1.urgent), (1, 0), "{r1:?}");
+
+    // 2. DM job inside urgent gap -> held back; after urgent gap -> Urgent.
+    append_job_with_reason(&pool, &hosted, Some("dm_implicit")).await;
+    let held = worker.drain_once().await.expect("dm held");
+    assert_eq!((held.claimed, held.fired), (0, 0), "{held:?}");
+    expire_window(&pool, &hosted, 11).await;
+    let r2 = worker.drain_once().await.expect("dm urgent");
+    assert_eq!((r2.fired, r2.urgent), (1, 1), "{r2:?}");
+
+    // 3. Thread-reply job after urgent gap -> Urgent.
+    expire_window(&pool, &hosted, 11).await;
+    append_job_with_reason(&pool, &hosted, Some("thread_reply")).await;
+    let r3 = worker.drain_once().await.expect("thread urgent");
+    assert_eq!((r3.fired, r3.urgent), (1, 1), "{r3:?}");
+
+    // 4. Run notice (cancel) inside open 60 s cooldown -> MarkTrailing (coalesced,
+    //    NOT urgent), then Trailing once 60 s window expires.
+    append_run(&pool, &hosted, "cancelled").await;
+    let r4_mid = worker.drain_once().await.expect("cancel coalesced");
+    assert_eq!(
+        (r4_mid.fired, r4_mid.coalesced, r4_mid.urgent),
+        (0, 1, 0),
+        "{r4_mid:?}"
+    );
+    expire_window(&pool, &hosted, 61).await;
+    let r4_trail = worker.drain_once().await.expect("cancel trailing");
+    assert_eq!((r4_trail.fired, r4_trail.urgent), (1, 0), "{r4_trail:?}");
+
+    // 5. Run notice (approval outcome) with closed window -> Leading immediately.
+    expire_window(&pool, &hosted, 61).await;
+    append_run(&pool, &hosted, "queued").await;
+    let r5 = worker.drain_once().await.expect("approval leading");
+    assert_eq!((r5.fired, r5.urgent), (1, 0), "{r5:?}");
+
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 5);
+    let bodies = transport.bodies.lock().unwrap();
+    assert_eq!(bodies.len(), 5);
+    for body in bodies.iter() {
+        assert_eq!(
+            body.as_slice(),
+            momo_webhook::DOORBELL_BODY,
+            "AC4: payload bytes must stay equal to DOORBELL_BODY"
+        );
+    }
+}
+
+/// #6712 AC3 + AC5 + AC7: per-connection sliding 1-hour cap bounds automatic fires,
+/// leaves excess work in the inbox, isolates sibling connections, reopens as older
+/// fires age past 1 hour, and does not block human 「다시 깨우기」 (which keeps its
+/// own 60 s / 5-per-hour limit).
+///
+/// Tamper: removing the hourly cap check makes fires 4 and 5 ring (RED).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn per_connection_hourly_cap_suppresses_excess_isolates_siblings_and_recovers_after_one_hour()
+{
+    ensure_schema();
+    let pool = superuser_pool().await;
+    sqlx::query("DELETE FROM hosted_agent_doorbell")
+        .execute(&pool)
+        .await
+        .expect("isolate doorbells");
+    let conn_a = seed_hosted(&pool).await;
+    let conn_b = seed_hosted(&pool).await;
+    insert_doorbell_row(&pool, &conn_a).await;
+    insert_doorbell_row(&pool, &conn_b).await;
+
+    let transport = RecordingTransport::new();
+    let worker = worker_with_options(pool.clone(), transport.clone(), true, true, 3);
+
+    // 3 jobs spaced past urgent_gap on conn_a -> 3 fires (cap reached).
+    for i in 0..3 {
+        if i > 0 {
+            expire_window(&pool, &conn_a, 11).await;
+        }
+        append_job(&pool, &conn_a).await;
+        let pass = worker.drain_once().await.expect("under cap");
+        assert_eq!(pass.fired, 1, "fire #{i}: {pass:?}");
+    }
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 3);
+
+    // 4th and 5th jobs on conn_a within the same hour -> suppressed, never fired,
+    // still recorded in the inbox.
+    expire_window(&pool, &conn_a, 11).await;
+    append_job(&pool, &conn_a).await;
+    let sup1 = worker.drain_once().await.expect("over cap 1");
+    assert_eq!(
+        (sup1.fired, sup1.capped),
+        (0, 1),
+        "AC3/AC7 red: removing hourly cap would fire 4th wake: {sup1:?}"
+    );
+    expire_window(&pool, &conn_a, 61).await;
+    append_run(&pool, &conn_a, "cancelled").await;
+    let sup2 = worker.drain_once().await.expect("over cap 2");
+    assert_eq!((sup2.fired, sup2.capped), (0, 1), "{sup2:?}");
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 3);
+
+    // All 5 events are present in conn_a's inbox.
+    let kinds_a = read_inbox_kinds(&pool, &conn_a).await;
+    assert_eq!(
+        kinds_a,
+        vec![
+            "agent_job",
+            "agent_job",
+            "agent_job",
+            "agent_job",
+            "agent_run"
+        ]
+    );
+
+    // Sibling connection conn_b has its own independent hourly budget and still fires.
+    append_job(&pool, &conn_b).await;
+    let sibling = worker.drain_once().await.expect("sibling fire");
+    assert_eq!(sibling.fired, 1, "cap must be per-connection: {sibling:?}");
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 4);
+
+    // AC5: human 「다시 깨우기」 still rings conn_a once under its own 60 s / 5-per-hour limit
+    // even while conn_a's automatic hourly cap is saturated, and its second immediate tap is
+    // still rejected with Cooldown.
+    let (ws_a, cid_a, human_a) = (conn_a.workspace, conn_a.connection, conn_a.human);
+    let first_manual = with_tenant_tx(&pool, ws_a, move |conn| {
+        Box::pin(async move {
+            momo_webhook::request_manual_ring_in_tx(conn, ws_a, cid_a, human_a, true).await
+        })
+    })
+    .await
+    .expect("manual ring 1");
+    assert!(matches!(
+        first_manual,
+        momo_webhook::RingOutcome::Requested { .. }
+    ));
+    let manual_pass = worker.drain_once().await.expect("manual ring drain");
+    assert_eq!(manual_pass.fired, 1, "AC5 manual ring: {manual_pass:?}");
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 5);
+
+    let second_manual = with_tenant_tx(&pool, ws_a, move |conn| {
+        Box::pin(async move {
+            momo_webhook::request_manual_ring_in_tx(conn, ws_a, cid_a, human_a, true).await
+        })
+    })
+    .await
+    .expect("manual ring 2");
+    assert!(
+        matches!(second_manual, momo_webhook::RingOutcome::Cooldown { .. }),
+        "AC5: manual ring cooldown must stay intact: {second_manual:?}"
+    );
+
+    // Sliding window recovery: age the oldest of conn_a's 3 automatic fire timestamps
+    // past 1 hour -> one slot opens, so the next job fires once and the one after is capped again.
+    sqlx::query(
+        "UPDATE hosted_agent_doorbell \
+            SET recent_fired_at = ARRAY[ \
+                  now() - interval '61 minutes', \
+                  now() - interval '20 minutes', \
+                  now() - interval '10 minutes' \
+                ], \
+                window_started_at = now() - interval '61 seconds' \
+          WHERE connection_id = $1",
+    )
+    .bind(conn_a.connection)
+    .execute(&pool)
+    .await
+    .expect("age oldest automatic fire");
+
+    append_job(&pool, &conn_a).await;
+    let recovered = worker.drain_once().await.expect("recovered fire");
+    assert_eq!(
+        recovered.fired, 1,
+        "slot opened after 1 hour: {recovered:?}"
+    );
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 6);
+
+    expire_window(&pool, &conn_a, 11).await;
+    append_job(&pool, &conn_a).await;
+    let capped_again = worker.drain_once().await.expect("capped again");
+    assert_eq!(
+        (capped_again.fired, capped_again.capped),
+        (0, 1),
+        "cap holds again after filling the reopened slot: {capped_again:?}"
+    );
+    assert_eq!(transport.rings.load(Ordering::SeqCst), 6);
 }

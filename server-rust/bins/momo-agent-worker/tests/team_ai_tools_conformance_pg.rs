@@ -19,6 +19,7 @@
 //! | `a5_no_key_says_so_and_calls_no_model` | H13-A5 | drop the team-AI branch in `settle_refused_turn` |
 //! | `a6_a_requester_without_access_gets_nothing` | H13-A6 | drop `is_channel_member` from `resolve_channel`, or search as the helper |
 //! | `a7_the_read_role_is_rls_bound` | H13-A7 | drop `SET LOCAL ROLE momo_helper_read` |
+//! | `a6870_the_helper_search_reads_channel_seq_only_behind_the_requesters_channels` | #6870 (ADR-0221 증보 D8-a) | drop the `helper-read-channel-seq` grant (the search dies with 42501 and the turn ends after one round), or drop `ms.member_id = $2` from `SEARCH_VISIBLE_CHANNELS_HEAD` (the other channels' needles come back) |
 //! | `a8_the_reply_room_decides_what_may_be_said` | H13-A8 | drop the audience check / the guest narrowing |
 //! | `a10_text_inside_a_read_is_never_an_instruction` | H13-A10, B15-A3 | take the invite ids out of `SENSITIVE_ACTION_IDS` (the request read, so no card), or render results unfenced |
 //! | `a11_web_search_rides_only_a_wire_that_has_it` | H13-A11 | offer the tool on every wire, or offer `web_fetch` |
@@ -691,6 +692,96 @@ async fn a6_a_requester_without_access_gets_nothing() {
         data.contains(PUBLIC_MARKER),
         "anti-vacuity: the requester's own public channel is searchable: {data}"
     );
+}
+
+/// **#6870 (ADR-0221 증보 2026-12-11 D8-a)** — the search the helper runs as
+/// `momo_helper_read` now reads `channel_seq` (three columns), and that read sits inside the
+/// requester's own channels: the probe is correlated to the requester's `membership` row, so a
+/// public channel the requester is not in, a private channel the requester is not in, a channel
+/// neither the requester nor the team AI is in and another workspace's channel leave nothing in
+/// the results — no text, no channel id or name, no error text —
+/// while the requester's own channel is found (positive control). Asked in the requester's own DM
+/// with the helper, so the reply room's audience is the requester's whole view (H4-3) and only the
+/// search's own predicate stands in the way.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a6870_the_helper_search_reads_channel_seq_only_behind_the_requesters_channels() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    let theirs = seed(&su, &pool).await;
+    seed_chat_link(&su, t.owner_id).await;
+    // The requester (t.member_id) is in t.channel_id; it is in neither of these two.
+    let (outside, outside_name) =
+        channel(&su, t.workspace_id, "public", &[t.owner_id, t.agent_id]).await;
+    let (secret, secret_name) =
+        channel(&su, t.workspace_id, "private", &[t.owner_id, t.agent_id]).await;
+    // Neither the requester nor the team AI is in this one.
+    let (owner_only, owner_only_name) = channel(&su, t.workspace_id, "public", &[t.owner_id]).await;
+    for (workspace, room, author, marker) in [
+        (t.workspace_id, t.channel_id, t.owner_id, "NEEDLE6870-mine"),
+        (t.workspace_id, outside, t.owner_id, "NEEDLE6870-outside"),
+        (t.workspace_id, secret, t.owner_id, "NEEDLE6870-secret"),
+        (
+            t.workspace_id,
+            owner_only,
+            t.owner_id,
+            "NEEDLE6870-owneronly",
+        ),
+        (
+            theirs.workspace_id,
+            theirs.channel_id,
+            theirs.owner_id,
+            "NEEDLE6870-foreign",
+        ),
+    ] {
+        post(&pool, workspace, room, author, marker).await;
+    }
+
+    let script = Script::new(vec![
+        tools(&[("search_messages", json!({"query": "NEEDLE6870"}))]),
+        text("찾았어요."),
+    ]);
+    let w = worker_with(script.clone(), |_| {}).await;
+    let (dm, _) = channel(&su, t.workspace_id, "dm", &[t.member_id, t.agent_id]).await;
+    enqueue_in(&pool, &t, dm, t.member_id, "NEEDLE6870 찾아 줘").await;
+    drain(&w).await;
+
+    let seen = script.seen();
+    assert_eq!(seen.len(), 2, "one search round, then the answer");
+    let data = fenced(&last_user_turn(&seen, 1));
+    assert!(
+        data.contains("NEEDLE6870-mine"),
+        "positive control: the requester's own channel is found under the role: {data}"
+    );
+    for leaked in [
+        "NEEDLE6870-outside".to_string(),
+        "NEEDLE6870-secret".to_string(),
+        "NEEDLE6870-owneronly".to_string(),
+        "NEEDLE6870-foreign".to_string(),
+        outside.to_string(),
+        outside_name,
+        secret.to_string(),
+        secret_name,
+        owner_only.to_string(),
+        owner_only_name,
+        theirs.workspace_id.to_string(),
+        theirs.channel_id.to_string(),
+        theirs.channel_name.clone(),
+    ] {
+        assert!(
+            !data.contains(&leaked),
+            "{leaked} reached the helper's search result: {data}"
+        );
+    }
+    for error_text in ["permission denied", "42501", "channel_seq", "last_seq"] {
+        assert!(
+            !data.contains(error_text),
+            "an error text reached the result ({error_text}): {data}"
+        );
+    }
 }
 
 /// **H13-A7** — inside the read transaction the worker's BYPASSRLS bit is off:
@@ -2037,6 +2128,15 @@ async fn named_channel(
     id
 }
 
+/// Archive a channel the way the archive route leaves it (`archived_at` set).
+async fn archive_channel(su: &PgPool, channel: Uuid) {
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1 AND archived_at IS NULL")
+        .bind(channel)
+        .execute(su)
+        .await
+        .expect("archive channel");
+}
+
 /// **ADR-0225 D6 (#5828)** — the team AI finds a Hangul channel by any spelling
 /// the same fold accepts, and a name that is not a visible public/private channel
 /// is `not_found`: a group DM's room name, an archived channel.
@@ -2076,16 +2176,18 @@ async fn d6_a_hangul_channel_is_found_by_every_spelling_and_only_as_a_channel_58
     // Same column, not channels: a group DM's room name and an archived channel.
     let room = named_channel(&su, t.workspace_id, "dm", "비밀-방-5828", &everyone, false).await;
     post(&pool, t.workspace_id, room, t.owner_id, "BRAVO-방-5828").await;
+    // Written while live, then archived: an archived channel takes no new message (#6666).
     let old = named_channel(
         &su,
         t.workspace_id,
         "public",
         "옛-채널-5828",
         &everyone,
-        true,
+        false,
     )
     .await;
     post(&pool, t.workspace_id, old, t.owner_id, "CHARLIE-옛-5828").await;
+    archive_channel(&su, old).await;
 
     // "디자인" in decomposed jamo (NFD), then " 리뷰 QA".
     let nfd = "\u{1103}\u{1175}\u{110C}\u{1161}\u{110B}\u{1175}\u{11AB} 리뷰 QA";

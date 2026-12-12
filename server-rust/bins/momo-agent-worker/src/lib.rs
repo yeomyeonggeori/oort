@@ -89,8 +89,12 @@ pub mod context;
 pub mod egress;
 pub mod embed;
 pub mod extract;
+// ADR-0205 증보 2026-12-10 §2-3 (#6853): the single GitHub gate. Not wired into the turn loop yet.
+pub mod github_gate;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
+/// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
+mod kometto;
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -108,6 +112,7 @@ mod team_ai;
 mod team_ai_files;
 pub mod tool_exec;
 pub mod topics;
+pub mod vault_seal_door;
 
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -150,9 +155,9 @@ use momo_outbox::{
     NOTIFY_CHANNEL,
 };
 use momo_settings::{
-    decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link, decrypt_link_for_vault,
-    is_unsafe_secret, read_agent_pin, read_chain, read_default_ai, read_link,
-    redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
+    check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link,
+    decrypt_link_for_vault, is_unsafe_secret, read_agent_pin, read_chain, read_default_ai,
+    read_link, redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
     seal_bearer, seal_v2, CryptoError, DefaultAiRole, LinkCredential, ModelCredentialPurpose,
     ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
     OpenAiOAuthCredential, PinKind, PinModelRoute, PinReadError, ProviderSource,
@@ -243,6 +248,8 @@ pub enum WorkerError {
     Claim(#[from] momo_db::sqlx::Error),
     #[error("provider client build failed: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("failed to bind internal model vault seal listener: {0}")]
+    SealDoorBind(String),
 }
 
 /// What one drain iteration did — the unit the conformance tests assert on.
@@ -363,23 +370,79 @@ fn redact_url_userinfo(text: &str) -> String {
     out
 }
 
+/// Short-TTL poll interval before checking `provider_link.updated_at` again.
+const PROVIDER_LINK_CACHE_TTL: Duration = Duration::from_millis(2_000);
+
+/// Maximum lifetime of a cached open/closed `provider_link` decision before the
+/// worker must re-read and re-evaluate (decrypt / check) the stored row even
+/// when `updated_at_ms` has not changed (ADR-0228 D4 / #6552).
+///
+/// This single constant bounds both:
+/// - how long an unchanged `updated_at_ms` row may skip re-evaluation via
+///   `touch_cache()`, and
+/// - how long a warm decision may be retained across a transient DB outage
+///   before failing closed.
+pub const PROVIDER_LINK_DECISION_MAX_AGE: Duration = Duration::from_secs(30);
+
 /// Short-TTL cache in front of the per-job `provider_link` read + decrypt
 /// (Swift `ProviderLinkCache`).
 ///
 /// Reading and — especially — AES-GCM-decrypting the singleton on *every* job
 /// would put a SHA-256 + AEAD open on the hot path. So: serve a cached answer
-/// for the TTL; after it, issue one cheap `SELECT` and skip the decrypt entirely
-/// when `updated_at` is unchanged. An operator's GUI change is picked up on the
-/// first job after the window, never on a restart. A transient DB error keeps
-/// the last-known value (fail safe, not fail blank).
+/// for the TTL; after it, issue one cheap `SELECT` and skip the decrypt while
+/// `updated_at` is unchanged and the decision is still within
+/// [`PROVIDER_LINK_DECISION_MAX_AGE`]. An operator's GUI change is picked up on
+/// the first job after the TTL window, never on a restart. A DB error on a cold
+/// read (or once the decision lifetime expires) fails closed rather than
+/// falling back to the env key; a transient DB error while a warm decision is
+/// still alive retains that last-known decision without extending its max age.
 struct ProviderLinkCache {
-    entry: Mutex<Option<CachedLink>>,
+    entry: Arc<Mutex<Option<CachedLink>>>,
     ttl: Duration,
+    max_decision_age: Duration,
+}
+
+impl ProviderLinkCache {
+    fn new(ttl: Duration, max_decision_age: Duration) -> Self {
+        ProviderLinkCache {
+            entry: Arc::new(Mutex::new(None)),
+            ttl,
+            max_decision_age,
+        }
+    }
+
+    fn invalidator(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let entry = Arc::clone(&self.entry);
+        Arc::new(move || {
+            *entry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        })
+    }
+
+    fn is_decision_alive(&self, cached: &CachedLink, now: Instant) -> bool {
+        now.saturating_duration_since(cached.decided_at) < self.max_decision_age
+    }
+
+    fn is_fresh_hit(&self, cached: &CachedLink, now: Instant) -> bool {
+        now.saturating_duration_since(cached.fetched_at) < self.ttl
+            && self.is_decision_alive(cached, now)
+    }
+
+    fn can_reuse_unchanged_decision(
+        &self,
+        cached: &CachedLink,
+        updated_at_ms: i64,
+        now: Instant,
+    ) -> bool {
+        cached.updated_at_ms == Some(updated_at_ms) && self.is_decision_alive(cached, now)
+    }
 }
 
 /// `ProviderEndpoint::source` when a stored non-unmigrated / v2 / unknown-format
-/// model envelope could not be opened. Causes `provider_is_configured` to return
-/// `false` so the worker closes the turn with 0 env fallback (ADR-0228 D4 / #6456).
+/// model envelope could not be opened, or when a cold/expired `provider_link` DB
+/// read failed. Causes `provider_is_configured` to return `false` so the worker
+/// closes the turn with 0 env fallback (ADR-0228 D4 / #6456 / #6552).
 pub const VAULT_CLOSED_SOURCE: &str = "vault_closed";
 
 struct CachedLink {
@@ -389,7 +452,12 @@ struct CachedLink {
     /// MUST NEVER fall back to env while cached.
     vault_closed: bool,
     updated_at_ms: Option<i64>,
+    /// Last time this cache entry was confirmed against Postgres (or throttled
+    /// during a warm DB outage).
     fetched_at: Instant,
+    /// Last time the open/closed decision itself was freshly evaluated from the
+    /// stored row. Never refreshed by `touch_cache()` or DB-error throttling.
+    decided_at: Instant,
 }
 
 #[derive(Clone)]
@@ -486,6 +554,22 @@ pub struct ResolvedTransport {
     link_vault_meta: Option<LinkVaultMeta>,
 }
 
+/// #6773 — a [`ResolvedTransport`] and whether it is a guess (`provider_link` could not be read
+/// and no live decision stood in for it). See [`AgentWorker::resolve_transport`].
+struct CheckedTransport {
+    transport: ResolvedTransport,
+    read_failed: bool,
+}
+
+impl From<ResolvedTransport> for CheckedTransport {
+    fn from(transport: ResolvedTransport) -> Self {
+        Self {
+            transport,
+            read_failed: false,
+        }
+    }
+}
+
 impl ResolvedTransport {
     fn oauth(&self) -> Option<&OpenAiOAuthCredential> {
         self.credential.as_openai_oauth()
@@ -532,7 +616,16 @@ pub struct AgentWorker {
     embed: embed::EmbedService,
     /// Woken when this process stores a memory item, so the embedding loop does not wait a poll.
     items_stored: tokio::sync::Notify,
+    /// Pre-bound TCP listener for the private internal model vault seal door (#6665).
+    seal_listener: Mutex<Option<tokio::net::TcpListener>>,
+    /// #6773 — the clock the scripted line's ten-minute window is measured on: `None` in production
+    /// (the database clock, the one `message.created_at` is written on); a conformance test injects
+    /// its own ([`AgentWorker::with_scripted_clock`]).
+    scripted_clock: Option<ScriptedClock>,
 }
+
+/// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
+pub type ScriptedClock = Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
 
 impl AgentWorker {
     /// Build a worker with its own pool. The connection string must be the
@@ -569,7 +662,25 @@ impl AgentWorker {
             local_base_url: String::new(),
         })
         .await;
-        Ok(AgentWorker::with_refresher(pool, provider, refresher, config).with_drive(drive))
+        let seal_listener = if config.model_vault_seal.internal_auth_key.is_some() {
+            let bind_addr = format!(
+                "{}:{}",
+                config.model_vault_seal.host, config.model_vault_seal.port
+            );
+            let listener = tokio::net::TcpListener::bind(&bind_addr)
+                .await
+                .map_err(|err| WorkerError::SealDoorBind(format!("{bind_addr}: {err}")))?;
+            Some(listener)
+        } else {
+            None
+        };
+        let worker =
+            AgentWorker::with_refresher(pool, provider, refresher, config).with_drive(drive);
+        *worker
+            .seal_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = seal_listener;
+        Ok(worker)
     }
 
     /// Build from an existing pool + provider (conformance tests), with the real
@@ -590,7 +701,6 @@ impl AgentWorker {
         refresher: Arc<dyn TokenRefresher>,
         config: WorkerConfig,
     ) -> AgentWorker {
-        let ttl = Duration::from_millis(2_000);
         let config_memory = config.memory.clone();
         let attachment_client = config
             .api_internal_origin
@@ -610,15 +720,48 @@ impl AgentWorker {
             provider,
             refresher,
             config,
-            link_cache: ProviderLinkCache {
-                entry: Mutex::new(None),
-                ttl,
-            },
+            link_cache: ProviderLinkCache::new(
+                PROVIDER_LINK_CACHE_TTL,
+                PROVIDER_LINK_DECISION_MAX_AGE,
+            ),
             summary: summary::SummaryState::new(),
             consolidate: consolidate::ConsolidateState::new(),
             embed: embed::EmbedService::from_config(&config_memory),
             items_stored: tokio::sync::Notify::new(),
+            seal_listener: Mutex::new(None),
+            scripted_clock: None,
         }
+    }
+
+    /// #6773 — measure the scripted line's window on `clock` instead of the wall clock
+    /// (conformance tests that check 「within ten minutes 0, after ten minutes 1」 without waiting).
+    pub fn with_scripted_clock(mut self, clock: ScriptedClock) -> Self {
+        self.scripted_clock = Some(clock);
+        self
+    }
+
+    /// Build the worker's internal model vault seal door state wired to this
+    /// worker's pool, master key, vault config, auth key, and primary-link cache
+    /// invalidation callback (ADR-0228 D4 금1 ②-1, #6665).
+    pub fn vault_seal_door_state(&self) -> vault_seal_door::VaultSealDoorState {
+        vault_seal_door::VaultSealDoorState::new(
+            self.pool.clone(),
+            self.config.provider_link_master_key.clone(),
+            self.config.model_vault.clone(),
+            self.config.model_vault_seal.internal_auth_key.clone(),
+        )
+        .with_on_primary_updated(self.link_cache.invalidator())
+    }
+
+    /// Override the `provider_link` cache poll TTL and decision max lifetime
+    /// (conformance tests that verify decision expiry without waiting 30 s).
+    pub fn with_link_cache_timings(
+        mut self,
+        ttl: Duration,
+        max_decision_age: Duration,
+    ) -> AgentWorker {
+        self.link_cache = ProviderLinkCache::new(ttl, max_decision_age);
+        self
     }
 
     /// Replace the embedder (conformance tests: a mock, a slow one, a failing one). The real model
@@ -732,6 +875,20 @@ impl AgentWorker {
             channel_id = %payload.channel_id,
             "processing agent_job"
         );
+
+        // ADR-0229 R22 (#6666) — a job queued in a channel that has since been
+        // archived is closed here, before anything speaks or calls a model: the
+        // run `cancelled`, the job `done`. A failed read is retried, never run.
+        match self.channel_archived(&job, &payload).await {
+            Ok(false) => {}
+            Ok(true) => return self.settle_channel_archived(&job, &payload).await,
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(&job, &format!("channel-archived check: {error}"), &endpoint)
+                    .await;
+            }
+        }
 
         // ADR-0113 증보 2 E3 (#3938, 결재: claim 시점 재확인) — an agent that runs
         // its owner's connected apps takes a job from its owner only. A job
@@ -849,6 +1006,9 @@ impl AgentWorker {
         // #4820 C2a: only the agent pinned to the operator's env link — the co-hosted Hermes — can be
         // handed a photo address. A team link, the team's own resolution or a personal key never is.
         let mut cohosted_pin = false;
+        // #6773: the team transport is closed because `provider_link` could not be read (not because
+        // a stored key is sealed shut) — see `resolve_transport_checked`.
+        let mut link_read_failed = false;
         let mut transport = if let PinOutcome::Applied(pinned_transport, route, kind) = pin {
             cohosted_pin = matches!(kind, PinKind::OperatorEnv);
             if let Some(route) = route {
@@ -899,7 +1059,9 @@ impl AgentWorker {
                 }
             }
         } else {
-            self.resolve_transport().await
+            let checked = self.resolve_transport_checked().await;
+            link_read_failed = checked.read_failed;
+            checked.transport
         };
 
         // #2897 (ADR-0135 D1: no silent fallback) — no team key, no model call,
@@ -909,7 +1071,39 @@ impl AgentWorker {
         // be presented to an endpoint. The caller is told why in the #2871
         // shape instead.
         if !owner_key_turn && !pinned && !self.provider_is_configured(&transport) {
-            return self.settle_provider_required(&job, &payload, run_id).await;
+            // #6773: the default identity says what it knows about the key (A3 none · A4 attached
+            // but unreachable). A read that failed knows nothing, so it is not said: the job goes
+            // back through the ordinary retry (still no model call — the transport is closed).
+            if link_read_failed {
+                match self
+                    .is_default_identity(job.workspace_id, payload.agent_member_id)
+                    .await
+                {
+                    Ok(false) => {}
+                    Ok(true) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                "provider_link read failed; no scripted line on a guess",
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    Err(error) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("default identity check: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+            }
+            let line = kometto::sleeping_line_for_source(transport.endpoint.source);
+            return self
+                .settle_provider_required(&job, &payload, run_id, line)
+                .await;
         }
 
         // #3041 — the operator's 「기본 AI」 row, for a turn whose agent chose no
@@ -2329,6 +2523,15 @@ impl AgentWorker {
                     // fails must not turn a settled cancel into a retried job.
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_CANCELLED));
                 }
+                // ADR-0229 R22 (#6666) — re-read right before the answer is posted:
+                // the channel may have been archived while the model was answering.
+                // The run closes `cancelled` and nothing is posted. (Should an
+                // archive commit after this read, the message spine refuses the
+                // insert and the job retries into the claim-time gate above.)
+                if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
+                    close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
+                }
 
                 // #1454 — the one report key the model may not author. It is
                 // measured from `agent_run.started_at`, the database's own clock,
@@ -3025,11 +3228,54 @@ impl AgentWorker {
                 .await;
             return WelcomePrep::StaticPosted;
         }
-        let transport = self.resolve_transport().await;
+        let checked = self.resolve_transport_checked().await;
+        let transport = checked.transport;
+        // #6773 — only the default identity greets from the closed list, so only it asks (a DB
+        // error here retries rather than guess).
+        let default_identity = match self
+            .is_default_identity(job.workspace_id, payload.agent_member_id)
+            .await
+        {
+            Ok(default_identity) => default_identity,
+            Err(error) => {
+                return self
+                    .welcome_retry(job, &format!("default identity check: {error}"), &transport)
+                    .await;
+            }
+        };
         if !self.provider_is_configured(&transport) {
+            if checked.read_failed && default_identity {
+                // A read that failed is not "no AI": A1 · A2 are once per person, so they are not
+                // spent on a guess.
+                return self
+                    .welcome_retry(job, "provider_link read failed", &transport)
+                    .await;
+            }
             return self
                 .commit_provider_required(job, payload, &transport)
                 .await;
+        }
+        // #6773 (ADR-0201 증보 2026-12-10, 첫 인사 차례의 상태 ②): the key opens but the 「기본 AI」 row
+        // the welcome speaks on does not resolve. The default identity still greets from the closed
+        // list (A1 · A2), never with the line for a call (A4), and before the opener run exists —
+        // the opener key stays unspent for the awakening once the row resolves.
+        if default_identity && payload.follows_instance_default() {
+            match self
+                .resolve_default_ai_role(DefaultAiRole::Summary, None, &transport)
+                .await
+            {
+                DefaultAiOutcome::Unresolved(_) => {
+                    return self
+                        .commit_provider_required(job, payload, &transport)
+                        .await;
+                }
+                DefaultAiOutcome::ReadFailed(error) => {
+                    return self
+                        .welcome_retry(job, &format!("default ai read failed: {error}"), &transport)
+                        .await;
+                }
+                DefaultAiOutcome::NotApplicable | DefaultAiOutcome::Applied { .. } => {}
+            }
         }
         match self
             .ensure_welcome_run(job, payload, WelcomeKind::Opener)
@@ -3058,6 +3304,42 @@ impl AgentWorker {
                 }
             }
         }
+    }
+
+    /// A welcome that cannot decide now goes back through the ordinary retry.
+    async fn welcome_retry(
+        &self,
+        job: &ClaimedAgentJob,
+        reason: &str,
+        transport: &ResolvedTransport,
+    ) -> WelcomePrep {
+        match self
+            .settle_retryable(job, &format!("welcome: {reason}"), &transport.endpoint)
+            .await
+        {
+            Settlement::Failed => WelcomePrep::Failed,
+            _ => WelcomePrep::Requeued,
+        }
+    }
+
+    /// #6773 — is `agent_member_id` the workspace's default identity (the one judgement,
+    /// `kometto_scripted::is_default_identity_in_tx`), read in its own tenant transaction.
+    async fn is_default_identity(
+        &self,
+        workspace_id: Uuid,
+        agent_member_id: Uuid,
+    ) -> Result<bool, DbError> {
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await
+            })
+        })
+        .await
     }
 
     async fn ensure_welcome_run(
@@ -3162,6 +3444,28 @@ impl AgentWorker {
                 )
                 .await?;
                 if !created.created {
+                    return Ok(created.id);
+                }
+                // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
+                // its own text, the mark on, no reaction; every other agent keeps the line below.
+                if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    kometto::commit_scripted_welcome_in_tx(
+                        conn,
+                        kometto::ScriptedWelcome {
+                            workspace_id,
+                            channel_id,
+                            agent_member_id,
+                            member_id,
+                            run_id: created.id,
+                        },
+                    )
+                    .await?;
                     return Ok(created.id);
                 }
                 mark_run_started_in_tx(conn, created.id).await?;
@@ -3289,6 +3593,50 @@ impl AgentWorker {
         .await
     }
 
+    /// ADR-0229 R22 (#6666): is the job's channel an archived public or private
+    /// channel? Read live, in the job's own workspace, at claim time.
+    async fn channel_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, channel_id) = (job.workspace_id, payload.channel_id);
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move { momo_messaging::channel_archived_in_tx(conn, channel_id).await })
+        })
+        .await
+    }
+
+    /// ADR-0229 R22 (#6666): close a job whose channel was archived after it was
+    /// queued: the run `cancelled` (code `channel_archived`), its status eye off,
+    /// the job `done`. No model call, nothing posted, nothing retried.
+    async fn settle_channel_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(job, &format!("channel-archived close: {error}"), &endpoint)
+                .await;
+        }
+        self.settle_done(job.id, Some(CHANNEL_ARCHIVED_CLOSED))
+            .await;
+        Settlement::Skipped
+    }
+
     /// E3 (#3938): close a job the worker must not run because its author is not
     /// the connector owner (or, #3948, because the trial's workspace grew): the
     /// run `cancelled`, one audit row naming the reason, the job `done`. No model
@@ -3363,18 +3711,23 @@ impl AgentWorker {
     /// transaction: run close, line, audit and rail frame commit together
     /// through the single message path. No model is called and nothing is
     /// retried — only an operator adding a key changes the answer.
+    ///
+    /// #6773 — the sleeping default identity says `sleeping` (A3 no AI · A4 unreachable) from the
+    /// closed list instead, as its own text line (`settle_refused_turn_as`).
     async fn settle_provider_required(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
+        sleeping: momo_workspace_actions::kometto_scripted::ScriptedLine,
     ) -> Settlement {
-        self.settle_refused_turn(
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::ProviderRequired,
             json!({"code": PROVIDER_REQUIRED, "reason": "no team key"}),
+            kometto::call_line(payload, sleeping),
         )
         .await
     }
@@ -3466,6 +3819,24 @@ impl AgentWorker {
         reason: HostedSkipReason,
         error: Value,
     ) -> Settlement {
+        self.settle_refused_turn_as(job, payload, run_id, reason, error, None)
+            .await
+    }
+
+    /// [`Self::settle_refused_turn`], with the closed-list line a **sleeping default identity**
+    /// says instead of the system line (#6773). `sleeping` is only a candidate: the transaction asks
+    /// `is_default_identity_in_tx`, and every other agent keeps the line below unchanged.
+    async fn settle_refused_turn_as(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: HostedSkipReason,
+        error: Value,
+        sleeping: Option<momo_workspace_actions::kometto_scripted::ScriptedLine>,
+    ) -> Settlement {
+        let author_member_id = payload.author_member_id;
+        let now = self.scripted_clock.as_ref().map(|clock| clock());
         let code = error
             .get("code")
             .and_then(Value::as_str)
@@ -3486,6 +3857,31 @@ impl AgentWorker {
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(false);
+                }
+                if let Some(line) = sleeping {
+                    if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                    )
+                    .await?
+                    {
+                        kometto::settle_scripted_turn_in_tx(
+                            conn,
+                            &snapshot,
+                            kometto::ScriptedTurn {
+                                workspace_id,
+                                run_id,
+                                line,
+                                author_member_id,
+                                trigger_message_id,
+                                error,
+                                now,
+                            },
+                        )
+                        .await?;
+                        return Ok(true);
+                    }
                 }
                 // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): this line stands in for an answer,
                 // so it stands where the answer would have — under the request's thread, or
@@ -3729,7 +4125,10 @@ impl AgentWorker {
         };
         if row.link_position == 0 {
             let now = redacted_endpoint_label(&head.endpoint.base_url);
-            if head.endpoint.base_url.trim().is_empty() || now != row.link_endpoint_label {
+            if head.endpoint.source == VAULT_CLOSED_SOURCE
+                || head.endpoint.base_url.trim().is_empty()
+                || now != row.link_endpoint_label
+            {
                 return unresolved(Some(now));
             }
             return DefaultAiOutcome::Applied {
@@ -3827,12 +4226,19 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("default ai audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach. Not
+        // on a welcome: the default identity's welcome decided this before its opener run
+        // (`prepare_welcome`), and A4 is the line for a call.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::DefaultAiUnresolved,
             json!({"code": DEFAULT_AI_UNRESOLVED, "reason": "default ai link changed"}),
+            kometto::call_line(
+                payload,
+                momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable,
+            ),
         )
         .await
     }
@@ -4042,12 +4448,14 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("agent pin audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::PinnedLinkUnresolved,
             json!({"code": PINNED_LINK_UNRESOLVED, "reason": "pinned link unavailable"}),
+            Some(momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable),
         )
         .await
     }
@@ -4110,26 +4518,32 @@ impl AgentWorker {
     /// [`resolve_endpoint`](AgentWorker::resolve_endpoint) plus the credential
     /// behind it, which is what an OAuth turn needs in order to refresh itself.
     pub async fn resolve_transport(&self) -> ResolvedTransport {
+        self.resolve_transport_checked().await.transport
+    }
+
+    /// [`resolve_transport`](AgentWorker::resolve_transport), and whether its answer is a guess:
+    /// `read_failed` is true when `provider_link` could not be read and no live decision was
+    /// cached, so the closed transport stands for "unknown", not for a stored key that is sealed
+    /// shut. The transport is the same either way (closed, no env fallback); only a caller that
+    /// would *say* something about the key (#6773, the default identity's A3 · A4) needs the
+    /// difference.
+    async fn resolve_transport_checked(&self) -> CheckedTransport {
         let env_transport = || self.env_transport();
 
-        let Some(master_key) = self.config.provider_link_master_key.as_deref() else {
-            // No master key ⇒ nothing to open. Backward compatible with
-            // deployments that predate the provider_link GUI.
-            return env_transport();
-        };
-
         {
+            let now = Instant::now();
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
-                if cached.fetched_at.elapsed() < self.link_cache.ttl {
+                if self.link_cache.is_fresh_hit(cached, now) {
                     if cached.vault_closed {
-                        return Self::vault_closed_transport();
+                        return Self::vault_closed_transport().into();
                     }
                     return transport_or_env(
                         cached.resolved.clone(),
                         cached.updated_at_ms,
                         env_transport,
-                    );
+                    )
+                    .into();
                 }
             }
         }
@@ -4138,71 +4552,98 @@ impl AgentWorker {
             let mut conn = match self.pool.acquire().await {
                 Ok(conn) => conn,
                 Err(error) => {
-                    tracing::warn!(error = %error, "provider_link read failed; retaining last-known/env");
-                    return self.cached_or_env(env_transport);
+                    tracing::warn!(
+                        error = %error,
+                        "provider_link read failed; retaining warm cache or closing"
+                    );
+                    return self.cached_or_closed_checked(env_transport);
                 }
             };
             match read_link(&mut conn).await {
                 Ok(stored) => stored,
                 Err(error) => {
-                    // Fail safe, not fail blank: a struggling DB must not silently
-                    // move every turn onto a different provider.
-                    tracing::warn!(error = %error, "provider_link read failed; retaining last-known/env");
-                    return self.cached_or_env(env_transport);
+                    // Fail closed on a cold or expired read: a DB error before a live
+                    // decision has been verified must never silently fall back to the
+                    // env key (ADR-0228 D4 / #6552).
+                    tracing::warn!(
+                        error = %error,
+                        "provider_link read failed; retaining warm cache or closing"
+                    );
+                    return self.cached_or_closed_checked(env_transport);
                 }
             }
         };
 
         let Some(stored) = stored else {
             self.store_cache(None, false, None);
-            return env_transport();
+            return env_transport().into();
         };
 
         // Unchanged since the last decrypt ⇒ reuse without paying SHA-256 +
-        // AES-GCM again. The decrypt is the real cost, and it only matters when
-        // the operator actually changed the link.
+        // AES-GCM again, ONLY while the open/closed decision is still within
+        // `PROVIDER_LINK_DECISION_MAX_AGE` (#6552 Acceptance #3). Once that
+        // cap elapses, re-evaluate the stored row even if `updated_at_ms` is
+        // unchanged.
         {
+            let now = Instant::now();
             let entry = self.link_cache.entry.lock().expect("provider link cache");
             if let Some(cached) = entry.as_ref() {
-                if cached.updated_at_ms == Some(stored.updated_at_ms) {
+                if self
+                    .link_cache
+                    .can_reuse_unchanged_decision(cached, stored.updated_at_ms, now)
+                {
                     let vault_closed = cached.vault_closed;
                     let resolved = cached.resolved.clone();
                     drop(entry);
                     self.touch_cache();
                     if vault_closed {
-                        return Self::vault_closed_transport();
+                        return Self::vault_closed_transport().into();
                     }
-                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport);
+                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport)
+                        .into();
                 }
             }
         }
 
-        let open_result = if stored.is_confirmed_unmigrated() {
-            decrypt_link(&stored, master_key).map_err(|error| match error {
-                CryptoError::BadVersion => ModelOpenError::VaultClosed(VaultError::UnknownFormat(
-                    i16::from(stored.bearer_ciphertext.first().copied().unwrap_or(0)),
-                )),
-                other => ModelOpenError::LegacyUnreadable(other),
-            })
-        } else {
-            match self.config.model_vault.reader(master_key) {
-                Ok(reader) => decrypt_link_for_vault(&stored, &reader),
+        // ADR-0228 D4 / #6476: when `PROVIDER_LINK_MASTER_KEY` is absent, match
+        // `expression_photo::open_photo_team_keys` — confirmed unmigrated legacy
+        // v1 rows fall back to env, while any non-legacy / v2 / unknown-format
+        // row closes with `VAULT_CLOSED_SOURCE` and 0 env fallback.
+        let open_result = match self.config.provider_link_master_key.as_deref() {
+            None => match check_absent_master_key(&stored.envelope, &stored.bearer_ciphertext) {
+                Ok(()) => Ok(None),
                 Err(error) => Err(ModelOpenError::VaultClosed(error)),
+            },
+            Some(master_key) if stored.is_confirmed_unmigrated() => {
+                decrypt_link(&stored, master_key)
+                    .map(Some)
+                    .map_err(|error| match error {
+                        CryptoError::BadVersion => {
+                            ModelOpenError::VaultClosed(VaultError::UnknownFormat(i16::from(
+                                stored.bearer_ciphertext.first().copied().unwrap_or(0),
+                            )))
+                        }
+                        other => ModelOpenError::LegacyUnreadable(other),
+                    })
             }
+            Some(master_key) => match self.config.model_vault.reader(master_key) {
+                Ok(reader) => decrypt_link_for_vault(&stored, &reader).map(Some),
+                Err(error) => Err(ModelOpenError::VaultClosed(error)),
+            },
         };
         let decrypted = match open_result {
-            Ok(decrypted) => Some(decrypted),
+            Ok(decrypted) => decrypted,
             Err(ModelOpenError::VaultClosed(error)) => {
-                // ADR-0228 D4 / #6456 Acceptance #3: never fall back to legacy
-                // column or env key after v2 auth failure / unknown format /
-                // unknown generation.
+                // ADR-0228 D4 / #6456 Acceptance #3 / #6476 Acceptance #1: never fall
+                // back to legacy column or env key after v2 auth failure, unknown
+                // format, unknown generation, or missing master key on a non-legacy row.
                 tracing::warn!(
                     updated_at_ms = stored.updated_at_ms,
                     error = %error,
                     "provider_link model vault envelope closed; refusing env fallback"
                 );
                 self.store_cache(None, true, Some(stored.updated_at_ms));
-                return Self::vault_closed_transport();
+                return Self::vault_closed_transport().into();
             }
             Err(ModelOpenError::LegacyUnreadable(error)) => {
                 tracing::warn!(
@@ -4250,22 +4691,56 @@ impl AgentWorker {
             _ => None,
         };
         self.store_cache(link.clone(), false, Some(stored.updated_at_ms));
-        transport_or_env(link, Some(stored.updated_at_ms), env_transport)
+        transport_or_env(link, Some(stored.updated_at_ms), env_transport).into()
     }
 
-    fn cached_or_env(&self, env_transport: impl Fn() -> ResolvedTransport) -> ResolvedTransport {
+    /// [`cached_or_closed`](AgentWorker::cached_or_closed), marking the answer a guess when no live
+    /// decision stood behind it (#6773).
+    fn cached_or_closed_checked(
+        &self,
+        env_transport: impl Fn() -> ResolvedTransport,
+    ) -> CheckedTransport {
+        let live = {
+            let now = Instant::now();
+            let entry = self.link_cache.entry.lock().expect("provider link cache");
+            entry
+                .as_ref()
+                .is_some_and(|cached| self.link_cache.is_decision_alive(cached, now))
+        };
+        CheckedTransport {
+            transport: self.cached_or_closed(env_transport),
+            read_failed: !live,
+        }
+    }
+
+    /// DB read failure fallback for `provider_link` (ADR-0228 D4 / #6552).
+    ///
+    /// - Warm cache still within [`PROVIDER_LINK_DECISION_MAX_AGE`]: retain the
+    ///   last-known decision and throttle the next DB probe via `fetched_at`
+    ///   (never extending `decided_at`).
+    /// - Cold cache (`None`, first read or post-invalidation) or expired warm
+    ///   decision: fail closed with [`VAULT_CLOSED_SOURCE`] (0 env fallback),
+    ///   independent of whether `PROVIDER_LINK_MASTER_KEY` is set. Leave the
+    ///   cache empty so the next turn retries Postgres immediately once it
+    ///   recovers.
+    fn cached_or_closed(&self, env_transport: impl Fn() -> ResolvedTransport) -> ResolvedTransport {
+        let now = Instant::now();
         let mut entry = self.link_cache.entry.lock().expect("provider link cache");
         match entry.as_mut() {
-            Some(cached) => {
+            Some(cached) if self.link_cache.is_decision_alive(cached, now) => {
                 // Throttle the retry to the TTL cadence so a struggling DB is
-                // not hammered once per job.
-                cached.fetched_at = Instant::now();
+                // not hammered once per job, without extending `decided_at`.
+                cached.fetched_at = now;
                 if cached.vault_closed {
                     return Self::vault_closed_transport();
                 }
                 transport_or_env(cached.resolved.clone(), cached.updated_at_ms, env_transport)
             }
-            None => env_transport(),
+            Some(_) => {
+                *entry = None;
+                Self::vault_closed_transport()
+            }
+            None => Self::vault_closed_transport(),
         }
     }
 
@@ -4275,11 +4750,13 @@ impl AgentWorker {
         vault_closed: bool,
         updated_at_ms: Option<i64>,
     ) {
+        let now = Instant::now();
         *self.link_cache.entry.lock().expect("provider link cache") = Some(CachedLink {
             resolved,
             vault_closed,
             updated_at_ms,
-            fetched_at: Instant::now(),
+            fetched_at: now,
+            decided_at: now,
         });
     }
 
@@ -4550,6 +5027,8 @@ impl AgentWorker {
             .expect("provider link cache")
             .as_mut()
         {
+            // Refresh ONLY `fetched_at`, NEVER `decided_at`, so every cached
+            // open/closed decision still expires at `max_decision_age`.
             cached.fetched_at = Instant::now();
         }
     }
@@ -4557,6 +5036,45 @@ impl AgentWorker {
     // -----------------------------------------------------------------------
     // loop
     // -----------------------------------------------------------------------
+
+    /// Record one heartbeat row for `agent-worker` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(&self) -> Result<momo_db::WorkerHeartbeatUpdate, WorkerError> {
+        let update = match momo_outbox::query_agent_job_queue_stats(&self.pool).await {
+            Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+                momo_db::WorkerService::AgentWorker,
+                stats.pending,
+                stats.oldest_pending_seconds,
+                stats.recent_failures,
+                momo_db::DEFAULT_LAG_DEGRADED_SECS,
+                momo_db::HeartbeatErrorCode::JobFailed,
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "agent worker heartbeat stats query failed");
+                momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::AgentWorker)
+            }
+        };
+        momo_db::upsert_worker_heartbeat(&self.pool, &update).await?;
+        Ok(update)
+    }
+
+    async fn run_heartbeat_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                changed = stop.changed() => {
+                    if changed.is_err() || *stop.borrow() {
+                        break;
+                    }
+                }
+                _ = ticker.tick() => {
+                    if let Err(error) = self.beat_heartbeat_once().await {
+                        tracing::warn!(error = %error, "agent worker heartbeat upsert failed");
+                    }
+                }
+            }
+        }
+    }
 
     /// Run until `shutdown` resolves: NOTIFY-driven drains with a poll fallback, and — beside
     /// them, on its own schedule — the memory summary loop (#3162).
@@ -4573,10 +5091,35 @@ impl AgentWorker {
         self.embed.warm();
         tokio::join!(
             jobs,
+            self.run_heartbeat_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
-            self.run_embed_loop(stop_rx)
+            self.run_embed_loop(stop_rx.clone()),
+            self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    async fn run_vault_seal_door(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let listener = self
+            .seal_listener
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        let Some(listener) = listener else {
+            let _ = stop_rx.wait_for(|stopped| *stopped).await;
+            return;
+        };
+        if let Ok(local) = listener.local_addr() {
+            tracing::info!(
+                bind = %local,
+                "internal model vault seal door listening"
+            );
+        }
+        let state = self.vault_seal_door_state();
+        vault_seal_door::serve_vault_seal_door(listener, state, async move {
+            let _ = stop_rx.wait_for(|stopped| *stopped).await;
+        })
+        .await;
     }
 
     async fn run_jobs(&self, shutdown: impl Future<Output = ()>) {
@@ -4641,6 +5184,33 @@ enum Settlement {
 /// suppressions in order to know whether a streamed message needs closing, and
 /// a literal compared in two files is a rename waiting to go silently wrong.
 const SUPPRESSED_RUN_CANCELLED: &str = "run cancelled";
+
+/// ADR-0229 R22 (#6666) — the suppression reason of a turn whose channel was
+/// archived between claim and commit.
+const SUPPRESSED_CHANNEL_ARCHIVED: &str = "channel archived";
+
+/// ADR-0229 R22 (#6666) — `agent_run.error.code` and the outbox settle reason of a
+/// job whose channel is archived.
+const CHANNEL_ARCHIVED_CLOSED: &str = "channel_archived";
+
+/// ADR-0229 R22 (#6666): close a run whose channel is archived — `cancelled` with
+/// code [`CHANNEL_ARCHIVED_CLOSED`], and its status eye off, in the caller's
+/// transaction. A run already terminal is left as it is.
+async fn close_run_for_archived_channel_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({"code": CHANNEL_ARCHIVED_CLOSED, "reason": "the channel was archived"}),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TurnCommit {
@@ -5631,5 +6201,271 @@ mod tests {
         for canary in [RT_CANARY, AT_CANARY, MK_CANARY] {
             assert!(!corpus.contains(canary), "canary `{canary}` leaked");
         }
+    }
+
+    /// #6476 Acceptance #1: when `PROVIDER_LINK_MASTER_KEY` is absent,
+    /// `resolve_transport` MUST read `provider_link` before checking the master
+    /// key and close via `check_absent_master_key` on any non-legacy row
+    /// (same rule as `expression_photo::open_photo_team_keys`), never short-circuiting
+    /// to `env_transport()` ahead of `read_link`.
+    #[test]
+    fn resolve_transport_checks_provider_link_before_absent_master_key_fallback() {
+        let src = include_str!("lib.rs");
+        let start = src
+            .find("pub async fn resolve_transport(&self)")
+            .expect("resolve_transport marker");
+        let end = start
+            + src[start..]
+                .find("fn cached_or_closed(")
+                .expect("cached_or_closed marker");
+        let body = &src[start..end];
+        let read_pos = body
+            .find("read_link(&mut conn)")
+            .expect("resolve_transport must read provider_link");
+        let master_pos = body
+            .find("provider_link_master_key")
+            .expect("resolve_transport must check provider_link_master_key");
+        let absent_rule_pos = body
+            .find("check_absent_master_key(")
+            .expect("resolve_transport must apply shared check_absent_master_key rule");
+        assert!(
+            read_pos < master_pos && master_pos < absent_rule_pos,
+            "resolve_transport must read provider_link BEFORE inspecting absent master key \
+             and apply check_absent_master_key (read={read_pos}, master={master_pos}, rule={absent_rule_pos})"
+        );
+    }
+
+    /// #6552 Acceptance #1: when the worker fails to read `provider_link` from
+    /// Postgres on its first (cold) read, it MUST close (`VAULT_CLOSED_SOURCE`)
+    /// rather than falling back to the env key — identically with or without
+    /// `PROVIDER_LINK_MASTER_KEY` — resulting in 0 provider calls.
+    #[tokio::test]
+    async fn cold_db_read_error_closes_without_env_fallback_for_both_master_key_states() {
+        for (label, master_key) in [
+            ("with_master_key", Some("master-6552-cold-db")),
+            ("without_master_key", None),
+        ] {
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(80))
+                .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+                .expect("lazy pool");
+            let provider = Arc::new(provider::MockChatProvider::echo());
+            let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused");
+            cfg.provider_link_master_key = master_key.map(str::to_string);
+            cfg.provider = momo_settings::ProviderConfig {
+                mode: momo_settings::ProviderMode::ExternalHermes,
+                base_url: "https://env-6552.example.com/v1".to_string(),
+                bearer: "sk-env-6552-must-not-run-on-cold-db-error".to_string(),
+                allow_local_loopback: false,
+            };
+            let worker =
+                AgentWorker::new(pool, Arc::clone(&provider) as Arc<dyn ChatProvider>, cfg);
+
+            // Cold DB read failure closes immediately with 0 env fallback.
+            let transport = worker.resolve_transport().await;
+            assert_eq!(
+                transport.endpoint.source, VAULT_CLOSED_SOURCE,
+                "{label}: cold DB read error must return VAULT_CLOSED_SOURCE"
+            );
+            assert!(
+                transport.endpoint.bearer.is_empty(),
+                "{label}: cold DB read error must not expose env bearer"
+            );
+            assert!(
+                !worker.provider_is_configured(&transport),
+                "{label}: closed transport must be treated as unconfigured"
+            );
+
+            // Guard parity with the turn gate (`lib.rs` `provider_is_configured`):
+            // reverting `cached_or_closed` `None` branch back to `env_transport()`
+            // opens this branch and makes `provider.calls().is_empty()` turn RED.
+            if worker.provider_is_configured(&transport) {
+                let req = provider::ChatRequest {
+                    provider: None,
+                    model: "gpt-4o-mini".to_string(),
+                    messages: vec![provider::ChatMessage::user("ping")],
+                    max_tokens: Some(16),
+                    tools: Vec::new(),
+                    momo_tools: Vec::new(),
+                };
+                let _ = worker.provider.complete(&transport.endpoint, &req).await;
+            }
+            assert!(
+                provider.calls().is_empty(),
+                "{label}: provider must be called 0 times on cold DB read error"
+            );
+
+            // Summary resolver shares `resolve_transport()` and also stays closed.
+            match worker.resolve_summary_model().await {
+                summary::SummaryModel::NotConfigured { reason, .. } => {
+                    assert_eq!(reason, "no_team_key", "{label}");
+                }
+                summary::SummaryModel::Ready { .. } => {
+                    panic!("{label}: expected NotConfigured on cold DB error, got Ready")
+                }
+                summary::SummaryModel::Transient(err) => {
+                    panic!("{label}: expected NotConfigured on cold DB error, got Transient({err})")
+                }
+            }
+            assert!(
+                provider.calls().is_empty(),
+                "{label}: summary path must make 0 provider calls on cold DB error"
+            );
+
+            // Cold DB failure must not poison the cache so recovery retries Postgres.
+            assert!(
+                worker
+                    .link_cache
+                    .entry
+                    .lock()
+                    .expect("provider link cache")
+                    .is_none(),
+                "{label}: cold DB failure must keep cache empty for recovery"
+            );
+        }
+    }
+
+    /// #6552 Acceptance #3: cached open and closed `provider_link` decisions
+    /// MUST expire at [`PROVIDER_LINK_DECISION_MAX_AGE`] even when `updated_at_ms`
+    /// is unchanged or `touch_cache()` refreshed `fetched_at`, and a DB outage
+    /// past that cap MUST fail closed instead of extending a stale open decision.
+    #[tokio::test]
+    async fn link_cache_decision_expires_at_max_decision_age_even_when_updated_at_is_unchanged() {
+        assert!(
+            PROVIDER_LINK_DECISION_MAX_AGE > PROVIDER_LINK_CACHE_TTL,
+            "decision max age must exceed short poll TTL"
+        );
+        let ttl = Duration::from_secs(2);
+        let max_age = Duration::from_secs(30);
+        let cache = ProviderLinkCache::new(ttl, max_age);
+        let t0 = Instant::now();
+        let row_ts = 1_700_000_000_000i64;
+
+        for (label, vault_closed) in [("open_decision", false), ("closed_decision", true)] {
+            let mut cached = CachedLink {
+                resolved: None,
+                vault_closed,
+                updated_at_ms: Some(row_ts),
+                fetched_at: t0,
+                decided_at: t0,
+            };
+
+            // Positive controls before max_decision_age:
+            // (a) within TTL -> fast-path hit.
+            assert!(
+                cache.is_fresh_hit(&cached, t0 + Duration::from_secs(1)),
+                "{label}: fresh hit within TTL"
+            );
+            // (b) past TTL, before max_decision_age, same updated_at_ms -> reusable.
+            let t_mid = t0 + Duration::from_secs(20);
+            assert!(
+                !cache.is_fresh_hit(&cached, t_mid),
+                "{label}: past TTL requires DB updated_at check"
+            );
+            assert!(
+                cache.can_reuse_unchanged_decision(&cached, row_ts, t_mid),
+                "{label}: unchanged updated_at_ms reusable before max_decision_age"
+            );
+            assert!(
+                !cache.can_reuse_unchanged_decision(&cached, row_ts + 1, t_mid),
+                "{label}: changed updated_at_ms must re-evaluate immediately"
+            );
+
+            // Simulate `touch_cache()` right before expiry: updates `fetched_at`,
+            // MUST NOT extend `decided_at`.
+            cached.fetched_at = t0 + Duration::from_secs(29);
+            assert!(
+                cache.is_fresh_hit(&cached, t0 + Duration::from_secs(29)),
+                "{label}: still alive at 29 s"
+            );
+
+            // Negative controls at/past max_decision_age:
+            // even though `fetched_at` is only 1 s old and `updated_at_ms` matches,
+            // both fast-path hit and unchanged-timestamp reuse MUST return false.
+            let t_expired = t0 + max_age;
+            assert!(
+                !cache.is_fresh_hit(&cached, t_expired),
+                "{label}: fast-path cache must expire at max_decision_age even after recent touch"
+            );
+            assert!(
+                !cache.can_reuse_unchanged_decision(&cached, row_ts, t_expired),
+                "{label}: unchanged updated_at_ms must NOT skip re-evaluation at max_decision_age"
+            );
+        }
+
+        // Verify `cached_or_closed` retains a warm decision before max_decision_age
+        // and fails closed (dropping the stale entry) once max_decision_age elapses.
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let mut cfg = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused");
+        cfg.provider = momo_settings::ProviderConfig {
+            mode: momo_settings::ProviderMode::ExternalHermes,
+            base_url: "https://env-6552.example.com/v1".to_string(),
+            bearer: "sk-env-6552-warm-cache".to_string(),
+            allow_local_loopback: false,
+        };
+        let worker = AgentWorker::new(
+            pool.clone(),
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg.clone(),
+        )
+        .with_link_cache_timings(Duration::from_secs(2), Duration::from_secs(30));
+
+        // Positive control: warm open decision (< max_decision_age) survives a transient DB error.
+        let now = Instant::now();
+        *worker.link_cache.entry.lock().expect("cache") = Some(CachedLink {
+            resolved: None,
+            vault_closed: false,
+            updated_at_ms: Some(row_ts),
+            fetched_at: now,
+            decided_at: now,
+        });
+        let warm = worker.cached_or_closed(|| worker.env_transport());
+        assert_eq!(warm.endpoint.source, ProviderSource::Environment.as_str());
+        assert_eq!(warm.endpoint.bearer, "sk-env-6552-warm-cache");
+        // Confirm DB-error throttle did NOT extend `decided_at`.
+        assert_eq!(
+            worker
+                .link_cache
+                .entry
+                .lock()
+                .expect("cache")
+                .as_ref()
+                .expect("still warm")
+                .decided_at,
+            now,
+            "DB error throttle must not extend decided_at"
+        );
+
+        // Negative control: once `decided_at` is at/past `max_decision_age`, a DB
+        // error MUST close (`VAULT_CLOSED_SOURCE`) and drop the stale entry.
+        let expiring_worker =
+            AgentWorker::new(pool, Arc::new(provider::MockChatProvider::echo()), cfg)
+                .with_link_cache_timings(Duration::from_millis(5), Duration::from_millis(15));
+        let decided_at = Instant::now();
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        *expiring_worker.link_cache.entry.lock().expect("cache") = Some(CachedLink {
+            resolved: None,
+            vault_closed: false,
+            updated_at_ms: Some(row_ts),
+            fetched_at: Instant::now(),
+            decided_at,
+        });
+        let expired = expiring_worker.cached_or_closed(|| expiring_worker.env_transport());
+        assert_eq!(
+            expired.endpoint.source, VAULT_CLOSED_SOURCE,
+            "expired warm cache must fail closed on DB error"
+        );
+        assert!(expired.endpoint.bearer.is_empty());
+        assert!(
+            expiring_worker
+                .link_cache
+                .entry
+                .lock()
+                .expect("cache")
+                .is_none(),
+            "expired cache entry must be cleared on DB error"
+        );
     }
 }

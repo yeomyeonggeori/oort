@@ -170,6 +170,7 @@ alignment_job_compliant() {
   # Repo-state check, not a gate-script regression: lockfile hashes and the
   # Dockerfile COPY list can break on a PR no path filter would connect to it.
   grep -Fxq '        run: scripts/check_ghcr_notice_bundle.sh --stale-only' <<<"$alignment" || return 1
+  grep -Fxq '        run: python3 scripts/check_oort_plugin.py' <<<"$alignment" || return 1
   # Always on, like gitleaks: the gate requires `success`, never `skipped`.
   if grep -Fq '    if:' <<<"$alignment"; then
     return 1
@@ -603,6 +604,7 @@ for required in \
   'actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444' \
   'scripts/tests/test_ghcr_notice_bundle.sh' \
   'scripts/check_ghcr_notice_bundle.sh --stale-only' \
+  'run: python3 scripts/check_oort_plugin.py' \
   '  advisories:' \
   '    name: dependency advisory gate' \
   '      ADVISORIES_RESULT: ${{ needs.advisories.result }}' \
@@ -911,6 +913,7 @@ for fixture in \
 done
 mutate_in_job policy-unconditional policy "    if: needs.changes.outputs.policy == 'true'"
 mutate_in_job stale-check-dropped alignment '        run: scripts/check_ghcr_notice_bundle.sh --stale-only'
+mutate_in_job oort-plugin-check-dropped alignment '        run: python3 scripts/check_oort_plugin.py'
 mutate_in_job rust-drops-external-input-guard rust '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .'
 mutate_in_job rust-drops-pr-test-targets-guard rust '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml'
 mutate_in_job rust-drops-cargo-check-all-targets rust '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml'
@@ -1975,7 +1978,7 @@ grep -Fq "git ls-files did not list AGENTS.md" <<<"$out" || fail "not-a-checkout
 # --- #5495 M2: 캐시 데우기(ci-cache-warm.yml)와 「PR 잡은 캐시를 저장하지 않는다」 상시 가드 -----------------------
 # #5494 가 만든 불변식이 시험 없이 사람 눈에만 걸려 있었다.
 #   (1) 데우기는 기준 브랜치 push 세 개에서만 돌고 권한은 `contents: read` 뿐이며 비밀값을 안 쓴다.
-#   (2) PR 잡에는 캐시를 저장하는 길이 없다: rust-cache 는 `save-if` 가 PR 이벤트를 끄고, npm 은 `actions/cache/restore` 뿐이며,
+#   (2) PR 잡에는 캐시를 저장하는 길이 없다: rust-cache 는 `save-if` 가 수동 실행에서만 켜지고(PR · 트랙 push 확인 #6809 에서 꺼짐), npm 은 `actions/cache/restore` 뿐이며,
 #       setup-node 에는 `cache:` 가 없다(`package-manager-cache: false`).
 #   (3) 데우기와 PR 잡의 키 재료(shared-key·workspaces·CARGO*/RUST* 환경·액션 핀·npm key/path)가 글자 그대로 같고, 컴파일 명령의
 #       인자(`--locked`·`--manifest-path`·`-p … --test …`)가 같다. 한쪽만 바꾸면 PR 이 조용히 콜드로 돌아가서 티가 안 난다.
@@ -2043,8 +2046,10 @@ jobs.call(pr).each do |n, j|
           errs << "pr-ci: #{n} 의 rust-cache 가 캐시를 저장할 수 있어요(두 조각은 수동 실행 포함 저장 금지, save-if: false 필수): #{with.call(st)['save-if'].inspect}"
         end
       else
-        unless with.call(st)['save-if'] == "${{ github.event_name != 'pull_request' }}" || with.call(st)['save-if'] == false
-          errs << "pr-ci: #{n} 의 rust-cache 가 PR 에서도 저장해요(save-if 가 PR 이벤트를 끄지 않아요): #{with.call(st)['save-if'].inspect}"
+        # #6809: 트랙 push 확인(track-push-ci.yml)이 이 파일을 `push` 이벤트로 불러서, PR 만 끄는 식(`!= 'pull_request'`)은 트랙 push 에서
+        # 저장하게 된다. 기준 브랜치 캐시를 저장하는 곳은 ci-cache-warm.yml 하나다 — 수동 실행에서만 켠다.
+        unless with.call(st)['save-if'] == "${{ github.event_name == 'workflow_dispatch' }}" || with.call(st)['save-if'] == false
+          errs << "pr-ci: #{n} 의 rust-cache 가 PR 에서도 저장해요 또는 트랙 push 에서도 저장해요(save-if 는 수동 실행에서만 켜요): #{with.call(st)['save-if'].inspect}"
         end
       end
     end
@@ -2181,8 +2186,10 @@ cc_mut warm-unpinned warm '전체 SHA(40자)로 고정되지 않았어요' sed '
 cc_mut warm-cancel warm 'cancel-in-progress 는 false' sed 's#cancel-in-progress: false#cancel-in-progress: true#'
 cc_mut warm-npm-scripts warm '--ignore-scripts 가 없어요' sed 's#npm ci --ignore-scripts#npm ci#'
 # PR 잡: 캐시를 저장하는 길
-cc_mut pr-save-if-dropped pr 'rust-cache 가 PR 에서도 저장해요' cc_drop "          save-if: \${{ github.event_name != 'pull_request' }}" 1
-cc_mut pr-save-if-true pr 'rust-cache 가 PR 에서도 저장해요' cc_swap "          save-if: \${{ github.event_name != 'pull_request' }}" '          save-if: true' 1
+cc_mut pr-save-if-dropped pr 'rust-cache 가 PR 에서도 저장해요' cc_drop "          save-if: \${{ github.event_name == 'workflow_dispatch' }}" 1
+cc_mut pr-save-if-true pr 'rust-cache 가 PR 에서도 저장해요' cc_swap "          save-if: \${{ github.event_name == 'workflow_dispatch' }}" '          save-if: true' 1
+# #6809: 옛 식(PR 만 끔)은 트랙 push 확인에서 저장하므로 빨강이어야 한다.
+cc_mut pr-save-if-push pr '트랙 push 에서도 저장해요' cc_swap "          save-if: \${{ github.event_name == 'workflow_dispatch' }}" "          save-if: \${{ github.event_name != 'pull_request' }}" 1
 cc_mut pr-pack-1-save-if-dispatch pr 'security_pack_1 의 rust-cache 가 캐시를 저장할 수 있어요' cc_repl_job security_pack_1 '          save-if: false' "          save-if: \${{ github.event_name != 'pull_request' }}"
 cc_mut pr-pack-2-save-if-dispatch pr 'security_pack_2 의 rust-cache 가 캐시를 저장할 수 있어요' cc_repl_job security_pack_2 '          save-if: false' "          save-if: \${{ github.event_name != 'pull_request' }}"
 cc_mut pr-pack-1-save-if-dropped pr 'security_pack_1 의 rust-cache 가 캐시를 저장할 수 있어요' cc_drop '          save-if: false' 1
@@ -2483,6 +2490,197 @@ printf '#[test]\n#[ignore]\nfn only_ignored() {}\n' >"$PR_TARGETS_EMPTY/tests/on
 if python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --check --manifest-path "$PR_TARGETS_EMPTY/Cargo.toml" >/dev/null 2>&1; then
   fail "rust_pr_test_targets.py --check accepted a workspace with 0 RUN targets"
 fi
+
+# --- #6809: 트랙 push 확인(track-push-ci.yml)과 pr-ci.yml 의 재사용 계약 ---------------------------------------------
+# 트랙 push 마다 그 커밋에서 pr-ci.yml 의 줄을 그대로 돌리고(재사용 워크플로 — 명령 사본 없음) 빨강이면 이슈로 알린다. 지키는 것:
+#   (1) 트리거는 track/engine·track/uxui push 뿐(main · PR 없음), 동시성은 트랙마다 한 줄이고 도는 실행을 죽이지 않는다.
+#   (2) lanes 잡은 ./.github/workflows/pr-ci.yml 을 부르기만 하고 비밀값을 넘기지 않는다. 넘기는 권한은 읽기뿐이며 pr-ci 잡이
+#       선언한 권한을 모두 덮는다(덮지 못하면 실행이 잡 하나 없이 시작부터 실패해 알림도 남지 않는다) — 그 밖의 권한은 넘기지 않는다.
+#   (3) 쓰기 권한은 notify 잡의 issues: write 하나. notify 는 취소를 빼고 빨강 · 초록에서만 돌고, 알림 스크립트 한 줄만 고정 env 로 돌린다.
+#   (4) pr-ci.yml 은 workflow_call 로만 불리고 push 트리거를 갖지 않는다(트랙 끝 커밋에 필수 상태 이름 PR CI gate 가 생기지 않게).
+#       동시성은 push 로 불린 실행을 죽이지 않고, 그룹은 이벤트 · ref 마다 나뉜다.
+TRACK_PUSH="$REPO_ROOT/.github/workflows/track-push-ci.yml"
+read -r -d '' TRACK_PUSH_CONTRACT_RB <<'RUBY' || true
+require 'yaml'
+pr_path, tp_path = ARGV
+errs = []
+load_one = lambda do |path, label|
+  docs = YAML.load_stream(File.read(path))
+  errs << "#{label}: YAML 문서는 하나여야 해요(#{docs.length})" unless docs.length == 1
+  docs.first.is_a?(Hash) ? docs.first : {}
+rescue Psych::SyntaxError => e
+  errs << "#{label}: YAML 을 읽지 못해요: #{e.message.lines.first.to_s.strip}"
+  {}
+end
+pr = load_one.call(pr_path, 'pr-ci')
+tp = load_one.call(tp_path, 'track-push')
+tp_text = File.read(tp_path)
+code = lambda { |t| t.lines.reject { |l| l.strip.start_with?('#') } }
+on_of = lambda { |d| d.key?('on') ? d['on'] : d[true] }
+hash_or = lambda { |v| v.is_a?(Hash) ? v : {} }
+
+# (1) 트리거 · 권한 · 동시성
+on = on_of.call(tp)
+errs << "track-push: on 은 push 하나뿐이어야 해요(pull_request·schedule·workflow_dispatch 등은 안 돼요): #{on.inspect}" unless on.is_a?(Hash) && on.keys == ['push']
+push = hash_or.call(on.is_a?(Hash) ? on['push'] : nil)
+unless push.keys == ['branches'] && push['branches'] == %w[track/engine track/uxui]
+  errs << "track-push: push 는 branches 만 갖고 track/engine·track/uxui 둘이어야 해요(main 은 대상이 아니에요): #{push.inspect}"
+end
+errs << "track-push: permissions 는 contents: read 뿐이어야 해요: #{tp['permissions'].inspect}" unless tp['permissions'] == { 'contents' => 'read' }
+conc = hash_or.call(tp['concurrency'])
+errs << "track-push: concurrency.cancel-in-progress 는 false 여야 해요(도는 확인을 새 push 가 죽이지 않게)" unless conc['cancel-in-progress'] == false
+errs << "track-push: concurrency.group 이 트랙(github.ref)마다 나뉘어야 해요: #{conc['group'].inspect}" unless conc['group'].to_s.include?('${{ github.ref }}')
+code.call(tp_text).each do |l|
+  errs << "track-push: 비밀값(secrets.)을 써요: #{l.strip}" if l.include?('secrets.')
+  errs << "track-push: pull_request 를 써요: #{l.strip}" if l.include?('pull_request')
+  next unless l =~ /^\s*(- )?uses:\s*(\S+)/
+  ref = Regexp.last_match(2)
+  errs << "track-push: uses 가 pr-ci.yml 도 전체 SHA(40자) 고정도 아니에요: #{l.strip}" unless ref == './.github/workflows/pr-ci.yml' || ref =~ /@[0-9a-f]{40}\z/
+end
+
+# (2) lanes — pr-ci.yml 을 그대로 부른다
+jobs = hash_or.call(tp['jobs'])
+errs << "track-push: 잡은 lanes·notify 둘뿐이어야 해요: #{jobs.keys.inspect}" unless jobs.keys.sort == %w[lanes notify]
+lanes = hash_or.call(jobs['lanes'])
+errs << "track-push: lanes 는 ./.github/workflows/pr-ci.yml 을 불러야 해요(명령 사본 금지): #{lanes['uses'].inspect}" unless lanes['uses'] == './.github/workflows/pr-ci.yml'
+errs << "track-push: lanes 가 비밀값을 넘겨요(secrets)" if lanes.key?('secrets')
+extra = lanes.keys - %w[name uses permissions]
+errs << "track-push: lanes 에 허용하지 않은 키가 있어요: #{extra.inspect}" unless extra.empty?
+lp = lanes['permissions']
+unless lp.is_a?(Hash) && lp['contents'] == 'read' && lp.values.all? { |v| v == 'read' }
+  errs << "track-push: lanes 권한은 읽기뿐이어야 해요(contents: read 포함): #{lp.inspect}"
+end
+lp = hash_or.call(lp)
+needed = { 'contents' => 'read' }
+hash_or.call(pr['jobs']).each do |n, j|
+  next unless j.is_a?(Hash) && j.key?('permissions')
+  p = j['permissions']
+  unless p.is_a?(Hash)
+    errs << "pr-ci: #{n} 의 permissions 가 표 꼴이 아니에요(트랙 push 로 불릴 때의 권한을 셀 수 없어요): #{p.inspect}"
+    next
+  end
+  p.each do |scope, lvl|
+    unless %w[read none].include?(lvl)
+      errs << "pr-ci: #{n} 의 #{scope}: #{lvl} 는 읽기 권한이 아니에요(트랙 push 로 불릴 때도 그 권한이 생겨요)"
+      next
+    end
+    next unless lvl == 'read'
+    needed[scope] = 'read'
+    errs << "track-push: lanes 가 pr-ci #{n} 의 #{scope}: read 를 넘기지 않아요(불린 실행이 시작부터 실패해요)" unless lp[scope] == 'read'
+  end
+end
+(lp.keys - needed.keys).each { |s| errs << "track-push: lanes 가 pr-ci 잡이 쓰지 않는 권한을 넘겨요: #{s}" }
+errs << "pr-ci: 최상위 permissions 는 contents: read 뿐이어야 해요: #{pr['permissions'].inspect}" unless pr['permissions'] == { 'contents' => 'read' }
+
+# (3) notify — 유일한 쓰기 권한
+notify = hash_or.call(jobs['notify'])
+extra = notify.keys - %w[name needs if runs-on timeout-minutes permissions steps]
+errs << "track-push: notify 에 허용하지 않은 키가 있어요: #{extra.inspect}" unless extra.empty?
+errs << "track-push: notify.needs 는 lanes 여야 해요: #{notify['needs'].inspect}" unless ['lanes', ['lanes']].include?(notify['needs'])
+want_if = "${{ !cancelled() && (needs.lanes.result == 'failure' || needs.lanes.result == 'success') }}"
+errs << "track-push: notify.if 는 취소를 빼고 빨강 · 초록에서만 돌아야 해요: #{notify['if'].inspect}" unless notify['if'] == want_if
+want_perm = { 'contents' => 'read', 'issues' => 'write', 'actions' => 'read' }
+errs << "track-push: notify 권한은 contents: read · issues: write · actions: read 뿐이어야 해요: #{notify['permissions'].inspect}" unless notify['permissions'] == want_perm
+steps = notify['steps'].is_a?(Array) ? notify['steps'] : []
+if steps.length != 2
+  errs << "track-push: notify 단계는 체크아웃 · 알림 스크립트 둘뿐이어야 해요(#{steps.length})"
+else
+  s0 = hash_or.call(steps[0])
+  s1 = hash_or.call(steps[1])
+  unless s0.keys.sort == %w[uses with] && s0['uses'].to_s =~ %r{\Aactions/checkout@[0-9a-f]{40}\z} && s0['with'] == { 'persist-credentials' => false }
+    errs << "track-push: notify 첫 단계는 고정 핀 checkout + persist-credentials: false 뿐이어야 해요: #{s0.inspect}"
+  end
+  errs << "track-push: notify 알림 단계의 키가 달라요: #{s1.keys.inspect}" unless s1.keys.sort == %w[env name run]
+  errs << "track-push: notify 는 bash scripts/nightly_failure_issue.sh 하나만 돌려야 해요(식 끼워 넣기 금지): #{s1['run'].inspect}" unless s1['run'] == 'bash scripts/nightly_failure_issue.sh'
+  want_env = {
+    'GH_TOKEN' => '${{ github.token }}',
+    'NIGHTLY_MODE' => 'track-push',
+    'NIGHTLY_REPOSITORY' => '${{ github.repository }}',
+    'NIGHTLY_WORKFLOW_NAME' => '${{ github.workflow }}',
+    'NIGHTLY_RUN_URL' => '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}',
+    'NIGHTLY_RUN_ID' => '${{ github.run_id }}',
+    'NIGHTLY_RUN_ATTEMPT' => '${{ github.run_attempt }}',
+    'NIGHTLY_COMMIT_SHA' => '${{ github.sha }}',
+    'NIGHTLY_EVENT_NAME' => '${{ github.event_name }}',
+    'NIGHTLY_BRANCH' => '${{ github.ref_name }}',
+    'NIGHTLY_RUN_RESULT' => '${{ needs.lanes.result }}'
+  }
+  env = hash_or.call(s1['env']).each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+  unless env == want_env
+    errs << "track-push: notify 알림 단계의 env 가 달라요(남는 것 #{(env.to_a - want_env.to_a).inspect} / 빠진 것 #{(want_env.to_a - env.to_a).inspect})"
+  end
+end
+
+# (4) pr-ci.yml 의 트리거 · 동시성
+pon = hash_or.call(on_of.call(pr))
+errs << "pr-ci: on 에 workflow_call 이 없어요(트랙 push 확인이 부를 수 없어요)" unless pon.key?('workflow_call')
+errs << "pr-ci: workflow_call 이 입력이나 비밀값을 받아요(받지 않아요): #{pon['workflow_call'].inspect}" unless pon['workflow_call'].nil? || pon['workflow_call'] == {}
+errs << "pr-ci: on 에 push 가 있어요 — 트랙 끝 커밋에 필수 상태 이름 PR CI gate 가 생겨요(트랙 push 는 track-push-ci.yml 이 불러요)" if pon.key?('push')
+pconc = hash_or.call(pr['concurrency'])
+errs << "pr-ci: concurrency.cancel-in-progress 가 트랙 push 확인(push 로 불린 실행)을 죽여요: #{pconc['cancel-in-progress'].inspect}" unless pconc['cancel-in-progress'] == "${{ github.event_name != 'push' }}"
+group = pconc['group'].to_s
+errs << "pr-ci: concurrency.group 이 이벤트 · ref 마다 나뉘지 않아요: #{group.inspect}" unless group.include?('${{ github.event_name }}') && group.include?('${{ github.ref }}')
+
+puts errs
+exit(errs.empty? ? 0 : 1)
+RUBY
+track_push_contract() { # <pr-ci.yml> <track-push-ci.yml> -> 위반을 줄마다 stdout 에, 있으면 종료 1
+  ruby -ryaml -e "$TRACK_PUSH_CONTRACT_RB" -- "$1" "$2"
+}
+track_push_contract "$WORKFLOW" "$TRACK_PUSH" > "$TMP_DIR/track-push-contract-real.out" 2>&1 \
+  || { sed 's/^/[track-push-contract] /' "$TMP_DIR/track-push-contract-real.out" >&2; fail "트랙 push 확인과 pr-ci 재사용 계약이 어긋났어요"; }
+
+TP_DIR="$TMP_DIR/track-push-contract"
+mkdir -p "$TP_DIR"
+tp_mut() { # <이름> <pr|tp> <기대 문구> <입력(stdin)→출력(stdout) 명령…> — 사본에 변이를 내고 의도한 이유로 빨강인지 본다
+  local name="$1" which="$2" want="$3" pr="$WORKFLOW" tp="$TRACK_PUSH" src dst out
+  shift 3
+  if [ "$which" = pr ]; then src="$WORKFLOW"; dst="$TP_DIR/$name.pr.yml"; pr="$dst"; else src="$TRACK_PUSH"; dst="$TP_DIR/$name.tp.yml"; tp="$dst"; fi
+  "$@" <"$src" >"$dst"
+  cmp -s "$src" "$dst" && fail "track-push-contract $name: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
+  if out="$(track_push_contract "$pr" "$tp" 2>&1)"; then
+    fail "track-push-contract $name: 변이가 통과했어요 — 검사기가 이 어긋남을 못 잡아요"
+  fi
+  grep -Fq -- "$want" <<<"$out" || fail "track-push-contract $name: 다른 이유로 빨강이에요(기대 '$want') — $out"
+}
+tp_append() { cat; printf '%s\n' "$1"; }
+# 트리거 · 동시성 · 권한
+tp_mut tp-pull-request tp 'on 은 push 하나뿐' cc_after 'on:' '  pull_request:'
+tp_mut tp-dispatch tp 'on 은 push 하나뿐' cc_after 'on:' '  workflow_dispatch:'
+tp_mut tp-main-branch tp 'main 은 대상이 아니에요' cc_after '      - track/uxui' '      - main'
+tp_mut tp-cancel tp 'cancel-in-progress 는 false' sed 's#cancel-in-progress: false#cancel-in-progress: true#'
+tp_mut tp-group-shared tp 'github.ref)마다' sed 's#group: track-push-ci-\$.*#group: track-push-ci#'
+tp_mut tp-top-write tp 'permissions 는 contents: read 뿐' sed 's#^  contents: read$#  contents: write#'
+# lanes: pr-ci.yml 을 그대로, 비밀값 없이, 읽기 권한만
+tp_mut tp-secrets-inherit tp 'lanes 가 비밀값을 넘겨요' cc_after '    uses: ./.github/workflows/pr-ci.yml' '    secrets: inherit'
+tp_mut tp-lanes-with tp 'lanes 에 허용하지 않은 키' cc_after '    uses: ./.github/workflows/pr-ci.yml' '    with: { x: 1 }'
+tp_mut tp-lanes-copy tp 'pr-ci.yml 을 불러야 해요' sed 's#uses: ./.github/workflows/pr-ci.yml#uses: ./.github/workflows/pr-ci-copy.yml#'
+tp_mut tp-lanes-pr-write tp 'lanes 권한은 읽기뿐' cc_repl_job lanes 'pull-requests: read' 'pull-requests: write'
+tp_mut tp-lanes-pr-dropped tp 'read 를 넘기지 않아요' cc_drop '      pull-requests: read' 1
+tp_mut tp-lanes-extra-read tp '쓰지 않는 권한을 넘겨요' cc_after '      pull-requests: read' '      packages: read'
+# notify: 유일한 쓰기 권한, 빨강 · 초록에서만, 고정 스크립트 · env
+tp_mut tp-notify-if-always tp 'notify.if' cc_repl_job notify '!cancelled() && ' ''
+tp_mut tp-notify-if-cancelled tp 'notify.if' cc_repl_job notify "needs.lanes.result == 'success'" "needs.lanes.result == 'cancelled'"
+tp_mut tp-notify-extra-write tp 'notify 권한은' cc_after '      issues: write' '      pull-requests: write'
+tp_mut tp-notify-mode-dropped tp 'env 가 달라요' cc_drop '          NIGHTLY_MODE: track-push' 1
+# shellcheck disable=SC2016 # Literal GitHub Actions expressions in mutation text.
+tp_mut tp-notify-token-secret tp '비밀값(secrets.)' sed 's#GH_TOKEN: \$.*#GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}#'
+# shellcheck disable=SC2016 # Literal GitHub Actions expressions in mutation text.
+tp_mut tp-notify-run-interp tp '하나만 돌려야' cc_swap '        run: bash scripts/nightly_failure_issue.sh' '        run: bash scripts/nightly_failure_issue.sh ${{ github.ref_name }}' 1
+tp_mut tp-unpinned tp '전체 SHA(40자)' sed 's#actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1#actions/checkout@v7#'
+tp_mut tp-extra-job tp '잡은 lanes·notify 둘뿐' tp_append "$(printf '  evil:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi')"
+tp_mut tp-multi-doc tp 'YAML 문서는 하나' tp_append "$(printf -- '---\njobs: {}')"
+# pr-ci.yml: 불리기만 하고 push 트리거 없음, 트랙 확인을 죽이지 않음, 잡 권한은 읽기뿐이고 lanes 가 덮음
+tp_mut pr-push-trigger pr 'on 에 push 가 있어요' cc_after 'on:' '  push:'
+tp_mut pr-no-workflow-call pr 'workflow_call 이 없어요' cc_drop '  workflow_call:' 1
+tp_mut pr-call-secrets pr '입력이나 비밀값' cc_swap '  workflow_call:' '  workflow_call: { secrets: { T: { required: false } } }' 1
+tp_mut pr-cancel-true pr '죽여요' sed 's#^  cancel-in-progress: \$.*#  cancel-in-progress: true#'
+# shellcheck disable=SC2016 # Literal GitHub Actions expressions in mutation text.
+tp_mut pr-group-shared pr '이벤트 · ref 마다' sed 's#^  group: pr-ci-.*#  group: pr-ci-${{ github.ref }}#'
+tp_mut pr-job-perm-uncovered pr 'read 를 넘기지 않아요' cc_after '    name: TS mobile — 타입체크 + 단위 시험' '    permissions:\n      actions: read'
+tp_mut pr-job-perm-write pr '읽기 권한이 아니에요' cc_repl_job changes 'pull-requests: read' 'pull-requests: write'
+tp_mut pr-top-write pr '최상위 permissions' sed 's#^  contents: read$#  contents: write#'
+echo "[pr-ci-guard-test] PASS track-push-ci reusable-call contract (#6809) + 29 mutants"
 
 for required in \
   '  push:' \

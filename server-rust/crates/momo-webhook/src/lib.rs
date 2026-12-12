@@ -34,33 +34,51 @@
 //! that nothing in the api's dependency graph can build one (see the NOTE in
 //! `Cargo.toml`). The delivery transport lives in the sender binary.
 
+pub mod agent_events;
 pub mod crypto;
+pub mod deliveries;
 pub mod doorbell;
 pub mod github;
 pub mod ingress;
 pub mod installations;
 pub mod outbound;
 pub mod payload;
+pub mod raw_json;
+pub mod raw_payload;
 pub mod subscriptions;
 
 pub use crypto::{
     canonical_signature_base, delivery_signature, deterministic_client_message_id,
     ingress_signature, masked_doorbell_secret, native_secret, open_doorbell_secret,
-    outbound_secret, random_reference, seal_doorbell_secret, sha256_hex, signatures_equal,
-    slack_dedupe_window_start, slack_token, token_hash, valid_delivery_id,
-    workspace_id_from_slack_token, DoorbellSealError, DOORBELL_SECRET_MAX_BYTES,
-    NATIVE_SECRET_PREFIX, OUTBOUND_SECRET_PREFIX, REPLAY_WINDOW_SECONDS,
-    SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
+    open_subscription_url, outbound_secret, random_reference, seal_doorbell_secret,
+    seal_subscription_url, sha256_hex, signatures_equal, slack_dedupe_window_start, slack_token,
+    token_hash, valid_delivery_id, workspace_id_from_slack_token, DoorbellSealError,
+    SubscriptionUrlSealError, DOORBELL_SECRET_MAX_BYTES, NATIVE_SECRET_PREFIX,
+    OUTBOUND_SECRET_PREFIX, REPLAY_WINDOW_SECONDS, SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
+    SUBSCRIPTION_URL_MAX_BYTES, SUBSCRIPTION_URL_SEALED_VERSION,
+};
+pub use deliveries::{
+    failure_decision, insert_pending_delivery, list_deliveries, load_delivery,
+    load_previous_secret_ref, lock_subscription_for_operation, ping_event, purge_delivery_log,
+    recent_test_sends, record_delivery_attempt, redelivery_budget, redelivery_in_flight,
+    register_failure, rotate_subscription_secret, signature_header, subscription_exists,
+    DeliveryAttempt, DeliveryLogRow, DeliveryOutcome, DisableRule, FailureClass, FailureDecision,
+    PendingDelivery, RedeliveryLimit, RotatedSubscription, DEFAULT_DISABLE_AFTER_FAILURES,
+    DELIVERY_LOG_LIMIT, DISABLED_REASON_CONSECUTIVE, DISABLED_REASON_GONE,
+    DISABLED_REASON_LEGACY_5XX, PING_EVENT_KIND, REDELIVERIES_IN_FLIGHT_MAX,
+    REDELIVERIES_PER_MINUTE, REDELIVERY_RETRY_AFTER_SECONDS, TEST_SENDS_PER_MINUTE,
 };
 pub use doorbell::{
-    claim_doorbell_batch, coalesce_action, coalesce_action_with_jobs, consume_for_fire_in_tx,
-    doorbell_body, doorbell_rung_code, list_doorbell_projections_in_tx,
-    load_doorbell_projection_in_tx, mark_trailing_in_tx, open_claimed_secret,
-    record_doorbell_fire_in_tx, record_doorbell_rung_in_tx, register_doorbell_in_tx,
-    request_manual_ring_in_tx, unguarded_fire_every_new_event, unregister_doorbell_in_tx,
-    CoalesceAction, DoorbellClaim, DoorbellProjection, DoorbellRegisterError, RingOutcome,
-    DOORBELL_BODY, DOORBELL_KIND, DOORBELL_RUNG_PER_RUN_CAP, DOORBELL_RUNG_RUNS_PER_RING,
-    RING_COOLDOWN_SECONDS, RING_HOURLY_LIMIT,
+    advance_seen_only_in_tx, claim_doorbell_batch, coalesce_action, coalesce_action_with_jobs,
+    consume_for_fire_in_tx, decide_doorbell_action, doorbell_body, doorbell_rung_code,
+    list_doorbell_projections_in_tx, load_doorbell_projection_in_tx, mark_trailing_in_tx,
+    open_claimed_secret, record_doorbell_fire_in_tx, record_doorbell_rung_in_tx,
+    register_doorbell_in_tx, request_manual_ring_in_tx, suppress_for_cap_in_tx,
+    unguarded_fire_every_new_event, unregister_doorbell_in_tx, CoalesceAction, DoorbellClaim,
+    DoorbellDecisionInput, DoorbellProjection, DoorbellRegisterError, RingOutcome,
+    DEFAULT_DOORBELL_HOURLY_CAP, DOORBELL_BODY, DOORBELL_KIND, DOORBELL_RUNG_PER_RUN_CAP,
+    DOORBELL_RUNG_RUNS_PER_RING, DOORBELL_WAKE_EVENT_KINDS, RING_COOLDOWN_SECONDS,
+    RING_HOURLY_LIMIT,
 };
 pub use github::{
     github_signature, github_signature_is_wellformed, github_signature_matches, installation_id,
@@ -70,8 +88,8 @@ pub use github::{
 };
 pub use ingress::{
     attach_receipt_message, insert_receipt, load_native_ingress, load_native_receipt,
-    load_slack_ingress, load_slack_receipt, native_hmac_secret, IngressReceipt, IngressTarget,
-    NewReceipt,
+    load_slack_ingress, load_slack_receipt, load_url_token_ingress, load_url_token_receipt,
+    native_hmac_secret, IngressReceipt, IngressTarget, NewReceipt,
 };
 pub use installations::{
     active_channel_exists, create_installation, list_installations, load_installation_for_update,
@@ -80,15 +98,34 @@ pub use installations::{
     DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
 };
 pub use outbound::{
-    is_denied_address, parse_outbound_url, validated_resolved_addresses, validated_url,
-    HostResolver, OutboundUrl, OutboundUrlError, SystemHostResolver, MAX_URL_BYTES,
+    is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,
+    validated_url, validated_url_for_format, HostResolver, OutboundUrl, OutboundUrlError,
+    SubscriptionUrlError, SystemHostResolver, DISCORD_WEBHOOK_HOST, MAX_URL_BYTES,
+    SLACK_WEBHOOK_HOST,
 };
 pub use payload::{
     parse_native, parse_slack_compatible, translate_slack_markup, PayloadError, RenderedMessage,
     MAXIMUM_BODY_BYTES, MAXIMUM_MESSAGE_CHARACTERS,
 };
+pub use raw_json::{
+    is_secret_key, parse_raw_json, redact_string_patterns, render_raw_json_summary,
+    sanitize_plain_text, ParsedRawJson, RawJsonError, RAW_JSON_MAX_ARRAY_LEN,
+    RAW_JSON_MAX_BODY_BYTES, RAW_JSON_MAX_DEPTH, RAW_JSON_MAX_EMBEDDED_JSON_DEPTH,
+    RAW_JSON_MAX_KEYS, RAW_JSON_MAX_KEY_CHARS, RAW_JSON_MAX_STRING_CHARS,
+    RAW_JSON_REDACTED_PLACEHOLDER, RAW_JSON_SUMMARY_MAX_CHARS, RAW_JSON_SUMMARY_MAX_FIELDS,
+    RAW_JSON_SUMMARY_VALUE_MAX_CHARS, RAW_JSON_TRUNCATION_SUFFIX,
+};
+pub use raw_payload::{
+    delete_expired_raw_payloads_in_tx, insert_raw_json_unfurl_tombstone_in_tx,
+    insert_raw_payload_in_tx, load_readable_raw_payload_in_tx,
+    workspaces_with_expired_raw_payloads, NewRawPayload, StoredRawPayload,
+    RAW_PAYLOAD_RETENTION_DAYS,
+};
 pub use subscriptions::{
-    create_subscription, delete_subscription, list_subscriptions, load_delivery_target,
+    create_subscription, delete_subscription, extract_delivery_event_scope, is_delivery_eligible,
+    list_subscriptions, load_delivery_target, load_subscription_format, props_has_connector_marker,
     record_delivery_audit, register_delivery_failure, reset_delivery_failures, update_subscription,
-    validated_kinds, DeliveryTarget, EventKind, RegisteredFailure, SubscriptionRow, EVENT_KINDS,
+    validated_kinds, DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget,
+    EventKind, RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
+    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS, SUBSCRIPTION_FORMATS,
 };

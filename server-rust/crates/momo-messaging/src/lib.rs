@@ -61,12 +61,14 @@ mod agent_port_picture;
 pub mod agent_reaction;
 mod agent_reaction_emoji;
 pub mod approval_card;
+pub mod archive_guard;
 pub mod attachment;
 pub mod attachment_media;
 pub mod attachment_reclaim;
 pub mod avatar_reclaim;
 pub mod channel;
 pub mod channel_browse;
+pub mod channel_icon;
 pub mod channel_preview;
 /// ADR-0216 D4 (#4660) — a developer token's channel restriction, as a domain argument.
 pub mod channel_restriction;
@@ -77,6 +79,8 @@ pub mod dm_closure;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
+/// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
+pub mod file_collection;
 pub mod hosted_inbox;
 pub mod huddle;
 pub mod huddle_sweep;
@@ -85,11 +89,15 @@ pub mod inbox;
 pub mod interaction;
 pub mod invite_link;
 pub mod member_activity;
+/// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document.
+pub mod member_appearance;
 pub mod member_avatar;
 pub mod member_rename;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and `mem_settings` writes (RLS only).
 pub mod memory;
 pub mod message;
+/// ADR-0162 addendum (#6710) — server-derived message origin for agent read surfaces.
+pub mod message_origin;
 /// ADR-0226 D1 · D5 · D6 · D10 (#6366, R2) — structured message reference stubs and viewer-scoped resolution.
 pub mod message_ref;
 pub mod name_guard;
@@ -160,6 +168,10 @@ pub use agent_port_picture::{
     AGENT_PORT_PICTURES_PER_MESSAGE, AGENT_UPLOADS_PATH_PREFIX, AGENT_UPLOAD_DAILY_ISSUES,
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
 };
+pub use archive_guard::{
+    channel_archived_in_tx, channel_archived_key_share_in_tx, CHANNEL_ARCHIVED_CODE,
+    CHANNEL_ARCHIVED_MESSAGE,
+};
 pub use attachment::{
     channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
     count_channel_media_in_tx, create_pending_upload_in_tx, is_attachment_channel_member,
@@ -181,26 +193,36 @@ pub use attachment_media::{
 pub use channel::{
     add_channel_member_in_tx, archive_channel_in_tx, channel_summary_in_tx,
     check_channel_default_change_in_tx, clamp_channel_list_limit, create_channel,
-    create_channel_detailed_in_tx, create_channel_in_tx, fold_channel_name,
-    is_channel_name_conflict, judge_channel_archive_access, judge_channel_name,
-    list_workspace_channels, list_workspace_channels_within, lock_channel_archive_target_in_tx,
-    lock_channel_edit_target_in_tx, normalize_channel_kind, normalize_channel_name,
-    normalize_channel_topic, normalize_membership_role, remove_channel_member_in_tx,
-    rename_channel_in_tx, set_channel_browse_listed_in_tx, set_channel_default_in_tx,
-    set_notification_pref_in_tx, unarchive_channel_in_tx, validate_channel_mute,
-    ActiveHuddleSummary, BrowseListedChange, Channel, ChannelArchiveAccess,
-    ChannelArchiveLockOutcome, ChannelArchiveOutcome, ChannelArchiveTarget, ChannelEditTarget,
-    ChannelKind, ChannelMembership, ChannelMute, ChannelMuteWrite, ChannelNameRefusal,
-    ChannelRenameOutcome, ChannelSpecInvalid, ChannelSummary, ChannelUnarchiveOutcome,
-    CreatedChannel, DefaultChannelCheck, MutedUntilInvalid, NewChannel, RenamedChannel,
-    CHANNEL_LIST_LIMIT_DEFAULT, CHANNEL_LIST_LIMIT_MAX, CHANNEL_MUTE_MAX_DAYS,
-    CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS, LOCKED_CHANNEL_NAME,
+    create_channel_detailed_in_tx, create_channel_in_tx, create_hits_general_lock,
+    fold_channel_name, is_channel_name_conflict, judge_channel_archive_access, judge_channel_name,
+    list_workspace_channels, list_workspace_channels_within, live_channel_names_conflict,
+    lock_channel_archive_target_in_tx, lock_channel_edit_target_in_tx, normalize_channel_kind,
+    normalize_channel_name, normalize_channel_topic, normalize_membership_role,
+    remove_channel_member_in_tx, rename_channel_in_tx, set_channel_browse_listed_in_tx,
+    set_channel_default_in_tx, set_notification_pref_in_tx, unarchive_channel_in_tx,
+    unarchive_hits_general_lock, validate_channel_mute, ActiveHuddleSummary, BrowseListedChange,
+    Channel, ChannelArchiveAccess, ChannelArchiveLockOutcome, ChannelArchiveOutcome,
+    ChannelArchiveTarget, ChannelCreateOutcome, ChannelEditTarget, ChannelKind, ChannelMembership,
+    ChannelMute, ChannelMuteWrite, ChannelNameRefusal, ChannelRenameOutcome, ChannelSpecInvalid,
+    ChannelSummary, ChannelUnarchiveOutcome, CreatedChannel, DefaultChannelCheck,
+    MutedUntilInvalid, NewChannel, RenamedChannel, CHANNEL_LIST_LIMIT_DEFAULT,
+    CHANNEL_LIST_LIMIT_MAX, CHANNEL_MUTE_MAX_DAYS, CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS,
+    LOCKED_CHANNEL_NAME,
 };
 pub use channel_browse::{
     clamp_browse_limit, judge_browse_person, list_browsable_channels_in_tx,
     self_join_channel_in_tx, BrowsableChannel, BrowseAfter, BrowsePersonRefusal,
     ChannelOpenToPeople, SelfJoin, BROWSE_LIMIT_DEFAULT, BROWSE_LIMIT_MAX,
     CHANNEL_OPEN_TO_PEOPLE_SQL,
+};
+pub use channel_icon::{
+    active_expression_name_in_tx, channel_icon_audit_detail, channel_icon_read_rejected_count,
+    decode_channel_icon_column, is_extended_pictographic, is_valid_icon_name_syntax,
+    judge_channel_icon_emoji, parse_channel_icon_json, set_channel_icon_in_tx, ChannelIcon,
+    ChannelIconChange, ChannelIconInvalid, ChannelIconTone, EmojiRefusal, ALLOWED_TAG_FLAGS,
+    CHANNEL_ICON_EMOJI_MAX_BYTES, CHANNEL_ICON_MAX_BYTES, CHANNEL_ICON_NAME_ALLOWLIST,
+    CHANNEL_ICON_NAME_MAX_CHARS, CHANNEL_ICON_TONES, CHANNEL_ICON_UNICODE_VERSION,
+    CHANNEL_VISIBLE_ICON_SQL, LOCK_EMOJI_CODEPOINTS, LOCK_EMOJI_REJECT_LIST,
 };
 pub use channel_preview::{
     begin_preview_snapshot, preview_channel_in_tx, PreviewChannel, PreviewMessage,
@@ -209,14 +231,22 @@ pub use channel_preview::{
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
 pub use dm::{
-    canonical_participants, create_group_dm_in_tx, dm_lock_key, dm_participant_key,
+    canonical_participants, commit_group_dm_in_tx, dm_lock_key, dm_participant_key,
     group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
-    normalize_group_dm_name, open_direct_message_in_tx, rename_group_dm_in_tx,
-    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
-    CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid, GroupDmSpecInvalid,
-    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_LIST_LIMIT,
-    GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_MAX_MEMBERS, GROUP_DM_MAX_RECIPIENTS,
-    GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
+    normalize_group_dm_name, open_direct_message_in_tx, pick_stricter_group_dm_cap,
+    prepare_group_dm_in_tx, rename_group_dm_in_tx, validate_client_request_id,
+    validate_direct_message_target, validate_group_dm_recipient_count, CommittedGroupDm,
+    DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded, GroupDmCapKind,
+    GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage, OpenedDirectMessage,
+    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+    DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
+    DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
+    DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,
+    GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
+    GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS, GROUP_DM_DEFAULT_MAX_PER_DAY,
+    GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS, GROUP_DM_MAX_MEMBERS,
+    GROUP_DM_MAX_RECIPIENTS, GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
+    GROUP_DM_SILENT_SYSTEM_KINDS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
 pub use dm_leave::{
@@ -225,6 +255,22 @@ pub use dm_leave::{
     DmLeaveCleanup,
 };
 pub use error::{MessagingError, ProvenanceRejected};
+pub use file_collection::{
+    add_file_collection_item_in_tx, check_vault_original_deletion_in_tx, clamp_file_list_limit,
+    decode_channel_file_cursor, decode_file_collection_cursor, decode_vault_original_cursor,
+    delete_vault_original_in_tx, encode_channel_file_cursor, encode_file_collection_cursor,
+    encode_vault_original_cursor, judge_vault_original_delete, list_channel_files_in_tx,
+    list_collections_with_items_in_tx, list_vault_originals_in_tx, load_channel_file_access_in_tx,
+    load_readable_vault_original_attachment_in_tx, load_readable_vault_original_in_tx,
+    normalize_file_search_query, publish_vault_original_in_tx, remove_file_collection_item_in_tx,
+    ChannelFileAccess, ChannelFileItem, ChannelFilePage, FileCollectionItemView,
+    FileCollectionItemWriteError, FileCollectionPage, FileCollectionScope, FileCollectionView,
+    FileItemFilters, FileKindFilter, FileMessageRef, PublishedVaultOriginal,
+    VaultDeleteCheckOutcome, VaultDeleteDecision, VaultDeleteMode, VaultDeleteOutcome,
+    VaultFileOriginRef, VaultFileOriginalFilters, VaultFileOriginalPage, VaultFileOriginalView,
+    VaultFileSource, VaultOriginalPublishError, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT,
+    FILE_LIST_PAGE_MAX, FILE_SEARCH_QUERY_MAX_CHARS,
+};
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
@@ -268,6 +314,18 @@ pub use member_activity::{
     touch_member_activity_in_tx, ActivityOutcome, ACTIVITY_LOCK_WAIT_SECS,
     ACTIVITY_MIN_REFRESH_SECS,
 };
+pub use member_appearance::{
+    delete_member_appearance_in_tx, get_member_appearance_in_tx,
+    parse_put_appearance_request_bytes, put_member_appearance_in_tx, validate_appearance_doc_raw,
+    validate_appearance_doc_value, AppearanceDocInvalid, AppearanceWriteOutcome,
+    StoredMemberAppearance, ValidatedAppearancePut, APPEARANCE_BUBBLE_CORNERS,
+    APPEARANCE_BUBBLE_RADIUS_MAX, APPEARANCE_BUBBLE_RADIUS_MIN, APPEARANCE_BUTTON_RADIUS_MAX,
+    APPEARANCE_BUTTON_RADIUS_MIN, APPEARANCE_BUTTON_SHAPES, APPEARANCE_DENSITIES,
+    APPEARANCE_DOC_KEYS, APPEARANCE_FONT_SIZES, APPEARANCE_GRADIENT_DIRECTIONS, APPEARANCE_MODES,
+    APPEARANCE_OVERRIDE_ROLES, APPEARANCE_SCHEMES, APPEARANCE_THREAD_LAYOUTS,
+    APPEARANCE_WALLPAPER_KINDS, MAX_APPEARANCE_DOC_BYTES, MAX_APPEARANCE_ID_BYTES,
+    MAX_APPEARANCE_PUT_BODY_BYTES,
+};
 pub use member_avatar::{
     activate_member_avatar_upload_in_tx, clear_own_member_avatar_in_tx, image_dimensions,
     load_own_member_avatar_media_in_tx, read_current_member_avatar_media_in_tx,
@@ -284,37 +342,49 @@ pub use member_rename::{
 };
 pub use memory::{
     accept_proposal_in_tx, bind_mem_reader_guc, clamp_mem_digest_limit, clamp_mem_item_limit,
-    clamp_mem_proposal_limit, digests_by_ids_in_tx, edit_item_in_tx, event_target_in_tx,
-    evidence_for_digests_in_tx, evidence_for_items_in_tx, forget_item_in_tx, get_digest_in_tx,
-    get_item_in_tx, get_proposal_in_tx, get_serving_in_tx, items_by_ids_in_tx, last_read_seq_in_tx,
-    list_digests_in_tx, list_item_events_in_tx, list_items_in_tx, list_proposals_in_tx,
-    list_settings_in_tx, reject_proposal_in_tx, reset_workspace_in_tx, revert_consolidation_in_tx,
-    search_item_rows_in_tx, search_items_in_tx, summarized_through_seq_in_tx,
-    summary_provider_in_tx, upsert_channel_settings_in_tx, upsert_member_settings_in_tx,
-    upsert_workspace_settings_in_tx, DigestListFilter, ItemListFilter, ItemStatus, MemDigest,
-    MemEvidence, MemItem, MemItemBrief, MemItemEvent, MemItemEvidence, MemItemHit, MemProposal,
-    MemResetCounts, MemResetOutcome, MemServing, MemSettingsRow, ProposalEvidence,
-    ProposalListFilter, MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX, MEM_ITEM_KINDS,
-    MEM_ITEM_LIMIT_DEFAULT, MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT,
+    clamp_mem_proposal_limit, clamp_mem_topic_limit, digests_by_ids_in_tx, edit_item_in_tx,
+    event_target_in_tx, evidence_for_digests_in_tx, evidence_for_items_in_tx, forget_item_in_tx,
+    get_digest_in_tx, get_item_in_tx, get_proposal_in_tx, get_serving_in_tx, get_topic_in_tx,
+    items_by_ids_in_tx, last_read_seq_in_tx, list_digests_in_tx, list_item_events_in_tx,
+    list_items_in_tx, list_proposals_in_tx, list_settings_in_tx, list_topics_in_tx,
+    open_topic_evidence_in_tx, reject_proposal_in_tx, reset_workspace_in_tx,
+    revert_consolidation_in_tx, search_item_rows_in_tx, search_items_in_tx,
+    summarized_through_seq_in_tx, summary_provider_in_tx, upsert_channel_settings_in_tx,
+    upsert_member_settings_in_tx, upsert_workspace_settings_in_tx, DigestListFilter,
+    ItemListFilter, ItemStatus, MemDigest, MemEvidence, MemItem, MemItemBrief, MemItemEvent,
+    MemItemEvidence, MemItemHit, MemProposal, MemResetCounts, MemResetOutcome, MemServing,
+    MemSettingsRow, MemTopicEvidenceRef, MemTopicPage, MemTopicRead, ProposalEvidence,
+    ProposalListFilter, TopicListFilter, MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX,
+    MEM_ITEM_KINDS, MEM_ITEM_LIMIT_DEFAULT, MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT,
     MEM_ITEM_SEARCH_LIMIT_MAX, MEM_PROPOSAL_LIMIT_DEFAULT, MEM_PROPOSAL_LIMIT_MAX,
+    MEM_TOPIC_LIMIT_DEFAULT, MEM_TOPIC_LIMIT_MAX,
 };
 pub use message::{
     agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,
     agent_context_window_in_tx, build_broadcast_payload, build_thread_updated_payload,
     cent_channel, clamp_history_limit, clamp_replies_limit, context_message_body,
     counts_as_thread_reply, fetch_thread_rollup_in_tx, find_client_message_in_tx,
-    find_message_in_tx, list_channel_page, list_messages, list_thread_replies,
-    newest_channel_page_sql, parse_replies_cursor, patch_and_prune_message_props_in_tx,
-    patch_message_props_in_tx, send_message, send_message_in_tx,
+    find_message_in_tx, guest_redacted_subscription_notice_body,
+    guest_redacted_subscription_notice_body_by_kind, list_channel_page, list_messages,
+    list_thread_replies, newest_channel_page_sql, parse_replies_cursor,
+    patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
+    redact_paged_messages_for_guest, send_message, send_message_in_tx,
     send_message_with_mentions_and_refs_in_tx, send_message_with_mentions_in_tx,
     send_message_with_mentions_via_in_tx, send_run_line_in_tx, send_signed_message_in_tx,
-    send_thread_notice_in_tx, send_thread_notice_with_run_pictures_in_tx, thread_root_state_in_tx,
+    send_thread_notice_in_tx, send_thread_notice_with_broadcast_body_in_tx,
+    send_thread_notice_with_run_pictures_in_tx, thread_root_state_in_tx,
     validate_quote_target_in_tx, validate_replies_root_in_tx, validate_thread_root_in_tx,
     BeforeBroadcastFuture, HistoryCursor, MessageSignature, MessageType, NewMessage, PagedMessage,
     QuoteTargetInvalid, QuotedMessage, RepliesCursorInvalid, SendExtras, SendRejected, SentMessage,
     SentVia, StoredMessage, ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
-    HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX,
+    GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT,
+    HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE,
     THREAD_SUMMARY_PARTICIPANTS,
+};
+pub use message_origin::{
+    classify_message_origin, list_message_origins_in_tx, normalized_webhook_label,
+    validated_github_repository, ExternalIngressKind, MessageAuthorKind, MessageOrigin,
+    StoredMessageOriginFacts, MAX_WEBHOOK_LABEL_CHARS, MESSAGE_ORIGIN_SQL,
 };
 pub use message_ref::{
     list_message_ref_stubs_in_tx, make_ref_excerpt, resolve_message_refs_in_tx, MessageRefKind,

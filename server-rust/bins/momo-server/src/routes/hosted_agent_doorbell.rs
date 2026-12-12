@@ -71,25 +71,27 @@ fn doorbell_dto(
 async fn authorize(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
+    connection_id: Uuid,
     member_id: Uuid,
 ) -> Result<Result<(), ApiError>, momo_db::DbError> {
-    if active_workspace_role(conn, workspace_id, member_id)
-        .await?
-        .is_some_and(|role| role.is_admin())
-    {
-        Ok(Ok(()))
-    } else {
-        Ok(Err(ApiError::forbidden("workspace admin required")))
-    }
+    crate::routes::hosted_agent_connections::require_hosted_connection_manager_in_tx(
+        conn,
+        workspace_id,
+        connection_id,
+        member_id,
+    )
+    .await
+    .map(|res| res.map(|_| ()))
 }
 
 async fn preauthorize(
     state: &AppState,
     workspace_id: Uuid,
+    connection_id: Uuid,
     member_id: Uuid,
 ) -> Result<(), ApiError> {
     let outcome = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move { authorize(conn, workspace_id, member_id).await })
+        Box::pin(async move { authorize(conn, workspace_id, connection_id, member_id).await })
     })
     .await;
     settle_db("hosted_agent_doorbell.authorize", outcome)
@@ -124,7 +126,7 @@ pub async fn register(
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
 
-    preauthorize(&state, workspace_id, member_id).await?;
+    preauthorize(&state, workspace_id, connection_id, member_id).await?;
     if request.secret.trim().len() > DOORBELL_SECRET_MAX_BYTES {
         return Err(ApiError::bad_request(
             "doorbell secret exceeds the sealed-box bound",
@@ -137,8 +139,22 @@ pub async fn register(
 
     let outcome = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+            if let Err(rejection) = authorize(conn, workspace_id, connection_id, member_id).await? {
                 return Ok(Err(rejection));
+            }
+            // ADR-0162 증보 12 EV9 · ADR-0171 #6744 증보 (#6767): one receiver per connection —
+            // a connection whose host holds an event subscription takes no doorbell.
+            if momo_webhook::agent_events::has_event_subscription_in_tx(
+                conn,
+                workspace_id,
+                connection_id,
+            )
+            .await?
+            {
+                return Ok(Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "this connection already has an event subscription",
+                )));
             }
             match register_doorbell_in_tx(
                 conn,
@@ -210,7 +226,7 @@ pub async fn unregister(
 
     let outcome = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+            if let Err(rejection) = authorize(conn, workspace_id, connection_id, member_id).await? {
                 return Ok(Err(rejection));
             }
             let Some(projection) =
@@ -287,7 +303,40 @@ pub async fn ring(
             let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
                 return Ok(Ok(RingOutcome::NotAllowed));
             };
-            let is_admin = role.is_admin();
+            // #6651 (ADR-0229 R04): a personal agent's doorbell may only be
+            // rung by its active non-guest human owner; a non-owner admin gets
+            // the same non-disclosing 404 (`RingOutcome::NotAllowed`).
+            let agent_member_id: Option<Uuid> = momo_db::sqlx::query_scalar(
+                "SELECT agent_member_id \
+                   FROM hosted_agent_connection \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(connection_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            let mut is_admin = role.is_admin();
+            if let Some(agent_member_id) = agent_member_id {
+                if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    if subject.is_personal() {
+                        let qual =
+                            momo_agent::member_qualification_in_tx(conn, workspace_id, member_id)
+                                .await?;
+                        if !momo_agent::agent_connection_manager_authorizes(
+                            &subject, member_id, qual,
+                        ) {
+                            return Ok(Ok(RingOutcome::NotAllowed));
+                        }
+                        is_admin = false;
+                    }
+                }
+            }
             let outcome =
                 request_manual_ring_in_tx(conn, workspace_id, connection_id, member_id, is_admin)
                     .await?;

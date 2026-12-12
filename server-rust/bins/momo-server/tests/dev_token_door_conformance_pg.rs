@@ -17,7 +17,7 @@
 //! | `a_request_the_router_has_not_matched_is_refused_not_guessed_at` | R3(c): with the matched template stripped, an on-table path is refused (fail closed); the control passes with it | the door admits by the raw path when it has no template |
 //! | `decide_refuses_a_developer_credential_on_the_approval_decision_route` / `…_run_decision_route` | decide(), layer two, each route alone: a person carrying the developer marker gets the 403 receipt `dev_cannot_decide`; the same person without it reaches the database (500 here); a non-person gets another 403 receipt | `decide()` stops reading the marker, or either route stops passing it |
 //! | `the_table_closes_the_approval_decision_route_to_a_developer_token` / `…_run_decision_route_…` | decide(), layer one, each route alone, on the real router and before any lookup | a decision route enters the table |
-//! | `every_scope_the_server_already_knows_stays_out_of_the_dev_namespace` | R4: `DEV_SCOPES` is the ADR's five names; no scope the server names in code (constants, tool catalog, agent route table) equals one or squats `dev:` | a dev scope is renamed to an existing one, or an existing scope takes `dev:` |
+//! | `every_scope_the_server_already_knows_stays_out_of_the_dev_namespace` | R4 · 증보 D15: `DEV_SCOPES` is the ADR's ten names (no work scope yet); no scope the server names in code (constants, tool catalog, agent route table) equals one or squats `dev:` | a dev scope is renamed to an existing one, or an existing scope takes `dev:` |
 //! | `the_contract_files_and_the_mounted_router_differ_only_by_the_drift_listed_here` | R3(b): `openapi.yaml` against the mounted routes (the allow-list and the operator spec are listed as drift groups, not read), both directions, exact | a route is mounted without a contract entry, a contract entry loses its route, or a listed drift line goes stale |
 //! | `a_token_is_stored_as_the_hash_of_its_whole_envelope` | R2(i): `token_hash` = SHA-256 of the whole envelope (computed with `sha2`), not of the secret alone; the same secret under another prefix matches no row and is refused | the hash input loses the prefix |
 //! | `the_data_door_takes_card_and_access_only_and_the_refresh_door_takes_refresh_only` | R2(ii): at the server and, calling the domain functions directly, in the SQL | the `dev_form` filter of the lookup or of the rotation is dropped |
@@ -64,7 +64,7 @@ use momo_auth::dev_token::{
     issue_dev_card_in_tx, issue_dev_login_in_tx, required_dev_scope, resolve_dev_token_in_tx,
     rotate_dev_refresh_in_tx, DevForm, DevResolution, DevRotation, DevTool, IssuedDevCard,
     IssuedDevLogin, NewDevCard, NewDevLogin, DEV_READ_ONLY_SCOPES, DEV_REFRESH_PREFIX,
-    DEV_ROUTE_TABLE, DEV_SCOPES, DEV_SCOPE_SEARCH_RESERVED, DEV_TOKEN_PREFIX, FIXED_POLICY,
+    DEV_ROUTE_TABLE, DEV_SCOPES, DEV_TOKEN_PREFIX, FIXED_POLICY,
 };
 use momo_auth::{Principal, PrincipalKind, AGENT_BEARER_PREFIX};
 use momo_db::sqlx;
@@ -134,6 +134,7 @@ const PUBLIC_TEMPLATES: &[&str] = &[
     "/v1/auth/logout",
     "/v1/mcp/agent-port",
     "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
+    "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-authorization-server",
     "/v1/oauth/authorize",
     "/v1/oauth/token",
@@ -1063,6 +1064,7 @@ fn card_marker() -> DevCredential {
         token_id: Uuid::new_v4(),
         form: DevForm::Card,
         scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        capped_scopes: Vec::new(),
         channel_ids: None,
     }
 }
@@ -1317,7 +1319,8 @@ fn named_scopes() -> BTreeSet<String> {
     scopes
 }
 
-/// R4: `DEV_SCOPES` is exactly the ADR's five names, and no scope the server already knows — a
+/// R4 · 증보 D15: `DEV_SCOPES` is exactly the ADR's ten names (the work scopes come with the work
+/// screen, 증보 R35), and no scope the server already knows — a
 /// named constant in momo-auth or momo-mcp, a scope an Agent Port tool requires, a scope the
 /// agent route table demands of any mounted route — equals one of them or squats `dev:`.
 #[tokio::test]
@@ -1330,6 +1333,11 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
         "dev:messages:read",
         "dev:messages:write",
         "dev:inbox:read",
+        "dev:search",
+        "dev:reactions:write",
+        "dev:dms:open",
+        "dev:read-state:write",
+        "dev:members:read",
     ]);
     assert_eq!(
         DEV_SCOPES.iter().copied().collect::<BTreeSet<_>>(),
@@ -1337,11 +1345,12 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
         "DEV_SCOPES is exactly the ADR's vocabulary"
     );
     assert_eq!(DEV_SCOPES.len(), adr_scopes.len(), "no duplicate");
-    assert_eq!(DEV_SCOPE_SEARCH_RESERVED, "dev:search");
-    assert!(
-        !DEV_SCOPES.contains(&DEV_SCOPE_SEARCH_RESERVED),
-        "`dev:search` is a reserved name, never issued"
-    );
+    for work in ["dev:work:read", "dev:work:write"] {
+        assert!(
+            !DEV_SCOPES.contains(&work),
+            "{work} arrives with the work screen (증보 R35)"
+        );
+    }
     // the 「읽기만」 preset reads and never writes
     assert!(DEV_READ_ONLY_SCOPES
         .iter()
@@ -1371,7 +1380,7 @@ async fn every_scope_the_server_already_knows_stays_out_of_the_dev_namespace() {
     );
     existing.extend(asked_by_routes);
 
-    for dev in DEV_SCOPES.iter().chain([&DEV_SCOPE_SEARCH_RESERVED]) {
+    for dev in DEV_SCOPES.iter() {
         assert!(
             !existing.contains(*dev),
             "{dev} collides with a scope the server already knows"
@@ -2431,6 +2440,7 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
         "Agent Port OAuth authorization server (ADR-0162 증보 1, HAP-E7): mounted unconditionally (it answers 404 while its flag is off), listed in neither contract file this test reads",
         &[
             ("GET", "/.well-known/oauth-authorization-server"),
+            ("GET", "/.well-known/oauth-protected-resource"),
             ("GET", "/.well-known/oauth-protected-resource/v1/mcp/agent-port"),
             ("GET", "/v1/oauth/authorize"),
             ("POST", "/v1/oauth/revoke"),
@@ -2552,6 +2562,19 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
             ("POST", "/v1/workspaces/{}/dms/groups"),
             ("PATCH", "/v1/workspaces/{}/dms/{}"),
         ],
+    ),
+    (
+        "ADR-0196 증보 기1 memory topic read routes (#6504): mounted only while MEMORY_TOPIC_READ_ENABLED=true (default off)",
+        &[
+            ("GET", "/v1/workspaces/{}/channels/{}/memory/topics"),
+            ("GET", "/v1/workspaces/{}/memory/topics"),
+            ("GET", "/v1/workspaces/{}/memory/topics/{}"),
+            ("GET", "/v1/workspaces/{}/memory/topics/{}/evidence"),
+        ],
+    ),
+    (
+        "ADR-0234 D1 installation status route (#6713): mounted only while OORT_STATUS_ENABLED=true (default off)",
+        &[("GET", "/v1/status")],
     ),
 ];
 
@@ -3102,6 +3125,7 @@ async fn a_developer_token_cannot_issue_list_or_revoke_developer_tokens() {
     let rows_before = rows(&w).await;
 
     let issue_body = json!({"name": "no", "tool": "cli", "currentPassword": "not-checked-here"});
+    let patch_policy_body = json!({"policy": "members"});
     for (method, path, body) in [
         (
             "POST",
@@ -3125,6 +3149,11 @@ async fn a_developer_token_cannot_issue_list_or_revoke_developer_tokens() {
             None,
         ),
         ("GET", ws_path(ws, "/dev-access"), None),
+        (
+            "PATCH",
+            ws_path(ws, "/dev-access"),
+            Some(&patch_policy_body),
+        ),
     ] {
         let answer = w.http.send(method, &path, bearer, body).await;
         assert!(
@@ -3373,8 +3402,8 @@ async fn the_database_keeps_dev_scopes_on_dev_rows_and_dev_columns_off_every_oth
         ),
         ("no dev:identity", vec!["dev:channels:read"]),
         (
-            "the reserved dev:search",
-            vec!["dev:identity", "dev:search"],
+            "a work scope (it arrives with the work screen, 증보 R35)",
+            vec!["dev:identity", "dev:work:read"],
         ),
         ("a made-up dev scope", vec!["dev:identity", "dev:admin"]),
         ("an empty list", vec![]),

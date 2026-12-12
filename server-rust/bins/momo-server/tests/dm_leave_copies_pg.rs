@@ -1128,6 +1128,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "the leaver's rows below the floor are deleted (D16-1, row count)",
     ),
     ("unfurl_job", "the unfurl worker's queue"),
+    (
+        "webhook_raw_payload",
+        "redacted raw JSON webhook payload; read joins live message under bound requester floor and current channel membership (#6711)",
+    ),
     ("webhook_receipt", "inbound webhook dedupe; no human read"),
     (
         "work_control",
@@ -1159,6 +1163,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
 /// the policy; the definers are the team memory plane, which a human 1:1 never enters.
 const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     (
+        "event_subscription_delivery_eligible",
+        "webhook eligibility check, runs as the caller (SECURITY INVOKER); live public channels only, returns boolean (#6690)",
+    ),
+    (
         "inbox_item_guard_insert",
         "inbox trigger, runs as the writer",
     ),
@@ -1179,14 +1187,20 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_digest_evidence_ok", "team memory"),
     ("mem_digest_live", "team memory"),
     ("mem_edit_item", "team memory"),
+    ("mem_item_audience_ok", "team memory"),
     ("mem_item_guest_authored", "team memory"),
     ("mem_item_live", "team memory"),
     ("mem_item_readable_by", "team memory"),
     ("mem_proposal_evidence_ok", "team memory"),
     ("mem_propose_item", "team memory"),
+    ("mem_read_topic_evidence_core", "team memory"),
+    ("mem_read_topics_core", "team memory"),
     ("mem_serve_candidates", "team memory"),
     ("mem_serve_gate", "team memory"),
     ("mem_serve_requester", "team memory"),
+    ("mem_serve_topic_evidence", "team memory"),
+    ("mem_serve_topics", "team memory"),
+    ("mem_topic_item_visible", "team memory"),
 ];
 
 #[tokio::test]

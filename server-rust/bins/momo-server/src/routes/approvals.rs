@@ -124,7 +124,8 @@ use momo_messaging::{
     patch_message_props_in_tx, read_avatar_image_bytes_in_tx, read_avatar_image_in_tx,
     rename_agent_display_name_in_tx, send_thread_notice_in_tx, set_pin_in_tx,
     settle_approval_card_in_tx, staged_image_matches_pin_in_tx, AgentCard, AgentCardPatch,
-    CardStatusPatch, EditedFrameRefs, FieldPatch, MessageType, NewChannel, NewMessage, PinAction,
+    CardStatusPatch, ChannelCreateOutcome, EditedFrameRefs, FieldPatch, MessageType, NewChannel,
+    NewMessage, PinAction,
 };
 use momo_outbox::{emit_outbox, OutboxKind, RESUME_APPROVAL_JOB_METHOD};
 use momo_settings::{
@@ -1314,10 +1315,11 @@ async fn keep_allowing_stands_in_tx(
     input: &DecisionInput<'_>,
     now: chrono::DateTime<Utc>,
 ) -> Result<Result<Uuid, Decision>, momo_db::DbError> {
-    if !momo_expressions::self_register::active_admin_in_tx(
+    if !momo_expressions::self_register::may_give_grant_in_tx(
         conn,
         input.workspace_id,
         input.member_id,
+        approval.requested_by,
     )
     .await
     .map_err(expression_db_error)?
@@ -1656,15 +1658,13 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         .await?
         {
             Ok(status) => status,
-            Err(code) => {
-                return Ok(Ok(refusal(
+            Err(reason) => {
+                return Ok(Ok(dm_admission_refusal(
                     approval.id,
                     input.member_id,
-                    code,
-                    "only the named DM participant may decide an unchanged request",
-                    StatusCode::FORBIDDEN,
+                    reason,
                     now,
-                )))
+                )));
             }
         };
         let decided_by = (status != "expired").then_some(input.member_id);
@@ -1949,6 +1949,44 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     {
         return role_required_refusal(conn, &approval, &input, now, Some(RequiredRole::Admin))
             .await;
+    }
+    // #6651 (ADR-0229 R03 · ADR-0186 증보 v11 Q1): rejecting an `agent.rename`
+    // or `agent.profile.update` card that targets a `Personal` agent belongs
+    // exclusively to that personal agent's active non-guest owner. A non-owner
+    // workspace admin or teammate cannot dismiss the owner's card. Team and
+    // Pending agent cards preserve existing reject behavior.
+    if !input.approve
+        && approval.action_type == ACTION_TYPE_WORKSPACE_ACTION
+        && action_required_role(&approval.payload) == Some(RequiredRole::AgentEditor)
+    {
+        if let Some(target_agent) = momo_agent::pinned_target_agent(&approval.payload) {
+            if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                conn,
+                input.workspace_id,
+                target_agent,
+            )
+            .await?
+            {
+                if subject.is_personal() {
+                    let qual = momo_agent::member_qualification_in_tx(
+                        conn,
+                        input.workspace_id,
+                        input.member_id,
+                    )
+                    .await?;
+                    if !momo_agent::agent_editor_authorizes(&subject, input.member_id, qual) {
+                        return role_required_refusal(
+                            conn,
+                            &approval,
+                            &input,
+                            now,
+                            Some(RequiredRole::AgentEditor),
+                        )
+                        .await;
+                    }
+                }
+            }
+        }
     }
     // ADR-0222 D4 · F1.5 (#6499): a work-item question card belongs solely to its designated
     // non-guest human recipient (`action.pins.target`) on both approve and reject halves.
@@ -2746,12 +2784,68 @@ async fn execute_workspace_action(
             // has not run, so a decider who is not at least an admin gets the
             // generic `role_required` — only an authorised decider sees that the
             // card went stale.
-            if required_role == Some(RequiredRole::AgentEditor)
-                && require_admin(conn, input.workspace_id, input.member_id)
+            if required_role == Some(RequiredRole::AgentEditor) {
+                // #6651: a `Personal` target is decided by its owner alone, so only
+                // that owner (admin or not) learns the card went stale; a non-owner
+                // admin is refused like anyone else. Team and Pending targets keep
+                // the pre-#6651 rule (Acceptance #8): only an admin sees the stale
+                // answer, and every non-admin — the target's owner included — gets
+                // the generic `role_required`.
+                let mut personal_target = false;
+                if let Some(target_agent) = momo_agent::pinned_target_agent(&approval.payload) {
+                    if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                        conn,
+                        input.workspace_id,
+                        target_agent,
+                    )
+                    .await?
+                    {
+                        if subject.is_personal() {
+                            let qual = momo_agent::member_qualification_in_tx(
+                                conn,
+                                input.workspace_id,
+                                input.member_id,
+                            )
+                            .await?;
+                            if !momo_agent::agent_editor_authorizes(&subject, input.member_id, qual)
+                            {
+                                return role_required_refusal(
+                                    conn,
+                                    approval,
+                                    input,
+                                    now,
+                                    required_role,
+                                )
+                                .await;
+                            }
+                            personal_target = true;
+                        }
+                    }
+                }
+                if require_admin(conn, input.workspace_id, input.member_id)
                     .await?
                     .is_err()
-            {
-                return role_required_refusal(conn, approval, input, now, required_role).await;
+                {
+                    // A non-admin personal owner still has to be the target's live
+                    // editor (active, non-deleted agent) to learn the card went stale.
+                    let is_personal_owner = match momo_agent::pinned_target_agent(&approval.payload)
+                    {
+                        Some(target_agent) if personal_target => {
+                            momo_agent::agent_editor_allows_in_tx(
+                                conn,
+                                input.workspace_id,
+                                target_agent,
+                                input.member_id,
+                            )
+                            .await?
+                        }
+                        _ => false,
+                    };
+                    if !is_personal_owner {
+                        return role_required_refusal(conn, approval, input, now, required_role)
+                            .await;
+                    }
+                }
             }
             // The same for the person-judged role: only the person the card was drawn for
             // may learn that it went stale (an admin may not — an admin is not who decides).
@@ -3657,7 +3751,7 @@ async fn execute_channel_create(
 
     let kind_label = normalize_channel_kind(kind)
         .map_err(|_| protocol_error("channel.create resolved an unknown kind"))?;
-    let Some(created) = create_channel_detailed_in_tx(
+    let created = match create_channel_detailed_in_tx(
         conn,
         input.workspace_id,
         &NewChannel {
@@ -3670,12 +3764,16 @@ async fn execute_channel_create(
         },
     )
     .await?
-    else {
-        // The name was taken between the proposal and this tap (증보 V11): the
-        // proposal is stale, the approval is not consumed.
-        return Ok(Execution::Refused(args_invalid_refusal(
-            approval, input, now,
-        )));
+    {
+        ChannelCreateOutcome::Created(created) => created,
+        ChannelCreateOutcome::NameTaken | ChannelCreateOutcome::GeneralLocked => {
+            // The name was taken between the proposal and this tap (증보 V11) or is
+            // the locked `general` name (ADR-0225 D10): the proposal is stale or
+            // locked, and the approval is not consumed.
+            return Ok(Execution::Refused(args_invalid_refusal(
+                approval, input, now,
+            )));
+        }
     };
     let channel_id = created.channel.id;
 
@@ -6177,6 +6275,40 @@ fn protocol_error(message: &str) -> momo_db::DbError {
 /// envelope, and that is kept: the mobile client decodes one shape for every
 /// outcome of a tap, so a 409 renders "이미 처리된 요청입니다" instead of falling
 /// into a generic error path.
+fn dm_admission_refusal(
+    approval_id: Uuid,
+    member_id: Uuid,
+    reason: super::dm_agents::VoteRefusal,
+    now: chrono::DateTime<Utc>,
+) -> Decision {
+    match reason {
+        super::dm_agents::VoteRefusal::Forbidden => refusal(
+            approval_id,
+            member_id,
+            "forbidden",
+            "only the named DM participant may decide an unchanged request",
+            StatusCode::FORBIDDEN,
+            now,
+        ),
+        super::dm_agents::VoteRefusal::Invalid => refusal(
+            approval_id,
+            member_id,
+            "args_invalid",
+            "only the named DM participant may decide an unchanged request",
+            StatusCode::FORBIDDEN,
+            now,
+        ),
+        super::dm_agents::VoteRefusal::MemberCap => refusal(
+            approval_id,
+            member_id,
+            "action_args_invalid",
+            "direct message active member limit reached (max 10)",
+            StatusCode::CONFLICT,
+            now,
+        ),
+    }
+}
+
 fn refusal(
     approval_id: Uuid,
     member_id: Uuid,
@@ -6976,5 +7108,44 @@ mod tests {
             ChoiceCard::Other,
             "the id on an approval that is not a workspace action is nothing"
         );
+    }
+
+    /// #6485 Acceptance #3: hitting the 10-member DM cap at agent admission maps
+    /// to a defined 409 `action_args_invalid` receipt (0 writes), while
+    /// authorization/stale-request refusals keep their existing 403 receipts.
+    #[test]
+    fn dm_admission_refusal_maps_member_cap_to_409_and_keeps_403_others() {
+        use crate::routes::dm_agents::VoteRefusal;
+
+        let approval_id = Uuid::from_u128(0x0064_8501);
+        let member_id = Uuid::from_u128(0x0064_8502);
+        let now = Utc::now();
+
+        let cap = dm_admission_refusal(approval_id, member_id, VoteRefusal::MemberCap, now);
+        assert_eq!(cap.status, StatusCode::CONFLICT);
+        assert!(cap.secret_once.is_none());
+        let cap_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(cap.receipt).expect("cap receipt decodes");
+        assert_eq!(cap_receipt.status, "action_args_invalid");
+        assert!(
+            cap_receipt
+                .decision_reason
+                .as_deref()
+                .is_some_and(|r| r.contains("max 10")),
+            "{:?}",
+            cap_receipt.decision_reason
+        );
+
+        let forbidden = dm_admission_refusal(approval_id, member_id, VoteRefusal::Forbidden, now);
+        assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+        let forbidden_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(forbidden.receipt).expect("forbidden receipt decodes");
+        assert_eq!(forbidden_receipt.status, "forbidden");
+
+        let invalid = dm_admission_refusal(approval_id, member_id, VoteRefusal::Invalid, now);
+        assert_eq!(invalid.status, StatusCode::FORBIDDEN);
+        let invalid_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(invalid.receipt).expect("invalid receipt decodes");
+        assert_eq!(invalid_receipt.status, "args_invalid");
     }
 }

@@ -479,9 +479,40 @@ mod tests {
     fn a_signed_host_cannot_browse_or_join_channels() {
         let ws = Uuid::from_u128(1);
         let channel = Uuid::from_u128(2);
+        let agent = Uuid::from_u128(3);
         for path in [
             format!("/v1/workspaces/{ws}/channels/browse"),
             format!("/v1/workspaces/{ws}/channels/{channel}/members/me"),
+            format!("/v1/workspaces/{ws}/channels/{channel}/agents/{agent}/read-grant"),
+        ] {
+            for method in [
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+            ] {
+                assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
+        }
+    }
+
+    /// ADR-0231 D7 (#6648) & 증보 #6249 (#6702): a signed work host is not a person and reaches
+    /// none of the file-list, file-collection, or workspace vault original read/delete routes,
+    /// with any verb.
+    #[test]
+    fn a_signed_host_cannot_read_file_collections() {
+        let ws = Uuid::from_u128(1);
+        let channel = Uuid::from_u128(2);
+        let original = Uuid::from_u128(3);
+        for path in [
+            format!("/v1/workspaces/{ws}/channels/{channel}/files"),
+            format!("/v1/workspaces/{ws}/channels/{channel}/file-collections"),
+            format!("/v1/workspaces/{ws}/file-collections"),
+            format!("/v1/workspaces/{ws}/file-vault/originals"),
+            format!("/v1/workspaces/{ws}/file-vault/originals/{original}"),
+            format!("/v1/workspaces/{ws}/file-vault/originals/{original}/content"),
+            format!("/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check"),
         ] {
             for method in [
                 Method::GET,
@@ -508,6 +539,29 @@ mod tests {
             format!("/v1/workspaces/{ws}/work-items/1/events"),
             format!("/v1/workspaces/{ws}/work-item-handoffs"),
             format!("/v1/workspaces/{ws}/work-item-handoffs/notifications"),
+        ] {
+            for method in [
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+            ] {
+                assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
+        }
+    }
+
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 R55/R56 (#6668): a signed work host is not a person
+    /// and cannot reach any per-agent team memory grant route, with any verb.
+    #[test]
+    fn a_signed_host_cannot_reach_agent_team_memory_grants() {
+        let ws = Uuid::from_u128(1);
+        let agent = Uuid::from_u128(2);
+        for path in [
+            format!("/v1/workspaces/{ws}/memory/agent-grants"),
+            format!("/v1/workspaces/{ws}/agents/{agent}/team-memory-grant"),
+            format!("/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out"),
         ] {
             for method in [
                 Method::GET,
@@ -785,6 +839,24 @@ mod tests {
         }
     }
 
+    /// ADR-0216 D3 · 증보 D16 (#6695): a signed work host is not a person's full app session
+    /// and cannot read or change the workspace developer-access switch or scope cap — with any
+    /// verb.
+    #[test]
+    fn a_signed_host_cannot_reach_dev_access_policy() {
+        let ws = Uuid::from_u128(1);
+        let path = format!("/v1/workspaces/{ws}/dev-access");
+        for method in [
+            Method::GET,
+            Method::PATCH,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+        ] {
+            assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+        }
+    }
+
     #[test]
     fn the_signed_body_ceiling_matches_swift() {
         assert_eq!(MAX_SIGNED_BODY_BYTES, 1_048_576);
@@ -795,5 +867,25 @@ mod tests {
         let error = signed_request_unauthorized();
         assert_eq!(error.status, axum::http::StatusCode::UNAUTHORIZED);
         assert_eq!(error.message, "invalid work host request signature");
+    }
+
+    /// ADR-0174 S4 (#6667): a signed work host must never read, write, or delete a member's
+    /// synced appearance document.
+    #[test]
+    fn a_signed_host_cannot_access_member_appearance() {
+        let ws = Uuid::from_u128(1);
+        let path = format!("/v1/workspaces/{ws}/members/me/appearance");
+        for method in [
+            Method::GET,
+            Method::PUT,
+            Method::DELETE,
+            Method::POST,
+            Method::PATCH,
+        ] {
+            assert!(
+                !is_allowed_signed_path(&method, &path),
+                "{method} {path} must never authenticate a work host"
+            );
+        }
     }
 }

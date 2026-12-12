@@ -1,0 +1,15 @@
+# expression-set-lockdown (#5459 S1a; ADR-0218 증보 6 §12 L10.1): the four expression_set* tables,
+# including momo_notifier's 3-column SELECT on expression_set and momo_app's scene-only UPDATE on
+# expression_set_slot.
+expression_set%
+expect-tables 4
+allow expression_set momo_worker SELECT,INSERT,UPDATE
+allow expression_set momo_app SELECT,UPDATE
+allow expression_set_slot momo_worker SELECT,INSERT,UPDATE
+allow expression_set_slot momo_app SELECT
+allow expression_set_image momo_worker SELECT,INSERT,DELETE
+allow expression_set_image momo_app SELECT,DELETE
+allow expression_set_notice momo_worker SELECT
+allow expression_set_notice momo_app SELECT,INSERT
+col-select expression_set momo_notifier workspace_id,state,expires_at
+col-update expression_set_slot momo_app scene

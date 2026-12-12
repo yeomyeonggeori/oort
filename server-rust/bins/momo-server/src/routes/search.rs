@@ -44,15 +44,16 @@
 //! search. Removing search from an agent's reach is equally out of scope — it is
 //! already out of reach. So: no edit to the table, and this paragraph is why.
 //!
-//! ## Measured deviation: no per-member rate limit
+//! ## Per-member rate limit (#6677)
 //!
-//! Swift wraps this route in the **shared** `SlidingWindowRateLimiter` instance
-//! its middleware stack owns (30 requests / 60 s, keyed `search:member:<id>`).
-//! momo-server has no rate-limit middleware yet, so there is no shared limiter to
-//! reuse. A route-local one would be a *different* control — its own bucket,
-//! reset independently of the global per-member budget — so this batch records
-//! the gap instead of shipping a look-alike. Follow-up: port the middleware,
-//! then re-key this route onto it.
+//! `GET …/search/messages` is mounted behind `rate_limit::member_write` with
+//! `MemberWrite::MessageSearch` (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default
+//! 30 requests / 60 s, `0` disables) inside `auth::require_principal`. A request
+//! past the caller's budget answers `429` with `Retry-After` and the standard
+//! error envelope before query/cursor parsing or Postgres runs, and writes at
+//! most one `rate_limit.exceeded` audit row per member per window (`surface =
+//! "message_search"`). All sessions/devices of the same `member_id` share one
+//! bucket; other members and other surfaces are unaffected.
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
@@ -277,5 +278,76 @@ mod tests {
                  send them hunting for a corruption bug they do not have"
             );
         }
+    }
+
+    #[test]
+    fn search_route_mounts_rate_limit_and_stays_closed_to_narrow_credentials() {
+        let ws = Uuid::new_v4();
+        let path = format!("/v1/workspaces/{ws}/search/messages");
+        assert_eq!(
+            momo_auth::required_agent_scope("GET", &path),
+            None,
+            "agent bearers must not reach message search"
+        );
+        assert_eq!(
+            momo_auth::dev_token::required_dev_scope("GET", "/v1/workspaces/{ws}/search/messages"),
+            None,
+            "developer tokens must not reach message search while dev:search is reserved"
+        );
+        assert!(
+            !momo_auth::push_fetch_route_allowed("GET", &path, ws),
+            "push-fetch tokens must not reach message search"
+        );
+        assert_eq!(
+            momo_auth::push_action_route("GET", &path, ws),
+            None,
+            "push-action tokens must not reach message search"
+        );
+        assert!(
+            !crate::work_host_auth::is_allowed_signed_path(&axum::http::Method::GET, &path),
+            "signed work hosts must not reach message search"
+        );
+
+        // Pin router mounting in `lib.rs` so removing the `route_layer` fails even without PG.
+        let lib_rs = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs"))
+            .expect("read src/lib.rs");
+        let route_pos = lib_rs
+            .find("\"/v1/workspaces/{ws}/search/messages\"")
+            .expect("lib.rs mounts /v1/workspaces/{ws}/search/messages");
+        let window: String = lib_rs[route_pos..route_pos + 240]
+            .chars()
+            .filter(|ch| !ch.is_whitespace())
+            .collect();
+        assert!(
+            window.contains(
+                "get(routes::search::messages).route_layer(member_write(rate_limit::MemberWrite::MessageSearch))"
+            ),
+            "GET …/search/messages must mount member_write(MemberWrite::MessageSearch)"
+        );
+
+        let openapi = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+        let start = openapi
+            .find("operationId: searchWorkspaceMessages")
+            .expect("openapi.yaml defines searchWorkspaceMessages");
+        let tail = &openapi[start..];
+        let next_path = tail
+            .find("\n  /v1/")
+            .expect("openapi.yaml continues after searchWorkspaceMessages");
+        let block = &tail[..next_path];
+        assert!(
+            block.contains("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER"),
+            "searchWorkspaceMessages must name RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER"
+        );
+        let r429 = block
+            .find("\"429\":")
+            .expect("searchWorkspaceMessages must declare a 429 response");
+        assert!(
+            block[r429..].contains("$ref: \"#/components/responses/RateLimited\""),
+            "searchWorkspaceMessages 429 must reference components/responses/RateLimited"
+        );
     }
 }

@@ -153,6 +153,17 @@ pub async fn channel_eligible(conn: &mut PgConnection, channel_id: Uuid) -> Resu
         .await?)
 }
 
+/// Is team memory switched on for `channel_id`? `mem_channel_switch`: the workspace row is
+/// `enabled` and not `paused` (no row = on, ADR-0196 D9) **and** the channel is neither excluded nor
+/// paused. The team AI's persona reads it (#6794) so its correction line never rides a turn whose
+/// team memory is off. Memory tx only — `momo_worker` itself may not read `mem_settings`.
+pub async fn channel_switch(conn: &mut PgConnection, channel_id: Uuid) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar("SELECT mem_channel_switch($1)")
+        .bind(channel_id)
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
 #[derive(Debug, Clone)]
 pub struct CursorState {
     pub last_seq: i64,
@@ -568,6 +579,175 @@ pub async fn serve_items_fused(
     .fetch_all(&mut *conn)
     .await?;
     Ok(serve_items_from_rows(&rows))
+}
+
+/// One live evidence reference returned inside a served topic (#6504 / ADR-0196 증보 기1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeTopicEvidenceRef {
+    pub item_id: Uuid,
+    pub message_id: Uuid,
+    pub channel_id: Uuid,
+    pub seq: i64,
+}
+
+/// One topic `mem_serve_topics` says may ride an agent reply. All four fields (name/path, count,
+/// summary, evidence) are judged inside `mem_read_topics_core`, the exact same DB core used by
+/// human topic reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeTopic {
+    pub topic_id: Uuid,
+    pub channel_id: Uuid,
+    pub parent_id: Option<Uuid>,
+    pub depth: i16,
+    pub label: String,
+    pub path: Vec<String>,
+    pub item_count: i32,
+    pub summary: Option<String>,
+    pub summary_created_at: Option<DateTime<Utc>>,
+    pub latest_item_at: DateTime<Utc>,
+    pub evidence: Vec<ServeTopicEvidenceRef>,
+}
+
+/// What the database lets ride this run's answer from the topic layer, newest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeTopics {
+    pub requester: Uuid,
+    pub answer_channel: Uuid,
+    pub topics: Vec<ServeTopic>,
+}
+
+fn parse_serve_topic_evidence(
+    value: &serde_json::Value,
+) -> Result<Vec<ServeTopicEvidenceRef>, DbError> {
+    let arr = value.as_array().ok_or_else(|| {
+        DbError::from(sqlx::Error::Decode(
+            "mem_serve_topics evidence must be a JSON array".into(),
+        ))
+    })?;
+    let mut out = Vec::with_capacity(arr.len());
+    for entry in arr {
+        let item_id = entry
+            .get("itemId")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .ok_or_else(|| {
+                DbError::from(sqlx::Error::Decode(
+                    "mem_serve_topics evidence missing itemId".into(),
+                ))
+            })?;
+        let message_id = entry
+            .get("messageId")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .ok_or_else(|| {
+                DbError::from(sqlx::Error::Decode(
+                    "mem_serve_topics evidence missing messageId".into(),
+                ))
+            })?;
+        let channel_id = entry
+            .get("channelId")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .ok_or_else(|| {
+                DbError::from(sqlx::Error::Decode(
+                    "mem_serve_topics evidence missing channelId".into(),
+                ))
+            })?;
+        let seq = entry.get("seq").and_then(|v| v.as_i64()).ok_or_else(|| {
+            DbError::from(sqlx::Error::Decode(
+                "mem_serve_topics evidence missing seq".into(),
+            ))
+        })?;
+        out.push(ServeTopicEvidenceRef {
+            item_id,
+            message_id,
+            channel_id,
+            seq,
+        });
+    }
+    Ok(out)
+}
+
+const SERVE_TOPIC_COLS: &str = "requester_member_id, answer_channel_id, topic_id, channel_id, \
+     parent_id, depth, label, path, item_count, summary, summary_created_at, latest_item_at, \
+     evidence";
+
+/// Topics permitted for `run_id`'s answer, or `None` when the run has no human requester, a
+/// memory switch is off, or no topic passes all four field rules. Calls `mem_serve_topics`, which
+/// derives requester, answer channel, and restricted-run status from the `agent_run` row in DB
+/// (#6544) and delegates directly to `mem_read_topics_core` — zero post-filtering in Rust.
+pub async fn serve_topics(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    limit: i32,
+) -> Result<Option<ServeTopics>, DbError> {
+    let rows = sqlx::query(&format!(
+        "SELECT {SERVE_TOPIC_COLS} FROM mem_serve_topics($1, $2)"
+    ))
+    .bind(run_id)
+    .bind(limit)
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(first) = rows.first() else {
+        return Ok(None);
+    };
+    let requester: Uuid = first.try_get("requester_member_id")?;
+    let answer_channel: Uuid = first.try_get("answer_channel_id")?;
+    let mut topics = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let ev_val: serde_json::Value = row.try_get("evidence")?;
+        topics.push(ServeTopic {
+            topic_id: row.try_get("topic_id")?,
+            channel_id: row.try_get("channel_id")?,
+            parent_id: row.try_get("parent_id")?,
+            depth: row.try_get("depth")?,
+            label: row.try_get("label")?,
+            path: row.try_get("path")?,
+            item_count: row.try_get("item_count")?,
+            summary: row.try_get("summary")?,
+            summary_created_at: row.try_get("summary_created_at")?,
+            latest_item_at: row.try_get("latest_item_at")?,
+            evidence: parse_serve_topic_evidence(&ev_val)?,
+        });
+    }
+    Ok(Some(ServeTopics {
+        requester,
+        answer_channel,
+        topics,
+    }))
+}
+
+/// Re-check topic evidence references for `run_id` (`mem_serve_topic_evidence` ->
+/// `mem_read_topic_evidence_core`). Restricted-run status is derived by the DB from `agent_run`
+/// (#6544), never supplied by the caller.
+pub async fn serve_topic_evidence(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    topic_id: Uuid,
+    item_id: Option<Uuid>,
+    message_id: Option<Uuid>,
+) -> Result<Vec<ServeTopicEvidenceRef>, DbError> {
+    let rows = sqlx::query(
+        "SELECT item_id, message_id, channel_id, seq \
+           FROM mem_serve_topic_evidence($1, $2, $3, $4)",
+    )
+    .bind(run_id)
+    .bind(topic_id)
+    .bind(item_id)
+    .bind(message_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(ServeTopicEvidenceRef {
+                item_id: row.try_get("item_id")?,
+                message_id: row.try_get("message_id")?,
+                channel_id: row.try_get("channel_id")?,
+                seq: row.try_get("seq")?,
+            })
+        })
+        .collect::<Result<_, sqlx::Error>>()
+        .map_err(DbError::from)
 }
 
 /// Live items with no embedding for `model` yet, newest first (`mem_items_to_embed`). One path
@@ -1354,5 +1534,31 @@ mod tests {
         assert!(!ApplyFailure::Switched.retryable());
         assert!(!ApplyFailure::LeaseHeld.retryable());
         assert!(!ApplyFailure::Other.retryable());
+    }
+
+    #[test]
+    fn serve_topic_evidence_json_parses_and_rejects_missing_fields() {
+        let item_id = Uuid::from_u128(10);
+        let message_id = Uuid::from_u128(20);
+        let channel_id = Uuid::from_u128(30);
+        let ok = serde_json::json!([
+            {
+                "itemId": item_id.to_string(),
+                "messageId": message_id.to_string(),
+                "channelId": channel_id.to_string(),
+                "seq": 7
+            }
+        ]);
+        let parsed = parse_serve_topic_evidence(&ok).expect("valid array");
+        assert_eq!(
+            parsed,
+            vec![ServeTopicEvidenceRef {
+                item_id,
+                message_id,
+                channel_id,
+                seq: 7,
+            }]
+        );
+        assert!(parse_serve_topic_evidence(&serde_json::json!([{"itemId": "bad"}])).is_err());
     }
 }

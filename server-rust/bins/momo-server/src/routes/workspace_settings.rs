@@ -5,7 +5,8 @@
 //! ```
 //!
 //! The bag is operator-only. Members who need one key get a derived projection
-//! (`allowed-models`, and `WorkspaceDto.roleLabels` on `GET /v1/workspaces/{ws}`).
+//! (`allowed-models`, and `WorkspaceDto.roleLabels` / `WorkspaceDto.defaultAppearance`
+//! on `GET /v1/workspaces/{ws}`).
 //! That identity GET still must not grow a `settings` field.
 
 use axum::extract::{Path, Query, State};
@@ -196,6 +197,28 @@ pub async fn patch(
     {
         return Err(ApiError::forbidden(
             "agent_self_expressions can only be changed from a person's app session",
+        ));
+    }
+    // ADR-0231 D4 · D7, ADR-0229 D3 (#6648): the workspace-level "파일 묶음" switch moves only
+    // from a workspace owner/admin's full person app session.
+    if request
+        .get(momo_settings::FILE_COLLECTIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "file_collections can only be changed from a person's app session",
+        ));
+    }
+    // ADR-0229 R87 (#6760): the member-registration switch for external connections moves only
+    // from a workspace owner/admin's full person app session, like the switches above.
+    if request
+        .get(momo_settings::MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING)
+        .is_some()
+        && full_person_session.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "member_personal_hosted_connections can only be changed from a person's app session",
         ));
     }
     let include_status = wants_limits_status(&query)?;

@@ -3818,13 +3818,31 @@ sample channel-rename patch "/v1/workspaces/{workspaceId}/channels/{channelId}" 
 guard_jq --arg n "rust-gate-renamed-$RUN_EPOCH" '.channel.name == $n' \
   "channel rename answers the stored name"
 
+# ADR-0225 증보 I1·I3 (#6548) — 갓 만든 채널에 이모지 아이콘을 정하고 둘러보기 · 목록에서
+# `icon` 응답 모양을 잰 뒤 null 로 비워 키 생략을 확인한다(뒤 표본에 부작용 없음).
+sample channel-icon-set patch "/v1/workspaces/{workspaceId}/channels/{channelId}" \
+  "/v1/workspaces/$WS/channels/$GATE_CHANNEL_ID" 200 \
+  '{"icon":{"kind":"emoji","value":"🚀"}}' "$ACCESS"
+guard_jq '.channel.icon.kind == "emoji" and .channel.icon.value == "🚀"' \
+  "channel icon set answers the stored closed emoji icon"
+
 # ADR-0224 D3·D4 — 둘러보기 목록과 스스로 참여. 갓 만든 공개 채널은 둘러보기에 켜진 채
 # 생기고, 만든 사람은 이미 멤버라 참여는 아무것도 쓰지 않는 200 이다(뒤 표본에 부작용 없음).
 sample channel-browse get "/v1/workspaces/{workspaceId}/channels/browse" \
   "/v1/workspaces/$WS/channels/browse" 200 "" "$ACCESS"
 guard_jq --arg id "$GATE_CHANNEL_ID" \
-  'any(.channels[]; (.id | ascii_downcase) == $id and .isMember == true)' \
-  "channel browse lists the new public channel as joined"
+  'any(.channels[]; (.id | ascii_downcase) == $id and .isMember == true and .icon.kind == "emoji" and .icon.value == "🚀")' \
+  "channel browse lists the new public channel as joined with its icon"
+sample channels-list-with-icon get "/v1/workspaces/{workspaceId}/channels" \
+  "/v1/workspaces/$WS/channels" 200 "" "$ACCESS"
+guard_jq --arg id "$GATE_CHANNEL_ID" \
+  'any(.channels[]; (.id | ascii_downcase) == $id and .icon.kind == "emoji" and .icon.value == "🚀")' \
+  "channel list carries the stored icon"
+sample channel-icon-clear patch "/v1/workspaces/{workspaceId}/channels/{channelId}" \
+  "/v1/workspaces/$WS/channels/$GATE_CHANNEL_ID" 200 \
+  '{"icon":null}' "$ACCESS"
+guard_jq '(.channel | has("icon")) | not' \
+  "clearing channel icon omits the icon key"
 sample channel-join post "/v1/workspaces/{workspaceId}/channels/{channelId}/members/me" \
   "/v1/workspaces/$WS/channels/$GATE_CHANNEL_ID/members/me" 200 "" "$ACCESS"
 guard_jq --arg id "$GATE_CHANNEL_ID" \

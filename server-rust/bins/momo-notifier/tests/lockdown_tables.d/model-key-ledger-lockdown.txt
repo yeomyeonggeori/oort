@@ -1,0 +1,11 @@
+# model-key-ledger-lockdown (#6510; ADR-0147 증보 2026-12-02 D1 · D2): the three key-limit ledger
+# tables are sealed from every BYPASSRLS role; the worker reaches them only through the run-bound
+# SECURITY DEFINER functions. momo_app holds SELECT/INSERT/UPDATE on model_key_limit and SELECT only
+# on the balance/attempt tables (the extra SET ROLE / definer roles are measured in
+# the_other_runtime_roles_reach_every_table_the_migrations_created and model_key_ledger_conformance_pg).
+model_key_limit
+model_key_period_balance
+model_key_attempt
+allow model_key_limit momo_app SELECT,INSERT,UPDATE
+allow model_key_period_balance momo_app SELECT
+allow model_key_attempt momo_app SELECT

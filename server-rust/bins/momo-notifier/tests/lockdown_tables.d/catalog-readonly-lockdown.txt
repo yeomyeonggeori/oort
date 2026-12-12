@@ -1,0 +1,16 @@
+# catalog-readonly-lockdown (#4372; SEC-04 follow-up): the migration-owned read-only catalogs
+# (also probed with live write attempts by migration_owned_catalogs_are_read_only_for_every_runtime_role).
+plugin_registry
+schema_migrations
+work_cloud_host_transition
+allow plugin_registry momo_app SELECT
+allow plugin_registry momo_relay SELECT
+allow plugin_registry momo_worker SELECT
+allow plugin_registry momo_helper_read SELECT
+allow schema_migrations momo_app SELECT
+allow schema_migrations momo_relay SELECT
+allow schema_migrations momo_worker SELECT
+allow work_cloud_host_transition momo_app SELECT
+allow work_cloud_host_transition momo_relay SELECT
+allow work_cloud_host_transition momo_worker SELECT
+allow work_cloud_host_transition momo_notifier SELECT

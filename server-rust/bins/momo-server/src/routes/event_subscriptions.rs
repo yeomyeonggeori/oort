@@ -5,6 +5,12 @@
 //! POST   /v1/workspaces/{ws}/event-subscriptions        create  201 + the one-time signing secret
 //! PUT    /v1/workspaces/{ws}/event-subscriptions/{id}   update
 //! DELETE /v1/workspaces/{ws}/event-subscriptions/{id}   delete
+//!
+//! #6746 — the operator's half of delivery:
+//! GET    …/event-subscriptions/{id}/deliveries                 recent delivery log (no body)
+//! POST   …/event-subscriptions/{id}/test                       one ping to this subscription only
+//! POST   …/event-subscriptions/{id}/deliveries/{d}/redeliver   re-queue one failed delivery
+//! POST   …/event-subscriptions/{id}/rotate                     new signing secret, once
 //! ```
 //!
 //! Ports Swift `Routes/EventSubscriptionRoutes.swift`. The client contract is
@@ -37,20 +43,25 @@
 //! closed rather than landing a row.
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_webhook::{
-    create_subscription, delete_subscription, list_subscriptions, update_subscription,
-    validated_kinds, OutboundUrl, OutboundUrlError, SubscriptionRow, SystemHostResolver,
+    create_subscription, delete_subscription, list_subscriptions, load_subscription_format,
+    masked_subscription_url, seal_subscription_url, update_subscription, validated_kinds,
+    OutboundUrl, OutboundUrlError, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
+    SubscriptionUrlError, SystemHostResolver, UpdateDestination,
 };
 use uuid::Uuid;
 
 use crate::dto::{
-    CreateEventSubscriptionRequest, CreatedEventSubscriptionResponse, EventSubscriptionDto,
-    EventSubscriptionResponse, EventSubscriptionsResponse, UpdateEventSubscriptionRequest,
+    CreateEventSubscriptionRequest, CreatedEventSubscriptionResponse,
+    EventSubscriptionDeliveriesResponse, EventSubscriptionDeliveryDto,
+    EventSubscriptionDeliveryResponse, EventSubscriptionDto, EventSubscriptionResponse,
+    EventSubscriptionTestResponse, EventSubscriptionsResponse, RotateEventSubscriptionRequest,
+    RotatedEventSubscriptionResponse, UpdateEventSubscriptionRequest,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -58,15 +69,19 @@ use crate::routes::shared::{
     workspace_scope, DbRejectable,
 };
 use crate::AppState;
+use momo_webhook::{DeliveryLogRow, PendingDelivery, RedeliveryLimit};
 
 const SIGNATURE_VERSION: &str = "v1";
 const ALGORITHM: &str = "HMAC-SHA256";
 
 fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
+    let url = row.display_url();
     EventSubscriptionDto {
         id: row.id.to_string(),
         workspace_id: row.workspace_id.to_string(),
-        url: row.url,
+        format: row.format.as_str(),
+        url,
+        url_masked: row.url_masked,
         event_kinds: row.event_kinds,
         enabled: row.enabled,
         delivery_failure_count: row.delivery_failure_count,
@@ -76,6 +91,19 @@ fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
         updated_by: row.updated_by.to_string(),
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
+    }
+}
+
+fn parse_format(raw: Option<&str>) -> Result<SubscriptionFormat, ApiError> {
+    match raw {
+        None => Ok(SubscriptionFormat::Oort),
+        Some(value) => SubscriptionFormat::parse(value).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_subscription_format",
+                "format must be oort, slack, or discord",
+            )
+        }),
     }
 }
 
@@ -107,45 +135,76 @@ async fn preauthorize(
     settle_db("event_subscriptions.authorize", outcome)
 }
 
-/// Run the SSRF guard and turn each refusal into the sentence an admin can act
-/// on. Swift maps the same four cases (`EventSubscriptionRoutes.validatedURL`).
-async fn validate_url(state: &AppState, raw: &str) -> Result<OutboundUrl, ApiError> {
+/// Run the format + SSRF guard and turn each refusal into the sentence and
+/// machine `error.code` an admin/client can act on.
+async fn validate_url_for_format(
+    state: &AppState,
+    raw: &str,
+    format: SubscriptionFormat,
+) -> Result<OutboundUrl, ApiError> {
     let allow_http = state.webhook.allow_development_http;
-    let url = momo_webhook::validated_url(raw, allow_http).map_err(url_error)?;
+    let url = momo_webhook::validated_url_for_format(raw, format, allow_http)
+        .map_err(subscription_url_error)?;
     momo_webhook::validated_resolved_addresses(&url, &SystemHostResolver)
         .await
-        .map_err(url_error)?;
+        .map_err(|error| subscription_url_error(SubscriptionUrlError::Url(error)))?;
     Ok(url)
 }
 
-fn url_error(error: OutboundUrlError) -> ApiError {
-    ApiError::bad_request(error.to_string())
+fn subscription_url_error(error: SubscriptionUrlError) -> ApiError {
+    match error {
+        SubscriptionUrlError::InvalidSlackDestination => ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_slack_webhook_url",
+            error.to_string(),
+        ),
+        SubscriptionUrlError::InvalidDiscordDestination => ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_discord_webhook_url",
+            error.to_string(),
+        ),
+        SubscriptionUrlError::Url(url_err) => url_error(url_err),
+    }
 }
 
-/// The audit line every mutation writes. `url` is deliberately absent: the row
-/// itself holds the destination and an admin can read it, while `audit_log` is
-/// the ledger a *host* can be named in — the same reasoning that keeps the
-/// message body out of the delivery audit (063, #1204).
+fn url_error(error: OutboundUrlError) -> ApiError {
+    let code = match error {
+        OutboundUrlError::InvalidUrl => "invalid_webhook_url",
+        OutboundUrlError::InsecureHttp => "webhook_url_insecure_http",
+        OutboundUrlError::PrivateAddress => "webhook_url_private_address",
+        OutboundUrlError::ResolutionFailed => "webhook_url_resolution_failed",
+    };
+    ApiError::coded(StatusCode::BAD_REQUEST, code, error.to_string())
+}
+
+/// The audit line every mutation writes. Plaintext `url` is deliberately absent:
+/// for `slack`/`discord` formats only `url_masked` (`host/••••XXXX`) is recorded,
+/// never the secret URL itself.
+#[allow(clippy::too_many_arguments)]
 fn audit_entry(
     workspace_id: Uuid,
     action: &str,
     subscription_id: Uuid,
     member_id: Uuid,
     via_token: Option<Uuid>,
+    format: SubscriptionFormat,
+    url_masked: Option<&str>,
     event_kinds: &[String],
     enabled: bool,
 ) -> AuditEntry {
+    let mut detail = serde_json::json!({
+        "format": format.as_str(),
+        "event_kinds": event_kinds,
+        "enabled": enabled,
+    });
+    if let Some(masked) = url_masked {
+        detail["url_masked"] = serde_json::Value::String(masked.to_string());
+    }
     AuditEntry::new(workspace_id, action)
         .by(member_id)
         .target("event_subscription", subscription_id)
         .via_token(via_token)
-        .with_schema(
-            "momo.event_subscription.audit.v1",
-            serde_json::json!({
-                "event_kinds": event_kinds,
-                "enabled": enabled,
-            }),
-        )
+        .with_schema("momo.event_subscription.audit.v1", detail)
 }
 
 pub async fn list(
@@ -185,8 +244,9 @@ pub async fn create(
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
 
+    let format = parse_format(request.format.as_deref())?;
     preauthorize(&state, workspace_id, member_id).await?;
-    let url = validate_url(&state, &request.url).await?;
+    let url = validate_url_for_format(&state, &request.url, format).await?;
     let event_kinds = validated_kinds(&request.event_kinds).ok_or_else(|| {
         ApiError::bad_request(
             "eventKinds must contain mention, approval_request, or work.status_changed",
@@ -194,12 +254,31 @@ pub async fn create(
     })?;
     let enabled = request.enabled.unwrap_or(true);
 
-    // Minted before the transaction so the stored reference and the secret in
-    // the response are provably derived from ONE value.
-    let secret_ref = momo_webhook::random_reference();
+    let (secret_ref, sealed_pair) = if format.seals_url() {
+        if state.webhook.outbound_master_key.trim().is_empty() {
+            return Err(ApiError::internal(
+                "event_subscriptions.create",
+                "outbound master key not configured",
+            ));
+        }
+        let sealed = seal_subscription_url(
+            &url.absolute,
+            &state.webhook.outbound_master_key,
+            workspace_id,
+            format,
+        )
+        .map_err(|error| ApiError::bad_request(error.to_string()))?;
+        let masked = masked_subscription_url(&url);
+        (None, Some((sealed, masked)))
+    } else {
+        // Minted before the transaction so the stored reference and the secret
+        // in the response are provably derived from ONE value.
+        (Some(momo_webhook::random_reference()), None)
+    };
 
     let outcome: DbRejectable<SubscriptionRow> = {
         let secret_ref = secret_ref.clone();
+        let sealed_pair = sealed_pair.clone();
         let absolute = url.absolute.clone();
         let event_kinds = event_kinds.clone();
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -207,11 +286,22 @@ pub async fn create(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
+                let destination = match (&secret_ref, &sealed_pair) {
+                    (Some(reference), None) => SubscriptionDestination::Oort {
+                        url: &absolute,
+                        secret_ref: reference,
+                    },
+                    (None, Some((sealed, masked))) => SubscriptionDestination::Sealed {
+                        format,
+                        url_sealed: sealed,
+                        url_masked: masked,
+                    },
+                    _ => unreachable!("destination branch matches format.seals_url()"),
+                };
                 let row = create_subscription(
                     conn,
                     workspace_id,
-                    &absolute,
-                    &secret_ref,
+                    destination,
                     &event_kinds,
                     enabled,
                     member_id,
@@ -225,6 +315,8 @@ pub async fn create(
                         row.id,
                         member_id,
                         via_token,
+                        row.format,
+                        row.url_masked.as_deref(),
                         &row.event_kinds,
                         row.enabled,
                     ),
@@ -237,17 +329,31 @@ pub async fn create(
     };
 
     let row = settle_db("event_subscriptions.create", outcome)?;
-    let secret = momo_webhook::outbound_secret(&state.webhook.outbound_master_key, &secret_ref);
-    Ok((
+    let (secret, signature_version, algorithm) = match secret_ref.as_deref() {
+        Some(reference) => (
+            Some(momo_webhook::outbound_secret(
+                &state.webhook.outbound_master_key,
+                reference,
+            )),
+            Some(SIGNATURE_VERSION),
+            Some(ALGORITHM),
+        ),
+        None => (None, None, None),
+    };
+    let mut response = (
         StatusCode::CREATED,
         Json(CreatedEventSubscriptionResponse {
             event_subscription: subscription_dto(row),
             secret,
-            signature_version: SIGNATURE_VERSION,
-            algorithm: ALGORITHM,
+            signature_version,
+            algorithm,
         }),
     )
-        .into_response())
+        .into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }
 
 pub async fn update(
@@ -267,12 +373,56 @@ pub async fn update(
     if request.is_empty() {
         return Err(ApiError::bad_request("event subscription update is empty"));
     }
-    preauthorize(&state, workspace_id, member_id).await?;
 
-    let url = match request.url.as_deref() {
-        // A NEW destination gets the same guard as create — and the sender
-        // checks it again at delivery time, because DNS can move in between.
-        Some(raw) => Some(validate_url(&state, raw).await?.absolute),
+    // Authorize and load the immutable format before doing any caller-controlled
+    // DNS work, returning 404 early if the subscription does not exist here.
+    let precheck: DbRejectable<SubscriptionFormat> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(format) =
+                    load_subscription_format(conn, workspace_id, subscription_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("event subscription not found")));
+                };
+                Ok(Ok(format))
+            })
+        })
+        .await;
+    let existing_format = settle_db("event_subscriptions.update.precheck", precheck)?;
+
+    let updated_destination = match request.url.as_deref() {
+        // A NEW destination gets the same format + SSRF guard as create — and
+        // the sender checks it again at delivery time, because DNS can move.
+        Some(raw) => {
+            let parsed = validate_url_for_format(&state, raw, existing_format).await?;
+            if existing_format.seals_url() {
+                if state.webhook.outbound_master_key.trim().is_empty() {
+                    return Err(ApiError::internal(
+                        "event_subscriptions.update",
+                        "outbound master key not configured",
+                    ));
+                }
+                let sealed = seal_subscription_url(
+                    &parsed.absolute,
+                    &state.webhook.outbound_master_key,
+                    workspace_id,
+                    existing_format,
+                )
+                .map_err(|error| ApiError::bad_request(error.to_string()))?;
+                let masked = masked_subscription_url(&parsed);
+                Some(OwnedUpdateDestination::Sealed {
+                    url_sealed: sealed,
+                    url_masked: masked,
+                })
+            } else {
+                Some(OwnedUpdateDestination::Oort {
+                    url: parsed.absolute,
+                })
+            }
+        }
         None => None,
     };
     let event_kinds = match request.event_kinds.as_deref() {
@@ -291,11 +441,22 @@ pub async fn update(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
+                let dest_ref = updated_destination.as_ref().map(|dest| match dest {
+                    OwnedUpdateDestination::Oort { url } => UpdateDestination::Oort { url },
+                    OwnedUpdateDestination::Sealed {
+                        url_sealed,
+                        url_masked,
+                    } => UpdateDestination::Sealed {
+                        url_sealed,
+                        url_masked,
+                    },
+                });
                 let Some(row) = update_subscription(
                     conn,
                     workspace_id,
                     subscription_id,
-                    url.as_deref(),
+                    existing_format,
+                    dest_ref,
                     event_kinds.as_deref(),
                     enabled,
                     member_id,
@@ -312,6 +473,8 @@ pub async fn update(
                         subscription_id,
                         member_id,
                         via_token,
+                        row.format,
+                        row.url_masked.as_deref(),
                         &row.event_kinds,
                         row.enabled,
                     ),
@@ -326,6 +489,16 @@ pub async fn update(
     Ok(Json(EventSubscriptionResponse {
         event_subscription: subscription_dto(row),
     }))
+}
+
+enum OwnedUpdateDestination {
+    Oort {
+        url: String,
+    },
+    Sealed {
+        url_sealed: Vec<u8>,
+        url_masked: String,
+    },
 }
 
 pub async fn delete(
@@ -360,6 +533,8 @@ pub async fn delete(
                         subscription_id,
                         member_id,
                         via_token,
+                        row.format,
+                        row.url_masked.as_deref(),
                         &row.event_kinds,
                         row.enabled,
                     ),
@@ -376,6 +551,491 @@ pub async fn delete(
     }))
 }
 
+// ---------------------------------------------------------------------------
+// #6746 — delivery log, test send, re-delivery, secret rotation
+// ---------------------------------------------------------------------------
+
+/// How long the test-send route waits for the sender's answer before replying
+/// `completed: false`. The sender's own bound on one send is its request
+/// timeout plus DNS; this covers the default with room for the queue.
+const TEST_WAIT: std::time::Duration = std::time::Duration::from_secs(12);
+const TEST_POLL: std::time::Duration = std::time::Duration::from_millis(200);
+
+fn delivery_dto(row: DeliveryLogRow) -> EventSubscriptionDeliveryDto {
+    EventSubscriptionDeliveryDto {
+        id: row.delivery_id.to_string(),
+        subscription_id: row.subscription_id.to_string(),
+        event_kind: row.event_kind,
+        event_id: row.event_id.map(|id| id.to_string()),
+        redelivery_of: row.redelivery_of.map(|id| id.to_string()),
+        test: row.is_test,
+        outcome: row.outcome,
+        attempts: row.attempts,
+        http_status: row.http_status,
+        duration_ms: row.duration_ms,
+        failure_class: row.failure_class,
+        created_at_ms: epoch_ms(row.created_at),
+        last_attempt_at_ms: row.last_attempt_at.map(epoch_ms),
+        finished_at_ms: row.finished_at.map(epoch_ms),
+    }
+}
+
+/// The audit line of the three operator actions. It names ids and the event
+/// kind only — never a body, a URL or a secret.
+fn operation_audit(
+    workspace_id: Uuid,
+    action: &str,
+    subscription_id: Uuid,
+    member_id: Uuid,
+    via_token: Option<Uuid>,
+    detail: serde_json::Value,
+) -> AuditEntry {
+    AuditEntry::new(workspace_id, action)
+        .by(member_id)
+        .target("event_subscription", subscription_id)
+        .via_token(via_token)
+        .with_schema("momo.event_subscription.operation.v1", detail)
+}
+
+/// The 429 of a re-delivery refused by one of its limits (#6746 r1 M3). Each
+/// limit has its own code, so a client (and a test) can tell which one held.
+fn redelivery_limited(limit: RedeliveryLimit) -> ApiError {
+    let (code, message) = match limit {
+        RedeliveryLimit::InFlight => (
+            "event_subscription_redelivery_too_many_in_flight",
+            "too many re-deliveries are already queued for this subscription; try again once they finish",
+        ),
+        RedeliveryLimit::PerMinute => (
+            "event_subscription_redelivery_rate_limited",
+            "too many re-deliveries for this subscription; try again in a minute",
+        ),
+    };
+    ApiError::coded(StatusCode::TOO_MANY_REQUESTS, code, message)
+        .with_retry_after(momo_webhook::REDELIVERY_RETRY_AFTER_SECONDS)
+}
+
+fn not_found_subscription() -> ApiError {
+    ApiError::not_found("event subscription not found")
+}
+
+/// `GET …/event-subscriptions/{subscription}/deliveries` — the newest 50
+/// delivery-log lines. Metadata only.
+pub async fn deliveries(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, subscription)): Path<(String, String)>,
+) -> Result<Json<EventSubscriptionDeliveriesResponse>, ApiError> {
+    require_human(&principal, "event subscriptions require a human admin")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let subscription_id = path_uuid(&subscription, "invalid event subscription id")?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<Vec<DeliveryLogRow>> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                if !momo_webhook::subscription_exists(conn, workspace_id, subscription_id).await? {
+                    return Ok(Err(not_found_subscription()));
+                }
+                Ok(Ok(momo_webhook::list_deliveries(
+                    conn,
+                    workspace_id,
+                    subscription_id,
+                    momo_webhook::DELIVERY_LOG_LIMIT,
+                )
+                .await?))
+            })
+        })
+        .await;
+    let rows = settle_db("event_subscriptions.deliveries", outcome)?;
+    Ok(Json(EventSubscriptionDeliveriesResponse {
+        deliveries: rows.into_iter().map(delivery_dto).collect(),
+    }))
+}
+
+/// `POST …/event-subscriptions/{subscription}/test` — queue one `ping` for
+/// this subscription alone, then wait (bounded) for the sender's answer.
+///
+/// The api never sends: it queues a single-subscription row and the sender —
+/// the only process that POSTs to a subscriber — delivers it and writes the
+/// log line this handler reads back. No transaction is held while waiting.
+pub async fn test(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, subscription)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    require_human(&principal, "event subscriptions require a human admin")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let subscription_id = path_uuid(&subscription, "invalid event subscription id")?;
+    let member_id = principal.member_id;
+    let via_token = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<i64> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                return Ok(Err(rejection));
+            }
+            // The row lock serialises the budget check per subscription across
+            // every api replica.
+            if momo_webhook::lock_subscription_for_operation(conn, workspace_id, subscription_id)
+                .await?
+                .is_none()
+            {
+                return Ok(Err(not_found_subscription()));
+            }
+            if momo_webhook::recent_test_sends(conn, subscription_id).await?
+                >= momo_webhook::TEST_SENDS_PER_MINUTE
+            {
+                return Ok(Err(ApiError::coded(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "event_subscription_test_rate_limited",
+                    "too many test deliveries for this subscription; try again in a minute",
+                )
+                .with_retry_after(60)));
+            }
+            let event_id = Uuid::new_v4();
+            let event = momo_webhook::ping_event(workspace_id, event_id, chrono::Utc::now());
+            let delivery_id = momo_outbox::enqueue_single_webhook_delivery_in_tx(
+                conn,
+                workspace_id,
+                subscription_id,
+                &event,
+                None,
+                true,
+            )
+            .await?;
+            momo_webhook::insert_pending_delivery(
+                conn,
+                &PendingDelivery {
+                    outbox_id: delivery_id,
+                    workspace_id,
+                    subscription_id,
+                    event_kind: momo_webhook::PING_EVENT_KIND,
+                    event_id: Some(event_id),
+                    redelivery_of: None,
+                    is_test: true,
+                },
+            )
+            .await?;
+            write_audit(
+                conn,
+                &operation_audit(
+                    workspace_id,
+                    "event_subscription.test_sent",
+                    subscription_id,
+                    member_id,
+                    via_token,
+                    serde_json::json!({
+                        "delivery_id": delivery_id,
+                        "event_kind": momo_webhook::PING_EVENT_KIND,
+                        "event_id": event_id,
+                    }),
+                ),
+            )
+            .await?;
+            Ok(Ok(delivery_id))
+        })
+    })
+    .await;
+    let delivery_id = settle_db("event_subscriptions.test", outcome)?;
+
+    let deadline = tokio::time::Instant::now() + TEST_WAIT;
+    let mut last = None;
+    loop {
+        let read: DbRejectable<Option<DeliveryLogRow>> =
+            agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    Ok(Ok(momo_webhook::load_delivery(
+                        conn,
+                        workspace_id,
+                        subscription_id,
+                        delivery_id,
+                    )
+                    .await?))
+                })
+            })
+            .await;
+        let row = settle_db("event_subscriptions.test_wait", read)?;
+        let finished = row
+            .as_ref()
+            .is_some_and(|row| row.outcome != "pending" && row.outcome != "retrying");
+        last = row.or(last);
+        if finished || tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(TEST_POLL).await;
+    }
+    let Some(row) = last else {
+        return Err(not_found_subscription());
+    };
+    let completed = row.outcome != "pending" && row.outcome != "retrying";
+    let status = if completed {
+        StatusCode::OK
+    } else {
+        StatusCode::ACCEPTED
+    };
+    Ok((
+        status,
+        Json(EventSubscriptionTestResponse {
+            delivery: delivery_dto(row),
+            completed,
+        }),
+    )
+        .into_response())
+}
+
+/// `POST …/event-subscriptions/{subscription}/deliveries/{delivery}/redeliver`
+/// — re-queue one **failed** delivery still inside the retention window. The
+/// new row has a new delivery id and the same event (same event id), and the
+/// receiver sees `X-Momo-Redelivery: true`. It goes through the sender's
+/// normal path, so every send-time check a delivery gets, it gets again.
+pub async fn redeliver(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, subscription, delivery)): Path<(String, String, String)>,
+) -> Result<Response, ApiError> {
+    require_human(&principal, "event subscriptions require a human admin")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let subscription_id = path_uuid(&subscription, "invalid event subscription id")?;
+    let original: i64 = delivery
+        .parse()
+        .ok()
+        .filter(|id: &i64| *id > 0)
+        .ok_or_else(|| ApiError::bad_request("invalid delivery id"))?;
+    let member_id = principal.member_id;
+    let via_token = audit_via_token_id(&principal);
+    let retention = momo_outbox::DEFAULT_WEBHOOK_RETENTION_SECONDS;
+
+    let outcome: DbRejectable<DeliveryLogRow> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(enabled) = momo_webhook::lock_subscription_for_operation(
+                    conn,
+                    workspace_id,
+                    subscription_id,
+                )
+                .await?
+                else {
+                    return Ok(Err(not_found_subscription()));
+                };
+                if !enabled {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        "event_subscription_disabled",
+                        "turn the subscription back on before re-delivering",
+                    )));
+                }
+                let failed = momo_outbox::load_failed_webhook_delivery_in_tx(
+                    conn,
+                    workspace_id,
+                    original,
+                    retention,
+                )
+                .await?
+                .filter(|failed| failed.subscription_id == subscription_id);
+                let Some(failed) = failed else {
+                    return Ok(Err(ApiError::not_found(
+                        "no failed delivery with that id in the retention window",
+                    )));
+                };
+                if failed.test {
+                    return Ok(Err(ApiError::bad_request(
+                        "a test delivery is not re-delivered; send a new test",
+                    )));
+                }
+                if momo_webhook::redelivery_in_flight(conn, workspace_id, failed.id).await? {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        "event_subscription_redelivery_in_flight",
+                        "this delivery is already queued again",
+                    )));
+                }
+                // #6746 r1 M3: bound what re-delivery can ask of a subscriber.
+                // Counted under the subscription row lock taken above, so the
+                // last slot goes to one request across every api replica.
+                let load =
+                    momo_outbox::count_redeliveries_in_tx(conn, workspace_id, subscription_id)
+                        .await?;
+                if let Err(limit) =
+                    momo_webhook::redelivery_budget(load.in_flight, load.last_minute)
+                {
+                    return Ok(Err(redelivery_limited(limit)));
+                }
+                let event_kind = failed
+                    .event
+                    .get("kind")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("unknown")
+                    .to_string();
+                let event_id = failed
+                    .event
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .and_then(|raw| Uuid::parse_str(raw).ok());
+                let new_id = momo_outbox::enqueue_single_webhook_delivery_in_tx(
+                    conn,
+                    workspace_id,
+                    subscription_id,
+                    &failed.event,
+                    Some(failed.id),
+                    false,
+                )
+                .await?;
+                momo_webhook::insert_pending_delivery(
+                    conn,
+                    &PendingDelivery {
+                        outbox_id: new_id,
+                        workspace_id,
+                        subscription_id,
+                        event_kind: &event_kind,
+                        event_id,
+                        redelivery_of: Some(failed.id),
+                        is_test: false,
+                    },
+                )
+                .await?;
+                write_audit(
+                    conn,
+                    &operation_audit(
+                        workspace_id,
+                        "event_subscription.redelivered",
+                        subscription_id,
+                        member_id,
+                        via_token,
+                        serde_json::json!({
+                            "delivery_id": new_id,
+                            "redelivery_of": failed.id,
+                            "event_kind": event_kind,
+                            "event_id": event_id,
+                        }),
+                    ),
+                )
+                .await?;
+                let Some(row) =
+                    momo_webhook::load_delivery(conn, workspace_id, subscription_id, new_id)
+                        .await?
+                else {
+                    return Ok(Err(ApiError::internal(
+                        "event_subscriptions.redeliver",
+                        "re-delivery log line missing",
+                    )));
+                };
+                Ok(Ok(row))
+            })
+        })
+        .await;
+    let row = settle_db("event_subscriptions.redeliver", outcome)?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(EventSubscriptionDeliveryResponse {
+            delivery: delivery_dto(row),
+        }),
+    )
+        .into_response())
+}
+
+/// Only an `oort` subscription has a signing secret. A Slack/Discord row holds
+/// a sealed URL and `secret_ref IS NULL` (migration 221's
+/// `event_subscription_destination_shape_ck`), so rotating one is refused as a
+/// coded 400 up front instead of tripping that CHECK as a 500.
+fn rotation_refusal(format: SubscriptionFormat) -> Option<ApiError> {
+    (format != SubscriptionFormat::Oort).then(|| {
+        ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "event_subscription_rotate_unsupported_format",
+            "only oort subscriptions have a signing secret to rotate",
+        )
+    })
+}
+
+/// `POST …/event-subscriptions/{subscription}/rotate` — a new signing secret,
+/// answered once. During the overlap (default one day) the previous secret's
+/// signature is sent alongside the new one; after it, only the new one.
+/// Slack/Discord subscriptions are refused ([`rotation_refusal`]).
+pub async fn rotate(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, subscription)): Path<(String, String)>,
+    Json(request): Json<RotateEventSubscriptionRequest>,
+) -> Result<Json<RotatedEventSubscriptionResponse>, ApiError> {
+    require_human(&principal, "event subscriptions require a human admin")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let subscription_id = path_uuid(&subscription, "invalid event subscription id")?;
+    let member_id = principal.member_id;
+    let via_token = audit_via_token_id(&principal);
+    let overlap_seconds = momo_webhook::validated_overlap_seconds(request.overlap_seconds)
+        .ok_or_else(|| {
+            ApiError::bad_request(format!(
+                "overlapSeconds must be between 0 and {}",
+                momo_webhook::MAX_ROTATION_OVERLAP_SECONDS
+            ))
+        })?;
+
+    // Minted before the transaction so the stored reference and the secret in
+    // the response are provably derived from ONE value.
+    let secret_ref = momo_webhook::random_reference();
+    let outcome: DbRejectable<momo_webhook::RotatedSubscription> = {
+        let secret_ref = secret_ref.clone();
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                // The format is immutable, so reading it before the UPDATE
+                // cannot race a change. 403 → 404 → format refusal, in order.
+                let Some(format) =
+                    load_subscription_format(conn, workspace_id, subscription_id).await?
+                else {
+                    return Ok(Err(not_found_subscription()));
+                };
+                if let Some(refusal) = rotation_refusal(format) {
+                    return Ok(Err(refusal));
+                }
+                let Some(rotated) = momo_webhook::rotate_subscription_secret(
+                    conn,
+                    workspace_id,
+                    subscription_id,
+                    &secret_ref,
+                    overlap_seconds,
+                    member_id,
+                )
+                .await?
+                else {
+                    return Ok(Err(not_found_subscription()));
+                };
+                write_audit(
+                    conn,
+                    &operation_audit(
+                        workspace_id,
+                        "event_subscription.secret_rotated",
+                        subscription_id,
+                        member_id,
+                        via_token,
+                        serde_json::json!({ "overlap_seconds": overlap_seconds }),
+                    ),
+                )
+                .await?;
+                Ok(Ok(rotated))
+            })
+        })
+        .await
+    };
+    let rotated = settle_db("event_subscriptions.rotate", outcome)?;
+    let secret = momo_webhook::outbound_secret(&state.webhook.outbound_master_key, &secret_ref);
+    Ok(Json(RotatedEventSubscriptionResponse {
+        id: rotated.id.to_string(),
+        secret,
+        signature_version: SIGNATURE_VERSION,
+        algorithm: ALGORITHM,
+        previous_secret_expires_at_ms: rotated.previous_secret_expires_at.map(epoch_ms),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,7 +1046,28 @@ mod tests {
         SubscriptionRow {
             id: Uuid::from_u128(1),
             workspace_id: Uuid::from_u128(2),
-            url: "https://example.com/hook".into(),
+            format: SubscriptionFormat::Oort,
+            url: Some("https://example.com/hook".into()),
+            url_masked: None,
+            event_kinds: vec!["mention".into()],
+            enabled: true,
+            delivery_failure_count: 0,
+            disabled_at: None,
+            disabled_reason: None,
+            created_by: Uuid::from_u128(3),
+            updated_by: Uuid::from_u128(3),
+            created_at: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
+            updated_at: Utc.timestamp_opt(1_700_000_001, 0).unwrap(),
+        }
+    }
+
+    fn slack_row(masked: &str) -> SubscriptionRow {
+        SubscriptionRow {
+            id: Uuid::from_u128(10),
+            workspace_id: Uuid::from_u128(2),
+            format: SubscriptionFormat::Slack,
+            url: None,
+            url_masked: Some(masked.to_string()),
             event_kinds: vec!["mention".into()],
             enabled: true,
             delivery_failure_count: 0,
@@ -406,12 +1087,15 @@ mod tests {
         })
         .expect("serialize");
         let row = &json["eventSubscription"];
-        for forbidden in ["secret", "secretRef", "signingSecret"] {
+        for forbidden in ["secret", "secretRef", "signingSecret", "urlSealed"] {
             assert!(
                 row.get(forbidden).is_none(),
                 "the signing secret is answered once, by create: {json}"
             );
         }
+        assert_eq!(row["format"], "oort");
+        assert_eq!(row["url"], "https://example.com/hook");
+        assert!(row.get("urlMasked").is_none());
         assert_eq!(row["createdAtMs"], 1_700_000_000_000_i64);
         assert!(
             row.get("disabledAtMs").is_none(),
@@ -419,27 +1103,136 @@ mod tests {
         );
     }
 
-    /// Create is the only response on this surface with a `secret`, and it
-    /// carries the version/algorithm a subscriber needs to verify with.
-    ///
-    /// The placeholder is deliberately NOT spelled like a real credential
-    /// (`momo_evtsec_v1.<base64url>`): a key-shaped literal in a source file is
-    /// what a secret scanner is built to flag, and a test that has to be
-    /// allow-listed to stay green teaches everyone to allow-list. The assertion
-    /// does not care what the string is — only that it round-trips.
     #[test]
     fn only_create_reveals_and_it_names_the_scheme() {
         const PLACEHOLDER: &str = "not-a-secret";
         let json: Value = serde_json::to_value(CreatedEventSubscriptionResponse {
             event_subscription: subscription_dto(row()),
-            secret: PLACEHOLDER.into(),
-            signature_version: SIGNATURE_VERSION,
-            algorithm: ALGORITHM,
+            secret: Some(PLACEHOLDER.into()),
+            signature_version: Some(SIGNATURE_VERSION),
+            algorithm: Some(ALGORITHM),
         })
         .expect("serialize");
         assert_eq!(json["secret"], PLACEHOLDER);
         assert_eq!(json["signatureVersion"], "v1");
         assert_eq!(json["algorithm"], "HMAC-SHA256");
+    }
+
+    /// #6746: a delivery-log line carries metadata only.
+    #[test]
+    fn a_delivery_line_carries_no_body_url_or_secret() {
+        let json: Value = serde_json::to_value(EventSubscriptionDeliveriesResponse {
+            deliveries: vec![delivery_dto(DeliveryLogRow {
+                delivery_id: 7,
+                subscription_id: Uuid::from_u128(1),
+                event_kind: "mention".into(),
+                event_id: Some(Uuid::from_u128(9)),
+                redelivery_of: Some(5),
+                is_test: false,
+                outcome: "failed".into(),
+                attempts: 8,
+                http_status: Some(503),
+                duration_ms: Some(120),
+                failure_class: Some("server_error".into()),
+                created_at: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
+                last_attempt_at: None,
+                finished_at: None,
+            })],
+        })
+        .expect("serialize");
+        let line = &json["deliveries"][0];
+        for forbidden in ["body", "url", "secret", "payload", "data", "props"] {
+            assert!(line.get(forbidden).is_none(), "{json}");
+        }
+        assert_eq!(line["id"], "7");
+        assert_eq!(line["redeliveryOf"], "5");
+        assert_eq!(line["httpStatus"], 503);
+        assert_eq!(line["durationMs"], 120);
+    }
+
+    #[test]
+    fn slack_and_discord_dtos_expose_only_masked_host_and_last_four_and_no_signing_secret() {
+        let secret_marker = "UNIQUE_SLACK_SECRET_MARKER_7890";
+        let full_url =
+            format!("https://hooks.slack.com/services/T11111111/B22222222/{secret_marker}");
+        let parsed =
+            momo_webhook::validated_url_for_format(&full_url, SubscriptionFormat::Slack, false)
+                .unwrap();
+        let masked = masked_subscription_url(&parsed);
+        let created = serde_json::to_value(CreatedEventSubscriptionResponse {
+            event_subscription: subscription_dto(slack_row(&masked)),
+            secret: None,
+            signature_version: None,
+            algorithm: None,
+        })
+        .expect("serialize");
+
+        let rendered = created.to_string();
+        assert!(
+            !rendered.contains("UNIQUE_SLACK_SECRET_MARKER"),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("T11111111"), "{rendered}");
+        assert!(!rendered.contains("B22222222"), "{rendered}");
+        assert_eq!(created["eventSubscription"]["format"], "slack");
+        assert_eq!(
+            created["eventSubscription"]["url"],
+            "hooks.slack.com/••••7890"
+        );
+        assert_eq!(
+            created["eventSubscription"]["urlMasked"],
+            "hooks.slack.com/••••7890"
+        );
+        assert!(created.get("secret").is_none());
+        assert!(created.get("signatureVersion").is_none());
+        assert!(created.get("algorithm").is_none());
+    }
+
+    #[test]
+    fn parse_format_defaults_to_oort_and_rejects_unknown_values_with_coded_400() {
+        assert_eq!(parse_format(None).unwrap(), SubscriptionFormat::Oort);
+        assert_eq!(
+            parse_format(Some("oort")).unwrap(),
+            SubscriptionFormat::Oort
+        );
+        assert_eq!(
+            parse_format(Some("slack")).unwrap(),
+            SubscriptionFormat::Slack
+        );
+        assert_eq!(
+            parse_format(Some("discord")).unwrap(),
+            SubscriptionFormat::Discord
+        );
+        let err = parse_format(Some("teams")).unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(err.code, Some("invalid_subscription_format"));
+    }
+
+    /// #6769: Slack/Discord rows have no signing secret (`secret_ref IS NULL`);
+    /// rotate must refuse them with a coded 400, and must not refuse oort.
+    #[test]
+    fn rotation_is_refused_for_every_format_but_oort() {
+        assert!(rotation_refusal(SubscriptionFormat::Oort).is_none());
+        for format in [SubscriptionFormat::Slack, SubscriptionFormat::Discord] {
+            let err = rotation_refusal(format).expect("non-oort rotate is refused");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{format:?}");
+            assert_eq!(
+                err.code,
+                Some("event_subscription_rotate_unsupported_format"),
+                "{format:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn format_host_refusals_carry_stable_error_codes() {
+        let slack_err = subscription_url_error(SubscriptionUrlError::InvalidSlackDestination);
+        assert_eq!(slack_err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(slack_err.code, Some("invalid_slack_webhook_url"));
+
+        let discord_err = subscription_url_error(SubscriptionUrlError::InvalidDiscordDestination);
+        assert_eq!(discord_err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(discord_err.code, Some("invalid_discord_webhook_url"));
     }
 
     /// A typo'd field must be a rejection. Silently ignoring `eventkinds` would
@@ -455,6 +1248,62 @@ mod tests {
             r#"{"url":"https://x/y","eventKinds":["mention"],"channelId":"c"}"#
         )
         .is_err());
+    }
+
+    /// The request DTOs hold the plaintext destination; for slack/discord the
+    /// path is the credential. Their Debug must not print it — negative check on
+    /// the secret path pieces, positive check that the other fields still show.
+    #[test]
+    fn request_debug_never_prints_the_destination_url() {
+        // Assembled from pieces so no line holds a whole credential-shaped URL.
+        let secret_tail = ["DbgMarker", "Q7x", "Z9k"].concat();
+        let url = [
+            "https://",
+            "hooks.slack",
+            ".com/services/",
+            "T0DBG/",
+            "B0DBG/",
+        ]
+        .concat()
+            + &secret_tail;
+        let create: CreateEventSubscriptionRequest = serde_json::from_value(serde_json::json!({
+            "url": url,
+            "eventKinds": ["mention"],
+            "format": "slack",
+        }))
+        .expect("decode create");
+        let update: UpdateEventSubscriptionRequest = serde_json::from_value(serde_json::json!({
+            "url": url,
+            "eventKinds": ["approval_request"],
+            "enabled": false,
+        }))
+        .expect("decode update");
+
+        for printed in [
+            format!("{create:?}"),
+            format!("{create:#?}"),
+            format!("{update:?}"),
+            format!("{update:#?}"),
+        ] {
+            for piece in [secret_tail.as_str(), "T0DBG", "B0DBG", "/services/"] {
+                assert!(
+                    !printed.contains(piece),
+                    "Debug leaked {piece:?}: {printed}"
+                );
+            }
+            assert!(printed.contains("<redacted>"), "{printed}");
+        }
+        let create_debug = format!("{create:?}");
+        assert!(create_debug.contains("mention"), "{create_debug}");
+        assert!(create_debug.contains("slack"), "{create_debug}");
+        let update_debug = format!("{update:?}");
+        assert!(update_debug.contains("approval_request"), "{update_debug}");
+        assert!(update_debug.contains("false"), "{update_debug}");
+
+        // An update without a url prints None, not the placeholder.
+        let no_url: UpdateEventSubscriptionRequest =
+            serde_json::from_str(r#"{"enabled":true}"#).expect("decode");
+        assert!(format!("{no_url:?}").contains("url: None"));
     }
 
     #[test]

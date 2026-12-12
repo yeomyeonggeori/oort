@@ -25,9 +25,16 @@ use crate::dto::{
     WorkspaceBanDto, WorkspaceBanListResponse, WorkspaceBanResponse,
 };
 use crate::error::ApiError;
+use crate::routes::agent_owner_notifications::{
+    record_personal_agent_owner_notification_in_tx, resolve_owner_notification_target_in_tx,
+    OwnerNoticeAction,
+};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
     DbRejectable,
+};
+use crate::routes::work_item_handoffs::{
+    ensure_no_admin_notices_after_manager_loss_in_tx, settle_work_item_db,
 };
 use crate::AppState;
 
@@ -46,7 +53,10 @@ fn lifecycle_http(error: MembershipLifecycleError) -> ApiError {
         MembershipLifecycleError::InvalidStoredRole => {
             ApiError::internal("membership_lifecycle.stored_role", message)
         }
-        MembershipLifecycleError::AgentRoleImmutable => ApiError::forbidden(message),
+        MembershipLifecycleError::AgentRoleImmutable
+        | MembershipLifecycleError::OwnerDisabledCannotAdminReinstate => {
+            ApiError::forbidden(message)
+        }
         _ => ApiError::forbidden(message),
     }
 }
@@ -80,6 +90,7 @@ pub async fn change_workspace_role(
     let requested = parse_role(&request.role)?;
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipRoleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -94,7 +105,7 @@ pub async fn change_workspace_role(
                 .await?
                 {
                     Ok(applied) => {
-                        write_audit(
+                        let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "role.changed")
                                 .by(actor_id)
@@ -111,6 +122,40 @@ pub async fn change_workspace_role(
                                 ),
                         )
                         .await?;
+                        // #6564 Acceptance #2: if the target lost workspace admin or became a guest
+                        // (which also revokes channel-admin eligibility under R62), post the
+                        // single no-admin channel notice for any pending handoff channel left with
+                        // 0 eligible managers.
+                        // ADR-0162 증보 13 PX1 (#6760): an owner made a guest — their own external
+                        // connections stop in this same transaction.
+                        if applied.old_role != WorkspaceRole::Guest
+                            && applied.new_role == WorkspaceRole::Guest
+                        {
+                            super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                actor_id,
+                                via_token,
+                                super::hosted_agent_connections::OwnerDeparture::MadeGuest,
+                            )
+                            .await?;
+                        }
+                        let lost_manager_standing = (applied.old_role.is_admin()
+                            && !applied.new_role.is_admin())
+                            || (applied.old_role != WorkspaceRole::Guest
+                                && applied.new_role == WorkspaceRole::Guest);
+                        if lost_manager_standing {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                event_id,
+                                None,
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(MembershipRoleResponse {
                             member_id: target_id.to_string(),
                             scope: "workspace".to_string(),
@@ -123,7 +168,7 @@ pub async fn change_workspace_role(
         })
         .await;
 
-    Ok(Json(settle_db(
+    Ok(Json(settle_work_item_db(
         "membership.change_workspace_role",
         outcome,
     )?))
@@ -143,6 +188,7 @@ pub async fn change_channel_role(
     let requested = parse_role(&request.role)?;
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipRoleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -158,7 +204,7 @@ pub async fn change_channel_role(
                 .await?
                 {
                     Ok(applied) => {
-                        write_audit(
+                        let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "role.changed")
                                 .by(actor_id)
@@ -176,6 +222,19 @@ pub async fn change_channel_role(
                                 ),
                         )
                         .await?;
+                        // #6564 Acceptance #2: if a notified channel manager is demoted and leaves
+                        // 0 eligible managers in `channel_id`, post the single no-admin notice.
+                        if applied.old_role.is_admin() && !applied.new_role.is_admin() {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                event_id,
+                                Some(channel_id),
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(MembershipRoleResponse {
                             member_id: target_id.to_string(),
                             scope: "channel".to_string(),
@@ -188,7 +247,10 @@ pub async fn change_channel_role(
         })
         .await;
 
-    Ok(Json(settle_db("membership.change_channel_role", outcome)?))
+    Ok(Json(settle_work_item_db(
+        "membership.change_channel_role",
+        outcome,
+    )?))
 }
 
 /// `POST /v1/workspaces/{ws}/members/{member}/suspend`
@@ -236,6 +298,7 @@ async fn set_status(
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
     let message_refs_enabled = state.message_refs_enabled;
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -264,27 +327,85 @@ async fn set_status(
                                 RevocationCause::Suspended,
                             )
                             .await?;
+                            // ADR-0162 증보 13 PX1 (#6760): a suspended owner's own external
+                            // connections stop in this same transaction; reinstating does not
+                            // bring them back.
+                            super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                actor_id,
+                                via_token,
+                                super::hosted_agent_connections::OwnerDeparture::Suspended,
+                            )
+                            .await?;
                         }
-                        write_audit(
+                        let notice_target = if transition == StatusTransition::Suspend {
+                            Some(
+                                resolve_owner_notification_target_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    target_id,
+                                    actor_id,
+                                )
+                                .await?,
+                            )
+                        } else {
+                            None
+                        };
+                        let mut detail = serde_json::json!({
+                            "old": applied.old_status,
+                            "new": applied.new_status,
+                            "tokens_revoked": applied.revoked.total.to_string(),
+                            "agent_credentials_revoked":
+                                applied.revoked.agent_bearers.to_string(),
+                            "credentials_restored": "false",
+                        });
+                        if let Some(extra) = notice_target
+                            .as_ref()
+                            .and_then(|target| target.audit_fields())
+                        {
+                            if let (Some(dst), Some(src)) =
+                                (detail.as_object_mut(), extra.as_object())
+                            {
+                                for (key, value) in src {
+                                    dst.insert(key.clone(), value.clone());
+                                }
+                            }
+                        }
+                        let audit_log_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, transition.action())
                                 .by(actor_id)
                                 .about(target_id)
                                 .target("member", target_id)
                                 .via_token(via_token)
-                                .with_schema(
-                                    "momo.membership.status.v1",
-                                    serde_json::json!({
-                                        "old": applied.old_status,
-                                        "new": applied.new_status,
-                                        "tokens_revoked": applied.revoked.total.to_string(),
-                                        "agent_credentials_revoked":
-                                            applied.revoked.agent_bearers.to_string(),
-                                        "credentials_restored": "false",
-                                    }),
-                                ),
+                                .with_schema("momo.membership.status.v1", detail),
                         )
                         .await?;
+                        if let Some(target) = &notice_target {
+                            record_personal_agent_owner_notification_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                actor_id,
+                                OwnerNoticeAction::Suspended,
+                                audit_log_id,
+                                target,
+                            )
+                            .await?;
+                        }
+                        if transition == StatusTransition::Suspend {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                audit_log_id,
+                                None,
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(MembershipLifecycleResponse {
                             member_id: target_id.to_string(),
                             status: applied.new_status,
@@ -296,7 +417,7 @@ async fn set_status(
         })
         .await;
 
-    Ok(Json(settle_db("membership.set_status", outcome)?))
+    Ok(Json(settle_work_item_db("membership.set_status", outcome)?))
 }
 
 /// `DELETE /v1/workspaces/{ws}/members/{member}`
@@ -349,6 +470,17 @@ pub async fn remove(
                             RevocationCause::Removed,
                         )
                         .await?;
+                        // ADR-0162 증보 13 PX1 (#6760): a removed owner's own external
+                        // connections stop in this same transaction.
+                        super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            actor_id,
+                            via_token,
+                            super::hosted_agent_connections::OwnerDeparture::Removed,
+                        )
+                        .await?;
                         // ADR-0208 D14 point 3: someone who is no longer here has nobody to
                         // re-read a held schedule, so what they armed is cancelled (the body
                         // erased), not held. `momo-settings` cannot depend on `momo-messaging`,
@@ -360,6 +492,30 @@ pub async fn remove(
                             RevocationCause::Removed,
                         )
                         .await?;
+                        let notice_target = resolve_owner_notification_target_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            actor_id,
+                        )
+                        .await?;
+                        let mut detail = serde_json::json!({
+                            "old": applied.old_status,
+                            "new": "deleted",
+                            "ban": if applied.banned { "true" } else { "false" },
+                            "tokens_revoked": applied.revoked.total.to_string(),
+                            "agent_credentials_revoked":
+                                applied.revoked.agent_bearers.to_string(),
+                        });
+                        if let Some(extra) = notice_target.audit_fields() {
+                            if let (Some(dst), Some(src)) =
+                                (detail.as_object_mut(), extra.as_object())
+                            {
+                                for (key, value) in src {
+                                    dst.insert(key.clone(), value.clone());
+                                }
+                            }
+                        }
                         let departure_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "member.removed")
@@ -367,17 +523,17 @@ pub async fn remove(
                                 .about(target_id)
                                 .target("member", target_id)
                                 .via_token(via_token)
-                                .with_schema(
-                                    "momo.membership.removed.v1",
-                                    serde_json::json!({
-                                        "old": applied.old_status,
-                                        "new": "deleted",
-                                        "ban": if applied.banned { "true" } else { "false" },
-                                        "tokens_revoked": applied.revoked.total.to_string(),
-                                        "agent_credentials_revoked":
-                                            applied.revoked.agent_bearers.to_string(),
-                                    }),
-                                ),
+                                .with_schema("momo.membership.removed.v1", detail),
+                        )
+                        .await?;
+                        record_personal_agent_owner_notification_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            actor_id,
+                            OwnerNoticeAction::Removed,
+                            departure_id,
+                            &notice_target,
                         )
                         .await?;
                         // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per
@@ -405,7 +561,7 @@ pub async fn remove(
         })
         .await;
 
-    Ok(Json(settle_db("membership.remove", outcome)?))
+    Ok(Json(settle_work_item_db("membership.remove", outcome)?))
 }
 
 /// `POST /v1/workspaces/{ws}/bans`
@@ -551,13 +707,14 @@ pub async fn leave_channel(
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
 
     let outcome: DbRejectable<ChannelLeaveResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 match leave_channel_in_tx(conn, workspace_id, channel_id, member_id).await? {
                     Ok(applied) => {
-                        write_audit(
+                        let event_id = write_audit(
                             conn,
                             &AuditEntry::new(workspace_id, "channel.left")
                                 .by(member_id)
@@ -573,6 +730,20 @@ pub async fn leave_channel(
                                 ),
                         )
                         .await?;
+                        // #6564 Acceptance #2: if the leaving member was notified on a pending
+                        // handoff in `channel_id` and no eligible manager remains (and the channel
+                        // was not auto-archived), post the single title-free no-admin notice.
+                        if !applied.archived {
+                            ensure_no_admin_notices_after_manager_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                member_id,
+                                event_id,
+                                Some(channel_id),
+                                handoff_notifications_enabled,
+                            )
+                            .await?;
+                        }
                         Ok(Ok(ChannelLeaveResponse {
                             channel_id: channel_id.to_string(),
                             member_id: member_id.to_string(),
@@ -585,7 +756,10 @@ pub async fn leave_channel(
         })
         .await;
 
-    Ok(Json(settle_db("membership.leave_channel", outcome)?))
+    Ok(Json(settle_work_item_db(
+        "membership.leave_channel",
+        outcome,
+    )?))
 }
 
 #[cfg(test)]

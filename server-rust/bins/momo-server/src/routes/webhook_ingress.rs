@@ -34,11 +34,13 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{MessageType, NewMessage};
 use momo_webhook::{
     attach_receipt_message, canonical_signature_base, deterministic_client_message_id,
-    ingress_signature, insert_receipt, load_native_ingress, load_native_receipt,
-    load_slack_ingress, load_slack_receipt, parse_native, parse_slack_compatible, sha256_hex,
+    ingress_signature, insert_raw_json_unfurl_tombstone_in_tx, insert_raw_payload_in_tx,
+    insert_receipt, load_native_ingress, load_native_receipt, load_url_token_ingress,
+    load_url_token_receipt, parse_native, parse_raw_json, parse_slack_compatible, sha256_hex,
     signatures_equal, slack_dedupe_window_start, token_hash, valid_delivery_id,
-    workspace_id_from_slack_token, IngressReceipt, IngressTarget, PayloadError, WebhookMode,
-    MAXIMUM_BODY_BYTES, REPLAY_WINDOW_SECONDS,
+    workspace_id_from_slack_token, IngressReceipt, IngressTarget, NewRawPayload, ParsedRawJson,
+    PayloadError, RawJsonError, RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES,
+    RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -134,6 +136,15 @@ fn payload_error(error: PayloadError) -> ApiError {
     ApiError::bad_request(error.message)
 }
 
+fn raw_json_error(error: RawJsonError) -> ApiError {
+    let status = if error.is_too_large() {
+        StatusCode::PAYLOAD_TOO_LARGE
+    } else {
+        StatusCode::BAD_REQUEST
+    };
+    ApiError::coded(status, error.code(), error.message())
+}
+
 fn header<'a>(request: &'a Request<Body>, name: &str) -> Option<&'a str> {
     request
         .headers()
@@ -157,20 +168,20 @@ async fn collect_body(request: Request<Body>) -> Result<axum::body::Bytes, ApiEr
         .map_err(|_| body_too_large())
 }
 
+#[derive(Debug, Clone, Copy)]
+struct RawPayloadPropsMeta {
+    redacted_count: usize,
+    truncated_string_count: usize,
+}
+
 fn webhook_props(
     installation_id: Uuid,
     mode: WebhookMode,
     label: &str,
     client_props: &std::collections::BTreeMap<String, String>,
+    raw_meta: Option<RawPayloadPropsMeta>,
 ) -> Value {
     let mut props = Map::new();
-    props.insert("source".into(), json!("external_webhook"));
-    props.insert(
-        "webhook_installation_id".into(),
-        json!(installation_id.to_string()),
-    );
-    props.insert("webhook_mode".into(), json!(mode.as_db_label()));
-    props.insert("webhook_label".into(), json!(label));
     for (key, value) in client_props {
         // #4054 — an external sender cannot print a blocked sentence or a 「쓴 앱」
         // receipt, and (#4980) cannot write any other key the server writes: the one list is
@@ -191,7 +202,27 @@ fn webhook_props(
         if momo_webhook::is_github_owned_prop(key, value) {
             continue;
         }
+        // #6711 — never allow a caller prop to overwrite webhook provenance (`source`).
+        if key.trim().eq_ignore_ascii_case("source") {
+            continue;
+        }
         props.insert(key.clone(), json!(value));
+    }
+    // Server-owned webhook provenance is written LAST so no caller key can ever overwrite it.
+    props.insert("source".into(), json!("external_webhook"));
+    props.insert(
+        "webhook_installation_id".into(),
+        json!(installation_id.to_string()),
+    );
+    props.insert("webhook_mode".into(), json!(mode.as_db_label()));
+    props.insert("webhook_label".into(), json!(label));
+    if let Some(meta) = raw_meta {
+        props.insert("webhook_has_raw_payload".into(), json!(true));
+        props.insert("webhook_redacted_count".into(), json!(meta.redacted_count));
+        props.insert(
+            "webhook_truncated_string_count".into(),
+            json!(meta.truncated_string_count),
+        );
     }
     Value::Object(props)
 }
@@ -328,7 +359,8 @@ async fn commit_ingress(
     body_hash: &str,
     window_start: Option<chrono::DateTime<chrono::Utc>>,
     client_msg_id: Uuid,
-    rendered: momo_webhook::RenderedMessage,
+    rendered: RenderedMessage,
+    raw_payload: Option<&ParsedRawJson>,
 ) -> Result<Result<IngressOutcome, ApiError>, momo_db::DbError> {
     let receipt_id = match insert_receipt(
         conn,
@@ -356,11 +388,12 @@ async fn commit_ingress(
                     )
                     .await?
                 }
-                WebhookMode::SlackCompatible => {
-                    load_slack_receipt(
+                WebhookMode::SlackCompatible | WebhookMode::RawJson => {
+                    load_url_token_receipt(
                         conn,
                         workspace_id,
                         target.installation_id,
+                        mode,
                         body_hash,
                         window_start.unwrap_or(chrono::Utc::now()),
                     )
@@ -377,6 +410,10 @@ async fn commit_ingress(
         }
     };
 
+    let raw_meta = raw_payload.map(|raw| RawPayloadPropsMeta {
+        redacted_count: raw.redacted_count,
+        truncated_string_count: raw.truncated_string_count,
+    });
     let sent = match momo_messaging::send_message_in_tx(
         conn,
         workspace_id,
@@ -390,6 +427,7 @@ async fn commit_ingress(
                 mode,
                 &target.label,
                 &rendered.client_props,
+                raw_meta,
             ),
             root_id: None,
             reply_to_id: None,
@@ -418,6 +456,34 @@ async fn commit_ingress(
         sent.message.seq,
     )
     .await?;
+
+    if let Some(raw) = raw_payload {
+        insert_raw_payload_in_tx(
+            conn,
+            workspace_id,
+            NewRawPayload {
+                channel_id: target.channel_id,
+                installation_id: target.installation_id,
+                receipt_id,
+                message_id: sent.message.id,
+                payload_json: &raw.redacted_payload,
+                payload_bytes: i32::try_from(raw.payload_bytes).unwrap_or(i32::MAX),
+                redacted_count: i32::try_from(raw.redacted_count).unwrap_or(i32::MAX),
+                truncated_string_count: i32::try_from(raw.truncated_string_count)
+                    .unwrap_or(i32::MAX),
+                retention_days: RAW_PAYLOAD_RETENTION_DAYS,
+            },
+        )
+        .await?;
+        insert_raw_json_unfurl_tombstone_in_tx(
+            conn,
+            workspace_id,
+            sent.message.id,
+            target.author_member_id,
+        )
+        .await?;
+    }
+
     Ok(Ok(IngressOutcome::Fresh {
         receipt_id,
         message_id: sent.message.id,
@@ -540,6 +606,7 @@ pub async fn receive_native(
                     None,
                     client_msg_id,
                     rendered,
+                    None,
                 )
                 .await
             })
@@ -572,10 +639,18 @@ pub async fn receive_slack(
     let outcome: DbRejectable<IngressOutcome> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let target = match load_slack_ingress(conn, workspace_id, &presented_hash).await? {
-                    Some(target) => target,
-                    None => return Ok(Err(ApiError::not_found(UNKNOWN_INSTALLATION))),
-                };
+                // #6711-order: 1) auth (token digest lookup)
+                let target =
+                    match load_url_token_ingress(conn, workspace_id, &presented_hash).await? {
+                        Some(target) => target,
+                        None => return Ok(Err(ApiError::not_found(UNKNOWN_INSTALLATION))),
+                    };
+                let mode = target.mode;
+                // #6711-order: 2) mode-specific body size check (before rate limit, replay, parse)
+                if mode == WebhookMode::RawJson && raw_body.len() > RAW_JSON_MAX_BODY_BYTES {
+                    return Ok(Err(raw_json_error(RawJsonError::BodyTooLarge)));
+                }
+                // #6711-order: 3) per-installation rate limit
                 if let Some(denial) = check_install_rate(
                     &limiter.limiter,
                     target.installation_id,
@@ -591,17 +666,19 @@ pub async fn receive_slack(
                         conn,
                         workspace_id,
                         target.installation_id,
-                        WebhookMode::SlackCompatible,
+                        mode,
                         per_install,
                         window_secs,
                         denial,
                     )
                     .await?));
                 }
-                if let Some(existing) = load_slack_receipt(
+                // #6711-order: 4) replay short-circuit (must stay above parse)
+                if let Some(existing) = load_url_token_receipt(
                     conn,
                     workspace_id,
                     target.installation_id,
+                    mode,
                     &body_hash,
                     window_start,
                 )
@@ -609,9 +686,27 @@ pub async fn receive_slack(
                 {
                     return Ok(Ok(IngressOutcome::Duplicate(existing)));
                 }
-                let rendered = match parse_slack_compatible(&raw_body) {
-                    Ok(rendered) => rendered,
-                    Err(error) => return Ok(Err(payload_error(error))),
+                // #6711-order: 5) parse (bounds + redact + truncate + summarize for raw_json)
+                let (rendered, raw_payload) = match mode {
+                    WebhookMode::SlackCompatible => match parse_slack_compatible(&raw_body) {
+                        Ok(rendered) => (rendered, None),
+                        Err(error) => return Ok(Err(payload_error(error))),
+                    },
+                    WebhookMode::RawJson => match parse_raw_json(&raw_body, &target.label) {
+                        Ok(parsed) => {
+                            let rendered = RenderedMessage {
+                                body: parsed.summary.clone(),
+                                client_props: std::collections::BTreeMap::new(),
+                            };
+                            (rendered, Some(parsed))
+                        }
+                        Err(error) => return Ok(Err(raw_json_error(error))),
+                    },
+                    WebhookMode::Native => {
+                        return Ok(Err(ApiError::bad_request(
+                            "unsupported URL-token webhook mode",
+                        )));
+                    }
                 };
                 let client_msg_id = deterministic_client_message_id(&[
                     &workspace_id.to_string(),
@@ -623,12 +718,13 @@ pub async fn receive_slack(
                     conn,
                     workspace_id,
                     &target,
-                    WebhookMode::SlackCompatible,
+                    mode,
                     None,
                     &body_hash,
                     Some(window_start),
                     client_msg_id,
                     rendered,
+                    raw_payload.as_ref(),
                 )
                 .await
             })
@@ -657,7 +753,7 @@ mod tests {
             "github_url".to_string(),
             "https://github.com/a/b".to_string(),
         );
-        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client);
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client, None);
         assert_eq!(props["keep"], json!("me"));
         assert_eq!(props["source"], json!("external_webhook"));
         assert!(props.get("github_event").is_none(), "{props}");
@@ -673,7 +769,7 @@ mod tests {
         let mut client = BTreeMap::new();
         client.insert("keep".to_string(), "me".to_string());
         client.insert("requestedApps".to_string(), "forged".to_string());
-        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client);
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client, None);
         assert_eq!(props["keep"], json!("me"));
         assert!(props.get("requestedApps").is_none(), "{props}");
     }
@@ -685,7 +781,7 @@ mod tests {
         for key in momo_agent::SERVER_OWNED_APP_PROPS_KEYS {
             client.insert(key.to_string(), "forged".to_string());
         }
-        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client);
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client, None);
         assert_eq!(props["keep"], json!("me"));
         for key in momo_agent::SERVER_OWNED_APP_PROPS_KEYS {
             assert!(props.get(key).is_none(), "{key} must be dropped: {props}");
@@ -719,15 +815,25 @@ mod tests {
             "appsUsed",
             "apps_used",
             "requestedApps",
+            "webhook_has_raw_payload",
+            "webhook_redacted_count",
+            "webhook_truncated_string_count",
         ];
         let mut client = BTreeMap::new();
         client.insert("keep".to_string(), "me".to_string());
         client.insert("channel".to_string(), "alerts".to_string());
+        client.insert("source".to_string(), "forged_source".to_string());
+        client.insert("webhook_mode".to_string(), "forged_mode".to_string());
+        client.insert("webhook_label".to_string(), "forged_label".to_string());
+        client.insert(
+            "webhook_installation_id".to_string(),
+            "forged_install".to_string(),
+        );
         for key in owned {
             client.insert(key.to_string(), "forged".to_string());
         }
         let installation = Uuid::from_u128(0xA11CE);
-        let props = webhook_props(installation, WebhookMode::Native, "label", &client);
+        let props = webhook_props(installation, WebhookMode::Native, "label", &client, None);
         for key in owned {
             assert!(props.get(key).is_none(), "{key} must be dropped: {props}");
         }
@@ -756,7 +862,7 @@ mod tests {
         client.insert("kind".to_string(), "team_ai_invite_link".to_string());
         client.insert("preview".to_string(), "forged preview".to_string());
         client.insert("announce".to_string(), "true".to_string());
-        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client);
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client, None);
         assert!(
             !momo_messaging::invite_link::is_marked(&props),
             "an external line must not read as the helper's link message: {props}"
@@ -766,7 +872,7 @@ mod tests {
 
         let mut ordinary = BTreeMap::new();
         ordinary.insert("kind".to_string(), "deploy_notice".to_string());
-        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &ordinary);
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &ordinary, None);
         assert_eq!(props["kind"], json!("deploy_notice"));
     }
 
@@ -776,14 +882,14 @@ mod tests {
     /// REST-only strip, included — and the rest of its props still ride.
     #[test]
     fn a_webhook_cannot_write_a_server_only_kind() {
-        for kind in ["completion_report", "dm_agent_membership"]
+        for kind in ["completion_report", "dm_agent_membership", "agent_invited"]
             .into_iter()
             .chain(crate::routes::messages::SERVER_ONLY_PROPS_KINDS)
         {
             let mut client = BTreeMap::new();
             client.insert("kind".to_string(), kind.to_string());
             client.insert("summary".to_string(), "배포 끝".to_string());
-            let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client);
+            let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client, None);
             assert!(props.get("kind").is_none(), "{kind}: {props}");
             assert_eq!(props["summary"], json!("배포 끝"), "{kind}: {props}");
             assert_eq!(
@@ -792,5 +898,37 @@ mod tests {
                 "{kind}: {props}"
             );
         }
+    }
+
+    #[test]
+    fn raw_json_props_emit_server_metadata_only_and_strip_caller_keys() {
+        let mut forged = BTreeMap::new();
+        forged.insert("mention_member_ids".to_string(), "[\"u1\"]".to_string());
+        forged.insert("kind".to_string(), "completion_report".to_string());
+        forged.insert("source".to_string(), "github".to_string());
+        forged.insert("webhook_mode".to_string(), "native".to_string());
+        let installation = Uuid::from_u128(0x6711);
+        let props = webhook_props(
+            installation,
+            WebhookMode::RawJson,
+            "Form Hook",
+            &forged,
+            Some(RawPayloadPropsMeta {
+                redacted_count: 2,
+                truncated_string_count: 1,
+            }),
+        );
+        assert_eq!(props["source"], json!("external_webhook"));
+        assert_eq!(props["webhook_mode"], json!("raw_json"));
+        assert_eq!(props["webhook_label"], json!("Form Hook"));
+        assert_eq!(
+            props["webhook_installation_id"],
+            json!(installation.to_string())
+        );
+        assert_eq!(props["webhook_has_raw_payload"], json!(true));
+        assert_eq!(props["webhook_redacted_count"], json!(2));
+        assert_eq!(props["webhook_truncated_string_count"], json!(1));
+        assert!(props.get("mention_member_ids").is_none());
+        assert!(props.get("kind").is_none());
     }
 }

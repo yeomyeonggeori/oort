@@ -85,12 +85,31 @@
 //! `online`, and `humanCount`/`agentCount` count active rows only, so the numbers
 //! mean the same thing for every viewer. Only this route widens; every other
 //! caller of the roster query keeps the active-only `list_workspace_roster`.
+//!
+//! ## #6772 — `defaultIdentity` and `asleep` on the default identity's row
+//!
+//! A workspace born after #6772 seats its team AI as the default identity (코메토). Its row — and
+//! no other — carries `defaultIdentity: true`, read from the two server-written settings keys in
+//! the roster's own transaction, and `asleep`: the **recorded** verdict on whether the team AI key
+//! opens (server-written key `team_ai_key_opens`, `momo_workspace_actions::team_ai::
+//! default_identity_asleep`), read from the same settings snapshot. Every member reads them (the
+//! screen draws the sleeping face for everyone), so they ride the roster rather than the
+//! operator-only settings bag.
+//!
+//! **No key row is opened on a reader's request** (security review r1 of #6772, ADR-0201 증보
+//! #6774 KM16 ①). The verdict is decided where a workspace's default identity is seated —
+//! [`record_seat_time_key_verdict`], once, after the seating transaction commits — and later by the
+//! worker's wake-up sweep, which writes the same key. The roster only reads a JSON boolean from
+//! `workspace.settings`; when it is absent or not a boolean the row carries no `asleep` key. Every
+//! viewer (member, guest, agent token) gets the same value: it says no more than the default
+//! identity's own static line already says to whoever calls it.
 
 use std::collections::HashSet;
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
+use momo_db::{sqlx, with_provider_link_admin_readonly_tx, with_tenant_tx};
 use momo_ephemeral::OnlineRead;
 use momo_messaging::{
     active_workspace_role, clamp_roster_limit, list_workspace_roster_with_status,
@@ -157,6 +176,9 @@ fn roster_dto(member: &RosterMember) -> RosterMemberDto {
         max_concurrent_runs: member.max_concurrent_runs,
         max_run_steps: member.max_run_steps,
         paused: member.paused,
+        // #6772: set by `apply_default_identity` on the one row it names.
+        default_identity: None,
+        asleep: None,
         presence_status: member
             .presence_status
             .map(|status| status.as_db_label().to_string()),
@@ -265,6 +287,31 @@ fn apply_agent_roster_facts(
 ) {
     dto.apply_read_facts(facts, claude_enabled);
     dto.apply_personal_facts(facts, viewer);
+    // #6651 (ADR-0229 D1-3 · R04 · ADR-0162 N1 · Acceptance #7): for a
+    // `Classified + Personal` agent, strip configured model & execution-knob
+    // settings (`agentModel`, `maxConcurrentRuns`, `maxRunSteps`) from every
+    // non-owner viewer (both workspace admin and regular teammate), while
+    // preserving the public roster display fields (`displayName`, `tagline`,
+    // `roleLabel`, `avatarPreset`, `owner`, `classification`, `executionPlace`,
+    // `paused`, etc.).
+    let is_personal_classified = facts.axes.classification_status
+        == momo_agent::AgentClassificationStatus::Classified
+        && facts.axes.classification == Some(momo_agent::AgentClassification::Personal);
+    if is_personal_classified {
+        let viewer_is_owner = facts
+            .owner
+            .as_ref()
+            .is_some_and(|(owner_id, _)| *owner_id == viewer)
+            || dto
+                .owner_human_id
+                .as_deref()
+                .is_some_and(|id| Uuid::parse_str(id).ok() == Some(viewer));
+        if !viewer_is_owner {
+            dto.agent_model = None;
+            dto.max_concurrent_runs = None;
+            dto.max_run_steps = None;
+        }
+    }
     if viewer_is_guest {
         dto.host_online = None;
         let owner_visible = dto.owner.as_ref().is_some_and(|owner| {
@@ -286,6 +333,95 @@ fn apply_agent_roster_facts(
         }
     }
 }
+
+/// #6772: mark the default identity's row — and only it — with `defaultIdentity: true` and, when
+/// a verdict is recorded, `asleep`. `default_identity` is the member both server-written settings
+/// keys name (`momo_workspace_actions::team_ai::is_default_identity`); `asleep` is the recorded
+/// verdict (`momo_workspace_actions::team_ai::default_identity_asleep`).
+fn apply_default_identity(
+    dto: &mut RosterMemberDto,
+    member: &RosterMember,
+    default_identity: Option<Uuid>,
+    asleep: Option<bool>,
+) {
+    if member.kind != MemberKind::Agent || default_identity != Some(member.id) {
+        return;
+    }
+    dto.default_identity = Some(true);
+    dto.asleep = asleep;
+}
+
+/// #6772: is this seat outcome a seat? Logs a failed seat (the audit row is already written, with
+/// its SQLSTATE; the log carries no error text).
+pub(crate) fn seat_outcome_is_seated(
+    outcome: momo_workspace_actions::team_ai::SeatOutcome,
+    workspace_id: Uuid,
+) -> bool {
+    use momo_workspace_actions::team_ai::SeatOutcome;
+    match outcome {
+        SeatOutcome::Seated { .. } => true,
+        SeatOutcome::Failed => {
+            tracing::warn!(
+                %workspace_id,
+                "default identity: seating failed and was rolled back to its savepoint"
+            );
+            false
+        }
+        SeatOutcome::AlreadyPresent | SeatOutcome::HandleTaken | SeatOutcome::OwnerNotEligible => {
+            false
+        }
+    }
+}
+
+/// #6772: record the first verdict on whether the team AI key opens, for a workspace whose default
+/// identity was **just seated** — the caller runs this after the seating transaction committed and
+/// only when the seat returned `Seated`, so it happens once per workspace, never on a read.
+///
+/// Reads the `provider_link` singleton in a short **read-only** transaction and asks
+/// [`momo_settings::team_key_opens`] with this process's master key, vault configuration and env
+/// trio (the same branches as the worker's turn gate), then writes the boolean through
+/// `momo_workspace_actions::team_ai::record_team_key_opens_in_tx` in a plain tenant transaction.
+/// Only the boolean is kept; nothing opened is returned or logged, and no provider is called. Any
+/// failure leaves the value absent (the roster then says nothing about sleep) and does not fail
+/// the request that seated.
+pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id: Uuid) {
+    let stored = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
+        Box::pin(async move { momo_settings::read_link(conn).await })
+    })
+    .await;
+    let opens = match stored {
+        Ok(stored) => momo_settings::team_key_opens(
+            stored.as_ref(),
+            state.settings.provider_link_master_key.as_deref(),
+            state.model_vault.as_ref(),
+            &state.settings.env_provider,
+        ),
+        Err(error) => {
+            tracing::warn!(error = %error, "default identity: team key read failed; no verdict recorded");
+            return;
+        }
+    };
+    let written = with_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            momo_workspace_actions::team_ai::record_team_key_opens_in_tx(conn, workspace_id, opens)
+                .await
+        })
+    })
+    .await;
+    if let Err(error) = written {
+        tracing::warn!(error = %error, "default identity: verdict write failed; no verdict recorded");
+    }
+}
+
+/// What the roster's tenant transaction reads: the rows, their agent facts, whether the viewer is
+/// a guest, and the default identity with its recorded `asleep` (#6772).
+type RosterRead = (
+    Vec<RosterMember>,
+    Vec<momo_agent::AgentReadFacts>,
+    bool,
+    Option<Uuid>,
+    Option<bool>,
+);
 
 pub async fn roster(
     State(state): State<AppState>,
@@ -332,7 +468,30 @@ pub async fn roster(
                 .collect();
             let facts =
                 momo_agent::load_agent_read_facts_in_tx(conn, workspace_id, &agent_ids).await?;
-            Ok(Ok((members, facts, role == WorkspaceRole::Guest)))
+            // #6772: the default identity, from the server-written settings keys, in the same
+            // snapshot as the rows.
+            let settings: Option<serde_json::Value> =
+                sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1")
+                    .bind(workspace_id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+            let default_identity = settings.as_ref().and_then(|settings| {
+                agent_ids
+                    .iter()
+                    .copied()
+                    .find(|id| momo_workspace_actions::team_ai::is_default_identity(settings, *id))
+            });
+            // The recorded verdict only (see the module docs): no key row is read here.
+            let asleep = default_identity
+                .and(settings.as_ref())
+                .and_then(momo_workspace_actions::team_ai::default_identity_asleep);
+            Ok(Ok((
+                members,
+                facts,
+                role == WorkspaceRole::Guest,
+                default_identity,
+                asleep,
+            )))
         })
     });
     // Beside the Postgres read, not after it (see the module docs).
@@ -340,10 +499,11 @@ pub async fn roster(
         roster_read,
         read_availability(&state, workspace_id, kind_filter)
     );
-    let outcome: DbRejectable<(Vec<RosterMember>, Vec<momo_agent::AgentReadFacts>, bool)> = outcome;
+    let outcome: DbRejectable<RosterRead> = outcome;
 
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
-    let (members, facts, viewer_is_guest) = settle_db("roster.list", outcome)?;
+    let (members, facts, viewer_is_guest, default_identity, asleep) =
+        settle_db("roster.list", outcome)?;
     // Active rows only (#5814): a suspended row in an owner/admin view is listed,
     // not counted, so the counts mean the same thing for every viewer.
     let human_count = members
@@ -361,6 +521,7 @@ pub async fn roster(
             .map(|member| {
                 let mut dto = roster_dto(member);
                 apply_availability(&mut dto, member, connected.as_ref());
+                apply_default_identity(&mut dto, member, default_identity, asleep);
                 if let Some(facts) = facts.iter().find(|f| f.agent_member_id == member.id) {
                     apply_agent_roster_facts(
                         &mut dto,
@@ -392,6 +553,44 @@ mod tests {
             limit: limit.map(str::to_string),
             include: None,
         }
+    }
+
+    /// #6772: `defaultIdentity` and `asleep` land on the one agent row the settings keys name, and
+    /// on no other row. `asleep` that could not be decided is absent, not `false`.
+    #[test]
+    fn the_default_identity_marks_only_its_own_row() {
+        let kometto = member(MemberKind::Agent);
+        let mut other_agent = member(MemberKind::Agent);
+        other_agent.id = Uuid::from_u128(99);
+        let person = member(MemberKind::Human);
+
+        for asleep in [Some(true), Some(false)] {
+            let mut dto = roster_dto(&kometto);
+            apply_default_identity(&mut dto, &kometto, Some(kometto.id), asleep);
+            let json = serde_json::to_value(&dto).expect("serialize");
+            assert_eq!(json["defaultIdentity"], serde_json::json!(true), "{json}");
+            assert_eq!(json["asleep"], serde_json::json!(asleep), "{json}");
+        }
+
+        let mut undecided = roster_dto(&kometto);
+        apply_default_identity(&mut undecided, &kometto, Some(kometto.id), None);
+        let json = serde_json::to_value(&undecided).expect("serialize");
+        assert_eq!(json["defaultIdentity"], serde_json::json!(true));
+        assert!(json.get("asleep").is_none(), "unknown is not false: {json}");
+
+        for (row, label) in [(&other_agent, "another agent"), (&person, "a person")] {
+            let mut dto = roster_dto(row);
+            apply_default_identity(&mut dto, row, Some(kometto.id), Some(true));
+            let json = serde_json::to_value(&dto).expect("serialize");
+            assert!(json.get("defaultIdentity").is_none(), "{label}: {json}");
+            assert!(json.get("asleep").is_none(), "{label}: {json}");
+        }
+
+        let mut no_identity = roster_dto(&kometto);
+        apply_default_identity(&mut no_identity, &kometto, None, Some(true));
+        let json = serde_json::to_value(&no_identity).expect("serialize");
+        assert!(json.get("defaultIdentity").is_none(), "{json}");
+        assert!(json.get("asleep").is_none(), "{json}");
     }
 
     #[test]
@@ -678,7 +877,7 @@ mod tests {
         let viewer_guest = Uuid::from_u128(0x9999);
         let viewer_member = Uuid::from_u128(0x8888);
         let mut agent_row = member(MemberKind::Agent);
-        agent_row.owner_human_id = None;
+        agent_row.owner_human_id = Some(owner_id);
         let facts = momo_agent::AgentReadFacts {
             agent_member_id: agent_row.id,
             brain: momo_agent::AgentBrain::Subscription,
@@ -717,6 +916,7 @@ mod tests {
         assert_eq!(wire["classification"], "personal");
         assert_eq!(wire["classificationStatus"], "classified");
         assert!(wire.get("owner").is_none(), "{wire}");
+        assert!(wire.get("ownerHumanId").is_none(), "{wire}");
         assert!(wire.get("personalAgent").is_none(), "{wire}");
         assert!(wire.get("hostOnline").is_none(), "{wire}");
         assert!(
@@ -731,8 +931,9 @@ mod tests {
         assert!(!serialized.contains(owner_name), "{serialized}");
         assert!(!serialized.contains(&owner_id.to_string()), "{serialized}");
 
-        // 2. Guest whose visible roster DOES include the owner:
-        //    executionPlace/authLocation stay visible, while hostOnline remains hidden.
+        // 2. Guest whose visible roster DOES include the owner (#6521 positive control):
+        //    owner, ownerHumanId, personalAgent, executionPlace, and authLocation remain
+        //    visible, while hostOnline remains hidden.
         let guest_visible_with_owner = HashSet::from([viewer_guest, agent_row.id, owner_id]);
         let mut guest_shared = roster_dto(&agent_row);
         apply_agent_roster_facts(
@@ -744,7 +945,21 @@ mod tests {
             true,
         );
         let shared_wire = serde_json::to_value(&guest_shared).expect("serialize");
-        assert!(shared_wire.get("owner").is_some(), "{shared_wire}");
+        assert_eq!(
+            shared_wire["owner"]["id"],
+            owner_id.to_string(),
+            "{shared_wire}"
+        );
+        assert_eq!(
+            shared_wire["owner"]["displayName"], owner_name,
+            "{shared_wire}"
+        );
+        assert_eq!(
+            shared_wire["ownerHumanId"],
+            owner_id.to_string(),
+            "{shared_wire}"
+        );
+        assert!(shared_wire.get("personalAgent").is_some(), "{shared_wire}");
         assert!(shared_wire.get("hostOnline").is_none(), "{shared_wire}");
         assert_eq!(shared_wire["executionPlace"], "local_machine");
         assert_eq!(shared_wire["authLocation"], "local_device");
@@ -764,5 +979,145 @@ mod tests {
         assert_eq!(member_wire["executionPlace"], "local_machine");
         assert_eq!(member_wire["authLocation"], "local_device");
         assert_eq!(member_wire["hostOnline"], true);
+    }
+
+    /// #6651 (Acceptance #7): reading the same personal agent as owner,
+    /// non-owner workspace admin, and regular member strips hidden model &
+    /// execution settings (`agentModel`, `maxConcurrentRuns`, `maxRunSteps`)
+    /// from admin and member responses while preserving display fields and
+    /// leaving team agents untouched.
+    #[test]
+    fn personal_agent_roster_hides_model_and_run_limits_from_non_owners_only() {
+        let owner_id = Uuid::from_u128(0x1111);
+        let admin_id = Uuid::from_u128(0x2222);
+        let member_id = Uuid::from_u128(0x3333);
+
+        let mut personal_row = member(MemberKind::Agent);
+        personal_row.owner_human_id = Some(owner_id);
+        personal_row.agent_model = Some("claude-sonnet-secret-model".into());
+        personal_row.agent_tagline = Some("개인 비서 소개".into());
+        personal_row.agent_role_label = Some("개인 도우미".into());
+        personal_row.agent_avatar_preset = Some("preset-fox".into());
+        personal_row.max_concurrent_runs = Some(2);
+        personal_row.max_run_steps = Some(12);
+
+        let personal_facts = momo_agent::AgentReadFacts {
+            agent_member_id: personal_row.id,
+            brain: momo_agent::AgentBrain::PersonalKey,
+            callable_by: momo_agent::CALLABLE_BY_OWNER_ONLY,
+            owner: Some((owner_id, "주인".into())),
+            host_online: None,
+            subscription_harness: None,
+            personal: None,
+            subscription_retired: false,
+            axes: momo_agent::AgentReadAxes {
+                classification: Some(momo_agent::AgentClassification::Personal),
+                classification_status: momo_agent::AgentClassificationStatus::Classified,
+                invocation_scope: momo_agent::AgentInvocationScope::OwnerOnly,
+                execution_place: momo_agent::AgentExecutionPlace::SharedRunner,
+                auth_location: momo_agent::AgentAuthLocation::ServerVault,
+            },
+            co_managing_owner_id: None,
+        };
+        let visible = HashSet::from([owner_id, admin_id, member_id, personal_row.id]);
+
+        // Owner keeps model & run settings plus display fields.
+        let mut owner_dto = roster_dto(&personal_row);
+        apply_agent_roster_facts(
+            &mut owner_dto,
+            &personal_facts,
+            owner_id,
+            false,
+            &visible,
+            true,
+        );
+        let owner_wire = serde_json::to_value(&owner_dto).expect("owner json");
+        assert_eq!(owner_wire["agentModel"], "claude-sonnet-secret-model");
+        assert_eq!(owner_wire["maxConcurrentRuns"], 2);
+        assert_eq!(owner_wire["maxRunSteps"], 12);
+        assert_eq!(owner_wire["tagline"], "개인 비서 소개");
+        assert_eq!(owner_wire["roleLabel"], "개인 도우미");
+        assert_eq!(owner_wire["avatarPreset"], "preset-fox");
+
+        // Non-owner admin and regular teammate: hidden model/config fields are 0, display fields remain.
+        for (label, viewer) in [("non-owner admin", admin_id), ("regular member", member_id)] {
+            let mut dto = roster_dto(&personal_row);
+            apply_agent_roster_facts(&mut dto, &personal_facts, viewer, false, &visible, true);
+            let wire = serde_json::to_value(&dto).expect("viewer json");
+            assert!(
+                wire.get("agentModel").is_none(),
+                "{label} must not receive agentModel: {wire}"
+            );
+            assert!(
+                wire.get("maxConcurrentRuns").is_none(),
+                "{label} must not receive maxConcurrentRuns: {wire}"
+            );
+            assert!(
+                wire.get("maxRunSteps").is_none(),
+                "{label} must not receive maxRunSteps: {wire}"
+            );
+            assert_eq!(wire["displayName"], "김인턴");
+            assert_eq!(wire["tagline"], "개인 비서 소개");
+            assert_eq!(wire["roleLabel"], "개인 도우미");
+            assert_eq!(wire["avatarPreset"], "preset-fox");
+            assert_eq!(wire["classification"], "personal");
+        }
+
+        // Regression control: Team agent keeps `agentModel` for non-owner viewers.
+        let team_facts = momo_agent::AgentReadFacts {
+            axes: momo_agent::AgentReadAxes {
+                classification: Some(momo_agent::AgentClassification::Team),
+                ..personal_facts.axes
+            },
+            ..personal_facts
+        };
+        let mut team_for_member = roster_dto(&personal_row);
+        apply_agent_roster_facts(
+            &mut team_for_member,
+            &team_facts,
+            member_id,
+            false,
+            &visible,
+            true,
+        );
+        let team_wire = serde_json::to_value(&team_for_member).expect("team json");
+        assert_eq!(team_wire["agentModel"], "claude-sonnet-secret-model");
+    }
+
+    /// #6772 security review r1: the roster opens no key row on a reader's request. The only
+    /// key-row read in this file is the seat-time verdict, and it uses the read-only door.
+    #[test]
+    fn the_roster_read_opens_no_key_row() {
+        let source = include_str!("roster.rs");
+        let read_write_door = concat!("with_provider_link", "_admin_tx(");
+        let gucs = concat!("app.provider_link", "_admin");
+        for (number, line) in source.lines().enumerate() {
+            let code = line.trim_start();
+            if code.starts_with("//") {
+                continue;
+            }
+            assert!(
+                !code.contains(read_write_door),
+                "line {}: {line}",
+                number + 1
+            );
+            assert!(!code.contains(gucs), "line {}: {line}", number + 1);
+        }
+        let handler = source
+            .split("pub async fn roster(")
+            .nth(1)
+            .and_then(|rest| rest.split("#[cfg(test)]").next())
+            .expect("the roster handler");
+        for forbidden in [
+            concat!("with_provider_link", "_admin_readonly_tx"),
+            concat!("record_seat_time", "_key_verdict"),
+            concat!("team_key", "_opens"),
+            concat!("read", "_link"),
+        ] {
+            assert!(
+                !handler.contains(forbidden),
+                "the roster handler calls {forbidden}"
+            );
+        }
     }
 }

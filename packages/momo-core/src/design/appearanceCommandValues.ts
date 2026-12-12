@@ -55,6 +55,9 @@ export const APPEARANCE_BUTTON_RADIUS_MAX = 24;
 /** `appearance.buttonShape` `args.clamp` (2개). */
 export const APPEARANCE_BUTTON_RADIUS_CLAMPS = ["min", "max"] as const;
 
+/** `appearance.bubble` `args.bubbleOther` 닫힌 값 열거 (현재 `theme`만; #6481). */
+export const APPEARANCE_BUBBLE_OTHER_VALUES = ["theme"] as const;
+
 /** `appearance.bubble` `args.bubbleCorner` (3개). */
 export const APPEARANCE_BUBBLE_CORNERS = ["round", "regular", "square"] as const;
 

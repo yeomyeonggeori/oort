@@ -240,6 +240,24 @@ pub async fn create(
                         )));
                     }
                 }
+                // #6760 (ADR-0162 증보 13 PX1) — a member's own external connection takes a work
+                // request from its owner only: a work run has no channel message, so no channel's
+                // teammate-call value can let anyone else in. Before every write.
+                if let Some(owner) = momo_agent::teammate_call::personal_external_owner_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    if owner != actor_member_id {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::FORBIDDEN,
+                            momo_agent::teammate_call::SKIP_PERSONAL_EXTERNAL_NON_OWNER,
+                            "this agent is a member's own connection and takes work requests from its owner only",
+                        )));
+                    }
+                }
                 // ADR-0193 D4·D6 (#2815) — a work request is a call, and a
                 // subscription agent takes calls from its owner only (and from
                 // nobody while the operator's switch is off). Checked before
@@ -247,9 +265,10 @@ pub async fn create(
                 // boundary and stays in force once hosted work runs exist.
                 // There is no thread to answer in here, so the refusal is the
                 // response itself rather than an agent-attributed notice.
-                if momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
-                    .await?
-                {
+                let is_owner_only =
+                    momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
+                        .await?;
+                if is_owner_only {
                     let owner = momo_agent::agent_owner_in_tx(conn, workspace_id, agent_member_id)
                         .await?
                         .flatten();
@@ -306,6 +325,31 @@ pub async fn create(
                         StatusCode::CONFLICT,
                         "hosted agent delivery is not enabled",
                     )));
+                }
+                // ADR-0198 증보 3 D8 (#6521): an `owner_only` agent that reaches
+                // personal-billed run creation (e.g. `uses_owner_key`) must have
+                // settled `Classified` + `Personal` classification before any
+                // run, job, outbox, or audit row is written.
+                if is_owner_only {
+                    let (classification, classification_status) =
+                        momo_agent::load_agent_classification_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                        )
+                        .await?
+                        .unwrap_or((None, momo_agent::AgentClassificationStatus::Pending));
+                    if !momo_agent::pending_guard_allows(
+                        classification_status,
+                        classification,
+                        momo_agent::PendingBlockedAction::PersonalBilledExecution,
+                    ) {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            momo_agent::CODE_CLASSIFICATION_PENDING,
+                            "agent classification is pending; resolve classification before running personal-billed work",
+                        )));
+                    }
                 }
                 let hosted_connection_id = if agent.has_hosted_connection {
                     // A guest must not spend the owner's vendor quota.
@@ -853,7 +897,7 @@ pub async fn progress(
     Ok(Json(AgentRunProgressPageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle)| progress_dto(&row, bundle))
+            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
             .collect(),
     }))
 }
@@ -872,7 +916,14 @@ async fn assemble_progress_in_tx(
     member_id: Uuid,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
-) -> Result<Vec<(RunProgressRow, Option<AgentRunBundleDto>)>, momo_db::DbError> {
+) -> Result<
+    Vec<(
+        RunProgressRow,
+        Option<AgentRunBundleDto>,
+        Option<momo_agent::teammate_call::RunInvoker>,
+    )>,
+    momo_db::DbError,
+> {
     let wanting_job: Vec<(Uuid, Uuid)> = base
         .iter()
         .filter(|run| matches!(run.summary.status, RunStatus::Queued | RunStatus::Running))
@@ -924,12 +975,19 @@ async fn assemble_progress_in_tx(
     // grouped read for the whole page, keyed by run id and by nothing else.
     let mut spent =
         momo_agent::team_ai_task::spent_by_run_in_tx(conn, workspace_id, &run_ids).await?;
+    // #6760 fix2 (ADR-0162 증보 13 PX3, the people's side): who called a member's own external
+    // connection's run — from the stored trigger author, the agent's owner and the forward record.
+    // Absent for every other agent's run.
+    let mut invokers =
+        momo_agent::teammate_call::run_invokers_in_tx(conn, workspace_id, member_id, &run_ids)
+            .await?;
     Ok(rows
         .into_iter()
         .map(|mut row| {
             row.spent = spent.remove(&row.summary.id);
             let bundle = bundles.remove(&row.summary.id);
-            (row, bundle)
+            let invoker = invokers.remove(&row.summary.id);
+            (row, bundle, invoker)
         })
         .collect())
 }
@@ -959,8 +1017,19 @@ async fn job_facts_in_tx(
     )
 }
 
-fn progress_dto(row: &RunProgressRow, bundle: Option<AgentRunBundleDto>) -> AgentRunProgressDto {
+fn progress_dto(
+    row: &RunProgressRow,
+    bundle: Option<AgentRunBundleDto>,
+    invoker: Option<momo_agent::teammate_call::RunInvoker>,
+) -> AgentRunProgressDto {
     AgentRunProgressDto {
+        invoker_relation: invoker
+            .as_ref()
+            .map(|invoker| invoker.relation.as_wire().to_string()),
+        invoker_display_name: invoker.as_ref().map(|invoker| invoker.display_name.clone()),
+        forwarded_by_owner: invoker
+            .as_ref()
+            .and_then(|invoker| invoker.forwarded_by_owner.then_some(true)),
         id: row.summary.id.to_string(),
         channel_id: row.summary.channel_id.to_string(),
         agent_member_id: row.agent_member_id.to_string(),
@@ -1141,7 +1210,7 @@ pub async fn active(
     Ok(Json(AgentRunActivePageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle)| progress_dto(&row, bundle))
+            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
             .collect(),
         agents,
         next_cursor: next_cursor.map(|id| id.to_string()),
@@ -1490,10 +1559,65 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // the publish here (:527-571); doing that in Rust would put a second
     // `INSERT INTO message` in the workspace and break invariant #3's single
     // egress for a line that is in every other respect an ordinary message.
+    //
+    // ADR-0229 R22 (#6666): an archived channel takes no new line, and the stop must still
+    // land — so the line alone is skipped there; the run, jobs, approvals and audit above and
+    // below commit as usual. Read under `KEY SHARE` (archive holds `FOR UPDATE`): a channel
+    // read as live stays live until this transaction ends, so the spine below cannot refuse
+    // for the archive and any refusal it returns is still an error that rolls back.
+    let archived = momo_messaging::channel_archived_key_share_in_tx(conn, run.channel_id).await?;
+    let system_message_id = if archived {
+        None
+    } else {
+        Some(
+            send_cancel_line_in_tx(
+                conn,
+                workspace_id,
+                run_id,
+                member_id,
+                (run.channel_id, run.agent_member_id),
+                &linked_json,
+            )
+            .await?,
+        )
+    };
+
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, CANCEL_AUDIT_ACTION)
+            .by(member_id)
+            .about(run.agent_member_id)
+            .target("agent_run", run_id)
+            .via_token(via_token_id)
+            .run(run_id)
+            .with_schema(
+                CANCEL_AUDIT_SCHEMA,
+                json!({
+                    "previous_status": run.status.as_db_label(),
+                    "linked_work_session_ids": linked_json,
+                    "work_sessions_terminated": false,
+                    "system_message_id": system_message_id.map(|id| id.to_string()),
+                }),
+            ),
+    )
+    .await?;
+
+    Ok(Ok(linked))
+}
+
+/// The stop's system line (see [`cancel_in_tx`]); returns the new message id.
+async fn send_cancel_line_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    member_id: Uuid,
+    (channel_id, agent_member_id): (Uuid, Uuid),
+    linked_json: &[String],
+) -> Result<Uuid, momo_db::DbError> {
     let props = json!({
         "kind": CANCEL_PROPS_KIND,
         "run_id": run_id.to_string(),
-        "agent_member_id": run.agent_member_id.to_string(),
+        "agent_member_id": agent_member_id.to_string(),
         "cancelled_by": member_id.to_string(),
         "linked_work_session_ids": linked_json,
         "work_sessions_terminated": false,
@@ -1502,7 +1626,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         conn,
         workspace_id,
         NewMessage {
-            channel_id: run.channel_id,
+            channel_id,
             // Authored by the person who stopped it. The agent did not say this,
             // and attributing it to the agent would make the timeline read as
             // though it had chosen to stop.
@@ -1523,28 +1647,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         },
     )
     .await?;
-
-    write_audit(
-        conn,
-        &AuditEntry::new(workspace_id, CANCEL_AUDIT_ACTION)
-            .by(member_id)
-            .about(run.agent_member_id)
-            .target("agent_run", run_id)
-            .via_token(via_token_id)
-            .run(run_id)
-            .with_schema(
-                CANCEL_AUDIT_SCHEMA,
-                json!({
-                    "previous_status": run.status.as_db_label(),
-                    "linked_work_session_ids": linked_json,
-                    "work_sessions_terminated": false,
-                    "system_message_id": sent.message.id.to_string(),
-                }),
-            ),
-    )
-    .await?;
-
-    Ok(Ok(linked))
+    Ok(sent.message.id)
 }
 
 /// The standard stop, shared by human cancellation and agent departure. The

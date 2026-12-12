@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "adr": "docs/adr/0229-who-can-do-what.md",
+    "row": "R22",
+    "issue": 6666
+  },
+  "scope": "channel.kind IN ('public','private'). DM rows keep their own archived_at meaning (dm.rs · dm_closure.rs) and are not closed here.",
+  "refusal": {
+    "status": 409,
+    "code": "channel_archived",
+    "order": "after membership/visibility: a private channel non-member keeps the pre-archive answer"
+  },
+  "entries": [
+    {
+      "id": "message.send",
+      "action": "글 보내기",
+      "door": "POST /v1/workspaces/{ws}/channels/{ch}/messages",
+      "closedAt": "momo-messaging message.rs insert_message_in_tx (spine, before and after the insert)",
+      "negativeTest": "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r22_archived_channel_new_post_matrix",
+      "positiveTest": "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r22_archived_channel_new_post_matrix"
+    },
+    {
+      "id": "message.thread_reply",
+      "action": "스레드 답글",
+      "door": "POST …/messages with rootId",
+      "closedAt": "momo-messaging message.rs insert_message_in_tx",
+      "negativeTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry",
+      "positiveTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry"
+    },
+    {
+      "id": "reaction.add",
+      "action": "반응 달기",
+      "door": "PUT /v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+      "closedAt": "momo-messaging interaction.rs lock_and_authorize_write (set_reaction_in_tx)",
+      "negativeTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry",
+      "positiveTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry"
+    },
+    {
+      "id": "reaction.remove",
+      "action": "반응 떼기",
+      "door": "DELETE /v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+      "closedAt": "momo-messaging interaction.rs lock_and_authorize_write (set_reaction_in_tx)",
+      "negativeTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry",
+      "positiveTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry"
+    },
+    {
+      "id": "message.edit",
+      "action": "글 고치기",
+      "door": "PATCH /v1/workspaces/{ws}/messages/{id}",
+      "closedAt": "momo-messaging interaction.rs lock_and_authorize_write (edit_message_in_tx)",
+      "negativeTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry",
+      "positiveTest": "server-rust/bins/momo-server/tests/channel_archive_pg.rs#archived_channel_closes_every_listed_write_entry"
+    },
+    {
+      "id": "message.stream_edit",
+      "action": "에이전트 답의 이어 쓰기 조각",
+      "door": "PATCH /v1/workspaces/{ws}/messages/{id} with stream",
+      "closedAt": "momo-messaging interaction.rs lock_and_authorize_write (stream_message_body_in_tx)",
+      "negativeTest": "runtime-unverified",
+      "positiveTest": "runtime-unverified"
+    },
+    {
+      "id": "scheduled.create",
+      "action": "예약 걸기",
+      "door": "POST /v1/workspaces/{ws}/channels/{ch}/scheduled-messages",
+      "closedAt": "momo-server routes/scheduled_messages.rs create (after membership)",
+      "negativeTest": "runtime-unverified",
+      "positiveTest": "runtime-unverified"
+    },
+    {
+      "id": "scheduled.rearm",
+      "action": "실패한 예약 다시 걸기",
+      "door": "PATCH /v1/workspaces/{ws}/scheduled-messages/{id} (failed row + sendAtMs)",
+      "closedAt": "momo-server routes/scheduled_messages.rs update (failed arm)",
+      "negativeTest": "runtime-unverified",
+      "positiveTest": "runtime-unverified"
+    },
+    {
+      "id": "scheduled.fire",
+      "action": "예약된 글의 전송",
+      "door": "scheduler tick and POST …/scheduled-messages/{id}/send-now",
+      "closedAt": "momo-messaging message.rs insert_message_in_tx → DeliverRefusal::Send(ChannelArchived) → failed not_allowed",
+      "negativeTest": "server-rust/bins/momo-server/tests/scheduled_message_conformance_pg.rs#r22_a_due_schedule_into_an_archived_channel_fails_and_keeps_its_row · server-rust/bins/momo-server/tests/scheduled_message_conformance_pg.rs#r22_send_now_into_an_archived_channel_is_409_and_closes_the_row",
+      "positiveTest": "server-rust/bins/momo-server/tests/scheduled_message_conformance_pg.rs#r22_a_due_schedule_into_an_archived_channel_fails_and_keeps_its_row"
+    },
+    {
+      "id": "agent.post",
+      "action": "에이전트가 올리는 글",
+      "door": "POST …/messages as an agent principal; every server-composed line",
+      "closedAt": "momo-messaging message.rs insert_message_in_tx",
+      "negativeTest": "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r22_archived_channel_new_post_matrix",
+      "positiveTest": "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r22_archived_channel_new_post_matrix"
+    },
+    {
+      "id": "agent.status_reaction",
+      "action": "에이전트 상태 반응(눈)",
+      "door": "momo-agent-worker run take",
+      "closedAt": "momo-messaging status_reaction.rs insert_if_allowed",
+      "negativeTest": "runtime-unverified",
+      "positiveTest": "runtime-unverified"
+    },
+    {
+      "id": "agent.queued_job",
+      "action": "보관 전에 줄 선 에이전트 일의 시작",
+      "door": "momo-agent-worker process() claim",
+      "closedAt": "momo-agent-worker lib.rs channel_archived → settle_channel_archived",
+      "negativeTest": "server-rust/bins/momo-server/tests/agent_run_cancel_conformance_pg.rs#r22_a_queued_worker_job_in_an_archived_channel_calls_no_model",
+      "positiveTest": "server-rust/bins/momo-server/tests/agent_run_cancel_conformance_pg.rs#r22_a_queued_worker_job_in_an_archived_channel_calls_no_model"
+    },
+    {
+      "id": "agent.answer_commit",
+      "action": "에이전트 답 게시 직전",
+      "door": "momo-agent-worker commit_turn",
+      "closedAt": "momo-agent-worker lib.rs commit_turn (under the run lock) + spine",
+      "negativeTest": "runtime-unverified",
+      "positiveTest": "runtime-unverified"
+    },
+    {
+      "id": "agent.gateway_claim",
+      "action": "보관 전에 줄 선 일을 바깥 에이전트(게이트웨이 · 호스팅)에게 내주기",
+      "door": "GET …/agents/{agent}/gateway/jobs/pending · Agent Port oort_jobs_claim · oort_job_start",
+      "closedAt": "momo-outbox gateway.rs CLAIMABLE_JOB_PREDICATE (archived_channel_job_sql) + close_archived_channel_jobs_in_tx (run cancelled channel_archived, job done)",
+      "negativeTest": "server-rust/crates/momo-agent/tests/conformance_pg.rs#r22_gateway_claim_withholds_and_closes_jobs_of_an_archived_channel · server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent",
+      "positiveTest": "server-rust/crates/momo-agent/tests/conformance_pg.rs#r22_gateway_claim_withholds_and_closes_jobs_of_an_archived_channel · server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent"
+    },
+    {
+      "id": "agent.hosted_inbox",
+      "action": "호스팅 에이전트 받은함에 보관 채널의 글 · 일 참조 보이기",
+      "door": "Agent Port oort_inbox_read",
+      "closedAt": "momo-messaging hosted_inbox.rs list_hosted_inbox_in_tx (visible column) + agent_port_tools.rs inbox_read (close_archived_channel_jobs_in_tx)",
+      "negativeTest": "server-rust/crates/momo-messaging/tests/hosted_inbox_pg.rs#r22_hosted_inbox_hides_references_from_an_archived_channel · server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent",
+      "positiveTest": "server-rust/crates/momo-messaging/tests/hosted_inbox_pg.rs#r22_hosted_inbox_hides_references_from_an_archived_channel"
+    },
+    {
+      "id": "agent.hosted_resume",
+      "action": "보관 전에 받아 간 일의 다시 들어가기(lease handle)",
+      "door": "Agent Port oort_job_start {leaseHandle}",
+      "closedAt": "momo-server agent_port_tools.rs job_start (archived → run cancelled channel_archived, closed run_settled, no work · no conversation)",
+      "negativeTest": "server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent",
+      "positiveTest": "server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent"
+    },
+    {
+      "id": "connector.write_tool",
+      "action": "바깥 연결의 쓰기 도구(글 · 반응)",
+      "door": "Agent Port / human MCP tools that post or react",
+      "closedAt": "same spine and set_reaction_in_tx as above (no separate path)",
+      "negativeTest": "runtime-unverified",
+      "positiveTest": "runtime-unverified"
+    }
+  ],
+  "scan": {
+    "description": "server-rust/{bins,crates}/**/src/**/*.rs, comment lines skipped. Every count below must match the source exactly; a new write site fails momo-messaging archive_guard::tests until it is listed here (and closed).",
+    "spineFunctions": [
+      "insert_message_in_tx",
+      "send_message_in_tx",
+      "send_thread_notice_in_tx",
+      "send_thread_notice_with_broadcast_body_in_tx",
+      "send_thread_notice_with_run_pictures_in_tx",
+      "send_run_line_in_tx",
+      "send_message_with_mentions_in_tx",
+      "send_message_with_mentions_via_in_tx",
+      "send_message_with_mentions_and_refs_in_tx",
+      "send_signed_message_in_tx",
+      "send_message",
+      "deliver_message_in_tx",
+      "deliver_message_via_in_tx"
+    ],
+    "needles": {
+      "message_insert": [
+        "INSERT INTO message ",
+        "INSERT INTO message("
+      ],
+      "reaction_insert": [
+        "INSERT INTO reaction ",
+        "INSERT INTO reaction("
+      ],
+      "reaction_delete": [
+        "DELETE FROM reaction "
+      ],
+      "message_body_update": [
+        "SET body"
+      ]
+    },
+    "notes": {
+      "message_insert": "The only INSERT INTO message is the spine (insert_message_in_tx), which refuses archived channels.",
+      "reaction_insert": "interaction.rs set_reaction_in_tx (guarded) · status_reaction.rs insert_if_allowed (guarded).",
+      "reaction_delete": "interaction.rs: toggle (guarded) and delete-message cascade (not a new write) · status_reaction.rs: status eye removal at run end (removes a marker; exempt).",
+      "message_body_update": "interaction.rs edit and stream slice (guarded) · scheduled.rs is scheduled_message, not message.",
+      "spine_call": "Every caller reaches insert_message_in_tx and is refused there; listed so a new producer is a reviewed change."
+    },
+    "sites": {
+      "spine_call": {
+        "bins/momo-agent-worker/src/a2a.rs": 2,
+        "bins/momo-agent-worker/src/agent_picture.rs": 2,
+        "bins/momo-agent-worker/src/lib.rs": 5,
+        "bins/momo-agent-worker/src/stream.rs": 1,
+        "bins/momo-agent-worker/src/team_ai.rs": 2,
+        "bins/momo-agent-worker/src/tool_exec.rs": 3,
+        "bins/momo-notifier/src/run_stall_sweep.rs": 1,
+        "bins/momo-server/src/routes/agent_gateway.rs": 1,
+        "bins/momo-server/src/routes/agent_initiative.rs": 1,
+        "bins/momo-server/src/routes/agent_mentions.rs": 6,
+        "bins/momo-server/src/routes/agent_port_tools.rs": 3,
+        "bins/momo-server/src/routes/agent_runs.rs": 1,
+        "bins/momo-server/src/routes/approvals.rs": 1,
+        "bins/momo-server/src/routes/deliver.rs": 2,
+        "bins/momo-server/src/routes/dm_agents.rs": 3,
+        "bins/momo-server/src/routes/github_ingress.rs": 1,
+        "bins/momo-server/src/routes/hosted_agent_connections.rs": 1,
+        "bins/momo-server/src/routes/messages.rs": 1,
+        "bins/momo-server/src/routes/push_reply.rs": 1,
+        "bins/momo-server/src/routes/webhook_ingress.rs": 1,
+        "bins/momo-server/src/routes/work_controls.rs": 1,
+        "bins/momo-server/src/routes/work_instructions.rs": 1,
+        "bins/momo-server/src/routes/work_item_handoffs.rs": 2,
+        "bins/momo-server/src/routes/work_sessions.rs": 4,
+        "bins/momo-server/src/scheduler.rs": 1,
+        "crates/momo-messaging/src/dm.rs": 2,
+        "crates/momo-messaging/src/huddle.rs": 1,
+        "crates/momo-messaging/src/message.rs": 11,
+        "crates/momo-t3/src/work_notice.rs": 1,
+        "crates/momo-workspace-actions/src/hosted_expression.rs": 2,
+        "crates/momo-workspace-actions/src/kometto_scripted.rs": 1,
+        "crates/momo-workspace-actions/src/team_ai.rs": 1,
+        "crates/momo-workspace-actions/src/team_ai_set.rs": 1
+      },
+      "message_insert": {
+        "crates/momo-messaging/src/message.rs": 1
+      },
+      "reaction_insert": {
+        "crates/momo-messaging/src/interaction.rs": 1,
+        "crates/momo-messaging/src/status_reaction.rs": 1
+      },
+      "reaction_delete": {
+        "crates/momo-messaging/src/interaction.rs": 2,
+        "crates/momo-messaging/src/status_reaction.rs": 2
+      },
+      "message_body_update": {
+        "crates/momo-messaging/src/interaction.rs": 2,
+        "crates/momo-messaging/src/scheduled.rs": 2
+      }
+    }
+  }
+}

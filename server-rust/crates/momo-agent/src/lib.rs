@@ -146,6 +146,7 @@ pub mod approval;
 pub mod approval_outcome;
 pub mod approval_sentence;
 pub mod card_suggest;
+pub mod channel_read_grant;
 pub mod classification;
 pub mod connector_trial;
 pub mod decider;
@@ -178,6 +179,8 @@ pub mod subscription;
 pub mod subscription_transition;
 pub mod team_ai_roles;
 pub mod team_ai_task;
+pub mod team_memory_grant;
+pub mod teammate_call;
 pub mod thread_wake;
 pub mod tools;
 pub mod usage;
@@ -223,25 +226,62 @@ pub use approval::{
     DEFAULT_TTL_SECONDS, LISTABLE_STATUSES, RESUME_MODEL, RUN_CANCELLED_DECISION_REASON,
 };
 pub use card_suggest::{
-    command_suggest_props, suggestable_command, suggestable_command_ids,
-    suggestion_requester_in_tx, validate_suggestion, SuggestableCommand, SuggestionRefusal,
-    SuggestionRequester, ValidatedSuggestion, COMMAND_AI_CONNECT, COMMAND_SUGGEST_PROPS_KEY,
-    SUGGESTABLE_COMMANDS,
+    suggestable_command, suggestable_command_ids, suggestion_requester_in_tx, validate_suggestion,
+    SuggestableCommand, SuggestionRefusal, SuggestionRequester, ValidatedSuggestion,
+    COMMAND_AI_CONNECT, SUGGESTABLE_COMMANDS,
+};
+pub use channel_read_grant::{
+    can_agent_read_channel_message, downgrade_channel_read_grant_in_tx,
+    insert_direct_add_channel_read_grant_in_tx, judge_channel_read_grant_manager_access,
+    judge_direct_add_grant_authority, judge_tier_downgrade, load_channel_read_grant_state_in_tx,
+    lock_live_channel_read_grant_in_tx, migrate_workspace_agent_channel_read_grants_in_tx,
+    AgentChannelReadGrant, ChannelMessageReadCandidate, ChannelReadAllowReason,
+    ChannelReadDenyReason, ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind,
+    ChannelReadGrantSnapshot, ChannelReadGrantSource, ChannelReadTier, ChannelReadTierTransition,
+    ChannelReadVerdict, EffectiveChannelReadGrant, MentionThreadContext,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED, AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA,
+    CODE_CHANNEL_ACCESS_LAYER_DISABLED, CODE_CHANNEL_ARCHIVED,
+    CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN, CODE_READ_GRANT_ALREADY_EXISTS,
+    CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
 };
 pub use classification::{
-    authorize_agent_registration, classify_legacy_agent_row, parse_stored_classification,
-    pending_guard_allows, resolve_agent_axes, resolve_auth_location, resolve_execution_place,
-    AgentAuthLocation, AgentAuthLocationInput, AgentAxisInput, AgentClassification,
-    AgentClassificationStatus, AgentExecutionPlace, AgentInvocationScope, AgentReadAxes,
-    AgentRegistrationMetadata, AgentRegistrationPlan, ClassificationPendingReason,
-    ClassificationSource, LegacyAgentEvidence, LegacyClassificationDecision, PendingBlockedAction,
-    RegistrationCallerRole, RegistrationRefusal, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
-    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, COHOSTED_HERMES_BASE_URL,
-    EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN, EXECUTION_MODE_MEMBER_HOST,
+    active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
+    agent_connection_manager_authorizes, agent_editor_allows_in_tx, agent_editor_authorizes,
+    authorize_agent_registration, classify_legacy_agent_row, co_managing_owner_authorizes,
+    decide_personal_agent_pause, is_active_co_managing_owner_in_tx,
+    is_active_non_guest_human_in_tx, load_agent_classification_in_tx,
+    load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx, member_qualification_in_tx,
+    parse_stored_classification, pending_guard_allows, registrant_qualifies, resolve_agent_axes,
+    resolve_auth_location, resolve_execution_place, AgentAuthLocation, AgentAuthLocationInput,
+    AgentAxisInput, AgentClassification, AgentClassificationStatus, AgentEditSubject,
+    AgentExecutionPlace, AgentInvocationScope, AgentReadAxes, AgentRegistrationMetadata,
+    AgentRegistrationPlan, ClassificationPendingReason, ClassificationSource, LegacyAgentEvidence,
+    LegacyClassificationDecision, MemberQualificationFacts, PendingBlockedAction,
+    PersonalPauseDecision, RegistrationCallerRole, RegistrationRefusal,
+    CODE_CLASSIFICATION_PENDING, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
+    CODE_PERSONAL_AGENT_ADMIN_PAUSED, CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+    COHOSTED_HERMES_BASE_URL, EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN,
+    EXECUTION_MODE_MEMBER_HOST,
 };
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
     pinned_target_member, GatePlan, ACTION_TYPE_QUESTION,
+};
+pub use team_memory_grant::{
+    apply_admin_team_memory_grant_in_tx, apply_owner_team_memory_opt_out_in_tx,
+    authorize_team_memory_admin, authorize_team_memory_owner, authorize_team_memory_status_read,
+    can_agent_read_team_memory, can_agent_read_team_memory_in_tx, decide_admin_grant_change,
+    decide_owner_opt_out_change, evaluate_agent_team_memory_read_in_tx, evaluate_team_memory_read,
+    get_agent_team_memory_grant_view_in_tx, list_agent_team_memory_grants_in_tx,
+    load_team_memory_grant_in_tx, lock_team_memory_agent_in_tx,
+    resolve_effective_team_memory_owner, AdminGrantTransition, AgentTeamMemoryGrant,
+    AgentTeamMemoryGrantView, LockedTeamMemoryAgent, OwnerOptOutTransition, TeamMemoryAdminCaller,
+    TeamMemoryGrantAuditKind, TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal,
+    TeamMemoryOwnerCaller, TeamMemoryReadDenyReason, TeamMemoryReadVerdict,
+    AUDIT_AGENT_TEAM_MEMORY_GRANTED, AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT,
+    AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED, AUDIT_AGENT_TEAM_MEMORY_REVOKED,
+    AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
 };
 pub use tools::{
     approval_reason, is_executable, requires_approval, ApprovalReason, ToolCall, ToolGrant,
@@ -317,11 +357,13 @@ pub use personal::{
 };
 pub use provisioning::{
     agent_owner_in_tx, create_agent_identity_in_tx, default_enabled_tools,
-    load_agent_model_policy_in_tx, load_agent_profile_in_tx, normalized_model,
-    normalized_system_prompt, reject_credential_shaped_fields, set_agent_model_source_in_tx,
-    set_agent_paused_in_tx, set_agent_thread_reply_wake_in_tx, upsert_agent_profile_in_tx,
-    validate_agent_profile, validated_config, AgentCreation, AgentMember, AgentProfile,
-    AgentProfileSpec, AgentSpecInvalid, ModelSource, NewAgentMember, DEFAULT_ENABLED_TOOLS,
+    is_agent_admin_paused_in_tx, load_agent_model_policy_in_tx, load_agent_profile_in_tx,
+    lock_agent_pause_state_in_tx, normalized_model, normalized_system_prompt,
+    reject_credential_shaped_fields, set_agent_model_source_in_tx, set_agent_paused_in_tx,
+    set_agent_paused_with_admin_flag_in_tx, set_agent_thread_reply_wake_in_tx,
+    upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentCreation,
+    AgentMember, AgentPauseMutation, AgentPauseState, AgentProfile, AgentProfileSpec,
+    AgentSpecInvalid, ModelSource, NewAgentMember, DEFAULT_ENABLED_TOOLS,
 };
 pub use routing::{
     validate_request_routing, RequestedRouting, RoutingInvalid, MAX_ROUTING_MODEL_LENGTH,
@@ -388,18 +430,20 @@ pub use subscription::{
     agent_claude_subscription_blocked_in_tx, agent_connector_owner_in_tx,
     agent_is_owner_only_in_tx, callable_by, claude_subscription_blocked,
     connector_owner_notice_body, count_owner_subscription_agents_in_tx, default_name_candidates,
-    derive_brain, device_slug, find_subscription_agent_by_device_in_tx, harness_name_suffix,
-    load_agent_read_facts_in_tx, load_invocation_scopes_in_tx, load_member_naming_in_tx,
-    lock_and_find_recent_notice_in_tx, lock_and_find_recent_server_notice_in_tx,
-    lock_subscription_registration_in_tx, mark_agent_owner_only_in_tx, notice_root,
-    notice_thread_key, owner_only_gate, release_subscription_device_in_tx,
-    set_connector_owner_in_tx, set_subscription_device_in_tx, subscription_notice_body,
-    subscription_notice_key, subscription_notice_props, valid_device_id, AgentBrain,
-    AgentReadFacts, ConnectorOwner, ConnectorOwnerChange, OwnerOnlyScope, PersonalAgentFacts,
-    RecentNotice, SubscriptionHarness, SubscriptionNoticeKind, CALLABLE_BY_EVERYONE,
-    CALLABLE_BY_OWNER_ONLY, CLAUDE_SUBSCRIPTION_AGENT_PAUSED, HOSTED_RECENTLY_SEEN_SQL,
-    INVOCATION_SCOPE_OWNER_ONLY, INVOCATION_SCOPE_WORKSPACE, SKIP_CONNECTOR_OWNER_NON_OWNER,
-    SKIP_OWNER_ONLY_NON_OWNER, SKIP_PERSONAL_AGENT_CLIENT_SIGNS, SKIP_SUBSCRIPTION_AGENTS_DISABLED,
+    derive_brain, device_slug, find_subscription_agent_by_device_in_tx,
+    guest_subscription_notice_body, harness_name_suffix, load_agent_read_facts_in_tx,
+    load_invocation_scopes_in_tx, load_member_naming_in_tx, lock_and_find_recent_notice_in_tx,
+    lock_and_find_recent_server_notice_in_tx, lock_subscription_registration_in_tx,
+    mark_agent_owner_only_in_tx, non_owner_notice_body, notice_root, notice_thread_key,
+    owner_only_gate, release_subscription_device_in_tx, set_connector_owner_in_tx,
+    set_subscription_device_in_tx, subscription_notice_body, subscription_notice_key,
+    subscription_notice_props, valid_device_id, AgentBrain, AgentReadFacts, ConnectorOwner,
+    ConnectorOwnerChange, OwnerOnlyScope, PersonalAgentFacts, RecentNotice, SubscriptionHarness,
+    SubscriptionNoticeKind, CALLABLE_BY_EVERYONE, CALLABLE_BY_OWNER_ONLY,
+    CLAUDE_SUBSCRIPTION_AGENT_PAUSED, GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY,
+    GUEST_NON_OWNER_NOTICE_BODY, HOSTED_RECENTLY_SEEN_SQL, INVOCATION_SCOPE_OWNER_ONLY,
+    INVOCATION_SCOPE_WORKSPACE, SKIP_CONNECTOR_OWNER_NON_OWNER, SKIP_OWNER_ONLY_NON_OWNER,
+    SKIP_PERSONAL_AGENT_CLIENT_SIGNS, SKIP_SUBSCRIPTION_AGENTS_DISABLED,
     SUBSCRIPTION_AGENTS_PER_HARNESS_LIMIT, SUBSCRIPTION_AGENT_ONLINE_WINDOW_SECONDS,
     SUBSCRIPTION_NOTICE_AUDIT_SCHEMA, SUBSCRIPTION_NOTICE_POSTED_ACTION,
     SUBSCRIPTION_NOTICE_SOURCE, SUBSCRIPTION_NOTICE_THROTTLED_ACTION,

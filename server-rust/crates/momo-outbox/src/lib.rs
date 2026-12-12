@@ -47,6 +47,7 @@ pub mod gateway;
 pub mod push;
 pub mod relay;
 pub mod stalled;
+pub mod stats;
 pub mod webhook;
 
 pub use agent_job::{
@@ -59,16 +60,20 @@ pub use agent_job::{
 pub use emit::{emit_outbox, emit_outbox_batch, OutboxKind};
 pub use gateway::{
     claim_gateway_jobs_in_tx, claim_hosted_gateway_jobs_in_tx, clamp_claim_limit,
-    clamp_hosted_lease_seconds, close_connector_foreign_jobs_in_tx, gateway_lease_authorized,
-    gateway_lease_authorized_hosted, list_claimable_hosted_jobs_in_tx, lock_gateway_lease_in_tx,
-    lock_woken_job_facts_in_tx, pending_job_facts_for_runs_in_tx, read_hosted_leased_job_in_tx,
-    release_gateway_lease_in_tx, renew_gateway_lease_in_tx, renew_hosted_gateway_lease_in_tx,
+    clamp_hosted_lease_seconds, close_archived_channel_jobs_in_tx,
+    close_connector_foreign_jobs_in_tx, close_teammate_call_refused_jobs_in_tx,
+    gateway_lease_authorized, gateway_lease_authorized_hosted, hosted_job_payload_in_tx,
+    list_claimable_hosted_jobs_in_tx, lock_gateway_lease_in_tx, lock_woken_job_facts_in_tx,
+    pending_job_facts_for_runs_in_tx, read_hosted_leased_job_in_tx, release_gateway_lease_in_tx,
+    renew_gateway_lease_in_tx, renew_hosted_gateway_lease_in_tx,
     retire_settled_run_hosted_jobs_in_tx, settle_gateway_job_in_tx,
     suppress_hosted_agent_jobs_in_tx, ClaimableGatewayJob, ClaimedGatewayJob, GatewayJobStatus,
     GatewayLeaseBinding, GatewayLeaseSnapshot, HostedWorkSuppression, RunJobFacts, WokenJobFacts,
-    CLAIM_LIMIT_DEFAULT, CLAIM_LIMIT_MAX, CONNECTOR_OWNER_JOB_CLOSED_ACTION,
-    CONNECTOR_OWNER_ONLY_JOB_LAST_ERROR, GATEWAY_LEASE_SECONDS, HOSTED_DISCONNECT_JOB_LAST_ERROR,
-    HOSTED_LEASE_SECONDS_DEFAULT, HOSTED_LEASE_SECONDS_MAX, HOSTED_LEASE_SECONDS_MIN,
+    CHANNEL_ARCHIVED_JOB_LAST_ERROR, CHANNEL_ARCHIVED_RUN_CODE, CLAIM_LIMIT_DEFAULT,
+    CLAIM_LIMIT_MAX, CONNECTOR_OWNER_JOB_CLOSED_ACTION, CONNECTOR_OWNER_ONLY_JOB_LAST_ERROR,
+    GATEWAY_LEASE_SECONDS, HOSTED_DISCONNECT_JOB_LAST_ERROR, HOSTED_LEASE_SECONDS_DEFAULT,
+    HOSTED_LEASE_SECONDS_MAX, HOSTED_LEASE_SECONDS_MIN, TEAMMATE_CALL_JOB_CLOSED_ACTION,
+    TEAMMATE_CALL_JOB_LAST_ERROR,
 };
 pub use push::{
     claim_push_candidate_batch, claim_push_system_batch, defer_push_candidate,
@@ -89,6 +94,18 @@ pub use stalled::{
     workspaces_with_woken_candidates, StallKind, StallPolicy, StalledRun,
     DEFAULT_WOKEN_EXPIRE_MINUTES, MAX_WOKEN_EXPIRE_MINUTES, MIN_WOKEN_EXPIRE_MINUTES,
 };
+pub use stats::{
+    agent_job_stats_methods, query_agent_job_queue_stats, query_broadcast_queue_stats,
+    query_push_queue_stats, query_webhook_queue_stats, OutboxQueueStats, AGENT_JOB_QUEUE_STATS_SQL,
+    BROADCAST_QUEUE_STATS_SQL, PUSH_QUEUE_STATS_SQL, QUEUE_STATS_QUERIES,
+    QUEUE_STATS_STATEMENT_TIMEOUT_MS, WEBHOOK_QUEUE_STATS_SQL,
+};
 pub use webhook::{
-    claim_webhook_delivery_batch, mark_done_in_tx, mark_failed_in_tx, requeue_in_tx,
+    claim_webhook_delivery_batch, clamp_webhook_lease_seconds, count_redeliveries_in_tx,
+    defer_for_rate_limit_in_tx, enqueue_single_webhook_delivery_in_tx,
+    load_failed_webhook_delivery_in_tx, mark_done_in_tx, mark_failed_in_tx,
+    purge_finished_webhook_deliveries, reclaim_stuck_webhook_deliveries, renew_webhook_lease,
+    requeue_in_tx, ClaimedWebhookDelivery, FailedWebhookDelivery, RedeliveryLoad,
+    DEFAULT_WEBHOOK_LEASE_SECONDS, DEFAULT_WEBHOOK_RETENTION_SECONDS, MAX_WEBHOOK_LEASE_SECONDS,
+    MIN_WEBHOOK_LEASE_SECONDS,
 };

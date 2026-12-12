@@ -169,6 +169,18 @@ pub async fn issue_personal_link_in_tx(
     workspace_id: Uuid,
     new: &NewPersonalLink<'_>,
 ) -> Result<IssueOutcome, DbError> {
+    issue_personal_link_with_id_in_tx(conn, workspace_id, None, new).await
+}
+
+/// Issue a legacy v1 personal key with an optional caller-supplied `link_id`
+/// (used by the worker's internal seal door so both v1 and v2 honor the
+/// authenticated `credential_row_id`, #6665).
+pub async fn issue_personal_link_with_id_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    link_id: Option<Uuid>,
+    new: &NewPersonalLink<'_>,
+) -> Result<IssueOutcome, DbError> {
     let owner: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM member \
           WHERE id = $1 AND workspace_id = $2 AND kind = 'human' \
@@ -185,23 +197,47 @@ pub async fn issue_personal_link_in_tx(
     sqlx::query("SAVEPOINT personal_link_issue")
         .execute(&mut *conn)
         .await?;
-    let inserted: Result<InfoRow, sqlx::Error> = sqlx::query_as(&format!(
-        "INSERT INTO personal_provider_link \
-           (workspace_id, owner_member_id, format, base_url, bearer_ciphertext, \
-            key_fingerprint, label, issued_by, envelope_format) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, {MODEL_ENVELOPE_FORMAT_LEGACY}) \
-         RETURNING {INFO_COLUMNS}"
-    ))
-    .bind(workspace_id)
-    .bind(new.owner_member_id)
-    .bind(new.format.as_str())
-    .bind(new.base_url)
-    .bind(new.bearer_ciphertext)
-    .bind(new.key_fingerprint)
-    .bind(new.label)
-    .bind(new.issued_by)
-    .fetch_one(&mut *conn)
-    .await;
+    let inserted: Result<InfoRow, sqlx::Error> = match link_id {
+        Some(id) => {
+            sqlx::query_as(&format!(
+                "INSERT INTO personal_provider_link \
+                   (id, workspace_id, owner_member_id, format, base_url, bearer_ciphertext, \
+                    key_fingerprint, label, issued_by, envelope_format) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, {MODEL_ENVELOPE_FORMAT_LEGACY}) \
+                 RETURNING {INFO_COLUMNS}"
+            ))
+            .bind(id)
+            .bind(workspace_id)
+            .bind(new.owner_member_id)
+            .bind(new.format.as_str())
+            .bind(new.base_url)
+            .bind(new.bearer_ciphertext)
+            .bind(new.key_fingerprint)
+            .bind(new.label)
+            .bind(new.issued_by)
+            .fetch_one(&mut *conn)
+            .await
+        }
+        None => {
+            sqlx::query_as(&format!(
+                "INSERT INTO personal_provider_link \
+                   (workspace_id, owner_member_id, format, base_url, bearer_ciphertext, \
+                    key_fingerprint, label, issued_by, envelope_format) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, {MODEL_ENVELOPE_FORMAT_LEGACY}) \
+                 RETURNING {INFO_COLUMNS}"
+            ))
+            .bind(workspace_id)
+            .bind(new.owner_member_id)
+            .bind(new.format.as_str())
+            .bind(new.base_url)
+            .bind(new.bearer_ciphertext)
+            .bind(new.key_fingerprint)
+            .bind(new.label)
+            .bind(new.issued_by)
+            .fetch_one(&mut *conn)
+            .await
+        }
+    };
     match inserted {
         Ok(row) => {
             sqlx::query("RELEASE SAVEPOINT personal_link_issue")
@@ -493,7 +529,8 @@ pub async fn read_owner_key_for_agent(
              ON o.id = l.owner_member_id AND o.workspace_id = l.workspace_id \
             AND o.kind = 'human' AND o.status = 'active' AND o.deleted_at IS NULL \
           WHERE a.workspace_id = $1 AND a.member_id = $2 \
-            AND a.invocation_scope = 'owner_only' AND a.uses_owner_key",
+            AND a.invocation_scope = 'owner_only' AND a.uses_owner_key \
+            AND a.classification_status = 'classified' AND a.classification = 'personal'",
     )
     .bind(workspace_id)
     .bind(agent_member_id)

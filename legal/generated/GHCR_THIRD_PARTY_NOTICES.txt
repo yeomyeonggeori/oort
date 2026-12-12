@@ -8,8 +8,8 @@
 # legal sufficiency. Debian OS-layer licenses are inventoried separately
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
-# cargo.lock.sha256: d8ad92832ee6be77aa5b02cd991963a4fe86d27fbd0f7e5fc68ca07559310ba9
-# web.package-lock.sha256: 5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540
+# cargo.lock.sha256: baf3d22752c1a7b2720c2a463f4d2ff8766ac41d85e60c3c7aaed1076d7c35b6
+# web.package-lock.sha256: 1fcf981901fafa27522e0ed27aac192b995cbf0c22a68cd5380b1b73424bfa26
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 476
@@ -307,7 +307,7 @@ cargo	semver	1.0.28	MIT OR Apache-2.0	copyright notice that is included in or at
 cargo	serde	1.0.229	MIT OR Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a,23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 cargo	serde_core	1.0.229	MIT OR Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a,23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 cargo	serde_derive	1.0.229	MIT OR Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a,23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
-cargo	serde_json	1.0.151	MIT OR Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a,23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+cargo	serde_json	1.0.157	MIT OR Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a,23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 cargo	serde_path_to_error	0.1.20	MIT OR Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a,23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
 cargo	serde_urlencoded	0.7.1	MIT/Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright (c) 2016 Anthony Ramine	package-tree	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a,b9eb266294324f672cbe945fe8f2e32f85024f0d61a1a7d14382cdde0ac44769
 cargo	sha1	0.10.7	MIT OR Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]	package-tree	a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5,b4eb00df6e2a4d22518fcaa6a2b4646f249b3a3c9814509b22bd2091f1392ff1
@@ -849,7 +849,7 @@ npm	playwright-core	1.61.1	Apache-2.0	copyright notice that is included in or at
 npm	postcss	8.5.31	MIT	Copyright 2013 Andrey Sitnik <andrey@sitnik.es>; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	5be1f3465bba68a626777f984878814aaf35e7ef8e9fd314d469bcf887050fb8
 npm	prelude-ls	1.2.1	MIT	Copyright (c) George Zahariev	package-tree	b9eb082c39fe245e38793699074c394c43a722c51fce031c3c165cb92a31035c
 npm	pretty-format	27.5.1	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package-tree	52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85
-npm	protobufjs	7.6.5	BSD-3-Clause	Copyright (c) 2016, Daniel Wirtz All rights reserved.	package-tree	49d6a1c9a623784c61c6cb70f773f3457faceb1914a13c8560a9823b7631950c
+npm	protobufjs	7.6.6	BSD-3-Clause	Copyright (c) 2016, Daniel Wirtz All rights reserved.	package-tree	49d6a1c9a623784c61c6cb70f773f3457faceb1914a13c8560a9823b7631950c
 npm	punycode	2.3.1	MIT	Copyright Mathias Bynens <https://mathiasbynens.be/>	package-tree	483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a
 npm	react	18.3.1	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package-tree	52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85
 npm	react-dom	18.3.1	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package-tree	52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85

@@ -54,6 +54,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         provider_link_configurable = config.settings.provider_link_master_key.is_some(),
         // ADR-0205 D1: whether the GitHub surface can seal. A boolean — never the key.
         github_app_configurable = config.github.master_key.is_some(),
+        // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
+        // token is configured. Booleans only — never the token.
+        status_enabled = config.status.enabled,
+        status_token_configured = config.status.token.is_some(),
         instance_operators = config.settings.platform_admin_emails.len(),
         // B4.3: what guards the one unauthenticated write (`POST /v1/join`).
         rate_limit_per_ip = config.rate_limit.per_ip_limit,
@@ -73,6 +77,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_work_item_create_per_member = config.rate_limit.work_item_create_per_member_limit,
         rate_limit_message_ref_resolve_per_member = config.rate_limit.message_ref_resolve_per_member_limit,
         rate_limit_huddle_start_per_member = config.rate_limit.huddle_start_per_member_limit,
+        rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
+        rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
+        rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
+        rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
+        rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
+        rate_limit_group_dm_create_pair_per_day =
+            config.rate_limit.group_dm_create_pair_per_day_limit,
+        rate_limit_group_dm_max_pending_admission_rooms =
+            config.rate_limit.group_dm_max_pending_admission_rooms,
         agent_port_rate_limit_per_token = config.agent_port.per_token_limit,
         agent_port_rate_limit_per_agent = config.agent_port.per_agent_limit,
         agent_port_rate_limit_per_ip = config.agent_port.per_ip_limit,
@@ -247,6 +260,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_HUDDLE_START_PER_MEMBER",
             config.rate_limit.huddle_start_per_member_limit,
             "starting a channel huddle",
+        ),
+        (
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER",
+            config.rate_limit.group_dm_create_per_member_limit,
+            "creating a group DM",
+        ),
+        (
+            "RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER",
+            config.rate_limit.group_dm_rename_per_member_limit,
+            "renaming a group DM",
+        ),
+        (
+            "RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER",
+            config.rate_limit.message_search_per_member_limit,
+            "searching workspace or channel messages",
         ),
     ] {
         if limit == 0 {
@@ -438,12 +466,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_work_item_handoff_notifications_enabled(
             momo_server::config::work_item_handoff_notifications_enabled_from_env(),
         )
-        // ADR-0229 D3 · R19 (#6457): channel archive/unarchive is off by default; exact `true`
-        // opens both routes. Already-archived state and auto-archive on leave are unchanged.
+        // #6772: a new workspace seats the default identity (코메토) unless an operator sets
+        // MOMO_DEFAULT_IDENTITY_SEAT to anything but `true`.
+        .with_default_identity_seat_enabled(
+            momo_server::config::default_identity_seat_enabled_from_env(),
+        )
+        // ADR-0229 D3 · R19 (#6457 · #6550): channel archive/unarchive is off by default;
+        // exact `true` (after trimming whitespace) opens both routes. Already-archived state
+        // and auto-archive on leave are unchanged.
         .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
+        // ADR-0196 증보 2026-12-02 기1 (#6504): human memory topic reads stay off by default; only
+        // an exact `MEMORY_TOPIC_READ_ENABLED=true` mounts the four topic routes.
+        .with_memory_topic_read_enabled(momo_server::config::memory_topic_read_enabled_from_env())
+        // ADR-0234 D1 (#6713): installation status endpoint (`GET /v1/status`, default off).
+        .with_status(config.status.clone())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).
@@ -488,6 +527,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(livekit) => state.with_livekit(livekit),
         None => state,
     };
+    // ADR-0229 D3 (#6646): the channel access layer ships off; exact `true` opens new
+    // direct-add read-tier grants while preserving already-stored tiers and revocations.
+    let state = state.with_channel_access_layer_enabled(
+        momo_server::config::channel_access_layer_enabled_from_env(),
+    );
     // ADR-0156 D4-④: attached only when one was actually built, so "no managed
     // substrate here" stays distinguishable from "one that cannot be reached".
     let state = match t3_provisioner {
@@ -503,6 +547,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = match config.turn.clone() {
         Some(policy) => state.with_turn(policy),
         None => state,
+    };
+    // ADR-0228 D4 금1 ②-1 (#6665): attach the internal model vault seal client
+    // talking to `momo-agent-worker` only when origin, mutual auth key, and
+    // installation id are all configured. Partial configuration warns once by
+    // variable name (never value) and keeps the three registration paths closed.
+    let state = match (
+        config.model_vault_seal.origin.as_deref(),
+        config.model_vault_seal.internal_auth_key.as_deref(),
+        config.model_vault.installation_id.as_deref(),
+    ) {
+        (Some(origin), Some(auth_key), Some(installation_id)) => {
+            match momo_provider_probe::HttpModelVaultSealClient::new(
+                origin,
+                installation_id,
+                auth_key,
+                momo_provider_probe::DEFAULT_VAULT_SEAL_TIMEOUT,
+            ) {
+                Ok(client) => {
+                    tracing::info!(
+                        origin = %origin,
+                        "internal model vault seal client configured"
+                    );
+                    state.with_model_vault_sealer(std::sync::Arc::new(client))
+                }
+                Err(reason) => {
+                    tracing::error!(
+                        reason,
+                        "failed to construct internal model vault seal client; \
+                         model key registration paths will fail closed"
+                    );
+                    state
+                }
+            }
+        }
+        (None, None, _) => state,
+        _ => {
+            tracing::warn!(
+                origin_set = config.model_vault_seal.origin.is_some(),
+                auth_key_set = config.model_vault_seal.internal_auth_key.is_some(),
+                instance_id_set = config.model_vault.installation_id.is_some(),
+                "MODEL_VAULT_SEAL_ORIGIN, MODEL_VAULT_INTERNAL_AUTH_KEY, and MOMO_INSTANCE_ID \
+                 must all be set together to enable internal model vault sealing; \
+                 model key registration paths remain fail-closed"
+            );
+            state
+        }
     };
     // ADR-0208 D5: the scheduled-message tick lives in this process, on **its own two-connection
     // pool** so it never competes with requests. It connects as the same `momo_app` role

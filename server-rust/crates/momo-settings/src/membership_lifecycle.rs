@@ -21,7 +21,10 @@
 //! What remains refusable *under* the lock — hierarchy, last owner, the status already
 //! being what was asked — is reachable only by someone who may manage members.
 
-use momo_auth::{active_workspace_role, active_workspace_role_for_update, WorkspaceRole};
+use momo_auth::{
+    active_workspace_role, active_workspace_role_for_update, revoke_member_dev_access_in_tx,
+    WorkspaceRole,
+};
 use momo_db::{DbError, PgConnection};
 use sqlx::Row;
 use uuid::Uuid;
@@ -52,6 +55,7 @@ pub enum MembershipLifecycleError {
     InvalidEmail,
     InvalidHandle,
     AgentRoleImmutable,
+    OwnerDisabledCannotAdminReinstate,
 }
 
 impl MembershipLifecycleError {
@@ -77,6 +81,9 @@ impl MembershipLifecycleError {
             Self::InvalidEmail => "email is invalid",
             Self::InvalidHandle => "handle must be 2-32 chars of a-z, 0-9, _ or -",
             Self::AgentRoleImmutable => "agent roles are fixed to member",
+            Self::OwnerDisabledCannotAdminReinstate => {
+                "cannot reinstate a personal agent disabled by its owner"
+            }
         }
     }
 }
@@ -236,13 +243,19 @@ async fn load_target(
     workspace_id: Uuid,
     member_id: Uuid,
 ) -> Result<Result<MembershipTarget, MembershipLifecycleError>, DbError> {
+    // Lock `wm` `FOR UPDATE` (removal deletes it), but keep `m` at `FOR NO KEY UPDATE`:
+    // lifecycle writes only touch non-key `member` columns (`status`, `updated_at`), so
+    // concurrent mutations/reads stay serialized while child-table FK `FOR KEY SHARE`
+    // (`message.author_member_id -> member(id)`) is not blocked when the same transaction
+    // posts a no-admin channel notice (`channel_seq`).
     let row = sqlx::query(
         "SELECT wm.id, wm.role::text, m.kind::text, m.status::text, h.email, m.handle \
            FROM workspace_membership wm \
            JOIN member m ON m.workspace_id = wm.workspace_id AND m.id = wm.member_id \
            LEFT JOIN human h ON h.workspace_id = m.workspace_id AND h.member_id = m.id \
           WHERE wm.workspace_id = $1 AND wm.member_id = $2 \
-          FOR UPDATE OF wm, m",
+          FOR UPDATE OF wm \
+          FOR NO KEY UPDATE OF m",
     )
     .bind(workspace_id)
     .bind(member_id)
@@ -263,6 +276,115 @@ async fn load_target(
         email: row.try_get("email")?,
         handle: row.try_get("handle")?,
     }))
+}
+
+/// Ownership & disable facts for a `Classified + Personal` agent target,
+/// loaded inside the membership-lifecycle transaction (#6651 · R05 · R06).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PersonalAgentLifecycleFacts {
+    owner_human_id: Option<Uuid>,
+    owner_role: Option<WorkspaceRole>,
+    owner_is_active_human: bool,
+    owner_disabled: bool,
+}
+
+async fn load_personal_agent_lifecycle_facts_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<PersonalAgentLifecycleFacts>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.owner_human_id, \
+                (a.personal_disabled_at IS NOT NULL) AS owner_disabled, \
+                owm.role::text AS owner_role, \
+                (om.id IS NOT NULL AND om.kind = 'human' AND om.status = 'active' \
+                 AND om.deleted_at IS NULL) AS owner_is_active_human \
+           FROM agent a \
+           LEFT JOIN member om \
+             ON om.workspace_id = a.workspace_id AND om.id = a.owner_human_id \
+           LEFT JOIN workspace_membership owm \
+             ON owm.workspace_id = a.workspace_id AND owm.member_id = a.owner_human_id \
+          WHERE a.workspace_id = $1 AND a.member_id = $2 \
+            AND a.classification_status = 'classified' \
+            AND a.classification = 'personal'",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let owner_role_raw: Option<String> = row.try_get("owner_role")?;
+    Ok(Some(PersonalAgentLifecycleFacts {
+        owner_human_id: row.try_get("owner_human_id")?,
+        owner_role: owner_role_raw
+            .as_deref()
+            .and_then(WorkspaceRole::from_db_label),
+        owner_is_active_human: row.try_get("owner_is_active_human")?,
+        owner_disabled: row.try_get("owner_disabled")?,
+    }))
+}
+
+/// Pure ADR-0128 hierarchy check for a non-owner workspace admin suspending,
+/// reinstating, or removing another member's `Personal` agent (ADR-0229 R06).
+fn require_can_manage_personal_agent_owner(
+    actor_id: Uuid,
+    actor_role: WorkspaceRole,
+    owner_human_id: Option<Uuid>,
+    owner_role: Option<WorkspaceRole>,
+) -> Result<(), MembershipLifecycleError> {
+    if owner_human_id == Some(actor_id) {
+        return Ok(());
+    }
+    if let Some(owner_role) = owner_role {
+        if !actor_role.can_suspend(owner_role) || !actor_role.can_remove(owner_role) {
+            return Err(MembershipLifecycleError::CannotManageEqualOrHigher);
+        }
+    }
+    Ok(())
+}
+
+/// Pure check for whether `StatusTransition` may proceed on a target whose
+/// current `member.status` is `target_status` and optional personal-agent
+/// `owner_disabled` flag is known (#6651 · R05 · R06).
+fn validate_personal_status_transition(
+    actor_id: Uuid,
+    transition: StatusTransition,
+    target_status: &str,
+    personal: Option<PersonalAgentLifecycleFacts>,
+) -> Result<(), MembershipLifecycleError> {
+    match transition {
+        StatusTransition::Suspend => {
+            if target_status == "active" {
+                Ok(())
+            } else if target_status == "suspended"
+                && personal.is_some_and(|facts| facts.owner_disabled)
+            {
+                // Escalating an owner-applied alias disable into an admin
+                // suspend clears `personal_disabled_at` via migration 123's
+                // trigger so owner alias re-enable is now refused.
+                Ok(())
+            } else {
+                Err(MembershipLifecycleError::StatusMustBe(
+                    transition.expected(),
+                ))
+            }
+        }
+        StatusTransition::Reinstate => {
+            if target_status != transition.expected() {
+                return Err(MembershipLifecycleError::StatusMustBe(
+                    transition.expected(),
+                ));
+            }
+            if let Some(facts) = personal {
+                if facts.owner_disabled && facts.owner_human_id != Some(actor_id) {
+                    return Err(MembershipLifecycleError::OwnerDisabledCannotAdminReinstate);
+                }
+            }
+            Ok(())
+        }
+    }
 }
 
 fn require_can_manage(
@@ -349,6 +471,13 @@ pub async fn change_workspace_role_in_tx(
     .bind(requested.as_db_label())
     .execute(&mut *conn)
     .await?;
+    // ADR-0216 증보 D13 · D29: becoming a guest ends every developer connection and pending
+    // browser-login code of the person in this transaction (under the membership lock already
+    // held, then the #3109 sweep lock). A connection issued as a member may carry write
+    // scopes; revoked here, it cannot come back if the person is made a member again.
+    if requested == WorkspaceRole::Guest && target.role != WorkspaceRole::Guest {
+        revoke_member_dev_access_in_tx(conn, workspace_id, target_id).await?;
+    }
     Ok(Ok(RoleChangeApplied {
         membership_id: target.membership_id,
         old_role: target.role,
@@ -500,10 +629,25 @@ pub async fn set_member_status_in_tx(
     if let Err(error) = require_can_manage(actor_id, actor_role, target_id, target.role, None) {
         return Ok(Err(error));
     }
-    if target.status != transition.expected() {
-        return Ok(Err(MembershipLifecycleError::StatusMustBe(
-            transition.expected(),
-        )));
+    let personal = if target.kind == "agent" {
+        load_personal_agent_lifecycle_facts_in_tx(conn, workspace_id, target_id).await?
+    } else {
+        None
+    };
+    if let Some(facts) = personal {
+        if let Err(error) = require_can_manage_personal_agent_owner(
+            actor_id,
+            actor_role,
+            facts.owner_human_id,
+            facts.owner_role,
+        ) {
+            return Ok(Err(error));
+        }
+    }
+    if let Err(error) =
+        validate_personal_status_transition(actor_id, transition, &target.status, personal)
+    {
+        return Ok(Err(error));
     }
     sqlx::query("UPDATE member SET status = $2::member_status, updated_at = now() WHERE id = $1")
         .bind(target_id)
@@ -516,7 +660,7 @@ pub async fn set_member_status_in_tx(
         RevokedTokens::default()
     };
     Ok(Ok(StatusChangeApplied {
-        old_status: transition.expected().to_string(),
+        old_status: target.status,
         new_status: transition.next().to_string(),
         revoked,
     }))
@@ -530,11 +674,26 @@ pub async fn remove_workspace_member_in_tx(
     ban: bool,
     reason: Option<&str>,
 ) -> Result<Result<RemoveApplied, MembershipLifecycleError>, DbError> {
-    if let Err(error) = require_workspace_admin(conn, workspace_id, actor_id, false).await? {
-        return Ok(Err(error));
+    // Pre-lock gate (#4636 + #6651 R05): refuse non-admins BEFORE acquiring
+    // the workspace membership lock UNLESS the caller is the active human owner
+    // removing their own `Personal` agent without a ban.
+    let pre_role = match require_active_member(conn, workspace_id, actor_id, false).await? {
+        Ok(role) => role,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !pre_role.is_admin() {
+        let owns_personal = !ban
+            && load_personal_agent_lifecycle_facts_in_tx(conn, workspace_id, target_id)
+                .await?
+                .is_some_and(|facts| {
+                    facts.owner_human_id == Some(actor_id) && facts.owner_is_active_human
+                });
+        if !owns_personal {
+            return Ok(Err(MembershipLifecycleError::WorkspaceAdminRequired));
+        }
     }
     lock_membership_mutation(conn, workspace_id).await?;
-    let actor_role = match require_workspace_admin(conn, workspace_id, actor_id, true).await? {
+    let actor_role = match require_active_member(conn, workspace_id, actor_id, true).await? {
         Ok(role) => role,
         Err(error) => return Ok(Err(error)),
     };
@@ -542,13 +701,38 @@ pub async fn remove_workspace_member_in_tx(
         Ok(target) => target,
         Err(error) => return Ok(Err(error)),
     };
-    if target.role == WorkspaceRole::Owner {
-        if let Err(error) = refuse_last_owner(conn, workspace_id, target_id).await? {
+    let personal = if target.kind == "agent" {
+        load_personal_agent_lifecycle_facts_in_tx(conn, workspace_id, target_id).await?
+    } else {
+        None
+    };
+    if actor_role.is_admin() {
+        if target.role == WorkspaceRole::Owner {
+            if let Err(error) = refuse_last_owner(conn, workspace_id, target_id).await? {
+                return Ok(Err(error));
+            }
+        }
+        if let Err(error) = require_can_manage(actor_id, actor_role, target_id, target.role, None) {
             return Ok(Err(error));
         }
-    }
-    if let Err(error) = require_can_manage(actor_id, actor_role, target_id, target.role, None) {
-        return Ok(Err(error));
+        if let Some(facts) = personal {
+            if let Err(error) = require_can_manage_personal_agent_owner(
+                actor_id,
+                actor_role,
+                facts.owner_human_id,
+                facts.owner_role,
+            ) {
+                return Ok(Err(error));
+            }
+        }
+    } else {
+        let owns_personal = !ban
+            && personal.is_some_and(|facts| {
+                facts.owner_human_id == Some(actor_id) && facts.owner_is_active_human
+            });
+        if !owns_personal {
+            return Ok(Err(MembershipLifecycleError::WorkspaceAdminRequired));
+        }
     }
     if ban {
         if let Err(error) = insert_ban(
@@ -664,9 +848,42 @@ pub async fn leave_channel_in_tx(
     channel_id: Uuid,
     member_id: Uuid,
 ) -> Result<Result<ChannelLeaveApplied, MembershipLifecycleError>, DbError> {
-    if let Err(error) = require_active_member(conn, workspace_id, member_id, true).await? {
+    // 1. Refuse before taking the workspace membership lock (module docs).
+    if let Err(error) = require_active_member(conn, workspace_id, member_id, false).await? {
         return Ok(Err(error));
     }
+    let preflight: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT ms.id, c.kind::text \
+           FROM membership ms \
+           JOIN channel c \
+             ON c.id = ms.channel_id \
+            AND c.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = $1 \
+            AND ms.channel_id = $2 \
+            AND ms.member_id = $3 \
+            AND ms.left_at IS NULL \
+            AND c.archived_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((_, preflight_kind)) = preflight else {
+        return Ok(Err(MembershipLifecycleError::ChannelMembershipNotFound));
+    };
+    if preflight_kind == "dm" {
+        return Ok(Err(MembershipLifecycleError::DirectMessageLeaveForbidden));
+    }
+
+    // 2. Serialize with workspace departures, role changes, and channel removals
+    // (`L0: lock_membership_mutation` -> `L1: membership` -> `L2: member`, #6564).
+    lock_membership_mutation(conn, workspace_id).await?;
+
+    // Keep `c` at `FOR NO KEY UPDATE`: auto-archive only updates non-key columns
+    // (`archived_at`, `updated_at`), so concurrent channel sends taking `channel_seq` then
+    // `message.channel_id` FK `FOR KEY SHARE` are not blocked when this tx posts a no-admin
+    // notice (`momo-messaging/src/dm.rs` `rename_group_dm_in_tx` precedent).
     let row = sqlx::query(
         "SELECT ms.id, c.kind::text \
            FROM membership ms \
@@ -678,13 +895,17 @@ pub async fn leave_channel_in_tx(
             AND ms.member_id = $3 \
             AND ms.left_at IS NULL \
             AND c.archived_at IS NULL \
-          FOR UPDATE OF ms, c",
+          FOR UPDATE OF ms \
+          FOR NO KEY UPDATE OF c",
     )
     .bind(workspace_id)
     .bind(channel_id)
     .bind(member_id)
     .fetch_optional(&mut *conn)
     .await?;
+    if let Err(error) = require_active_member(conn, workspace_id, member_id, true).await? {
+        return Ok(Err(error));
+    }
     let Some(row) = row else {
         return Ok(Err(MembershipLifecycleError::ChannelMembershipNotFound));
     };
@@ -791,5 +1012,99 @@ mod tests {
             MembershipLifecycleError::AgentRoleImmutable.as_swift_message(),
             "agent roles are fixed to member"
         );
+    }
+
+    #[test]
+    fn personal_agent_lifecycle_enforces_owner_hierarchy_and_owner_disable_boundary() {
+        let owner = Uuid::from_u128(1);
+        let admin = Uuid::from_u128(2);
+        // ADR-0128 hierarchy on personal agent's owner role.
+        assert!(require_can_manage_personal_agent_owner(
+            admin,
+            WorkspaceRole::Admin,
+            Some(owner),
+            Some(WorkspaceRole::Member)
+        )
+        .is_ok());
+        assert!(require_can_manage_personal_agent_owner(
+            admin,
+            WorkspaceRole::Admin,
+            Some(owner),
+            None
+        )
+        .is_ok());
+        assert_eq!(
+            require_can_manage_personal_agent_owner(
+                admin,
+                WorkspaceRole::Admin,
+                Some(owner),
+                Some(WorkspaceRole::Owner)
+            ),
+            Err(MembershipLifecycleError::CannotManageEqualOrHigher)
+        );
+        assert_eq!(
+            require_can_manage_personal_agent_owner(
+                admin,
+                WorkspaceRole::Admin,
+                Some(owner),
+                Some(WorkspaceRole::Admin)
+            ),
+            Err(MembershipLifecycleError::CannotManageEqualOrHigher)
+        );
+        assert!(require_can_manage_personal_agent_owner(
+            owner,
+            WorkspaceRole::Admin,
+            Some(owner),
+            Some(WorkspaceRole::Admin)
+        )
+        .is_ok());
+
+        let base_facts = PersonalAgentLifecycleFacts {
+            owner_human_id: Some(owner),
+            owner_role: Some(WorkspaceRole::Member),
+            owner_is_active_human: true,
+            owner_disabled: true,
+        };
+        let owner_disabled_facts = Some(base_facts);
+        let admin_suspended_facts = Some(PersonalAgentLifecycleFacts {
+            owner_disabled: false,
+            ..base_facts
+        });
+        // Escalating an owner-disabled agent to admin-suspend is allowed once;
+        // repeating suspend on an already admin-suspended agent is refused (StatusMustBe).
+        assert!(validate_personal_status_transition(
+            admin,
+            StatusTransition::Suspend,
+            "suspended",
+            owner_disabled_facts
+        )
+        .is_ok());
+        assert_eq!(
+            validate_personal_status_transition(
+                admin,
+                StatusTransition::Suspend,
+                "suspended",
+                admin_suspended_facts
+            ),
+            Err(MembershipLifecycleError::StatusMustBe("active"))
+        );
+        // Non-owner admin cannot reinstate a personal agent that was disabled by its owner.
+        assert_eq!(
+            validate_personal_status_transition(
+                admin,
+                StatusTransition::Reinstate,
+                "suspended",
+                owner_disabled_facts
+            ),
+            Err(MembershipLifecycleError::OwnerDisabledCannotAdminReinstate)
+        );
+        // Admin CAN reinstate an agent suspended by an admin.
+        assert!(validate_personal_status_transition(
+            admin,
+            StatusTransition::Reinstate,
+            "suspended",
+            admin_suspended_facts
+        )
+        .is_ok());
     }
 }

@@ -297,25 +297,14 @@ pub async fn list_read_state(
         .collect())
 }
 
-/// [`list_read_state`] plus `latest_readable_seq` and the requester's own `closed_at_seq`
-/// (ADR-0177 증보 D8, #4227).
+/// The `list_read_state_projection` query.
 ///
-/// The `dm_closure` join is a `LEFT JOIN` on (workspace, channel, member = the requester). RLS
-/// only separates workspaces, so that member predicate is the whole of the member boundary: without
-/// it one member's closure would ride another member's rows (and a second closer would duplicate the
-/// row). `dm_closure`'s primary key `(member_id, channel_id)` makes the join at most one row.
-///
-/// ADR-0124 증보 4 (#5667) adds `followed_unread_reply_count` from a **second statement** that owns
-/// the `thread_follow` side ([`crate::thread_follow::followed_unread_by_channel_in_tx`]), so the
-/// statement above — and every value it returns — stays exactly as it was. Only channels that have a
-/// line here get a number: a channel the member left, or that is archived, counts nowhere.
-pub async fn list_read_state_projection(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    member_id: Uuid,
-) -> Result<Vec<ReadStateProjection>, DbError> {
-    let rows = sqlx::query(
-        "SELECT c.id AS channel_id, \
+/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
+/// evaluate `THEN` when `WHEN` is false, so active rooms and non-DM channels
+/// never invoke `dm_is_group(c)` (#6585).
+const LIST_READ_STATE_PROJECTION_SQL: &str = "SELECT c.id AS channel_id, \
                 COALESCE(rs.last_read_seq, 0)::bigint AS last_read_seq, \
                 COALESCE(cs.last_seq, 0)::bigint AS latest_seq, \
                 GREATEST(COALESCE(cs.last_seq, 0) - COALESCE(rs.last_read_seq, 0), 0)::bigint \
@@ -343,17 +332,37 @@ pub async fn list_read_state_projection(
             AND dc.workspace_id = $1 \
           WHERE ms.member_id = $2 \
             AND ms.left_at IS NULL \
-            AND NOT ( \
-              dm_is_group(c) \
-              AND COALESCE(cs.last_readable_seq, 0) = 0 \
-              AND c.created_by IS DISTINCT FROM $2 \
-            ) \
-          ORDER BY ms.joined_at, c.id",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .fetch_all(&mut *conn)
-    .await?;
+            AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END \
+          ORDER BY ms.joined_at, c.id";
+
+/// [`list_read_state`] plus `latest_readable_seq` and the requester's own `closed_at_seq`
+/// (ADR-0177 증보 D8, #4227).
+///
+/// The `dm_closure` join is a `LEFT JOIN` on (workspace, channel, member = the requester). RLS
+/// only separates workspaces, so that member predicate is the whole of the member boundary: without
+/// it one member's closure would ride another member's rows (and a second closer would duplicate the
+/// row). `dm_closure`'s primary key `(member_id, channel_id)` makes the join at most one row.
+///
+/// ADR-0124 증보 4 (#5667) adds `followed_unread_reply_count` from a **second statement** that owns
+/// the `thread_follow` side ([`crate::thread_follow::followed_unread_by_channel_in_tx`]), so the
+/// statement above — and every value it returns — stays exactly as it was. Only channels that have a
+/// line here get a number: a channel the member left, or that is archived, counts nowhere.
+pub async fn list_read_state_projection(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Vec<ReadStateProjection>, DbError> {
+    let rows = sqlx::query(LIST_READ_STATE_PROJECTION_SQL)
+        .bind(workspace_id)
+        .bind(member_id)
+        .fetch_all(&mut *conn)
+        .await?;
     let followed_unread =
         crate::thread_follow::followed_unread_by_channel_in_tx(&mut *conn, workspace_id, member_id)
             .await?;
@@ -1082,5 +1091,42 @@ mod tests {
         let id = Uuid::from_u128(6);
         assert!(!contains_mention("@ hello", "", "", id));
         assert!(!contains_mention("<@> hello", "   ", "  ", id));
+    }
+
+    /// #6585 Acceptance #2: `LIST_READ_STATE_PROJECTION_SQL` must gate
+    /// `dm_is_group(c)` inside a `CASE WHEN` whose cheap
+    /// `COALESCE(cs.last_readable_seq, 0) = 0` check runs first.
+    #[test]
+    fn read_state_guard_checks_readable_seq_before_dm_is_group() {
+        let case_pos = LIST_READ_STATE_PROJECTION_SQL
+            .find("AND CASE")
+            .expect("LIST_READ_STATE_PROJECTION_SQL must guard dm_is_group(c) with CASE WHEN");
+        let guard = &LIST_READ_STATE_PROJECTION_SQL[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            LIST_READ_STATE_PROJECTION_SQL
+                .matches("dm_is_group")
+                .count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
     }
 }

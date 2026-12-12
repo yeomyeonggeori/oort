@@ -1,0 +1,8 @@
+# work-item-handoff-lockdown (#6499; ADR-0222 F1 · ADR-0229 R61·R62·R71): momo_app alone holds
+# SELECT/INSERT/UPDATE on all three tables (also measured by work_item_handoff_pg).
+work_item_handoff
+work_item_handoff_notification
+work_item_held_question
+allow work_item_handoff momo_app SELECT,INSERT,UPDATE
+allow work_item_handoff_notification momo_app SELECT,INSERT,UPDATE
+allow work_item_held_question momo_app SELECT,INSERT,UPDATE

@@ -1,0 +1,6 @@
+# agent-channel-read-grant-lockdown (#6646; ADR-0229 D1-5 · D3 · R24 · R30 · R31): momo_app alone
+# holds minimal privileges on both tables (also measured by channel_read_grant_pg and tenant_catalog_pg).
+agent_channel_read_grant
+agent_channel_read_migration
+allow agent_channel_read_grant momo_app SELECT,INSERT,UPDATE
+allow agent_channel_read_migration momo_app SELECT,INSERT

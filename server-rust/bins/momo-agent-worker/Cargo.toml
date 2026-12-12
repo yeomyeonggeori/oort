@@ -56,6 +56,13 @@ momo-t3 = { path = "../../crates/momo-t3" }
 # to Centrifugo — the reply reaches clients through the message write path →
 # outbox → relay, like every other message.
 reqwest.workspace = true
+# ADR-0205 증보 2026-12-10 §2-3 (#6853): the GitHub gate signs its App JWT (RS256) with the App's own key.
+# Already in the workspace (momo-auth, momo-drive, momo-server): no new crate in the graph.
+jsonwebtoken.workspace = true
+# ADR-0228 D4 금1 ②-1 (#6665): internal-only HTTP door (`POST /internal/v1/model-vault/seal`)
+# on the private network so `momo-server` delegates model key sealing to this worker without
+# ever holding direct seal calls. Never exposed on a public port.
+axum.workspace = true
 
 # #4970 (ADR-0201 증보 v3 B6-1, ADR-0151 증보 4): the helper reads an attachment. `lopdf` (MIT) pulls a
 # PDF's letters out — and is called **only** inside the supervised child process this binary re-executes

@@ -1,0 +1,2616 @@
+//! #6645 (ADR-0229 D2 권1) — real-endpoint permission matrix conformance tests
+//! against an isolated PostgreSQL 18 (`momo_app` NOBYPASSRLS runtime role).
+//!
+//! Each test reads its expected 7-role verdicts directly from the single-source matrix file
+//! `docs/api/permission-matrix.golden.json`, drives all 7 roles against the real Axum router:
+//!   - `○` (allow): positive allow assertion on the real route;
+//!   - `×` (deny): negative refusal assertion with zero unintended state mutation;
+//!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
+//!     when each required condition is dropped one at a time.
+//!
+//! Covered `verified` rows (9 rows):
+//!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
+//!   - `R22` (`r22_archived_channel_new_post_matrix`)
+//!   - `R35` (`r35_server_default_key_management_matrix`)
+//!   - `R42` (`r42_legacy_assigned_key_issue_and_list_matrix`)
+//!   - `R47` (`r47_workspace_app_install_toggle_uninstall_matrix`)
+//!   - `R59` (`r59_work_item_read_matrix`)
+//!   - `R60` (`r60_work_item_create_matrix`)
+//!   - `R61` (`r61_open_work_item_reassign_and_close_matrix`)
+//!   - `R71` (`r71_departure_handoff_reassignment_matrix`)
+//!   - `R88` (`r88_personal_external_registration_matrix`)
+//!
+//! `#[ignore]` — requires an isolated PostgreSQL 18 (superuser `DATABASE_URL`). Run with:
+//!   DATABASE_URL=postgres://momo:momo@127.0.0.1:26645/momo \
+//!     cargo test --manifest-path server-rust/Cargo.toml -p momo-server \
+//!     --test permission_matrix_pg -- --ignored --test-threads=1
+
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use common::{
+    login, serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD,
+};
+use momo_db::sqlx;
+use momo_db::PgPool;
+use momo_server::config::SettingsConfig;
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool_with_max, test_lock,
+};
+use reqwest::Method;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+const MATRIX_JSON: &str = include_str!("../../../../docs/api/permission-matrix.golden.json");
+const TEST_PROVIDER_MASTER_KEY: &str = "permission-matrix-6645-provider-master-key";
+const OPERATOR_GATEWAY_BASE: &str = "https://operator-gateway.example/v1";
+const GITHUB_PLUGIN: &str = "com.momo.plugins.github";
+
+const ALL_SEVEN_ROLES: [&str; 7] = [
+    "workspace_admin",
+    "channel_admin",
+    "member",
+    "guest",
+    "owner",
+    "self_agent",
+    "operator",
+];
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MatrixDoc {
+    rows: Vec<MatrixRow>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MatrixRow {
+    id: String,
+    roles: BTreeMap<String, String>,
+    status: String,
+    ledger: MatrixLedger,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MatrixLedger {
+    #[serde(default)]
+    tests: Vec<String>,
+}
+
+fn load_verified_row(row_id: &str, test_fn: &str) -> MatrixRow {
+    let doc: MatrixDoc =
+        serde_json::from_str(MATRIX_JSON).expect("docs/api/permission-matrix.golden.json parses");
+    let row = doc
+        .rows
+        .into_iter()
+        .find(|r| r.id == row_id)
+        .unwrap_or_else(|| panic!("row {row_id} must exist in permission-matrix.golden.json"));
+    assert_eq!(
+        row.status, "verified",
+        "row {row_id} must be marked verified in permission-matrix.golden.json"
+    );
+    let expected_selector =
+        format!("server-rust/bins/momo-server/tests/permission_matrix_pg.rs#{test_fn}");
+    assert!(
+        row.ledger.tests.iter().any(|sel| sel == &expected_selector),
+        "row {row_id} ledger must reference {expected_selector}, got {:?}",
+        row.ledger.tests
+    );
+    row
+}
+
+fn expect_verdict(
+    row: &MatrixRow,
+    role: &'static str,
+    want: &str,
+    tested: &mut BTreeSet<&'static str>,
+) {
+    let got = row
+        .roles
+        .get(role)
+        .unwrap_or_else(|| panic!("row {} missing role {role}", row.id));
+    assert_eq!(
+        got, want,
+        "matrix verdict mismatch on {}.{} (table={}, test expected={})",
+        row.id, role, got, want
+    );
+    tested.insert(role);
+}
+
+fn assert_all_seven_roles_measured(row_id: &str, tested: &BTreeSet<&'static str>) {
+    let expected: BTreeSet<&'static str> = ALL_SEVEN_ROLES.into_iter().collect();
+    assert_eq!(
+        tested,
+        &expected,
+        "{row_id} must measure all 7 roles; missing={:?}",
+        expected.difference(tested).collect::<Vec<_>>()
+    );
+}
+
+struct Human {
+    id: Uuid,
+    email: String,
+}
+
+struct SevenActors {
+    workspace: Uuid,
+    workspace_admin: (Human, String),
+    channel_admin: (Human, String),
+    member: (Human, String),
+    guest: (Human, String),
+    owner: (Human, String),
+    self_agent: (Uuid, String),
+    /// Pure installation operator in a separate operator workspace (`op_ws` owner +
+    /// `PLATFORM_ADMIN_EMAILS`, zero membership in target `workspace`).
+    operator: (Human, String),
+    /// Regular `member` of target `workspace` carrying BOTH installation-operator credentials
+    /// (`PLATFORM_ADMIN_EMAILS` + `platform:read` `FullPersonSession` token). Used on
+    /// `operator = ×` rows so any regression leaking operator status into workspace authorization
+    /// is caught inside the target workspace instead of failing early at `workspace_scope`.
+    ws_member_operator: (Human, String),
+    /// `guest` of target `workspace` carrying BOTH installation-operator credentials
+    /// (`PLATFORM_ADMIN_EMAILS` + `platform:read` `FullPersonSession` token), used where a regular
+    /// `member` is conditionally allowed (R60) to verify operator status never overrides guest
+    /// refusal.
+    ws_guest_operator: (Human, String),
+}
+
+impl SevenActors {
+    fn token(&self, role: &str) -> &str {
+        match role {
+            "workspace_admin" => &self.workspace_admin.1,
+            "channel_admin" => &self.channel_admin.1,
+            "member" => &self.member.1,
+            "guest" => &self.guest.1,
+            "owner" => &self.owner.1,
+            "self_agent" => &self.self_agent.1,
+            "operator" => &self.operator.1,
+            other => panic!("unknown role {other}"),
+        }
+    }
+}
+
+struct Rig {
+    su: PgPool,
+    base: String,
+    http: reqwest::Client,
+    actors: SevenActors,
+}
+
+async fn seed_workspace(su: &PgPool, hint: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    let slug = format!("pm-{hint}-{id}");
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(&slug)
+        .bind(format!("Permission Matrix {hint}"))
+        .execute(su)
+        .await
+        .expect("seed workspace");
+    id
+}
+
+async fn seed_human(su: &PgPool, workspace: Uuid, role: &str, label: &str) -> Human {
+    let id = Uuid::new_v4();
+    let suffix = &id.simple().to_string()[..8];
+    let email = format!("{label}-{suffix}@matrix.test");
+    let handle = format!("{label}-{suffix}");
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'human', $3, $4)",
+    )
+    .bind(id)
+    .bind(workspace)
+    .bind(label)
+    .bind(&handle)
+    .execute(su)
+    .await
+    .expect("seed human member");
+    sqlx::query(
+        "INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) \
+         VALUES ($1, $2, $3, true, momo_password_hash($4))",
+    )
+    .bind(id)
+    .bind(workspace)
+    .bind(&email)
+    .bind(TEST_PASSWORD)
+    .execute(su)
+    .await
+    .expect("seed human");
+    sqlx::query(&format!(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, '{role}')"
+    ))
+    .bind(workspace)
+    .bind(id)
+    .execute(su)
+    .await
+    .expect("seed workspace_membership");
+    Human { id, email }
+}
+
+async fn seed_agent(su: &PgPool, workspace: Uuid, owner: Uuid) -> Uuid {
+    let agent = Uuid::new_v4();
+    let handle = format!("ag-{}", &agent.simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', $3, $4)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind("matrix-agent")
+    .bind(&handle)
+    .execute(su)
+    .await
+    .expect("seed agent member");
+    sqlx::query(
+        "INSERT INTO agent \
+           (member_id, workspace_id, model, base_url, max_concurrent_runs, max_run_steps, owner_human_id) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 2, 50, $3)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("seed agent");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("seed agent workspace_membership");
+    agent
+}
+
+async fn bearer_for_agent(su: &PgPool, workspace: Uuid, agent: Uuid) -> String {
+    let token = format!(
+        "momo_agent_v1.{}.{}{}",
+        workspace.hyphenated(),
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    assert_eq!(
+        momo_auth::agent_bearer_workspace_id(&token),
+        Some(workspace),
+        "agent bearer parses as valid momo_agent_v1"
+    );
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, subject_member_id, \
+                            token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, NULL, digest($3::text, 'sha256'), \
+                 ARRAY['messages:write','messages:read']::text[], 'matrix-test')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(&token)
+    .execute(su)
+    .await
+    .expect("seed agent token");
+    token
+}
+
+async fn seed_channel(
+    su: &PgPool,
+    workspace: Uuid,
+    kind: &str,
+    name: &str,
+    archived: bool,
+    creator: Uuid,
+) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, dm_key, created_by, archived_at, browse_listed) \
+         VALUES ($1, $2, $3::channel_kind, $4, NULL, $5, \
+                 CASE WHEN $6 THEN now() ELSE NULL END, \
+                 ($3::channel_kind = 'public'))",
+    )
+    .bind(id)
+    .bind(workspace)
+    .bind(kind)
+    .bind(name)
+    .bind(creator)
+    .bind(archived)
+    .execute(su)
+    .await
+    .expect("seed channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(id)
+        .bind(workspace)
+        .execute(su)
+        .await
+        .expect("seed channel_seq");
+    id
+}
+
+async fn join_channel(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uuid, role: &str) {
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, $4::membership_role) \
+         ON CONFLICT (channel_id, member_id) DO UPDATE SET role = EXCLUDED.role, left_at = NULL",
+    )
+    .bind(workspace)
+    .bind(channel)
+    .bind(member)
+    .bind(role)
+    .execute(su)
+    .await
+    .expect("seed channel membership");
+}
+
+async fn mint_operator_session_token(su: &PgPool, workspace: Uuid, member: Uuid) -> String {
+    let scopes = vec!["platform:read".to_string()];
+    let jwt = momo_auth::sign_access(member, workspace, &scopes, TEST_JWT_SECRET)
+        .expect("sign operator session access token")
+        .token;
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'session', $2, digest($3::text, 'sha256'), $4, 'matrix-operator-session')",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(&jwt)
+    .bind(&scopes)
+    .execute(su)
+    .await
+    .expect("record operator session token");
+    jwt
+}
+
+async fn seat_channel_admin_in_workspace(
+    su: &PgPool,
+    workspace: Uuid,
+    creator: Uuid,
+    channel_admin: Uuid,
+    name: &str,
+) -> Uuid {
+    let ch = seed_channel(su, workspace, "public", name, false, creator).await;
+    join_channel(su, workspace, ch, creator, "owner").await;
+    join_channel(su, workspace, ch, channel_admin, "admin").await;
+    ch
+}
+
+async fn boot_rig(hint: &str) -> Rig {
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(8).await;
+    let app = momo_app_pool_with_max(8).await;
+
+    let ws = seed_workspace(&su, hint).await;
+    let op_ws = seed_workspace(&su, &format!("{hint}-op")).await;
+
+    let workspace_admin = seed_human(&su, ws, "owner", "ws-admin").await;
+    let channel_admin = seed_human(&su, ws, "member", "ch-admin").await;
+    let member = seed_human(&su, ws, "member", "member").await;
+    let guest = seed_human(&su, ws, "guest", "guest").await;
+    let owner = seed_human(&su, ws, "member", "agent-owner").await;
+    let agent = seed_agent(&su, ws, owner.id).await;
+    let agent_token = bearer_for_agent(&su, ws, agent).await;
+    // Pure installation operator: verified owner of a separate operator workspace listed in
+    // PLATFORM_ADMIN_EMAILS, holding ZERO membership/role inside target workspace `ws`.
+    let operator = seed_human(&su, op_ws, "owner", "inst-op").await;
+    // In-workspace regular member & guest carrying BOTH installation-operator credentials
+    // (`PLATFORM_ADMIN_EMAILS` + `platform:read` full session) so `operator = ×` rows test
+    // target-workspace authorization directly rather than only cross-workspace rejection.
+    let ws_member_operator = seed_human(&su, ws, "member", "ws-mem-op").await;
+    let ws_guest_operator = seed_human(&su, ws, "guest", "ws-guest-op").await;
+
+    let state = AppState::new(
+        app,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_channel_archive_enabled(true)
+    .with_work_item_handoff_notifications_enabled(true)
+    .with_settings(SettingsConfig {
+        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
+        env_provider: momo_settings::ProviderConfig {
+            base_url: OPERATOR_GATEWAY_BASE.to_string(),
+            ..momo_settings::ProviderConfig::default()
+        },
+        platform_admin_emails: vec![
+            operator.email.to_ascii_lowercase(),
+            ws_member_operator.email.to_ascii_lowercase(),
+            ws_guest_operator.email.to_ascii_lowercase(),
+        ],
+        environment: "local".to_string(),
+    });
+    let base = serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await;
+    let http = reqwest::Client::new();
+
+    let ws_admin_jwt = login(&http, &base, ws, &workspace_admin.email).await;
+    let ch_admin_jwt = login(&http, &base, ws, &channel_admin.email).await;
+    let member_jwt = login(&http, &base, ws, &member.email).await;
+    let guest_jwt = login(&http, &base, ws, &guest.email).await;
+    let owner_jwt = login(&http, &base, ws, &owner.email).await;
+    let operator_jwt = login(&http, &base, op_ws, &operator.email).await;
+    let ws_member_operator_jwt = mint_operator_session_token(&su, ws, ws_member_operator.id).await;
+    let ws_guest_operator_jwt = mint_operator_session_token(&su, ws, ws_guest_operator.id).await;
+
+    Rig {
+        su,
+        base,
+        http,
+        actors: SevenActors {
+            workspace: ws,
+            workspace_admin: (workspace_admin, ws_admin_jwt),
+            channel_admin: (channel_admin, ch_admin_jwt),
+            member: (member, member_jwt),
+            guest: (guest, guest_jwt),
+            owner: (owner, owner_jwt),
+            self_agent: (agent, agent_token),
+            operator: (operator, operator_jwt),
+            ws_member_operator: (ws_member_operator, ws_member_operator_jwt),
+            ws_guest_operator: (ws_guest_operator, ws_guest_operator_jwt),
+        },
+    }
+}
+
+async fn call_json(
+    http: &reqwest::Client,
+    method: Method,
+    url: String,
+    token: &str,
+    body: Option<Value>,
+) -> (u16, Value) {
+    let mut req = http.request(method, url).bearer_auth(token);
+    if let Some(body) = body {
+        req = req.json(&body);
+    }
+    let resp = req.send().await.expect("http send");
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap_or_default();
+    let parsed = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    (status, parsed)
+}
+
+async fn create_work_item(
+    http: &reqwest::Client,
+    base: &str,
+    ws: Uuid,
+    token: &str,
+    home_channel_id: Uuid,
+    title: &str,
+) -> i64 {
+    let (status, body) = call_json(
+        http,
+        Method::POST,
+        format!("{base}/v1/workspaces/{ws}/work-items"),
+        token,
+        Some(json!({
+            "title": title,
+            "homeChannelId": home_channel_id.to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, 201, "create work item {title}: {body}");
+    body["workItem"]["number"]
+        .as_i64()
+        .expect("workItem.number")
+}
+
+// ===========================================================================
+// R19: 채널 보관·되살리기 (◐ ○ × × × × ×)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r19_channel_archive_and_unarchive_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R19", "r19_channel_archive_and_unarchive_matrix");
+    let rig = boot_rig("r19").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    let pub_ch = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r19-public",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let priv_in_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r19-priv-in",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let priv_out_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r19-priv-out",
+        false,
+        rig.actors.channel_admin.0.id,
+    )
+    .await;
+
+    // Seat actors in public + priv_in_ch; omit workspace_admin from priv_out_ch.
+    for ch in [pub_ch, priv_in_ch] {
+        join_channel(&rig.su, ws, ch, rig.actors.workspace_admin.0.id, "owner").await;
+        join_channel(&rig.su, ws, ch, rig.actors.channel_admin.0.id, "admin").await;
+        join_channel(&rig.su, ws, ch, rig.actors.member.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.guest.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.owner.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.self_agent.0, "member").await;
+        join_channel(
+            &rig.su,
+            ws,
+            ch,
+            rig.actors.ws_member_operator.0.id,
+            "member",
+        )
+        .await;
+    }
+    join_channel(
+        &rig.su,
+        ws,
+        priv_out_ch,
+        rig.actors.channel_admin.0.id,
+        "admin",
+    )
+    .await;
+
+    let archive_url = |ch: Uuid| format!("{}/v1/workspaces/{ws}/channels/{ch}/archive", rig.base);
+    let unarchive_url =
+        |ch: Uuid| format!("{}/v1/workspaces/{ws}/channels/{ch}/unarchive", rig.base);
+
+    // workspace_admin (◐): public OK, private-inside OK, private-outside 404 on both archive & unarchive.
+    expect_verdict(&row, "workspace_admin", "◐", &mut tested);
+    for ch in [pub_ch, priv_in_ch] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            archive_url(ch),
+            rig.actors.token("workspace_admin"),
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "R19 ws_admin archive {ch}: {body}");
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            unarchive_url(ch),
+            rig.actors.token("workspace_admin"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(st, 200, "R19 ws_admin unarchive {ch}: {body}");
+    }
+    let (st, _) = call_json(
+        &rig.http,
+        Method::POST,
+        archive_url(priv_out_ch),
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        st, 404,
+        "R19 ws_admin outside private channel must be refused (404)"
+    );
+
+    // channel_admin (○): archives & unarchives both public and private target channels.
+    expect_verdict(&row, "channel_admin", "○", &mut tested);
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        archive_url(priv_out_ch),
+        rig.actors.token("channel_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "R19 channel_admin archive private: {body}");
+    // Missing condition for workspace_admin on unarchive as well (outside archived private channel).
+    let (st, _) = call_json(
+        &rig.http,
+        Method::POST,
+        unarchive_url(priv_out_ch),
+        rig.actors.token("workspace_admin"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(
+        st, 404,
+        "R19 ws_admin outside archived private channel unarchive must be refused (404)"
+    );
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        unarchive_url(priv_out_ch),
+        rig.actors.token("channel_admin"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, 200, "R19 channel_admin unarchive private: {body}");
+
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        archive_url(pub_ch),
+        rig.actors.token("channel_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "R19 channel_admin archive public: {body}");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        unarchive_url(pub_ch),
+        rig.actors.token("channel_admin"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, 200, "R19 channel_admin unarchive public: {body}");
+
+    // × roles: refused on archive of live public channel AND on unarchive of archived public channel.
+    // For `operator`, verify BOTH an in-workspace regular member carrying operator credentials
+    // (catches operator privilege leakage inside `ws`) and a pure outside-workspace operator.
+    for deny_role in ["member", "guest", "owner", "self_agent", "operator"] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            archive_url(pub_ch),
+            rig.actors.token(deny_role),
+            None,
+        )
+        .await;
+        assert_eq!(st, 403, "R19 {deny_role} archive must be 403: {body}");
+    }
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        archive_url(pub_ch),
+        &rig.actors.ws_member_operator.1,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R19 in-workspace member with operator credentials archive must be 403: {body}"
+    );
+    let (st, _) = call_json(
+        &rig.http,
+        Method::POST,
+        archive_url(pub_ch),
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    for deny_role in ["member", "guest", "owner", "self_agent", "operator"] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            unarchive_url(pub_ch),
+            rig.actors.token(deny_role),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(st, 403, "R19 {deny_role} unarchive must be 403: {body}");
+    }
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        unarchive_url(pub_ch),
+        &rig.actors.ws_member_operator.1,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R19 in-workspace member with operator credentials unarchive must be 403: {body}"
+    );
+
+    assert_all_seven_roles_measured("R19", &tested);
+}
+
+// ===========================================================================
+// R22: 보관한 채널에 새 글·알림·호출 보내기 (× × × × × × ×) — ADR-0229 권1: 일곱 거절과
+// 보관 해제 뒤 권한 있는 멤버의 쓰기 성공을 짝짓는다 (#6666).
+// ===========================================================================
+
+async fn r22_message_count(su: &PgPool, channel: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+        .bind(channel)
+        .fetch_one(su)
+        .await
+        .expect("count messages")
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6666 archived channel writes)"]
+async fn r22_archived_channel_new_post_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R22", "r22_archived_channel_new_post_matrix");
+    let rig = boot_rig("r22").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    let ch = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r22-public",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    join_channel(&rig.su, ws, ch, rig.actors.workspace_admin.0.id, "owner").await;
+    join_channel(&rig.su, ws, ch, rig.actors.channel_admin.0.id, "admin").await;
+    join_channel(&rig.su, ws, ch, rig.actors.member.0.id, "member").await;
+    join_channel(&rig.su, ws, ch, rig.actors.guest.0.id, "member").await;
+    join_channel(&rig.su, ws, ch, rig.actors.owner.0.id, "member").await;
+    join_channel(&rig.su, ws, ch, rig.actors.self_agent.0, "member").await;
+    join_channel(
+        &rig.su,
+        ws,
+        ch,
+        rig.actors.ws_member_operator.0.id,
+        "member",
+    )
+    .await;
+    // A private channel the plain member does not sit in: its answer must not change.
+    let hidden = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r22-hidden",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    join_channel(
+        &rig.su,
+        ws,
+        hidden,
+        rig.actors.workspace_admin.0.id,
+        "owner",
+    )
+    .await;
+
+    let send_url = |ch: Uuid| format!("{}/v1/workspaces/{ws}/channels/{ch}/messages", rig.base);
+    let history_url = format!("{}/v1/workspaces/{ws}/channels/{ch}/messages", rig.base);
+    let send_body = |label: &str| json!({ "clientMsgId": Uuid::new_v4(), "body": label });
+    let in_channel = [
+        "workspace_admin",
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+    ];
+
+    // Positive control BEFORE the archive: every seated role can post here, so each refusal
+    // below is the archive's and nothing else's.
+    for role in in_channel {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            send_url(ch),
+            rig.actors.token(role),
+            Some(send_body("before")),
+        )
+        .await;
+        assert_eq!(st, 201, "R22 {role} posts before archive: {body}");
+    }
+    let (hidden_before_status, hidden_before_body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(hidden),
+        rig.actors.token("member"),
+        Some(send_body("hidden")),
+    )
+    .await;
+    let (st, history_before) = call_json(
+        &rig.http,
+        Method::GET,
+        history_url.clone(),
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+
+    for target in [ch, hidden] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            format!("{}/v1/workspaces/{ws}/channels/{target}/archive", rig.base),
+            rig.actors.token("workspace_admin"),
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "R22 archive {target}: {body}");
+    }
+    let stored = r22_message_count(&rig.su, ch).await;
+
+    // × for all seven: 409 channel_archived and zero rows written.
+    for role in in_channel {
+        expect_verdict(&row, role, "×", &mut tested);
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            send_url(ch),
+            rig.actors.token(role),
+            Some(send_body("after")),
+        )
+        .await;
+        assert_eq!(
+            st, 409,
+            "R22 {role} must be refused in an archived channel: {body}"
+        );
+        assert_eq!(
+            body["error"]["code"], "channel_archived",
+            "R22 {role}: {body}"
+        );
+    }
+    expect_verdict(&row, "operator", "×", &mut tested);
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(ch),
+        rig.actors.token("operator"),
+        Some(send_body("operator")),
+    )
+    .await;
+    assert!(
+        (400..500).contains(&st),
+        "R22 an installation operator posts nothing: {st} {body}"
+    );
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(ch),
+        &rig.actors.ws_member_operator.1,
+        Some(send_body("ws operator")),
+    )
+    .await;
+    assert_eq!(
+        st, 409,
+        "R22 in-workspace member with operator credentials: {body}"
+    );
+    assert_eq!(
+        r22_message_count(&rig.su, ch).await,
+        stored,
+        "R22 refused posts store nothing"
+    );
+
+    // A private channel's non-member gets the same answer before and after the archive.
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(hidden),
+        rig.actors.token("member"),
+        Some(send_body("hidden")),
+    )
+    .await;
+    assert_eq!(
+        (st, body),
+        (hidden_before_status, hidden_before_body),
+        "R22 a non-member must not learn that the private channel is archived"
+    );
+
+    // Reading is unchanged by the archive.
+    let (st, history_after) = call_json(
+        &rig.http,
+        Method::GET,
+        history_url,
+        rig.actors.token("member"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(history_after, history_before, "R22 reads are unchanged");
+
+    // Restored: the same member's same request succeeds.
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        format!("{}/v1/workspaces/{ws}/channels/{ch}/unarchive", rig.base),
+        rig.actors.token("workspace_admin"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, 200, "R22 unarchive: {body}");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        send_url(ch),
+        rig.actors.token("member"),
+        Some(send_body("restored")),
+    )
+    .await;
+    assert_eq!(st, 201, "R22 member posts after unarchive: {body}");
+    assert_eq!(r22_message_count(&rig.su, ch).await, stored + 1);
+
+    assert_all_seven_roles_measured("R22", &tested);
+}
+
+// ===========================================================================
+// R35: 서버 전체 기본 키 관리 (× × × × × × ○)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r35_server_default_key_management_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R35", "r35_server_default_key_management_matrix");
+    let rig = boot_rig("r35").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    // Seat `channel_admin` as a real channel admin in `ws` before measuring `channel_admin = ×`.
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r35-ch-admin",
+    )
+    .await;
+
+    let url = format!("{}/v1/provider/link", rig.base);
+    let put_body = json!({
+        "baseUrl": "https://api.example.com/v1",
+        "bearer": "sk-live-matrix-r35-9f2c4a",
+        "mode": "external-hermes",
+    });
+
+    // Clean start via operator
+    let _ = call_json(
+        &rig.http,
+        Method::DELETE,
+        url.clone(),
+        rig.actors.token("operator"),
+        None,
+    )
+    .await;
+
+    // 6 non-operator roles (including workspace_admin, explicitly called out by ADR-0229 권1): 403.
+    for deny_role in [
+        "workspace_admin",
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+    ] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let (st_get, body_get) = call_json(
+            &rig.http,
+            Method::GET,
+            url.clone(),
+            rig.actors.token(deny_role),
+            None,
+        )
+        .await;
+        assert_eq!(st_get, 403, "R35 {deny_role} GET must be 403: {body_get}");
+
+        let (st_put, body_put) = call_json(
+            &rig.http,
+            Method::PUT,
+            url.clone(),
+            rig.actors.token(deny_role),
+            Some(put_body.clone()),
+        )
+        .await;
+        assert_eq!(st_put, 403, "R35 {deny_role} PUT must be 403: {body_put}");
+
+        let (st_del, body_del) = call_json(
+            &rig.http,
+            Method::DELETE,
+            url.clone(),
+            rig.actors.token(deny_role),
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_del, 403,
+            "R35 {deny_role} DELETE must be 403: {body_del}"
+        );
+    }
+
+    // operator (○): GET, PUT, GET, DELETE all succeed.
+    // Also prove `ws_member_operator` carries live operator credentials on `require_instance_operator`.
+    expect_verdict(&row, "operator", "○", &mut tested);
+    let (st, body) = call_json(
+        &rig.http,
+        Method::GET,
+        url.clone(),
+        &rig.actors.ws_member_operator.1,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st, 200,
+        "R35 ws_member_operator live operator credential positive control GET: {body}"
+    );
+    let (st, body) = call_json(
+        &rig.http,
+        Method::GET,
+        url.clone(),
+        rig.actors.token("operator"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "R35 operator GET before put: {body}");
+
+    let (st, body) = call_json(
+        &rig.http,
+        Method::PUT,
+        url.clone(),
+        rig.actors.token("operator"),
+        Some(put_body),
+    )
+    .await;
+    assert_eq!(st, 200, "R35 operator PUT: {body}");
+    assert_eq!(body["source"], "database");
+    assert_eq!(body["configured"], json!(true));
+
+    let (st, body) = call_json(
+        &rig.http,
+        Method::DELETE,
+        url,
+        rig.actors.token("operator"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "R35 operator DELETE cleanup: {body}");
+
+    assert_all_seven_roles_measured("R35", &tested);
+}
+
+// ===========================================================================
+// R42: 종전 배정 키의 발급·배정 목록 열람 (○ × × × × × ×)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r42_legacy_assigned_key_issue_and_list_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R42", "r42_legacy_assigned_key_issue_and_list_matrix");
+    let rig = boot_rig("r42").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    // Seat `channel_admin` as a real channel admin in `ws` before measuring `channel_admin = ×`.
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r42-ch-admin",
+    )
+    .await;
+
+    let url = format!("{}/v1/workspaces/{ws}/personal-keys", rig.base);
+    let unique_key = format!("sk-live-r42-{}", Uuid::new_v4().simple());
+    let issue_body = json!({
+        "ownerMemberId": rig.actors.member.0.id,
+        "apiKey": unique_key,
+        "baseUrl": "https://api.provider-r42.example/v1",
+        "label": "R42 matrix key",
+    });
+
+    // 6 denied roles: refused on both issue (POST) and list (GET).
+    for deny_role in [
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+        "operator",
+    ] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let (st_post, body_post) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            rig.actors.token(deny_role),
+            Some(issue_body.clone()),
+        )
+        .await;
+        assert_eq!(
+            st_post, 403,
+            "R42 {deny_role} POST personal-keys must be 403: {body_post}"
+        );
+        let (st_get, body_get) = call_json(
+            &rig.http,
+            Method::GET,
+            url.clone(),
+            rig.actors.token(deny_role),
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_get, 403,
+            "R42 {deny_role} GET personal-keys must be 403: {body_get}"
+        );
+    }
+    // In-workspace regular member with operator credentials must also be 403 on POST and GET.
+    let (st_post, body_post) = call_json(
+        &rig.http,
+        Method::POST,
+        url.clone(),
+        &rig.actors.ws_member_operator.1,
+        Some(issue_body.clone()),
+    )
+    .await;
+    assert_eq!(
+        st_post, 403,
+        "R42 in-workspace member with operator credentials POST personal-keys must be 403: {body_post}"
+    );
+    let (st_get, body_get) = call_json(
+        &rig.http,
+        Method::GET,
+        url.clone(),
+        &rig.actors.ws_member_operator.1,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st_get, 403,
+        "R42 in-workspace member with operator credentials GET personal-keys must be 403: {body_get}"
+    );
+
+    // workspace_admin (○): POST issues key (201) and GET lists it (200).
+    expect_verdict(&row, "workspace_admin", "○", &mut tested);
+    let (st_post, issued) = call_json(
+        &rig.http,
+        Method::POST,
+        url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(issue_body),
+    )
+    .await;
+    assert_eq!(st_post, 201, "R42 workspace_admin POST: {issued}");
+    let key_id = issued["id"].as_str().expect("issued key id").to_string();
+
+    let (st_get, listed) = call_json(
+        &rig.http,
+        Method::GET,
+        url,
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st_get, 200, "R42 workspace_admin GET: {listed}");
+    let keys = listed["keys"].as_array().expect("keys array");
+    assert!(
+        keys.iter().any(|k| k["id"].as_str() == Some(&key_id)),
+        "R42 listed keys must contain newly issued key {key_id}: {listed}"
+    );
+
+    assert_all_seven_roles_measured("R42", &tested);
+}
+
+// ===========================================================================
+// R47: 공간 앱 설치·켜기·끄기·제거 (○ × × × × × ×)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r47_workspace_app_install_toggle_uninstall_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R47", "r47_workspace_app_install_toggle_uninstall_matrix");
+    let rig = boot_rig("r47").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    // Seat `channel_admin` as a real channel admin in `ws` before measuring `channel_admin = ×`.
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r47-ch-admin",
+    )
+    .await;
+
+    let install_url = format!(
+        "{}/v1/workspaces/{ws}/plugins/{GITHUB_PLUGIN}/install",
+        rig.base
+    );
+
+    // 6 denied roles cannot install.
+    for deny_role in [
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+        "operator",
+    ] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            install_url.clone(),
+            rig.actors.token(deny_role),
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+        assert_eq!(st, 403, "R47 {deny_role} install must be 403: {body}");
+    }
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        install_url.clone(),
+        &rig.actors.ws_member_operator.1,
+        Some(json!({ "enabled": true })),
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R47 in-workspace member with operator credentials install must be 403: {body}"
+    );
+
+    // workspace_admin (○): install (enabled=true) -> 201.
+    expect_verdict(&row, "workspace_admin", "○", &mut tested);
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        install_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "enabled": true })),
+    )
+    .await;
+    assert_eq!(st, 201, "R47 workspace_admin install: {body}");
+    assert_eq!(body["enabled"], json!(true));
+
+    // 6 denied roles cannot disable or uninstall an installed app either.
+    for deny_role in [
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+        "operator",
+    ] {
+        let (st_off, body_off) = call_json(
+            &rig.http,
+            Method::POST,
+            install_url.clone(),
+            rig.actors.token(deny_role),
+            Some(json!({ "enabled": false })),
+        )
+        .await;
+        assert_eq!(
+            st_off, 403,
+            "R47 {deny_role} disable must be 403: {body_off}"
+        );
+        let (st_del, body_del) = call_json(
+            &rig.http,
+            Method::DELETE,
+            install_url.clone(),
+            rig.actors.token(deny_role),
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_del, 403,
+            "R47 {deny_role} uninstall must be 403: {body_del}"
+        );
+    }
+    let (st_off, body_off) = call_json(
+        &rig.http,
+        Method::POST,
+        install_url.clone(),
+        &rig.actors.ws_member_operator.1,
+        Some(json!({ "enabled": false })),
+    )
+    .await;
+    assert_eq!(
+        st_off, 403,
+        "R47 in-workspace member with operator credentials disable must be 403: {body_off}"
+    );
+    let (st_del, body_del) = call_json(
+        &rig.http,
+        Method::DELETE,
+        install_url.clone(),
+        &rig.actors.ws_member_operator.1,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st_del, 403,
+        "R47 in-workspace member with operator credentials uninstall must be 403: {body_del}"
+    );
+
+    // workspace_admin (○): disable -> re-enable -> uninstall.
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        install_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "enabled": false })),
+    )
+    .await;
+    assert_eq!(st, 200, "R47 workspace_admin disable: {body}");
+    assert_eq!(body["enabled"], json!(false));
+
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        install_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "enabled": true })),
+    )
+    .await;
+    assert_eq!(st, 200, "R47 workspace_admin re-enable: {body}");
+    assert_eq!(body["enabled"], json!(true));
+
+    let (st, body) = call_json(
+        &rig.http,
+        Method::DELETE,
+        install_url,
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "R47 workspace_admin uninstall: {body}");
+    assert_eq!(body["status"], "revoked");
+
+    assert_all_seven_roles_measured("R47", &tested);
+}
+
+// ===========================================================================
+// R59: 업무 읽기 (◐ ◐ ◐ ◐ ◐ × ×)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r59_work_item_read_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R59", "r59_work_item_read_matrix");
+    let rig = boot_rig("r59").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    let outsider_maker = seed_human(&rig.su, ws, "member", "r59-maker").await;
+    let outsider_maker_jwt = login(&rig.http, &rig.base, ws, &outsider_maker.email).await;
+
+    let live_in_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r59-live-in",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let archived_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r59-archived",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let outside_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r59-outside",
+        false,
+        outsider_maker.id,
+    )
+    .await;
+
+    for ch in [live_in_ch, archived_ch] {
+        join_channel(&rig.su, ws, ch, rig.actors.workspace_admin.0.id, "owner").await;
+        join_channel(&rig.su, ws, ch, rig.actors.channel_admin.0.id, "admin").await;
+        join_channel(&rig.su, ws, ch, rig.actors.member.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.guest.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.owner.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.self_agent.0, "member").await;
+    }
+    join_channel(&rig.su, ws, outside_ch, outsider_maker.id, "owner").await;
+    // Seat `ws_member_operator` ONLY in `archived_ch` (NOT in `live_in_ch` or `outside_ch`) so
+    // any operator-credential leakage bypassing channel membership or archive check is caught.
+    join_channel(
+        &rig.su,
+        ws,
+        archived_ch,
+        rig.actors.ws_member_operator.0.id,
+        "member",
+    )
+    .await;
+
+    let item_live = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        rig.actors.token("member"),
+        live_in_ch,
+        "R59 Live Item",
+    )
+    .await;
+    let item_archived = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        rig.actors.token("member"),
+        archived_ch,
+        "R59 Archived Home Item",
+    )
+    .await;
+    let item_outside = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &outsider_maker_jwt,
+        outside_ch,
+        "R59 Outside Item",
+    )
+    .await;
+
+    // Archive `archived_ch` after item creation while keeping every member seated.
+    let (st_arch, _) = call_json(
+        &rig.http,
+        Method::POST,
+        format!(
+            "{}/v1/workspaces/{ws}/channels/{archived_ch}/archive",
+            rig.base
+        ),
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st_arch, 200);
+
+    // 5 human roles (◐):
+    //   - both conditions met (unarchived + current member) -> 200 + present in list
+    //   - drop condition 1 (archived home channel, still seated) -> 404 + absent from list
+    //   - drop condition 2 (not seated in unarchived home channel, incl. ws_admin) -> 404 + absent from list
+    for cond_role in [
+        "workspace_admin",
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+    ] {
+        expect_verdict(&row, cond_role, "◐", &mut tested);
+        let tok = rig.actors.token(cond_role);
+
+        let (st_ok, body_ok) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{}/v1/workspaces/{ws}/work-items/{item_live}", rig.base),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(st_ok, 200, "R59 {cond_role} live item read: {body_ok}");
+
+        let (st_arch_read, _) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{}/v1/workspaces/{ws}/work-items/{item_archived}", rig.base),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_arch_read, 404,
+            "R59 {cond_role} archived home channel item must be 404"
+        );
+
+        let (st_out_read, _) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{}/v1/workspaces/{ws}/work-items/{item_outside}", rig.base),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_out_read, 404,
+            "R59 {cond_role} outside home channel item must be 404"
+        );
+
+        let (st_list, body_list) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{}/v1/workspaces/{ws}/work-items", rig.base),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(st_list, 200, "R59 {cond_role} list: {body_list}");
+        let nums: BTreeSet<i64> = body_list["workItems"]
+            .as_array()
+            .expect("workItems array")
+            .iter()
+            .filter_map(|it| it["number"].as_i64())
+            .collect();
+        assert!(nums.contains(&item_live), "R59 {cond_role} sees live item");
+        assert!(
+            !nums.contains(&item_archived),
+            "R59 {cond_role} hides archived home channel item"
+        );
+        assert!(
+            !nums.contains(&item_outside),
+            "R59 {cond_role} hides outside home channel item"
+        );
+    }
+
+    // self_agent & operator (×):
+    //   - self_agent & pure outside-workspace operator -> 403 on single-item read and list
+    //   - in-workspace regular member carrying operator credentials (outside `live_in_ch`, seated
+    //     only in `archived_ch`) -> 404 on both items and 0 items in list (operator credentials
+    //     grant zero work-item visibility beyond own unarchived channel membership)
+    for deny_role in ["self_agent", "operator"] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let tok = rig.actors.token(deny_role);
+        let (st_one, body_one) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{}/v1/workspaces/{ws}/work-items/{item_live}", rig.base),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_one, 403,
+            "R59 {deny_role} get_one must be 403: {body_one}"
+        );
+        let (st_list, body_list) = call_json(
+            &rig.http,
+            Method::GET,
+            format!("{}/v1/workspaces/{ws}/work-items", rig.base),
+            tok,
+            None,
+        )
+        .await;
+        assert_eq!(
+            st_list, 403,
+            "R59 {deny_role} list must be 403: {body_list}"
+        );
+    }
+    let ws_op_tok = &rig.actors.ws_member_operator.1;
+    let (st_live, body_live) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{}/v1/workspaces/{ws}/work-items/{item_live}", rig.base),
+        ws_op_tok,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st_live, 404,
+        "R59 ws_member_operator outside live_in_ch must be 404: {body_live}"
+    );
+    let (st_arch, body_arch) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{}/v1/workspaces/{ws}/work-items/{item_archived}", rig.base),
+        ws_op_tok,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st_arch, 404,
+        "R59 ws_member_operator in archived_ch must be 404: {body_arch}"
+    );
+    let (st_list, body_list) = call_json(
+        &rig.http,
+        Method::GET,
+        format!("{}/v1/workspaces/{ws}/work-items", rig.base),
+        ws_op_tok,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st_list, 200,
+        "R59 ws_member_operator list returns own-channel view: {body_list}"
+    );
+    let ws_op_nums: BTreeSet<i64> = body_list["workItems"]
+        .as_array()
+        .expect("workItems array")
+        .iter()
+        .filter_map(|it| it["number"].as_i64())
+        .collect();
+    assert!(
+        ws_op_nums.is_empty(),
+        "R59 ws_member_operator must see 0 items outside own unarchived channels, got {ws_op_nums:?}"
+    );
+
+    assert_all_seven_roles_measured("R59", &tested);
+}
+
+// ===========================================================================
+// R60: 사람 본인이 담당할 일감 만들기 (◐ ◐ ◐ × ◐ × ×)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r60_work_item_create_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R60", "r60_work_item_create_matrix");
+    let rig = boot_rig("r60").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    let outsider_maker = seed_human(&rig.su, ws, "member", "r60-maker").await;
+    let live_in_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r60-live-in",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let archived_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r60-archived",
+        true,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let outside_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r60-outside",
+        false,
+        outsider_maker.id,
+    )
+    .await;
+
+    for ch in [live_in_ch, archived_ch] {
+        join_channel(&rig.su, ws, ch, rig.actors.workspace_admin.0.id, "owner").await;
+        join_channel(&rig.su, ws, ch, rig.actors.channel_admin.0.id, "admin").await;
+        join_channel(&rig.su, ws, ch, rig.actors.member.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.guest.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.owner.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.self_agent.0, "member").await;
+    }
+    join_channel(&rig.su, ws, outside_ch, outsider_maker.id, "owner").await;
+    // Seat `ws_member_operator` ONLY in `archived_ch` (NOT in `live_in_ch`), and seat
+    // `ws_guest_operator` in `live_in_ch` so operator credentials are tested inside `ws`
+    // against both channel-visibility/archive checks (404) and guest refusal (403).
+    join_channel(
+        &rig.su,
+        ws,
+        archived_ch,
+        rig.actors.ws_member_operator.0.id,
+        "member",
+    )
+    .await;
+    join_channel(
+        &rig.su,
+        ws,
+        live_in_ch,
+        rig.actors.ws_guest_operator.0.id,
+        "member",
+    )
+    .await;
+
+    let url = format!("{}/v1/workspaces/{ws}/work-items", rig.base);
+
+    // Non-guest human roles (◐): live seated -> 201, outside -> 404, archived -> 404.
+    for cond_role in ["workspace_admin", "channel_admin", "member", "owner"] {
+        expect_verdict(&row, cond_role, "◐", &mut tested);
+        let tok = rig.actors.token(cond_role);
+
+        let (st_ok, body_ok) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            tok,
+            Some(json!({ "title": format!("R60 {cond_role}"), "homeChannelId": live_in_ch })),
+        )
+        .await;
+        assert_eq!(
+            st_ok, 201,
+            "R60 {cond_role} create in live_in_ch: {body_ok}"
+        );
+
+        let (st_out, _) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            tok,
+            Some(json!({ "title": "R60 outside", "homeChannelId": outside_ch })),
+        )
+        .await;
+        assert_eq!(
+            st_out, 404,
+            "R60 {cond_role} create outside channel must be 404"
+        );
+
+        let (st_arch, _) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            tok,
+            Some(json!({ "title": "R60 archived", "homeChannelId": archived_ch })),
+        )
+        .await;
+        assert_eq!(
+            st_arch, 404,
+            "R60 {cond_role} create in archived channel must be 404"
+        );
+    }
+
+    // guest, self_agent, operator (×):
+    //   - guest, self_agent, outside-workspace operator -> 403
+    //   - in-workspace guest with operator credentials seated in `live_in_ch` -> 403
+    //   - in-workspace regular member with operator credentials outside `live_in_ch` / in `archived_ch` -> 404
+    for deny_role in ["guest", "self_agent", "operator"] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            rig.actors.token(deny_role),
+            Some(json!({ "title": format!("R60 {deny_role}"), "homeChannelId": live_in_ch })),
+        )
+        .await;
+        assert_eq!(st, 403, "R60 {deny_role} create must be 403: {body}");
+    }
+    let (st_guest_op, body_guest_op) = call_json(
+        &rig.http,
+        Method::POST,
+        url.clone(),
+        &rig.actors.ws_guest_operator.1,
+        Some(json!({ "title": "R60 ws_guest_operator", "homeChannelId": live_in_ch })),
+    )
+    .await;
+    assert_eq!(
+        st_guest_op, 403,
+        "R60 in-workspace guest with operator credentials must be 403: {body_guest_op}"
+    );
+    let (st_mem_op_out, body_mem_op_out) = call_json(
+        &rig.http,
+        Method::POST,
+        url.clone(),
+        &rig.actors.ws_member_operator.1,
+        Some(json!({ "title": "R60 ws_member_operator outside", "homeChannelId": live_in_ch })),
+    )
+    .await;
+    assert_eq!(
+        st_mem_op_out, 404,
+        "R60 ws_member_operator outside live_in_ch must be 404: {body_mem_op_out}"
+    );
+    let (st_mem_op_arch, body_mem_op_arch) = call_json(
+        &rig.http,
+        Method::POST,
+        url,
+        &rig.actors.ws_member_operator.1,
+        Some(json!({ "title": "R60 ws_member_operator archived", "homeChannelId": archived_ch })),
+    )
+    .await;
+    assert_eq!(
+        st_mem_op_arch, 404,
+        "R60 ws_member_operator in archived_ch must be 404: {body_mem_op_arch}"
+    );
+
+    assert_all_seven_roles_measured("R60", &tested);
+}
+
+// ===========================================================================
+// R61: 열린 일감 재배정·완료·취소 (◐ ◐ ◐ × ◐ × ×)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r61_open_work_item_reassign_and_close_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R61", "r61_open_work_item_reassign_and_close_matrix");
+    let rig = boot_rig("r61").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    let peer = seed_human(&rig.su, ws, "member", "r61-peer").await;
+    let peer_jwt = login(&rig.http, &rig.base, ws, &peer.email).await;
+    let outside_maker = seed_human(&rig.su, ws, "member", "r61-out-maker").await;
+    let outside_maker_jwt = login(&rig.http, &rig.base, ws, &outside_maker.email).await;
+    // Assignee later demoted to guest to verify guest refusal even for an existing assignee.
+    let demoted = seed_human(&rig.su, ws, "member", "r61-demoted").await;
+    let demoted_jwt = login(&rig.http, &rig.base, ws, &demoted.email).await;
+
+    let home_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r61-home",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let outside_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r61-outside",
+        false,
+        outside_maker.id,
+    )
+    .await;
+
+    join_channel(
+        &rig.su,
+        ws,
+        home_ch,
+        rig.actors.workspace_admin.0.id,
+        "owner",
+    )
+    .await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.channel_admin.0.id, "admin").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.member.0.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.guest.0.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.owner.0.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.self_agent.0, "member").await;
+    join_channel(&rig.su, ws, home_ch, peer.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, demoted.id, "member").await;
+    join_channel(
+        &rig.su,
+        ws,
+        home_ch,
+        rig.actors.ws_member_operator.0.id,
+        "member",
+    )
+    .await;
+    join_channel(&rig.su, ws, outside_ch, outside_maker.id, "owner").await;
+    join_channel(&rig.su, ws, outside_ch, peer.id, "member").await;
+
+    let outside_item = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &outside_maker_jwt,
+        outside_ch,
+        "R61 Outside Item",
+    )
+    .await;
+    let peer_item = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &peer_jwt,
+        home_ch,
+        "R61 Peer Open Item (No Handoff)",
+    )
+    .await;
+    let demoted_item = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &demoted_jwt,
+        home_ch,
+        "R61 Demoted Assignee Item",
+    )
+    .await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(demoted.id)
+    .execute(&rig.su)
+    .await
+    .expect("demote assignee to guest");
+
+    let close_url = |n: i64| format!("{}/v1/workspaces/{ws}/work-items/{n}/close", rig.base);
+    let assignee_url = |n: i64| format!("{}/v1/workspaces/{ws}/work-items/{n}/assignee", rig.base);
+
+    // workspace_admin (◐):
+    //   - inside home channel (even when not assignee): reassign, done, cancelled all 200
+    //   - outside home channel: 404
+    //   - already closed item: 409
+    expect_verdict(&row, "workspace_admin", "◐", &mut tested);
+    let ws_item_1 = create_work_item(&rig.http, &rig.base, ws, &peer_jwt, home_ch, "R61 ws1").await;
+    let ws_item_2 = create_work_item(&rig.http, &rig.base, ws, &peer_jwt, home_ch, "R61 ws2").await;
+    let (st, body) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(ws_item_1),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "memberId": rig.actors.member.0.id })),
+    )
+    .await;
+    assert_eq!(st, 200, "R61 ws_admin reassign: {body}");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        close_url(ws_item_1),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "state": "done" })),
+    )
+    .await;
+    assert_eq!(st, 200, "R61 ws_admin close done: {body}");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        close_url(ws_item_2),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "state": "cancelled" })),
+    )
+    .await;
+    assert_eq!(st, 200, "R61 ws_admin close cancelled: {body}");
+    // Drop condition: outside home channel -> 404.
+    let (st, _) = call_json(
+        &rig.http,
+        Method::POST,
+        close_url(outside_item),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "state": "done" })),
+    )
+    .await;
+    assert_eq!(st, 404, "R61 ws_admin outside home channel must be 404");
+    // Drop condition: already closed item -> 409.
+    let (st, _) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(ws_item_1),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "memberId": peer.id })),
+    )
+    .await;
+    assert_eq!(st, 409, "R61 ws_admin reassign closed item must be 409");
+
+    // channel_admin, member, owner (each ◐):
+    //   - when current non-guest assignee in home channel: reassign, done, cancelled all 200
+    //   - when NOT assignee (no pending handoff — explicitly called out for channel_admin in ADR-0229 권1): 403
+    //   - when already closed: 409
+    for cond_role in ["channel_admin", "member", "owner"] {
+        expect_verdict(&row, cond_role, "◐", &mut tested);
+        let tok = rig.actors.token(cond_role);
+
+        let own_1 = create_work_item(
+            &rig.http,
+            &rig.base,
+            ws,
+            tok,
+            home_ch,
+            &format!("R61 {cond_role} reassign"),
+        )
+        .await;
+        let own_2 = create_work_item(
+            &rig.http,
+            &rig.base,
+            ws,
+            tok,
+            home_ch,
+            &format!("R61 {cond_role} done"),
+        )
+        .await;
+        let own_3 = create_work_item(
+            &rig.http,
+            &rig.base,
+            ws,
+            tok,
+            home_ch,
+            &format!("R61 {cond_role} cancel"),
+        )
+        .await;
+
+        let (st, body) = call_json(
+            &rig.http,
+            Method::PUT,
+            assignee_url(own_1),
+            tok,
+            Some(json!({ "memberId": peer.id })),
+        )
+        .await;
+        assert_eq!(st, 200, "R61 {cond_role} assignee reassign: {body}");
+
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            close_url(own_2),
+            tok,
+            Some(json!({ "state": "done" })),
+        )
+        .await;
+        assert_eq!(st, 200, "R61 {cond_role} assignee done: {body}");
+
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            close_url(own_3),
+            tok,
+            Some(json!({ "state": "cancelled" })),
+        )
+        .await;
+        assert_eq!(st, 200, "R61 {cond_role} assignee cancelled: {body}");
+
+        // Drop condition: not current assignee (no pending handoff) -> 403 on reassign & close.
+        let (st_ra, body_ra) = call_json(
+            &rig.http,
+            Method::PUT,
+            assignee_url(peer_item),
+            tok,
+            Some(json!({ "memberId": rig.actors.member.0.id })),
+        )
+        .await;
+        assert_eq!(
+            st_ra, 403,
+            "R61 non-assignee {cond_role} reassign without handoff must be 403: {body_ra}"
+        );
+        let (st_cl, body_cl) = call_json(
+            &rig.http,
+            Method::POST,
+            close_url(peer_item),
+            tok,
+            Some(json!({ "state": "done" })),
+        )
+        .await;
+        assert_eq!(
+            st_cl, 403,
+            "R61 non-assignee {cond_role} close must be 403: {body_cl}"
+        );
+
+        // Drop condition: closed item -> 409.
+        let (st_closed, _) = call_json(
+            &rig.http,
+            Method::POST,
+            close_url(own_2),
+            tok,
+            Some(json!({ "state": "cancelled" })),
+        )
+        .await;
+        assert_eq!(
+            st_closed, 409,
+            "R61 {cond_role} close already closed item must be 409"
+        );
+    }
+
+    // guest (×): both regular guest AND an assignee demoted to guest are 403.
+    expect_verdict(&row, "guest", "×", &mut tested);
+    for (label, tok, item_num) in [
+        ("guest", rig.actors.token("guest"), peer_item),
+        ("demoted_assignee_guest", demoted_jwt.as_str(), demoted_item),
+    ] {
+        let (st_ra, _) = call_json(
+            &rig.http,
+            Method::PUT,
+            assignee_url(item_num),
+            tok,
+            Some(json!({ "memberId": peer.id })),
+        )
+        .await;
+        assert_eq!(st_ra, 403, "R61 {label} reassign must be 403");
+        let (st_cl, _) = call_json(
+            &rig.http,
+            Method::POST,
+            close_url(item_num),
+            tok,
+            Some(json!({ "state": "done" })),
+        )
+        .await;
+        assert_eq!(st_cl, 403, "R61 {label} close must be 403");
+    }
+
+    // self_agent & operator (×):
+    //   - self_agent & pure outside-workspace operator -> 403
+    //   - in-workspace regular member carrying operator credentials (seated in `home_ch`, NOT
+    //     assignee) -> 403 on reassign & close of `peer_item`, 404 on `outside_item`
+    for deny_role in ["self_agent", "operator"] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let tok = rig.actors.token(deny_role);
+        let (st_ra, _) = call_json(
+            &rig.http,
+            Method::PUT,
+            assignee_url(peer_item),
+            tok,
+            Some(json!({ "memberId": peer.id })),
+        )
+        .await;
+        assert_eq!(st_ra, 403, "R61 {deny_role} reassign must be 403");
+        let (st_cl, _) = call_json(
+            &rig.http,
+            Method::POST,
+            close_url(peer_item),
+            tok,
+            Some(json!({ "state": "done" })),
+        )
+        .await;
+        assert_eq!(st_cl, 403, "R61 {deny_role} close must be 403");
+    }
+    let ws_op_tok = &rig.actors.ws_member_operator.1;
+    let (st_ra, body_ra) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(peer_item),
+        ws_op_tok,
+        Some(json!({ "memberId": peer.id })),
+    )
+    .await;
+    assert_eq!(
+        st_ra, 403,
+        "R61 ws_member_operator non-assignee reassign must be 403: {body_ra}"
+    );
+    let (st_cl, body_cl) = call_json(
+        &rig.http,
+        Method::POST,
+        close_url(peer_item),
+        ws_op_tok,
+        Some(json!({ "state": "done" })),
+    )
+    .await;
+    assert_eq!(
+        st_cl, 403,
+        "R61 ws_member_operator non-assignee close must be 403: {body_cl}"
+    );
+    let (st_out, body_out) = call_json(
+        &rig.http,
+        Method::POST,
+        close_url(outside_item),
+        ws_op_tok,
+        Some(json!({ "state": "done" })),
+    )
+    .await;
+    assert_eq!(
+        st_out, 404,
+        "R61 ws_member_operator outside home channel close must be 404: {body_out}"
+    );
+
+    assert_all_seven_roles_measured("R61", &tested);
+}
+
+// ===========================================================================
+// R71: 담당자 퇴장으로 인계 대기 중인 열린 일감 재배정 (◐ ◐ × × × × ×)
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r71_departure_handoff_reassignment_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R71", "r71_departure_handoff_reassignment_matrix");
+    let rig = boot_rig("r71").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    let leaver = seed_human(&rig.su, ws, "member", "r71-leaver").await;
+    let leaver_jwt = login(&rig.http, &rig.base, ws, &leaver.email).await;
+    let peer = seed_human(&rig.su, ws, "member", "r71-peer").await;
+    let peer_jwt = login(&rig.http, &rig.base, ws, &peer.email).await;
+    let outsider = seed_human(&rig.su, ws, "member", "r71-outsider").await;
+
+    let home_ch = seed_channel(
+        &rig.su,
+        ws,
+        "private",
+        "r71-home",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let other_ch = seed_channel(&rig.su, ws, "private", "r71-other", false, outsider.id).await;
+
+    join_channel(
+        &rig.su,
+        ws,
+        home_ch,
+        rig.actors.workspace_admin.0.id,
+        "owner",
+    )
+    .await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.channel_admin.0.id, "admin").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.member.0.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.guest.0.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.owner.0.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, rig.actors.self_agent.0, "member").await;
+    join_channel(&rig.su, ws, home_ch, leaver.id, "member").await;
+    join_channel(&rig.su, ws, home_ch, peer.id, "member").await;
+    join_channel(
+        &rig.su,
+        ws,
+        home_ch,
+        rig.actors.ws_member_operator.0.id,
+        "member",
+    )
+    .await;
+
+    // other_ch has outsider + leaver ONLY (neither workspace_admin nor channel_admin sits in it).
+    join_channel(&rig.su, ws, other_ch, outsider.id, "owner").await;
+    join_channel(&rig.su, ws, other_ch, leaver.id, "member").await;
+
+    let item_for_ch_admin = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &leaver_jwt,
+        home_ch,
+        "R71 Handoff For Channel Admin",
+    )
+    .await;
+    let item_for_ws_admin = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &leaver_jwt,
+        home_ch,
+        "R71 Handoff For Workspace Admin",
+    )
+    .await;
+    let item_other_ch = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &leaver_jwt,
+        other_ch,
+        "R71 Handoff In Other Channel",
+    )
+    .await;
+    let item_no_handoff = create_work_item(
+        &rig.http,
+        &rig.base,
+        ws,
+        &peer_jwt,
+        home_ch,
+        "R71 Active Non-Handoff Item",
+    )
+    .await;
+
+    // Trigger real workspace departure -> creates pending handoffs for leaver's open items.
+    let (st_leave, body_leave) = call_json(
+        &rig.http,
+        Method::DELETE,
+        format!("{}/v1/workspaces/{ws}/members/me", rig.base),
+        &leaver_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_leave, 200, "R71 leaver departure: {body_leave}");
+
+    let assignee_url = |n: i64| format!("{}/v1/workspaces/{ws}/work-items/{n}/assignee", rig.base);
+
+    // 5 denied roles (member, guest, owner, self_agent, operator): 403 even on pending handoff.
+    for deny_role in ["member", "guest", "owner", "self_agent", "operator"] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let (st, body) = call_json(
+            &rig.http,
+            Method::PUT,
+            assignee_url(item_for_ch_admin),
+            rig.actors.token(deny_role),
+            Some(json!({ "memberId": peer.id })),
+        )
+        .await;
+        assert_eq!(
+            st, 403,
+            "R71 {deny_role} reassigning pending handoff must be 403: {body}"
+        );
+    }
+    let (st, body) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(item_for_ch_admin),
+        &rig.actors.ws_member_operator.1,
+        Some(json!({ "memberId": peer.id })),
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R71 in-workspace member with operator credentials reassigning pending handoff must be 403: {body}"
+    );
+
+    // channel_admin (◐):
+    //   - drop condition 1 (no pending handoff) -> 403
+    //   - drop condition 2 (outside home channel) -> 404
+    //   - drop condition 3 (ineligible target: guest, channel outsider, agent) -> 400
+    //   - all conditions met (pending handoff in own home channel -> active non-guest human in same channel) -> 200
+    expect_verdict(&row, "channel_admin", "◐", &mut tested);
+    let ch_tok = rig.actors.token("channel_admin");
+    let (st, _) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(item_no_handoff),
+        ch_tok,
+        Some(json!({ "memberId": rig.actors.member.0.id })),
+    )
+    .await;
+    assert_eq!(
+        st, 403,
+        "R71 channel_admin without pending handoff must be 403"
+    );
+    let (st, _) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(item_other_ch),
+        ch_tok,
+        Some(json!({ "memberId": outsider.id })),
+    )
+    .await;
+    assert_eq!(
+        st, 404,
+        "R71 channel_admin outside home channel must be 404"
+    );
+    for (bad_label, bad_id) in [
+        ("guest", rig.actors.guest.0.id),
+        ("outsider", outsider.id),
+        ("agent", rig.actors.self_agent.0),
+    ] {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::PUT,
+            assignee_url(item_for_ch_admin),
+            ch_tok,
+            Some(json!({ "memberId": bad_id })),
+        )
+        .await;
+        assert_eq!(
+            st, 400,
+            "R71 channel_admin ineligible target ({bad_label}) must be 400: {body}"
+        );
+    }
+    let (st, body) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(item_for_ch_admin),
+        ch_tok,
+        Some(json!({ "memberId": peer.id })),
+    )
+    .await;
+    assert_eq!(st, 200, "R71 channel_admin valid handoff reassign: {body}");
+    assert_eq!(body["workItem"]["assigneeMemberId"], peer.id.to_string());
+    assert!(body["workItem"]["pendingHandoff"].is_null());
+
+    // workspace_admin (◐):
+    //   - drop condition 1 (outside home channel) -> 404
+    //   - drop condition 2 (ineligible target: guest) -> 400
+    //   - all conditions met -> 200
+    expect_verdict(&row, "workspace_admin", "◐", &mut tested);
+    let ws_tok = rig.actors.token("workspace_admin");
+    let (st, _) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(item_other_ch),
+        ws_tok,
+        Some(json!({ "memberId": outsider.id })),
+    )
+    .await;
+    assert_eq!(st, 404, "R71 ws_admin outside home channel must be 404");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(item_for_ws_admin),
+        ws_tok,
+        Some(json!({ "memberId": rig.actors.guest.0.id })),
+    )
+    .await;
+    assert_eq!(
+        st, 400,
+        "R71 ws_admin ineligible target guest must be 400: {body}"
+    );
+    let (st, body) = call_json(
+        &rig.http,
+        Method::PUT,
+        assignee_url(item_for_ws_admin),
+        ws_tok,
+        Some(json!({ "memberId": peer.id })),
+    )
+    .await;
+    assert_eq!(st, 200, "R71 ws_admin valid handoff reassign: {body}");
+    assert_eq!(body["workItem"]["assigneeMemberId"], peer.id.to_string());
+    assert!(body["workItem"]["pendingHandoff"].is_null());
+
+    assert_all_seven_roles_measured("R71", &tested);
+}
+
+// ===========================================================================
+// R88: 바깥 연결을 자기 것(개인)으로 만들기 (◐ ◐ ◐ × ◐ × ×)
+// ===========================================================================
+
+fn personal_connection_body(handle: &str) -> Value {
+    json!({
+        "displayName": format!("personal {handle}"),
+        "handle": handle,
+        "invocationScope": "owner_channels",
+    })
+}
+
+fn fresh_personal_handle(tag: &str) -> String {
+    format!("{tag}{}", &Uuid::new_v4().simple().to_string()[..10])
+}
+
+/// The personal external connections a member owns (`agent.personal_external_owner_id`).
+async fn personal_connections_owned_by(su: &PgPool, workspace: Uuid, owner: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM agent WHERE workspace_id = $1 AND personal_external_owner_id = $2",
+    )
+    .bind(workspace)
+    .bind(owner)
+    .fetch_one(su)
+    .await
+    .expect("count personal connections")
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r88_personal_external_registration_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R88", "r88_personal_external_registration_matrix");
+    let rig = boot_rig("r88").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r88-ch-admin",
+    )
+    .await;
+    let url = format!("{}/v1/workspaces/{ws}/hosted-agent-connections", rig.base);
+    let human_id = |role: &str| -> Uuid {
+        match role {
+            "workspace_admin" => rig.actors.workspace_admin.0.id,
+            "channel_admin" => rig.actors.channel_admin.0.id,
+            "member" => rig.actors.member.0.id,
+            "guest" => rig.actors.guest.0.id,
+            "owner" => rig.actors.owner.0.id,
+            other => panic!("no human for {other}"),
+        }
+    };
+    let conditional = ["workspace_admin", "channel_admin", "member", "owner"];
+
+    // Condition 1 dropped — the workspace switch (R87) is off: every ◐ role is refused, nothing written.
+    for role in conditional {
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            rig.actors.token(role),
+            Some(personal_connection_body(&fresh_personal_handle("r88off"))),
+        )
+        .await;
+        assert_eq!(
+            st, 403,
+            "R88 {role} with the switch off must be 403: {body}"
+        );
+        assert_eq!(
+            body["error"]["code"], "personal_external_connections_disabled",
+            "R88 {role} switch-off code: {body}"
+        );
+        assert_eq!(
+            personal_connections_owned_by(&rig.su, ws, human_id(role)).await,
+            0
+        );
+    }
+
+    let (st, body) = call_json(
+        &rig.http,
+        Method::PATCH,
+        format!("{}/v1/workspaces/{ws}/settings", rig.base),
+        rig.actors.token("workspace_admin"),
+        Some(json!({ "member_personal_hosted_connections": true })),
+    )
+    .await;
+    assert_eq!(st, 200, "R88 turning R87 on: {body}");
+
+    // × roles stay refused with the switch on: a guest, the agent itself, an installation
+    // operator outside the workspace, and a guest of the workspace holding operator credentials.
+    for (deny_role, token) in [
+        ("guest", rig.actors.token("guest").to_string()),
+        ("self_agent", rig.actors.token("self_agent").to_string()),
+        ("operator", rig.actors.token("operator").to_string()),
+        ("guest+operator", rig.actors.ws_guest_operator.1.clone()),
+    ] {
+        if let Some(role) = ALL_SEVEN_ROLES.iter().find(|role| **role == deny_role) {
+            expect_verdict(&row, role, "×", &mut tested);
+        }
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            &token,
+            Some(personal_connection_body(&fresh_personal_handle("r88no"))),
+        )
+        .await;
+        assert_eq!(st, 403, "R88 {deny_role} must be 403: {body}");
+    }
+    assert_eq!(
+        personal_connections_owned_by(&rig.su, ws, human_id("guest")).await,
+        0
+    );
+    assert_eq!(
+        personal_connections_owned_by(&rig.su, ws, rig.actors.ws_guest_operator.0.id).await,
+        0
+    );
+
+    // Condition 2 dropped — registering in someone else's name: the body has no owner field,
+    // so naming another member is refused and nothing is written for either of them.
+    let mut named = personal_connection_body(&fresh_personal_handle("r88name"));
+    named["ownerMemberId"] = json!(rig.actors.owner.0.id.to_string());
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(named),
+    )
+    .await;
+    assert!(
+        (400..500).contains(&st) && st != 404,
+        "R88 an owner field must be refused: {st} {body}"
+    );
+    assert_eq!(
+        personal_connections_owned_by(&rig.su, ws, human_id("owner")).await,
+        0
+    );
+    assert_eq!(
+        personal_connections_owned_by(&rig.su, ws, human_id("workspace_admin")).await,
+        0
+    );
+
+    // Condition 3 — the OAuth arm: this server registers personal connections by static value
+    // only, so an OAuth personal registration is refused (narrower than the row allows).
+    let mut oauth = personal_connection_body(&fresh_personal_handle("r88oa"));
+    oauth["authMode"] = json!("oauth");
+    let (st, body) = call_json(
+        &rig.http,
+        Method::POST,
+        url.clone(),
+        rig.actors.token("member"),
+        Some(oauth),
+    )
+    .await;
+    assert_eq!(
+        st, 400,
+        "R88 an OAuth personal registration must be refused: {body}"
+    );
+    assert_eq!(
+        personal_connections_owned_by(&rig.su, ws, human_id("member")).await,
+        0
+    );
+
+    // ◐ roles with every condition held: each registers one connection, owned by the caller.
+    for role in conditional {
+        expect_verdict(&row, role, "◐", &mut tested);
+        let (st, body) = call_json(
+            &rig.http,
+            Method::POST,
+            url.clone(),
+            rig.actors.token(role),
+            Some(personal_connection_body(&fresh_personal_handle("r88ok"))),
+        )
+        .await;
+        assert_eq!(st, 201, "R88 {role} registers its own: {body}");
+        assert_eq!(
+            body["connection"]["invocationScope"], "owner_channels",
+            "{body}"
+        );
+        assert_eq!(body["connection"]["classification"], "personal", "{body}");
+        let agent: Uuid = body["connection"]["agentMemberId"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .unwrap_or_else(|| panic!("R88 {role} agentMemberId: {body}"));
+        let (owner, human_owner): (Option<Uuid>, Option<Uuid>) = sqlx::query_as(
+            "SELECT personal_external_owner_id, owner_human_id FROM agent \
+              WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(ws)
+        .bind(agent)
+        .fetch_one(&rig.su)
+        .await
+        .expect("read the registered agent");
+        assert_eq!(owner, Some(human_id(role)), "R88 {role} is the owner");
+        assert_eq!(
+            human_owner,
+            Some(human_id(role)),
+            "R88 {role} owner_human_id"
+        );
+    }
+
+    assert_all_seven_roles_measured("R88", &tested);
+}

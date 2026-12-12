@@ -404,18 +404,23 @@ pub async fn create_agent_identity_in_tx(
     workspace_id: Uuid,
     input: &NewAgentMember,
 ) -> Result<AgentCreation, DbError> {
-    let owner: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM member \
-          WHERE id = $1 AND workspace_id = $2 AND kind = 'human' \
-            AND status = 'active' AND deleted_at IS NULL \
-          LIMIT 1",
-    )
-    .bind(input.owner_human_id)
-    .bind(workspace_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    if owner.is_none() {
-        return Ok(AgentCreation::InvalidOwner);
+    // #6521 (ADR-0229 D1-2 · R01 · R02): owner, registrant, and co-managing owner
+    // must each be an active, non-deleted, non-guest human workspace member.
+    let mut required_people = vec![
+        input.owner_human_id,
+        input.registration.registered_by_member_id,
+    ];
+    if let Some(co_owner) = input.registration.co_managing_owner_id {
+        required_people.push(co_owner);
+    }
+    required_people.sort_unstable();
+    required_people.dedup();
+    for person_id in required_people {
+        if !crate::classification::is_active_non_guest_human_in_tx(conn, workspace_id, person_id)
+            .await?
+        {
+            return Ok(AgentCreation::InvalidOwner);
+        }
     }
 
     let agent_id: Option<Uuid> = sqlx::query_scalar(
@@ -488,6 +493,10 @@ pub struct AgentProfile {
     pub enabled_tools: Vec<String>,
     pub triggers: Value,
     pub paused: bool,
+    /// `#6651` (ADR-0229 D1-3 · R06): `true` when the active pause was imposed
+    /// by a workspace administrator on a personal agent; blocks owner resume
+    /// and alias re-enable until cleared.
+    pub paused_by_admin: bool,
     pub version: i32,
     pub updated_by: Uuid,
     pub updated_at_ms: i64,
@@ -528,6 +537,7 @@ fn decode_profile(
         enabled_tools: tools,
         triggers: row.try_get("triggers")?,
         paused: row.try_get("paused")?,
+        paused_by_admin: row.try_get("paused_by_admin")?,
         version: row.try_get("version")?,
         updated_by: row.try_get("updated_by")?,
         updated_at_ms: updated_at.timestamp_millis(),
@@ -586,7 +596,7 @@ pub async fn set_agent_model_source_in_tx(
 }
 
 const PROFILE_COLS: &str = "instructions, model_pref, effort_pref, enabled_tools, triggers, \
-     paused, version, updated_by, updated_at, \
+     paused, paused_by_admin, version, updated_by, updated_at, \
      (SELECT a.model_source FROM agent a \
        WHERE a.member_id = agent_profile.agent_member_id \
          AND a.workspace_id = agent_profile.workspace_id) AS model_source, \
@@ -712,45 +722,168 @@ pub async fn upsert_agent_profile_in_tx(
         .map_err(DbError::from)
 }
 
-/// Flip `agent_profile.paused` — Swift `AgentProfileRoutes.setPaused` (:270-325),
-/// minus its audit row (the caller's).
+/// Current pause flags for an agent, locked for serialized pause transitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentPauseState {
+    pub paused: bool,
+    pub paused_by_admin: bool,
+}
+
+/// Lock the agent's member row (`FOR NO KEY UPDATE`) and read its current
+/// `(paused, paused_by_admin)` state inside the caller's tenant transaction so
+/// concurrent pause/resume/alias-enable requests serialize even before an
+/// `agent_profile` row exists (#6651).
+pub async fn lock_agent_pause_state_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<AgentPauseState>, DbError> {
+    let exists: Option<Uuid> = sqlx::query_scalar(
+        "SELECT m.id \
+           FROM member m \
+           JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.id = $2 \
+            AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
+          FOR NO KEY UPDATE OF m",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if exists.is_none() {
+        return Ok(None);
+    }
+    let row: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT paused, paused_by_admin \
+           FROM agent_profile \
+          WHERE workspace_id = $1 AND agent_member_id = $2 \
+          FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(Some(match row {
+        Some((paused, paused_by_admin)) => AgentPauseState {
+            paused,
+            paused_by_admin,
+        },
+        None => AgentPauseState {
+            paused: false,
+            paused_by_admin: false,
+        },
+    }))
+}
+
+/// Returns `true` when `agent_profile.paused_by_admin` is currently `true`
+/// for `agent_member_id` (read inside the caller's tenant transaction).
+pub async fn is_agent_admin_paused_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let paused_by_admin: Option<bool> = sqlx::query_scalar(
+        "SELECT paused_by_admin \
+           FROM agent_profile \
+          WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(paused_by_admin.unwrap_or(false))
+}
+
+/// Result of [`set_agent_paused_with_admin_flag_in_tx`]: the stored profile
+/// plus whether `(paused, paused_by_admin)` actually changed on this call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentPauseMutation {
+    pub profile: AgentProfile,
+    pub changed: bool,
+}
+
+/// Flip `agent_profile.paused` and `agent_profile.paused_by_admin` atomically,
+/// returning `changed = true` ONLY when `(paused, paused_by_admin)` actually
+/// moved (#6651 · ADR-0229 D1-3 · R05 · R06).
 ///
-/// Three properties the statement's shape carries, none of them incidental:
-///
-/// 1. **An agent nobody configured can still be paused.** The `INSERT` half
-///    creates the profile row at its column defaults, so pausing does not require
-///    an operator to first write instructions they do not have. Swift does the
-///    same, and `load_mention_candidates_in_tx` reads `COALESCE(ap.paused, false)`
-///    precisely because the row may not have existed a moment ago.
-/// 2. **A no-op write does not bump `version`.** The `CASE … IS DISTINCT FROM`
-///    arms leave `version`/`updated_by`/`updated_at` alone when the flag already
-///    held that value, so a hub UI polling pause state cannot inflate the edit
-///    count of a profile nobody edited.
-/// 3. **`Ok(None)` is a 404, never a silent cross-tenant write.** The
-///    `WHERE agent_profile.workspace_id = EXCLUDED.workspace_id` guard on the
-///    conflict arm means a row belonging to another workspace updates nothing and
-///    returns nothing — RLS refuses it first, and this is the second lock.
-pub async fn set_agent_paused_in_tx(
+/// * `paused_by_admin` may only be `true` when `paused == true` (mirrors the
+///   `agent_profile_admin_pause_shape_ck` DB constraint).
+/// * When `paused == true && !paused_by_admin` (an owner or non-admin-override
+///   pause), an already-active `paused_by_admin = true` is **preserved** so an
+///   owner cannot downgrade an admin stop by sending `paused: true` again.
+pub async fn set_agent_paused_with_admin_flag_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
     actor_member_id: Uuid,
     paused: bool,
-) -> Result<Option<AgentProfile>, DbError> {
+    paused_by_admin: bool,
+) -> Result<Option<AgentPauseMutation>, DbError> {
+    let effective_admin = paused && paused_by_admin;
+    let before: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT paused, paused_by_admin \
+           FROM agent_profile \
+          WHERE workspace_id = $1 AND agent_member_id = $2 \
+          FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let (prev_paused, prev_admin) = before.unwrap_or((false, false));
+    // Never downgrade an active admin pause when a non-admin-override pause arrives.
+    let target_admin = if paused && !effective_admin && prev_admin {
+        true
+    } else {
+        effective_admin
+    };
+    let changed = before.is_none() && (paused || target_admin)
+        || (prev_paused != paused || prev_admin != target_admin);
+    let admin_by = target_admin.then_some(actor_member_id);
     let sql = format!(
         "INSERT INTO agent_profile \
-           (agent_member_id, workspace_id, paused, version, updated_by, updated_at) \
-         VALUES ($1, $2, $3, 1, $4, now()) \
+           (agent_member_id, workspace_id, paused, paused_by_admin, admin_paused_by, \
+            admin_paused_at, version, updated_by, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $4 THEN now() ELSE NULL END, 1, $6, now()) \
          ON CONFLICT (agent_member_id) DO UPDATE \
             SET paused = EXCLUDED.paused, \
+                paused_by_admin = CASE \
+                  WHEN EXCLUDED.paused AND NOT EXCLUDED.paused_by_admin \
+                       AND agent_profile.paused_by_admin \
+                  THEN true \
+                  ELSE EXCLUDED.paused_by_admin END, \
+                admin_paused_by = CASE \
+                  WHEN EXCLUDED.paused AND NOT EXCLUDED.paused_by_admin \
+                       AND agent_profile.paused_by_admin \
+                  THEN agent_profile.admin_paused_by \
+                  WHEN EXCLUDED.paused_by_admin AND NOT agent_profile.paused_by_admin \
+                  THEN EXCLUDED.admin_paused_by \
+                  WHEN EXCLUDED.paused_by_admin AND agent_profile.paused_by_admin \
+                  THEN agent_profile.admin_paused_by \
+                  ELSE NULL END, \
+                admin_paused_at = CASE \
+                  WHEN EXCLUDED.paused AND NOT EXCLUDED.paused_by_admin \
+                       AND agent_profile.paused_by_admin \
+                  THEN agent_profile.admin_paused_at \
+                  WHEN EXCLUDED.paused_by_admin AND NOT agent_profile.paused_by_admin \
+                  THEN now() \
+                  WHEN EXCLUDED.paused_by_admin AND agent_profile.paused_by_admin \
+                  THEN agent_profile.admin_paused_at \
+                  ELSE NULL END, \
                 version = CASE \
                   WHEN agent_profile.paused IS DISTINCT FROM EXCLUDED.paused \
+                    OR (EXCLUDED.paused_by_admin AND NOT agent_profile.paused_by_admin) \
+                    OR (NOT EXCLUDED.paused AND agent_profile.paused_by_admin) \
                   THEN agent_profile.version + 1 ELSE agent_profile.version END, \
                 updated_by = CASE \
                   WHEN agent_profile.paused IS DISTINCT FROM EXCLUDED.paused \
+                    OR (EXCLUDED.paused_by_admin AND NOT agent_profile.paused_by_admin) \
+                    OR (NOT EXCLUDED.paused AND agent_profile.paused_by_admin) \
                   THEN EXCLUDED.updated_by ELSE agent_profile.updated_by END, \
                 updated_at = CASE \
                   WHEN agent_profile.paused IS DISTINCT FROM EXCLUDED.paused \
+                    OR (EXCLUDED.paused_by_admin AND NOT agent_profile.paused_by_admin) \
+                    OR (NOT EXCLUDED.paused AND agent_profile.paused_by_admin) \
                   THEN now() ELSE agent_profile.updated_at END \
             WHERE agent_profile.workspace_id = EXCLUDED.workspace_id \
          RETURNING {PROFILE_COLS}"
@@ -759,13 +892,40 @@ pub async fn set_agent_paused_in_tx(
         .bind(agent_member_id)
         .bind(workspace_id)
         .bind(paused)
+        .bind(target_admin)
+        .bind(admin_by)
         .bind(actor_member_id)
         .fetch_optional(&mut *conn)
         .await?;
-    row.as_ref()
-        .map(|row| decode_profile(row, workspace_id, agent_member_id))
-        .transpose()
-        .map_err(DbError::from)
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let profile = decode_profile(&row, workspace_id, agent_member_id).map_err(DbError::from)?;
+    Ok(Some(AgentPauseMutation { profile, changed }))
+}
+
+/// Flip `agent_profile.paused` — Swift `AgentProfileRoutes.setPaused` (:270-325),
+/// minus its audit row (the caller's).
+///
+/// Delegates to [`set_agent_paused_with_admin_flag_in_tx`] with
+/// `paused_by_admin = false`.
+pub async fn set_agent_paused_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+    paused: bool,
+) -> Result<Option<AgentProfile>, DbError> {
+    Ok(set_agent_paused_with_admin_flag_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        actor_member_id,
+        paused,
+        false,
+    )
+    .await?
+    .map(|mutation| mutation.profile))
 }
 
 /// Read one agent's profile — Swift `AgentProfileRoutes.load` (:327-346).

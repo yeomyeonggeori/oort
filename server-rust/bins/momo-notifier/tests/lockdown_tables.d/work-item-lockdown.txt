@@ -1,0 +1,6 @@
+# work-item-lockdown (#6101; ADR-0222 D2): momo_app alone holds SELECT/INSERT/UPDATE on both
+# tables (also measured by work_item_pg).
+work_item
+work_item_counter
+allow work_item momo_app SELECT,INSERT,UPDATE
+allow work_item_counter momo_app SELECT,INSERT,UPDATE

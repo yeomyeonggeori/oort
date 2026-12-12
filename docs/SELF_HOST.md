@@ -262,6 +262,17 @@ Digest-mode claim is `--published-image … --claim` then
 `--compose up -d --pull missing --wait` (no build overlay). The first-day
 GUI after claim is [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
+**The team AI seated at claim (`MOMO_DEFAULT_IDENTITY_SEAT`).** When the first
+owner claims the account — and when the operator creates another workspace —
+the api seats one team AI member (코메토, handle `kometto`) in that workspace's
+default channel. Unset, blank or exactly `true` keeps this on; any other value
+(for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
+start. Existing workspaces never change either way. The password path
+(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Give the api and the
+agent-worker the same `HERMES_API_KEY` and `PROVIDER_LINK_MASTER_KEY`: the
+api records whether the team key opens when it seats, and the worker answers
+by the same rule.
+
 ## 4. Sign in
 
 Open the address step 2 printed — default **`http://localhost:8088`** — in
@@ -578,6 +589,46 @@ here.
 the same `_meta` plus the `mcp-name` request header
 ([`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.4).
 
+#### OAuth-only hosts (`MOMO_AGENT_PORT_OAUTH_*`)
+
+Some MCP hosts connect only through OAuth (they have no field for a static
+bearer). For them the Agent Port carries its own OAuth 2.1 authorization
+server (ADR-0162 amendments 1 and 11). It is **off** until you set all four
+api variables below; the compose file passes them to **api** and nothing
+else changes while they are blank.
+
+```text
+MOMO_AGENT_PORT_OAUTH_ENABLED=true
+MOMO_AGENT_PORT_OAUTH_ISSUER=https://oort.example.com
+MOMO_AGENT_PORT_OAUTH_CONSENT_URL=https://oort.example.com/oauth/consent
+MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
+```
+
+- **Issuer** — one fixed https origin, the public origin people open (no
+  path, no trailing slash). Every OAuth address the server advertises is
+  built from this value alone, never from request headers, so it must be
+  the address the host reaches.
+- **Consent URL** — the web app's consent screen: the issuer followed by
+  `/oauth/consent`.
+- **Clients** — the hosts you allow, written by you: `id=redirect`, several
+  redirects of one client joined by `|`, several clients joined by `;`. An id
+  is at most 200 characters of letters, digits and `- . _ ~ :` (`oort-cli` is
+  reserved). A redirect is an exact https URL (or `http://127.0.0.1:<port>`
+  / `http://[::1]:<port>` for a local app) with no fragment, and is compared
+  character for character. No client registers itself and no client secret
+  exists.
+- **A wrong value stops the server**: with `ENABLED=true`, an issuer that is
+  not one https origin, a consent URL that is not an absolute https URL, or a
+  client list that does not parse (or is empty) makes the api refuse to start.
+  Only the exact lowercase `true` turns it on.
+- After a restart of **api** the edge hands three addresses to the api:
+  `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-protected-resource/v1/mcp/agent-port` and
+  `/.well-known/oauth-authorization-server`. While OAuth is off they answer
+  404. With it on, an unauthenticated Agent Port call's 401 points at the
+  first document, and an OAuth connection's `tools/list` marks each tool
+  read-only or not.
+
 #### Subscription agents kill switch (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 
 An agent that joins through the subscription path (the person's own Claude
@@ -881,11 +932,32 @@ channel subscriptions arrive in follow-up slices.
   makes the api refuse to boot and `oort doctor` reports it as a blocker.
   It reaches **api only** — never agent-worker or the Hermes service.
 
-**Permissions the App asks for** (read only): `metadata`, `issues`,
-`pull_requests`, `checks`, `contents`. There is no write permission. Install it
-on **"Only select repositories"** rather than "All repositories": the
-`contents: read` permission is visible to the account owner at install time,
-and a narrow install bounds what a leaked credential can read.
+**Permissions the App asks for** (exactly five lines, ADR-0205 amendment
+2026-12-10): `metadata`, `issues` and `checks` **read**; `contents` and
+`pull_requests` **write** — `contents: write` to make a branch and commit to it,
+`pull_requests: write` to open a pull request (signal flow, ADR-0235). Nothing
+else is asked for: no `workflows`, `administration`, `secrets`, `actions`,
+`deployments` or issue writes. Install it on **"Only select repositories"**
+rather than "All repositories": both writes are visible to the account owner at
+install time, and a narrow install bounds what a leaked credential can reach.
+
+**Raising an App registered before this change.** GitHub reads the manifest
+only once, when the App is registered, so updating oort does **not** raise the
+permissions of an App you already have. Two steps, both on GitHub:
+
+1. The App's owner opens the App's settings → "Permissions & events" and sets
+   **Contents** and **Pull requests** to **Read and write** (leave every other
+   permission as it is), then saves.
+2. The owner of each account the App is installed on accepts the new
+   permissions (GitHub emails them a review request).
+
+Until step 2 GitHub keeps the old read grant: notifications keep arriving, and
+oort records the installation as "not yet" (`writePermissionsAccepted: false`
+in `GET /v1/workspaces/{ws}/github`). When GitHub sends the signed
+`installation.new_permissions_accepted` event whose permissions show both
+writes, oort records it as accepted. **To lower them again**, set Contents and
+Pull requests back to "Read-only" in the App's settings — a reduction applies
+to every installation immediately, with no acceptance step.
 
 **Events during downtime are lost (phase 1).** GitHub does not redeliver a
 failed delivery automatically. While the server is down, events are dropped;
@@ -899,7 +971,10 @@ App (the previously sealed credential becomes unreadable and must be entered
 again). Never rotate by editing the value alone and expecting old rows to open.
 
 **If the key and a database dump leak together**, the holder can read PR /
-issue / check data **and code** (`contents`) of every installed repository.
+issue / check data **and code** (`contents`) of every installed repository,
+and — on installations that accepted the write grant — **write** to them as
+well (branches, commits, pull requests; a default branch is protected only by
+its branch protection).
 Respond in this order:
 
 1. On GitHub, delete the App's private key and replace the webhook secret.
@@ -955,6 +1030,18 @@ What an operator should know:
   (list, banner, sidebar badge) the next time it is open; a push for it is a
   separate decision (ADR-0208 D8).
 
+## Work-item handoff notifications (ADR-0222 F1 · ADR-0229 D3)
+
+`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED` is **off by default** (only exact
+lowercase `true` turns it on; restart the `api` after changing
+`infra/rust/local.secrets.env`).
+
+- **Departures while the switch is off are not backfilled:** open work items
+  whose assignee left or was removed while the switch was off do **not** get a
+  pending handoff when you turn the switch on later.
+- Turning the switch off stops new departure handoff dispatches while keeping
+  pending handoffs created before it was turned off readable and reassignable.
+
 ## Stop · wipe
 
 The argument bundle from step 3 is long, so from here it is written as one
@@ -1004,6 +1091,7 @@ is refused ([two checkouts](#using-two-checkouts-at-once)).
 | The screen comes up but messages do not arrive in realtime | Check outbox first (query below). `broadcast \| done` means the server side is finished; look at the browser (`oort logs api`). `pending`/`failed` is relay (`oort logs relay`). |
 | Settings → AI link is **403** | This instance has no listed operator. `grep PLATFORM_ADMIN_EMAILS infra/rust/local.secrets.env` — if the line is missing, re-run `scripts/self_host_env.sh --local-build` (or the mode you chose) and it appends only that line. Then restart api with `oort up -d`. [§5](#5-make-an-agent-answer-ai-link). |
 | Settings → AI link is **503** | api came up without `PROVIDER_LINK_MASTER_KEY`. The env step 2 wrote has it — if you are using a hand-made env, fill that line and `oort up -d`. |
+| `api` or `agent-worker` refuses to boot on `MOMO_INSTANCE_ID` / `MODEL_VAULT_*` | Trailing newlines (`\r`/`\n`) or control characters in `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, or `MODEL_VAULT_WRAP_GENERATION` now stop boot instead of falling back to defaults; strip them (LF line endings, no control chars) and restart both services together. |
 | You created an agent and it does not answer | You have not put the key in yet (§5), or the endpoint you put in does not respond. If the channel shows a 「응답하지 못했습니다」-style message, it is the latter (`oort logs agent-worker`). |
 | `--compose up` refuses because another checkout uses the same project/volume | `down` on that checkout (leave the volume), or change this clone's `COMPOSE_PROJECT_NAME` and `DB_VOLUME_NAME` **together**. [Two checkouts](#using-two-checkouts-at-once). |
 | After an upgrade, sign-in fails and the DB looks empty | The new env may be pointing at a volume that is not `oort-pgdata`. The data was not deleted — confirm `oort-pgdata` with `docker volume ls`, then adopt `DB_VOLUME_NAME=oort-pgdata` or recreate env with the default project name `oort`. |

@@ -80,6 +80,7 @@ fn workspace_dto(workspace: &WorkspaceIdentity, subscription_agents_enabled: boo
             .clone()
             .unwrap_or_else(|| momo_agent::DEFAULT_WELCOME_PROMPT.to_string()),
         subscription_agents_enabled,
+        default_appearance: workspace.default_appearance.clone(),
     }
 }
 
@@ -230,11 +231,17 @@ pub async fn create(
 
     let operator_workspace = principal.workspace_id;
     let operator_member = principal.member_id;
+    let default_identity_seat_enabled = state.default_identity_seat_enabled;
+    let gateway_enabled = state.agent_gateway.enabled();
+    let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
+    let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
+    let claude_subscription_agents_enabled =
+        state.agent_port.config.claude_subscription_agents_enabled;
 
     // One transaction provisions the whole tenant. It opens under the operator's
     // home workspace so the identity snapshot passes RLS, then rebinds
     // `app.workspace_id` to the NEW workspace for every seed INSERT.
-    let outcome: DbRejectable<momo_settings::CreatedWorkspace> =
+    let outcome: DbRejectable<(momo_settings::CreatedWorkspace, bool)> =
         agent_tenant_tx(&state.pool, operator_workspace, move |conn| {
             Box::pin(async move {
                 let created = match create_workspace_in_tx(
@@ -281,12 +288,45 @@ pub async fn create(
                         ),
                 )
                 .await?;
-                Ok(Ok(created))
+                // #6772: seat the default identity in the new tenant (the GUC is already rebound),
+                // then queue the new owner's first welcome — this path had no trigger for it. Off
+                // (`MOMO_DEFAULT_IDENTITY_SEAT`), the workspace is born exactly as before. A
+                // database error inside the seat is rolled back to its savepoint (one audit row)
+                // and the workspace is still created; the welcome is then asked for as it is when
+                // the handle was taken, and finds no team AI to speak (no job).
+                let mut seated = false;
+                if default_identity_seat_enabled {
+                    seated = crate::routes::roster::seat_outcome_is_seated(
+                        momo_workspace_actions::team_ai::seat_default_identity_guarded_in_tx(
+                            conn,
+                            created.workspace_id,
+                            created.owner_member_id,
+                        )
+                        .await?,
+                        created.workspace_id,
+                    );
+                    crate::routes::welcome::enqueue_welcome_kickoff_in_tx(
+                        conn,
+                        created.workspace_id,
+                        created.owner_member_id,
+                        gateway_enabled,
+                        hosted_delivery_enabled,
+                        subscription_agents_enabled,
+                        claude_subscription_agents_enabled,
+                        None,
+                    )
+                    .await?;
+                }
+                Ok(Ok((created, seated)))
             })
         })
         .await;
 
-    let created = settle_db("workspaces.create", outcome)?;
+    let (created, seated) = settle_db("workspaces.create", outcome)?;
+    // #6772: the first verdict the roster's `asleep` reads — once, after the commit.
+    if seated {
+        crate::routes::roster::record_seat_time_key_verdict(&state, created.workspace_id).await;
+    }
     Ok((
         StatusCode::CREATED,
         Json(CreateWorkspaceResponse {
@@ -351,6 +391,17 @@ pub async fn leave(
                 // (#2677) and device key (#3022) made under them.
                 end_member_sessions_in_tx(conn, workspace_id, member_id, RevocationCause::Left)
                     .await?;
+                // ADR-0162 증보 13 PX1 (#6760): the leaving owner's own external connections stop
+                // in this same transaction.
+                super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    member_id,
+                    via_token_id,
+                    super::hosted_agent_connections::OwnerDeparture::Left,
+                )
+                .await?;
                 // ADR-0208 D14 point 3: a member who left has nobody to re-read a held
                 // schedule; what they armed is cancelled, its body erased.
                 momo_messaging::cancel_member_schedules_in_tx(
@@ -398,7 +449,10 @@ pub async fn leave(
         })
         .await;
 
-    Ok(Json(settle_db("workspaces.leave", outcome)?))
+    Ok(Json(super::work_item_handoffs::settle_work_item_db(
+        "workspaces.leave",
+        outcome,
+    )?))
 }
 
 #[cfg(test)]
@@ -443,6 +497,7 @@ mod tests {
                     role_labels: serde_json::json!({}),
                     welcome_agent_member_id: None,
                     welcome_prompt: None,
+                    default_appearance: None,
                 },
                 false,
             ),
@@ -454,6 +509,11 @@ mod tests {
         assert_eq!(json["workspace"]["updatedAtMs"], 1_700_000_000_123_i64);
         // No avatar → the key is absent, not null (skip_serializing_if).
         assert!(json["workspace"].get("avatarUrl").is_none(), "{json}");
+        // No default appearance → the key is absent, not null (ADR-0174 W2).
+        assert!(
+            json["workspace"].get("defaultAppearance").is_none(),
+            "{json}"
+        );
         assert_eq!(json["workspace"]["roleLabels"], serde_json::json!({}));
         assert_eq!(
             json["workspace"]["welcomeAgentMemberId"],
@@ -486,13 +546,28 @@ mod tests {
                 role_labels: serde_json::json!({"owner": "마스터"}),
                 welcome_agent_member_id: None,
                 welcome_prompt: None,
+                default_appearance: Some(serde_json::json!({
+                    "theme": "catalog:nord",
+                    "accent": "seongun",
+                    "wallpaper": "saebyeok"
+                })),
             },
             true,
         );
-        let url = dto.avatar_url.expect("avatar url present");
+        let url = dto.avatar_url.as_deref().expect("avatar url present");
         assert!(url.starts_with("/v1/workspaces/"), "{url}");
         assert!(url.contains("/avatar/content?v="), "{url}");
         assert!(url.ends_with(&Uuid::from_u128(42).to_string()), "{url}");
         assert_eq!(dto.role_labels, serde_json::json!({"owner": "마스터"}));
+        let serialized = serde_json::to_value(&dto).expect("serialize dto");
+        assert_eq!(
+            serialized["defaultAppearance"],
+            serde_json::json!({
+                "theme": "catalog:nord",
+                "accent": "seongun",
+                "wallpaper": "saebyeok"
+            })
+        );
+        assert!(serialized.get("settings").is_none(), "{serialized}");
     }
 }
