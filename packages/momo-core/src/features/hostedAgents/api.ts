@@ -3,7 +3,12 @@ import { fetchWithDeadline } from "../../lib/http";
 import { num, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
-import type { HostedInvocationScope, SubscriptionHarnessWire } from "./model";
+import {
+  parseHostedConnection,
+  type HostedAgentConnection,
+  type HostedInvocationScope,
+  type SubscriptionHarnessWire,
+} from "./model";
 import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
 
 // =============================================================================
@@ -138,6 +143,54 @@ export function getHostedConnection(
   connectionId: string
 ): Promise<unknown> {
   return hostedRequest(connection(workspaceId, connectionId));
+}
+
+// Do not forward server text or JSON excerpts from this flow.
+function oauthConnectionFailure(error: unknown): never {
+  if (error instanceof ApiError) throw new ApiError(error.status, `HTTP ${error.status}`);
+  if (error instanceof SyntaxError) throw new WireShapeError();
+  throw error;
+}
+
+/** ADR-0162 OA1. Keep the 201 deadline on the connection for subsequent reads. */
+export async function createHostedOauthConnection(
+  workspaceId: string,
+  { displayName, handle }: Pick<CreateHostedConnectionInput, "displayName" | "handle">
+) {
+  const wire = await createHostedConnection(workspaceId, {
+    displayName, handle, authMode: "oauth",
+  }).catch(oauthConnectionFailure);
+  const connection = parseHostedConnection(wire);
+  const authorizationExpiresAtMs = num(wire, "authorizationExpiresAtMs");
+  if (
+    connection.authMode !== "oauth" ||
+    connection.status !== "pairing_pending" ||
+    authorizationExpiresAtMs === undefined ||
+    !Number.isSafeInteger(authorizationExpiresAtMs)
+  ) {
+    throw new WireShapeError();
+  }
+  return { connection: { ...connection, authorizationExpiresAtMs }, authorizationExpiresAtMs };
+}
+
+/** One instance per open connection, shared by manual and scheduled checks. */
+export function hostedOauthChecker(workspaceId: string, initial: HostedAgentConnection) {
+  let deadline = initial.authorizationExpiresAtMs;
+  let pending: Promise<HostedAgentConnection> | undefined;
+  async function read() {
+    const wire = await getHostedConnection(workspaceId, initial.id).catch(oauthConnectionFailure);
+    const next = parseHostedConnection(wire);
+    if (next.id !== initial.id || next.authMode !== "oauth") throw new WireShapeError();
+    if (next.status !== "pairing_pending") return next;
+    deadline = next.authorizationExpiresAtMs ?? deadline;
+    return deadline === undefined ? next : { ...next, authorizationExpiresAtMs: deadline };
+  }
+  return () => {
+    pending ??= read().finally(() => {
+      pending = undefined;
+    });
+    return pending;
+  };
 }
 
 /**
