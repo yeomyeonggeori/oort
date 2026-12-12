@@ -4,3 +4,8 @@
 hosted_channel_call_policy
 hosted_teammate_forward
 hosted_seat_request
+allow hosted_channel_call_policy momo_app SELECT,INSERT,UPDATE
+allow hosted_teammate_forward momo_app SELECT,INSERT,UPDATE
+allow hosted_seat_request momo_app SELECT,INSERT,UPDATE
+allow hosted_channel_call_policy momo_worker SELECT
+allow hosted_channel_call_policy momo_notifier SELECT
