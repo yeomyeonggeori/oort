@@ -122,8 +122,8 @@ afterEach(() => {
   Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
 });
 
-function composer(members: RosterMember[], props: Partial<React.ComponentProps<typeof Composer>> = {}) {
-  return render(
+function composerElement(members: RosterMember[], props: Partial<React.ComponentProps<typeof Composer>> = {}) {
+  return (
     <Composer
       recipient="place"
       channelLabel="배포"
@@ -131,8 +131,12 @@ function composer(members: RosterMember[], props: Partial<React.ComponentProps<t
       viewerHumanId={VIEWER}
       onSend={() => {}}
       {...props}
-    />,
+    />
   );
+}
+
+function composer(...args: Parameters<typeof composerElement>) {
+  return render(composerElement(...args));
 }
 
 // 표지는 스크린리더에서 숨긴 도형이다 — 트리에는 있다.
@@ -206,6 +210,30 @@ describe('E-5a · E-5a2', () => {
     await waitFor(() => expect(screen.queryByTestId('desktop-guide')).toBeNull());
     expect(screen.getByTestId('composer-input').props.value).toBe('글 @');
     expect(screen.getByTestId('phone-entry')).toBeTruthy();
+  });
+
+  it('안내를 보는 중 등록이 꺼지면 닫히고 다시 켜도 직접 눌러야 열린다', () => {
+    const draft = '글 @';
+    const view = composer([self]);
+    openSheet(draft);
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(1);
+
+    registration.mockReturnValue(false);
+    view.rerender(composerElement([self]));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(0);
+    expect(screen.getByTestId('phone-entry')).toBeDisabled();
+    expect(screen.getByTestId('composer-input').props.value).toBe(draft);
+
+    registration.mockReturnValue(true);
+    view.rerender(composerElement([self]));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(0);
+    expect(screen.getByTestId('phone-entry')).toBeEnabled();
+    expect(screen.getByTestId('composer-input').props.value).toBe(draft);
+
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    expect(screen.queryAllByTestId('desktop-guide')).toHaveLength(1);
+    view.unmount();
   });
 
   it('오프라인은 까닭만 보이고 안내를 열지 않는다', () => {
