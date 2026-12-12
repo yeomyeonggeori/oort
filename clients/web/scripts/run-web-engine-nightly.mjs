@@ -160,20 +160,36 @@ function buildGateCatalog(engines) {
   ];
 }
 
-function discoverBrowserTests() {
+/**
+ * `WEB_NIGHTLY_BROWSER_KIND=browser`면 브라우저 시험을 `src` 아래의 `*.browser.test.ts` 파일로만 좁힌다
+ * (`.chromium.test.`·섞인 파일은 뺀다). PR CI의 `web_browser` 잡이 이 값으로 돈다(#7015).
+ * 비어 있으면 야간 묶음 그대로다.
+ */
+function parseBrowserKindEnv() {
+  const raw = (process.env.WEB_NIGHTLY_BROWSER_KIND || "").trim();
+  if (!raw) return null;
+  if (raw !== "browser") {
+    throw new Error(`WEB_NIGHTLY_BROWSER_KIND 값이 올바르지 않아요: ${JSON.stringify(raw)} (browser만 허용)`);
+  }
+  return raw;
+}
+
+function discoverBrowserTests(kind) {
+  const pattern = kind === "browser" ? /\.browser\.test\.ts$/ : /\.(browser|chromium)\.test\.tsx?$/;
   const found = [];
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);
-      } else if (/\.(browser|chromium)\.test\.tsx?$/.test(entry.name)) {
+      } else if (pattern.test(entry.name)) {
         const rel = relative(WEB_ROOT, full).replaceAll("\\", "/");
         if (!EXCLUDED_BROWSER_TESTS.has(rel)) found.push(rel);
       }
     }
   };
   walk(resolve(WEB_ROOT, "src"));
+  if (kind === "browser") return [...new Set(found)].sort();
   for (const rel of MIXED_PLAYWRIGHT_TESTS) {
     if (existsSync(resolve(WEB_ROOT, rel))) found.push(rel);
   }
@@ -420,7 +436,9 @@ async function main() {
   const skipBrowserTests = process.env.WEB_NIGHTLY_SKIP_BROWSER_TESTS === "1";
 
   const allGates = buildGateCatalog(engines);
-  const allBrowserTests = discoverBrowserTests();
+  const allBrowserTests = discoverBrowserTests(null);
+  const browserKind = parseBrowserKindEnv();
+  const kindBrowserTests = browserKind ? discoverBrowserTests(browserKind) : allBrowserTests;
   const knownNames = new Set([
     "browser-tests",
     ...allGates.map((g) => g.name),
@@ -440,9 +458,9 @@ async function main() {
     ? []
     : only
       ? only.has("browser-tests")
-        ? allBrowserTests
-        : allBrowserTests.filter((f) => only.has(f))
-      : allBrowserTests;
+        ? kindBrowserTests
+        : kindBrowserTests.filter((f) => only.has(f))
+      : kindBrowserTests;
 
   const needsBrowser =
     selectedBrowserTests.length > 0 ||
