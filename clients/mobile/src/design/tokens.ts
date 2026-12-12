@@ -81,6 +81,8 @@ export const ATTACHMENT_INLINE_IMAGE = {
   maxHeight: 320,
   tile: 136,
   tileSmall: 88,
+  /** A-2 격자 마지막 칸의 남은 사진 수. */
+  moreCount: {fontSize: 18},
 } as const;
 export const ATTACHMENT_CHIP_THUMB = 64;
 

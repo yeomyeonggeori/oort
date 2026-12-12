@@ -103,7 +103,15 @@ export function MessageRunStatus({
   const [, setTick] = useState(0);
   const fire = useCallback(() => setTick(tick => tick + 1), []);
   useFireAt(nextUncollectedDeadlineMs(runs, Date.now()), fire);
+  const [shown, setShown] = useState<string[]>([]);
+  const track = useCallback((id: string) => {
+    setShown(ids => [...ids, id]);
+    return () => setShown(ids => ids.filter(item => item !== id));
+  }, []);
   const candidates = runs.filter(mayHaveException);
+  const first = candidates.find(run => shown.includes(run.id));
+  const hasRows = !!first;
+  React.useLayoutEffect(() => hasRows ? afterPills?.() : undefined, [hasRows, afterPills]);
   if (candidates.length === 0) {
     return null;
   }
@@ -121,7 +129,7 @@ export function MessageRunStatus({
             setReceipts(current => ({...current, [progress.id.toLowerCase()]: outcome})),
           onOpen: () => setOpened(progress),
           onOpenProfile,
-          end, afterPills,
+          end, track: afterPills ? track : undefined, flush: progress === first,
         };
         return progress.phase === 'queued' ? (
           <QueuedExceptionRow key={progress.id} {...common} />
@@ -155,7 +163,8 @@ export function mayHaveException(run: AgentRunProgress): boolean {
 }
 
 interface RowProps {
-  afterPills?: () => () => void;
+  track?: (id: string) => () => void;
+  flush: boolean;
   progress: AgentRunProgress;
   directory: Directory;
   requesterId?: string;
@@ -192,7 +201,7 @@ function RunExceptionView({
   onReceipt,
   onOpen,
   onOpenProfile,
-  end = false, afterPills,
+  end = false, track, flush,
   doorbell,
   liveness,
 }: RowProps & {
@@ -207,7 +216,7 @@ function RunExceptionView({
   });
   // 유예 만료·원장 갱신·취소 영수증까지 실제로 서는 줄만 센다.
   const visible = exception !== null || receipt !== undefined;
-  React.useLayoutEffect(() => visible ? afterPills?.() : undefined, [visible, afterPills]);
+  React.useLayoutEffect(() => visible ? track?.(progress.id) : undefined, [visible, track, progress.id]);
   if (!visible) {
     return null;
   }
@@ -240,7 +249,7 @@ function RunExceptionView({
             onPress={onOpen}
             // 한 줄(16) + 위아래 여백(4·4)이 상자다. 손가락 높이는 44까지 슬롭으로 채운다.
             hitSlop={{top: slopTo(ROW_HEIGHT), bottom: slopTo(ROW_HEIGHT)}}
-            style={({pressed}) => [styles.row, afterPills && styles.flush, end && styles.rowEnd, pressed && styles.pressed]}
+            style={({pressed}) => [styles.row, flush && styles.flush, end && styles.rowEnd, pressed && styles.pressed]}
             testID={`message-run-status-open-${progress.id}`}>
             {icon !== undefined ? (
               <Image
@@ -293,7 +302,7 @@ function RunExceptionView({
       {receipt !== undefined ? (
         <Text
           accessibilityLiveRegion="polite"
-          style={[styles.receipt, afterPills && !exception && styles.flush, end && styles.receiptEnd, receipt.kind === 'error' && styles.danger]}
+          style={[styles.receipt, flush && !exception && styles.flush, end && styles.receiptEnd, receipt.kind === 'error' && styles.danger]}
           testID={`run-exception-stop-outcome-${receipt.kind}`}>
           {receipt.sentence}
         </Text>

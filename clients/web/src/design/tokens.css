@@ -7417,7 +7417,7 @@
   --ink-muted: var(--bubble-ink-muted);
   --signal-text: var(--bubble-signal-text);
   color: var(--ink);
-}.bubble-row[data-bubble-side="mine"] .bubble-shape {
+}.bubble-row[data-bubble-side="mine"] .bubble-shape:where(:not([data-bubble-bare])) {
   --ink: var(--on-signal);
   --ink-muted: var(--on-signal);
   --signal-text: var(--on-signal);
@@ -7432,6 +7432,46 @@
 .bubble-row .bubble-shape:is([data-bubble-content="largeEmoji"], [data-bubble-bare]) {
   padding: 0;
   background-color: transparent;
+}
+/* 첨부 덩어리 (증보 8 A-1 ~ A-4, #6992). 모서리는 코어 `attachmentLayout`이 정한 px을 `AttachmentList`가 `--att-*`로 건넨다(사진 ·
+ * 타일은 표시 높이의 1/4 상한까지 코어가 셈). 그림은 열이 좁아 상자보다 작게 그려질 때를 위해 렌더된 변의 25%로 한 번 더 막는다.
+ * 파일 칸은 테두리 없이 받은 말풍선과 같은 중립 채움이다(내 파일도: 내 말풍선의 글자 다시 묶기는 바탕 없는 덩어리에 닿지 않는다).
+ * 덩어리 사이 · 격자 틈 2, 내 쪽 덩어리는 오른쪽 끝에 붙는다. 「+N」은 사진 위 어두운 판(라이트박스와 같은 판 · 글자 역할). */
+.bubble-att-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bubble-att-list[data-after-text] {
+  margin-top: 2px;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-att-list {
+  align-items: flex-end;
+}
+.bubble-att-grid {
+  gap: 2px;
+}
+/* 2열 홀수 장의 첫 장(A-2): 두 칸 + 틈. 폭을 정해 두어야 그림의 자연 폭이 격자의 내용 폭으로 새지 않는다. */
+.bubble-att-wide {
+  grid-column-end: span 2;
+  width: calc(var(--spacing-inline-image-tile) * 2 + 2px);
+  height: var(--spacing-inline-image-tile);
+}
+.bubble-att-picture {
+  border-radius: min(var(--att-tl), 25%) min(var(--att-tr), 25%) min(var(--att-br), 25%) min(var(--att-bl), 25%);
+}
+.bubble-att-file {
+  border-radius: var(--att-tl) var(--att-tr) var(--att-br) var(--att-bl);
+  background-color: var(--surface-pressed);
+}
+.bubble-att-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background-color: var(--lightbox-scrim);
+  color-scheme: dark;
+  color: var(--ink);
 }
 .bubble-time {
   flex: none;

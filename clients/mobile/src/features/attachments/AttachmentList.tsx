@@ -74,7 +74,7 @@ import { ThemeFileCard } from './ThemeFileCard';
 //
 // 모양은 두 가지다.
 //   · 8MB 이하의 안전한 래스터 이미지: **테두리 없는 인라인 그림**. 한 장은 폭 280 ·
-//     높이 320 안에서 비율을 지키고, 여러 장은 정사각 격자(2~4장 2열, 5장부터 3열).
+//     높이 320 안에서 비율을 지키고, 여러 장은 격자(2~4장 2열, 5장부터 3열, 말풍선은 첫 장 확장과 더보기 적용).
 //     파일명·타입·크기 줄이 없다. 탭하면 전체 화면 보기(좌우로 넘기고, 공유한다).
 //   · SVG·큰 이미지·나머지 파일(PDF 포함): 컴팩트 카드(QA 시안 12-09 Q2 ①~④, #6675).
 //     장면 ①에서 누르면 진행 표시와 함께 앱 캐시로 내려받고(장면 ②), 받은 뒤 「열기」 · 「공유」 ·
@@ -109,26 +109,26 @@ export interface AttachmentGesture {
   consumeTap: () => boolean;
 }
 
-function FileName({ name }: { name: string }): React.JSX.Element {
+function FileName({name, ink}: {name: string; ink?: {color: string}}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const parts = splitFileName(name);
   return (
     <View style={styles.fileNameRow}>
-      <Text style={styles.fileNameHead} numberOfLines={1}>
+      <Text style={[styles.fileNameHead, ink]} numberOfLines={1}>
         {parts.head}
       </Text>
       {parts.tail ? (
-        <Text style={styles.fileNameTail}>{parts.tail}</Text>
+        <Text style={[styles.fileNameTail, ink]}>{parts.tail}</Text>
       ) : null}
     </View>
   );
 }
 
 /** 격자 타일의 한 변: 토큰 값, 폭 상한이 오면 「상한 − 틈」을 칸 수로 나눈 값까지 줄어든다(#6188 — 393에서 두 칸 132). */
-function gridTile(columns: 2 | 3, maxWidth: number | undefined): number {
+function gridTile(columns: 2 | 3, maxWidth: number | undefined, gap: number = space.xs): number {
   const token = columns === 3 ? ATTACHMENT_INLINE_IMAGE.tileSmall : ATTACHMENT_INLINE_IMAGE.tile;
   if (maxWidth === undefined) return token;
-  return Math.min(token, Math.floor((maxWidth - (columns - 1) * space.xs) / columns));
+  return Math.min(token, Math.floor((maxWidth - (columns - 1) * gap) / columns));
 }
 
 /** 안에 들어가는 그림 크기: 상한 안에서 비율을 지킨다. */
@@ -154,8 +154,9 @@ function ImageTile({
   onOpen,
   registerSource,
   maxWidth,
-  edge, photoEdge,
+  edge, photoEdge, cell,
 }: {
+  cell?: NonNullable<ReturnType<typeof attachmentLayout>[number]['grid']>['tiles'][number];
   photoEdge?: (height: number) => ViewStyle;
   edge?: ViewStyle;
   workspaceId: string;
@@ -217,12 +218,12 @@ function ImageTile({
   }, [uri, layout, attachment.id]);
 
   // 남의 글(#6188)은 시각 칸을 비운 상한 안으로 들어온다: 한 장은 그 폭까지, 격자는 타일이 줄어 한 줄에 그대로 나란히 선다.
-  const tile = gridTile(layout === 'grid-3' ? 3 : 2, maxWidth);
+  const tile = cell?.height ?? gridTile(layout === 'grid-3' ? 3 : 2, maxWidth);
   const singleMax =
     maxWidth === undefined ? ATTACHMENT_INLINE_IMAGE.maxWidth : Math.min(ATTACHMENT_INLINE_IMAGE.maxWidth, maxWidth);
   const frameStyle =
     layout !== 'single'
-      ? { width: tile, height: tile }
+      ? { width: cell?.width ?? tile, height: tile }
       : natural !== null
       ? fitInside(
           natural.width,
@@ -247,7 +248,7 @@ function ImageTile({
       {...gesture?.pressTiming}
       onLongPress={gesture?.onLongPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.imageItem, photoEdge && clip, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.imageItem, (cell || photoEdge) && clip, pressed && styles.pressed]}
       testID="attachment-item"
     >
       <View
@@ -287,19 +288,24 @@ function ImageTile({
             )}
           </Text>
         )}
+        {cell?.more ? (
+          <View pointerEvents="none" style={styles.more}>
+            <Text style={styles.moreCount}>{formatMessage('chat.row.reactionMore', {count: cell.more})}</Text>
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );
 }
 
-function FileCardStatusLine({state}: {state: FileCardState}): React.JSX.Element | null {
+function FileCardStatusLine({state, ink}: {state: FileCardState; ink?: {color: string}}): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
 
   if (state.phase === 'downloading') {
     const percent = downloadProgressPercent(state.progress);
     return (
-      <Sentence style={styles.downloadBusy} testID="attachment-downloading">
+      <Sentence style={[styles.downloadBusy, ink]} testID="attachment-downloading">
         {percent === null
           ? formatMessage('mobile.fileCard.downloading')
           : formatMessage('mobile.fileCard.downloadingPercent', {percent})}
@@ -315,28 +321,28 @@ function FileCardStatusLine({state}: {state: FileCardState}): React.JSX.Element 
   if (state.phase === 'ready') {
     if (state.notice?.kind === 'opening') {
       return (
-        <Sentence style={styles.downloadBusy} testID="attachment-action-status">
+        <Sentence style={[styles.downloadBusy, ink]} testID="attachment-action-status">
           {formatMessage('mobile.fileCard.opening')}
         </Sentence>
       );
     }
     if (state.notice?.kind === 'sharing') {
       return (
-        <Sentence style={styles.downloadBusy} testID="attachment-action-status">
+        <Sentence style={[styles.downloadBusy, ink]} testID="attachment-action-status">
           {formatMessage('mobile.fileCard.sharing')}
         </Sentence>
       );
     }
     if (state.notice?.kind === 'saving') {
       return (
-        <Sentence style={styles.downloadBusy} testID="attachment-save-status">
+        <Sentence style={[styles.downloadBusy, ink]} testID="attachment-save-status">
           {formatMessage('mobile.attachmentSave.saving')}
         </Sentence>
       );
     }
     if (state.notice?.kind === 'saved') {
       return (
-        <Sentence style={styles.downloadOk} testID="attachment-save-status">
+        <Sentence style={[styles.downloadOk, ink]} testID="attachment-save-status">
           {formatMessage(
             state.notice.route === 'photos'
               ? 'mobile.attachmentSave.savedToPhotos'
@@ -346,14 +352,14 @@ function FileCardStatusLine({state}: {state: FileCardState}): React.JSX.Element 
       );
     }
     return (
-      <Sentence style={styles.downloadOk} testID="attachment-download-ready">
+      <Sentence style={[styles.downloadOk, ink]} testID="attachment-download-ready">
         {formatMessage('mobile.fileCard.downloaded')}
       </Sentence>
     );
   }
 
   return (
-    <Sentence style={styles.downloadIdle} testID="attachment-download-idle">
+    <Sentence style={[styles.downloadIdle, ink]} testID="attachment-download-idle">
       {formatMessage('mobile.fileCard.download')}
     </Sentence>
   );
@@ -455,13 +461,15 @@ function FileCard({
   const progressFillWidth = {
     width: (progressPercent === null ? '35%' : `${Math.max(4, progressPercent)}%`) as `${number}%`,
   };
+  const tone = bubbleCard ? bubbleFor(palette, bubble, signal).other : undefined;
+  const ink = tone && {color: tone.fg};
   const readyNotice = card.state.phase === 'ready' ? card.state.notice : null;
 
   return (
     <View
       style={[
         styles.fileCardOuter, edge,
-        bubbleCard ? {backgroundColor: bubbleFor(palette, bubble, signal).other.bg} : styles.outlined,
+        tone ? {backgroundColor: tone.bg} : styles.outlined,
         maxWidth !== undefined && maxWidth < CONV.fileMaxWidth ? {maxWidth} : null,
       ]}
       testID="attachment-file-card"
@@ -482,7 +490,7 @@ function FileCard({
         {...gesture?.pressTiming}
         onLongPress={gesture?.onLongPress}
         onPress={onHeaderPress}
-        style={({pressed}) => [styles.fileCardHeader, pressed && styles.pressed]}
+        style={({pressed}) => [styles.fileCardHeader, pressed && (tone ? styles.muted : styles.pressed)]}
         testID="attachment-item"
       >
         <View style={[styles.fileIcon, bubbleCard && {backgroundColor: conversationFloor(palette)}]} testID="attachment-card-icon">
@@ -504,11 +512,11 @@ function FileCard({
         </View>
         <View style={styles.metaRow}>
           <View style={styles.metaText}>
-            <FileName name={label} />
-            <Text style={styles.fileMeta} testID="attachment-meta">
+            <FileName name={label} ink={ink} />
+            <Text style={[styles.fileMeta, ink]} testID="attachment-meta">
               {meta}
             </Text>
-            {onPlay === undefined ? <FileCardStatusLine state={card.state} /> : null}
+            {onPlay === undefined ? <FileCardStatusLine state={card.state} ink={ink} /> : null}
           </View>
           {onPlay !== undefined ? (
             <View style={styles.downloadMark}>
@@ -535,6 +543,7 @@ function FileCard({
                   style={[
                     styles.downloadMarkText,
                     card.state.phase === 'failed' && styles.downloadMarkFailed,
+                    ink,
                   ]}
                 >
                   {card.state.phase === 'downloading'
@@ -611,7 +620,7 @@ function FileCard({
           </View>
           {readyNotice?.kind === 'failed' ? (
             <View style={styles.noticeBlock} testID="attachment-action-notice">
-              <Sentence style={styles.downloadFailed} testID="attachment-action-error">
+              <Sentence style={[styles.downloadFailed, ink]} testID="attachment-action-error">
                 {formatMessage(actionFailureMessageKey(readyNotice.reason))}
               </Sentence>
               <OutlineButton
@@ -628,7 +637,7 @@ function FileCard({
           ) : null}
           {readyNotice?.kind === 'photos_denied' ? (
             <View style={styles.noticeBlock} testID="attachment-save-denied-box">
-              <Sentence style={styles.downloadFailed} testID="attachment-save-status">
+              <Sentence style={[styles.downloadFailed, ink]} testID="attachment-save-status">
                 {formatMessage('mobile.fileCard.photosDenied')}
               </Sentence>
               <OutlineButton
@@ -647,7 +656,7 @@ function FileCard({
 
       {onPlay === undefined && card.state.phase === 'failed' ? (
         <View style={styles.failedFooter} testID="attachment-failed-actions">
-          <Sentence style={styles.downloadFailed} testID="attachment-download-failed">
+          <Sentence style={[styles.downloadFailed, ink]} testID="attachment-download-failed">
             {formatMessage(downloadFailureMessageKey(card.state.reason))}
           </Sentence>
           <OutlineButton
@@ -746,49 +755,38 @@ export function AttachmentList({
   // 파일 칸은 그릇 폭의 100%(상한 250)라 옆에 시각 칸이 서는 줄에서는 그 폭을 못 박아 준다 — 사진 · 영상은 제 크기가 있다.
   const fileWidth = Math.min(CONV.fileMaxWidth, maxWidth ?? CONV.fileMaxWidth);
   const mineSide = side === 'start' && trailing !== undefined;
-  const grouped = images.length <= 1 && !cardIds?.size ? shape : undefined;
+  // 모양 정보가 없는 전송 중 행도 확정된 행과 같은 격자 폭을 쓴다.
+  const grouped = (!!shape && !cardIds?.size) || (columns !== 1 && trailing !== undefined);
   const sizes = videos.map(video => attachmentMediaOf(video)?.hasPoster ? posterSize(video, maxWidth) : undefined);
-  const layoutInput = grouped && {
-    mine: grouped.mine, cornerPosition: grouped.cornerPosition,
-    radius: grouped.mine ? grouped.corners.topLeft : grouped.corners.topRight,
-    tileSizes: {2: ATTACHMENT_INLINE_IMAGE.tile, 3: ATTACHMENT_INLINE_IMAGE.tileSmall},
+  const layoutInput = grouped ? {
+    mine: shape?.mine ?? mineSide,
+    cornerPosition: shape?.cornerPosition ?? ('single' as const),
+    radius: shape?.mine ? shape.corners.topLeft : shape?.corners.topRight,
+    hasText: !!join, hasLink: followed, photoCount: images.length,
+    tileSizes: {2: gridTile(2, maxWidth, bubbleStack.gap), 3: gridTile(3, maxWidth, bubbleStack.gap)},
     cards: [...sizes.map(size => size ? 'video' as const : 'file' as const), ...files.map(() => 'file' as const)],
     cardHeights: sizes.map(size => size?.height),
-  };
-  // 사진 높이는 ImageTile이 안다. 카드만 먼저 셀 때는 앞 사진과 맞닿는 윗모서리를 잇는다.
-  const cards = layoutInput && layoutInput.cards.length ? attachmentLayout({
-    ...layoutInput, photoCount: 0,
-    cornerPosition: !images.length ? layoutInput.cornerPosition
-      : layoutInput.cornerPosition === 'first' || layoutInput.cornerPosition === 'middle' ? 'middle' : 'last',
-  }) : undefined;
-  const edgeOf = ({corners}: ReturnType<typeof attachmentLayout>[number]): ViewStyle => ({
+  } : undefined;
+  // 한 장의 높이는 ImageTile에서만 확정된다. 뒤 카드에는 앞 덩어리가 있다는 사실만 필요하다.
+  const chunks = layoutInput && (columns !== 1 || layoutInput.cards.length > 0)
+    ? attachmentLayout(columns === 1 && images.length ? {...layoutInput, photoCount: 0, hasText: true} : layoutInput)
+    : undefined;
+  const grid = chunks?.find(chunk => chunk.kind === 'grid')?.grid;
+  const cards = cardIds?.size ? undefined : chunks?.filter(chunk => chunk.kind === 'video' || chunk.kind === 'file');
+  const edgeOf = ({corners}: Pick<PhoneShape, 'corners'>): ViewStyle => ({
     borderTopLeftRadius: corners.topLeft, borderTopRightRadius: corners.topRight,
     borderBottomLeftRadius: corners.bottomLeft, borderBottomRightRadius: corners.bottomRight,
   });
-  const photoEdge = layoutInput ? (photoHeight: number) =>
-    edgeOf(attachmentLayout({...layoutInput, photoCount: images.length, photoHeight})[0]) : undefined;
-  const measure = grouped && onPillAnchor ? (event: LayoutChangeEvent) =>
+  const photoEdge = layoutInput && columns === 1 ? (photoHeight: number) =>
+    edgeOf(attachmentLayout({...layoutInput, photoHeight})[Number(layoutInput.hasText)]) : undefined;
+  const measure = grouped && !cardIds?.size && onPillAnchor ? (event: LayoutChangeEvent) =>
     onPillAnchor(event.nativeEvent.layout.width, false) : undefined;
   // 내 글의 사진 묶음(#6365 · #6413): 덜 찬 마지막 줄도 오른쪽 맞춤(`justifyContent: 'flex-end'` — 줄마다 오른쪽 끝에 붙는다). 줄 바꿈 상자는 두 줄 이상이면 가용 폭을 다 받아 오른쪽에 틈이 생긴다 — 타일이 채우는 폭으로 못 박아 오른쪽 끝을 말풍선과 맞춘다.
   // 본문 칸 왼쪽 밖(`bleed`)까지 쓰는 줄이라 폭 상한이 없으면 넓은 폰에서 한 줄에 네 장이 서므로, 열 수 · 타일(`gridTile`) 값으로 폭을 정한다.
-  const imageEdge = (index: number) => {
-    if (!join) return undefined;
-    const edge = join.edge(lastAt === 'images' && !followed);
-    if (layout === 'single') return edge;
-    const last = images.length - 1;
-    if (mineSide) return {
-      borderTopRightRadius: index === columns - 1 ? edge.borderTopRightRadius : undefined,
-      borderBottomRightRadius: index === last ? edge.borderBottomRightRadius : undefined,
-    };
-    return {
-      borderTopLeftRadius: index === 0 ? edge.borderTopLeftRadius : undefined,
-      borderBottomLeftRadius: index === last - last % columns ? edge.borderBottomLeftRadius : undefined,
-    };
+  const gridStyle = grid && {
+    width: grid.columns * grid.tiles[0].height + (grid.columns - 1) * grid.gap,
+    gap: grid.gap, justifyContent: mineSide ? 'flex-end' as const : undefined,
   };
-  const mineGroup =
-    columns === 1
-      ? null
-      : {width: columns * gridTile(columns, maxWidth) + (columns - 1) * space.xs, justifyContent: 'flex-end' as const};
   const withTrailing = (node: React.ReactNode, at: string, width?: number): React.ReactNode =>
     mineSide ? (
       // 내 글(#6365): 모든 칸이 오른쪽 끝 줄에 선다. 시각 칸은 맨 아래 칸의 왼쪽(시각이 없으면 `null` — 줄 모양은 그대로).
@@ -809,14 +807,15 @@ export function AttachmentList({
   return (
     <View style={[styles.list, (join || grouped) && styles.joined, muted && styles.muted]} testID="attachment-list">
       {images.length > 0 ? withTrailing(
-        <View style={[styles.imageGroup, mineSide ? mineGroup : null]} testID="attachment-image-group">
-          {images.map((attachment, position) => (
+        <View style={[styles.imageGroup, gridStyle]} testID="attachment-image-group">
+          {images.slice(0, grid?.tiles.length).map((attachment, position) => (
             <ImageTile
               key={attachment.id}
               workspaceId={workspaceId}
               channelId={channelId}
               attachment={attachment}
-              edge={imageEdge(position)}
+              cell={grid?.tiles[position]}
+              edge={grid ? edgeOf(grid.tiles[position]) : join?.edge(lastAt === 'images' && !followed)}
               photoEdge={photoEdge}
               layout={layout}
               gesture={gesture}
@@ -953,6 +952,8 @@ const buildStyles = (color: Palette) =>
     // 내 글의 거울(#6365): 줄의 오른쪽 끝에 서고, 시각 칸은 칸의 왼쪽.
     trailingLineStart: { justifyContent: 'flex-end', alignSelf: 'stretch' },
     trailingChunk: { flexShrink: 0 },
+    more: {...StyleSheet.absoluteFill, backgroundColor: color.scrim, alignItems: 'center', justifyContent: 'center'},
+    moreCount: {...ATTACHMENT_INLINE_IMAGE.moreCount, color: color.mode === 'light' ? color.onPrimary : color.text},
     imageItem: { borderRadius: radius.md },
     // 테두리 없음: 그림이 곧 내용이다(Buzz). 중립 면은 그림이 서기 전의 자리를 지킨다 — 받는 동안, 그리고 **새로 마운트된 이미지 뷰의 첫
     // 프레임**(네이티브 첫 페인트는 한 프레임 늦다, 8~23ms). 보낸 사진이 서버 사본으로 바뀔 때 눈에 보이는 프레임에 이 면이 드러나지 않게

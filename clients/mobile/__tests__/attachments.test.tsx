@@ -366,6 +366,19 @@ describe('Buzz 식 첨부 (#3820)', () => {
     expect(screen.queryByTestId('attachment-viewer')).toBeNull();
   });
 
+  it('A-2: 여덟 장 중 여섯째 +2를 열어도 보기에는 여덟 장이 남아요', async () => {
+    render(<AttachmentList channelId="ch" shape={{mine: true, conversation: 'dm', cornerPosition: 'single',
+      shapePosition: 'single', showName: false, avatarSize: 0,
+      corners: {topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18}}}
+      attachments={Array.from({length: 8}, (_, i) =>
+        attachment({id: String(i), name: 'p.png', mime: 'image/png', sizeBytes: 4096}))} />);
+    const items = screen.getAllByTestId('attachment-item');
+    expect(items).toHaveLength(6);
+    expect(flatten(screen.getByText('+2').props.style).fontSize).toBe(18);
+    fireEvent.press(screen.getByText('+2'));
+    expect((await screen.findByTestId('attachment-viewer-position')).props.children).toBe('8장 중 6번');
+  });
+
   it('여러 장은 한 묶음 격자이고 누른 장에서 시작한다', async () => {
     render(
       <AttachmentList

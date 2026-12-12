@@ -213,3 +213,45 @@ describe.skipIf(ENGINES.length === 0)("반응 알약 계산값 (시안 R-1 · R-
     }
   }, 60_000);
 });
+
+// 첨부 덩어리(A-1 ~ A-3, #6992): 클래스 · 변수는 `AttachmentList`가 찍는 그대로다(변수 값은 코어 `attachmentLayout`의 px).
+const ATT = `<div class="bubble-row" data-bubble-side="mine" data-bubble-shape="single"><div data-row-body class="min-w-0 flex-1"><div class="bubble-line">
+  <div class="bubble-anchor"><div class="bubble-shape" data-bubble-bare=""><ul id="a-list" class="bubble-att-list" data-after-text="">
+  <li><img id="a-pic" class="bubble-att-picture" width="200" height="40" style="--att-tl:10px;--att-tr:4px;--att-br:10px;--att-bl:10px"></li>
+  <li><div id="a-file" class="bubble-att-file border border-transparent text-ink" style="--att-tl:18px;--att-tr:4px;--att-br:18px;--att-bl:18px">견적.pdf <span id="a-meta" class="text-ink-muted">PDF · 9KB</span></div></li>
+  <li><div id="a-grid" class="grid w-fit bubble-att-grid grid-cols-2"><figure class="bubble-att-wide col-start-1"><img class="block size-full" width="4000" height="10"></figure>
+  <figure class="size-inline-image-tile col-start-1"></figure><figure class="size-inline-image-tile col-start-2"></figure></div></li></ul></div></div></div></div></div>`;
+
+describe.skipIf(ENGINES.length === 0)("첨부 덩어리 계산값 (A-1 ~ A-3)", () => {
+  it.each(ENGINES)("%s: 틈 · 위 2, 그림 반경은 변수 + 변의 25% 막이, 내 파일 칸은 중립 채움 위 글자 · 흐린 글자 대비 4.5 · 넓은 첫 장 354", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      const css = await compileTokensCss(["min-w-0", "flex-1", "border", "border-transparent", "text-ink", "text-ink-muted", "grid", "w-fit", "grid-cols-2", "col-start-1", "col-start-2", "block", "size-full", "size-inline-image-tile"]);
+      await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0;width:1200px}</style></head><body>${ATT}</body></html>`);
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        const m = await page.evaluate(() => {
+          const s = (id: string) => getComputedStyle(document.getElementById(id)!);
+          const ctx = document.createElement("canvas").getContext("2d")!;
+          const lum = (color: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const ground = lum(s("a-file").backgroundColor);
+          const contrast = (id: string) => { const a = lum(s(id).color); return (Math.max(a, ground) + 0.05) / (Math.min(a, ground) + 0.05); };
+          return { gap: [s("a-list").rowGap, s("a-list").marginTop], pic: [s("a-pic").borderTopLeftRadius, s("a-pic").borderTopRightRadius],
+            file: [s("a-file").borderTopRightRadius, s("a-file").borderBottomLeftRadius, s("a-file").borderTopColor.endsWith(", 0)")], contrast: [contrast("a-file"), contrast("a-meta")], grid: document.getElementById("a-grid")!.getBoundingClientRect().width };
+        });
+        expect(m.gap).toEqual(["2px", "2px"]);
+        // 퍼센트는 계산값에 남는다(엔진이 그릴 때 렌더된 변으로 푼다): 변수가 닿았는지와 25% 막이가 함께 있는지만 잰다.
+        expect(m.pic).toEqual(["min(10px, 25%)", "min(4px, 25%)"]);
+        // 테두리 없음: 두께는 남기고(실패 때 위험 색 테두리가 서도 칸이 움직이지 않게) 색은 투명이다.
+        expect(m.file).toEqual(["4px", "18px", true]);
+        for (const value of m.contrast) expect(value).toBeGreaterThanOrEqual(4.5);
+        // 넓은 첫 장은 176 × 2 + 2: 그림의 자연 폭(4000)이 격자를 늘리지 않는다.
+        expect(m.grid).toBe(354);
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
