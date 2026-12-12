@@ -2139,10 +2139,14 @@ async fn t1_px3_channel_values_and_run_callers_are_read_by_channel_readers_only(
     let values = |channel: Uuid| format!("/v1/workspaces/{ws}/channels/{channel}/teammate-calls");
 
     // (가) the owner and a teammate in A read the same three fields; B (no row) reads owner_only.
+    // #6976: plus what this reader's call does here and the read tier said wide (T2).
     let expected_a = json!([{
         "agentMemberId": px.agent,
         "ownerMemberId": px.fixture.human,
         "value": "teammates",
+        "canCall": true,
+        "confirmFirst": false,
+        "readTier": "history",
     }]);
     for jwt in [&px.owner_jwt, &px.teammate_jwt] {
         let (status, body) = get_json_6760(&client, &base, jwt, &values(px.channel_a)).await;
@@ -2304,4 +2308,359 @@ async fn px_t8_a_detected_or_pairing_connection_is_retired_too() {
         assert_eq!(facts.pending_forwards, 0, "{state}");
         assert_eq!(facts.pending_seats, 0, "{state}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// #6976 — the two reads of the per-channel value (ADR-0193 D19 증보 T1 · T2, ADR-0229 R96)
+// ---------------------------------------------------------------------------------------------
+
+async fn put_value_6976(
+    client: &reqwest::Client,
+    base: &str,
+    px: &Px,
+    channel: Uuid,
+    value: &str,
+) -> u16 {
+    client
+        .put(format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections/{}/channels/{channel}/teammate-call",
+            px.workspace, px.connection
+        ))
+        .bearer_auth(&px.owner_jwt)
+        .json(&json!({ "value": value }))
+        .send()
+        .await
+        .expect("put teammate-call value")
+        .status()
+        .as_u16()
+}
+
+/// One reader's `(canCall, confirmFirst)` for the personal agent in a channel read.
+fn call_facts_6976(body: &Value, agent: Uuid) -> (Value, Value) {
+    let entry = body["agents"]
+        .as_array()
+        .expect("agents")
+        .iter()
+        .find(|entry| entry["agentMemberId"] == json!(agent))
+        .unwrap_or_else(|| panic!("agent missing: {body}"));
+    (entry["canCall"].clone(), entry["confirmFirst"].clone())
+}
+
+/// The owner's read lists the connection's seated channels and values; the channel read tells
+/// each reader what their own call does, and a change shows on the very next read. Owner-only,
+/// caller-relative and no existence leak: a teammate, an admin, a guest, the agent's own
+/// credential and another workspace get the answer a missing connection / channel gets.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn e2_owner_and_channel_reads_follow_the_value_and_refuse_everyone_else() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let ws = px.workspace;
+    let own = format!(
+        "/v1/workspaces/{ws}/hosted-agent-connections/{}/teammate-calls",
+        px.connection
+    );
+    let values = |channel: Uuid| format!("/v1/workspaces/{ws}/channels/{channel}/teammate-calls");
+    let channels_of = |body: &Value| -> Vec<(String, String, bool, Option<String>)> {
+        let mut seen: Vec<_> = body["channels"]
+            .as_array()
+            .unwrap_or_else(|| panic!("channels: {body}"))
+            .iter()
+            .map(|entry| {
+                (
+                    entry["channelId"].as_str().expect("channelId").to_string(),
+                    entry["value"].as_str().expect("value").to_string(),
+                    entry["ownerInChannel"].as_bool().expect("ownerInChannel"),
+                    entry["readTier"].as_str().map(str::to_string),
+                )
+            })
+            .collect();
+        seen.sort();
+        seen
+    };
+    let expect_channels = |a: &str, b: &str| {
+        let mut want = vec![
+            (
+                px.channel_a.to_string(),
+                a.to_string(),
+                true,
+                Some("history".to_string()),
+            ),
+            (
+                px.channel_b.to_string(),
+                b.to_string(),
+                true,
+                Some("history".to_string()),
+            ),
+        ];
+        want.sort();
+        want
+    };
+
+    // (가) the owner reads both seated channels: A 「팀원도」, B no row = 「주인만」.
+    let (status, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["connectionId"], json!(px.connection));
+    assert_eq!(
+        channels_of(&body),
+        expect_channels("teammates", "owner_only"),
+        "{body}"
+    );
+
+    // (나) caller-relative: in A the teammate's call becomes a job, the owner's is the owner's.
+    for jwt in [&px.owner_jwt, &px.teammate_jwt] {
+        let (status, body) = get_json_6760(&client, &base, jwt, &values(px.channel_a)).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(
+            call_facts_6976(&body, px.agent),
+            (json!(true), json!(false)),
+            "{body}"
+        );
+    }
+
+    // (다) 「확인 뒤 전달」: the next reads say it — confirm for the teammate, not for the owner.
+    assert_eq!(
+        put_value_6976(&client, &base, &px, px.channel_a, "confirm_first").await,
+        200
+    );
+    let (_, body) = get_json_6760(&client, &base, &px.teammate_jwt, &values(px.channel_a)).await;
+    assert_eq!(
+        call_facts_6976(&body, px.agent),
+        (json!(true), json!(true)),
+        "{body}"
+    );
+    assert_eq!(body["agents"][0]["value"], "confirm_first", "{body}");
+    let (_, body) = get_json_6760(&client, &base, &px.owner_jwt, &values(px.channel_a)).await;
+    assert_eq!(
+        call_facts_6976(&body, px.agent),
+        (json!(true), json!(false)),
+        "{body}"
+    );
+    let (_, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!(
+        channels_of(&body),
+        expect_channels("confirm_first", "owner_only"),
+        "{body}"
+    );
+
+    // (라) 「주인만」: the teammate cannot call (closed, no reason), the owner still can.
+    assert_eq!(
+        put_value_6976(&client, &base, &px, px.channel_a, "owner_only").await,
+        200
+    );
+    let (_, body) = get_json_6760(&client, &base, &px.teammate_jwt, &values(px.channel_a)).await;
+    assert_eq!(
+        call_facts_6976(&body, px.agent),
+        (json!(false), json!(false)),
+        "{body}"
+    );
+    let (_, body) = get_json_6760(&client, &base, &px.owner_jwt, &values(px.channel_a)).await;
+    assert_eq!(
+        call_facts_6976(&body, px.agent),
+        (json!(true), json!(false)),
+        "{body}"
+    );
+    let (_, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!(
+        channels_of(&body),
+        expect_channels("owner_only", "owner_only"),
+        "{body}"
+    );
+    assert_eq!(
+        put_value_6976(&client, &base, &px, px.channel_a, "teammates").await,
+        200
+    );
+
+    // (마) the owner's read is the owner's: a teammate, a workspace admin and a guest get the
+    // answer a connection that does not exist gets — status and body alike.
+    let (missing_status, missing_body) = get_json_6760(
+        &client,
+        &base,
+        &px.teammate_jwt,
+        &format!(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{}/teammate-calls",
+            Uuid::new_v4()
+        ),
+    )
+    .await;
+    assert_eq!(missing_status, 404, "{missing_body}");
+    let (admin, admin_jwt) = seed_human_2915(&su, &px.fixture, "admin", "Admin").await;
+    add_member_2915(&su, ws, px.channel_a, admin).await;
+    let (guest, guest_jwt) = seed_human_2915(&su, &px.fixture, "guest", "Guest").await;
+    add_member_2915(&su, ws, px.channel_a, guest).await;
+    for jwt in [&px.teammate_jwt, &admin_jwt, &guest_jwt] {
+        let (status, body) = get_json_6760(&client, &base, jwt, &own).await;
+        assert_eq!((status, &body), (missing_status, &missing_body));
+    }
+    // A guest in A reads no channel value either, and the answer is a missing channel's.
+    let (missing_channel_status, missing_channel_body) =
+        get_json_6760(&client, &base, &guest_jwt, &values(Uuid::new_v4())).await;
+    assert_eq!(missing_channel_status, 404, "{missing_channel_body}");
+    let (status, body) = get_json_6760(&client, &base, &guest_jwt, &values(px.channel_a)).await;
+    assert_eq!(
+        (status, &body),
+        (missing_channel_status, &missing_channel_body)
+    );
+    // A non-member of B: the same answer as a channel that does not exist.
+    let (status, body) =
+        get_json_6760(&client, &base, &px.teammate_jwt, &values(px.channel_b)).await;
+    assert_eq!(
+        (status, &body),
+        (missing_channel_status, &missing_channel_body)
+    );
+    // (control) the admin in A reads A — the refusals above are the reads' own, not the fixture's.
+    let (status, body) = get_json_6760(&client, &base, &admin_jwt, &values(px.channel_a)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        call_facts_6976(&body, px.agent),
+        (json!(true), json!(false)),
+        "{body}"
+    );
+
+    // (바) the agent's own credential reads neither (people's reads).
+    for path in [own.clone(), values(px.channel_a)] {
+        let (status, body) = get_json_6760(&client, &base, &px.bearer, &path).await;
+        assert_eq!(status, 403, "{path}: {body}");
+        assert!(
+            !body.to_string().contains(&px.fixture.human.to_string()),
+            "{body}"
+        );
+    }
+
+    // (사) another workspace's owner reaches neither read here, and this owner none there.
+    let other = seed(&su).await;
+    for (jwt, path) in [
+        (&other.human_jwt, own.clone()),
+        (&other.human_jwt, values(px.channel_a)),
+        (
+            &px.owner_jwt,
+            format!(
+                "/v1/workspaces/{}/hosted-agent-connections/{}/teammate-calls",
+                other.workspace, px.connection
+            ),
+        ),
+        (
+            &px.owner_jwt,
+            format!(
+                "/v1/workspaces/{}/channels/{}/teammate-calls",
+                other.workspace, px.channel_a
+            ),
+        ),
+    ] {
+        let (status, body) = get_json_6760(&client, &base, jwt, &path).await;
+        assert_eq!(status, 403, "{path}: {body}");
+        assert!(!body.to_string().contains(&px.agent.to_string()), "{body}");
+    }
+    // In its own workspace, the other owner naming this connection / channel gets exactly the
+    // answer a random id gets: tenant isolation, not a different refusal, so nothing leaks.
+    let other_ws = other.workspace;
+    for (named, random) in [
+        (
+            format!(
+                "/v1/workspaces/{other_ws}/hosted-agent-connections/{}/teammate-calls",
+                px.connection
+            ),
+            format!(
+                "/v1/workspaces/{other_ws}/hosted-agent-connections/{}/teammate-calls",
+                Uuid::new_v4()
+            ),
+        ),
+        (
+            format!(
+                "/v1/workspaces/{other_ws}/channels/{}/teammate-calls",
+                px.channel_a
+            ),
+            format!(
+                "/v1/workspaces/{other_ws}/channels/{}/teammate-calls",
+                Uuid::new_v4()
+            ),
+        ),
+    ] {
+        let (status, body) = get_json_6760(&client, &base, &other.human_jwt, &named).await;
+        let (random_status, random_body) =
+            get_json_6760(&client, &base, &other.human_jwt, &random).await;
+        assert_eq!(status, 404, "{named}: {body}");
+        assert_eq!((status, &body), (random_status, &random_body), "{named}");
+    }
+
+    // (아) the owner no longer standing (a guest now): nobody calls, the owner's read is gone.
+    sqlx::query(
+        "UPDATE workspace_membership SET role='guest' WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(ws)
+    .bind(px.fixture.human)
+    .execute(&su)
+    .await
+    .expect("owner becomes a guest");
+    let (_, body) = get_json_6760(&client, &base, &px.teammate_jwt, &values(px.channel_a)).await;
+    assert_eq!(
+        call_facts_6976(&body, px.agent),
+        (json!(false), json!(false)),
+        "{body}"
+    );
+    let (status, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!((status, &body), (missing_status, &missing_body));
+}
+
+/// With the member-registration switch off (its default), the reads open nothing: a team
+/// connection is no owner's own (its creator gets the missing-connection answer), a channel where
+/// only a team connection sits lists no agent, and reading writes no value row and no audit row.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn e2_with_registration_off_the_reads_open_nothing() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let ws = fixture.workspace;
+    let switch: Option<Value> = sqlx::query_scalar(
+        "SELECT settings->'member_personal_hosted_connections' FROM workspace WHERE id=$1",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .expect("read the switch");
+    assert!(
+        switch.is_none() || switch == Some(json!(false)),
+        "{switch:?}"
+    );
+    let (status, body) = get_json_6760(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &format!(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{}/teammate-calls",
+            fixture.hosted_connection
+        ),
+    )
+    .await;
+    assert_eq!(status, 404, "{body}");
+    let (status, body) = get_json_6760(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &format!(
+            "/v1/workspaces/{ws}/channels/{}/teammate-calls",
+            fixture.channel
+        ),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["agents"], json!([]), "{body}");
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM hosted_channel_call_policy WHERE workspace_id=$1) \
+              + (SELECT count(*) FROM audit_log WHERE workspace_id=$1 \
+                   AND action LIKE 'agent.teammate_call%')",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .expect("count rows");
+    assert_eq!(rows, 0);
 }

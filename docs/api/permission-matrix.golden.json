@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 95,
+    "rowCount": 96,
     "roleCount": 7,
-    "cellCount": 665
+    "cellCount": 672
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R95)",
+      "rowId": "rows[i].id (R01..R96)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,11 +67,11 @@
     }
   ],
   "summary": {
-    "totalRows": 95,
+    "totalRows": 96,
     "roleCount": 7,
-    "totalCells": 665,
+    "totalCells": 672,
     "verifiedRows": 10,
-    "unverifiedRows": 85
+    "unverifiedRows": 86
   },
   "rows": [
     {
@@ -2226,6 +2226,30 @@
       "status": "unverified",
       "ledger": {
         "ownerSlot": "MD7 · 사건 구독"
+      }
+    },
+    {
+      "id": "R96",
+      "section": "바깥 연결의 개인 등록·팀원 호출·사건 구독 (ADR-0162 증보 11~13, 0193 D19 증보)",
+      "action": "개인 바깥 연결의 채널별 팀원 호출 값 읽기",
+      "adrActionAndCondition": "개인 바깥 연결의 채널별 팀원 호출 값 읽기 (주인 본인: 활성 비게스트 주인이 자기 연결이 앉은 채널마다의 값. 채널에서: 그 채널을 지금 읽는 활성 비게스트 멤버가 그 채널의 값 · 자기가 부르면 가는 길 · 읽는 단계만, 채널 미보관. 그 밖은 없는 대상과 같은 답)",
+      "conditions": [
+        "주인의 연결별 목록은 그 연결의 활성 비게스트 주인 본인이어야 함(아니면 없는 연결과 같은 답)",
+        "채널의 값은 그 채널을 지금 읽는 활성 비게스트 멤버이고 채널이 보관되지 않아야 함(아니면 없는 채널과 같은 답)",
+        "사람의 자격이어야 함(에이전트 자격 거절)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "#6976 후속 · 팀원 호출 값 읽기의 일곱 역할 시험"
       }
     }
   ]
