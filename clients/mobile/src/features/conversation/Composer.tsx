@@ -103,6 +103,7 @@ import {useReplyCopy} from './replyCopy';
 import type {ReplyTarget} from './replyTarget';
 import {ComposerLinkPreview} from './ComposerLinkPreview';
 import {useComposerLinkPreview} from './useComposerLinkPreview';
+import {MentionGuide, usePhoneEntry, type RosterState} from '../hostedAgents/PhoneEntry';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {AttachMenu, type AttachMenuPaste} from '../attachments/AttachMenu';
 import {
@@ -1152,6 +1153,7 @@ export function Composer({
   channel,
   recipient,
   directory,
+  rosterState,
   viewerHumanId,
   dmHint,
   offline,
@@ -1181,6 +1183,7 @@ export function Composer({
    */
   recipient: RecipientKind;
   directory: Directory;
+  rosterState?: RosterState;
   /**
    * 보는 사람의 멤버 id. 멘션 후보의 AI 보조 줄(「내 구독」·「김인턴만 부를 수 있어요」)과
    * 입력창 위 한 줄이 「누가 부르는가」로 갈리므로 필요하다(AIH-9b, #3440). 없으면 누가
@@ -1639,7 +1642,8 @@ export function Composer({
     [query, directory.members, channel, viewerHumanId],
   );
   const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
-  const showMentions = candidates.length > 0;
+  const phoneEntry = usePhoneEntry(directory, viewerHumanId ?? undefined, rosterState);
+  const showMentions = candidates.length > 0 || (query !== null && phoneEntry.row !== null);
   // 후보의 AI 보조 줄 (AIH-9b). 문장은 전부 코어 `mentionAnnotation` 이 만든다 — 폰은
   // 그리기만 한다. 서버가 쓰는 AI를 안 알려 준 에이전트(구서버)는 null 이라 줄이 없다.
   const annotations = useMemo(
@@ -2549,6 +2553,7 @@ export function Composer({
           </ScrollView>
         </View>
       ) : null}
+      {phoneEntry.showing ? <MentionGuide onClose={phoneEntry.close} /> : null}
       {showMentions ? (
         <View
           style={[styles.mentions, {maxHeight: mentionsMaxHeight}]}
@@ -2698,6 +2703,7 @@ export function Composer({
                 </Pressable>
               );
             })}
+            {phoneEntry.row}
           </ScrollView>
           {sheetHasMore && !sheetAtEnd ? (
             // 한 행만 보이는 큰 글자(막대는 끄는 동안에만 보인다)에서 「아래에 더 있다」. 높이를

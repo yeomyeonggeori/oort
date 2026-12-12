@@ -12,6 +12,7 @@ import {GroupCardItem, GroupLabel, InputPill, ListRow} from '../design/sheetPart
 import {useStyles} from '../design/theme';
 import {font, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {SHELL_ICONS} from '../design/icons';
+import {DesktopGuide, usePhoneEntry} from '../features/hostedAgents/PhoneEntry';
 import {Avatar} from '../features/conversation/Avatar';
 import {FaceWithStatusDot} from '../features/presence/FaceWithStatusDot';
 import {useHumanStatusDot} from '../features/presence/useHumanStatusDot';
@@ -50,13 +51,21 @@ export function NewMessageSheet({
   onClose: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
+  const {member, workspaceId} = useSession();
+  const directoryQuery = useDirectory(workspaceId);
+  const entry = usePhoneEntry(directoryQuery.directory, member.id,
+    directoryQuery.isError ? 'error' : directoryQuery.isPending ? 'loading' : 'ready');
   return (
     <PageSheet
+      height={entry.showing ? 'fit' : 'large'}
+      onNavigateBack={entry.showing ? entry.close : undefined}
       onClose={onClose}
-      accessibilityLabel={formatMessage('sidebar.newDm.title')}
-      scrimLabel={formatMessage('sidebar.newDm.close')}
+      accessibilityLabel={entry.showing ? formatMessage('hostedAgents.entry.guideTitle') : formatMessage('sidebar.newDm.title')}
+      scrimLabel={entry.showing ? formatMessage('common.action.close') : formatMessage('sidebar.newDm.close')}
       testID="new-dm-sheet">
       <SheetBody
+        entry={entry}
+        directoryQuery={directoryQuery}
         onOpenConversation={onOpenConversation}
         onClose={onClose}
       />
@@ -65,11 +74,15 @@ export function NewMessageSheet({
 }
 
 function SheetBody({
+  entry,
+  directoryQuery,
   onOpenConversation,
   onClose,
 }: {
   onOpenConversation: (channelId: string, title: string) => void;
   onClose: () => void;
+  entry: ReturnType<typeof usePhoneEntry>;
+  directoryQuery: ReturnType<typeof useDirectory>;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
@@ -77,7 +90,6 @@ function SheetBody({
   // 알리지 않으면 시트는 이 목록을 모르는 스크롤로 보고 본문 끌기를 꺼 둔다(머리만 끌린다).
   const sheetScroll = usePageSheetScrollProps();
   const {member, workspaceId} = useSession();
-  const directoryQuery = useDirectory(workspaceId);
   const [query, setQuery] = useState('');
 
   const people = useMemo(() => {
@@ -111,6 +123,7 @@ function SheetBody({
 
   // 머리(원형 X·제목)는 목록 밖에 고정이다 — 목록이 스크롤돼도 닫기가 사라지지 않는다.
   // 검색 칸과 오류는 목록의 머리라 목록과 함께 스크롤한다.
+  if (entry.showing) return <DesktopGuide />;
   const listHeader = (
     <View style={styles.listHeader}>
       <GroupLabel>{formatMessage('sidebar.newDm.recipient')}</GroupLabel>
@@ -150,7 +163,8 @@ function SheetBody({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.list}
-        ListEmptyComponent={
+        ListFooterComponent={entry.row}
+        ListEmptyComponent={directoryQuery.isPending || directoryQuery.isError ? null :
           <Sentence style={styles.empty} testID="new-dm-empty">
             {query.trim() === ''
               ? formatMessage('sidebar.newDm.empty')

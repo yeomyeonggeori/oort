@@ -137,7 +137,7 @@ let personOnline: boolean | undefined;
 
 function installFetch(
   mentions = 0,
-  selfRole?: 'owner' | 'admin' | 'member',
+  selfRole?: 'owner' | 'admin' | 'member' | 'guest',
   createStatus: number | 'hang' = 201,
 ): jest.Mock {
   const roster = ROSTER.map(row => {
@@ -1605,6 +1605,24 @@ describeCloseContract({
 });
 
 // ---- 새 DM 시트: 긴 목록은 날 `FlatList` 라 스스로 시트에 알려야 한다 (#4612) ----------------------------------
+
+it.each(['guest', 'member'] as const)('E-5a 새 DM %s 입구와 검색어 복귀', async role => {
+  installFetch(0, role);
+  await renderReady();
+  openMenu();
+  fireEvent.press(await screen.findByTestId('plus-menu-dm'));
+  await screen.findByTestId('new-dm-search');
+  await waitFor(() => expect(queryClient?.getQueryData(['roster', WS])).toBeTruthy());
+  if (role === 'guest') {
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+    return;
+  }
+  fireEvent.changeText(screen.getByTestId('new-dm-search'), 'nomatch');
+  fireEvent.press(await screen.findByTestId('phone-entry'));
+  expect(screen.getByTestId('desktop-guide')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('desktop-guide-close'));
+  expect(screen.getByTestId('new-dm-search').props.value).toBe('nomatch');
+});
 
 async function openNewDm() {
   installFetch();

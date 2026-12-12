@@ -462,7 +462,8 @@ export default function ConversationScreen({
   }, [insets.top],);
   const nowMs = useNow();
 
-  const {directory, data: rosterMembers, refetch: refetchDirectory,} = useDirectory(workspaceId);
+  const {directory, data: rosterMembers, refetch: refetchDirectory, isPending: rosterPending, isError: rosterError} = useDirectory(workspaceId);
+  const rosterState = rosterError ? 'error' : rosterPending ? 'loading' : 'ready';
   const {groups, refetch: refetchChannels} = useChannels(workspaceId);
   const readStates = useReadStates(workspaceId);
   const roleLabels = useRoleLabels(workspaceId);
@@ -2674,6 +2675,7 @@ export default function ConversationScreen({
               // 아니라서 에가 맞다(`channelLabelParts.kind`).
               recipient={recipientKind}
               directory={directory}
+              rosterState={rosterState}
               viewerHumanId={member.id}
               dmAgent={dmAgent}
               dmHint={dmHint}
@@ -2721,6 +2723,7 @@ export default function ConversationScreen({
 
       {thread ? (
         <ThreadPanel
+          rosterState={rosterState}
           channelKind={channel?.kind}
           dmGroup={dmGroup}
           root={thread}

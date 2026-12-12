@@ -552,8 +552,8 @@ function FileCard({
                 <Text
                   style={[
                     styles.downloadMarkText,
-                    card.state.phase === 'failed' && styles.downloadMarkFailed,
                     ink,
+                    card.state.phase === 'failed' && (failedInk ?? styles.downloadMarkFailed),
                   ]}
                 >
                   {card.state.phase === 'downloading'

@@ -1,3 +1,4 @@
+import {INLINE_PREVIEW_MAX_BYTES} from '@momo/core/features/attachments/model';
 import {contrast} from '@momo/core/design/color';
 import type {MessageAttachment} from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
@@ -6,6 +7,8 @@ import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library
 import React from 'react';
 import {AccessibilityInfo, Share} from 'react-native';
 
+import {nativeSavePorts} from '../src/features/attachments/saveNative';
+import {CONV} from '../src/features/conversation/convDesign';
 import {bubbleFor} from '../src/features/conversation/bubble';
 import {FixedScheme} from '../src/design/theme';
 import {paletteFrom, TOUCH_TARGET} from '../src/design/tokens';
@@ -186,32 +189,59 @@ afterEach(() => {
 });
 
 describe('장면 ① → ② → ③ 전환과 줄 글 · 낭독 일치 (Acceptance 2 · 6)', () => {
-  const dark = paletteFrom('dawnsky', 'light');
+  const corner = CONV.bubbleRadius;
+  const shape = {mine: true, conversation: 'dm', cornerPosition: 'single', shapePosition: 'single',
+    showName: false, avatarSize: 0, corners: {topLeft: corner, topRight: corner, bottomLeft: corner, bottomRight: corner}} as const;
+  const light = paletteFrom('dawnsky', 'light');
   const cases = (['dawnsky', 'graphite', 'noeul'] as const).flatMap(theme =>
     (['light', 'dark'] as const).flatMap(scheme =>
-      [undefined, {other: {bg: dark.text, fg: dark.surface}}, {other: {bg: dark.surface, fg: dark.text}}].map(bubble => ({theme, scheme, bubble})),
+      [undefined, {other: {bg: light.text, fg: light.surface}}, {other: {bg: light.surface, fg: light.text}}].map(bubble => ({theme, scheme, bubble})),
     ),
   );
   it.each(cases)('A-3: $theme $scheme $bubble 파일 상태 글자 대비와 상태색', async ({theme, scheme, bubble}) => {
     const palette = paletteFrom(theme, scheme);
     fileSystem.__state.failure = new NetworkError('unreachable', 0);
     render(<FixedScheme scheme={scheme} theme={theme} bubble={bubble}><AttachmentList channelId="ch" attachments={[PDF]}
-      shape={{mine: true, conversation: 'dm', cornerPosition: 'single', shapePosition: 'single',
-        showName: false, avatarSize: 0, corners: {topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18}}} />
+      shape={shape} />
     </FixedScheme>);
     const bg = flatten(screen.getByTestId('attachment-file-card').props.style).backgroundColor as string;
     expect(bg).toBe(bubble?.other.bg ?? bubbleFor(palette).other.bg);
     fireEvent.press(screen.getByTestId('attachment-item'));
     const failed = await screen.findByTestId('attachment-download-failed');
     const failureColor = flatten(failed.props.style).color as string;
+    const mark = screen.getByText('↻', {includeHiddenElements: true});
+    expect(contrast(flatten(mark.props.style).color as string, bg)).toBeGreaterThanOrEqual(3);
     fileSystem.__state.failure = null;
     fireEvent.press(screen.getByTestId('attachment-download-retry'));
     const ready = await screen.findByTestId('attachment-download-ready');
-    for (const [fg, status] of [[failureColor, palette.danger], [flatten(ready.props.style).color as string, palette.ok]]) {
+    const readyColor = flatten(ready.props.style).color as string;
+    fileSystem.__state.pick.failure = new Error('io');
+    fireEvent.press(screen.getByTestId('attachment-card-save'));
+    const error = await screen.findByTestId('attachment-action-error');
+    const actionColor = flatten(error.props.style).color as string;
+    fileSystem.__state.pick.failure = null;
+    fireEvent.press(screen.getByTestId('attachment-action-retry'));
+    const saved = await screen.findByTestId('attachment-save-status');
+    for (const [fg, status] of [[failureColor, palette.danger], [readyColor, palette.ok],
+      [actionColor, palette.danger], [flatten(saved.props.style).color as string, palette.ok]]) {
       expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
       if (contrast(status, bg) >= 4.5) expect(fg).toBe(status);
-      else expect(fg).not.toBe(bubble?.other.fg ?? palette.text);
+      else expect(fg).not.toBe(bubbleFor(palette, bubble).other.fg);
     }
+  });
+
+  it.each(cases)('A-3: $theme $scheme $bubble 사진 권한 거절 대비', async ({theme, scheme, bubble}) => {
+    setFileCardSavePortsForTest({...nativeSavePorts, getAddPermission: async () => 'denied'});
+    const photo = {...PDF, mime: 'image/png', name: 'large.png', sizeBytes: INLINE_PREVIEW_MAX_BYTES + 1};
+    render(<FixedScheme scheme={scheme} theme={theme} bubble={bubble}><AttachmentList channelId="ch" attachments={[photo]}
+      shape={shape} />
+    </FixedScheme>);
+    fireEvent.press(screen.getByTestId('attachment-item'));
+    fireEvent.press(await screen.findByTestId('attachment-card-save'));
+    await screen.findByTestId('attachment-save-denied-box');
+    const bg = flatten(screen.getByTestId('attachment-file-card').props.style).backgroundColor as string;
+    const fg = flatten(screen.getByTestId('attachment-save-status').props.style).color as string;
+    expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('장면 ① 줄 글·낭독 이름은 「내려받기」이고 공유 시트를 암시하지 않으며, 누르면 진행 막대(장면 ②) 뒤 장면 ③(열기 · 공유 · 파일에 저장)이 선다', async () => {
