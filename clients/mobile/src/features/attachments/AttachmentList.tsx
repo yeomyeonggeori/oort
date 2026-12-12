@@ -21,6 +21,7 @@ import {
   Text,
   View,
   type GestureResponderEvent,
+  type ViewStyle,
 } from 'react-native';
 import {
   ATTACHMENT_INLINE_IMAGE,
@@ -40,7 +41,7 @@ import {
   VIDEO_ICONS,
 } from '../../design/icons';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
-import { CONV } from '../conversation/convDesign';
+import { bubbleStack, CONV, type BodyJoin } from '../conversation/convDesign';
 import type { LongPressTiming } from '../conversation/useLongPress';
 import { useSession } from '../../session/useSession';
 import {
@@ -149,7 +150,9 @@ function ImageTile({
   onOpen,
   registerSource,
   maxWidth,
+  edge,
 }: {
+  edge?: ViewStyle;
   workspaceId: string;
   channelId: string;
   attachment: MessageAttachment;
@@ -243,7 +246,7 @@ function ImageTile({
       <View
         ref={node => registerSource(attachment.id, node)}
         collapsable={false}
-        style={[styles.previewFrame, frameStyle]}
+        style={[styles.previewFrame, frameStyle, edge]}
         testID="attachment-preview"
         accessibilityLabel={
           preview.status === 'loading'
@@ -356,7 +359,9 @@ function FileCard({
   gesture,
   onPlay,
   maxWidth,
+  edge,
 }: {
+  edge?: ViewStyle;
   workspaceId: string;
   channelId: string;
   attachment: MessageAttachment;
@@ -447,7 +452,7 @@ function FileCard({
   return (
     <View
       style={[
-        styles.fileCardOuter,
+        styles.fileCardOuter, edge,
         maxWidth !== undefined && maxWidth < CONV.fileMaxWidth ? {maxWidth} : null,
       ]}
       testID="attachment-file-card"
@@ -666,7 +671,10 @@ export function AttachmentList({
   side = 'end',
   bleed = 0,
   themeCard,
+  join, followed,
 }: {
+  join?: BodyJoin;
+  followed?: boolean;
   channelId: string;
   attachments: MessageAttachment[];
   /**
@@ -729,6 +737,20 @@ export function AttachmentList({
   const mineSide = side === 'start' && trailing !== undefined;
   // 내 글의 사진 묶음(#6365 · #6413): 덜 찬 마지막 줄도 오른쪽 맞춤(`justifyContent: 'flex-end'` — 줄마다 오른쪽 끝에 붙는다). 줄 바꿈 상자는 두 줄 이상이면 가용 폭을 다 받아 오른쪽에 틈이 생긴다 — 타일이 채우는 폭으로 못 박아 오른쪽 끝을 말풍선과 맞춘다.
   // 본문 칸 왼쪽 밖(`bleed`)까지 쓰는 줄이라 폭 상한이 없으면 넓은 폰에서 한 줄에 네 장이 서므로, 열 수 · 타일(`gridTile`) 값으로 폭을 정한다.
+  const imageEdge = (index: number) => {
+    if (!join) return undefined;
+    const edge = join.edge(lastAt === 'images' && !followed);
+    if (layout === 'single') return edge;
+    const last = images.length - 1;
+    if (mineSide) return {
+      borderTopRightRadius: index === columns - 1 ? edge.borderTopRightRadius : undefined,
+      borderBottomRightRadius: index === last ? edge.borderBottomRightRadius : undefined,
+    };
+    return {
+      borderTopLeftRadius: index === 0 ? edge.borderTopLeftRadius : undefined,
+      borderBottomLeftRadius: index === last - last % columns ? edge.borderBottomLeftRadius : undefined,
+    };
+  };
   const mineGroup =
     columns === 1
       ? null
@@ -751,7 +773,7 @@ export function AttachmentList({
       </View>
     );
   return (
-    <View style={[styles.list, muted && styles.muted]} testID="attachment-list">
+    <View style={[styles.list, join && styles.joined, muted && styles.muted]} testID="attachment-list">
       {images.length > 0 ? withTrailing(
         <View style={[styles.imageGroup, mineSide ? mineGroup : null]} testID="attachment-image-group">
           {images.map((attachment, position) => (
@@ -760,6 +782,7 @@ export function AttachmentList({
               workspaceId={workspaceId}
               channelId={channelId}
               attachment={attachment}
+              edge={imageEdge(position)}
               layout={layout}
               gesture={gesture}
               registerSource={sources.register}
@@ -811,6 +834,7 @@ export function AttachmentList({
       {files.map((attachment, position) => {
         const fileCard = (
           <FileCard
+            edge={join?.edge(position === files.length - 1 && !followed)}
             workspaceId={workspaceId}
             channelId={channelId}
             attachment={attachment}
@@ -857,6 +881,7 @@ export function AttachmentList({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    joined: { ...bubbleStack, paddingTop: 0 },
     list: { paddingTop: space.xs, gap: space.sm },
     muted: { opacity: 0.7 },
     /**

@@ -165,7 +165,7 @@ import {replyHomeLineOf} from '@momo/core/features/timeline/threadHome';
 import {appNote} from './appVoice';
 import {Avatar} from './Avatar';
 import {ApprovalAvatarPreview} from './ApprovalAvatarPreview';
-import {CONV} from './convDesign';
+import {bubbleColumn, bubbleStack, CONV, joinBody} from './convDesign';
 import {AiConnectSuggestion} from './AiConnectSuggestion';
 import {SettingsOpenSuggestion} from './SettingsOpenSuggestion';
 import {WorkRequestSuggestion} from './WorkRequestSuggestion';
@@ -762,6 +762,7 @@ function Author({
   requestChip,
   chipHead = requestChip != null,
   timeAtEnd = false,
+  compact = false,
   holdTime = false,
 }: {
   directory: Directory;
@@ -804,6 +805,7 @@ function Author({
    * 기준선을 맞추려 내려앉으면서 줄이 선언한 20보다 조금 높았다(393 @3x 실측 21.33). 남의 글의 시각이 말풍선 옆으로 가도 그 높이가 그대로이게,
    * 같은 글자 · 같은 줄 상자의 보이지 않는 글자를 폭 0으로 줄 끝에 둔다 — 읽히지 않고, 예전 시각보다 좁아 줄을 새로 접지 않는다.
    */
+  compact?: boolean;
   holdTime?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -824,6 +826,7 @@ function Author({
       <Text
         style={[
           styles.authorName,
+          compact && styles.bubbleAuthor,
           isAgent && styles.authorNameAgent,
           // 칩이 서는 머리 줄은 줄바꿈이 없다(웹 planner 결정 6): 긴 이름이 줄어들고 칩·시각은 줄지 않는다 — 칩이 혼자 다음 줄로 내려가
           // 머리 줄 높이가 바뀌는 일이 없다.
@@ -889,6 +892,7 @@ function Author({
     <View
       style={[
         styles.authorRow,
+        compact && styles.bubbleAuthorRow,
         chipHead ? styles.authorRowChip : null,
         timeAtEnd && time !== undefined ? styles.authorRowNoWrap : null,
       ]}>
@@ -3525,7 +3529,7 @@ function MessageRowInner({
   // 내 글 판정은 목록과 같은 `uuidEq` 다(와이어가 대소문자를 섞어 보낸다). 이 판정이 이제 말풍선의 **자리**도 정하므로, 메아리(언제나 내 글)가
   // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
   const rowBubble =
-    actions?.myMemberId !== undefined && uuidEq(message.authorMemberId, actions.myMemberId)
+    (shape?.mine ?? (standby || (actions?.myMemberId !== undefined && uuidEq(message.authorMemberId, actions.myMemberId))))
       ? 'mine'
       : 'other';
   // 내 글은 오른쪽(#6187, 시안 6 B1): 얼굴 · 이름 줄이 없고, 시각 · 상태 칩은 말풍선 왼쪽 아래 칸(`BubbleSideMeta`)에 선다.
@@ -3559,7 +3563,8 @@ function MessageRowInner({
   ) : null;
   // 행이 낭독 원소 하나로 합쳐지는가. 칩이 **실제로 서는** 행(머리 줄이 있는 행, 또는 칩이 어느 줄에나 서는 내 글)과 예외 줄이 설 수 있는 행(줄 안에
   // 설정·취소 단추가 선다)은 합치지 않는다 — 합치면 그 단추가 보조기술에서 사라진다. 이어지는 남의 글의 칩은 그려지지 않으므로(#4620) 칩만으로는 합침을 풀지 않는다.
-  const rowGrouped = !(((startsGroup || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
+  const showName = !sideMine && (shape?.showName ?? startsGroup);
+  const rowGrouped = !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
   // 본문 말풍선이 없는 내 글(코드 블록은 `MessageBody` 가 든다 — 여기는 묘비 · 「내용 없는 메시지」 · 사진 · 파일 · 카드만): 시각 칸은 그 덩어리 아래 오른쪽 한 줄이다.
@@ -3621,7 +3626,7 @@ function MessageRowInner({
     : undefined;
 
   // 남의 글(#6188, 시안 6 B1 · 덧물음 ㄱ · ㄴ · ㄷ · B4 — owner 2026-11-30 확정). 얼굴 · 이름 줄 · 상태 칩은 지금 자리 그대로이고 바뀌는 것은 둘이다:
-  //   ① 말풍선 · 사진 · 링크 카드 · 파일 · 큰 이모티콘은 본문 칸에서 시각 칸(틈 + 38)을 **늘 비운** 상한 안에 선다(`otherChunkMaxWidth`, 393에서 269).
+  //   ① 말풍선 · 사진 · 링크 카드 · 파일 · 큰 이모티콘은 본문 칸에서 시각 칸(틈 + 38)을 **늘 비운** 상한 안에 선다(`otherChunkMaxWidth`, 393에서 1:1은 약 295, 여럿은 283).
   //   ② 시각은 묶음에서 덩어리를 가진 맨 아래 줄의 맨 아래 덩어리(링크 카드 → 첨부 → 본문) 오른쪽 아래에 한 번 선다. 덩어리가 없는 묶음은
   //      머리 줄의 이름 줄 오른쪽 끝이다. 어느 줄이 지는지는 목록이 묶음을 보고 정한다(`sideTime`).
   // 폭 전체를 쓰는 카드 · 코드 블록 · 표는 자리와 폭이 그대로다. 「줄로 보기」 배치는 예전 그대로(이름 옆 시각)다.
@@ -3635,7 +3640,13 @@ function MessageRowInner({
     : startsGroup
     ? 'head'
     : null;
-  const otherMax = sideOther ? otherChunkMaxWidth(windowWidth, fontScale) : undefined;
+  const grouped = sideOther && shape !== undefined && shape.conversation !== 'dm';
+  const join = joinBody(shape, (hasAttachments || unfurlShows) && presentation.keepsBody && hasBody && bodyHasBubble(body));
+  const wrapGroup = (children: React.ReactNode) => grouped
+    ? <View style={styles.bubbleColumn}>{children}</View> : children;
+  const avatarColumn = grouped ? bubbleColumn : 0;
+  const avatarSize = shape?.avatarSize ?? (startsGroup && !sideMine ? CONV.avatar : 0);
+  const otherMax = sideOther ? otherChunkMaxWidth(windowWidth, fontScale, shape && avatarColumn) : undefined;
   const otherHost =
     otherSpot !== 'chunk'
       ? null
@@ -3703,21 +3714,21 @@ function MessageRowInner({
           // 칸의 예약은 **여기 한 곳**이다 (design-review M-1) — 아래
           // `rowAvatarReserve` 주석이 왜 자식이 아니라 그릇인지 든다. DS2-4 에서
           // 오른쪽 시각 칸이 사라지고 아바타 칸 하나가 남았다(연속 행 시각은 #3386 에서 접었다).
-          styles.rowAvatarReserve,
+          sideOther && shape ? {paddingLeft: avatarColumn + ROW_FACE.inner} : styles.rowAvatarReserve,
           pressed && actions !== undefined && styles.rowPressed,
         ]}
         testID="message-press">
-        {/* 왼쪽 칸. **묶음의 머리에만** 그려지고, 칸 자체는 모든 행이 비워 둔다 —
-            그래야 한 묶음의 본문이 같은 x 에서 시작한다 (감사 H-11). */}
-        {startsGroup && !sideMine ? (
-          <View style={styles.rowAvatar} testID="message-avatar-slot">
+        {/* 반응·답글은 사진을 아래로 밀지 않는다. 사진과 본문의 아래 끝을 같은 그릇에서 잰다. */}
+        {wrapGroup(<>
+        {avatarSize ? (
+          <View style={grouped ? styles.bubbleFace : styles.rowAvatar} testID="message-avatar-slot">
             {actions?.onOpenProfile ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={formatMessage('chat.row.profile', {
                   name:authorLabel})}
                 {...longPress.pressTiming}
-                hitSlop={AVATAR_HIT_SLOP}
+                hitSlop={grouped ? slopTo(avatarSize) : AVATAR_HIT_SLOP}
                 onLongPress={longPress.onLongPress}
                 onPress={event => {
                   event?.stopPropagation();
@@ -3729,7 +3740,7 @@ function MessageRowInner({
                 <Avatar
                   directory={directory}
                   memberId={message.authorMemberId}
-                  size={CONV.avatar}
+                  size={avatarSize}
                   ground="muted"
                 />
               </Pressable>
@@ -3737,7 +3748,7 @@ function MessageRowInner({
               <Avatar
                 directory={directory}
                 memberId={message.authorMemberId}
-                size={CONV.avatar}
+                size={avatarSize}
                 ground="muted"
               />
             )}
@@ -3745,17 +3756,22 @@ function MessageRowInner({
         ) : null}
         {/* 칩은 머리 줄이 **이미 있는** 행에만 선다(#4620 B): 이어지는 행에 칩 때문에 머리 줄을 새로 세우면 run 이 생기는 순간 행이 자라 맨 아래 행이
             움직인다. 이어지는 행의 상태는 입력창 레일과 예외 줄이 말한다(웹도 터치 기기에서는 같다). */}
-        {startsGroup && !sideMine ? (
+        {showName ? (
           <Author
+            compact={grouped}
             directory={directory}
             memberId={message.authorMemberId}
             // 남의 글(#6188)은 시각이 말풍선 옆으로 갔다 — 이름 줄은 덩어리가 없는 묶음에서만 시각을 오른쪽 끝에 진다.
             time={!sideOther || otherHeadTime ? timeLabel(message.createdAtMs) : undefined}
             timeAtEnd={sideOther}
-            holdTime={sideOther}
+            holdTime={sideOther && !shape}
             chipHead={requestChip != null || (runStatus?.length ?? 0) > 0}
             requestChip={requestChipNode}
           />
+        ) : otherHeadTime ? (
+          <Text style={[styles.authorTime, styles.authorTimeEnd]} testID="row-time" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {timeLabel(message.createdAtMs)}
+          </Text>
         ) : null}
 
         {/* 답글 표식 — 답글 아이콘과 함께 본문과 구분되어 바로 읽히도록 별도 줄로 둔다.
@@ -3813,7 +3829,7 @@ function MessageRowInner({
               // 본문에 걸어 두었더니 본문이 첫 자식이 아닌 행마다 구멍이었다
               // (design-review M-1).
               <MessageBody
-                corners={shape?.corners}
+                corners={join?.body ?? shape?.corners}
                 body={body}
                 directory={directory}
                 selfMemberId={actions?.myMemberId}
@@ -3840,7 +3856,7 @@ function MessageRowInner({
                 quoteHead={quoteHeadSpec}
                 // 대화 안 검색으로 착지한 행이면 찾은 글자(#5384). 본문 글자 조각에서만 칠해지고 인용 머리는 칠하지 않는다.
                 searchMatch={searchMatch}
-                // 내 글(#6187): 오른쪽 끝 · 폭 72% · 마지막 말풍선 옆의 시각 칸. 남의 글(#6188): 왼쪽 · 시각 칸을 비운 폭 · 오른쪽 아래 시각.
+                // 내 글(#6187): 오른쪽 끝 · 폭 75% · 마지막 말풍선 옆의 시각 칸. 남의 글(#6188): 왼쪽 · 시각 칸을 비운 폭 · 오른쪽 아래 시각.
                 edge={bodyEdge ?? otherEdge}
               />
             ) : null}
@@ -3918,6 +3934,8 @@ function MessageRowInner({
             {message.attachments && message.attachments.length > 0 ? (
               <AttachmentList
                 channelId={message.channelId}
+                join={join}
+                followed={unfurlShows}
                 attachments={message.attachments}
                 gesture={attachmentGesture}
                 // 사진을 열면 뷰어 위쪽에 보낸 사람·시각이 선다(#4297).
@@ -3947,6 +3965,7 @@ function MessageRowInner({
                 **대해** 서버가 말하는 것이다(웹과 같은 순서, ADR-0151 D2). 끄면(`off`) 카드는 아무것도 그리지 않는다. */}
             {unfurls.length > 0 || (!deleted && messageMayHaveUnfurls(message.body)) ? (
               <UnfurlCards
+                join={join}
                 unfurls={unfurls}
                 rowKey={messageRowKey(message.seq)}
                 messageId={message.id}
@@ -3978,6 +3997,8 @@ function MessageRowInner({
             ) : null}
           </>
         )}
+
+        </>)}
 
         {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
         {sideMetaBelow ? (
@@ -5039,6 +5060,7 @@ export function PendingRow({
   const mineBleed = CONV.avatar + CONV.avatarGap;
   const echoHasBody = hasRenderableBody(pending.body);
   const echoHasAttachments = (pending.attachments?.length ?? 0) > 0;
+  const join = joinBody(shape, echoHasAttachments && echoHasBody && bodyHasBubble(pending.body));
   const mineHost = !sideMine
     ? null
     : mineTimeHost({
@@ -5127,7 +5149,7 @@ export function PendingRow({
             nothing to read (`hasRenderableBody`, a photo-only send #4294). */}
         {hasRenderableBody(pending.body) ? (
           <MessageBody
-            corners={shape?.corners}
+            corners={join?.body ?? shape?.corners}
             body={pending.body}
             directory={directory}
             muted={failed}
@@ -5143,6 +5165,7 @@ export function PendingRow({
         {pending.attachments && pending.attachments.length > 0 ? (
           <AttachmentList
             channelId={pending.channelId}
+            join={join}
             attachments={pending.attachments}
             muted={failed}
             renderContent={!echoHasBody && bodyEdge?.onPress ? content => (
@@ -5234,7 +5257,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     // 첫 판은 `space.xs`(4 → 사이 8pt)로 잡았는데 코어 랜딩이 그것을 12 로
     // 정정했다. 「둘의 비를 지키면서 안쪽을 넓힌다」가 그 판정이다.
     paddingVertical: CONTINUATION_GAP / 2,
-    gap: 2,
+    ...bubbleStack,
   },
   /**
    * 아바타 칸의 예약 (감사 H-11 / goal U4-6M). DS2-4 부터 연속 행의 시각도 이 칸에 선다.
@@ -5268,6 +5291,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    * 아바타가 앉는 자리. 규칙: **이 메시지의
    * 맨 위 왼쪽**이고, 그 y 는 그릇의 위쪽 패딩과 **같은 곳**에서 온다.
    */
+  bubbleColumn: {...bubbleStack, marginLeft: -bubbleColumn, paddingLeft: bubbleColumn},
+  bubbleFace: {position: 'absolute', left: 0, bottom: 0},
   rowAvatar: {
     position: 'absolute',
     left: ROW_FACE.inner,
@@ -5409,6 +5434,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     fontWeight: '500',
     color: color.textMuted,
   },
+  bubbleAuthorRow: {paddingLeft: space.md, alignItems: 'center', flexWrap: 'nowrap'},
+  bubbleAuthor: {fontWeight: '600', fontSize: font.label, lineHeight: line.label, color: color.textMuted, flexShrink: 1},
   authorNameAgent: {color: color.agent},
   authorHandle: {fontSize: font.meta, color: color.textFaint},
   authorMeta: {fontSize: font.meta, color: color.textFaint},

@@ -1621,13 +1621,14 @@ function TimelineInner({
           viewingThreadId != null && uuidEq(id, viewingThreadId)) !== null,
       };
     });
+    const conversation = channelKind !== 'dm' ? 'channel' : dmGroup ? 'groupDm' : 'dm';
     const shapes = bubbleLayout({
-      rows, viewerMemberId: myMemberId, conversation: channelKind === 'dm' ? 'dm' : 'channel',
+      rows, viewerMemberId: myMemberId, conversation,
       screen: 'phone', radius: bubbleFor(palette, choice).radius,
     });
-    return withGroupEnds(folded, groupEndCache.current, chunk, {rows, shapes});
+    return withGroupEnds(folded, groupEndCache.current, chunk, {rows, shapes, conversation, myMemberId});
   }, [folded, directory, quoteFor, choice, expressions, serverOffsetMs, reactions, myMemberId,
-    showRollup, threads, viewingThreadId, channelKind, palette]);
+    showRollup, threads, viewingThreadId, channelKind, dmGroup, palette]);
 
   // ===========================================================================
   // 점프 필의 상태 (#1892 — 웹 `Timeline.tsx` 「항법 상태」의 폰판)
