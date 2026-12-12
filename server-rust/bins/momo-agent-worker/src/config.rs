@@ -77,6 +77,11 @@ pub struct WorkerConfig {
     pub default_model: String,
     pub max_output_tokens: i32,
     pub max_context_chars: usize,
+    /// ADR-0229 D3 (#7023) — `MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, the server's switch, read by the
+    /// same rule (only an exact `true`, default off). The conversation a turn hands its model is held
+    /// to the agent's stored read tier either way; with the switch on, a seat with no stored tier
+    /// starts at ① instead of reading the whole channel.
+    pub channel_access_layer_enabled: bool,
     /// How long a pending approval may hold the agent's concurrency slot
     /// (goal SRV-T1, `APPROVAL_TTL_SECONDS`).
     ///
@@ -768,6 +773,16 @@ fn report_protocol_enabled(raw: Option<&str>) -> bool {
     )
 }
 
+/// The server's channel access layer switch (#6646, ADR-0229 D3), read by the worker too (#7023).
+pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
+
+/// The server's rule for [`CHANNEL_ACCESS_LAYER_ENV`] (`parse_channel_access_layer_enabled`): only an
+/// exact `true` after trimming turns it on, so the worker and the server cannot read one value two
+/// ways.
+pub fn channel_access_layer_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
 fn env(key: &str) -> Option<String> {
     match std::env::var(key) {
         Ok(value) if !value.trim().is_empty() => Some(value),
@@ -947,6 +962,9 @@ impl WorkerConfig {
             default_model: env("AGENT_MODEL").unwrap_or_else(|| "hermes-agent".to_string()),
             max_output_tokens: env_number("AGENT_MAX_OUTPUT_TOKENS", 1024i32)?.max(1),
             max_context_chars: env_number("AGENT_CONTEXT_MAX_CHARS", 24_000usize)?.max(1),
+            channel_access_layer_enabled: channel_access_layer_enabled(
+                env(CHANNEL_ACCESS_LAYER_ENV).as_deref(),
+            ),
             approval_ttl_seconds: env_number(
                 "APPROVAL_TTL_SECONDS",
                 momo_agent::approval::DEFAULT_TTL_SECONDS,
@@ -1014,6 +1032,7 @@ impl WorkerConfig {
             default_model: "hermes-agent".to_string(),
             max_output_tokens: 1024,
             max_context_chars: 24_000,
+            channel_access_layer_enabled: false,
             approval_ttl_seconds: momo_agent::approval::DEFAULT_TTL_SECONDS,
             a2a: A2aLimits::default().clamped(),
             gateway_enabled: false,
@@ -1218,6 +1237,18 @@ fn choose_log_filter(rust_log: Option<&str>, log_level: Option<&str>) -> String 
 
 #[cfg(test)]
 mod tests {
+
+    /// #7023: the worker reads the access layer switch exactly as the server does — off unless the
+    /// value is `true` after trimming.
+    #[test]
+    fn the_channel_access_layer_switch_reads_like_the_servers() {
+        assert!(!channel_access_layer_enabled(None));
+        assert!(channel_access_layer_enabled(Some("true")));
+        assert!(channel_access_layer_enabled(Some(" true ")));
+        for off in ["", "1", "TRUE", "yes", "on", "false"] {
+            assert!(!channel_access_layer_enabled(Some(off)), "{off:?}");
+        }
+    }
 
     /// #4820 C2b 2부: the strict-media attestation is an exact `1` and nothing else.
     #[test]
