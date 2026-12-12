@@ -18,6 +18,42 @@ describe("attachmentLayout", () => {
     }
   });
 
+  it.each([
+    // height, preference, outer, joined
+    [200, undefined, 18, 4],
+    [40, undefined, 10, 4],
+    [12, undefined, 3, 3],
+    [200, 22, 22, 4],
+    [40, 22, 10, 4],
+    [40, 8, 8, 4],
+    [12, 8, 3, 3],
+  ] as const)("A-1: height %i with radius %s", (height, radius, outer, joined) => {
+    const blocks = attachmentLayout({
+      ...phone, cornerPosition: "middle", photoCount: 1, photoHeight: height,
+      cards: ["video"], cardHeights: [height], radius,
+    });
+    const corners = { topLeft: joined, topRight: outer, bottomLeft: joined, bottomRight: outer };
+    expect(blocks.map(block => block.corners)).toEqual([corners, corners]);
+  });
+
+  it("A-2: cap all four outside corners by tile height even on a double-width tile", () => {
+    const [block] = attachmentLayout({
+      ...phone, photoCount: 3, tileSizes: { 2: 40, 3: 88 }, cornerPosition: "middle",
+    });
+    expect(block.grid!.tiles.map(tile => tile.corners)).toEqual([
+      { ...square, topLeft: 4, topRight: 10 },
+      { ...square, bottomLeft: 4 }, { ...square, bottomRight: 10 },
+    ]);
+  });
+
+  it("A-4: each video uses its own height without capping text or files", () => {
+    const blocks = attachmentLayout({
+      ...phone, hasText: true, photoCount: 1, photoHeight: 12,
+      cards: ["video", "file", "video"], cardHeights: [40, 12, 200],
+    });
+    expect(blocks.map(block => block.corners.topRight)).toEqual([18, 3, 10, 18, 18]);
+  });
+
   it("A-2: two tiles share only the four outside corners", () => {
     const [block] = attachmentLayout({ ...phone, photoCount: 2, mine: true, cornerPosition: "first" });
     expect(block.grid).toMatchObject({ columns: 2, gap: 2, tiles: [
