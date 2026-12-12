@@ -457,7 +457,7 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
     expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.approval));
   });
 
-  it('메시지가 하나 도착하면 그 한 행만 그려진다 — 나머지는 0', async () => {
+  it.each([99, 188])('메시지 %i가 도착하면 새 행과 모서리가 바뀐 행만 그려진다', async seq => {
     await openConversation();
     const before = mountedRows();
     resetMessageRowRenderCount();
@@ -468,9 +468,9 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
         data: {
           type: 'message.new',
           v: 1,
-          ts: BASE_MS + 99_000,
-          seq: 99,
-          payload: framePayload(99),
+          ts: BASE_MS + seq * 1000,
+          seq,
+          payload: framePayload(seq),
         },
       });
     });
@@ -483,7 +483,9 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
     // 도착한 행 하나. `buildTimelineItems` 는 항목 객체를 **전부** 새로 만들므로
     // 모든 셀이 `renderItem` 을 다시 부르지만, 값이 같은 행은 memo 에서 멈춘다.
     // 이 숫자가 `before + 1` 이 되는 순간이 그 memo 가 죽은 순간이다.
-    expect(messageRowRenderCount()).toBe(1);
+    // 8초에서 99초로 이어질 때만 직전 행의 아래 모서리도 바뀐다. 188초면 정확히 3분이다.
+    if (seq === 99) expect(messageRowRenderCount()).toBe(2);
+    else expect(messageRowRenderCount()).toBe(1);
   });
 
   it('리스트가 들고 있는 renderItem 은 화면이 다시 그려져도 같은 함수다', async () => {

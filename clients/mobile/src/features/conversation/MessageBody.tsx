@@ -47,6 +47,8 @@ import {
   quoteHeadFor,
   searchMatchFor,
 } from './bubble';
+import {CONV} from './convDesign';
+import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
 
@@ -677,11 +679,23 @@ function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
  * 본문이 없는 답장(첨부만·카드만 보낸 행), 코드 블록이 첫 블록인 글, 이모티콘만 보낸 글, 줄 보기 배치(`layout: 'row'`).
  * 말풍선이 있는 행에서는 쓰지 않는다 — 그때 머리는 첫 말풍선의 윗칸이다(`MessageBody` 의 `quoteHead`).
  */
+function bubbleShape(corners?: PhoneShape['corners']) {
+  return corners && {
+    minWidth: CONV.bubbleMinWidth,
+    borderTopLeftRadius: corners.topLeft,
+    borderTopRightRadius: corners.topRight,
+    borderBottomLeftRadius: corners.bottomLeft,
+    borderBottomRightRadius: corners.bottomRight,
+  };
+}
+
 export function QuoteHeadBubble({
+  corners,
   quoteHead,
   bubble,
   muted = false,
 }: {
+  corners?: PhoneShape['corners'];
   quoteHead: QuoteHeadSpec;
   bubble: 'mine' | 'other' | null;
   muted?: boolean;
@@ -700,8 +714,8 @@ export function QuoteHeadBubble({
   return (
     <View
       testID="quote-head-bubble"
-      style={[styles.bubble, {backgroundColor: base.bg, borderRadius: tokens.radius}]}>
-      <QuoteBlock {...quoteHead} colors={colors} radius={tokens.radius} />
+      style={[styles.bubble, {backgroundColor: base.bg, borderRadius: tokens.radius}, bubbleShape(corners)]}>
+      <QuoteBlock {...quoteHead} colors={colors} radius={tokens.radius} corners={corners} />
     </View>
   );
 }
@@ -784,6 +798,7 @@ export function BubblePress({edge, label, children, prose}: {
 }
 
 export function MessageBody({
+  corners,
   body,
   muted = false,
   selectable = false,
@@ -795,6 +810,7 @@ export function MessageBody({
   searchMatch,
   edge,
 }: {
+  corners?: PhoneShape['corners'];
   body: string;
   /**
    * 말풍선 (#4300). `'mine'`·`'other'` 면 **산문**(문단·목록)을 그 사람의 말풍선에 담고,
@@ -869,11 +885,11 @@ export function MessageBody({
   // 머리 띠는 말풍선 가장자리까지 차므로 위쪽 두 모서리를 말풍선과 같은 반경으로 둥글린다(자르기 `overflow` 없이).
   const inBubbleHead =
     quoteHead === undefined ? null : (
-      <QuoteBlock {...quoteHead} colors={headColors} divider radius={tokens.radius} />
+      <QuoteBlock {...quoteHead} colors={headColors} divider radius={tokens.radius} corners={corners} />
     );
   const standaloneHeadBubble =
     quoteHead === undefined ? null : (
-      <QuoteHeadBubble quoteHead={quoteHead} bubble={bubble} muted={muted} />
+      <QuoteHeadBubble corners={corners} quoteHead={quoteHead} bubble={bubble} muted={muted} />
     );
   // 말풍선이 실제로 서는 내 글 배치인가(줄 보기 배치에서는 말풍선이 없어 `edge` 가 와도 예전 그대로다).
   const edged = edge !== undefined && tone !== null ? edge : undefined;
@@ -952,6 +968,7 @@ export function MessageBody({
         style={[
           styles.bubble,
           {backgroundColor: tone.bg, borderRadius: tokens.radius},
+          bubbleShape(corners),
           // 머리가 있는 말풍선: 머리는 말풍선 가장자리까지 가득 차고(띠), 본문은 안쪽 여백을 따로 진다.
           head === null ? {paddingHorizontal: tokens.padX, paddingVertical: tokens.padY} : null,
           // 내 글: 오른쪽 끝에 묶고 폭 상한은 pt 값이다. 시각 칸은 이 폭을 정하지 않는다(줄지 않는다).
@@ -965,7 +982,7 @@ export function MessageBody({
         {fill ? (
           <Animated.View
             pointerEvents="none"
-            style={[StyleSheet.absoluteFill, {backgroundColor: fill, borderRadius: tokens.radius}]}
+            style={[StyleSheet.absoluteFill, {backgroundColor: fill, borderRadius: tokens.radius}, bubbleShape(corners)]}
             testID="send-bubble-tone"
           />
         ) : null}

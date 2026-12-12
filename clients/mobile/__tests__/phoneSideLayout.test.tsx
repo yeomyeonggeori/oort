@@ -408,9 +408,9 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     ['대화', {}],
     ['스레드 판', {markReplies: false, showRollup: false}],
   ] as const;
-  function timeline(messages: Message[], extra: object = {}) {
+  function timeline(messages: Message[], extra: object = {}, bubble?: {radius?: number; layout?: 'row'}) {
     return (
-      <FixedScheme scheme="light">
+      <FixedScheme scheme="light" bubble={bubble}>
         <Timeline
           messages={messages}
           directory={DIRECTORY}
@@ -439,6 +439,57 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
       props: {approval_id: `ap-${seq}`, title: '배포 글 올리기', approval_status: 'pending'},
     } as never);
 
+  it('C-1b · C-2 · M-2: 분이 넘어도 모서리는 이어지고 정확히 3분이면 끊긴다', () => {
+    const messages = [0, MINUTE, MINUTE + 1000, 4 * MINUTE + 1000].map((offset, i) =>
+      message(i + 1, OTHER, String(i), BASE + offset));
+    render(timeline(messages));
+    expect(bubbleOf('0')).toMatchObject({minWidth: 45, borderTopLeftRadius: 18, borderBottomLeftRadius: 4});
+    expect(bubbleOf('1')).toMatchObject({borderTopLeftRadius: 4, borderBottomLeftRadius: 4, borderBottomRightRadius: 18});
+    expect(bubbleOf('2')).toMatchObject({borderTopLeftRadius: 4, borderBottomLeftRadius: 18});
+    expect(bubbleOf('3').borderTopLeftRadius).toBe(18);
+    expect(['0', '1', '2', '3'].map(timesIn)).toEqual([1, 0, 1, 1]);
+    const inner = (body: string) => flat(within(rowOf(body)).getByTestId('message-press').props.style);
+    const gap = (prev: string, body: string) => Number(flat(rowOf(body).props.style).marginTop ?? 0) +
+      Number(inner(prev).paddingBottom ?? inner(prev).paddingVertical) +
+      Number(inner(body).paddingTop ?? inner(body).paddingVertical);
+    expect(gap('0', '1')).toBe(2);
+    expect(gap('1', '2')).toBe(2);
+    expect(gap('2', '3')).toBe(16);
+  });
+
+  it('R-5a: 반응 아래만 끊고 같은 분 시각은 끝에 둔다', () => {
+    const messages = [1, 2, 3].map(i => message(i, SELF, String(i), BASE + i));
+    render(timeline(messages, {reactions: {[messages[1].id]: {'👍': [OTHER]}}}));
+    expect(bubbleOf('2')).toMatchObject({borderTopRightRadius: 4, borderBottomRightRadius: 18, borderTopLeftRadius: 18});
+    expect(bubbleOf('3').borderTopRightRadius).toBe(18);
+    expect(['1', '2', '3'].map(timesIn)).toEqual([0, 0, 1]);
+  });
+
+  it('보내는 중인 글은 서버 시각으로 잇고 인용 띠도 맞닿는 모서리를 쓴다', () => {
+    const first = message(1, SELF, '가', BASE);
+    const pending = [{authorMemberId: SELF, body: '나', clientMsgId: 'echo', channelId: 'ch',
+      status: 'sending', createdAtMs: BASE - MINUTE, replyToId: first.id}];
+    render(timeline([first], {pending, serverOffsetMs: MINUTE + 1000}));
+    expect(bubbleOf('가').borderBottomRightRadius).toBe(4);
+    const echo = within(screen.getByTestId('pending-row'));
+    expect(flat(echo.getByTestId('message-bubble').props.style).borderTopRightRadius).toBe(4);
+    expect(flat(echo.getByTestId('quote-block').props.style).borderTopRightRadius).toBe(4);
+    expect(timesIn('가')).toBe(0);
+  });
+
+  it('작은 개인 반경 · 구분 줄 · 줄 보기', () => {
+    const messages = [1, 2].map(i => message(i, OTHER, String(i), BASE + i));
+    const view = render(timeline(messages, {}, {radius: 3}));
+    expect(bubbleOf('1')).toMatchObject({borderTopLeftRadius: 3, borderBottomLeftRadius: 3,
+      borderTopRightRadius: 3, borderBottomRightRadius: 3});
+    view.rerender(timeline(messages, {lastReadSeq: 1, unreadCount: 1}, {radius: 28}));
+    expect(bubbleOf('1').borderBottomLeftRadius).toBe(28);
+    expect(bubbleOf('2').borderTopLeftRadius).toBe(28);
+    view.rerender(timeline(messages, {}, ROW_LAYOUT));
+    expect(screen.queryByTestId('message-bubble')).toBeNull();
+    expect(Number(flat(within(rowOf('2')).getByTestId('message-press').props.style).paddingVertical) * 2).toBe(6);
+  });
+
   it.each(surfaces)('%s: 같은 분에 이어 온 남의 글 셋 — 시각 노드 1개가 셋째 줄 말풍선 옆. 넷째가 붙으면 그 줄로 옮기고 앞 줄들의 말풍선 상한은 그대로', (_name, extra) => {
     setWidth(393);
     const three = [
@@ -457,7 +508,22 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
     expect([timesIn('셋째 줄'), timesIn('넷째 줄')]).toEqual([0, 1]);
     // 시각이 옮겨 가도 앞 줄의 말풍선은 다시 흐르지 않는다 — 칸을 늘 비워 둔다(덧물음 ㄷ).
-    expect(['첫째 줄', '둘째 줄', '셋째 줄'].map(bubbleOf)).toEqual(before);
+    expect(before[2].borderBottomLeftRadius).toBe(18);
+    expect(['첫째 줄', '둘째 줄', '셋째 줄'].map(bubbleOf)).toEqual([
+      before[0], before[1], {...before[2], borderBottomLeftRadius: 4},
+    ]);
+  });
+
+  it('같은 분 끝에 넓은 카드가 둘이면 앞 말풍선에만 시각을 남긴다', () => {
+    const first = message(1, SELF, '가', BASE);
+    const cards = [2, 3].map(i => ({...approval(i, BASE + i), authorMemberId: SELF}));
+    const view = render(timeline([first, ...cards]));
+    expect(timesIn('가')).toBe(1);
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(bubbleOf('가').borderBottomRightRadius).toBe(18);
+    view.rerender(timeline([first, ...cards, message(4, SELF, '끝', BASE + 4)]));
+    expect([timesIn('가'), timesIn('끝')]).toEqual([0, 1]);
+    expect(bubbleOf('끝').borderTopRightRadius).toBe(18);
   });
 
   it('카드만 있는 남의 묶음은 이름 줄 오른쪽 끝에 시각 하나, 말풍선과 카드가 같은 묶음이면 말풍선 옆에 하나뿐(덧물음 ㄱ)', () => {

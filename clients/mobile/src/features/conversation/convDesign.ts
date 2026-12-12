@@ -73,6 +73,8 @@ export const CONV = {
   bubblePadY: 8,
   /** 말풍선 기본 반경 — 행 강조 면(`ROW_FACE.radius`)과 **따로** 읽는다(#4307). */
   bubbleRadius: 18,
+  bubbleGap: 2,
+  bubbleMinWidth: 45,
 
   // ---- 좌우 배치 (#6187 — 시안 6 B1 · B2 · B3, owner 2026-11-30 확정, ADR-0189 증보 4) ---------------
   //

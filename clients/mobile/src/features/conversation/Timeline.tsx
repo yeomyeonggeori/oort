@@ -2,6 +2,7 @@ import {haptics} from '../../lib/haptics';
 import {uuidEq, type Channel, type Message, type RosterMember} from '@momo/core/lib/api';
 import {
   buildTimelineItems,
+  echoAtMs,
   emptyChannelCopy,
   withTurnPlaceholders,
   type EchoPins,
@@ -73,7 +74,13 @@ import {
 import {EmptyState, ErrorState, LoadingState} from '../../design/atoms';
 import {font, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../../design/refresh';
-import {usePalette, useStyles} from '../../design/theme';
+import {bubbleLayout, type BubbleLayoutRow, type BubbleRow} from '@momo/core/features/timeline/bubbleLayout';
+import {rowPresentation} from '@momo/core/features/timeline/rowModel';
+import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
+import {expressionMessageModel} from '@momo/core/features/expressions/message';
+import {useExpressionItems} from '../expressions/ExpressionProvider';
+import {bubbleFor} from './bubble';
+import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
 import {
   DayDivider,
   FloatingDayPill,
@@ -1579,14 +1586,48 @@ function TimelineInner({
   );
 
   // 묶음의 마지막 줄 · 남의 글의 시각 줄(위 주석). 덩어리 판정은 행과 같은 `holdsSideChunk` 이고, 인용을 그리는지는 위 `quoteFor` 다.
-  const items = useMemo(
-    () =>
-      withGroupEnds(folded, groupEndCache.current, message => {
-        const {quote, quoteRedundant} = quoteFor(message);
-        return holdsSideChunk(message, memberFor(directory, message.authorMemberId)?.kind, quote !== null && !quoteRedundant);
-      }),
-    [folded, directory, quoteFor],
-  );
+  const choice = useBubbleChoice();
+  const expressions = useExpressionItems();
+  const items = useMemo(() => {
+    const chunk = (message: Message) => {
+      const {quote, quoteRedundant} = quoteFor(message);
+      return holdsSideChunk(message, memberFor(directory, message.authorMemberId)?.kind, quote !== null && !quoteRedundant);
+    };
+    if (choice?.layout === 'row') return withGroupEnds(folded, groupEndCache.current, chunk);
+
+    function bubbleContent(body: string, fullCard = false): BubbleRow['content'] {
+      if (fullCard) return 'fullCard';
+      if (body.includes(':') && expressionMessageModel(body, expressions).size !== 'inline') return 'largeEmoji';
+      if (!isPlainText(body) && parseMarkdown(body).some(block => block.kind === 'code')) return 'codeBlock';
+      return undefined;
+    }
+    const rows = folded.filter(item => !isStandbyItem(item)).map((item): BubbleLayoutRow => {
+      const {kind} = item;
+      if (kind === 'pending') {
+        const {pending: echo, startsGroup} = item;
+        return {kind, startsGroup, authorMemberId: echo.authorMemberId,
+          createdAtMs: echoAtMs(echo, serverOffsetMs), content: bubbleContent(echo.body)};
+      }
+      if (kind !== 'message') return {kind};
+      const {message, startsGroup} = item;
+      if (isSystemLineMessage(message)) return {kind: 'system'};
+      const {authorMemberId, createdAtMs, id} = message;
+      const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
+      return {
+        kind, startsGroup, authorMemberId, createdAtMs,
+        content: bubbleContent(message.body ?? '', !!card || !!artifact),
+        hasReactions: chipsFor(reactions ?? NO_REACTIONS, id, myMemberId).length > 0,
+        hasThreadRow: showRollup && rollupFor(message, threads, myMemberId,
+          viewingThreadId != null && uuidEq(id, viewingThreadId)) !== null,
+      };
+    });
+    const shapes = bubbleLayout({
+      rows, viewerMemberId: myMemberId, conversation: channelKind === 'dm' ? 'dm' : 'channel',
+      screen: 'phone', radius: bubbleFor(palette, choice).radius,
+    });
+    return withGroupEnds(folded, groupEndCache.current, chunk, {rows, shapes});
+  }, [folded, directory, quoteFor, choice, expressions, serverOffsetMs, reactions, myMemberId,
+    showRollup, threads, viewingThreadId, channelKind, palette]);
 
   // ===========================================================================
   // 점프 필의 상태 (#1892 — 웹 `Timeline.tsx` 「항법 상태」의 폰판)
@@ -3308,6 +3349,7 @@ function TimelineInner({
             marked={marked}
             settling={'settling' in item && item.settling === true}
             startsGroup={item.startsGroup}
+            shape={item.shape}
             endsGroup={item.endsGroup}
             serverOffsetMs={serverOffsetMs}
             directory={directory}
@@ -3409,6 +3451,7 @@ function TimelineInner({
         <MessageRow
           message={item.message}
           startsGroup={item.startsGroup}
+          shape={item.shape}
           endsGroup={item.endsGroup}
           sideTime={item.sideTime}
           directory={directory}
