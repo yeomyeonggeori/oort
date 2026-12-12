@@ -3060,6 +3060,28 @@ async fn seat_requests_7108_the_requester_reads_their_own_and_nobody_else_sees_t
     let (c, d) = (channel_c.to_string(), channel_d.to_string());
     let pending = |channel: &str| (channel.to_string(), "pending".to_string(), true);
     assert_eq!(rows(&body), vec![pending(&d), pending(&c)], "{body}");
+    // Exactly these five keys per row: no decider, no channel name, nothing else.
+    for entry in body["seatRequests"].as_array().expect("seatRequests") {
+        let mut keys: Vec<&str> = entry
+            .as_object()
+            .expect("row object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "channelId",
+                "decidedAt",
+                "requestedAt",
+                "seatRequestId",
+                "status"
+            ],
+            "{entry}"
+        );
+        assert!(entry["requestedAt"].is_string(), "{entry}");
+    }
     assert_eq!(body["seatRequests"][1]["seatRequestId"], json!(request_c));
 
     // Another admin in C declines through the unchanged decision route; the next read says so.
@@ -3100,6 +3122,7 @@ async fn seat_requests_7108_the_requester_reads_their_own_and_nobody_else_sees_t
     let (status, body) =
         get_json_6760(&client, &base, &other.human_jwt, &elsewhere(px.connection)).await;
     let random = get_json_6760(&client, &base, &other.human_jwt, &elsewhere(Uuid::new_v4())).await;
+    assert_eq!(status, 404, "{body}");
     assert_eq!((status, body), random);
 
     // The owner leaves D: its request is gone from the read; leaving C too, the read is empty.
