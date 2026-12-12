@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
+import { pressEscapeWhenReady, waitForFocusSettle } from "@/testing/pressEscapeWhenReady";
 
 // =============================================================================
 // 메시지 줄 ⋯ 메뉴와 알림 목록 미루기 메뉴에서 「알림 다시 받기」 상자를 연 뒤
@@ -366,15 +367,6 @@ async function mountSurface(
   }
 }
 
-async function waitForFocusSettle(page: import("playwright").Page): Promise<void> {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())), 30)
-      )
-  );
-}
-
 // Radix는 ArrowDown 뒤 타이머에서 초점을 옮긴다. 같은 항목에 다음 키를 보내지 않는다.
 async function reachMenuItem(
   page: import("playwright").Page,
@@ -440,7 +432,7 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
             const triggersWhileOpen = await page.locator('[data-testid="message-actions-trigger"]').count();
             expect(triggersWhileOpen, `${engine} mouse: ⋯ trigger unmounts while dialog is open`).toBe(0);
 
-            await page.keyboard.press("Escape");
+            await pressEscapeWhenReady(page);
             await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
             await waitForFocusSettle(page);
 
@@ -512,7 +504,7 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
             const triggersWhileOpen = await page.locator('[data-testid="message-actions-trigger"]').count();
             expect(triggersWhileOpen, `${engine} keyboard: ⋯ trigger unmounts while dialog is open`).toBe(0);
 
-            await page.keyboard.press("Escape");
+            await pressEscapeWhenReady(page);
             await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
             await waitForFocusSettle(page);
 
@@ -572,8 +564,7 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
             await customItem.click();
             await page.getByTestId("remind-dialog").waitFor({ timeout: 5_000 });
             // 상자가 보인 직후에는 상자의 Esc 처리가 아직 걸리지 않았을 수 있다(메시지 줄 길과 같은 기다림).
-            await waitForFocusSettle(page);
-            await page.keyboard.press("Escape");
+            await pressEscapeWhenReady(page);
             await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
             await waitForFocusSettle(page);
 
@@ -606,8 +597,7 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
 
             await page.keyboard.press("Enter");
             await page.getByTestId("remind-dialog").waitFor({ timeout: 5_000 });
-            await waitForFocusSettle(page);
-            await page.keyboard.press("Escape");
+            await pressEscapeWhenReady(page);
             await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
             await waitForFocusSettle(page);
 

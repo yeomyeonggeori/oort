@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
@@ -333,7 +334,7 @@ describe("단축키 창 모양 · Esc 초점 · 조합 중 Esc (#6081, #6127)", 
               selectionStart: 1,
               selectionEnd: 1,
             });
-            await page.keyboard.press("Escape");
+            await page.keyboard.press("Escape"); // raw-escape: 조합 중 Esc가 창을 닫지 않는지 보는 자리
             await frames(page, 2);
             expect(
               await page.getByTestId("shortcut-help-dialog").count(),
@@ -348,7 +349,7 @@ describe("단축키 창 모양 · Esc 초점 · 조합 중 Esc (#6081, #6127)", 
           }
 
           // 4. 조합이 끝난 뒤 Esc는 창을 닫고 연 단추로 초점을 돌려준다.
-          await page.keyboard.press("Escape");
+          await pressEscapeWhenReady(page);
           await page.getByTestId("shortcut-help-dialog").waitFor({ state: "detached" });
           // Radix는 창이 내려간 뒤 한 틱 늦게 닫힘 자동 초점(onCloseAutoFocus)을 부른다. 「창이 없다」와 「초점이 돌아왔다」는
           // 같은 순간이 아니므로, 초점이 돌아올 때까지 기다리되 끝내 안 오면 그 자리의 값으로 실패한다.
@@ -365,7 +366,7 @@ describe("단축키 창 모양 · Esc 초점 · 조합 중 Esc (#6081, #6127)", 
           await page.keyboard.press("Shift+Slash");
           await page.getByTestId("shortcut-help-dialog").waitFor();
           await frames(page, 2);
-          await page.keyboard.press("Escape");
+          await pressEscapeWhenReady(page);
           await page.getByTestId("shortcut-help-dialog").waitFor({ state: "detached" });
           await settleFocus(page, "shortcut-help-other-opener");
           const focusAfterKey = await page.evaluate(() =>

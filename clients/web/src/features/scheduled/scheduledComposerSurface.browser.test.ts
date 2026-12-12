@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import type { Channel } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { ScheduledMessage } from "@momo/core/features/scheduled/types";
@@ -733,7 +734,7 @@ html, body { margin: 0; padding: 0; }
                 `${engine} ${scheme} thread menu aligns with send right edge`
               ).toBeLessThanOrEqual(1);
 
-              await page.keyboard.press("Escape");
+              await pressEscapeWhenReady(page);
               await page.locator('[data-testid="thread-composer-schedule-menu"]').waitFor({ state: "detached", timeout: 5_000 });
               await page.locator('[data-testid="composer-schedule-trigger"]').click();
               await page.locator('[data-testid="composer-schedule-menu"]').waitFor({ timeout: 10_000 });

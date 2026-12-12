@@ -1347,7 +1347,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                         expect(drawerAria ?? "", `${tag} drawer aria zero hangul`).not.toMatch(/[가-힣]/);
                         expect(tipText, `${tag} drawer tooltip zero hangul`).not.toMatch(/[가-힣]/);
                       }
-                      await page.keyboard.press("Escape");
+                      await page.keyboard.press("Escape"); // raw-escape: 툴팁 정리일 뿐 닫힘을 단정하지 않음
                       await page.mouse.move(0, 0);
                     }
                     if (captureDir) {

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import type { Browser, Page } from "playwright";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
@@ -610,7 +611,7 @@ describe.skipIf(longListMissing !== null)("shared listbox-select long list brows
         expect(mouseReopen.activeValue).toBe(`${variant.prefix}-78`);
         expect(mouseReopen.scrollTop).toBeGreaterThan(0);
         assertInsideViewport(mouseReopen);
-        await page.keyboard.press("Escape");
+        await pressEscapeWhenReady(page);
         await listbox.waitFor({ state: "hidden" });
         await page.waitForFunction(
           (testId) => document.activeElement?.getAttribute("data-testid") === testId,
@@ -897,7 +898,7 @@ describe.skipIf(ENGINES.length === 0)("ListboxSelect 브라우저 계산값 · �
             expect(openMetrics.chevronTransform, `${engine}/${scheme} ${testId} open rotate`).toBe("none");
             expect(openMetrics.panelWidth, `${engine}/${scheme} ${testId} min width`).toBeGreaterThanOrEqual(240);
             expect(openMetrics.panelWidth, `${engine}/${scheme} ${testId} max width`).toBeLessThanOrEqual(360);
-            await page.keyboard.press("Escape");
+            await pressEscapeWhenReady(page);
             await page.waitForSelector('[role="listbox"]', { state: "detached" });
           }
 

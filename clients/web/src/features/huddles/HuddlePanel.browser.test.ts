@@ -3,6 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pressEscapeWhenReady, waitForFocusSettle } from "@/testing/pressEscapeWhenReady";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import {
@@ -311,8 +312,10 @@ describe("허들 참가자 판 (실제 엔진)", () => {
           await page.getByTestId("huddle-panel-peer").count(),
           rig.engine,
         ).toBe(4);
-        await page.keyboard.press("Escape");
+        await pressEscapeWhenReady(page);
         await panel(page).waitFor({ state: "detached" });
+        // 판이 내려간 뒤 연 단추로 초점을 돌려주는 일은 한 틱 늦다(Radix 닫힘 자동 초점).
+        await waitForFocusSettle(page);
         expect(
           await page.evaluate(() =>
             document.activeElement?.getAttribute("data-testid"),
@@ -400,7 +403,7 @@ describe("허들 참가자 판 (실제 엔진)", () => {
         for (let i = 0; i < 5; i += 1) {
           await expand(page).click();
           await panel(page).waitFor({ state: "visible" });
-          await page.keyboard.press("Escape");
+          await pressEscapeWhenReady(page);
           await panel(page).waitFor({ state: "detached" });
         }
         const room = await page.evaluate(

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
@@ -144,7 +145,7 @@ describe("칸 메뉴의 키보드 길: 실제 엔진, 실제 키 누름 (#5486 H
         await menuOpened(page, at);
         expect(await page.locator(MENU).count(), `${at} 메뉴는 하나`).toBe(1);
         await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목`, timeout: 4_000 }).toBe("즐겨찾기에 추가");
-        await page.keyboard.press("Escape");
+        await pressEscapeWhenReady(page);
         await page.locator(MENU).waitFor({ state: "detached" });
         // 닫힘 복귀는 Radix 의 setTimeout(0) 에 실려 온다.
         await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-manage") ?? null), { message: `${at} 초점이 그 칸으로`, timeout: 4_000 }).toBe(id);
@@ -169,11 +170,11 @@ describe("고르개 안에서도 Esc 한 번은 메뉴만 닫는다 (#5486 H1)",
         // 사람이 Esc 를 누르는 속도로 기다린다. 메뉴가 선 직후 20ms 미만에 Esc 를 쏘면 Chromium 에서 가끔(실측 40번 중 3~4번) 바깥 층(고르개)도 함께 닫힌다.
         // 20ms 이상 뒤에는 40/40 이었고 사람이 닿을 수 있는 간격이 아니다. 오른쪽 클릭으로 연 메뉴는 같은 기계 속도에서 40/40 이었다(후속 관찰, 인계 참고).
         await page.waitForTimeout(150);
-        await page.keyboard.press("Escape");
+        await pressEscapeWhenReady(page);
         await page.locator(MENU).waitFor({ state: "detached" });
         expect(await page.locator('[data-testid="picker"]').count(), `${at} 첫 Esc 는 메뉴만 닫는다`).toBe(1);
         await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-manage") ?? null), { message: `${at} 초점이 그 칸으로`, timeout: 4_000 }).toBe(id);
-        await page.keyboard.press("Escape");
+        await pressEscapeWhenReady(page);
         await page.locator('[data-testid="picker"]').waitFor({ state: "detached" });
         expect(errors, `${at} 페이지 오류`).toEqual([]);
       } finally { await close(); }
