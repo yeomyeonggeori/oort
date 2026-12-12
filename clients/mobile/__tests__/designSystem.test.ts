@@ -36,8 +36,10 @@ import {
   REACTION_SHEET_STAGGER_MS,
   REACTION_SPRING,
   REACTION_SPRING_REST,
+  SEND_ARRIVE_HOLD_SLACK_MS,
   SEND_ARRIVE_MS,
   SEND_ARRIVE_RISE_FACTOR,
+  SEND_ARRIVE_RISE_FACTOR_HEAD,
   SEND_ARRIVE_WINDOW_MS,
   SEND_BUBBLE_START_SCALE,
 } from '../src/design/motion';
@@ -899,6 +901,15 @@ describe('움직임 · send-arrive 값의 웹 짝 (#7027)', () => {
     expect(SEND_ARRIVE_MS).toBe(300);
     expect(webMotionNumber('SEND_ARRIVE_MS')).toBe(SEND_ARRIVE_MS);
     expect(webLadderMs('send-arrive')).toBe(SEND_ARRIVE_MS);
+  });
+
+  it.each([
+    ['SEND_ARRIVE_RISE_FACTOR_HEAD', SEND_ARRIVE_RISE_FACTOR_HEAD, 2.5],
+    ['SEND_ARRIVE_WINDOW_MS', SEND_ARRIVE_WINDOW_MS, 1000],
+    ['SEND_ARRIVE_HOLD_SLACK_MS', SEND_ARRIVE_HOLD_SLACK_MS, 60],
+  ] as const)('%s 값이 폰과 웹에서 같다', (name, phone, expected) => {
+    expect(phone).toBe(expected);
+    expect(webMotionNumber(name)).toBe(phone);
   });
 
   it('오름 곡선의 네 좌표가 같다', () => {
