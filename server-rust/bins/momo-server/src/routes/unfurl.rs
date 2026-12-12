@@ -49,8 +49,8 @@ use crate::rate_limit::{
     refund_member_write, spend_member_write_unit, too_many_requests, MemberWrite,
 };
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, path_uuid, require_human, require_workspace_operator,
-    settle_db, workspace_scope, DbRejectable,
+    agent_tenant_tx, audit_via_token_id, path_uuid, require_human, require_workspace_admin_write,
+    require_workspace_operator, settle_db, workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -112,7 +112,7 @@ pub async fn put_settings(
 ) -> Result<Json<UnfurlSettingsResponse>, ApiError> {
     require_human(&principal, "unfurl settings require a human bearer")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_write(&state, &principal, workspace_id).await?;
     let member_id = principal.member_id;
     let via = audit_via_token_id(&principal);
     let enabled = request.enabled;

@@ -15,7 +15,7 @@
 //!
 //! | test | revert that makes it red |
 //! |---|---|
-//! | `the_limits_are_the_administrators_door` | drop `require_workspace_operator` from the PATCH, or let an agent/member/guest through |
+//! | `the_limits_are_the_administrators_door` | drop `require_workspace_admin_write` from the PATCH, or let an agent/member/guest through |
 //! | `a_limit_is_a_real_limit_and_nothing_else_is_stored` | accept `0`, a negative, a fraction or an unknown field in `validate_team_ai_limits` |
 //! | `a_patch_that_names_one_limit_never_moves_another` | replace the object instead of merging one level down |
 //! | `a_dollar_limit_needs_a_model_the_server_can_price` | drop the availability check from the PATCH (cold start, unpriced model) |

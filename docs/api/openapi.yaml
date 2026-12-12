@@ -2301,7 +2301,9 @@ paths:
       operationId: patchWorkspaceSettings
       summary: Merge top-level keys into workspace.settings.
       description: >
-        Owner/admin only. RFC 7396-shaped top-level merge: specified keys
+        Owner/admin only — an active owner or admin of this workspace; a
+        `platform:read` session alone is refused (ADR-0229 D1-1, #7101).
+        RFC 7396-shaped top-level merge: specified keys
         replace, omitted keys stay, `null` deletes the key. Unknown top-level
         keys are 400. Allowlist is `allowed_agent_models` (string array, max
         32 entries, each ≤ 64 bytes), `role_labels` (object whose keys
@@ -15978,7 +15980,7 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Workspace owner/admin required.
+          description: "Workspace owner/admin required (a `platform:read` session alone is refused, #7101)."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
