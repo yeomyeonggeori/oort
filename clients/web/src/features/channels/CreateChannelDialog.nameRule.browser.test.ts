@@ -133,6 +133,28 @@ function spread(frameList: Frame[]): Record<string, number> {
   }));
 }
 
+/**
+ * 미리보기 이름이 예약된 줄 수 안에 들어가는가를 글꼴에 기대지 않고 잰다 (#7022). 이름 칸을 그 자리의 폭 그대로 복제해 말줄임 클래스만 걷고
+ * 보이지 않게 붙여 「줄이지 않았다면 몇 줄인가」(`natural`)를 재고, 예약 층(서지 않은 문장들이 겹친 칸)의 높이로 예약된 줄 수(`reserved`)를 잰다.
+ * 맥의 시스템 글꼴과 한글이 1em인 글꼴(리눅스 CI 러너의 대체 글꼴)은 같은 이름의 줄 수가 달라, 「이 이름은 들어간다 / 못 들어간다」를 시험이 미리 정해 두면
+ * 한쪽 글꼴에서만 맞는 전제가 된다. 제품의 약속은 「들어가면 자르지 않고, 못 들어가면 이름만 예약된 줄에서 …로 줄인다」이다.
+ */
+async function nameLines(page: Page): Promise<{ natural: number; reserved: number }> {
+  return page.evaluate(() => {
+    const name = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview-name"]')!;
+    const slot = document.querySelector<HTMLElement>('[data-testid="create-channel-name-status"]')!;
+    const lineHeight = Number.parseFloat(getComputedStyle(name).lineHeight);
+    const clone = name.cloneNode(true) as HTMLElement;
+    for (const cls of [...clone.classList]) if (cls.startsWith("line-clamp-")) clone.classList.remove(cls);
+    Object.assign(clone.style, { position: "absolute", visibility: "hidden", left: "0", top: "0", width: `${name.getBoundingClientRect().width}px` });
+    name.parentElement!.append(clone);
+    const natural = Math.round(clone.getBoundingClientRect().height / lineHeight);
+    clone.remove();
+    const reserved = Math.round((slot.children[0] as HTMLElement).getBoundingClientRect().height / lineHeight);
+    return { natural, reserved };
+  });
+}
+
 /** 칸 값이 `value`가 되고 아래 줄이 그 값에 맞는 문장을 말할 때까지 기다린다. */
 async function expectField(page: Page, value: string, said: string | null, what: string) {
   await page.waitForFunction(([selector, wanted]) => (document.querySelector(selector!) as HTMLInputElement).value === wanted, [INPUT, value] as const);
@@ -266,8 +288,8 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
     for (const rig of rigs) {
       const { page, close } = await open(rig, { width: 390, height: 844, rootFontPx: 32 }, "ko-KR");
       try {
-        await fillThenWait(page, "디자인 리뷰 회의록 모음 정리 목록");
-        await waitSaid(page, "#디자인-리뷰-회의록-모음-정리-목록");
+        await fillThenWait(page, "디자인 리뷰 회의록");
+        await waitSaid(page, "#디자인-리뷰-회의록");
         const probe = () => page.evaluate(() => {
           const preview = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview"]')!;
           const nameBox = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview-name"]')!;
@@ -276,7 +298,12 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
           return { previewH: preview.getBoundingClientRect().height, slotH: slot.getBoundingClientRect().height, lineHeight, clipped: nameBox.scrollHeight - nameBox.clientHeight, right: preview.getBoundingClientRect().right, slotRight: slot.getBoundingClientRect().right, nameRight: nameBox.getBoundingClientRect().right, text: preview.innerText.replace(/\s+/g, "") };
         });
         const normal = await probe();
-        expect(normal.text, `[${rig.engine}] 이름이 전부 보인다`).toContain("#디자인-리뷰-회의록-모음-정리-목록");
+        // 전제를 잰다(#7022): 이 이름은 줄바꿈해야 하고(두 줄 이상), 예약된 줄 수 안에 들어간다. 예전 이름(「…모음-정리-목록」)은 맥 글꼴에서 3줄 예약에
+        // 꼭 3줄이었고, 한글이 1em인 글꼴에서는 4줄이라 제품이 약속대로 말줄임했다(전제만 틀림). 지금 이름은 두 글꼴 모두 2줄로, 예약 3줄에 한 줄 여유가 있다.
+        const normalLines = await nameLines(page);
+        expect(normalLines.natural, `[${rig.engine}] 이 이름은 줄바꿈한다(${JSON.stringify(normalLines)})`).toBeGreaterThanOrEqual(2);
+        expect(normalLines.natural, `[${rig.engine}] 이 이름은 예약된 줄 안에 들어간다(${JSON.stringify(normalLines)})`).toBeLessThanOrEqual(normalLines.reserved);
+        expect(normal.text, `[${rig.engine}] 이름이 전부 보인다`).toContain("#디자인-리뷰-회의록");
         expect(normal.clipped, `[${rig.engine}] 잘림 0`).toBeLessThanOrEqual(1);
         expect(normal.nameRight, `[${rig.engine}] 이름이 칸 오른쪽을 넘어 가려지지 않는다`).toBeLessThanOrEqual(normal.slotRight + 0.5);
         expect(normal.previewH, `[${rig.engine}] 줄바꿈해서 예약된 자리 안(${normal.slotH}px)`).toBeLessThanOrEqual(normal.slotH);
@@ -363,6 +390,7 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
         for (const rig of rigs) {
           const { page, close } = await open(rig, vp, lang);
           const ko = lang === "ko-KR";
+          const cut: boolean[] = [];
           try {
             await startRecording(page);
             for (const [label, value] of LONG_NAMES) {
@@ -401,9 +429,16 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
               // 낭독은 전체 이름: 보이는 것은 줄었어도 글자(접근 가능한 글)는 저장될 이름 전부다.
               expect(probe.nameFull, `${at} 접근 가능한 글은 이름 전부`).toBe(`#${normalizeChannelName(value)}`);
               // 줄어든다면 줄어든 것은 이름이다(뒷말·앞말은 위에서 안 잘렸음을 봤다). 이름이 자리에 다 들어가면 안 줄어도 된다.
-              // 예약이 한 줄인 넓은 창(한국어 1280·720)에서는 80자 이름이 한 줄에 못 들어가니 이름이 …로 줄어야 하고, 그러고도 뒷말이 서 있다(위).
-              if (ko && vp.width >= 720 && vp.rootFontPx === 16) expect(probe.nameCut, `${at} 이름이 한 줄에 맞춰 줄었다`).toBe(true);
+              // 「들어가는가」는 잰다(#7022): 줄이지 않았을 때의 줄 수가 예약된 줄 수보다 많을 때, 그때만 이름이 …로 줄어야 한다(모든 창 · 두 언어).
+              // 예전에는 「한국어 1280·720은 예약이 한 줄이라 80자 이름이 못 들어간다」를 전제로 박아 두었는데, 한글이 1em인 글꼴에서는 예약이
+              // 두 줄이 되어 80자 영문 이름이 두 줄에 다 들어간다 — 그 글꼴에서 제품은 약속대로 자르지 않았고 전제만 틀렸다. 맥 글꼴(예약 한 줄)에서는
+              // 이 단정이 예전 단정(세 이름 모두 줄어듦)과 같은 값을 요구한다.
+              const lines = await nameLines(page);
+              expect(probe.nameCut, `${at} 이름은 예약된 ${lines.reserved}줄보다 길 때만 …로 준다(줄이지 않으면 ${lines.natural}줄)`).toBe(lines.natural > lines.reserved);
+              cut.push(probe.nameCut);
             }
+            // 이 시험이 「…로 줄어드는 길」을 실제로 지나간다: 긴 이름 셋 가운데 적어도 하나는 예약된 줄을 넘어 줄었다(어느 글꼴에서든).
+            expect(cut.some(Boolean), `[${rig.engine} ${vp.name} ${lang}] 긴 이름 셋 가운데 줄어든 이름이 있다`).toBe(true);
             const frameList = await stopRecording(page);
             expect(spread(frameList), `[${rig.engine} ${vp.name} ${lang}] 긴 이름들을 지나는 모든 프레임에서 창이 안 움직인다`).toEqual({ dlgTop: 0, dlgH: 0, btnY: 0, kindY: 0, topicY: 0, slotH: 0 });
           } finally { await close(); }

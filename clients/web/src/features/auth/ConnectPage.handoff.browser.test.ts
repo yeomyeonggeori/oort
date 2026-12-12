@@ -59,6 +59,21 @@ beforeAll(async () => {
   origin = `http://127.0.0.1:${address.port}`;
   const playwright = await import("playwright");
   for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+  // 개발 서버를 한 번 데운다: 차가운 첫 열기는 의존성 묶기 · 변환에 CI 러너에서 10초 넘게 걸리고, 새 의존성을 찾으면 쪽을 다시 읽는다.
+  // 시험이 재는 것은 첫 프레임의 초점이지 첫 열기의 시간이 아니므로, 그 비용은 여기서 치르고 시험은 데워진 서버에서 연다(#7022).
+  const warm = await rigs[0]!.browser.newContext({ serviceWorkers: "block" });
+  try {
+    await warm.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && !url.pathname.startsWith("/v1") && url.pathname !== "/healthz") return route.continue();
+      return route.fulfill({ status: 401, headers: { "content-type": "application/json" }, body: "{}" });
+    });
+    const page = await warm.newPage();
+    await page.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("connect-entry").waitFor({ state: "visible", timeout: 150_000 });
+  } finally {
+    await warm.close();
+  }
 }, 180_000);
 
 afterAll(async () => {
@@ -106,13 +121,19 @@ async function openApp(rig: Rig, options: { stored: string | null; path?: string
         /* 저장소 없음 */
       }
       // 프레임마다: 로그인 화면의 칸이 이미 있는가, 있다면 초점이 어디 있는가.
+      // 적기는 칸이 처음 보인 뒤 60프레임에서 멈춘다(그 전에는 멈추지 않는다). 예전처럼 처음부터 600프레임(약 10초)에서 멈추면,
+      // 개발 서버가 차가운 첫 열기(의존성 묶기 · 변환)에서 화면이 10초 뒤에 서는 CI 러너에서는 칸이 선 프레임을 하나도 못 적고
+      // 아래 `waitForFunction`이 시간 초과로 빨갛다(#7022 — 초점 결함이 아니라 적기가 먼저 끝난 것).
       const frames: Frame[] = [];
       (window as unknown as { __frames: Frame[] }).__frames = frames;
       const FIELDS = ["connect-entry", "login-email", "login-password"];
+      let afterField = -1;
       const tick = () => {
         const field = FIELDS.find((id) => document.querySelector(`[data-testid="${id}"]`)) ?? null;
         frames.push({ field, active: document.activeElement?.getAttribute("data-testid") ?? null });
-        if (frames.length < 600) requestAnimationFrame(tick);
+        if (field !== null && afterField < 0) afterField = 0;
+        if (afterField >= 0) afterField += 1;
+        if (afterField < 60) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     },
