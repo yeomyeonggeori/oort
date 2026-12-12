@@ -1375,6 +1375,43 @@ pub async fn get_channel_teammate_calls(
     })))
 }
 
+/// `GET /v1/workspaces/{ws}/members/me/personal-external-registration` (#7092, ADR-0162 증보 14
+/// EN5 · ADR-0229 R87 · R88).
+///
+/// One boolean for the caller: may I register an external connection of my own here now. It is
+/// the same two checks the personal create runs, in the same order — an active non-guest member,
+/// then the workspace switch read through the same fail-closed reader — so the entry the screen
+/// locks and the create the server refuses cannot disagree. A guest, an agent bearer and another
+/// workspace are refused (403). The switch itself, who set it and when are not part of it.
+pub async fn personal_registration(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path(workspace): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_human(&principal, "a person reads their own registration")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let member_id = principal.member_id;
+    let can_register = settle_db(
+        "hosted_agent_connections.personal_registration",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let standing = active_workspace_role(conn, workspace_id, member_id).await?;
+                if !matches!(standing, Some(role) if role != momo_auth::WorkspaceRole::Guest) {
+                    return Ok(Err(ApiError::forbidden(
+                        "non-guest workspace member required",
+                    )));
+                }
+                let settings = momo_settings::read_workspace_settings(conn, workspace_id).await?;
+                let open =
+                    momo_settings::member_personal_hosted_connections_enabled(settings.as_ref());
+                Ok(Ok(open))
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(json!({ "canRegister": can_register })))
+}
+
 /// `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/teammate-calls` (#6976,
 /// ADR-0193 D19 증보 T1).
 ///

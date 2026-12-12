@@ -240,6 +240,20 @@ pub async fn patch(
         .unwrap_or_default();
     let outcome: DbRejectable<Value> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            // ADR-0229 R87 (#7092): the member-registration switch is a workspace owner's or
+            // admin's alone. An installation operator's `platform:read` session, which opens the
+            // rest of this bag, does not move it (R87's operator cell is ×).
+            if request
+                .get(momo_settings::MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING)
+                .is_some()
+                && !momo_auth::active_workspace_role(conn, workspace_id, member_id)
+                    .await?
+                    .is_some_and(|role| role.is_admin())
+            {
+                return Ok(Err(ApiError::forbidden(
+                    "member_personal_hosted_connections is changed by a workspace owner or admin",
+                )));
+            }
             let existing = match read_workspace_settings_for_update(conn, workspace_id).await? {
                 Some(settings) => as_object(Some(settings)),
                 None => return Ok(Err(ApiError::not_found("workspace not found"))),

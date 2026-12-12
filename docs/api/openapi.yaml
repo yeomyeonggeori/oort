@@ -2328,7 +2328,15 @@ paths:
         ADR-0229 D3 / #6648: absent = off; literal `true` opens the channel
         file list and channel/workspace file collection read routes; written
         only from a workspace owner/admin's full app session, never an agent
-        proposal), and
+        proposal), `member_personal_hosted_connections` (boolean, ADR-0229 R87 ·
+        ADR-0162 증보 13 PX1 / #6760 · #7092: absent = off; literal `true` lets an
+        active non-guest member register an external connection of their own;
+        written only by a workspace owner/admin from their full app session — an
+        installation operator's `platform:read` session and an agent proposal are
+        403. Switching it off makes no new one; connections already made keep their
+        rows (the owner disconnects one, an admin pauses it) and calls to them are
+        closed while it is off (#6984); a member reads the effect through
+        `GET …/members/me/personal-external-registration`), and
         `team_ai_roles` (object of booleans, ADR-0201 증보 v3 B3 / #4964: which
         role bundles of the helper are on — `workspace_admin`, `invite_access`,
         `long_research`, `files`, `memory`, `code`, `hermes` (ADR-0201 증보 v4 /
@@ -8401,6 +8409,43 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/members/me/personal-external-registration:
+    get:
+      tags: [agents]
+      operationId: getMyPersonalExternalRegistration
+      summary: Whether the caller may register an external connection of their own here now (ADR-0162 증보 14 EN5, ADR-0229 R87 · R88).
+      description: >
+        #7092. One value for the entries that start a member's own external connection: they are
+        locked, with the reason shown, when it is false. It is the same two checks the personal
+        create (`POST …/hosted-agent-connections` with `invocationScope: owner_channels`) runs —
+        an active non-guest member of this workspace, then the workspace switch
+        `member_personal_hosted_connections` (absent = off) — so an entry this answer opens is not
+        refused by the create for either reason. The switch itself, who set it and when are not
+        part of it. A guest, an agent credential and another workspace are refused (403).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The one value.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [canRegister]
+                properties:
+                  canRegister: {type: boolean}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person (an agent or work-host credential), a guest or not an active member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/workspaces/{workspaceId}/members/me/sidebar-prefs:
     get:
