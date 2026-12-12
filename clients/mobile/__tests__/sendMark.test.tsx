@@ -129,6 +129,14 @@ describe('자리 셈 — 시안 3판의 간격 표', () => {
     expect(placement.shift).toBeCloseTo(shift, 1);
   });
 
+  // 넘김선(#7051 — 보내기 3판 자리를 웹 말풍선과 같은 코어 규칙으로): 옆자리 76(= 90 − 2 − 안 여백 12)이 경계라 내 말풍선 75%에서 폭 392부터 옆.
+  it.each([
+    [392, false],
+    [391, true],
+  ])('폭 %d의 가장 긴 말풍선 → 아래로 %s(넘김선 392)', (width, below) => {
+    expect(sendActionsPlacement(sendSideRoom(longestSlot(width)), CONV.bubblePadX).below).toBe(below);
+  });
+
   it.each([[88, 2], [83, 7]])('옆자리 %d에서 누르는 자리만 %d 밀린다', (room, shift) => {
     expect(sendActionsPlacement(room, CONV.bubblePadX)).toEqual({below: false, shift});
   });

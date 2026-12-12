@@ -1496,3 +1496,57 @@ describe("#6917 주소 연결 줄의 단추", () => {
     );
   });
 });
+
+// #7058 (#6952 검수 M2): 창이 읽은 결과로 줄이 「활성」이 되어 「승인 기다리기」 단추가 사라져도, 창을 닫으면 초점은 그 연결 줄로 간다.
+describe("#7058 목록에서 연 창을 닫을 때의 초점", () => {
+  const addressId = "019f9a01-0000-7000-8000-000000000cc1";
+  const otherId = "019f9a01-0000-7000-8000-000000000cc2";
+  const rowOf = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-connection-id="${id}"]`);
+  const resumeOf = (host: HTMLElement, id: string) =>
+    host.querySelector<HTMLElement>(`[data-connection-id="${id}"] [data-testid="agent-credentials-resume"]`);
+  const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  async function openFromList(answer: "active" | "pending") {
+    const expiresAt = Date.now() + 10 * 60_000;
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({ id: otherId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: expiresAt }),
+        wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: expiresAt }),
+      ],
+    });
+    vi.mocked(hostedOauthChecker).mockImplementation((_workspaceId, connection) => async () =>
+      answer === "active" ? { ...connection, status: "active" as const } : connection
+    );
+    const host = mountSection(false, true);
+    await waitFor(() => resumeOf(host, addressId) !== null, "address row");
+    const opener = resumeOf(host, addressId) as HTMLElement;
+    act(() => {
+      opener.focus();
+      opener.click();
+    });
+    await waitFor(() => q("oauth-connect") !== null, "dialog open");
+    return { host, opener };
+  }
+
+  it("승인되어 단추가 사라지면 닫을 때 그 연결 줄로(body 0)", async () => {
+    const { host, opener } = await openFromList("active");
+    await waitFor(() => q("oauth-connect")?.getAttribute("data-step") === "connected", "approved");
+    await waitFor(() => resumeOf(host, addressId) === null, "button gone with the row now active");
+    expect(opener.isConnected).toBe(false);
+    act(() => q("oauth-close")?.click());
+    await waitFor(() => q("oauth-connect") === null, "dialog closed");
+    await waitFor(() => document.activeElement !== document.body && document.activeElement !== null, "focus landed");
+    expect(document.activeElement).toBe(rowOf(host, addressId));
+    expect(document.activeElement).not.toBe(rowOf(host, otherId));
+  });
+
+  it("아직 기다리는 중이라 단추가 남아 있으면 닫을 때 그 단추로 돌아간다", async () => {
+    const { host, opener } = await openFromList("pending");
+    await waitFor(() => vi.mocked(hostedOauthChecker).mock.calls.length > 0, "read on open");
+    act(() => q("oauth-close")?.click());
+    await waitFor(() => q("oauth-connect") === null, "dialog closed");
+    await waitFor(() => document.activeElement !== document.body && document.activeElement !== null, "focus landed");
+    expect(resumeOf(host, addressId)).toBe(opener);
+    expect(document.activeElement).toBe(opener);
+  });
+});

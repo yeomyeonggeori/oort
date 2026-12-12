@@ -183,6 +183,8 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
       expect(q("external-preset-picker")).toBeNull();
       expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
       expect(q("oauth-method-reading")).not.toBeNull();
+      // #7058: 낭독 글자는 걸음 이름이 아니라 「불러오는 중」(시안 X-1b)이다.
+      expect(q("oauth-method-reading")?.textContent).toBe("Loading");
       expect(q("oauth-method")).toBeNull();
       expect(q("oauth-continue")?.getAttribute("aria-disabled")).toBe("true");
       act(() => fireEvent.click(q("oauth-continue") as HTMLElement));
@@ -337,15 +339,21 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
   it("만들기 실패: 이름은 남고, 거절 · 권한 · 일시 오류가 다른 문장으로, 오프라인이면 막힌다", async () => {
     await toOauth(true);
     toName();
-    for (const [error, retry] of [[new ApiError(400, "HTTP 400"), false], [new ApiError(403, "HTTP 403"), false], [new ApiError(503, "HTTP 503"), true]] as const) {
+    // #7058: 「주소 연결을 받지 않아요」는 서버가 hosted_oauth_disabled로 이름 붙인 400일 때만이다(#6958).
+    for (const [error, retry, sentence] of [
+      [new ApiError(400, "HTTP 400", "hosted_oauth_disabled"), false, "isn’t accepting address connections"],
+      [new ApiError(400, "HTTP 400"), false, "이름이나 핸들을 서버가 거절했어요"],
+      [new ApiError(403, "HTTP 403"), false, "관리자"],
+      [new ApiError(503, "HTTP 503"), true, "잠시 뒤"],
+    ] as const) {
       vi.mocked(createHostedOauthConnection).mockRejectedValueOnce(error);
       await act(async () => fireEvent.click(q("oauth-submit") as HTMLElement));
-      const sentence = error.status === 400 ? "isn’t accepting address connections" : error.status === 403 ? "관리자" : "잠시 뒤";
       const banner = await waitFor(() => {
         expect(q("oauth-create-failed")?.textContent).toContain(sentence);
         return q("oauth-create-failed");
       });
       expect(banner?.querySelector("button") !== null).toBe(retry);
+      if (error.code === undefined) expect(banner?.textContent).not.toContain("isn’t accepting address connections");
       expect((q("oauth-display-name") as HTMLInputElement).value).toBe("Agent");
     }
     act(() => root?.unmount());

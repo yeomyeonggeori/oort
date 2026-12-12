@@ -4,6 +4,7 @@ import type { SendFailureKind } from "@momo/core/features/connection/sendFailure
 import { SEND_QUIET_MS } from "@momo/core/features/connection/thresholds";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
+import { SEND_MARK_PLACE } from "@momo/core/features/timeline/sendMarkPlace";
 import { SEND_SLOW_MS } from "./sendSlow";
 
 // =============================================================================
@@ -22,18 +23,21 @@ import { SEND_SLOW_MS } from "./sendSlow";
 //     글 옆에 선다. 모자라면 그 표시는 **글의 마지막 줄 아래, 오른쪽 끝**에 선다. 왼쪽 칸 · 시각 옆에 서는 갈래는 없다.
 // =============================================================================
 
-/** 표시의 치수(px). 값은 시안 3판의 간격 표다. CSS(`tokens.css`의 `[data-send-marks]`)가 같은 값을 쓴다. */
+/**
+ * 표시의 치수(px). 값은 시안 3판의 간격 표이고, 아이콘 · 글 끝과의 틈 · 누르는 면은 코어 `SEND_MARK_PLACE`(폰과 한 값, #7051)다. CSS(`tokens.css`의
+ * `[data-send-layer]` · 말풍선 꼴의 `.bubble-send-slot`)가 같은 값을 쓴다.
+ */
 export const SEND_MARK = {
   /** 실패 아이콘 · 시계. */
-  icon: 16,
-  /** 글 끝 ↔ 첫 아이콘(시계). */
-  fromText: 16,
+  icon: SEND_MARK_PLACE.icon,
+  /** 글 끝(말풍선 꼴은 말풍선) ↔ 첫 아이콘(시계). */
+  fromText: SEND_MARK_PLACE.fromBubble,
   /** 아이콘 사이의 보이는 틈. */
-  iconGap: 28,
+  iconGap: SEND_MARK_PLACE.iconGap,
   /** 누르는 면: 넓은 창. */
-  hitWide: 24,
+  hitWide: SEND_MARK_PLACE.hitWide,
   /** 누르는 면: 600 미만(`--tap-target`). */
-  hitNarrow: 44,
+  hitNarrow: SEND_MARK_PLACE.hit,
   /** 시계 ↔ 점. */
   dotsGap: 4,
   /** 점 한 개의 지름. */

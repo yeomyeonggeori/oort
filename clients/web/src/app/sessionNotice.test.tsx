@@ -352,3 +352,88 @@ describe("SessionNotice: 로그인 화면 위의 한 줄", () => {
     expect(getServerSwitchSignedOutNotice()).toBeNull();
   });
 });
+
+
+// #7072(로그인 안내 후속 ②, 위쪽 띠 시안 12-11 B-2): 「다시 시도」로 보낸 복원 요청이 끝나기 전에 기기가 오프라인이 됐다가 돌아와요.
+// 오프라인 동안은 서버 안내가 쉬고(#6919) 사실만 남아요. 돌아와 안내가 다시 서도 도는 요청은 하나이고, 같은 요청을 두 번 보내지 않아요.
+// 「다시 시도」 · 도는 표시는 모듈 값이라, 보류한 요청과 모의 연결 상태를 시험마다 풀어 다음 시험으로 새지 않게 해요.
+describe("SessionNotice: 다시 시도 중 연결이 끊겼다가 돌아와요", () => {
+  let browserOnline = true;
+  let settlePending: ((value: LoginResponse | null) => void) | null = null;
+  // App의 다시 시도처럼 복원을 한 번 부르고, 실패(null)면 사실을 걷지 않아요(저장된 로그인이 그대로예요).
+  const onRetryRestore = vi.fn(async () => {
+    await restore.restoreSession();
+  });
+
+  beforeEach(() => {
+    browserOnline = true;
+    Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => browserOnline });
+    restore.restoreSession.mockImplementation(
+      () => new Promise<LoginResponse | null>((resolve) => (settlePending = resolve))
+    );
+  });
+  afterEach(async () => {
+    const settle = settlePending;
+    settlePending = null;
+    await act(async () => settle?.(null));
+    Reflect.deleteProperty(window.navigator, "onLine");
+  });
+
+  async function setBrowserOnline(next: boolean): Promise<void> {
+    await act(async () => {
+      browserOnline = next;
+      window.dispatchEvent(new Event(next ? "online" : "offline"));
+    });
+  }
+  const serverNotices = () => document.querySelectorAll('[data-testid="boot-unreachable-notice"]');
+
+  async function retryWhileUnreachable(): Promise<void> {
+    markBootUnreachableNotice();
+    await mountNode(notice(onRetryRestore));
+    await act(async () => {
+      q("boot-unreachable-notice")?.querySelector("button")?.click();
+    });
+    expect(restore.restoreSession).toHaveBeenCalledTimes(1);
+    expect(settlePending).not.toBeNull();
+  }
+
+  it("첫 요청을 보류한 채 오프라인이 되면 서버 안내는 0개이고 실패 사실은 남는다", async () => {
+    await retryWhileUnreachable();
+    await setBrowserOnline(false);
+    expect(serverNotices()).toHaveLength(0);
+    expect(getBootUnreachableNotice()).toBe(true);
+    expect(restore.restoreSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("요청이 끝나기 전에 온라인으로 돌아오면 안내 1개 · 도는 단추 1개이고, 다시 눌러도 복원은 합계 1회다", async () => {
+    await retryWhileUnreachable();
+    await setBrowserOnline(false);
+    await setBrowserOnline(true);
+    expect(serverNotices()).toHaveLength(1);
+    const buttons = host?.querySelectorAll("button") ?? [];
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.getAttribute("aria-busy")).toBe("true");
+    await act(async () => {
+      buttons[0]?.click();
+      buttons[0]?.click();
+    });
+    expect(restore.restoreSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("첫 요청이 실패로 끝나 사실이 남아 있으면 다음 클릭으로 복원은 합계 2회다", async () => {
+    await retryWhileUnreachable();
+    await setBrowserOnline(false);
+    await setBrowserOnline(true);
+    const settle = settlePending;
+    settlePending = null;
+    await act(async () => settle?.(null));
+    expect(getBootUnreachableNotice()).toBe(true);
+    const button = q("boot-unreachable-notice")?.querySelector("button");
+    expect(button?.getAttribute("aria-busy")).toBeNull();
+    await act(async () => {
+      button?.click();
+    });
+    expect(restore.restoreSession).toHaveBeenCalledTimes(2);
+    expect(q("boot-unreachable-notice")?.querySelector("button")?.getAttribute("aria-busy")).toBe("true");
+  });
+});

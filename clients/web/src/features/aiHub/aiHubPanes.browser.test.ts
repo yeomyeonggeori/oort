@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 
 // =============================================================================
@@ -620,7 +621,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 화면 세 탭 실제 브라우
                   for (let i = 0; i < 2; i += 1) {
                     await page.click('[data-testid="ai-hub-create-agent"]');
                     await page.waitForSelector('[data-testid="create-agent-chooser"]', { timeout: 5000 });
-                    await page.keyboard.press("Escape");
+                    await pressEscapeWhenReady(page);
                     await page.waitForSelector('[data-testid="create-agent-chooser"]', { state: "detached", timeout: 5000 });
                   }
                 }

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import type { Browser, Page } from "playwright";
 import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
@@ -472,7 +473,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       await listbox.waitFor({ state: "visible" });
       const mousePos = await assertActiveInsideViewport('[data-testid="font-sans-listbox"]');
       expect(mousePos.activeValue).toBe("Sample Font 215");
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       await listbox.waitFor({ state: "hidden" });
 
       // 2) Keyboard reopen on FontPicker
@@ -481,7 +482,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       await listbox.waitFor({ state: "visible" });
       const keyPos = await assertActiveInsideViewport('[data-testid="font-sans-listbox"]');
       expect(keyPos.activeValue).toBe("Sample Font 215");
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       await listbox.waitFor({ state: "hidden" });
 
       // 3) Shared ListboxSelect mouse & keyboard reopen on a 220-row list
@@ -490,7 +491,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       await page.locator('[role="listbox"]').waitFor({ state: "visible" });
       const sharedMouse = await assertActiveInsideViewport('[role="listbox"]');
       expect(sharedMouse.activeValue).toBe("item-215");
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       await page.locator('[role="listbox"]').waitFor({ state: "hidden" });
 
       await sharedTrigger.focus();
@@ -498,7 +499,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       await page.locator('[role="listbox"]').waitFor({ state: "visible" });
       const sharedKey = await assertActiveInsideViewport('[role="listbox"]');
       expect(sharedKey.activeValue).toBe("item-215");
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
 
       expect(requests).toEqual([]);
       expect(errors).toEqual([]);
@@ -575,7 +576,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
       expect(homePos.headingTop).toBeGreaterThanOrEqual(homePos.innerTop - 1);
       expect(homePos.headingTop).toBeGreaterThanOrEqual(homePos.viewTop);
 
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       expect(requests).toEqual([]);
       expect(errors).toEqual([]);
     } finally {
@@ -857,7 +858,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
           await page.evaluate(() => document.activeElement?.getAttribute("data-testid")),
           cfg.label
         ).toBe("font-sans-listbox");
-        await page.keyboard.press("Escape");
+        await pressEscapeWhenReady(page);
         await page.locator('[data-testid="font-sans-listbox"]').waitFor({ state: "hidden" });
 
         expect(requests, cfg.label).toEqual([]);
