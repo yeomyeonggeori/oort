@@ -1115,6 +1115,7 @@ export type RefreshOutcome = "rotated" | "rejected" | "unreachable";
  */
 interface Rotation {
   outcome: RefreshOutcome;
+  serverWaitMs?: number;
   pair: RefreshResponse | null;
   /**
    * The pair's refresh token is the host's handle, not a token (#3106): the
@@ -1206,8 +1207,21 @@ export function serverSkewMs(date: string | null | undefined, localNowMs: number
   return Number.isFinite(server) ? server - localNowMs : null;
 }
 
+function refreshDateWaitMs(value?: string | null, date?: string | null): number {
+  if (!value || !value.endsWith("GMT")) return 0;
+  const serverTime = Date.parse(date ?? "");
+  return Math.max(0, serverSkewMs(value, Number.isFinite(serverTime) ? serverTime : Date.now()) ?? 0);
+}
+
+class RefreshServerFailure extends Error {
+  constructor(status: number, readonly waitMs: number) {
+    super(`refresh answered ${status}`);
+  }
+}
+
 /** One refresh attempt's answer, whoever carried it. */
 interface RefreshAttempt {
+  retryAfterMs?: number;
   status: number;
   code?: string;
   date?: string | null;
@@ -1290,6 +1304,9 @@ async function refreshAttempt(
   return {
     status: res.status,
     code: parseError(res).code,
+    retryAfterMs: res.retryAfterSeconds !== undefined
+      ? res.retryAfterSeconds * 1000
+      : refreshDateWaitMs(res.retryAfter, res.date),
     date: res.date ?? null,
     pair: null,
     proved: deviceProof !== null,
@@ -1322,7 +1339,12 @@ async function refreshWithRetries(
     if (answer.pair) return { pair: answer.pair, handle: answer.handle };
     const retry = refreshRetry(answer.status, answer.code, answer.proved, plainRetried);
     if (retry === "sign-out") return null;
-    if (retry === "keep") throw new Error(`refresh answered ${answer.status}`);
+    if (retry === "keep") {
+      if (answer.status === 429 || answer.status >= 500) {
+        throw new RefreshServerFailure(answer.status, answer.retryAfterMs ?? 0);
+      }
+      throw new Error(`refresh answered ${answer.status}`);
+    }
     if (retry === "re-sign-with-server-time") {
       skewMs = serverSkewMs(answer.date, Date.now()) ?? skewMs;
     } else if (answer.code !== "refresh_proof_replayed") {
@@ -1487,10 +1509,12 @@ function rotateSession(account: AccountPort = currentAccount()): Promise<Rotatio
       return account.exclusiveRotation
         ? await account.exclusiveRotation(() => rotateOnce(account, state))
         : await rotateOnce(account, state);
-    } catch {
+    } catch (error) {
+      if (error instanceof RefreshServerFailure) {
+        return { outcome: "unreachable", pair: null, serverWaitMs: error.waitMs };
+      }
       // Offline, unreachable server, a blown deadline, a cross-context lock that
-      // never came free, or a server that said it could not look at the token
-      // (5xx, 429, 408): the caller keeps rendering cached content (P15) and the
+      // never came free, or a 408: the caller keeps rendering cached content (P15) and the
       // session is not declared dead, because nothing answered to say it is.
       return { outcome: "unreachable", pair: null };
     } finally {
@@ -1598,8 +1622,14 @@ export function refreshSession(): Promise<boolean> {
  * refusal ends only that account (`markAuthExpired` on its own port), and
  * `unreachable` declares nothing.
  */
-export function rotateAccountOutcome(account: AccountPort): Promise<RefreshOutcome> {
-  return rotateSession(account).then((rotation) => rotation.outcome);
+export function rotateAccountOutcome(
+  account: AccountPort,
+  onServerFailure?: (waitMs: number) => void
+): Promise<RefreshOutcome> {
+  return rotateSession(account).then((rotation) => {
+    if (rotation.serverWaitMs !== undefined) onServerFailure?.(rotation.serverWaitMs);
+    return rotation.outcome;
+  });
 }
 
 /** How long to wait before retrying a bind refresh nothing answered. */
