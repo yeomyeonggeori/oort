@@ -351,12 +351,7 @@ export function App() {
         </HashRouter>
       );
     }
-    return (
-      <>
-        <SessionNotice onRetryRestore={retryRestore} />
-        <ConnectPage onLoggedIn={signIn} />
-      </>
-    );
+    return <ConnectPage onLoggedIn={signIn} sessionNotice={<SessionNotice onRetryRestore={retryRestore} />} />;
   }
 
   // 들어온 뒤의 온보딩(단계 목록)이 앱보다 앞에 선다(#6725). 앱은 그 다음에 처음 보이고,
