@@ -7309,6 +7309,15 @@
 .bubble-row:is([data-bubble-shape="middle"], [data-bubble-shape="last"]) {
   padding-top: 2px;
 }
+/* D-3b: 구분 줄 · 시스템 줄 바로 아래 첫 말풍선은 위 0. 그 줄들도 같은 가운데 칸(최대 720)에 선다(`.bubble-lane`). */
+.bubble-row[data-bubble-flush] {
+  padding-top: 0;
+}
+.bubble-lane {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
 .bubble-row[data-bubble-side="mine"] [data-row-body] {
   display: flex;
   flex-direction: column;
@@ -7317,8 +7326,25 @@
 .bubble-row[data-bubble-side="other"] [data-row-body] > :not(.bubble-line, .bubble-name) {
   margin-inline-start: 36px;
 }
+/* 이름 줄 13 / 18(증보 8 M-2 ~ M-4): 13 역할은 코드 글자 크기와 같은 단이라 크기만 빌리고 줄 높이는 18(메타 줄 높이)이다. */
 .bubble-name {
   margin: 0 0 2px 48px;
+  font-size: var(--text-code);
+  line-height: var(--text-meta--line-height);
+}
+/* 스레드 답글 줄 · 꼬리 한 줄: 말풍선 아래 4(`mt-1`), 글 시작 선(받은 글 28 + 8 + 12 = 48 · 내 글은 오른쪽 끝에서 12). */
+.bubble-row[data-bubble-side="other"] [data-row-body] > .bubble-tail {
+  margin-inline-start: 48px;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-tail {
+  margin-inline-end: 12px;
+}
+/* 넓은 카드(승인 등)는 사진 자리 36만 비우고 칸 폭 전체다. 내 쪽도 오른쪽으로 줄어들지 않는다. */
+.bubble-row[data-bubble-content="fullCard"] [data-row-body] {
+  align-items: stretch;
+}
+.bubble-row[data-bubble-content="fullCard"] [data-row-body] > * {
+  margin-inline-start: 36px;
 }
 .bubble-line {
   display: flex;
@@ -7345,9 +7371,12 @@
   background-color: var(--surface-pressed);
   overflow-wrap: anywhere;
 }
+/* 내 말풍선 안의 글자 역할을 채움 위 글자로 다시 묶는다: 링크(`--signal-text`) · 멘션(옅은 채움은 비움)도 4.5 이상. 편집 칸은 말풍선 밖에 선다(`plain`). */
 .bubble-row[data-bubble-side="mine"] .bubble-shape {
   --ink: var(--on-signal);
   --ink-muted: var(--on-signal);
+  --signal-text: var(--on-signal);
+  --signal-soft: transparent;
   background-color: var(--signal);
   color: var(--on-signal);
 }

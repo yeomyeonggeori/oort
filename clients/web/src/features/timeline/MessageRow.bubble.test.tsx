@@ -12,6 +12,7 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import type { BubbleView } from "./bubbleRows";
+import { EditRequestContext } from "./editRequest";
 import { MessageRow } from "./MessageRow";
 
 vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
@@ -21,6 +22,7 @@ const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
 const ME = "00000000-0000-7000-8000-0000000001ff";
 const PEER = "00000000-0000-7000-8000-000000000101";
+const AGENT = "00000000-0000-7000-8000-000000000301";
 const koLocale = await koreanLocale();
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -46,9 +48,13 @@ const session: SessionContextValue = {
   workspaceId: WS, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined,
 };
 
-function mount(author: string, bubble?: BubbleView): HTMLElement {
-  const message: Message = { id: "0199eeee-0000-7000-8000-000000000501", channelId: CH, seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: author, type: "text", body: "배포 노트 초안", state: "sent", createdAtMs: 1000 };
-  const row = createElement(MessageRow, { message, startsGroup: true, bubble, directory: makeDirectory([person(ME, "나"), person(PEER, "상대")]) });
+function mount(author: string, bubble?: BubbleView, extra: Partial<Message> = {}, editing = false): HTMLElement {
+  const message: Message = { id: "0199eeee-0000-7000-8000-000000000501", channelId: CH, seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: author, type: "text", body: "배포 노트 초안", state: "sent", createdAtMs: 1000, ...extra };
+  const agent: RosterMember = { ...person(AGENT, "루미"), kind: "agent" };
+  const actions = { myMemberId: ME, chips: [], pinned: false, onToggleReaction: async () => undefined, onTogglePin: async () => undefined, onEditMessage: async () => undefined, onDeleteMessage: async () => undefined };
+  const plainRow = createElement(MessageRow, { message, startsGroup: true, bubble, directory: makeDirectory([person(ME, "나"), person(PEER, "상대"), agent]), ...(editing ? { actions } : {}) });
+  // 고치는 중: 입력칸의 ↑ 요청 길(`EditRequestContext`)로 이 행의 편집기를 연다.
+  const row = editing ? createElement(EditRequestContext.Provider, { value: { request: { messageId: message.id, nonce: 1 }, consume: () => undefined, finished: () => undefined } }, plainRow) : plainRow;
   const client = new QueryClient();
   host = document.createElement("div");
   document.body.append(host);
@@ -58,7 +64,7 @@ function mount(author: string, bubble?: BubbleView): HTMLElement {
   return host;
 }
 
-const view = (over: Partial<BubbleView>): BubbleView => ({ side: "other", shape: "last", joins: ["tl"], showTime: true, showName: false, avatarSize: 28, ...over });
+const view = (over: Partial<BubbleView>): BubbleView => ({ side: "other", shape: "last", joins: ["tl"], showTime: true, showName: false, avatarSize: 28, flush: false, ...over });
 const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
 
 describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
@@ -67,6 +73,8 @@ describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
     const row = q(el, "timeline-message");
     expect(row?.getAttribute("data-bubble-side")).toBe("other");
     expect(row?.getAttribute("data-bubble-shape")).toBe("last");
+    expect(row?.classList.contains("row-hover")).toBe(true);
+    expect(q(el, "bubble-time")?.classList.contains("text-meta")).toBe(true);
     expect(q(el, "bubble-shape")?.getAttribute("data-bubble-join")).toBe("tl");
     expect(q(el, "bubble-shape")?.textContent).toContain("배포 노트 초안");
     expect(q(el, "bubble-avatar")).not.toBeNull();
@@ -88,6 +96,32 @@ describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
     expect(q(el, "timeline-message")?.getAttribute("data-bubble-side")).toBe("mine");
     expect(q(el, "bubble-line")?.querySelector(".bubble-avatar")).toBeNull();
     expect(q(el, "bubble-shape")?.getAttribute("data-bubble-join")).toBe("tr br");
+  });
+
+  it("본문 없는 글(첨부만 등)은 빈 말풍선을 세우지 않는다 (#6937 검수 M1)", () => {
+    const el = mount(PEER, view({}), { body: "" });    expect(q(el, "timeline-message")?.getAttribute("data-bubble-side")).toBe("other");
+    expect(q(el, "bubble-shape")).toBeNull();
+  });
+
+  it("채널 이름 줄: 에이전트 표지(낭독 낱말)가 이름 줄에 서고, 구분 줄 아래 첫 말풍선은 위 여백 0 표지를 단다 (시안 D-3b)", () => {
+    const el = mount(AGENT, view({ shape: "first", showName: true, flush: true }));
+    expect(q(el, "bubble-name")?.textContent).toContain("@루미");
+    expect(q(el, "bubble-name")?.querySelector(".sr-only")?.textContent).not.toBe("");
+    expect(q(el, "row-agent-sr")).toBeNull();
+    expect(q(el, "timeline-message")?.hasAttribute("data-bubble-flush")).toBe(true);
+  });
+
+  it("답글 · 수정됨 꼬리 줄은 글 시작 선 표지(bubble-tail)를 달고, 넓은 카드 행은 content 표지를 단다 (시안 D-3b)", () => {
+    expect(q(mount(PEER, view({}), { state: "edited" }), "message-meta")?.classList.contains("bubble-tail")).toBe(true);
+    act(() => root?.unmount());
+    host?.remove();
+    expect(q(mount(PEER, view({ content: "fullCard" })), "timeline-message")?.getAttribute("data-bubble-content")).toBe("fullCard");
+  });
+
+  it("고치는 중인 편집 칸은 내 말풍선(색 다시 묶기) 밖에 선다 (#6937 검수 M2)", () => {
+    const el = mount(ME, view({ side: "mine", avatarSize: 0 }), {}, true);
+    expect(q(el, "message-editor")).not.toBeNull();
+    expect(q(el, "message-editor")?.closest(".bubble-shape")).toBeNull();
   });
 
   it("자리가 없으면 줄 꼴 그대로다", () => {

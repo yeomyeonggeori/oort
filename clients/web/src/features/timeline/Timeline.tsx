@@ -625,18 +625,20 @@ export function Timeline({
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
 
-  // 말풍선 꼴(ADR-0189 증보 8 D-2, 개발 스위치 뒤 · 이 조각은 DM만). 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
+  // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b, 개발 스위치 뒤). DM과 채널 모두. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
   const bubbles = useMemo(() => {
-    if (!WEB_BUBBLES_BUILD_FLAG || channelKind !== "dm" || !myMemberIdForFold) return null;
+    if (!WEB_BUBBLES_BUILD_FLAG || channelKind === undefined || !myMemberIdForFold) return null;
     return bubbleViews(items, {
       viewerMemberId: myMemberIdForFold,
-      conversation: dmGroup ? "groupDm" : "dm",
+      conversation: channelKind !== "dm" ? "channel" : dmGroup ? "groupDm" : "dm",
       serverOffsetMs,
       authorKindOf: (message) => memberFor(directory, message.authorMemberId)?.kind,
       hasReactions: (message) => chipsFor(reactions ?? {}, message.id, myMemberIdForFold).length > 0,
       hasThreadRow: (message) => rollupFor(message) !== null,
     });
   }, [items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
+  // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다. 꺼지면 DOM이 그대로다.
+  const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
   // ADR-0155 — 끝난 것을 **본** run 들. 여기서 한 번 구독하고 행에는 boolean 하나만
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 화면의 모든 줄이 다시 그려지고,
@@ -1161,17 +1163,17 @@ export function Timeline({
           // 번 바뀌는 낱말에 치를 값이 아니다. 자정을 넘겨 열어 둔 채널은 다음
           // 렌더(새 메시지·스크롤·포커스)에 스스로 맞는다.
           if (item.kind === "day") {
-            return <DayDivider atMs={item.atMs} nowMs={Date.now()} />;
+            return inLane(<DayDivider atMs={item.atMs} nowMs={Date.now()} />);
           }
           if (item.kind === "unread") {
             return (
-              <div ref={setDividerEl} data-unread-anchor="">
+              <div ref={setDividerEl} data-unread-anchor="" className={bubbles ? "bubble-lane" : undefined}>
                 <UnreadDivider count={item.count} />
               </div>
             );
           }
           if (item.kind === "recovery") {
-            return <RecoveryDivider seq={item.seq} source={item.source} />;
+            return inLane(<RecoveryDivider seq={item.seq} source={item.source} />);
           }
           if (item.kind === "pending") {
             return (
@@ -1207,12 +1209,10 @@ export function Timeline({
           // 이 화면이 모르는 payload는 위와 같은 시스템 줄로 떨어진다.
           const huddleRecord = huddleRecordOf(item.message);
           if (huddleRecord !== null) {
-            return (
-              <HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />
-            );
+            return inLane(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
           }
           if (isSystemLineMessage(item.message)) {
-            return <SystemLine message={item.message} clearsToolbarBand />;
+            return inLane(<SystemLine message={item.message} clearsToolbarBand />);
           }
           return (
             <MessageRow

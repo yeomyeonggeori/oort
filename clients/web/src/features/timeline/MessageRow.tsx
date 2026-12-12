@@ -323,8 +323,9 @@ export interface MessageRowActions {
 }
 
 /** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
-function BubbleLine({ view, author, atMs, children }: { view?: BubbleView; author: RosterMember | null; atMs: number; children: ReactNode }) {
-  if (!view || view.content === "fullCard") return <>{children}</>;
+function BubbleLine({ view, plain, author, atMs, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number; children: ReactNode }) {
+  // `plain`: 본문이 없는 글(첨부만 · 쉬는 카드)에 빈 말풍선을 세우지 않고, 고치는 중인 편집 칸은 내 말풍선의 색 다시 묶기 밖에 둔다.
+  if (!view || plain || view.content === "fullCard") return <>{children}</>;
   return (
     <div className="bubble-line" data-testid="bubble-line">
       {view.side === "other" && (
@@ -336,7 +337,7 @@ function BubbleLine({ view, author, atMs, children }: { view?: BubbleView; autho
         {children}
       </div>
       {/* 시각은 DOM에 늘 있고 같은 분의 마지막 글에서만 보인다(줄 꼴의 거터 시계와 같은 원칙, 숨김은 opacity). */}
-      <time dateTime={new Date(atMs).toISOString()} data-numeric data-testid="bubble-time" data-shown={view.showTime ? "" : undefined} className="bubble-time text-timestamp text-ink-muted">
+      <time dateTime={new Date(atMs).toISOString()} data-numeric data-testid="bubble-time" data-shown={view.showTime ? "" : undefined} className="bubble-time text-meta font-medium text-ink-muted">
         {timeLabel(atMs)}
       </time>
     </div>
@@ -956,6 +957,8 @@ export function MessageRow({
       data-entrance-play={entrance.playing ? "1" : undefined}
       data-bubble-side={bubble?.side}
       data-bubble-shape={bubble?.shape}
+      data-bubble-flush={bubble?.flush ? "" : undefined}
+      data-bubble-content={bubble?.content}
       onAnimationEnd={entrance.onAnimationEnd}
       onKeyDown={(event) => {
         onRowKeyDown(event);
@@ -979,7 +982,7 @@ export function MessageRow({
       // selection from yielding the app menu (macOS WebKit, #5192).
       {...contextMenuYield}
       {...(actionable ? longPress : {})}
-      className={bubble ? cn("group relative bubble-row focus-visible:focus-ring", actionable && "no-touch-callout", entrance.className) : cn(
+      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", entrance.className) : cn(
         // `group` lets the gutter clock react to a hover anywhere on the row.
         // The hover toolbar is JS-mounted (not group-hover opacity) so a
         // non-hovered row contributes zero toolbar tab stops.
@@ -1098,8 +1101,11 @@ export function MessageRow({
           · N-2). */}
       <div data-row-body className="min-w-0 flex-1">
         {bubble?.showName && (
-          <div className={cn("bubble-name text-meta font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
+          <div className={cn("bubble-name font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
             {isAgent ? `@${author?.handle ?? name}` : name}
+            {/* 머리 줄의 에이전트 표지 → 이름 줄(시안 D-3b). 눈에는 이름 색, 귀에는 이 낱말(#4065와 같은 처리). 관리자 병기도 함께 옮긴다. */}
+            {isAgent && <span className="sr-only">{formatMessage("timeline.message.agentSuffix")}</span>}
+            {owner && <span className="ms-1 font-normal text-ink-muted">{formatMessage("timeline.message.managedBy", { name: owner.displayName })}</span>}
           </div>
         )}
         {startsGroup && !bubble && (
@@ -1168,7 +1174,7 @@ export function MessageRow({
             있는 것과 대칭이고, 그 대칭이 ADR-0148의 두 장치를 화면에서 갈라 놓는 첫 번째 축이다.
             tombstone에도 그린다: 지워진 메시지도 무언가를 가리켰다는 사실은
             지워지지 않는다. 본문이 없거나 편집기가 서는 행은 머리만 선 카드다. */}
-        <BubbleLine view={bubble} author={author} atMs={message.createdAtMs}>
+        <BubbleLine view={bubble} plain={(editing && actions !== undefined) || (drawnQuote === null && !(keepsBody && idleNotice === null && (deleted || hasBody)))} author={author} atMs={message.createdAtMs}>
         {drawnQuote && !quoteCardHoldsBody && (
           <QuoteCard
             block={drawnQuote}
@@ -1369,7 +1375,7 @@ export function MessageRow({
             그 메시지에 대한 **남들의 반응**이라 한 겹 바깥이 맞다. */}
         {(stopMark || showsEditedMark || showsPinMark || rollup || repeatLabel) && (
           <div
-            className="mt-1 flex flex-wrap items-center gap-2 text-meta text-ink-muted"
+            className={cn("mt-1 flex flex-wrap items-center gap-2 text-meta text-ink-muted", bubble && "bubble-tail")}
             data-testid="message-meta"
           >
             {/* 「수정됨」보다 **앞**이다. 순서 규칙은 안쪽에서 바깥쪽이고, 이보다

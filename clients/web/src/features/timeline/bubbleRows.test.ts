@@ -69,6 +69,20 @@ describe("웹 말풍선 ① — 코어 판정에 넘기는 목록", () => {
     expect(bubbleViews(items, facts()).get("p-1")?.shape).toBe("single");
   });
 
+  it("구분 줄 · 맨 위 바로 아래 첫 말풍선만 위 여백 0(flush)이다 (시안 D-3b)", () => {
+    const items: TimelineItem[] = [msg(PEER, T0), msg(PEER, T0 + 10_000), { kind: "unread", key: "u", count: 1 }, msg(PEER, T0 + 20_000)];
+    const views = bubbleViews(items, facts({ conversation: "channel" }));
+    expect([items[0], items[1], items[3]].map((item) => views.get(item.key)?.flush)).toEqual([true, false, true]);
+  });
+
+  it("넓은 카드로 끝나는 분의 시각은 목록 배선(bubbleViews)을 거쳐 카드 앞 말풍선에 선다", () => {
+    const card = msg(PEER, T0 + 20_000, { props: { kind: "completion_report", gates: [{ surface: "웹", checks: [{ label: "시험", outcome: "pass" }] }] } });
+    const items = [msg(PEER, T0), card];
+    const views = bubbleViews(items, facts({ conversation: "channel", authorKindOf: () => "agent" }));
+    expect(views.get(card.key)?.content).toBe("fullCard");
+    expect(views.get(items[0].key)?.showTime).toBe(true);
+  });
+
   it("데스크탑 여러 사람 DM은 받은 묶음의 첫 말풍선 위에 이름을 둔다", () => {
     const items = [msg(PEER, T0), msg(PEER, T0 + 10_000)];
     const views = bubbleViews(items, facts({ conversation: "groupDm" }));

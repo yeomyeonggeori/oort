@@ -28,6 +28,8 @@ export interface BubbleView {
   showName: boolean;
   /** 상대 사진의 한 변(코어 판정: 묶음 마지막 말풍선 28, 그 밖 0). */
   avatarSize: number;
+  /** 바로 위가 말풍선이 아닌 줄(날짜 · 안 읽음 · 복구 · 시스템 · 소개)이거나 맨 위면 위 여백 0(시안 D-2 · D-3b `conv`). 코어는 이 값을 주지 않는다. */
+  flush: boolean;
 }
 
 type ListItem = TimelineItem | { kind: "intro"; key: string };
@@ -101,6 +103,7 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
       showTime: cell.showTime || (row.content !== "fullCard" && cardEndsMinute(rows, i)),
       showName: cell.showName,
       avatarSize: cell.avatarSize,
+      flush: !isBubble(rows[i - 1]),
     });
   });
   return views;
