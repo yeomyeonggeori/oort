@@ -701,6 +701,8 @@ impl ReserveOutcome {
     }
 }
 
+pub mod unknown;
+
 /// Pure single-step decision function matching `model_key_ledger_reserve`'s exact branch order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PreCallReserveCheckInput {

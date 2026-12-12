@@ -151,13 +151,30 @@ async fn attach_invocation_scopes(
 /// subscription (`owner_only`) path (ADR-0162 증보 11 OA1 opens the team arm).
 pub(crate) const CODE_OAUTH_REQUIRES_WORKSPACE_SCOPE: &str = "oauth_requires_workspace_scope";
 
+/// #6958 — the create refusal of every `authMode` but `static_bearer` while the
+/// operator's OAuth switch is off. The sentence stays the one it always was; the
+/// code lets a client tell "this server takes no address (OAuth) connection" from
+/// a name or handle refusal. Answered only after the admin check, so a caller
+/// who may not create still learns nothing about the switch.
+pub(crate) const CODE_HOSTED_OAUTH_DISABLED: &str = "hosted_oauth_disabled";
+
+/// #6958 — the create refusal of a `displayName` outside the join rule (trimmed,
+/// 1–100 characters). The sentence is the join sentence.
+pub(crate) const CODE_DISPLAY_NAME_INVALID: &str = "display_name_invalid";
+
+/// #6958 — the create refusal of a `handle` outside the join rule (2–32 of
+/// a-z, 0-9, `_`, `-`). The sentence is the join sentence.
+pub(crate) const CODE_HANDLE_INVALID: &str = "handle_invalid";
+
 /// The create body's `authMode`: `Ok(false)` = static bearer, `Ok(true)` =
 /// a waiting OAuth connection (ADR-0162 증보 11 OA1).
 ///
 /// With the operator's OAuth switch off there is no OAuth arm: every value but
 /// `static_bearer` — `oauth` included — is refused with exactly the sentence
 /// it was refused with before the arm existed, before anything is written
-/// (after the caller's admin check, which reads only).
+/// (after the caller's admin check, which reads only). Since #6958 that one
+/// refusal also carries [`CODE_HOSTED_OAUTH_DISABLED`] — the same bytes for every
+/// such value, so `oauth` still answers like a mode that does not exist.
 fn requested_oauth_mode(
     auth_mode: &str,
     oauth: &crate::config::AgentPortOauthConfig,
@@ -168,8 +185,34 @@ fn requested_oauth_mode(
         _ if oauth.is_enabled() => Err(ApiError::bad_request(
             "authMode must be static_bearer or oauth",
         )),
-        _ => Err(ApiError::bad_request("authMode must equal static_bearer")),
+        _ => Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            CODE_HOSTED_OAUTH_DISABLED,
+            "authMode must equal static_bearer",
+        )),
     }
+}
+
+/// The create body's `displayName`, normalized by the join rule. A refusal keeps
+/// the join sentence and names itself with [`CODE_DISPLAY_NAME_INVALID`].
+fn requested_display_name(raw: &str) -> Result<String, ApiError> {
+    normalized_join_display_name(raw).map_err(|error| {
+        ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            CODE_DISPLAY_NAME_INVALID,
+            error.to_string(),
+        )
+    })
+}
+
+/// The create body's `handle`, normalized by the join rule. A refusal keeps the
+/// join sentence and names itself with [`CODE_HANDLE_INVALID`].
+fn requested_handle(raw: &str) -> Result<String, ApiError> {
+    let invalid =
+        |message: String| ApiError::coded(StatusCode::BAD_REQUEST, CODE_HANDLE_INVALID, message);
+    normalized_requested_handle(Some(raw))
+        .map_err(|error| invalid(error.to_string()))?
+        .ok_or_else(|| invalid("handle is required".to_string()))
 }
 
 /// The create body's scope, validated before the creating transaction opens.
@@ -831,11 +874,8 @@ pub async fn create(
             "claude subscription agents are paused on this server",
         ));
     }
-    let display_name = normalized_join_display_name(&request.display_name)
-        .map_err(|error| ApiError::bad_request(error.to_string()))?;
-    let handle = normalized_requested_handle(Some(&request.handle))
-        .map_err(|error| ApiError::bad_request(error.to_string()))?
-        .ok_or_else(|| ApiError::bad_request("handle is required"))?;
+    let display_name = requested_display_name(&request.display_name)?;
+    let handle = requested_handle(&request.handle)?;
     let via_token_id = audit_via_token_id(&principal);
     if oauth {
         return create_oauth(
@@ -1038,11 +1078,8 @@ async fn create_personal_external(
             ))
         }
     }
-    let display_name = normalized_join_display_name(&request.display_name)
-        .map_err(|error| ApiError::bad_request(error.to_string()))?;
-    let handle = normalized_requested_handle(Some(&request.handle))
-        .map_err(|error| ApiError::bad_request(error.to_string()))?
-        .ok_or_else(|| ApiError::bad_request("handle is required"))?;
+    let display_name = requested_display_name(&request.display_name)?;
+    let handle = requested_handle(&request.handle)?;
     let actor_member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
     let classification = momo_agent::AgentClassification::Personal;
@@ -2825,7 +2862,9 @@ mod tests {
     /// ADR-0162 증보 11 OA1 · OA-T1 — with the switch off, `oauth` is refused with
     /// the exact sentence every non-static mode got before the arm existed; with
     /// it on, only the exact `oauth` opens it. Red if the `is_enabled` guard on
-    /// the `oauth` arm goes, or if the disabled sentence moves.
+    /// the `oauth` arm goes, or if the disabled sentence moves. #6958: the
+    /// switch-off refusal carries `hosted_oauth_disabled` and a malformed mode on
+    /// an enabled server does not — red if the code moves to either side.
     #[test]
     fn requested_oauth_mode_is_closed_while_the_switch_is_off() {
         let off = crate::config::AgentPortOauthConfig::default();
@@ -2845,7 +2884,7 @@ mod tests {
                 error.message, "authMode must equal static_bearer",
                 "{mode:?}"
             );
-            assert_eq!(error.code, None, "{mode:?}");
+            assert_eq!(error.code, Some("hosted_oauth_disabled"), "{mode:?}");
         }
         assert_eq!(
             requested_oauth_mode("static_bearer", &off).ok(),
@@ -2856,7 +2895,39 @@ mod tests {
         for mode in ["OAUTH", "oauth ", "", "static_bearer_or_oauth"] {
             let error = requested_oauth_mode(mode, &on).expect_err("malformed while on");
             assert_eq!(error.status, StatusCode::BAD_REQUEST, "{mode:?}");
+            assert_eq!(error.code, None, "{mode:?} is malformed, not switched off");
         }
+    }
+
+    /// #6958 — the create body's name and handle refusals keep the join sentences
+    /// and name themselves with their own code; a valid value passes normalized.
+    /// Red if either helper drops its code, swaps the two codes, or rewords the
+    /// sentence a status-only client (and core's rename copy) still reads.
+    #[test]
+    fn create_name_and_handle_refusals_carry_their_own_codes() {
+        for raw in ["", "   ", &"모".repeat(101)] {
+            let error = requested_display_name(raw).expect_err("name outside the rule");
+            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{raw:?}");
+            assert_eq!(error.code, Some("display_name_invalid"), "{raw:?}");
+            assert_eq!(error.message, "displayName is required", "{raw:?}");
+        }
+        assert_eq!(
+            requested_display_name("  Hosted  ").expect("a valid name"),
+            "Hosted"
+        );
+        for raw in ["H!", "", "a", "-", &"a".repeat(33), "한글"] {
+            let error = requested_handle(raw).expect_err("handle outside the rule");
+            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{raw:?}");
+            assert_eq!(error.code, Some("handle_invalid"), "{raw:?}");
+            assert_eq!(
+                error.message, "handle must be 2-32 chars of a-z, 0-9, _ or -",
+                "{raw:?}"
+            );
+        }
+        assert_eq!(
+            requested_handle("  Hosted-Agent ").expect("a valid handle"),
+            "hosted-agent"
+        );
     }
 
     #[test]

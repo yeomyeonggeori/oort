@@ -650,10 +650,87 @@ pub fn agent_port_read_floor(
     access_layer_enabled: bool,
 ) -> Option<AgentPortReadFloor> {
     let never_tiered = snapshot.live_grant.is_none() && snapshot.last_revoked_at_ms.is_none();
+    read_floor_from_grant(
+        EffectiveChannelReadGrant::from_stored(snapshot.live_grant.as_ref()),
+        never_tiered,
+        access_layer_enabled,
+    )
+}
+
+/// The managed worker's read floor for one seat (#7023, ADR-0229 D3 · 검증 표 「접근 회수·기록」): the
+/// same judgment as [`agent_port_read_floor`], fed by the stored facts the worker may read through
+/// `public.agent_channel_read_floor_for_worker` (the worker role holds no privilege on the table).
+/// A tier string this build does not know fails closed to ①.
+pub fn worker_read_floor(
+    live_tier: Option<&str>,
+    live_approved_at: Option<DateTime<Utc>>,
+    has_revoked: bool,
+    access_layer_enabled: bool,
+) -> Option<AgentPortReadFloor> {
+    let grant = match (live_tier, live_approved_at) {
+        (Some(raw), Some(approved_at)) => match ChannelReadTier::parse(raw) {
+            Some(tier) => EffectiveChannelReadGrant {
+                tier,
+                approved_at: Some(approved_at),
+            },
+            None => EffectiveChannelReadGrant::DEFAULT_MENTION_THREAD,
+        },
+        _ => EffectiveChannelReadGrant::DEFAULT_MENTION_THREAD,
+    };
+    let never_tiered = live_tier.is_none() && !has_revoked;
+    read_floor_from_grant(grant, never_tiered, access_layer_enabled)
+}
+
+/// The managed worker's floor for `agent_member_id` in `channel_id` (#7023), read inside the job's
+/// tenant transaction. Only public and private channels carry a stored tier; a DM reads as before
+/// (`None`), like the Agent Port's floor.
+pub async fn worker_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<AgentPortReadFloor>, DbError> {
+    let tiered: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM channel \
+          WHERE workspace_id = $1 AND id = $2 AND kind IN ('public', 'private'))",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !tiered {
+        return Ok(None);
+    }
+    let (live_tier, live_approved_at, has_revoked): (Option<String>, Option<DateTime<Utc>>, bool) =
+        sqlx::query_as(
+            "SELECT live_tier, live_approved_at, has_revoked \
+               FROM public.agent_channel_read_floor_for_worker($1, $2, $3)",
+        )
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(agent_member_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(worker_read_floor(
+        live_tier.as_deref(),
+        live_approved_at,
+        has_revoked,
+        access_layer_enabled,
+    ))
+}
+
+/// The one floor rule both doors share: a seat that was never tiered reads as before while the
+/// access layer is off; otherwise ③ reads the whole channel, ② adds what came after its approval,
+/// and anything else (①, a revoked seat, a tier without an approval time) is ①.
+fn read_floor_from_grant(
+    grant: EffectiveChannelReadGrant,
+    never_tiered: bool,
+    access_layer_enabled: bool,
+) -> Option<AgentPortReadFloor> {
     if never_tiered && !access_layer_enabled {
         return None;
     }
-    let grant = EffectiveChannelReadGrant::from_stored(snapshot.live_grant.as_ref());
     match (grant.tier, grant.approved_at) {
         (ChannelReadTier::History, Some(_)) => None,
         (ChannelReadTier::SinceApproved, Some(approved_at)) => {
@@ -1106,5 +1183,38 @@ mod tests {
         };
         assert_eq!(agent_port_read_floor(&untiered, false), None);
         assert_eq!(agent_port_read_floor(&untiered, true), one);
+    }
+
+    /// #7023 — the worker's floor is the Agent Port's floor, read from the definer function's three
+    /// columns: no row + layer off → whole channel; no row + layer on → ①; ③ → whole; ② keeps the
+    /// approval time; a revoked-only seat → ① even with the layer off; an unknown tier → ①.
+    #[test]
+    fn the_worker_floor_follows_the_same_rule_as_the_agent_port_floor() {
+        let approved_at = base_time();
+        assert_eq!(worker_read_floor(None, None, false, false), None);
+        assert_eq!(
+            worker_read_floor(None, None, false, true),
+            Some(AgentPortReadFloor::MentionThreads)
+        );
+        assert_eq!(
+            worker_read_floor(Some("history"), Some(approved_at), false, true),
+            None
+        );
+        assert_eq!(
+            worker_read_floor(Some("since_approved"), Some(approved_at), true, false),
+            Some(AgentPortReadFloor::MentionThreadsOrSince(approved_at))
+        );
+        assert_eq!(
+            worker_read_floor(Some("mention_thread"), Some(approved_at), false, false),
+            Some(AgentPortReadFloor::MentionThreads)
+        );
+        assert_eq!(
+            worker_read_floor(None, None, true, false),
+            Some(AgentPortReadFloor::MentionThreads)
+        );
+        assert_eq!(
+            worker_read_floor(Some("everything"), Some(approved_at), false, false),
+            Some(AgentPortReadFloor::MentionThreads)
+        );
     }
 }
