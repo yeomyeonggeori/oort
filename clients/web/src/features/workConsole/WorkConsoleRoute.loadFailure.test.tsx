@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { getByRole, queryByRole } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
@@ -163,5 +164,49 @@ describe("작업 콘솔: 목록 읽기 실패의 이유 (#5279 B)", () => {
       act(() => root?.unmount());
       host?.remove();
     }
+  });
+});
+
+describe("작업 콘솔: 상세 넓게 보기 단추의 낭독 (#6871)", () => {
+  it("낭독 이름은 누르기 전후 하나로 같고, 눌림은 aria-pressed만 바뀐다", () => {
+    q.sessions = {
+      data: [
+        {
+          id: SESSION,
+          workspaceId: WS,
+          channelId: "00000000-0000-7000-8000-000000000201",
+          memberId: ME,
+          hostId: "00000000-0000-7000-8000-000000000302",
+          rootMessageId: "00000000-0000-7000-8000-0000000000b1",
+          tool: "codex",
+          label: "UI 검수",
+          status: "running",
+          observation: "open",
+          observerGrantCount: 0,
+          remoteAttachAvailable: false,
+          remoteDisplayAvailable: false,
+          createdAtMs: 1_800_000_000_000,
+          updatedAtMs: 1_800_000_000_000,
+        },
+      ],
+      error: null,
+      isPending: false,
+      refetch: sessionsRefetch,
+    };
+    q.hosts = ready(hostsRefetch);
+    const el = mount(`/work?session=${SESSION}`);
+    const before = getByRole(el, "button", { name: "세션 상세 넓게 보기", pressed: false });
+    expect(before.getAttribute("data-testid")).toBe("work-console-detail-wide");
+
+    act(() => before.click());
+    // 이름이 「세션 목록 보이기」로 바뀌면 이 질의가 빈다(눌림 값과 이름이 겹쳐 읽히던 꼴).
+    const after = getByRole(el, "button", { name: "세션 상세 넓게 보기", pressed: true });
+    expect(after.getAttribute("data-testid")).toBe("work-console-detail-wide");
+    expect(queryByRole(el, "button", { name: "세션 목록 보이기" })).toBeNull();
+
+    act(() => after.click());
+    expect(getByRole(el, "button", { name: "세션 상세 넓게 보기", pressed: false }).getAttribute("data-testid")).toBe(
+      "work-console-detail-wide"
+    );
   });
 });

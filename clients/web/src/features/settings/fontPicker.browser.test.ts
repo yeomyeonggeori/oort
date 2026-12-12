@@ -810,6 +810,18 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
         const emptyLine = page.locator('[data-testid="font-sans-search-empty"]');
         await emptyLine.waitFor({ state: "visible" });
         expect(await emptyLine.textContent(), cfg.label).toBe("맞는 글꼴이 없어요.");
+        // #6871: 빈 결과 알림은 listbox 밖에 서지만 자리는 옛 자리(목록 맨 위)와 같다 — 빈 listbox는 높이 0.
+        const emptyPlace = await page.evaluate(() => {
+          const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;
+          const line = document.querySelector<HTMLElement>('[data-testid="font-sans-search-empty"]')!;
+          return {
+            inside: box.contains(line),
+            boxHeight: box.getBoundingClientRect().height,
+            topGap: line.getBoundingClientRect().top - box.getBoundingClientRect().top,
+            leftGap: line.getBoundingClientRect().left - box.getBoundingClientRect().left,
+          };
+        });
+        expect(emptyPlace, cfg.label).toEqual({ inside: false, boxHeight: 0, topGap: 0, leftGap: 0 });
 
         // Clear search -> previously chosen row ("Sample Font 215") scrolls back inside viewport (F3).
         await page.locator('[data-testid="font-sans-search-clear"]').click();

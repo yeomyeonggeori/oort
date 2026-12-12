@@ -997,7 +997,10 @@ export function WorkPanel({
             size="sm"
             onClick={() => setWide((current) => !current)}
             aria-pressed={wide}
-            label={formatMessage(
+            // 낭독 이름은 하나로 고정하고 눌림은 `aria-pressed`만 말한다(#6871): 이름까지 바뀌면 「좁게 보기, 눌림」처럼
+            // 두 말이 겹친다. 눈으로 보는 풍선(`aria-hidden`)은 지금 모양 그대로 다음 동작을 말한다.
+            label={formatMessage("desktop.workPanel.expandWide")}
+            tooltip={formatMessage(
               wide
                 ? "desktop.workPanel.narrowPanel"
                 : "desktop.workPanel.expandWide"
@@ -1006,7 +1009,7 @@ export function WorkPanel({
             tooltipClassName="pane-wide-toggle"
             data-testid="work-panel-wide"
             // 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이다(#3280). 아이콘은 하나이고
-            // 낭독 이름과 풍선 이름이 같은 사전 키에서 와서 눌린 상태에 따라 함께 바뀐다.
+            // 눌린 상태에 따라 바뀌는 것은 풍선 글뿐이다(낭독 이름은 위에서 고정).
             className="pane-wide-toggle rounded-md text-ink-muted"
           >
             <PanelRight className="size-4" aria-hidden="true" />

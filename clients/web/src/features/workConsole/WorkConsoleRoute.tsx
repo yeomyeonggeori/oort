@@ -548,7 +548,9 @@ export function WorkConsoleRoute() {
                     setWideSessionId(detailWide ? null : selected.id)
                   }
                   aria-pressed={detailWide}
-                  label={formatMessage(
+                  // 낭독 이름은 하나로 고정하고 눌림은 `aria-pressed`만 말한다(#6871). 풍선(`aria-hidden`)은 그대로 다음 동작을 말한다.
+                  label={formatMessage("desktop.workConsole.expandDetail")}
+                  tooltip={formatMessage(
                     detailWide
                       ? "desktop.workConsole.showSessionList"
                       : "desktop.workConsole.expandDetail"
@@ -559,8 +561,8 @@ export function WorkConsoleRoute() {
                   data-testid="work-console-detail-wide"
                   className="pane-wide-toggle rounded-md text-ink-muted"
                 >
-                  {/* 아이콘은 하나다(#3280): 낭독 이름과 풍선 이름이 같은 사전 키에서 와서 눌린 상태에 따라
-                      함께 바뀐다. 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이고, 의미가 「접기」가
+                  {/* 아이콘은 하나다(#3280): 눌린 상태에 따라 바뀌는 것은 풍선 글뿐이고 낭독 이름은 고정이다(#6871).
+                      좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이고, 의미가 「접기」가
                       아니라 「확대」라 모양만 좌측 패널 아이콘 한 개로 고정한다. */}
                   <PanelLeft className="size-4" aria-hidden="true" />
                 </IconButton>

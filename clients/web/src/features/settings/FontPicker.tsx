@@ -907,6 +907,10 @@ export function FontPicker({
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={onSearchKeyDown}
               placeholder={searchPlaceholder}
+              // 목록을 거느리는 찾기 칸(#6871): 초점은 이 칸에 두고 가리키는 항목은 `aria-activedescendant`가 말한다.
+              role="combobox"
+              aria-expanded={open}
+              aria-autocomplete="list"
               aria-label={searchPlaceholder}
               aria-controls={listId}
               aria-activedescendant={active >= 0 ? optionId(active) : undefined}
@@ -966,15 +970,7 @@ export function FontPicker({
                   )}
                   {searchOptions.map((option, index) => renderOption(option, index))}
                 </div>
-              ) : (
-                <div
-                  role="status"
-                  data-testid={`${testId}-search-empty`}
-                  className="px-3 py-2 text-meta text-ink-muted"
-                >
-                  {searchEmptyLabel}
-                </div>
-              )
+              ) : null
             ) : (
               <>
                 {renderOption(flatOptions[0], 0)}
@@ -1033,6 +1029,16 @@ export function FontPicker({
               </>
             )}
           </div>
+          {/* 빈 결과 알림은 목록(listbox) 밖에 선다(#6871): listbox 안에는 option · group만 둔다. 빈 listbox는 높이 0이라 자리는 그대로다. */}
+          {isSearching && searchOptions.length === 0 ? (
+            <div
+              role="status"
+              data-testid={`${testId}-search-empty`}
+              className="px-3 py-2 text-meta text-ink-muted"
+            >
+              {searchEmptyLabel}
+            </div>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>

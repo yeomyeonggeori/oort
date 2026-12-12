@@ -351,6 +351,13 @@ describe("ChannelHeaderMenu · 고정한 메시지 · 터미널 · 그룹 DM (#6
     // 낭독 이름은 보이는 글자로 시작한다(보이는 「고정한 메시지」 + 수).
     expect(row?.getAttribute("aria-label")).toBe("고정한 메시지 2");
     expect(row?.querySelector("[data-numeric]")?.textContent).toBe("2");
+    // #6871: 눈에 보이는 글자(낭독에서 숨기지 않은 글자 전부)가 낭독 이름 안에 들어 있다(음성 조작으로 보이는 이름을 불러 누를 수 있게).
+    const visible = Array.from(row?.querySelectorAll<HTMLElement>("span") ?? [])
+      .filter((span) => span.closest('[aria-hidden="true"]') === null)
+      .map((span) => span.textContent?.trim() ?? "")
+      .filter((text) => text.length > 0);
+    expect(visible).toEqual(["고정한 메시지"]);
+    for (const text of visible) expect(row?.getAttribute("aria-label")).toContain(text);
 
     click("open-pin-list");
     expect(document.querySelector('[data-testid="pin-list"]')).toBeNull();
