@@ -13,6 +13,7 @@ import { ListboxSelect } from "@/design/ui/listbox-select";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { choiceRadiosHintId } from "./fieldIds";
 
 // =============================================================================
@@ -470,9 +471,6 @@ export interface SelectChoice {
   disabled?: boolean;
 }
 
-// 값은 늘 선택지 안이라 보이지 않는다. 칸이 이름 없는 빈 단추가 되지 않게만 둔다.
-const SELECT_FIELD_PLACEHOLDER = "선택하세요";
-
 /**
  * Label above a full-width select.
  *
@@ -522,6 +520,7 @@ export function SelectField({
   busy?: boolean;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label id={`${id}-label`} htmlFor={id} className="text-meta text-ink-muted">
@@ -537,7 +536,7 @@ export function SelectField({
         aria-describedby={hint ? `${id}-hint` : undefined}
         aria-busy={busy || undefined}
         data-testid={testId}
-        placeholder={SELECT_FIELD_PLACEHOLDER}
+        placeholder={formatMessage("common.listboxGallery.placeholder")}
         options={choices.map((choice) => ({
           value: choice.id,
           label: choice.label,
@@ -867,6 +866,7 @@ export function ConfirmButton({
   disabled?: boolean;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const [asking, setAsking] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const groupRef = useRef<HTMLDivElement | null>(null);
@@ -945,6 +945,7 @@ export function ConfirmButton({
     );
   }
 
+  const cancelLabel = formatMessage("common.action.cancel");
   // The question names the group, so two rows mid-confirmation stay two
   // distinct groups instead of four anonymous 빼기/취소 stops. With a `subject`
   // they stay distinct even when the question itself is one shared sentence.
@@ -986,10 +987,10 @@ export function ConfirmButton({
         type="button"
         variant="ghost"
         size="sm"
-        aria-label={subject ? `${subject} ${confirmLabel} 취소` : undefined}
+        aria-label={subject ? `${subject} ${confirmLabel} ${cancelLabel}` : undefined}
         onClick={close}
       >
-        취소
+        {cancelLabel}
       </Button>
     </div>
   );

@@ -838,6 +838,7 @@
     "clients/web/src/features/settings/ProfileAvatarField.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/settings/ProfileSection.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/settings/ProviderQuotaBlock.tsx": {"ko": 0, "en": 0},
+    "clients/web/src/features/settings/SettingsFields.tsx": {"ko": 4, "en": 0},
     "clients/web/src/features/settings/UsageSection.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/settings/WorkspaceSection.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/settings/aiAccountsParts.tsx": {"ko": 2, "en": 0},

@@ -55,6 +55,11 @@ function mount(props: Partial<Parameters<typeof SelectField>[0]> = {}) {
 const trigger = () => container.querySelector<HTMLElement>('[data-testid="sf-field"]');
 
 describe("SelectField 는 앱이 그린 listbox (#4126)", () => {
+  it("선택한 값이 없으면 영어 안내를 보여 준다", () => {
+    mount({ value: "" });
+    expect(trigger()?.textContent).toBe("Select");
+  });
+
   it("combobox 의미를 갖고, 고르면 onChange 가 그 id 로 불린다", () => {
     const onChange = mount();
     expect(trigger()?.getAttribute("role")).toBe("combobox");

@@ -39885,6 +39885,12 @@ export const catalog: MessageCatalog = {
       "value": "Save profile"
     }
   ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't complete the request. Please try again in a moment."
+    }
+  ],
   "settings.profile.title": [
     {
       "type": 0,

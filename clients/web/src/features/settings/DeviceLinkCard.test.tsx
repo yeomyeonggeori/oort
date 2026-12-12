@@ -637,6 +637,25 @@ function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
 }
 
 describe("영어 화면 (#6848)", () => {
+  it("링크 복사가 거절되면 영어로 실패를 알린다", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const host = mount(createElement(DeviceLinkCard), false);
+    await createLink();
+    await act(async () => testId("device-link-copy").click());
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't copy");
+    expect(hangulLeft(host)).toEqual([]);
+  });
+
+  it("링크 발급 실패 배너도 영어다", async () => {
+    issueDeviceLink.mockRejectedValue(new Error("failed"));
+    const host = mount(createElement(DeviceLinkCard), false);
+    await createLink();
+    expect(testId("device-link-banner").textContent).toContain("The server couldn't create the link.");
+    expect(hangulLeft(host)).toEqual([]);
+  });
+
   it("QR · 남은 시간 · 확인 숫자 · 만료까지 영어 사전에서 나오고 한글이 없다(폰이 알린 이름만 그대로)", async () => {
     const host = mount(createElement(DeviceLinkCard), false);
     expect(hangulLeft(host)).toEqual([]);

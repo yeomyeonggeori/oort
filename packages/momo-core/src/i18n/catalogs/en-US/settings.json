@@ -748,6 +748,7 @@
   "settings.profile.displayNameLabel": "Display name",
   "settings.profile.handleLabel": "Handle",
   "settings.profile.save": "Save profile",
+  "settings.profile.saveFailed": "Couldn't complete the request. Please try again in a moment.",
   "settings.profile.accountTitle": "Account details",
   "settings.profile.accountDescription": "The numbers that identify you on this server. Share them when you ask for help so you are easy to find.",
   "settings.profile.workspaceIdLabel": "Workspace ID",

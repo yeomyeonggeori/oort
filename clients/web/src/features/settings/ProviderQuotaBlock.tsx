@@ -453,11 +453,12 @@ function Gauge({
             formatMessage("settings.quota.checkedJustNow")
           ) : (
             <SlotText
-              sentence={formatMessage("settings.quota.checkedAgo", { amount: SLOT_MARKS[0], unit: gauge.age.unit })}
+              sentence={formatMessage("settings.quota.checkedAgo", { amount: SLOT_MARKS[0], unit: SLOT_MARKS[1] })}
               slots={[
                 <span key="amount" className="font-mono" data-numeric="">
                   {gauge.age.amount}
                 </span>,
+                gauge.age.unit,
               ]}
             />
           )}

@@ -4935,6 +4935,7 @@ export const messageKeys = [
   "settings.profile.logoutLabel",
   "settings.profile.memberIdLabel",
   "settings.profile.save",
+  "settings.profile.saveFailed",
   "settings.profile.title",
   "settings.profile.workspaceIdLabel",
   "settings.quota.checkedAgo",
@@ -12998,6 +12999,7 @@ export const argumentSpecs = {
   "settings.profile.logoutLabel": {},
   "settings.profile.memberIdLabel": {},
   "settings.profile.save": {},
+  "settings.profile.saveFailed": {},
   "settings.profile.title": {},
   "settings.profile.workspaceIdLabel": {},
   "settings.quota.checkedAgo": {
@@ -20011,6 +20013,7 @@ export interface MessageArgs {
   "settings.profile.logoutLabel": Record<string, never>;
   "settings.profile.memberIdLabel": Record<string, never>;
   "settings.profile.save": Record<string, never>;
+  "settings.profile.saveFailed": Record<string, never>;
   "settings.profile.title": Record<string, never>;
   "settings.profile.workspaceIdLabel": Record<string, never>;
   "settings.quota.checkedAgo": { amount: string; unit: string };
