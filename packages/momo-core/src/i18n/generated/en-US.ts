@@ -24617,6 +24617,984 @@ export const catalog: MessageCatalog = {
       "value": "Disconnected, reconnecting. The roster is as last received, and new conversations open once the connection is back."
     }
   ],
+  "memory.browser.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support team memory yet."
+    }
+  ],
+  "memory.browser.active": [
+    {
+      "type": 0,
+      "value": "Current memories"
+    }
+  ],
+  "memory.browser.all": [
+    {
+      "type": 0,
+      "value": "All"
+    }
+  ],
+  "memory.browser.allChannels": [
+    {
+      "type": 0,
+      "value": "All channels"
+    }
+  ],
+  "memory.browser.allKinds": [
+    {
+      "type": 0,
+      "value": "All types"
+    }
+  ],
+  "memory.browser.back": [
+    {
+      "type": 0,
+      "value": "Back to list"
+    }
+  ],
+  "memory.browser.channel": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
+  "memory.browser.chooseStatus": [
+    {
+      "type": 0,
+      "value": "Choose a status"
+    }
+  ],
+  "memory.browser.clear": [
+    {
+      "type": 0,
+      "value": "Clear filters"
+    }
+  ],
+  "memory.browser.commitment": [
+    {
+      "type": 0,
+      "value": "Commitment"
+    }
+  ],
+  "memory.browser.decision": [
+    {
+      "type": 0,
+      "value": "Decision"
+    }
+  ],
+  "memory.browser.detail": [
+    {
+      "type": 0,
+      "value": "Memory details"
+    }
+  ],
+  "memory.browser.edited": [
+    {
+      "type": 0,
+      "value": " · Edited by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memory.browser.empty": [
+    {
+      "type": 0,
+      "value": "No memories yet."
+    }
+  ],
+  "memory.browser.emptyDetail": [
+    {
+      "type": 0,
+      "value": "When an agent suggests remembering something in a channel and someone selects Remember, it appears here."
+    }
+  ],
+  "memory.browser.fact": [
+    {
+      "type": 0,
+      "value": "Fact"
+    }
+  ],
+  "memory.browser.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load memories."
+    }
+  ],
+  "memory.browser.history": [
+    {
+      "type": 0,
+      "value": "Previous version"
+    }
+  ],
+  "memory.browser.kind": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "memory.browser.lead": [
+    {
+      "type": 0,
+      "value": "Here’s what your team chose to remember. Only memories you can access appear here."
+    }
+  ],
+  "memory.browser.limit": [
+    {
+      "type": 0,
+      "value": "Showing up to "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " result"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " results"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " in order of relevance."
+    }
+  ],
+  "memory.browser.list": [
+    {
+      "type": 0,
+      "value": "Memory list"
+    }
+  ],
+  "memory.browser.listView": [
+    {
+      "type": 0,
+      "value": "List"
+    }
+  ],
+  "memory.browser.more": [
+    {
+      "type": 0,
+      "value": "Show more"
+    }
+  ],
+  "memory.browser.noMatch": [
+    {
+      "type": 0,
+      "value": "No memories match these filters."
+    }
+  ],
+  "memory.browser.noMatchDetail": [
+    {
+      "type": 0,
+      "value": "Change the filters or try another search."
+    }
+  ],
+  "memory.browser.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline. You can see the last memories you received. Reconnect to edit or forget them."
+    }
+  ],
+  "memory.browser.paused": [
+    {
+      "type": 0,
+      "value": "You paused memory. No new memories are collected, but you can still see existing ones."
+    }
+  ],
+  "memory.browser.personal": [
+    {
+      "type": 0,
+      "value": "Personal space"
+    }
+  ],
+  "memory.browser.pick": [
+    {
+      "type": 0,
+      "value": "Select a memory on the left to see its details."
+    }
+  ],
+  "memory.browser.placeholder": [
+    {
+      "type": 0,
+      "value": "Search memory content"
+    }
+  ],
+  "memory.browser.preference": [
+    {
+      "type": 0,
+      "value": "Preference"
+    }
+  ],
+  "memory.browser.procedure": [
+    {
+      "type": 0,
+      "value": "Procedure"
+    }
+  ],
+  "memory.browser.search": [
+    {
+      "type": 0,
+      "value": "Search memories"
+    }
+  ],
+  "memory.browser.settings": [
+    {
+      "type": 0,
+      "value": "Change in settings"
+    }
+  ],
+  "memory.browser.status": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "memory.browser.timeline": [
+    {
+      "type": 0,
+      "value": "Decision timeline"
+    }
+  ],
+  "memory.browser.title": [
+    {
+      "type": 0,
+      "value": "Memory"
+    }
+  ],
+  "memory.browser.unknownEditor": [
+    {
+      "type": 0,
+      "value": " · Edited by Unknown member"
+    }
+  ],
+  "memory.browser.view": [
+    {
+      "type": 0,
+      "value": "View"
+    }
+  ],
+  "memory.notice.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support team notices yet."
+    }
+  ],
+  "memory.notice.agentDmMessageText": [
+    {
+      "type": 0,
+      "value": "Text from one-on-one conversations with agents is sent."
+    }
+  ],
+  "memory.notice.attachments": [
+    {
+      "type": 0,
+      "value": "Attachments aren’t read."
+    }
+  ],
+  "memory.notice.authorDisplayName": [
+    {
+      "type": 0,
+      "value": "Message authors’ display names are sent."
+    }
+  ],
+  "memory.notice.channelMessageText": [
+    {
+      "type": 0,
+      "value": "Channel message text is sent."
+    }
+  ],
+  "memory.notice.defaultModel": [
+    {
+      "type": 0,
+      "value": "Provider’s default model"
+    }
+  ],
+  "memory.notice.deletedMessages": [
+    {
+      "type": 0,
+      "value": "Deleted messages aren’t read."
+    }
+  ],
+  "memory.notice.digestText": [
+    {
+      "type": 0,
+      "value": "Existing summaries are sent to create daily and weekly summaries."
+    }
+  ],
+  "memory.notice.embeddings": [
+    {
+      "type": 0,
+      "value": "Embeddings for memory search ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ") are created on this server and never leave it."
+    }
+  ],
+  "memory.notice.excludedChannels": [
+    {
+      "type": 0,
+      "value": "Channels excluded from memory aren’t read."
+    }
+  ],
+  "memory.notice.humanDirectMessages": [
+    {
+      "type": 0,
+      "value": "Direct messages between people aren’t read."
+    }
+  ],
+  "memory.notice.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the team notice. Try again shortly."
+    }
+  ],
+  "memory.notice.memoryItemText": [
+    {
+      "type": 0,
+      "value": "Saved memory items are sent to identify duplicates or changes."
+    }
+  ],
+  "memory.notice.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "memory.notice.never": [
+    {
+      "type": 0,
+      "value": "What isn’t read"
+    }
+  ],
+  "memory.notice.none": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "memory.notice.off": [
+    {
+      "type": 0,
+      "value": "Team memory is off. Nothing is sent until you turn it on. Then the content below will be sent."
+    }
+  ],
+  "memory.notice.on": [
+    {
+      "type": 0,
+      "value": "Team memory is on. The content below is sent to the summary AI provider."
+    }
+  ],
+  "memory.notice.otherSent": [
+    {
+      "type": 0,
+      "value": "Other content this app doesn’t recognize is also sent. Ask your server operator for details."
+    }
+  ],
+  "memory.notice.otherSkipped": [
+    {
+      "type": 0,
+      "value": "The server listed other content it doesn’t read that this app doesn’t recognize."
+    }
+  ],
+  "memory.notice.paused": [
+    {
+      "type": 0,
+      "value": "Team memory is paused. Nothing is sent until you resume it. Then the content below will be sent."
+    }
+  ],
+  "memory.notice.pausedMembersDms": [
+    {
+      "type": 0,
+      "value": "Direct messages of members who paused memory aren’t read."
+    }
+  ],
+  "memory.notice.provider": [
+    {
+      "type": 0,
+      "value": "Summary AI provider"
+    }
+  ],
+  "memory.notice.sends": [
+    {
+      "type": 0,
+      "value": "What the summary AI receives"
+    }
+  ],
+  "memory.notice.topicSummaryInput": [
+    {
+      "type": 0,
+      "value": "Topic names and summaries are sent to organize topics."
+    }
+  ],
+  "memory.notice.unconfigured": [
+    {
+      "type": 0,
+      "value": "Nothing is sent because no summary AI is configured."
+    }
+  ],
+  "memory.notice.unknown": [
+    {
+      "type": 0,
+      "value": "Unknown"
+    }
+  ],
+  "memory.notice.unset": [
+    {
+      "type": 0,
+      "value": "Not configured"
+    }
+  ],
+  "memory.reset.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support memory resets yet."
+    }
+  ],
+  "memory.reset.audit": [
+    {
+      "type": 0,
+      "value": "The audit log records who reset memory."
+    }
+  ],
+  "memory.reset.busy": [
+    {
+      "type": 0,
+      "value": "Another memory operation is in progress. Nothing was deleted. Try again shortly."
+    }
+  ],
+  "memory.reset.confirm": [
+    {
+      "type": 0,
+      "value": "Confirm memory reset"
+    }
+  ],
+  "memory.reset.counts": [
+    {
+      "type": 0,
+      "value": "Deleted "
+    },
+    {
+      "type": 6,
+      "value": "digests",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " summary"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " summaries"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "items",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "topics",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " topic"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " topics"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "proposals",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory suggestion"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory suggestions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", and "
+    },
+    {
+      "type": 6,
+      "value": "servings",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " receipt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " receipts"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "memory.reset.deletes": [
+    {
+      "type": 0,
+      "value": "Permanently delete summaries, memory items, topics, memory suggestions, receipts for memories used in replies, and their supporting evidence and search indexes."
+    }
+  ],
+  "memory.reset.done": [
+    {
+      "type": 0,
+      "value": "Memory reset. This workspace has been reset "
+    },
+    {
+      "type": 6,
+      "value": "epoch",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " time"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " times"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". If team memory is on, it will start again with new messages."
+    }
+  ],
+  "memory.reset.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t reset memory. Check your connection and try again. If you’re unsure of the result, reopen this page to check."
+    }
+  ],
+  "memory.reset.forbidden": [
+    {
+      "type": 0,
+      "value": "Only workspace admins can reset memory."
+    }
+  ],
+  "memory.reset.forgotten": [
+    {
+      "type": 0,
+      "value": "Records that prevent forgotten sentences from being remembered again are kept."
+    }
+  ],
+  "memory.reset.fromNow": [
+    {
+      "type": 0,
+      "value": "Only messages posted after the reset will be summarized. Original messages stay intact."
+    }
+  ],
+  "memory.reset.label": [
+    {
+      "type": 0,
+      "value": "Type “"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "” to confirm"
+    }
+  ],
+  "memory.reset.lead": [
+    {
+      "type": 0,
+      "value": "Erase all memories collected by the team and start over. This can’t be undone."
+    }
+  ],
+  "memory.reset.offline": [
+    {
+      "type": 0,
+      "value": "You can’t reset memory while offline."
+    }
+  ],
+  "memory.reset.open": [
+    {
+      "type": 0,
+      "value": "Reset memory…"
+    }
+  ],
+  "memory.reset.running": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "memory.reset.stale": [
+    {
+      "type": 0,
+      "value": "Memory was already reset, possibly by another admin or a second click. Nothing was deleted this time. The page has been refreshed."
+    }
+  ],
+  "memory.reset.submit": [
+    {
+      "type": 0,
+      "value": "Permanently delete all memories"
+    }
+  ],
+  "memory.reset.switches": [
+    {
+      "type": 0,
+      "value": "Settings such as enabled and paused stay as they are."
+    }
+  ],
+  "memory.reset.unauthorized": [
+    {
+      "type": 0,
+      "value": "Your session expired. Sign in again and retry."
+    }
+  ],
+  "memory.reset.word": [
+    {
+      "type": 0,
+      "value": "RESET"
+    }
+  ],
+  "memory.settings.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support team memory yet. Give the agent the context it needs again in the channel."
+    }
+  ],
+  "memory.settings.admin": [
+    {
+      "type": 0,
+      "value": "Only workspace admins can change this."
+    }
+  ],
+  "memory.settings.ask": [
+    {
+      "type": 0,
+      "value": "Confirm turning on team memory"
+    }
+  ],
+  "memory.settings.blocked": [
+    {
+      "type": 0,
+      "value": "Team memory can’t be turned on until you review the notice. The notice failed to load."
+    }
+  ],
+  "memory.settings.channels": [
+    {
+      "type": 0,
+      "value": "By channel"
+    }
+  ],
+  "memory.settings.confirm": [
+    {
+      "type": 0,
+      "value": "Confirm and turn on"
+    }
+  ],
+  "memory.settings.denied": [
+    {
+      "type": 0,
+      "value": "This account can’t change personal memory settings."
+    }
+  ],
+  "memory.settings.disabled": [
+    {
+      "type": 0,
+      "value": "Team memory is currently off."
+    }
+  ],
+  "memory.settings.enable": [
+    {
+      "type": 0,
+      "value": "Turn on team memory"
+    }
+  ],
+  "memory.settings.enableHint": [
+    {
+      "type": 0,
+      "value": "When off, no new summaries are made and agents don’t use memories."
+    }
+  ],
+  "memory.settings.exclude": [
+    {
+      "type": 0,
+      "value": "Exclude or pause a channel"
+    }
+  ],
+  "memory.settings.excludeHint": [
+    {
+      "type": 0,
+      "value": "Open memory settings from the More menu (⋮) in the channel header."
+    }
+  ],
+  "memory.settings.forbidden": [
+    {
+      "type": 0,
+      "value": "Only human members can view memory settings. Agent accounts and people outside this workspace can’t use them. If you’re a member, rejoin the workspace and try again."
+    }
+  ],
+  "memory.settings.invalid": [
+    {
+      "type": 0,
+      "value": "The server rejected this value. Reopen this page and try again."
+    }
+  ],
+  "memory.settings.lead": [
+    {
+      "type": 0,
+      "value": "Channel conversations are summarized so agents can refer to them in replies. Summaries include links to the original messages."
+    }
+  ],
+  "memory.settings.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load memory settings. Try again shortly."
+    }
+  ],
+  "memory.settings.mine": [
+    {
+      "type": 0,
+      "value": "My memory"
+    }
+  ],
+  "memory.settings.mineHint": [
+    {
+      "type": 0,
+      "value": "These settings apply only to you. Any member can change their own settings."
+    }
+  ],
+  "memory.settings.notice": [
+    {
+      "type": 0,
+      "value": "When a summary AI is configured and team memory is on, channel conversations are sent to that AI. Summaries include links to the original messages."
+    }
+  ],
+  "memory.settings.noticeTitle": [
+    {
+      "type": 0,
+      "value": "What goes where"
+    }
+  ],
+  "memory.settings.pause": [
+    {
+      "type": 0,
+      "value": "Pause team memory"
+    }
+  ],
+  "memory.settings.pauseHint": [
+    {
+      "type": 0,
+      "value": "Pause creating and using summaries. Saved summaries are kept."
+    }
+  ],
+  "memory.settings.pauseMine": [
+    {
+      "type": 0,
+      "value": "Pause my memory"
+    }
+  ],
+  "memory.settings.pauseOff": [
+    {
+      "type": 0,
+      "value": "Turn this on to stop collecting new memories and using them in agent replies. Existing memories are kept."
+    }
+  ],
+  "memory.settings.pauseOn": [
+    {
+      "type": 0,
+      "value": "Memory is paused. Turn this off to resume summaries and use memories in replies."
+    }
+  ],
+  "memory.settings.resetTitle": [
+    {
+      "type": 0,
+      "value": "Reset memory"
+    }
+  ],
+  "memory.settings.review": [
+    {
+      "type": 0,
+      "value": "Please review before turning this on. Channel conversations will be sent to the provider below even without a mention."
+    }
+  ],
+  "memory.settings.saveError": [
+    {
+      "type": 0,
+      "value": "Couldn’t save. Check your connection and try again."
+    }
+  ],
+  "memory.settings.unconfigured": [
+    {
+      "type": 0,
+      "value": "Please review before turning this on. No summary AI is configured, so nothing will be sent for now."
+    }
+  ],
+  "memory.settings.unsupported": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support memory settings yet."
+    }
+  ],
+  "memory.settings.workspace": [
+    {
+      "type": 0,
+      "value": "Workspace memory"
+    }
+  ],
   "mobile.addMember.addHint": [
     {
       "type": 0,

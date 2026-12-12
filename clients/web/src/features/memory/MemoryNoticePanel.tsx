@@ -1,12 +1,8 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { KeyValueRows } from "@/features/settings/SettingsFields";
 import type { MemoryNotice } from "@momo/core/features/memory/model";
-import {
-  MEMORY_NOTICE_LOAD_ERROR,
-  MEMORY_NOTICE_NEVER_TITLE,
-  MEMORY_NOTICE_SENDS_TITLE,
-  memoryNoticeView,
-} from "@momo/core/features/memory/presentation";
+import { memoryNoticeLines, memoryNoticeView } from "@momo/core/features/memory/presentation";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import type { UseQueryResult } from "@tanstack/react-query";
 
@@ -42,29 +38,53 @@ function SentenceList({
 }
 
 export function MemoryNoticeBody({ notice }: { notice: MemoryNotice }) {
-  const view = memoryNoticeView(notice);
+  const formatMessage = useFormatMessage();
+  const { summary } = notice;
+  const status = !summary.configured ? "memory.notice.unconfigured"
+    : !notice.enabled ? "memory.notice.off"
+    : notice.paused ? "memory.notice.paused" : "memory.notice.on";
+  const provider = !summary.configured ? formatMessage("memory.notice.unset")
+    : summary.provider?.name === undefined ? formatMessage("memory.notice.unknown")
+    : memoryNoticeView(notice).provider;
+  const model = !summary.configured ? formatMessage("memory.notice.none")
+    : summary.modelId ?? formatMessage("memory.notice.defaultModel");
+  const sends = summary.configured ? memoryNoticeLines(notice.sends, {
+    channel_message_text: formatMessage("memory.notice.channelMessageText"),
+    author_display_name: formatMessage("memory.notice.authorDisplayName"),
+    agent_dm_message_text: formatMessage("memory.notice.agentDmMessageText"),
+    digest_text: formatMessage("memory.notice.digestText"),
+    memory_item_text: formatMessage("memory.notice.memoryItemText"),
+    topic_summary_input: formatMessage("memory.notice.topicSummaryInput"),
+  }, formatMessage("memory.notice.otherSent")) : [];
+  const neverSends = memoryNoticeLines(notice.neverSends, {
+    human_direct_messages: formatMessage("memory.notice.humanDirectMessages"),
+    attachments: formatMessage("memory.notice.attachments"),
+    deleted_messages: formatMessage("memory.notice.deletedMessages"),
+    excluded_channels: formatMessage("memory.notice.excludedChannels"),
+    paused_members_dms: formatMessage("memory.notice.pausedMembersDms"),
+  }, formatMessage("memory.notice.otherSkipped"));
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="memory-notice-body">
       <p
         className="break-keep text-body text-ink"
         data-testid="memory-notice-status"
-        data-sending={view.sending ? "true" : "false"}
+        data-sending={notice.sending ? "true" : "false"}
       >
-        {view.status}
+        {formatMessage(status)}
       </p>
       <KeyValueRows
         rows={[
-          { key: "요약 AI 제공자", value: view.provider, prose: true },
-          { key: "모델", value: view.model },
+          { key: formatMessage("memory.notice.provider"), value: provider, prose: true },
+          { key: formatMessage("memory.notice.model"), value: model },
         ]}
       />
-      <SentenceList title={MEMORY_NOTICE_SENDS_TITLE} lines={view.sends} testId="memory-notice-sends" />
+      <SentenceList title={formatMessage("memory.notice.sends")} lines={sends} testId="memory-notice-sends" />
       <p className="break-keep text-meta text-ink-muted" data-testid="memory-notice-embeddings">
-        {view.embeddings}
+        {formatMessage("memory.notice.embeddings", { model: notice.embeddings.model })}
       </p>
       <SentenceList
-        title={MEMORY_NOTICE_NEVER_TITLE}
-        lines={view.neverSends}
+        title={formatMessage("memory.notice.never")}
+        lines={neverSends}
         testId="memory-notice-never"
       />
     </div>
@@ -77,6 +97,7 @@ export function MemoryNoticeQueryBody({
 }: {
   query: UseQueryResult<MemoryNotice>;
 }) {
+  const formatMessage = useFormatMessage();
   if (query.isPending) return <Skeleton ready={false} rows={3} />;
   if (query.isError || !query.data) {
     const absent = serverSaysAbsent(query.error);
@@ -84,9 +105,9 @@ export function MemoryNoticeQueryBody({
       <InlineBanner
         tone={absent ? "neutral" : "error"}
         message={
-          absent ? "이 서버는 아직 팀 고지를 지원하지 않아요." : MEMORY_NOTICE_LOAD_ERROR
+          absent ? formatMessage("memory.notice.absent") : formatMessage("memory.notice.loadError")
         }
-        {...(absent ? {} : { actionLabel: "다시 시도", onAction: () => void query.refetch() })}
+        {...(absent ? {} : { actionLabel: formatMessage("common.action.retry"), onAction: () => void query.refetch() })}
         testId="memory-notice-load"
       />
     );

@@ -2961,6 +2961,126 @@ export const messageKeys = [
   "memberList.search.placeholder",
   "memberList.search.placeholderGuest",
   "memberList.state.offline",
+  "memory.browser.absent",
+  "memory.browser.active",
+  "memory.browser.all",
+  "memory.browser.allChannels",
+  "memory.browser.allKinds",
+  "memory.browser.back",
+  "memory.browser.channel",
+  "memory.browser.chooseStatus",
+  "memory.browser.clear",
+  "memory.browser.commitment",
+  "memory.browser.decision",
+  "memory.browser.detail",
+  "memory.browser.edited",
+  "memory.browser.empty",
+  "memory.browser.emptyDetail",
+  "memory.browser.fact",
+  "memory.browser.failed",
+  "memory.browser.history",
+  "memory.browser.kind",
+  "memory.browser.lead",
+  "memory.browser.limit",
+  "memory.browser.list",
+  "memory.browser.listView",
+  "memory.browser.more",
+  "memory.browser.noMatch",
+  "memory.browser.noMatchDetail",
+  "memory.browser.offline",
+  "memory.browser.paused",
+  "memory.browser.personal",
+  "memory.browser.pick",
+  "memory.browser.placeholder",
+  "memory.browser.preference",
+  "memory.browser.procedure",
+  "memory.browser.search",
+  "memory.browser.settings",
+  "memory.browser.status",
+  "memory.browser.timeline",
+  "memory.browser.title",
+  "memory.browser.unknownEditor",
+  "memory.browser.view",
+  "memory.notice.absent",
+  "memory.notice.agentDmMessageText",
+  "memory.notice.attachments",
+  "memory.notice.authorDisplayName",
+  "memory.notice.channelMessageText",
+  "memory.notice.defaultModel",
+  "memory.notice.deletedMessages",
+  "memory.notice.digestText",
+  "memory.notice.embeddings",
+  "memory.notice.excludedChannels",
+  "memory.notice.humanDirectMessages",
+  "memory.notice.loadError",
+  "memory.notice.memoryItemText",
+  "memory.notice.model",
+  "memory.notice.never",
+  "memory.notice.none",
+  "memory.notice.off",
+  "memory.notice.on",
+  "memory.notice.otherSent",
+  "memory.notice.otherSkipped",
+  "memory.notice.paused",
+  "memory.notice.pausedMembersDms",
+  "memory.notice.provider",
+  "memory.notice.sends",
+  "memory.notice.topicSummaryInput",
+  "memory.notice.unconfigured",
+  "memory.notice.unknown",
+  "memory.notice.unset",
+  "memory.reset.absent",
+  "memory.reset.audit",
+  "memory.reset.busy",
+  "memory.reset.confirm",
+  "memory.reset.counts",
+  "memory.reset.deletes",
+  "memory.reset.done",
+  "memory.reset.error",
+  "memory.reset.forbidden",
+  "memory.reset.forgotten",
+  "memory.reset.fromNow",
+  "memory.reset.label",
+  "memory.reset.lead",
+  "memory.reset.offline",
+  "memory.reset.open",
+  "memory.reset.running",
+  "memory.reset.stale",
+  "memory.reset.submit",
+  "memory.reset.switches",
+  "memory.reset.unauthorized",
+  "memory.reset.word",
+  "memory.settings.absent",
+  "memory.settings.admin",
+  "memory.settings.ask",
+  "memory.settings.blocked",
+  "memory.settings.channels",
+  "memory.settings.confirm",
+  "memory.settings.denied",
+  "memory.settings.disabled",
+  "memory.settings.enable",
+  "memory.settings.enableHint",
+  "memory.settings.exclude",
+  "memory.settings.excludeHint",
+  "memory.settings.forbidden",
+  "memory.settings.invalid",
+  "memory.settings.lead",
+  "memory.settings.loadError",
+  "memory.settings.mine",
+  "memory.settings.mineHint",
+  "memory.settings.notice",
+  "memory.settings.noticeTitle",
+  "memory.settings.pause",
+  "memory.settings.pauseHint",
+  "memory.settings.pauseMine",
+  "memory.settings.pauseOff",
+  "memory.settings.pauseOn",
+  "memory.settings.resetTitle",
+  "memory.settings.review",
+  "memory.settings.saveError",
+  "memory.settings.unconfigured",
+  "memory.settings.unsupported",
+  "memory.settings.workspace",
   "mobile.addMember.addHint",
   "mobile.addMember.adding",
   "mobile.addMember.close",
@@ -10489,6 +10609,142 @@ export const argumentSpecs = {
   "memberList.search.placeholder": {},
   "memberList.search.placeholderGuest": {},
   "memberList.state.offline": {},
+  "memory.browser.absent": {},
+  "memory.browser.active": {},
+  "memory.browser.all": {},
+  "memory.browser.allChannels": {},
+  "memory.browser.allKinds": {},
+  "memory.browser.back": {},
+  "memory.browser.channel": {},
+  "memory.browser.chooseStatus": {},
+  "memory.browser.clear": {},
+  "memory.browser.commitment": {},
+  "memory.browser.decision": {},
+  "memory.browser.detail": {},
+  "memory.browser.edited": {
+    "name": "string"
+  },
+  "memory.browser.empty": {},
+  "memory.browser.emptyDetail": {},
+  "memory.browser.fact": {},
+  "memory.browser.failed": {},
+  "memory.browser.history": {},
+  "memory.browser.kind": {},
+  "memory.browser.lead": {},
+  "memory.browser.limit": {
+    "count": "number"
+  },
+  "memory.browser.list": {},
+  "memory.browser.listView": {},
+  "memory.browser.more": {},
+  "memory.browser.noMatch": {},
+  "memory.browser.noMatchDetail": {},
+  "memory.browser.offline": {},
+  "memory.browser.paused": {},
+  "memory.browser.personal": {},
+  "memory.browser.pick": {},
+  "memory.browser.placeholder": {},
+  "memory.browser.preference": {},
+  "memory.browser.procedure": {},
+  "memory.browser.search": {},
+  "memory.browser.settings": {},
+  "memory.browser.status": {},
+  "memory.browser.timeline": {},
+  "memory.browser.title": {},
+  "memory.browser.unknownEditor": {},
+  "memory.browser.view": {},
+  "memory.notice.absent": {},
+  "memory.notice.agentDmMessageText": {},
+  "memory.notice.attachments": {},
+  "memory.notice.authorDisplayName": {},
+  "memory.notice.channelMessageText": {},
+  "memory.notice.defaultModel": {},
+  "memory.notice.deletedMessages": {},
+  "memory.notice.digestText": {},
+  "memory.notice.embeddings": {
+    "model": "string"
+  },
+  "memory.notice.excludedChannels": {},
+  "memory.notice.humanDirectMessages": {},
+  "memory.notice.loadError": {},
+  "memory.notice.memoryItemText": {},
+  "memory.notice.model": {},
+  "memory.notice.never": {},
+  "memory.notice.none": {},
+  "memory.notice.off": {},
+  "memory.notice.on": {},
+  "memory.notice.otherSent": {},
+  "memory.notice.otherSkipped": {},
+  "memory.notice.paused": {},
+  "memory.notice.pausedMembersDms": {},
+  "memory.notice.provider": {},
+  "memory.notice.sends": {},
+  "memory.notice.topicSummaryInput": {},
+  "memory.notice.unconfigured": {},
+  "memory.notice.unknown": {},
+  "memory.notice.unset": {},
+  "memory.reset.absent": {},
+  "memory.reset.audit": {},
+  "memory.reset.busy": {},
+  "memory.reset.confirm": {},
+  "memory.reset.counts": {
+    "digests": "number",
+    "items": "number",
+    "proposals": "number",
+    "servings": "number",
+    "topics": "number"
+  },
+  "memory.reset.deletes": {},
+  "memory.reset.done": {
+    "epoch": "number"
+  },
+  "memory.reset.error": {},
+  "memory.reset.forbidden": {},
+  "memory.reset.forgotten": {},
+  "memory.reset.fromNow": {},
+  "memory.reset.label": {
+    "word": "string"
+  },
+  "memory.reset.lead": {},
+  "memory.reset.offline": {},
+  "memory.reset.open": {},
+  "memory.reset.running": {},
+  "memory.reset.stale": {},
+  "memory.reset.submit": {},
+  "memory.reset.switches": {},
+  "memory.reset.unauthorized": {},
+  "memory.reset.word": {},
+  "memory.settings.absent": {},
+  "memory.settings.admin": {},
+  "memory.settings.ask": {},
+  "memory.settings.blocked": {},
+  "memory.settings.channels": {},
+  "memory.settings.confirm": {},
+  "memory.settings.denied": {},
+  "memory.settings.disabled": {},
+  "memory.settings.enable": {},
+  "memory.settings.enableHint": {},
+  "memory.settings.exclude": {},
+  "memory.settings.excludeHint": {},
+  "memory.settings.forbidden": {},
+  "memory.settings.invalid": {},
+  "memory.settings.lead": {},
+  "memory.settings.loadError": {},
+  "memory.settings.mine": {},
+  "memory.settings.mineHint": {},
+  "memory.settings.notice": {},
+  "memory.settings.noticeTitle": {},
+  "memory.settings.pause": {},
+  "memory.settings.pauseHint": {},
+  "memory.settings.pauseMine": {},
+  "memory.settings.pauseOff": {},
+  "memory.settings.pauseOn": {},
+  "memory.settings.resetTitle": {},
+  "memory.settings.review": {},
+  "memory.settings.saveError": {},
+  "memory.settings.unconfigured": {},
+  "memory.settings.unsupported": {},
+  "memory.settings.workspace": {},
   "mobile.addMember.addHint": {},
   "mobile.addMember.adding": {},
   "mobile.addMember.close": {},
@@ -18255,6 +18511,126 @@ export interface MessageArgs {
   "memberList.search.placeholder": Record<string, never>;
   "memberList.search.placeholderGuest": Record<string, never>;
   "memberList.state.offline": Record<string, never>;
+  "memory.browser.absent": Record<string, never>;
+  "memory.browser.active": Record<string, never>;
+  "memory.browser.all": Record<string, never>;
+  "memory.browser.allChannels": Record<string, never>;
+  "memory.browser.allKinds": Record<string, never>;
+  "memory.browser.back": Record<string, never>;
+  "memory.browser.channel": Record<string, never>;
+  "memory.browser.chooseStatus": Record<string, never>;
+  "memory.browser.clear": Record<string, never>;
+  "memory.browser.commitment": Record<string, never>;
+  "memory.browser.decision": Record<string, never>;
+  "memory.browser.detail": Record<string, never>;
+  "memory.browser.edited": { name: string };
+  "memory.browser.empty": Record<string, never>;
+  "memory.browser.emptyDetail": Record<string, never>;
+  "memory.browser.fact": Record<string, never>;
+  "memory.browser.failed": Record<string, never>;
+  "memory.browser.history": Record<string, never>;
+  "memory.browser.kind": Record<string, never>;
+  "memory.browser.lead": Record<string, never>;
+  "memory.browser.limit": { count: number };
+  "memory.browser.list": Record<string, never>;
+  "memory.browser.listView": Record<string, never>;
+  "memory.browser.more": Record<string, never>;
+  "memory.browser.noMatch": Record<string, never>;
+  "memory.browser.noMatchDetail": Record<string, never>;
+  "memory.browser.offline": Record<string, never>;
+  "memory.browser.paused": Record<string, never>;
+  "memory.browser.personal": Record<string, never>;
+  "memory.browser.pick": Record<string, never>;
+  "memory.browser.placeholder": Record<string, never>;
+  "memory.browser.preference": Record<string, never>;
+  "memory.browser.procedure": Record<string, never>;
+  "memory.browser.search": Record<string, never>;
+  "memory.browser.settings": Record<string, never>;
+  "memory.browser.status": Record<string, never>;
+  "memory.browser.timeline": Record<string, never>;
+  "memory.browser.title": Record<string, never>;
+  "memory.browser.unknownEditor": Record<string, never>;
+  "memory.browser.view": Record<string, never>;
+  "memory.notice.absent": Record<string, never>;
+  "memory.notice.agentDmMessageText": Record<string, never>;
+  "memory.notice.attachments": Record<string, never>;
+  "memory.notice.authorDisplayName": Record<string, never>;
+  "memory.notice.channelMessageText": Record<string, never>;
+  "memory.notice.defaultModel": Record<string, never>;
+  "memory.notice.deletedMessages": Record<string, never>;
+  "memory.notice.digestText": Record<string, never>;
+  "memory.notice.embeddings": { model: string };
+  "memory.notice.excludedChannels": Record<string, never>;
+  "memory.notice.humanDirectMessages": Record<string, never>;
+  "memory.notice.loadError": Record<string, never>;
+  "memory.notice.memoryItemText": Record<string, never>;
+  "memory.notice.model": Record<string, never>;
+  "memory.notice.never": Record<string, never>;
+  "memory.notice.none": Record<string, never>;
+  "memory.notice.off": Record<string, never>;
+  "memory.notice.on": Record<string, never>;
+  "memory.notice.otherSent": Record<string, never>;
+  "memory.notice.otherSkipped": Record<string, never>;
+  "memory.notice.paused": Record<string, never>;
+  "memory.notice.pausedMembersDms": Record<string, never>;
+  "memory.notice.provider": Record<string, never>;
+  "memory.notice.sends": Record<string, never>;
+  "memory.notice.topicSummaryInput": Record<string, never>;
+  "memory.notice.unconfigured": Record<string, never>;
+  "memory.notice.unknown": Record<string, never>;
+  "memory.notice.unset": Record<string, never>;
+  "memory.reset.absent": Record<string, never>;
+  "memory.reset.audit": Record<string, never>;
+  "memory.reset.busy": Record<string, never>;
+  "memory.reset.confirm": Record<string, never>;
+  "memory.reset.counts": { digests: number; items: number; proposals: number; servings: number; topics: number };
+  "memory.reset.deletes": Record<string, never>;
+  "memory.reset.done": { epoch: number };
+  "memory.reset.error": Record<string, never>;
+  "memory.reset.forbidden": Record<string, never>;
+  "memory.reset.forgotten": Record<string, never>;
+  "memory.reset.fromNow": Record<string, never>;
+  "memory.reset.label": { word: string };
+  "memory.reset.lead": Record<string, never>;
+  "memory.reset.offline": Record<string, never>;
+  "memory.reset.open": Record<string, never>;
+  "memory.reset.running": Record<string, never>;
+  "memory.reset.stale": Record<string, never>;
+  "memory.reset.submit": Record<string, never>;
+  "memory.reset.switches": Record<string, never>;
+  "memory.reset.unauthorized": Record<string, never>;
+  "memory.reset.word": Record<string, never>;
+  "memory.settings.absent": Record<string, never>;
+  "memory.settings.admin": Record<string, never>;
+  "memory.settings.ask": Record<string, never>;
+  "memory.settings.blocked": Record<string, never>;
+  "memory.settings.channels": Record<string, never>;
+  "memory.settings.confirm": Record<string, never>;
+  "memory.settings.denied": Record<string, never>;
+  "memory.settings.disabled": Record<string, never>;
+  "memory.settings.enable": Record<string, never>;
+  "memory.settings.enableHint": Record<string, never>;
+  "memory.settings.exclude": Record<string, never>;
+  "memory.settings.excludeHint": Record<string, never>;
+  "memory.settings.forbidden": Record<string, never>;
+  "memory.settings.invalid": Record<string, never>;
+  "memory.settings.lead": Record<string, never>;
+  "memory.settings.loadError": Record<string, never>;
+  "memory.settings.mine": Record<string, never>;
+  "memory.settings.mineHint": Record<string, never>;
+  "memory.settings.notice": Record<string, never>;
+  "memory.settings.noticeTitle": Record<string, never>;
+  "memory.settings.pause": Record<string, never>;
+  "memory.settings.pauseHint": Record<string, never>;
+  "memory.settings.pauseMine": Record<string, never>;
+  "memory.settings.pauseOff": Record<string, never>;
+  "memory.settings.pauseOn": Record<string, never>;
+  "memory.settings.resetTitle": Record<string, never>;
+  "memory.settings.review": Record<string, never>;
+  "memory.settings.saveError": Record<string, never>;
+  "memory.settings.unconfigured": Record<string, never>;
+  "memory.settings.unsupported": Record<string, never>;
+  "memory.settings.workspace": Record<string, never>;
   "mobile.addMember.addHint": Record<string, never>;
   "mobile.addMember.adding": Record<string, never>;
   "mobile.addMember.close": Record<string, never>;
