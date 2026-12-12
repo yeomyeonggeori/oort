@@ -4,7 +4,8 @@
 >
 > **This document is the product.** An agent working on the **user's own
 > machine**, under the **user's own instruction**, reads this file and brings
-> oort up without a human at the terminal. The human opens a browser.
+> oort up without a human at the terminal, except one line: the human reads
+> the owner password in their own terminal (§2.6). The human opens a browser.
 >
 > Readers of this playbook are operators, not a particular product. Example
 > harnesses (a list, not a dependency): Claude Code, Codex, Grok Bot, any
@@ -245,8 +246,9 @@ COMPOSE_PROJECT_NAME=oort-local \
 **Do not regenerate secrets** if the file already exists — a migrated DB will
 not match new passwords. A second run reprints the file location only.
 
-Never `cat` or `grep` the env file to stdout. Read a single key in the shell
-when login needs it, and keep the value in a variable.
+Never `cat` or `grep` the env file to stdout. Read a single non-secret key
+(a port) in the shell when a command needs it, and keep it in a variable.
+Secret values, the owner password among them, stay with the human (§2.6).
 
 **Gate:**
 
@@ -319,9 +321,11 @@ Open the URL the generator printed — default **`http://localhost:<MOMO_WEB_POR
 There is no workspace field until you expand **Log in to another workspace**.
 Skip that on a first self-host.
 
-**Secret values stay with the human.** The agent does not read a value out
-of a `*.secrets.env` file — no read or `cat` of it, and no `grep` or `awk`
-that prints a value; a harness may refuse that read outright. The agent works
+**Secret values stay with the human.** The agent does not read a secret
+value (password, key, token) out of a `*.secrets.env` file — no read or
+`cat` of the file, and no `grep` or `awk` that prints or loads a secret; a
+harness may refuse that read outright. Non-secret keys such as
+`MOMO_WEB_PORT` are still read by name in later blocks. The agent works
 from key names and presence: the §2.5 doctor row `env.required_keys` passes
 only when the generator keys are there (the password key, or in a claim env
 the claim key) and prints no value. Hand the human two lines and wait:
@@ -3032,8 +3036,10 @@ Doctor exit **2** (blocker) → do not hand off. Exit **1** (major-only) →
 do not hand off on Local/VPS/Grok Bot install; fix then re-run. Preflight
 `skip` on stack before first `up` is expected.
 
-Login `invalid credentials`: use the generator's email and the password
-key in the env file. Read it in the shell; do not paste it into chat.
+Login `invalid credentials`: use the generator's email. The password stays
+with the human: they check the value in their own terminal, and the agent
+checks only that the key is there with the §2.6 `! grep -c` line. The agent
+does not read the value in its shell or paste it into chat.
 Password rotation (every session logs out) is in
 [`SELF_HOST.md`](SELF_HOST.md) — do not invent a new password in chat.
 
