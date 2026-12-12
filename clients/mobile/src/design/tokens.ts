@@ -631,6 +631,7 @@ export const font = {
 export const reactionPill = {
   faceHeight: 20,
   tailGap: 6,
+  controlPadX: 5,
   rim: 2,
   emoji: {fontSize: 14},
   countGap: 3,

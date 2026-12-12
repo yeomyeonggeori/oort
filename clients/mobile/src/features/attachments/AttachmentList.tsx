@@ -1,3 +1,4 @@
+import {attachmentLayout} from '@momo/core/features/attachments/attachmentLayout';
 import {
   ATTACH_COPY,
   attachmentDisplayName,
@@ -21,6 +22,7 @@ import {
   Text,
   View,
   type GestureResponderEvent,
+  type LayoutChangeEvent,
   type ViewStyle,
 } from 'react-native';
 import {
@@ -33,7 +35,9 @@ import {
   type Palette,
 } from '../../design/tokens';
 import {OutlineButton, PrimaryButton, Sentence} from '../../design/atoms';
-import { usePalette, useStyles } from '../../design/theme';
+import type {PhoneShape} from '../conversation/groupEnds';
+import {bubbleFor, conversationFloor} from '../conversation/bubble';
+import { useStyles, useTheme } from '../../design/theme';
 import {
   CONV_ICONS,
   CONV_ICON_SIZE,
@@ -51,7 +55,7 @@ import {
   type MeasuredSize,
 } from './content';
 import { AttachmentViewer } from './AttachmentViewer';
-import { VideoPosterCard } from './VideoPosterCard';
+import { posterSize, VideoPosterCard } from './VideoPosterCard';
 import {useHeroSources} from './heroSource';
 import type {StageRect} from '@momo/core/lib/stageTransition';
 import {
@@ -150,8 +154,9 @@ function ImageTile({
   onOpen,
   registerSource,
   maxWidth,
-  edge,
+  edge, photoEdge,
 }: {
+  photoEdge?: (height: number) => ViewStyle;
   edge?: ViewStyle;
   workspaceId: string;
   channelId: string;
@@ -227,6 +232,8 @@ function ImageTile({
         )
       : { width: singleMax, aspectRatio: PREVIEW_ASPECT_RATIO };
 
+  const clip = photoEdge?.('height' in frameStyle ? frameStyle.height : frameStyle.width / frameStyle.aspectRatio) ?? edge;
+
   const onPress = (event?: GestureResponderEvent) => {
     event?.stopPropagation();
     if (gesture?.consumeTap()) return;
@@ -240,13 +247,13 @@ function ImageTile({
       {...gesture?.pressTiming}
       onLongPress={gesture?.onLongPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.imageItem, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.imageItem, photoEdge && clip, pressed && styles.pressed]}
       testID="attachment-item"
     >
       <View
         ref={node => registerSource(attachment.id, node)}
         collapsable={false}
-        style={[styles.previewFrame, frameStyle, edge]}
+        style={[styles.previewFrame, frameStyle, clip]}
         testID="attachment-preview"
         accessibilityLabel={
           preview.status === 'loading'
@@ -359,8 +366,9 @@ function FileCard({
   gesture,
   onPlay,
   maxWidth,
-  edge,
+  edge, bubbleCard,
 }: {
+  bubbleCard?: boolean;
   edge?: ViewStyle;
   workspaceId: string;
   channelId: string;
@@ -372,7 +380,7 @@ function FileCard({
   maxWidth?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const palette = usePalette();
+  const {palette, bubble, signal} = useTheme();
   const formatMessage = useFormatMessage();
   const label = attachmentDisplayName(formatMessage, attachment);
   const meta = attachmentMetaLine(formatMessage, attachment);
@@ -453,6 +461,7 @@ function FileCard({
     <View
       style={[
         styles.fileCardOuter, edge,
+        bubbleCard ? {backgroundColor: bubbleFor(palette, bubble, signal).other.bg} : styles.outlined,
         maxWidth !== undefined && maxWidth < CONV.fileMaxWidth ? {maxWidth} : null,
       ]}
       testID="attachment-file-card"
@@ -476,7 +485,7 @@ function FileCard({
         style={({pressed}) => [styles.fileCardHeader, pressed && styles.pressed]}
         testID="attachment-item"
       >
-        <View style={styles.fileIcon} testID="attachment-card-icon">
+        <View style={[styles.fileIcon, bubbleCard && {backgroundColor: conversationFloor(palette)}]} testID="attachment-card-icon">
           {isImageMime(attachment.mime) ? (
             <Text style={styles.fileIconText}>▧</Text>
           ) : isVideo ? (
@@ -671,8 +680,10 @@ export function AttachmentList({
   side = 'end',
   bleed = 0,
   themeCard,
-  join, followed,
+  join, followed, shape, onPillAnchor,
 }: {
+  shape?: PhoneShape;
+  onPillAnchor?: (width: number, emojiOnly: boolean) => void;
   join?: BodyJoin;
   followed?: boolean;
   channelId: string;
@@ -735,6 +746,29 @@ export function AttachmentList({
   // 파일 칸은 그릇 폭의 100%(상한 250)라 옆에 시각 칸이 서는 줄에서는 그 폭을 못 박아 준다 — 사진 · 영상은 제 크기가 있다.
   const fileWidth = Math.min(CONV.fileMaxWidth, maxWidth ?? CONV.fileMaxWidth);
   const mineSide = side === 'start' && trailing !== undefined;
+  const grouped = images.length <= 1 && !cardIds?.size ? shape : undefined;
+  const sizes = videos.map(video => attachmentMediaOf(video)?.hasPoster ? posterSize(video, maxWidth) : undefined);
+  const layoutInput = grouped && {
+    mine: grouped.mine, cornerPosition: grouped.cornerPosition,
+    radius: grouped.mine ? grouped.corners.topLeft : grouped.corners.topRight,
+    tileSizes: {2: ATTACHMENT_INLINE_IMAGE.tile, 3: ATTACHMENT_INLINE_IMAGE.tileSmall},
+    cards: [...sizes.map(size => size ? 'video' as const : 'file' as const), ...files.map(() => 'file' as const)],
+    cardHeights: sizes.map(size => size?.height),
+  };
+  // 사진 높이는 ImageTile이 안다. 카드만 먼저 셀 때는 앞 사진과 맞닿는 윗모서리를 잇는다.
+  const cards = layoutInput && layoutInput.cards.length ? attachmentLayout({
+    ...layoutInput, photoCount: 0,
+    cornerPosition: !images.length ? layoutInput.cornerPosition
+      : layoutInput.cornerPosition === 'first' || layoutInput.cornerPosition === 'middle' ? 'middle' : 'last',
+  }) : undefined;
+  const edgeOf = ({corners}: ReturnType<typeof attachmentLayout>[number]): ViewStyle => ({
+    borderTopLeftRadius: corners.topLeft, borderTopRightRadius: corners.topRight,
+    borderBottomLeftRadius: corners.bottomLeft, borderBottomRightRadius: corners.bottomRight,
+  });
+  const photoEdge = layoutInput ? (photoHeight: number) =>
+    edgeOf(attachmentLayout({...layoutInput, photoCount: images.length, photoHeight})[0]) : undefined;
+  const measure = grouped && onPillAnchor ? (event: LayoutChangeEvent) =>
+    onPillAnchor(event.nativeEvent.layout.width, false) : undefined;
   // 내 글의 사진 묶음(#6365 · #6413): 덜 찬 마지막 줄도 오른쪽 맞춤(`justifyContent: 'flex-end'` — 줄마다 오른쪽 끝에 붙는다). 줄 바꿈 상자는 두 줄 이상이면 가용 폭을 다 받아 오른쪽에 틈이 생긴다 — 타일이 채우는 폭으로 못 박아 오른쪽 끝을 말풍선과 맞춘다.
   // 본문 칸 왼쪽 밖(`bleed`)까지 쓰는 줄이라 폭 상한이 없으면 넓은 폰에서 한 줄에 네 장이 서므로, 열 수 · 타일(`gridTile`) 값으로 폭을 정한다.
   const imageEdge = (index: number) => {
@@ -760,7 +794,7 @@ export function AttachmentList({
       // 내 글(#6365): 모든 칸이 오른쪽 끝 줄에 선다. 시각 칸은 맨 아래 칸의 왼쪽(시각이 없으면 `null` — 줄 모양은 그대로).
       <View style={[styles.trailingLine, styles.trailingLineStart, {marginLeft: -bleed}]} testID="attachment-trailing-line">
         {at === lastAt ? trailing : null}
-        <View style={[styles.trailingChunk, width === undefined ? null : {width}]}>
+        <View onLayout={at === lastAt ? measure : undefined} style={[styles.trailingChunk, width === undefined ? null : {width}]}>
           {renderContent ? renderContent(node) : node}
         </View>
       </View>
@@ -768,12 +802,12 @@ export function AttachmentList({
       node
     ) : (
       <View style={styles.trailingLine} testID="attachment-trailing-line">
-        <View style={[styles.trailingChunk, width === undefined ? null : {width}]}>{node}</View>
+        <View onLayout={measure} style={[styles.trailingChunk, width === undefined ? null : {width}]}>{node}</View>
         {trailing}
       </View>
     );
   return (
-    <View style={[styles.list, join && styles.joined, muted && styles.muted]} testID="attachment-list">
+    <View style={[styles.list, (join || grouped) && styles.joined, muted && styles.muted]} testID="attachment-list">
       {images.length > 0 ? withTrailing(
         <View style={[styles.imageGroup, mineSide ? mineGroup : null]} testID="attachment-image-group">
           {images.map((attachment, position) => (
@@ -783,6 +817,7 @@ export function AttachmentList({
               channelId={channelId}
               attachment={attachment}
               edge={imageEdge(position)}
+              photoEdge={photoEdge}
               layout={layout}
               gesture={gesture}
               registerSource={sources.register}
@@ -801,22 +836,24 @@ export function AttachmentList({
         'images',
       ) : null}
       {videos.map((attachment, position) => {
+        const size = sizes[position];
+        const edge = cards && edgeOf(cards[position]);
         const open = () =>
           setViewing({ index: images.length + position, origin: null, pending: false });
         return (
           <React.Fragment key={attachment.id}>
             {withTrailing(
-              attachmentMediaOf(attachment)?.hasPoster === true ? (
+              size ? (
                 <VideoPosterCard
                   workspaceId={workspaceId}
                   channelId={channelId}
                   attachment={attachment}
                   gesture={gesture}
                   onOpen={open}
-                  maxWidth={maxWidth}
+                  size={size} edge={edge}
                 />
               ) : (
-                <FileCard
+                <FileCard edge={edge} bubbleCard={!!cards}
                   workspaceId={workspaceId}
                   channelId={channelId}
                   attachment={attachment}
@@ -826,7 +863,7 @@ export function AttachmentList({
                 />
               ),
               `v${position}`,
-              attachmentMediaOf(attachment)?.hasPoster === true ? undefined : fileWidth,
+              size ? undefined : fileWidth,
             )}
           </React.Fragment>
         );
@@ -834,7 +871,8 @@ export function AttachmentList({
       {files.map((attachment, position) => {
         const fileCard = (
           <FileCard
-            edge={join?.edge(position === files.length - 1 && !followed)}
+            bubbleCard={!!cards}
+            edge={cards ? edgeOf(cards[videos.length + position]) : join?.edge(position === files.length - 1 && !followed)}
             workspaceId={workspaceId}
             channelId={channelId}
             attachment={attachment}
@@ -890,12 +928,14 @@ const buildStyles = (color: Palette) =>
     fileCardOuter: {
       width: '100%',
       maxWidth: CONV.fileMaxWidth,
+      overflow: 'hidden',
+    },
+    outlined: {
       borderRadius: CONV.fileRadius,
       borderWidth: 1,
       borderColor: color.border,
       backgroundColor: color.surface,
       boxShadow: color.elevationRest,
-      overflow: 'hidden',
     },
     fileCardHeader: {
       width: '100%',

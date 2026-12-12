@@ -112,14 +112,14 @@ export function mineTimeHost(facts: {
   return null;
 }
 
-export type PhoneShape = Pick<NonNullable<ReturnType<typeof bubbleLayout>[number]>, 'corners' | 'shapePosition' | 'showName' | 'avatarSize'> & {
+export type PhoneShape = Pick<NonNullable<ReturnType<typeof bubbleLayout>[number]>, 'corners' | 'cornerPosition' | 'shapePosition' | 'showName' | 'avatarSize'> & {
   conversation: Parameters<typeof bubbleLayout>[0]['conversation'];
   mine: boolean;
 };
 
 export function samePhoneShape(left?: PhoneShape, right?: PhoneShape): boolean {
   if (left === right) return true;
-  if (!left || !right || left.shapePosition !== right.shapePosition) return false;
+  if (!left || !right || left.shapePosition !== right.shapePosition || left.cornerPosition !== right.cornerPosition) return false;
   if (left.conversation !== right.conversation || left.mine !== right.mine ||
     left.showName !== right.showName || left.avatarSize !== right.avatarSize) return false;
   const a = left.corners;
