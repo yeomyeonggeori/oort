@@ -336,6 +336,11 @@ describe.skipIf(ENGINES.length === 0)("보내는 중 줄의 보내기 표시 자
             return rects[rects.length - 1]!;
           };
           const mid = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+          // Range의 글자 상자는 글꼴에 따라 줄 가운데와 어긋난다. 이 본문은 안 여백 없이 같은 높이의 글줄만 담는다.
+          const lastLineCenter = (id: string) => {
+            const paragraph = el(id);
+            return paragraph.getBoundingClientRect().bottom - parseFloat(getComputedStyle(paragraph).lineHeight) / 2;
+          };
           const shown = (id: string) => getComputedStyle(el(id)).visibility === "visible" && el(id).hasAttribute("data-shown");
           const rows = ["short", "long"].map((kind) => {
             const fail = box(`${kind}-fail-shape`), quiet = box(`${kind}-quiet-shape`);
@@ -348,8 +353,8 @@ describe.skipIf(ENGINES.length === 0)("보내는 중 줄의 보내기 표시 자
               // 시각이 보이는 줄의 시계: 시각 글자 바깥 6 · 시각 줄 가운데 · 점은 시계 바깥 4.
               clock: [time.left - clock.right, clock.left - box(`${kind}-clock-dots`).right, clock.width, mid(clock) - mid(time)],
               // 시각이 없는 줄의 시계: 말풍선에서 16(다시 보내기 자리) · 마지막 글줄 가운데.
-              quiet: [quiet.left - still.right, mid(still) - mid(textBox(`${kind}-quiet-text`))],
-              fail: [fail.left - g1.right, g1.left - g2.right, g1.width, mid(g1) - mid(textBox(`${kind}-fail-text`)), mid(g2) - mid(g1)],
+              quiet: [quiet.left - still.right, mid(still) - lastLineCenter(`${kind}-quiet-text`)],
+              fail: [fail.left - g1.right, g1.left - g2.right, g1.width, mid(g1) - lastLineCenter(`${kind}-fail-text`), mid(g2) - mid(g1)],
               hit: [Math.round(b1.width), Math.round(b1.height), fail.left - b1.right, b1.left - b2.right, mid(b1) - mid(g1), (b1.left + b1.right) / 2 - (g1.left + g1.right) / 2],
               heights: ["none", "clock", "fail", "quiet"].map((mark) => box(`${kind}-${mark}`).height),
               widths: ["none", "clock", "fail", "quiet"].map((mark) => box(`${kind}-${mark}-shape`).width),
