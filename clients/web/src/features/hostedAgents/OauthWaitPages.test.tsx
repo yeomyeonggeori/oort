@@ -426,3 +426,133 @@ describe("주소 연결 만들기 ② (#6917)", () => {
     expect(after?.oauthAvailable).toBe(true);
   });
 });
+
+// #7058 (#6952 검수 M3): 5초 확인 한 번의 실패로 「불러오지 못했어요」 장이 서지 않는다.
+describe("자동 확인의 실패 (#7058)", () => {
+  const fail = () => fetchMock.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
+
+  it("한 번 실패로는 X-3 · 「지금 확인」 초점 그대로, 실패 사이에 성공이 끼면 다시 세고, 잇달아 셋이면 「불러오지 못했어요」", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 60 * 60_000 }));
+    await tick(0);
+    expect(reads()).toBe(1);
+    const check = q("oauth-check") as HTMLElement;
+    act(() => check.focus());
+    fail();
+    await tick(5_000);
+    expect(reads()).toBe(2);
+    expect(step()).toBe("waiting");
+    expect(q("oauth-retry")).toBeNull();
+    expect(q("oauth-check")).toBe(check);
+    expect(document.activeElement).toBe(check);
+    fail();
+    await tick(5_000);
+    expect(q("oauth-retry")).toBeNull();
+    // 셋째는 성공: 센 것이 처음으로 돌아간다.
+    await tick(5_000);
+    fail();
+    await tick(5_000);
+    fail();
+    await tick(5_000);
+    expect(reads()).toBe(6);
+    expect(q("oauth-retry")).toBeNull();
+    expect(document.activeElement).toBe(check);
+    fail();
+    await tick(5_000);
+    expect(reads()).toBe(7);
+    expect(q("oauth-retry")).not.toBeNull();
+    expect(q("oauth-check")).toBeNull();
+    // 스스로 도는 확인은 계속되고, 되면 X-3으로 돌아온다.
+    await tick(5_000);
+    expect(reads()).toBe(8);
+    expect(q("oauth-retry")).toBeNull();
+    expect(q("oauth-check")).not.toBeNull();
+  });
+
+  it("사람이 누른 확인이 실패하면 한 번에 「불러오지 못했어요」다", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 60 * 60_000 }));
+    await tick(0);
+    expect(reads()).toBe(1);
+    fail();
+    act(() => fireEvent.click(q("oauth-check") as HTMLElement));
+    await tick(0);
+    expect(reads()).toBe(2);
+    expect(q("oauth-retry")).not.toBeNull();
+  });
+
+  it("오래 걸린 요청 하나에 5초 확인이 여럿 겹쳐 실패해도 실패는 한 번으로 센다", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 60 * 60_000 }));
+    await tick(0);
+    expect(reads()).toBe(1);
+    let release: () => void = () => {};
+    fetchMock.mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (release = done));
+      return new Response("{}", { status: 503 });
+    });
+    await tick(5_000);
+    await tick(5_000);
+    await tick(5_000);
+    expect(reads()).toBe(2);
+    await act(async () => release());
+    await tick(0);
+    expect(q("oauth-retry")).toBeNull();
+    expect(step()).toBe("waiting");
+  });
+});
+
+// #7058 (#6958 착륙 뒤): 만들기 400은 서버의 안정 코드로 가른다. 응답 꼴은 서버 오류 봉투 그대로다.
+describe("만들기 400 가르기 (#7058)", () => {
+  const refuse = (error: Record<string, string>) =>
+    fetchMock.mockImplementationOnce(async () =>
+      new Response(JSON.stringify({ error }), { status: 400, headers: { "Content-Type": "application/json" } })
+    );
+  async function toName() {
+    mount(pending({ authorizationExpiresAtMs: T0 + 2 * 60_000 }));
+    await tick(0);
+    expect(step()).toBe("expired");
+    act(() => fireEvent.click(q("oauth-restart") as HTMLElement));
+    act(() => {
+      fireEvent.change(q("oauth-display-name") as HTMLElement, { target: { value: "Helper" } });
+      fireEvent.change(q("oauth-handle") as HTMLElement, { target: { value: "helper2" } });
+    });
+  }
+  const submit = async () => {
+    act(() => fireEvent.click(q("oauth-submit") as HTMLElement));
+    await tick(0);
+  };
+  const fieldError = (id: string) => document.getElementById(`${id}-error`);
+
+  it("hosted_oauth_disabled일 때만 「주소 연결을 받지 않아요」, 코드 없는 400은 일반 거절 문장이다", async () => {
+    await toName();
+    refuse({ message: "authMode must equal static_bearer", code: "hosted_oauth_disabled" });
+    await submit();
+    expect(step()).toBe("name");
+    expect(q("oauth-create-failed")?.textContent).toContain("isn’t accepting address connections");
+    expect(fieldError("oauth-display-name")).toBeNull();
+    expect(fieldError("oauth-handle")).toBeNull();
+    refuse({ message: "authMode must equal static_bearer" });
+    await submit();
+    expect(q("oauth-create-failed")?.textContent).not.toContain("isn’t accepting address connections");
+    expect(q("oauth-create-failed")?.textContent).toContain("이름이나 핸들을 서버가 거절했어요");
+  });
+
+  it("이름 · 핸들 거절은 띠가 아니라 그 칸 옆 오류이고, 그 칸을 고치면 걷힌다", async () => {
+    await toName();
+    refuse({ message: "displayName is required", code: "display_name_invalid" });
+    await submit();
+    expect(q("oauth-create-failed")).toBeNull();
+    expect(fieldError("oauth-display-name")?.textContent).toBe("Enter a display name.");
+    expect(q("oauth-display-name")?.getAttribute("aria-invalid")).toBe("true");
+    expect(fieldError("oauth-handle")).toBeNull();
+    act(() => fireEvent.change(q("oauth-display-name") as HTMLElement, { target: { value: "Helper Two" } }));
+    expect(fieldError("oauth-display-name")).toBeNull();
+    refuse({ message: "handle must be 2-32 chars of a-z, 0-9, _ or -", code: "handle_invalid" });
+    await submit();
+    expect(q("oauth-create-failed")).toBeNull();
+    expect(fieldError("oauth-handle")?.textContent).toBe(
+      "Handle must be 2 to 32 characters using lowercase letters, numbers, hyphens, or underscores."
+    );
+    expect(fieldError("oauth-display-name")).toBeNull();
+    act(() => fireEvent.change(q("oauth-handle") as HTMLElement, { target: { value: "helper3" } }));
+    expect(fieldError("oauth-handle")).toBeNull();
+  });
+});
