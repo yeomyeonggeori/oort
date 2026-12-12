@@ -83,11 +83,12 @@ function show(on: boolean, channelKind: "dm" | "public", dmGroup: DmGroupFacts |
 }
 const sides = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>("[data-testid=\"timeline-message\"]"), (row) => row.dataset.bubbleSide ?? "line");
 
-describe("웹 말풍선 ① 배선 — 스위치 뒤 · DM만", () => {
+describe("웹 말풍선 ① · ② 배선 — 스위치 뒤 · DM과 채널", () => {
   it("스위치가 꺼져 있으면 DM도 줄 꼴 그대로다", () => {
     const el = show(false, "dm");
     expect(sides(el)).toEqual(["line", "line", "line"]);
     expect(el.querySelector("[data-testid=\"bubble-line\"]")).toBeNull();
+    expect(el.querySelector(".bubble-lane")).toBeNull();
   });
 
   it("켜면 DM의 글 줄만 말풍선이고, 시스템 줄은 말풍선이 아니며 줄 꼴 사진 · 머리가 없다", () => {
@@ -96,10 +97,14 @@ describe("웹 말풍선 ① 배선 — 스위치 뒤 · DM만", () => {
     expect(el.querySelectorAll("[data-testid=\"bubble-line\"]")).toHaveLength(3);
     expect(el.querySelector("[data-testid=\"timeline-message\"] [data-testid=\"row-avatar\"]")).toBeNull();
     expect(el.querySelector("[data-testid=\"bubble-name\"]")).toBeNull();
+    // 날짜 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다(#6937 검수 M5).
+    expect(Array.from(el.querySelectorAll(".bubble-lane > [data-testid]"), (row) => row.getAttribute("data-testid"))).toEqual(["day-divider", "system-line"]);
   });
 
-  it("켜도 채널은 줄 꼴이다(다음 조각)", () => {
-    expect(sides(show(true, "public"))).toEqual(["line", "line", "line"]);
+  it("켜면 채널도 말풍선이고, 받은 묶음의 첫 말풍선 위에 이름을 둔다 (시안 D-3b)", () => {
+    const el = show(true, "public");
+    expect(sides(el)).toEqual(["other", "other", "mine"]);
+    expect(Array.from(el.querySelectorAll("[data-testid=\"bubble-name\"]"), (name) => name.textContent)).toEqual(["상대", "상대"]);
   });
 
   it("여러 사람 DM은 받은 묶음의 첫 말풍선 위에 이름을 둔다", () => {
