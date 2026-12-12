@@ -7249,6 +7249,24 @@ pub struct WebhookRevokeResponse {
     pub revoked: bool,
 }
 
+/// Redacted raw JSON payload stored for a `raw_json` webhook message (#6711).
+/// Returned only to a current member of the message's channel with `no-store`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookRawPayloadResponse {
+    pub id: String,
+    pub message_id: String,
+    pub channel_id: String,
+    pub installation_id: String,
+    pub receipt_id: String,
+    pub payload: serde_json::Value,
+    pub payload_bytes: i32,
+    pub redacted_count: i32,
+    pub truncated_string_count: i32,
+    pub created_at_ms: i64,
+    pub expires_at_ms: i64,
+}
+
 // ---------------------------------------------------------------------------
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------

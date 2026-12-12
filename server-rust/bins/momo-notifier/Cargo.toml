@@ -39,6 +39,9 @@ momo-t3 = { path = "../../crates/momo-t3" }
 # the id-only payload. This crate still owns no SQL.
 momo-outbox = { path = "../../crates/momo-outbox" }
 momo-push = { path = "../../crates/momo-push" }
+# #6711: raw JSON webhook payload retention sweep (two-pool: notifier column
+# SELECT discovery -> RLS-bound momo_app DELETE). Still owns no SQL.
+momo-webhook = { path = "../../crates/momo-webhook" }
 # `sign_base64` — the Ed25519 the relay authenticates this server by. Reused
 # rather than re-implemented so there is one signing primitive in the workspace.
 momo-wire = { path = "../../crates/momo-wire" }
@@ -67,8 +70,6 @@ serde.workspace = true
 # signed request the notifier really sends can be inspected.
 # #3591: the migration-123 member trigger is exercised through the real lifecycle API.
 momo-settings = { path = "../../crates/momo-settings" }
-# #4284: the woken-not-collected conformance writes ring rows with the REAL ledger writer.
-momo-webhook = { path = "../../crates/momo-webhook" }
 # #4341 (ADR-0206 D11): the test push is driven through the REAL relay router (stub APNs,
 # loopback) so the relay's own vocabulary check, static body and refusal texts are what the
 # conformance reads — the diagnostics classify those texts, and a hand-written stand-in could
