@@ -117,9 +117,10 @@ describe('자리 셈 — 시안 3판의 간격 표', () => {
   });
 
   it.each([
-    [393, 88, false, 2],
-    [375, 83, false, 7],
-    [320, 67.6, true, 0],
+    [393, 76.25, false, 13.75],
+    [390, 75.5, true, 0],
+    [375, 71.75, true, 0],
+    [320, 58, true, 0],
   ])('폭 %d의 가장 긴 말풍선: 옆자리 %d → 아래로 %s, 누르는 자리 밀림 %d', (width, room, below, shift) => {
     const measured = sendSideRoom(longestSlot(width));
     expect(measured).toBeCloseTo(room, 1);
@@ -128,14 +129,18 @@ describe('자리 셈 — 시안 3판의 간격 표', () => {
     expect(placement.shift).toBeCloseTo(shift, 1);
   });
 
-  it('폭 375에서 다시 보내기의 누르는 자리는 말풍선 안쪽 여백으로 5 겹치고, 그 여백을 넘지 않는다', () => {
-    const placement = sendActionsPlacement(sendSideRoom(longestSlot(375)), CONV.bubblePadX);
+  it.each([[88, 2], [83, 7]])('옆자리 %d에서 누르는 자리만 %d 밀린다', (room, shift) => {
+    expect(sendActionsPlacement(room, CONV.bubblePadX)).toEqual({below: false, shift});
+  });
+
+  it('옆자리 83에서 다시 보내기의 누르는 자리는 말풍선 안쪽 여백으로 5 겹치고, 그 여백을 넘지 않는다', () => {
+    const placement = sendActionsPlacement(83, CONV.bubblePadX);
     expect(placement.shift - SEND_MARK.hitGap).toBeCloseTo(5, 1);
     expect(placement.shift - SEND_MARK.hitGap).toBeLessThanOrEqual(CONV.bubblePadX);
   });
 
-  it('지우기의 누르는 자리는 줄 그릇 안이다: 폭 393 · 375에서 왼쪽 끝이 옆자리의 끝을 넘지 않는다', () => {
-    for (const width of [393, 375]) {
+  it('지우기의 누르는 자리는 줄 그릇 안이다: 폭 393 · 430에서 왼쪽 끝이 옆자리의 끝을 넘지 않는다', () => {
+    for (const width of [393, 430]) {
       const room = sendSideRoom(longestSlot(width));
       const {shift} = sendActionsPlacement(room, CONV.bubblePadX);
       // 말풍선에서 지우기 누르는 자리의 바깥 끝까지 = 2 + 44 + 44 − 밀림.

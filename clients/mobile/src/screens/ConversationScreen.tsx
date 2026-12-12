@@ -2721,6 +2721,8 @@ export default function ConversationScreen({
 
       {thread ? (
         <ThreadPanel
+          channelKind={channel?.kind}
+          dmGroup={dmGroup}
           root={thread}
           pencilClientMsgId={threadRequest?.pencilClientMsgId}
           workspaceId={workspaceId}

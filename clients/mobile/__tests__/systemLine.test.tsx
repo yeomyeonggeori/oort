@@ -89,7 +89,7 @@ function renderTimeline(messages: Message[]) {
       messages={messages}
       directory={DIRECTORY}
       status="ready"
-      myMemberId={SELF}
+      myMemberId="viewer"
       nowMs={BASE_MS + 60_000}
     />,
   );

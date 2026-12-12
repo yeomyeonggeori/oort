@@ -30,7 +30,7 @@ const LIVE = {kind: 'huddle', v: 1, huddle_id: HUDDLE_ID, state: 'live', started
 const ENDED = {...LIVE, state: 'ended', ended_at: '2026-12-06T01:32:00Z', duration_s: 1920, participant_count: 4};
 
 function renderTimeline(messages: Message[]) {
-  return render(<Timeline messages={messages} directory={DIRECTORY} status="ready" myMemberId={SELF} nowMs={BASE_MS + 60_000} />);
+  return render(<Timeline messages={messages} directory={DIRECTORY} status="ready" myMemberId="viewer" nowMs={BASE_MS + 60_000} />);
 }
 
 afterEach(cleanup);

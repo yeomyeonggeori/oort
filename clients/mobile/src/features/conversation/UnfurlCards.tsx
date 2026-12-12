@@ -16,7 +16,7 @@ import {LINK_CARD_ICONS} from '../../design/icons';
 import {useStyles} from '../../design/theme';
 import {font, line, radius, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {CONV} from './convDesign';
+import {bubbleStack, CONV, type BodyJoin} from './convDesign';
 import {LINK_CARD} from './linkCardDesign';
 import {useLinkPreviewPreference} from './linkPreviewPreference';
 import {openLink} from './MessageBody';
@@ -156,7 +156,9 @@ export function CardView({
   onLongPress,
   eagerIcon = false,
   endInset = 0,
+  edge,
 }: {
+  edge?: ReturnType<NonNullable<BodyJoin>['edge']>;
   unfurl: UnfurlCardSource;
   preference: Exclude<UnfurlSize, 'off'>;
   rowKey: string;
@@ -238,7 +240,7 @@ export function CardView({
       delayLongPress={LONG_PRESS_MS}
       onLongPress={onLongPress ? () => onLongPress(linkCardTarget(model)) : undefined}
       onPress={() => openLink(model.url)}
-      style={({pressed}) => [styles.card, pressed && styles.cardPressed]}
+      style={({pressed}) => [styles.card, edge, pressed && styles.cardPressed]}
       testID="unfurl-card">
       {rich ? (
         <>
@@ -322,7 +324,7 @@ export function CardView({
 }
 
 /** 카드를 기다리는 자리 — 작은 카드 한 줄만큼이라, 카드가 도착해도 줄이 크게 뛰지 않는다. */
-function PendingCard(): React.JSX.Element {
+function PendingCard({edge}: {edge?: ReturnType<NonNullable<BodyJoin>['edge']>}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   return (
@@ -330,7 +332,7 @@ function PendingCard(): React.JSX.Element {
       accessibilityLabel={formatMessage('mobile.linkCard.loading')}
       accessibilityRole="progressbar"
       accessibilityState={{busy: true}}
-      style={styles.card}
+      style={[styles.card, edge]}
       testID="unfurl-pending">
       <View style={styles.compactRow}>
         <View style={styles.thumb} />
@@ -365,7 +367,9 @@ export function UnfurlCards({
   trailing,
   side = 'end',
   bleed = 0,
+  join,
 }: {
+  join?: BodyJoin;
   unfurls: readonly MessageUnfurl[];
   /** 이 카드들이 선 목록 줄의 키 — 「줄이 한 번 보였는가」(`rowViewability.ts`)를 묻는 열쇠. */
   rowKey: string;
@@ -421,7 +425,7 @@ export function UnfurlCards({
     return reserve === null ? null : lined(
       <View
         pointerEvents="none"
-        style={[styles.group, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null, {height: reserve}]}
+        style={[styles.group, join && styles.joined, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null, {height: reserve}]}
         testID="unfurl-reserve"
       />,
     );
@@ -433,13 +437,14 @@ export function UnfurlCards({
           ? undefined
           : event => rememberUnfurlHeight(messageId, event.nativeEvent.layout.height)
       }
-      style={[styles.group, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null]}
+      style={[styles.group, join && styles.joined, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null]}
       testID="unfurl-group">
-      {visible.map(unfurl =>
+      {visible.map((unfurl, i) =>
         isUnfurlPending(unfurl) ? (
-          <PendingCard key={unfurl.id} />
+          <PendingCard edge={join?.edge(i === visible.length - 1)} key={unfurl.id} />
         ) : (
           <CardView
+            edge={join?.edge(i === visible.length - 1)}
             key={unfurl.id}
             onLongPress={onLongPressCard}
             preference={preference}
@@ -454,6 +459,7 @@ export function UnfurlCards({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    joined: {...bubbleStack, marginTop: 0},
     group: {
       marginTop: space.sm,
       gap: space.sm,
