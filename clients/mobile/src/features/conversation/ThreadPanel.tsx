@@ -72,6 +72,7 @@ export function ThreadPanel({
   pencilClientMsgId,
   workspaceId,
   channelId,
+  channelKind, dmGroup,
   landOn,
   notice,
   timeline,
@@ -112,6 +113,8 @@ export function ThreadPanel({
   /** Production supplies both; isolated legacy render fixtures may omit them. */
   workspaceId?: string;
   channelId?: string;
+  channelKind?: React.ComponentProps<typeof Timeline>['channelKind'];
+  dmGroup?: React.ComponentProps<typeof Timeline>['dmGroup'];
   /**
    * 알림이 이 스레드를 열었을 때 착지할 답글 (#2569). 답글이 **다 온 뒤에** 건다 —
    * `loadReplies` 가 끝나기 전의 목록에는 루트 하나뿐이라, 그때 쏘면 빗나간다.
@@ -575,6 +578,8 @@ export function ThreadPanel({
           list={
             <>
               <Timeline
+                channelKind={channelKind}
+                dmGroup={dmGroup}
                 headerContent={topNotice}
                 contentTopInset={headerInset}
                 messages={messages}

@@ -23,13 +23,13 @@ type SideMetaSide = 'start' | 'end';
 
 /**
  * 남의 글 덩어리(말풍선 · 사진 · 링크 카드 · 파일 · 큰 이모티콘)의 폭 상한(#6188, 시안 6 덧물음 ㄷ): 본문 칸 − (틈 + 시각 칸). 시각이 서지 않는
- * 줄도 같은 상한이라, 같은 분에 새 글이 붙어 시각이 옮겨 가도 앞 줄이 다시 흐르지 않는다. 폭 320 · 393 · 430에서 196 · 269 · 306.
+ * 줄도 같은 상한이라, 같은 분에 새 글이 붙어 시각이 옮겨 가도 앞 줄이 다시 흐르지 않는다. 여럿은 폭 320 · 393에서 210 · 283.
  * 본문 칸 = 화면 − 행 그릇 좌우(`ROW_FACE` 바깥 + 안쪽) − 아바타 칸. 시각 칸은 시각 글자와 같은 배율 상한까지 넓어진다.
  */
-export function otherChunkMaxWidth(windowWidth: number, fontScale: number): number {
-  const column = windowWidth - 2 * (ROW_FACE.outer + ROW_FACE.inner) - CONV.avatar - CONV.avatarGap;
+export function otherChunkMaxWidth(windowWidth: number, fontScale: number, avatarColumn = CONV.avatar + CONV.avatarGap): number {
+  const column = windowWidth - 2 * (ROW_FACE.outer + ROW_FACE.inner) - avatarColumn;
   const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
-  return column - space.xs - Math.ceil(CONV.otherTimeColumn * scale);
+  return Math.min(windowWidth * CONV.mineMaxRatio, column - space.xs - Math.ceil(CONV.otherTimeColumn * scale));
 }
 
 /**

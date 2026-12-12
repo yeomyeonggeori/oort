@@ -1,5 +1,5 @@
 import type {bubbleLayout, BubbleLayoutRow} from '@momo/core/features/timeline/bubbleLayout';
-import type {Message} from '@momo/core/lib/api';
+import {uuidEq, type Message} from '@momo/core/lib/api';
 import {hasRenderableBody} from '@momo/core/features/timeline/bodySlot';
 import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
 import {rowPresentation} from '@momo/core/features/timeline/rowModel';
@@ -112,11 +112,16 @@ export function mineTimeHost(facts: {
   return null;
 }
 
-export type PhoneShape = Pick<NonNullable<ReturnType<typeof bubbleLayout>[number]>, 'corners' | 'shapePosition'>;
+export type PhoneShape = Pick<NonNullable<ReturnType<typeof bubbleLayout>[number]>, 'corners' | 'shapePosition' | 'showName' | 'avatarSize'> & {
+  conversation: Parameters<typeof bubbleLayout>[0]['conversation'];
+  mine: boolean;
+};
 
 export function samePhoneShape(left?: PhoneShape, right?: PhoneShape): boolean {
   if (left === right) return true;
   if (!left || !right || left.shapePosition !== right.shapePosition) return false;
+  if (left.conversation !== right.conversation || left.mine !== right.mine ||
+    left.showName !== right.showName || left.avatarSize !== right.avatarSize) return false;
   const a = left.corners;
   const b = right.corners;
   return a.topLeft === b.topLeft && a.topRight === b.topRight &&
@@ -133,7 +138,7 @@ export function withGroupEnds<T extends EndCandidate>(
   cache: GroupEndCache,
   /** 남의 글의 시각 줄(#6188). 안 주면 `sideTime` 을 붙이지 않는다. */
   chunkOf?: (message: Message) => boolean,
-  layout?: {rows: BubbleLayoutRow[]; shapes: ReturnType<typeof bubbleLayout>},
+  layout?: {rows: BubbleLayoutRow[]; shapes: ReturnType<typeof bubbleLayout>; conversation: PhoneShape['conversation']; myMemberId: string},
 ): WithGroupEnd<T>[] {
   // 다음으로 보이는 항목(대기 서버 사본은 건너뛴다).
   const out: WithGroupEnd<T>[] = new Array(items.length);
@@ -151,8 +156,11 @@ export function withGroupEnds<T extends EndCandidate>(
       if (!standby) next = item;
       continue;
     }
-    const shape = layout?.shapes[visible] ?? undefined;
+    const core = layout?.shapes[visible];
     const row = layout?.rows[visible];
+    const shape = layout && core && row && 'authorMemberId' in row
+      ? {...core, conversation: layout.conversation, mine: uuidEq(row.authorMemberId, layout.myMemberId)}
+      : undefined;
     const ends = next === undefined || !opensNothing(next);
     let at: SideTimeSpot | null = null;
     if (chunkOf !== undefined) {

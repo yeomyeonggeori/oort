@@ -23,7 +23,7 @@ import {drainRender, flat, member} from './testkit';
 // =============================================================================
 // #6187 — 폰 대화의 좌우 배치 ① 내 글 뼈대 (시안 6 B1 · B2 · B3 · B5 · B7, owner 2026-11-30 확정, ADR-0189 증보 4).
 //
-// 계약: 내 글은 오른쪽 끝(화면에서 16)에 묶이고 폭은 화면의 72%까지, 그 줄에는 얼굴 · 이름이 없다. 시각 · 느린 전송 표시 · 상태 칩은 말풍선
+// 계약: 내 글은 오른쪽 끝(화면에서 16)에 묶이고 폭은 화면의 75%까지, 그 줄에는 얼굴 · 이름이 없다. 시각 · 느린 전송 표시 · 상태 칩은 말풍선
 // 바깥 아래 한 칸에 서고 묶음(같은 사람 · 같은 분)의 마지막 줄만 시각을 진다. 남의 글 줄과 「줄로 보기」 배치는 예전 그대로다.
 //
 // jest 는 레이아웃을 하지 않는다 — pt 는 시뮬레이터가 잰다(PR 본문). 여기서는 그 pt 를 만드는 **값과 구조**를 잰다: 말풍선의 정렬 · 폭 상한,
@@ -105,14 +105,14 @@ function ancestors(node: {parent: unknown; props: {style?: unknown}} | null): Re
 }
 
 describe('내 글은 오른쪽, 남의 글은 왼쪽 — 판정이 자리를 정한다', () => {
-  it.each([320, 393, 430])('폭 %ipt: 내 말풍선은 오른쪽 끝에 묶이고 폭 상한은 화면 × 0.72, 줄에 얼굴 · 이름이 없다', width => {
+  it.each([320, 393, 430])('폭 %ipt: 내 말풍선은 오른쪽 끝에 묶이고 폭 상한은 화면 × 0.75, 줄에 얼굴 · 이름이 없다', width => {
     setWidth(width);
     row(message(1, SELF, '지금 볼게요', BASE));
     const bubble = flat(screen.getByTestId('message-bubble').props.style);
     expect(bubble.alignSelf).toBe('flex-end');
-    expect(bubble.maxWidth).toBeCloseTo(width * 0.72, 5);
-    // 393 에서 283 이하(이슈 수용 기준의 수).
-    if (width === 393) expect(bubble.maxWidth).toBeLessThanOrEqual(283);
+    expect(bubble.maxWidth).toBeCloseTo(width * 0.75, 5);
+    // 393 에서 295 이하(이슈 수용 기준의 수).
+    if (width === 393) expect(bubble.maxWidth).toBeLessThanOrEqual(295);
     // 오른쪽 끝 16 = 행 그릇 바깥 + 안쪽 여백(줄은 본문 칸의 오른쪽 끝까지 쓴다).
     const line = flat(screen.getByTestId('message-bubble-line').props.style);
     expect(line.justifyContent).toBe('flex-end');
@@ -439,6 +439,45 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
       props: {approval_id: `ap-${seq}`, title: '배포 글 올리기', approval_status: 'pending'},
     } as never);
 
+  it.each([[393, 294.75, 283], [320, 240, 210]])('M-2~4 · P-1: 폭 %i, 분을 건너도 이름과 사진은 한 번', (width, max, groupMax) => {
+    setWidth(width);
+    const messages = [message(1, OTHER, 'a', BASE), message(2, OTHER, 'b', BASE + MINUTE), message(3, SELF, 'c', BASE + MINUTE)];
+    const view = render(timeline(messages));
+    const left = () => ROW_FACE.outer + flat(within(rowOf('a')).getByTestId('message-press').props.style).paddingLeft;
+    expect(left()).toBe(16);
+    expect(screen.queryByText('김도현')).toBeNull();
+    expect(screen.queryByTestId('message-avatar-slot')).toBeNull();
+    expect(['a', 'b', 'c'].map(id => bubbleOf(id).maxWidth)).toEqual([max, max, max]);
+    for (const extra of [{dmGroup: {count: 3, agentCount: 0}}, {channelKind: 'public'}]) {
+      view.rerender(timeline(messages, extra));
+      const kind = extra.dmGroup ? 'groupDm' : 'channel';
+      expect(screen.getByTestId('timeline-list').props.data.find((r: {shape?: unknown}) => r.shape).shape.conversation).toBe(kind);
+      expect(left()).toBe(52);
+      expect(['a', 'b', 'c'].map(id => bubbleOf(id).maxWidth)).toEqual([groupMax, groupMax, max]);
+      expect(['a', 'b', 'c'].map(timesIn)).toEqual([1, 1, 1]);
+      const name = screen.getByText('김도현');
+      expect(within(rowOf('a')).getByText('김도현')).toBe(name);
+      expect(flat(name.props.style)).toMatchObject({fontSize: 13, lineHeight: 18, fontWeight: '600'});
+      expect(ancestors(name as never)).toContainEqual(expect.objectContaining({paddingLeft: 12}));
+      const face = screen.getByTestId('message-avatar-slot');
+      expect(within(rowOf('b')).getByTestId('message-avatar-slot')).toBe(face);
+      expect(flat(face.props.style)).toMatchObject({left: 0, bottom: 0});
+      expect(flat(within(face).getByTestId('avatar-human', HIDDEN).props.style).width).toBe(28);
+      expect(ancestors(face as never)).toContainEqual(expect.objectContaining({paddingLeft: 36}));
+    }
+  });
+
+  it('A-4: 글 아래 사진과 파일은 보낸 쪽만 잇는다', () => {
+    const photo = {id: 'p', name: 'p.png', mime: 'image/png', sizeBytes: 1024};
+    render(timeline([message(1, OTHER, 'a', BASE, {attachments: [photo]}),
+      message(2, SELF, 'b', BASE, {attachments: [{...photo, id: 'f', name: 'f.pdf', mime: 'application/pdf'}]})]));
+    expect(bubbleOf('a').borderBottomLeftRadius).toBe(4);
+    expect(flat(screen.getByTestId('attachment-preview').props.style).borderTopLeftRadius).toBe(4);
+    expect(bubbleOf('b').borderBottomRightRadius).toBe(4);
+    expect(flat(screen.getByTestId('attachment-file-card').props.style).borderTopRightRadius).toBe(4);
+    expect(['a', 'b'].map(timesIn)).toEqual([1, 1]);
+  });
+
   it('C-1b · C-2 · M-2: 분이 넘어도 모서리는 이어지고 정확히 3분이면 끊긴다', () => {
     const messages = [0, MINUTE, MINUTE + 1000, 4 * MINUTE + 1000].map((offset, i) =>
       message(i + 1, OTHER, String(i), BASE + offset));
@@ -477,6 +516,26 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(timesIn('가')).toBe(0);
   });
 
+  it.each([
+    ['dm', SELF, '나'], ['dm', OTHER, '김도현'], ['public', OTHER, '김도현'],
+  ])('줄 보기 %s · %s는 묶음 첫 행에 사진 40과 이름 옆 시각을 둔다', (channelKind, author, name) => {
+    const messages = [1, 2].map(i => message(i, author, String(i), BASE + i));
+    const view = render(timeline(messages, {channelKind}));
+    const {shape} = screen.getByTestId('timeline-list').props.data.find((r: {shape?: unknown}) => r.shape);
+    const checkHead = () => {
+      const head = within(rowOf('1'));
+      expect(flat(head.getByTestId('avatar-human', HIDDEN).props.style).width).toBe(40);
+      expect(within(head.getByText(name).parent!.parent!).getByTestId('row-time', HIDDEN)).toBeTruthy();
+    };
+    view.rerender(timeline(messages, {channelKind}, ROW_LAYOUT));
+    checkHead();
+    expect(timesIn('2')).toBe(0);
+    view.unmount();
+    // Timeline은 줄 보기에서 shape를 빼지만, 행에 말풍선 shape가 남아도 같은 머리를 그려야 한다.
+    row(messages[0], {shape}, ROW_LAYOUT);
+    checkHead();
+  });
+
   it('작은 개인 반경 · 구분 줄 · 줄 보기', () => {
     const messages = [1, 2].map(i => message(i, OTHER, String(i), BASE + i));
     const view = render(timeline(messages, {}, {radius: 3}));
@@ -502,7 +561,7 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect([timesIn('첫째 줄'), timesIn('둘째 줄'), timesIn('셋째 줄')]).toEqual([0, 0, 1]);
     expect(inSideMeta(within(rowOf('셋째 줄')).getByTestId('row-time', HIDDEN) as never)).toBe(true);
     const before = ['첫째 줄', '둘째 줄', '셋째 줄'].map(bubbleOf);
-    expect(before.map(style => style.maxWidth)).toEqual([269, 269, 269]);
+    expect(before.map(style => style.maxWidth)).toEqual([294.75, 294.75, 294.75]);
 
     view.rerender(timeline([...three, message(4, OTHER, '넷째 줄', BASE + 40_000)], extra));
     expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
@@ -557,8 +616,8 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
   });
 
   it.each([
-    [393, 269, 132],
-    [375, 251, 123],
+    [393, 294.75, 136],
+    [375, 281.25, 136],
   ])('폭 %ipt: 남의 사진 · 파일 · 링크 카드는 상한 %ipt 안 — 사진 둘은 타일 %ipt로 한 줄, 시각은 맨 아래 덩어리 옆 하나', (width, cap, tile) => {
     setWidth(width);
     const photo = (id: string) => ({id, name: `${id}.png`, mime: 'image/png', sizeBytes: 4_000});
@@ -574,7 +633,7 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     view.unmount();
 
     const one = render(timeline([message(1, OTHER, '', BASE + 2_000, {attachments: [photo('c')]})]));
-    expect(flat(screen.getByTestId('attachment-preview').props.style).width).toBe(cap);
+    expect(flat(screen.getByTestId('attachment-preview').props.style).width).toBe(Math.min(280, cap));
     one.unmount();
 
     // 글 + 링크 카드: 시각은 카드 옆 하나(말풍선 옆이 아니다), 카드 묶음은 상한 안.
@@ -585,6 +644,8 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
       }),
     );
     expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(flat(screen.getByTestId('message-bubble').props.style).borderBottomLeftRadius).toBe(4);
+    expect(flat(screen.getByTestId('unfurl-card').props.style).borderTopLeftRadius).toBe(4);
     const cardLine = screen.getByTestId('unfurl-trailing-line');
     expect(within(cardLine).getByTestId('row-time', HIDDEN)).toBeTruthy();
     expect(flat(within(cardLine).getByTestId('unfurl-group').props.style).width).toBe(Math.min(300, cap));
@@ -631,7 +692,7 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     }
   });
 
-  // #6365: 내 글의 사진 · 링크 카드는 남의 글의 상한(269)이 아니라 내 첨부 상한(#6898 — 화면 × 0.72 = 282.96과 실패 단추 자리를 남긴 281 중 작은 값)을
+  // #6365: 내 글의 사진 · 링크 카드는 남의 글의 상한(269)이 아니라 내 첨부 상한(#6898 — 화면 × 0.75 = 294.75과 실패 단추 자리를 남긴 281 중 작은 값)을
   // 입는다 — 사진은 280 · 136 그대로이고 링크 카드만 300 → 상한.
   it('내 글의 사진 · 사진 둘 · 링크 카드는 남의 글의 상한(269)을 입지 않는다 — 내 첨부 상한(281), 시각 칸은 왼쪽', () => {
     setWidth(393);
@@ -836,7 +897,7 @@ describe('남의 글의 덩어리 — 단독 인용 머리 · 이모티콘 줄 �
 // #6365 — 폰 좌우 배치 ③ 내 글에 딸린 것(시안 6 B4 「내 글에 붙는 여덟 가지」, owner 2026-11-30 확정, ADR-0189 증보 4).
 //
 // 계약: 내 말풍선에 딸린 것(반응 칩 · 꼬리 · 「↳ 스레드에 답글」 · 단독 인용 머리 · 링크 카드 · 사진 · 파일 · 큰 이모티콘)은 말풍선과 같은 오른쪽 끝에 서고
-// 폭은 말풍선과 같은 상한(화면 × 0.72) 안이다. 시각은 맨 아래 덩어리의 왼쪽 아래 칸이다. 남의 글에 딸린 것 · 폭 전체 카드 · 코드 블록 · 「줄로 보기」 배치는
+// 폭은 말풍선과 같은 상한(화면 × 0.75) 안이다. 시각은 맨 아래 덩어리의 왼쪽 아래 칸이다. 남의 글에 딸린 것 · 폭 전체 카드 · 코드 블록 · 「줄로 보기」 배치는
 // 예전 그대로다. 보내는 중인 글(메아리)은 서버 사본과 같은 줄 모양이다.
 // =============================================================================
 describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (#6365)', () => {
@@ -898,7 +959,7 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     [393, 136],
     [375, 129],
     [430, 136],
-  ])('폭 %ipt: 내 사진 · 사진 둘 · 링크 카드 · 파일은 오른쪽 끝 줄에서 첨부 상한(화면 × 0.72와 실패 단추 자리를 남긴 폭 중 작은 값) 안, 시각은 그 왼쪽 칸 하나', (width, tile) => {
+  ])('폭 %ipt: 내 사진 · 사진 둘 · 링크 카드 · 파일은 오른쪽 끝 줄에서 첨부 상한(화면 × 0.75와 실패 단추 자리를 남긴 폭 중 작은 값) 안, 시각은 그 왼쪽 칸 하나', (width, tile) => {
     setWidth(width);
     const lineOf = (testID: string) => {
       const line = screen.getByTestId(testID);

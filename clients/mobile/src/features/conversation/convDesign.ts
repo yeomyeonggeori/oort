@@ -11,10 +11,13 @@
 // =============================================================================
 
 /** owner 10-30 #4790: 일반·스레드·작업 대화의 폰 입력 상한. */
+import {bubbleCorners} from '@momo/core/features/timeline/bubbleLayout';
+import {space} from '../../design/tokens';
 import {HEADER_PARTS} from '../../design/headerParts';
 
 export const PHONE_COMPOSER_MAX_ROWS = 4;
 
+export const bubbleStack = {gap: space.xs / 2} as const;
 export const CONV = {
   // ---- 머리 (`.a-hd`) -------------------------------------------------------
   /** `.a-cbtn{width:42px;height:42px;border-radius:50%}` — 뒤로·⋮ 원(`HEADER_PARTS.circle`). 아래 `...HEADER_PARTS` 가 같은 값을 펼친다. */
@@ -73,17 +76,19 @@ export const CONV = {
   bubblePadY: 8,
   /** 말풍선 기본 반경 — 행 강조 면(`ROW_FACE.radius`)과 **따로** 읽는다(#4307). */
   bubbleRadius: 18,
-  bubbleGap: 2,
+  bubbleGap: bubbleStack.gap,
   bubbleMinWidth: 45,
+  bubbleAvatar: 28,
+  bubbleAvatarGap: 8,
 
   // ---- 좌우 배치 (#6187 — 시안 6 B1 · B2 · B3, owner 2026-11-30 확정, ADR-0189 증보 4) ---------------
   //
-  // 내 글은 오른쪽 끝(화면에서 16 = 행 그릇 바깥 6 + 안쪽 10, `ROW_FACE`)에 묶이고 폭은 화면의 72%까지, 남의 글은 왼쪽이다. 내 글 줄에는
+  // 내 글은 오른쪽 끝(화면에서 16 = 행 그릇 바깥 6 + 안쪽 10, `ROW_FACE`)에 묶이고 폭은 화면의 75%까지, 남의 글은 왼쪽이다. 내 글 줄에는
   // 얼굴 · 이름이 없다. 시각 · 느린 전송 표시 · 에이전트를 부른 글의 상태 칩은 말풍선 바깥 아래의 한 칸(`BubbleSideMeta`)에 서고, 묶음
   // (같은 사람 · 같은 분)의 마지막 줄만 시각을 진다. 칸의 내용이 바뀌어도 말풍선은 움직이지 않는다. 「줄로 보기」 배치에서는 모든 글이
   // 왼쪽이다(예전 그대로 — 이름 줄의 시각 · 얼굴 칸의 시계).
-  /** 내 말풍선 폭 상한 = 화면 폭 × 이 비(시안 ④ — 393에서 283, 320에서 230, 430에서 310). 칸 안의 간격은 공용 격자(`space.xs`)다. */
-  mineMaxRatio: 0.72,
+  /** 양쪽 말풍선 폭 상한 = 화면 폭 × 이 비(P-1). 칸 안의 간격은 공용 격자(`space.xs`)다. */
+  mineMaxRatio: 0.75,
   /**
    * 남의 글 덩어리 오른쪽에 늘 비우는 시각 칸의 폭(#6188, 시안 6 덧물음 ㄷ — owner 2026-11-30 확정). 덩어리 ↔ 칸 틈(공용 격자 `space.xs`)과 합쳐
    * 42 다(시안: 틈 6 + 시각 36). 시각 글자(12 · 500 · tabular)는 폰(393 @3x)에서 잰 잉크 폭이 34pt(「08:48」 · 「23:59」)다. 큰 글자에서는 시각
@@ -218,6 +223,23 @@ export const CONV = {
    */
   agentRailSlot: 16,
 } as const;
+
+export const bubbleColumn = CONV.bubbleAvatar + CONV.bubbleAvatarGap;
+
+// A-4. 본문과 뒤 덩어리 사이에서만 보낸 쪽 끝을 잇는다.
+export function joinBody(shape: {mine: boolean; corners: ReturnType<typeof bubbleCorners>} | undefined, joins: boolean) {
+  if (!shape || !joins) return undefined;
+  const {mine, corners} = shape;
+  const radius = mine ? corners.topLeft : corners.topRight;
+  const small = bubbleCorners(mine, true, true, radius);
+  return {
+    body: {...corners, bottomLeft: small.bottomLeft, bottomRight: small.bottomRight},
+    edge: (last: boolean) => mine
+      ? {borderTopRightRadius: small.topRight, borderBottomRightRadius: last ? corners.bottomRight : small.bottomRight}
+      : {borderTopLeftRadius: small.topLeft, borderBottomLeftRadius: last ? corners.bottomLeft : small.bottomLeft},
+  };
+}
+export type BodyJoin = ReturnType<typeof joinBody>;
 
 /**
  * 알약 안에서 글 칸이 **아닌** 가로 — 양쪽의 (원 + 원 ↔ 알약 가장자리 + 원 ↔ 글) + 보내기 왼쪽 표현 단추의 칸.
