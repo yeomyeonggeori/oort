@@ -9,8 +9,12 @@ import {
   sendActionsRoom,
   sendMarkFitsBeside,
   sendMarkOf,
+  discardBlockedElsewhere,
   sendReasonKey,
+  stackedFailedIds,
+  stacksOnFailedAbove,
   waitingDiscardable,
+  type SendStackItem,
 } from "./sendMark";
 import { SEND_SLOW_MS } from "./sendSlow";
 
@@ -86,6 +90,45 @@ describe("기다리는 글의 지우기 (메뉴)", () => {
     expect(waitingDiscardable(entry("sending"), T0 + SEND_QUIET_MS)).toEqual({ offered: true, enabled: false });
     expect(waitingDiscardable(entry("failed"), T0 + SEND_QUIET_MS)).toEqual({ offered: false, enabled: false });
     expect(waitingDiscardable(undefined, T0 + SEND_QUIET_MS)).toEqual({ offered: false, enabled: false });
+  });
+
+  it("다른 창의 요청이 나가 있는 동안은 눌리지 않고, 그 값이 꺼지면 다시 눌린다 (#6920)", () => {
+    let away = true;
+    // 코어 실행기가 주는 기록처럼 읽을 때마다 값을 본다.
+    const live = { ...entry("waiting"), get inFlightElsewhere() { return away; } } as SendEntry;
+    expect(discardBlockedElsewhere(live)).toBe(true);
+    expect(waitingDiscardable(live, T0 + SEND_QUIET_MS)).toEqual({ offered: true, enabled: false });
+    away = false;
+    expect(discardBlockedElsewhere(live)).toBe(false);
+    expect(waitingDiscardable(live, T0 + SEND_QUIET_MS)).toEqual({ offered: true, enabled: true });
+    expect(discardBlockedElsewhere(entry("failed", { inFlightElsewhere: true }))).toBe(true);
+    expect(discardBlockedElsewhere(entry("failed"))).toBe(false);
+    expect(discardBlockedElsewhere(undefined)).toBe(false);
+  });
+});
+
+describe("좁은 창의 잇단 실패 줄 (#6852 예외 ②)", () => {
+  const failedName = (id: string): SendStackItem => ({ id, failed: true, startsGroup: true });
+  const failedNext = (id: string): SendStackItem => ({ id, failed: true, startsGroup: false });
+  const sendingNext = (id: string): SendStackItem => ({ id, failed: false, startsGroup: false });
+  const other: SendStackItem = { id: null, failed: false, startsGroup: false };
+
+  it("실패한 이름 줄 아래로 실패한 이어지는 줄이 잇달면 첫 이어지는 줄부터 받고, 이름 줄은 받지 않는다", () => {
+    expect([...stackedFailedIds([failedName("a"), failedNext("b"), failedNext("c")])]).toEqual(["b", "c"]);
+  });
+
+  it("혼자 실패한 줄 · 바로 위가 확정된 글 · 구분 줄 · 보내는 중인 줄이면 받지 않는다", () => {
+    expect([...stackedFailedIds([failedNext("a")])]).toEqual([]);
+    expect([...stackedFailedIds([failedName("a"), other, failedNext("b")])]).toEqual([]);
+    expect([...stackedFailedIds([failedName("a"), sendingNext("b"), failedNext("c")])]).toEqual([]);
+    expect([...stackedFailedIds([failedNext("a"), failedName("b"), failedNext("c")])]).toEqual(["c"]);
+  });
+
+  it("두 화면(대화 · 스레드)이 읽는 한 쌍의 판정", () => {
+    expect(stacksOnFailedAbove(true, { failed: true, startsGroup: false })).toBe(true);
+    expect(stacksOnFailedAbove(true, { failed: true, startsGroup: true })).toBe(false);
+    expect(stacksOnFailedAbove(false, { failed: true, startsGroup: false })).toBe(false);
+    expect(stacksOnFailedAbove(true, { failed: false, startsGroup: false })).toBe(false);
   });
 });
 

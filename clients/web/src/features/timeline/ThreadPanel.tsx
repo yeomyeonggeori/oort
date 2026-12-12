@@ -47,6 +47,7 @@ import { ThreadFollowButton } from "./ThreadFollowButton";
 import { useThreadFollow } from "./useThreadFollow";
 import { holdScrollPosition, plainListHold, type ScrollHold } from "./scrollHold";
 import { PendingRow } from "./PendingRow";
+import { stacksOnFailedAbove } from "./sendMark";
 import { useThreadSendRows } from "./useThreadSendRows";
 import { returnRejectedReplyToThreadComposer } from "./rejectedToComposer";
 import { isFailedRow } from "@momo/core/features/connection/sendFailure";
@@ -613,7 +614,7 @@ function ThreadPanelFrame({
                 sendEntry={threadLine?.entryFor(row.clientMsgId)}
                 onPencil={onPencilReply}
                 pencilBlocked={composerOccupied}
-                stacked={above !== undefined && isFailedRow(above) && isFailedRow(row) && !startsGroup}
+                stacked={stacksOnFailedAbove(above !== undefined && isFailedRow(above), { failed: isFailedRow(row), startsGroup })}
               />
             );
           })}
