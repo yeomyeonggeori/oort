@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 
 // =============================================================================
@@ -447,7 +448,7 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
               expect(errState.timeListBorder, `${label} time list danger border`).toBe(errState.dangerBorder);
 
               // Esc 한 번은 상자를 닫고 연 단추로 초점이 돌아간다.
-              await p.keyboard.press("Escape");
+              await pressEscapeWhenReady(p);
               await p.locator('[data-testid="scheduled-edit-dialog"]').waitFor({ state: "hidden", timeout: 10_000 });
               await p.evaluate(
                 () => new Promise<void>((r) => setTimeout(() => requestAnimationFrame(() => r()), 0))

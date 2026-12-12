@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { createServer } from "vite";
 import { ENGINES } from "@/design/appearance/compileTokensTestKit";
 import type { AgentRunProgress } from "@momo/core/lib/api";
@@ -65,7 +66,7 @@ async function measureRequestLoop(engine: (typeof ENGINES)[number]) {
       await page.locator('[data-testid="request-thought-process"]').waitFor();
       expect((await geometry()).bottom).toBe(baseline.bottom);
       expect(await page.locator('[data-testid="responding-dots"]').getAttribute("data-motion")).toBe("still");
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       await page.locator('[data-testid="request-thought-process"]').waitFor({ state: "detached" });
       expect((await geometry()).bottom).toBe(baseline.bottom);
     }

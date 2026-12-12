@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
 
 /**
@@ -214,7 +215,7 @@ const focusedTestId = (page: Page) =>
 /** 저절로 열린 카드를 Esc로 닫고 입력창에 글을 써 둔 상태(초점 입력창)에서 시작한다. */
 async function typingWithCardClosed(page: Page): Promise<void> {
   await settledCard(page);
-  await page.keyboard.press("Escape");
+  await pressEscapeWhenReady(page);
   await page.locator('[data-testid="update-card"]').waitFor({ state: "detached" });
   await page.locator('[data-testid="composer-input"]').click();
   await page.keyboard.type("오늘 배포 전에 확인할 것");
@@ -252,7 +253,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       await page.locator('[data-testid="update-pill"]').click();
       await settledCard(page);
       expect(await focusedTestId(page)).not.toBe("update-card-now");
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       await page.waitForTimeout(300);
       for (const key of ["Enter", "Enter", "Space", "Space"]) await page.keyboard.press(key);
       await page.waitForTimeout(200);
@@ -445,7 +446,7 @@ describe.skipIf(ENGINES.length === 0)("카드 틀의 초점 고리: 키보드로
     try {
       const { page } = keyboard;
       await settledCard(page);
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       await page.locator('[data-testid="update-card"]').waitFor({ state: "detached" });
       // 닫힌 카드가 초점을 알약으로 돌려주는 것은 조금 뒤(약 15ms)다. 그 전에 Enter 를 누르면 뒤늦은
       // 돌려주기가 새 카드에서 초점을 빼앗아 카드가 닫힌다 — 초점이 돌아온 것을 보고 누른다.
@@ -460,7 +461,7 @@ describe.skipIf(ENGINES.length === 0)("카드 틀의 초점 고리: 키보드로
     try {
       const { page } = mouse;
       await settledCard(page);
-      await page.keyboard.press("Escape");
+      await pressEscapeWhenReady(page);
       await page.locator('[data-testid="update-card"]').waitFor({ state: "detached" });
       await page.locator('[data-testid="update-pill"]').click();
       await settledCard(page);
