@@ -11592,6 +11592,18 @@ export const catalog: MessageCatalog = {
       "value": "개, 내 반응 취소"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "반응 접기"
+    }
+  ],
   "chat.row.reactionMine": [
     {
       "type": 1,
@@ -11609,6 +11621,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개, 내 반응"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "반응 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 더 보기"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.row.resend": [
@@ -18513,6 +18571,720 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이모티콘 추천"
+    }
+  ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "바깥에서 도는 내 에이전트 · 이 채널에 없어요"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "이 채널에 없는 내 에이전트"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "채널에 추가 요청"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "처음에는 나만 불러요. 들어간 뒤에 채널마다 바꿀 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요."
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "들어온 뒤에 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님이 채널마다 바꿀 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가 요청"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "이 채널에 있는 공간 관리자가 승인하면 들어가요. 처음에는 나만 불러요."
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요. 연결한 뒤 이 채널에 추가를 요청해요."
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "끝나면 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가 요청으로 이어져요."
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가를 요청할까요?"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "바깥 에이전트 연결"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")는 지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요."
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "지금 보고 있던 채널이에요."
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "내 요청은 내가 승인할 수 없어요. 이 채널의 다른 공간 관리자가 결정해요."
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "데스크탑에서 해요"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 에이전트를 데려와요."
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "멤버의 개인 바깥 연결 등록이 꺼져 있어요. 켜면 나와 멤버가 자기 에이전트를 연결할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스는 멤버의 개인 바깥 연결 등록을 꺼 뒀어요. 소유자·관리자가 켜면 연결할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.disabledReply": [
+    {
+      "type": 0,
+      "value": "지금은 연결할 수 없어요. 이 워크스페이스는 멤버의 개인 바깥 연결 등록을 꺼 뒀고, 소유자·관리자가 켤 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "과"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "와"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 1:1 열기"
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "나와의 1:1은 승인 없이 열려요. 멘션 없이 써도 답해요."
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "채널에 들이려면 「내 도구」의 카드에서 추가를 요청해요."
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "끝나면 1:1 열기로 이어져요."
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "1:1에서 바로 써 보세요"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "아직 에이전트가 없어요."
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와서 이 채널에 추가를 요청할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.guestReply": [
+    {
+      "type": 0,
+      "value": "게스트는 에이전트를 연결할 수 없어요. 워크스페이스의 정식 멤버가 되면 그때 연결할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "게스트가 있는 채널이에요. 요청 카드에 그 사실이 보여요."
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "코메토에게 「내 에이전트 연결해 줘」라고 써 두면, 데스크탑에서 그 카드로 바로 시작할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱에서 이 채널을 열어요."
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "입력 칸에 @를 치고 맨 아래 「내 에이전트 연결」을 눌러요."
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "그쪽 서비스 설정에 주소를 붙여 넣고 승인하는 걸음이라, 폰에서는 시작하지 않아요."
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "연결은 데스크탑에서 해요"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "처음에는 나만"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "처음에는 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "「내 도구」의 카드에서 나중에 요청해도 돼요."
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "내 에이전트를 불러오지 못했어요."
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "소유자·관리자가 켜면 여기서 시작할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "채널에 멤버를 추가하는 것은 소유자·관리자가 해요. 내 에이전트는 추가를 요청할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "바깥에서 도는 내 에이전트"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "이 채널에서 부를 수 있는 에이전트가 없어요."
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이 채널에 추가해 달라고 요청했어요. 승인되면 여기서 부를 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "내가 들어가 있지 않은 채널이라 요청할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "오프라인이라 지금은 연결을 시작할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "1:1을 열지 못했어요. 연결은 끝났어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "여는 중"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 개인 에이전트 · 주인만 요청할 수 있어요"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 1,
+      "value": "member"
+    },
+    {
+      "type": 0,
+      "value": "에게 「바깥 에이전트 연결」 카드를 제안했어요"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 개인 에이전트"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 에이전트를 데려와요"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 개인 에이전트예요. oort 밖의 서비스에서, "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 구독으로 돌아요."
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · 내 개인 에이전트, oort 밖의 서비스에서 돌아요"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "이 채널에 있는 공간 관리자가 승인하면 들어가요. 내 요청은 내가 승인할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "연결은 데스크탑에서 해요. 데스크탑에서 이 카드를 열면 바로 시작할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가해 달라고 요청할까요?"
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "코메토가 제안했어요"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "멤버의 개인 바깥 연결 등록"
+    }
+  ],
+  "hostedAgents.entry.reply": [
+    {
+      "type": 0,
+      "value": "연결은 제가 대신 할 수 없어요. @를 쳐서 목록 맨 아래의 「내 에이전트 연결」을 누르면 직접 시작할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "추가 요청"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "요청하면 그 채널에 카드 한 장이 올라가요. 그 채널에 있는 공간 관리자가 승인하면 들어가요."
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "요청한 사람"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 채널에 추가 요청"
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 채널에 추가해 달라고 요청할까요?"
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "읽는 범위"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "채널에 있어도 부를 때만 움직이고, 지난 글은 읽지 않아요."
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "내 요청은 내가 승인할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "요청 보내기"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "요청을 보내지 못했어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이 채널에 추가해 달라고 요청했어요"
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "켜는 자리로 가기"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/에이전트"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "내 에이전트 연결 · 메시지로 보내지 않아요"
+    }
+  ],
+  "hostedAgents.entry.suggested": [
+    {
+      "type": 0,
+      "value": "@kometto가 제안했어요"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "팀 AI"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "팀 모두가 부르는 연결은 지금처럼 AI 화면의 「외부 연결」에서 만들어요."
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "내 에이전트 연결"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "승인 기다리는 중"
     }
   ],
   "hostedAgents.list.create": [

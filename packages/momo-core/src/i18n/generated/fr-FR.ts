@@ -1848,6 +1848,90 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir Réglages › Appareils"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "Réduire"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "Réduire les réactions"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Afficher "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " réaction de plus"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Afficher "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " réactions de plus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2953,6 +3037,683 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
+    }
+  ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "Mon agent externe · Absent de ce canal"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "Mes agents absents de ce canal"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout au canal"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "Qui peut appeler l’agent"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "Vous seul au début. Après l’ajout, vous pourrez modifier ce réglage par canal."
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "Connectez votre agent externe."
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "Après l’ajout, "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " pourra modifier ce réglage par canal."
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout à #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "Un administrateur de l’espace présent dans ce canal doit approuver l’ajout. Au début, vous seul pourrez appeler l’agent."
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "Connectez votre agent externe, puis demandez son ajout à ce canal."
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "Vous pourrez ensuite demander l’ajout à #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout à #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "Connecter un agent externe"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 0,
+      "value": "Vous pouvez contacter "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") en privé. Dans un canal, attendez l’approbation de l’ajout."
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "C’est le canal que vous consultiez."
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas approuver votre propre demande. Un autre administrateur de l’espace présent dans ce canal décidera."
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "Utilisez l’application de bureau"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "Connectez un agent utilisé ailleurs."
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "Les connexions externes personnelles sont désactivées. Activez-les pour que vous et les autres membres puissiez connecter vos agents."
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "Les connexions externes personnelles sont désactivées dans cet espace. Un propriétaire ou administrateur peut les activer."
+    }
+  ],
+  "hostedAgents.entry.disabledReply": [
+    {
+      "type": 0,
+      "value": "Connexion impossible pour le moment. Cet espace a désactivé les connexions externes personnelles. Un propriétaire ou administrateur peut les activer."
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 0,
+      "value": "Ouvrir une conversation privée avec "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "Aucune approbation requise en privé. L’agent répond même sans mention."
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "Pour ajouter l’agent à un canal, faites une demande depuis la fiche dans Mes outils."
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "Vous pourrez ensuite ouvrir une conversation privée."
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "Essayez en privé"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "Aucun agent pour le moment."
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Vous pouvez connecter votre agent externe et demander son ajout à ce canal."
+    }
+  ],
+  "hostedAgents.entry.guestReply": [
+    {
+      "type": 0,
+      "value": "Les invités ne peuvent pas connecter d’agent. Vous pourrez le faire une fois membre à part entière de l’espace."
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "Ce canal compte des invités. La fiche de demande le précisera."
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "Demandez à Kometto de connecter votre agent, puis ouvrez la fiche sur ordinateur."
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "Ouvrez ce canal dans l’application de bureau."
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "Tapez @ dans le champ de saisie et sélectionnez « Connecter mon agent » en bas."
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "Vous devez coller l’adresse dans les paramètres de l’autre service et autoriser l’accès. Vous ne pouvez pas commencer sur téléphone."
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "Connectez l’agent sur ordinateur"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "Moi uniquement au début"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "Uniquement "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " au début"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "Vous pourrez aussi le demander plus tard depuis la fiche dans Mes outils."
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger vos agents."
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "Vous pourrez commencer ici après activation par un propriétaire ou administrateur."
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "Les propriétaires et administrateurs ajoutent les membres au canal. Vous pouvez demander l’ajout de votre agent."
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "Mon agent externe"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "Aucun agent disponible dans ce canal."
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 0,
+      "value": "Vous avez demandé l’ajout de "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " au canal. Après approbation, vous pourrez l’appeler ici."
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas faire de demande sans être membre du canal."
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "Vous êtes hors ligne et ne pouvez pas lancer la connexion."
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir la conversation privée. L’agent est connecté. Vérifiez le réseau et réessayez."
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "Ouverture en cours"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 0,
+      "value": "Agent personnel de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " · Seul son propriétaire peut faire la demande"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 0,
+      "value": "Fiche « Connecter un agent externe » proposée à "
+    },
+    {
+      "type": 1,
+      "value": "member"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 0,
+      "value": "Agent personnel de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " uniquement"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "Connectez un agent utilisé ailleurs"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 0,
+      "value": "Cet agent personnel appartient à "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": ". Il fonctionne hors d’oort avec l’abonnement de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · Mon agent personnel hébergé hors d’oort"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "Un administrateur de l’espace dans ce canal doit approuver l’ajout. Vous ne pouvez pas approuver votre propre demande."
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "Connectez l’agent sur ordinateur. Ouvrez cette fiche sur ordinateur pour commencer."
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout de "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " à #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "Suggestion de Kometto"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "Connexions externes personnelles des membres"
+    }
+  ],
+  "hostedAgents.entry.reply": [
+    {
+      "type": 0,
+      "value": "Je ne peux pas le connecter à votre place. Tapez @ et choisissez « Connecter mon agent » en bas de la liste."
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "Une fiche sera publiée dans le canal. L’agent le rejoindra après accord d’un administrateur de l’espace membre du canal."
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "Demandeur"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout de "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " au canal"
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 0,
+      "value": "Demander l’ajout de "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " à un canal ?"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "Accès en lecture"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "Même dans le canal, l’agent intervient uniquement sur appel et ne lit pas les anciens messages."
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas approuver votre propre demande."
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "Envoyer la demande"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’envoyer la demande. Vérifiez votre connexion et réessayez."
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 0,
+      "value": "Vous avez demandé l’ajout de "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " à ce canal"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "Accéder au réglage d’activation"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/agent"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "Connecter mon agent · Aucun message envoyé"
+    }
+  ],
+  "hostedAgents.entry.suggested": [
+    {
+      "type": 0,
+      "value": "Suggestion de @kometto"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "IA d’équipe"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "Créez comme avant les connexions de toute l’équipe dans Connexions externes sur l’écran IA."
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "Connecter mon agent"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "En attente d’approbation"
     }
   ],
   "hostedAgents.list.create": [
