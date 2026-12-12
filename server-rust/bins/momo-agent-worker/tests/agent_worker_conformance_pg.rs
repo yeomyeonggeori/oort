@@ -21,7 +21,8 @@
 //! ## Why this suite sweeps residue and `momo-agent`'s does not
 //!
 //! `claim_agent_job_batch` is a **global** consumer claim — `kind='agent_job'
-//! AND method='publish'`, no workspace predicate, on a pool that sets no tenant
+//! AND method = ANY(WORKER_JOB_METHODS)` (`publish` and `resume_approval`), no
+//! workspace predicate, on a pool that sets no tenant
 //! GUC. That is the same shape as `momo-relay`'s broadcast claim, and it has the
 //! same consequence: an earlier binary's (or an earlier test's) leftover row
 //! lands in this suite's batch and inflates its `DrainStats`. So, exactly like
