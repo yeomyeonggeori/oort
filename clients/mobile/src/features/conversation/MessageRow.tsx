@@ -243,6 +243,9 @@ import {canReplyBySwipe} from './replyTarget';
 import {ReplySwipeContainer, ReplySwipeGuardContext} from './ReplySwipeContainer';
 import {
   PRESS_VISUAL_DELAY_MS,
+  REACTION_SPRING,
+  REACTION_SPRING_REST,
+  SEND_BUBBLE_START_SCALE,
   SEND_ARRIVE_EASE,
   SEND_ARRIVE_MS,
   SEND_ARRIVE_RISE_FACTOR,
@@ -4743,15 +4746,16 @@ export function rowAccessibilityLabel({
    */
   quoted?: string | null;
 }): string {
+  const photos = !deleted && message.attachments?.every(showsInlinePreview) && message.attachments.length > 1;
   const parts = [
     authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
     timeLabel(message.createdAtMs),
     replyTo ?? '',
     quoted ?? '',
     deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),
-    !deleted && message.attachments && message.attachments.length > 1 && message.attachments.every(showsInlinePreview)
+    photos && message.attachments
       ? attachmentPreviewLine(formatMessage, message.attachments) : '',
-    ...(!deleted
+    ...(!deleted && !photos
       ? (message.attachments ?? []).map(
           attachment =>
             formatMessage('chat.row.attachment', {
@@ -5020,8 +5024,11 @@ export function PendingRow({
     // 1 → 0. 남은 오름의 비율이고, 곱하는 쪽(`offset`)이 자리보다 아래인 거리(pt)다.
     const remaining = new Animated.Value(1);
     const offset = new Animated.Value(factor * SEND_ARRIVE_UNMEASURED_HEIGHT);
-    return {factor, remaining, offset, translateY: Animated.multiply(remaining, offset)};
+    const pop = sideMine && bodyHasBubble(pending.body) ? new Animated.Value(0) : undefined;
+    const scale = pop?.interpolate({inputRange: [0, 1], outputRange: [SEND_BUBBLE_START_SCALE, 1]});
+    return {pop, scale, factor, remaining, offset, translateY: Animated.multiply(remaining, offset)};
   });
+  const [popped, setPopped] = useState(false);
   // 마운트 때의 모습. 확정본이 등장 도중에 와도 이 메아리를 자리에 두려고 장부에 적는 사본이다(아래 효과).
   const [mounted] = useState(() => ({pending, startsGroup, surface: arrivalSurface}));
   useLayoutEffect(() => {
@@ -5036,8 +5043,12 @@ export function PendingRow({
       easing: SEND_ARRIVE_EASE,
       useNativeDriver: true,
     });
+    const pop = arrival.pop && Animated.spring(arrival.pop, {
+      ...REACTION_SPRING, ...REACTION_SPRING_REST, toValue: 1, useNativeDriver: true,
+    });
     run.start();
-    return () => run.stop();
+    pop?.start(({finished}) => { if (finished) setPopped(true); });
+    return () => { run.stop(); pop?.stop(); };
   }, [arrival, mounted, pending.clientMsgId]);
   const onArriveLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -5251,6 +5262,7 @@ export function PendingRow({
         {hasRenderableBody(pending.body) ? (
           <MessageBody
             corners={join?.body ?? shape?.corners}
+            sendScale={popped ? undefined : arrival?.scale}
             body={pending.body}
             directory={directory}
             muted={failed}

@@ -1,3 +1,4 @@
+import {contrast} from '@momo/core/design/color';
 import type {MessageAttachment} from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
 import {installCoreHost, resetCoreHost, type SessionPort} from '@momo/core/runtime/host';
@@ -5,8 +6,9 @@ import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library
 import React from 'react';
 import {AccessibilityInfo, Share} from 'react-native';
 
+import {bubbleFor} from '../src/features/conversation/bubble';
 import {FixedScheme} from '../src/design/theme';
-import {TOUCH_TARGET} from '../src/design/tokens';
+import {paletteFrom, TOUCH_TARGET} from '../src/design/tokens';
 import {AttachmentList} from '../src/features/attachments/AttachmentList';
 import {
   cachedAttachmentFile,
@@ -184,6 +186,34 @@ afterEach(() => {
 });
 
 describe('장면 ① → ② → ③ 전환과 줄 글 · 낭독 일치 (Acceptance 2 · 6)', () => {
+  const dark = paletteFrom('dawnsky', 'light');
+  const cases = (['dawnsky', 'graphite', 'noeul'] as const).flatMap(theme =>
+    (['light', 'dark'] as const).flatMap(scheme =>
+      [undefined, {other: {bg: dark.text, fg: dark.surface}}, {other: {bg: dark.surface, fg: dark.text}}].map(bubble => ({theme, scheme, bubble})),
+    ),
+  );
+  it.each(cases)('A-3: $theme $scheme $bubble 파일 상태 글자 대비와 상태색', async ({theme, scheme, bubble}) => {
+    const palette = paletteFrom(theme, scheme);
+    fileSystem.__state.failure = new NetworkError('unreachable', 0);
+    render(<FixedScheme scheme={scheme} theme={theme} bubble={bubble}><AttachmentList channelId="ch" attachments={[PDF]}
+      shape={{mine: true, conversation: 'dm', cornerPosition: 'single', shapePosition: 'single',
+        showName: false, avatarSize: 0, corners: {topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18}}} />
+    </FixedScheme>);
+    const bg = flatten(screen.getByTestId('attachment-file-card').props.style).backgroundColor as string;
+    expect(bg).toBe(bubble?.other.bg ?? bubbleFor(palette).other.bg);
+    fireEvent.press(screen.getByTestId('attachment-item'));
+    const failed = await screen.findByTestId('attachment-download-failed');
+    const failureColor = flatten(failed.props.style).color as string;
+    fileSystem.__state.failure = null;
+    fireEvent.press(screen.getByTestId('attachment-download-retry'));
+    const ready = await screen.findByTestId('attachment-download-ready');
+    for (const [fg, status] of [[failureColor, palette.danger], [flatten(ready.props.style).color as string, palette.ok]]) {
+      expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+      if (contrast(status, bg) >= 4.5) expect(fg).toBe(status);
+      else expect(fg).not.toBe(bubble?.other.fg ?? palette.text);
+    }
+  });
+
   it('장면 ① 줄 글·낭독 이름은 「내려받기」이고 공유 시트를 암시하지 않으며, 누르면 진행 막대(장면 ②) 뒤 장면 ③(열기 · 공유 · 파일에 저장)이 선다', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     fileSystem.__state.progress = [{bytesWritten: 1, totalBytes: 4}];

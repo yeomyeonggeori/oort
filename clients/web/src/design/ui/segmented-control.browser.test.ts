@@ -4,6 +4,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Moon, Sun } from "lucide-react";
 import { describe, expect, it } from "vitest";
+import type { Page } from "playwright";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { SegmentedControl } from "./segmented-control";
 
@@ -74,6 +75,45 @@ html, body { margin: 0; }
 </style></head><body class="bg-canvas text-ink">${body}</body></html>`;
 }
 
+/**
+ * 두 스크린숏이 어디서 얼마나 다른지(#7022): 다른 픽셀 수 · 채널 차이의 최댓값 · 다른 픽셀을 감싸는 상자. 판정은 바꾸지 않는다(같은 픽셀이어야 한다) —
+ * 리눅스 CI에서만 비활성 · 쉼/가리킴이 달라 로컬에서 되살리지 못해, 다음 실측이 크기를 보이게 실패 글에 붙인다.
+ */
+async function pixelDiff(p: Page, a: Buffer, b: Buffer): Promise<string> {
+  return p.evaluate(async ([left, right]) => {
+    const pixels = async (src: string) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${src}`;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height);
+    };
+    const [x, y] = [await pixels(left!), await pixels(right!)];
+    if (x.width !== y.width || x.height !== y.height) return `(크기 ${x.width}×${x.height} ≠ ${y.width}×${y.height})`;
+    let count = 0;
+    let max = 0;
+    const box = { l: x.width, t: x.height, r: -1, b: -1 };
+    for (let i = 0; i < x.data.length; i += 4) {
+      let d = 0;
+      for (let k = 0; k < 4; k += 1) d = Math.max(d, Math.abs(x.data[i + k]! - y.data[i + k]!));
+      if (d === 0) continue;
+      count += 1;
+      max = Math.max(max, d);
+      const px = (i / 4) % x.width;
+      const py = Math.floor(i / 4 / x.width);
+      box.l = Math.min(box.l, px);
+      box.t = Math.min(box.t, py);
+      box.r = Math.max(box.r, px);
+      box.b = Math.max(box.b, py);
+    }
+    return `(다른 픽셀 ${count}/${x.width * x.height} · 최대 차이 ${max} · 상자 x${box.l}~${box.r} y${box.t}~${box.b})`;
+  }, [a.toString("base64"), b.toString("base64")] as const);
+}
+
 describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 수리)", () => {
   it.skipIf(ENGINES.length === 0)(
     "모양·자리가 수리 전과 같고, 포인터는 라벨이 받고, Tab으로 닿으면 스크롤 상자가 그 칸으로 따라간다",
@@ -136,7 +176,7 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                 for (const state of ["rest", "hover", "pressed", "focus"] as const) {
                   if (kind === "disabled" && state === "focus") continue; // 비활성 묶음에는 초점이 가지 않는다
                   compared += 1;
-                  if (!a[state].equals(b[state])) problems.push(`${at} ${kind} ${state}: 수리 전과 픽셀이 다르다`);
+                  if (!a[state].equals(b[state])) problems.push(`${at} ${kind} ${state}: 수리 전과 픽셀이 다르다 ${await pixelDiff(p, a[state], b[state])}`);
                 }
                 a.boxes.forEach((box, n) => {
                   const old = b.boxes[n]!;

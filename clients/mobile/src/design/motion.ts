@@ -210,9 +210,9 @@ export const COMPOSER_EXPAND_SPRING = {stiffness: 816, damping: 52.55, mass: 1} 
 // (상태 변화)과 `arrival` 500(합성 도착) 사이에 「보낸 메시지 등장」 칸 `send-arrive` 를 더했다
 // (README §2.6 표). 근거: 기준 Buzz 의 300ms easeOutCubic, 텔레그램 iOS 기본값도 300ms, 그리고
 // 탄력 있는 등장감 — 같은 곡선을 standard 240 에 얹으면 끝에 닿는 때가 ≈ 185ms 로 빨라져 등장감이
-// 줄어든다. 웹에는 짝 토큰이 없다(웹·데스크탑 등장은 후속): README §6 「폰에 값을 더할 때」대로 값이
-// 아니라 **관계**를 단정한다 — standard < 300 < arrival, 등장 < 자격 창 < 느린 전송 기준
-// (`sendArrival.test.tsx`).
+// 줄어든다. 웹 짝은 `--motion-send-arrive`(웹 `motion.ts` `SEND_ARRIVE_*`, #7006)로 값이 같다.
+// 다만 바이트 대조에 등록돼 있지 않아 README §6 「폰에 값을 더할 때」대로 값이 아니라 **관계**를
+// 단정한다 — standard < 300 < arrival, 등장 < 자격 창 < 느린 전송 기준 (`sendArrival.test.tsx`).
 //
 // ## 곡선인가 스프링인가 — 재서 골랐다 (이어지는 행 52pt × 1.5 = 78pt 기준. 머리 행 76pt × 2.5 =
 // 190pt 는 넘침·속도가 2.4배)
@@ -240,6 +240,9 @@ export const COMPOSER_EXPAND_SPRING = {stiffness: 816, damping: 52.55, mass: 1} 
 
 /** 등장 길이. 사다리 전용 칸 `send-arrive` — Buzz `localMessageSendTransitionDuration`(위 설명). */
 export const SEND_ARRIVE_MS = 300;
+
+/** S-3. 반응 스프링의 진행률을 이 크기에서 원래 크기까지 옮긴다. */
+export const SEND_BUBBLE_START_SCALE = 0.85;
 
 /** 등장 곡선. Flutter `Curves.easeOutCubic` = `cubic-bezier(0.215, 0.61, 0.355, 1)` 그대로. */
 export const SEND_ARRIVE_EASE = Easing.bezier(0.215, 0.61, 0.355, 1);
@@ -360,6 +363,8 @@ export const TYPING_BAND_ENTER_OFFSET = 8;
 
 /** 시계 · 점이 나타나는 시간(사다리 「빠름」). */
 export const SEND_MARK_APPEAR_MS = 180;
+/** S-3. 앞 말풍선의 보낸 쪽 아래 모서리도 같은 fast 박자다. */
+export const SEND_CORNER_MS = SEND_MARK_APPEAR_MS;
 /** 보내지거나 실패로 바뀔 때 시계 · 점이 사라지는 시간(사다리 「빠름」 — 사라짐은 나타남보다 길지 않다). */
 export const SEND_MARK_LEAVE_MS = 180;
 /** 실패로 바뀔 때 아이콘 둘이 나타나는 시간(사다리 「보통」 — 상태 변화). */
