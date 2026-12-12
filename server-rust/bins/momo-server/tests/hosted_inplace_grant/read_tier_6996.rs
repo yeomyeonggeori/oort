@@ -47,7 +47,7 @@ async fn start_server_6996(pool: PgPool) -> String {
 
 /// One message by `author` at `created_at` under `root`, naming `mention` the way the mention
 /// pass stores it (uppercase id in `props.mention_member_ids`).
-async fn seed_message_6996(
+pub(super) async fn seed_message_6996(
     su: &PgPool,
     workspace: Uuid,
     channel: Uuid,
@@ -79,7 +79,7 @@ async fn seed_message_6996(
 }
 
 /// A settled run of `agent` triggered by `message` — what the mention pass leaves behind.
-async fn seed_call_run_6996(
+pub(super) async fn seed_call_run_6996(
     su: &PgPool,
     workspace: Uuid,
     channel: Uuid,
