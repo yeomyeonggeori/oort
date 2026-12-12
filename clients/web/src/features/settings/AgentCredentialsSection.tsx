@@ -1,9 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { TruncatingName } from "@/features/hostedAgents/TruncatingName";
@@ -213,6 +214,24 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
   // 목록에서 연 주소 연결. 만들기 흐름(X-3 ~ X-5)이 그 연결의 지금 걸음에서 이어 간다.
   const [resume, setResume] = useState<HostedAgentConnection | null>(null);
   const [, setRedraw] = useState(0);
+  // 목록에서 연 창이 닫힐 때 돌아갈 자리. 창이 읽은 결과로 줄이 「활성」이 되면 띄운 단추가 사라지니,
+  // 그때는 그 연결 줄로 돌아간다(초점이 body로 떨어지지 않게, #7058).
+  const listRef = useRef<HTMLUListElement>(null);
+  const [resumeRowId, setResumeRowId] = useState<string | null>(null);
+  const resumeRow = () =>
+    [...(listRef.current?.querySelectorAll<HTMLElement>("[data-connection-id]") ?? [])].find((element) =>
+      uuidEq(element.dataset.connectionId ?? "", resumeRowId ?? "")
+    ) ?? null;
+  const button = wizardOpener;
+  const resumeOpener: DialogFocusTarget | null =
+    button === null || resumeRowId === null
+      ? button
+      : {
+          get isConnected() {
+            return button.isConnected || resumeRow() !== null;
+          },
+          focus: (options) => (button.isConnected ? button : resumeRow())?.focus(options),
+        };
 
   const rows = list.data ?? [];
   // 가장 가까운 동의 기한이 지나는 순간 칩 · 단추를 다시 그린다(타이머 하나).
@@ -367,6 +386,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
             {offlineReason}
 
             <ul
+              ref={listRef}
               className="flex flex-col overflow-hidden rounded-md border border-line"
               data-testid="agent-credentials-list"
             >
@@ -420,6 +440,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                     size="sm"
                     onClick={(event) => {
                       setWizardOpener(event.currentTarget);
+                      setResumeRowId(row.id);
                       setResume(row);
                     }}
                     data-testid="agent-credentials-resume"
@@ -461,9 +482,10 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                 return (
                   <li
                     key={row.id}
+                    tabIndex={-1}
                     aria-current={selectedRow ? "true" : undefined}
                     className={cn(
-                      "min-w-0 border-b border-line last:border-b-0 ps-3",
+                      "min-w-0 border-b border-line last:border-b-0 ps-3 focus-visible:focus-ring",
                       selectedRow &&
                         "credentials-row-current bg-accent-soft"
                     )}
@@ -603,7 +625,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
           setResume(null);
           openIssue();
         }}
-        opener={wizardOpener}
+        opener={resumeOpener}
         resume={resume}
       />
     </div>
