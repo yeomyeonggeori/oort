@@ -215,6 +215,8 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-webhook/src/raw_payload.rs", "load_readable_raw_payload_in_tx", "message", 1, Floor, "raw webhook payload read joins live message and current channel membership with history_from_seq (#6711)"),
     ("crates/momo-workspace-actions/src/action_resolve.rs", "resolve_pin_target_scoped_in_tx", "attachment", 2, Floor, "the same statement joins message"),
     ("crates/momo-workspace-actions/src/action_resolve.rs", "resolve_pin_target_scoped_in_tx", "message", 1, Floor, "workspace action target"),
+    ("crates/momo-workspace-actions/src/kometto_scripted.rs", "lock_and_find_recent_scripted_in_tx", "message", 1, Machine, "default identity's scripted-line throttle: an EXISTS over its own lines, no body leaves"),
+    ("crates/momo-workspace-actions/src/kometto_scripted.rs", "trigger_thread_in_tx", "message", 1, Machine, "default identity's call path: the calling message's root_id only, no body leaves"),
     ("crates/momo-workspace-actions/src/team_ai.rs", "recent_requests_by_in_tx", "message", 1, Machine, "team AI"),
     ("crates/momo-workspace-actions/src/team_ai_attachments.rs", "readable_attachments_of_message_in_tx", "attachment", 1, Machine, "team AI"),
     ("crates/momo-workspace-actions/src/team_ai_attachments.rs", "readable_attachments_of_message_in_tx", "message", 1, Machine, "team AI"),

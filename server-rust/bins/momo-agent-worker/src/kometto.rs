@@ -260,6 +260,9 @@ pub(crate) async fn commit_scripted_welcome_in_tx(
         None,
     )
     .await?;
+    // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx, as on the
+    // old provider-required path.
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
     Ok(())
 }
 
