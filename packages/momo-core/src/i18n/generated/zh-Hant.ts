@@ -7694,6 +7694,26 @@ export const catalog: MessageCatalog = {
       "value": "輸入框裡已有未傳送的內容"
     }
   ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "將回覆放回討論串輸入框"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 0,
+      "value": "將回覆放回"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的討論串輸入框"
+    }
+  ],
   "timeline.send.waitingOnline": [
     {
       "type": 0,

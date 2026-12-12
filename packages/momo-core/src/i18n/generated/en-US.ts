@@ -48893,6 +48893,26 @@ export const catalog: MessageCatalog = {
       "value": "There's already a draft in the composer"
     }
   ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "Return the reply to the thread composer"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 0,
+      "value": "Return the reply to the composer in "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s thread"
+    }
+  ],
   "timeline.send.waitingOnline": [
     {
       "type": 0,

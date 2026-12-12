@@ -6015,6 +6015,8 @@ export const messageKeys = [
   "timeline.send.showReason",
   "timeline.send.toComposer",
   "timeline.send.toComposerBlocked",
+  "timeline.send.toThreadComposer",
+  "timeline.send.toThreadComposerNamed",
   "timeline.send.waitingOnline",
   "timeline.spawnHost.candidateWithReason",
   "timeline.spawnHost.choiceLabel",
@@ -14549,6 +14551,10 @@ export const argumentSpecs = {
   "timeline.send.showReason": {},
   "timeline.send.toComposer": {},
   "timeline.send.toComposerBlocked": {},
+  "timeline.send.toThreadComposer": {},
+  "timeline.send.toThreadComposerNamed": {
+    "name": "string"
+  },
   "timeline.send.waitingOnline": {},
   "timeline.spawnHost.candidateWithReason": {
     "name": "string",
@@ -21085,6 +21091,8 @@ export interface MessageArgs {
   "timeline.send.showReason": Record<string, never>;
   "timeline.send.toComposer": Record<string, never>;
   "timeline.send.toComposerBlocked": Record<string, never>;
+  "timeline.send.toThreadComposer": Record<string, never>;
+  "timeline.send.toThreadComposerNamed": { name: string };
   "timeline.send.waitingOnline": Record<string, never>;
   "timeline.spawnHost.candidateWithReason": { name: string; reason: string };
   "timeline.spawnHost.choiceLabel": Record<string, never>;

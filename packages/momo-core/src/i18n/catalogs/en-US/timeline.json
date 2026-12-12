@@ -763,6 +763,8 @@
   "timeline.send.retrying": "Resending",
   "timeline.send.waitingOnline": "Will send when you're back online",
   "timeline.send.toComposer": "Back to composer",
+  "timeline.send.toThreadComposerNamed": "Return the reply to the composer in {name}’s thread",
+  "timeline.send.toThreadComposer": "Return the reply to the thread composer",
   "timeline.send.toComposerBlocked": "There's already a draft in the composer",
   "timeline.send.showReason": "Show reason",
   "timeline.send.reasonOffline": "Couldn't send because you're offline",
