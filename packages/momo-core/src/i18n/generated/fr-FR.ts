@@ -2997,10 +2997,16 @@ export const catalog: MessageCatalog = {
       "value": "Valeur de connexion"
     }
   ],
+  "hostedAgents.listChip.methodUnknown": [
+    {
+      "type": 0,
+      "value": "Inconnu"
+    }
+  ],
   "hostedAgents.listChip.pendingMeta": [
     {
       "type": 0,
-      "value": "En attente du consentement"
+      "value": "En attente d'approbation"
     }
   ],
   "hostedAgents.listChip.statusActive": [
@@ -3009,10 +3015,22 @@ export const catalog: MessageCatalog = {
       "value": "Active"
     }
   ],
+  "hostedAgents.listChip.statusCleanupPending": [
+    {
+      "type": 0,
+      "value": "Nettoyage en cours"
+    }
+  ],
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
       "value": "Détectée"
+    }
+  ],
+  "hostedAgents.listChip.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "Déconnecté"
     }
   ],
   "hostedAgents.listChip.statusExpired": [
@@ -3662,65 +3680,127 @@ export const catalog: MessageCatalog = {
   ],
   "hostedAgents.oauthWait.remaining": [
     {
-      "type": 0,
-      "value": "Il reste "
-    },
-    {
-      "type": 6,
-      "value": "minutes",
-      "options": {
-        "=0": {
-          "value": []
-        },
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " minute "
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " minutes "
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
       "type": 6,
       "value": "seconds",
       "options": {
-        "one": {
+        "=0": {
           "value": [
             {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " seconde"
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "Le délai est écoulé, la connexion n'a pas abouti"
+                    }
+                  ]
+                },
+                "one": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "Il reste "
+                    },
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minute"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "Il reste "
+                    },
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minutes"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 7
+              "type": 0,
+              "value": "Il reste "
             },
             {
-              "type": 0,
-              "value": " secondes"
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": []
+                },
+                "one": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minute "
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minutes "
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            },
+            {
+              "type": 6,
+              "value": "seconds",
+              "options": {
+                "one": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " seconde"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " secondes"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             }
           ]
         }

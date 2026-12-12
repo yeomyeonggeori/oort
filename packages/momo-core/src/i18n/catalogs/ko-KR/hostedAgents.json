@@ -38,7 +38,7 @@
   "hostedAgents.oauthAddress.serverUnknown": "이 기기가 연결된 서버 주소를 읽지 못해서 주소를 보여 줄 수 없어요. 설정에서 서버 주소를 확인한 뒤 이 창을 다시 열어 주세요.",
   "hostedAgents.oauthWait.title": "그쪽에서 승인하기를 기다리고 있어요",
   "hostedAgents.oauthWait.lead": "그쪽 서비스가 띄운 oort 화면에서 승인하면 연결돼요. 이 창은 열어 둔 채 다녀와도 돼요.",
-  "hostedAgents.oauthWait.remaining": "{minutes, plural, =0 {} other {#분 }}{seconds, plural, other {#초}} 남았어요",
+  "hostedAgents.oauthWait.remaining": "{seconds, plural, =0 {{minutes, plural, =0 {시간이 지나서 연결되지 않았어요} other {#분 남았어요}}} other {{minutes, plural, =0 {} other {#분 }}{seconds, plural, other {#초}} 남았어요}}",
   "hostedAgents.oauthWait.until": "{endsAt}까지",
   "hostedAgents.oauthWait.timeLeftLabel": "남은 시간",
   "hostedAgents.oauthWait.checkNow": "지금 확인",
@@ -78,6 +78,9 @@
   "hostedAgents.listChip.statusDetected": "감지됨",
   "hostedAgents.listChip.statusPending": "연결 대기",
   "hostedAgents.listChip.statusExpired": "만료됨",
-  "hostedAgents.listChip.pendingMeta": "동의를 기다리는 중",
+  "hostedAgents.listChip.methodUnknown": "모름",
+  "hostedAgents.listChip.statusCleanupPending": "정리 중",
+  "hostedAgents.listChip.statusDisconnected": "연결 해제됨",
+  "hostedAgents.listChip.pendingMeta": "승인을 기다리는 중",
   "hostedAgents.listChip.expiredMeta": "새로 만들어야 해요"
 }

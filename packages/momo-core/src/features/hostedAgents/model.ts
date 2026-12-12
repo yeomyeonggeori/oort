@@ -91,8 +91,16 @@ export const HOSTED_AGENT_SCOPES = [
 
 export type HostedAgentScope = (typeof HOSTED_AGENT_SCOPES)[number];
 
-/** 이 wave 에서 실제로 열려 있는 유일한 인증 방식 (ADR-0162 D5). */
+/** 기존 연결 값 발급 흐름의 방식 (ADR-0162 D5). */
 export const HOSTED_AUTH_MODE = "static_bearer";
+
+export type HostedConnectionMethod = "credential" | "address" | "unknown";
+
+export function hostedConnectionMethod(authMode: string): HostedConnectionMethod {
+  if (authMode === HOSTED_AUTH_MODE) return "credential";
+  if (authMode === "oauth") return "address";
+  return "unknown";
+}
 
 /** 발급되는 자격증명이 겨냥하는 유일한 audience. */
 export const HOSTED_AGENT_PORT_AUDIENCE = "/v1/mcp/agent-port";
@@ -117,6 +125,7 @@ export interface HostedAgentConnection {
   agentMemberId: string;
   status: HostedConnectionStatus;
   authMode: string;
+  authorizationExpiresAtMs?: number;
   audience: string;
   approvedChannelIds: string[];
   approvedScopes: HostedAgentScope[];
@@ -228,6 +237,10 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
   ) {
     return null;
   }
+  const authorizationExpiresAtMs =
+    hostedConnectionMethod(authMode) === "address" && status === "pairing_pending"
+      ? num(row, "authorizationExpiresAtMs")
+      : undefined;
   const activeCredentialId = str(row, "activeCredentialId");
   const doorbellUrl = str(row, "doorbellUrl");
   const doorbellSecretMasked = str(row, "doorbellSecretMasked");
@@ -240,6 +253,9 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
     agentMemberId,
     status,
     authMode,
+    ...(authorizationExpiresAtMs !== undefined
+      ? { authorizationExpiresAtMs }
+      : {}),
     audience,
     approvedChannelIds,
     approvedScopes,
