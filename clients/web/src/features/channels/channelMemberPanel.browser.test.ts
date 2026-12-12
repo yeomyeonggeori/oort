@@ -715,6 +715,8 @@ describe("채널 멤버 패널: 읽기가 실패해도 좁은 폭에서 안 움�
                     if (font.px === 16 && foot.macFont && foot.textFull > foot.textClient) {
                       problems.push(`${at}: 기본 글자에서 까닭 글이 말줄임됨(칸 ${foot.textClient} < 글 ${foot.textFull})`);
                     }
+                    // 맥에서 대체 글꼴 없이 돌리면 판별은 참이다(#7040). 판별이 맥에서 조용히 거짓이 되면 위 「말줄임 0」이 아무것도 재지 않는다.
+                    if (process.platform === "darwin" && !foot.macFont) problems.push(`${at}: 맥인데 맥 글꼴 판별이 거짓(판별이 깨졌거나 대체 글꼴로 돌았다)`);
                     report.push(`${at} 실패 글 칸 ${foot.textClient} / 글 전체 ${Math.round(foot.textFull)}px, 패널 ${Math.round(foot.panel.r - foot.panel.l)}px, 맥 글꼴 ${foot.macFont ? "잼" : "없음(말줄임 허용)"}`);
                   }
                 }
