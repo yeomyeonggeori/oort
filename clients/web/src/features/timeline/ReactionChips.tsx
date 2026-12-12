@@ -36,7 +36,7 @@ import {
 // vertical rhythm from every message in the channel to say "no one reacted",
 // which is what the absence already says.
 //
-// 모양 (#4879, owner 2026-10-31, Buzz 기준): 알약, 보이는 높이 28(`h-control-sm`), 이모지 16,
+// 모양 (#4879, owner 2026-10-31, Buzz 기준): 알약, 보이는 높이 26(`reaction-chip`, 2판 R-4 · #6986), 이모지 16,
 // 숫자 13 굵게. 내가 단 칩은 `accent-soft` 바탕 + 강조 글자, 안 단 칩은 흐린 바탕(`surface-muted`) +
 // `ink-muted` 글자다. 테두리는 두 상태 모두 없고(2판 R-4) 상태는 바탕색과 `aria-pressed`가 말한다. 두 상태의 상자가
 // 같다 — 눌러서 바뀌어도 이웃 칩이 밀리지 않는다. 색은 전부 토큰이라 워크스페이스 강조색(테마)이
@@ -53,7 +53,7 @@ import {
  *  알약(`pill`)은 받은 말풍선과 같은 면 · 내 것은 옅은 강조 면이고 크기 · 틈은 tokens.css `.reaction-pill`이 진다. */
 function chipFaceClass(mine: boolean, pill = false): string {
   return cn(
-    pill ? "reaction-pill" : "tap-target flex h-control-sm items-center gap-1 rounded-full px-2",
+    pill ? "reaction-pill" : "reaction-chip tap-target flex items-center gap-1 rounded-full px-2",
     mine ? "bg-accent-soft text-signal-text" : pill ? "bg-surface-pressed text-ink-muted" : "bg-surface-muted text-ink-muted"
   );
 }
@@ -95,13 +95,17 @@ export function ReactionChips({
   const tip = useRowTipSide();
   const [expanded, setExpanded] = useState(false);
   const [bubbleWidth, setBubbleWidth] = useState(0);
+  // 「+N」 · 「접기」 면 폭(#6974 검수 L-3): 그려진 단추를 잰 값 중 가장 넓은 것(언어마다 글 폭이 다르다). 늘기만 해서 N ↔ 폭이 맞물려 돌지 않는다.
+  const [foldWidth, setFoldWidth] = useState(0);
+  // 「+N」 · 「접기」를 누르면 단추가 다른 줄로 옮겨 새로 그려진다(#6974 검수 M-3): 누른 단추가 들고 있던 초점을 새 단추로 돌려준다.
+  const refocusFold = useRef(false);
   const drawn = motion.entries.length > 0;
   const pill = bubble !== undefined;
-  // 말풍선 폭을 잰다: 알약 줄은 말풍선 닻 안에 서고, 닻의 말풍선이 폭을 정한다.
+  // 말풍선 폭을 잰다: 알약 줄은 말풍선 닻 안에 서고, 닻의 말풍선이 폭을 정한다. 변형(움직임의 scale)에 흔들리지 않는 레이아웃 폭으로 잰다(#6974 검수 L-1).
   useLayoutEffect(() => {
-    const shape = pill && drawn ? motion.rowRef.current?.parentElement?.querySelector(".bubble-shape") : null;
+    const shape = pill && drawn ? motion.rowRef.current?.parentElement?.querySelector<HTMLElement>(".bubble-shape") : null;
     if (!shape) return;
-    const read = () => setBubbleWidth(shape.getBoundingClientRect().width);
+    const read = () => setBubbleWidth(shape.offsetWidth);
     read();
     if (typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(read);
@@ -115,6 +119,7 @@ export function ReactionChips({
         mine: bubble.side === "mine",
         emojiOnly: bubble.emojiOnly,
         expanded,
+        controlFaceWidth: foldWidth > 0 ? foldWidth : undefined,
       })
     : null;
   const edge = plan?.edge;
@@ -134,6 +139,18 @@ export function ReactionChips({
       line?.style.removeProperty("--rx-lift");
     };
   }, [motion.rowRef, edge, hang, lift]);
+  useLayoutEffect(() => {
+    const fold = motion.rowRef.current?.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']");
+    const width = fold?.offsetWidth ?? 0;
+    // 넓어진 폭으로 다시 자리를 잡으면 단추가 또 옮겨 갈 수 있다: 초점은 그 자리가 선 뒤(폭이 더 늘지 않을 때) 돌려준다.
+    if (width > foldWidth) {
+      setFoldWidth(width);
+      return;
+    }
+    if (!refocusFold.current) return;
+    refocusFold.current = false;
+    fold?.focus();
+  }, [expanded, plan?.hidden, foldWidth, motion.rowRef]);
   // 사라지는 마지막 칩의 그림자가 서 있는 동안은 줄이 남는다(R-3: 120ms 뒤 자리가 닫힌다 — 「+」 단추도 그때 같이 빠진다).
   if (!drawn) return null;
   const entryNode = (entry: (typeof motion.entries)[number]) =>
@@ -176,9 +193,13 @@ export function ReactionChips({
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) motion.endPlus();
       }}
-      // 칩과 같은 높이(`control-sm` 28)의 원, 흐린 바탕, 테두리 없음 (#4879). 말풍선 꼴의 알약 줄에는 서지 않는다(시안 R-1).
+      // `control-sm` 28의 원, 흐린 바탕, 테두리 없음 (#4879). 말풍선 꼴의 알약 줄에는 서지 않는다(시안 R-1).
+      // 줄 보기에서는 행을 올리거나 행 안에 초점이 있을 때만 보이고 눌린다(시안 R-4 메모, #6986). 숨김은 불투명도라 자리 · 로빙 차례는 그대로다.
       // 첫 칩이 생길 때 옅게 따라 뜬다(R-1, 사다리 fast 의 불투명도뿐).
-      className={cn("tap-target text-ink-muted", motion.plusEnter && "motion-fast-enter motion-reduce:animate-none")}
+      className={cn(
+        "tap-target text-ink-muted pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none",
+        motion.plusEnter && "motion-fast-enter motion-reduce:animate-none"
+      )}
     >
       <Smile className="size-4" aria-hidden="true" />
     </IconButton>
@@ -208,7 +229,10 @@ export function ReactionChips({
                   data-pill-w={31}
                   aria-expanded={expanded}
                   aria-label={expanded ? formatMessage("chat.row.reactionCollapseLabel") : formatMessage("chat.row.reactionMoreLabel", { count: plan.hidden })}
-                  onClick={() => setExpanded((open) => !open)}
+                  onClick={(event) => {
+                    refocusFold.current = event.currentTarget === document.activeElement;
+                    setExpanded((open) => !open);
+                  }}
                   className="reaction-pill bg-surface-pressed text-ink-muted"
                 >
                   {expanded ? formatMessage("chat.row.reactionCollapse") : formatMessage("chat.row.reactionMore", { count: plan.hidden })}

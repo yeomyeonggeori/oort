@@ -53,8 +53,10 @@ export function useHoverToolbarPlacement(frozen: boolean) {
       const neighbors = row ? toolbarNeighbors(row, scroller) : null;
       const rest = rowRect ? restToolbarRect({ bar: bar.getBoundingClientRect(), row: rowRect, placed }) : bar.getBoundingClientRect();
       const scrollerRect = scroller.getBoundingClientRect();
+      // 창 끝 안으로 비끼는 값을 먼저 정하고 비낀 상자로 겹침 · 뒤집기를 판정한다(#6986, #6966 검수 M1): 판정한 자리가 실제로 서는 자리다.
+      const inset = clampToolbarNudge(rest, scrollerRect, 0);
       const placement = placeToolbar({
-        bar: rest,
+        bar: { ...rest, left: rest.left + inset, right: rest.right + inset },
         row: rowRect,
         scroller: scrollerRect,
         prevText: () => neighborTextRects(neighbors?.prev ?? null),
@@ -63,7 +65,8 @@ export function useHoverToolbarPlacement(frozen: boolean) {
         nextText: () => [...(box !== row ? neighborTextRects(row) : []), ...neighborTextRects(neighbors?.next ?? null)],
       });
       // 비껴 서기(가로 1~2px)는 위·아래 어느 자리에서도 같다. 변수는 막대 요소에 걸려 자리 이름이 바뀌어도(`straddleBelow`) 남는다.
-      applyToolbarPlacement(bar, { ...placement, nudge: clampToolbarNudge(rest, scrollerRect, placement.nudge) });
+      // 판정이 더한 1~2px 비끼기도 창 끝을 넘지 않게 한 번 더 묶는다.
+      applyToolbarPlacement(bar, { ...placement, nudge: clampToolbarNudge(rest, scrollerRect, inset + placement.nudge) });
       setStraddleBelow(placement.below);
     };
     measure();
