@@ -1221,8 +1221,8 @@ chmod 600 "$ENV_FILE"
 oort_compose up -d
 ```
 
-**게이트:** `oort_compose exec api env` 와
-`oort_compose exec webhook-sender env` 에 두 줄이 `=true` 로 보인다
+**게이트:** `oort_compose exec api env | grep -E '^MOMO_(DOORBELL|HOSTED_DELIVERY)_ENABLED='` 와
+`oort_compose exec webhook-sender env | grep -E '^MOMO_(DOORBELL|HOSTED_DELIVERY)_ENABLED='` 에 두 줄이 `=true` 로 보인다(늘 걸러서 본다 — 거르지 않은 `env` 는 모든 비밀을 대화에 찍는다)
 (compose가 값을 전달하지 않으면 호스트에만 있다).
 `oort_compose logs --tail 30 webhook-sender` 에 `doorbell drain starting`
 이 보인다. `doorbell drain idle (MOMO_DOORBELL_ENABLED!=true)` 이면
@@ -2486,7 +2486,7 @@ scripts/self_host_env.sh --compose logs relay
 | `env.provider_link_master_key` | 없거나 빈 값 → AI 연결 503 | 생성기 키. 손으로 채워야 하면 `openssl rand -hex 24`. api와 agent-worker 재시작. |
 | `env.drive_archive_backend` | 없거나 빈 값 → 첨부 503; staging에서 `stub` 거절 | `MOMO_DRIVE_ARCHIVE_BACKEND=local`. |
 | `env.centrifugo_ws_url` | 없거나, 터널 뒤에서 루프백 | `MOMO_CENTRIFUGO_WS_URL=same-origin`, api 재시작. |
-| `env.role_passwords` | 롤 비밀번호 ≠ URL 비밀번호 | 새 env를 만들지 마라. URL 비밀번호를 `*_POSTGRES_PASSWORD` 에 맞추거나, `down -v` 와 함께만 재생성. |
+| `env.role_passwords` | 롤 비밀번호 ≠ URL 비밀번호 | 새 env를 만들지 말고 값을 직접 읽지 마라. 맞추는 일(URL 비밀번호 = `*_POSTGRES_PASSWORD`)은 사람이 자기 터미널에서 하게 건네거나(§2.6), `down -v` 와 함께만 재생성. |
 | `env.digest` | 공개 이미지가 list-digest pin이 아니거나 `releases/latest.json` 과 다름 | 매니페스트에서 pin. 업그레이드하려고 시크릿을 다시 만들지 마라. |
 | `port.web` / `port.api` / `port.centrifugo` | 스택이 꺼져 있는데 포트 점유 | 점유 프로세스를 멈추거나 env 포트를 바꾼 뒤 up. |
 | `stack.compose_ps` | 서비스 없음/unhealthy | 그 서비스에 `--compose ps` / `logs`. `runtime-roles` 종료코드 1에 `password authentication failed for user "momo"` 는 남은 pgdata vs 새로 만든 env — `down -v`, env 삭제, §2.3 다시 (또는 **원래** env로 `up` 재시도). |

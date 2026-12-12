@@ -1606,8 +1606,8 @@ chmod 600 "$ENV_FILE"
 oort_compose up -d
 ```
 
-**Gate:** `oort_compose exec api env` and
-`oort_compose exec webhook-sender env` show both lines `=true` (if compose
+**Gate:** `oort_compose exec api env | grep -E '^MOMO_(DOORBELL|HOSTED_DELIVERY)_ENABLED='` and
+`oort_compose exec webhook-sender env | grep -E '^MOMO_(DOORBELL|HOSTED_DELIVERY)_ENABLED='` show both lines `=true` (always filter — a bare `env` prints every secret into the chat) (if compose
 did not pass the values, they exist only on the host).
 `oort_compose logs --tail 30 webhook-sender` shows `doorbell drain starting`.
 `doorbell drain idle (MOMO_DOORBELL_ENABLED!=true)` means the spelling is
@@ -3021,7 +3021,7 @@ string (doctor already prints `fix` on fail). Summary of ids:
 | `env.provider_link_master_key` | missing/empty → AI link 503 | Generator key. `openssl rand -hex 24` if you must fill by hand; restart api and agent-worker. |
 | `env.drive_archive_backend` | missing/empty → attach 503; `stub` refused on staging | `MOMO_DRIVE_ARCHIVE_BACKEND=local`. |
 | `env.centrifugo_ws_url` | missing, or loopback behind a tunnel | `MOMO_CENTRIFUGO_WS_URL=same-origin`, restart api. |
-| `env.role_passwords` | role password ≠ URL password | Do not mint a new env. Align URL passwords with `*_POSTGRES_PASSWORD`, or regenerate only with `down -v`. |
+| `env.role_passwords` | role password ≠ URL password | Do not mint a new env and do not read the values yourself. Hand the human the alignment (URL passwords = `*_POSTGRES_PASSWORD`, done in their own terminal, §2.6), or regenerate only with `down -v`. |
 | `env.digest` | published image not list-digest-pinned, or ≠ `releases/latest.json` | Pin from the manifest. Do not regenerate secrets to upgrade. |
 | `port.web` / `port.api` / `port.centrifugo` | port taken while stack is down | Stop the occupant or change the env port, then up. |
 | `stack.compose_ps` | missing/unhealthy service | `--compose ps` / `logs` for that service. `runtime-roles` exit 1 with `password authentication failed for user "momo"` means leftover pgdata vs a newly generated env — `down -v`, delete env, §2.3 again (or retry `up` with the **original** env). |
