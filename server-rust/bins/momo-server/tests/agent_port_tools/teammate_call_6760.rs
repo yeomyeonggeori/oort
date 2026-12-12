@@ -19,10 +19,23 @@ struct Px {
     channel_b: Uuid,
 }
 
+async fn set_registration_6984(su: &PgPool, workspace: Uuid, enabled: bool) {
+    sqlx::query(
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', to_jsonb($2::boolean)) WHERE id = $1",
+    )
+    .bind(workspace)
+    .bind(enabled)
+    .execute(su)
+    .await
+    .expect("set personal registration");
+}
+
 /// A member's own external connection seated in two channels: A is 「팀원도」, B is left at
 /// 「주인만」 (no row). The teammate is a non-guest member of A only.
 async fn seed_px_6760(su: &PgPool) -> Px {
     let fixture = seed(su).await;
+    set_registration_6984(su, fixture.workspace, true).await;
     let owner = fixture.human;
     let (channel_a, channel_b) = (fixture.channel, fixture.private_channel);
     let agent = Uuid::new_v4();
@@ -589,6 +602,58 @@ async fn agent_jobs_6760(su: &PgPool, px: &Px) -> i64 {
     .fetch_one(su)
     .await
     .expect("job count")
+}
+
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn registration_6984_pauses_personal_calls_and_keeps_team_calls() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app.clone(), true).await;
+    let client = reqwest::Client::new();
+    let (ws, channel, team) = (px.workspace, px.channel_a, px.fixture.hosted_agent);
+
+    for enabled in [false, true] {
+        set_registration_6984(&su, ws, enabled).await;
+        let entries = momo_db::with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(momo_agent::teammate_call::channel_call_values_in_tx(
+                conn, ws, channel,
+            ))
+        })
+        .await
+        .expect("read the existing seat");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].agent_member_id, px.agent);
+        assert_eq!(entries[0].value.as_wire(), "teammates");
+        assert_eq!(entries[0].registration_enabled, enabled);
+
+        for jwt in [&px.teammate_jwt, &px.owner_jwt] {
+            say_2915(
+                &client,
+                &base,
+                jwt,
+                ws,
+                channel,
+                &format!("@{} personal", px.handle_name),
+            )
+            .await;
+        }
+        assert_eq!(agent_jobs_6760(&su, &px).await, if enabled { 2 } else { 0 });
+        if !enabled {
+            say_2915(
+                &client,
+                &base,
+                &px.teammate_jwt,
+                ws,
+                channel,
+                &format!("@hosted-{} team", team.simple()),
+            )
+            .await;
+            assert_eq!(dm_jobs_2915(&su, ws, team, channel).await, 1);
+        }
+    }
 }
 
 /// PX-T2 (R91 · R92) at the routes: the owner's request changes no approval and makes no job;
