@@ -1,4 +1,5 @@
 {
+  "common.state.loading": "Chargement",
   "common.floatingGallery.title": "Surfaces flottantes (pilule · barre de format · puces de raccourci)",
   "common.floatingGallery.summary": "Les pilules de saut et la barre de format partagent la surface translucide et la bordure fine de la barre de ligne, et les infobulles peuvent afficher des puces de raccourci à côté du libellé.",
   "common.floatingGallery.pillsLabel": "Pilules de saut haut et bas",
