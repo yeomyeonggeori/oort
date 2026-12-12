@@ -276,7 +276,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | `--motion-instant` | 120ms | 피드백 — 눌림·색·툴팁 |
 | `--motion-fast` | 180ms | 작은 표면 나타남(이동 알약·서식 막대·줄 도구 막대·툴팁·칩) · 메뉴·팝오버 닫힘(`POPOVER_MOTION` `motion-exit`) |
 | `--motion-standard` | 240ms | 상태 변화 — 패널·리스트 삽입 · 메뉴·팝오버 열림(`POPOVER_MOTION` `motion-enter`, 닫힘은 `--motion-fast` 180). 데스크톱 사이드바 접기(셸 상태 변화) = `--motion-standard` 240 · 390 오버레이 드로어·스크림(`--elevation-float` 표면) = `--motion-fast` 180 대칭 |
-| `send-arrive` (폰 `motion.ts` `SEND_ARRIVE_*` · 웹 `--motion-send-arrive` · 웹 `motion.ts` `SEND_ARRIVE_*`) | 300ms | 보낸 내 메시지의 등장(폰 #4455 · 웹 #7006). `standard` 240과 `arrival` 500 사이 칸. Buzz `easeOutCubic`(.215,.61,.355,1) · 시작 거리 자기 높이 ×1.5(머리 행 ×2.5) · 보낸 지 1초 안에 그려진 것만. 확정본이 등장 도중에 오면 두 화면이 다르게 잇는다. **폰**은 오름이 끝날 때까지(+60ms) 메아리를 자리에 두고 그 뒤에 확정본으로 바꾼다. **웹·데스크탑**은 곧바로 확정된 줄로 바꾸고, 확정된 줄이 같은 `clientMsgId`로 남은 오름을 이어 받는다(음수 늦춤 — 자리로 뛰거나 처음부터 다시 오르지 않는다). 웹은 말풍선 꼴의 내 글에만 걸고 줄 꼴은 그대로다. 동작 줄이기면 0 — 자리에 선다. 증보 8 S-3에 따라 내 말풍선만 보낸 쪽 아래 모서리를 기준으로 커졌다 돌아온다 |
+| `send-arrive` (폰 `motion.ts` `SEND_ARRIVE_*` · 웹 `--motion-send-arrive` · 웹 `motion.ts` `SEND_ARRIVE_*`) | 300ms | 보낸 내 메시지의 등장(폰 #4455 · 웹 #7006). `standard` 240과 `arrival` 500 사이 칸. Buzz `easeOutCubic`(.215,.61,.355,1) · 시작 거리 자기 높이 ×1.5(머리 행 ×2.5) · 보낸 지 1초 안에 그려진 것만. 확정본이 등장 도중에 오면 두 화면이 다르게 잇는다. **폰**은 오름이 끝날 때까지(+60ms) 메아리를 자리에 두고 그 뒤에 확정본으로 바꾼다. **웹·데스크탑**은 곧바로 확정된 줄로 바꾸고, 확정된 줄이 같은 `clientMsgId`로 남은 오름을 이어 받는다(음수 늦춤 — 자리로 뛰거나 처음부터 다시 오르지 않는다). 웹은 말풍선 꼴의 내 글에만 오름을 건다. 줄 꼴이나 첨부만 보낸 글, 큰 이모지만 보낸 글에는 오름을 걸지 않는다. 동작 줄이기면 0 — 자리에 선다. 증보 8 S-3에 따라 내 말풍선만 보낸 쪽 아래 모서리를 기준으로 커졌다 돌아온다 |
 | `--motion-arrival` | 500ms | 합성 도착 — 새 메시지·첫 진입. UX-R1d: `motion-enter-conversation` + `@utility enter-conversation` |
 | `--motion-modal-open` / `--motion-modal-close` | 200ms / 150ms | D4 예외 2호. `motion.ts`의 `MODAL_*_MOTION` 이 소비 |
 | `--motion-ease-standard` | `cubic-bezier(0.25, 1, 0.5, 1)` | 기존 `ease-out` 손기입의 흡수처 |
@@ -306,7 +306,7 @@ reduced-motion(D9): 사다리 네 duration과 모달 200/150은 `0ms`가 된다.
 
 오르트 로더(#3961, 시안 A 「공전」, owner 2026-10-17)는 연결 끊김·다시 연결 중·첫 로딩에서 도는 브랜드 표시다. 링은 가만히 있고 위성이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다(한 주기 1.8s). 움직이는 속성은 `transform`·`opacity`뿐이다. 감소된 동작에서는 회전 대신 정지 마크 + 투명도 1↔0.5이고, 진행 중이 아닌 자리(오프라인·재시도 실패)는 정지 마크다(움직임이 곧 「지금 시도 중」이라는 주장이라서). 마크 사용 규칙은 `docs/brand/mark/README.md` 「로더」.
 
-**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰 시험 `sendArrival.test.tsx`는 오름 `send-arrive` 300ms가 `standard < send-arrive < arrival` 관계를 지키는지 확인한다(§6 「폰에 값을 더할 때」). 웹·데스크탑의 같은 오름은 증보 8 S-3으로 착륙했다(#7006, 웹 `--motion-send-arrive` · 웹 `motion.ts` `SEND_ARRIVE_*`). 값은 같다. 확정본으로 바뀌는 때를 잇는 방식은 다르다(§2.6 표 `send-arrive` 행). 이 짝은 바이트 대조에 등록돼 있지 않아 폰 시험은 지금처럼 관계로 잰다. 반응 움직임 값(#6738)은 두 화면이 공유한다. 폰 `REACTION_*` 상수(스프링 · 길이 120 · 180 · 240 · 모양 · 어긋남 값)는 웹 짝이 있어 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 웹 `motion.ts` · `motion.css`를 읽어 바이트로 대조한다. 그 밖의 폰 움직임 값은 `send-arrive`를 빼면 웹 짝이 없다. 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
+**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰 시험 `sendArrival.test.tsx`는 오름 `send-arrive` 300ms가 `standard < send-arrive < arrival` 관계를 지키는지 확인한다(§6 「폰에 값을 더할 때」). 웹·데스크탑의 같은 오름은 증보 8 S-3으로 착륙했다(#7006, 웹 `--motion-send-arrive` · 웹 `motion.ts` `SEND_ARRIVE_*`). 값은 같다. 확정본으로 바뀌는 때를 잇는 방식은 다르다(§2.6 표 `send-arrive` 행). 폰 `designSystem.test.ts`가 이 짝의 값을 바이트로 대조한다(§6). 반응 움직임 값(#6738)은 두 화면이 공유한다. 폰 `REACTION_*` 상수(스프링 · 길이 120 · 180 · 240 · 모양 · 어긋남 값)는 웹 짝이 있어 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 웹 `motion.ts` · `motion.css`를 읽어 바이트로 대조한다. 그 밖의 폰 움직임 값은 `send-arrive`를 빼면 웹 짝이 없다. 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
 
 아직 이 축이 안 재는 것(owed, 이 PR이 닫지 않음):
 
@@ -971,6 +971,8 @@ owner(2026-11-14, Buzz 우클릭 메뉴 대조): 「버즈에선 우클릭했을
 ### 폰에 값을 더할 때
 
 웹에 짝이 있으면 **바이트로** 같게 하고 `clients/mobile/__tests__/designSystem.test.ts`의 짝 표에 등록한다. 짝이 없으면 그 값이 지키는 **관계**를 적고 그 관계를 단정한다 — 값이 아니라 관계여야 웹이 다시 움직여도 산다(#1163·#1186).
+
+보낸 글 오름은 같은 파일의 「움직임 · send-arrive 값의 웹 짝」에서 길이 300ms · 곡선 네 좌표 · 자기 높이의 1.5배 · 시작 크기 0.85를 웹 `motion.ts` · `motion.css`와 대조한다.
 
 움직임 값도 같다(#6738): 반응 움직임의 폰 상수는 같은 파일의 「움직임 — 반응 값의 웹 짝」에 등록돼 있다. 스프링 · 출발 크기 · 어긋남 값 · 모양 표 · 가감속 점은 웹 `motion.ts` · `motion.css`의 같은 값을, 길이는 웹 `motion.css` 유틸이 도는 사다리 칸을 읽어 대조한다(읽지 못하면 터진다). 지점 값만 대조하면 가감속을 거는 범위가 갈라져도 초록이라, 박자는 「움직임 — 반응 박자가 웹과 한 프레임 안이다」가 웹 표본 키프레임을 시간에서 읽어 폰 곡선과 대조한다: 꼭대기 시각 · 넘침 · 끝나는 때가 한 프레임(16ms) 안. 시트처럼 웹에 짝이 없는 값은 「사다리 칸 위」라는 관계로 잰다.
 

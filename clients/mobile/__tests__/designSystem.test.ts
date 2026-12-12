@@ -36,7 +36,10 @@ import {
   REACTION_SHEET_STAGGER_MS,
   REACTION_SPRING,
   REACTION_SPRING_REST,
+  SEND_ARRIVE_MS,
+  SEND_ARRIVE_RISE_FACTOR,
   SEND_ARRIVE_WINDOW_MS,
+  SEND_BUBBLE_START_SCALE,
 } from '../src/design/motion';
 import {PILL_HEIGHT} from '../src/features/conversation/JumpPill';
 
@@ -890,6 +893,33 @@ function phoneSpringEndMs(
 
 /** 한 프레임(60Hz). 두 표면의 박자가 이 안에서 맞아야 한다. */
 const ONE_FRAME_MS = 16;
+
+describe('움직임 · send-arrive 값의 웹 짝 (#7027)', () => {
+  it('오름 길이는 폰과 웹 TS, CSS에서 모두 300ms다', () => {
+    expect(SEND_ARRIVE_MS).toBe(300);
+    expect(webMotionNumber('SEND_ARRIVE_MS')).toBe(SEND_ARRIVE_MS);
+    expect(webLadderMs('send-arrive')).toBe(SEND_ARRIVE_MS);
+  });
+
+  it('오름 곡선의 네 좌표가 같다', () => {
+    // 폰은 함수를 내보내므로 Easing.bezier에 넘긴 좌표를 직접 읽는다.
+    const phone = fs.readFileSync(path.join(__dirname, '../src/design/motion.ts'), 'utf8');
+    const ease = /export const SEND_ARRIVE_EASE = Easing\.bezier\(([\d., ]+)\);/.exec(phone);
+    const css = /--motion-ease-send-arrive:\s*cubic-bezier\(([\d., ]+)\);/.exec(WEB_MOTION_CSS);
+    const points = webNumberList('SEND_ARRIVE_EASE');
+    expect(points).toEqual([0.215, 0.61, 0.355, 1]);
+    expect(ease?.[1].split(',').map(Number)).toEqual(points);
+    expect(css?.[1].split(',').map(Number)).toEqual(points);
+  });
+
+  it('자기 높이의 1.5배 아래에서 크기 0.85로 시작한다', () => {
+    expect(SEND_ARRIVE_RISE_FACTOR).toBe(1.5);
+    expect(webMotionNumber('SEND_ARRIVE_RISE_FACTOR')).toBe(SEND_ARRIVE_RISE_FACTOR);
+    expect(SEND_BUBBLE_START_SCALE).toBe(0.85);
+    expect(webMotionNumber('SEND_ARRIVE_POP_FROM')).toBe(SEND_BUBBLE_START_SCALE);
+    expect(webKeyframeScales('motion-send-arrive-pop')[0]).toEqual([0, SEND_BUBBLE_START_SCALE]);
+  });
+});
 
 describe('움직임 — 반응 값의 웹 짝 (#6738)', () => {
   it('읽기 경로가 조용히 실패하지 않는다', () => {
