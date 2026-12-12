@@ -24,7 +24,101 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use momo_webhook::{OutboundUrl, SubscriptionFormat, SystemHostResolver};
+use momo_webhook::{FailureClass, OutboundUrl, SubscriptionFormat, SystemHostResolver};
+
+/// The transient reason a send that ran out of time carries. One spelling, so
+/// [`failure_class`] can tell a timeout from a connection failure (#6746).
+pub const TIMEOUT_REASON: &str = "request timed out";
+
+/// Everything one signed POST needs (#6746). `secrets` is current first; a
+/// second entry exists only while a rotated secret's overlap is open.
+#[derive(Debug, Clone, Copy)]
+pub struct OutboundRequest<'a> {
+    pub delivery_id: &'a str,
+    pub event_kind: &'a str,
+    pub secrets: &'a [&'a str],
+    pub body: &'a [u8],
+    /// An admin re-queued this event; the receiver sees `X-Momo-Redelivery: true`.
+    pub redelivery: bool,
+}
+
+/// The headers of one outbound POST, in order. Outside an overlap and not a
+/// re-delivery this is exactly the pre-#6746 header set.
+pub fn request_headers(
+    request: &OutboundRequest<'_>,
+    timestamp: &str,
+) -> Vec<(&'static str, String)> {
+    let mut headers = vec![
+        ("Content-Type", "application/json".to_string()),
+        ("User-Agent", "momo-outbound-webhook/1".to_string()),
+        ("X-Momo-Delivery", request.delivery_id.to_string()),
+        ("X-Momo-Event", request.event_kind.to_string()),
+        ("X-Momo-Timestamp", timestamp.to_string()),
+        (
+            "X-Momo-Signature",
+            momo_webhook::signature_header(request.secrets, timestamp, request.body),
+        ),
+    ];
+    if request.redelivery {
+        headers.push(("X-Momo-Redelivery", "true".to_string()));
+    }
+    headers
+}
+
+/// What kind of failure an answer was, or `None` for a success (#6746).
+pub fn failure_class(result: &DeliveryResult) -> Option<FailureClass> {
+    match result {
+        DeliveryResult::Ok(_) | DeliveryResult::OkWithRateLimit { .. } => None,
+        DeliveryResult::ServerFailure(_) => Some(FailureClass::ServerError),
+        // #6751: an explicit 429 (oort, Slack or Discord) and a Slack/Discord
+        // webhook that no longer exists.
+        DeliveryResult::RateLimited { .. } => Some(FailureClass::RateLimited),
+        DeliveryResult::EndpointGone { .. } => Some(FailureClass::ProviderGone),
+        DeliveryResult::Transient {
+            status: Some(429), ..
+        } => Some(FailureClass::RateLimited),
+        DeliveryResult::Transient {
+            status: Some(_), ..
+        } => Some(FailureClass::Timeout),
+        DeliveryResult::Transient {
+            status: None,
+            reason,
+        } => Some(if reason == TIMEOUT_REASON {
+            FailureClass::Timeout
+        } else {
+            FailureClass::Connect
+        }),
+        DeliveryResult::Permanent {
+            status: Some(410), ..
+        } => Some(FailureClass::Gone),
+        DeliveryResult::Permanent {
+            status: Some(_), ..
+        } => Some(FailureClass::ClientError),
+        DeliveryResult::Permanent { status: None, .. } => Some(FailureClass::Refused),
+    }
+}
+
+/// The class of one answer from a subscription of `format` — what the sender
+/// hands to [`momo_webhook::failure_decision`]. An oort answer is classed by
+/// [`failure_class`] alone. A Slack/Discord gone webhook, 429 or 5xx keeps that
+/// class too; any other answered refusal (Slack `403 action_prohibited` ·
+/// `400 invalid_payload`, Discord `401`/`403`) is
+/// [`FailureClass::ProviderRejected`]: #6751's contract — that delivery ends
+/// without a retry and the subscription is never switched off for it.
+pub fn failure_class_for(
+    format: SubscriptionFormat,
+    result: &DeliveryResult,
+) -> Option<FailureClass> {
+    match (format, result) {
+        (
+            SubscriptionFormat::Slack | SubscriptionFormat::Discord,
+            DeliveryResult::Permanent {
+                status: Some(_), ..
+            },
+        ) => Some(FailureClass::ProviderRejected),
+        _ => failure_class(result),
+    }
+}
 
 /// Hard ceiling on bytes read from a webhook response body. Sufficient for
 /// Slack error tokens (`no_service`, `channel_is_archived`, `ok`) and Discord
@@ -147,6 +241,26 @@ pub trait WebhookTransport: Send + Sync {
         body: &[u8],
     ) -> DeliveryResult;
 
+    /// #6746: the sender's call. The default signs with the current secret only
+    /// and sends no re-delivery marker, so a transport written before #6746
+    /// keeps working unchanged; the real transport overrides it to send every
+    /// header [`request_headers`] builds.
+    async fn deliver_with(
+        &self,
+        url: &OutboundUrl,
+        request: &OutboundRequest<'_>,
+    ) -> DeliveryResult {
+        let current = request.secrets.first().copied().unwrap_or_default();
+        self.deliver(
+            url,
+            request.delivery_id,
+            request.event_kind,
+            current,
+            request.body,
+        )
+        .await
+    }
+
     /// Unsigned third-party adapter POST (`slack` / `discord`). Separate from
     /// [`Self::deliver`] so no signing secret or `X-Momo-Signature` header can
     /// ever be attached to a Slack/Discord request.
@@ -251,6 +365,24 @@ impl WebhookTransport for SafeWebhookTransport {
         secret: &str,
         body: &[u8],
     ) -> DeliveryResult {
+        self.deliver_with(
+            url,
+            &OutboundRequest {
+                delivery_id,
+                event_kind,
+                secrets: &[secret],
+                body,
+                redelivery: false,
+            },
+        )
+        .await
+    }
+
+    async fn deliver_with(
+        &self,
+        url: &OutboundUrl,
+        request: &OutboundRequest<'_>,
+    ) -> DeliveryResult {
         let Some(address) = self.checked_address(url).await else {
             // Nothing left the process: no status, and therefore no delivery
             // audit row. `outbox.last_error` is where this lives.
@@ -277,18 +409,11 @@ impl WebhookTransport for SafeWebhookTransport {
         };
 
         let timestamp = chrono::Utc::now().timestamp().to_string();
-        let signature = momo_webhook::delivery_signature(secret, &timestamp, body);
-        let response = client
-            .post(&url.absolute)
-            .header("Content-Type", "application/json")
-            .header("User-Agent", "momo-outbound-webhook/1")
-            .header("X-Momo-Delivery", delivery_id)
-            .header("X-Momo-Event", event_kind)
-            .header("X-Momo-Timestamp", &timestamp)
-            .header("X-Momo-Signature", format!("v1={signature}"))
-            .body(body.to_vec())
-            .send()
-            .await;
+        let mut builder = client.post(&url.absolute);
+        for (name, value) in request_headers(request, &timestamp) {
+            builder = builder.header(name, value);
+        }
+        let response = builder.body(request.body.to_vec()).send().await;
 
         match response {
             Ok(response) => {
@@ -317,7 +442,7 @@ impl WebhookTransport for SafeWebhookTransport {
                 // The request may or may not have reached the host — an audit
                 // row either way would be a guess.
                 reason: if error.is_timeout() {
-                    "request timed out".to_string()
+                    TIMEOUT_REASON.to_string()
                 } else {
                     "request failed".to_string()
                 },
@@ -859,6 +984,70 @@ mod tests {
         );
     }
 
+    /// #6751 × #6746: Slack 403 / 400 and Discord 401 / 403 end the delivery
+    /// and are ignored by both disable rules; a gone webhook still switches
+    /// off, and an oort 4xx still counts.
+    #[test]
+    fn adapter_refusals_end_the_delivery_without_counting() {
+        use momo_webhook::{failure_decision, DisableRule, FailureClass as F, FailureDecision};
+        let empty = reqwest::header::HeaderMap::new();
+        let rules = [
+            DisableRule::ConsecutiveFailures,
+            DisableRule::LegacyServer5xx,
+        ];
+        for (format, status, body) in [
+            (SubscriptionFormat::Slack, 403u16, &b"action_prohibited"[..]),
+            (SubscriptionFormat::Slack, 400, &b"invalid_payload"[..]),
+            (SubscriptionFormat::Discord, 401, &b"{}"[..]),
+            (SubscriptionFormat::Discord, 403, &b"{}"[..]),
+        ] {
+            let result = classify_adapter_response(format, status, &empty, body);
+            let class = failure_class_for(format, &result);
+            assert_eq!(class, Some(F::ProviderRejected), "{format} {status}");
+            for rule in rules {
+                assert_eq!(
+                    failure_decision(rule, F::ProviderRejected),
+                    FailureDecision::Ignore,
+                    "{format} {status} under {rule:?}"
+                );
+            }
+        }
+        // A gone webhook still switches off under both rules.
+        let gone = classify_adapter_response(SubscriptionFormat::Discord, 404, &empty, b"{}");
+        assert_eq!(
+            failure_class_for(SubscriptionFormat::Discord, &gone),
+            Some(F::ProviderGone)
+        );
+        for rule in rules {
+            assert_eq!(
+                failure_decision(rule, F::ProviderGone),
+                FailureDecision::DisableNow
+            );
+        }
+        // An oort receiver's 403 keeps counting under the #6746 rule.
+        let oort_403 = DeliveryResult::Permanent {
+            reason: "HTTP 403".into(),
+            status: Some(403),
+        };
+        assert_eq!(
+            failure_class_for(SubscriptionFormat::Oort, &oort_403),
+            Some(F::ClientError)
+        );
+        assert_eq!(
+            failure_decision(DisableRule::ConsecutiveFailures, F::ClientError),
+            FailureDecision::Count
+        );
+        // A refusal before any answer (address policy) keeps its own class.
+        let refused = DeliveryResult::Permanent {
+            reason: "SSRF guard rejected destination".into(),
+            status: None,
+        };
+        assert_eq!(
+            failure_class_for(SubscriptionFormat::Slack, &refused),
+            Some(F::Refused)
+        );
+    }
+
     #[test]
     fn discord_response_classification_follows_official_docs() {
         let empty = reqwest::header::HeaderMap::new();
@@ -979,5 +1168,124 @@ mod tests {
             );
             assert_eq!(result.delivered_status(), None);
         }
+    }
+
+    /// #6746: outside an overlap and not a re-delivery, the header set is the
+    /// pre-#6746 one byte for byte; the marker and the second signature appear
+    /// only when asked for.
+    #[test]
+    fn headers_change_only_for_overlap_and_redelivery() {
+        let body = br#"{"kind":"mention"}"#;
+        let plain = request_headers(
+            &OutboundRequest {
+                delivery_id: "42",
+                event_kind: "mention",
+                secrets: &["current"],
+                body,
+                redelivery: false,
+            },
+            "1700000000",
+        );
+        let names: Vec<&str> = plain.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            names,
+            [
+                "Content-Type",
+                "User-Agent",
+                "X-Momo-Delivery",
+                "X-Momo-Event",
+                "X-Momo-Timestamp",
+                "X-Momo-Signature"
+            ]
+        );
+        assert_eq!(
+            plain[5].1,
+            format!(
+                "v1={}",
+                momo_webhook::delivery_signature("current", "1700000000", body)
+            )
+        );
+
+        let overlap = request_headers(
+            &OutboundRequest {
+                delivery_id: "43",
+                event_kind: "mention",
+                secrets: &["current", "previous"],
+                body,
+                redelivery: true,
+            },
+            "1700000000",
+        );
+        let signature = &overlap
+            .iter()
+            .find(|(name, _)| *name == "X-Momo-Signature")
+            .expect("signature")
+            .1;
+        assert!(signature.contains(&momo_webhook::delivery_signature(
+            "previous",
+            "1700000000",
+            body
+        )));
+        assert!(overlap
+            .iter()
+            .any(|(name, value)| *name == "X-Momo-Redelivery" && value == "true"));
+    }
+
+    /// Every answer maps to the class the #6746 rule is written in.
+    #[test]
+    fn every_answer_has_its_failure_class() {
+        use momo_webhook::FailureClass as F;
+        assert_eq!(failure_class(&classify(200)), None);
+        assert_eq!(failure_class(&classify(410)), Some(F::Gone));
+        assert_eq!(failure_class(&classify(404)), Some(F::ClientError));
+        assert_eq!(failure_class(&classify(302)), Some(F::ClientError));
+        assert_eq!(failure_class(&classify(408)), Some(F::Timeout));
+        assert_eq!(failure_class(&classify(429)), Some(F::RateLimited));
+        assert_eq!(failure_class(&classify(503)), Some(F::ServerError));
+        assert_eq!(
+            failure_class(&DeliveryResult::Transient {
+                reason: TIMEOUT_REASON.into(),
+                status: None
+            }),
+            Some(F::Timeout)
+        );
+        assert_eq!(
+            failure_class(&DeliveryResult::Transient {
+                reason: "request failed".into(),
+                status: None
+            }),
+            Some(F::Connect)
+        );
+        assert_eq!(
+            failure_class(&DeliveryResult::Permanent {
+                reason: "SSRF guard rejected destination".into(),
+                status: None
+            }),
+            Some(F::Refused)
+        );
+        // #6751's answers fold into the same table.
+        assert_eq!(
+            failure_class(&DeliveryResult::EndpointGone {
+                status: 404,
+                provider_code: Some("unknown_webhook"),
+                reason: "HTTP 404".into(),
+            }),
+            Some(F::ProviderGone)
+        );
+        assert_eq!(
+            failure_class(&DeliveryResult::RateLimited {
+                status: 429,
+                retry_after_seconds: Some(5),
+                reason: "HTTP 429".into(),
+            }),
+            Some(F::RateLimited)
+        );
+        assert_eq!(
+            failure_class(&DeliveryResult::OkWithRateLimit {
+                status: 200,
+                rate_limit: RateLimitHint { delay_ms: 1000 },
+            }),
+            None
+        );
     }
 }

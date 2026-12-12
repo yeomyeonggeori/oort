@@ -1851,4 +1851,54 @@ BEGIN
 END $$;
 -- END member-appearance-lockdown
 
+-- BEGIN event-subscription-delivery-lockdown (#6746 security review r1 M1). Identical in the
+-- event_subscription_delivery migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The
+-- delivery log is tenant data and the BYPASSRLS roles skip RLS, so table privileges are what keeps
+-- a forged, rewritten or deleted log line away from a role with no business touching one. Two
+-- writers, each with only what its code does:
+--   * momo_app (the api, FORCE RLS) reads the log (list_deliveries, load_delivery,
+--     recent_test_sends, redelivery_in_flight) and inserts the pending line of a test ping or a
+--     re-delivery (insert_pending_delivery, a plain INSERT): SELECT, INSERT. No UPDATE, no DELETE.
+--   * momo_relay (the webhook sender's credential, BYPASSRLS, the drain crosses every tenant)
+--     writes and advances a line per attempt (record_delivery_attempt, INSERT ... ON CONFLICT DO
+--     UPDATE ... WHERE) and deletes finished lines past retention (purge_delivery_log):
+--     SELECT, INSERT, UPDATE, DELETE.
+-- Nobody else holds anything — not the worker, notifier, platform_admin, nor the two roles the
+-- worker may SET ROLE to. A cascade from workspace or event_subscription runs as the table owner
+-- and is not affected. Idempotent and order-proof (a pass before the table or the roles exist
+-- finishes what it can, the pass after lands the rest), and it fails loudly if the result is not
+-- what is written here.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['event_subscription_delivery'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN t = 'event_subscription_delivery' AND r = 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+        WHEN t = 'event_subscription_delivery' AND r = 'momo_relay' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END event-subscription-delivery-lockdown
+
 COMMIT;

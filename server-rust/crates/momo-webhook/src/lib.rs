@@ -36,6 +36,7 @@
 
 pub mod agent_events;
 pub mod crypto;
+pub mod deliveries;
 pub mod doorbell;
 pub mod github;
 pub mod ingress;
@@ -55,6 +56,17 @@ pub use crypto::{
     SubscriptionUrlSealError, DOORBELL_SECRET_MAX_BYTES, NATIVE_SECRET_PREFIX,
     OUTBOUND_SECRET_PREFIX, REPLAY_WINDOW_SECONDS, SLACK_DEDUPE_WINDOW_SECONDS, SLACK_TOKEN_PREFIX,
     SUBSCRIPTION_URL_MAX_BYTES, SUBSCRIPTION_URL_SEALED_VERSION,
+};
+pub use deliveries::{
+    failure_decision, insert_pending_delivery, list_deliveries, load_delivery,
+    load_previous_secret_ref, lock_subscription_for_operation, ping_event, purge_delivery_log,
+    recent_test_sends, record_delivery_attempt, redelivery_budget, redelivery_in_flight,
+    register_failure, rotate_subscription_secret, signature_header, subscription_exists,
+    DeliveryAttempt, DeliveryLogRow, DeliveryOutcome, DisableRule, FailureClass, FailureDecision,
+    PendingDelivery, RedeliveryLimit, RotatedSubscription, DEFAULT_DISABLE_AFTER_FAILURES,
+    DELIVERY_LOG_LIMIT, DISABLED_REASON_CONSECUTIVE, DISABLED_REASON_GONE,
+    DISABLED_REASON_LEGACY_5XX, PING_EVENT_KIND, REDELIVERIES_IN_FLIGHT_MAX,
+    REDELIVERIES_PER_MINUTE, REDELIVERY_RETRY_AFTER_SECONDS, TEST_SENDS_PER_MINUTE,
 };
 pub use doorbell::{
     advance_seen_only_in_tx, claim_doorbell_batch, coalesce_action, coalesce_action_with_jobs,
@@ -110,12 +122,10 @@ pub use raw_payload::{
     RAW_PAYLOAD_RETENTION_DAYS,
 };
 pub use subscriptions::{
-    create_subscription, delete_subscription, disable_subscription_for_gone_endpoint,
-    extract_delivery_event_scope, is_delivery_eligible, list_subscriptions, load_delivery_target,
-    load_subscription_format, props_has_connector_marker, record_delivery_audit,
-    register_delivery_failure, reset_delivery_failures, update_subscription, validated_kinds,
-    DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
-    GoneDisableOutcome, RegisteredFailure, SubscriptionDestination, SubscriptionFormat,
-    SubscriptionRow, UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
-    SUBSCRIPTION_FORMATS,
+    create_subscription, delete_subscription, extract_delivery_event_scope, is_delivery_eligible,
+    list_subscriptions, load_delivery_target, load_subscription_format, props_has_connector_marker,
+    record_delivery_audit, register_delivery_failure, reset_delivery_failures, update_subscription,
+    validated_kinds, DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget,
+    EventKind, RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
+    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS, SUBSCRIPTION_FORMATS,
 };

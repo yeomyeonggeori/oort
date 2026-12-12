@@ -1,0 +1,954 @@
+//! **#6746 — the four operator routes of outbound delivery, against the real router.**
+//!
+//! | test | what turns it RED |
+//! |---|---|
+//! | `only_a_human_admin_opens_the_delivery_routes` | adding a #6746 path to the agent or developer route tables, or dropping the handler's human/admin gate (each door must write nothing) |
+//! | `a_test_send_queues_one_ping_for_that_subscription_only_and_is_budgeted` | the test enqueue fanning out, the per-subscription budget removed, or a body/URL/secret in its audit line |
+//! | `rotation_answers_the_new_secret_once_and_stores_none` | the secret stored or re-answered, or no overlap kept |
+//! | `rotation_is_refused_for_slack_and_discord_and_leaves_the_row_untouched` | the route's format check removed (a Slack/Discord rotate then trips migration 221's shape CHECK as a 500), or a refused rotate writing a row change or audit line |
+//! | `redelivery_queues_a_new_delivery_of_the_same_event_once` | re-delivering a non-failed / out-of-window / disabled / already re-queued delivery |
+//! | `redelivery_is_capped_per_subscription_and_other_subscriptions_keep_theirs` | either re-delivery limit removed (in flight, per minute), the limits shared across subscriptions, or a refused request queuing anyway |
+//!
+//! `#[ignore]`: needs a real Postgres with the #6746 migration applied.
+//!
+//! ```text
+//! DATABASE_URL=postgres://momo:momo@localhost:15432/momo \
+//!   cargo test -p momo-server --test event_subscription_ops_pg -- --ignored --test-threads=1
+//! ```
+
+mod common;
+
+use common::{login, serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
+use momo_db::sqlx;
+use momo_db::sqlx::Row;
+use momo_db::PgPool;
+use momo_server::config::WebhookSettings;
+use momo_server::AppState;
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool};
+use reqwest::{Method, StatusCode};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+const TEST_OUTBOUND_MASTER_KEY: &str = "event-subscription-ops-outbound-master-key";
+const TEST_INGRESS_MASTER_KEY: &str = "event-subscription-ops-ingress-master-key";
+
+async fn start_server(pool: PgPool) -> String {
+    let state = AppState::new(
+        pool,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.to_string(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.to_string(),
+        allow_development_http: false,
+        doorbell_enabled: false,
+        per_installation_limit: 60,
+    });
+    serve_state(state).await
+}
+
+struct Fixture {
+    workspace: Uuid,
+    owner: Uuid,
+    agent: Uuid,
+    owner_email: String,
+    member_email: String,
+}
+
+async fn seed(su: &PgPool) -> Fixture {
+    let workspace = Uuid::new_v4();
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+        .bind(workspace)
+        .bind(format!("evtsub-ops-{workspace}"))
+        .execute(su)
+        .await
+        .expect("seed workspace");
+    let mut people = Vec::new();
+    for role in ["owner", "member"] {
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+             VALUES ($1, $2, 'human', $3, $3)",
+        )
+        .bind(id)
+        .bind(workspace)
+        .bind(id.to_string())
+        .execute(su)
+        .await
+        .expect("seed member");
+        sqlx::query(
+            "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+             VALUES ($1, $2, $3::membership_role)",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(role)
+        .execute(su)
+        .await
+        .expect("seed workspace_membership");
+        let email = format!("{id}@evtsub-ops.test");
+        sqlx::query(
+            "INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) \
+             VALUES ($1, $2, $3, true, momo_password_hash($4))",
+        )
+        .bind(id)
+        .bind(workspace)
+        .bind(&email)
+        .bind(TEST_PASSWORD)
+        .execute(su)
+        .await
+        .expect("seed human");
+        people.push((id, email));
+    }
+    let agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', 'ops agent', $3)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(format!("ag-{}", &agent.simple().to_string()[..8]))
+    .execute(su)
+    .await
+    .expect("seed agent member");
+    sqlx::query(
+        "INSERT INTO agent \
+           (member_id, workspace_id, model, base_url, max_concurrent_runs, max_run_steps, owner_human_id) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 2, 50, $3)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(people[0].0)
+    .execute(su)
+    .await
+    .expect("seed agent");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("seed agent membership");
+    Fixture {
+        workspace,
+        owner: people[0].0,
+        agent,
+        owner_email: people[0].1.clone(),
+        member_email: people[1].1.clone(),
+    }
+}
+
+async fn agent_bearer(su: &PgPool, workspace: Uuid, agent: Uuid) -> String {
+    let token = format!(
+        "momo_agent_v1.{}.{}",
+        workspace.hyphenated(),
+        "B".repeat(43)
+    );
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, subject_member_id, \
+                            token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, NULL, digest($3::text, 'sha256'), \
+                 ARRAY['messages:write','messages:read']::text[], 'evtsub-ops-test')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(&token)
+    .execute(su)
+    .await
+    .expect("seed agent bearer");
+    token
+}
+
+/// A real developer token held by the owner — every developer scope.
+async fn developer_token(app: &PgPool, workspace: Uuid, owner: Uuid) -> String {
+    use momo_auth::dev_token::{
+        issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+    };
+    let card = NewDevCard {
+        label: "evtsub-ops-doors".to_string(),
+        tool: DevTool::Cli,
+        scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        channel_ids: None,
+        expires_in_days: 30,
+    };
+    momo_db::with_tenant_tx(app, workspace, move |conn| {
+        Box::pin(async move {
+            issue_dev_card_in_tx(conn, workspace, owner, &card, FIXED_POLICY)
+                .await
+                .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect("issuing transaction")
+    .expect("a card is issuable to an owner")
+    .secret
+}
+
+async fn call(
+    http: &reqwest::Client,
+    method: Method,
+    url: &str,
+    token: &str,
+    body: Option<&Value>,
+) -> (StatusCode, Value) {
+    let mut request = http.request(method, url).bearer_auth(token);
+    if let Some(body) = body {
+        request = request.json(body);
+    }
+    let response = request.send().await.expect("http call");
+    let status = response.status();
+    let body = response.json().await.unwrap_or(Value::Null);
+    (status, body)
+}
+
+/// Create a subscription through the real route; `(id, secret)`.
+async fn create(http: &reqwest::Client, base: &str, fx: &Fixture, jwt: &str) -> (Uuid, String) {
+    let (status, body) = call(
+        http,
+        Method::POST,
+        &format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace),
+        jwt,
+        Some(&json!({ "url": "https://example.com/oort-hook", "eventKinds": ["mention"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = Uuid::parse_str(body["eventSubscription"]["id"].as_str().expect("id")).unwrap();
+    (id, body["secret"].as_str().expect("secret").to_string())
+}
+
+async fn outbox_for(su: &PgPool, subscription: Uuid) -> Vec<(i64, String, Value)> {
+    sqlx::query(
+        "SELECT id, status::text, payload FROM outbox \
+          WHERE kind = 'webhook_delivery' AND partition_key = $1 ORDER BY id",
+    )
+    .bind(subscription)
+    .fetch_all(su)
+    .await
+    .expect("outbox")
+    .into_iter()
+    .map(|row| (row.get(0), row.get(1), row.get(2)))
+    .collect()
+}
+
+async fn audits(su: &PgPool, workspace: Uuid, action: &str) -> Vec<Value> {
+    sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = $2 ORDER BY created_at",
+    )
+    .bind(workspace)
+    .bind(action)
+    .fetch_all(su)
+    .await
+    .expect("audits")
+}
+
+/// Stand in for the sender: finish every pending test line of this workspace
+/// as delivered, so the test route's wait returns at once.
+fn finish_tests_in_background(su: PgPool, workspace: Uuid) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            let _ = sqlx::query(
+                "UPDATE event_subscription_delivery \
+                    SET outcome = 'delivered', attempts = 1, http_status = 204, \
+                        duration_ms = 3, last_attempt_at = now(), finished_at = now() \
+                  WHERE workspace_id = $1 AND is_test AND outcome = 'pending'",
+            )
+            .bind(workspace)
+            .execute(&su)
+            .await;
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+}
+
+/// Settle every delivery this test queued in its own workspace, and check none
+/// is left due. The sender's claim is not scoped to a workspace, so a `pending`
+/// row left here is drained by the next sender test sharing the database and
+/// breaks its exact counts: #6751's `gone_endpoints_…` claimed 9 extra rows
+/// (6 test pings and 3 re-deliveries from this file) and went red.
+async fn settle_leftover_deliveries(su: &PgPool, workspace: Uuid) {
+    sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now(), \
+                last_error = 'settled by the test that queued it', \
+                lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+          WHERE kind = 'webhook_delivery' AND workspace_id = $1 \
+            AND status IN ('pending', 'processing')",
+    )
+    .bind(workspace)
+    .execute(su)
+    .await
+    .expect("settle leftover deliveries");
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE kind = 'webhook_delivery' AND workspace_id = $1 \
+            AND status IN ('pending', 'processing')",
+    )
+    .bind(workspace)
+    .fetch_one(su)
+    .await
+    .expect("leftover count");
+    assert_eq!(
+        left, 0,
+        "this test leaves no delivery for another test's sender"
+    );
+}
+
+fn routes(base: &str, workspace: Uuid, subscription: Uuid) -> Vec<(Method, String, Option<Value>)> {
+    let root = format!("{base}/v1/workspaces/{workspace}/event-subscriptions/{subscription}");
+    vec![
+        (Method::GET, format!("{root}/deliveries"), None),
+        (Method::POST, format!("{root}/test"), None),
+        (Method::POST, format!("{root}/deliveries/1/redeliver"), None),
+        (Method::POST, format!("{root}/rotate"), Some(json!({}))),
+    ]
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn only_a_human_admin_opens_the_delivery_routes() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let member = login(&http, &base, fx.workspace, &fx.member_email).await;
+    let (subscription, _) = create(&http, &base, &fx, &owner).await;
+    let agent = agent_bearer(&su, fx.workspace, fx.agent).await;
+    let developer = developer_token(&app, fx.workspace, fx.owner).await;
+
+    for (who, token) in [
+        ("member", &member),
+        ("agent", &agent),
+        ("developer", &developer),
+    ] {
+        for (method, url, body) in routes(&base, fx.workspace, subscription) {
+            let (status, reply) = call(&http, method.clone(), &url, token, body.as_ref()).await;
+            assert!(
+                !status.is_success(),
+                "{who} must not open {method} {url}: {status} {reply}"
+            );
+            assert!(
+                reply.get("secret").is_none() && reply.get("deliveries").is_none(),
+                "{who} got an answer body from {url}: {reply}"
+            );
+        }
+    }
+    assert!(
+        outbox_for(&su, subscription).await.is_empty(),
+        "no door wrote a delivery"
+    );
+    for action in [
+        "event_subscription.test_sent",
+        "event_subscription.redelivered",
+        "event_subscription.secret_rotated",
+    ] {
+        assert!(
+            audits(&su, fx.workspace, action).await.is_empty(),
+            "{action}"
+        );
+    }
+
+    // Positive control: the owner opens the log.
+    let (status, body) = call(
+        &http,
+        Method::GET,
+        &routes(&base, fx.workspace, subscription)[0].1,
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["deliveries"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn a_test_send_queues_one_ping_for_that_subscription_only_and_is_budgeted() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let (sub_a, _) = create(&http, &base, &fx, &owner).await;
+    let (sub_b, _) = create(&http, &base, &fx, &owner).await;
+    let sender = finish_tests_in_background(su.clone(), fx.workspace);
+
+    let url = format!(
+        "{base}/v1/workspaces/{}/event-subscriptions/{sub_a}/test",
+        fx.workspace
+    );
+    let (status, body) = call(&http, Method::POST, &url, &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["completed"], true);
+    assert_eq!(body["delivery"]["eventKind"], "ping");
+    assert_eq!(body["delivery"]["test"], true);
+    assert_eq!(body["delivery"]["httpStatus"], 204);
+    assert!(body["delivery"].get("durationMs").is_some());
+
+    let queued = outbox_for(&su, sub_a).await;
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].2["test"], true);
+    assert_eq!(queued[0].2["subscription_id"], sub_a.to_string());
+    assert_eq!(queued[0].2["event"]["kind"], "ping");
+    assert_eq!(queued[0].2["event"]["data"], json!({}));
+    assert!(
+        outbox_for(&su, sub_b).await.is_empty(),
+        "a test never reaches another subscription"
+    );
+
+    let audit = audits(&su, fx.workspace, "event_subscription.test_sent").await;
+    assert_eq!(audit.len(), 1);
+    let rendered = audit[0].to_string();
+    for forbidden in ["example.com", "secret", "body"] {
+        assert!(!rendered.contains(forbidden), "{rendered}");
+    }
+
+    // The budget: TEST_SENDS_PER_MINUTE per subscription per minute.
+    for _ in 1..momo_webhook::TEST_SENDS_PER_MINUTE {
+        let (status, body) = call(&http, Method::POST, &url, &owner, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, body) = call(&http, Method::POST, &url, &owner, None).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(
+        outbox_for(&su, sub_a).await.len() as i64,
+        momo_webhook::TEST_SENDS_PER_MINUTE,
+        "a refused test queues nothing"
+    );
+    // Another subscription has its own budget.
+    let (status, body) = call(
+        &http,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/event-subscriptions/{sub_b}/test",
+            fx.workspace
+        ),
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sender.abort();
+
+    // The log shows the tests, metadata only.
+    let (status, body) = call(
+        &http,
+        Method::GET,
+        &format!(
+            "{base}/v1/workspaces/{}/event-subscriptions/{sub_a}/deliveries",
+            fx.workspace
+        ),
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let lines = body["deliveries"].as_array().expect("lines");
+    assert_eq!(lines.len() as i64, momo_webhook::TEST_SENDS_PER_MINUTE);
+    for line in lines {
+        for forbidden in ["body", "url", "secret", "payload", "data"] {
+            assert!(line.get(forbidden).is_none(), "{line}");
+        }
+    }
+    settle_leftover_deliveries(&su, fx.workspace).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn rotation_answers_the_new_secret_once_and_stores_none() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let (subscription, first) = create(&http, &base, &fx, &owner).await;
+    let before: String =
+        sqlx::query_scalar("SELECT secret_ref FROM event_subscription WHERE id = $1")
+            .bind(subscription)
+            .fetch_one(&su)
+            .await
+            .expect("ref");
+
+    let (status, body) = call(
+        &http,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/event-subscriptions/{subscription}/rotate",
+            fx.workspace
+        ),
+        &owner,
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let second = body["secret"].as_str().expect("new secret").to_string();
+    assert_ne!(second, first);
+    assert!(
+        body.get("previousSecretExpiresAtMs").is_some(),
+        "default overlap: {body}"
+    );
+
+    let row = sqlx::query(
+        "SELECT secret_ref, previous_secret_ref, \
+                previous_secret_expires_at > now() + interval '23 hours' AS long_enough \
+           FROM event_subscription WHERE id = $1",
+    )
+    .bind(subscription)
+    .fetch_one(&su)
+    .await
+    .expect("row");
+    assert_eq!(
+        row.get::<Option<String>, _>("previous_secret_ref"),
+        Some(before)
+    );
+    assert_eq!(row.get::<Option<bool>, _>("long_enough"), Some(true));
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM event_subscription \
+          WHERE secret_ref IN ($1, $2) OR previous_secret_ref IN ($1, $2)",
+    )
+    .bind(&first)
+    .bind(&second)
+    .fetch_one(&su)
+    .await
+    .expect("scan");
+    assert_eq!(stored, 0, "no secret is stored, only references");
+    let audit = audits(&su, fx.workspace, "event_subscription.secret_rotated").await;
+    assert_eq!(audit.len(), 1);
+    assert!(!audit[0].to_string().contains(&second));
+
+    let (_, list) = call(
+        &http,
+        Method::GET,
+        &format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace),
+        &owner,
+        None,
+    )
+    .await;
+    assert!(
+        !list.to_string().contains(&second),
+        "the list never repeats the secret"
+    );
+
+    // overlapSeconds 0 cuts the old secret off at once.
+    let (status, body) = call(
+        &http,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/event-subscriptions/{subscription}/rotate",
+            fx.workspace
+        ),
+        &owner,
+        Some(&json!({ "overlapSeconds": 0 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.get("previousSecretExpiresAtMs").is_none());
+    let previous: Option<String> =
+        sqlx::query_scalar("SELECT previous_secret_ref FROM event_subscription WHERE id = $1")
+            .bind(subscription)
+            .fetch_one(&su)
+            .await
+            .expect("previous");
+    assert_eq!(previous, None);
+}
+
+/// The whole row as one text, so "untouched" covers every column.
+async fn row_snapshot(su: &PgPool, subscription: Uuid) -> String {
+    sqlx::query_scalar("SELECT to_jsonb(s)::text FROM event_subscription s WHERE id = $1")
+        .bind(subscription)
+        .fetch_one(su)
+        .await
+        .expect("row snapshot")
+}
+
+/// #6769: a Slack/Discord subscription has no signing secret. Rotating one is a
+/// coded 400 that changes nothing; an oort subscription in the same workspace
+/// still rotates. Without the check the UPDATE trips the shape CHECK, the tx
+/// rolls back and the answer is a 500 — the status/code asserts are what go red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn rotation_is_refused_for_slack_and_discord_and_leaves_the_row_untouched() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let collection = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+
+    for (format, url) in [
+        (
+            "slack",
+            "https://hooks.slack.com/services/T60000001/B60000002/RotateRefusal6769",
+        ),
+        (
+            "discord",
+            "https://discord.com/api/webhooks/676900000000000001/RotateRefusal6769",
+        ),
+    ] {
+        let (status, body) = call(
+            &http,
+            Method::POST,
+            &collection,
+            &owner,
+            Some(&json!({ "format": format, "url": url, "eventKinds": ["mention"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{format}: {body}");
+        let subscription =
+            Uuid::parse_str(body["eventSubscription"]["id"].as_str().expect("id")).unwrap();
+        let before = row_snapshot(&su, subscription).await;
+
+        let (status, body) = call(
+            &http,
+            Method::POST,
+            &format!("{collection}/{subscription}/rotate"),
+            &owner,
+            Some(&json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{format}: {body}");
+        assert_eq!(
+            body["error"]["code"], "event_subscription_rotate_unsupported_format",
+            "{format}: {body}"
+        );
+        assert!(body.get("secret").is_none(), "{format}: {body}");
+        assert_eq!(
+            row_snapshot(&su, subscription).await,
+            before,
+            "{format}: a refused rotate changes nothing"
+        );
+    }
+    assert!(
+        audits(&su, fx.workspace, "event_subscription.secret_rotated")
+            .await
+            .is_empty(),
+        "a refused rotate writes no audit line"
+    );
+
+    // An oort subscription in the same workspace still rotates.
+    let (subscription, first) = create(&http, &base, &fx, &owner).await;
+    let (status, body) = call(
+        &http,
+        Method::POST,
+        &format!("{collection}/{subscription}/rotate"),
+        &owner,
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let second = body["secret"].as_str().expect("new secret");
+    assert_ne!(second, first);
+    assert_eq!(
+        audits(&su, fx.workspace, "event_subscription.secret_rotated")
+            .await
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn redelivery_queues_a_new_delivery_of_the_same_event_once() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let (subscription, _) = create(&http, &base, &fx, &owner).await;
+
+    // A failed delivery of a real event, as the sender would have left it.
+    let event_id = Uuid::new_v4();
+    let event = json!({
+        "schema": "momo.event.v0", "id": event_id, "kind": "mention",
+        "workspace_id": fx.workspace, "occurred_at": "2026-12-10T00:00:00Z",
+        "data": { "message_id": event_id }
+    });
+    let failed: i64 = {
+        let mut conn = su.acquire().await.expect("conn");
+        momo_outbox::enqueue_single_webhook_delivery_in_tx(
+            &mut conn,
+            fx.workspace,
+            subscription,
+            &event,
+            None,
+            false,
+        )
+        .await
+        .expect("enqueue")
+    };
+    sqlx::query(
+        "UPDATE outbox SET status = 'failed', attempts = 8, processed_at = now(), \
+                last_error = 'max attempts: HTTP 503' WHERE id = $1",
+    )
+    .bind(failed)
+    .execute(&su)
+    .await
+    .expect("fail it");
+    let redeliver = |id: i64| {
+        format!(
+            "{base}/v1/workspaces/{}/event-subscriptions/{subscription}/deliveries/{id}/redeliver",
+            fx.workspace
+        )
+    };
+
+    let (status, body) = call(&http, Method::POST, &redeliver(failed), &owner, None).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let new_id: i64 = body["delivery"]["id"]
+        .as_str()
+        .expect("id")
+        .parse()
+        .unwrap();
+    assert_ne!(new_id, failed);
+    assert_eq!(body["delivery"]["redeliveryOf"], failed.to_string());
+    assert_eq!(body["delivery"]["eventId"], event_id.to_string());
+    let queued = outbox_for(&su, subscription).await;
+    let again = queued.iter().find(|row| row.0 == new_id).expect("new row");
+    assert_eq!(again.1, "pending");
+    assert_eq!(again.2["event"], event, "the same event, verbatim");
+    assert_eq!(again.2["redelivery_of"], failed);
+
+    // Once: a second request while the first is queued is refused.
+    let (status, body) = call(&http, Method::POST, &redeliver(failed), &owner, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    // Not failed (the new, pending row) → nothing to re-deliver.
+    let (status, _) = call(&http, Method::POST, &redeliver(new_id), &owner, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Outside the window → nothing to re-deliver.
+    sqlx::query("UPDATE event_subscription_delivery SET outcome = 'failed', finished_at = now() WHERE outbox_id = $1")
+        .bind(new_id)
+        .execute(&su)
+        .await
+        .expect("finish the re-delivery line");
+    sqlx::query("UPDATE outbox SET processed_at = now() - interval '8 days' WHERE id = $1")
+        .bind(failed)
+        .execute(&su)
+        .await
+        .expect("age");
+    let (status, _) = call(&http, Method::POST, &redeliver(failed), &owner, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // A switched-off subscription is not re-delivered to.
+    sqlx::query("UPDATE outbox SET processed_at = now() WHERE id = $1")
+        .bind(failed)
+        .execute(&su)
+        .await
+        .expect("un-age");
+    sqlx::query(
+        "UPDATE event_subscription SET enabled = false, disabled_at = now(), \
+                disabled_reason = 'disabled_by_admin' WHERE id = $1",
+    )
+    .bind(subscription)
+    .execute(&su)
+    .await
+    .expect("disable");
+    let (status, _) = call(&http, Method::POST, &redeliver(failed), &owner, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let audit = audits(&su, fx.workspace, "event_subscription.redelivered").await;
+    assert_eq!(audit.len(), 1, "one accepted re-delivery, one line");
+    assert_eq!(audit[0]["redelivery_of"].as_i64(), Some(failed));
+    assert!(!audit[0].to_string().contains("example.com"));
+    settle_leftover_deliveries(&su, fx.workspace).await;
+}
+
+/// A failed delivery of a real event on `subscription`, as the sender would
+/// have left it. Returns its delivery id.
+async fn failed_delivery(su: &PgPool, workspace: Uuid, subscription: Uuid) -> i64 {
+    let event_id = Uuid::new_v4();
+    let event = json!({
+        "schema": "momo.event.v0", "id": event_id, "kind": "mention",
+        "workspace_id": workspace, "occurred_at": "2026-12-10T00:00:00Z",
+        "data": { "message_id": event_id }
+    });
+    let id: i64 = {
+        let mut conn = su.acquire().await.expect("conn");
+        momo_outbox::enqueue_single_webhook_delivery_in_tx(
+            &mut conn,
+            workspace,
+            subscription,
+            &event,
+            None,
+            false,
+        )
+        .await
+        .expect("enqueue")
+    };
+    sqlx::query(
+        "UPDATE outbox SET status = 'failed', attempts = 8, processed_at = now(), \
+                last_error = 'max attempts: HTTP 503' WHERE id = $1",
+    )
+    .bind(id)
+    .execute(su)
+    .await
+    .expect("fail it");
+    id
+}
+
+/// One re-delivery request: `(status, Retry-After, error code)`.
+async fn redeliver_once(
+    http: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    subscription: Uuid,
+    delivery: i64,
+    token: &str,
+) -> (StatusCode, Option<String>, Option<String>) {
+    let response = http
+        .post(format!(
+            "{base}/v1/workspaces/{workspace}/event-subscriptions/{subscription}/deliveries/{delivery}/redeliver"
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .expect("redeliver call");
+    let status = response.status();
+    let retry_after = response
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let body: Value = response.json().await.unwrap_or(Value::Null);
+    let code = body["error"]["code"].as_str().map(str::to_string);
+    (status, retry_after, code)
+}
+
+/// Re-delivery rows of `subscription` in the outbox.
+async fn redelivery_rows(su: &PgPool, subscription: Uuid) -> Vec<i64> {
+    outbox_for(su, subscription)
+        .await
+        .into_iter()
+        .filter(|row| row.2.get("redelivery_of").is_some())
+        .map(|row| row.0)
+        .collect()
+}
+
+/// #6746 security review r1 M3. Each limit is reached on its own (the other one
+/// has room), so removing either one turns its half of this test RED; the
+/// codes tell the two refusals apart.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn redelivery_is_capped_per_subscription_and_other_subscriptions_keep_theirs() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let (sub_a, _) = create(&http, &base, &fx, &owner).await;
+    let (sub_b, _) = create(&http, &base, &fx, &owner).await;
+    // The in-flight half below needs room under the per-minute limit
+    // (REDELIVERIES_IN_FLIGHT_MAX < REDELIVERIES_PER_MINUTE; the unit test of
+    // `redelivery_budget` pins both values).
+    let in_flight_max = momo_webhook::REDELIVERIES_IN_FLIGHT_MAX;
+    let per_minute = momo_webhook::REDELIVERIES_PER_MINUTE;
+    // Distinct failed originals: one original is refused a second time by its
+    // own 409, so every request here names a new one.
+    let mut originals = Vec::new();
+    for _ in 0..(per_minute + 1) {
+        originals.push(failed_delivery(&su, fx.workspace, sub_a).await);
+    }
+    let other = failed_delivery(&su, fx.workspace, sub_b).await;
+    let mut next = originals.into_iter();
+
+    // In flight: REDELIVERIES_IN_FLIGHT_MAX queued, the next one is refused
+    // (the per-minute count is still below its limit).
+    for _ in 0..in_flight_max {
+        let (status, _, code) = redeliver_once(
+            &http,
+            &base,
+            fx.workspace,
+            sub_a,
+            next.next().unwrap(),
+            &owner,
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+    }
+    let refused = next.next().unwrap();
+    let (status, retry_after, code) =
+        redeliver_once(&http, &base, fx.workspace, sub_a, refused, &owner).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        code.as_deref(),
+        Some("event_subscription_redelivery_too_many_in_flight")
+    );
+    assert_eq!(retry_after.as_deref(), Some("60"));
+    assert_eq!(
+        redelivery_rows(&su, sub_a).await.len() as i64,
+        in_flight_max,
+        "a refused re-delivery queues nothing"
+    );
+    // Another subscription has its own limits.
+    let (status, _, code) = redeliver_once(&http, &base, fx.workspace, sub_b, other, &owner).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+
+    // Per minute: finish every queued re-delivery after each request (in flight
+    // stays 0) and keep asking inside the same minute until the per-minute
+    // limit holds. The original refused above is still failed and not
+    // re-queued, so it is asked again first.
+    let finish = |su: PgPool| async move {
+        sqlx::query(
+            "UPDATE outbox SET status = 'done', processed_at = now() \
+              WHERE kind = 'webhook_delivery' AND partition_key = $1 \
+                AND status IN ('pending', 'processing') AND payload ? 'redelivery_of'",
+        )
+        .bind(sub_a)
+        .execute(&su)
+        .await
+        .expect("finish re-deliveries");
+    };
+    finish(su.clone()).await;
+    let mut pending = std::iter::once(refused).chain(next);
+    for _ in in_flight_max..per_minute {
+        let original = pending.next().expect("enough originals");
+        let (status, _, code) =
+            redeliver_once(&http, &base, fx.workspace, sub_a, original, &owner).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+        finish(su.clone()).await;
+    }
+    let (status, retry_after, code) = redeliver_once(
+        &http,
+        &base,
+        fx.workspace,
+        sub_a,
+        pending.next().expect("one more original"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        code.as_deref(),
+        Some("event_subscription_redelivery_rate_limited")
+    );
+    assert_eq!(retry_after.as_deref(), Some("60"));
+    assert_eq!(
+        redelivery_rows(&su, sub_a).await.len() as i64,
+        per_minute,
+        "a refused re-delivery queues nothing"
+    );
+    // The other subscription is still untouched by the first one's minute.
+    let other_again = failed_delivery(&su, fx.workspace, sub_b).await;
+    let (status, _, code) =
+        redeliver_once(&http, &base, fx.workspace, sub_b, other_again, &owner).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{code:?}");
+
+    let audit = audits(&su, fx.workspace, "event_subscription.redelivered").await;
+    assert_eq!(
+        audit.len() as i64,
+        per_minute + 2,
+        "one audit line per accepted re-delivery, none for a refused one"
+    );
+    settle_leftover_deliveries(&su, fx.workspace).await;
+}

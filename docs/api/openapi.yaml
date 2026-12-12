@@ -13657,6 +13657,156 @@ paths:
           description: Subscription not found in this workspace.
         "429": {$ref: "#/components/responses/RateLimited"}
 
+  /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}/deliveries:
+    get:
+      tags: [event-subscriptions]
+      operationId: listEventSubscriptionDeliveries
+      summary: Newest 50 delivery-log lines of one subscription (#6746).
+      description: >
+        Metadata only — time, event kind, event id, attempts, HTTP status and
+        duration. No message body, destination URL or signing material is ever
+        returned. Human workspace owner/admin only; agent bearers and developer
+        tokens are refused.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: subscriptionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Delivery log lines, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventSubscriptionDeliveriesResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Human workspace owner or admin required.
+        "404":
+          description: Subscription not found in this workspace.
+  /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}/test:
+    post:
+      tags: [event-subscriptions]
+      operationId: testEventSubscription
+      summary: Queue one ping to this subscription only and wait briefly for its result (#6746).
+      description: >
+        The ping carries no conversation data and is never sent to another
+        subscription. It is delivered by the webhook sender; the response waits
+        a bounded time for that attempt. A disabled subscription can be tested.
+        A test never counts toward automatic disabling. Limited per subscription
+        per minute.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: subscriptionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The attempt finished; HTTP status and duration are in the line.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventSubscriptionTestResponse"
+        "202":
+          description: Queued; the attempt had not finished within the wait.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventSubscriptionTestResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Human workspace owner or admin required.
+        "404":
+          description: Subscription not found in this workspace.
+        "429":
+          description: Too many test deliveries for this subscription in the last minute.
+  /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}/deliveries/{deliveryId}/redeliver:
+    post:
+      tags: [event-subscriptions]
+      operationId: redeliverEventSubscriptionDelivery
+      summary: Re-queue one failed delivery inside the retention window (#6746).
+      description: >
+        The re-delivery has a new delivery id (X-Momo-Delivery) and the same
+        event (same event id); the receiver sees X-Momo-Redelivery true. It
+        passes through every send-time check a delivery gets.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: subscriptionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: deliveryId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "202":
+          description: Queued; the new delivery's log line.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventSubscriptionDeliveryResponse"
+        "400":
+          description: Invalid delivery id, or a test delivery.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Human workspace owner or admin required.
+        "404":
+          description: No failed delivery with that id in the retention window.
+        "409":
+          description: Subscription disabled, or this delivery is already queued again.
+        "429":
+          description: Too many re-deliveries for this subscription — five already queued or retrying (error.code event_subscription_redelivery_too_many_in_flight) or ten asked for in the last minute (event_subscription_redelivery_rate_limited). Retry-After gives the seconds to wait.
+  /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}/rotate:
+    post:
+      tags: [event-subscriptions]
+      operationId: rotateEventSubscriptionSecret
+      summary: Issue a new signing secret, answered once (#6746).
+      description: >
+        During the overlap (default one day, overlapSeconds 0 to cut off at
+        once) X-Momo-Signature carries the new signature first and the previous
+        one after a comma; after it, only the new one. The secret is derived and
+        stored nowhere.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: subscriptionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                overlapSeconds: {type: integer, minimum: 0, maximum: 604800}
+      responses:
+        "200":
+          description: The new secret, once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RotatedEventSubscriptionResponse"
+        "400":
+          description: overlapSeconds out of range, or a slack/discord subscription, which has no signing secret (error.code event_subscription_rotate_unsupported_format; the row is left unchanged).
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Human workspace owner or admin required.
+        "404":
+          description: Subscription not found in this workspace.
+
   /v1/workspaces/{workspaceId}/work-tool-profiles:
     get:
       tags: [work-tool-profiles]
@@ -30824,6 +30974,54 @@ components:
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         enabled: {type: boolean}
 
+    EventSubscriptionDelivery:
+      type: object
+      description: One delivery-log line. Metadata only — no body, URL or secret.
+      required: [id, subscriptionId, eventKind, test, outcome, attempts, createdAtMs]
+      properties:
+        id: {type: string, description: Delivery id (X-Momo-Delivery).}
+        subscriptionId: {type: string, format: uuid}
+        eventKind: {type: string}
+        eventId: {type: string, format: uuid}
+        redeliveryOf: {type: string}
+        test: {type: boolean}
+        outcome: {type: string, enum: [pending, delivered, retrying, failed, skipped]}
+        attempts: {type: integer}
+        httpStatus: {type: integer}
+        durationMs: {type: integer}
+        failureClass:
+          type: string
+          enum: [gone, client_error, timeout, connect, server_error, refused, rate_limited]
+        createdAtMs: {type: integer, format: int64}
+        lastAttemptAtMs: {type: integer, format: int64}
+        finishedAtMs: {type: integer, format: int64}
+    EventSubscriptionDeliveriesResponse:
+      type: object
+      required: [deliveries]
+      properties:
+        deliveries:
+          type: array
+          items: {$ref: "#/components/schemas/EventSubscriptionDelivery"}
+    EventSubscriptionDeliveryResponse:
+      type: object
+      required: [delivery]
+      properties:
+        delivery: {$ref: "#/components/schemas/EventSubscriptionDelivery"}
+    EventSubscriptionTestResponse:
+      type: object
+      required: [delivery, completed]
+      properties:
+        delivery: {$ref: "#/components/schemas/EventSubscriptionDelivery"}
+        completed: {type: boolean}
+    RotatedEventSubscriptionResponse:
+      type: object
+      required: [id, secret, signatureVersion, algorithm]
+      properties:
+        id: {type: string, format: uuid}
+        secret: {type: string, description: Answered once; never stored or repeated.}
+        signatureVersion: {type: string}
+        algorithm: {type: string}
+        previousSecretExpiresAtMs: {type: integer, format: int64}
     EventSubscriptionResponse:
       type: object
       additionalProperties: false

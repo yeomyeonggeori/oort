@@ -320,6 +320,225 @@ pub async fn defer_for_rate_limit_in_tx(
     Ok(result.rows_affected() == 1)
 }
 
+// ---------------------------------------------------------------------------
+// #6746 — lease renewal before a send, operator-driven enqueue, retention
+// ---------------------------------------------------------------------------
+
+/// How long a finished (`done` / `failed`) `webhook_delivery` row is kept
+/// before [`purge_finished_webhook_deliveries`] removes it (7 days, #6746). A
+/// failed delivery can be re-queued by an admin only inside this window.
+pub const DEFAULT_WEBHOOK_RETENTION_SECONDS: i64 = 7 * 24 * 60 * 60;
+
+/// Push this row's lease out to at least `now() + seconds` — but only while the
+/// caller still holds a live lease on it (#6746).
+///
+/// Called immediately before a send. `false` means the lease already expired
+/// (or another sender took the row over), and the caller must **not** send:
+/// that is the case in which a reclaimed row would leave twice. Because the
+/// check and the extension are one fenced `UPDATE`, a send that starts after a
+/// `true` is always inside a lease that outlives the bounded send time.
+pub async fn renew_webhook_lease(
+    pool: &PgPool,
+    id: i64,
+    lease_owner: Uuid,
+    seconds: i64,
+) -> Result<bool, sqlx::Error> {
+    let seconds = clamp_webhook_lease_seconds(seconds);
+    let result = sqlx::query(
+        "UPDATE outbox \
+            SET lease_expires_at = GREATEST(lease_expires_at, now() + make_interval(secs => $3)) \
+          WHERE id = $1 \
+            AND kind = 'webhook_delivery' \
+            AND status = 'processing' \
+            AND lease_owner = $2 \
+            AND lease_expires_at > now()",
+    )
+    .bind(id)
+    .bind(lease_owner)
+    .bind(seconds as f64)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Enqueue ONE `webhook_delivery` row addressed to exactly one subscription
+/// (#6746): a test `ping` or an admin's re-delivery.
+///
+/// Unlike migration 033's `enqueue_event_subscription_delivery`, which fans an
+/// event out to every interested subscription, this names the subscription in
+/// the envelope and in `partition_key` — there is no spelling of this call that
+/// reaches a second subscriber. `event` is stored verbatim; for a re-delivery
+/// it is the failed row's event, so the event id is unchanged while the
+/// delivery id (the new row id) is new. Returns the new delivery id.
+pub async fn enqueue_single_webhook_delivery_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+    event: &serde_json::Value,
+    redelivery_of: Option<i64>,
+    test: bool,
+) -> Result<i64, sqlx::Error> {
+    let mut envelope = serde_json::json!({
+        "schema": "momo.webhook_delivery.v1",
+        "subscription_id": subscription_id,
+        "event": event,
+    });
+    if let Some(original) = redelivery_of {
+        envelope["redelivery_of"] = serde_json::json!(original);
+    }
+    if test {
+        envelope["test"] = serde_json::json!(true);
+    }
+    sqlx::query_scalar(
+        "INSERT INTO outbox (workspace_id, kind, method, payload, partition_key) \
+         VALUES ($1, 'webhook_delivery', 'post', $2, $3) \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(envelope)
+    .bind(subscription_id)
+    .fetch_one(&mut *conn)
+    .await
+}
+
+/// Re-deliveries of one subscription, as the re-delivery limits count them
+/// (#6746 security review r1 M3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RedeliveryLoad {
+    /// Re-delivery rows still `pending` (queued or waiting to retry) or
+    /// `processing`.
+    pub in_flight: i64,
+    /// Re-delivery rows created in the last 60 seconds, whatever their status.
+    pub last_minute: i64,
+}
+
+/// Count this subscription's re-deliveries (#6746 r1 M3). Read from `outbox`,
+/// the queue itself, not from the delivery log: the sender writes the log
+/// best-effort outside its settlement, so a log line can stay `pending` after
+/// its row finished, and counting those would close re-delivery for good. Call
+/// it under the subscription's row lock (the route holds it), so two replicas
+/// cannot both see room for the last slot.
+pub async fn count_redeliveries_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+) -> Result<RedeliveryLoad, sqlx::Error> {
+    let (in_flight, last_minute): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE status IN ('pending', 'processing'))::bigint, \
+                count(*) FILTER (WHERE created_at > now() - interval '60 seconds')::bigint \
+           FROM outbox \
+          WHERE workspace_id = $1 \
+            AND kind = 'webhook_delivery' \
+            AND partition_key = $2 \
+            AND payload ? 'redelivery_of' \
+            AND (status IN ('pending', 'processing') \
+                 OR created_at > now() - interval '60 seconds')",
+    )
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(RedeliveryLoad {
+        in_flight,
+        last_minute,
+    })
+}
+
+/// A failed `webhook_delivery` row still inside the retention window, as an
+/// admin re-delivery needs it (#6746). Only the envelope's routing fields and
+/// the verbatim event are returned; the caller re-enqueues the event without
+/// reading into it.
+#[derive(Debug, Clone)]
+pub struct FailedWebhookDelivery {
+    pub id: i64,
+    pub subscription_id: Uuid,
+    pub event: serde_json::Value,
+    pub test: bool,
+}
+
+/// Load one **failed** `webhook_delivery` row of this workspace, processed
+/// no longer than `retention_seconds` ago. Anything else — pending, in flight,
+/// delivered, outside the window, another workspace's, another kind — is
+/// `None`, so the route can answer one 404 for all of them.
+pub async fn load_failed_webhook_delivery_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: i64,
+    retention_seconds: i64,
+) -> Result<Option<FailedWebhookDelivery>, sqlx::Error> {
+    let row = sqlx::query_as::<_, (i64, serde_json::Value)>(
+        "SELECT id, payload FROM outbox \
+          WHERE id = $1 \
+            AND workspace_id = $2 \
+            AND kind = 'webhook_delivery' \
+            AND status = 'failed' \
+            AND processed_at IS NOT NULL \
+            AND processed_at >= now() - make_interval(secs => $3)",
+    )
+    .bind(id)
+    .bind(workspace_id)
+    .bind(retention_seconds.max(0) as f64)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((id, payload)) = row else {
+        return Ok(None);
+    };
+    let Some(subscription_id) = payload
+        .get("subscription_id")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|raw| Uuid::parse_str(raw).ok())
+    else {
+        return Ok(None);
+    };
+    let Some(event) = payload.get("event").cloned() else {
+        return Ok(None);
+    };
+    let test = payload
+        .get("test")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    Ok(Some(FailedWebhookDelivery {
+        id,
+        subscription_id,
+        event,
+        test,
+    }))
+}
+
+/// Delete finished `webhook_delivery` rows older than `retention_seconds`,
+/// at most `limit` per call (#6746).
+///
+/// **Only `done` and `failed`.** A `pending` row is a delivery that has not
+/// happened yet and a `processing` row is one in flight; deleting either would
+/// lose a delivery, so neither status is named here. Scoped to
+/// `kind = 'webhook_delivery'` like every other statement in this module.
+pub async fn purge_finished_webhook_deliveries(
+    pool: &PgPool,
+    retention_seconds: i64,
+    limit: i64,
+) -> Result<u64, sqlx::Error> {
+    let result = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM outbox \
+              WHERE kind = 'webhook_delivery' \
+                AND status IN ('done', 'failed') \
+                AND processed_at IS NOT NULL \
+                AND processed_at < now() - make_interval(secs => $1) \
+              ORDER BY id \
+              LIMIT $2 \
+              FOR UPDATE SKIP LOCKED \
+         ) \
+         DELETE FROM outbox o \
+          USING doomed d \
+          WHERE o.id = d.id",
+    )
+    .bind(retention_seconds.max(0) as f64)
+    .bind(limit.max(1))
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -364,6 +583,24 @@ mod tests {
             assert!(DEFAULT_WEBHOOK_LEASE_SECONDS > 16 * 5);
             assert!(DEFAULT_WEBHOOK_LEASE_SECONDS <= MAX_WEBHOOK_LEASE_SECONDS);
         }
+    }
+
+    /// #6746: retention must never name a status that is still a delivery to
+    /// make. Spelled from the function's own SQL so a widened status list (or a
+    /// dropped status filter) is RED here, before any database exists.
+    #[test]
+    fn purge_names_only_finished_statuses() {
+        let webhook = include_str!("webhook.rs");
+        let start = webhook
+            .find("pub async fn purge_finished_webhook_deliveries(")
+            .expect("purge fn");
+        let body = &webhook[start..];
+        let end = body.find("Ok(result.rows_affected())").expect("purge end");
+        let sql = &body[..end];
+        assert!(sql.contains(concat!("status IN ('done',", " 'failed')")));
+        assert!(!sql.contains(concat!("'pend", "ing'")));
+        assert!(!sql.contains(concat!("'process", "ing'")));
+        assert!(sql.contains(concat!("kind = 'webhook", "_delivery'")));
     }
 
     #[test]
