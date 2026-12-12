@@ -155,9 +155,12 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   // 장이 넘어가면 초점은 새 장의 제목으로 간다. 그릴 장이 없는 연결(다른 방식 · 해제됨)이면 창을 닫는다.
   // 방법 장 안에서 읽는 중 · 확인 실패가 풀려 고를 것이 바뀌어도 제목으로 간다(띠의 단추가 사라질 때 초점이 body로 떨어지지 않게).
   const methodCheck = view.step === "method" ? view.check : null;
+  // 기다림 장이 「불러오지 못했어요」로 바뀌거나 돌아와도 제목으로 간다(「지금 확인」 · 「다시 시도」가 사라질 때 초점이 창 밖으로 빠지지 않게).
+  // 남은 시간 · 스스로 도는 확인의 갱신은 이 값을 바꾸지 않으니 초점을 옮기지 않는다.
+  const waitFailed = view.step === "waiting" ? watch.failed : null;
   useEffect(() => {
     titleRef.current?.focus();
-  }, [view.step, methodCheck]);
+  }, [view.step, methodCheck, waitFailed]);
   useEffect(() => {
     if (page === null && !later) onClose();
   }, [page, later, onClose]);

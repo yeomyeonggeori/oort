@@ -556,3 +556,58 @@ describe("만들기 400 가르기 (#7058)", () => {
     expect(fieldError("oauth-handle")).toBeNull();
   });
 });
+
+// #7131 (#7058 검수 · 시안 2판 X-3): 「지금 확인」 · 「다시 시도」가 사라지는 전환에서 초점은 창 밖으로 빠지지 않고 새 장의 제목으로 간다.
+describe("실패 장으로 바뀔 때의 초점 (#7131)", () => {
+  const fail = () => fetchMock.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
+  const title = () => document.querySelector<HTMLElement>("[data-testid=oauth-connect] h2");
+  const focused = () => document.activeElement as HTMLElement | null;
+
+  it("자동 확인이 잇달아 실패하면 둘째까지는 「지금 확인」, 셋째에는 「불러오지 못했어요」 제목에 초점이 있다", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 60 * 60_000 }));
+    await tick(0);
+    const check = q("oauth-check") as HTMLElement;
+    act(() => check.focus());
+    fail();
+    await tick(5_000);
+    expect(focused()).toBe(check);
+    fail();
+    await tick(5_000);
+    expect(focused()).toBe(check);
+    fail();
+    await tick(5_000);
+    expect(reads()).toBe(4);
+    expect(q("oauth-check")).toBeNull();
+    expect(focused()).toBe(title());
+    expect(focused()?.textContent).toBe("Couldn’t load the connection status");
+  });
+
+  it("누른 확인은 한 번 실패로 제목, 다시 시도로 기다림에 돌아오면 새 제목, 같은 장의 시간 갱신 · 스스로 도는 확인은 초점을 옮기지 않는다", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 60 * 60_000 }));
+    await tick(0);
+    const check = q("oauth-check") as HTMLElement;
+    act(() => check.focus());
+    fail();
+    act(() => fireEvent.click(check));
+    await tick(0);
+    expect(q("oauth-check")).toBeNull();
+    expect(focused()).toBe(title());
+    expect(focused()?.textContent).toBe("Couldn’t load the connection status");
+    const retry = q("oauth-retry") as HTMLElement;
+    act(() => retry.focus());
+    act(() => fireEvent.click(retry));
+    await tick(0);
+    expect(q("oauth-retry")).toBeNull();
+    expect(focused()).toBe(title());
+    expect(focused()?.textContent).toBe("Waiting for approval on their side");
+    const again = q("oauth-check") as HTMLElement;
+    act(() => again.focus());
+    const before = q("oauth-wait-time")?.textContent;
+    await tick(1_000);
+    expect(q("oauth-wait-time")?.textContent).not.toBe(before);
+    expect(focused()).toBe(again);
+    await tick(5_000);
+    expect(reads()).toBe(4);
+    expect(focused()).toBe(again);
+  });
+});
