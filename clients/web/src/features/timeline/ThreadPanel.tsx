@@ -46,6 +46,11 @@ import { followOnReplyHint } from "@momo/core/features/timeline/threadFollow";
 import { ThreadFollowButton } from "./ThreadFollowButton";
 import { useThreadFollow } from "./useThreadFollow";
 import { holdScrollPosition, plainListHold, type ScrollHold } from "./scrollHold";
+import { PendingRow } from "./PendingRow";
+import { useThreadSendRows } from "./useThreadSendRows";
+import { returnRejectedReplyToThreadComposer } from "./rejectedToComposer";
+import { isFailedRow } from "@momo/core/features/connection/sendFailure";
+import { getCurrentSlot } from "@/lib/session";
 
 const NO_REPLIES: Message[] = [];
 
@@ -282,6 +287,36 @@ function ThreadPanelFrame({
     ownReplyRef.current = { newestAtSend: newestReplyRef.current, untilMs: Date.now() + OWN_REPLY_FOLLOW_MS };
     void refetchReplies();
   }, [refetchReplies]);
+
+  // 보낸 답글의 대기 · 실패 줄(#6910 W-10): 대화와 같은 보내기 줄 · 같은 부품(`PendingRow`). 확정되면 줄이 행을 빼는 같은 순간에 확정본을
+  // 목록에 들이고(다시 읽기를 기다리는 빈 틈 없이) 내 답글을 따라 맨 아래로 간다. 대화 표면(`actions`가 있는 곳)만이다.
+  const sendRows = useThreadSendRows({
+    workspaceId,
+    memberId: actions?.myMemberId,
+    channelId,
+    rootId: root.id,
+    onConfirmed: (message) => {
+      queryClient.setQueryData<{ messages: Message[] }>(queryKey, (page) =>
+        page === undefined || page.messages.some((known) => known.id === message.id) ? page : { ...page, messages: [...page.messages, message] }
+      );
+      onReplySent();
+    },
+  });
+  const threadLine = sendRows.line;
+  const pendingReplies = actions === undefined ? [] : sendRows.rows;
+  const [composerOccupied, setComposerOccupied] = useState(false);
+  const [accountSlot] = useState(getCurrentSlot);
+  const onPencilReply = (clientMsgId: string) => {
+    const row = pendingReplies.find((one) => one.clientMsgId === clientMsgId);
+    if (row === undefined || threadLine === null) return;
+    returnRejectedReplyToThreadComposer(row, {
+      workspaceId,
+      rootId: root.id,
+      slot: accountSlot,
+      occupied: composerOccupied,
+      discard: (id) => threadLine.discard(id),
+    });
+  };
   useLayoutEffect(() => {
     const armed = ownReplyRef.current;
     if (armed === null) return;
@@ -527,7 +562,7 @@ function ThreadPanelFrame({
                   testId="thread-error"
                 />
               ))}
-            {!query.isLoading && !query.error && replies.length === 0 && (
+            {!query.isLoading && !query.error && replies.length === 0 && pendingReplies.length === 0 && (
               <EmptyInvite
                 headline={formatMessage("timeline.thread.empty")}
                 className="mx-4 rounded-md border border-dashed border-line"
@@ -561,6 +596,27 @@ function ThreadPanelFrame({
               />
             ))}
           </Skeleton>
+          {pendingReplies.map((row, index) => {
+            const previous = index === 0 ? replies[replies.length - 1] : pendingReplies[index - 1];
+            const startsGroup = startsAuthorGroup(previous, row);
+            const above = index === 0 ? undefined : pendingReplies[index - 1];
+            return (
+              // 대화와 같은 부품 · 같은 표시 · 같은 자리 규칙(글의 오른쪽, 자리가 모자라면 글 아래). 여러 글 알약은 스레드에 없다(시안 W-10).
+              <PendingRow
+                key={`p-${row.clientMsgId}`}
+                pending={row}
+                startsGroup={startsGroup}
+                directory={directory}
+                onResend={threadLine === null ? undefined : (id) => threadLine.resend(id)}
+                onDiscard={threadLine === null ? undefined : (id) => void threadLine.discard(id)}
+                failureKind={threadLine?.failureKinds().get(row.clientMsgId) ?? null}
+                sendEntry={threadLine?.entryFor(row.clientMsgId)}
+                onPencil={onPencilReply}
+                pencilBlocked={composerOccupied}
+                stacked={above !== undefined && isFailedRow(above) && isFailedRow(row) && !startsGroup}
+              />
+            );
+          })}
         </div>
         </ThreadSurfaceRoot.Provider>
         </TimelineLiveRegionProvider>
@@ -579,6 +635,8 @@ function ThreadPanelFrame({
           channels={channels}
           onSent={onReplySent}
           followHint={followHint}
+          rowsShown
+          onOccupiedChange={setComposerOccupied}
         />
       )}
       </div>

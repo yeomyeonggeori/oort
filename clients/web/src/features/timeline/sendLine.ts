@@ -87,6 +87,8 @@ export interface SendLine {
    * 들지 않는다(#6897): 같은 줄을 타지만 대화 화면에 서지 않는다.
    */
   rowsFor(channelId: string): PendingMessage[];
+  /** 한 스레드의 답글 행, 보낸 차례대로(#6910 W-10). 스레드 패널이 대화와 같은 대기 · 실패 줄(`PendingRow`)로 그린다. */
+  rowsForThread(channelId: string, rootId: string): PendingMessage[];
   /**
    * 이 글이 줄에서 어디쯤인가(#6897, 스레드 입력창이 읽는다). 날아가거나 다시 나갈 글은 `active`, 실패로 남은 글은 `failed` · `rejected`,
    * 줄이 모르는 글(확정 · 지움 · 사라짐)은 `null`.
@@ -432,6 +434,15 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     return out.sort((a, b) => a.createdAtMs - b.createdAtMs);
   }
 
+  function rowsForThread(channelId: string, rootId: string): PendingMessage[] {
+    const root = rootId.toLowerCase();
+    const out: PendingMessage[] = [];
+    for (const row of rows.values()) {
+      if (row.channelId === channelId && row.rootId?.toLowerCase() === root && !hidden.has(row.clientMsgId)) out.push(row);
+    }
+    return out.sort((a, b) => a.createdAtMs - b.createdAtMs);
+  }
+
   function stop(): void {
     if (stopped) return;
     stopped = true;
@@ -489,7 +500,15 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       let gone = 0;
       for (const row of rowsFor(channelId)) {
         const entry = findSend(runner.queue(), row.clientMsgId);
-        if (entry === undefined || isActiveStage(entry.stage)) continue;
+        if (entry === undefined) {
+          // 멈춘 줄이 세운 실패 행(#6897)은 줄의 기록이 없다: 하나씩 지울 때(`discard`)와 같이 기억에서만 뺀다(#6910).
+          if (stopped && row.status === "failed") {
+            forget(row.clientMsgId);
+            gone += 1;
+          }
+          continue;
+        }
+        if (isActiveStage(entry.stage)) continue;
         if (!runner.discard(row.clientMsgId).discarded) continue;
         forget(row.clientMsgId);
         gone += 1;
@@ -535,6 +554,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       restore(readStoredSends(key.workspaceId, key.memberId, Date.now(), key.slot, channelId));
     },
     rowsFor,
+    rowsForThread,
     stateOf(clientMsgId) {
       const entry = findSend(runner.queue(), clientMsgId);
       if (entry !== undefined) return isActiveStage(entry.stage) ? "active" : entry.stage === "rejected" ? "rejected" : "failed";
