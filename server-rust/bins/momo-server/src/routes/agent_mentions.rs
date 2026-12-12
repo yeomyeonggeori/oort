@@ -2623,6 +2623,21 @@ pub(crate) fn dm_admission_invocable(agent: &MentionCandidate, send: &MentionSen
     {
         return false;
     }
+    // #7098 (ADR-0162 증보 13 PX2): a member's own connection is offered into a DM only at
+    // its owner's request — the owner arm of the one personal-connection predicate. The
+    // registration switch was read just above, so it is passed as on here.
+    if let Some(personal) = agent.personal_external.as_ref() {
+        let owner_requests = teammate_call::teammate_route(
+            personal,
+            true,
+            send.author_member_id,
+            send.author_is_human && !send.author_is_agent,
+            false,
+        ) == TeammateRoute::Owner;
+        if !owner_requests {
+            return false;
+        }
+    }
     if agent.hosted_active_connection_id.is_some() && !agent.hosted_confirmed_by_owner {
         return false;
     }
@@ -3691,6 +3706,12 @@ mod tests {
         });
         own.workspace_settings = serde_json::json!({"member_personal_hosted_connections": true});
         assert!(dm_admission_invocable(&own, &send_for(owner)));
+        // #7098: switch on, but only its owner may offer it — never another member.
+        assert!(!dm_admission_invocable(&own, &send_for(stranger)));
+        // #7098: an owner who left or became a guest cannot offer it either (T6).
+        let mut away = own.clone();
+        away.personal_external.as_mut().unwrap().owner_standing = false;
+        assert!(!dm_admission_invocable(&away, &send_for(owner)));
         for off in [
             serde_json::json!({}),
             serde_json::json!({"member_personal_hosted_connections": false}),
