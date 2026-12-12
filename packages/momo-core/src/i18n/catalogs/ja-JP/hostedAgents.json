@@ -38,7 +38,7 @@
   "hostedAgents.oauthAddress.serverUnknown": "この端末が接続先サーバーのアドレスを読み取れなかったため、アドレスを表示できません。設定でサーバーのアドレスを確認してから、このウィンドウを開き直してください。",
   "hostedAgents.oauthWait.title": "相手側での承認を待っています",
   "hostedAgents.oauthWait.lead": "相手のサービスが開いた oort の画面で承認すると接続されます。このウィンドウは開いたままで大丈夫です。",
-  "hostedAgents.oauthWait.remaining": "残り{minutes, plural, =0 {} other {#分}}{seconds, plural, other {#秒}}",
+  "hostedAgents.oauthWait.remaining": "{seconds, plural, =0 {{minutes, plural, =0 {時間が過ぎたため接続されませんでした} other {残り#分}}} other {残り{minutes, plural, =0 {} other {#分}}{seconds, plural, other {#秒}}}}",
   "hostedAgents.oauthWait.until": "{endsAt}まで",
   "hostedAgents.oauthWait.timeLeftLabel": "残り時間",
   "hostedAgents.oauthWait.checkNow": "今すぐ確認",
@@ -78,6 +78,9 @@
   "hostedAgents.listChip.statusDetected": "検出済み",
   "hostedAgents.listChip.statusPending": "接続待ち",
   "hostedAgents.listChip.statusExpired": "期限切れ",
-  "hostedAgents.listChip.pendingMeta": "同意を待っています",
+  "hostedAgents.listChip.methodUnknown": "不明",
+  "hostedAgents.listChip.statusCleanupPending": "整理中",
+  "hostedAgents.listChip.statusDisconnected": "接続解除済み",
+  "hostedAgents.listChip.pendingMeta": "承認を待っています",
   "hostedAgents.listChip.expiredMeta": "新しく作る必要があります"
 }

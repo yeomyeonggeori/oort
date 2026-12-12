@@ -107,6 +107,9 @@ export interface SendRunnerDeps {
   readonly onEvent?: (event: SendRunnerEvent) => void;
 }
 
+type RunnerEntry = SendEntry & { readonly inFlightElsewhere: boolean };
+type RunnerQueue = { readonly entries: readonly RunnerEntry[] };
+
 export interface SendQueueRunner {
   /** 새 글을 줄에 세우고, 나갈 차례면 곧바로 보낸다. */
   send(row: PendingMessage): void;
@@ -119,7 +122,7 @@ export interface SendQueueRunner {
   deviceOnlineChanged(online: boolean): void;
   socketChanged(connected: boolean): void;
   /** 지금의 줄(읽기만). */
-  queue(): SendQueue;
+  queue(): RunnerQueue;
   /** 타이머와 구독을 거둔다. 날아가 있는 요청의 답은 버린다. */
   stop(): void;
 }
@@ -174,6 +177,32 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
     const mark = store.read(clientMsgId)?.send;
     if (mark === undefined || mark.owner === deps.ownerId || !ownerAlive(mark, now)) return null;
     return mark;
+  }
+
+  function inFlightElsewhere(clientMsgId: string): boolean {
+    return liveOtherMark(clientMsgId, deps.now())?.inFlight === true;
+  }
+
+  // 화면은 기록의 참조를 비교한다. 그대로인 글은 같은 객체를 주되, 다른 창의 표지는 이 줄이 멈춰 있어도 바뀐다.
+  const views = new WeakMap<SendEntry, RunnerEntry>();
+  function viewOf(entry: SendEntry): RunnerEntry {
+    const known = views.get(entry);
+    if (known !== undefined) return known;
+    const view = {
+      ...entry,
+      get inFlightElsewhere() {
+        return inFlightElsewhere(entry.clientMsgId);
+      },
+    };
+    views.set(entry, view);
+    return view;
+  }
+
+  // 한 번 갱신할 때 화면이 글마다 queue()를 다시 읽어도 목록은 한 번만 만든다.
+  let lastView: { source: SendQueue; value: RunnerQueue } | undefined;
+  function queueView(): RunnerQueue {
+    if (lastView?.source !== queue) lastView = { source: queue, value: { entries: queue.entries.map(viewOf) } };
+    return lastView.value;
   }
 
   function recordOf(entry: SendEntry, now: number): StoredFailedSend | null {
@@ -483,7 +512,7 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
     },
     discard(clientMsgId) {
       // #6804: 다른 창의 요청이 날아가는 중인 글은 지우지 않는다. 지우면 그 요청이 서버에 닿아 지운 글이 확정본으로 선다.
-      if (liveOtherMark(clientMsgId, deps.now())?.inFlight === true) return { discarded: false, refused: "sending" };
+      if (inFlightElsewhere(clientMsgId)) return { discarded: false, refused: "sending" };
       const result = discardSend(queue, clientMsgId);
       if (!result.discarded) return { discarded: false, ...(result.refused === undefined ? {} : { refused: result.refused }) };
       queue = result.queue;
@@ -503,7 +532,7 @@ export function startSendQueue(deps: SendRunnerDeps): SendQueueRunner {
       if (connected) recovered();
       else reachDown = true;
     },
-    queue: () => queue,
+    queue: queueView,
     stop() {
       stopped = true;
       if (timer !== null) {

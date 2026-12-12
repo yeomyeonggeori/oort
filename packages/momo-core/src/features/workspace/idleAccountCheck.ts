@@ -26,10 +26,10 @@ import { composedUnreadCount } from "../readState/model";
 //   - 네 상태(모름 · 불러오는 중 · 준비됨 · 오류). 수는 「준비됨」에만 있다(I-13).
 //   - 앱이 앞에 있을 때만 묻는다. 뒤에 있으면 요청 0건, 예약도 0건.
 //   - 칸마다 IDLE_CHECK_INTERVAL_MS(60초)에 한 번보다 자주 묻지 않는다. 무엇이 확인을 깨웠든
-//     (주기 · 앞으로 돌아옴 · 장부 바뀜) 칸마다의 마지막 시작 시각 하나가 문이다.
+//     (주기 · 앞으로 돌아옴 · 장부 바뀜) 칸마다 마지막 시작 시각과 연결 실패 뒤 대기 시간을 지킨다.
 //   - 쉬는 칸으로 나가는 요청은 GET 둘과, 접근 토큰이 죽었을 때의 자격 갱신뿐이다. 갱신은 그 칸의
-//     포트로 코어의 단일 비행 · 호스트 잠금을 지나고(`rotateAccountOutcome`), 칸마다 15분에 한 번을
-//     넘지 않는다. 읽기의 401은 갱신을 부르지 않는다.
+//     포트로 코어의 단일 비행 · 호스트 잠금을 지나고(`rotateAccountOutcome`), 성공한 갱신에만 15분 간격을
+//     적용한다. 읽기의 401은 갱신을 부르지 않는다.
 //   - 쉬는 칸의 자격은 장부의 그 칸 origin으로만. 포트의 고정이 없거나 장부와 다르면 갱신 · 읽기
 //     모두 네트워크 전에 거절한다(I-1).
 //   - 갱신이 거절된 칸만 「다시 로그인 필요」(그 포트의 `markAuthExpired` — 호스트가 장부에 적는다)이고
@@ -43,8 +43,11 @@ import { composedUnreadCount } from "../readState/model";
 /** 칸마다 확인 사이의 최소 간격(ADR-0227 O-7: 60초). 0 이하이면 확인을 끈다 — 상태는 「모름」으로 남는다. */
 export const IDLE_CHECK_INTERVAL_MS = 60_000;
 
-/** 칸마다 자격 갱신 사이의 최소 간격 = 접근 토큰의 수명(ADR-0227 D10: 15분). */
+/** 칸마다 성공한 자격 갱신 사이의 최소 간격 = 접근 토큰의 수명(ADR-0227 D10: 15분). */
 export const IDLE_ROTATION_MIN_GAP_MS = 15 * 60_000;
+
+/** 서버에 닿지 않으면 실패한 때부터 한 주기 쉰다. */
+const IDLE_ROTATION_BACKOFF_MS = IDLE_CHECK_INTERVAL_MS;
 
 /**
  * 쉬는 칸들의 자격 갱신을 모두 합쳐 60초에 이만큼까지만 시작한다. 쉬는 칸은 N − 1개이고 칸마다 60초에
@@ -190,10 +193,11 @@ export interface IdleAccountChecker {
 
 interface SlotTiming {
   generation: string;
-  /** 마지막 확인을 시작한 시각 — 칸마다의 하나뿐인 문. 칸이 지금 칸이 됐다 돌아와도 남는다. */
+  /** 마지막 확인을 시작한 시각. 칸이 지금 칸이 됐다 돌아와도 남는다. */
   lastStartAt: number | null;
-  /** 마지막 자격 갱신을 시작한 시각. */
+  /** 마지막으로 성공한 자격 갱신을 시작한 시각. */
   lastRotationAt: number | null;
+  retryAt?: number;
   /** 갱신이 거절됐거나 내밀 토큰이 없다: 다시 로그인하기 전까지 묻지 않는다. */
   stopped: boolean;
 }
@@ -366,7 +370,6 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
         settle(slot, generation, run, { kind: "error", reason: "origin" });
         return;
       }
-      timing.lastRotationAt = now;
       rotationStarts.push(now);
       const outcome = await d.rotate(account);
       if (outcome === "rejected") {
@@ -377,9 +380,11 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
         return;
       }
       if (outcome !== "rotated") {
+        timing.retryAt = d.now() + IDLE_ROTATION_BACKOFF_MS;
         settle(slot, generation, run, { kind: "error", reason: "network" });
         return;
       }
+      timing.lastRotationAt = now;
       token = accessTokenOf(account);
       if (!token) {
         settle(slot, generation, run, { kind: "error", reason: "network" });
@@ -494,7 +499,10 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
       if (timing.stopped) continue;
       // 떠 있는 확인은 끝날 때(`settle`) 다시 잡는다.
       if (entries.get(row.slot)?.inFlight) continue;
-      const due = timing.lastStartAt === null ? now : timing.lastStartAt + IDLE_CHECK_INTERVAL_MS;
+      const due = Math.max(
+        timing.lastStartAt === null ? now : timing.lastStartAt + IDLE_CHECK_INTERVAL_MS,
+        timing.retryAt ?? now,
+      );
       if (due > now) {
         nextAt = Math.min(nextAt, due);
         continue;

@@ -15,6 +15,7 @@ import {
   reactionMotionEligible,
   readReactionChange,
   releaseDueReactionChanges,
+  resyncReactionMotion,
   type ReactionChangeKind,
   type ReactionChangeSource,
   type ReactionMotionContext,
@@ -468,6 +469,43 @@ describe("offerReactionChange — agent 👀 → ✅", () => {
     expect(out.gate.pending).toHaveLength(1);
     const done = releaseDueReactionChanges(out.map, out.gate, T0 + AGENT_STATUS_SWAP_WINDOW_MS, CTX);
     expect(done.events.map((e) => e.type === "change" && e.read.kind)).toEqual(["chip-removed"]);
+  });
+
+  it("resync keeps the snapshot's 👀 even after the held removal expires", () => {
+    const held = run([{ change: EYE_OFF, source: "live", nowMs: T0 }], inside());
+    expect(held.gate.pending).toHaveLength(1);
+    const synced = resyncReactionMotion(held.map, held.gate, { [MSG]: { [AGENT_STATUS_EYE]: [AGENT] } });
+    expect(synced.map).toEqual(mapWith([AGENT_STATUS_EYE, [AGENT]]));
+    expect(synced.events).toEqual([]);
+    const after = releaseDueReactionChanges(synced.map, synced.gate, T0 + AGENT_STATUS_SWAP_WINDOW_MS + 1, CTX);
+    expect(after.events).toEqual([]);
+    expect(after.map).toBe(synced.map);
+    expect(synced.nextDueAtMs).toBeNull();
+  });
+
+  it("resync clears a held removal even when the map is unchanged", () => {
+    const held = run([{ change: EYE_OFF, source: "live", nowMs: T0 }], inside());
+    const synced = resyncReactionMotion(held.map, held.gate, held.map);
+    expect(synced.map).toBe(held.map);
+    expect(synced.gate.pending).toHaveLength(0);
+    expect(synced.events).toEqual([]);
+  });
+
+  it("resync drops missing rows but keeps the deadline and swap for a skipped row", () => {
+    const start = applyReactionDelta(inside(), delta(AGENT, AGENT_STATUS_EYE, "added", MSG_2));
+    const held = run([
+      { change: EYE_OFF, source: "live", nowMs: T0 },
+      { change: { ...EYE_OFF, messageId: MSG_2 }, source: "live", nowMs: T0 + 1 },
+    ], start);
+    const synced = resyncReactionMotion(held.map, held.gate, {}, new Set([MSG_2.toLowerCase()]));
+    expect(synced.map).toEqual({ [MSG_2.toLowerCase()]: { [AGENT_STATUS_EYE]: [AGENT_LOWER] } });
+    expect(synced.events).toEqual([]);
+    expect(synced.nextDueAtMs).toBe(T0 + 1 + AGENT_STATUS_SWAP_WINDOW_MS);
+    const paired = offerReactionChange(synced.map, synced.gate, {
+      change: { ...CHECK_ON, messageId: MSG_2 }, source: "live", nowMs: T0 + 2,
+    }, CTX);
+    expect(paired.events.map((event) => event.type)).toEqual(["swap"]);
+    expect(paired.gate.pending).toHaveLength(0);
   });
 
   it("a resync wrote the end state while held: the pair is no swap and does not move", () => {

@@ -2520,9 +2520,12 @@ export const messageKeys = [
   "hostedAgents.listChip.expiredMeta",
   "hostedAgents.listChip.methodAddress",
   "hostedAgents.listChip.methodCredential",
+  "hostedAgents.listChip.methodUnknown",
   "hostedAgents.listChip.pendingMeta",
   "hostedAgents.listChip.statusActive",
+  "hostedAgents.listChip.statusCleanupPending",
   "hostedAgents.listChip.statusDetected",
+  "hostedAgents.listChip.statusDisconnected",
   "hostedAgents.listChip.statusExpired",
   "hostedAgents.listChip.statusPending",
   "hostedAgents.oauthAddress.copied",
@@ -9749,9 +9752,12 @@ export const argumentSpecs = {
   "hostedAgents.listChip.expiredMeta": {},
   "hostedAgents.listChip.methodAddress": {},
   "hostedAgents.listChip.methodCredential": {},
+  "hostedAgents.listChip.methodUnknown": {},
   "hostedAgents.listChip.pendingMeta": {},
   "hostedAgents.listChip.statusActive": {},
+  "hostedAgents.listChip.statusCleanupPending": {},
   "hostedAgents.listChip.statusDetected": {},
+  "hostedAgents.listChip.statusDisconnected": {},
   "hostedAgents.listChip.statusExpired": {},
   "hostedAgents.listChip.statusPending": {},
   "hostedAgents.oauthAddress.copied": {},
@@ -17590,9 +17596,12 @@ export interface MessageArgs {
   "hostedAgents.listChip.expiredMeta": Record<string, never>;
   "hostedAgents.listChip.methodAddress": Record<string, never>;
   "hostedAgents.listChip.methodCredential": Record<string, never>;
+  "hostedAgents.listChip.methodUnknown": Record<string, never>;
   "hostedAgents.listChip.pendingMeta": Record<string, never>;
   "hostedAgents.listChip.statusActive": Record<string, never>;
+  "hostedAgents.listChip.statusCleanupPending": Record<string, never>;
   "hostedAgents.listChip.statusDetected": Record<string, never>;
+  "hostedAgents.listChip.statusDisconnected": Record<string, never>;
   "hostedAgents.listChip.statusExpired": Record<string, never>;
   "hostedAgents.listChip.statusPending": Record<string, never>;
   "hostedAgents.oauthAddress.copied": Record<string, never>;

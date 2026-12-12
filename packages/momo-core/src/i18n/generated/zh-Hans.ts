@@ -2821,10 +2821,16 @@ export const catalog: MessageCatalog = {
       "value": "连接值"
     }
   ],
+  "hostedAgents.listChip.methodUnknown": [
+    {
+      "type": 0,
+      "value": "未知"
+    }
+  ],
   "hostedAgents.listChip.pendingMeta": [
     {
       "type": 0,
-      "value": "等待同意"
+      "value": "等待批准"
     }
   ],
   "hostedAgents.listChip.statusActive": [
@@ -2833,10 +2839,22 @@ export const catalog: MessageCatalog = {
       "value": "活跃"
     }
   ],
+  "hostedAgents.listChip.statusCleanupPending": [
+    {
+      "type": 0,
+      "value": "清理中"
+    }
+  ],
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
       "value": "已检测到"
+    }
+  ],
+  "hostedAgents.listChip.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "已断开连接"
     }
   ],
   "hostedAgents.listChip.statusExpired": [
@@ -3450,43 +3468,90 @@ export const catalog: MessageCatalog = {
   ],
   "hostedAgents.oauthWait.remaining": [
     {
-      "type": 0,
-      "value": "还剩 "
-    },
-    {
       "type": 6,
-      "value": "minutes",
+      "value": "seconds",
       "options": {
         "=0": {
-          "value": []
+          "value": [
+            {
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "已超时，未能连接"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "还剩 "
+                    },
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " 分"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            }
+          ]
         },
         "other": {
           "value": [
             {
-              "type": 7
+              "type": 0,
+              "value": "还剩 "
             },
             {
-              "type": 0,
-              "value": " 分 "
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 6,
-      "value": "seconds",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": []
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " 分 "
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             },
             {
-              "type": 0,
-              "value": " 秒"
+              "type": 6,
+              "value": "seconds",
+              "options": {
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " 秒"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             }
           ]
         }

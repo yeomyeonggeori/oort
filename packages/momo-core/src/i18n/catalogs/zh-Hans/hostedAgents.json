@@ -38,7 +38,7 @@
   "hostedAgents.oauthAddress.serverUnknown": "此设备无法读取所连服务器的地址，因此无法显示地址。请在设置中确认服务器地址后重新打开此窗口。",
   "hostedAgents.oauthWait.title": "正在等待对方批准",
   "hostedAgents.oauthWait.lead": "在对方服务打开的 oort 页面上批准后即可连接。你可以让这个窗口保持打开。",
-  "hostedAgents.oauthWait.remaining": "还剩 {minutes, plural, =0 {} other {# 分 }}{seconds, plural, other {# 秒}}",
+  "hostedAgents.oauthWait.remaining": "{seconds, plural, =0 {{minutes, plural, =0 {已超时，未能连接} other {还剩 # 分}}} other {还剩 {minutes, plural, =0 {} other {# 分 }}{seconds, plural, other {# 秒}}}}",
   "hostedAgents.oauthWait.until": "截至 {endsAt}",
   "hostedAgents.oauthWait.timeLeftLabel": "剩余时间",
   "hostedAgents.oauthWait.checkNow": "立即检查",
@@ -78,6 +78,9 @@
   "hostedAgents.listChip.statusDetected": "已检测到",
   "hostedAgents.listChip.statusPending": "等待连接",
   "hostedAgents.listChip.statusExpired": "已过期",
-  "hostedAgents.listChip.pendingMeta": "等待同意",
+  "hostedAgents.listChip.methodUnknown": "未知",
+  "hostedAgents.listChip.statusCleanupPending": "清理中",
+  "hostedAgents.listChip.statusDisconnected": "已断开连接",
+  "hostedAgents.listChip.pendingMeta": "等待批准",
   "hostedAgents.listChip.expiredMeta": "需要重新创建"
 }
