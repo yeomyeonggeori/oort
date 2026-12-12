@@ -397,4 +397,4 @@
 - 워커 DB 역할은 단계 표를 읽지 않아요. 대신 단계 판정 정의자 함수 하나(SECURITY DEFINER, `search_path` 고정, `app.workspace_id`가 다르거나 없으면 42501)의 EXECUTE만 받아요. 이 권한 하나가 이 증보가 넓히는 경계예요.
 - 깨우기 방송은 대화 스냅샷을 싣지 않아요. 어댑터는 REST로 다시 읽어요.
 - 배포 순서: migration이 워커보다 먼저예요. 접근 층 스위치를 켤 때는 서버와 워커에 같은 값을 함께 넣어요.
-- 상태: Proposed — owner 승인 대기(ADR-0100). 승인되면 Accepted로 바꿔 착륙해요.
+- 상태: Accepted (owner 승인, 2026-12-13).
