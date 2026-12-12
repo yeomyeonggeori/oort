@@ -655,8 +655,24 @@ pub async fn deliveries(
     }))
 }
 
+/// #6951: a test send to a Slack or Discord subscription would post a real
+/// message into a human-read channel — the destination has no way to tell a
+/// test from an event. It is refused as a coded 400 before anything is queued;
+/// only an `oort` subscription (a program that can recognise `ping`) is
+/// tested.
+fn test_send_refusal(format: SubscriptionFormat) -> Option<ApiError> {
+    (format != SubscriptionFormat::Oort).then(|| {
+        ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "event_subscription_test_unsupported_format",
+            "only oort subscriptions can be sent a test ping",
+        )
+    })
+}
+
 /// `POST …/event-subscriptions/{subscription}/test` — queue one `ping` for
 /// this subscription alone, then wait (bounded) for the sender's answer.
+/// Slack/Discord subscriptions are refused ([`test_send_refusal`]).
 ///
 /// The api never sends: it queues a single-subscription row and the sender —
 /// the only process that POSTs to a subscriber — delivers it and writes the
@@ -684,6 +700,16 @@ pub async fn test(
                 .is_none()
             {
                 return Ok(Err(not_found_subscription()));
+            }
+            // #6951: 403 → 404 → format refusal, before anything is queued,
+            // logged or audited. The row is locked, and the format is immutable.
+            let Some(format) =
+                load_subscription_format(conn, workspace_id, subscription_id).await?
+            else {
+                return Ok(Err(not_found_subscription()));
+            };
+            if let Some(refusal) = test_send_refusal(format) {
+                return Ok(Err(refusal));
             }
             if momo_webhook::recent_test_sends(conn, subscription_id).await?
                 >= momo_webhook::TEST_SENDS_PER_MINUTE
@@ -1219,6 +1245,22 @@ mod tests {
             assert_eq!(
                 err.code,
                 Some("event_subscription_rotate_unsupported_format"),
+                "{format:?}"
+            );
+        }
+    }
+
+    /// #6951: a test send to Slack/Discord would post into a real channel; it is
+    /// refused with a coded 400, and oort is not refused.
+    #[test]
+    fn test_send_is_refused_for_every_format_but_oort() {
+        assert!(test_send_refusal(SubscriptionFormat::Oort).is_none());
+        for format in [SubscriptionFormat::Slack, SubscriptionFormat::Discord] {
+            let err = test_send_refusal(format).expect("non-oort test send is refused");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{format:?}");
+            assert_eq!(
+                err.code,
+                Some("event_subscription_test_unsupported_format"),
                 "{format:?}"
             );
         }

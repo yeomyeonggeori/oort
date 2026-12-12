@@ -289,12 +289,15 @@ fn sealed_url_marker_never_appears_in_ciphertext_mask_debug_or_tracing_logs() {
 }
 
 /// OpenAPI schema check: the event-subscription schemas document format,
-/// urlMasked, destination_gone, and conditional signing fields.
+/// urlMasked, every disabledReason word the server writes (#6951 adds
+/// consecutive_failures), and conditional signing fields.
 #[test]
 fn openapi_documents_event_subscription_formats_and_gone_reason() {
     let spec = include_str!("../../../../../docs/api/openapi.yaml");
     assert!(spec.contains("EventSubscriptionFormat:"));
     assert!(spec.contains("enum: [oort, slack, discord]"));
     assert!(spec.contains("urlMasked:"));
-    assert!(spec.contains("enum: [disabled_by_admin, server_5xx_threshold, destination_gone]"));
+    assert!(spec.contains(
+        "enum: [disabled_by_admin, server_5xx_threshold, destination_gone, consecutive_failures]"
+    ));
 }

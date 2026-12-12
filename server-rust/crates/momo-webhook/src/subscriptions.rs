@@ -711,7 +711,8 @@ pub enum RegisteredFailure {
     /// Counted. `failure_count` is the new total.
     Counted { failure_count: i32 },
     /// Counted, and the threshold tripped: the subscription is now off and an
-    /// `event_subscription.auto_disabled` audit row names why.
+    /// `event_subscription.auto_disabled` audit row names why. A gone
+    /// destination switches off without adding one (#6951).
     AutoDisabled { failure_count: i32 },
 }
 

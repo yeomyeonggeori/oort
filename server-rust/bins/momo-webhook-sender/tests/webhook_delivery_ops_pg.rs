@@ -8,6 +8,8 @@
 //! | `during_an_overlap_both_signatures_ride_and_after_it_only_the_new_one` | the previous secret not signing during the overlap, or still signing after it |
 //! | `the_disable_rule_by_failure_class` | any cell of the class table (410 at once, 4xx/timeout/5xx counted, 429 not, success resets) |
 //! | `a_gone_adapter_endpoint_is_switched_off_once_through_the_one_ledger` | a Slack/Discord gone endpoint switched off by a second path (two audit lines), the #6751 audit fields (`provider_code`, `url_masked`) dropped, or a disabled subscription sent to again |
+//! | `a_gone_destination_switches_off_without_adding_a_failure` | switching off for a gone destination adding one to `delivery_failure_count` (or to the audit line's `failure_count`) under either rule |
+//! | `a_send_that_fails_before_it_starts_closes_its_pending_log_line` | a path that fails a row before the send (stored URL refused, sealed URL not opening) settling the queue row without closing the delivery-log line the api wrote as `pending` |
 //! | `purge_removes_only_finished_rows_past_retention` | the purge naming `pending` / `processing` (rows with an old `processed_at` included), or ignoring the window |
 //! | `only_the_sender_role_rewrites_or_purges_the_delivery_log` | the log table's role lockdown widened (worker/notifier reach it, the api updates or deletes) or narrowed (the sender cannot advance or purge, the api cannot insert), or the policy erroring on an unbound tenant |
 //! | `a_send_never_starts_on_an_expired_lease` | the lease renewal before the send removed |
@@ -741,7 +743,8 @@ async fn the_disable_rule_by_failure_class() {
     sender.drain_once().await.expect("drain 410");
     let (count, enabled, reason) = ledger(&su, gone).await;
     assert!(!enabled, "410 switches the subscription off at once");
-    assert_eq!((count, reason.as_deref()), (1, Some("destination_gone")));
+    // #6951: a gone destination is not one more failure in a row.
+    assert_eq!((count, reason.as_deref()), (0, Some("destination_gone")));
     let audit: Value = sqlx::query_scalar(
         "SELECT detail FROM audit_log \
           WHERE action = 'event_subscription.auto_disabled' AND target_id = $1",
@@ -943,6 +946,173 @@ async fn gone_adapter_endpoint_once(rule: DisableRule) {
     .map(|row| (row.get(0), row.get(1)))
     .expect("delivery log line");
     assert_eq!(line, ("failed".to_string(), Some("gone".to_string())));
+}
+
+/// #6951: switching off for a gone destination leaves the failure count where
+/// the earlier failures left it — under the #6746 rule (an oort 410) and the
+/// legacy rule (Slack/Discord gone). The count starts at 2 with the threshold
+/// at 3, so an added one would read 3 here.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn a_gone_destination_switches_off_without_adding_a_failure() {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus(&su, tenant.workspace).await;
+    let cases = [
+        (DisableRule::ConsecutiveFailures, classify(410)),
+        (
+            DisableRule::LegacyServer5xx,
+            DeliveryResult::EndpointGone {
+                status: 404,
+                provider_code: None,
+                reason: "discord webhook gone".to_string(),
+            },
+        ),
+    ];
+    for (step, (rule, answer)) in cases.into_iter().enumerate() {
+        let (sub, _) = install_subscription(&su, &tenant, "http://127.0.0.1:9/gone-count").await;
+        sqlx::query("UPDATE event_subscription SET delivery_failure_count = 2 WHERE id = $1")
+            .bind(sub)
+            .execute(&su)
+            .await
+            .expect("earlier failures");
+        post_mention(&su, &tenant, 200 + step as i64, "gone count").await;
+        let mut cfg = config();
+        cfg.disable_rule = rule;
+        cfg.disable_after_failures = 3;
+        cfg.disable_after_server_failures = 3;
+        let sender = WebhookSender::new(su.clone(), ScriptedTransport::new(vec![answer]), cfg);
+        sender.drain_once().await.expect("drain gone");
+        assert_eq!(
+            ledger(&su, sub).await,
+            (2, false, Some(DISABLED_REASON_DESTINATION_GONE.to_string())),
+            "{rule:?}: off at once, count untouched"
+        );
+        let audit: Value = sqlx::query_scalar(
+            "SELECT detail FROM audit_log \
+              WHERE action = 'event_subscription.auto_disabled' AND target_id = $1",
+        )
+        .bind(sub)
+        .fetch_one(&su)
+        .await
+        .expect("auto-disable audit");
+        assert_eq!(audit["failure_count"], 2, "{rule:?}: {audit}");
+        assert_eq!(audit["reason"], DISABLED_REASON_DESTINATION_GONE);
+        // park it so the next case's mention reaches only its own subscription
+        sqlx::query("DELETE FROM event_subscription WHERE id = $1")
+            .bind(sub)
+            .execute(&su)
+            .await
+            .expect("drop case");
+    }
+}
+
+/// #6951: the api writes a `pending` log line before the sender drains a test
+/// ping or a re-delivery. A row the sender fails before sending must close that
+/// line as `failed` — here an oort URL the sender refuses to parse (a test ping)
+/// and a Slack URL sealed under another key (an event with a pre-written line).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn a_send_that_fails_before_it_starts_closes_its_pending_log_line() {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus(&su, tenant.workspace).await;
+
+    async fn pending_line(
+        su: &PgPool,
+        tenant: &Tenant,
+        sub: Uuid,
+        outbox_id: i64,
+        kind: &str,
+        test: bool,
+    ) {
+        let mut conn = su.acquire().await.expect("conn");
+        momo_webhook::insert_pending_delivery(
+            &mut conn,
+            &PendingDelivery {
+                outbox_id,
+                workspace_id: tenant.workspace,
+                subscription_id: sub,
+                event_kind: kind,
+                event_id: None,
+                redelivery_of: None,
+                is_test: test,
+            },
+        )
+        .await
+        .expect("pending line");
+    }
+    async fn line(su: &PgPool, outbox_id: i64) -> (String, bool) {
+        sqlx::query_as(
+            "SELECT outcome, finished_at IS NOT NULL FROM event_subscription_delivery \
+              WHERE outbox_id = $1",
+        )
+        .bind(outbox_id)
+        .fetch_one(su)
+        .await
+        .expect("log line")
+    }
+
+    // (a) a test ping to an http:// oort URL, drained by a sender that does not
+    // allow development http: the stored URL is refused before the send.
+    let (oort, _) = install_subscription(&su, &tenant, "http://127.0.0.1:9/pre-send").await;
+    let event = momo_webhook::ping_event(tenant.workspace, Uuid::new_v4(), chrono::Utc::now());
+    let ping = enqueue_single(&su, &tenant, oort, &event, None, true).await;
+    pending_line(&su, &tenant, oort, ping, "ping", true).await;
+    let transport = ScriptedTransport::new(Vec::new());
+    let mut strict = config();
+    strict.allow_development_http = false;
+    let sender = WebhookSender::new(su.clone(), transport, strict);
+    let stats = sender.drain_once().await.expect("drain refused url");
+    assert_eq!((stats.failed, stats.delivered), (1, 0), "{stats:?}");
+    assert_eq!(line(&su, ping).await, ("failed".to_string(), true));
+    sqlx::query("DELETE FROM event_subscription WHERE id = $1")
+        .bind(oort)
+        .execute(&su)
+        .await
+        .expect("drop oort");
+
+    // (b) a Slack subscription whose sealed URL does not open under the
+    // sender's key; the queued mention has a pre-written pending line.
+    let raw = "https://hooks.slack.com/services/T69510003/B69510004/PRE_SEND_MARKER";
+    let parsed = validated_url_for_format(raw, SubscriptionFormat::Slack, false).expect("url");
+    let sealed = seal_subscription_url(
+        &parsed.absolute,
+        "a-different-outbound-master-key",
+        tenant.workspace,
+        SubscriptionFormat::Slack,
+    )
+    .expect("seal");
+    let masked = masked_subscription_url(&parsed);
+    let slack = {
+        let mut conn = su.acquire().await.expect("conn");
+        create_subscription(
+            &mut conn,
+            tenant.workspace,
+            SubscriptionDestination::Sealed {
+                format: SubscriptionFormat::Slack,
+                url_sealed: &sealed,
+                url_masked: &masked,
+            },
+            &["mention".to_string()],
+            true,
+            tenant.member,
+        )
+        .await
+        .expect("create slack subscription")
+        .id
+    };
+    post_mention(&su, &tenant, 300, "pre-send").await;
+    let queued = rows(&su, slack).await;
+    assert_eq!(queued.len(), 1, "one mention, one row");
+    let mention = queued[0].0;
+    pending_line(&su, &tenant, slack, mention, "mention", false).await;
+    let sender = WebhookSender::new(su.clone(), ScriptedTransport::new(Vec::new()), config());
+    let stats = sender.drain_once().await.expect("drain sealed");
+    assert_eq!((stats.failed, stats.delivered), (1, 0), "{stats:?}");
+    assert_eq!(line(&su, mention).await, ("failed".to_string(), true));
 }
 
 #[tokio::test]

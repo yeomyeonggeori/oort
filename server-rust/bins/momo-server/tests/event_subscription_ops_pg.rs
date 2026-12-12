@@ -5,6 +5,7 @@
 //! | `only_a_human_admin_opens_the_delivery_routes` | adding a #6746 path to the agent or developer route tables, or dropping the handler's human/admin gate (each door must write nothing) |
 //! | `a_test_send_queues_one_ping_for_that_subscription_only_and_is_budgeted` | the test enqueue fanning out, the per-subscription budget removed, or a body/URL/secret in its audit line |
 //! | `rotation_answers_the_new_secret_once_and_stores_none` | the secret stored or re-answered, or no overlap kept |
+//! | `a_test_send_is_refused_for_slack_and_discord_and_queues_nothing` | the route's format check removed (a Slack/Discord test then posts into a real channel), or a refused test queuing a row, a log line or an audit line |
 //! | `rotation_is_refused_for_slack_and_discord_and_leaves_the_row_untouched` | the route's format check removed (a Slack/Discord rotate then trips migration 221's shape CHECK as a 500), or a refused rotate writing a row change or audit line |
 //! | `redelivery_queues_a_new_delivery_of_the_same_event_once` | re-delivering a non-failed / out-of-window / disabled / already re-queued delivery |
 //! | `redelivery_is_capped_per_subscription_and_other_subscriptions_keep_theirs` | either re-delivery limit removed (in flight, per minute), the limits shared across subscriptions, or a refused request queuing anyway |
@@ -558,6 +559,111 @@ async fn rotation_answers_the_new_secret_once_and_stores_none() {
             .await
             .expect("previous");
     assert_eq!(previous, None);
+}
+
+/// #6951: a Slack/Discord destination is a human-read channel, so a test send
+/// is a coded 400 that queues nothing, logs nothing and audits nothing. An oort
+/// subscription in the same workspace is still tested (positive control).
+/// Without the check the refused calls queue a ping each — the status/code and
+/// the outbox/log/audit counts are what go red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn a_test_send_is_refused_for_slack_and_discord_and_queues_nothing() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let collection = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+
+    for (format, url) in [
+        (
+            "slack",
+            "https://hooks.slack.com/services/T69510001/B69510002/TestRefusal6951",
+        ),
+        (
+            "discord",
+            "https://discord.com/api/webhooks/695100000000000001/TestRefusal6951",
+        ),
+    ] {
+        let (status, body) = call(
+            &http,
+            Method::POST,
+            &collection,
+            &owner,
+            Some(&json!({ "format": format, "url": url, "eventKinds": ["mention"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{format}: {body}");
+        let subscription =
+            Uuid::parse_str(body["eventSubscription"]["id"].as_str().expect("id")).unwrap();
+
+        let (status, body) = call(
+            &http,
+            Method::POST,
+            &format!("{collection}/{subscription}/test"),
+            &owner,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{format}: {body}");
+        assert_eq!(
+            body["error"]["code"], "event_subscription_test_unsupported_format",
+            "{format}: {body}"
+        );
+        assert!(
+            outbox_for(&su, subscription).await.is_empty(),
+            "{format}: a refused test queues nothing"
+        );
+        let lines: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint FROM event_subscription_delivery WHERE subscription_id = $1",
+        )
+        .bind(subscription)
+        .fetch_one(&su)
+        .await
+        .expect("log lines");
+        assert_eq!(lines, 0, "{format}: a refused test writes no log line");
+    }
+    assert!(
+        audits(&su, fx.workspace, "event_subscription.test_sent")
+            .await
+            .is_empty(),
+        "a refused test writes no audit line"
+    );
+
+    // An oort subscription in the same workspace is still tested.
+    let sender = finish_tests_in_background(su.clone(), fx.workspace);
+    let (subscription, _) = create(&http, &base, &fx, &owner).await;
+    let (status, body) = call(
+        &http,
+        Method::POST,
+        &format!("{collection}/{subscription}/test"),
+        &owner,
+        None,
+    )
+    .await;
+    sender.abort();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["delivery"]["eventKind"], "ping");
+    assert_eq!(outbox_for(&su, subscription).await.len(), 1);
+    // No sender drains this database's rows here: settle the ping so a later
+    // suite's drain does not pick it up.
+    sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now() \
+          WHERE kind = 'webhook_delivery' AND partition_key = $1",
+    )
+    .bind(subscription)
+    .execute(&su)
+    .await
+    .expect("settle the ping");
+    assert_eq!(
+        audits(&su, fx.workspace, "event_subscription.test_sent")
+            .await
+            .len(),
+        1
+    );
 }
 
 /// The whole row as one text, so "untouched" covers every column.

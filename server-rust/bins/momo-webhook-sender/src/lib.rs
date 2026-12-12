@@ -494,13 +494,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
         let url = match target.format {
             SubscriptionFormat::Oort => {
                 let Some(raw_url) = target.url.as_deref() else {
-                    self.settle_alone(
-                        row.id,
-                        row.lease_owner,
-                        Terminal::Failed("oort subscription missing destination URL".to_string()),
-                    )
-                    .await;
-                    return Settlement::Failed;
+                    return self
+                        .settle_without_send(
+                            &row,
+                            &log,
+                            &event_kind,
+                            Terminal::Failed(
+                                "oort subscription missing destination URL".to_string(),
+                            ),
+                            Settlement::Failed,
+                        )
+                        .await;
                 };
                 // SHAPE only. The address policy belongs immediately before the
                 // socket (`SafeWebhookTransport::checked_address`), because a name
@@ -514,27 +518,31 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 {
                     Ok(url) => url,
                     Err(_) => {
-                        self.settle_alone(
-                            row.id,
-                            row.lease_owner,
-                            Terminal::Failed(
-                                "stored destination is not a permitted URL".to_string(),
-                            ),
-                        )
-                        .await;
-                        return Settlement::Failed;
+                        return self
+                            .settle_without_send(
+                                &row,
+                                &log,
+                                &event_kind,
+                                Terminal::Failed(
+                                    "stored destination is not a permitted URL".to_string(),
+                                ),
+                                Settlement::Failed,
+                            )
+                            .await;
                     }
                 }
             }
             SubscriptionFormat::Slack | SubscriptionFormat::Discord => {
                 let Some(sealed) = target.url_sealed.as_deref() else {
-                    self.settle_alone(
-                        row.id,
-                        row.lease_owner,
-                        Terminal::Failed("sealed destination missing".to_string()),
-                    )
-                    .await;
-                    return Settlement::Failed;
+                    return self
+                        .settle_without_send(
+                            &row,
+                            &log,
+                            &event_kind,
+                            Terminal::Failed("sealed destination missing".to_string()),
+                            Settlement::Failed,
+                        )
+                        .await;
                 };
                 let opened = match momo_webhook::open_subscription_url(
                     sealed,
@@ -551,13 +559,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
                             destination = target.url_masked.as_deref().unwrap_or("masked"),
                             "failed to open sealed webhook destination"
                         );
-                        self.settle_alone(
-                            row.id,
-                            row.lease_owner,
-                            Terminal::Failed("sealed destination could not be opened".to_string()),
-                        )
-                        .await;
-                        return Settlement::Failed;
+                        return self
+                            .settle_without_send(
+                                &row,
+                                &log,
+                                &event_kind,
+                                Terminal::Failed(
+                                    "sealed destination could not be opened".to_string(),
+                                ),
+                                Settlement::Failed,
+                            )
+                            .await;
                     }
                 };
                 // Delivery-time format/host/path re-validation (always strict HTTPS).
@@ -571,15 +583,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
                             destination = target.url_masked.as_deref().unwrap_or("masked"),
                             "opened sealed destination failed host/path validation"
                         );
-                        self.settle_alone(
-                            row.id,
-                            row.lease_owner,
-                            Terminal::Failed(
-                                "stored destination is not a permitted URL".to_string(),
-                            ),
-                        )
-                        .await;
-                        return Settlement::Failed;
+                        return self
+                            .settle_without_send(
+                                &row,
+                                &log,
+                                &event_kind,
+                                Terminal::Failed(
+                                    "stored destination is not a permitted URL".to_string(),
+                                ),
+                                Settlement::Failed,
+                            )
+                            .await;
                     }
                 }
             }
@@ -588,13 +602,15 @@ impl<T: WebhookTransport> WebhookSender<T> {
         let formatted = match format_delivery_body(target.format, &payload.event) {
             Ok(formatted) => formatted,
             Err(error) => {
-                self.settle_alone(
-                    row.id,
-                    row.lease_owner,
-                    Terminal::Failed(format!("webhook event encode: {error}")),
-                )
-                .await;
-                return Settlement::Failed;
+                return self
+                    .settle_without_send(
+                        &row,
+                        &log,
+                        &event_kind,
+                        Terminal::Failed(format!("webhook event encode: {error}")),
+                        Settlement::Failed,
+                    )
+                    .await;
             }
         };
 
@@ -604,13 +620,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
         let signing = match target.format {
             SubscriptionFormat::Oort => {
                 let Some(secret_ref) = target.secret_ref.as_deref() else {
-                    self.settle_alone(
-                        row.id,
-                        row.lease_owner,
-                        Terminal::Failed("oort subscription missing signing reference".to_string()),
-                    )
-                    .await;
-                    return Settlement::Failed;
+                    return self
+                        .settle_without_send(
+                            &row,
+                            &log,
+                            &event_kind,
+                            Terminal::Failed(
+                                "oort subscription missing signing reference".to_string(),
+                            ),
+                            Settlement::Failed,
+                        )
+                        .await;
                 };
                 let secret =
                     momo_webhook::outbound_secret(&self.config.signing_master_key, secret_ref);
@@ -931,7 +951,10 @@ impl<T: WebhookTransport> WebhookSender<T> {
     /// #6746 × #6690: settle a row the send-time double-check refused, and close its
     /// delivery-log line the way the disabled path does — a re-delivery into a
     /// channel that turned private must not leave a `pending` line that never
-    /// finishes, never purges and holds a re-delivery slot.
+    /// finishes, never purges and holds a re-delivery slot. #6951: every path
+    /// that fails a row before the send (no usable destination, a sealed URL
+    /// that does not open or re-validate, no signing reference, an encode
+    /// error) closes the line the same way, as `failed`.
     async fn settle_without_send(
         &self,
         row: &ClaimedWebhookDelivery,

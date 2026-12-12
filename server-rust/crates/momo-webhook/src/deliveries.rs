@@ -183,6 +183,12 @@ pub fn failure_decision(rule: DisableRule, class: FailureClass) -> FailureDecisi
 /// destination (an oort 410, or Slack's/Discord's gone answer — #6751) all
 /// switch off here, so one failed attempt writes at most one such line.
 /// `provider_code` is Slack's or Discord's own word for a gone endpoint.
+///
+/// A gone destination is not one more failure in a row (#6951): switching off
+/// for it leaves `delivery_failure_count` (and the audit line's
+/// `failure_count`) at the count the earlier failures left — the same as the
+/// gone path before the ledgers were merged. Only [`FailureDecision::Count`]
+/// adds one.
 #[allow(clippy::too_many_arguments)]
 pub async fn register_failure(
     conn: &mut PgConnection,
@@ -222,7 +228,10 @@ pub async fn register_failure(
     if decision == FailureDecision::Ignore {
         return Ok(RegisteredFailure::Counted { failure_count });
     }
-    let next = failure_count.saturating_add(1);
+    let next = match decision {
+        FailureDecision::DisableNow => failure_count,
+        _ => failure_count.saturating_add(1),
+    };
     let reason = match (decision, rule) {
         (FailureDecision::DisableNow, _) => Some(DISABLED_REASON_GONE),
         (_, _) if next >= disable_after.max(1) => Some(match rule {
