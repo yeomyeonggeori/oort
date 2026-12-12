@@ -2915,3 +2915,59 @@ async fn registration_7075_the_hand_over_candidates_follow_the_switch() {
     let others: Vec<Uuid> = on.into_iter().filter(|id| *id != px.agent).collect();
     assert_eq!(off, others);
 }
+
+/// M-1 of #7075: a job queued while the switch was on is held at the claim once it is off —
+/// nothing handed over, the job still `pending` and its run still queued (not closed) — and is
+/// handed over once the switch is back on.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn registration_7075_a_queued_job_is_held_at_the_claim_and_delivered_after_switching_back() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let (ws, channel) = (px.workspace, px.channel_a);
+    say_2915(
+        &client,
+        &base,
+        &px.owner_jwt,
+        ws,
+        channel,
+        &format!("@{} queued before the switch", px.handle_name),
+    )
+    .await;
+    assert_eq!(agent_jobs_6760(&su, &px).await, 1);
+    let pending = || async {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox o JOIN agent_run r \
+                 ON r.workspace_id = o.workspace_id AND r.id::text = lower(o.payload->>'run_id') \
+              WHERE o.workspace_id=$1 AND o.kind='agent_job' AND o.partition_key=$2 \
+                AND o.status='pending' AND r.status::text = 'queued'",
+        )
+        .bind(ws)
+        .bind(px.agent)
+        .fetch_one(&su)
+        .await
+        .expect("pending job");
+        n
+    };
+
+    set_registration_6984(&su, ws, false).await;
+    assert!(
+        claim_channels_2915(&client, &base, &px.bearer)
+            .await
+            .is_empty(),
+        "switch off: nothing handed over"
+    );
+    assert_eq!(pending().await, 1, "switch off: the job waits, not closed");
+
+    set_registration_6984(&su, ws, true).await;
+    assert_eq!(
+        claim_channels_2915(&client, &base, &px.bearer).await,
+        vec![channel.to_string().to_lowercase()],
+        "switch on: the waiting job is handed over"
+    );
+    assert_eq!(pending().await, 0);
+}
