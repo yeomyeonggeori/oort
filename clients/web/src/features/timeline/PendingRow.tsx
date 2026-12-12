@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Clock, X } from "lucide-react";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
@@ -232,7 +232,20 @@ export function PendingRow({
   const waitingMenu = waitingDiscardable(sendEntry, nowMs);
   // 다른 창의 요청이 나가 있는 글(#6920): 지우기는 꺼진 모양이다. 코어 줄 기록의 값만 읽는다(바뀌면 줄이 알린다).
   const blockedElsewhere = discardBlockedElsewhere(sendEntry);
+  // 그 까닭 한 문장(#6930): 실패 줄의 X(풍선 · 낭독)와 줄 메뉴의 「지우기」(낭독)가 같은 문장을 읽는다.
+  const blockedReason = blockedElsewhere ? formatMessage("timeline.send.discardBlockedElsewhere") : undefined;
+  const menuBlockedId = useId();
   const discardCount = discardableCount ?? failedCount ?? 0;
+  // 「모두 지우기」 확인 창(#6930): 다른 창이 보내는 중이라 빠지는 글이 있으면 본문 끝에 그 수를 띄어 쓰기로 잇는다(빠진 글 0이면 없음).
+  const skippedCount = failedCount === undefined ? 0 : failedCount - discardCount;
+  const discardAllBody =
+    skippedCount > 0 ? (
+      <>
+        {formatMessage("timeline.send.discardAllBody")} {formatMessage("timeline.send.discardAllSkipped", { count: skippedCount })}
+      </>
+    ) : (
+      formatMessage("timeline.send.discardAllBody")
+    );
   const rejected = state === "rejected";
   const reason = formatMessage(sendReasonKey(sendEntry?.reason, failureKind));
 
@@ -304,7 +317,7 @@ export function PendingRow({
       onPencil={rejected && onPencil ? () => onPencil(pending.clientMsgId) : undefined}
       pencilBlocked={pencilBlocked}
       onDiscard={onDiscard && (() => onDiscard(pending.clientMsgId))}
-      discardBlocked={blockedElsewhere ? formatMessage("timeline.send.sending") : undefined}
+      discardBlocked={blockedReason}
     />
   );
   const mark = (clockShown || (failShown && leavingClock)) && (
@@ -473,7 +486,7 @@ export function PendingRow({
                     onOpenChange={setConfirmingDiscardAll}
                     tone="destructive"
                     title={formatMessage("timeline.send.discardAllTitle", { count: discardCount })}
-                    description={formatMessage("timeline.send.discardAllBody")}
+                    description={discardAllBody}
                     confirmLabel={formatMessage("timeline.send.discardAllConfirm", { count: discardCount })}
                     busyLabel={formatMessage("timeline.send.discardAllConfirm", { count: discardCount })}
                     cancelLabel={formatMessage("timeline.send.cancel")}
@@ -507,9 +520,15 @@ export function PendingRow({
               tone="danger"
               data-testid="pending-menu-discard"
               disabled={blockedElsewhere || (!failShown && !waitingMenu.enabled)}
+              aria-describedby={blockedReason === undefined ? undefined : menuBlockedId}
               onSelect={() => onDiscard(pending.clientMsgId)}
             >
               {formatMessage("timeline.send.discard")}
+              {blockedReason !== undefined && (
+                <span id={menuBlockedId} hidden>
+                  {blockedReason}
+                </span>
+              )}
             </ContextMenuItem>
           )}
         </ContextMenuContent>

@@ -429,7 +429,11 @@ describe("PendingRow: 다른 창이 보내는 중인 글 (#6920)", () => {
     const view = mount({ sendEntry: live, onDiscard });
     const x = screen.getByTestId("pending-discard");
     expect(x.getAttribute("aria-disabled")).toBe("true");
-    expect(describedText(x)).toContain("전송 중");
+    // #6930: 까닭은 임시 낱말(「전송 중」)이 아니라 제 문장이다 - 낭독 설명과 풍선이 같은 문장을 읽는다.
+    expect(describedText(x)).toContain("다른 창에서 보내는 중이라 지금은 지울 수 없어요");
+    expect(describedText(x)).not.toContain("전송 중");
+    act(() => x.focus());
+    expect(screen.getByTestId("tooltip").textContent).toBe("다른 창에서 보내는 중이라 지금은 지울 수 없어요");
     fireEvent.click(x);
     expect(onDiscard).not.toHaveBeenCalled();
     away = false;
@@ -437,6 +441,7 @@ describe("PendingRow: 다른 창이 보내는 중인 글 (#6920)", () => {
     const again = screen.getByTestId("pending-discard");
     expect(again.getAttribute("aria-disabled")).toBeNull();
     expect(describedText(again)).not.toContain("전송 중");
+    expect(describedText(again)).not.toContain("다른 창에서 보내는 중이라 지금은 지울 수 없어요");
     fireEvent.click(again);
     expect(onDiscard).toHaveBeenCalledTimes(1);
   });
@@ -447,6 +452,36 @@ describe("PendingRow: 다른 창이 보내는 중인 글 (#6920)", () => {
     fireEvent.click(screen.getByTestId("pending-discard-all"));
     expect(screen.getByText("보내지 못한 글 2개를 지울까요?")).toBeTruthy();
     expect(screen.getByTestId("pending-discard-all-confirm-confirm").textContent).toContain("2개 지우기");
+    // #6930: 빠진 글(3 - 2 = 1)을 본문 끝에 띄어 쓰기 하나로 잇는다.
+    const dialog = screen.getByRole("alertdialog");
+    const body = document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
+    expect(body).toBe("이 기기에서만 지워요. 지운 글은 되돌릴 수 없어요. 다른 창에서 보내는 중인 글 1개는 빼고 지워요");
+  });
+
+  it("빠진 글이 없으면(지울 수 = 실패한 수) 확인 창 본문에 빠진 글 문장이 없다", () => {
+    mount({ failedCount: 3, resendableCount: 3, discardableCount: 3, onResendAll: vi.fn(), onDiscardAll: vi.fn() });
+    fireEvent.click(screen.getByTestId("pending-discard-all"));
+    const dialog = screen.getByRole("alertdialog");
+    const body = document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
+    expect(body).toBe("이 기기에서만 지워요. 지운 글은 되돌릴 수 없어요.");
+    expect(body).not.toContain("빼고 지워요");
+  });
+
+  it("줄 메뉴의 「지우기」도 꺼지고 X 와 같은 까닭을 읽는다 - 코어 값이 꺼지면 까닭도 없다", () => {
+    let away = true;
+    const live = { ...entry("failed", "server"), get inFlightElsewhere() { return away; } } as SendEntry;
+    const view = mount({ sendEntry: live });
+    fireEvent.contextMenu(screen.getByTestId("timeline-pending"));
+    const item = screen.getByTestId("pending-menu-discard");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(describedText(item)).toBe("다른 창에서 보내는 중이라 지금은 지울 수 없어요");
+    act(() => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
+    away = false;
+    view.rerender(rowElement({ sendEntry: live }));
+    fireEvent.contextMenu(screen.getByTestId("timeline-pending"));
+    const again = screen.getByTestId("pending-menu-discard");
+    expect(again.getAttribute("aria-disabled")).toBeNull();
+    expect(again.getAttribute("aria-describedby")).toBeNull();
   });
 
   it("지울 글이 하나도 없으면 「모두 지우기」가 꺼진다", () => {
