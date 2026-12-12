@@ -81,6 +81,7 @@ import {
   type QuoteDraft,
 } from "@momo/core/features/timeline/quote";
 import { Timeline, type TimelineJump } from "@/features/timeline/Timeline";
+import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
 import { searchEntryLabel, searchRoutePath } from "@momo/core/features/search/searchModel";
@@ -1082,7 +1083,7 @@ export function ChatShell() {
   // `drawerWidth`가 두 절 **밖**에 있는 것이 그 사실의 모양이다: 무엇이 덮느냐는
   // 절마다 다르지만 덮는 폭은 하나다. 절 안에 두 번 적으면 다음 사람이 한쪽만
   // 옮길 수 있고, 그것이 이 티켓이 고친 결함이다.
-  const { threadLayout } = useAppearance();
+  const { threadLayout, bubble: bubbleChoice } = useAppearance();
   const focusOverlay = threadLayout === "focus";
   const covered =
     !workPanelOpen &&
@@ -1889,6 +1890,7 @@ export function ChatShell() {
               onDiscardAllPending={stressCount > 0 ? undefined : timeline.discardAll}
               discardablePendingCount={timeline.discardableCount}
               channelKind={channel?.kind}
+              messageLayout={messageLayoutOf(bubbleChoice)}
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}
               channelTopic={channel?.topic}

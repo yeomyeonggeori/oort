@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   applyToolbarPlacement,
+  clampToolbarNudge,
   closestToolbarScrollContainer,
   neighborTextRects,
   placeToolbar,
@@ -43,21 +44,26 @@ export function useHoverToolbarPlacement(frozen: boolean) {
     const scroller = closestToolbarScrollContainer(bar);
     if (!scroller) return;
     const row = bar.closest('[data-testid="timeline-message"]');
+    // 말풍선 꼴(#6966)에서는 막대가 말풍선 닻에 선다: 뒤집기 · 밀기의 위아래 경계는 행이 아니라 말풍선이다. 이웃 글자는 그대로 행에서 읽는다.
+    const box = bar.closest("[data-bubble-anchor]") ?? row;
 
     const measure = (): void => {
       const placed = readToolbarPlacement(bar);
-      const rowRect = row ? row.getBoundingClientRect() : null;
+      const rowRect = box ? box.getBoundingClientRect() : null;
       const neighbors = row ? toolbarNeighbors(row, scroller) : null;
+      const rest = rowRect ? restToolbarRect({ bar: bar.getBoundingClientRect(), row: rowRect, placed }) : bar.getBoundingClientRect();
+      const scrollerRect = scroller.getBoundingClientRect();
       const placement = placeToolbar({
-        bar: rowRect ? restToolbarRect({ bar: bar.getBoundingClientRect(), row: rowRect, placed }) : bar.getBoundingClientRect(),
+        bar: rest,
         row: rowRect,
-        scroller: scroller.getBoundingClientRect(),
+        scroller: scrollerRect,
         prevText: () => neighborTextRects(neighbors?.prev ?? null),
         selfText: () => neighborTextRects(row),
-        nextText: () => neighborTextRects(neighbors?.next ?? null),
+        // 말풍선 아래로 뒤집으면 막대는 이 행의 꼬리(반응 · 답글 줄 · 첨부) 위에 선다: 그 글자도 아래 자리의 벽이다.
+        nextText: () => [...(box !== row ? neighborTextRects(row) : []), ...neighborTextRects(neighbors?.next ?? null)],
       });
       // 비껴 서기(가로 1~2px)는 위·아래 어느 자리에서도 같다. 변수는 막대 요소에 걸려 자리 이름이 바뀌어도(`straddleBelow`) 남는다.
-      applyToolbarPlacement(bar, placement);
+      applyToolbarPlacement(bar, { ...placement, nudge: clampToolbarNudge(rest, scrollerRect, placement.nudge) });
       setStraddleBelow(placement.below);
     };
     measure();

@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { MessageActionAvailability } from "@momo/core/features/timeline/model";
 import { resetEmojiFrequencyForTests } from "@/features/emoji/frequencyStore";
 import { MessageHoverToolbar, type MessageActionCallbacks } from "./MessageActions";
-import { belowStraddleRect } from "./hoverToolbarModel";
+import { belowStraddleRect, neighborTextRects } from "./hoverToolbarModel";
 
 // =============================================================================
 // 뒤집기 배선 시험 (#5179). 순수 규칙(`hoverToolbarModel.test.ts`)이 아니라 **마운트된 막대가** 이웃 글자를 읽어 자리를 정하는가:
@@ -96,6 +96,7 @@ beforeAll(() => {
     if (this.hasAttribute("data-virtuoso-scroller")) return rectOf(BOXES.scroller!);
     if (this.getAttribute("role") === "toolbar") return rectOf(placedToolbarBox(this));
     if (this.id === "row") return rectOf(BOXES.row!);
+    if (this.id === "anchor") return rectOf(BOXES.anchor!);
     return rectOf({ left: 0, right: 0, top: 0, bottom: 0 });
   };
   // 글 노드의 줄 조각은 글을 든 요소의 `data-rect="left,right,top,bottom"` 로 정한다.
@@ -153,7 +154,7 @@ const copyState = { canCopy: true, copied: false, canCopyLink: true, copiedLink:
  * 앞 이웃 · (막대가 서는) 행 · 뒤 이웃을 스크롤러 안에 세우고 막대를 행 안에 마운트한다. `own` 은 포인터 행 본문의 줄 조각(`data-rect`)이다 —
  * 막대는 본문 상자(`data-row-body`) 밖에 서므로 막대 자신의 글은 이웃으로 세지 않는다.
  */
-function mount(neighbors: { prev: string; next: string }, own?: string, menuOpen = false): HTMLElement {
+function mount(neighbors: { prev: string; next: string }, own?: string, menuOpen = false, anchored = false): HTMLElement {
   const scroller = document.createElement("div");
   scroller.setAttribute("data-virtuoso-scroller", "");
   const row = (id: string, rect: string) =>
@@ -161,7 +162,9 @@ function mount(neighbors: { prev: string; next: string }, own?: string, menuOpen
   const ownBody = own ? `<div data-row-body><span data-rect="${own}">글 own</span></div>` : "";
   scroller.innerHTML =
     row("prev", neighbors.prev) +
-    `<article data-testid="timeline-message" id="row">${ownBody}<div id="slot"></div></article>` +
+    (anchored
+      ? `<article data-testid="timeline-message" id="row"><div data-row-body>${own ? `<span data-rect="${own}">글 own</span>` : ""}<div id="anchor" data-bubble-anchor><div id="slot"></div></div></div></article>`
+      : `<article data-testid="timeline-message" id="row">${ownBody}<div id="slot"></div></article>`) +
     row("next", neighbors.next);
   document.body.append(scroller);
   const host = scroller.querySelector("#slot") as HTMLElement;
@@ -317,5 +320,35 @@ describe("MessageHoverToolbar 다시 재기 (#5307 M1): 포인터가 머문 채 
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
     expect(observers.size).toBe(0);
+  });
+});
+
+// 말풍선 꼴(#6966 · 시안 D-3b): 막대는 말풍선 닻에 서고, 뒤집기 · 밀기의 위아래 경계는 행이 아니라 말풍선이다. 좁은 창에서는 창 끝 안으로 비껴 선다.
+describe("말풍선 닻 기준의 막대 자리 (#6966)", () => {
+  it("앞 글에 막힌 위 자리: 행 기준이면 뒤 글에 막혀 위 그대로, 말풍선 기준(반응 줄 위의 말풍선 밑단 370)이면 말풍선 아래로 뒤집는다", () => {
+    expect(straddleOf(mount({ prev: REACHING, next: NEXT_LONG }))).toBe("top");
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    document.body.replaceChildren();
+    BOXES.anchor = { left: 52, right: 300, top: 345, bottom: 370 };
+    expect(straddleOf(mount({ prev: REACHING, next: NEXT_LONG }, undefined, false, true))).toBe("below");
+  });
+
+  it("창 끝(오른쪽 300)을 넘는 막대는 넘는 만큼 왼쪽으로 비껴 선다 — 넘지 않으면 비끼지 않는다", () => {
+    BOXES.anchor = { left: 52, right: 300, top: 365, bottom: 399 };
+    expect(nudgeOf(mount({ prev: SHORT, next: NEXT_HEAD }, undefined, false, true))).toBe("");
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    document.body.replaceChildren();
+    BOXES.scroller = { left: 0, right: 300, top: 120, bottom: 800 };
+    expect(nudgeOf(mount({ prev: SHORT, next: NEXT_HEAD }, undefined, false, true))).toBe("-74");
+  });
+
+  it("말풍선 아래 자리가 이 행의 꼬리 글(답글 줄 y 372~390)을 덮으면 뒤집지 않는다 — 막대 자신의 글자는 벽으로 세지 않는다", () => {
+    BOXES.anchor = { left: 52, right: 300, top: 345, bottom: 370 };
+    expect(straddleOf(mount({ prev: REACHING, next: NEXT_HEAD }, "56,200,372,390", false, true))).toBe("top");
+    const row = document.getElementById("row")!;
+    row.querySelector('[role="toolbar"]')!.insertAdjacentHTML("afterbegin", '<span data-rect="151,374,329,371">👍</span>');
+    expect(neighborTextRects(row).map((rect) => rect.top)).toEqual([372]);
   });
 });

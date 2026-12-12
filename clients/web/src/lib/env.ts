@@ -100,9 +100,3 @@ export function subscriptionRegisterBuildFlagOn(raw: string | undefined): boolea
 export const SUBSCRIPTION_REGISTER_BUILD_FLAG = subscriptionRegisterBuildFlagOn(
   env.VITE_MOMO_SUBSCRIPTION_REGISTER
 );
-
-/**
- * 웹 말풍선 꼴의 개발 스위치(ADR-0189 증보 8 D-2). BUILD-TIME, **기본 끔**. 켬 값은 `1` · `true`뿐이고 그 밖의 값은
- * 모두 끔이다(위 `subscriptionRegisterBuildFlagOn`과 같은 읽기). 웹 말풍선 ③에서 이 스위치를 걷고 개인 설정의 배치 값을 읽는다.
- */
-export const WEB_BUBBLES_BUILD_FLAG = subscriptionRegisterBuildFlagOn(env.VITE_MOMO_WEB_BUBBLES);

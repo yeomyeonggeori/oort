@@ -5,7 +5,7 @@ import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTest
 const LONG = "배포 노트 초안 올려 뒀어요 ".repeat(12);
 const row = (id: string, side: string, shape: string, join: string, text: string, avatar: boolean) =>
   `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="${shape}"><div data-row-body class="min-w-0 flex-1">
-  <div class="bubble-line">${avatar ? `<span class="bubble-avatar"><span id="${id}-face" class="size-bubble-avatar"></span></span>` : ""}<div id="${id}-shape" class="bubble-shape" data-bubble-join="${join}">${text}</div>
+  <div class="bubble-line">${avatar ? `<span class="bubble-avatar"><span id="${id}-face" class="size-bubble-avatar"></span></span>` : ""}<div class="bubble-anchor"><div id="${id}-shape" class="bubble-shape" data-bubble-join="${join}">${text}</div></div>
   <time id="${id}-time" class="bubble-time text-meta font-medium">10:41</time></div><div id="${id}-rest">답글</div></div></div>`;
 
 async function html(): Promise<string> {
@@ -17,11 +17,11 @@ ${row("o", "other", "first", "bl", LONG, true)}${row("m", "mine", "middle", "tr 
 // 웹 말풍선 ②(시안 D-3b · #6937 검수 M2 · M5): 클래스는 `MessageRow` · `Timeline` · `MessageBody` · `MessageEditor`가 찍는 그대로다.
 const TWO = `<div id="lane" class="bubble-lane"><div>오늘</div></div>
 <div id="f" class="bubble-row" data-bubble-side="other" data-bubble-shape="first" data-bubble-flush=""><div data-row-body class="min-w-0 flex-1">
-  <div id="f-name" class="bubble-name font-semibold">상대</div><div class="bubble-line"><span class="bubble-avatar"></span><div id="f-shape" class="bubble-shape">글</div>
+  <div id="f-name" class="bubble-name font-semibold">상대</div><div class="bubble-line"><span class="bubble-avatar"></span><div class="bubble-anchor"><div id="f-shape" class="bubble-shape">글</div></div>
   <time id="f-time" class="bubble-time text-meta font-medium">16:12</time></div><div id="f-tail" class="mt-1 bubble-tail">답글 4개</div></div></div>
 <div id="c" class="bubble-row" data-bubble-side="mine" data-bubble-shape="single"><div data-row-body class="min-w-0 flex-1">
-  <div class="bubble-line"><div id="c-shape" class="bubble-shape"><a id="c-link" class="text-signal-text underline">링크</a>
-  <span id="c-mention" class="rounded-sm px-1 font-semibold bg-signal-soft text-signal-text">@상대</span><span id="c-self" class="rounded-sm px-1 font-semibold bg-signal text-on-signal">@나</span></div>
+  <div class="bubble-line"><div class="bubble-anchor"><div id="c-shape" class="bubble-shape"><a id="c-link" class="text-signal-text underline">링크</a>
+  <span id="c-mention" class="rounded-sm px-1 font-semibold bg-signal-soft text-signal-text">@상대</span><span id="c-self" class="rounded-sm px-1 font-semibold bg-signal text-on-signal">@나</span></div></div>
   <time class="bubble-time">16:13</time></div><textarea id="c-editor" class="w-full bg-surface-raised text-body text-ink">고치는 중</textarea><div id="c-tail" class="mt-1 bubble-tail">답글 1개</div></div></div>
 <div id="w" class="bubble-row" data-bubble-side="mine" data-bubble-shape="single" data-bubble-content="fullCard"><div data-row-body class="min-w-0 flex-1"><div id="w-card">승인</div></div></div>`;
 
@@ -96,6 +96,64 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 �
       expect(m.pad).toEqual(["12px", "8px"]);
       expect(m.other).toEqual(["18px", "4px", "18px"]);
       expect(m.mine).toEqual(["18px", "4px", "4px"]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+// 웹 말풍선 ③(#6966 · 시안 D-3b · L-2): 막대 닻 · 보내는 중 칸 · 답글 줄 다음 14 · 넓은 카드 아래 답글 줄(M-5) · 내 말풍선 안 코드 · 인용 대비(M-4) · 폭 400 넘침 0
+// (폭 400의 막대는 올렸을 때만 서고 창 끝 안으로 비끼는 계산이 JS라 `MessageHoverToolbar.flip.test.tsx`가 잰다).
+const bar = (id: string) => `<div id="${id}" role="toolbar" class="absolute right-3 hover-toolbar-straddle">👍 ✅ 🙏 · 반응 · 답장 · 더 보기</div>`;
+const line = (id: string, side: string, inner: string, extra = "", hovered = true) =>
+  `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single" ${extra}><div data-row-body class="min-w-0 flex-1"><div class="bubble-line">${side === "other" ? '<span class="bubble-avatar"></span>' : ""}
+  <div id="${id}-anchor" class="bubble-anchor" data-bubble-anchor><div class="bubble-shape">${inner}</div>${hovered ? bar(`${id}-bar`) : ""}</div><span id="${id}-slot" class="bubble-send-slot"><span data-send-pending>●●●</span></span><time class="bubble-time" data-shown>10:41</time></div></div></div>`;
+const card = (id: string, side: string) =>
+  `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single" data-bubble-content="fullCard"><div data-row-body class="min-w-0 flex-1"><div id="${id}-card">승인</div><div id="${id}-tail" class="mt-1 bubble-tail">답글 2개</div></div></div>`;
+const THREE = line("o", "other", "짧은 글") + line("m", "mine", `<code id="m-code" class="rounded-sm bg-surface-hover font-mono text-meta px-1">x = 1</code><div class="quote-card"><span id="m-quote" class="text-ink-muted">인용 글</span></div>`, "data-bubble-after-thread")
+  + card("w", "other") + card("v", "mine") + `<div id="narrow">${line("no", "other", LONG, "", false)}${line("nm", "mine", LONG, "", false)}</div>`;
+
+describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b · L-2)", () => {
+  it.each(ENGINES)("%s: 막대는 말풍선 위 모서리 28 안쪽에서 가운데 쪽으로 · 보내는 중 칸은 말풍선 옆 · 답글 다음 14 · 카드 아래 답글 줄 · 코드 · 인용 4.5 · 폭 400 넘침 0", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      const css = await compileTokensCss(["min-w-0", "flex-1", "absolute", "right-3", "hover-toolbar-straddle", "rounded-sm", "bg-surface-hover", "font-mono", "text-meta", "px-1", "quote-card", "text-ink-muted", "mt-1", "tap-target", "inline-flex", "size-6", "shrink-0"]);
+      // 테마를 바꾼 직후에 재므로 색 바뀜 움직임(인용 카드의 `transition`)은 끈다.
+      await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0;width:1200px} #narrow{width:400px} *{transition:none!important}</style></head><body>${THREE}</body></html>`);
+      const measure = () => page.evaluate(() => {
+        const el = (id: string) => document.getElementById(id)!;
+        const box = (id: string) => el(id).getBoundingClientRect();
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        const pixelOf = (color: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); return Array.from(ctx.getImageData(0, 0, 1, 1).data); };
+        const lum = (c: number[]) => { const [r, g, b] = c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const ground = (node: Element): number[] => { for (let n: Element | null = node; n; n = n.parentElement) { const c = pixelOf(getComputedStyle(n).backgroundColor); if (c[3] > 0) return c; } return [255, 255, 255, 255]; };
+        const contrast = (id: string) => { const a = lum(pixelOf(getComputedStyle(el(id)).color)), b = lum(ground(el(id))); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+        return {
+          bar: [box("o-bar").left - box("o-anchor").right, box("m-anchor").left - box("m-bar").right, box("o-bar").top < box("o-anchor").top && box("o-bar").bottom > box("o-anchor").top],
+          slot: box("m-anchor").left - box("m-slot").right, afterThread: getComputedStyle(el("m")).paddingTop,
+          tail: [box("w-tail").left - box("w-card").left, box("v-tail").left - box("v-card").left],
+          contrast: ["m-code", "m-quote"].map(contrast), overflow: el("narrow").scrollWidth - 400,
+        };
+      });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        const m = await measure();
+        expect(m.bar).toEqual([-28, -28, true]);
+        expect(m.slot).toBe(4);
+        expect(m.afterThread).toBe("14px");
+        expect(m.tail).toEqual([0, 0]);
+        for (const ratio of m.contrast) expect([theme, ratio >= 4.5]).toEqual([theme, true]);
+        expect(m.overflow).toBe(0);
+      }
+      // 실제 창 400(600 미만 규칙: 누르는 자리 44 · 사이 0)에서 실패한 내 글: 말풍선 옆 칸에 아이콘 둘이 서도 넘침 0.
+      const narrow = await browser.newPage({ viewport: { width: 400, height: 600 } });
+      const fail = '<span data-send-actions><button class="tap-target inline-flex size-6 shrink-0">↻</button><button class="tap-target inline-flex size-6 shrink-0">×</button></span>';
+      await narrow.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0}</style></head><body>${line("f", "mine", LONG, "", false).replace("●●●", "").replace("<span data-send-pending></span>", fail)}${line("s", "mine", LONG, "", false)}</body></html>`);
+      const n = await narrow.evaluate(() => ({ overflow: document.documentElement.scrollWidth - 400, anchors: ["f-anchor", "s-anchor"].map((id) => Math.round(document.getElementById(id)!.getBoundingClientRect().width)), seat: Math.round(document.querySelector(".tap-target")!.getBoundingClientRect().width) }));
+      expect(n.overflow).toBe(0);
+      expect(n.seat).toBe(44);
     } finally {
       await browser.close();
     }

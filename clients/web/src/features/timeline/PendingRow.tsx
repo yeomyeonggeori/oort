@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Clock, X } from "lucide-react";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
-import { Avatar } from "./MessageRow";
+import { Avatar, BubbleLine } from "./MessageRow";
 import { useMessageAvatarSize } from "@/design/appearance/useMessageAvatarSize";
 import { AttachmentList } from "./AttachmentList";
 import { MessageBody } from "./MessageBody";
@@ -37,6 +37,7 @@ import {
   type SendMarkState,
 } from "./sendMark";
 import { useSendMarkPlacement } from "./useSendMarkPlacement";
+import type { BubbleView } from "./bubbleRows";
 import { fadeConfirmedMark } from "./sendMarkFade";
 import { useTimelineLive } from "./timelineLiveContext";
 import {
@@ -155,6 +156,7 @@ export function PendingRow({
   onResendAll,
   onDiscardAll,
   serverOffsetMs = 0,
+  bubble,
 }: {
   pending: PendingMessage;
   startsGroup: boolean;
@@ -193,6 +195,8 @@ export function PendingRow({
   onDiscardAll?: () => void;
   /** #5624 — 서버 시계와의 차이(ms). 시각 글자가 확정본과 같은 시계를 말하게 더한다. 묶음 판정과 같은 값이다. */
   serverOffsetMs?: number;
+  /** 말풍선 꼴의 자리(목록이 코어 `bubbleLayout`으로 정해 넣는다). 없으면 줄 꼴 그대로다(스레드 창도 줄 꼴). */
+  bubble?: BubbleView;
 }) {
   const formatMessage = useFormatMessage();
   const live = useTimelineLive();
@@ -291,6 +295,8 @@ export function PendingRow({
   const pendingBelow = (clockShown || leavingClock) && !placement.pendingBeside;
   const failBelow = failShown && !placement.failBeside;
   const below = pendingBelow || failBelow;
+  // 말풍선 꼴에서 글이 있으면 표시는 말풍선 옆 칸에 선다(`BubbleLine`의 `aside`). 첨부만 보낸 글은 줄 꼴의 아래 자리 그대로다.
+  const inBubble = bubble !== undefined && hasText;
 
   // 확정으로 내려가면 서 있던 시계 · 점이 같은 자리에서 180ms에 걸쳐 사라진다(`sendMarkFade.ts`). 레이아웃 정리라 새 줄이 그려지기 전에 잰다.
   const clockShownRef = useRef(clockShown);
@@ -339,7 +345,11 @@ export function PendingRow({
           data-send-state={state}
           data-send-fail-place={failShown ? (failBelow ? "below" : "beside") : undefined}
           data-send-stacked={stacked && failShown && !startsGroup ? "" : undefined}
-          className={cn(
+          data-bubble-side={bubble?.side}
+          data-bubble-shape={bubble?.shape}
+          data-bubble-flush={bubble?.flush ? "" : undefined}
+          data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
+          className={bubble ? "group relative bubble-row rounded-lg row-hover" : cn(
             "flex gap-2 px-4 hover:bg-surface-hover active:bg-surface-pressed group relative",
             // `press` 는 MessageRow 와 같이 본문 드래그 선택을 접는다. active 는 채움만.
             // 확정된 행과 **같은 다리**를 쓴다 (U4-6 리뷰 M-1). 이 자리는 `pt-3 pb-1`
@@ -353,13 +363,15 @@ export function PendingRow({
           )}
         >
           {/* 거터. 확정된 행과 같은 상자다. 보내기 표시는 여기에 서지 않는다(#6852 — 왼쪽 칸 0). */}
-          <div className={cn("relative shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
-            {startsGroup && (
-              <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
-            )}
-          </div>
-          <div ref={colRef} className="relative min-w-0 flex-1">
-            {startsGroup && (
+          {!bubble && (
+            <div className={cn("relative shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
+              {startsGroup && (
+                <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
+              )}
+            </div>
+          )}
+          <div ref={colRef} data-row-body={bubble ? "" : undefined} className="relative min-w-0 flex-1">
+            {startsGroup && !bubble && (
               // 확정된 행과 **같은 머리 줄**(`MESSAGE_HEAD_CLASS`, 이름 묶음의 `truncate`까지)이다: 줄바꿈 판정이 다르면 이름이 긴
               // 폭에서 시각이 다음 줄로 꺾이는 쪽이 갈려 교체 때 행 높이가 달라진다. 시각 옆에는 보내기 표시가 서지 않는다(#6852).
               <div className={MESSAGE_HEAD_CLASS}>
@@ -380,6 +392,7 @@ export function PendingRow({
             )}
             {/* 인용은 본문을 싸는 카드의 윗칸이다(#5381 Q4) — 확정된 행과 같은 카드다. 에코가 카드를 안 그렸다가 seq가
                 도착하는 순간 모양이 바뀌면 읽는 사람 눈 아래에서 본문이 움직인다. `data-send-body`는 글 끝을 재는 상자다(#6852). */}
+            <BubbleLine view={bubble} plain={!inBubble} author={author} atMs={sentAtMs} aside={inBubble && (mark || actions) ? <>{mark}{actions}</> : undefined}>
             <div ref={bodyRef} data-send-body="">
               <QuoteCardAround quote={quote} directory={directory}>
                 {/* Same body renderer as the confirmed row (goal B8 H6): an echo that
@@ -399,8 +412,9 @@ export function PendingRow({
                 />
               </QuoteCardAround>
             </div>
+            </BubbleLine>
             {/* 글 아래 한 줄(#6852): 글 옆에 자리가 모자란 표시가 글의 마지막 줄 아래 오른쪽 끝에 선다. 첨부만 보낸 글은 첨부 아래다. */}
-            {below && hasText && (
+            {below && hasText && !inBubble && (
               <div data-send-below="" data-testid="pending-below">
                 {pendingBelow && mark}
                 {failBelow && actions}
@@ -426,7 +440,7 @@ export function PendingRow({
                 {failBelow && actions}
               </div>
             )}
-            {(mark || actions) && !(pendingBelow && failBelow) && (
+            {(mark || actions) && !(pendingBelow && failBelow) && !inBubble && (
               <span data-send-layer="beside" data-testid="pending-beside">
                 {!pendingBelow && mark}
                 {!failBelow && actions}

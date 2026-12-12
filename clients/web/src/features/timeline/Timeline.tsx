@@ -88,8 +88,7 @@ import {
 } from "./MessageRow";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
-import { bubbleViews } from "./bubbleRows";
-import { WEB_BUBBLES_BUILD_FLAG } from "@/lib/env";
+import { bubbleViews, type MessageLayout } from "./bubbleRows";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { stackedFailedIds } from "./sendMark";
 import { isFailedRow, type SendFailureKind } from "@momo/core/features/connection/sendFailure";
@@ -287,6 +286,7 @@ export function Timeline({
   directory,
   status,
   channelKind,
+  messageLayout = "bubble",
   viewingThreadId,
   peer,
   dmGroup,
@@ -346,6 +346,8 @@ export function Timeline({
   status: "loading" | "ready" | "error";
   /** Decides what "empty" means here: a channel gains members, a DM cannot. */
   channelKind?: Channel["kind"];
+  /** 글의 배치(ADR-0189 증보 8 D-2 · D-3b): 말풍선이 기본이고, 개인 설정의 줄 보기(`appearance.bubble.layout = "row"`)면 줄 꼴이다. */
+  messageLayout?: MessageLayout;
   /**
    * 지금 이 화면이 **보고 있는** 스레드의 루트 id — 스레드 패널이 열려 있고 창이 앞일 때만 준다(아니면 `null`/생략). 그 루트의 요약
    * 줄은 남의 새 답글에도 안 읽은 수를 0으로 읽는다: 사람이 그 답글들을 지금 읽고 있고, 읽음 신호(`PUT …/read`)가 왕복하는 동안
@@ -625,9 +627,9 @@ export function Timeline({
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
 
-  // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b, 개발 스위치 뒤). DM과 채널 모두. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
+  // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
   const bubbles = useMemo(() => {
-    if (!WEB_BUBBLES_BUILD_FLAG || channelKind === undefined || !myMemberIdForFold) return null;
+    if (messageLayout === "row" || channelKind === undefined || !myMemberIdForFold) return null;
     return bubbleViews(items, {
       viewerMemberId: myMemberIdForFold,
       conversation: channelKind !== "dm" ? "channel" : dmGroup ? "groupDm" : "dm",
@@ -636,7 +638,7 @@ export function Timeline({
       hasReactions: (message) => chipsFor(reactions ?? {}, message.id, myMemberIdForFold).length > 0,
       hasThreadRow: (message) => rollupFor(message) !== null,
     });
-  }, [items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
+  }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
   // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다. 꺼지면 DOM이 그대로다.
   const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
@@ -1200,6 +1202,7 @@ export function Timeline({
                 discardableCount={discardablePendingCount}
                 onResendAll={onResendAllPending}
                 onDiscardAll={onDiscardAllPending}
+                bubble={bubbles?.get(item.key)}
               />
             );
           }

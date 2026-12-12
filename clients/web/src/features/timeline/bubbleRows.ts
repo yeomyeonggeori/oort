@@ -8,7 +8,7 @@ import { uuidEq, type Message } from "@momo/core/lib/api";
 import { isSystemLineMessage } from "./systemLineRows";
 
 // =============================================================================
-// 웹 말풍선 꼴의 자리 판정을 행에 나눠 주는 곳 (ADR-0189 증보 8 D-2 · C-1b · C-2, 개발 스위치 뒤).
+// 웹 말풍선 꼴의 자리 판정을 행에 나눠 주는 곳 (ADR-0189 증보 8 D-2 · C-1b · C-2, 기본 배치).
 //
 // 코어 `bubbleLayout`에 **보이는 목록 전체**를 표시 순서대로 넘긴다. 구분 줄(날짜 · 안 읽음 · 복구 · 소개)은 건너뛰지 않고
 // 이웃으로 넘기고, 시스템 줄 · 허들 기록은 `system`으로 따로 넘긴다. 보내는 중인 글은 서버 기준 시각(`echoAtMs`)이다.
@@ -30,9 +30,15 @@ export interface BubbleView {
   avatarSize: number;
   /** 바로 위가 말풍선이 아닌 줄(날짜 · 안 읽음 · 복구 · 시스템 · 소개)이거나 맨 위면 위 여백 0(시안 D-2 · D-3b `conv`). 코어는 이 값을 주지 않는다. */
   flush: boolean;
+  /** 바로 위 글에 스레드 답글 줄이 달려 있다: 위 14(시안 D-3b `prevHang`). 코어는 이 값을 주지 않는다. */
+  afterThread?: boolean;
 }
 
 type ListItem = TimelineItem | { kind: "intro"; key: string };
+
+/** 글의 배치: 말풍선이 기본이고 개인 설정 `appearance.bubble.layout`이 `"row"`(줄 보기)일 때만 줄 꼴이다(외양 v2, 폰 `bubble.ts`와 같은 값). */
+export type MessageLayout = "bubble" | "row";
+export const messageLayoutOf = (choice: { layout?: "row" } | undefined): MessageLayout => (choice?.layout === "row" ? "row" : "bubble");
 
 export interface BubbleFacts {
   viewerMemberId: string;
@@ -104,6 +110,7 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
       showName: cell.showName,
       avatarSize: cell.avatarSize,
       flush: !isBubble(rows[i - 1]),
+      afterThread: rows[i - 1]?.kind === "message" && (rows[i - 1] as BubbleRow).hasThreadRow === true,
     });
   });
   return views;
