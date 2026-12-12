@@ -31,17 +31,21 @@ export type HostedChipTone =
 export function StatusChip({
   tone,
   label,
+  singleLine,
   testID,
 }: {
   tone: HostedChipTone;
   label: string;
+  singleLine?: boolean;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {box, text} = toneStyles(styles, tone);
   return (
-    <View style={[styles.chip, box]} testID={testID}>
-      <Text style={[styles.chipText, text]}>{label}</Text>
+    <View style={[styles.chip, box, singleLine && styles.shrink]} testID={testID}>
+      <Text style={[styles.chipText, text]} numberOfLines={singleLine ? 1 : undefined}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -71,6 +75,7 @@ const buildStyles = (color: Palette) =>
       borderRadius: radius.pill,
       borderWidth: 1,
     },
+    shrink: {flexShrink: 1},
     chipText: {fontSize: font.meta, fontWeight: '600'},
     boxNeutral: {backgroundColor: color.surface, borderColor: color.border},
     textNeutral: {color: color.textMuted},

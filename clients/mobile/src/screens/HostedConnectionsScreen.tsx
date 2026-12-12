@@ -11,6 +11,7 @@ import {
   hostedListRow,
   type HostedListRow,
 } from '@momo/core/features/hostedAgents/status';
+import {hostedConnectionListRow} from '@momo/core/features/hostedAgents/listRow';
 import {isHostedOperatorDenied} from '@momo/core/features/hostedAgents/model';
 import {memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useMemo} from 'react';
@@ -33,6 +34,7 @@ import {useHostedConnections} from '../features/hostedAgents/queries';
 import {explicitTimeLabel} from '../features/work/model';
 import {useDirectory} from '../features/workspace/queries';
 import {useOnline} from '../features/inbox/useOnline';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSession} from '../session/useSession';
 import type {OpenHostedConnection} from '../nav/state';
 
@@ -71,6 +73,7 @@ export default function HostedConnectionsScreen({
 
   const rows = useMemo<HostedRowItem[]>(() => {
     const connections = connectionsQuery.data ?? [];
+    const nowMs = Date.now();
     return connections.map(connection => {
       const parts = memberNameParts(
         directoryQuery.directory,
@@ -80,6 +83,7 @@ export default function HostedConnectionsScreen({
       const member = memberFor(directoryQuery.directory, connection.agentMemberId);
       return {
         row: hostedListRow(connection, parts.name),
+        chips: hostedConnectionListRow(connection, nowMs),
         handle: member?.handle ?? null,
       };
     });
@@ -125,6 +129,7 @@ export const UNKNOWN_AGENT_LABEL = '이름 확인 안 됨';
 
 export interface HostedRowItem {
   row: HostedListRow;
+  chips: Pick<ReturnType<typeof hostedConnectionListRow>, 'methodKey' | 'methodTone'>;
   handle: string | null;
 }
 
@@ -245,10 +250,11 @@ function Row({
   onPress: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const {row, handle} = item;
-  // The whole row is one accessibility element: title, handle, status word, and
-  // the status sentence read as one utterance rather than four silent children.
-  const label = `${row.title}${handle ? `, @${handle}` : ''}, ${row.statusLabel}. ${row.statusDetail}`;
+  const {row, handle, chips} = item;
+  const formatMessage = useFormatMessage();
+  const method = formatMessage(chips.methodKey);
+  // Keep the full words in the row announcement even when the chips truncate.
+  const label = `${row.title}${handle ? `, @${handle}` : ''}, ${method}, ${row.statusLabel}. ${row.statusDetail}`;
   return (
     <TapRow
       accessibilityLabel={label}
@@ -269,11 +275,20 @@ function Row({
           {row.statusDetail}
         </Sentence>
       </View>
-      <StatusChip
-        tone={row.statusTone}
-        label={row.statusLabel}
-        testID={`hosted-row-chip-${row.connectionId}`}
-      />
+      <View style={styles.chips} testID={`hosted-row-chips-${row.connectionId}`}>
+        <StatusChip
+          singleLine
+          tone={chips.methodTone}
+          label={method}
+          testID={`hosted-row-method-${row.connectionId}`}
+        />
+        <StatusChip
+          singleLine
+          tone={row.statusTone}
+          label={row.statusLabel}
+          testID={`hosted-row-chip-${row.connectionId}`}
+        />
+      </View>
     </TapRow>
   );
 }
@@ -289,7 +304,8 @@ const buildStyles = (color: Palette) =>
     },
     leadText: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},
     readonlyText: {fontSize: font.meta, color: color.textFaint, lineHeight: line.meta},
-    rowText: {flex: 1, gap: space.xs},
+    rowText: {flexGrow: 1, flexShrink: 1, flexBasis: '50%', gap: space.xs},
+    chips: {flexDirection: 'row', flexShrink: 1, gap: space.xs},
     rowTitleLine: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
     rowTitle: {fontSize: font.body, color: color.agent, flexShrink: 1},
     rowHandle: {fontSize: font.meta, color: color.textFaint, flexShrink: 1},
