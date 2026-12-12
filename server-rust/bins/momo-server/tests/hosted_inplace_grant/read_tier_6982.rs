@@ -101,6 +101,18 @@ async fn agent_port_conversation_read_follows_the_stored_read_tier_6982() {
     let at = |seconds: i64| approved_at + Duration::seconds(seconds);
     let before_plain = seed_message_6982(&su, &f, channel, at(-300), None, None).await;
     let before_call = seed_message_6982(&su, &f, channel, at(-240), None, Some(f.agent)).await;
+    // #6996: a call opens ①'s thread only if it made a run of this agent.
+    sqlx::query(
+        "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, trigger_message_id, \
+            status) VALUES ($1, $2, $3, $4, 'succeeded')",
+    )
+    .bind(f.workspace)
+    .bind(f.agent)
+    .bind(channel)
+    .bind(before_call)
+    .execute(&su)
+    .await
+    .expect("the seeded call's run");
     let before_call_reply =
         seed_message_6982(&su, &f, channel, at(-180), Some(before_call), None).await;
     let before_root = seed_message_6982(&su, &f, channel, at(-120), None, None).await;
@@ -300,6 +312,16 @@ async fn agent_port_conversation_read_follows_the_stored_read_tier_6982() {
             calls,
             "the job's conversation is ① too"
         );
+    }
+    // #6996: and so is the snapshot the claimed job carries (`work.recentMessages`).
+    for job in &jobs {
+        let snapshot: std::collections::BTreeSet<Uuid> = job["work"]["recentMessages"]
+            .as_array()
+            .unwrap_or_else(|| panic!("recentMessages: {job}"))
+            .iter()
+            .map(|entry| Uuid::parse_str(entry["message_id"].as_str().unwrap()).unwrap())
+            .collect();
+        assert_eq!(snapshot, calls, "the claimed job's snapshot is ① too");
     }
 
     // A seat with no stored tier: the whole channel while the layer is off, ① once it is on
