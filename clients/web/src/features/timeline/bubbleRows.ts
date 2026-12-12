@@ -1,0 +1,107 @@
+import { bubbleLayout, type BubbleLayoutRow, type BubbleRow } from "@momo/core/features/timeline/bubbleLayout";
+import { BIG_EMOJI_WEB_MAX_VERSION, isBigEmojiBody } from "@momo/core/features/timeline/bigEmoji";
+import { echoAtMs, type TimelineItem } from "@momo/core/features/timeline/model";
+import { rowPresentation } from "@momo/core/features/timeline/rowModel";
+import type { AuthorKind } from "@momo/core/features/timeline/serverResultAuthor";
+import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
+import { uuidEq, type Message } from "@momo/core/lib/api";
+import { isSystemLineMessage } from "./systemLineRows";
+
+// =============================================================================
+// 웹 말풍선 꼴의 자리 판정을 행에 나눠 주는 곳 (ADR-0189 증보 8 D-2 · C-1b · C-2, 개발 스위치 뒤).
+//
+// 코어 `bubbleLayout`에 **보이는 목록 전체**를 표시 순서대로 넘긴다. 구분 줄(날짜 · 안 읽음 · 복구 · 소개)은 건너뛰지 않고
+// 이웃으로 넘기고, 시스템 줄 · 허들 기록은 `system`으로 따로 넘긴다. 보내는 중인 글은 서버 기준 시각(`echoAtMs`)이다.
+// 결과는 목록의 열쇠(`item.key`)로 찾는다: 가상 목록의 첨자는 앞에 쌓인 줄 수만큼 밀려 있어서 쓰지 않는다.
+// =============================================================================
+
+export type BubbleCorner = "tl" | "tr" | "bl" | "br";
+
+export interface BubbleView {
+  side: "mine" | "other";
+  /** 모양 묶음 안의 자리. 첫 · 홀로는 위 16, 가운데 · 마지막은 위 2(tokens.css `.bubble-row`). */
+  shape: "single" | "first" | "middle" | "last";
+  /** 보낸 쪽에서 맞닿아 작은 반경이 되는 모서리. */
+  joins: readonly BubbleCorner[];
+  content?: BubbleRow["content"];
+  showTime: boolean;
+  showName: boolean;
+  /** 상대 사진의 한 변(코어 판정: 묶음 마지막 말풍선 28, 그 밖 0). */
+  avatarSize: number;
+}
+
+type ListItem = TimelineItem | { kind: "intro"; key: string };
+
+export interface BubbleFacts {
+  viewerMemberId: string;
+  conversation: "dm" | "groupDm" | "channel";
+  serverOffsetMs?: number;
+  authorKindOf: (message: Message) => AuthorKind | null | undefined;
+  hasReactions: (message: Message) => boolean;
+  hasThreadRow: (message: Message) => boolean;
+}
+
+function contentOf(message: Message, kind: AuthorKind | null | undefined): BubbleRow["content"] {
+  const presentation = rowPresentation(message, kind);
+  if (presentation.card !== null || presentation.artifact !== null) return "fullCard";
+  if (message.replyToId === undefined && isBigEmojiBody(message.body, BIG_EMOJI_WEB_MAX_VERSION)) return "largeEmoji";
+  return undefined;
+}
+
+function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
+  if (item.kind === "intro") return { kind: "day" };
+  if (item.kind === "pending") {
+    const { authorMemberId } = item.pending;
+    return { kind: "pending", authorMemberId, createdAtMs: echoAtMs(item.pending, facts.serverOffsetMs), startsGroup: item.startsGroup };
+  }
+  if (item.kind !== "message") return { kind: item.kind };
+  const { message } = item;
+  if (isSystemLineMessage(message) || huddleRecordOf(message) !== null) return { kind: "system" };
+  return {
+    kind: "message",
+    authorMemberId: message.authorMemberId,
+    createdAtMs: message.createdAtMs,
+    startsGroup: item.startsGroup,
+    content: contentOf(message, facts.authorKindOf(message)),
+    hasReactions: facts.hasReactions(message),
+    hasThreadRow: facts.hasThreadRow(message),
+  };
+}
+
+const isBubble = (row: BubbleLayoutRow | undefined): row is BubbleRow =>
+  row !== undefined && (row.kind === "message" || row.kind === "pending");
+
+/**
+ * 같은 분이 넓은 카드로 끝나면 코어는 그 분의 시각을 어디에도 세우지 않는다(카드는 시각이 없고 카드 앞 말풍선은 분의 끝이 아니다).
+ * 확정 시안에 그 자리가 없어 카드 앞 마지막 말풍선에 둔다(이슈 Acceptance).
+ */
+export function cardEndsMinute(rows: readonly BubbleLayoutRow[], index: number): boolean {
+  for (let j = index + 1; ; j++) {
+    const row = rows[j];
+    if (!isBubble(row) || row.content !== "fullCard") return false;
+    const next = rows[j + 1];
+    if (!isBubble(next) || next.startsGroup !== false) return true;
+  }
+}
+
+export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map<string, BubbleView> {
+  const rows = items.map((item) => toLayoutRow(item, facts));
+  const layout = bubbleLayout({ rows, viewerMemberId: facts.viewerMemberId, conversation: facts.conversation, screen: "desktop" });
+  const views = new Map<string, BubbleView>();
+  layout.forEach((cell, i) => {
+    const row = rows[i];
+    if (cell === null || !isBubble(row)) return;
+    const radius = Math.max(cell.corners.topLeft, cell.corners.topRight, cell.corners.bottomLeft, cell.corners.bottomRight);
+    const small = { tl: cell.corners.topLeft, tr: cell.corners.topRight, bl: cell.corners.bottomLeft, br: cell.corners.bottomRight };
+    views.set(items[i].key, {
+      side: uuidEq(row.authorMemberId, facts.viewerMemberId) ? "mine" : "other",
+      shape: cell.shapePosition,
+      joins: (Object.keys(small) as BubbleCorner[]).filter((corner) => small[corner] < radius),
+      content: row.content,
+      showTime: cell.showTime || (row.content !== "fullCard" && cardEndsMinute(rows, i)),
+      showName: cell.showName,
+      avatarSize: cell.avatarSize,
+    });
+  });
+  return views;
+}

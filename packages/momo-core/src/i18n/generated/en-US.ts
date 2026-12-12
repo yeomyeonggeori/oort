@@ -12756,6 +12756,18 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "Collapse reactions"
+    }
+  ],
   "chat.row.reactionMine": [
     {
       "type": 1,
@@ -12798,6 +12810,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ", my reaction"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more reaction"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more reactions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.row.resend": [
@@ -20480,6 +20564,677 @@ export const catalog: MessageCatalog = {
       "value": "Emoticon suggestions"
     }
   ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "My externally hosted agent · Not in this channel"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "My agents outside this channel"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "Request to add to channel"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "Who can call the agent"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "Only you at first. Once the agent joins, you can change this per channel."
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "Bring in your agent from another service."
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "After the agent joins, "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " can change this per channel."
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "Request addition to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "A workspace admin in this channel must approve the addition. At first, only you can call the agent."
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "Bring in your agent from another service. Once connected, request to add it to this channel."
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "Once connected, you can request to add your agent to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "Request to add your agent to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "Connect an external agent"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 0,
+      "value": "You can now reach "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") in a DM. In channels, wait for approval first."
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "This is the channel you were viewing."
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "You can’t approve your own request. Another workspace admin in this channel decides."
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "Use the desktop app"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "Bring in an agent you use elsewhere."
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "Personal external connections are disabled for members. Enable them so you and other members can connect your own agents."
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "This workspace has disabled personal external connections for members. You can connect once an owner or admin enables them."
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 0,
+      "value": "Open a DM with "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "You can open a DM without approval. The agent replies even without a mention."
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "To add the agent to a channel, send a request from the card in My tools."
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "Once connected, you can open a DM."
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "Try it now in a DM"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "No agents yet."
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Connect your agent from another service and request to add it to this channel."
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "This channel has guests. The request card will say so."
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "Ask Kometto to “Connect my agent” and you can start from the card on desktop."
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "Open this channel in the desktop app."
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "Type @ in the message box and select “Connect my agent” at the bottom."
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "You’ll need to paste an address into the other service’s settings and approve access, so you can’t start on your phone."
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "Connect on desktop"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "Only me at first"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " at first"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "You can also request this later from the card in My tools."
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load your agents."
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "You can start here once an owner or admin enables connections."
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "Owners and admins add members to channels. You can request to add your agent."
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "My externally hosted agent"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "No agents can be called in this channel."
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 0,
+      "value": "You requested to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to this channel. Once approved, you can call the agent here."
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "You can’t request this because you’re not in the channel."
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline and can’t start connecting right now."
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open the DM. Your agent is connected. Check your network and try again."
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "Opening"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 0,
+      "value": "Personal agent of "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " · Only the owner can request addition"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 0,
+      "value": "Suggested the “Connect an external agent” card to "
+    },
+    {
+      "type": 1,
+      "value": "member"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 0,
+      "value": "Personal agent of "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Only "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "Bring in an agent you use elsewhere"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 0,
+      "value": "This personal agent belongs to "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": ". It runs outside oort using the subscription of "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · My personal agent running outside oort"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "A workspace admin in this channel must approve the addition. You can’t approve your own request."
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "Connect on desktop. Open this card there to get started."
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "Suggested by Kometto"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "Personal external connections for members"
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "Request addition"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "A request card will appear in that channel. The agent joins once a workspace admin in the channel approves."
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "Requested by"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to the channel"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 0,
+      "value": "Request to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to a channel?"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "Read access"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "Even in a channel, the agent only acts when called and doesn’t read past messages."
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "You can’t approve your own request."
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "Send request"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t send the request. Check your network and try again."
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 0,
+      "value": "You requested to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to this channel"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "Go to settings to enable"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/agent"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "Connect my agent · Won’t send a message"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "Team AI"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "As before, create connections for the whole team under External connections on the AI screen."
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "Connect my agent"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "Awaiting approval"
+    }
+  ],
   "hostedAgents.list.create": [
     {
       "type": 0,
@@ -23860,6 +24615,984 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Disconnected, reconnecting. The roster is as last received, and new conversations open once the connection is back."
+    }
+  ],
+  "memory.browser.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support team memory yet."
+    }
+  ],
+  "memory.browser.active": [
+    {
+      "type": 0,
+      "value": "Current memories"
+    }
+  ],
+  "memory.browser.all": [
+    {
+      "type": 0,
+      "value": "All"
+    }
+  ],
+  "memory.browser.allChannels": [
+    {
+      "type": 0,
+      "value": "All channels"
+    }
+  ],
+  "memory.browser.allKinds": [
+    {
+      "type": 0,
+      "value": "All types"
+    }
+  ],
+  "memory.browser.back": [
+    {
+      "type": 0,
+      "value": "Back to list"
+    }
+  ],
+  "memory.browser.channel": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
+  "memory.browser.chooseStatus": [
+    {
+      "type": 0,
+      "value": "Choose a status"
+    }
+  ],
+  "memory.browser.clear": [
+    {
+      "type": 0,
+      "value": "Clear filters"
+    }
+  ],
+  "memory.browser.commitment": [
+    {
+      "type": 0,
+      "value": "Commitment"
+    }
+  ],
+  "memory.browser.decision": [
+    {
+      "type": 0,
+      "value": "Decision"
+    }
+  ],
+  "memory.browser.detail": [
+    {
+      "type": 0,
+      "value": "Memory details"
+    }
+  ],
+  "memory.browser.edited": [
+    {
+      "type": 0,
+      "value": " · Edited by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memory.browser.empty": [
+    {
+      "type": 0,
+      "value": "No memories yet."
+    }
+  ],
+  "memory.browser.emptyDetail": [
+    {
+      "type": 0,
+      "value": "When an agent suggests remembering something in a channel and someone selects Remember, it appears here."
+    }
+  ],
+  "memory.browser.fact": [
+    {
+      "type": 0,
+      "value": "Fact"
+    }
+  ],
+  "memory.browser.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load memories."
+    }
+  ],
+  "memory.browser.history": [
+    {
+      "type": 0,
+      "value": "Previous version"
+    }
+  ],
+  "memory.browser.kind": [
+    {
+      "type": 0,
+      "value": "Type"
+    }
+  ],
+  "memory.browser.lead": [
+    {
+      "type": 0,
+      "value": "Here’s what your team chose to remember. Only memories you can access appear here."
+    }
+  ],
+  "memory.browser.limit": [
+    {
+      "type": 0,
+      "value": "Showing up to "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " result"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " results"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " in order of relevance."
+    }
+  ],
+  "memory.browser.list": [
+    {
+      "type": 0,
+      "value": "Memory list"
+    }
+  ],
+  "memory.browser.listView": [
+    {
+      "type": 0,
+      "value": "List"
+    }
+  ],
+  "memory.browser.more": [
+    {
+      "type": 0,
+      "value": "Show more"
+    }
+  ],
+  "memory.browser.noMatch": [
+    {
+      "type": 0,
+      "value": "No memories match these filters."
+    }
+  ],
+  "memory.browser.noMatchDetail": [
+    {
+      "type": 0,
+      "value": "Change the filters or try another search."
+    }
+  ],
+  "memory.browser.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline. You can see the last memories you received. Reconnect to edit or forget them."
+    }
+  ],
+  "memory.browser.paused": [
+    {
+      "type": 0,
+      "value": "You paused memory. No new memories are collected, but you can still see existing ones."
+    }
+  ],
+  "memory.browser.personal": [
+    {
+      "type": 0,
+      "value": "Personal space"
+    }
+  ],
+  "memory.browser.pick": [
+    {
+      "type": 0,
+      "value": "Select a memory on the left to see its details."
+    }
+  ],
+  "memory.browser.placeholder": [
+    {
+      "type": 0,
+      "value": "Search memory content"
+    }
+  ],
+  "memory.browser.preference": [
+    {
+      "type": 0,
+      "value": "Preference"
+    }
+  ],
+  "memory.browser.procedure": [
+    {
+      "type": 0,
+      "value": "Procedure"
+    }
+  ],
+  "memory.browser.search": [
+    {
+      "type": 0,
+      "value": "Search memories"
+    }
+  ],
+  "memory.browser.settings": [
+    {
+      "type": 0,
+      "value": "Change in settings"
+    }
+  ],
+  "memory.browser.status": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "memory.browser.timeline": [
+    {
+      "type": 0,
+      "value": "Decision timeline"
+    }
+  ],
+  "memory.browser.title": [
+    {
+      "type": 0,
+      "value": "Memory"
+    }
+  ],
+  "memory.browser.unknownEditor": [
+    {
+      "type": 0,
+      "value": " · Edited by Unknown member"
+    }
+  ],
+  "memory.browser.view": [
+    {
+      "type": 0,
+      "value": "View"
+    }
+  ],
+  "memory.notice.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support team notices yet."
+    }
+  ],
+  "memory.notice.agentDmMessageText": [
+    {
+      "type": 0,
+      "value": "Text from one-on-one conversations with agents is sent."
+    }
+  ],
+  "memory.notice.attachments": [
+    {
+      "type": 0,
+      "value": "Attachments aren’t read."
+    }
+  ],
+  "memory.notice.authorDisplayName": [
+    {
+      "type": 0,
+      "value": "Message authors’ display names are sent."
+    }
+  ],
+  "memory.notice.channelMessageText": [
+    {
+      "type": 0,
+      "value": "Channel message text is sent."
+    }
+  ],
+  "memory.notice.defaultModel": [
+    {
+      "type": 0,
+      "value": "Provider’s default model"
+    }
+  ],
+  "memory.notice.deletedMessages": [
+    {
+      "type": 0,
+      "value": "Deleted messages aren’t read."
+    }
+  ],
+  "memory.notice.digestText": [
+    {
+      "type": 0,
+      "value": "Existing summaries are sent to create daily and weekly summaries."
+    }
+  ],
+  "memory.notice.embeddings": [
+    {
+      "type": 0,
+      "value": "Embeddings for memory search ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ") are created on this server and never leave it."
+    }
+  ],
+  "memory.notice.excludedChannels": [
+    {
+      "type": 0,
+      "value": "Channels excluded from memory aren’t read."
+    }
+  ],
+  "memory.notice.humanDirectMessages": [
+    {
+      "type": 0,
+      "value": "Direct messages between people aren’t read."
+    }
+  ],
+  "memory.notice.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the team notice. Try again shortly."
+    }
+  ],
+  "memory.notice.memoryItemText": [
+    {
+      "type": 0,
+      "value": "Saved memory items are sent to identify duplicates or changes."
+    }
+  ],
+  "memory.notice.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "memory.notice.never": [
+    {
+      "type": 0,
+      "value": "What isn’t read"
+    }
+  ],
+  "memory.notice.none": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "memory.notice.off": [
+    {
+      "type": 0,
+      "value": "Team memory is off. Nothing is sent until you turn it on. Then the content below will be sent."
+    }
+  ],
+  "memory.notice.on": [
+    {
+      "type": 0,
+      "value": "Team memory is on. The content below is sent to the summary AI provider."
+    }
+  ],
+  "memory.notice.otherSent": [
+    {
+      "type": 0,
+      "value": "Other content this app doesn’t recognize is also sent. Ask your server operator for details."
+    }
+  ],
+  "memory.notice.otherSkipped": [
+    {
+      "type": 0,
+      "value": "The server listed other content it doesn’t read that this app doesn’t recognize."
+    }
+  ],
+  "memory.notice.paused": [
+    {
+      "type": 0,
+      "value": "Team memory is paused. Nothing is sent until you resume it. Then the content below will be sent."
+    }
+  ],
+  "memory.notice.pausedMembersDms": [
+    {
+      "type": 0,
+      "value": "Direct messages of members who paused memory aren’t read."
+    }
+  ],
+  "memory.notice.provider": [
+    {
+      "type": 0,
+      "value": "Summary AI provider"
+    }
+  ],
+  "memory.notice.sends": [
+    {
+      "type": 0,
+      "value": "What the summary AI receives"
+    }
+  ],
+  "memory.notice.topicSummaryInput": [
+    {
+      "type": 0,
+      "value": "Topic names and summaries are sent to organize topics."
+    }
+  ],
+  "memory.notice.unconfigured": [
+    {
+      "type": 0,
+      "value": "Nothing is sent because no summary AI is configured."
+    }
+  ],
+  "memory.notice.unknown": [
+    {
+      "type": 0,
+      "value": "Unknown"
+    }
+  ],
+  "memory.notice.unset": [
+    {
+      "type": 0,
+      "value": "Not configured"
+    }
+  ],
+  "memory.reset.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support memory resets yet."
+    }
+  ],
+  "memory.reset.audit": [
+    {
+      "type": 0,
+      "value": "The audit log records who reset memory."
+    }
+  ],
+  "memory.reset.busy": [
+    {
+      "type": 0,
+      "value": "Another memory operation is in progress. Nothing was deleted. Try again shortly."
+    }
+  ],
+  "memory.reset.confirm": [
+    {
+      "type": 0,
+      "value": "Confirm memory reset"
+    }
+  ],
+  "memory.reset.counts": [
+    {
+      "type": 0,
+      "value": "Deleted "
+    },
+    {
+      "type": 6,
+      "value": "digests",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " summary"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " summaries"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "items",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "topics",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " topic"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " topics"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "proposals",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory suggestion"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " memory suggestions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", and "
+    },
+    {
+      "type": 6,
+      "value": "servings",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " receipt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " receipts"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "memory.reset.deletes": [
+    {
+      "type": 0,
+      "value": "Permanently delete summaries, memory items, topics, memory suggestions, receipts for memories used in replies, and their supporting evidence and search indexes."
+    }
+  ],
+  "memory.reset.done": [
+    {
+      "type": 0,
+      "value": "Memory reset. This workspace has been reset "
+    },
+    {
+      "type": 6,
+      "value": "epoch",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " time"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " times"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". If team memory is on, it will start again with new messages."
+    }
+  ],
+  "memory.reset.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t reset memory. Check your connection and try again. If you’re unsure of the result, reopen this page to check."
+    }
+  ],
+  "memory.reset.forbidden": [
+    {
+      "type": 0,
+      "value": "Only workspace admins can reset memory."
+    }
+  ],
+  "memory.reset.forgotten": [
+    {
+      "type": 0,
+      "value": "Records that prevent forgotten sentences from being remembered again are kept."
+    }
+  ],
+  "memory.reset.fromNow": [
+    {
+      "type": 0,
+      "value": "Only messages posted after the reset will be summarized. Original messages stay intact."
+    }
+  ],
+  "memory.reset.label": [
+    {
+      "type": 0,
+      "value": "Type “"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "” to confirm"
+    }
+  ],
+  "memory.reset.lead": [
+    {
+      "type": 0,
+      "value": "Erase all memories collected by the team and start over. This can’t be undone."
+    }
+  ],
+  "memory.reset.offline": [
+    {
+      "type": 0,
+      "value": "You can’t reset memory while offline."
+    }
+  ],
+  "memory.reset.open": [
+    {
+      "type": 0,
+      "value": "Reset memory…"
+    }
+  ],
+  "memory.reset.running": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "memory.reset.stale": [
+    {
+      "type": 0,
+      "value": "Memory was already reset, possibly by another admin or a second click. Nothing was deleted this time. The page has been refreshed."
+    }
+  ],
+  "memory.reset.submit": [
+    {
+      "type": 0,
+      "value": "Permanently delete all memories"
+    }
+  ],
+  "memory.reset.switches": [
+    {
+      "type": 0,
+      "value": "Settings such as enabled and paused stay as they are."
+    }
+  ],
+  "memory.reset.unauthorized": [
+    {
+      "type": 0,
+      "value": "Your session expired. Sign in again and retry."
+    }
+  ],
+  "memory.reset.word": [
+    {
+      "type": 0,
+      "value": "RESET"
+    }
+  ],
+  "memory.settings.absent": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support team memory yet. Give the agent the context it needs again in the channel."
+    }
+  ],
+  "memory.settings.admin": [
+    {
+      "type": 0,
+      "value": "Only workspace admins can change this."
+    }
+  ],
+  "memory.settings.ask": [
+    {
+      "type": 0,
+      "value": "Confirm turning on team memory"
+    }
+  ],
+  "memory.settings.blocked": [
+    {
+      "type": 0,
+      "value": "Team memory can’t be turned on until you review the notice. The notice failed to load."
+    }
+  ],
+  "memory.settings.channels": [
+    {
+      "type": 0,
+      "value": "By channel"
+    }
+  ],
+  "memory.settings.confirm": [
+    {
+      "type": 0,
+      "value": "Confirm and turn on"
+    }
+  ],
+  "memory.settings.denied": [
+    {
+      "type": 0,
+      "value": "This account can’t change personal memory settings."
+    }
+  ],
+  "memory.settings.disabled": [
+    {
+      "type": 0,
+      "value": "Team memory is currently off."
+    }
+  ],
+  "memory.settings.enable": [
+    {
+      "type": 0,
+      "value": "Turn on team memory"
+    }
+  ],
+  "memory.settings.enableHint": [
+    {
+      "type": 0,
+      "value": "When off, no new summaries are made and agents don’t use memories."
+    }
+  ],
+  "memory.settings.exclude": [
+    {
+      "type": 0,
+      "value": "Exclude or pause a channel"
+    }
+  ],
+  "memory.settings.excludeHint": [
+    {
+      "type": 0,
+      "value": "Open memory settings from the More menu (⋮) in the channel header."
+    }
+  ],
+  "memory.settings.forbidden": [
+    {
+      "type": 0,
+      "value": "Only human members can view memory settings. Agent accounts and people outside this workspace can’t use them. If you’re a member, rejoin the workspace and try again."
+    }
+  ],
+  "memory.settings.invalid": [
+    {
+      "type": 0,
+      "value": "The server rejected this value. Reopen this page and try again."
+    }
+  ],
+  "memory.settings.lead": [
+    {
+      "type": 0,
+      "value": "Channel conversations are summarized so agents can refer to them in replies. Summaries include links to the original messages."
+    }
+  ],
+  "memory.settings.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load memory settings. Try again shortly."
+    }
+  ],
+  "memory.settings.mine": [
+    {
+      "type": 0,
+      "value": "My memory"
+    }
+  ],
+  "memory.settings.mineHint": [
+    {
+      "type": 0,
+      "value": "These settings apply only to you. Any member can change their own settings."
+    }
+  ],
+  "memory.settings.notice": [
+    {
+      "type": 0,
+      "value": "When a summary AI is configured and team memory is on, channel conversations are sent to that AI. Summaries include links to the original messages."
+    }
+  ],
+  "memory.settings.noticeTitle": [
+    {
+      "type": 0,
+      "value": "What goes where"
+    }
+  ],
+  "memory.settings.pause": [
+    {
+      "type": 0,
+      "value": "Pause team memory"
+    }
+  ],
+  "memory.settings.pauseHint": [
+    {
+      "type": 0,
+      "value": "Pause creating and using summaries. Saved summaries are kept."
+    }
+  ],
+  "memory.settings.pauseMine": [
+    {
+      "type": 0,
+      "value": "Pause my memory"
+    }
+  ],
+  "memory.settings.pauseOff": [
+    {
+      "type": 0,
+      "value": "Turn this on to stop collecting new memories and using them in agent replies. Existing memories are kept."
+    }
+  ],
+  "memory.settings.pauseOn": [
+    {
+      "type": 0,
+      "value": "Memory is paused. Turn this off to resume summaries and use memories in replies."
+    }
+  ],
+  "memory.settings.resetTitle": [
+    {
+      "type": 0,
+      "value": "Reset memory"
+    }
+  ],
+  "memory.settings.review": [
+    {
+      "type": 0,
+      "value": "Please review before turning this on. Channel conversations will be sent to the provider below even without a mention."
+    }
+  ],
+  "memory.settings.saveError": [
+    {
+      "type": 0,
+      "value": "Couldn’t save. Check your connection and try again."
+    }
+  ],
+  "memory.settings.unconfigured": [
+    {
+      "type": 0,
+      "value": "Please review before turning this on. No summary AI is configured, so nothing will be sent for now."
+    }
+  ],
+  "memory.settings.unsupported": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support memory settings yet."
+    }
+  ],
+  "memory.settings.workspace": [
+    {
+      "type": 0,
+      "value": "Workspace memory"
     }
   ],
   "mobile.addMember.addHint": [
@@ -48683,6 +50416,38 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message being sent from another window won't be deleted"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages being sent from another window won't be deleted"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 6,
@@ -48721,6 +50486,12 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "This message is being sent from another window, so you can't delete it right now"
     }
   ],
   "timeline.send.failed": [

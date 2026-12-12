@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "@momo/core/lib/api";
 import { Button } from "@/design/ui/button";
@@ -9,29 +10,8 @@ import { SettingsRow } from "@/features/settings/shell/SettingsRow";
 import { SettingsSection } from "@/features/settings/shell/SettingsSection";
 import { CardBody } from "@/features/settings/workTierPolicy";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
-import {
-  MEMORY_PAUSE_DETAIL_OFF,
-  MEMORY_PAUSE_DETAIL_ON,
-  MEMORY_PAUSE_LABEL,
-  MEMORY_PAUSE_WORKSPACE_OFF,
-  MEMORY_NOTICE_ENABLE_BLOCKED,
-  MEMORY_NOTICE_ENABLE_CONFIRM,
-  MEMORY_NOTICE_ENABLE_LEAD,
-  MEMORY_NOTICE_ENABLE_LEAD_UNCONFIGURED,
-  MEMORY_NOTICE_TITLE,
-  MEMORY_RESET_CANCEL,
-  MEMORY_RESET_TITLE,
-  MEMORY_SETTINGS_FORBIDDEN,
-  MEMORY_SETTINGS_LOAD_ERROR,
-  TEAM_MEMORY_NOTICE,
-  WORKSPACE_SWITCH_ADMIN_ONLY_REASON,
-  canChangeWorkspaceMemory,
-  memoryWriteErrorMessage,
-} from "@momo/core/features/memory/presentation";
-import {
-  serverSaysAbsent,
-  serverSurface,
-} from "@momo/core/features/capabilities/serverSurfaces";
+import { canChangeWorkspaceMemory } from "@momo/core/features/memory/presentation";
+import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { MemoryNoticeBody, MemoryNoticeQueryBody } from "./MemoryNoticePanel";
 import { MemoryResetPanel } from "./MemoryResetPanel";
 import {
@@ -56,9 +36,6 @@ import { focusFirstMemorySettingControl } from "./memorySettingsNavigation";
 
 const ADMIN_REASON_ID = "memory-workspace-admin-reason";
 
-const PAGE_LEAD =
-  "채널 대화를 요약해 두고, 에이전트가 답할 때 참고하게 해요. 요약에는 원본 메시지 링크가 함께 남아요.";
-
 export function MemorySettingsSection({
   workspaceId,
   offline,
@@ -71,6 +48,7 @@ export function MemorySettingsSection({
   autoFocusFirstControl?: boolean;
   fallbackFocusRef?: RefObject<HTMLElement | null>;
 }) {
+  const formatMessage = useFormatMessage();
   const { session } = useSession();
   const directoryQuery = useDirectory(workspaceId);
   const self = memberFor(directoryQuery.directory, session.member.id);
@@ -121,7 +99,7 @@ export function MemorySettingsSection({
   if (settings.isPending) {
     return (
       <div className="flex min-w-0 flex-col gap-8" data-testid="memory-page">
-        <SettingsSection title="기억" description={PAGE_LEAD}>
+        <SettingsSection title={formatMessage("memory.browser.title")} description={formatMessage("memory.settings.lead")}>
           <CardBody>
             <Skeleton ready={false} rows={4} />
           </CardBody>
@@ -136,7 +114,7 @@ export function MemorySettingsSection({
     const forbidden = settings.error instanceof ApiError && settings.error.status === 403;
     return (
       <div ref={pageRef} className="flex min-w-0 flex-col gap-8" data-testid="memory-page">
-        <SettingsSection title="기억" description={PAGE_LEAD}>
+        <SettingsSection title={formatMessage("memory.browser.title")} description={formatMessage("memory.settings.lead")}>
           <CardBody>
             {forbidden ? (
               <p
@@ -144,19 +122,19 @@ export function MemorySettingsSection({
                 role="status"
                 data-testid="memory-settings-forbidden"
               >
-                {MEMORY_SETTINGS_FORBIDDEN}
+                {formatMessage("memory.settings.forbidden")}
               </p>
             ) : (
               <InlineBanner
                 tone={absent ? "neutral" : "error"}
                 message={
                   absent
-                    ? `${serverSurface("teamMemory").absentReason} ${serverSurface("teamMemory").fallback}`
-                    : MEMORY_SETTINGS_LOAD_ERROR
+                    ? formatMessage("memory.settings.absent")
+                    : formatMessage("memory.settings.loadError")
                 }
                 {...(absent
                   ? {}
-                  : { actionLabel: "다시 시도", onAction: () => void settings.refetch() })}
+                  : { actionLabel: formatMessage("common.action.retry"), onAction: () => void settings.refetch() })}
                 separator={false}
                 className="px-0"
                 testId="memory-settings-load"
@@ -171,6 +149,17 @@ export function MemorySettingsSection({
   const { workspace, me } = settings.data;
   const busy = workspaceWrite.isPending || myWrite.isPending;
   const offlineReasonId = "memory-offline-reason";
+  function memoryWriteErrorMessage(error: unknown, scope: "workspace" | "me") {
+    if (error instanceof ApiError) {
+      if (error.status === 403) {
+        return formatMessage(scope === "workspace" ? "memory.settings.admin" : "memory.settings.denied");
+      }
+      if (error.status === 400 || error.status === 422) return formatMessage("memory.settings.invalid");
+      if (serverSaysAbsent(error)) return formatMessage("memory.settings.unsupported");
+      if (error.status === 401) return formatMessage("memory.reset.unauthorized");
+    }
+    return formatMessage("memory.settings.saveError");
+  }
   const writeError = workspaceWrite.isError
     ? memoryWriteErrorMessage(workspaceWrite.error, "workspace")
     : myWrite.isError
@@ -179,9 +168,9 @@ export function MemorySettingsSection({
   // 진행은 잠금이 아니다: 쓰는 동안 스위치를 native disabled로 끄면 초점이 <body>로 떨어진다.
   // 잠그는 사실은 권한과 오프라인이고, 진행 중 두 번째 쓰기는 핸들러가 막는다.
   const workspaceLocked = !canChangeWorkspace || offline;
-  const myPauseId = { label: "memory-me-paused-label", desc: "memory-me-paused-desc" };
-  const enabledId = { label: "memory-workspace-enabled-label", desc: "memory-workspace-enabled-desc" };
-  const pausedId = { label: "memory-workspace-paused-label", desc: "memory-workspace-paused-desc" };
+  const myPauseId = { labelId: "memory-me-paused-label", desc: "memory-me-paused-desc" };
+  const enabledId = { labelId: "memory-workspace-enabled-label", desc: "memory-workspace-enabled-desc" };
+  const pausedId = { labelId: "memory-workspace-paused-label", desc: "memory-workspace-paused-desc" };
   const reasonFor = (descId: string) =>
     [descId, !canChangeWorkspace ? ADMIN_REASON_ID : offline ? offlineReasonId : null]
       .filter(Boolean)
@@ -202,14 +191,14 @@ export function MemorySettingsSection({
       )}
 
       <SettingsSection
-        title="내 기억"
-        description="나에게만 걸리는 설정이에요. 멤버라면 누구나 바꿀 수 있어요."
+        title={formatMessage("memory.settings.mine")}
+        description={formatMessage("memory.settings.mineHint")}
         testId="memory-mine"
       >
         <SettingsRow
-          label={MEMORY_PAUSE_LABEL}
-          description={me.paused ? MEMORY_PAUSE_DETAIL_ON : MEMORY_PAUSE_DETAIL_OFF}
-          labelId={myPauseId.label}
+          label={formatMessage("memory.settings.pauseMine")}
+          description={me.paused ? formatMessage("memory.settings.pauseOn") : formatMessage("memory.settings.pauseOff")}
+          labelId={myPauseId.labelId}
           descriptionId={myPauseId.desc}
           keep
         >
@@ -217,7 +206,7 @@ export function MemorySettingsSection({
             testId="memory-me-paused"
             checked={me.paused}
             disabled={offline}
-            labelledBy={myPauseId.label}
+            labelledBy={myPauseId.labelId}
             describedBy={offline ? `${myPauseId.desc} ${offlineReasonId}` : myPauseId.desc}
             onCheckedChange={(next) => {
               if (busy) return;
@@ -229,15 +218,15 @@ export function MemorySettingsSection({
         {!workspace.enabled && (
           <CardBody>
             <p className="break-keep text-meta text-ink-muted" data-testid="memory-mine-workspace-off">
-              {MEMORY_PAUSE_WORKSPACE_OFF}
+              {formatMessage("memory.settings.disabled")}
             </p>
           </CardBody>
         )}
       </SettingsSection>
 
       <SettingsSection
-        title="워크스페이스 기억"
-        description={TEAM_MEMORY_NOTICE}
+        title={formatMessage("memory.settings.workspace")}
+        description={formatMessage("memory.settings.notice")}
         testId="memory-workspace"
       >
         {!canChangeWorkspace && (
@@ -247,14 +236,14 @@ export function MemorySettingsSection({
               className="break-keep text-meta text-ink-muted"
               data-testid="memory-admin-reason"
             >
-              {WORKSPACE_SWITCH_ADMIN_ONLY_REASON}
+              {formatMessage("memory.settings.admin")}
             </p>
           </CardBody>
         )}
         <SettingsRow
-          label="팀 기억 켜기"
-          description="끄면 새 요약을 만들지 않고, 에이전트도 기억을 참고하지 않아요."
-          labelId={enabledId.label}
+          label={formatMessage("memory.settings.enable")}
+          description={formatMessage("memory.settings.enableHint")}
+          labelId={enabledId.labelId}
           descriptionId={enabledId.desc}
           keep
         >
@@ -262,7 +251,7 @@ export function MemorySettingsSection({
             testId="memory-workspace-enabled"
             checked={workspace.enabled}
             disabled={workspaceLocked}
-            labelledBy={enabledId.label}
+            labelledBy={enabledId.labelId}
             describedBy={reasonFor(enabledId.desc)}
             onCheckedChange={(next) => {
               if (busy) return;
@@ -278,9 +267,9 @@ export function MemorySettingsSection({
           />
         </SettingsRow>
         <SettingsRow
-          label="팀 기억 잠시 멈추기"
-          description="멈춰 두면 요약 만들기와 참고를 쉬어요. 저장된 요약은 그대로 남아요."
-          labelId={pausedId.label}
+          label={formatMessage("memory.settings.pause")}
+          description={formatMessage("memory.settings.pauseHint")}
+          labelId={pausedId.labelId}
           descriptionId={pausedId.desc}
           keep
         >
@@ -288,7 +277,7 @@ export function MemorySettingsSection({
             testId="memory-workspace-paused"
             checked={workspace.paused}
             disabled={workspaceLocked || !workspace.enabled}
-            labelledBy={pausedId.label}
+            labelledBy={pausedId.labelId}
             describedBy={reasonFor(pausedId.desc)}
             onCheckedChange={(next) => {
               if (busy) return;
@@ -300,14 +289,14 @@ export function MemorySettingsSection({
         {askingEnable && !workspace.enabled && (
           <div
             role="group"
-            aria-label="팀 기억 켜기 확인"
+            aria-label={formatMessage("memory.settings.ask")}
             className="flex min-w-0 flex-col gap-3 p-4"
             data-testid="memory-enable-ask"
           >
             <p className="break-keep text-body font-semibold text-ink">
               {notice.data && !notice.data.summary.configured
-                ? MEMORY_NOTICE_ENABLE_LEAD_UNCONFIGURED
-                : MEMORY_NOTICE_ENABLE_LEAD}
+                ? formatMessage("memory.settings.unconfigured")
+                : formatMessage("memory.settings.review")}
             </p>
             {notice.data ? (
               <MemoryNoticeBody notice={notice.data} />
@@ -316,7 +305,7 @@ export function MemorySettingsSection({
             )}
             {!notice.data && !notice.isPending && (
               <p className="break-keep text-meta text-ink-muted" data-testid="memory-enable-blocked">
-                {MEMORY_NOTICE_ENABLE_BLOCKED}
+                {formatMessage("memory.settings.blocked")}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2">
@@ -333,7 +322,7 @@ export function MemorySettingsSection({
                 }}
                 data-testid="memory-enable-confirm"
               >
-                {MEMORY_NOTICE_ENABLE_CONFIRM}
+                {formatMessage("memory.settings.confirm")}
               </Button>
               <Button
                 type="button"
@@ -342,7 +331,7 @@ export function MemorySettingsSection({
                 onClick={() => setAskingEnable(false)}
                 data-testid="memory-enable-cancel"
               >
-                {MEMORY_RESET_CANCEL}
+                {formatMessage("common.action.cancel")}
               </Button>
             </div>
           </div>
@@ -350,14 +339,14 @@ export function MemorySettingsSection({
       </SettingsSection>
 
       {!(askingEnable && !workspace.enabled) && (
-        <SettingsSection title={MEMORY_NOTICE_TITLE} testId="memory-notice">
+        <SettingsSection title={formatMessage("memory.settings.noticeTitle")} testId="memory-notice">
           <CardBody>
             <MemoryNoticeQueryBody query={notice} />
           </CardBody>
         </SettingsSection>
       )}
 
-      <SettingsSection title={MEMORY_RESET_TITLE} testId="memory-reset-card">
+      <SettingsSection title={formatMessage("memory.settings.resetTitle")} testId="memory-reset-card">
         <CardBody>
           <MemoryResetPanel
             workspaceId={workspaceId}
@@ -368,10 +357,10 @@ export function MemorySettingsSection({
         </CardBody>
       </SettingsSection>
 
-      <SettingsSection title="채널마다">
+      <SettingsSection title={formatMessage("memory.settings.channels")}>
         <SettingsRow
-          label="채널에서 제외하거나 멈추기"
-          description="채널 헤더의 더 보기 메뉴(⋮)에서 기억 설정을 열어요."
+          label={formatMessage("memory.settings.exclude")}
+          description={formatMessage("memory.settings.excludeHint")}
           testId="memory-channel-hint"
         />
       </SettingsSection>

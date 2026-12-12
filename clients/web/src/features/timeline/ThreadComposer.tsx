@@ -45,6 +45,7 @@ import {
   dropDraft,
   peekSent,
   retryDraft,
+  takeSent,
   surfaceKey,
   useAttachmentSurface,
 } from "@/features/attachments/draftStore";
@@ -143,6 +144,8 @@ export function ThreadComposer({
   channels,
   onSent,
   followHint,
+  rowsShown = false,
+  onOccupiedChange,
 }: {
   workspaceId: string;
   channelId: string;
@@ -154,6 +157,13 @@ export function ThreadComposer({
   onSent: () => void;
   /** 처음 답하는 사람에게 입력창 곁에 한 줄로 알릴 말(#5017). 세울지는 호스트가 정한다(`followOnReplyHint`). 없으면 줄이 없다. */
   followHint?: string;
+  /**
+   * 호스트가 이 스레드의 대기 · 실패 줄을 그린다(#6910 W-10 — 스레드 패널). 그러면 대화의 입력창처럼 보내는 순간 글 · 첨부 · 미리 본 그림을 비우고
+   * 잠그지 않는다: 기다림 · 실패 · 다시 보내기 · 지우기 · 연필은 줄이 맡는다. 없으면(받은함 상세) 지금처럼 입력창이 줄을 지켜본다.
+   */
+  rowsShown?: boolean;
+  /** 입력창에 쓰던 글 · 첨부 · 미리 본 그림이 있는가(#6910). 거절된 답글의 연필이 덮지 않게 흐려진다. */
+  onOccupiedChange?: (occupied: boolean) => void;
 }) {
   const { store: expressionStore, cache: expressionCache } = useExpressions();
   // 미리 본 큰 그림은 **이 스레드의 것**이다. 패널은 스레드를 옮겨도 다시 올라오지 않으므로(`key="thread-panel"`) 고른 자리(scope)를 같이 적어 두고,
@@ -306,6 +316,10 @@ export function ThreadComposer({
     return () => window.removeEventListener(THREAD_COMPOSER_SEED_EVENT, onSeed);
   }, [rootId]);
   const tray = useAttachmentSurface(trayKey);
+  const occupied = draft.trim() !== "" || tray.drafts.length > 0 || pendingExpression !== null;
+  useEffect(() => {
+    onOccupiedChange?.(occupied);
+  }, [onOccupiedChange, occupied]);
   const attachTarget = useMemo(
     () => ({ workspaceId, channelId }),
     [workspaceId, channelId]
@@ -412,9 +426,28 @@ export function ThreadComposer({
     if (fresh.length > 0) void line.send(fresh);
 
     const where = scope;
-    setSendingFor(where);
     let ended = false;
     let watch: ThreadReplyWatch | null = null;
+    if (rowsShown) {
+      // 줄이 보내는 중 · 실패를 그린다(#6910): 입력창은 표현 사용 기록만 남긴다. 저장소(초안 · 트레이)는 보낼 때 이미 비웠다 - 확정 때 비우면
+      // 그사이 새로 쓴 글을 지운다. 큰 이모지는 대기 줄이 보낸 때로 스스로 튄다(확정본에 다시 허락하면 두 번 튄다).
+      watch = watchThreadReply(line, rows.map((row) => row.clientMsgId), {
+        store: (index, message) => {
+          expressionStore?.recordSuccess(rows[index].body, message.id);
+        },
+        view: {
+          confirmed: () => undefined,
+          ended: (end) => {
+            if (end.type === "quiet") return;
+            ended = true;
+            if (watch !== null) watchesRef.current.delete(watch);
+          },
+        },
+      });
+      if (!ended) watchesRef.current.add(watch);
+      return;
+    }
+    setSendingFor(where);
     watch = watchThreadReply(
       line,
       rows.map((row) => row.clientMsgId),
@@ -438,8 +471,12 @@ export function ThreadComposer({
             onSent();
           },
           ended: (end) => {
-            ended = true;
-            if (watch !== null) watchesRef.current.delete(watch);
+            // 조용한 기간이 끝나도 지켜보기는 이어 간다(#6910 — #6897 검수): 목록에 남겨 두어야 입력창이 내려갈 때 떼어 내고(`detach`), 그 뒤의
+            // 확정이 이 스레드의 저장소(초안 · 보낸 첨부)를 비운다. 빼 버리면 다시 연 입력창이 같은 첨부를 새 열쇠로 한 번 더 보낸다.
+            if (end.type !== "quiet") {
+              ended = true;
+              if (watch !== null) watchesRef.current.delete(watch);
+            }
             setSendingFor((current) => (current === where ? null : current));
             if (end.type !== "sent") {
               // 조용한 기간이 끝났거나 실패로 남았다: 글 · 첨부는 입력창에 남고 이유는 기존 실패 줄에 선다(지금과 같다).
@@ -500,6 +537,18 @@ export function ThreadComposer({
     failedReplyRef.current = null;
     setError(null);
     sendOnLine(messages, sent, suppressUnfurl, draft.trim());
+    // 줄을 아직 잡지 못했으면(`sendOnLine`이 올리지 않았다) 글을 비우지 않는다 - 보낸 글이 행도 없이 사라지지 않게.
+    if (rowsShown && line !== undefined) {
+      // 대화의 입력창과 같다(#6910): 보낸 글은 대기 줄이 들고 있으니 입력창은 곧바로 빈다. 첨부는 줄의 행이 같은 id 로 다시 싣는다.
+      takeSent(trayKey);
+      clearThreadDraft(workspaceId, rootId, accountSlot);
+      draftRef.current = "";
+      setDraft("");
+      setPicked(null);
+      autocomplete.close();
+      format.dismiss();
+      ref.current?.focus();
+    }
   };
 
   return (

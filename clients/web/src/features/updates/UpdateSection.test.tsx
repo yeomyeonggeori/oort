@@ -255,3 +255,48 @@ describe("설정 전면에서도 다시 시작 예고가 보인다 (#5661 수리
     expect(el.querySelector('[data-testid="settings-restart-notice"]')).toBeNull();
   });
 });
+
+// 지키는 것(#6919): 연결 화면 띠가 로그인 열의 둥근 안내 줄(LoginNoticeRow)로 옮겨 가도 단추의 동작은 그대로다 —
+// 「지금 업데이트」는 설치를 한 번 부르고, 「지금 다시 시작」은 다시 시작을 부른다.
+describe("연결 화면 띠의 단추 (#6919)", () => {
+  async function mountNotice(): Promise<HTMLElement> {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(createElement(UpdateNotice));
+      await Promise.resolve();
+    });
+    return host;
+  }
+
+  it("새 버전이 있으면 「지금 업데이트」가 설치를 부른다", async () => {
+    tauri.install.mockResolvedValue(undefined);
+    act(() => seedUpdateStateForTest({ kind: "available", update: UPDATE }));
+    const el = await mountNotice();
+    const row = q(el, "connect-update-notice") as HTMLElement | null;
+    expect(row?.getAttribute("data-inline-banner-variant")).toBe("band");
+    const button = row?.querySelector("button");
+    expect(button?.textContent).toBe("지금 업데이트");
+    expect(button?.className.split(/\s+/)).toContain("onboarding-action-sm");
+    await act(async () => {
+      button?.click();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(tauri.install).toHaveBeenCalledTimes(1));
+  });
+
+  it("설치를 마쳤으면 「지금 다시 시작」이 다시 시작을 부른다", async () => {
+    tauri.relaunch.mockResolvedValue(undefined);
+    act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, null));
+    const el = await mountNotice();
+    const button = q(el, "connect-update-notice")?.querySelector("button");
+    expect(button?.textContent).toBe("지금 다시 시작");
+    await act(async () => {
+      button?.click();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(tauri.relaunch).toHaveBeenCalledTimes(1));
+    expect(tauri.install).not.toHaveBeenCalled();
+  });
+});

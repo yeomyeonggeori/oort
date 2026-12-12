@@ -1887,6 +1887,7 @@ export function ChatShell() {
               onPencilPending={stressCount > 0 ? undefined : onPencilPending}
               pencilBlocked={composerOccupied}
               onDiscardAllPending={stressCount > 0 ? undefined : timeline.discardAll}
+              discardablePendingCount={timeline.discardableCount}
               channelKind={channel?.kind}
               viewingThreadId={thread !== null && !workPanelOpen && windowForeground ? thread.id : null}
               channelName={label}

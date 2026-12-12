@@ -1739,6 +1739,64 @@ export const catalog: MessageCatalog = {
       "value": "打开设置 › 设备"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "收起"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "收起回应"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "再显示 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 个回应"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2777,6 +2835,677 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
+    }
+  ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "我的外部智能体 · 未加入此频道"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "未加入此频道的我的智能体"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "申请加入频道"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "谁可以调用"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "最初只有你。加入后可以按频道更改。"
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "连接你在其他服务中使用的智能体。"
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "加入后，"
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 可按频道更改。"
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "申请加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "此频道内的工作区管理员批准后即可加入。最初只有你能调用。"
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "连接你在其他服务中使用的智能体，然后申请将其添加到此频道。"
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "连接后可申请加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "申请加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "连接外部智能体"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 0,
+      "value": "现在可以私聊 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")。频道内需先获准添加。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "这是你刚才查看的频道。"
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "你不能批准自己的申请。由此频道内的其他工作区管理员决定。"
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "请在桌面端操作"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "连接你在其他地方使用的智能体。"
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "成员个人外部连接注册已关闭。开启后，你和其他成员都可连接自己的智能体。"
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "此工作区已关闭成员个人外部连接注册。所有者或管理员启用后即可连接。"
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 0,
+      "value": "与 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 私聊"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "私聊无需批准。即使不提及也会回复。"
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "如要加入频道，请从“我的工具”卡片申请。"
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "连接后可打开私聊。"
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "立即在私聊中试用"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "还没有智能体。"
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "可连接你在其他服务中使用的智能体并申请加入此频道。"
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "此频道有访客，申请卡片会注明。"
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "请 Kometto “连接我的智能体”，即可在桌面端从卡片开始。"
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "在桌面应用中打开此频道。"
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "在输入框中输入 @，选择底部的“连接我的智能体”。"
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "需要在对方服务的设置中粘贴地址并授权，因此无法在手机上开始。"
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "请在桌面端连接"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "最初仅限我"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "最初仅限 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "也可稍后从“我的工具”卡片申请。"
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载你的智能体。"
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "所有者或管理员启用后即可在此开始。"
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "由所有者和管理员添加频道成员。你可以申请添加自己的智能体。"
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "我的外部智能体"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "此频道没有可调用的智能体。"
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 0,
+      "value": "已申请将 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 添加到此频道。批准后即可在此调用。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "你未加入此频道，无法申请。"
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "当前离线，无法开始连接。"
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "无法打开私聊。已连接。请检查网络后重试。"
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "正在打开"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的个人智能体 · 仅所有者可申请"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 0,
+      "value": "已向 "
+    },
+    {
+      "type": 1,
+      "value": "member"
+    },
+    {
+      "type": 0,
+      "value": " 推荐“连接外部智能体”卡片"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的个人智能体"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 0,
+      "value": "仅限 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "连接你在其他地方使用的智能体"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 0,
+      "value": "这是 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的个人智能体，使用 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的订阅在 oort 之外的服务中运行。"
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · 我的个人智能体，在 oort 外运行"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "此频道内的工作区管理员批准后即可加入。不能批准自己的申请。"
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "请在桌面端连接。打开此卡片即可开始。"
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 0,
+      "value": "申请将 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 添加到 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "Kometto 的建议"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "成员个人外部连接注册"
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "申请添加"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "申请卡片会发布到该频道。频道内的工作区管理员批准后即可加入。"
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "申请人"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 0,
+      "value": "申请将 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 添加到频道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 0,
+      "value": "申请将 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 添加到频道？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "读取范围"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "加入频道后也仅在被调用时运行，不读取历史消息。"
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "你不能批准自己的申请。"
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "发送申请"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "申请发送失败。请检查网络后重试。"
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 0,
+      "value": "已申请将 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 添加到此频道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "前往设置启用"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/智能体"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "连接我的智能体 · 不会发送消息"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "团队 AI"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "团队共用的连接仍在 AI 页面的“外部连接”中创建。"
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "连接我的智能体"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "等待批准"
     }
   ],
   "hostedAgents.list.create": [
@@ -7567,6 +8296,21 @@ export const catalog: MessageCatalog = {
       "value": " 条"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 0,
+      "value": "正在其他窗口中发送的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条消息不会被删除"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 0,
@@ -7580,6 +8324,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 条未发送的消息吗？"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "正在其他窗口中发送，暂时无法删除"
     }
   ],
   "timeline.send.failedCount": [

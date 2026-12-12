@@ -3,5 +3,9 @@
   "chat.typing.two": "{name} et {second} sont en train d'écrire",
   "chat.typing.many": "{name} et {count, plural, one {# autre} other {# autres}} sont en train d'écrire",
   "chat.personalCall.destination": "Votre Mac · {host} · {tool}",
-  "chat.personalCall.openDeviceSettings": "Ouvrir Réglages › Appareils"
+  "chat.personalCall.openDeviceSettings": "Ouvrir Réglages › Appareils",
+  "chat.row.reactionMore": "{count, plural, one {+#} other {+#}}",
+  "chat.row.reactionMoreLabel": "{count, plural, one {Afficher # réaction de plus} other {Afficher # réactions de plus}}",
+  "chat.row.reactionCollapse": "Réduire",
+  "chat.row.reactionCollapseLabel": "Réduire les réactions"
 }

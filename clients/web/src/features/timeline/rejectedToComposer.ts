@@ -1,6 +1,6 @@
 import type { Message } from "@momo/core/lib/api";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
-import { seedComposerText } from "@/features/chat/draftStore";
+import { seedComposerText, seedThreadComposerText } from "@/features/chat/draftStore";
 import { adoptSentAttachments, surfaceKey } from "@/features/attachments/draftStore";
 
 // =============================================================================
@@ -29,6 +29,21 @@ export function returnRejectedToComposer(row: PendingMessage, deps: RejectedToCo
   if (row.body.trim() !== "" && !seedComposerText(deps.workspaceId, row.channelId, row.body)) return false;
   const quoted = row.replyToId === undefined ? undefined : deps.findQuoted(row.replyToId);
   if (quoted !== undefined) deps.setQuote(quoted);
+  deps.discard(row.clientMsgId);
+  return true;
+}
+
+/**
+ * 스레드 패널의 거절된 답글(답하려던 글이 그사이 없어짐, #6910 W-10 ②): 글 · 첨부를 **그 스레드의 입력창**으로 돌리고 줄을 지운다. 규칙은 위와
+ * 같다 - 입력창에 쓰던 것이 있으면 덮지 않고, 다 받아들여진 뒤에만 지운다. 첨부 트레이는 스레드의 열쇠(뿌리까지)다.
+ */
+export function returnRejectedReplyToThreadComposer(
+  row: PendingMessage,
+  deps: { readonly workspaceId: string; readonly rootId: string; readonly slot: number; readonly occupied: boolean; readonly discard: (clientMsgId: string) => unknown }
+): boolean {
+  if (deps.occupied) return false;
+  if (!adoptSentAttachments(surfaceKey(deps.workspaceId, row.channelId, deps.rootId, deps.slot), row.attachments ?? [])) return false;
+  if (row.body.trim() !== "" && !seedThreadComposerText(deps.rootId, row.body).accepted) return false;
   deps.discard(row.clientMsgId);
   return true;
 }

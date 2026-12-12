@@ -49,6 +49,8 @@
   "timeline.send.discardAllTitle": "{count, plural, one {¿Eliminar # mensaje sin enviar?} other {¿Eliminar # mensajes sin enviar?}}",
   "timeline.send.discardAllBody": "Solo se eliminan en este dispositivo. No se puede deshacer.",
   "timeline.send.discardAllConfirm": "{count, plural, one {Eliminar # mensaje} other {Eliminar # mensajes}}",
+  "timeline.send.discardBlockedElsewhere": "Se está enviando desde otra ventana, así que no se puede eliminar ahora",
+  "timeline.send.discardAllSkipped": "{count, plural, one {No se eliminará # mensaje que se está enviando desde otra ventana} other {No se eliminarán # mensajes que se están enviando desde otra ventana}}",
   "timeline.send.cancel": "Cancelar",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

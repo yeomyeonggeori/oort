@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from "react";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import {
@@ -96,7 +98,7 @@ afterEach(() => {
 async function render(
   options: { role?: "member" | "guest" | "admin"; route?: string; mobile?: boolean } = {}
 ) {
-  const view = mount(createElement(MemoryBrowserRoute), {
+  const view = mount(<LocaleProvider locale={await koreanLocale()}><MemoryBrowserRoute /></LocaleProvider>, {
     role: options.role ?? "member",
     route: options.route ?? "/memory",
     mobile: options.mobile === true,
@@ -280,7 +282,11 @@ describe("기억 브라우저: 오프라인", () => {
     // 캐시된 목록은 계속 보인다.
     expect(rows(host)).toHaveLength(1);
     expect(byTestId(host, "memory-detail-edit")).toBeNull();
-    expect(byTestId(host, "memory-detail-reason")?.textContent).toContain("You're offline, so you can't change this right now.");
+    expect(byTestId(host, "memory-detail-reason")?.textContent).toContain("오프라인이라 지금은 바꿀 수 없어요.");
+    unmount();
+    const english = mount(<MemoryBrowserRoute />, { route: `/memory?item=${ITEM}` });
+    await waitUntil(has(english.host, "memory-detail-reason"), "English offline reason");
+    expect(byTestId(english.host, "memory-detail-reason")?.textContent).toContain("You're offline, so you can't change this right now.");
     vi.restoreAllMocks();
   });
 });
@@ -508,4 +514,23 @@ describe("기억 브라우저: 잊기", () => {
     await waitUntil(has(host, "memory-detail-gone"), "gone notice");
     expect(byTestId(host, "memory-detail-gone")).not.toBeNull();
   });
+});
+
+it.each([
+  ["empty", "/memory", "No memories yet."],
+  ["no-match", "/memory?q=query", "Clear filters"],
+  ["error", "/memory", "Couldn’t load memories."],
+  ["row", "/memory", "Edited by Unknown member"],
+])("English memory list: %s", async (state, route, expected) => {
+  listChannels.mockResolvedValue([]);
+  if (state === "error") listMemoryItems.mockRejectedValue(new Error("offline"));
+  else listMemoryItems.mockResolvedValue({
+    items: state === "row" ? [item({ body: "Notes", editedByMemberId: "missing" })] : [],
+  });
+  const locale = await koreanLocale();
+  await locale.setPreference("en-US");
+  const { host } = mount(<LocaleProvider locale={locale}><MemoryBrowserRoute /></LocaleProvider>, { route });
+  await waitUntil(has(host, `memory-browser-${state}`), state);
+  expect(host.textContent).toContain(expected);
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
 });

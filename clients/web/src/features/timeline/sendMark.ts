@@ -114,13 +114,50 @@ export function nextSendMarkAt(
 }
 
 /**
- * 기다리는 글을 줄의 메뉴에서 지울 수 있나: 10초가 지난 뒤 메뉴에 서고(`offered`), 요청이 날아가 있는 동안에는 눌리지 않는다(`enabled`).
+ * 다른 창의 요청이 나가 있는 글인가(#6920). 코어 줄 기록의 값(`inFlightElsewhere`) 그대로다 — 화면이 표지의 수명을 셈하지 않는다. 이 글의
+ * 지우기는 꺼진 모양이다(코어가 지우기를 거절한다). 요청이 끝나면 값이 꺼지고 다시 켜진다.
+ */
+export function discardBlockedElsewhere(entry: SendEntry | undefined): boolean {
+  return entry?.inFlightElsewhere === true;
+}
+
+/**
+ * 기다리는 글을 줄의 메뉴에서 지울 수 있나: 10초가 지난 뒤 메뉴에 서고(`offered`), 요청이 날아가 있는 동안에는(이 창이든 다른 창이든,
+ * #6920) 눌리지 않는다(`enabled`).
  */
 export function waitingDiscardable(entry: SendEntry | undefined, now: number): { offered: boolean; enabled: boolean } {
   if (entry === undefined) return { offered: false, enabled: false };
   const active = entry.stage === "queued" || entry.stage === "sending" || entry.stage === "waiting";
   if (!active || now - entry.firstSentAt < SEND_QUIET_MS) return { offered: false, enabled: false };
-  return { offered: true, enabled: entry.stage !== "sending" };
+  return { offered: true, enabled: entry.stage !== "sending" && !discardBlockedElsewhere(entry) };
+}
+
+/** 좁은 창의 잇단 실패 줄 판정에 드는 한 항목. 대기 줄이 아닌 항목(확정된 글 · 날짜 · 안 읽음 줄)은 `id: null`이다. */
+export interface SendStackItem {
+  readonly id: string | null;
+  /** 실패한 대기 줄인가(`isFailedRow`). */
+  readonly failed: boolean;
+  /** 이름 줄(묶음의 머리)인가. */
+  readonly startsGroup: boolean;
+}
+
+/**
+ * 이 줄이 좁은 창에서 위 여백 +10을 받는가(#6852 예외 ②, 시안 3판): 자기가 실패한 이어지는 줄이고, 바로 위 항목이 실패한 대기 줄이다.
+ * 이름 줄은 받지 않는다(그 위가 실패한 줄이어도). 혼자 실패한 줄도 그대로다. 바로 위의 이름 줄이 실패했으면 그 아래 첫 이어지는 줄부터 받는다.
+ */
+export function stacksOnFailedAbove(aboveFailed: boolean, item: Pick<SendStackItem, "failed" | "startsGroup">): boolean {
+  return aboveFailed && item.failed && !item.startsGroup;
+}
+
+/** 목록에서 위 여백 +10을 받는 대기 줄의 열쇠들(대화 화면 · 시험대가 같은 판정을 읽는다). 바로 위가 대기 줄이 아니면 끊긴다. */
+export function stackedFailedIds(items: Iterable<SendStackItem>): Set<string> {
+  const out = new Set<string>();
+  let aboveFailed = false;
+  for (const item of items) {
+    if (item.id !== null && stacksOnFailedAbove(aboveFailed, item)) out.add(item.id);
+    aboveFailed = item.id !== null && item.failed;
+  }
+  return out;
 }
 
 /**

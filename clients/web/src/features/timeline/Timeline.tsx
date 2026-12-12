@@ -88,6 +88,10 @@ import {
 } from "./MessageRow";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
+import { bubbleViews } from "./bubbleRows";
+import { WEB_BUBBLES_BUILD_FLAG } from "@/lib/env";
+import { memberFor } from "@/features/workspace/useWorkspace";
+import { stackedFailedIds } from "./sendMark";
 import { isFailedRow, type SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
@@ -314,6 +318,7 @@ export function Timeline({
   onPencilPending,
   pencilBlocked = false,
   onDiscardAllPending,
+  discardablePendingCount,
   loadCause = null,
   onAddMember,
   canConnectAgent = false,
@@ -426,6 +431,8 @@ export function Timeline({
   pencilBlocked?: boolean;
   /** 알약의 「모두 지우기」(#6852 W-9 ②) — 확인은 행이 한 번 받는다. 없으면 단추를 그리지 않는다. */
   onDiscardAllPending?: () => void;
+  /** 「모두 지우기」가 지금 지울 글의 수(#6920). 다른 창이 보내는 중인 글은 빠진다. 확인 창이 이 수를 말한다. */
+  discardablePendingCount?: number;
   /** `status` 가 `error` 일 때 그 실패가 말하는 원인(#5221). 연결 쪽 원인이 아니면 `null`. */
   loadCause?: ConnectionCause | null;
   /**
@@ -617,6 +624,19 @@ export function Timeline({
   // 잘못 센다. 가상 목록의 인덱스에서 이웃을 읽지 않는 까닭은 `firstItemIndex` 가 앞에 쌓인 행에 따라 움직이기 때문이다. 에이전트의 답이 이 표의
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
+
+  // 말풍선 꼴(ADR-0189 증보 8 D-2, 개발 스위치 뒤 · 이 조각은 DM만). 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
+  const bubbles = useMemo(() => {
+    if (!WEB_BUBBLES_BUILD_FLAG || channelKind !== "dm" || !myMemberIdForFold) return null;
+    return bubbleViews(items, {
+      viewerMemberId: myMemberIdForFold,
+      conversation: dmGroup ? "groupDm" : "dm",
+      serverOffsetMs,
+      authorKindOf: (message) => memberFor(directory, message.authorMemberId)?.kind,
+      hasReactions: (message) => chipsFor(reactions ?? {}, message.id, myMemberIdForFold).length > 0,
+      hasThreadRow: (message) => rollupFor(message) !== null,
+    });
+  }, [items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
 
   // ADR-0155 — 끝난 것을 **본** run 들. 여기서 한 번 구독하고 행에는 boolean 하나만
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 화면의 모든 줄이 다시 그려지고,
@@ -813,17 +833,18 @@ export function Timeline({
   // 하단 필이 센다. 사유는 `navigation.ts` (a)/(b).
   const unreadJumpCount = countUnreadJump(unreadCount);
   const unreadDividerIndex = unreadDividerIndexOf(items);
-  // 좁은 창에서 실패한 이어지는 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(#6852 예외 ②): 바로 위 항목도 실패한 대기 줄인 줄.
-  const stackedPendingIds = useMemo(() => {
-    const out = new Set<string>();
-    let previousFailed = false;
-    for (const item of items) {
-      const failedRow = item.kind === "pending" && isFailedRow(item.pending);
-      if (failedRow && previousFailed && !item.startsGroup) out.add(item.pending.clientMsgId);
-      previousFailed = failedRow;
-    }
-    return out;
-  }, [items]);
+  // 좁은 창에서 실패한 이어지는 줄이 잇달아 있으면 둘째 줄부터 위 여백 +10(#6852 예외 ②): 판정은 `sendMark.ts`의 `stackedFailedIds` 하나다.
+  const stackedPendingIds = useMemo(
+    () =>
+      stackedFailedIds(
+        items.map((item) =>
+          item.kind === "pending"
+            ? { id: item.pending.clientMsgId, failed: isFailedRow(item.pending), startsGroup: item.startsGroup }
+            : { id: null, failed: false, startsGroup: false }
+        )
+      ),
+    [items]
+  );
   const firstItemIndexRef = useRef(firstItemIndex);
   firstItemIndexRef.current = firstItemIndex;
   const unreadIndexRef = useRef(unreadDividerIndex);
@@ -1174,6 +1195,7 @@ export function Timeline({
                     : undefined
                 }
                 resendableCount={resendablePendingCount}
+                discardableCount={discardablePendingCount}
                 onResendAll={onResendAllPending}
                 onDiscardAll={onDiscardAllPending}
               />
@@ -1196,6 +1218,7 @@ export function Timeline({
             <MessageRow
               message={item.message}
               startsGroup={item.startsGroup}
+              bubble={bubbles?.get(item.key)}
               directory={directory}
               unfurls={unfurlsFor(unfurls ?? {}, item.message.id)}
               playEntrance={isPlayEntrance?.(item.message.id) ?? false}

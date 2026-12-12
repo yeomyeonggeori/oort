@@ -322,3 +322,39 @@ describe("#5662 M3 — ChatShell은 옛 쪽 실패와 「다시 시도」를 목
     expect(document.querySelector("[data-testid='timeline-older-error']")).toBeNull();
   });
 });
+
+// #6930: 「모두 지우기」가 지울 수(다른 창이 보내는 중인 글을 뺀 수)는 훅 → `ChatShell` → `Timeline` → 대기 줄로 간다. 셸의 넘기는 줄
+// (`discardablePendingCount={timeline.discardableCount}`)이 빠지면 대기 줄은 실패한 수로 떨어진다(타입 오류도 다른 시험의 실패도 없다).
+describe("#6930 — ChatShell은 훅의 「지울 수」를 대기 줄까지 넘긴다", () => {
+  const failedRow = (clientMsgId: string, createdAtMs: number): PendingMessage => ({
+    clientMsgId,
+    channelId: CHANNEL,
+    authorMemberId: ME,
+    body: `보내지 못한 글 ${clientMsgId}`,
+    createdAtMs,
+    sinceSeq: 2,
+    status: "failed",
+  });
+  function hookFails(discardableCount: number): void {
+    timelineOver.value = {
+      state: { messages: [FIRST, BOUNDARY], oldestSeq: 1, newestSeq: 2 },
+      pending: [failedRow("failed-a", at(49, 0)), failedRow("failed-b", at(49, 10))],
+      discardableCount,
+    };
+  }
+  const discardAll = () => document.querySelector<HTMLButtonElement>("[data-testid='pending-discard-all']");
+
+  it("훅이 지울 글이 0이라 말하면(둘 다 다른 창이 보내는 중) 「모두 지우기」가 꺼진다", () => {
+    hookFails(0);
+    mountShell();
+    expect(discardAll()).not.toBeNull();
+    expect(discardAll()?.disabled).toBe(true);
+  });
+
+  it("대조: 훅이 지울 글이 2라 말하면 「모두 지우기」가 켜진다", () => {
+    hookFails(2);
+    mountShell();
+    expect(discardAll()).not.toBeNull();
+    expect(discardAll()?.disabled).toBe(false);
+  });
+});

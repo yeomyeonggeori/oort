@@ -10,6 +10,7 @@ import {
   type SendStore,
 } from "@momo/core/features/connection/sendQueueRunner";
 import {
+  countDiscardableSends,
   dueSends,
   findSend,
   isActiveStage,
@@ -72,6 +73,11 @@ export interface SendLine {
   /** 이 대화의 실패한 글(거절 포함)을 모두 이 기기에서 지운다(#6852 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수. */
   discardAll(channelId: string): number;
   /**
+   * 「모두 지우기」가 지금 지울 글의 수(#6920). `discardAll`과 같은 글을 같은 판정으로 센다: 다른 창이 보내는 중인 글(코어 줄 기록의
+   * `inFlightElsewhere`)은 빠진다. 확인 창은 이 수를 말한다.
+   */
+  discardableCount(channelId: string): number;
+  /**
    * 줄이 든 이 글의 기록(단계 · 이번 5분이 시작된 때 · 시도 수 · 이유, #6852). 줄이 모르는 글이면 `undefined`. 글 옆의 표시(시계 · 점 ·
    * 실패 아이콘 · 연필)가 이것만 읽는다 - 행의 `status`는 스스로 다시 보내는 동안 내내 보내는 중이다.
    */
@@ -87,6 +93,8 @@ export interface SendLine {
    * 들지 않는다(#6897): 같은 줄을 타지만 대화 화면에 서지 않는다.
    */
   rowsFor(channelId: string): PendingMessage[];
+  /** 한 스레드의 답글 행, 보낸 차례대로(#6910 W-10). 스레드 패널이 대화와 같은 대기 · 실패 줄(`PendingRow`)로 그린다. */
+  rowsForThread(channelId: string, rootId: string): PendingMessage[];
   /**
    * 이 글이 줄에서 어디쯤인가(#6897, 스레드 입력창이 읽는다). 날아가거나 다시 나갈 글은 `active`, 실패로 남은 글은 `failed` · `rejected`,
    * 줄이 모르는 글(확정 · 지움 · 사라짐)은 `null`.
@@ -115,6 +123,9 @@ export interface SendLineOptions {
 }
 
 const OWNER_KEY = "momo.send-owner.v1";
+
+/** 다른 창이 보내는 중인 글이 있는 동안 코어의 값을 다시 읽는 간격(#6920). 저장소 사건이 없는 끝(다른 창이 사라짐)을 이 안에 알아챈다. */
+const ELSEWHERE_RECHECK_MS = 1_000;
 
 function randomId(): string {
   try {
@@ -360,6 +371,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     }
     emit({ type: "changed" });
     wakeWaiters();
+    recheckElsewhere();
   }
 
   const deps: SendRunnerDeps = {
@@ -396,6 +408,29 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   };
   const runner: SendQueueRunner = startSendQueue(deps);
 
+  // 다른 창이 보내는 중인 글(#6920): 코어 줄 기록의 `inFlightElsewhere`는 읽을 때마다 저장소를 보는 값이라 이 줄에는 사건이 없다. 다른 창이
+  // 요청을 내거나 끝내면 저장소 사건이 오고, 다른 창이 사라지면(표지의 수명이 다하면) 사건이 없다. 그래서 저장소 사건마다, 그리고 켜진 글이
+  // 있는 동안만 짧게 다시 읽고, 값이 바뀌면 화면에 알린다. 판정은 코어의 값 그대로다(화면이 수명을 셈하지 않는다).
+  let elsewhere = "";
+  let elsewhereTimer: ReturnType<typeof setTimeout> | null = null;
+  function recheckElsewhere(): void {
+    if (elsewhereTimer !== null) {
+      clearTimeout(elsewhereTimer);
+      elsewhereTimer = null;
+    }
+    if (stopped) return;
+    const next = runner
+      .queue()
+      .entries.filter((entry) => entry.inFlightElsewhere === true)
+      .map((entry) => entry.clientMsgId)
+      .join("\n");
+    if (next !== "") elsewhereTimer = setTimeout(recheckElsewhere, ELSEWHERE_RECHECK_MS);
+    if (next === elsewhere) return;
+    elsewhere = next;
+    emit({ type: "changed" });
+  }
+  const onStorage = (): void => recheckElsewhere();
+
   // 기기의 온라인이 바뀌면 화면도 다시 읽는다(#6852): 오프라인이면 점 대신 시계만 선다.
   const onOnline = (): void => {
     runner.deviceOnlineChanged(true);
@@ -408,6 +443,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   if (typeof window !== "undefined") {
     window.addEventListener(BROWSER_ONLINE_EVENT, onOnline);
     window.addEventListener(BROWSER_OFFLINE_EVENT, onOffline);
+    window.addEventListener("storage", onStorage);
   }
   let socket: boolean | null = null;
 
@@ -421,6 +457,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     runner.restore(fresh);
     for (const one of fresh) restatus(one.row.clientMsgId);
     emit({ type: "changed" });
+    recheckElsewhere();
   }
 
   function rowsFor(channelId: string): PendingMessage[] {
@@ -432,6 +469,15 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     return out.sort((a, b) => a.createdAtMs - b.createdAtMs);
   }
 
+  function rowsForThread(channelId: string, rootId: string): PendingMessage[] {
+    const root = rootId.toLowerCase();
+    const out: PendingMessage[] = [];
+    for (const row of rows.values()) {
+      if (row.channelId === channelId && row.rootId?.toLowerCase() === root && !hidden.has(row.clientMsgId)) out.push(row);
+    }
+    return out.sort((a, b) => a.createdAtMs - b.createdAtMs);
+  }
+
   function stop(): void {
     if (stopped) return;
     stopped = true;
@@ -439,6 +485,11 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     if (typeof window !== "undefined") {
       window.removeEventListener(BROWSER_ONLINE_EVENT, onOnline);
       window.removeEventListener(BROWSER_OFFLINE_EVENT, onOffline);
+      window.removeEventListener("storage", onStorage);
+    }
+    if (elsewhereTimer !== null) {
+      clearTimeout(elsewhereTimer);
+      elsewhereTimer = null;
     }
     for (const waiter of waiters) waiter.resolve();
     waiters.clear();
@@ -489,7 +540,15 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       let gone = 0;
       for (const row of rowsFor(channelId)) {
         const entry = findSend(runner.queue(), row.clientMsgId);
-        if (entry === undefined || isActiveStage(entry.stage)) continue;
+        if (entry === undefined) {
+          // 멈춘 줄이 세운 실패 행(#6897)은 줄의 기록이 없다: 하나씩 지울 때(`discard`)와 같이 기억에서만 뺀다(#6910).
+          if (stopped && row.status === "failed") {
+            forget(row.clientMsgId);
+            gone += 1;
+          }
+          continue;
+        }
+        if (isActiveStage(entry.stage)) continue;
         if (!runner.discard(row.clientMsgId).discarded) continue;
         forget(row.clientMsgId);
         gone += 1;
@@ -499,6 +558,17 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
         wakeWaiters();
       }
       return gone;
+    },
+    discardableCount(channelId) {
+      // `discardAll`과 같은 글(이 대화의 행 · 스레드 답글과 감춘 행은 빠짐)을 걷는다. 줄의 기록이 있는 글은 코어의 셈(`countDiscardableSends`)이다.
+      let orphans = 0;
+      const entries: SendEntry[] = [];
+      for (const row of rowsFor(channelId)) {
+        const entry = findSend(runner.queue(), row.clientMsgId);
+        if (entry !== undefined) entries.push(entry);
+        else if (stopped && row.status === "failed") orphans += 1;
+      }
+      return orphans + countDiscardableSends(entries);
     },
     entryFor(clientMsgId) {
       return findSend(runner.queue(), clientMsgId);
@@ -535,6 +605,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       restore(readStoredSends(key.workspaceId, key.memberId, Date.now(), key.slot, channelId));
     },
     rowsFor,
+    rowsForThread,
     stateOf(clientMsgId) {
       const entry = findSend(runner.queue(), clientMsgId);
       if (entry !== undefined) return isActiveStage(entry.stage) ? "active" : entry.stage === "rejected" ? "rejected" : "failed";

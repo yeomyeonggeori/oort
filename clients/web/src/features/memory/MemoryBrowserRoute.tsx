@@ -10,39 +10,16 @@ import { Input } from "@/design/ui/input";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { memberFor, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import type { MemoryItem } from "@momo/core/features/memory/model";
 import {
-  BROWSER_ALL_CHANNELS,
-  BROWSER_ALL_KINDS,
-  BROWSER_BACK_TO_LIST,
-  BROWSER_EMPTY_DETAIL,
-  BROWSER_EMPTY_HEADLINE,
-  BROWSER_LEAD,
-  BROWSER_OFFLINE,
-  BROWSER_LOAD_MORE,
-  BROWSER_NO_MATCH_DETAIL,
-  BROWSER_NO_MATCH_HEADLINE,
-  BROWSER_PAUSED_LINK,
-  BROWSER_PAUSED_NOTICE,
-  BROWSER_PERSONAL_SPACE,
-  BROWSER_PICK_ONE,
-  BROWSER_SEARCH_LABEL,
-  BROWSER_SEARCH_NOTE,
-  BROWSER_SEARCH_PLACEHOLDER,
-  BROWSER_TITLE,
   MEMORY_KIND_OPTIONS,
   MEMORY_STATUS_OPTIONS,
   isMemoryKind,
   isMemoryStatus,
   itemReadError,
-  memoryKindLabel,
 } from "@momo/core/features/memory/browser";
-import {
-  TIMELINE_VIEW_LIST,
-  TIMELINE_VIEW_TIMELINE,
-} from "@momo/core/features/memory/timeline";
 import { DecisionTimeline } from "./DecisionTimeline";
 import { MemoryItemDetailPane } from "./MemoryItemDetailPane";
 import {
@@ -68,13 +45,11 @@ import { useMemoryItemList, useMemorySettings } from "./useMemory";
 const ROW_CLASS =
   "flex w-full min-w-0 flex-col gap-1 border-b border-line px-4 py-3 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring";
 
-const DAY = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric" });
-
 export function MemoryBrowserRoute() {
   const { workspaceId } = useSession();
   const { isMobile } = useShellNav();
   const offline = useOffline();
-  const formatMessage = useFormatMessage();
+  const { formatMessage, formatDate } = useLocaleService();
   const settingsLinkRef = useRef<HTMLAnchorElement | null>(null);
   const [params, setParams] = useSearchParams();
   const channelId = params.get("channel") ?? "";
@@ -150,9 +125,16 @@ export function MemoryBrowserRoute() {
   const readError = list.isError ? itemReadError(list.error, "list") : null;
 
   function itemChannelLabel(item: MemoryItem): string {
-    if (item.spaceKind === "personal") return BROWSER_PERSONAL_SPACE;
+    if (item.spaceKind === "personal") return formatMessage("memory.browser.personal");
     const name = channelNames.get(item.channelId.toLowerCase());
-    return name !== undefined && name !== "" ? `# ${name}` : "채널";
+    return name !== undefined && name !== "" ? `# ${name}` : formatMessage("memory.browser.channel");
+  }
+
+  function editorLabel(memberId: string): string {
+    const name = memberFor(directory, memberId)?.displayName;
+    return name === undefined
+      ? formatMessage("memory.browser.unknownEditor")
+      : formatMessage("memory.browser.edited", { name });
   }
 
   const showDetail = itemId !== null;
@@ -165,7 +147,7 @@ export function MemoryBrowserRoute() {
         <div className="flex w-full items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
-            <h1 className="text-body font-semibold">{BROWSER_TITLE}</h1>
+            <h1 className="text-body font-semibold">{formatMessage("memory.browser.title")}</h1>
           </div>
           <Button
             asChild
@@ -190,13 +172,13 @@ export function MemoryBrowserRoute() {
           className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-muted px-4 py-2"
           data-testid="memory-browser-paused"
         >
-          <p className="break-keep text-meta text-ink">{BROWSER_PAUSED_NOTICE}</p>
+          <p className="break-keep text-meta text-ink">{formatMessage("memory.browser.paused")}</p>
           <Link
             to={MEMORY_SETTINGS_PATH}
             state={memorySettingsLinkState("memory")}
             className="text-meta text-ink underline underline-offset-2 press focus-visible:focus-ring"
           >
-            {BROWSER_PAUSED_LINK}
+            {formatMessage("memory.browser.settings")}
           </Link>
         </div>
       )}
@@ -205,7 +187,7 @@ export function MemoryBrowserRoute() {
         <InlineBanner
           tone="neutral"
           message={notice}
-          actionLabel="닫기"
+          actionLabel={formatMessage("common.action.close")}
           onAction={() => setNotice(null)}
           testId="memory-browser-notice"
         />
@@ -214,7 +196,7 @@ export function MemoryBrowserRoute() {
       {offline && (
         <InlineBanner
           tone="neutral"
-          message={BROWSER_OFFLINE}
+          message={formatMessage("memory.browser.offline")}
           testId="memory-browser-offline"
         />
       )}
@@ -222,7 +204,7 @@ export function MemoryBrowserRoute() {
       <div className="flex min-h-0 flex-1">
         {showList && (
           <section
-            aria-label="기억 목록"
+            aria-label={formatMessage("memory.browser.list")}
             className={cn(
               "flex min-h-0 min-w-0 flex-col",
               isMobile ? "flex-1" : "w-pane-picker shrink-0 border-r border-line"
@@ -232,14 +214,14 @@ export function MemoryBrowserRoute() {
             <div className="flex flex-col gap-2 border-b border-line px-4 py-3">
               <div
                 role="group"
-                aria-label="보기 방식"
+                aria-label={formatMessage("memory.browser.view")}
                 className="flex gap-2"
                 data-testid="memory-browser-views"
               >
                 {(
                   [
-                    { value: null, label: TIMELINE_VIEW_LIST },
-                    { value: "timeline", label: TIMELINE_VIEW_TIMELINE },
+                    { value: null, label: formatMessage("memory.browser.listView") },
+                    { value: "timeline", label: formatMessage("memory.browser.timeline") },
                   ] as const
                 ).map((view) => {
                   const active = (view.value === "timeline") === timelineView;
@@ -259,26 +241,26 @@ export function MemoryBrowserRoute() {
                   );
                 })}
               </div>
-              <p className="break-keep text-meta text-ink-muted">{BROWSER_LEAD}</p>
+              <p className="break-keep text-meta text-ink-muted">{formatMessage("memory.browser.lead")}</p>
               {!timelineView && (
               <Input
                 type="search"
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
-                aria-label={BROWSER_SEARCH_LABEL}
-                placeholder={BROWSER_SEARCH_PLACEHOLDER}
+                aria-label={formatMessage("memory.browser.search")}
+                placeholder={formatMessage("memory.browser.placeholder")}
                 data-testid="memory-browser-search"
               />
               )}
               <div className="grid grid-cols-2 gap-2">
                 <ListboxSelect
-                  aria-label="채널"
+                  aria-label={formatMessage("memory.browser.channel")}
                   className="col-span-2"
                   value={channelId}
                   onValueChange={(next) => setParam("channel", next)}
-                  placeholder={BROWSER_ALL_CHANNELS}
+                  placeholder={formatMessage("memory.browser.allChannels")}
                   options={[
-                    { value: "", label: BROWSER_ALL_CHANNELS },
+                    { value: "", label: formatMessage("memory.browser.allChannels") },
                     ...channels.groups.channels.map((channel) => ({
                       value: channel.id,
                       label: `# ${channel.name}`,
@@ -288,24 +270,24 @@ export function MemoryBrowserRoute() {
                 />
                 {!timelineView && (
                 <ListboxSelect
-                  aria-label="종류"
+                  aria-label={formatMessage("memory.browser.kind")}
                   value={kind ?? ""}
                   onValueChange={(next) => setParam("kind", next)}
-                  placeholder={BROWSER_ALL_KINDS}
+                  placeholder={formatMessage("memory.browser.allKinds")}
                   options={[
-                    { value: "", label: BROWSER_ALL_KINDS },
-                    ...MEMORY_KIND_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
+                    { value: "", label: formatMessage("memory.browser.allKinds") },
+                    ...MEMORY_KIND_OPTIONS.map((option) => ({ value: option.value, label: formatMessage(`memory.browser.${option.value}`) })),
                   ]}
                   data-testid="memory-browser-filter-kind"
                 />
                 )}
                 {!timelineView && (
                 <ListboxSelect
-                  aria-label="상태"
+                  aria-label={formatMessage("memory.browser.status")}
                   value={status}
                   onValueChange={(next) => setParam("status", next === "active" ? null : next)}
-                  placeholder="상태 고르기"
-                  options={MEMORY_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+                  placeholder={formatMessage("memory.browser.chooseStatus")}
+                  options={MEMORY_STATUS_OPTIONS.map((option) => ({ value: option.value, label: formatMessage(`memory.browser.${option.value}`) }))}
                   disabled={searching}
                   data-testid="memory-browser-filter-status"
                 />
@@ -313,7 +295,7 @@ export function MemoryBrowserRoute() {
               </div>
               {searching && !timelineView && (
                 <p className="break-keep text-meta text-ink-muted" data-testid="memory-browser-search-note">
-                  {BROWSER_SEARCH_NOTE}
+                  {formatMessage("memory.browser.limit", { count: 50 })}
                 </p>
               )}
             </div>
@@ -335,17 +317,17 @@ export function MemoryBrowserRoute() {
               ) : readError !== null ? (
                 <InlineBanner
                   tone={readError.kind === "absent" ? "neutral" : "error"}
-                  message={readError.message}
+                  message={formatMessage(readError.kind === "absent" ? "memory.browser.absent" : "memory.browser.failed")}
                   {...(readError.kind === "absent"
                     ? {}
-                    : { actionLabel: "다시 시도", onAction: () => void list.refetch() })}
+                    : { actionLabel: formatMessage("common.action.retry"), onAction: () => void list.refetch() })}
                   testId="memory-browser-error"
                 />
               ) : items.length === 0 ? (
                 filtered ? (
                   <EmptyInvite
-                    headline={BROWSER_NO_MATCH_HEADLINE}
-                    detail={BROWSER_NO_MATCH_DETAIL}
+                    headline={formatMessage("memory.browser.noMatch")}
+                    detail={formatMessage("memory.browser.noMatchDetail")}
                     actions={
                       <Button
                         variant="secondary"
@@ -356,15 +338,15 @@ export function MemoryBrowserRoute() {
                           setParams(new URLSearchParams(), { replace: false });
                         }}
                       >
-                        필터 지우기
+                        {formatMessage("memory.browser.clear")}
                       </Button>
                     }
                     testId="memory-browser-no-match"
                   />
                 ) : (
                   <EmptyInvite
-                    headline={BROWSER_EMPTY_HEADLINE}
-                    detail={BROWSER_EMPTY_DETAIL}
+                    headline={formatMessage("memory.browser.empty")}
+                    detail={formatMessage("memory.browser.emptyDetail")}
                     testId="memory-browser-empty"
                   />
                 )
@@ -390,19 +372,19 @@ export function MemoryBrowserRoute() {
                           >
                             <span className="flex flex-wrap items-center gap-2">
                               <span className="rounded-full bg-surface-muted px-2 py-1 text-meta text-ink-muted">
-                                {memoryKindLabel(item.kind)}
+                                {formatMessage(`memory.browser.${item.kind}`)}
                               </span>
                               {(item.retiredAtMs !== undefined || item.supersededById !== undefined) && (
-                                <span className="text-meta text-ink-muted">지난 버전</span>
+                                <span className="text-meta text-ink-muted">{formatMessage("memory.browser.history")}</span>
                               )}
                             </span>
                             <span className="line-clamp-2 break-keep text-body text-ink">
                               {item.body}
                             </span>
                             <span className="text-meta text-ink-muted">
-                              {itemChannelLabel(item)} · {DAY.format(item.recordedAtMs)}
+                              {itemChannelLabel(item)} · {formatDate(item.recordedAtMs, { month: "long", day: "numeric" })}
                               {item.editedByMemberId !== undefined
-                                ? ` · 고친 사람 ${memberFor(directory, item.editedByMemberId)?.displayName ?? "알 수 없는 멤버"}`
+                                ? editorLabel(item.editedByMemberId)
                                 : ""}
                             </span>
                           </button>
@@ -422,7 +404,7 @@ export function MemoryBrowserRoute() {
                         }}
                         data-testid="memory-browser-more"
                       >
-                        {BROWSER_LOAD_MORE}
+                        {formatMessage("memory.browser.more")}
                       </Button>
                     </div>
                   )}
@@ -434,7 +416,7 @@ export function MemoryBrowserRoute() {
 
         {showDetailPane && (
           <section
-            aria-label="기억 상세"
+            aria-label={formatMessage("memory.browser.detail")}
             className="flex min-h-0 min-w-0 flex-1 flex-col"
             data-testid="memory-browser-detail-pane"
           >
@@ -448,14 +430,14 @@ export function MemoryBrowserRoute() {
                   data-testid="memory-browser-back"
                 >
                   <ArrowLeft aria-hidden="true" />
-                  {BROWSER_BACK_TO_LIST}
+                  {formatMessage("memory.browser.back")}
                 </Button>
               </div>
             )}
             {itemId === null ? (
               items.length > 0 ? (
                 <p className="break-keep px-4 py-6 text-body text-ink-muted" data-testid="memory-browser-pick">
-                  {BROWSER_PICK_ONE}
+                  {formatMessage("memory.browser.pick")}
                 </p>
               ) : null
             ) : (

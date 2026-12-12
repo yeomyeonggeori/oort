@@ -41,7 +41,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
 });
 
 import { clearThreadDraft } from "@/features/chat/draftStore";
-import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore";
+import { adoptSentAttachments, resetAttachmentDraftsForTest, surfaceKey } from "@/features/attachments/draftStore";
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { ThreadComposer } from "./ThreadComposer";
 import { acquireSendLine } from "./sendLine";
@@ -402,6 +402,41 @@ describe("답글은 세션의 보내기 줄을 탄다 (#6897)", () => {
       expect(sends[1]?.clientMsgId).toBe(sends[0]?.clientMsgId);
       expect(sends[1]?.rootId).toBe(ROOT);
       expect(shell.line.stateOf(sends[0]?.clientMsgId ?? "")).toBeNull();
+    } finally {
+      shell.release();
+    }
+  });
+});
+
+describe("조용한 10초가 지난 뒤 패널을 닫아도 지켜보기는 입력창에서 떨어진다 (#6910 — #6897 검수)", () => {
+  // 사보타주: `ThreadComposer.tsx` `ended`에서 `end.type !== "quiet"` 거름을 빼(조용한 기간에도 목록에서 빼면) 이 시험이 RED 여야 한다.
+  it("확정되면 보낸 첨부가 트레이에서 지워지고, 다시 열어 보내도 같은 첨부가 새 열쇠로 두 번 나가지 않는다", async () => {
+    const shell = acquireSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() });
+    const file = { id: "0199cccc-0000-7000-8000-0000000000f1", name: "로그.txt", mime: "text/plain", sizeBytes: 12 };
+    try {
+      expect(adoptSentAttachments(surfaceKey(WS, CH, ROOT, getCurrentSlot()), [file])).toBe(true);
+      nextFailure = new NetworkError("unreachable", 15_000);
+      await mount();
+      await type("파일을 붙인 답글");
+      await send();
+      await flush(10_500);
+      expect(byId("thread-composer-error")).not.toBeNull();
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      nextFailure = null;
+      await flush(10_000);
+      const delivered = sends.filter((one) => one.body === "파일을 붙인 답글");
+      expect(delivered.at(-1)?.options).toMatchObject({ attachmentIds: [file.id] });
+      expect(new Set(delivered.map((one) => one.clientMsgId)).size).toBe(1);
+      expect(shell.line.stateOf(delivered[0]?.clientMsgId ?? "")).toBeNull();
+
+      await mount();
+      await type("다시 연 뒤의 답글");
+      await send();
+      const after = sends.filter((one) => one.body === "다시 연 뒤의 답글");
+      expect(after).toHaveLength(1);
+      expect(Object.keys(after[0]?.options ?? {})).not.toContain("attachmentIds");
+      expect(sends.filter((one) => one.body === "파일을 붙인 답글" && one.clientMsgId !== delivered[0]?.clientMsgId)).toHaveLength(0);
     } finally {
       shell.release();
     }

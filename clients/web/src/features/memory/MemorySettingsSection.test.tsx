@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { createElement } from "react";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import {
@@ -13,7 +14,7 @@ import {
   memoryWriteErrorMessage,
 } from "@momo/core/features/memory/presentation";
 import { MemorySettingsSection } from "./MemorySettingsSection";
-import { WS, byTestId, click, flush, mount, settings, unmount } from "./memoryTestKit";
+import { WS, byTestId, click, flush, mount, settings, unmount, waitUntil } from "./memoryTestKit";
 
 const getMemorySettings = vi.hoisted(() => vi.fn());
 const patchWorkspaceMemorySettings = vi.hoisted(() => vi.fn());
@@ -41,7 +42,12 @@ beforeEach(() => {
 afterEach(unmount);
 
 async function render(role: "owner" | "admin" | "member", offline = false) {
-  const view = mount(createElement(MemorySettingsSection, { workspaceId: WS, offline }), { role });
+  const view = mount(
+    <LocaleProvider locale={await koreanLocale()}>
+      <MemorySettingsSection workspaceId={WS} offline={offline} />
+    </LocaleProvider>,
+    { role }
+  );
   for (let i = 0; i < 6; i += 1) await flush();
   return view;
 }
@@ -138,7 +144,8 @@ describe("설정 › 기억: 상태", () => {
   });
 
   it("연결이 끊기면 전부 잠기고 이유를 말한다", async () => {
-    const { host } = await render("admin", true);
+    const { host } = mount(<MemorySettingsSection workspaceId={WS} offline />, { role: "admin" });
+    await waitUntil(() => !!byTestId(host, "memory-offline-reason"), "offline reason");
     expect(input(host, "memory-workspace-enabled").disabled).toBe(true);
     expect(input(host, "memory-me-paused").disabled).toBe(true);
     expect(byTestId(host, "memory-offline-reason")?.textContent).toContain("You're offline, so you can't change this right now.");

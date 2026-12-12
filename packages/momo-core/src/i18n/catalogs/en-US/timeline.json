@@ -781,5 +781,7 @@
   "timeline.send.discardAllTitle": "{count, plural, one {Delete # unsent message?} other {Delete # unsent messages?}}",
   "timeline.send.discardAllBody": "They're deleted only on this device. You can't undo this.",
   "timeline.send.discardAllConfirm": "{count, plural, one {Delete # message} other {Delete # messages}}",
+  "timeline.send.discardBlockedElsewhere": "This message is being sent from another window, so you can't delete it right now",
+  "timeline.send.discardAllSkipped": "{count, plural, one {# message being sent from another window won't be deleted} other {# messages being sent from another window won't be deleted}}",
   "timeline.send.cancel": "Cancel"
 }

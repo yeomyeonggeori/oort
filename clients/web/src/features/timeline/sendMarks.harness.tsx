@@ -10,6 +10,8 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { PendingRow } from "@/features/timeline/PendingRow";
 import { noteSendConfirmed } from "@/features/timeline/sendMarkFade";
+import { stackedFailedIds } from "@/features/timeline/sendMark";
+import { isFailedRow } from "@momo/core/features/connection/sendFailure";
 import type { RealtimeHandle } from "@/lib/realtime";
 
 /**
@@ -27,6 +29,7 @@ export interface HarnessRow {
   body: string;
   startsGroup: boolean;
   state: HarnessState;
+  /** 주지 않으면 대화 화면과 같은 판정(`stackedFailedIds`)이 정한다(#6920). 견줄 「없음」 줄만 손으로 `false`를 준다. */
   stacked?: boolean;
 }
 
@@ -114,18 +117,22 @@ function Rows(): ReactElement {
   const [rows, set] = useState<HarnessRow[]>(window.__sendMarksStart ?? []);
   current = rows;
   setRows = set;
+  const built = rows.map((row, index) => rowOf(index, row));
+  const stackedIds = stackedFailedIds(
+    built.map(({ pending }, index) => ({ id: pending.clientMsgId, failed: isFailedRow(pending), startsGroup: rows[index]!.startsGroup }))
+  );
   return createElement(
     "div",
     { id: "rows" },
     rows.map((row, index) => {
-      const { pending, entry } = rowOf(index, row);
+      const { pending, entry } = built[index]!;
       return createElement(PendingRow, {
         key: `${index}-${row.startsGroup}`,
         pending,
         sendEntry: entry,
         startsGroup: row.startsGroup,
         directory,
-        stacked: row.stacked ?? false,
+        stacked: row.stacked ?? stackedIds.has(pending.clientMsgId),
         onResend: () => undefined,
         onDiscard: () => undefined,
         onPencil: () => undefined,

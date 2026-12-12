@@ -49,6 +49,8 @@
   "timeline.send.discardAllTitle": "{count, plural, one {Supprimer # message non envoyé ?} other {Supprimer # messages non envoyés ?}}",
   "timeline.send.discardAllBody": "Ils ne sont supprimés que sur cet appareil. Cette action est irréversible.",
   "timeline.send.discardAllConfirm": "{count, plural, one {Supprimer # message} other {Supprimer # messages}}",
+  "timeline.send.discardBlockedElsewhere": "Ce message est en cours d'envoi depuis une autre fenêtre, il ne peut pas être supprimé pour l'instant",
+  "timeline.send.discardAllSkipped": "{count, plural, one {# message en cours d'envoi depuis une autre fenêtre ne sera pas supprimé} other {# messages en cours d'envoi depuis une autre fenêtre ne seront pas supprimés}}",
   "timeline.send.cancel": "Annuler",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

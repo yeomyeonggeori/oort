@@ -493,3 +493,84 @@ describe("멈춘 줄에서 보낸 글은 사라지지 않는다 (#6897)", () => 
     expect(readStoredSend(WS, CH, "r")).toBeNull();
   });
 });
+
+describe("스레드 패널의 대기 · 실패 줄 (#6910 W-10)", () => {
+  it("rowsForThread: 그 스레드의 답글만 보낸 차례로 읽고, 대화의 행 · 다른 스레드의 답글은 들지 않는다", async () => {
+    server.sendReply = () => "refused";
+    const { line } = startLine({ random: MIN });
+    const OTHER = "00000000-0000-7000-8000-000000000004";
+    void line.send([row("c", { createdAtMs: T0 })]);
+    void line.send([reply("r2")].map((one) => ({ ...one, createdAtMs: T0 + 2 })));
+    void line.send([reply("r1")].map((one) => ({ ...one, createdAtMs: T0 + 1 })));
+    void line.send([row("o", { rootId: OTHER, createdAtMs: T0 + 3 })]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(line.rowsForThread(CH, ROOT.toUpperCase()).map((one) => one.clientMsgId)).toEqual(["r1", "r2"]);
+    expect(line.rowsForThread(CH, OTHER).map((one) => one.clientMsgId)).toEqual(["o"]);
+    expect(line.rowsFor(CH).map((one) => one.clientMsgId)).toEqual(["c"]);
+  });
+
+  it("멈춘 줄이 세운 실패 행도 「모두 지우기」에 든다 - 요청 0건, 지운 수를 센다", async () => {
+    const { line } = startLine();
+    line.stop();
+    await line.send([row("a"), row("b")]);
+    expect(line.rowsFor(CH).map((one) => one.status)).toEqual(["failed", "failed"]);
+    expect(line.discardAll(CH)).toBe(2);
+    expect(line.rowsFor(CH)).toEqual([]);
+    expect(server.posts).toHaveLength(0);
+  });
+});
+
+describe("다른 창이 보내는 중인 글 (#6920)", () => {
+  it("다른 창의 요청이 나가면 이 줄이 알리고 지울 수와 실제 지운 수가 같다 - 다른 창이 사라지면 저장소 사건 없이도 다시 켜진다", async () => {
+    // 이 창(B)에서 두 글이 500 세 번으로 실패한다.
+    server.sendReply = () => 500;
+    const b = startLine({ owner: "tab-b" });
+    void b.line.send([row("a", { createdAtMs: T0 }), row("b", { createdAtMs: T0 + 1 })]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(b.line.rowsFor(CH).map((one) => one.status)).toEqual(["failed", "failed"]);
+    expect(b.line.discardableCount(CH)).toBe(2);
+
+    // 다른 창(A)이 이 기기에 남은 글을 들여 「a」를 다시 보낸다. 답은 오지 않는다(요청이 나가 있는 채).
+    vi.stubGlobal("fetch", () => new Promise<Response>(() => undefined));
+    const a = startLine({ owner: "tab-a" });
+    void a.line.resend("a");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(b.line.entryFor("a")?.inFlightElsewhere).toBe(true);
+
+    // 다른 창이 저장소에 적은 사건이 오면 B가 화면에 알린다.
+    const before = b.events.length;
+    window.dispatchEvent(new StorageEvent("storage", { key: "other-window-write" }));
+    expect(b.events.slice(before).map((event) => event.type)).toEqual(["changed"]);
+    expect(b.line.discardableCount(CH)).toBe(1);
+    expect(b.line.discard("a")).toBeNull();
+
+    // 다른 창이 사라진다(답도 저장소 사건도 없다). 표지의 수명(20초)이 다하면 B가 스스로 다시 읽고 알린다.
+    a.line.stop();
+    const quiet = b.events.length;
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(b.line.entryFor("a")?.inFlightElsewhere).toBe(true);
+    expect(b.events.length).toBe(quiet);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(b.line.entryFor("a")?.inFlightElsewhere).toBe(false);
+    expect(b.events.slice(quiet).map((event) => event.type)).toEqual(["changed"]);
+    const count = b.line.discardableCount(CH);
+    expect(count).toBe(2);
+    expect(b.line.discardAll(CH)).toBe(count);
+    expect(b.line.rowsFor(CH)).toEqual([]);
+  });
+
+  it("다른 창의 요청이 나가 있는 동안의 「모두 지우기」는 센 수만큼만 지운다", async () => {
+    server.sendReply = () => 500;
+    const b = startLine({ owner: "tab-b" });
+    void b.line.send([row("a", { createdAtMs: T0 }), row("b", { createdAtMs: T0 + 1 })]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.stubGlobal("fetch", () => new Promise<Response>(() => undefined));
+    const a = startLine({ owner: "tab-a" });
+    void a.line.resend("a");
+    await vi.advanceTimersByTimeAsync(1);
+    const count = b.line.discardableCount(CH);
+    expect(count).toBe(1);
+    expect(b.line.discardAll(CH)).toBe(count);
+    expect(b.line.rowsFor(CH).map((one) => one.clientMsgId)).toEqual(["a"]);
+  });
+});

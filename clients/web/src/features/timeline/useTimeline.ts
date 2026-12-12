@@ -233,6 +233,8 @@ export interface UseTimelineResult {
   sendEntries: ReadonlyMap<string, SendEntry>;
   /** 이 대화의 실패한 글(거절 포함)을 모두 이 기기에서 지운다(#6852 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수. */
   discardAll: () => number;
+  /** 「모두 지우기」가 지금 지울 글의 수(#6920, 줄의 `discardableCount`). 다른 창이 보내는 중인 글은 빠진다. 확인 창이 이 수를 말한다. */
+  discardableCount: number;
   /**
    * 맨 위에 닿았을 때의 옛 쪽 읽기. 거부하지 않는다(실패는 `olderFailed`). 이미 읽는 중이면 하나 더 내지 않고, 실패가 이어지면
    * 닿을 때마다 바로 다시 내지 않고 간격을 둔다(#5662).
@@ -625,6 +627,9 @@ export function useTimeline(
     () => new Map()
   );
   const [sendEntries, setSendEntries] = useState<ReadonlyMap<string, SendEntry>>(() => NO_SEND_ENTRIES);
+  const [discardableCount, setDiscardableCount] = useState(0);
+  /** 기록의 `inFlightElsewhere`를 마지막으로 읽은 값(#6920). 기록 객체는 그대로인 채 값만 바뀌므로 따로 견준다. */
+  const elsewhereRef = useRef("");
   // 이 타임라인이 마운트된 계정 칸. 보내기 줄과 이 기기의 저장본은 이 칸의 것이다(ADR-0227 D4 · I-3 · #6368).
   const [accountSlot] = useState(getCurrentSlot);
   const lineRef = useRef<SendLine | null>(null);
@@ -688,7 +693,12 @@ export function useTimeline(
         if (entry !== undefined) entries.set(row.clientMsgId, entry);
       }
     }
-    setSendEntries((previous) => (sameSendEntries(previous, entries) ? previous : entries));
+    // 다른 창이 보내는 중(#6920)은 같은 기록 객체의 값만 바뀐다: 그 값이 바뀌면 새 지도로 다시 그린다.
+    const elsewhere = [...entries].filter(([, entry]) => entry.inFlightElsewhere === true).map(([id]) => id).join("\n");
+    const elsewhereChanged = elsewhere !== elsewhereRef.current;
+    elsewhereRef.current = elsewhere;
+    setSendEntries((previous) => (!elsewhereChanged && sameSendEntries(previous, entries) ? previous : entries));
+    setDiscardableCount(line === null || channel === null ? 0 : line.discardableCount(channel));
   }, []);
 
   // 서버가 확정한 글: 응답이 곧 확정본이라(seq) 실시간 프레임과 같은 문으로 들인다. 떠난 채널의 글은 들이지 않는다(그 채널을 다시 열면 읽힌다).
@@ -1393,6 +1403,7 @@ export function useTimeline(
     failureKinds,
     sendEntries,
     discardAll,
+    discardableCount,
     loadOlder,
     reload,
     loadingOlder,

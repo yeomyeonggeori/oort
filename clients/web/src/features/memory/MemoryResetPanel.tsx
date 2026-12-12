@@ -1,28 +1,11 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { InlineBanner } from "@/features/common/States";
 import { Field } from "@/features/settings/SettingsFields";
-import {
-  MEMORY_RESET_ADMIN_ONLY,
-  MEMORY_RESET_AUDIT,
-  MEMORY_RESET_BUSY,
-  MEMORY_RESET_CANCEL,
-  MEMORY_RESET_CONFIRM_BUTTON,
-  MEMORY_RESET_CONFIRM_LABEL,
-  MEMORY_RESET_DELETES,
-  MEMORY_RESET_FROM_NOW,
-  MEMORY_RESET_KEEPS_FORGOTTEN,
-  MEMORY_RESET_KEEPS_SWITCHES,
-  MEMORY_RESET_LEAD,
-  MEMORY_RESET_OFFLINE,
-  MEMORY_RESET_TRIGGER,
-  memoryResetConfirmed,
-  memoryResetDoneCounts,
-  memoryResetDoneMessage,
-  memoryResetFailure,
-} from "@momo/core/features/memory/presentation";
+import { memoryResetFailure } from "@momo/core/features/memory/presentation";
 import { useResetWorkspaceMemory } from "./useMemory";
 
 // =============================================================================
@@ -48,6 +31,7 @@ export function MemoryResetPanel({
   offline: boolean;
   epoch: number;
 }) {
+  const formatMessage = useFormatMessage();
   const reset = useResetWorkspaceMemory(workspaceId);
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -56,7 +40,8 @@ export function MemoryResetPanel({
   const restoreFocus = useRef(false);
   const running = reset.isPending;
   const failure = reset.isError ? memoryResetFailure(reset.error) : null;
-  const armed = memoryResetConfirmed(typed);
+  const word = formatMessage("memory.reset.word");
+  const armed = typed.normalize("NFC").trim() === word;
 
   function close() {
     restoreFocus.current = true;
@@ -93,14 +78,14 @@ export function MemoryResetPanel({
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid={PANEL_ID}>
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="break-keep text-meta text-ink-muted">{MEMORY_RESET_LEAD}</p>
+        <p className="break-keep text-meta text-ink-muted">{formatMessage("memory.reset.lead")}</p>
         <ul className="flex list-disc flex-col gap-px pl-4 marker:text-ink-muted">
           {[
-            MEMORY_RESET_DELETES,
-            MEMORY_RESET_KEEPS_SWITCHES,
-            MEMORY_RESET_KEEPS_FORGOTTEN,
-            MEMORY_RESET_FROM_NOW,
-            MEMORY_RESET_AUDIT,
+            formatMessage("memory.reset.deletes"),
+            formatMessage("memory.reset.switches"),
+            formatMessage("memory.reset.forgotten"),
+            formatMessage("memory.reset.fromNow"),
+            formatMessage("memory.reset.audit"),
           ].map((line) => (
             <li key={line} className="break-keep text-meta text-ink-muted">
               {line}
@@ -115,19 +100,26 @@ export function MemoryResetPanel({
           className="break-keep text-meta text-ink"
           data-testid="memory-reset-done"
         >
-          {memoryResetDoneMessage(doneEpoch)} {memoryResetDoneCounts(reset.data)}
+          {formatMessage("memory.reset.done", { epoch: doneEpoch })}{" "}
+          {formatMessage("memory.reset.counts", {
+            digests: reset.data.deleted.digests,
+            items: reset.data.deleted.items,
+            topics: reset.data.deleted.topics,
+            proposals: reset.data.deleted.proposals,
+            servings: reset.data.deleted.servings,
+          })}
         </p>
       )}
 
       {!canReset ? (
         <p className="break-keep text-meta text-ink-muted" data-testid="memory-reset-admin-only">
-          {MEMORY_RESET_ADMIN_ONLY}
+          {formatMessage("memory.reset.forbidden")}
         </p>
       ) : !confirming ? (
         <div className="flex min-w-0 flex-col items-start gap-1">
           {offline && (
             <p id={REASON_ID} className="text-meta text-ink-muted" data-testid="memory-reset-offline">
-              {MEMORY_RESET_OFFLINE}
+              {formatMessage("memory.reset.offline")}
             </p>
           )}
           <Button
@@ -145,20 +137,20 @@ export function MemoryResetPanel({
             }}
             data-testid="memory-reset-open"
           >
-            {MEMORY_RESET_TRIGGER}
+            {formatMessage("memory.reset.open")}
           </Button>
         </div>
       ) : (
         <form
           className="flex min-w-0 flex-col gap-3"
-          aria-label="기억 초기화 확인"
+          aria-label={formatMessage("memory.reset.confirm")}
           onSubmit={(event) => {
             event.preventDefault();
             submit();
           }}
           data-testid="memory-reset-confirm"
         >
-          <Field label={MEMORY_RESET_CONFIRM_LABEL} htmlFor="memory-reset-word">
+          <Field label={formatMessage("memory.reset.label", { word })} htmlFor="memory-reset-word">
             <Input
               id="memory-reset-word"
               ref={inputRef}
@@ -180,7 +172,7 @@ export function MemoryResetPanel({
               className={!armed || offline ? "opacity-50" : undefined}
               data-testid="memory-reset-submit"
             >
-              {running ? MEMORY_RESET_BUSY : MEMORY_RESET_CONFIRM_BUTTON}
+              {running ? formatMessage("memory.reset.running") : formatMessage("memory.reset.submit")}
             </Button>
             <Button
               type="button"
@@ -193,7 +185,7 @@ export function MemoryResetPanel({
               }}
               data-testid="memory-reset-cancel"
             >
-              {MEMORY_RESET_CANCEL}
+              {formatMessage("common.action.cancel")}
             </Button>
           </div>
         </form>
@@ -201,7 +193,7 @@ export function MemoryResetPanel({
       {/* Under the controls it belongs to, so a retry never has to look upward for the reason. */}
       {failure !== null && (
         <div data-kind={failure.kind} data-testid="memory-reset-error-kind">
-          <InlineBanner message={failure.message} testId="memory-reset-error" />
+          <InlineBanner message={formatMessage(`memory.reset.${failure.kind}`)} testId="memory-reset-error" />
         </div>
       )}
     </div>

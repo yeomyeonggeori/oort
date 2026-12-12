@@ -1521,7 +1521,11 @@ export const messageKeys = [
   "chat.row.reaction",
   "chat.row.reactionAction",
   "chat.row.reactionActionMine",
+  "chat.row.reactionCollapse",
+  "chat.row.reactionCollapseLabel",
   "chat.row.reactionMine",
+  "chat.row.reactionMore",
+  "chat.row.reactionMoreLabel",
   "chat.row.resend",
   "chat.row.sendFailed",
   "chat.shell.anchorDismiss",
@@ -2513,6 +2517,82 @@ export const messageKeys = [
   "expressions.suggest.replaced",
   "expressions.suggest.settingHint",
   "expressions.suggest.settingLabel",
+  "hostedAgents.entry.absent",
+  "hostedAgents.entry.absentGroup",
+  "hostedAgents.entry.addToChannel",
+  "hostedAgents.entry.callers",
+  "hostedAgents.entry.callersDetail",
+  "hostedAgents.entry.cardDetail",
+  "hostedAgents.entry.changeOwner",
+  "hostedAgents.entry.channelAction",
+  "hostedAgents.entry.channelApproval",
+  "hostedAgents.entry.channelDetail",
+  "hostedAgents.entry.channelLead",
+  "hostedAgents.entry.channelNext",
+  "hostedAgents.entry.channelTitle",
+  "hostedAgents.entry.connected",
+  "hostedAgents.entry.current",
+  "hostedAgents.entry.decision",
+  "hostedAgents.entry.desktop",
+  "hostedAgents.entry.detail",
+  "hostedAgents.entry.disabledAdmin",
+  "hostedAgents.entry.disabledMember",
+  "hostedAgents.entry.dmAction",
+  "hostedAgents.entry.dmDetail",
+  "hostedAgents.entry.dmHint",
+  "hostedAgents.entry.dmLead",
+  "hostedAgents.entry.dmNext",
+  "hostedAgents.entry.empty",
+  "hostedAgents.entry.emptyDetail",
+  "hostedAgents.entry.guests",
+  "hostedAgents.entry.guideCard",
+  "hostedAgents.entry.guideChannel",
+  "hostedAgents.entry.guideMention",
+  "hostedAgents.entry.guideReason",
+  "hostedAgents.entry.guideTitle",
+  "hostedAgents.entry.initialMe",
+  "hostedAgents.entry.initialOwner",
+  "hostedAgents.entry.later",
+  "hostedAgents.entry.loadFailed",
+  "hostedAgents.entry.lockedCard",
+  "hostedAgents.entry.memberHint",
+  "hostedAgents.entry.mine",
+  "hostedAgents.entry.none",
+  "hostedAgents.entry.notice",
+  "hostedAgents.entry.notMember",
+  "hostedAgents.entry.offline",
+  "hostedAgents.entry.openFailed",
+  "hostedAgents.entry.opening",
+  "hostedAgents.entry.otherOwner",
+  "hostedAgents.entry.otherSuggestion",
+  "hostedAgents.entry.owner",
+  "hostedAgents.entry.ownerOnly",
+  "hostedAgents.entry.palette",
+  "hostedAgents.entry.personal",
+  "hostedAgents.entry.phoneAgent",
+  "hostedAgents.entry.phoneApproval",
+  "hostedAgents.entry.phoneCard",
+  "hostedAgents.entry.phoneRequest",
+  "hostedAgents.entry.phoneSuggested",
+  "hostedAgents.entry.registration",
+  "hostedAgents.entry.request",
+  "hostedAgents.entry.requestDetail",
+  "hostedAgents.entry.requester",
+  "hostedAgents.entry.requestLabel",
+  "hostedAgents.entry.requestTitle",
+  "hostedAgents.entry.scope",
+  "hostedAgents.entry.scopeDetail",
+  "hostedAgents.entry.selfApproval",
+  "hostedAgents.entry.send",
+  "hostedAgents.entry.sendFailed",
+  "hostedAgents.entry.sent",
+  "hostedAgents.entry.settings",
+  "hostedAgents.entry.slash",
+  "hostedAgents.entry.slashHint",
+  "hostedAgents.entry.teamAi",
+  "hostedAgents.entry.teamHint",
+  "hostedAgents.entry.title",
+  "hostedAgents.entry.waiting",
   "hostedAgents.list.create",
   "hostedAgents.list.emptyDetail",
   "hostedAgents.list.emptyTitle",
@@ -2881,6 +2961,126 @@ export const messageKeys = [
   "memberList.search.placeholder",
   "memberList.search.placeholderGuest",
   "memberList.state.offline",
+  "memory.browser.absent",
+  "memory.browser.active",
+  "memory.browser.all",
+  "memory.browser.allChannels",
+  "memory.browser.allKinds",
+  "memory.browser.back",
+  "memory.browser.channel",
+  "memory.browser.chooseStatus",
+  "memory.browser.clear",
+  "memory.browser.commitment",
+  "memory.browser.decision",
+  "memory.browser.detail",
+  "memory.browser.edited",
+  "memory.browser.empty",
+  "memory.browser.emptyDetail",
+  "memory.browser.fact",
+  "memory.browser.failed",
+  "memory.browser.history",
+  "memory.browser.kind",
+  "memory.browser.lead",
+  "memory.browser.limit",
+  "memory.browser.list",
+  "memory.browser.listView",
+  "memory.browser.more",
+  "memory.browser.noMatch",
+  "memory.browser.noMatchDetail",
+  "memory.browser.offline",
+  "memory.browser.paused",
+  "memory.browser.personal",
+  "memory.browser.pick",
+  "memory.browser.placeholder",
+  "memory.browser.preference",
+  "memory.browser.procedure",
+  "memory.browser.search",
+  "memory.browser.settings",
+  "memory.browser.status",
+  "memory.browser.timeline",
+  "memory.browser.title",
+  "memory.browser.unknownEditor",
+  "memory.browser.view",
+  "memory.notice.absent",
+  "memory.notice.agentDmMessageText",
+  "memory.notice.attachments",
+  "memory.notice.authorDisplayName",
+  "memory.notice.channelMessageText",
+  "memory.notice.defaultModel",
+  "memory.notice.deletedMessages",
+  "memory.notice.digestText",
+  "memory.notice.embeddings",
+  "memory.notice.excludedChannels",
+  "memory.notice.humanDirectMessages",
+  "memory.notice.loadError",
+  "memory.notice.memoryItemText",
+  "memory.notice.model",
+  "memory.notice.never",
+  "memory.notice.none",
+  "memory.notice.off",
+  "memory.notice.on",
+  "memory.notice.otherSent",
+  "memory.notice.otherSkipped",
+  "memory.notice.paused",
+  "memory.notice.pausedMembersDms",
+  "memory.notice.provider",
+  "memory.notice.sends",
+  "memory.notice.topicSummaryInput",
+  "memory.notice.unconfigured",
+  "memory.notice.unknown",
+  "memory.notice.unset",
+  "memory.reset.absent",
+  "memory.reset.audit",
+  "memory.reset.busy",
+  "memory.reset.confirm",
+  "memory.reset.counts",
+  "memory.reset.deletes",
+  "memory.reset.done",
+  "memory.reset.error",
+  "memory.reset.forbidden",
+  "memory.reset.forgotten",
+  "memory.reset.fromNow",
+  "memory.reset.label",
+  "memory.reset.lead",
+  "memory.reset.offline",
+  "memory.reset.open",
+  "memory.reset.running",
+  "memory.reset.stale",
+  "memory.reset.submit",
+  "memory.reset.switches",
+  "memory.reset.unauthorized",
+  "memory.reset.word",
+  "memory.settings.absent",
+  "memory.settings.admin",
+  "memory.settings.ask",
+  "memory.settings.blocked",
+  "memory.settings.channels",
+  "memory.settings.confirm",
+  "memory.settings.denied",
+  "memory.settings.disabled",
+  "memory.settings.enable",
+  "memory.settings.enableHint",
+  "memory.settings.exclude",
+  "memory.settings.excludeHint",
+  "memory.settings.forbidden",
+  "memory.settings.invalid",
+  "memory.settings.lead",
+  "memory.settings.loadError",
+  "memory.settings.mine",
+  "memory.settings.mineHint",
+  "memory.settings.notice",
+  "memory.settings.noticeTitle",
+  "memory.settings.pause",
+  "memory.settings.pauseHint",
+  "memory.settings.pauseMine",
+  "memory.settings.pauseOff",
+  "memory.settings.pauseOn",
+  "memory.settings.resetTitle",
+  "memory.settings.review",
+  "memory.settings.saveError",
+  "memory.settings.unconfigured",
+  "memory.settings.unsupported",
+  "memory.settings.workspace",
   "mobile.addMember.addHint",
   "mobile.addMember.adding",
   "mobile.addMember.close",
@@ -5997,7 +6197,9 @@ export const messageKeys = [
   "timeline.send.discardAll",
   "timeline.send.discardAllBody",
   "timeline.send.discardAllConfirm",
+  "timeline.send.discardAllSkipped",
   "timeline.send.discardAllTitle",
+  "timeline.send.discardBlockedElsewhere",
   "timeline.send.failed",
   "timeline.send.failedCount",
   "timeline.send.reasonAndAction",
@@ -8453,9 +8655,17 @@ export const argumentSpecs = {
     "count": "number",
     "emoji": "string"
   },
+  "chat.row.reactionCollapse": {},
+  "chat.row.reactionCollapseLabel": {},
   "chat.row.reactionMine": {
     "count": "number",
     "emoji": "string"
+  },
+  "chat.row.reactionMore": {
+    "count": "number"
+  },
+  "chat.row.reactionMoreLabel": {
+    "count": "number"
   },
   "chat.row.resend": {},
   "chat.row.sendFailed": {},
@@ -9746,6 +9956,128 @@ export const argumentSpecs = {
   },
   "expressions.suggest.settingHint": {},
   "expressions.suggest.settingLabel": {},
+  "hostedAgents.entry.absent": {},
+  "hostedAgents.entry.absentGroup": {},
+  "hostedAgents.entry.addToChannel": {},
+  "hostedAgents.entry.callers": {},
+  "hostedAgents.entry.callersDetail": {},
+  "hostedAgents.entry.cardDetail": {},
+  "hostedAgents.entry.changeOwner": {
+    "owner": "string"
+  },
+  "hostedAgents.entry.channelAction": {
+    "channel": "string"
+  },
+  "hostedAgents.entry.channelApproval": {},
+  "hostedAgents.entry.channelDetail": {},
+  "hostedAgents.entry.channelLead": {
+    "channel": "string"
+  },
+  "hostedAgents.entry.channelNext": {
+    "channel": "string"
+  },
+  "hostedAgents.entry.channelTitle": {},
+  "hostedAgents.entry.connected": {
+    "agent": "string",
+    "agentJosa": "string",
+    "handle": "string"
+  },
+  "hostedAgents.entry.current": {},
+  "hostedAgents.entry.decision": {},
+  "hostedAgents.entry.desktop": {},
+  "hostedAgents.entry.detail": {},
+  "hostedAgents.entry.disabledAdmin": {},
+  "hostedAgents.entry.disabledMember": {},
+  "hostedAgents.entry.dmAction": {
+    "agent": "string",
+    "agentJosa": "string"
+  },
+  "hostedAgents.entry.dmDetail": {},
+  "hostedAgents.entry.dmHint": {},
+  "hostedAgents.entry.dmLead": {},
+  "hostedAgents.entry.dmNext": {},
+  "hostedAgents.entry.empty": {},
+  "hostedAgents.entry.emptyDetail": {},
+  "hostedAgents.entry.guests": {},
+  "hostedAgents.entry.guideCard": {},
+  "hostedAgents.entry.guideChannel": {},
+  "hostedAgents.entry.guideMention": {},
+  "hostedAgents.entry.guideReason": {},
+  "hostedAgents.entry.guideTitle": {},
+  "hostedAgents.entry.initialMe": {},
+  "hostedAgents.entry.initialOwner": {
+    "owner": "string"
+  },
+  "hostedAgents.entry.later": {},
+  "hostedAgents.entry.loadFailed": {},
+  "hostedAgents.entry.lockedCard": {},
+  "hostedAgents.entry.memberHint": {},
+  "hostedAgents.entry.mine": {},
+  "hostedAgents.entry.none": {},
+  "hostedAgents.entry.notice": {
+    "agent": "string",
+    "agentJosa": "string"
+  },
+  "hostedAgents.entry.notMember": {},
+  "hostedAgents.entry.offline": {},
+  "hostedAgents.entry.openFailed": {},
+  "hostedAgents.entry.opening": {},
+  "hostedAgents.entry.otherOwner": {
+    "owner": "string"
+  },
+  "hostedAgents.entry.otherSuggestion": {
+    "member": "string"
+  },
+  "hostedAgents.entry.owner": {
+    "owner": "string"
+  },
+  "hostedAgents.entry.ownerOnly": {
+    "owner": "string"
+  },
+  "hostedAgents.entry.palette": {},
+  "hostedAgents.entry.personal": {
+    "owner": "string"
+  },
+  "hostedAgents.entry.phoneAgent": {
+    "agent": "string",
+    "handle": "string"
+  },
+  "hostedAgents.entry.phoneApproval": {},
+  "hostedAgents.entry.phoneCard": {},
+  "hostedAgents.entry.phoneRequest": {
+    "agent": "string",
+    "agentJosa": "string",
+    "channel": "string"
+  },
+  "hostedAgents.entry.phoneSuggested": {},
+  "hostedAgents.entry.registration": {},
+  "hostedAgents.entry.request": {},
+  "hostedAgents.entry.requestDetail": {},
+  "hostedAgents.entry.requester": {},
+  "hostedAgents.entry.requestLabel": {
+    "agent": "string",
+    "agentJosa": "string"
+  },
+  "hostedAgents.entry.requestTitle": {
+    "agent": "string",
+    "agentJosa": "string"
+  },
+  "hostedAgents.entry.scope": {},
+  "hostedAgents.entry.scopeDetail": {},
+  "hostedAgents.entry.selfApproval": {},
+  "hostedAgents.entry.send": {},
+  "hostedAgents.entry.sendFailed": {},
+  "hostedAgents.entry.sent": {
+    "agent": "string",
+    "agentJosa": "string"
+  },
+  "hostedAgents.entry.settings": {},
+  "hostedAgents.entry.slash": {},
+  "hostedAgents.entry.slashHint": {},
+  "hostedAgents.entry.teamAi": {},
+  "hostedAgents.entry.teamHint": {},
+  "hostedAgents.entry.title": {},
+  "hostedAgents.entry.waiting": {},
   "hostedAgents.list.create": {},
   "hostedAgents.list.emptyDetail": {},
   "hostedAgents.list.emptyTitle": {},
@@ -10277,6 +10609,142 @@ export const argumentSpecs = {
   "memberList.search.placeholder": {},
   "memberList.search.placeholderGuest": {},
   "memberList.state.offline": {},
+  "memory.browser.absent": {},
+  "memory.browser.active": {},
+  "memory.browser.all": {},
+  "memory.browser.allChannels": {},
+  "memory.browser.allKinds": {},
+  "memory.browser.back": {},
+  "memory.browser.channel": {},
+  "memory.browser.chooseStatus": {},
+  "memory.browser.clear": {},
+  "memory.browser.commitment": {},
+  "memory.browser.decision": {},
+  "memory.browser.detail": {},
+  "memory.browser.edited": {
+    "name": "string"
+  },
+  "memory.browser.empty": {},
+  "memory.browser.emptyDetail": {},
+  "memory.browser.fact": {},
+  "memory.browser.failed": {},
+  "memory.browser.history": {},
+  "memory.browser.kind": {},
+  "memory.browser.lead": {},
+  "memory.browser.limit": {
+    "count": "number"
+  },
+  "memory.browser.list": {},
+  "memory.browser.listView": {},
+  "memory.browser.more": {},
+  "memory.browser.noMatch": {},
+  "memory.browser.noMatchDetail": {},
+  "memory.browser.offline": {},
+  "memory.browser.paused": {},
+  "memory.browser.personal": {},
+  "memory.browser.pick": {},
+  "memory.browser.placeholder": {},
+  "memory.browser.preference": {},
+  "memory.browser.procedure": {},
+  "memory.browser.search": {},
+  "memory.browser.settings": {},
+  "memory.browser.status": {},
+  "memory.browser.timeline": {},
+  "memory.browser.title": {},
+  "memory.browser.unknownEditor": {},
+  "memory.browser.view": {},
+  "memory.notice.absent": {},
+  "memory.notice.agentDmMessageText": {},
+  "memory.notice.attachments": {},
+  "memory.notice.authorDisplayName": {},
+  "memory.notice.channelMessageText": {},
+  "memory.notice.defaultModel": {},
+  "memory.notice.deletedMessages": {},
+  "memory.notice.digestText": {},
+  "memory.notice.embeddings": {
+    "model": "string"
+  },
+  "memory.notice.excludedChannels": {},
+  "memory.notice.humanDirectMessages": {},
+  "memory.notice.loadError": {},
+  "memory.notice.memoryItemText": {},
+  "memory.notice.model": {},
+  "memory.notice.never": {},
+  "memory.notice.none": {},
+  "memory.notice.off": {},
+  "memory.notice.on": {},
+  "memory.notice.otherSent": {},
+  "memory.notice.otherSkipped": {},
+  "memory.notice.paused": {},
+  "memory.notice.pausedMembersDms": {},
+  "memory.notice.provider": {},
+  "memory.notice.sends": {},
+  "memory.notice.topicSummaryInput": {},
+  "memory.notice.unconfigured": {},
+  "memory.notice.unknown": {},
+  "memory.notice.unset": {},
+  "memory.reset.absent": {},
+  "memory.reset.audit": {},
+  "memory.reset.busy": {},
+  "memory.reset.confirm": {},
+  "memory.reset.counts": {
+    "digests": "number",
+    "items": "number",
+    "proposals": "number",
+    "servings": "number",
+    "topics": "number"
+  },
+  "memory.reset.deletes": {},
+  "memory.reset.done": {
+    "epoch": "number"
+  },
+  "memory.reset.error": {},
+  "memory.reset.forbidden": {},
+  "memory.reset.forgotten": {},
+  "memory.reset.fromNow": {},
+  "memory.reset.label": {
+    "word": "string"
+  },
+  "memory.reset.lead": {},
+  "memory.reset.offline": {},
+  "memory.reset.open": {},
+  "memory.reset.running": {},
+  "memory.reset.stale": {},
+  "memory.reset.submit": {},
+  "memory.reset.switches": {},
+  "memory.reset.unauthorized": {},
+  "memory.reset.word": {},
+  "memory.settings.absent": {},
+  "memory.settings.admin": {},
+  "memory.settings.ask": {},
+  "memory.settings.blocked": {},
+  "memory.settings.channels": {},
+  "memory.settings.confirm": {},
+  "memory.settings.denied": {},
+  "memory.settings.disabled": {},
+  "memory.settings.enable": {},
+  "memory.settings.enableHint": {},
+  "memory.settings.exclude": {},
+  "memory.settings.excludeHint": {},
+  "memory.settings.forbidden": {},
+  "memory.settings.invalid": {},
+  "memory.settings.lead": {},
+  "memory.settings.loadError": {},
+  "memory.settings.mine": {},
+  "memory.settings.mineHint": {},
+  "memory.settings.notice": {},
+  "memory.settings.noticeTitle": {},
+  "memory.settings.pause": {},
+  "memory.settings.pauseHint": {},
+  "memory.settings.pauseMine": {},
+  "memory.settings.pauseOff": {},
+  "memory.settings.pauseOn": {},
+  "memory.settings.resetTitle": {},
+  "memory.settings.review": {},
+  "memory.settings.saveError": {},
+  "memory.settings.unconfigured": {},
+  "memory.settings.unsupported": {},
+  "memory.settings.workspace": {},
   "mobile.addMember.addHint": {},
   "mobile.addMember.adding": {},
   "mobile.addMember.close": {},
@@ -14525,9 +14993,13 @@ export const argumentSpecs = {
   "timeline.send.discardAllConfirm": {
     "count": "number"
   },
+  "timeline.send.discardAllSkipped": {
+    "count": "number"
+  },
   "timeline.send.discardAllTitle": {
     "count": "number"
   },
+  "timeline.send.discardBlockedElsewhere": {},
   "timeline.send.failed": {},
   "timeline.send.failedCount": {
     "count": "number"
@@ -16599,7 +17071,11 @@ export interface MessageArgs {
   "chat.row.reaction": { count: number; emoji: string };
   "chat.row.reactionAction": { count: number; emoji: string };
   "chat.row.reactionActionMine": { count: number; emoji: string };
+  "chat.row.reactionCollapse": Record<string, never>;
+  "chat.row.reactionCollapseLabel": Record<string, never>;
   "chat.row.reactionMine": { count: number; emoji: string };
+  "chat.row.reactionMore": { count: number };
+  "chat.row.reactionMoreLabel": { count: number };
   "chat.row.resend": Record<string, never>;
   "chat.row.sendFailed": Record<string, never>;
   "chat.shell.anchorDismiss": Record<string, never>;
@@ -17591,6 +18067,82 @@ export interface MessageArgs {
   "expressions.suggest.replaced": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "hostedAgents.entry.absent": Record<string, never>;
+  "hostedAgents.entry.absentGroup": Record<string, never>;
+  "hostedAgents.entry.addToChannel": Record<string, never>;
+  "hostedAgents.entry.callers": Record<string, never>;
+  "hostedAgents.entry.callersDetail": Record<string, never>;
+  "hostedAgents.entry.cardDetail": Record<string, never>;
+  "hostedAgents.entry.changeOwner": { owner: string };
+  "hostedAgents.entry.channelAction": { channel: string };
+  "hostedAgents.entry.channelApproval": Record<string, never>;
+  "hostedAgents.entry.channelDetail": Record<string, never>;
+  "hostedAgents.entry.channelLead": { channel: string };
+  "hostedAgents.entry.channelNext": { channel: string };
+  "hostedAgents.entry.channelTitle": Record<string, never>;
+  "hostedAgents.entry.connected": { agent: string; agentJosa: string; handle: string };
+  "hostedAgents.entry.current": Record<string, never>;
+  "hostedAgents.entry.decision": Record<string, never>;
+  "hostedAgents.entry.desktop": Record<string, never>;
+  "hostedAgents.entry.detail": Record<string, never>;
+  "hostedAgents.entry.disabledAdmin": Record<string, never>;
+  "hostedAgents.entry.disabledMember": Record<string, never>;
+  "hostedAgents.entry.dmAction": { agent: string; agentJosa: string };
+  "hostedAgents.entry.dmDetail": Record<string, never>;
+  "hostedAgents.entry.dmHint": Record<string, never>;
+  "hostedAgents.entry.dmLead": Record<string, never>;
+  "hostedAgents.entry.dmNext": Record<string, never>;
+  "hostedAgents.entry.empty": Record<string, never>;
+  "hostedAgents.entry.emptyDetail": Record<string, never>;
+  "hostedAgents.entry.guests": Record<string, never>;
+  "hostedAgents.entry.guideCard": Record<string, never>;
+  "hostedAgents.entry.guideChannel": Record<string, never>;
+  "hostedAgents.entry.guideMention": Record<string, never>;
+  "hostedAgents.entry.guideReason": Record<string, never>;
+  "hostedAgents.entry.guideTitle": Record<string, never>;
+  "hostedAgents.entry.initialMe": Record<string, never>;
+  "hostedAgents.entry.initialOwner": { owner: string };
+  "hostedAgents.entry.later": Record<string, never>;
+  "hostedAgents.entry.loadFailed": Record<string, never>;
+  "hostedAgents.entry.lockedCard": Record<string, never>;
+  "hostedAgents.entry.memberHint": Record<string, never>;
+  "hostedAgents.entry.mine": Record<string, never>;
+  "hostedAgents.entry.none": Record<string, never>;
+  "hostedAgents.entry.notice": { agent: string; agentJosa: string };
+  "hostedAgents.entry.notMember": Record<string, never>;
+  "hostedAgents.entry.offline": Record<string, never>;
+  "hostedAgents.entry.openFailed": Record<string, never>;
+  "hostedAgents.entry.opening": Record<string, never>;
+  "hostedAgents.entry.otherOwner": { owner: string };
+  "hostedAgents.entry.otherSuggestion": { member: string };
+  "hostedAgents.entry.owner": { owner: string };
+  "hostedAgents.entry.ownerOnly": { owner: string };
+  "hostedAgents.entry.palette": Record<string, never>;
+  "hostedAgents.entry.personal": { owner: string };
+  "hostedAgents.entry.phoneAgent": { agent: string; handle: string };
+  "hostedAgents.entry.phoneApproval": Record<string, never>;
+  "hostedAgents.entry.phoneCard": Record<string, never>;
+  "hostedAgents.entry.phoneRequest": { agent: string; agentJosa: string; channel: string };
+  "hostedAgents.entry.phoneSuggested": Record<string, never>;
+  "hostedAgents.entry.registration": Record<string, never>;
+  "hostedAgents.entry.request": Record<string, never>;
+  "hostedAgents.entry.requestDetail": Record<string, never>;
+  "hostedAgents.entry.requester": Record<string, never>;
+  "hostedAgents.entry.requestLabel": { agent: string; agentJosa: string };
+  "hostedAgents.entry.requestTitle": { agent: string; agentJosa: string };
+  "hostedAgents.entry.scope": Record<string, never>;
+  "hostedAgents.entry.scopeDetail": Record<string, never>;
+  "hostedAgents.entry.selfApproval": Record<string, never>;
+  "hostedAgents.entry.send": Record<string, never>;
+  "hostedAgents.entry.sendFailed": Record<string, never>;
+  "hostedAgents.entry.sent": { agent: string; agentJosa: string };
+  "hostedAgents.entry.settings": Record<string, never>;
+  "hostedAgents.entry.slash": Record<string, never>;
+  "hostedAgents.entry.slashHint": Record<string, never>;
+  "hostedAgents.entry.teamAi": Record<string, never>;
+  "hostedAgents.entry.teamHint": Record<string, never>;
+  "hostedAgents.entry.title": Record<string, never>;
+  "hostedAgents.entry.waiting": Record<string, never>;
   "hostedAgents.list.create": Record<string, never>;
   "hostedAgents.list.emptyDetail": Record<string, never>;
   "hostedAgents.list.emptyTitle": Record<string, never>;
@@ -17959,6 +18511,126 @@ export interface MessageArgs {
   "memberList.search.placeholder": Record<string, never>;
   "memberList.search.placeholderGuest": Record<string, never>;
   "memberList.state.offline": Record<string, never>;
+  "memory.browser.absent": Record<string, never>;
+  "memory.browser.active": Record<string, never>;
+  "memory.browser.all": Record<string, never>;
+  "memory.browser.allChannels": Record<string, never>;
+  "memory.browser.allKinds": Record<string, never>;
+  "memory.browser.back": Record<string, never>;
+  "memory.browser.channel": Record<string, never>;
+  "memory.browser.chooseStatus": Record<string, never>;
+  "memory.browser.clear": Record<string, never>;
+  "memory.browser.commitment": Record<string, never>;
+  "memory.browser.decision": Record<string, never>;
+  "memory.browser.detail": Record<string, never>;
+  "memory.browser.edited": { name: string };
+  "memory.browser.empty": Record<string, never>;
+  "memory.browser.emptyDetail": Record<string, never>;
+  "memory.browser.fact": Record<string, never>;
+  "memory.browser.failed": Record<string, never>;
+  "memory.browser.history": Record<string, never>;
+  "memory.browser.kind": Record<string, never>;
+  "memory.browser.lead": Record<string, never>;
+  "memory.browser.limit": { count: number };
+  "memory.browser.list": Record<string, never>;
+  "memory.browser.listView": Record<string, never>;
+  "memory.browser.more": Record<string, never>;
+  "memory.browser.noMatch": Record<string, never>;
+  "memory.browser.noMatchDetail": Record<string, never>;
+  "memory.browser.offline": Record<string, never>;
+  "memory.browser.paused": Record<string, never>;
+  "memory.browser.personal": Record<string, never>;
+  "memory.browser.pick": Record<string, never>;
+  "memory.browser.placeholder": Record<string, never>;
+  "memory.browser.preference": Record<string, never>;
+  "memory.browser.procedure": Record<string, never>;
+  "memory.browser.search": Record<string, never>;
+  "memory.browser.settings": Record<string, never>;
+  "memory.browser.status": Record<string, never>;
+  "memory.browser.timeline": Record<string, never>;
+  "memory.browser.title": Record<string, never>;
+  "memory.browser.unknownEditor": Record<string, never>;
+  "memory.browser.view": Record<string, never>;
+  "memory.notice.absent": Record<string, never>;
+  "memory.notice.agentDmMessageText": Record<string, never>;
+  "memory.notice.attachments": Record<string, never>;
+  "memory.notice.authorDisplayName": Record<string, never>;
+  "memory.notice.channelMessageText": Record<string, never>;
+  "memory.notice.defaultModel": Record<string, never>;
+  "memory.notice.deletedMessages": Record<string, never>;
+  "memory.notice.digestText": Record<string, never>;
+  "memory.notice.embeddings": { model: string };
+  "memory.notice.excludedChannels": Record<string, never>;
+  "memory.notice.humanDirectMessages": Record<string, never>;
+  "memory.notice.loadError": Record<string, never>;
+  "memory.notice.memoryItemText": Record<string, never>;
+  "memory.notice.model": Record<string, never>;
+  "memory.notice.never": Record<string, never>;
+  "memory.notice.none": Record<string, never>;
+  "memory.notice.off": Record<string, never>;
+  "memory.notice.on": Record<string, never>;
+  "memory.notice.otherSent": Record<string, never>;
+  "memory.notice.otherSkipped": Record<string, never>;
+  "memory.notice.paused": Record<string, never>;
+  "memory.notice.pausedMembersDms": Record<string, never>;
+  "memory.notice.provider": Record<string, never>;
+  "memory.notice.sends": Record<string, never>;
+  "memory.notice.topicSummaryInput": Record<string, never>;
+  "memory.notice.unconfigured": Record<string, never>;
+  "memory.notice.unknown": Record<string, never>;
+  "memory.notice.unset": Record<string, never>;
+  "memory.reset.absent": Record<string, never>;
+  "memory.reset.audit": Record<string, never>;
+  "memory.reset.busy": Record<string, never>;
+  "memory.reset.confirm": Record<string, never>;
+  "memory.reset.counts": { digests: number; items: number; proposals: number; servings: number; topics: number };
+  "memory.reset.deletes": Record<string, never>;
+  "memory.reset.done": { epoch: number };
+  "memory.reset.error": Record<string, never>;
+  "memory.reset.forbidden": Record<string, never>;
+  "memory.reset.forgotten": Record<string, never>;
+  "memory.reset.fromNow": Record<string, never>;
+  "memory.reset.label": { word: string };
+  "memory.reset.lead": Record<string, never>;
+  "memory.reset.offline": Record<string, never>;
+  "memory.reset.open": Record<string, never>;
+  "memory.reset.running": Record<string, never>;
+  "memory.reset.stale": Record<string, never>;
+  "memory.reset.submit": Record<string, never>;
+  "memory.reset.switches": Record<string, never>;
+  "memory.reset.unauthorized": Record<string, never>;
+  "memory.reset.word": Record<string, never>;
+  "memory.settings.absent": Record<string, never>;
+  "memory.settings.admin": Record<string, never>;
+  "memory.settings.ask": Record<string, never>;
+  "memory.settings.blocked": Record<string, never>;
+  "memory.settings.channels": Record<string, never>;
+  "memory.settings.confirm": Record<string, never>;
+  "memory.settings.denied": Record<string, never>;
+  "memory.settings.disabled": Record<string, never>;
+  "memory.settings.enable": Record<string, never>;
+  "memory.settings.enableHint": Record<string, never>;
+  "memory.settings.exclude": Record<string, never>;
+  "memory.settings.excludeHint": Record<string, never>;
+  "memory.settings.forbidden": Record<string, never>;
+  "memory.settings.invalid": Record<string, never>;
+  "memory.settings.lead": Record<string, never>;
+  "memory.settings.loadError": Record<string, never>;
+  "memory.settings.mine": Record<string, never>;
+  "memory.settings.mineHint": Record<string, never>;
+  "memory.settings.notice": Record<string, never>;
+  "memory.settings.noticeTitle": Record<string, never>;
+  "memory.settings.pause": Record<string, never>;
+  "memory.settings.pauseHint": Record<string, never>;
+  "memory.settings.pauseMine": Record<string, never>;
+  "memory.settings.pauseOff": Record<string, never>;
+  "memory.settings.pauseOn": Record<string, never>;
+  "memory.settings.resetTitle": Record<string, never>;
+  "memory.settings.review": Record<string, never>;
+  "memory.settings.saveError": Record<string, never>;
+  "memory.settings.unconfigured": Record<string, never>;
+  "memory.settings.unsupported": Record<string, never>;
+  "memory.settings.workspace": Record<string, never>;
   "mobile.addMember.addHint": Record<string, never>;
   "mobile.addMember.adding": Record<string, never>;
   "mobile.addMember.close": Record<string, never>;
@@ -21075,7 +21747,9 @@ export interface MessageArgs {
   "timeline.send.discardAll": Record<string, never>;
   "timeline.send.discardAllBody": Record<string, never>;
   "timeline.send.discardAllConfirm": { count: number };
+  "timeline.send.discardAllSkipped": { count: number };
   "timeline.send.discardAllTitle": { count: number };
+  "timeline.send.discardBlockedElsewhere": Record<string, never>;
   "timeline.send.failed": Record<string, never>;
   "timeline.send.failedCount": { count: number };
   "timeline.send.reasonAndAction": { action: string; reason: string };

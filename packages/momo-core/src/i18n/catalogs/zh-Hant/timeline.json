@@ -49,6 +49,8 @@
   "timeline.send.discardAllTitle": "要刪除 {count, number} 則未傳送的訊息嗎？",
   "timeline.send.discardAllBody": "僅從此裝置刪除，刪除後無法復原。",
   "timeline.send.discardAllConfirm": "刪除 {count, number} 則",
+  "timeline.send.discardBlockedElsewhere": "正在其他視窗中傳送，暫時無法刪除",
+  "timeline.send.discardAllSkipped": "正在其他視窗中傳送的 {count, number} 則訊息不會被刪除",
   "timeline.send.cancel": "取消",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }
