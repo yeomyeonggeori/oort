@@ -72,7 +72,7 @@ import {
 import {hasRenderableBody} from '@momo/core/features/timeline/bodySlot';
 import {artifactTitleText, diffFilePathText, isTruncated, omittedFileCount} from '@momo/core/features/timeline/artifacts';
 import type {ArtifactPresentation} from '@momo/core/features/timeline/artifacts';
-import {attachmentMetaLine} from '@momo/core/features/attachments/model';
+import {attachmentMetaLine, attachmentPreviewLine, showsInlinePreview} from '@momo/core/features/attachments/model';
 import {deletedFoldRef} from '@momo/core/features/timeline/deletedFold';
 import {canQuoteMessage} from '@momo/core/features/timeline/quote';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
@@ -167,6 +167,7 @@ import {replyHomeLineOf} from '@momo/core/features/timeline/threadHome';
 import {appNote} from './appVoice';
 import {Avatar} from './Avatar';
 import {ApprovalAvatarPreview} from './ApprovalAvatarPreview';
+import {LINK_CARD} from './linkCardDesign';
 import {bubbleColumn, bubbleStack, CONV, joinBody} from './convDesign';
 import {AiConnectSuggestion} from './AiConnectSuggestion';
 import {SettingsOpenSuggestion} from './SettingsOpenSuggestion';
@@ -3644,8 +3645,15 @@ function MessageRowInner({
   const bubbleShape = rowLayout ? undefined : shape;
   const statusFirst = !tail.length && message.state !== 'failed' && !requestThinking;
   const hasTail = !statusFirst || statusRows > 0;
-  const pills = bubbleShape && chips.length ? pillRows(chips, bubbleShape, anchor?.width ?? mineMax,
-    anchor?.emojiOnly ?? false, expanded, hasTail, collapseWidth) : undefined;
+  const sideOther = rowBubble === 'other' && !rowLayout;
+  const grouped = sideOther && shape !== undefined && shape.conversation !== 'dm';
+  const avatarColumn = grouped ? bubbleColumn : 0;
+  const otherMax = sideOther ? otherChunkMaxWidth(windowWidth, fontScale, shape && avatarColumn) : undefined;
+  const linkWidth = unfurlShows
+    ? Math.min(LINK_CARD.maxWidth, sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax ?? mineMax)
+    : undefined;
+  const pills = bubbleShape && chips.length ? pillRows(chips, bubbleShape, linkWidth ?? anchor?.width ?? mineMax,
+    !unfurlShows && (anchor?.emojiOnly ?? false), expanded, hasTail, collapseWidth) : undefined;
   const measurePills = pills && !unfurlShows ? (width: number, emojiOnly: boolean) => {
     if (width > 0 && (width !== anchor?.width || emojiOnly !== anchor.emojiOnly)) setAnchor({width, emojiOnly});
   } : undefined;
@@ -3720,7 +3728,6 @@ function MessageRowInner({
   //   ② 시각은 묶음에서 덩어리를 가진 맨 아래 줄의 맨 아래 덩어리(링크 카드 → 첨부 → 본문) 오른쪽 아래에 한 번 선다. 덩어리가 없는 묶음은
   //      머리 줄의 이름 줄 오른쪽 끝이다. 어느 줄이 지는지는 목록이 묶음을 보고 정한다(`sideTime`).
   // 폭 전체를 쓰는 카드 · 코드 블록 · 표는 자리와 폭이 그대로다. 「줄로 보기」 배치는 예전 그대로(이름 옆 시각)다.
-  const sideOther = rowBubble === 'other' && !rowLayout;
   const otherSpot: SideTimeSpot | null = !sideOther
     ? null
     : sideTimeSpot !== undefined
@@ -3730,13 +3737,10 @@ function MessageRowInner({
     : startsGroup
     ? 'head'
     : null;
-  const grouped = sideOther && shape !== undefined && shape.conversation !== 'dm';
   const join = joinBody(bubbleShape, (hasAttachments || unfurlShows) && presentation.keepsBody && hasBody && bodyHasBubble(body));
   const wrapGroup = (children: React.ReactNode) => grouped
     ? <View style={styles.bubbleColumn}>{children}</View> : children;
-  const avatarColumn = grouped ? bubbleColumn : 0;
   const avatarSize = bubbleShape?.avatarSize ?? (startsGroup && !sideMine ? CONV.avatar : 0);
-  const otherMax = sideOther ? otherChunkMaxWidth(windowWidth, fontScale, shape && avatarColumn) : undefined;
   const otherHost =
     otherSpot !== 'chunk'
       ? null
@@ -4025,7 +4029,7 @@ function MessageRowInner({
               <AttachmentList
                 channelId={message.channelId}
                 join={join}
-                shape={attachmentShape}
+                shape={join ? shape : attachmentShape}
                 onPillAnchor={measurePills}
                 muted={!!attachmentShape && message.state === 'failed'}
                 followed={unfurlShows}
@@ -4745,6 +4749,8 @@ export function rowAccessibilityLabel({
     replyTo ?? '',
     quoted ?? '',
     deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),
+    !deleted && message.attachments && message.attachments.length > 1 && message.attachments.every(showsInlinePreview)
+      ? attachmentPreviewLine(formatMessage, message.attachments) : '',
     ...(!deleted
       ? (message.attachments ?? []).map(
           attachment =>
@@ -5261,7 +5267,7 @@ export function PendingRow({
           <AttachmentList
             channelId={pending.channelId}
             join={join}
-            shape={sideMine && !echoHasBody ? shape : undefined}
+            shape={sideMine && (!echoHasBody || join) ? shape : undefined}
             attachments={pending.attachments}
             muted={failed}
             renderContent={!echoHasBody && bodyEdge?.onPress ? content => (
