@@ -45142,6 +45142,21 @@ export const catalog: MessageCatalog = {
       "value": "개 지우기"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 0,
+      "value": "다른 창에서 보내는 중인 글 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개는 빼고 지워요"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 0,
@@ -45155,6 +45170,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개를 지울까요?"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "다른 창에서 보내는 중이라 지금은 지울 수 없어요"
     }
   ],
   "timeline.send.failed": [

@@ -49,6 +49,8 @@
   "timeline.send.discardAllTitle": "要删除 {count, number} 条未发送的消息吗？",
   "timeline.send.discardAllBody": "仅从此设备删除，删除后无法恢复。",
   "timeline.send.discardAllConfirm": "删除 {count, number} 条",
+  "timeline.send.discardBlockedElsewhere": "正在其他窗口中发送，暂时无法删除",
+  "timeline.send.discardAllSkipped": "正在其他窗口中发送的 {count, number} 条消息不会被删除",
   "timeline.send.cancel": "取消",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

@@ -5997,7 +5997,9 @@ export const messageKeys = [
   "timeline.send.discardAll",
   "timeline.send.discardAllBody",
   "timeline.send.discardAllConfirm",
+  "timeline.send.discardAllSkipped",
   "timeline.send.discardAllTitle",
+  "timeline.send.discardBlockedElsewhere",
   "timeline.send.failed",
   "timeline.send.failedCount",
   "timeline.send.reasonAndAction",
@@ -14525,9 +14527,13 @@ export const argumentSpecs = {
   "timeline.send.discardAllConfirm": {
     "count": "number"
   },
+  "timeline.send.discardAllSkipped": {
+    "count": "number"
+  },
   "timeline.send.discardAllTitle": {
     "count": "number"
   },
+  "timeline.send.discardBlockedElsewhere": {},
   "timeline.send.failed": {},
   "timeline.send.failedCount": {
     "count": "number"
@@ -21075,7 +21081,9 @@ export interface MessageArgs {
   "timeline.send.discardAll": Record<string, never>;
   "timeline.send.discardAllBody": Record<string, never>;
   "timeline.send.discardAllConfirm": { count: number };
+  "timeline.send.discardAllSkipped": { count: number };
   "timeline.send.discardAllTitle": { count: number };
+  "timeline.send.discardBlockedElsewhere": Record<string, never>;
   "timeline.send.failed": Record<string, never>;
   "timeline.send.failedCount": { count: number };
   "timeline.send.reasonAndAction": { action: string; reason: string };

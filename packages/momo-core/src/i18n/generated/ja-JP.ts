@@ -7503,6 +7503,21 @@ export const catalog: MessageCatalog = {
       "value": "件を削除"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 0,
+      "value": "別のウィンドウで送信中の"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件は削除されません"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 0,
@@ -7516,6 +7531,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "件のメッセージを削除しますか？"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "別のウィンドウで送信中のため、今は削除できません"
     }
   ],
   "timeline.send.failedCount": [
