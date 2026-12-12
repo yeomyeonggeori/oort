@@ -1495,5 +1495,5 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 
 - 증보 11 「byte 동일」 ① · OA-T1을 이렇게 좁혀요: 주소 연결이 꺼진 서버에서 관리자의 `static_bearer` 아닌 만들기 요청은 지금과 같은 문장 · 상태 400에 `error.code` `hosted_oauth_disabled`를 함께 실어요. 그런 값끼리는 응답 바이트가 같고(모드 사이 같음 유지), 관리자가 아닌 사람의 403 차례와 쓰인 줄 0은 그대로예요.
 - 이름 · 핸들 형식 거절은 `display_name_invalid` · `handle_invalid`를 실어요(보낸 본문만 말하고 서버 설정과 무관).
-- 개인(`owner_channels`) 갈래와 확인(confirm) 라우트의 같은 문장에는 코드를 싣지 않아요 — 권한 검사보다 먼저 돌아 서버 설정을 드러낼 수 있기 때문이에요.
-- 상태: Accepted(planner, 2026-12-12).
+- 개인(`owner_channels`) 갈래와 확인(confirm) 라우트의 같은 문장에는 코드를 싣지 않아요 — 스위치와 무관한 고정 거절이라 가를 까닭이 없어요.
+- 상태: Proposed — owner 승인 대기(ADR-0100). 승인되면 Accepted로 바꿔요.
