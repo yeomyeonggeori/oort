@@ -20,12 +20,12 @@ import { hostedPresetIdForMember } from "@momo/core/features/hostedAgents/detect
 import {
   hostedFailureMessage,
   hostedStatusLabel,
-  hostedStatusTone,
   isHostedOperatorDenied,
   HOSTED_AGENT_MISSING_NAME,
   type HostedAgentConnection,
   type HostedChipTone,
 } from "@momo/core/features/hostedAgents/model";
+import { hostedConnectionListRow } from "@momo/core/features/hostedAgents/listRow";
 import { regenerateGate } from "@momo/core/features/hostedAgents/wizard";
 import { relativeLabel } from "@momo/core/features/inbox/model";
 import { uuidEq } from "@momo/core/lib/api";
@@ -347,17 +347,25 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                 const gate = regenerateGate(row);
                 const rowOfflineId = `agent-credentials-offline-${row.id}`;
                 const regenerateLocked = writesLocked && gate.allowed;
-                const statusChip = (
-                  <StatusChip tone={chipTone(hostedStatusTone(row.status))}>
-                    {hostedStatusLabel(row.status)}
-                  </StatusChip>
+                // X-6: 방식 칩 · 상태 칩의 낱말과 색조는 코어 목록 줄 모형이 정한다.
+                // 화면은 다시 판정하지 않는다(주소 연결의 동의 기한도 모형 몫).
+                const listRow = hostedConnectionListRow(row, Date.now());
+                const chips = (
+                  <>
+                    <StatusChip tone={chipTone(listRow.methodTone)}>
+                      {formatMessage(listRow.methodKey)}
+                    </StatusChip>
+                    <StatusChip tone={chipTone(listRow.statusTone)}>
+                      {formatMessage(listRow.statusKey)}
+                    </StatusChip>
+                  </>
                 );
                 const facts = (
                   <div
                     className="flex shrink-0 flex-nowrap items-center gap-2"
                     data-credentials-facts=""
                   >
-                    {statusChip}
+                    {chips}
                     <ActivityFacts updatedAtMs={row.updatedAtMs} />
                   </div>
                 );
