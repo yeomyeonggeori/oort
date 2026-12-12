@@ -493,3 +493,29 @@ describe("멈춘 줄에서 보낸 글은 사라지지 않는다 (#6897)", () => 
     expect(readStoredSend(WS, CH, "r")).toBeNull();
   });
 });
+
+describe("스레드 패널의 대기 · 실패 줄 (#6910 W-10)", () => {
+  it("rowsForThread: 그 스레드의 답글만 보낸 차례로 읽고, 대화의 행 · 다른 스레드의 답글은 들지 않는다", async () => {
+    server.sendReply = () => "refused";
+    const { line } = startLine({ random: MIN });
+    const OTHER = "00000000-0000-7000-8000-000000000004";
+    void line.send([row("c", { createdAtMs: T0 })]);
+    void line.send([reply("r2")].map((one) => ({ ...one, createdAtMs: T0 + 2 })));
+    void line.send([reply("r1")].map((one) => ({ ...one, createdAtMs: T0 + 1 })));
+    void line.send([row("o", { rootId: OTHER, createdAtMs: T0 + 3 })]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(line.rowsForThread(CH, ROOT.toUpperCase()).map((one) => one.clientMsgId)).toEqual(["r1", "r2"]);
+    expect(line.rowsForThread(CH, OTHER).map((one) => one.clientMsgId)).toEqual(["o"]);
+    expect(line.rowsFor(CH).map((one) => one.clientMsgId)).toEqual(["c"]);
+  });
+
+  it("멈춘 줄이 세운 실패 행도 「모두 지우기」에 든다 - 요청 0건, 지운 수를 센다", async () => {
+    const { line } = startLine();
+    line.stop();
+    await line.send([row("a"), row("b")]);
+    expect(line.rowsFor(CH).map((one) => one.status)).toEqual(["failed", "failed"]);
+    expect(line.discardAll(CH)).toBe(2);
+    expect(line.rowsFor(CH)).toEqual([]);
+    expect(server.posts).toHaveLength(0);
+  });
+});

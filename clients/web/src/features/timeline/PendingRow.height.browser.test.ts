@@ -143,7 +143,10 @@ const VARIANTS: Variant[] = [
   { key: "머리·여러 줄로 꺾이는 글", startsGroup: true, body: WRAPPING, columnWidth: 320 },
   { key: "머리·이름이 길어 시각이 꺾이는 폭", startsGroup: true, body: SHORT, columnWidth: 320, name: "가나다라마바사아자차카타파하가나" },
   { key: "머리·첨부", startsGroup: true, body: SHORT, columnWidth: 480, attachments: [PDF] },
+  // 스레드 패널이 가장 좁을 때(`thread-pane`의 바닥 `--spacing-pane-sm` 192, #6910 W-10): 같은 부품이라 같은 규칙이고, 넘침은 0이다.
+  { key: "스레드 패널 가장 좁은 폭", startsGroup: true, body: WRAPPING, columnWidth: 192 },
 ];
+const THREAD_NARROW = "스레드 패널 가장 좁은 폭";
 
 type Kind = "echo" | "slow" | "failed" | "confirmed";
 
@@ -240,6 +243,8 @@ interface Geometry {
   sendingText: boolean;
   /** 시계 표지가 서 있는가. */
   mark: boolean;
+  /** 열 밖으로 넘친 폭(px). 행 · 열 어느 쪽이든 가로로 넘치면 0보다 크다. */
+  overflow: number;
 }
 
 /** `#col` 안의 첫 행을 잰다. 안정된 두 번의 프레임 뒤. */
@@ -264,6 +269,7 @@ async function measure(p: Page): Promise<Geometry> {
       timeLeft: time === undefined ? null : time.getBoundingClientRect().left,
       sendingText: row.querySelector('[data-testid="pending-sending"], [data-testid="pending-failed"]') !== null,
       mark: row.querySelector('[data-testid="pending-slow"]') !== null,
+      overflow: Math.max(row.scrollWidth - row.clientWidth, row.parentElement!.scrollWidth - row.parentElement!.clientWidth),
     };
   });
 }
@@ -335,6 +341,10 @@ describe("보낼 때 행이 튀지 않는다 (#4468)", () => {
             if (failed.sendingText) problems.push(`${at}: 실패한 행에 글자 줄이 있다`);
             if (failed.bodyColor === echo.bodyColor) problems.push(`${at}: 실패한 행의 본문이 흐리지 않다(${failed.bodyColor})`);
             if (failed.mark) problems.push(`${at}: 실패한 행에 시계가 서 있다`);
+            if (at === THREAD_NARROW) {
+              for (const [name, geometry] of [["메아리", echo], ["느린 전송", slow], ["실패", failed]] as const) {
+                if (geometry.overflow > TOL) problems.push(`${at}: ${name} 행이 ${geometry.overflow}px 넘친다`);
+              }            }
           }
 
           // (3) 프레임 단위: 첫 변형에서 메아리 → 느린 전송 → 서버 사본으로 바꾸며 매 프레임 잰다.
