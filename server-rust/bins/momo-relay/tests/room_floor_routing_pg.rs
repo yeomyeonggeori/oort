@@ -38,7 +38,9 @@ use momo_messaging::{
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_relay::audience::{personal_channel, ROOM_CHANNEL_KEY};
 use momo_relay::{CentrifugoClient, Relay, RelayConfig};
-use momo_test_support::{database_url, ensure_schema_and_roles, test_lock as relay_test_lock};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, resolve_psql, test_lock as relay_test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -279,20 +281,67 @@ async fn drain(relay: &Relay) -> momo_relay::DrainStats {
     relay.drain_to_empty().await
 }
 
+/// A fault role made by [`relay_that_cannot_read`]. Roles belong to the whole database server and
+/// this one is BYPASSRLS, so one left behind turns `tenant_catalog_pg`'s "no BYPASSRLS role beyond
+/// the four background roles" red for every suite that runs after this one on the same server. It is
+/// dropped when the guard goes out of scope, a panicking test included.
+struct FaultRole(String);
+
+impl Drop for FaultRole {
+    fn drop(&mut self) {
+        // Never panic here: a second panic while a failing test unwinds aborts the run.
+        if let Err(error) = drop_fault_role(&self.0) {
+            eprintln!("fault role {} was not dropped: {error}", self.0);
+        }
+    }
+}
+
+/// Drops `role` and the grants it holds, if it exists. Synchronous (`psql`) so a `Drop` can call it.
+fn drop_fault_role(role: &str) -> Result<(), String> {
+    let sql = format!(
+        "SET lock_timeout = '5s'; \
+         DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN \
+           EXECUTE 'DROP OWNED BY {role}'; EXECUTE 'DROP ROLE {role}'; END IF; END $$"
+    );
+    let out = std::process::Command::new(resolve_psql())
+        .arg(database_url())
+        .args([
+            "-v",
+            "ON_ERROR_STOP=1",
+            "--no-psqlrc",
+            "--quiet",
+            "-c",
+            &sql,
+        ])
+        .output()
+        .map_err(|error| format!("spawn psql: {error}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
+/// The `relay_fault_%` roles that exist now.
+async fn fault_roles(su: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT rolname::text FROM pg_roles WHERE rolname LIKE 'relay\\_fault\\_%' ORDER BY 1",
+    )
+    .fetch_all(su)
+    .await
+    .expect("list fault roles")
+}
+
 /// A relay whose database role cannot read `table`: BYPASSRLS like `momo_relay` and able to claim
 /// and settle outbox rows, so only the judgment's read of `table` fails. The role is this suite's
-/// own (made by the superuser, kept between runs).
-async fn relay_that_cannot_read(su: &PgPool, table: &str, api_url: &str) -> Relay {
+/// own: one left by an earlier run is dropped first, and the returned guard drops this one.
+async fn relay_that_cannot_read(su: &PgPool, table: &str, api_url: &str) -> (Relay, FaultRole) {
     let role = format!("relay_fault_no_{table}");
-    su.execute(
-        format!(
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN \
-               CREATE ROLE {role} NOLOGIN BYPASSRLS; END IF; END $$"
-        )
-        .as_str(),
-    )
-    .await
-    .expect("fault role");
+    drop_fault_role(&role).expect("drop a fault role left by an earlier run");
+    su.execute(format!("CREATE ROLE {role} NOLOGIN BYPASSRLS").as_str())
+        .await
+        .expect("fault role");
+    let guard = FaultRole(role.clone());
     su.execute(
         format!(
             "GRANT USAGE ON SCHEMA public TO {role}; GRANT SELECT, UPDATE ON outbox TO {role};"
@@ -325,7 +374,7 @@ async fn relay_that_cannot_read(su: &PgPool, table: &str, api_url: &str) -> Rela
         .connect(&database_url())
         .await
         .expect("connect the fault pool");
-    relay_for(pool, api_url)
+    (relay_for(pool, api_url), guard)
 }
 
 /// `(status, attempts, last_error)` of this workspace's broadcast rows, by status.
@@ -937,7 +986,7 @@ async fn an_unanswered_floor_check_sends_nothing_and_loses_nothing() {
     let (_, fresh_seq) = say(&dm, dm.stayer, "나간 뒤의 새 글").await;
     assert!(fresh_seq > old_seq);
 
-    let blind = relay_that_cannot_read(&su, "membership", &api).await;
+    let (blind, _fault_role) = relay_that_cannot_read(&su, "membership", &api).await;
     let stats = drain(&blind).await;
     assert_eq!(stats.claimed, 3, "the claim itself works: {stats:?}");
     assert_eq!(stats.published, 0, "{stats:?}");
@@ -1006,7 +1055,7 @@ async fn an_unreadable_target_sends_nothing_and_loses_nothing() {
     .await
     .expect("reply");
 
-    let blind = relay_that_cannot_read(&su, "message", &api).await;
+    let (blind, _fault_role) = relay_that_cannot_read(&su, "message", &api).await;
     let stats = drain(&blind).await;
     // The leave's own frame, the reply's `message.new` and the root's `thread.updated`.
     assert_eq!(stats.claimed, 3, "{stats:?}");
@@ -1236,4 +1285,42 @@ async fn the_floor_indexes_are_the_ones_the_migrations_make() {
                 .unwrap();
         assert_eq!(found.as_deref(), Some(definition), "{name}");
     }
+}
+
+/// The fault roles are BYPASSRLS and belong to the whole server: none may outlive its test, also when
+/// the test panics after making its fault relay (`tenant_catalog_pg` counts BYPASSRLS roles).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_fault_role_is_dropped_with_its_relay_even_when_the_test_panics() {
+    let _guard = relay_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let (_mock, api) = start_mock().await;
+
+    {
+        let (_blind, _fault_role) = relay_that_cannot_read(&su, "message", &api).await;
+        assert!(fault_roles(&su)
+            .await
+            .contains(&"relay_fault_no_message".to_owned()));
+    }
+    assert!(
+        !fault_roles(&su)
+            .await
+            .contains(&"relay_fault_no_message".to_owned()),
+        "dropped when its guard goes out of scope"
+    );
+
+    let (su_in_task, api_in_task) = (su.clone(), api.clone());
+    let unwound = tokio::spawn(async move {
+        let (_blind, _fault_role) =
+            relay_that_cannot_read(&su_in_task, "membership", &api_in_task).await;
+        panic!("a test that fails after making its fault relay");
+    })
+    .await;
+    assert!(unwound.is_err_and(|error| error.is_panic()));
+    assert_eq!(
+        fault_roles(&su).await,
+        Vec::<String>::new(),
+        "no fault role is left once both tests have unwound"
+    );
 }

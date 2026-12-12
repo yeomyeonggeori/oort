@@ -62,3 +62,4 @@ attachment momo-server attachment_reclaim_local_pg
 webhook momo-server webhook_admin_conformance_pg
 webhook momo-server webhook_inbound_conformance_pg
 webhook momo-webhook-sender webhook_delivery_conformance_pg
+tenant-isolation momo-workspace-actions agent_channel_open_pg
