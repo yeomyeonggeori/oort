@@ -88,6 +88,9 @@ import {
 } from "./MessageRow";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
+import { bubbleViews } from "./bubbleRows";
+import { WEB_BUBBLES_BUILD_FLAG } from "@/lib/env";
+import { memberFor } from "@/features/workspace/useWorkspace";
 import { stackedFailedIds } from "./sendMark";
 import { isFailedRow, type SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import type { SendEntry } from "@momo/core/features/connection/sendQueue";
@@ -621,6 +624,19 @@ export function Timeline({
   // 잘못 센다. 가상 목록의 인덱스에서 이웃을 읽지 않는 까닭은 `firstItemIndex` 가 앞에 쌓인 행에 따라 움직이기 때문이다. 에이전트의 답이 이 표의
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
+
+  // 말풍선 꼴(ADR-0189 증보 8 D-2, 개발 스위치 뒤 · 이 조각은 DM만). 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
+  const bubbles = useMemo(() => {
+    if (!WEB_BUBBLES_BUILD_FLAG || channelKind !== "dm" || !myMemberIdForFold) return null;
+    return bubbleViews(items, {
+      viewerMemberId: myMemberIdForFold,
+      conversation: dmGroup ? "groupDm" : "dm",
+      serverOffsetMs,
+      authorKindOf: (message) => memberFor(directory, message.authorMemberId)?.kind,
+      hasReactions: (message) => chipsFor(reactions ?? {}, message.id, myMemberIdForFold).length > 0,
+      hasThreadRow: (message) => rollupFor(message) !== null,
+    });
+  }, [items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor]);
 
   // ADR-0155 — 끝난 것을 **본** run 들. 여기서 한 번 구독하고 행에는 boolean 하나만
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 화면의 모든 줄이 다시 그려지고,
@@ -1202,6 +1218,7 @@ export function Timeline({
             <MessageRow
               message={item.message}
               startsGroup={item.startsGroup}
+              bubble={bubbles?.get(item.key)}
               directory={directory}
               unfurls={unfurlsFor(unfurls ?? {}, item.message.id)}
               playEntrance={isPlayEntrance?.(item.message.id) ?? false}
