@@ -704,6 +704,86 @@ async fn outbox_ids(su: &PgPool, subscription: Uuid) -> Vec<i64> {
     .expect("read outbox ids")
 }
 
+/// The one `webhook_delivery` row `subscription` got for `message` (#6867).
+///
+/// Found by the event id the producer wrote into the payload, so no test assumes
+/// how many rows the queue holds or in which order. A missing or doubled row
+/// fails here and says what the producer gate saw — whether the message is
+/// visible from another connection, the subscription's state, and what the
+/// canonical `event_subscription_delivery_eligible` answers — instead of an
+/// index-out-of-bounds a few lines later.
+async fn delivery_row_for(su: &PgPool, tenant: &Tenant, subscription: Uuid, message: Uuid) -> i64 {
+    let rows: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM outbox \
+          WHERE kind = 'webhook_delivery' AND partition_key = $1 \
+            AND payload -> 'event' ->> 'id' = $2::text \
+          ORDER BY id",
+    )
+    .bind(subscription)
+    .bind(message)
+    .fetch_all(su)
+    .await
+    .expect("read the delivery row for one message");
+    if let [row] = rows.as_slice() {
+        return *row;
+    }
+    // A brand-new connection: a write swallowed by some pooled connection's
+    // open transaction is invisible here even if `su` would still see it.
+    let fresh = momo_test_support::superuser_pool_with_max(1).await;
+    let message_visible: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM message WHERE id = $1)")
+            .bind(message)
+            .fetch_one(&fresh)
+            .await
+            .expect("read message visibility");
+    let open_transactions: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM pg_stat_activity \
+          WHERE datname = current_database() AND state LIKE 'idle in transaction%'",
+    )
+    .fetch_one(&fresh)
+    .await
+    .expect("count idle-in-transaction sessions");
+    fresh.close().await;
+    let subscription_state: Option<(bool, String, Option<String>)> = sqlx::query_as(
+        "SELECT enabled, event_kinds::text, disabled_reason \
+           FROM event_subscription WHERE id = $1",
+    )
+    .bind(subscription)
+    .fetch_optional(su)
+    .await
+    .expect("read subscription state");
+    let eligible: Option<bool> = sqlx::query_scalar(
+        "SELECT event_subscription_delivery_eligible($1, 'mention', $2, $3, $2)",
+    )
+    .bind(tenant.workspace)
+    .bind(message)
+    .bind(tenant.channel)
+    .fetch_one(su)
+    .await
+    .expect("ask the eligibility predicate");
+    let every_row = outbox_ids(su, subscription).await;
+    panic!(
+        "message {message} must leave exactly one webhook_delivery row for subscription \
+         {subscription}, found {}: {rows:?}. message visible from a fresh connection: \
+         {message_visible}; idle-in-transaction sessions: {open_transactions}; subscription (enabled, event_kinds, disabled_reason): \
+         {subscription_state:?}; event_subscription_delivery_eligible: {eligible:?}; \
+         every row of this subscription: {every_row:?}",
+        rows.len()
+    );
+}
+
+/// The subscription holds exactly the rows its own mentions produced — the
+/// per-message lookups above must not hide a stray extra row.
+async fn assert_subscription_rows(su: &PgPool, subscription: Uuid, expected: &[i64]) {
+    let mut expected = expected.to_vec();
+    expected.sort_unstable();
+    assert_eq!(
+        outbox_ids(su, subscription).await,
+        expected,
+        "subscription {subscription} must hold exactly the delivery rows its own mentions produced"
+    );
+}
+
 /// #6691 Acceptance 1 + 4:
 /// - A `processing` row whose lease has expired is reclaimed and redelivered
 ///   (exercised through `WebhookSender::run` boot reclaim so removing the boot
@@ -727,11 +807,11 @@ async fn a_stuck_processing_delivery_is_reclaimed_after_timeout_and_fresh_or_for
         install_subscription(&su, &tenant, "http://127.0.0.1:9/placeholder", &["mention"]).await;
     let (_url, subscriber) = bind_verified_subscriber(&su, subscription, secret, 200).await;
 
-    post_mention(&su, &tenant, 1, "first crashed delivery").await;
-    post_mention(&su, &tenant, 2, "second normal delivery").await;
-    let ids = outbox_ids(&su, subscription).await;
-    assert_eq!(ids.len(), 2);
-    let (stuck_id, normal_id) = (ids[0], ids[1]);
+    let first = post_mention(&su, &tenant, 1, "first crashed delivery").await;
+    let second = post_mention(&su, &tenant, 2, "second normal delivery").await;
+    let stuck_id = delivery_row_for(&su, &tenant, subscription, first).await;
+    let normal_id = delivery_row_for(&su, &tenant, subscription, second).await;
+    assert_subscription_rows(&su, subscription, &[stuck_id, normal_id]).await;
 
     // Simulate Sender A claiming row 1 and still holding a live 120 s lease.
     let first_claimed = claim_webhook_delivery_batch(&su, 1, 120)
@@ -853,10 +933,16 @@ async fn a_stuck_processing_delivery_is_reclaimed_after_timeout_and_fresh_or_for
     }
 
     // Legacy pre-upgrade rows (`lease_expires_at IS NULL`): stale is reclaimed, fresh is not.
-    post_mention(&su, &tenant, 3, "legacy fresh").await;
-    post_mention(&su, &tenant, 4, "legacy stale").await;
-    let all_ids = outbox_ids(&su, subscription).await;
-    let (legacy_fresh_id, legacy_stale_id) = (all_ids[2], all_ids[3]);
+    let fresh = post_mention(&su, &tenant, 3, "legacy fresh").await;
+    let stale = post_mention(&su, &tenant, 4, "legacy stale").await;
+    let legacy_fresh_id = delivery_row_for(&su, &tenant, subscription, fresh).await;
+    let legacy_stale_id = delivery_row_for(&su, &tenant, subscription, stale).await;
+    assert_subscription_rows(
+        &su,
+        subscription,
+        &[stuck_id, normal_id, legacy_fresh_id, legacy_stale_id],
+    )
+    .await;
     sqlx::query(
         "UPDATE outbox \
             SET status = 'processing', attempts = 1, available_at = now(), \
@@ -926,8 +1012,8 @@ async fn a_reclaimed_delivery_keeps_its_attempt_count_backoff_and_max_attempts()
         install_subscription(&su, &tenant, "http://127.0.0.1:9/placeholder", &["mention"]).await;
     let (_url, _subscriber) = bind_verified_subscriber(&su, subscription, secret, 503).await;
 
-    post_mention(&su, &tenant, 1, "retry rules after crash").await;
-    let row_id = outbox_ids(&su, subscription).await[0];
+    let message = post_mention(&su, &tenant, 1, "retry rules after crash").await;
+    let row_id = delivery_row_for(&su, &tenant, subscription, message).await;
 
     // Crash on attempt 1.
     let claimed = claim_webhook_delivery_batch(&su, 1, 120)
@@ -1045,8 +1131,8 @@ async fn concurrent_senders_do_not_deliver_the_same_row_twice_and_stale_lease_ca
     );
 
     // Lease fencing: a stale owner cannot settle or requeue after takeover.
-    post_mention(&su, &tenant, 2, "lease fencing check").await;
-    let row_id = outbox_ids(&su, subscription).await[1];
+    let message = post_mention(&su, &tenant, 2, "lease fencing check").await;
+    let row_id = delivery_row_for(&su, &tenant, subscription, message).await;
     let first = claim_webhook_delivery_batch(&su, 1, 120)
         .await
         .expect("first claim");
@@ -1157,8 +1243,8 @@ async fn a_stale_sender_that_loses_its_lease_rolls_back_failure_ledger_and_does_
 
     let (subscription, _secret) =
         install_subscription(&su, &tenant, "http://127.0.0.1:9/hook", &["mention"]).await;
-    post_mention(&su, &tenant, 1, "stale sender 5xx rollback").await;
-    let row_id = outbox_ids(&su, subscription).await[0];
+    let message = post_mention(&su, &tenant, 1, "stale sender 5xx rollback").await;
+    let row_id = delivery_row_for(&su, &tenant, subscription, message).await;
 
     let entered = Arc::new(tokio::sync::Notify::new());
     let release = Arc::new(tokio::sync::Notify::new());
@@ -1343,4 +1429,88 @@ async fn a_running_sender_reclaims_a_stuck_delivery_on_its_periodic_tick_without
             .await
             .expect("read settled periodic row");
     assert_eq!(settled, ("done".to_string(), 2, None));
+}
+
+/// #6867: `run()` must not return while its heartbeat is in the middle of a
+/// beat. The heartbeat shares the sender's pool; a beat cut inside
+/// `pool.begin()` hands that pool a connection still inside BEGIN, and the
+/// next autocommit writes on it are never committed — which is how a mention
+/// posted right after `run()` lost its delivery row. Here the beat is held on
+/// a table lock; shutdown must wait for it, and nothing of the pool may be left
+/// inside a transaction afterwards.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_shutdown_waits_for_the_heartbeat_beat_in_flight_instead_of_cutting_it() {
+    use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+
+    ensure_schema();
+    let su = superuser_pool().await;
+    let mut lock = su.begin().await.expect("begin the lock transaction");
+    sqlx::query("LOCK TABLE worker_heartbeat IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await
+        .expect("hold the heartbeat table");
+
+    let application = format!("hb-cut-{}", Uuid::new_v4().simple());
+    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(options.application_name(&application))
+        .await
+        .expect("sender pool");
+    let mut cfg = harness_config();
+    cfg.poll_interval = std::time::Duration::from_secs(30);
+    let sender = WebhookSender::new(pool.clone(), LoopbackTransport, cfg);
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let shutdown_runner = Arc::clone(&shutdown);
+    let runner = tokio::spawn(async move {
+        sender.run(shutdown_runner.notified()).await;
+    });
+
+    // The first beat runs at boot and blocks on the lock above.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint FROM pg_stat_activity \
+              WHERE application_name = $1 AND wait_event_type = 'Lock'",
+        )
+        .bind(&application)
+        .fetch_one(&su)
+        .await
+        .expect("read pg_stat_activity");
+        if waiting > 0 {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the sender's first heartbeat never reached the held table"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    shutdown.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(
+        !runner.is_finished(),
+        "run() returned while its heartbeat was mid-beat: the beat was cut, not finished"
+    );
+
+    lock.rollback().await.expect("release the heartbeat table");
+    tokio::time::timeout(std::time::Duration::from_secs(10), runner)
+        .await
+        .expect("run() returns once the beat in flight lands")
+        .expect("runner join");
+    let left_open: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM pg_stat_activity \
+          WHERE application_name = $1 AND state LIKE 'idle in transaction%'",
+    )
+    .bind(&application)
+    .fetch_one(&su)
+    .await
+    .expect("count open transactions");
+    assert_eq!(
+        left_open, 0,
+        "no connection of the sender's pool may be left inside a transaction"
+    );
+    pool.close().await;
 }
