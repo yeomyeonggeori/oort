@@ -80,6 +80,19 @@ vi.mock("@/features/welcome/harnessLogin/HarnessLoginDialog", () => ({
 vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
 vi.mock("@/features/emoji/EmojiPickerDialog", () => ({ EmojiPickerDialog: () => null }));
 
+// #6957 (#6943 검수 M-1): 서버 허용목록에 바깥 에이전트 연결이 들어와 레지스트리가 그 명령을 제안 가능으로 켠 빌드를
+// 흉내 낸다. 이 화면은 그 카드를 그릴 줄 모르니 본문으로 남아야 하고, AI 연결 카드로 넘어가면 안 된다.
+vi.mock("@momo/core/features/commands/registry", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/commands/registry")>();
+  return {
+    ...actual,
+    AGENT_SUGGESTABLE_COMMANDS: [
+      ...actual.AGENT_SUGGESTABLE_COMMANDS,
+      { id: actual.EXTERNAL_CONNECT_COMMAND_ID, kind: "client" },
+    ],
+  };
+});
+
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
 const REQUESTER = "00000000-0000-7000-8000-000000000101";
@@ -413,6 +426,10 @@ describe("본문 폴백 — 카드를 세울 근거가 없다", () => {
     ["모르는 command_id", suggestion({ ...G3, command_id: "invite.create" })],
     ["멤버 목록에 없는 대상", suggestion({ ...G3, for_member_id: "nobody" })],
     ["문자열 봉투", suggestion(JSON.stringify(G3))],
+    [
+      "제안 목록에 있지만 이 화면이 모르는 명령(바깥 에이전트 연결, #6957)",
+      suggestion({ v: 1, command_id: "agent.external.connect", args: {}, for_member_id: REQUESTER }),
+    ],
   ])("%s", async (_name, message) => {
     const host = mountRow(message, REQUESTER);
     await act(async () => undefined);

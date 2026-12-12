@@ -5,7 +5,7 @@ import { takesFinalForm } from "../../lib/koreanParticle";
 import { aiHubSection } from "../ai/aiHubModel";
 import {
   AGENT_SUGGESTABLE_COMMANDS,
-  EXTERNAL_CONNECT_COMMAND,
+  EXTERNAL_CONNECT_COMMAND_ID,
   type AiConnectLine,
 } from "../commands/registry";
 import {
@@ -342,10 +342,10 @@ export function externalConnectSuggestion(message: Message, directory: Directory
   const data = suggestionEnvelope(message, directory);
   if (!data || data.extraKey || !data.labelOk || data.target.kind !== "human") return null;
   const args = data.envelope["args"];
-  if (data.envelope["command_id"] !== EXTERNAL_CONNECT_COMMAND.id ||
+  if (data.envelope["command_id"] !== EXTERNAL_CONNECT_COMMAND_ID ||
       !isObj(args) || Object.keys(args).length !== 0) return null;
   return {
-    commandId: EXTERNAL_CONNECT_COMMAND.id,
+    commandId: EXTERNAL_CONNECT_COMMAND_ID,
     forMemberId: data.forMemberId,
     forMemberName: memberNameParts(directory, data.forMemberId, data.target.displayName),
   };

@@ -59,7 +59,7 @@ const METHOD = {
 
 type Method = keyof typeof METHOD;
 
-export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null }: {
+export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null, lead = null }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** 「연결 값」을 골랐다. 지금의 흐름(프리셋 고르기 → 연결 값 마법사)이 이어받는다. */
@@ -67,19 +67,22 @@ export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, r
   opener?: DialogFocusTarget | null;
   /** 목록에서 연 주소 연결. 주어지면 그 연결의 지금 걸음(기다림 · 연결됨 · 기한 지남)에서 시작한다. */
   resume?: HostedAgentConnection | null;
+  /** 대화 위에서 연 문(`ExternalAgentDoor`)이 건네는 「끝나면 …로 이어져요」 한 줄(시안 E-1a2). 없으면 그리지 않는다. */
+  lead?: string | null;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <Body onClose={() => onOpenChange(false)} onCredential={onCredential} opener={opener ?? null} resume={resume} />}
+      {open && <Body onClose={() => onOpenChange(false)} onCredential={onCredential} opener={opener ?? null} resume={resume} lead={lead} />}
     </Dialog>
   );
 }
 
-function Body({ onClose, onCredential, opener, resume }: {
+function Body({ onClose, onCredential, opener, resume, lead }: {
   onClose: () => void;
   onCredential: () => void;
   opener: DialogFocusTarget | null;
   resume: HostedAgentConnection | null;
+  lead: string | null;
 }) {
   const { workspaceId } = useSession();
   const client = useQueryClient();
@@ -325,6 +328,11 @@ function Body({ onClose, onCredential, opener, resume }: {
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 p-6">
+        {view.step === "method" && lead && (
+          <span className="mr-auto min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-connect-lead">
+            {lead}
+          </span>
+        )}
         {view.step === "method" && (
           <Button type="button" onClick={next} data-testid="oauth-continue">
             {formatMessage("hostedAgents.oauthMethod.continue")}
