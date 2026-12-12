@@ -11,6 +11,7 @@ import {paletteFrom} from '../src/design/tokens';
 import {conversationFloor} from '../src/features/conversation/bubble';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
+import {AttachmentList} from '../src/features/attachments/AttachmentList';
 import * as attachmentContent from '../src/features/attachments/content';
 import {resetFileCardStoreForTest} from '../src/features/attachments/fileCardStore';
 import {resetThemeFileCardsForTest} from '../src/features/attachments/ThemeFileCard';
@@ -499,6 +500,96 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(gap('2', '3')).toBe(16);
   });
 
+  const single = {mine: false, conversation: 'dm', cornerPosition: 'single', shapePosition: 'single',
+    showName: false, avatarSize: 0, corners: {topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18}} as const;
+  const reacted = {shape: single, chips: [{emoji: '👍', count: 1, mine: false}]};
+  const stripBottom = () => flat(screen.getByTestId('reaction-chips').props.style).marginBottom + (44 - 24) / 2;
+  it('실패 줄은 알약 아래 6', () => {
+    row(message(1, OTHER, 'x', BASE, {state: 'failed'}), {...reacted, onResend: jest.fn()});
+    const failure = ancestors(screen.getByTestId('message-resend') as never).find(style => style.flexWrap === 'wrap')!;
+    expect(stripBottom() + flat(screen.getByTestId('message-press').props.style).gap + failure.paddingTop).toBe(6);
+  });
+
+  it.each(['approval_rejected', 'approval_expired', undefined])('실제 상태 줄만 알약 아래 6 (%s)', endReason => {
+    const m = message(1, OTHER, 'x', BASE);
+    row(m, {...reacted, runStatus: [{id: 'r', channelId: 'ch', agentMemberId: AGENT, triggerMessageId: m.id,
+      phase: endReason === 'approval_rejected' ? 'cancelled' : endReason ? 'timed_out' : 'failed', endReason,
+      status: 'failed', leaseState: 'live', stepCount: 1, ahead: [], createdAtMs: BASE, updatedAtMs: BASE}]});
+    if (endReason) {
+      expect(screen.queryByTestId('message-run-status-row-r')).toBeNull();
+      expect(stripBottom() + 16).toBe(14);
+    } else {
+      const status = flat(screen.getByTestId('message-run-status-open-r').props.style);
+      expect(stripBottom() + flat(screen.getByTestId('message-press').props.style).gap + status.marginTop).toBe(6);
+    }
+  });
+
+  it('반응 없는 말풍선은 폭을 다시 재지 않아요', () => {
+    render(timeline([message(1, OTHER, 'x', BASE)]));
+    expect(screen.getByTestId('message-bubble').props.onLayout).toBeUndefined();
+  });
+
+  it.each(['sending', 'failed'])('A-1: 내 사진 %s, 실패할 때만 옅어져요', status => {
+    const pending = [{authorMemberId: SELF, body: '', clientMsgId: 'photo', channelId: 'ch', status,
+      createdAtMs: BASE + 1, attachments: [{id: 'p-only', name: 'p.png', mime: 'image/png', sizeBytes: 1024}]}];
+    render(timeline([message(1, SELF, 'x', BASE)], {pending}));
+    const echo = within(screen.getByTestId('pending-row'));
+    expect(echo.queryByTestId('message-bubble')).toBeNull();
+    expect(flat(echo.getByTestId('attachment-preview').props.style)).toMatchObject({
+      borderTopRightRadius: 4, borderBottomRightRadius: 18, borderTopLeftRadius: 18});
+    expect(flat(echo.getByTestId('attachment-list').props.style).opacity ?? 1).toBe(status === 'failed' ? 0.7 : 1);
+  });
+
+  it('A-1: 사진은 표시 높이에 맞춰 자르고 아래 모서리만 이어요', () => {
+    const photo = {id: 'wide', name: 'a.png', mime: 'image/png', sizeBytes: 1024,
+      media: {kind: 'image', width: 560, height: 80} as const};
+    setWidth(393);
+    render(timeline([message(1, SELF, '', BASE, {attachments: [photo]}), message(2, SELF, 'x', BASE + 1)]));
+    const frame = flat(screen.getByTestId('attachment-preview').props.style);
+    expect(frame.width).toBeLessThanOrEqual(280);
+    expect(frame.height).toBeLessThanOrEqual(40);
+    expect(frame).toMatchObject({borderTopRightRadius: frame.height / 4, borderBottomRightRadius: 4,
+      borderBottomLeftRadius: frame.height / 4});
+  });
+
+  it('A-1: 영상 포스터는 원본 대신 표시 높이 36의 1/4', () => {
+    const video = {id: 'clip', name: 'a.mp4', mime: 'video/mp4', sizeBytes: 1024,
+      media: {kind: 'video', width: 1280, height: 720, durationMs: 1000, hasPoster: true} as const};
+    render(<FixedScheme scheme="light"><AttachmentList channelId="ch" shape={{...single, cornerPosition: 'last'}}
+      attachments={[video]} maxWidth={64} /></FixedScheme>);
+    expect(flat(screen.getByTestId('attachment-video-frame').props.style)).toMatchObject({
+      width: 64, height: 36, borderTopLeftRadius: 4, borderTopRightRadius: 9, borderBottomLeftRadius: 9});
+  });
+
+  it('A-1 · A-3: 사진 뒤 포스터 없는 영상은 파일 칸으로 이어져요', () => {
+    const photo = {id: 'still', name: 'a.png', mime: 'image/png', sizeBytes: 1024};
+    const video = {id: 'movie', name: 'a.mp4', mime: 'video/mp4', sizeBytes: 1024};
+    render(timeline([message(1, OTHER, '', BASE, {attachments: [photo, video]})]));
+    expect(flat(screen.getByTestId('attachment-preview').props.style).borderBottomLeftRadius).toBe(4);
+    expect(flat(screen.getByTestId('attachment-file-card').props.style)).toMatchObject({
+      borderTopLeftRadius: 4, borderBottomLeftRadius: 18});
+    expect(flat(screen.getByTestId('attachment-list').props.style).gap).toBe(2);
+  });
+
+  it.each([SELF, OTHER])('A-3: %s 파일은 중립 채움과 폭·여백을 지키고 알약은 파일 폭을 따라요', author => {
+    setWidth(393);
+    const file = {id: 'doc', name: 'a.pdf', mime: 'application/pdf', sizeBytes: 1024};
+    const m = message(2, author, '', BASE + 1, {attachments: [file]});
+    render(timeline([message(1, author, 'x', BASE), m], {reactions: {[m.id]: {'👍': [OTHER]}}}));
+    const card = screen.getByTestId('attachment-file-card');
+    const style = flat(card.props.style);
+    expect(style.borderWidth ?? 0).toBe(0);
+    expect(flat(screen.getByTestId('attachment-card-icon').props.style).backgroundColor)
+      .toBe(conversationFloor(paletteFrom('dawnsky', 'light')));
+    expect(style).toMatchObject({maxWidth: 250, backgroundColor: flat(screen.getByTestId('reaction-chip-👍').props.style).backgroundColor,
+      borderTopLeftRadius: author === SELF ? 18 : 4, borderTopRightRadius: author === SELF ? 4 : 18, borderBottomRightRadius: 18});
+    expect(flat(screen.getByTestId('attachment-item').props.style)).toMatchObject({paddingVertical: 10, paddingHorizontal: 12});
+    const inset = () => flat(screen.getByTestId('reaction-chips').props.style)[author === SELF ? 'paddingRight' : 'paddingLeft'];
+    expect(inset()).toBe(author === SELF ? 8 : 5);
+    fireEvent(card.parent!, 'layout', {nativeEvent: {layout: {width: 41}}});
+    expect(inset()).toBe(6);
+  });
+
   it.each([false, true])('R-1: 그림 배경 %s, 같은 바닥 토큰과 면, 수는 둘부터', image => {
     const first = message(1, OTHER, 'a', BASE);
     const reactions = {[first.id]: {'👍': [OTHER], '🎉': [SELF, OTHER]}};
@@ -586,6 +677,10 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(screen.getByText('접기')).toBeTruthy();
     expect(screen.getByTestId('reaction-fold').props.accessibilityLabel).toBe('반응 접기');
     expect(distance()).toBe(gap);
+    expect(screen.getByText('접기').props.adjustsFontSizeToFit).toBe(false);
+    fireEvent(screen.getByTestId('reaction-collapse-width', HIDDEN), 'layout', {nativeEvent: {layout: {width: 62}}});
+    expect(flat(screen.getByTestId('reaction-fold').props.style).width).toBe(72);
+    expect(screen.getAllByTestId('reaction-chips')).toHaveLength(2);
     fireEvent.press(screen.getByTestId('reaction-fold'));
     expect(distance()).toBe(30);
   });

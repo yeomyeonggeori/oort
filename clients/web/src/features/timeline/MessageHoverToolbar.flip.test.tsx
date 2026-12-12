@@ -344,6 +344,14 @@ describe("말풍선 닻 기준의 막대 자리 (#6966)", () => {
     expect(nudgeOf(mount({ prev: SHORT, next: NEXT_HEAD }, undefined, false, true))).toBe("-74");
   });
 
+  it("폭 400 창(x −100~300) 장면(#6986 · #6966 검수 M1): 겹침 · 뒤집기는 창 안으로 비낀 상자(x 77~300)로 판정한다 — 비끼기 전 상자(x 151~374)에는 닿지 않는 앞 글(x 56~120)도 막는다", () => {
+    BOXES.anchor = { left: 52, right: 300, top: 365, bottom: 399 };
+    BOXES.scroller = { left: -100, right: 300, top: 120, bottom: 800 };
+    const host = mount({ prev: "56,120,337,355", next: "56,70,415,433" }, undefined, false, true);
+    expect(nudgeOf(host)).toBe("-74");
+    expect(straddleOf(host)).toBe("below");
+  });
+
   it("말풍선 아래 자리가 이 행의 꼬리 글(답글 줄 y 372~390)을 덮으면 뒤집지 않는다 — 막대 자신의 글자는 벽으로 세지 않는다", () => {
     BOXES.anchor = { left: 52, right: 300, top: 345, bottom: 370 };
     expect(straddleOf(mount({ prev: REACHING, next: NEXT_HEAD }, "56,200,372,390", false, true))).toBe("top");
