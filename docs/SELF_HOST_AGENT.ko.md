@@ -304,12 +304,39 @@ healthz가 200이 아니면 `scripts/self_host_env.sh --compose logs api` 하고
 |---|---|
 | **서버 주소** (선택) | **비운다.** 이 페이지는 이미 이 서버에서 왔다. |
 | **이메일** (필수) | 생성기가 인쇄한 주소 (기본 `owner@oort.local`) |
-| **비밀번호** (필수) | `infra/rust/local.secrets.env` 의 `MOMO_INITIAL_OWNER_PASSWORD`. 파일을 읽고, 값을 대화에 인쇄하지 않는다. |
+| **비밀번호** (필수) | `infra/rust/local.secrets.env` 의 `MOMO_INITIAL_OWNER_PASSWORD`. **에이전트는 이 값을 파일에서 꺼내 보지 않는다** — 값은 사람이 자기 터미널에서 본다(아래). |
 
 **다른 워크스페이스로 로그인** 을 펼치기 전에는 워크스페이스 칸이 없다.
 셀프호스트 첫 실행에서는 건너뛴다.
 
-**헤드리스 오퍼레이터 게이트** (토큰·비밀번호를 인쇄하지 않는다):
+**비밀 값은 사람 손에 둔다.** 에이전트는 `*.secrets.env` 파일에서 값을
+꺼내 보지 않는다 — 파일 읽기·`cat` 도, 값을 찍는 `grep`·`awk` 도 하지
+않는다. 하니스가 그 읽기를 아예 거절할 수도 있다. 에이전트는 키 이름과
+존재만 다룬다: §2.5 doctor 의 `env.required_keys` 행은 생성기 키(비밀번호
+키, claim env 라면 claim 키)가 있을 때만 통과하고 값은 찍지 않는다. 사람에게
+두 줄을 건네고 기다린다:
+
+- 비밀번호를 보는 줄: 에이전트 세션 밖, **사람의 자기 터미널**에서.
+  하니스에 따라 `!` 줄의 출력이 대화에 들어가므로, 이 줄은 `!` 로
+  돌리지 않는다.
+
+  ```sh
+  grep '^MOMO_INITIAL_OWNER_PASSWORD=' infra/rust/local.secrets.env
+  ```
+
+- 에이전트가 값 없이 다음으로 가게 하는 줄: 에이전트 세션에서 `!` 줄로
+  (`!` 셸 접두가 있는 하니스. 없으면 자기 터미널). 개수만 찍는다.
+
+  ```
+  ! grep -c '^MOMO_INITIAL_OWNER_PASSWORD=' infra/rust/local.secrets.env
+  ```
+
+  `1` → 사람은 그 값으로 로그인하고 에이전트는 이어 간다. `0` → claim
+  env(§3.3.5)거나 생성기 env 가 아니다. 멈추고 어느 쪽인지 말한다.
+
+**헤드리스 오퍼레이터 게이트** (사람이 자기 터미널에서 돌린다 — 비밀번호를
+불러오므로 에이전트는 돌리지 않는다. HTTP 상태 숫자만 찍고 토큰·비밀번호는
+찍지 않는다):
 
 ```sh
 ENV_FILE=infra/rust/local.secrets.env
@@ -320,10 +347,12 @@ code=$(curl -sS -o /tmp/oort-login.body -w '%{http_code}' \
   -d "{\"email\":\"owner@oort.local\",\"password\":\"${OWNER_PASSWORD}\"}" \
   "http://127.0.0.1:${WEB_PORT}/v1/auth/login")
 unset OWNER_PASSWORD
+echo "login HTTP $code"
 test "$code" = 200
 ```
 
-**게이트:** HTTP 200 이고 본문에 `accessToken` 이 있다. 본문은 버린다.
+**게이트:** HTTP 200 — 사람이 숫자를 알려 준다. 본문에는 `accessToken` 이
+있다: 열지 않고 버린다.
 브라우저 로그인 뒤 채널 목록: `agent-lab` 과 `general`.
 
 claim 로그인 (`/claim/<token>`) 은 §3.3.5이지 이 절이 아니다.

@@ -314,12 +314,40 @@ Open the URL the generator printed — default **`http://localhost:<MOMO_WEB_POR
 |---|---|
 | **Server address** (optional) | **Leave empty.** The page already came from this server. |
 | **Email** (required) | The address the generator printed (default `owner@oort.local`) |
-| **Password** (required) | `MOMO_INITIAL_OWNER_PASSWORD` in `infra/rust/local.secrets.env`. Read the file; do not print the value to chat. |
+| **Password** (required) | `MOMO_INITIAL_OWNER_PASSWORD` in `infra/rust/local.secrets.env`. **The agent does not read this value from the file** — the human reads it in their own terminal (below). |
 
 There is no workspace field until you expand **Log in to another workspace**.
 Skip that on a first self-host.
 
-**Headless operator gate** (do not print the token or password):
+**Secret values stay with the human.** The agent does not read a value out
+of a `*.secrets.env` file — no read or `cat` of it, and no `grep` or `awk`
+that prints a value; a harness may refuse that read outright. The agent works
+from key names and presence: the §2.5 doctor row `env.required_keys` passes
+only when the generator keys are there (the password key, or in a claim env
+the claim key) and prints no value. Hand the human two lines and wait:
+
+- To see the password: in **their own terminal**, outside the agent session.
+  A harness may add the output of a `!` line to the conversation, so this
+  one is never a `!` line.
+
+  ```sh
+  grep '^MOMO_INITIAL_OWNER_PASSWORD=' infra/rust/local.secrets.env
+  ```
+
+- To let the agent go on without the value: in the agent session as a `!`
+  line (harnesses with a `!` shell prefix; elsewhere, their own terminal).
+  It prints only a count.
+
+  ```
+  ! grep -c '^MOMO_INITIAL_OWNER_PASSWORD=' infra/rust/local.secrets.env
+  ```
+
+  `1` → the human logs in with that value and the agent continues. `0` →
+  a claim env (§3.3.5) or not a generator env; stop and say which.
+
+**Headless operator gate** (the human runs it in their own terminal — it
+loads the password, so the agent does not run it; it prints only the HTTP
+status, never the token or password):
 
 ```sh
 ENV_FILE=infra/rust/local.secrets.env
@@ -330,10 +358,12 @@ code=$(curl -sS -o /tmp/oort-login.body -w '%{http_code}' \
   -d "{\"email\":\"owner@oort.local\",\"password\":\"${OWNER_PASSWORD}\"}" \
   "http://127.0.0.1:${WEB_PORT}/v1/auth/login")
 unset OWNER_PASSWORD
+echo "login HTTP $code"
 test "$code" = 200
 ```
 
-**Gate:** HTTP 200 and the body has `accessToken`. Discard the body. Channel
+**Gate:** HTTP 200 — the human says the number. The body holds
+`accessToken`: discard it unread. Channel
 list after a browser login: `agent-lab` and `general`.
 
 Claim login (`/claim/<token>`) is §3.3.5, not this section.
