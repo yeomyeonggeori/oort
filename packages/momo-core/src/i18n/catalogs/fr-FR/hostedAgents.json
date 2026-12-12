@@ -142,6 +142,7 @@
   "hostedAgents.entry.guideTitle": "Connectez l’agent sur ordinateur",
   "hostedAgents.entry.guideReason": "Vous devez coller l’adresse dans les paramètres de l’autre service et autoriser l’accès. Vous ne pouvez pas commencer sur téléphone.",
   "hostedAgents.entry.guideChannel": "Ouvrez ce canal dans l’application de bureau.",
+  "hostedAgents.entry.guideDm": "Ouvrez une nouvelle conversation privée dans l’application de bureau.",
   "hostedAgents.entry.guideMention": "Tapez @ dans le champ de saisie et sélectionnez « Connecter mon agent » en bas.",
   "hostedAgents.entry.guideCard": "Demandez à Kometto de connecter votre agent, puis ouvrez la fiche sur ordinateur.",
   "hostedAgents.entry.phoneRequest": "Demander l’ajout de {agent} à #{channel} ?{agentJosa, select, other {}}",

@@ -18849,6 +18849,12 @@ export const catalog: MessageCatalog = {
       "value": "데스크탑 앱에서 이 채널을 열어요."
     }
   ],
+  "hostedAgents.entry.guideDm": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱에서 새 DM을 열어요."
+    }
+  ],
   "hostedAgents.entry.guideMention": [
     {
       "type": 0,

@@ -3087,6 +3087,12 @@ export const catalog: MessageCatalog = {
       "value": "在桌面应用中打开此频道。"
     }
   ],
+  "hostedAgents.entry.guideDm": [
+    {
+      "type": 0,
+      "value": "在桌面应用中打开新私聊。"
+    }
+  ],
   "hostedAgents.entry.guideMention": [
     {
       "type": 0,

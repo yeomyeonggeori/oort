@@ -1,4 +1,7 @@
 import type {Member} from '@momo/core/lib/api';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+import * as policy from '../src/features/hostedAgents/queries';
 import {contrast} from '@momo/core/design/color';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -137,7 +140,7 @@ let personOnline: boolean | undefined;
 
 function installFetch(
   mentions = 0,
-  selfRole?: 'owner' | 'admin' | 'member',
+  selfRole?: 'owner' | 'admin' | 'member' | 'guest',
   createStatus: number | 'hang' = 201,
 ): jest.Mock {
   const roster = ROSTER.map(row => {
@@ -1605,6 +1608,62 @@ describeCloseContract({
 });
 
 // ---- 새 DM 시트: 긴 목록은 날 `FlatList` 라 스스로 시트에 알려야 한다 (#4612) ----------------------------------
+
+describe('폰 바깥 연결 입구', () => {
+  const koFm = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+  const registration = jest.spyOn(policy, 'useRegistrationEnabled');
+  beforeEach(() => { registration.mockReturnValue(true); });
+  afterAll(() => registration.mockRestore());
+
+  it.each(['guest', 'member'] as const)('E-5a 새 DM %s 입구와 검색어 복귀', async role => {
+    installFetch(0, role);
+    await renderReady();
+    openMenu();
+    fireEvent.press(await screen.findByTestId('plus-menu-dm'));
+    await screen.findByTestId('new-dm-search');
+    await waitFor(() => expect(queryClient?.getQueryData(['roster', WS])).toBeTruthy());
+    if (role === 'guest') {
+      expect(screen.queryByTestId('phone-entry')).toBeNull();
+      return;
+    }
+    fireEvent.changeText(screen.getByTestId('new-dm-search'), 'nomatch');
+    fireEvent.press(await screen.findByTestId('phone-entry'));
+    const guide = within(screen.getByTestId('desktop-guide'));
+    expect(guide.getByText(koFm('hostedAgents.entry.guideDm'))).toBeTruthy();
+    expect(guide.queryByText(koFm('hostedAgents.entry.guideChannel'))).toBeNull();
+    fireEvent.press(screen.getByTestId('desktop-guide-close'));
+    expect(screen.getByTestId('new-dm-search').props.value).toBe('nomatch');
+  });
+
+  it.each(['mention', 'dm'] as const)('%s 명부 다시 읽기에 실패해도 입구를 유지한다', async source => {
+    const fetchMock = installFetch(0, 'member');
+    await renderReady();
+    if (source === 'dm') {
+      openMenu();
+      fireEvent.press(await screen.findByTestId('plus-menu-dm'));
+    } else {
+      fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
+      fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    }
+    await screen.findByTestId('phone-entry');
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes('/roster') ? jsonResponse(500, {}) : original(url, init));
+    const queryKey = ['roster', WS];
+    await act(async () => {
+      await queryClient?.refetchQueries({queryKey});
+      // 캐시 갱신 뒤 화면 구독자에게 오류가 전달되는 차례까지 기다린다.
+      jest.advanceTimersByTime(0);
+    });
+    expect(queryClient?.getQueryState(queryKey)?.status).toBe('error');
+    expect(screen.getByTestId('phone-entry')).toBeEnabled();
+    expect(screen.queryByText(koFm('connection.load.membersTitle'))).toBeNull();
+    if (source === 'dm') {
+      fireEvent.changeText(screen.getByTestId('new-dm-search'), 'nomatch');
+      expect(screen.getByTestId('new-dm-empty')).toBeTruthy();
+    }
+  });
+});
 
 async function openNewDm() {
   installFetch();

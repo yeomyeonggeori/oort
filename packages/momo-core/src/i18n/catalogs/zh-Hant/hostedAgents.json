@@ -142,6 +142,7 @@
   "hostedAgents.entry.guideTitle": "請在桌面版連接",
   "hostedAgents.entry.guideReason": "需在對方服務設定中貼上地址並授權，因此無法在手機上開始。",
   "hostedAgents.entry.guideChannel": "在桌面應用程式開啟此頻道。",
+  "hostedAgents.entry.guideDm": "在桌面應用程式開啟新的私訊。",
   "hostedAgents.entry.guideMention": "在輸入框輸入 @，選擇底部的「連接我的代理程式」。",
   "hostedAgents.entry.guideCard": "請 Kometto「連接我的代理程式」，即可在桌面版從卡片開始。",
   "hostedAgents.entry.phoneRequest": "申請將 {agent} 加入 #{channel}？{agentJosa, select, other {}}",

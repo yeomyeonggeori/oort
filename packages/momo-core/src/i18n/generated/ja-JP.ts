@@ -3075,6 +3075,12 @@ export const catalog: MessageCatalog = {
       "value": "デスクトップアプリでこのチャンネルを開きます。"
     }
   ],
+  "hostedAgents.entry.guideDm": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリで新しいDMを開きます。"
+    }
+  ],
   "hostedAgents.entry.guideMention": [
     {
       "type": 0,

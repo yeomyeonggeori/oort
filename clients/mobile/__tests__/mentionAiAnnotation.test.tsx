@@ -7,7 +7,7 @@ import {createMessageService} from '@momo/core/i18n/service';
 const koFm = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 import type {RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
 import {AccessibilityInfo, Dimensions, Platform, StyleSheet} from 'react-native';
 
@@ -22,6 +22,8 @@ import {
   mentionRowHeight,
   mentionSheetMaxHeight,
 } from '../src/features/conversation/Composer';
+import * as policy from '../src/features/hostedAgents/queries';
+import {entryRosterState} from '../src/features/hostedAgents/PhoneEntry';
 import {line} from '../src/design/tokens';
 import {__setNonSecretStore} from '../src/storage/kv';
 import {measureComposerText} from './fixtures/composerMeasurement';
@@ -140,6 +142,95 @@ const flat = (node: {props: {style?: unknown}}) => StyleSheet.flatten(node.props
 function openSheet(text = '@') {
   fireEvent.changeText(screen.getByTestId('composer-input'), text);
 }
+
+describe('E-5a · E-5a2', () => {
+  const self = {...human, id: VIEWER, role: 'member' as const};
+  const readRegistration = policy.useRegistrationEnabled;
+  const registration = jest.spyOn(policy, 'useRegistrationEnabled');
+  beforeEach(() => { registration.mockReturnValue(true); });
+  afterAll(() => registration.mockRestore());
+
+  it('등록 허용을 모르면 후보만 보인다', () => {
+    registration.mockImplementation(readRegistration);
+    composer([self]);
+    openSheet();
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+
+  it.each(['member', 'admin'] as const)('등록이 꺼지면 %s에게 잠긴 까닭을 보인다', role => {
+    registration.mockReturnValue(false);
+    composer([{...self, role}]);
+    openSheet();
+    const row = screen.getByTestId('phone-entry');
+    expect(row).toBeDisabled();
+    expect(within(row).getByText(koFm(role === 'admin'
+      ? 'hostedAgents.entry.disabledAdmin' : 'hostedAgents.entry.disabledMember'))).toBeTruthy();
+    fireEvent.press(row);
+    expect(screen.queryByTestId('desktop-guide')).toBeNull();
+  });
+
+  it.each(['loading', 'error'] as const)('게스트에게 명부 %s 줄을 세우지 않는다', rosterState => {
+    composer([{...self, role: 'guest'}], {rosterState});
+    openSheet();
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByText(koFm(rosterState === 'loading' ? 'common.state.loading' : 'connection.load.membersTitle'))).toBeNull();
+  });
+
+  it('명부 오류는 저장된 목록이 없을 때만 보인다', () => {
+    const failed = {isError: true, isPending: false};
+    expect(entryRosterState({...failed, data: undefined})).toBe('error');
+    expect(entryRosterState({...failed, data: []})).toBe('ready');
+  });
+
+  it('후보가 없으면 입구만으로 시트를 열지 않는다', () => {
+    composer([self]);
+    openSheet('@nomatch');
+    expect(screen.queryByTestId('mention-list')).toBeNull();
+    expect(screen.getByTestId('composer-input').props.value).toBe('@nomatch');
+  });
+
+  it('입구를 누르면 안내 한 장만 열리고 쓰던 글로 돌아온다', async () => {
+    composer([self]);
+    openSheet('글 @');
+    expect(flat(screen.getByTestId('phone-entry-chip'))).toMatchObject({minHeight: 20, borderRadius: 10});
+    expect(flat(screen.getByText(koFm('hostedAgents.entry.desktop')))).toMatchObject({fontSize: 12, lineHeight: 18});
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    const guide = within(screen.getByTestId('desktop-guide'));
+    expect(flat(guide.getByText(koFm('hostedAgents.entry.guideTitle')))).toMatchObject({fontSize: 15, lineHeight: 22});
+    for (const key of ['guideReason', 'guideChannel', 'guideMention', 'guideCard'] as const) {
+      expect(guide.getByText(koFm(`hostedAgents.entry.${key}`))).toBeTruthy();
+    }
+    fireEvent.press(screen.getByTestId('desktop-guide-close'));
+    await waitFor(() => expect(screen.queryByTestId('desktop-guide')).toBeNull());
+    expect(screen.getByTestId('composer-input').props.value).toBe('글 @');
+    expect(screen.getByTestId('phone-entry')).toBeTruthy();
+  });
+
+  it('오프라인은 까닭만 보이고 안내를 열지 않는다', () => {
+    composer([self]);
+    openSheet();
+    const net = jest.requireMock('@react-native-community/netinfo').default;
+    act(() => net.__emit({isConnected: false, isInternetReachable: false}));
+    expect(screen.getByText(koFm('hostedAgents.entry.offline'))).toBeTruthy();
+    fireEvent.press(screen.getByTestId('phone-entry'));
+    expect(screen.queryByTestId('desktop-guide')).toBeNull();
+  });
+
+  it.each(['guest', undefined] as const)('역할 %s 에게 입구가 없다', role => {
+    composer([{...self, role}]);
+    openSheet();
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+
+  it.each(['loading', 'error'] as const)('명부 %s 중에는 입구를 숨긴다', rosterState => {
+    composer([self], {rosterState});
+    openSheet();
+    expect(screen.getByText(koFm(rosterState === 'loading' ? 'common.state.loading' : 'connection.load.membersTitle'))).toBeTruthy();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+});
 
 describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => {
   it('보조 줄과 칩은 코어가 만든 문장 그대로다 — 폰에 새 문장이 없다', () => {

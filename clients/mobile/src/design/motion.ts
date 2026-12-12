@@ -211,8 +211,8 @@ export const COMPOSER_EXPAND_SPRING = {stiffness: 816, damping: 52.55, mass: 1} 
 // (README §2.6 표). 근거: 기준 Buzz 의 300ms easeOutCubic, 텔레그램 iOS 기본값도 300ms, 그리고
 // 탄력 있는 등장감 — 같은 곡선을 standard 240 에 얹으면 끝에 닿는 때가 ≈ 185ms 로 빨라져 등장감이
 // 줄어든다. 웹 짝은 `--motion-send-arrive`(웹 `motion.ts` `SEND_ARRIVE_*`, #7006)로 값이 같다.
-// 다만 바이트 대조에 등록돼 있지 않아 README §6 「폰에 값을 더할 때」대로 값이 아니라 **관계**를
-// 단정한다 — standard < 300 < arrival, 등장 < 자격 창 < 느린 전송 기준 (`sendArrival.test.tsx`).
+// `designSystem.test.ts`가 길이 · 곡선 · 높이 배수 · 시작 크기를 웹과 대조한다(README §6).
+// `sendArrival.test.tsx`는 standard < 300 < arrival, 등장 < 자격 창 < 느린 전송 기준을 확인한다.
 //
 // ## 곡선인가 스프링인가 — 재서 골랐다 (이어지는 행 52pt × 1.5 = 78pt 기준. 머리 행 76pt × 2.5 =
 // 190pt 는 넘침·속도가 2.4배)

@@ -3087,6 +3087,12 @@ export const catalog: MessageCatalog = {
       "value": "在桌面應用程式開啟此頻道。"
     }
   ],
+  "hostedAgents.entry.guideDm": [
+    {
+      "type": 0,
+      "value": "在桌面應用程式開啟新的私訊。"
+    }
+  ],
   "hostedAgents.entry.guideMention": [
     {
       "type": 0,

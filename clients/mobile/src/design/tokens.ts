@@ -846,3 +846,12 @@ export const photoCaption = {
   cover: `rgba(${photoStage.scrim.rgb}, ${photoStage.scrim.plateau[1]})`,
   ink: photoStage.ink,
 } as const;
+
+// E-5a · E-5a2
+export const phoneEntry = {
+  gap: 10, tile: 28, tileRadius: 8, plus: 16, laptop: 12, chipHeight: 20, inset: 14,
+  stepsGap: 6, stepIndent: 20,
+  meta: {fontSize: 12, lineHeight: 18},
+  label: {fontSize: 14, lineHeight: 20},
+  body: {fontSize: 15, lineHeight: 22},
+} as const;

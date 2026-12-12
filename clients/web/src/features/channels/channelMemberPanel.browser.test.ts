@@ -661,6 +661,26 @@ describe("채널 멤버 패널: 읽기가 실패해도 좁은 폭에서 안 움�
                         add: rect('[data-testid="channel-member-add"]'),
                         close: rect('[data-testid="channel-member-close"]'),
                         panel: rect('[data-testid="channel-member-panel"]'),
+                        macFont: (() => {
+                          // 한글이 맥 글꼴(Apple SD Gothic Neo)로 그려지는가(#7031). ① 그 글꼴이 있는가: 라틴 견본을 「그 글꼴 먼저, 없으면
+                          // monospace」와 「monospace만」으로 재어 폭이 다르면 있다(한글 견본으로는 못 가린다: 맥에서는 monospace의 한글도 그
+                          // 글꼴로 대체된다). ② 까닭 글의 글꼴 묶음이 한글을 그 글꼴로 그리는가: 한글 음절만으로 된 견본(빈칸 · 라틴은 묶음의 앞
+                          // 글꼴이 그려 폭이 갈린다)의 폭이 그 글꼴의 폭과 같다. 다른 글꼴이 모든 글자를 !important로 덮으면 ①이 같아져 「없음」이다.
+                          const width = (sample: string, fontFamily: string) => {
+                            const span = document.createElement("span");
+                            span.textContent = sample;
+                            Object.assign(span.style, { position: "absolute", visibility: "hidden", whiteSpace: "nowrap", fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight });
+                            document.body.append(span);
+                            const w = span.getBoundingClientRect().width;
+                            span.remove();
+                            return w;
+                          };
+                          const APPLE = '"Apple SD Gothic Neo", monospace';
+                          const latin = "Wwmil0123456789";
+                          const hangul = "읽기를다시불러오지못했어요";
+                          const installed = Math.abs(width(latin, APPLE) - width(latin, "monospace")) > 0.5;
+                          return installed && Math.abs(width(hangul, style.fontFamily) - width(hangul, APPLE)) <= 0.5;
+                        })(),
                       };
                     });
                     const overlap = (a: { l: number; r: number }, b: { l: number; r: number }) => Math.min(a.r, b.r) - Math.max(a.l, b.l);
@@ -688,10 +708,14 @@ describe("채널 멤버 패널: 읽기가 실패해도 좁은 폭에서 안 움�
                     if (foot.reasonCount !== 3) problems.push(`${at}: 까닭 글 요소 ${foot.reasonCount}개(3개여야 함)`);
                     if (foot.shownCount !== 1) problems.push(`${at}: 보이는 까닭 글 ${foot.shownCount}개(1개여야 함)`);
                     if (foot.shownText !== wanted) problems.push(`${at}: 보이는 글 「${foot.shownText}」 ≠ 「${wanted}」`);
-                    if (font.px === 16 && foot.textFull > foot.textClient) {
+                    // 「기본 글자에서 말줄임 0」은 한글이 맥 글꼴로 그려질 때만 잰다(#7031). 첫 고객이 맥 · 아이폰 팀이라 폭 단계(512 · 375)를
+                    // 맥 글꼴로 정했고(#5711), 한글이 1em인 대체 글꼴(리눅스 CI 러너)에서는 320에서 가장 짧은 글조차 칸보다 길어 단계를 옮겨도
+                    // 닫히지 않는다. 그 글꼴에서는 말줄임만 허용하고, 위의 단정(한 줄 · nowrap · 발치 단추 상자 겹침 0 · 패널 안 · 보이는 글 ·
+                    // 낭독 · title)은 글꼴과 무관하게 그대로 잰다.
+                    if (font.px === 16 && foot.macFont && foot.textFull > foot.textClient) {
                       problems.push(`${at}: 기본 글자에서 까닭 글이 말줄임됨(칸 ${foot.textClient} < 글 ${foot.textFull})`);
                     }
-                    report.push(`${at} 실패 글 칸 ${foot.textClient} / 글 전체 ${Math.round(foot.textFull)}px, 패널 ${Math.round(foot.panel.r - foot.panel.l)}px`);
+                    report.push(`${at} 실패 글 칸 ${foot.textClient} / 글 전체 ${Math.round(foot.textFull)}px, 패널 ${Math.round(foot.panel.r - foot.panel.l)}px, 맥 글꼴 ${foot.macFont ? "잼" : "없음(말줄임 허용)"}`);
                   }
                 }
               } finally {

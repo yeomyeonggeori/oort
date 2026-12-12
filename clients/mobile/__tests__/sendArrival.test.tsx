@@ -117,6 +117,10 @@ interface FileSystemMock {
   __reset: () => void;
 }
 const fileSystem = jest.requireMock('expo-file-system') as FileSystemMock;
+const MOTION_CSS = fs.readFileSync(
+  path.join(__dirname, '../../web/src/design/motion.css'),
+  'utf8',
+);
 const HOLD_MS = SEND_ARRIVE_MS + SEND_ARRIVE_HOLD_SLACK_MS;
 /** 줄 보기 배치(예전 평면 행) — 이름 줄 시각 · 얼굴 칸 시계 · 머리 배수가 남은 배치(#6187). */
 const ROW_LAYOUT = {layout: 'row'} as const;
@@ -871,14 +875,10 @@ describe('sendArrival (#4455)', () => {
   });
 
   // -----------------------------------------------------------------------------
-  // 사다리 전용 칸 `send-arrive` — 웹에 짝이 없으므로 값이 아니라 **관계**를 단정한다
-  // (README §6 「폰에 값을 더할 때」: 값이 아니라 관계여야 웹이 다시 움직여도 산다).
+  // `send-arrive`의 웹 짝은 designSystem.test.ts에서 대조한다(README §6).
+  // 여기서는 이웃 칸과의 관계와 README에 적힌 길이를 확인한다.
   // -----------------------------------------------------------------------------
-  describe('사다리 전용 칸 send-arrive — 값이 아니라 관계 (planner 결정 2)', () => {
-    const MOTION_CSS = fs.readFileSync(
-      path.join(__dirname, '../../web/src/design/motion.css'),
-      'utf8',
-    );
+  describe('send-arrive와 이웃 칸의 관계 및 README의 길이', () => {
     const README = fs.readFileSync(
       path.join(__dirname, '../../../docs/design-system/README.md'),
       'utf8',
@@ -1360,6 +1360,13 @@ describe('sendArrivalHold (#4455)', () => {
       }
       return at(y1, y2, (lo + hi) / 2);
     }
+
+    it.each([0.25, 0.5, 0.75])('x=%s 에서 폰 오름 함수와 웹 곡선이 같다', x => {
+      const css = /--motion-ease-send-arrive:\s*cubic-bezier\(([\d., ]+)\);/.exec(MOTION_CSS);
+      if (!css) throw new Error('웹 오름 곡선을 motion.css에서 찾지 못했다');
+      const [x1, y1, x2, y2] = css[1].split(',').map(Number);
+      expect(SEND_ARRIVE_EASE(x)).toBeCloseTo(cubicBezier(x1, y1, x2, y2, x), 5);
+    });
 
     it.each([0.1, 0.25, 0.5, 0.75, 0.9])('x=%s 에서 Buzz easeOutCubic 과 같다', x => {
       expect(SEND_ARRIVE_EASE(x)).toBeCloseTo(cubicBezier(0.215, 0.61, 0.355, 1, x), 2);
