@@ -313,14 +313,12 @@ describe('한 글의 요청 수 — 실제 연결 신호를 이은 채로', () =
     ['난수 최대', 0.999999, false],
     ['난수 최소 · 기기도 오감', 0, true],
     ['난수 최대 · 기기도 오감', 0.999999, true],
-  ])('%s: 사다리 + 당김 상한(24건) 안이다 — 잰 수는 PR에 적는다', async (_name, value, withDevice) => {
+  ])('%s: 사다리 + 당김 상한(20건) 안이다 — 잰 수는 PR에 적는다', async (_name, value, withDevice) => {
     random.mockReturnValue(value);
     const count = await measure(withDevice);
-    // 이슈의 목표는 20건 이하다. 이 칸은 코어 파일을 고치지 않으므로 잰 수를 PR에 적고(난수 최소 21 · 22건), 단정은 코어가 지키는 굳은 상한
-    // (5분 사다리 18건 + 신호로 당기는 6번)으로 둔다. 상한을 고치는 것은 웹 · 데스크탑 배선 칸이다.
     console.info(`[#6805 요청 수] ${_name}: ${count}`);
     expect(count).toBeGreaterThanOrEqual(14);
-    expect(count).toBeLessThanOrEqual(24);
+    expect(count).toBeLessThanOrEqual(20);
   });
 });
 
