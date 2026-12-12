@@ -74,6 +74,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
 import { TeamAiSetting } from "./TeamAiSetting";
 import { AgentInitiativeSetting } from "./AgentInitiativeSetting";
+import { MemberRegistrationSetting } from "./MemberRegistrationSetting";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
@@ -1324,6 +1325,8 @@ export function WorkspaceSection({
       <TeamAiSetting workspaceId={workspaceId} offline={offline} />
 
       <AgentInitiativeSetting workspaceId={workspaceId} offline={offline} />
+
+      <MemberRegistrationSetting workspaceId={workspaceId} offline={offline} />
 
       {query.data && (
         <RoleLabelsEditor
