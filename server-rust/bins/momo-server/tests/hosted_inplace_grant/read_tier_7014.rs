@@ -20,6 +20,7 @@
 //! | ① | `old_call` · `old_call_reply` · `live_call` |
 //! | ①, trigger moved to `old_plain` | ① plus `old_plain` (the trigger always stays) |
 //! | ①, the agent is the workspace's team AI | all five (D3 helper exception) |
+//! | no row, access layer **on** (second test, #7023) | `old_call` · `live_call` (the seat starts at ①) |
 use super::*;
 
 use chrono::{DateTime, Duration, Utc};
@@ -29,7 +30,7 @@ use super::read_tier_6996::{seed_call_run_6996, seed_message_6996};
 
 const GATEWAY_SECRET_7014: &str = "w7014-gateway-shared-4c1e9a2f7b3d";
 
-async fn start_gateway_server_7014(pool: PgPool) -> String {
+async fn start_gateway_server_7014(pool: PgPool, access_layer_enabled: bool) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
@@ -47,7 +48,7 @@ async fn start_gateway_server_7014(pool: PgPool) -> String {
         secret: GATEWAY_SECRET_7014.to_string(),
         allow_legacy_secret: true,
     })
-    .with_channel_access_layer_enabled(false);
+    .with_channel_access_layer_enabled(access_layer_enabled);
     serve_state_with_connect_info(state).await
 }
 
@@ -159,7 +160,7 @@ async fn the_gateway_job_snapshot_follows_the_stored_read_tier_7014() {
     let f = seed(&su).await;
     let channel = f.home;
     let (gw, handle) = seed_gateway_agent_7014(&su, &f, channel).await;
-    let base = start_gateway_server_7014(momo_app_pool().await).await;
+    let base = start_gateway_server_7014(momo_app_pool().await, false).await;
     let client = reqwest::Client::new();
     let (ws, owner) = (f.workspace, f.owner.id);
 
@@ -308,13 +309,92 @@ async fn the_gateway_job_snapshot_follows_the_stored_read_tier_7014() {
     );
 }
 
+/// #7023 (#7014 보안 검수 A) — with the access layer switched on, a seat with no stored tier starts
+/// at ①: the gateway snapshot holds the call threads only. Goes red if the server's switch is not
+/// wired into the gateway claim (pinned off, the whole snapshot goes out).
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7023)"]
+async fn the_gateway_snapshot_starts_at_tier_one_when_the_access_layer_is_on_7023() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su).await;
+    let channel = f.home;
+    let (gw, handle) = seed_gateway_agent_7014(&su, &f, channel).await;
+    let base = start_gateway_server_7014(momo_app_pool().await, true).await;
+    let client = reqwest::Client::new();
+    let (ws, owner) = (f.workspace, f.owner.id);
+
+    let at: DateTime<Utc> = sqlx::query_scalar("SELECT now() - interval '10 minutes'")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    let old_plain = seed_message_6996(&su, ws, channel, owner, at, None, None).await;
+    let old_call = seed_message_6996(
+        &su,
+        ws,
+        channel,
+        owner,
+        at + Duration::seconds(60),
+        None,
+        Some(gw),
+    )
+    .await;
+    seed_call_run_6996(&su, ws, channel, gw, old_call).await;
+    sqlx::query(
+        "UPDATE channel_seq SET last_seq = GREATEST(last_seq, \
+            (SELECT COALESCE(max(seq), 0) FROM message m WHERE m.channel_id = channel_seq.channel_id)) \
+          WHERE workspace_id = $1",
+    )
+    .bind(ws)
+    .execute(&su)
+    .await
+    .expect("bring the channel counter up to the seeded rows");
+    let sent = send(
+        &client,
+        &base,
+        &f,
+        &f.owner.jwt,
+        channel,
+        &format!("@{handle} 정리해 줘요"),
+    )
+    .await;
+    let live_call = Uuid::parse_str(sent["id"].as_str().unwrap()).unwrap();
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_channel_read_grant \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(gw)
+    .fetch_one(&su)
+    .await
+    .expect("count stored tiers");
+    assert_eq!(stored, 0, "the seat has no stored tier row");
+
+    let job = gateway_claim_7014(&client, &base, ws, gw).await;
+    let queued: Value = sqlx::query_scalar("SELECT payload FROM outbox WHERE id = $1")
+        .bind(job["id"].as_i64().expect("job id"))
+        .fetch_one(&su)
+        .await
+        .expect("the queued payload");
+    assert!(
+        snapshot_ids_7014(&queued).contains(&old_plain),
+        "the queued snapshot holds the plain message (the control): {queued}"
+    );
+    assert_eq!(
+        snapshot_ids_7014(&job["payload"]),
+        BTreeSet::from([old_call, live_call]),
+        "switch on + no stored tier = ①"
+    );
+}
+
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (#7030)"]
 async fn the_agent_port_snapshot_needs_messages_read_7030() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let f = seed(&su).await;
-    let base = start_gateway_server_7014(momo_app_pool().await).await;
+    let base = start_gateway_server_7014(momo_app_pool().await, false).await;
     let client = reqwest::Client::new();
     let scope = |op: &'static str| {
         let su = su.clone();

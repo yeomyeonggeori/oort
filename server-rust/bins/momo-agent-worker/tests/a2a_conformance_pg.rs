@@ -13,9 +13,9 @@
 //!
 //! Harness contract is `agent_worker_conformance_pg.rs`'s, including the
 //! [`settle_residual_worker_jobs`] sweep every test opens with — the worker's
-//! claim is a **global** consumer claim (`kind='agent_job' AND
-//! method='publish'`, no workspace predicate), so an earlier binary's leftover
-//! row would otherwise land in this suite's batch.
+//! claim is a **global** consumer claim (`kind='agent_job' AND method = ANY
+//! (WORKER_JOB_METHODS)`, no workspace predicate), so an earlier binary's
+//! leftover row would otherwise land in this suite's batch.
 //!
 //! | test | revert that makes it red |
 //! |---|---|
@@ -42,12 +42,20 @@ use uuid::Uuid;
 // ---------------------------------------------------------------------------
 
 /// Retire every worker job this suite did not enqueue — see the module docs.
+///
+/// The sweep names every method the claim takes (`WORKER_JOB_METHODS`:
+/// `publish` **and** `resume_approval`), not just the one this suite enqueues.
+/// `sec07_gateway_pg` leaves a pending `resume_approval` row behind; with a
+/// `publish`-only sweep the first test after it claimed that row too
+/// (`claimed: 3, answered: 3` where b72_1 expects two answers, #7039). Same
+/// sweep as `agent_worker_conformance_pg` and `mention_routing_conformance_pg`.
 async fn settle_residual_worker_jobs(su: &PgPool) {
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
-          WHERE kind = 'agent_job' AND method = 'publish' \
+          WHERE kind = 'agent_job' AND method = ANY($1) \
             AND status IN ('pending', 'processing')",
     )
+    .bind(momo_outbox::WORKER_JOB_METHODS.map(str::to_string).to_vec())
     .execute(su)
     .await
     .expect("sweep residual worker agent_jobs");
