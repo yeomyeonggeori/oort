@@ -7,6 +7,8 @@ import React from 'react';
 import {Dimensions} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
+import {paletteFrom} from '../src/design/tokens';
+import {conversationFloor} from '../src/features/conversation/bubble';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
 import * as attachmentContent from '../src/features/attachments/content';
@@ -408,9 +410,10 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     ['대화', {}],
     ['스레드 판', {markReplies: false, showRollup: false}],
   ] as const;
-  function timeline(messages: Message[], extra: object = {}, bubble?: {radius?: number; layout?: 'row'}) {
+  function timeline(messages: Message[], extra: object = {}, bubble?: {radius?: number; layout?: 'row'},
+    background?: React.ComponentProps<typeof FixedScheme>['background']) {
     return (
-      <FixedScheme scheme="light" bubble={bubble}>
+      <FixedScheme scheme="light" bubble={bubble} background={background}>
         <Timeline
           messages={messages}
           directory={DIRECTORY}
@@ -494,6 +497,128 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(gap('0', '1')).toBe(2);
     expect(gap('1', '2')).toBe(2);
     expect(gap('2', '3')).toBe(16);
+  });
+
+  it.each([false, true])('R-1: 그림 배경 %s, 같은 바닥 토큰과 면, 수는 둘부터', image => {
+    const first = message(1, OTHER, 'a', BASE);
+    const reactions = {[first.id]: {'👍': [OTHER], '🎉': [SELF, OTHER]}};
+    render(timeline([first], {reactions}, undefined, image ? {kind: 'preset', id: 'bam'} : undefined));
+    const palette = paletteFrom('dawnsky', 'light', undefined, image);
+    const rims = screen.getAllByTestId('reaction-rim');
+    expect(rims).toHaveLength(2);
+    for (const rim of rims) {
+      expect(flat(rim.props.style)).toMatchObject({padding: 2, backgroundColor: conversationFloor(palette)});
+    }
+    const one = screen.getByTestId('reaction-chip-👍');
+    const two = screen.getByTestId('reaction-chip-🎉');
+    expect(flat(one.props.style)).toMatchObject({width: 25, height: 20, backgroundColor: bubbleOf('a').backgroundColor});
+    expect(flat(two.props.style)).toMatchObject({width: 33, height: 20, backgroundColor: palette.accentSurface});
+    for (const button of [one, two]) expect(flat(button.props.style).borderWidth ?? 0).toBe(0);
+    expect(flat(within(one).getByText('👍').props.style).fontSize).toBe(14);
+    expect(within(one).queryByText('1')).toBeNull();
+    expect(flat(within(two).getByText('2').props.style).fontSize).toBe(11);
+    expect(flat(screen.getByTestId('reaction-chips').props.style).columnGap).toBe(2);
+  });
+
+  it.each([[OTHER, OTHER], [OTHER, SELF], [SELF, SELF], [SELF, OTHER]])(
+    'R-1 · M-2: %s → %s, 틈 안 8 밖 16, 다음 글까지 14', (author, next) => {
+      const first = message(1, author, 'a', BASE);
+      render(timeline([first, message(2, next, 'b', BASE + 1)], {reactions: {[first.id]: {'👍': [OTHER]}}}));
+      const inner = (body: string) => flat(within(rowOf(body)).getByTestId('message-press').props.style);
+      const strip = flat(screen.getByTestId('reaction-chips').props.style);
+      expect(author === SELF ? strip.paddingRight : strip.paddingLeft).toBe(author === SELF ? 8 : 5);
+      expect(strip.justifyContent).toBe(author === SELF ? 'flex-end' : undefined);
+      const face = flat(screen.getByTestId('reaction-chip-👍').props.style);
+      const rim = flat(screen.getByTestId('reaction-rim').props.style).padding;
+      expect([face.width + rim * 2, face.height + rim * 2]).toEqual([29, 24]);
+      const extra = (flat(screen.getByTestId('reaction-slot').props.style).height - face.height) / 2 - rim;
+      const top = inner('a').gap + strip.marginTop + extra;
+      expect(top).toBe(-8);
+      expect(top + face.height + rim * 2).toBe(16);
+      expect(strip.marginBottom + extra + (inner('a').paddingBottom ?? inner('a').paddingVertical) +
+        (flat(rowOf('b').props.style).marginTop ?? 0) + (inner('b').paddingTop ?? inner('b').paddingVertical)).toBe(14);
+    },
+  );
+
+  const measureBubble = (width: number) =>
+    fireEvent(screen.getByTestId('message-bubble'), 'layout', {nativeEvent: {layout: {width}}});
+
+  it.each([OTHER, SELF])('R-6: %s, 평소 자리와 가운데, 넘치면 시각을 올린다', author => {
+    const first = message(1, author, 'x', BASE);
+    const view = (many: boolean) => timeline([first], {reactions: {[first.id]:
+      many ? {'👍': [OTHER], '🎉': [SELF], '👏': [OTHER]} : {'👍': [OTHER]}}});
+    const {rerender} = render(view(false));
+    const inset = () => flat(screen.getByTestId('reaction-chips').props.style)[author === SELF ? 'paddingRight' : 'paddingLeft'];
+    expect(bubbleOf('x').minWidth).toBe(45);
+    measureBubble(53);
+    expect(inset()).toBe(author === SELF ? 8 : 5);
+    measureBubble(45);
+    expect(inset()).toBe(8);
+    expect(flat(screen.getByTestId('row-side-meta').props.style).transform).toBeUndefined();
+    rerender(view(true));
+    expect(inset()).toBe(0);
+    expect(flat(screen.getByTestId('row-side-meta').props.style).transform).toEqual([{translateY: -10}]);
+  });
+
+  it.each([[5, 2, 58], [8, 3, 86]])('R-7: %i개를 펼쳐 %i줄, 다음 글까지 %i', (count, lines, gap) => {
+    const first = message(1, OTHER, 'x', BASE);
+    const reactions = Object.fromEntries(Array.from('👍🎉👏🚀🙂💡🍎🌱').slice(0, count).map(key => [key, [OTHER]]));
+    render(timeline([first, message(2, SELF, 'y', BASE + 1)], {reactions: {[first.id]: reactions}}));
+    fireEvent(within(rowOf('x')).getByTestId('message-bubble'), 'layout', {nativeEvent: {layout: {width: 45}}});
+    const distance = () => {
+      const inner = (body: string) => flat(within(rowOf(body)).getByTestId('message-press').props.style);
+      return screen.getAllByTestId('reaction-chips').reduce((sum, band) => {
+        const strip = flat(band.props.style);
+        return sum + inner('x').gap + strip.marginTop + flat(within(band).getAllByTestId('reaction-slot')[0].props.style).height + strip.marginBottom;
+      }, 0) + (inner('x').paddingBottom ?? inner('x').paddingVertical) + (flat(rowOf('y').props.style).marginTop ?? 0) +
+        (inner('y').paddingTop ?? inner('y').paddingVertical);
+    };
+    expect(screen.getAllByTestId(/^reaction-chip-/)).toHaveLength(3);
+    expect(screen.getByText('+' + (count - 3))).toBeTruthy();
+    expect(distance()).toBe(30);
+    expect(screen.getByTestId('reaction-fold').props.accessibilityLabel).toBe(`반응 ${count - 3}개 더 보기`);
+    fireEvent.press(screen.getByTestId('reaction-fold'));
+    const bands = screen.getAllByTestId('reaction-chips');
+    expect(bands).toHaveLength(lines);
+    for (const band of bands.slice(1)) expect(flat(band.props.style).marginTop + flat(within(rowOf('x')).getByTestId('message-press').props.style).gap).toBe(0);
+    expect(screen.getAllByTestId(/^reaction-chip-/)).toHaveLength(count);
+    expect(screen.getByTestId('reaction-fold').props.accessibilityState.expanded).toBe(true);
+    expect(screen.getByText('접기')).toBeTruthy();
+    expect(screen.getByTestId('reaction-fold').props.accessibilityLabel).toBe('반응 접기');
+    expect(distance()).toBe(gap);
+    fireEvent.press(screen.getByTestId('reaction-fold'));
+    expect(distance()).toBe(30);
+  });
+
+  it('R-1: 가로는 이웃 경계까지, 세로는 부모 안에서 44', () => {
+    const first = message(1, OTHER, 'x', BASE);
+    render(timeline([first], {reactions: {[first.id]: {'👍': [OTHER], '🎉': [SELF, OTHER], '👏': [OTHER]}}}));
+    const strip = flat(screen.getByTestId('reaction-chips').props.style);
+    let left = 0;
+    let right = 0;
+    screen.getAllByTestId('reaction-slot').forEach((slot, i) => {
+      const box = flat(slot.props.style);
+      const button = within(slot).getByTestId(/^reaction-chip-/);
+      const face = flat(button.props.style);
+      const slop = button.props.hitSlop;
+      expect(box.width).toBe([31, 39, 31][i]);
+      expect(box.height).toBe(44);
+      expect(face.height + slop.top + slop.bottom).toBe(44);
+      const x = left + (box.width - face.width) / 2;
+      expect(x - slop.left).toBe(right);
+      right = x + face.width + slop.right;
+      expect(right).toBe(left + box.width);
+      left += box.width + box.marginRight + strip.columnGap;
+    });
+  });
+
+  it.each([OTHER, SELF])('꼬리 간격은 다음 글 작성자 %s와 무관하게 6', next => {
+    const first = message(1, OTHER, 'x', BASE, {state: 'edited', editedAtMs: BASE + 1});
+    render(timeline([first, message(2, next, 'y', BASE + 2)], {reactions: {[first.id]: {'👍': [OTHER]}}}));
+    const strip = flat(screen.getByTestId('reaction-chips').props.style);
+    const tail = ancestors(screen.getByTestId('edited-mark') as never).find(style => style.flexWrap === 'wrap')!;
+    const inner = flat(within(rowOf('x')).getByTestId('message-press').props.style);
+    expect(strip.marginBottom + (44 - 24) / 2 + inner.gap + tail.paddingTop).toBe(6);
   });
 
   it('R-5a: 반응 아래만 끊고 같은 분 시각은 끝에 둔다', () => {

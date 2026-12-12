@@ -45,9 +45,11 @@ export function BubbleSideMeta({
   chip,
   spoken,
   holdTime = false,
+  lift = 0,
 }: {
   /** 이 칸이 말풍선의 어느 쪽에 서는가 — `'start'` 는 말풍선 왼쪽(내 글), `'end'` 는 오른쪽(남의 글). */
   side: SideMetaSide;
+  lift?: number | undefined;
   /** 묶음에서 시각을 지는 줄에만 준다(같은 사람 · 같은 분의 마지막 줄). */
   time?: string;
   /**
@@ -114,7 +116,7 @@ export function BubbleSideMeta({
         const width = event.nativeEvent.layout.width;
         if (width !== room) setRoom(width);
       }}
-      style={[styles.slot, start ? styles.slotStart : styles.slotEnd]}
+      style={[styles.slot, start ? styles.slotStart : styles.slotEnd, lift ? {transform: [{translateY: -lift}]} : null]}
       testID="row-side-meta">
       {chip ? <SideMetaRoom.Provider value={room}>{chip}</SideMetaRoom.Provider> : null}
       {timeText !== null || mark ? (

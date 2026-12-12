@@ -746,6 +746,7 @@ export function QuoteHeadBubble({
  * (코드 블록이 뒤따라도) 또는 큰 이모티콘의 오른쪽 아래에 선다. 옆자리가 없는 아래 줄(`below`)은 없다 — 덩어리가 없는 줄의 시각은 이름 줄이 진다.
  */
 export type BubbleEdge = {
+  onPillAnchor?: ((width: number, emojiOnly: boolean) => void) | undefined;
   sendTone?: Animated.Value;
   /** 말풍선의 어느 쪽에 시각 칸이 서는가 — `'start'`(기본) 내 글은 왼쪽, `'end'` 남의 글은 오른쪽(#6188). */
   side?: 'start' | 'end';
@@ -960,11 +961,11 @@ export function MessageBody({
         accessibilityLabel={shellSpoken}
         key={lined || press !== undefined ? undefined : key}
         testID="message-bubble"
-        onLayout={
-          probe === null
-            ? undefined
-            : event => probe({kind: 'bubble', key: String(key ?? 0), frame: event.nativeEvent.layout}, body)
-        }
+        onLayout={probe || (lined && edged.onPillAnchor) ? event => {
+          const frame = event.nativeEvent.layout;
+          if (lined) edged.onPillAnchor?.(frame.width, false);
+          probe?.({kind: 'bubble', key: String(key ?? 0), frame}, body);
+        } : undefined}
         style={[
           styles.bubble,
           {backgroundColor: tone.bg, borderRadius: tokens.radius},
@@ -1040,7 +1041,8 @@ export function MessageBody({
 
   if (expressionBody.replacements.size > 0 && expressionBody.size !== 'inline') {
     const row = (
-      <View style={styles.expressionRow} testID={`expression-body-${expressionBody.size}`}>
+      <View onLayout={edged?.onPillAnchor ? e => edged.onPillAnchor?.(e.nativeEvent.layout.width, true) : undefined}
+        style={styles.expressionRow} testID={`expression-body-${expressionBody.size}`}>
         {expressionBody.tokens.map((token, index) => token.type === 'expression'
           ? ( <ExpressionImage key={index} expression={token.expression} size={expressionBody.size} />
           )

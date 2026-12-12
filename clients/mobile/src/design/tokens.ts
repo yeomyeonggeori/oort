@@ -627,6 +627,15 @@ export const font = {
   caption: 11,
 } as const;
 
+/** ADR-0189 증보 8 R-1. 면 폭과 겹침은 코어에서 읽는다. */
+export const reactionPill = {
+  faceHeight: 20,
+  tailGap: 6,
+  rim: 2,
+  emoji: {fontSize: 14},
+  countGap: 3,
+} as const;
+
 /**
  * 줄 높이 스케일 (u44 리뷰 M-2).
  *
