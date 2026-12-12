@@ -89,7 +89,7 @@ import {
 import { classifyEntry } from "./entryInput";
 import { claimHandoff, navigateTo, rememberServerBeforeClaim } from "./claimHandoff";
 import { connectGuide, formatConnectGuide } from "./connectGuide";
-import { OnboardingFieldBlock, ServerChip } from "./connectParts";
+import { LoginNoticeRow, OnboardingFieldBlock, ServerChip } from "./connectParts";
 import { LOGIN_OTHER_WORKSPACE_LABEL_KEY, LOGIN_WORKSPACE_ID_LABEL_KEY } from "./loginWorkspaceEntry";
 import { WelcomeStep } from "./WelcomeStep";
 
@@ -658,13 +658,7 @@ export function ConnectPage({
           testId="connect-test-prefill"
         />
       )}
-      {!online && (
-        <InlineBanner
-          tone="neutral"
-          message={formatMessage("auth.connection.offlineBanner")}
-          testId="connect-offline"
-        />
-      )}
+      {!online && <LoginNoticeRow text={formatMessage("auth.connection.offlineBanner")} testId="connect-offline" />}
       {sessionNotice}
     </>
   );
