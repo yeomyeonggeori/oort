@@ -210,6 +210,9 @@ describe("constants match tokens.css", () => {
     expect(tokenPx("spacing-inline-image-h")).toBe(INLINE_IMAGE.maxHeight);
     expect(tokenPx("spacing-preview-frame")).toBe(INLINE_IMAGE.wideHeight);
     expect(tokenPx("radius-md")).toBe(IMAGE_CORNER.maxRadius);
+    // 말풍선 꼴 격자(AttachmentList `BUBBLE_TILES`)가 코어 모서리 · 칸 계산에 넘기는 타일 한 변(#7009).
+    expect(tokenPx("spacing-inline-image-tile")).toBe(INLINE_IMAGE.tile);
+    expect(tokenPx("spacing-inline-image-tile-sm")).toBe(INLINE_IMAGE.tileSmall);
   });
 
   it("names only classes whose measures exist in the stylesheet", () => {
