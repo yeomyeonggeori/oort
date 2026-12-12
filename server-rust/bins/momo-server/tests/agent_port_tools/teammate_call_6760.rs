@@ -2939,20 +2939,28 @@ async fn registration_7075_a_queued_job_is_held_at_the_claim_and_delivered_after
     )
     .await;
     assert_eq!(agent_jobs_6760(&su, &px).await, 1);
-    let pending = || async {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM outbox o JOIN agent_run r \
+    // (waiting = pending · no live lease · run queued, leased = a live claim lease, all jobs).
+    // A claim is a lease on the row: the job stays `pending` and its run `queued` until the
+    // agent starts it, so "handed over" is the live lease, not a status change.
+    let jobs = || async {
+        let row: (i64, i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE o.status='pending' AND r.status::text='queued' \
+                                       AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= now())), \
+                    count(*) FILTER (WHERE o.status='pending' AND o.lease_owner IS NOT NULL \
+                                       AND o.lease_expires_at > now()), \
+                    count(*) \
+               FROM outbox o JOIN agent_run r \
                  ON r.workspace_id = o.workspace_id AND r.id::text = lower(o.payload->>'run_id') \
-              WHERE o.workspace_id=$1 AND o.kind='agent_job' AND o.partition_key=$2 \
-                AND o.status='pending' AND r.status::text = 'queued'",
+              WHERE o.workspace_id=$1 AND o.kind='agent_job' AND o.partition_key=$2",
         )
         .bind(ws)
         .bind(px.agent)
         .fetch_one(&su)
         .await
-        .expect("pending job");
-        n
+        .expect("job state");
+        row
     };
+    assert_eq!(jobs().await, (1, 0, 1));
 
     set_registration_6984(&su, ws, false).await;
     assert!(
@@ -2961,7 +2969,11 @@ async fn registration_7075_a_queued_job_is_held_at_the_claim_and_delivered_after
             .is_empty(),
         "switch off: nothing handed over"
     );
-    assert_eq!(pending().await, 1, "switch off: the job waits, not closed");
+    assert_eq!(
+        jobs().await,
+        (1, 0, 1),
+        "switch off: the job waits unleased, not closed"
+    );
 
     set_registration_6984(&su, ws, true).await;
     assert_eq!(
@@ -2969,5 +2981,9 @@ async fn registration_7075_a_queued_job_is_held_at_the_claim_and_delivered_after
         vec![channel.to_string().to_lowercase()],
         "switch on: the waiting job is handed over"
     );
-    assert_eq!(pending().await, 0);
+    assert_eq!(
+        jobs().await,
+        (0, 1, 1),
+        "switch on: the same one job is leased, no second job"
+    );
 }
