@@ -14,7 +14,8 @@
 //! This slice stores and judges `(tier, approved_at, revoked_at)` and provides
 //! the single pure message-read verdict [`can_agent_read_channel_message`].
 //! Wiring the verdict into existing read paths (generic bearer history, model
-//! context, Agent Port tools, inbox) belongs to the next slice.
+//! context, Agent Port tools, inbox) belongs to the next slice. The Agent Port
+//! conversation read is wired through [`agent_port_read_floor`] (#6982).
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
@@ -620,6 +621,48 @@ pub async fn downgrade_channel_read_grant_in_tx(
     row.as_ref().map(decode_grant_row).transpose()
 }
 
+// ---------------------------------------------------------------------------
+// Agent Port read floor (ADR-0229 D3 · R25 ~ R27 · R31, #6982)
+// ---------------------------------------------------------------------------
+
+/// A narrowed Agent Port channel read (#6982); see [`agent_port_read_floor`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentPortReadFloor {
+    /// ① The messages that call the agent and their threads (R25).
+    MentionThreads,
+    /// ② ①, plus every message created at or after the approval time (R26).
+    MentionThreadsOrSince(DateTime<Utc>),
+}
+
+/// The floor an Agent Port channel read (`oort_conversation_read` and the conversation a job
+/// carries) is held to, or `None` for the whole channel.
+///
+/// * A live stored row is enforced as stored whatever the access-layer switch says: the switch
+///   gates new issuance, and a floor already applied is kept (D3 「처음 값은 꺼짐」).
+///   ③ → `None`, ② → ① plus messages since `approved_at`, ① → ①.
+/// * Only revoked rows → ① (D3 「회수 후에는 … ①만 남는다」).
+/// * No row at all: while the access layer is off the seat reads what it read before the layer
+///   existed (`None`); once it is on, the seat starts at ① (D3 「기존 개인 자리는 접근 층을 켜면
+///   ①로 시작한다」). Team seats that existed on rollout day carry an ③ row from the R31 migration.
+/// * ② or ③ without an approval time fails closed to ①, like [`can_agent_read_channel_message`].
+pub fn agent_port_read_floor(
+    snapshot: &ChannelReadGrantSnapshot,
+    access_layer_enabled: bool,
+) -> Option<AgentPortReadFloor> {
+    let never_tiered = snapshot.live_grant.is_none() && snapshot.last_revoked_at_ms.is_none();
+    if never_tiered && !access_layer_enabled {
+        return None;
+    }
+    let grant = EffectiveChannelReadGrant::from_stored(snapshot.live_grant.as_ref());
+    match (grant.tier, grant.approved_at) {
+        (ChannelReadTier::History, Some(_)) => None,
+        (ChannelReadTier::SinceApproved, Some(approved_at)) => {
+            Some(AgentPortReadFloor::MentionThreadsOrSince(approved_at))
+        }
+        _ => Some(AgentPortReadFloor::MentionThreads),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::Duration;
@@ -1007,5 +1050,61 @@ mod tests {
             judge_tier_downgrade(SinceApproved, History),
             UpgradeForbidden
         );
+    }
+
+    /// #6982: the Agent Port read floor. A stored row is enforced whatever the access-layer
+    /// switch says; only a seat with no row at all depends on the switch.
+    #[test]
+    fn agent_port_read_floor_follows_the_stored_tier_and_the_switch_only_for_untiered_seats() {
+        let agent = Uuid::from_u128(2);
+        let approved_at = base_time();
+        let row = |tier| AgentChannelReadGrant {
+            id: Uuid::from_u128(100),
+            workspace_id: Uuid::from_u128(1),
+            channel_id: CH_A,
+            agent_member_id: agent,
+            tier,
+            grant_source: ChannelReadGrantSource::DirectChannelAdd,
+            approved_by_member_id: Some(Uuid::from_u128(3)),
+            approved_at,
+            approved_at_ms: approved_at.timestamp_millis(),
+            revoked_by_member_id: None,
+            revoked_at: None,
+            revoked_at_ms: None,
+        };
+        let live = |tier| ChannelReadGrantSnapshot {
+            effective_tier: tier,
+            live_grant: Some(row(tier)),
+            last_revoked_at_ms: None,
+        };
+        let one = Some(AgentPortReadFloor::MentionThreads);
+        let two = Some(AgentPortReadFloor::MentionThreadsOrSince(approved_at));
+        for layer in [false, true] {
+            assert_eq!(
+                agent_port_read_floor(&live(ChannelReadTier::History), layer),
+                None
+            );
+            assert_eq!(
+                agent_port_read_floor(&live(ChannelReadTier::SinceApproved), layer),
+                two
+            );
+            assert_eq!(
+                agent_port_read_floor(&live(ChannelReadTier::MentionThread), layer),
+                one
+            );
+            let revoked_only = ChannelReadGrantSnapshot {
+                effective_tier: ChannelReadTier::MentionThread,
+                live_grant: None,
+                last_revoked_at_ms: Some(approved_at.timestamp_millis() + 1),
+            };
+            assert_eq!(agent_port_read_floor(&revoked_only, layer), one);
+        }
+        let untiered = ChannelReadGrantSnapshot {
+            effective_tier: ChannelReadTier::MentionThread,
+            live_grant: None,
+            last_revoked_at_ms: None,
+        };
+        assert_eq!(agent_port_read_floor(&untiered, false), None);
+        assert_eq!(agent_port_read_floor(&untiered, true), one);
     }
 }
