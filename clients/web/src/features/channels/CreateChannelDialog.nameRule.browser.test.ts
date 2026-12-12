@@ -307,6 +307,34 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
         expect(normal.clipped, `[${rig.engine}] 잘림 0`).toBeLessThanOrEqual(1);
         expect(normal.nameRight, `[${rig.engine}] 이름이 칸 오른쪽을 넘어 가려지지 않는다`).toBeLessThanOrEqual(normal.slotRight + 0.5);
         expect(normal.previewH, `[${rig.engine}] 줄바꿈해서 예약된 자리 안(${normal.slotH}px)`).toBeLessThanOrEqual(normal.slotH);
+        // 예약된 줄을 꼭 채우는 이름(#7031, #7022 검수 M2): 줄이지 않은 줄 수 = 예약 줄 수인 이름은 잘리지 않아야 한다. 이 경계가 있어야
+        // 「예약보다 한 줄 덜 주는」 회귀(말줄임 줄 수를 하나 적게 고름)가 빨개진다. 같은 이름의 줄 수는 글꼴마다 달라(맥 글꼴 · 한글이 1em인
+        // 대체 글꼴) 이름을 미리 박지 않고, 낱말을 하나씩 늘리며 재어 줄 수가 예약과 같은 가장 긴 이름을 고른다.
+        const words = ["디자인", "리뷰", "회의록", "모음", "정리", "목록", "보관", "자료", "묶음"];
+        let full: { name: string; natural: number; reserved: number } | null = null;
+        for (let n = 3; n <= words.length; n += 1) {
+          const name = words.slice(0, n).join(" ");
+          await fillThenWait(page, name);
+          await waitSaid(page, `#${words.slice(0, n).join("-")}`);
+          const lines = await nameLines(page);
+          if (lines.natural > lines.reserved) break;
+          if (lines.natural === lines.reserved) full = { name, ...lines };
+        }
+        console.info(`[#7031] ${rig.engine} 390 · 200%: 예약된 줄을 꼭 채우는 이름 ${JSON.stringify(full)}`);
+        expect(full, `[${rig.engine}] 예약된 줄을 꼭 채우는 이름을 찾았다`).not.toBeNull();
+        expect(full!.reserved, `[${rig.engine}] 예약이 여러 줄이다(${JSON.stringify(full)})`).toBeGreaterThanOrEqual(2);
+        await fillThenWait(page, full!.name);
+        const slug = `#${full!.name.replaceAll(" ", "-")}`;
+        // 앞 걸음의 이름(낱말 하나 더)도 이 이름을 품으므로, 이름 칸의 글이 이 이름과 꼭 같아질 때까지 기다린다.
+        await page.waitForFunction((wanted) => {
+          const text = document.querySelector<HTMLElement>('[data-testid="create-channel-name-preview-name"]')?.textContent?.replace(/\s+/g, "") ?? "";
+          return text === wanted || text === wanted.slice(1);
+        }, slug);
+        await frames(page, 3);
+        const filled = await probe();
+        expect(filled.text, `[${rig.engine}] 예약을 꼭 채운 이름이 전부 보인다(${JSON.stringify(full)})`).toContain(slug);
+        expect(filled.clipped, `[${rig.engine}] 예약을 꼭 채운 이름도 잘림 0(${JSON.stringify(full)})`).toBeLessThanOrEqual(1);
+        expect(filled.previewH, `[${rig.engine}] 예약을 꼭 채운 이름도 자리(${filled.slotH}px) 안`).toBeLessThanOrEqual(filled.slotH);
         await fillThenWait(page, LONG_FOLDED);
         await waitSaid(page, "#디자인-디자인");
         const long = await probe();
