@@ -167,7 +167,12 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   const handleIssue = agentHandleIssue(draft.handle);
   const endpoint = agentPortEndpoint(absoluteApiBase());
   const error = create.error;
-  const refused = error instanceof ApiError && error.status === 400;
+  // 만들기 400은 서버의 안정 코드로 가른다(#6958). 「주소 연결을 받지 않아요」는 그 코드일 때만이고,
+  // 이름 · 핸들 거절은 띠가 아니라 그 칸 옆 오류다. 코드 없는 400은 일반 거절 문장이다.
+  const refusal = error instanceof ApiError && error.status === 400 ? error.code : undefined;
+  const refused = refusal === "hosted_oauth_disabled";
+  const nameRefused = refusal === "display_name_invalid";
+  const handleRefused = refusal === "handle_invalid";
   const retryable = error !== null && !(error instanceof ApiError && error.status < 500);
   const deadline = "deadline" in view ? view.deadline : null;
 
@@ -207,9 +212,11 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
     }
   }
 
-  const failure = refused
-    ? formatMessage("hostedAgents.oauthName.createFailed")
-    : error !== null ? hostedFailureMessage(formatMessage, "create", error) : null;
+  const failure = nameRefused || handleRefused
+    ? null
+    : refused
+      ? formatMessage("hostedAgents.oauthName.createFailed")
+      : error !== null ? hostedFailureMessage(formatMessage, "create", error) : null;
 
   return (
     <DialogContent
@@ -255,7 +262,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
 
         {view.step === "method" && view.check === "reading" && (
           <div role="status" data-testid="oauth-method-reading">
-            <span className="sr-only">{formatMessage("hostedAgents.oauthSteps.method")}</span>
+            <span className="sr-only">{formatMessage("common.state.loading")}</span>
             <Skeleton ready={false} rows={2} className="p-0" />
           </div>
         )}
@@ -309,13 +316,18 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
             <Field
               label={formatMessage("hostedAgents.oauthName.nameLabel")}
               htmlFor="oauth-display-name"
-              error={touched && nameIssue ? agentDisplayNameIssueMessage(nameIssue) : null}
+              error={touched && nameIssue
+                ? agentDisplayNameIssueMessage(nameIssue)
+                : nameRefused ? formatMessage("myTools.personalKeyAgent.nameRequired") : null}
             >
               <Input
                 id="oauth-display-name"
                 value={draft.displayName}
                 disabled={offline}
-                onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
+                onChange={(event) => {
+                  setDraft({ ...draft, displayName: event.target.value });
+                  if (nameRefused) create.reset();
+                }}
                 data-testid="oauth-display-name"
               />
             </Field>
@@ -323,13 +335,18 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
               label={formatMessage("hostedAgents.oauthName.handleLabel")}
               htmlFor="oauth-handle"
               hint={formatMessage("hostedAgents.oauthName.handleHint")}
-              error={touched && handleIssue ? agentHandleIssueMessage(handleIssue) : null}
+              error={touched && handleIssue
+                ? agentHandleIssueMessage(handleIssue)
+                : handleRefused ? formatMessage("myTools.personalKeyAgent.handleInvalid") : null}
             >
               <Input
                 id="oauth-handle"
                 value={draft.handle}
                 disabled={offline}
-                onChange={(event) => setDraft({ ...draft, handle: event.target.value })}
+                onChange={(event) => {
+                  setDraft({ ...draft, handle: event.target.value });
+                  if (handleRefused) create.reset();
+                }}
                 data-testid="oauth-handle"
               />
             </Field>
