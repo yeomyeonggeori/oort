@@ -2802,9 +2802,11 @@ async fn oa_t1_a_disabled_server_refuses_oauth_create_byte_for_byte_and_writes_n
         )
         .await;
         assert_eq!(status, 400, "authMode {auth_mode:?} must be refused");
+        // #6958: the sentence is unchanged and the refusal names itself, so the web
+        // can tell "no address connection on this server" from a name/handle 400.
         assert_eq!(
             value,
-            json!({"error": {"message": STATIC_ONLY_SENTENCE}}),
+            json!({"error": {"message": STATIC_ONLY_SENTENCE, "code": "hosted_oauth_disabled"}}),
             "{auth_mode:?}"
         );
         bodies.push(text);
@@ -2832,6 +2834,145 @@ async fn oa_t1_a_disabled_server_refuses_oauth_create_byte_for_byte_and_writes_n
         list.as_object().map(|object| object.len()),
         Some(1),
         "only `connections`: {text}"
+    );
+}
+
+/// #6958 — the create's three 400s a client branches on, each with its own code
+/// and its old sentence, on a disabled and an enabled server alike: a name
+/// outside the join rule (`display_name_invalid`), a handle outside it
+/// (`handle_invalid`, also on the member's own `owner_channels` arm), and — on
+/// the disabled server only — `oauth` (`hosted_oauth_disabled`, pinned byte for
+/// byte in OA-T1 above). A taken handle stays the code-less 409. Nothing is
+/// written by any refusal.
+///
+/// Red if either create site drops its name/handle code or swaps the two, if a
+/// name check answers with the switch code, or if the 409 gains a code.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn create_refusals_name_themselves_with_stable_codes() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let disabled = start_server(momo_app_pool().await, false).await;
+    let enabled = start_server(momo_app_pool().await, true).await;
+
+    let before = hosted_rows(&super_pool, fixture.workspace).await;
+    let name_sentence = "displayName is required";
+    let handle_sentence = "handle must be 2-32 chars of a-z, 0-9, _ or -";
+    for (server, modes) in [
+        (&disabled, &["static_bearer"][..]),
+        (&enabled, &["static_bearer", "oauth"][..]),
+    ] {
+        for &auth_mode in modes {
+            for display_name in ["", "   "] {
+                let (status, value, _, text) = create_hosted(
+                    &client,
+                    server,
+                    fixture.workspace,
+                    &fixture.owner_jwt,
+                    json!({"displayName": display_name, "handle": fresh_handle(), "authMode": auth_mode}),
+                )
+                .await;
+                assert_eq!(status, 400, "{text}");
+                assert_eq!(
+                    value,
+                    json!({"error": {"message": name_sentence, "code": "display_name_invalid"}}),
+                    "{auth_mode}: {text}"
+                );
+            }
+            for handle in ["H!", "a", ""] {
+                let (status, value, _, text) = create_hosted(
+                    &client,
+                    server,
+                    fixture.workspace,
+                    &fixture.owner_jwt,
+                    json!({"displayName": "Hosted", "handle": handle, "authMode": auth_mode}),
+                )
+                .await;
+                assert_eq!(status, 400, "{text}");
+                assert_eq!(
+                    value,
+                    json!({"error": {"message": handle_sentence, "code": "handle_invalid"}}),
+                    "{auth_mode}: {text}"
+                );
+            }
+        }
+        // The member's own (`owner_channels`) arm checks the same two fields with
+        // the same codes.
+        let (status, value, _, text) = create_hosted(
+            &client,
+            server,
+            fixture.workspace,
+            &fixture.member_jwt,
+            json!({"displayName": "Mine", "handle": "H!", "invocationScope": "owner_channels"}),
+        )
+        .await;
+        assert_eq!(status, 400, "{text}");
+        assert_eq!(value["error"]["code"], json!("handle_invalid"), "{text}");
+        let (status, value, _, text) = create_hosted(
+            &client,
+            server,
+            fixture.workspace,
+            &fixture.member_jwt,
+            json!({"displayName": " ", "handle": fresh_handle(), "invocationScope": "owner_channels"}),
+        )
+        .await;
+        assert_eq!(status, 400, "{text}");
+        assert_eq!(
+            value["error"]["code"],
+            json!("display_name_invalid"),
+            "{text}"
+        );
+    }
+    // On the disabled server the mode is read before the name and handle, so an
+    // `oauth` body with a bad name is still the switch refusal (one answer for
+    // one cause, the order the route has always had).
+    let (status, value, _, text) = create_hosted(
+        &client,
+        &disabled,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        json!({"displayName": "", "handle": "H!", "authMode": "oauth"}),
+    )
+    .await;
+    assert_eq!(status, 400, "{text}");
+    assert_eq!(
+        value["error"]["code"],
+        json!("hosted_oauth_disabled"),
+        "{text}"
+    );
+    assert_eq!(
+        hosted_rows(&super_pool, fixture.workspace).await,
+        before,
+        "every refusal above wrote nothing"
+    );
+
+    // A taken handle is still the code-less 409 the web already reads.
+    let handle = fresh_handle();
+    let body = json!({"displayName": "Hosted", "handle": handle, "authMode": "static_bearer"});
+    let (status, _, _, text) = create_hosted(
+        &client,
+        &disabled,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        body.clone(),
+    )
+    .await;
+    assert_eq!(status, 201, "{text}");
+    let (status, value, _, text) = create_hosted(
+        &client,
+        &disabled,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        body,
+    )
+    .await;
+    assert_eq!(status, 409, "{text}");
+    assert_eq!(
+        value,
+        json!({"error": {"message": "agent handle already exists"}}),
+        "{text}"
     );
 }
 
@@ -2927,9 +3068,10 @@ async fn oa_t2_an_enabled_server_creates_a_waiting_oauth_connection_with_no_secr
             .all(|answer| answer == &member_answers[0]),
         "a member's refusal does not depend on the body or the switch: {member_answers:?}"
     );
-    // Malformed modes stay refused on an enabled server.
+    // Malformed modes stay refused on an enabled server — and are not told the
+    // switch is off (#6958: no `hosted_oauth_disabled` on an enabled server).
     for auth_mode in ["OAUTH", "oauth ", "static_bearer_or_oauth", ""] {
-        let (status, _, _, text) = create_hosted(
+        let (status, value, _, text) = create_hosted(
             &client,
             &base,
             fixture.workspace,
@@ -2938,6 +3080,11 @@ async fn oa_t2_an_enabled_server_creates_a_waiting_oauth_connection_with_no_secr
         )
         .await;
         assert_eq!(status, 400, "authMode {auth_mode:?}: {text}");
+        assert_eq!(
+            value["error"].get("code"),
+            None,
+            "authMode {auth_mode:?}: {text}"
+        );
     }
     // The OAuth arm is the team connection's: no subscription (`owner_only`) shape.
     let (status, value, _, text) = create_hosted(
