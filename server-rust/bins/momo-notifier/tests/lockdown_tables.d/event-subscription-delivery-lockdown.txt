@@ -1,0 +1,5 @@
+# event-subscription-delivery-lockdown (#6746 security review r1 M1): momo_app holds SELECT/INSERT,
+# momo_relay (the webhook sender) SELECT/INSERT/UPDATE/DELETE, nobody else anything.
+event_subscription_delivery
+allow event_subscription_delivery momo_app SELECT,INSERT
+allow event_subscription_delivery momo_relay SELECT,INSERT,UPDATE,DELETE

@@ -8,13 +8,13 @@
 //!
 //! | test | the line that turns it red |
 //! |---|---|
-//! | `claim_path_seats_one_kometto_…` | the seat call in `claim.rs`; the `team_ai_already_decided` guard (a second seat writes a handle-taken audit row); `ensure_agent_in_general_in_tx` in the seat; the static-line verdict (`asleep`) |
+//! | `claim_path_seats_one_kometto_…` | the seat call in `claim.rs`; the `team_ai_already_decided` guard (a second seat writes a handle-taken audit row); `ensure_agent_in_general_in_tx` in the seat; the static-line verdict (`asleep`); the keyless welcome not being 정해진 말 A1 with its mark (#6773 — also in `operator_path_…`) |
 //! | `operator_path_seats_kometto_…` | the seat or the welcome enqueue in `workspaces.rs` |
 //! | `a_creator_holding_the_handle_…` | the handle check in `seat_default_identity_in_tx` |
 //! | `the_switch_off_and_on_…` | `enable_in_tx` creating a new member instead of reusing the stored one |
 //! | `an_instance_that_declines_…` | the `default_identity_seat_enabled` gate in either route |
 //! | `old_workspaces_are_left_as_they_were` | the `team_ai_already_decided` guard (an old helper workspace gains a second team AI) |
-//! | `asleep_agrees_with_the_worker_…` | `team_key_opens` drifting from the worker's gate; the seat-time verdict write in `claim.rs` |
+//! | `asleep_agrees_with_the_worker_…` | `team_key_opens` drifting from the worker's gate (static = the worker said A1); the seat-time verdict write in `claim.rs` |
 //! | `the_roster_reads_the_recorded_verdict_…` | the roster deciding `asleep` from the live key row again (a member, a guest and an agent token all read the stored value); `record_team_key_opens_in_tx` writing on a workspace without a default identity |
 //! | `a_failed_seat_rolls_back_the_seat_alone_…` | `?` on the seat instead of the savepoint guard (the claim / the create fails); dropping the `ROLLBACK TO SAVEPOINT` (the transaction is aborted and the claim fails) |
 //! | `a_creator_holding_the_handle_…` (`Kometto`) | comparing the handle without folding case |
@@ -45,6 +45,7 @@ use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_password, role_pool,
     superuser_pool, test_lock,
 };
+use momo_workspace_actions::kometto_scripted::KOMETTO_SCRIPTED_SOURCE;
 use momo_workspace_actions::team_ai::{
     record_team_key_opens_in_tx, seat_default_identity_in_tx, SeatOutcome,
     AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN, AUDIT_DEFAULT_IDENTITY_SEATED,
@@ -56,7 +57,15 @@ use uuid::Uuid;
 
 const CLAIM_PASSWORD: &str = "default-identity-claim-password";
 const CONFIGURED_BEARER: &str = "sk-abcdefghijklmnopqrstuvwxyz012345";
+/// The old one-line provider-required welcome. The default identity no longer says it (#6773): with
+/// no key it greets from the closed list instead (ADR-0201 KM6-8 · KM6-10, 정해진 말 A1).
 const PROVIDER_REQUIRED_BODY: &str = "AI 화면에서 연결하고 돌아오면 시작해요";
+/// 정해진 말 A1 (the first owner's greeting) with the seated name 「코메토」, typed out by hand — not
+/// rendered from the list — so a changed letter on either side turns these rounds red.
+const SCRIPTED_A1_BODY: &str =
+    "안녕하세요, 코메토예요. 지금은 AI가 없어서 정해진 말만 할 수 있고, AI를 붙이면 그때부터 직접 답해요.";
+/// The A1 word key (`props.scripted.key`).
+const SCRIPTED_A1_KEY: &str = "kometto.scripted.greetingFirstOwner";
 const MASTER_KEY: &str = "default-identity-provider-master-key";
 const LINK_BEARER: &str = "sk-live-default-identity-9f2c4a";
 
@@ -94,7 +103,9 @@ async fn start(pool: PgPool, server: Server) -> String {
         environment: "local".to_string(),
     })
     .with_default_identity_seat_enabled(server.seat);
-    serve_state_with_connect_info(state).await
+    // The team key is sealed by the worker's seal door since #6665; with no sealer attached the
+    // save answers 503 `model_vault_sealer_unavailable`. Attached only when `master_key` is set.
+    serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await
 }
 
 /// The instance-global key rows and any worker job another test left behind: this suite judges
@@ -357,7 +368,8 @@ async fn ledger_rows(su: &PgPool, workspace: Uuid) -> i64 {
         .expect("count usage_ledger")
 }
 
-async fn static_lines(su: &PgPool, workspace: Uuid, agent: Uuid) -> i64 {
+/// The old one-line welcome by `agent` — 0 since #6773.
+async fn old_static_lines(su: &PgPool, workspace: Uuid, agent: Uuid) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*)::bigint FROM message \
           WHERE workspace_id = $1 AND author_member_id = $2 AND body = $3",
@@ -367,7 +379,33 @@ async fn static_lines(su: &PgPool, workspace: Uuid, agent: Uuid) -> i64 {
     .bind(PROVIDER_REQUIRED_BODY)
     .fetch_one(su)
     .await
-    .expect("count static lines")
+    .expect("count old static lines")
+}
+
+/// The keyless first welcome as the default identity now says it: `agent`'s own `text` message
+/// whose body is A1 letter for letter, carrying the scripted mark (`props.source` and
+/// `props.scripted` line A1 · its key · the seated name as `{self}`), addressed to `owner`.
+async fn scripted_a1_lines(su: &PgPool, workspace: Uuid, agent: Uuid, owner: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM message \
+          WHERE workspace_id = $1 AND author_member_id = $2 AND type = 'text' \
+            AND body = $3 \
+            AND props->>'source' = $4 \
+            AND props->'scripted'->>'line' = 'A1' \
+            AND props->'scripted'->>'key' = $5 \
+            AND props->'scripted'->'params'->>'self' = $6 \
+            AND props->>'author_member_id' = $7",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(SCRIPTED_A1_BODY)
+    .bind(KOMETTO_SCRIPTED_SOURCE)
+    .bind(SCRIPTED_A1_KEY)
+    .bind(DEFAULT_IDENTITY_DISPLAY_NAME)
+    .bind(owner.to_string())
+    .fetch_one(su)
+    .await
+    .expect("count scripted A1 lines")
 }
 
 async fn worker(
@@ -541,7 +579,18 @@ async fn claim_path_seats_one_kometto_in_the_default_channel_and_queues_one_welc
         .expect("drain the welcome");
     assert!(mock.calls().is_empty(), "no model call without a team key");
     assert_eq!(ledger_rows(&su, born.workspace).await, 0);
-    assert_eq!(static_lines(&su, born.workspace, kometto.id).await, 1);
+    // #6773: the default identity greets the first owner from the closed list (정해진 말 A1), not
+    // with the old one line (ADR-0201 KM6-8 · KM6-10).
+    assert_eq!(
+        scripted_a1_lines(&su, born.workspace, kometto.id, born.owner).await,
+        1,
+        "the keyless first welcome is 정해진 말 A1, marked"
+    );
+    assert_eq!(
+        old_static_lines(&su, born.workspace, kometto.id).await,
+        0,
+        "the old one-line welcome is gone"
+    );
 
     // A plain member reads both values on the roster; nobody else carries them.
     let plain_token = common::login(&http, &base, born.workspace, &plain_email).await;
@@ -671,7 +720,13 @@ async fn operator_path_seats_kometto_and_adds_the_first_welcome() {
         .expect("drain the welcome");
     assert!(mock.calls().is_empty());
     assert_eq!(ledger_rows(&su, workspace).await, 0);
-    assert_eq!(static_lines(&su, workspace, seated[0].id).await, 1);
+    // #6773: 정해진 말 A1 to the new owner, never the old one line.
+    assert_eq!(
+        scripted_a1_lines(&su, workspace, seated[0].id, owner).await,
+        1,
+        "the keyless first welcome is 정해진 말 A1, marked"
+    );
+    assert_eq!(old_static_lines(&su, workspace, seated[0].id).await, 0);
 
     // The same request twice: the slug is taken, and the workspace still has one member.
     let again = operator_create(&http, &base, &token, &slug).await;
@@ -1032,7 +1087,14 @@ async fn asleep_agrees_with_the_workers_static_line_verdict() {
             .drain_once()
             .await
             .expect("drain the welcome");
-        let went_static = static_lines(&su, born.workspace, kometto).await == 1;
+        // Went static = the worker greeted from the closed list (정해진 말 A1, #6773) instead of
+        // asking the model. The old one line is said on no round.
+        let went_static = scripted_a1_lines(&su, born.workspace, kometto, born.owner).await == 1;
+        assert_eq!(
+            old_static_lines(&su, born.workspace, kometto).await,
+            0,
+            "{source:?}: the old one-line welcome is gone"
+        );
         assert_eq!(
             asleep, went_static,
             "{source:?}: the roster and the worker's welcome gate disagree"

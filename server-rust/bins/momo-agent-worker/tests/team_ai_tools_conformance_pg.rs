@@ -2128,6 +2128,15 @@ async fn named_channel(
     id
 }
 
+/// Archive a channel the way the archive route leaves it (`archived_at` set).
+async fn archive_channel(su: &PgPool, channel: Uuid) {
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1 AND archived_at IS NULL")
+        .bind(channel)
+        .execute(su)
+        .await
+        .expect("archive channel");
+}
+
 /// **ADR-0225 D6 (#5828)** — the team AI finds a Hangul channel by any spelling
 /// the same fold accepts, and a name that is not a visible public/private channel
 /// is `not_found`: a group DM's room name, an archived channel.
@@ -2167,16 +2176,18 @@ async fn d6_a_hangul_channel_is_found_by_every_spelling_and_only_as_a_channel_58
     // Same column, not channels: a group DM's room name and an archived channel.
     let room = named_channel(&su, t.workspace_id, "dm", "비밀-방-5828", &everyone, false).await;
     post(&pool, t.workspace_id, room, t.owner_id, "BRAVO-방-5828").await;
+    // Written while live, then archived: an archived channel takes no new message (#6666).
     let old = named_channel(
         &su,
         t.workspace_id,
         "public",
         "옛-채널-5828",
         &everyone,
-        true,
+        false,
     )
     .await;
     post(&pool, t.workspace_id, old, t.owner_id, "CHARLIE-옛-5828").await;
+    archive_channel(&su, old).await;
 
     // "디자인" in decomposed jamo (NFD), then " 리뷰 QA".
     let nfd = "\u{1103}\u{1175}\u{110C}\u{1161}\u{110B}\u{1175}\u{11AB} 리뷰 QA";

@@ -2766,6 +2766,25 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/event-subscriptions/{subscription}",
             put(routes::event_subscriptions::update).delete(routes::event_subscriptions::delete),
         )
+        // #6746 — the operator's half of outbound delivery. Human owner/admin
+        // only (the handlers' own gate); no agent, developer, push or work-host
+        // table names these paths.
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/deliveries",
+            get(routes::event_subscriptions::deliveries),
+        )
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/test",
+            post(routes::event_subscriptions::test),
+        )
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/deliveries/{delivery}/redeliver",
+            post(routes::event_subscriptions::redeliver),
+        )
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/rotate",
+            post(routes::event_subscriptions::rotate),
+        )
         .route(
             "/v1/workspaces/{workspace}/channels/{channel}/dm-agents/{agent}",
             axum::routing::delete(routes::dm_agents::remove),

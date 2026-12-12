@@ -221,6 +221,7 @@
         "crates/momo-messaging/src/message.rs": 11,
         "crates/momo-t3/src/work_notice.rs": 1,
         "crates/momo-workspace-actions/src/hosted_expression.rs": 2,
+        "crates/momo-workspace-actions/src/kometto_scripted.rs": 1,
         "crates/momo-workspace-actions/src/team_ai.rs": 1,
         "crates/momo-workspace-actions/src/team_ai_set.rs": 1
       },

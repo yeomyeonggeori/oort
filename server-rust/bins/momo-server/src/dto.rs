@@ -7452,6 +7452,83 @@ impl UpdateEventSubscriptionRequest {
     }
 }
 
+/// #6746 — one line of a subscription's delivery log. **No body, no URL, no
+/// secret**: every field is metadata about the attempt.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionDeliveryDto {
+    /// The delivery id (`X-Momo-Delivery`), as a string like every other id.
+    pub id: String,
+    pub subscription_id: String,
+    pub event_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// Set when an admin re-queued a failed delivery: the original delivery id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub redelivery_of: Option<String>,
+    pub test: bool,
+    /// `pending` | `delivered` | `retrying` | `failed` | `skipped`.
+    pub outcome: String,
+    pub attempts: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i32>,
+    /// `gone` | `client_error` | `timeout` | `connect` | `server_error` |
+    /// `refused` | `rate_limited`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_class: Option<String>,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_attempt_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionDeliveriesResponse {
+    pub deliveries: Vec<EventSubscriptionDeliveryDto>,
+}
+
+/// The test send's answer. `completed` is false when the sender had not
+/// finished the attempt within the route's wait; the line then appears in the
+/// log once it does.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionTestResponse {
+    pub delivery: EventSubscriptionDeliveryDto,
+    pub completed: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSubscriptionDeliveryResponse {
+    pub delivery: EventSubscriptionDeliveryDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RotateEventSubscriptionRequest {
+    #[serde(default)]
+    pub overlap_seconds: Option<i64>,
+}
+
+/// The rotate response — with create, the only place a signing secret is on
+/// this server's wire. Never stored, never repeated.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotatedEventSubscriptionResponse {
+    pub id: String,
+    pub secret: String,
+    pub signature_version: &'static str,
+    pub algorithm: &'static str,
+    /// Until when the previous secret still signs alongside the new one.
+    /// Omitted when the rotation asked for no overlap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_secret_expires_at_ms: Option<i64>,
+}
+
 /// Stand-in printed for a request's plaintext destination. The raw string is
 /// unvalidated, so not even the host is shown.
 const REDACTED_SUBSCRIPTION_URL: &str = "<redacted>";

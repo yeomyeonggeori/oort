@@ -732,149 +732,19 @@ pub async fn register_delivery_failure(
     outbox_id: i64,
     disable_after: i32,
 ) -> Result<RegisteredFailure, DbError> {
-    let current = sqlx::query(
-        "SELECT workspace_id, format, url_masked, delivery_failure_count, enabled \
-           FROM event_subscription WHERE id = $1 FOR UPDATE",
+    // #6746: one ledger implementation. This is the legacy (5xx-only) rule,
+    // spelled through the general one so the two cannot drift.
+    crate::deliveries::register_failure(
+        conn,
+        subscription_id,
+        crate::deliveries::FailureClass::ServerError,
+        Some(http_status),
+        None,
+        outbox_id,
+        crate::deliveries::DisableRule::LegacyServer5xx,
+        disable_after,
     )
-    .bind(subscription_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some(current) = current else {
-        return Ok(RegisteredFailure::Missing);
-    };
-    let workspace_id: Uuid = current.try_get("workspace_id").map_err(DbError::from)?;
-    let format: String = current.try_get("format").map_err(DbError::from)?;
-    let url_masked: Option<String> = current.try_get("url_masked").map_err(DbError::from)?;
-    let failure_count: i32 = current
-        .try_get("delivery_failure_count")
-        .map_err(DbError::from)?;
-    let enabled: bool = current.try_get("enabled").map_err(DbError::from)?;
-    if !enabled {
-        return Ok(RegisteredFailure::Disabled);
-    }
-
-    let next = failure_count.saturating_add(1);
-    if next >= disable_after {
-        sqlx::query(
-            "UPDATE event_subscription \
-                SET enabled = false, \
-                    delivery_failure_count = $2, \
-                    disabled_at = clock_timestamp(), \
-                    disabled_reason = 'server_5xx_threshold', \
-                    updated_at = clock_timestamp() \
-              WHERE id = $1",
-        )
-        .bind(subscription_id)
-        .bind(next)
-        .execute(&mut *conn)
-        .await?;
-        // Not `write_audit`: this row has no actor, and the shape is Swift's
-        // (`RelayService.recordWebhookServerFailure`). It is the only durable
-        // trace that oort — not a person — turned a destination off.
-        let mut detail = serde_json::json!({
-            "reason": "server_5xx_threshold",
-            "format": format,
-            "failure_count": next,
-            "last_status": http_status,
-            "outbox_id": outbox_id,
-        });
-        if let Some(masked) = url_masked {
-            detail["url_masked"] = serde_json::Value::String(masked);
-        }
-        let entry =
-            momo_db::audit::AuditEntry::new(workspace_id, "event_subscription.auto_disabled")
-                .target("event_subscription", subscription_id)
-                .with_schema("momo.event_subscription.auto_disabled.v1", detail);
-        momo_db::audit::write_audit(conn, &entry).await?;
-        return Ok(RegisteredFailure::AutoDisabled {
-            failure_count: next,
-        });
-    }
-
-    sqlx::query(
-        "UPDATE event_subscription \
-            SET delivery_failure_count = $2, updated_at = clock_timestamp() \
-          WHERE id = $1",
-    )
-    .bind(subscription_id)
-    .bind(next)
-    .execute(&mut *conn)
-    .await?;
-    Ok(RegisteredFailure::Counted {
-        failure_count: next,
-    })
-}
-
-/// Outcome of [`disable_subscription_for_gone_endpoint`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GoneDisableOutcome {
-    /// Subscription was deleted before settlement.
-    Missing,
-    /// Subscription was already disabled.
-    AlreadyDisabled,
-    /// Subscription was enabled and is now disabled with `destination_gone` + audit row.
-    Disabled,
-}
-
-/// Immediately disable a subscription whose third-party webhook endpoint is
-/// gone (Slack `404`/`410`/`no_service` family, Discord `404`), and write the
-/// corresponding `event_subscription.auto_disabled` audit row in the caller's
-/// transaction. Never writes a plaintext URL or message body to `audit_log`.
-pub async fn disable_subscription_for_gone_endpoint(
-    conn: &mut PgConnection,
-    subscription_id: Uuid,
-    http_status: i32,
-    provider_code: Option<&str>,
-    outbox_id: i64,
-) -> Result<GoneDisableOutcome, DbError> {
-    let current = sqlx::query(
-        "SELECT workspace_id, format, url_masked, enabled \
-           FROM event_subscription WHERE id = $1 FOR UPDATE",
-    )
-    .bind(subscription_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some(current) = current else {
-        return Ok(GoneDisableOutcome::Missing);
-    };
-    let workspace_id: Uuid = current.try_get("workspace_id").map_err(DbError::from)?;
-    let format: String = current.try_get("format").map_err(DbError::from)?;
-    let url_masked: Option<String> = current.try_get("url_masked").map_err(DbError::from)?;
-    let enabled: bool = current.try_get("enabled").map_err(DbError::from)?;
-    if !enabled {
-        return Ok(GoneDisableOutcome::AlreadyDisabled);
-    }
-
-    sqlx::query(
-        "UPDATE event_subscription \
-            SET enabled = false, \
-                disabled_at = clock_timestamp(), \
-                disabled_reason = $2, \
-                updated_at = clock_timestamp() \
-          WHERE id = $1",
-    )
-    .bind(subscription_id)
-    .bind(DISABLED_REASON_DESTINATION_GONE)
-    .execute(&mut *conn)
-    .await?;
-
-    let mut detail = serde_json::json!({
-        "reason": DISABLED_REASON_DESTINATION_GONE,
-        "format": format,
-        "last_status": http_status,
-        "outbox_id": outbox_id,
-    });
-    if let Some(code) = provider_code {
-        detail["provider_code"] = serde_json::Value::String(code.to_string());
-    }
-    if let Some(masked) = url_masked {
-        detail["url_masked"] = serde_json::Value::String(masked);
-    }
-    let entry = momo_db::audit::AuditEntry::new(workspace_id, "event_subscription.auto_disabled")
-        .target("event_subscription", subscription_id)
-        .with_schema("momo.event_subscription.auto_disabled.v1", detail);
-    momo_db::audit::write_audit(conn, &entry).await?;
-    Ok(GoneDisableOutcome::Disabled)
+    .await
 }
 
 /// Record that one payload left this workspace for an external host (#1204,
