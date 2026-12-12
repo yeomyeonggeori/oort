@@ -40,6 +40,9 @@ const createWorkspaceMock = vi.hoisted(() => vi.fn());
 const addAccountMock = vi.hoisted(() => vi.fn());
 const addAccountByInviteMock = vi.hoisted(() => vi.fn());
 const slots = vi.hoisted(() => ({ full: false }));
+// 새 칸이 채택된 알림(#6874). 진짜 더하기는 칸을 바꾼 뒤 이 알림을 낸다: 시험의 더하기도 성공할 때만 낸다.
+type AddedEvent = { slot: number; memberId: string; session: unknown };
+const addedListeners = vi.hoisted(() => new Set<(event: AddedEvent) => void>());
 vi.mock("@/lib/session", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/session")>();
   return {
@@ -47,8 +50,20 @@ vi.mock("@/lib/session", async (importOriginal) => {
     addAccount: (...args: unknown[]) => addAccountMock(...args) as Promise<unknown>,
     addAccountByInvite: (...args: unknown[]) => addAccountByInviteMock(...args) as Promise<unknown>,
     accountSlotsFull: () => slots.full,
+    subscribeAccountAdded: (listener: (event: AddedEvent) => void) => {
+      addedListeners.add(listener);
+      return () => {
+        addedListeners.delete(listener);
+      };
+    },
   };
 });
+const recordFreshMock = vi.hoisted(() => vi.fn());
+const recordLoginMock = vi.hoisted(() => vi.fn());
+vi.mock("@/features/welcome/freshSignupFirstRun", () => ({
+  recordFreshSignupFirstRun: (...args: unknown[]) => recordFreshMock(...args) as unknown,
+  recordLoginFirstRun: (...args: unknown[]) => recordLoginMock(...args) as unknown,
+}));
 const net = vi.hoisted(() => ({ offline: false }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => net.offline }));
 const fetchRosterMock = vi.hoisted(() => vi.fn());
@@ -138,6 +153,8 @@ beforeEach(() => {
   addAccountByInviteMock.mockReset();
   addAccountByInviteMock.mockResolvedValue({ kind: "added", slot: 2 });
   slots.full = false;
+  recordFreshMock.mockReset();
+  recordLoginMock.mockReset();
   net.offline = false;
   shell.tauri = false;
   probeMock.mockReset();
@@ -1058,12 +1075,12 @@ describe("#6849 초대로 참여: 이 서버의 초대는 창 안에서 참여�
 });
 
 describe("#6849 아홉 칸이 다 찼을 때", () => {
-  it("더하는 두 길은 숨기지 않고 까닭과 함께 잠기며 눌러도 가지 않는다(만들기는 칸을 쓰지 않는다)", async () => {
+  it("「이미 계정이 있어요」는 숨기지 않고 까닭과 함께 잠기며 눌러도 가지 않는다(만들기는 칸을 쓰지 않는다)", async () => {
     slots.full = true;
     mount();
     await waitForRoster();
     expect(text("add-workspace-full")).toBe("이 기기에는 최대 9개의 워크스페이스만 로그인할 수 있어요.");
-    for (const id of ["add-workspace-choose-join", "add-workspace-choose-sign-in"]) {
+    for (const id of ["add-workspace-choose-sign-in"]) {
       const card = q(id)!;
       expect(card.getAttribute("aria-disabled")).toBe("true");
       expect(card.getAttribute("tabindex")).toBeNull();
@@ -1151,5 +1168,99 @@ describe("#6849 로그인한 채 받은 참여 링크: 확인 장부터, 저절�
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(q("add-workspace-dialog")).toBeNull();
+  });
+});
+
+// #6874: 아홉 칸일 때 「초대로 참여」는 열려 있고, 창 안에서 더한 계정은 로그인 화면과 같은 첫 실행 표지를 받는다.
+const ADDED_MEMBER = "019FA000-2222-7333-8444-000000000909";
+const addedSession = (createdMember?: boolean) => ({
+  ...sessionValue().session,
+  member: { ...sessionValue().session.member, id: ADDED_MEMBER, workspaceId: NEW_WS_ID },
+  ...(createdMember === undefined ? {} : { createdMember }),
+});
+/** 진짜 더하기처럼: 칸을 바꾼 뒤 채택 알림을 내고 「더함」으로 답한다. */
+const addsSlot = (session: unknown) => () => {
+  for (const listener of [...addedListeners]) listener({ slot: 2, memberId: ADDED_MEMBER, session });
+  return Promise.resolve({ kind: "added", slot: 2 });
+};
+async function joinWithInvite(code: string) {
+  mount();
+  await openJoin();
+  await submitJoin(code);
+  await vi.waitFor(() => expect(q("add-workspace-email")).not.toBeNull());
+  type("add-workspace-email", "new@example.test");
+  type("add-workspace-password", "pw-new-1");
+  await submitAccount();
+}
+
+describe("#6874 아홉 칸: 「초대로 참여」는 열리고, 칸을 쓰는 이 서버의 초대만 보내기 전에 멈춘다", () => {
+  const INVITE = "Q".repeat(24);
+
+  it("카드는 잠기지 않고, 다른 서버의 초대는 옛 길(웹은 새 탭)이 그대로 열린다", async () => {
+    slots.full = true;
+    mount();
+    await waitForRoster();
+    expect(q("add-workspace-choose-join")?.getAttribute("aria-disabled")).toBeNull();
+    expect(text("add-workspace-choose-join")).not.toContain("최대 9개");
+    await openJoin();
+    await submitJoin(`https://team.example.com/?code=${INVITE}`);
+    await vi.waitFor(() => expect(q("add-workspace-join-open")).not.toBeNull());
+    expect(new URL(q("add-workspace-join-open")!.getAttribute("href")!).searchParams.get("code")).toBe(INVITE);
+  });
+
+  it("이 서버의 초대: 요청 0건으로 그 칸에서 멈추고 까닭을 말한다", async () => {
+    slots.full = true;
+    mount();
+    await openJoin();
+    await submitJoin(INVITE);
+    await vi.waitFor(() => expect(text("add-workspace-join-link-error")).toContain("최대 9개"));
+    expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("join");
+    expect(addAccountByInviteMock).not.toHaveBeenCalled();
+    expect(probeMock).not.toHaveBeenCalled();
+    expect(logoutMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("#6874 창 안에서 더한 계정의 첫 실행 표지", () => {
+  const INVITE = "Q".repeat(24);
+
+  it.each([
+    ["초대가 새 멤버를 만들었으면 참여와 같은 표지", true, recordFreshMock, recordLoginMock],
+    ["초대로 이미 있던 멤버면 로그인과 같은 판정", false, recordLoginMock, recordFreshMock],
+  ])("%s를 한 번 찍는다", async (_name, created, called, notCalled) => {
+    const session = addedSession(created);
+    addAccountByInviteMock.mockImplementation(addsSlot(session));
+    await joinWithInvite(INVITE);
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(called).toHaveBeenCalledWith(session);
+    expect(notCalled).not.toHaveBeenCalled();
+  });
+
+  it("「이미 계정이 있어요」로 더했으면 로그인과 같은 판정이다", async () => {
+    const session = addedSession();
+    addAccountMock.mockImplementation(addsSlot(session));
+    mount();
+    await openSignIn();
+    type("add-workspace-email", "dohyeon@example.test");
+    type("add-workspace-password", "pw-1");
+    await submitAccount();
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(recordLoginMock).toHaveBeenCalledTimes(1);
+    expect(recordLoginMock).toHaveBeenCalledWith(session);
+    expect(recordFreshMock).not.toHaveBeenCalled();
+  });
+
+  it("실패 · 칸 없음이면 표지 0이고, 끝난 뒤 늦게 온 알림도 찍지 않는다", async () => {
+    addAccountByInviteMock.mockRejectedValueOnce(new ApiError(409, "invite already redeemed"));
+    await joinWithInvite(INVITE);
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).not.toBe(""));
+    addAccountByInviteMock.mockResolvedValueOnce({ kind: "full" });
+    await submitAccount();
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).toContain("최대 9개"));
+    for (const listener of [...addedListeners]) listener({ slot: 3, memberId: ADDED_MEMBER, session: addedSession(true) });
+    expect(recordFreshMock).not.toHaveBeenCalled();
+    expect(recordLoginMock).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
