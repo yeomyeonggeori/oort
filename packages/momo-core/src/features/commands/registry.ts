@@ -301,6 +301,9 @@ function huddleTitle(action: "start" | "join" | "leave"): string {
 /** 탐색 패널 접기 명령의 id. 단축키 정본(`toggle-sidebar`)의 `paletteCommandId`가 가리킨다. */
 export const TOGGLE_SIDEBAR_COMMAND_ID = "view.sidebar";
 
+/** 코메토 카드가 여는 바깥 에이전트 연결 걸음의 명령 id(ADR-0162 증보 14 EN4). 전용 판독기가 이 id를 읽는다. */
+export const EXTERNAL_CONNECT_COMMAND_ID = "agent.external.connect";
+
 function sidebarTitle(collapsed: boolean): string {
   return collapsed ? "탐색 패널 열기" : "탐색 패널 접기";
 }
@@ -608,6 +611,23 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: navigateTo(WORK_PATH, "작업"),
   },
   {
+    // 코메토 카드의 「열기」가 여는 바깥 에이전트 연결 걸음(ADR-0162 증보 14 EN4, #6943 검수 M-1).
+    // 카드에서만 선다(`available` 거짓). `agentSuggestable`은 서버 허용목록 · OpenAPI
+    // `SuggestableCommandId`에 이 id가 들어오는 변경과 같은 승격에서 켠다: 웹 드리프트 시험이
+    // 양쪽 일치를 잰다. 켜도 `commandSuggestCard`는 이 id를 모르므로 카드는 본문으로 남는다.
+    id: "agent.external.connect",
+    // 이름은 사전 키로 그린다. `title`은 사전 키(`hostedAgents.entry.channelTitle`)와 같은 낱말이다(#6957 검수 M-2).
+    title: "바깥 에이전트 연결",
+    titleKey: "hostedAgents.entry.channelTitle",
+    group: "settings",
+    kind: "client",
+    keywords: ["external", "agent", "connect"],
+    icon: "credentials",
+    testId: "switcher-agent-external-connect",
+    available: () => false,
+    run: navigateTo("/settings?section=agents", ""),
+  },
+  {
     // 표면 이름은 판정표에서 든다. 진입점과 도착지가 각자 적으면 갈라진다.
     id: "nav.workConsole",
     title: serverSurface("workConsole").label,
@@ -717,13 +737,6 @@ export const AGENT_SUGGESTABLE_COMMANDS: readonly Pick<Command, "id" | "kind">[]
   STATIC_COMMANDS.filter((command) => command.agentSuggestable === true).map(
     ({ id, kind }) => ({ id, kind })
   );
-
-// ADR-0162 EN4. 전용 판독기를 쓰는 표면만 인식한다. 공용 목록은 서버 enum과 함께 바꾼다.
-export const EXTERNAL_CONNECT_COMMAND = {
-  id: "agent.external.connect",
-  kind: "client",
-  risk: "none",
-} as const;
 
 /** 에이전트 라우팅 명령의 id. 한 에이전트에 하나다. */
 export function agentRoutingCommandId(memberId: string): string {

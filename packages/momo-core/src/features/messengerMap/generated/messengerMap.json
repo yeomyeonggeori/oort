@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "8076941b14f17fedeec4554fc0d9be17397e85734dec61beaaf6b42b6bf30a0c",
+  "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
   "categories": [
     "commands",
     "settings",
@@ -62,12 +62,12 @@
     }
   ],
   "toc": {
-    "revision": "8076941b14f17fedeec4554fc0d9be17397e85734dec61beaaf6b42b6bf30a0c",
+    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
     "categories": [
       {
         "category": "commands",
         "entryPoint": "commands",
-        "count": 45
+        "count": 46
       },
       {
         "category": "settings",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "8076941b14f17fedeec4554fc0d9be17397e85734dec61beaaf6b42b6bf30a0c",
+    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -467,6 +467,25 @@
           "workspace.work_tier.update",
           "관리자",
           "작업 이어가기 방식 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/agent.external.connect",
+        "category": "commands",
+        "title": "바깥 에이전트 연결",
+        "summary": "/settings?section=agents",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=agents",
+          "agent",
+          "agent.external.connect",
+          "client",
+          "commands",
+          "connect",
+          "external",
+          "settings",
+          "바깥 에이전트 연결"
         ]
       },
       {
@@ -2472,6 +2491,39 @@
         "serverRaised": false,
         "effect": "워크스페이스 기본 작업 이어가기 방식을 표시된 대로 바꿔요",
         "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/client/agent.external.connect",
+      "category": "commands",
+      "id": "agent.external.connect",
+      "title": "바깥 에이전트 연결",
+      "summary": "/settings?section=agents",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:agent.external.connect"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": "/settings?section=agents",
+        "shortcutId": null,
+        "keywords": [
+          "external",
+          "agent",
+          "connect"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
       }
     },
     {

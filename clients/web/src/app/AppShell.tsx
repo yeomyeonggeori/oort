@@ -56,6 +56,7 @@ import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
 import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseDialog";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
 import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberDialog";
+import { ExternalAgentDoorProvider } from "@/features/hostedAgents/ExternalAgentDoor";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog";
@@ -434,6 +435,7 @@ export function AppShell({
         <NewDmProvider>
         <AgentProfileProvider>
         <MemberProfileProvider>
+        <ExternalAgentDoorProvider>
           <div
             ref={sidebarPaint.shellRef}
             className="app-shell"
@@ -634,6 +636,7 @@ export function AppShell({
                 : undefined
             }
           />
+        </ExternalAgentDoorProvider>
         </MemberProfileProvider>
         </AgentProfileProvider>
         </NewDmProvider>

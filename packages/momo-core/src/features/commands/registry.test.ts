@@ -4,6 +4,7 @@ import { serverSurface } from "../capabilities/serverSurfaces";
 import {
   AGENT_SUGGESTABLE_COMMANDS,
   AI_CONNECT_HUB_PATH,
+  EXTERNAL_CONNECT_COMMAND_ID,
   KNOWN_COMMAND_IDS,
   LOCAL_AGENT_COMMAND_ID,
   LOCAL_AGENT_REENTRY_PATH,
@@ -65,7 +66,7 @@ describe("명령 레지스트리", () => {
     expect(new Set(ids).size).toBe(ids.length);
     // `settings.open`·`work.request.open`은 에이전트 제안 전용 등록이라 팔레트에 서지 않는다
     // (#3939·#4972, 줄은 카드가 누르는 자리에서 선다).
-    const suggestOnly = ["settings.open", "work.request.open"];
+    const suggestOnly = ["settings.open", "work.request.open", EXTERNAL_CONNECT_COMMAND_ID];
     for (const id of KNOWN_COMMAND_IDS.filter((known) => !suggestOnly.includes(known))) {
       expect(ids).toContain(id);
     }
@@ -353,6 +354,10 @@ describe("agentSuggestable", () => {
     for (const id of ids) {
       expect(KNOWN_COMMAND_IDS).toContain(id);
     }
+  });
+
+  it("바깥 에이전트 연결은 따로 둔 상수가 아니라 레지스트리 항목이다(#6957, #6943 검수 M-1)", () => {
+    expect(KNOWN_COMMAND_IDS).toContain(EXTERNAL_CONNECT_COMMAND_ID);
   });
 
   it("제안 가능 명령은 ai.connect·settings.open·work.request.open 셋이다(서버 허용목록, #3939·#4972)", () => {
