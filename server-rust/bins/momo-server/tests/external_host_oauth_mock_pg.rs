@@ -10,9 +10,10 @@
 //! * 모의는 알림 문서에 적힌 주소를 글자 그대로 따라가요. 그래서 서버는 포트를 먼저 잡고 그 주소를
 //!   발급자로 넣어 띄워요([`start_mock_server`]). 시험 서버(루프백) 밖의 주소가 나오면 부르지 않고
 //!   「다른 출처」로 적어요.
-//! * **다리 하나**: 지금은 OAuth 방식 연결을 HTTP로 만들 수 없어요(첫 걸음이 그 답을 적어요). 그래서
-//!   시험이 그 연결 행을 직접 심어 건네고 나머지를 걸어요. 연결 만들기를 여는 칸이 이 다리를 HTTP로
-//!   바꿔요.
+//! * 첫 걸음은 관리자가 HTTP로 OAuth 방식 연결을 만드는 거예요(ADR-0162 증보 11 OA1). 켠 서버에서는
+//!   그 답(201)의 연결이 동의 · 교환까지 이어지고, 꺼진 서버에서는 400이라 넘길 연결이 없어요. 시험이
+//!   연결 행을 직접 심지 않아요 — 동의 후보는 기한이 있는 대기 연결뿐이라, 심은 행은 실제 길을 재지
+//!   못해요.
 //! * 사람이 보는 동의 화면은 부르지 않아요. 서버가 보낸 `Location`에서 `request=`만 읽어 사람의
 //!   앱 세션으로 미리 보기 · 승인을 불러요. 돌아갈 주소(`redirect_uri`)도 부르지 않고 서버가 돌려준
 //!   주소에서 코드를 읽어요.
@@ -36,8 +37,6 @@ use apps_pg::{ensure_schema_and_roles, momo_app_pool, seed_human, seed_workspace
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use external_host::*;
-use momo_db::sqlx;
-use momo_db::PgPool;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -49,7 +48,6 @@ const PRM_PREFIX: &str = "/.well-known/oauth-protected-resource";
 const ASM_PATH: &str = "/.well-known/oauth-authorization-server";
 
 struct World {
-    su: PgPool,
     base: String,
     http: reqwest::Client,
     workspace: Uuid,
@@ -75,7 +73,6 @@ async fn world(oauth_on: bool) -> World {
     let (member, member_jwt) = seed_human(&su, workspace, "member", "배하람").await;
     let team = seed_open_channel(&su, workspace, &[admin, member]).await;
     World {
-        su,
         base,
         http: http_client(),
         workspace,
@@ -86,75 +83,6 @@ async fn world(oauth_on: bool) -> World {
 }
 
 impl World {
-    /// 다리: OAuth 방식 연결의 시작점(`pairing_pending` · `auth_mode='oauth'` · 연결 값 없음, migration
-    /// 074)과 그 전용 에이전트(멈춤 상태 — 코드 교환이 활성화해요)를 직접 심어요.
-    async fn seed_oauth_connection(&self, admin: Uuid) -> Uuid {
-        let agent = Uuid::new_v4();
-        let handle = format!("mockoauth{}", &agent.simple().to_string()[..8]);
-        sqlx::query(
-            "INSERT INTO member(id, workspace_id, kind, display_name, handle) \
-             VALUES($1,$2,'agent','모의 OAuth 호스트',$3)",
-        )
-        .bind(agent)
-        .bind(self.workspace)
-        .bind(&handle)
-        .execute(&self.su)
-        .await
-        .expect("agent member");
-        sqlx::query(
-            "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config) \
-             VALUES($1,$2,'hosted-agent','https://hosted-agent.invalid/disabled',$3, \
-                    '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
-        )
-        .bind(agent)
-        .bind(self.workspace)
-        .bind(admin)
-        .execute(&self.su)
-        .await
-        .expect("agent row");
-        sqlx::query(
-            "INSERT INTO workspace_membership(workspace_id, member_id, role) VALUES($1,$2,'member')",
-        )
-        .bind(self.workspace)
-        .bind(agent)
-        .execute(&self.su)
-        .await
-        .expect("agent membership");
-        sqlx::query(
-            "INSERT INTO agent_profile(agent_member_id, workspace_id, updated_by, paused) \
-             VALUES($1,$2,$3,true)",
-        )
-        .bind(agent)
-        .bind(self.workspace)
-        .bind(admin)
-        .execute(&self.su)
-        .await
-        .expect("agent profile");
-        let connection = Uuid::new_v4();
-        sqlx::query(
-            "INSERT INTO hosted_agent_connection(id,workspace_id,agent_member_id,status,auth_mode,created_by) \
-             VALUES($1,$2,$3,'pairing_pending','oauth',$4)",
-        )
-        .bind(connection)
-        .bind(self.workspace)
-        .bind(agent)
-        .bind(admin)
-        .execute(&self.su)
-        .await
-        .expect("oauth connection");
-        connection
-    }
-
-    async fn admin_id(&self) -> Uuid {
-        sqlx::query_scalar(
-            "SELECT member_id FROM workspace_membership WHERE workspace_id = $1 AND role = 'admin'",
-        )
-        .bind(self.workspace)
-        .fetch_one(&self.su)
-        .await
-        .expect("the admin")
-    }
-
     /// 시험 서버(루프백) 안의 주소인가. 밖이면 모의는 부르지 않아요.
     fn ours(&self, url: &str) -> bool {
         url == self.base || url.starts_with(&format!("{}/", self.base))
@@ -217,8 +145,8 @@ fn token_note(answer: &Answer) -> String {
     }
 }
 
-/// MCP 인가 규격의 차례. `bridge`는 HTTP로 만들 수 없는 OAuth 연결(시험이 심은 것)이에요.
-async fn walk_oauth(w: &World, bridge: Option<Uuid>) -> Walk {
+/// MCP 인가 규격의 차례. 동의 · 교환은 첫 걸음에서 HTTP로 만든 OAuth 연결로 걸어요.
+async fn walk_oauth(w: &World) -> Walk {
     let mut walk = Walk::default();
 
     // 0. 관리자가 OAuth 방식 연결을 만들 수 있나.
@@ -233,6 +161,13 @@ async fn walk_oauth(w: &World, bridge: Option<Uuid>) -> Walk {
     )
     .await;
     walk.record("연결 만들기(OAuth 방식)", created.status.to_string());
+    let connection = if created.status == 201 {
+        created.body["connection"]["id"]
+            .as_str()
+            .and_then(|id| Uuid::parse_str(id).ok())
+    } else {
+        None
+    };
 
     // 1. 자격 없이 호출.
     let anonymous = MockHost::new(&w.base, Era::Modern, None);
@@ -401,7 +336,7 @@ async fn walk_oauth(w: &World, bridge: Option<Uuid>) -> Walk {
             }
         ),
     );
-    let (Some(envelope), Some(connection)) = (envelope, bridge) else {
+    let (Some(envelope), Some(connection)) = (envelope, connection) else {
         walk.record("사람의 동의", "요청이나 연결이 없음 — 여기서 멈춤");
         return walk;
     };
@@ -544,27 +479,14 @@ async fn walk_oauth(w: &World, bridge: Option<Uuid>) -> Walk {
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
 async fn the_oauth_host_walks_the_mcp_authorization_order_on_an_enabled_server() {
     let w = world(true).await;
-    let bridge = w.seed_oauth_connection(w.admin_id().await).await;
-    walk_oauth(&w, Some(bridge)).await.assert_matches(
+    walk_oauth(&w).await.assert_matches(
         "모의 ② OAuth 호스트 · 켠 서버",
         &[
-            (
-                "연결 만들기(OAuth 방식)",
-                "400",
-                "끊김 — OAuth 연결 만들기 칸",
-            ),
+            ("연결 만들기(OAuth 방식)", "201", ""),
             ("자격 없이 호출", "401 challenge", ""),
-            (
-                "알림 문서 · 401이 가리키는 주소",
-                "없음",
-                "끊김 — OAuth 전용 호스트 맞춤 칸(401에 알림 문서 주소)",
-            ),
+            ("알림 문서 · 401이 가리키는 주소", "200", ""),
             ("알림 문서 · 경로가 붙은 주소", "200 자원 맞음", ""),
-            (
-                "알림 문서 · 경로 없는 주소",
-                "404",
-                "끊김 — OAuth 전용 호스트 맞춤 칸(경로 없는 주소)",
-            ),
+            ("알림 문서 · 경로 없는 주소", "200 자원 맞음", ""),
             ("인가 서버 알림 문서", "200 S256 있음", ""),
             (
                 "스스로 등록(DCR) 끝점",
@@ -604,7 +526,7 @@ async fn the_oauth_host_walks_the_mcp_authorization_order_on_an_enabled_server()
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
 async fn the_same_walk_on_a_default_server_stops_at_discovery() {
     let w = world(false).await;
-    let mut walk = walk_oauth(&w, None).await;
+    let mut walk = walk_oauth(&w).await;
     let authorize = get_json(
         &w.http,
         &format!("{}/v1/oauth/authorize?client_id={CLIENT_ID}", w.base),
@@ -618,7 +540,7 @@ async fn the_same_walk_on_a_default_server_stops_at_discovery() {
             (
                 "연결 만들기(OAuth 방식)",
                 "400",
-                "끊김 — OAuth 연결 만들기 칸",
+                "설계상 — 꺼진 서버는 OAuth 방식을 받지 않음",
             ),
             ("자격 없이 호출", "401 challenge", ""),
             (

@@ -142,6 +142,20 @@ pub async fn register(
             if let Err(rejection) = authorize(conn, workspace_id, connection_id, member_id).await? {
                 return Ok(Err(rejection));
             }
+            // ADR-0162 증보 12 EV9 · ADR-0171 #6744 증보 (#6767): one receiver per connection —
+            // a connection whose host holds an event subscription takes no doorbell.
+            if momo_webhook::agent_events::has_event_subscription_in_tx(
+                conn,
+                workspace_id,
+                connection_id,
+            )
+            .await?
+            {
+                return Ok(Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "this connection already has an event subscription",
+                )));
+            }
             match register_doorbell_in_tx(
                 conn,
                 workspace_id,

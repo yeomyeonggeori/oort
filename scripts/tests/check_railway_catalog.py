@@ -27,10 +27,11 @@ place of `;` or a redefined `run()` is RED even where no named rule looks.
 The Hermes service (#4072, ADR-0203 D6) is private, pinned by the same image
 digest as compose, starts only through the lock gate, and holds no oort secret.
 
-The GitHub App surface (#4221, ADR-0205): GITHUB_APP_MASTER_KEY and
-MOMO_PUBLIC_BASE_URL are on api and on no other service (by name or by
-`${{shared.GITHUB_APP_MASTER_KEY}}` reference, services outside the compose-twin
-table included), and the address is exactly `https://${{shared.OORT_SITE_ADDRESS}}`
+The GitHub App surface (#4221, ADR-0205): MOMO_PUBLIC_BASE_URL is on api and on
+no other service; GITHUB_APP_MASTER_KEY is on api and agent-worker (ADR-0205 증보
+2026-12-10 §2-3, #6853: the worker's single GitHub gate) and on no other service (by
+name or by `${{shared.GITHUB_APP_MASTER_KEY}}` reference, services outside the
+compose-twin table included), and the address is exactly `https://${{shared.OORT_SITE_ADDRESS}}`
 — the api accepts only an absolute https origin, so a wrong host that still
 starts with `https://` would be accepted silently.
 
@@ -1113,8 +1114,13 @@ def hosted_media_strict_errors(services: dict) -> list[str]:
     return errors
 
 
+GITHUB_KEY_SERVICES = ("api", "agent-worker")
+
+
 def github_errors(services: dict) -> list[str]:
-    """ADR-0205 / #4221: the GitHub App key and public address reach api only, in the one shape the api accepts.
+    """ADR-0205 / #4221: the public address reaches api only and the GitHub App key reaches api and agent-worker
+    only (ADR-0205 증보 2026-12-10 §2-3, #6853: the worker's single GitHub gate opens the App key), in the one shape
+    each accepts.
 
     The compose-twin rule already refuses a name a service's compose twin does not set, but it cannot see a service
     that is not in COMPOSE_TWINS, and it never asks api for the two variables at all (an api that lost them turns the
@@ -1127,6 +1133,12 @@ def github_errors(services: dict) -> list[str]:
             "api %s %r must be %s (without it the GitHub routes answer 503)"
             % (GITHUB_KEY_VAR, api_vars.get(GITHUB_KEY_VAR), GITHUB_KEY_VALUE)
         )
+    worker_vars = services["agent-worker"].get("variables") or {}
+    if worker_vars.get(GITHUB_KEY_VAR) != GITHUB_KEY_VALUE:
+        errors.append(
+            "agent-worker %s %r must be %s (its single GitHub gate opens the App key, ADR-0205 증보 2026-12-10 §2-3)"
+            % (GITHUB_KEY_VAR, worker_vars.get(GITHUB_KEY_VAR), GITHUB_KEY_VALUE)
+        )
     if api_vars.get(PUBLIC_BASE_VAR) != PUBLIC_BASE_VALUE:
         errors.append(
             "api %s %r must be %s (an absolute https origin on the one host the operator declared for this edge; "
@@ -1138,10 +1150,13 @@ def github_errors(services: dict) -> list[str]:
             continue
         for var, value in (svc.get("variables") or {}).items():
             refs = [ref.strip() for ref in REF_RE.findall(str(value))]
-            if var == GITHUB_KEY_VAR or "shared.%s" % GITHUB_KEY_VAR in refs:
+            named = var == GITHUB_KEY_VAR or "shared.%s" % GITHUB_KEY_VAR in refs
+            # agent-worker may hold it under its own name only (checked above); any other name or service is red.
+            if named and not (name in GITHUB_KEY_SERVICES and var == GITHUB_KEY_VAR):
                 errors.append(
-                    "%s %s: %s reaches api only (ADR-0205 D1: it opens the App's stored private key; "
-                    "ADR-0203 D6-2: the Hermes service and the workers hold no oort secret)"
+                    "%s %s: %s reaches api and agent-worker only (it opens the App's stored private key, "
+                    "ADR-0205 증보 2026-12-10 invariant 2; ADR-0203 D6-2: the Hermes service and the other workers "
+                    "hold no oort secret)"
                     % (name, var, GITHUB_KEY_VAR)
                 )
             if var == PUBLIC_BASE_VAR:
@@ -1956,8 +1971,10 @@ def mutate_catalog(kind: str, data: dict) -> None:
         services["agent-worker"]["variables"]["OORT_COHOSTED_AGENT_CONNECTOR_APPS"] = "com.momo.plugins.gmail"
     elif kind == "api-github-key-dropped":  # #4221: api without the key: the GitHub routes answer 503
         del api["variables"][GITHUB_KEY_VAR]
-    elif kind == "worker-github-key":  # ADR-0203 D6-2: a worker must not open the App's stored key
-        services["agent-worker"]["variables"][GITHUB_KEY_VAR] = GITHUB_KEY_VALUE
+    elif kind == "worker-github-key-dropped":  # #6853: the worker's GitHub gate cannot open the App key without it
+        del services["agent-worker"]["variables"][GITHUB_KEY_VAR]
+    elif kind == "relay-github-key":  # #6853: only api and agent-worker hold the key; another worker is red
+        services["relay"]["variables"][GITHUB_KEY_VAR] = GITHUB_KEY_VALUE
     elif kind == "hermes-github-key":  # by name only: the value is not a reference, so only the name can give it away
         services["hermes"]["variables"][GITHUB_KEY_VAR] = "<operator: the api's GITHUB_APP_MASTER_KEY>"
     elif kind == "worker-github-key-renamed":  # the same shared secret under a name no compose twin lists
@@ -2119,10 +2136,11 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("worker-connector-apps-dropped", "agent-worker OORT_COHOSTED_AGENT_CONNECTOR_APPS is missing"),
     ("both-connector-apps-set", "OORT_COHOSTED_AGENT_CONNECTOR_APPS 'com.momo.plugins.gmail' must be ''"),
     ("api-github-key-dropped", "api GITHUB_APP_MASTER_KEY"),
-    ("worker-github-key", "GITHUB_APP_MASTER_KEY reaches api only"),
-    ("hermes-github-key", "GITHUB_APP_MASTER_KEY reaches api only"),
-    ("worker-github-key-renamed", "GITHUB_APP_MASTER_KEY reaches api only"),
-    ("extra-service-github-key", "GITHUB_APP_MASTER_KEY reaches api only"),
+    ("worker-github-key-dropped", "agent-worker GITHUB_APP_MASTER_KEY"),
+    ("relay-github-key", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
+    ("hermes-github-key", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
+    ("worker-github-key-renamed", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
+    ("extra-service-github-key", "GITHUB_APP_MASTER_KEY reaches api and agent-worker only"),
     ("api-public-base-dropped", "api MOMO_PUBLIC_BASE_URL"),
     ("api-public-base-http", "api MOMO_PUBLIC_BASE_URL"),
     ("api-public-base-wrong-host", "api MOMO_PUBLIC_BASE_URL"),

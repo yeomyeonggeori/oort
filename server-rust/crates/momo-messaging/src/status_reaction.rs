@@ -342,6 +342,12 @@ async fn insert_if_allowed(
     if !is_channel_member(&mut *conn, locked.channel_id, agent_member_id).await? {
         return Ok(None);
     }
+    // ADR-0229 R22 (#6666): no new status reaction in an archived channel. Taking the eye (or the
+    // check) off at a run's end stays open — that removes a marker, it adds nothing.
+    if crate::archive_guard::channel_archived_key_share_in_tx(&mut *conn, locked.channel_id).await?
+    {
+        return Ok(None);
+    }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM reaction WHERE message_id = $1")
         .bind(message_id)
         .fetch_one(&mut *conn)

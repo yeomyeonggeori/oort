@@ -21,7 +21,10 @@
 //! What remains refusable *under* the lock — hierarchy, last owner, the status already
 //! being what was asked — is reachable only by someone who may manage members.
 
-use momo_auth::{active_workspace_role, active_workspace_role_for_update, WorkspaceRole};
+use momo_auth::{
+    active_workspace_role, active_workspace_role_for_update, revoke_member_dev_access_in_tx,
+    WorkspaceRole,
+};
 use momo_db::{DbError, PgConnection};
 use sqlx::Row;
 use uuid::Uuid;
@@ -468,6 +471,13 @@ pub async fn change_workspace_role_in_tx(
     .bind(requested.as_db_label())
     .execute(&mut *conn)
     .await?;
+    // ADR-0216 증보 D13 · D29: becoming a guest ends every developer connection and pending
+    // browser-login code of the person in this transaction (under the membership lock already
+    // held, then the #3109 sweep lock). A connection issued as a member may carry write
+    // scopes; revoked here, it cannot come back if the person is made a member again.
+    if requested == WorkspaceRole::Guest && target.role != WorkspaceRole::Guest {
+        revoke_member_dev_access_in_tx(conn, workspace_id, target_id).await?;
+    }
     Ok(Ok(RoleChangeApplied {
         membership_id: target.membership_id,
         old_role: target.role,

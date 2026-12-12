@@ -1,0 +1,348 @@
+//! #6668 (ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56) — DB-free
+//! gate, lockdown-parity, and OpenAPI contract checks for per-agent team memory
+//! read grants.
+//!
+//! Runs in plain `cargo test --workspace` without PostgreSQL or sockets:
+//! * Agent bearer (`required_agent_scope`) and developer token (`required_dev_scope`)
+//!   allow-lists have no entry for any of the three routes with any HTTP verb.
+//! * Non-human principals, humans without `FullPersonSession`, foreign workspace
+//!   paths, and malformed workspace/agent UUIDs are refused before touching the DB.
+//! * Positive control: a valid full human session reaches the lazy dead pool (500),
+//!   proving the refusals above are the handlers' own gates.
+//! * `infra/rust/sql/bootstrap_roles.sql` and `infra/rust/sql/bootstrap_runtime_roles.sql`
+//!   carry byte-for-byte identical `agent-team-memory-grant-lockdown` blocks.
+//! * `docs/api/openapi.yaml` documents all 3 routes, 5 operations, and 5 schemas.
+//! * Slice 1 boundary (Acceptance #10): D7 automatic serving (`momo-agent/src/memory.rs`)
+//!   does not branch on `agent_team_memory_grant` yet.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::{Extension, Json};
+use momo_auth::{Principal, PrincipalKind};
+use momo_server::auth::FullPersonSession;
+use momo_server::routes::agent_team_memory_grants::{self, PutOwnerTeamMemoryOptOutRequest};
+use momo_server::AppState;
+use uuid::Uuid;
+
+const WORKSPACE: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0001);
+const OTHER_WORKSPACE: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0009);
+const AGENT: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0002);
+const MEMBER: Uuid = Uuid::from_u128(0x6668_0000_0000_4000_8000_0000_0000_0003);
+
+fn dead_state() -> AppState {
+    let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+        .acquire_timeout(Duration::from_millis(250))
+        .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+        .expect("a lazy pool never dials");
+    AppState::new(
+        pool,
+        "agent-team-memory-grant-gates-secret".to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    )
+}
+
+fn principal(kind: PrincipalKind) -> Principal {
+    Principal {
+        kind,
+        member_id: MEMBER,
+        workspace_id: WORKSPACE,
+        token_id: None,
+        scopes: vec!["messages:write".to_string(), "platform:read".to_string()],
+    }
+}
+
+fn full_session(full: bool) -> Option<Extension<FullPersonSession>> {
+    full.then_some(Extension(FullPersonSession))
+}
+
+#[test]
+fn agent_and_dev_tables_exclude_all_agent_team_memory_grant_routes() {
+    let concrete_paths = [
+        format!("/v1/workspaces/{WORKSPACE}/memory/agent-grants"),
+        format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant"),
+        format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant/owner-opt-out"),
+    ];
+    let templates = [
+        "/v1/workspaces/{ws}/memory/agent-grants",
+        "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
+        "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
+    ];
+    for method in ["GET", "PUT", "POST", "DELETE", "PATCH"] {
+        for path in &concrete_paths {
+            assert_eq!(
+                momo_auth::required_agent_scope(method, path),
+                None,
+                "{method} {path} must stay out of the agent bearer allowlist"
+            );
+        }
+        for template in templates {
+            assert_eq!(
+                momo_auth::required_dev_scope(method, template),
+                None,
+                "{method} {template} must stay out of the developer token allowlist"
+            );
+        }
+    }
+    // Positive controls so a broken matcher cannot make the None assertions vacuous.
+    assert_eq!(
+        momo_auth::required_agent_scope(
+            "POST",
+            &format!("/v1/workspaces/{WORKSPACE}/channels/{AGENT}/messages")
+        ),
+        Some(momo_auth::SCOPE_MESSAGES_WRITE)
+    );
+    assert!(
+        momo_auth::required_dev_scope("GET", "/v1/workspaces/{ws}/channels").is_some(),
+        "control: GET channels remains on the developer token allowlist"
+    );
+}
+
+#[tokio::test]
+async fn non_human_narrow_session_foreign_workspace_and_bad_ids_are_refused_before_db() {
+    let state = dead_state();
+    let ws = WORKSPACE.to_string();
+    let other_ws = OTHER_WORKSPACE.to_string();
+    let ag = AGENT.to_string();
+
+    for (kind, full) in [
+        (PrincipalKind::Human, false),
+        (PrincipalKind::Agent, true),
+        (PrincipalKind::Agent, false),
+        (PrincipalKind::WorkHost, true),
+        (PrincipalKind::WorkHost, false),
+    ] {
+        let p = principal(kind);
+        assert_eq!(
+            agent_team_memory_grants::list(
+                State(state.clone()),
+                Extension(p.clone()),
+                full_session(full),
+                Path(ws.clone()),
+            )
+            .await
+            .expect_err("list must refuse non-human / narrow session")
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            agent_team_memory_grants::get(
+                State(state.clone()),
+                Extension(p.clone()),
+                full_session(full),
+                Path((ws.clone(), ag.clone())),
+            )
+            .await
+            .expect_err("get must refuse non-human / narrow session")
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            agent_team_memory_grants::grant(
+                State(state.clone()),
+                Extension(p.clone()),
+                full_session(full),
+                Path((ws.clone(), ag.clone())),
+            )
+            .await
+            .expect_err("grant must refuse non-human / narrow session")
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            agent_team_memory_grants::revoke(
+                State(state.clone()),
+                Extension(p.clone()),
+                full_session(full),
+                Path((ws.clone(), ag.clone())),
+            )
+            .await
+            .expect_err("revoke must refuse non-human / narrow session")
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            agent_team_memory_grants::put_owner_opt_out(
+                State(state.clone()),
+                Extension(p),
+                full_session(full),
+                Path((ws.clone(), ag.clone())),
+                Json(PutOwnerTeamMemoryOptOutRequest { opted_out: true }),
+            )
+            .await
+            .expect_err("owner-opt-out must refuse non-human / narrow session")
+            .status,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    // Foreign workspace path is refused 403 before DB on all five handlers.
+    let human = principal(PrincipalKind::Human);
+    assert_eq!(
+        agent_team_memory_grants::list(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path(other_ws.clone()),
+        )
+        .await
+        .expect_err("foreign ws list")
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        agent_team_memory_grants::get(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path((other_ws.clone(), ag.clone())),
+        )
+        .await
+        .expect_err("foreign ws get")
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        agent_team_memory_grants::grant(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path((other_ws.clone(), ag.clone())),
+        )
+        .await
+        .expect_err("foreign ws grant")
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        agent_team_memory_grants::revoke(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path((other_ws.clone(), ag.clone())),
+        )
+        .await
+        .expect_err("foreign ws revoke")
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        agent_team_memory_grants::put_owner_opt_out(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path((other_ws, ag.clone())),
+            Json(PutOwnerTeamMemoryOptOutRequest { opted_out: true }),
+        )
+        .await
+        .expect_err("foreign ws opt-out")
+        .status,
+        StatusCode::FORBIDDEN
+    );
+
+    // Malformed IDs return 400 before DB.
+    assert_eq!(
+        agent_team_memory_grants::list(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path("not-a-uuid".to_string()),
+        )
+        .await
+        .expect_err("bad ws id")
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        agent_team_memory_grants::grant(
+            State(state.clone()),
+            Extension(human.clone()),
+            full_session(true),
+            Path((ws.clone(), "not-a-uuid".to_string())),
+        )
+        .await
+        .expect_err("bad agent id")
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+
+    // Positive control: a valid full human session in WORKSPACE passes pre-DB gates and hits the
+    // dead lazy pool (500), proving the refusals above came from the handlers' own gates.
+    assert_eq!(
+        agent_team_memory_grants::grant(
+            State(state),
+            Extension(human),
+            full_session(true),
+            Path((ws, ag)),
+        )
+        .await
+        .expect_err("dead lazy pool must surface 500")
+        .status,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+}
+
+#[test]
+fn bootstrap_role_files_share_identical_agent_team_memory_grant_lockdown_block() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let extract = |relative: &str| {
+        let text = std::fs::read_to_string(root.join(relative))
+            .unwrap_or_else(|err| panic!("read {relative}: {err}"));
+        let begin = "-- BEGIN agent-team-memory-grant-lockdown";
+        let end = "-- END agent-team-memory-grant-lockdown";
+        assert_eq!(text.matches(begin).count(), 1, "{relative}: one BEGIN");
+        assert_eq!(text.matches(end).count(), 1, "{relative}: one END");
+        let from = text.find(begin).unwrap();
+        let to = text.find(end).unwrap() + end.len();
+        text[from..to].to_string()
+    };
+    let dev = extract("infra/rust/sql/bootstrap_roles.sql");
+    let prod = extract("infra/rust/sql/bootstrap_runtime_roles.sql");
+    assert_eq!(
+        dev, prod,
+        "bootstrap_roles.sql and bootstrap_runtime_roles.sql lockdown blocks must match byte for byte"
+    );
+    assert!(dev.contains("ARRAY['agent_team_memory_grant']"));
+    assert!(dev.contains("WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']"));
+    assert!(dev.contains("REVOKE ALL ON TABLE public.%I FROM PUBLIC"));
+}
+
+#[test]
+fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let yaml = std::fs::read_to_string(root.join("docs/api/openapi.yaml"))
+        .expect("read docs/api/openapi.yaml");
+    for required in [
+        "/v1/workspaces/{workspaceId}/memory/agent-grants:",
+        "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant:",
+        "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/owner-opt-out:",
+        "operationId: listAgentTeamMemoryGrants",
+        "operationId: getAgentTeamMemoryGrant",
+        "operationId: grantAgentTeamMemory",
+        "operationId: revokeAgentTeamMemory",
+        "operationId: putAgentTeamMemoryOwnerOptOut",
+        "AgentTeamMemoryGrant:",
+        "AgentTeamMemoryGrantListResponse:",
+        "AgentTeamMemoryGrantResponse:",
+        "AgentTeamMemoryGrantMutationResponse:",
+        "PutOwnerTeamMemoryOptOutRequest:",
+    ] {
+        assert!(
+            yaml.contains(required),
+            "docs/api/openapi.yaml must declare `{required}`"
+        );
+    }
+}
+
+/// Acceptance #10: slice 1 does not wire D7 automatic serving to `agent_team_memory_grant`.
+#[test]
+fn d7_memory_serving_module_remains_untouched_in_slice_one() {
+    let memory_src = include_str!("../../../../crates/momo-agent/src/memory.rs");
+    assert!(
+        !memory_src.contains("agent_team_memory_grant")
+            && !memory_src.contains("can_agent_read_team_memory"),
+        "slice 1 (#6668) must not wire D7 memory serving to the per-agent grant verdict yet"
+    );
+}
