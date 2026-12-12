@@ -79,6 +79,7 @@ pub mod push_relay;
 pub mod run_event_retention_sweep;
 pub mod run_stall_sweep;
 pub mod share_retention_sweep;
+pub mod webhook_payload_retention_sweep;
 pub mod work_permission_sweep;
 
 use std::future::Future;
@@ -872,6 +873,20 @@ impl Notifier {
                                     if let Err(error) = &ledger {
                                         tracing::error!(error = %error, "run event retention sweep failed");
                                     }
+                                    // #6711: expired redacted raw JSON webhook payloads. Same
+                                    // two-pool shape (column-SELECT discovery on notifier pool,
+                                    // RLS-bound DELETE on momo_app write pool). The tick reads the
+                                    // stats: any per-workspace failure is an error line with the
+                                    // counts, and a tick where every workspace failed is an Err.
+                                    let raw_payloads = webhook_payload_retention_sweep::run_webhook_payload_retention_tick(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &raw_payloads {
+                                        tracing::error!(error = %error, "webhook raw payload retention sweep failed");
+                                    }
                                     match (shared, inbox) {
                                         (Err(error), Err(inbox_error)) => {
                                             tracing::error!(error = %inbox_error, "inbox retention sweep failed");
@@ -879,7 +894,7 @@ impl Notifier {
                                         }
                                         (Err(error), Ok(_)) => Err(error),
                                         (Ok(_), Err(error)) => Err(error),
-                                        (Ok(_), Ok(_)) => ledger.map(|_| ()),
+                                        (Ok(_), Ok(_)) => ledger.and(raw_payloads).map(|_| ()),
                                     }
                                 },
                             )
@@ -1132,7 +1147,23 @@ impl Notifier {
             }
         };
 
+        let heartbeat_pool = self.pool.clone();
+        let heartbeat_push_enabled = self.push.is_some();
+        let heartbeat_task = tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticker.tick().await;
+                if let Err(error) =
+                    beat_notifier_heartbeat(&heartbeat_pool, heartbeat_push_enabled).await
+                {
+                    tracing::warn!(error = %error, "notifier heartbeat upsert failed");
+                }
+            }
+        });
+
         shutdown.await;
+        heartbeat_task.abort();
         reconcile_task.abort();
         sweep_task.abort();
         lease_task.abort();
@@ -1162,6 +1193,47 @@ impl Notifier {
         }
         tracing::info!("momo notifier stopped");
     }
+
+    /// Record one heartbeat row for `notifier` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(
+        &self,
+    ) -> Result<momo_db::WorkerHeartbeatUpdate, NotifierError> {
+        beat_notifier_heartbeat(&self.pool, self.push.is_some()).await
+    }
+}
+
+async fn beat_notifier_heartbeat(
+    pool: &PgPool,
+    push_enabled: bool,
+) -> Result<momo_db::WorkerHeartbeatUpdate, NotifierError> {
+    let update = if push_enabled {
+        match momo_outbox::query_push_queue_stats(pool).await {
+            Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+                momo_db::WorkerService::Notifier,
+                stats.pending,
+                stats.oldest_pending_seconds,
+                stats.recent_failures,
+                momo_db::DEFAULT_LAG_DEGRADED_SECS,
+                momo_db::HeartbeatErrorCode::PushFailed,
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "notifier heartbeat stats query failed");
+                momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::Notifier)
+            }
+        }
+    } else {
+        momo_db::WorkerHeartbeatUpdate {
+            service: momo_db::WorkerService::Notifier,
+            status: momo_db::HeartbeatStatus::Ok,
+            pending_count: 0,
+            oldest_pending_seconds: 0,
+            recent_failure_count: 0,
+            last_error_code: None,
+            drain_progress_age_seconds: None,
+        }
+    };
+    momo_db::upsert_worker_heartbeat(pool, &update).await?;
+    Ok(update)
 }
 
 /// Build the push drain for this configuration, or `None` when it is off.

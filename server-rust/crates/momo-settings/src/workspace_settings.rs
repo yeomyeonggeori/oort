@@ -65,7 +65,26 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
     // Written only by a workspace owner/admin from a person's full app session
     // ([`FILE_COLLECTIONS_SETTING`]); an agent's `workspace.settings.update` names two other keys.
     "file_collections",
+    // ADR-0229 R87 · ADR-0162 증보 13 PX1 (#6760): may a non-guest member register an external
+    // connection as their own? Default **off** (absent = false; only literal `true` opens it).
+    // Written only by a workspace owner/admin from a person's full app session
+    // ([`MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING`]); an agent's `workspace.settings.update`
+    // names two other keys.
+    "member_personal_hosted_connections",
 ];
+
+/// The workspace settings key of R87 (#6760): members may register their own external
+/// connection. Fails closed through [`member_personal_hosted_connections_enabled`].
+pub const MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING: &str = "member_personal_hosted_connections";
+
+/// Whether R87 is **on**. Absent key, `false`, `null`, a non-boolean or a hidden workspace row
+/// (`None`) all read `false`; only literal JSON `true` opens member registration.
+pub fn member_personal_hosted_connections_enabled(settings: Option<&Value>) -> bool {
+    settings
+        .and_then(|bag| bag.get(MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
 
 /// The workspace settings key of the workspace default appearance (ADR-0174 증보 2026-11-30 W1·W2, #6647).
 pub const DEFAULT_APPEARANCE_SETTING: &str = "default_appearance";
@@ -282,6 +301,8 @@ pub enum WorkspaceSettingsInvalid {
     AgentSelfExpressionsShape,
     #[error("file_collections must be true or false")]
     FileCollectionsShape,
+    #[error("member_personal_hosted_connections must be true or false")]
+    MemberPersonalHostedConnectionsShape,
     #[error("team_ai_roles must be an object of bundle → true or false")]
     TeamAiRolesShape,
     #[error("unknown team_ai_roles bundle: {0}")]
@@ -427,6 +448,14 @@ fn validate_settings_value(key: &str, value: &Value) -> Result<(), WorkspaceSett
                 Ok(())
             } else {
                 Err(WorkspaceSettingsInvalid::FileCollectionsShape)
+            }
+        }
+        // #6760 (R87): literal boolean only; the reader fails closed to off.
+        MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING => {
+            if value.is_boolean() {
+                Ok(())
+            } else {
+                Err(WorkspaceSettingsInvalid::MemberPersonalHostedConnectionsShape)
             }
         }
         _ => Err(WorkspaceSettingsInvalid::UnknownKey(key.to_string())),
@@ -1547,5 +1576,39 @@ mod tests {
             })),
             None
         );
+    }
+    /// #6760 (R87): the member-registration switch is off unless literally `true`, and PATCH
+    /// refuses anything but a boolean (negative and positive control).
+    #[test]
+    fn member_personal_hosted_connections_fails_closed_and_takes_only_a_boolean() {
+        assert!(ALLOWED_SETTINGS_KEYS.contains(&MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING));
+        assert!(!member_personal_hosted_connections_enabled(None));
+        for closed in [
+            json!({}),
+            json!({"member_personal_hosted_connections": false}),
+            json!({"member_personal_hosted_connections": null}),
+            json!({"member_personal_hosted_connections": "true"}),
+            json!({"member_personal_hosted_connections": 1}),
+        ] {
+            assert!(
+                !member_personal_hosted_connections_enabled(Some(&closed)),
+                "{closed}"
+            );
+        }
+        assert!(member_personal_hosted_connections_enabled(Some(
+            &json!({"member_personal_hosted_connections": true})
+        )));
+        assert_eq!(
+            merge_workspace_settings(
+                &json!({}),
+                &json!({"member_personal_hosted_connections": "on"})
+            ),
+            Err(WorkspaceSettingsInvalid::MemberPersonalHostedConnectionsShape)
+        );
+        assert!(merge_workspace_settings(
+            &json!({}),
+            &json!({"member_personal_hosted_connections": true})
+        )
+        .is_ok());
     }
 }

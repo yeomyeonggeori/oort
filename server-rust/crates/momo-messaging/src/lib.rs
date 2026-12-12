@@ -61,6 +61,7 @@ mod agent_port_picture;
 pub mod agent_reaction;
 mod agent_reaction_emoji;
 pub mod approval_card;
+pub mod archive_guard;
 pub mod attachment;
 pub mod attachment_media;
 pub mod attachment_reclaim;
@@ -167,6 +168,10 @@ pub use agent_port_picture::{
     AGENT_PORT_PICTURES_PER_MESSAGE, AGENT_UPLOADS_PATH_PREFIX, AGENT_UPLOAD_DAILY_ISSUES,
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
 };
+pub use archive_guard::{
+    channel_archived_in_tx, channel_archived_key_share_in_tx, CHANNEL_ARCHIVED_CODE,
+    CHANNEL_ARCHIVED_MESSAGE,
+};
 pub use attachment::{
     channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
     count_channel_media_in_tx, create_pending_upload_in_tx, is_attachment_channel_member,
@@ -251,13 +256,20 @@ pub use dm_leave::{
 };
 pub use error::{MessagingError, ProvenanceRejected};
 pub use file_collection::{
-    clamp_file_list_limit, decode_channel_file_cursor, decode_file_collection_cursor,
-    encode_channel_file_cursor, encode_file_collection_cursor, list_channel_files_in_tx,
-    list_collections_with_items_in_tx, load_channel_file_access_in_tx, normalize_file_search_query,
+    add_file_collection_item_in_tx, check_vault_original_deletion_in_tx, clamp_file_list_limit,
+    decode_channel_file_cursor, decode_file_collection_cursor, decode_vault_original_cursor,
+    delete_vault_original_in_tx, encode_channel_file_cursor, encode_file_collection_cursor,
+    encode_vault_original_cursor, judge_vault_original_delete, list_channel_files_in_tx,
+    list_collections_with_items_in_tx, list_vault_originals_in_tx, load_channel_file_access_in_tx,
+    load_readable_vault_original_attachment_in_tx, load_readable_vault_original_in_tx,
+    normalize_file_search_query, publish_vault_original_in_tx, remove_file_collection_item_in_tx,
     ChannelFileAccess, ChannelFileItem, ChannelFilePage, FileCollectionItemView,
-    FileCollectionPage, FileCollectionScope, FileCollectionView, FileItemFilters, FileKindFilter,
-    FileMessageRef, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT, FILE_LIST_PAGE_MAX,
-    FILE_SEARCH_QUERY_MAX_CHARS,
+    FileCollectionItemWriteError, FileCollectionPage, FileCollectionScope, FileCollectionView,
+    FileItemFilters, FileKindFilter, FileMessageRef, PublishedVaultOriginal,
+    VaultDeleteCheckOutcome, VaultDeleteDecision, VaultDeleteMode, VaultDeleteOutcome,
+    VaultFileOriginRef, VaultFileOriginalFilters, VaultFileOriginalPage, VaultFileOriginalView,
+    VaultFileSource, VaultOriginalPublishError, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT,
+    FILE_LIST_PAGE_MAX, FILE_SEARCH_QUERY_MAX_CHARS,
 };
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,

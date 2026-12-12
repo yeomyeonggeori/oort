@@ -179,6 +179,8 @@ pub mod subscription;
 pub mod subscription_transition;
 pub mod team_ai_roles;
 pub mod team_ai_task;
+pub mod team_memory_grant;
+pub mod teammate_call;
 pub mod thread_wake;
 pub mod tools;
 pub mod usage;
@@ -261,6 +263,21 @@ pub use classification::{
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
     pinned_target_member, GatePlan, ACTION_TYPE_QUESTION,
+};
+pub use team_memory_grant::{
+    apply_admin_team_memory_grant_in_tx, apply_owner_team_memory_opt_out_in_tx,
+    authorize_team_memory_admin, authorize_team_memory_owner, authorize_team_memory_status_read,
+    can_agent_read_team_memory, can_agent_read_team_memory_in_tx, decide_admin_grant_change,
+    decide_owner_opt_out_change, evaluate_agent_team_memory_read_in_tx, evaluate_team_memory_read,
+    get_agent_team_memory_grant_view_in_tx, list_agent_team_memory_grants_in_tx,
+    load_team_memory_grant_in_tx, lock_team_memory_agent_in_tx,
+    resolve_effective_team_memory_owner, AdminGrantTransition, AgentTeamMemoryGrant,
+    AgentTeamMemoryGrantView, LockedTeamMemoryAgent, OwnerOptOutTransition, TeamMemoryAdminCaller,
+    TeamMemoryGrantAuditKind, TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal,
+    TeamMemoryOwnerCaller, TeamMemoryReadDenyReason, TeamMemoryReadVerdict,
+    AUDIT_AGENT_TEAM_MEMORY_GRANTED, AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT,
+    AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED, AUDIT_AGENT_TEAM_MEMORY_REVOKED,
+    AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
 };
 pub use tools::{
     approval_reason, is_executable, requires_approval, ApprovalReason, ToolCall, ToolGrant,
@@ -411,15 +428,16 @@ pub use subscription::{
     guest_subscription_notice_body, harness_name_suffix, load_agent_read_facts_in_tx,
     load_invocation_scopes_in_tx, load_member_naming_in_tx, lock_and_find_recent_notice_in_tx,
     lock_and_find_recent_server_notice_in_tx, lock_subscription_registration_in_tx,
-    mark_agent_owner_only_in_tx, notice_root, notice_thread_key, owner_only_gate,
-    release_subscription_device_in_tx, set_connector_owner_in_tx, set_subscription_device_in_tx,
-    subscription_notice_body, subscription_notice_key, subscription_notice_props, valid_device_id,
-    AgentBrain, AgentReadFacts, ConnectorOwner, ConnectorOwnerChange, OwnerOnlyScope,
-    PersonalAgentFacts, RecentNotice, SubscriptionHarness, SubscriptionNoticeKind,
-    CALLABLE_BY_EVERYONE, CALLABLE_BY_OWNER_ONLY, CLAUDE_SUBSCRIPTION_AGENT_PAUSED,
-    GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HOSTED_RECENTLY_SEEN_SQL,
-    INVOCATION_SCOPE_OWNER_ONLY, INVOCATION_SCOPE_WORKSPACE, SKIP_CONNECTOR_OWNER_NON_OWNER,
-    SKIP_OWNER_ONLY_NON_OWNER, SKIP_PERSONAL_AGENT_CLIENT_SIGNS, SKIP_SUBSCRIPTION_AGENTS_DISABLED,
+    mark_agent_owner_only_in_tx, non_owner_notice_body, notice_root, notice_thread_key,
+    owner_only_gate, release_subscription_device_in_tx, set_connector_owner_in_tx,
+    set_subscription_device_in_tx, subscription_notice_body, subscription_notice_key,
+    subscription_notice_props, valid_device_id, AgentBrain, AgentReadFacts, ConnectorOwner,
+    ConnectorOwnerChange, OwnerOnlyScope, PersonalAgentFacts, RecentNotice, SubscriptionHarness,
+    SubscriptionNoticeKind, CALLABLE_BY_EVERYONE, CALLABLE_BY_OWNER_ONLY,
+    CLAUDE_SUBSCRIPTION_AGENT_PAUSED, GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY,
+    GUEST_NON_OWNER_NOTICE_BODY, HOSTED_RECENTLY_SEEN_SQL, INVOCATION_SCOPE_OWNER_ONLY,
+    INVOCATION_SCOPE_WORKSPACE, SKIP_CONNECTOR_OWNER_NON_OWNER, SKIP_OWNER_ONLY_NON_OWNER,
+    SKIP_PERSONAL_AGENT_CLIENT_SIGNS, SKIP_SUBSCRIPTION_AGENTS_DISABLED,
     SUBSCRIPTION_AGENTS_PER_HARNESS_LIMIT, SUBSCRIPTION_AGENT_ONLINE_WINDOW_SECONDS,
     SUBSCRIPTION_NOTICE_AUDIT_SCHEMA, SUBSCRIPTION_NOTICE_POSTED_ACTION,
     SUBSCRIPTION_NOTICE_SOURCE, SUBSCRIPTION_NOTICE_THROTTLED_ACTION,

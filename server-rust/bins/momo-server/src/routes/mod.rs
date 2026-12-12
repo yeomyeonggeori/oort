@@ -11,10 +11,13 @@ pub mod agent_media;
 pub mod agent_mentions;
 /// ADR-0162 / HAP-E2 — stateless dual-era MCP Agent Port.
 pub mod agent_port;
+pub mod agent_port_events;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
 pub mod agent_provider_pin;
 pub mod agent_runs;
+/// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
+pub mod agent_team_memory_grants;
 pub mod agent_uploads;
 pub mod agents;
 pub mod app_notice;
@@ -133,6 +136,8 @@ pub mod self_profile;
 pub mod shared;
 /// ADR-0177 / #1932 — member-owned sidebar sections (human-only, no outbox).
 pub mod sidebar_prefs;
+/// ADR-0234 D1 · D2 (#6713) — installation status (`GET /v1/status`).
+pub mod status;
 pub mod subscription_agents;
 pub mod terminal_attach;
 /// ADR-0206 증보 1 / #4889 — `PUT`/`DELETE …/messages/{root}/follow`: follow a thread, or stop.

@@ -44,6 +44,9 @@ mod hosted_approval_connection;
 // #4656 / ADR-0200 증보 7: the agent's activity report (its own file: this one is 32,000 lines).
 #[path = "agent_port_tools/run_activity_4656.rs"]
 mod run_activity_4656;
+// #6760 / ADR-0162 증보 13 PX5 · PX6: a teammate's job on a member's own external connection.
+#[path = "agent_port_tools/teammate_call_6760.rs"]
+mod teammate_call_6760;
 
 /// The **`momo_notifier`** pool — the posture `momo-notifier` actually runs its
 /// sweep in.
@@ -34665,4 +34668,206 @@ async fn an_eighty_syllable_hangul_name_sent_decomposed_is_proposed_5830() {
     )
     .await;
     assert_eq!(status, 400, "81 letters are refused: {refused}");
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666): work queued in a channel that is then archived
+// ---------------------------------------------------------------------------
+
+async fn set_archived_6666(pool: &PgPool, channel: Uuid, archived: bool) {
+    sqlx::query(
+        "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+    )
+    .bind(channel)
+    .bind(archived)
+    .execute(pool)
+    .await
+    .expect("set channel archived_at");
+}
+
+/// A human mention of the hosted agent; returns the run it queued.
+async fn mention_6666(
+    su: &PgPool,
+    client: &reqwest::Client,
+    base: &str,
+    fixture: &Fixture,
+) -> Uuid {
+    let sent = client
+        .post(format!(
+            "{base}/v1/workspaces/{}/channels/{}/messages",
+            fixture.workspace, fixture.channel
+        ))
+        .bearer_auth(&fixture.human_jwt)
+        .json(&json!({
+            "clientMsgId": Uuid::new_v4(),
+            "body": format!("@{} please answer", hosted_handle(su, fixture.hosted_agent).await)
+        }))
+        .send()
+        .await
+        .expect("mention send");
+    assert_eq!(sent.status().as_u16(), 201);
+    sqlx::query_scalar(
+        "SELECT id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+          ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted_agent)
+    .fetch_one(su)
+    .await
+    .expect("the mention queued a run")
+}
+
+async fn run_and_job_6666(
+    su: &PgPool,
+    run: Uuid,
+) -> (String, Option<String>, String, Option<String>) {
+    sqlx::query_as(
+        "SELECT r.status::text, r.error->>'code', o.status::text, o.last_error \
+           FROM agent_run r \
+           JOIN outbox o ON o.workspace_id = r.workspace_id AND o.kind = 'agent_job' \
+                        AND lower(o.payload->>'run_id') = r.id::text \
+          WHERE r.id = $1",
+    )
+    .bind(run)
+    .fetch_one(su)
+    .await
+    .expect("run and its job")
+}
+
+/// **No work or conversation of an archived channel reaches a hosted agent.** Work queued while
+/// the channel was live is hidden from the inbox, never claimed, and closed as a recorded failure
+/// (run `cancelled` code `channel_archived`, job `done`). A lease taken before the archive does
+/// not bring the work back on re-entry (`closed: run_settled`, no `work`, no conversation).
+/// After the restore, new work is listed and claimed as usual (positive control).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn r22_archived_channel_work_never_reaches_a_hosted_agent() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let channel_text = json!(fixture.channel.to_string());
+
+    // ---- 1. queued, then archived: the inbox hides it, the claim finds nothing ----
+    let queued = mention_6666(&su, &client, &base, &fixture).await;
+    set_archived_6666(&su, fixture.channel, true).await;
+    let (status, inbox) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_inbox_read",
+        json!({"limit": 50}),
+    )
+    .await;
+    assert_eq!(status, 200, "{inbox}");
+    let events = structured(&inbox)["events"].as_array().expect("events");
+    assert!(
+        events
+            .iter()
+            .all(|event| event["channelId"] != channel_text),
+        "no reference of the archived channel is listed: {events:?}"
+    );
+    let cursor = structured(&inbox)["nextCursor"]
+        .as_str()
+        .expect("cursor")
+        .to_string();
+    assert_eq!(
+        run_and_job_6666(&su, queued).await,
+        (
+            "cancelled".to_string(),
+            Some("channel_archived".to_string()),
+            "done".to_string(),
+            Some(momo_outbox::CHANNEL_ARCHIVED_JOB_LAST_ERROR.to_string()),
+        ),
+        "the queued work is closed as a recorded failure"
+    );
+    let (_, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(structured(&claimed)["jobs"], json!([]), "{claimed}");
+    set_archived_6666(&su, fixture.channel, false).await;
+
+    // ---- 2. leased, then archived: re-entry brings nothing back ----
+    let leased = mention_6666(&su, &client, &base, &fixture).await;
+    let (status, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    let jobs = structured(&claimed)["jobs"].as_array().expect("jobs");
+    assert_eq!(jobs.len(), 1, "{claimed}");
+    let handle = jobs[0]["leaseHandle"].as_str().expect("handle").to_string();
+    set_archived_6666(&su, fixture.channel, true).await;
+    let (status, resumed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_job_start",
+        json!({"leaseHandle": handle}),
+    )
+    .await;
+    assert_eq!(status, 200, "{resumed}");
+    let answer = structured(&resumed);
+    assert_eq!(answer["job"], Value::Null, "{resumed}");
+    assert_eq!(answer["closed"], json!("run_settled"), "{resumed}");
+    assert!(answer.get("conversation").is_none(), "{resumed}");
+    assert_eq!(
+        run_and_job_6666(&su, leased).await,
+        (
+            "cancelled".to_string(),
+            Some("channel_archived".to_string()),
+            "done".to_string(),
+            Some("run already settled; job closed".to_string()),
+        )
+    );
+    set_archived_6666(&su, fixture.channel, false).await;
+
+    // ---- 3. restored: new work is listed and claimed ----
+    let fresh = mention_6666(&su, &client, &base, &fixture).await;
+    let (status, inbox) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_inbox_read",
+        json!({"cursor": cursor, "limit": 50}),
+    )
+    .await;
+    assert_eq!(status, 200, "{inbox}");
+    assert!(
+        structured(&inbox)["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .any(|event| event["kind"] == json!("agent_job") && event["channelId"] == channel_text),
+        "a new job of the restored channel is listed: {inbox}"
+    );
+    let (_, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(
+        structured(&claimed)["jobs"].as_array().expect("jobs").len(),
+        1,
+        "{claimed}"
+    );
+    let (fresh_status, _, _, _) = run_and_job_6666(&su, fresh).await;
+    assert!(
+        !["succeeded", "failed", "cancelled", "timed_out"].contains(&fresh_status.as_str()),
+        "the restored channel's new run is not closed: {fresh_status}"
+    );
 }

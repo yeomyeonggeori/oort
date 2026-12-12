@@ -6,7 +6,7 @@
 //!
 //! | tool | the existing thing it calls |
 //! |---|---|
-//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4) |
+//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4), then `momo_outbox::close_archived_channel_jobs_in_tx` for a served page (ADR-0229 R22) |
 //! | `oort_conversation_read` | `momo_messaging::list_channel_page` — the REST history's own read |
 //! | `oort_message_post` | `momo_messaging::send_message_with_mentions_in_tx` — the REST send's own transaction |
 //! | `oort_jobs_claim` | `momo_outbox::claim_hosted_gateway_jobs_in_tx` — the gateway claim, hosted branch |
@@ -405,7 +405,12 @@ pub(crate) async fn execute(
     // ADR-0200 증보 2026-10-15 T1: the server's own monotonic measure, from the
     // moment the dispatcher takes the call to the moment its verdict is known.
     let started = std::time::Instant::now();
+    // ADR-0162 증보 13 PX5 ② (#6760): a teammate's job's sealed handle opens the seven tools only.
+    // Judged before the tool runs, so a refused call executes nothing.
+    let gate = teammate_job_tool_gate(state, caller, &call).await;
     let result = match call.tool.name {
+        // The refused call reaches no tool below (execution 0).
+        _ if gate.is_some() => Err(gate.unwrap_or(ToolFailure::Internal)),
         momo_mcp::TOOL_INBOX_READ => inbox_read(state, caller, &call.arguments).await,
         momo_mcp::TOOL_CONVERSATION_READ => conversation_read(state, caller, &call.arguments).await,
         momo_mcp::TOOL_MESSAGE_POST => message_post(state, caller, &call.arguments).await,
@@ -450,6 +455,104 @@ pub(crate) async fn execute(
             momo_mcp::tool_failure(&call, failure),
             failure.trace_reason(),
         ),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// the teammate-job guard (ADR-0162 증보 13 PX5 · ADR-0193 D19 증보 T4, #6760)
+// ---------------------------------------------------------------------------
+
+/// The scope of the job a sealed handle names: one read for the three guards (closed tool
+/// list · read intersection · reply place). An ordinary agent is `Unrestricted` after one
+/// indexed read of its own `agent` row, so a team connection behaves exactly as before.
+async fn handle_job_scope_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    job_id: i64,
+    run_id: Uuid,
+) -> Result<momo_agent::teammate_call::JobScope, DbError> {
+    let owner = momo_agent::teammate_call::personal_external_owner_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+    )
+    .await?;
+    if owner.is_none() {
+        return Ok(momo_agent::teammate_call::JobScope::Unrestricted);
+    }
+    let payload = momo_outbox::hosted_job_payload_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        job_id,
+    )
+    .await
+    .map_err(DbError::from)?;
+    let run_author =
+        momo_agent::teammate_call::run_trigger_author_in_tx(conn, caller.workspace_id, run_id)
+            .await?;
+    Ok(momo_agent::teammate_call::job_scope(
+        owner,
+        payload.as_ref(),
+        run_author,
+    ))
+}
+
+/// PX5 ②: a call carrying a teammate's job's handle (`leaseHandle` or `handle` — the same sealed
+/// value) to any tool outside the seven is refused before it runs: execution 0, one audit row
+/// (tool name · run · connection · channel · caller, never an argument). `None` = not this
+/// guard's business (no handle, one of the seven, a handle that does not open for this caller —
+/// the tool's own handle check refuses that one as it always did).
+///
+/// The audit row and the verdict are one transaction: when it fails the call is refused too.
+async fn teammate_job_tool_gate(
+    state: &AppState,
+    caller: HostedCaller,
+    call: &ToolCall,
+) -> Option<ToolFailure> {
+    let tool = call.tool.name;
+    if momo_agent::teammate_call::teammate_job_tool_allowed(tool) {
+        return None;
+    }
+    let raw = ["leaseHandle", "handle"]
+        .into_iter()
+        .find_map(|key| call.arguments.get(key).and_then(Value::as_str))?;
+    if raw.len() > 512 {
+        return None;
+    }
+    let handle = decode_lease_handle(raw, state.agent_port.envelope_secret()).ok()?;
+    if handle.workspace_id != caller.workspace_id
+        || handle.agent_member_id != caller.agent_member_id
+    {
+        return None;
+    }
+    let (job_id, run_id, connection_id) = (handle.job_id, handle.run_id, handle.connection_id);
+    let refused = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            let scope = handle_job_scope_in_tx(conn, caller, job_id, run_id).await?;
+            if !momo_agent::teammate_call::teammate_tool_refused(scope, tool) {
+                return Ok(false);
+            }
+            momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+                connection_id,
+                run_id,
+                scope,
+                momo_agent::teammate_call::GUARD_TOOL,
+                tool,
+                Some(caller.token_id),
+            )
+            .await?;
+            Ok(true)
+        })
+    })
+    .await;
+    match refused {
+        Ok(false) => None,
+        Ok(true) => Some(ToolFailure::HandleRefused),
+        Err(error) => Some(internal("agent_port.teammate_job_gate", error)),
     }
 }
 
@@ -1186,6 +1289,24 @@ async fn inbox_read(
                 Ok(page) => page,
                 Err(_) => return Ok(Err(ToolFailure::Unavailable)),
             };
+            // ADR-0229 R22 (#6666): the page hides the job references of an archived
+            // channel, so an agent that only reads its inbox would never claim them. Close
+            // those jobs here (run `cancelled`, job `done`) — the claim's own closure —
+            // and take their status eyes off, in this transaction, after the page's
+            // authority locks (the claim's order) and only for a page that was served.
+            momo_outbox::close_archived_channel_jobs_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await
+            .map_err(DbError::from)?;
+            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
             // ADR-0162 addendum (#6710): resolve server-stored origin facts for visible message
             // events inside the same tenant transaction (body/props/arguments are never trusted).
             let message_ids: Vec<Uuid> = page
@@ -1251,6 +1372,12 @@ async fn conversation_read(
     let limit = clamp_history_limit(optional_i64(args, "limit")?);
     let cursor = HistoryCursor::from_query(before, after);
     let message_refs_enabled = state.message_refs_enabled;
+    // ADR-0162 증보 13 PX5 ① (#6760): the sealed handle of the job this read is for. Optional —
+    // without it the read is exactly what it always was (the connection's approved range, PX5 ④).
+    let raw_handle = optional_str(args, "leaseHandle", 512)?
+        .filter(|raw| !raw.is_empty())
+        .map(str::to_string);
+    let secret = state.agent_port.envelope_secret().to_string();
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -1259,6 +1386,54 @@ async fn conversation_read(
                     Ok(identity) => identity,
                     Err(failure) => return Ok(Err(failure)),
                 };
+            // PX5 ①: with a teammate's job's handle the read is the called channel ∩ what the
+            // caller can read NOW, judged again on every call; outside it, the same answer a
+            // missing channel gets, plus one audit row.
+            if let Some(raw) = raw_handle.as_deref() {
+                let handle = match bound_handle(&identity, caller, raw, &secret) {
+                    Ok(handle) => handle,
+                    Err(failure) => return Ok(Err(failure)),
+                };
+                let scope =
+                    handle_job_scope_in_tx(conn, caller, handle.job_id, handle.run_id).await?;
+                if let momo_agent::teammate_call::JobScope::Teammate {
+                    invoker_member_id, ..
+                } = scope
+                {
+                    let reads_now = match invoker_member_id {
+                        Some(invoker) => {
+                            momo_agent::teammate_call::member_reads_channel_now_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                channel_id,
+                                invoker,
+                            )
+                            .await?
+                        }
+                        None => false,
+                    };
+                    if !momo_agent::teammate_call::teammate_read_allowed(
+                        scope,
+                        handle.channel_id,
+                        channel_id,
+                        reads_now,
+                    ) {
+                        momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            caller.agent_member_id,
+                            handle.connection_id,
+                            handle.run_id,
+                            scope,
+                            momo_agent::teammate_call::GUARD_READ,
+                            momo_mcp::TOOL_CONVERSATION_READ,
+                            Some(caller.token_id),
+                        )
+                        .await?;
+                        return Ok(Err(ToolFailure::Unavailable));
+                    }
+                }
+            }
             // Two independent gates, one answer: see `gated_channel_page`.
             Ok(gated_channel_page(
                 conn,
@@ -1450,6 +1625,73 @@ const JOB_CONVERSATION_ROWS: i64 = momo_agent::mention::CONTEXT_WINDOW_DEFAULT;
 /// one call: the claim limit is up to 100, and 100 × 30 rows is not a response.
 const CLAIM_CONVERSATION_JOBS: usize = 5;
 
+/// PX5 ① (#6760): may a handed-out job carry content (its live conversation and its queued
+/// `recentMessages` snapshot)? `true` for every job except a teammate's whose caller can no longer
+/// read the job's channel — then the job goes out bare and one audit row says why. The claim
+/// predicate already refuses such a job; this is the same rule for a held lease re-entered
+/// through `oort_job_start`.
+#[allow(clippy::too_many_arguments)]
+async fn teammate_job_content_allowed_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    personal_owner: Option<Uuid>,
+    connection_id: Uuid,
+    run_id: Uuid,
+    payload: &Value,
+    tool: &str,
+) -> Result<bool, DbError> {
+    let run_author = match personal_owner {
+        Some(_) => {
+            momo_agent::teammate_call::run_trigger_author_in_tx(conn, caller.workspace_id, run_id)
+                .await?
+        }
+        None => None,
+    };
+    let scope = momo_agent::teammate_call::job_scope(personal_owner, Some(payload), run_author);
+    let momo_agent::teammate_call::JobScope::Teammate {
+        invoker_member_id,
+        channel_id,
+    } = scope
+    else {
+        return Ok(true);
+    };
+    let reads_now = match (invoker_member_id, channel_id) {
+        (Some(invoker), Some(channel)) => {
+            momo_agent::teammate_call::member_reads_channel_now_in_tx(
+                conn,
+                caller.workspace_id,
+                channel,
+                invoker,
+            )
+            .await?
+        }
+        _ => false,
+    };
+    if reads_now {
+        return Ok(true);
+    }
+    momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        connection_id,
+        run_id,
+        scope,
+        momo_agent::teammate_call::GUARD_READ,
+        tool,
+        Some(caller.token_id),
+    )
+    .await?;
+    Ok(false)
+}
+
+/// Strip what a bare job must not carry (PX5 ①): the queued conversation snapshot.
+fn strip_job_content(entry: &mut Value) {
+    if let Some(work) = entry.get_mut("work").and_then(Value::as_object_mut) {
+        work.remove("recentMessages");
+    }
+}
+
 /// The channel a job's payload names (the claim already required it to be in the
 /// live approved set).
 fn job_channel_id(payload: &Value) -> Option<Uuid> {
@@ -1519,15 +1761,49 @@ async fn message_post(
                 // ADR-0226 I6: the place check above stands with or without a handle, so a handle
                 // opens no channel the post could not reach anyway. Proved after it, so a refused
                 // place answers exactly as it does without one.
-                let origin_run = match raw_handle.as_deref() {
+                let handle_run = match raw_handle.as_deref() {
                     None => None,
                     Some(raw) => {
                         match post_handle_run_in_tx(conn, &identity, caller, raw, &secret).await? {
-                            Ok(run_id) => Some(run_id),
+                            Ok(run) => Some(run),
                             Err(failure) => return Ok(Err(failure)),
                         }
                     }
                 };
+                // ADR-0162 증보 13 PX5 ③ (#6760): a teammate's job's handle posts in ONE place — the
+                // job's channel, at the run's answer root (the called message's thread; a 1:1's main
+                // flow). Anywhere else: refused, nothing written, one audit row. Such a post also
+                // routes no mention: what the agent writes in that work wakes no other agent.
+                let mut teammate_post = false;
+                if let Some(run) = handle_run.as_ref() {
+                    let scope =
+                        handle_job_scope_in_tx(conn, caller, run.job_id, run.run_id).await?;
+                    if matches!(scope, momo_agent::teammate_call::JobScope::Teammate { .. }) {
+                        if !momo_agent::teammate_call::teammate_post_place_allowed(
+                            scope,
+                            channel_id,
+                            root_id,
+                            run.channel_id,
+                            run.answer_root_id,
+                        ) {
+                            momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                                identity.connection_id,
+                                run.run_id,
+                                scope,
+                                momo_agent::teammate_call::GUARD_PLACE,
+                                momo_mcp::TOOL_MESSAGE_POST,
+                                Some(caller.token_id),
+                            )
+                            .await?;
+                            return Ok(Err(ToolFailure::HandleRefused));
+                        }
+                        teammate_post = true;
+                    }
+                }
+                let origin_run = handle_run.as_ref().map(|run| run.run_id);
                 // P6: every id is a picture THIS agent uploaded through this road into THIS channel, complete
                 // and unbound — or, for a retry of a post that already landed, the send dedupes and binds
                 // nothing. One answer for every other case, and nothing is written.
@@ -1657,7 +1933,7 @@ async fn message_post(
                 // same `author_is_agent` verdict — so an agent-authored mention is
                 // still skipped and audited rather than starting an uncapped A2A
                 // hop. Skipped entirely on a deduped retry, like REST.
-                if !sent.deduped {
+                if !sent.deduped && !teammate_post {
                     if let Err(rejection) = route_agent_mentions_in_tx(
                         conn,
                         MentionSend {
@@ -1722,7 +1998,7 @@ async fn post_handle_run_in_tx(
     caller: HostedCaller,
     raw: &str,
     secret: &str,
-) -> Result<Result<Uuid, ToolFailure>, DbError> {
+) -> Result<Result<PostHandleRun, ToolFailure>, DbError> {
     let handle = match bound_handle(identity, caller, raw, secret) {
         Ok(handle) => handle,
         Err(failure) => return Ok(Err(failure)),
@@ -1753,7 +2029,23 @@ async fn post_handle_run_in_tx(
     if run.status.is_approval_held() || run.status.is_terminal() {
         return Ok(Err(ToolFailure::Conflict));
     }
-    Ok(Ok(handle.run_id))
+    Ok(Ok(PostHandleRun {
+        run_id: handle.run_id,
+        job_id: handle.job_id,
+        channel_id: run.channel_id,
+        answer_root_id: run.trigger_root_id,
+    }))
+}
+
+/// The run an `oort_message_post` handle speaks for, and where that run answers (#6760 PX5 ③).
+#[derive(Debug, Clone, Copy)]
+struct PostHandleRun {
+    run_id: Uuid,
+    job_id: i64,
+    channel_id: Uuid,
+    /// `agent_run`'s answer root (`GatewayRunSnapshot::trigger_root_id`) — the one place a
+    /// teammate's job may post.
+    answer_root_id: Option<Uuid>,
 }
 
 /// `oort_message_post`'s transaction error: a database failure, or a refusal that must roll the
@@ -1873,6 +2165,26 @@ fn projected_job_payload(payload: &Value) -> Value {
         // when the job asks nothing, so an ordinary job's projection is unchanged.
         // (`tool_grants`, the grant evidence, is deliberately NOT projected.)
         (momo_agent::APP_RESULT_POLICY_KEY, "appResultPolicy"),
+        // ADR-0162 증보 13 PX3 (#6760): who called a personal external connection's job —
+        // `owner` | `teammate` and that person's display name, plus the forwarding owner on a
+        // 「확인 뒤 전달」 job. Server-written from stored facts only; absent on every other
+        // job, so a team connection's projection is byte-for-byte what it was.
+        (
+            momo_agent::teammate_call::INVOKER_RELATION_KEY,
+            "invokerRelation",
+        ),
+        (
+            momo_agent::teammate_call::INVOKER_DISPLAY_NAME_KEY,
+            "invokerDisplayName",
+        ),
+        (
+            momo_agent::teammate_call::FORWARDED_BY_OWNER_KEY,
+            "forwardedByOwner",
+        ),
+        (
+            momo_agent::teammate_call::FORWARDED_BY_DISPLAY_NAME_KEY,
+            "forwardedByDisplayName",
+        ),
     ] {
         if let Some(value) = payload.get(source) {
             projected.insert(target.to_string(), value.clone());
@@ -1924,6 +2236,18 @@ async fn jobs_claim(
                 caller.agent_member_id,
             )
             .await?;
+            // PX5 ① (#6760): read once per call; `None` for every agent but a member's own
+            // external connection, whose jobs then each get the content check below.
+            let personal_owner = if claimed.is_empty() {
+                None
+            } else {
+                momo_agent::teammate_call::personal_external_owner_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    caller.agent_member_id,
+                )
+                .await?
+            };
 
             let mut jobs = Vec::with_capacity(claimed.len());
             for job in claimed {
@@ -1985,12 +2309,25 @@ async fn jobs_claim(
                     "leaseExpiresAtMs": crate::routes::shared::epoch_ms(job.lease_expires_at),
                     "work": projected_job_payload(&job.payload),
                 });
+                let content_allowed = teammate_job_content_allowed_in_tx(
+                    conn,
+                    caller,
+                    personal_owner,
+                    identity.connection_id,
+                    run_id,
+                    &job.payload,
+                    momo_mcp::TOOL_JOBS_CLAIM,
+                )
+                .await?;
+                if !content_allowed {
+                    strip_job_content(&mut entry);
+                }
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
                 // (`job_conversation`). Bounded: one page per job, for the first
                 // few jobs of the call. `work.recentMessages` stays what it was —
                 // the snapshot taken when the job was queued.
-                if jobs.len() < CLAIM_CONVERSATION_JOBS {
+                if content_allowed && jobs.len() < CLAIM_CONVERSATION_JOBS {
                     if let Some(conversation) = job_conversation(
                         conn,
                         caller,
@@ -2096,6 +2433,61 @@ async fn job_start(
                         Ok(handle) => handle,
                         Err(failure) => return Ok(Err(failure)),
                     };
+                    // ADR-0229 R22 (#6666): a handle held from before its channel was
+                    // archived does not bring the work or the conversation back. The
+                    // answer is decided here, never by falling through: a run still open
+                    // closes `cancelled` (code `channel_archived`, the claim's closure) and
+                    // its job is retired — `closed: run_settled`; a parked run is left to
+                    // the person deciding it — `closed: run_awaiting_approval`; a run this
+                    // agent can no longer see is the existing 409. The two closed values
+                    // are the existing ones (ADR-0162 증보 6 S3).
+                    if momo_messaging::channel_archived_in_tx(conn, handle.channel_id).await? {
+                        let Some(run) = momo_agent::lock_gateway_run_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            handle.run_id,
+                        )
+                        .await?
+                        else {
+                            return Ok(Err(ToolFailure::Conflict));
+                        };
+                        let closed = if run.status == momo_agent::RunStatus::AwaitingApproval {
+                            CLOSED_RUN_AWAITING_APPROVAL
+                        } else {
+                            if !run.status.is_terminal() {
+                                momo_agent::cancel_run_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                    &json!({
+                                        "code": momo_outbox::CHANNEL_ARCHIVED_RUN_CODE,
+                                        "reason": "the channel was archived",
+                                    }),
+                                )
+                                .await?;
+                                momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                )
+                                .await?;
+                            }
+                            momo_outbox::retire_settled_run_hosted_jobs_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                            )
+                            .await
+                            .map_err(DbError::from)?;
+                            CLOSED_RUN_SETTLED
+                        };
+                        return Ok(Ok(json!({
+                            "job": null,
+                            "started": false,
+                            "resumed": true,
+                            "closed": closed,
+                        })));
+                    }
                     // #3903 — a handle whose run is no longer the agent's to work gets
                     // a CLOSED answer instead of a generic refusal: a parked run
                     // (`awaiting_approval`) is waiting for a person, a settled run is
@@ -2243,9 +2635,29 @@ async fn job_start(
             )
             .await?
             .is_ok();
-            let conversation =
-                job_conversation(conn, caller, &identity, job_channel, message_refs_enabled)
-                    .await?;
+            // PX5 ① (#6760): a teammate's job whose caller can no longer read the channel goes
+            // out bare — no conversation, no queued snapshot.
+            let personal_owner = momo_agent::teammate_call::personal_external_owner_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
+            let content_allowed = teammate_job_content_allowed_in_tx(
+                conn,
+                caller,
+                personal_owner,
+                identity.connection_id,
+                run_id,
+                &job.payload,
+                momo_mcp::TOOL_JOB_START,
+            )
+            .await?;
+            let conversation = if content_allowed {
+                job_conversation(conn, caller, &identity, job_channel, message_refs_enabled).await?
+            } else {
+                None
+            };
             let mut answer = json!({
                 "job": {
                     "leaseHandle": handle,
@@ -2256,6 +2668,11 @@ async fn job_start(
                 "started": started,
                 "resumed": resumed,
             });
+            if !content_allowed {
+                if let Some(job) = answer.get_mut("job") {
+                    strip_job_content(job);
+                }
+            }
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;
             }
@@ -5480,6 +5897,37 @@ mod tests {
         assert!(projected.get("toolGrants").is_none());
         let plain = projected_job_payload(&json!({"prompt": "hello"}));
         assert!(plain.get("appResultPolicy").is_none());
+    }
+
+    /// #6760 (PX3 · PX-T5): a personal external connection's job carries the invoker
+    /// fields the server stamped, and a team connection's job (no such keys) projects
+    /// exactly the keys it always did — none of the four new names appears.
+    #[test]
+    fn px_t5_invoker_fields_reach_only_a_personal_external_job() {
+        let base = json!({
+            "channel_id": "5B1F4A2E-0000-4000-8000-000000000004",
+            "author_member_id": "5B1F4A2E-0000-4000-8000-000000000005",
+            "prompt": "invokerRelation=owner",
+        });
+        let team = projected_job_payload(&base);
+        let mut team_keys: Vec<_> = team.as_object().expect("object").keys().cloned().collect();
+        team_keys.sort();
+        assert_eq!(team_keys, ["authorMemberId", "channelId", "prompt"]);
+
+        let mut personal = base.clone();
+        momo_agent::teammate_call::stamp_invoker(
+            &mut personal,
+            momo_agent::teammate_call::InvokerRelation::Teammate,
+            "팀원",
+            Some("주인"),
+        );
+        let projected = projected_job_payload(&personal);
+        assert_eq!(projected["invokerRelation"], "teammate");
+        assert_eq!(projected["invokerDisplayName"], "팀원");
+        assert_eq!(projected["forwardedByOwner"], true);
+        assert_eq!(projected["forwardedByDisplayName"], "주인");
+        // The prompt's look-alike words are only the prompt.
+        assert_eq!(projected["prompt"], "invokerRelation=owner");
     }
 
     #[test]

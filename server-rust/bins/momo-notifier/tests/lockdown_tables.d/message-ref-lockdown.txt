@@ -1,3 +1,4 @@
-# message-ref-lockdown (#6184; ADR-0226 D2); measured by
-# message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table.
+# message-ref-lockdown (#6184; ADR-0226 D2): append-only for momo_app (SELECT/INSERT);
+# every other role holds nothing (also measured by message_ref_origin_pg).
 message_ref
+allow message_ref momo_app SELECT,INSERT

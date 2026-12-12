@@ -231,11 +231,17 @@ pub async fn create(
 
     let operator_workspace = principal.workspace_id;
     let operator_member = principal.member_id;
+    let default_identity_seat_enabled = state.default_identity_seat_enabled;
+    let gateway_enabled = state.agent_gateway.enabled();
+    let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
+    let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
+    let claude_subscription_agents_enabled =
+        state.agent_port.config.claude_subscription_agents_enabled;
 
     // One transaction provisions the whole tenant. It opens under the operator's
     // home workspace so the identity snapshot passes RLS, then rebinds
     // `app.workspace_id` to the NEW workspace for every seed INSERT.
-    let outcome: DbRejectable<momo_settings::CreatedWorkspace> =
+    let outcome: DbRejectable<(momo_settings::CreatedWorkspace, bool)> =
         agent_tenant_tx(&state.pool, operator_workspace, move |conn| {
             Box::pin(async move {
                 let created = match create_workspace_in_tx(
@@ -282,12 +288,45 @@ pub async fn create(
                         ),
                 )
                 .await?;
-                Ok(Ok(created))
+                // #6772: seat the default identity in the new tenant (the GUC is already rebound),
+                // then queue the new owner's first welcome — this path had no trigger for it. Off
+                // (`MOMO_DEFAULT_IDENTITY_SEAT`), the workspace is born exactly as before. A
+                // database error inside the seat is rolled back to its savepoint (one audit row)
+                // and the workspace is still created; the welcome is then asked for as it is when
+                // the handle was taken, and finds no team AI to speak (no job).
+                let mut seated = false;
+                if default_identity_seat_enabled {
+                    seated = crate::routes::roster::seat_outcome_is_seated(
+                        momo_workspace_actions::team_ai::seat_default_identity_guarded_in_tx(
+                            conn,
+                            created.workspace_id,
+                            created.owner_member_id,
+                        )
+                        .await?,
+                        created.workspace_id,
+                    );
+                    crate::routes::welcome::enqueue_welcome_kickoff_in_tx(
+                        conn,
+                        created.workspace_id,
+                        created.owner_member_id,
+                        gateway_enabled,
+                        hosted_delivery_enabled,
+                        subscription_agents_enabled,
+                        claude_subscription_agents_enabled,
+                        None,
+                    )
+                    .await?;
+                }
+                Ok(Ok((created, seated)))
             })
         })
         .await;
 
-    let created = settle_db("workspaces.create", outcome)?;
+    let (created, seated) = settle_db("workspaces.create", outcome)?;
+    // #6772: the first verdict the roster's `asleep` reads — once, after the commit.
+    if seated {
+        crate::routes::roster::record_seat_time_key_verdict(&state, created.workspace_id).await;
+    }
     Ok((
         StatusCode::CREATED,
         Json(CreateWorkspaceResponse {
@@ -352,6 +391,17 @@ pub async fn leave(
                 // (#2677) and device key (#3022) made under them.
                 end_member_sessions_in_tx(conn, workspace_id, member_id, RevocationCause::Left)
                     .await?;
+                // ADR-0162 증보 13 PX1 (#6760): the leaving owner's own external connections stop
+                // in this same transaction.
+                super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    member_id,
+                    via_token_id,
+                    super::hosted_agent_connections::OwnerDeparture::Left,
+                )
+                .await?;
                 // ADR-0208 D14 point 3: a member who left has nobody to re-read a held
                 // schedule; what they armed is cancelled, its body erased.
                 momo_messaging::cancel_member_schedules_in_tx(

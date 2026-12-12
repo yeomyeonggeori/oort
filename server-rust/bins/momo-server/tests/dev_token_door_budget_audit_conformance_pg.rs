@@ -1859,6 +1859,15 @@ async fn scope_and_policy_refusals_leave_one_row_per_token_per_window_and_touch_
     assert_eq!(world.count_audit(SCOPE_DENIED, None).await, 2);
 
     // ---- policy: an admin demoted to member is refused on the next request ----
+    // (under `admins`: nothing stored now admits a member, ADR-0216 증보 D13)
+    sqlx::query(
+        "INSERT INTO workspace_dev_access_policy (workspace_id, policy) VALUES ($1, 'admins') \
+         ON CONFLICT (workspace_id) DO UPDATE SET policy = EXCLUDED.policy",
+    )
+    .bind(world.workspace)
+    .execute(&world.su)
+    .await
+    .expect("store the switch");
     let holder = world.card(seoyeon, &DEV_SCOPES).await;
     let steady = world.card(minsu, &DEV_SCOPES).await;
     expect_status(

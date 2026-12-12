@@ -279,6 +279,14 @@ services:
       OUTBOUND_WEBHOOK_MASTER_KEY: ${OUTBOUND_WEBHOOK_MASTER_KEY:?set OUTBOUND_WEBHOOK_MASTER_KEY — run scripts/oort upgrade to backfill it (re-issues nothing)}
       # ADR-0171: exact lowercase `true` only. Unset = doorbell register routes 404.
       MOMO_DOORBELL_ENABLED: ${MOMO_DOORBELL_ENABLED:-}
+      # ADR-0162 증보 12 EV8 (#6767): the install switch of Agent Port event
+      # subscriptions. Exact lowercase `true` only; unset = the event door is
+      # absent (the methods answer like unknown ones). Optional `:-` (off by
+      # default, #1781 class). Give webhook-sender the same two values.
+      MOMO_AGENT_PORT_EVENTS_ENABLED: ${MOMO_AGENT_PORT_EVENTS_ENABLED:-}
+      # P8: receiving host names, comma or space separated, compared exactly.
+      # Empty = zero subscriptions even with the switch on.
+      MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS: ${MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS:-}
       # HAP-E6 / ADR-0162: prerequisite of the doorbell. Exact lowercase `true`
       # only. Unset = mentions skip hosted inbox (`hosted_delivery_not_enabled`)
       # so a doorbell that is "on" still has nothing to ring. Optional `:-`
@@ -338,6 +346,9 @@ services:
       # no-admin channel fallback notices. `:-` keeps existing stacks off without a new required
       # key. Read at start-up.
       MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED: ${MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-}
+      # #6772: seat the default identity (코메토) in each new workspace. ON by default; unset,
+      # blank or exact `true` keep it on, any other value turns it off. Read at start-up.
+      MOMO_DEFAULT_IDENTITY_SEAT: ${MOMO_DEFAULT_IDENTITY_SEAT:-}
       # ADR-0110: the ONLY authority for the realtime address handed to clients.
       # No default — a wrong guess silently points every client at nothing.
       MOMO_CENTRIFUGO_WS_URL: ${MOMO_CENTRIFUGO_WS_URL:?set MOMO_CENTRIFUGO_WS_URL}
@@ -406,9 +417,18 @@ services:
       MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
       # ADR-0205 D1 / #3947 — seals the GitHub App private key and webhook
       # secret. Optional `:-`: unset ⇒ only the GitHub 알림 surface answers 503,
-      # every other route is untouched. api ONLY: agent-worker and hermes never
-      # receive it (ADR-0203 D6-2 — the helper must not hold an oort secret).
+      # every other route is untouched. api seals with it; agent-worker (below) is
+      # the one other holder — its single GitHub gate opens the App key (ADR-0205
+      # 증보 2026-12-10 §2-3). hermes never receives it (ADR-0203 D6-2).
       GITHUB_APP_MASTER_KEY: ${GITHUB_APP_MASTER_KEY:-}
+      # ADR-0234 D1 (#6713) — installation status route (`GET /v1/status`, default off).
+      # Optional `:-`: empty keeps `/v1/status` unmounted (404). `OORT_STATUS_TOKEN` is
+      # read-only for detailed component counters and reaches api ONLY (never workers or hermes).
+      OORT_STATUS_ENABLED: ${OORT_STATUS_ENABLED:-}
+      OORT_STATUS_TOKEN: ${OORT_STATUS_TOKEN:-}
+      # Workers this installation does not run (comma list: webhook-sender, notifier,
+      # agent-worker; never relay). Their old heartbeat rows show as inactive, not an outage.
+      OORT_STATUS_DISABLED_WORKERS: ${OORT_STATUS_DISABLED_WORKERS:-}
       # ADR-0205 D2 / #3947 — the absolute https origin GitHub is told to call back
       # (webhook + manifest redirect). Optional `:-`: unset or non-https leaves the
       # GitHub 앱 만들기 flow answering 409 `public_address_required`; nothing else reads
@@ -615,6 +635,11 @@ services:
       # and bound automatic fires per connection per sliding hour (default 30, min 1).
       MOMO_DOORBELL_WORK_ONLY: ${MOMO_DOORBELL_WORK_ONLY:-}
       MOMO_DOORBELL_HOURLY_CAP: ${MOMO_DOORBELL_HOURLY_CAP:-}
+      # ADR-0162 증보 12 (#6767): the same two values as api. The sender makes
+      # the first verification and every signal, and re-checks the allowlist
+      # before each request; unset = the event drain is idle.
+      MOMO_AGENT_PORT_EVENTS_ENABLED: ${MOMO_AGENT_PORT_EVENTS_ENABLED:-}
+      MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS: ${MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS:-}
       # Same optional pass-through as api. Sender drain consumes inbox rows the
       # api only writes when this gate is open; without the variable here the
       # two processes cannot be inspected or restarted as one unit.
@@ -659,6 +684,12 @@ services:
       MODEL_VAULT_SEAL_HOST: ${MODEL_VAULT_SEAL_HOST:-0.0.0.0}
       MODEL_VAULT_SEAL_PORT: ${MODEL_VAULT_SEAL_PORT:-8091}
       MODEL_VAULT_INTERNAL_AUTH_KEY: ${MODEL_VAULT_INTERNAL_AUTH_KEY:-}
+      # ADR-0205 증보 2026-12-10 §2-3 (#6853): the worker's single GitHub gate is the only code that
+      # opens the App's private key (installation-permission check, one-repository reads). Same
+      # expression as api; optional `:-` (unset ⇒ the gate answers github_not_configured). Never
+      # passed to hermes (ADR-0203 D6-2). The gate's read door has its own switch,
+      # OORT_GITHUB_REPO_READ (exactly `1`), which this file does not set: off by default.
+      GITHUB_APP_MASTER_KEY: ${GITHUB_APP_MASTER_KEY:-}
       # SH-6a-e / #2215 — same two keys as api. The worker is the process that
       # actually dials the host provider; extra_hosts below makes
       # host.docker.internal resolve on Linux.

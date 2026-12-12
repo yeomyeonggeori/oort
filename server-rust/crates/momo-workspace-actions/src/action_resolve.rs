@@ -2796,6 +2796,26 @@ pub async fn resolve_pin_target_scoped_in_tx(
 
 /// The proposer must be an active, unpaused agent member of this workspace *now*
 /// (the hosted identity check requires `paused = false` too).
+/// #6760: the refusal a member's own external connection gets for any card that would seat it.
+pub const PERSONAL_CONNECTION_SEAT_IS_A_REQUEST: &str =
+    "a personal connection is seated through a seat request";
+
+/// #6760 (ADR-0162 증보 13 PX2): is the proposer a member's own external connection
+/// (`agent.personal_external_owner_id` set)?
+async fn proposer_is_personal_external_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    proposer_member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(momo_agent::teammate_call::personal_external_owner_in_tx(
+        conn,
+        workspace_id,
+        proposer_member_id,
+    )
+    .await?
+    .is_some())
+}
+
 pub async fn proposer_is_live_agent_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -3263,6 +3283,16 @@ pub async fn resolve_action_with_origin_in_tx(
             else {
                 return Ok(Err(ActionRejection::new("member handle did not resolve")));
             };
+            // #6760 (PX2): seating a member's own external connection in the new room would
+            // widen its approved set with no seat request — the same door as above.
+            if *add_proposer
+                && proposer_is_personal_external_in_tx(conn, workspace_id, proposer_member_id)
+                    .await?
+            {
+                return Ok(Err(ActionRejection::new(
+                    PERSONAL_CONNECTION_SEAT_IS_A_REQUEST,
+                )));
+            }
             // `addProposer: false` with the proposer's own handle in the list
             // would make the card contradict itself (「참여: 아니요」 beside the
             // agent in the member list) and seat the agent anyway.
@@ -3426,6 +3456,15 @@ pub async fn resolve_action_with_origin_in_tx(
         } => {
             if !proposer_is_live_agent_in_tx(conn, workspace_id, proposer_member_id).await? {
                 return Ok(Err(ActionRejection::new("proposer is not an active agent")));
+            }
+            // #6760 (ADR-0162 증보 13 PX2): a member's own external connection is seated only
+            // through its owner's seat request and another approver's decision (the request
+            // table's rules), never through this card. Judged on the proposal and again on the
+            // stored arguments at the decision.
+            if proposer_is_personal_external_in_tx(conn, workspace_id, proposer_member_id).await? {
+                return Ok(Err(ActionRejection::new(
+                    PERSONAL_CONNECTION_SEAT_IS_A_REQUEST,
+                )));
             }
             // The connection row is locked FIRST (the hosted canon's order:
             // connection before channel and membership rows). Only the

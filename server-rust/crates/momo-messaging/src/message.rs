@@ -59,9 +59,9 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::attachment::{
-    decode_paged_attachments, link_attachments_in_tx, message_attachments_in_tx,
-    message_attachments_without_media_in_tx, AttachmentLinkRejected, MessageAttachment,
-    PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
+    decode_paged_attachments, link_attachments_for_message_send_in_tx, link_attachments_in_tx,
+    message_attachments_in_tx, message_attachments_without_media_in_tx, AttachmentLinkRejected,
+    MessageAttachment, PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
 };
 use crate::error::{MessagingError, ProvenanceRejected};
 use crate::interaction::{opening_stream_props, STREAM_PROPS_KEY};
@@ -700,6 +700,12 @@ pub enum SendRejected {
     /// the transaction rolls back like every other refusal.
     #[error("the retried message is from before this conversation was left")]
     BeforeHistoryFloor,
+    /// ADR-0229 R22 (#6666): the channel is an archived public or private channel. Refused before
+    /// the insert when the archive was already visible, or right after it when the archive
+    /// committed while this send waited on the channel row — either way the transaction must roll
+    /// back (`crate::archive_guard`).
+    #[error("this channel is archived and takes no new writes")]
+    ChannelArchived,
 }
 
 /// What the idempotent insert found.
@@ -708,6 +714,8 @@ enum Inserted {
     Row(Box<StoredMessage>, bool),
     /// The `client_msg_id` conflicted with a row the transaction cannot read (ADR-0177 증보 D17).
     HiddenDuplicate,
+    /// ADR-0229 R22 (#6666): the channel is archived. See [`insert_message_in_tx`].
+    ChannelArchived,
 }
 
 impl Inserted {
@@ -717,6 +725,10 @@ impl Inserted {
         match self {
             Inserted::Row(message, deduped) => Ok((*message, deduped)),
             Inserted::HiddenDuplicate => Err(DbError::from(sqlx::Error::RowNotFound)),
+            // ADR-0229 R22 (#6666): the paths with no rejection channel (server-composed lines, an
+            // agent's answer, a run line) fail exactly as a send into an unknown channel does —
+            // an error the caller propagates, so its transaction rolls back and nothing lands.
+            Inserted::ChannelArchived => Err(DbError::from(sqlx::Error::RowNotFound)),
         }
     }
 }
@@ -758,6 +770,14 @@ async fn insert_message_in_tx(
     sent_via: Option<SentVia>,
     also_in_channel: bool,
 ) -> Result<Inserted, DbError> {
+    // ADR-0229 R22 (#6666) — an archived public/private channel takes no message, from any
+    // producer. Read first so a refused send writes nothing at all (not even the seq bump), and
+    // read again after the insert below (see there).
+    if crate::archive_guard::channel_archived_in_tx(&mut *conn, input.channel_id).await? {
+        return Ok(Inserted::ChannelArchived);
+    }
+    let channel_id = input.channel_id;
+
     let hlc_ts = input
         .hlc_ts
         .unwrap_or_else(|| Utc::now().timestamp_millis());
@@ -850,6 +870,16 @@ async fn insert_message_in_tx(
             }
         }
     };
+
+    // ADR-0229 R22 (#6666) — the second read, and the one that closes the race. The insert's
+    // `message.channel_id` foreign key took `KEY SHARE` on the channel row, which conflicts with
+    // the `FOR UPDATE` an archive holds (`lock_channel_archive_target_in_tx`). So either the archive
+    // committed before that lock was granted — and this new statement sees it — or the archive is
+    // now waiting for this transaction and will land after the message. The caller gets the
+    // refusal and must roll back (every caller propagates it).
+    if crate::archive_guard::channel_archived_in_tx(&mut *conn, channel_id).await? {
+        return Ok(Inserted::ChannelArchived);
+    }
 
     Ok(inserted)
 }
@@ -1438,6 +1468,7 @@ where
         match insert_message_in_tx(conn, workspace_id, input, sent_via, also_in_channel).await? {
             Inserted::Row(message, deduped) => (*message, deduped),
             Inserted::HiddenDuplicate => return Ok(Err(SendRejected::BeforeHistoryFloor)),
+            Inserted::ChannelArchived => return Ok(Err(SendRejected::ChannelArchived)),
         };
 
     if let Some(signature) = signature {
@@ -1460,7 +1491,7 @@ where
     // attachment already linked — to this very message — and refuse a request
     // that had in fact succeeded.
     if !deduped && !attachment_ids.is_empty() {
-        if let Err(rejected) = link_attachments_in_tx(
+        if let Err(rejected) = link_attachments_for_message_send_in_tx(
             &mut *conn,
             workspace_id,
             channel_id,
