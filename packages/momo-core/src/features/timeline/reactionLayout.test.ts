@@ -51,6 +51,9 @@ describe("reactionLayout", () => {
     [90, 0, -1, 10],
     [91, 0, 0, 0],
     [92, 0.5, 0.5, 0],
+    [114, 11.5, 11.5, 0],
+    [115, 5, 16, 0],
+    [116, 5, 17, 0],
   ])("R-6 three pills at %i", (width, received, sent, lift) => {
     for (const mine of [false, true]) {
       const result = layout(width, 3, { mine });
@@ -62,8 +65,29 @@ describe("reactionLayout", () => {
 
   it("R-6 centers reactions below bare emoji", () => {
     const result = layout(61, 1, { mine: true, emojiOnly: true });
-    expect(result.rows[0]).toMatchObject({ y: -2, pills: [{ x: 16 }] });
-    expect(result.nextGap).toBe(36);
+    expect(result.rows[0]).toMatchObject({ y: -4, pills: [{ x: 16 }] });
+    expect(result.nextGap).toBe(34);
+    expect(result.metadataLift).toBe(0);
+  });
+
+  it.each([[3, 91, 0], [6, 128, 3]])("R-6 / R-7 keeps %i reactions inside the phone edges", (count, width, hidden) => {
+    for (const mine of [false, true]) {
+      const { rows, metadataLift, hiddenCount } = layout(48, count, { mine, emojiOnly: true });
+      expect(rows).toHaveLength(1);
+      expect(hiddenCount).toBe(hidden);
+      expect(metadataLift).toBe(10);
+      expect(rows[0].width).toBe(width);
+      const pills = rows[0].pills;
+      expect(pills[0].x).toBe(mine ? 48 - width : 0);
+      const last = pills.at(-1)!;
+      expect(last.kind).toBe(hidden ? "more" : "reaction");
+      expect(last.x + last.width).toBe(mine ? 48 : width);
+    }
+  });
+
+  it.each([[174, 3], [175, 2], [176, 2]])("R-7 sent phone row at %i", (width, hidden) => {
+    // Four pills and the control need 159, plus 8 on each side.
+    expect(layout(width, 6, { mine: true }).hiddenCount).toBe(hidden);
   });
 
   it.each([[45, 3], [168, 3], [169, 2], [170, 2]])("R-7 phone at %i", (width, hidden) => {
@@ -95,11 +119,15 @@ describe("reactionLayout", () => {
     const result = layout(150, 13, options);
     expect(result.hiddenCount).toBe(2);
     expect(result.rows.map(row => row.y)).toEqual([-8, 20, 48]);
-    // The widest row is 128. Center the block with 11 on each side and align right.
-    expect(result.rows.map(row => row.pills[0].x)).toEqual([17, 17, 11]);
+    expect(result.rows.map(row => row.pills[0].x)).toEqual([20, 20, 14]);
     expect(result.rows[2].pills.at(-1)?.kind).toBe("more");
     expect(result.nextGap).toBe(86);
     expect(layout(150, 13, { ...options, expanded: true }).rows).toHaveLength(4);
+  });
+
+  it("R-7 keeps wrapped received rows at the usual inset", () => {
+    const { rows } = layout(140, 13, { screen: "desktop" });
+    expect(rows.map(row => row.pills[0].x)).toEqual([5, 5, 5]);
   });
 
   it("reserves no space without reactions", () => {

@@ -1,4 +1,4 @@
-// ADR-0189 증보 8, R-1. 면 양쪽의 틈 2씩을 포함한 뒤에도 이웃과 2가 남는다.
+// ADR-0189 증보 8, R-1. 면 폭은 25·33·41이고 양쪽 틈 2씩을 더해도 이웃과 2가 남는다.
 const rim = 2;
 const gap = 2;
 const height = 24;
@@ -31,7 +31,7 @@ export function reactionLayout({
   screen: "phone" | "desktop";
   expanded: boolean;
   emojiOnly?: boolean;
-  /** R-7 시안의 MOREW. 접기 등 실제 면 폭을 재서 넘길 수 있다. */
+  /** R-7 더 보기 면 폭은 기본 31이다. 접기 등 실제 면 폭을 재서 넘길 수 있다. */
   controlFaceWidth?: number;
 }) {
   const inset = emojiOnly ? 0 : mine ? 8 : 5;
@@ -69,12 +69,15 @@ export function reactionLayout({
 
   const widest = rows.reduce((max, row) => Math.max(max, row.width), 0);
   const overflow = widest > bubbleWidth;
-  const offset = overflow ? 0 : widest + 24 <= bubbleWidth ? inset : (bubbleWidth - widest) / 2;
-  const overlap = emojiOnly ? 2 : 8;
+  // R-7. 여러 줄은 가장 긴 줄의 남는 폭으로 다시 가운데 정렬하지 않는다.
+  const useInset = rows.length > 1 || widest + 24 <= bubbleWidth;
+  const offset = overflow ? 0 : useInset ? inset : (bubbleWidth - widest) / 2;
+  // 이모지는 면이 2만큼 겹치므로 바깥 틈까지 더한다.
+  const overlap = emojiOnly ? 2 + rim : 8;
   return {
     rows: rows.map(({ pills, width }, i) => {
-      const x = emojiOnly ? (bubbleWidth - width) / 2 : mine ? bubbleWidth - offset - width : offset;
-      let left = x;
+      let left = mine ? bubbleWidth - offset - width : offset;
+      if (emojiOnly && !overflow) left = (bubbleWidth - width) / 2;
       return {
         width, y: i * rowStep - overlap,
         pills: pills.map(pill => {
@@ -85,7 +88,7 @@ export function reactionLayout({
       };
     }),
     hiddenCount,
-    metadataLift: overflow && !emojiOnly ? 10 : 0,
+    metadataLift: overflow ? 10 : 0,
     nextGap: rows.length ? (rows.length - 1) * rowStep + height - overlap + 14 : 0,
   };
 }
