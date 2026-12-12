@@ -11,5 +11,13 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(~/.momo-secrets/**)",
+      "Read(~/.ssh/**)",
+      "Read(**/*.secrets.env)",
+      "Read(//**/*.secrets.env)"
+    ]
   }
 }
