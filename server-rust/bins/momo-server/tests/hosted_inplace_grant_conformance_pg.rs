@@ -14,6 +14,8 @@
 //! | `a_card_decided_after_the_agent_reconnected_is_refused_and_moves_nothing` | #4821 | the agent pairs a fresh connection after the card was raised → 409 `action_args_invalid`, approval pending, every row as it was, no grant on the old or the new connection, run still held, 0 job, exactly 1 `action.refused{hosted_connection_changed}`; a rejection still ends the held run; in a second tenant whose agent kept its connection the same approval is 200 with exactly one job, and the first tenant's refusal wrote nothing there |
 //! | `a_card_without_the_connection_that_raised_it_waits_for_rejection_or_expiry` | #4821 | a card with no `hostedConnection` pin, and one whose pin names another connection → the same refusal (same rows, same one audit) and the same rejection |
 //!
+//! | `read_tier_6982::agent_port_conversation_read_follows_the_stored_read_tier_6982` | #6982 | the conversation read and a claimed job's conversation follow the stored read tier (③ 8 · ② 6 · ① 3 ids); a refused range equals an empty approved channel; a seat with no stored tier reads the whole channel with the access layer off and only its calls with it on |
+//!
 //! Run through `scripts/verify_agent_port_tools.sh` so the database is isolated.
 
 mod common;
@@ -1737,3 +1739,6 @@ async fn the_per_connection_ceiling_falls_back_to_the_notice_line() {
     );
     assert_eq!(jobs_for_agent(&su, &f).await, 0);
 }
+
+#[path = "hosted_inplace_grant/read_tier_6982.rs"]
+mod read_tier_6982;

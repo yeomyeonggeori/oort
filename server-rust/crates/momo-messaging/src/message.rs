@@ -2157,6 +2157,88 @@ pub async fn list_channel_page(
         .map_err(DbError::from)
 }
 
+/// A read floor an agent's channel read adds to [`list_channel_page`] (ADR-0229 D3 읽는 단계,
+/// #6982). `None` at the call site is the whole channel (③, or a seat the access layer has not
+/// reached yet). The floor lives in the statement, so a page is full of readable rows and its
+/// cursor never steps over a row the agent may not see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelPageReadFloor {
+    /// ①: only threads in which some message of this channel names `agent_member_id` in
+    /// `props.mention_member_ids` — the calling message, its root and every reply of that thread.
+    MentionThreads { agent_member_id: Uuid },
+    /// ②: ①, plus every message created at or after `approved_at` (R26 keeps ①'s threads).
+    MentionThreadsOrSince {
+        agent_member_id: Uuid,
+        approved_at: DateTime<Utc>,
+    },
+}
+
+/// [`channel_page_sql`] plus a [`ChannelPageReadFloor`]. `$3` is always the cursor seq (bound
+/// even for the newest page, where the statement does not read it); the floor reads `$4`
+/// (the agent's mention token) and, for ②, `$5` (the approval time).
+fn channel_page_within_floor_sql(cursor: HistoryCursor, floor: ChannelPageReadFloor) -> String {
+    let (predicate, order) = match cursor {
+        HistoryCursor::Newest => ("", "DESC"),
+        HistoryCursor::Before(_) => ("AND m.seq < $3 ", "DESC"),
+        HistoryCursor::After(_) => ("AND m.seq > $3 ", "ASC"),
+    };
+    let since = match floor {
+        ChannelPageReadFloor::MentionThreads { .. } => "",
+        ChannelPageReadFloor::MentionThreadsOrSince { .. } => "OR m.created_at >= $5",
+    };
+    let cols = paged_cols_with_attachments();
+    format!(
+        "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
+         {PAGED_ATTACHMENT_JOIN} \
+          WHERE m.channel_id = $1 {predicate}\
+            AND (EXISTS (SELECT 1 FROM message call_msg \
+                          WHERE call_msg.channel_id = m.channel_id \
+                            AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
+                            AND jsonb_exists(call_msg.props->'mention_member_ids', $4) \
+                            AND COALESCE(call_msg.root_id, call_msg.id) = COALESCE(m.root_id, m.id)) \
+                 {since}) \
+          ORDER BY m.seq {order} \
+          LIMIT $2"
+    )
+}
+
+/// [`list_channel_page`] held to `floor` (ADR-0229 D3, #6982). Same ordering, cursor and
+/// tombstone rules; rows outside the floor are simply not in the page, so a refused range reads
+/// exactly like a range with no messages.
+pub async fn list_channel_page_within_floor(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    cursor: HistoryCursor,
+    limit: i64,
+    floor: ChannelPageReadFloor,
+) -> Result<Vec<PagedMessage>, DbError> {
+    let sql = channel_page_within_floor_sql(cursor, floor);
+    let seq = match cursor {
+        HistoryCursor::Newest => 0,
+        HistoryCursor::Before(seq) | HistoryCursor::After(seq) => seq,
+    };
+    let (agent_member_id, approved_at) = match floor {
+        ChannelPageReadFloor::MentionThreads { agent_member_id } => (agent_member_id, None),
+        ChannelPageReadFloor::MentionThreadsOrSince {
+            agent_member_id,
+            approved_at,
+        } => (agent_member_id, Some(approved_at)),
+    };
+    let mut query = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(limit)
+        .bind(seq)
+        .bind(crate::read_state::mention_id_token(agent_member_id));
+    if let Some(approved_at) = approved_at {
+        query = query.bind(approved_at);
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+    rows.iter()
+        .map(decode_paged)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)
+}
+
 // ---------------------------------------------------------------------------
 // threads (B4.1 — Swift `MessageRoutes.replies` + the send's rootId branch)
 // ---------------------------------------------------------------------------
