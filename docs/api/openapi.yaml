@@ -6174,7 +6174,10 @@ paths:
       operationId: getHostedAgentEventSignalStatus
       summary: A hosted connection's event signal status (ADR-0162 증보 12 EV10).
       description: >
-        Human workspace owner/admin only. Whether the connection's host holds an event
+        Human workspace owner/admin for a team or pending connection; for a personal
+        agent's connection only its active non-guest owner (#6651 · ADR-0229 R04), and a
+        non-owner admin is refused like on the other connection doors.
+        Whether the connection's host holds an event
         subscription, when the last content-free signal left and how it ended, how many left
         today, the hourly and daily caps, and whether repeated failures suspended it. The
         receiving address is shown as its host name only; there is no field for the path or
@@ -6191,7 +6194,7 @@ paths:
           content: {application/json: {schema: {$ref: "#/components/schemas/AgentPortEventSignalStatus"}}}
         "400": {description: Malformed connection id, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "403": {description: "Human workspace owner/admin required, or for a personal agent's connection its owner", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/dm-approvals:
     get:

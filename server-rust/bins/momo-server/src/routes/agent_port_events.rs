@@ -8,7 +8,8 @@
 //!   that `momo-webhook-sender` performs against the pinned, vetted address, and
 //!   waits a bounded time for its verdict.
 //! * REST — the workspace switch (admin, audited) and the connection's signal
-//!   status (admin; host name only).
+//!   status (host name only; admin for a team or pending connection, the owner
+//!   only for a personal agent's connection — #6651, ADR-0229 R04).
 //!
 //! ```text
 //! GET  /v1/workspaces/{ws}/agent-port-events                                  switch
@@ -569,7 +570,7 @@ pub async fn put_switch(
 
 /// `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal`
 /// (EV10): subscribed · last sent · last result · sent today and the caps · the
-/// receiving **host name** only.
+/// receiving **host name** only. Who may read it: `require_signal_reader`.
 pub async fn get_signal_status(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -581,7 +582,9 @@ pub async fn get_signal_status(
     let member_id = principal.member_id;
     let outcome = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            if let Err(rejection) = require_admin(conn, workspace_id, member_id).await? {
+            if let Err(rejection) =
+                require_signal_reader(conn, workspace_id, connection_id, member_id).await?
+            {
                 return Ok(Err(rejection));
             }
             Ok(Ok(events::load_event_signal_status_in_tx(
@@ -598,6 +601,45 @@ pub async fn get_signal_status(
         StatusCode::OK,
         signal_status_json(connection_id, &status),
     ))
+}
+
+/// #6651 (ADR-0229 R04 · Acceptance #2 · #7): a personal agent's connection is
+/// read by its active non-guest owner only, through the same gate as the other
+/// connection doors (a non-owner admin gets that gate's refusal). A team or
+/// pending connection — and an id naming no connection — keeps the admin rule.
+async fn require_signal_reader(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    member_id: Uuid,
+) -> Result<Result<(), ApiError>, DbError> {
+    let agent_member_id: Option<Uuid> = momo_db::sqlx::query_scalar(
+        "SELECT agent_member_id \
+           FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(agent_member_id) = agent_member_id {
+        if let Some(subject) =
+            momo_agent::load_agent_subject_any_status_in_tx(conn, workspace_id, agent_member_id)
+                .await?
+        {
+            if subject.is_personal() {
+                return crate::routes::hosted_agent_connections::require_hosted_connection_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    member_id,
+                )
+                .await
+                .map(|res| res.map(|_| ()));
+            }
+        }
+    }
+    require_admin(conn, workspace_id, member_id).await
 }
 
 /// The wire shape of the signal status. There is no field for the path or the secret.

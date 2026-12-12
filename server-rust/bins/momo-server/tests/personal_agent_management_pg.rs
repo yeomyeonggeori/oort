@@ -1392,6 +1392,12 @@ async fn non_owner_admin_is_refused_across_all_edit_card_and_settings_doors_with
             reqwest::Method::GET,
             format!("{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}/dm-approvals"),
         ),
+        // #6767 door merged from the track: the signal status of another person's
+        // personal connection is owner-only like every connection read above.
+        (
+            reqwest::Method::GET,
+            format!("{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}/event-signal"),
+        ),
         (
             reqwest::Method::GET,
             format!("{base}/v1/workspaces/{ws}/agents/{agent_id}/credentials"),
@@ -2586,6 +2592,22 @@ async fn three_role_read_comparison_hides_instructions_model_and_connection_from
         .as_u16(),
         200
     );
+    // The non-admin owner reads their own connection's signal status (#6767 door).
+    let owner_signal = http
+        .get(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}/event-signal"
+        ))
+        .bearer_auth(&owner_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        owner_signal.status().as_u16(),
+        200,
+        "non-admin owner must read their own connection's signal status"
+    );
+    let owner_signal: Value = owner_signal.json().await.unwrap();
+    assert_eq!(owner_signal["connectionId"], json!(conn_id.to_string()));
     assert_eq!(
         http.get(format!(
             "{base}/v1/workspaces/{ws}/agents/{hosted_agent_id}/liveness"
@@ -2889,6 +2911,34 @@ async fn team_agent_regression_and_pending_classification_guard_remain_intact() 
         .status()
         .as_u16(),
         200
+    );
+    // The team connection's signal status keeps the admin rule (#6767 door):
+    // the admin reads it, a plain teammate is refused.
+    assert_eq!(
+        http.get(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{team_conn}/event-signal"
+        ))
+        .bearer_auth(&admin_jwt)
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .as_u16(),
+        200,
+        "admin must still read a team connection's signal status"
+    );
+    assert_eq!(
+        http.get(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections/{team_conn}/event-signal"
+        ))
+        .bearer_auth(&mate_jwt)
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .as_u16(),
+        403,
+        "a non-admin teammate must not read a team connection's signal status"
     );
     let (team_card, _) = seed_run_and_approval_card(
         &su,

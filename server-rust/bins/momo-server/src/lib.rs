@@ -2443,7 +2443,8 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::hosted_agent_doorbell::ring),
         )
         // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
-        // signal status. Admin only; the door itself lives on the Agent Port.
+        // signal status. Admin only (a personal agent's signal status: its owner only, #6651);
+        // the door itself lives on the Agent Port.
         .route(
             "/v1/workspaces/{ws}/agent-port-events",
             get(routes::agent_port_events::get_switch).put(routes::agent_port_events::put_switch),
