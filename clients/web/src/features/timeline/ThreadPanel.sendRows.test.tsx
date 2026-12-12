@@ -44,8 +44,9 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return { ...actual, ...api };
 });
-// 바닥 붙이기 손은 진짜 그대로 두고 「이제 바닥」 알림만 센다(#6923). jsdom 에는 배치가 없어 scrollTop 은 재지 않는다 — 진짜 엔진의 숫자는
-// `gates/gate-thread-hold.mjs`가 잰다. 재는 것은 패널이 **보낸 순간** 손에게 알리는가다.
+// 바닥 붙이기 손은 진짜 그대로 두고 「이제 바닥」 알림만 센다(#6923). jsdom 에는 배치가 없어 scrollTop 은 재지 않는다. 재는 것은 패널이
+// **보낸 순간** 손에게 알리는가다. 진짜 엔진(WebKit · Chromium)에서 위를 읽다 보낸 답글이 서버가 답하기 전에 바닥에 닿는지의 숫자는
+// `gates/gate-thread-hold.mjs`의 T9 장면이 잰다(#6930). 그 게이트는 PR CI가 아니라 검증 회차 · 밤 시험에서 돈다.
 const holds = vi.hoisted(() => ({ bottom: 0 }));
 vi.mock("./scrollHold", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./scrollHold")>();
@@ -366,6 +367,34 @@ describe("보낸 순간 맨 아래 · 보낸 첨부 (#6923 — #6910 검수 후�
     await act(async () => one("pending-resend")?.click());
     await flush();
     expect(attempts).toBeGreaterThan(before);
+    expect(holds.bottom).toBe(afterFirst);
+  });
+
+  // #6930(#6923 검수 M3): 위 시험은 다시 보내기가 20초 뒤라 3초 신선도 조건만으로도 초록일 수 있다. 이 시험은 곧바로 실패하는 오류(알 수
+  // 없는 오류 - 다시 보낼 수 있는 실패)로 1초 안에 실패시키고 다시 보낸다: 다시 보내는 그 순간 행은 「보내는 중 · 3초 안」이라 시간
+  // 조건은 통과하고, 맨 아래로 끌지 않게 막는 것은 같은 열쇠 판정(`seen.ids`)뿐이다.
+  it("3초 안에 실패한 답글을 곧바로 다시 보내도(같은 열쇠 · 보내는 중 · 3초 안) 맨 아래로 끌지 않는다", async () => {
+    let attempts = 0;
+    reply = (_body, _clientMsgId) => {
+      attempts += 1;
+      // 첫 시도는 곧바로 실패(알 수 없는 오류), 다시 보낸 시도는 서버가 답하지 않은 채 머문다(보내는 중).
+      if (attempts === 1) return Promise.reject(new Error("boom"));
+      return new Promise<Message>(() => undefined);
+    };
+    await render();
+    await send("곧바로 실패할 답글");
+    await flush(100);
+    expect(pendingIn()[0]?.getAttribute("data-status")).toBe("failed");
+    const afterFirst = holds.bottom;
+    expect(afterFirst).toBe(1);
+    await act(async () => one("pending-resend")?.click());
+    await flush();
+    expect(attempts).toBe(2);
+    // 장면이 섰는가: 다시 보낸 행은 보내는 중이고 보낸 지 3초가 안 됐다(시간 조건으로는 막히지 않는다).
+    expect(pendingIn()[0]?.getAttribute("data-status")).toBe("sending");
+    expect(Date.now() - T0).toBeLessThan(3_000);
+    expect(holds.bottom).toBe(afterFirst);
+    await flush(1_000);
     expect(holds.bottom).toBe(afterFirst);
   });
 
