@@ -1225,6 +1225,7 @@ export function Timeline({
               directory={directory}
               unfurls={unfurlsFor(unfurls ?? {}, item.message.id)}
               playEntrance={isPlayEntrance?.(item.message.id) ?? false}
+              sendArriveKey={echoPins?.get(item.message.id.toLowerCase())?.clientMsgId}
               onEntranceConsumed={
                 onEntranceConsumed
                   ? () => onEntranceConsumed(item.message.id)

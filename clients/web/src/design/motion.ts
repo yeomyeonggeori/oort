@@ -243,3 +243,31 @@ export function springProgress(
       (Math.cos(omegaD * t) + ((zeta * omega) / omegaD) * Math.sin(omegaD * t))
   );
 }
+
+// =============================================================================
+// 내 글 등장 (ADR-0189 증보 8 S-3, #7006) — 폰 `SEND_ARRIVE_*`(`clients/mobile/src/design/motion.ts`)의 오름을 웹 · 데스크탑에 옮긴다.
+// 길이 · 곡선은 `motion.css` 의 `--motion-send-arrive` · `--motion-ease-send-arrive` 가 지고 이 파일의 수와 같다(`motion.test.ts`).
+// 말풍선 튐은 반응 스프링(`REACTION_SPRING`, 표본 창 standard 240)을 그대로 쓰고 새 값은 시작 크기 하나다. 자격 · 이어 받기는
+// `features/timeline/sendArrive.ts`.
+// =============================================================================
+
+/** 오름 길이 = `--motion-send-arrive`(사다리 칸 `send-arrive`). 폰 `SEND_ARRIVE_MS` 와 같은 값이다. */
+export const SEND_ARRIVE_MS = 300;
+
+/** 오름 곡선 = `--motion-ease-send-arrive`. 폰 `SEND_ARRIVE_EASE`(Flutter easeOutCubic)와 같은 점이다. */
+export const SEND_ARRIVE_EASE = [0.215, 0.61, 0.355, 1] as const;
+
+/** 시작 위치가 자리보다 아래인 거리, 자기 높이의 배수. 폰 `SEND_ARRIVE_RISE_FACTOR`. */
+export const SEND_ARRIVE_RISE_FACTOR = 1.5;
+
+/** 작성자 머리(이름 줄)가 서는 줄의 배수. 폰 `SEND_ARRIVE_RISE_FACTOR_HEAD`. 말풍선 꼴의 내 글은 머리가 없어 지금은 쓰는 줄이 없다. */
+export const SEND_ARRIVE_RISE_FACTOR_HEAD = 2.5;
+
+/** 자격 창: 보낸 지 이 안에 처음 그려진 내 글만 움직인다(늦게 그려진 글이 방금 보낸 것처럼 보이면 안 된다). 폰 `SEND_ARRIVE_WINDOW_MS`. */
+export const SEND_ARRIVE_WINDOW_MS = 1000;
+
+/** 오름이 끝난 뒤 줄의 표지를 걷기까지의 여유. 폰 `SEND_ARRIVE_HOLD_SLACK_MS` 와 같은 값이다. 길이가 아니다. */
+export const SEND_ARRIVE_HOLD_SLACK_MS = 60;
+
+/** 말풍선 튐이 출발하는 크기(`@keyframes motion-send-arrive-pop` 의 첫 표본). 반응 스프링으로 약 1.02를 지나 1에 선다. */
+export const SEND_ARRIVE_POP_FROM = 0.85;

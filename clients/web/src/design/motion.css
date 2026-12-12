@@ -14,6 +14,9 @@
   --motion-fast: 180ms;
   --motion-standard: 240ms;
   --motion-arrival: 500ms;
+  /* ADR-0189 증보 8 S-3: 보낸 내 글의 등장(standard 240과 arrival 500 사이 칸). 폰 SEND_ARRIVE_MS · SEND_ARRIVE_EASE와 같다. */
+  --motion-send-arrive: 300ms;
+  --motion-ease-send-arrive: cubic-bezier(0.215, 0.61, 0.355, 1);
 
   /* D4 exception 2: modal open/close. Surfaces read motion.ts constants. */
   --motion-modal-open: 200ms;
@@ -289,6 +292,7 @@
     --motion-fast: 0ms;
     --motion-standard: 0ms;
     --motion-arrival: 0ms;
+    --motion-send-arrive: 0ms;
     --motion-modal-open: 0ms;
     --motion-modal-close: 0ms;
   }
@@ -747,4 +751,46 @@
 @utility motion-big-emoji-pop {
   animation: motion-big-emoji-spring var(--motion-standard) linear backwards;
   animation-delay: calc(var(--motion-delay, 0ms) * var(--motion-delay-scale));
+}
+
+/* 내 글 등장(ADR-0189 증보 8 S-3, #7006). 폰 `SEND_ARRIVE_*`와 같은 오름: 말풍선 꼴의 내 글이 자기 높이의 1.5배 아래에서
+ * `--motion-send-arrive` · `--motion-ease-send-arrive`로 올라와 앉고, 말풍선 크기만 반응 스프링(O1, standard 창 16칸 표본)으로
+ * 0.85 → 약 1.02 → 1(`SEND_ARRIVE_POP_FROM`), 기준점은 보낸 쪽 아래 모서리다. 줄(`[data-send-arrive]`)은 제자리에 서고 안의 몸통만
+ * 움직인다: 줄이 세로로 자기 상자 밖을 잘라 내려간 몸통이 목록의 스크롤 높이를 늘리지 않는다(줄 높이 · 목록 자리 변화 0).
+ * 오름 거리(`--send-arrive-rise`)와 이어 받는 늦춤(`--send-arrive-delay`, 음수)은 표면이 `motion.ts` 상수로 CSSOM에 내려 쓴다.
+ * 채움은 `backwards`(끝난 뒤 변형을 남기지 않는다). 동작 줄이기에서는 표면이 허락하지 않고 길이도 0이다. */
+@keyframes motion-send-arrive-rise {
+  from { transform: translateY(var(--send-arrive-rise)); }
+  to { transform: none; }
+}
+@keyframes motion-send-arrive-pop {
+  0% { transform: scale(0.85); }
+  6.25% { transform: scale(0.8629); }
+  12.5% { transform: scale(0.8928); }
+  18.75% { transform: scale(0.9287); }
+  25% { transform: scale(0.9625); }
+  31.25% { transform: scale(0.9898); }
+  37.5% { transform: scale(1.0085); }
+  43.75% { transform: scale(1.019); }
+  50% { transform: scale(1.0225); }
+  56.25% { transform: scale(1.0211); }
+  62.5% { transform: scale(1.0169); }
+  68.75% { transform: scale(1.0115); }
+  75% { transform: scale(1.0064); }
+  81.25% { transform: scale(1.0021); }
+  87.5% { transform: scale(0.9991); }
+  93.75% { transform: scale(0.9973); }
+  100% { transform: scale(1); }
+}
+[data-send-arrive] {
+  overflow-y: clip;
+}
+[data-send-arrive] > [data-row-body] {
+  animation: motion-send-arrive-rise var(--motion-send-arrive) var(--motion-ease-send-arrive) backwards;
+  animation-delay: var(--send-arrive-delay, 0ms);
+}
+[data-send-arrive] .bubble-shape:not([data-bubble-bare]) {
+  transform-origin: right bottom;
+  animation: motion-send-arrive-pop var(--motion-standard) linear backwards;
+  animation-delay: var(--send-arrive-delay, 0ms);
 }
