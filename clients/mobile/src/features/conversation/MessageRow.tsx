@@ -98,6 +98,7 @@ import {
   pinFailureKey,
   reactionFailureKey,
 } from '@momo/core/features/timeline/actionCopy';
+import {reactionLayout, reactionPillMetrics} from '@momo/core/features/timeline/reactionLayout';
 import type {ReactionChip} from '@momo/core/features/timeline/reactions';
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
 import React, {
@@ -127,9 +128,10 @@ import {
   type TextStyle,
 } from 'react-native';
 import {GlassSurface} from '../../design/glass';
-import {font, line, PRESSED_OPACITY, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, PRESSED_OPACITY, radius, reactionPill, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {landedFace, pressFace, ROW_FACE} from './rowFace';
-import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
+import {bubbleFor, conversationFloor} from './bubble';
+import {useBubbleChoice, usePalette, useStyles, useTheme} from '../../design/theme';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {threadDraftKey, useDraftFilled} from './drafts';
@@ -901,6 +903,30 @@ function Author({
   );
 }
 
+function pillRow(chips: ReactionChip[], shape: PhoneShape) {
+  const metrics = chips.map(chip => reactionPillMetrics(chip.count));
+  // R-1 한 줄의 양 끝을 기준으로 잰다. 실제 폭에 따른 R-6·7은 별도다.
+  const bubbleWidth = metrics.reduce<number>((sum, pill) => sum + pill.hitWidth, CONV.bubbleMinWidth);
+  const {rows: [row], nextGap} = reactionLayout({
+    bubbleWidth, faceWidths: metrics.map(pill => pill.faceWidth),
+    mine: shape.mine, screen: 'phone', expanded: false,
+  });
+  const [first, second] = row.pills;
+  const inset = shape.mine ? bubbleWidth - first.x - row.width : first.x;
+  const joined = shape.shapePosition === 'first' || shape.shapePosition === 'middle';
+  const normalGap = joined ? CONV.bubbleGap : CONV.groupGap;
+  const outside = row.y + reactionPill.faceHeight + reactionPill.rim * 2;
+  return {
+    metrics,
+    style: {
+      ...(shape.mine ? {paddingRight: inset} : {paddingLeft: inset}),
+      columnGap: second ? second.x - first.x - first.width : 0,
+      marginTop: row.y - bubbleStack.gap,
+      marginBottom: nextGap - outside - normalGap,
+    },
+  };
+}
+
 /**
  * The reaction chips.
  *
@@ -917,10 +943,12 @@ function Author({
  */
 function Chips({
   chips,
+  shape,
   onToggle,
   end = false,
 }: {
   chips: ReactionChip[];
+  shape?: PhoneShape;
   onToggle?: (emoji: string) => void;
   /** 내 글 아래(#6365): 칩이 말풍선의 오른쪽 끝에 서고, 넘치면 아래 줄도 오른쪽부터 선다. 누르는 자리(44)는 그대로다. */
   end?: boolean;
@@ -928,6 +956,7 @@ function Chips({
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const expressions = useExpressionItems();
+  const {palette, bubble, signal} = useTheme();
   const label = (value: string) => {
     const token = tokenizeExpressionReaction(value, expressions);
     return token.type === 'expression' ? expressionAltText(token.expression) : value;
@@ -937,14 +966,17 @@ function Chips({
     return token.type === 'expression'
       ? ( <ExpressionImage expression={token.expression} size="reaction" />
     )
-      : ( <Text style={styles.chipEmoji}>{value}</Text>
+      : ( <Text style={shape ? styles.pillEmoji : styles.chipEmoji}>{value}</Text>
     );
   };
   if (chips.length === 0) return null;
+  const pills = shape && pillRow(chips, shape);
+  const fill = pills && bubbleFor(palette, bubble, signal).other.bg;
   return (
-    <View style={[styles.chipRow, end && styles.chipRowEnd]} testID="reaction-chips">
-      {chips.map(chip => (
-        <Pressable
+    <View style={[pills ? styles.pillRow : styles.chipRow, pills?.style, end && styles.chipRowEnd]} testID="reaction-chips">
+      {chips.map((chip, index) => {
+        const metric = pills?.metrics[index];
+        const button = <Pressable
           key={chip.emoji}
           accessibilityRole="button"
           accessibilityState={{selected: chip.mine}}
@@ -959,17 +991,23 @@ function Chips({
           onPress={() => onToggle?.(chip.emoji)}
           unstable_pressDelay={PRESS_VISUAL_DELAY_MS}
           style={({pressed}) => [
-            styles.chip,
-            chip.mine && styles.chipMine,
+            metric ? styles.pill : styles.chip,
+            metric ? {width: metric.faceWidth, backgroundColor: chip.mine ? palette.accentSurface : fill}
+              : chip.mine && styles.chipMine,
             pressed && styles.chipPressed,
           ]}
           testID={`reaction-chip-${chip.emoji}`}>
           {renderEmoji(chip.emoji)}
-          <Text style={[styles.chipCount, chip.mine && styles.chipCountMine]}>
-            {chip.count}
-          </Text>
-        </Pressable>
-      ))}
+          {(!metric || metric.showCount) && (
+            <Text style={[styles.chipCount, metric && styles.pillCount, chip.mine && styles.chipCountMine]}>
+              {chip.count}
+            </Text>
+          )}
+        </Pressable>;
+        return metric ? (
+          <View key={chip.emoji} style={styles.pillRim} testID="reaction-rim">{button}</View>
+        ) : button;
+      })}
     </View>
   );
 }
@@ -4000,6 +4038,7 @@ function MessageRowInner({
         )}
 
         </>)}
+        {bubbleShape && <Chips shape={bubbleShape} chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine} />}
 
         {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
         {sideMetaBelow ? (
@@ -4123,7 +4162,7 @@ function MessageRowInner({
           />
         ) : null}
 
-        <Chips chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine} />
+        {!bubbleShape && <Chips chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine} />}
 
         {/* 이 답이 참고한 기억 (#3166). 정착한 에이전트 턴 기록에만 서고, 참고한 것이
             없으면 칩 자신이 아무것도 그리지 않는다. */}
@@ -5623,8 +5662,17 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   dividerFigure: {fontVariant: ['tabular-nums']},
   dividerLabelBoundary: {color: color.warn, fontWeight: '600'},
 
+  pillRow: {flexDirection: 'row', flexWrap: 'wrap'},
+  pillRim: {padding: reactionPill.rim, borderRadius: radius.pill, backgroundColor: conversationFloor(color)},
+  pill: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    height: reactionPill.faceHeight, borderRadius: radius.pill, gap: reactionPill.countGap,
+  },
+  pillEmoji: reactionPill.emoji,
+  pillCount: {fontSize: font.caption, fontVariant: ['tabular-nums']},
+
   /**
-   * 반응 알약 — 시안 `.a-react span{font-size:12.5px;font-weight:600;border-radius:999px;
+   * 줄 보기 반응 칩 — 시안 `.a-react span{font-size:12.5px;font-weight:600;border-radius:999px;
    * padding:3px 9px;background:var(--surface2);color:var(--ink2);border:1px solid var(--line)}`,
    * 내 반응 `.me{background:var(--accentSoft);color:var(--accentText);border-color:transparent}`.
    * 높이 바닥 32(`CHIP_SIZE`)는 그대로다 — 시안의 25 로 줄이면 슬롭이 한 변 10 이 되어

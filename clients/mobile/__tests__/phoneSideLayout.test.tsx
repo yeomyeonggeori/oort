@@ -7,6 +7,8 @@ import React from 'react';
 import {Dimensions} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
+import {paletteFrom} from '../src/design/tokens';
+import {conversationFloor} from '../src/features/conversation/bubble';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
 import * as attachmentContent from '../src/features/attachments/content';
@@ -408,9 +410,10 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     ['대화', {}],
     ['스레드 판', {markReplies: false, showRollup: false}],
   ] as const;
-  function timeline(messages: Message[], extra: object = {}, bubble?: {radius?: number; layout?: 'row'}) {
+  function timeline(messages: Message[], extra: object = {}, bubble?: {radius?: number; layout?: 'row'},
+    background?: React.ComponentProps<typeof FixedScheme>['background']) {
     return (
-      <FixedScheme scheme="light" bubble={bubble}>
+      <FixedScheme scheme="light" bubble={bubble} background={background}>
         <Timeline
           messages={messages}
           directory={DIRECTORY}
@@ -495,6 +498,46 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(gap('1', '2')).toBe(2);
     expect(gap('2', '3')).toBe(16);
   });
+
+  it.each([false, true])('R-1: 그림 배경 %s, 같은 바닥 토큰과 면, 수는 둘부터', image => {
+    const first = message(1, OTHER, 'a', BASE);
+    const reactions = {[first.id]: {'👍': [OTHER], '🎉': [SELF, OTHER]}};
+    render(timeline([first], {reactions}, undefined, image ? {kind: 'preset', id: 'bam'} : undefined));
+    const palette = paletteFrom('dawnsky', 'light', undefined, image);
+    const rims = screen.getAllByTestId('reaction-rim');
+    expect(rims).toHaveLength(2);
+    for (const rim of rims) {
+      expect(flat(rim.props.style)).toMatchObject({padding: 2, backgroundColor: conversationFloor(palette)});
+    }
+    const one = screen.getByTestId('reaction-chip-👍');
+    const two = screen.getByTestId('reaction-chip-🎉');
+    expect(flat(one.props.style)).toMatchObject({width: 25, height: 20, backgroundColor: bubbleOf('a').backgroundColor});
+    expect(flat(two.props.style)).toMatchObject({width: 33, height: 20, backgroundColor: palette.accentSurface});
+    for (const button of [one, two]) expect(flat(button.props.style).borderWidth ?? 0).toBe(0);
+    expect(flat(within(one).getByText('👍').props.style).fontSize).toBe(14);
+    expect(within(one).queryByText('1')).toBeNull();
+    expect(flat(within(two).getByText('2').props.style).fontSize).toBe(11);
+    expect(flat(screen.getByTestId('reaction-chips').props.style).columnGap).toBe(2);
+  });
+
+  it.each([[OTHER, OTHER], [OTHER, SELF], [SELF, SELF], [SELF, OTHER]])(
+    'R-1 · M-2: %s → %s, 틈 안 8 밖 16, 다음 글까지 14', (author, next) => {
+      const first = message(1, author, 'a', BASE);
+      render(timeline([first, message(2, next, 'b', BASE + 1)], {reactions: {[first.id]: {'👍': [OTHER]}}}));
+      const inner = (body: string) => flat(within(rowOf(body)).getByTestId('message-press').props.style);
+      const strip = flat(screen.getByTestId('reaction-chips').props.style);
+      expect(author === SELF ? strip.paddingRight : strip.paddingLeft).toBe(author === SELF ? 8 : 5);
+      expect(strip.justifyContent).toBe(author === SELF ? 'flex-end' : undefined);
+      const face = flat(screen.getByTestId('reaction-chip-👍').props.style);
+      const rim = flat(screen.getByTestId('reaction-rim').props.style).padding;
+      expect([face.width + rim * 2, face.height + rim * 2]).toEqual([29, 24]);
+      const top = inner('a').gap + strip.marginTop;
+      expect(top).toBe(-8);
+      expect(top + face.height + rim * 2).toBe(16);
+      expect(strip.marginBottom + (inner('a').paddingBottom ?? inner('a').paddingVertical) +
+        (flat(rowOf('b').props.style).marginTop ?? 0) + (inner('b').paddingTop ?? inner('b').paddingVertical)).toBe(14);
+    },
+  );
 
   it('R-5a: 반응 아래만 끊고 같은 분 시각은 끝에 둔다', () => {
     const messages = [1, 2, 3].map(i => message(i, SELF, String(i), BASE + i));
