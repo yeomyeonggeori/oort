@@ -571,6 +571,8 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
             await customItem.waitFor({ timeout: 5_000 });
             await customItem.click();
             await page.getByTestId("remind-dialog").waitFor({ timeout: 5_000 });
+            // 상자가 보인 직후에는 상자의 Esc 처리가 아직 걸리지 않았을 수 있다(메시지 줄 길과 같은 기다림).
+            await waitForFocusSettle(page);
             await page.keyboard.press("Escape");
             await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
             await waitForFocusSettle(page);
@@ -604,6 +606,7 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
 
             await page.keyboard.press("Enter");
             await page.getByTestId("remind-dialog").waitFor({ timeout: 5_000 });
+            await waitForFocusSettle(page);
             await page.keyboard.press("Escape");
             await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
             await waitForFocusSettle(page);
