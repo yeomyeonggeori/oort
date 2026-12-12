@@ -359,7 +359,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `OUTBOUND_WEBHOOK_MASTER_KEY` | ✅ **필수**(#2066: 폴백 삭제). api 와 같은 값이어야 한다 — 다르면 api 가 한 번 노출한 secret 으로는 이 프로세스의 서명이 검증되지 않는다. **Centrifugo 키는 쥐지 않는다** — 발신자는 durable rail 에 발행할 수 없고 relay 는 구독자에게 POST 할 수 없다 |
 | `WEBHOOK_SENDER_POLL_INTERVAL_MS` / `_CLAIM_BATCH` / `_MAX_ATTEMPTS` / `_TIMEOUT_MS` | ✅ (300 / 16 / 8 / 5000) |
 | `WEBHOOK_SENDER_STUCK_AFTER_SECONDS` | ✅ (기본 120). 처리 중 줄의 리스(멈춘 줄 기준). **늘 `WEBHOOK_SENDER_TIMEOUT_MS` + 15초(DNS 5초 + 여유 10초)보다 길게 보정되고**, 보정되면 기동 기록에 `webhook sender lease corrected` 한 줄이 남는다 — 아직 보내는 중인 줄이 되찾겨 두 번 나가지 않게(#6746) |
-| `WEBHOOK_DISABLE_RULE` | ✅ (기본 `consecutive_failures`). 410 은 바로 끄고, 그 밖의 실패(4xx · 시간 초과 · 연결 실패 · 5xx, 429 제외)는 이어서 `WEBHOOK_DISABLE_AFTER_FAILURES` 번(기본 10, 최소 1)이면 끈다. 한 번 성공하면 0. `legacy_5xx` 로 옛 규칙(5xx 만 · `WEBHOOK_DISABLE_AFTER_5XX`)으로 되돌린다(#6746) |
+| `WEBHOOK_DISABLE_RULE` | ✅ (기본 `consecutive_failures`). 410 · Slack/Discord 끝점 사라짐은 바로 끄고, 그 밖의 실패(4xx · 시간 초과 · 연결 실패 · 5xx; 429 와 Slack/Discord 가 답한 그 밖의 4xx 는 제외 — 후자는 다시 보내지 않고 마감, #6751)는 이어서 `WEBHOOK_DISABLE_AFTER_FAILURES` 번(기본 10, 최소 1)이면 끈다. 한 번 성공하면 0. `legacy_5xx` 로 옛 규칙(5xx 만 · `WEBHOOK_DISABLE_AFTER_5XX`)으로 되돌린다(#6746) |
 | `WEBHOOK_DISABLE_AFTER_5XX` | ✅ (기본 5, 최소 1). `WEBHOOK_DISABLE_RULE=legacy_5xx` 일 때만 읽는다. 연속 목적지 5xx 가 이 수에 닿으면 구독을 자동 비활성하고 `event_subscription.auto_disabled` 감사행을 남긴다 |
 | `WEBHOOK_DELIVERY_RETENTION_SECONDS` | ✅ (기본 604800 = 7일, 최소 3600). 끝난 전달 줄(`done`·`failed`)과 전달 기록은 이 기간 뒤 지운다. 기다리는 줄 · 처리 중인 줄은 지우지 않는다. 다시 보내기는 api 쪽 7일 창 안의 실패한 전달만(#6746) |
 | `MOMO_ENV` / `MOMO_EVENT_SUBSCRIPTION_ALLOW_HTTP` / `LOG_LEVEL` | ✅ (api 와 같은 규칙) |

@@ -98,6 +98,28 @@ pub fn failure_class(result: &DeliveryResult) -> Option<FailureClass> {
     }
 }
 
+/// The class of one answer from a subscription of `format` — what the sender
+/// hands to [`momo_webhook::failure_decision`]. An oort answer is classed by
+/// [`failure_class`] alone. A Slack/Discord gone webhook, 429 or 5xx keeps that
+/// class too; any other answered refusal (Slack `403 action_prohibited` ·
+/// `400 invalid_payload`, Discord `401`/`403`) is
+/// [`FailureClass::ProviderRejected`]: #6751's contract — that delivery ends
+/// without a retry and the subscription is never switched off for it.
+pub fn failure_class_for(
+    format: SubscriptionFormat,
+    result: &DeliveryResult,
+) -> Option<FailureClass> {
+    match (format, result) {
+        (
+            SubscriptionFormat::Slack | SubscriptionFormat::Discord,
+            DeliveryResult::Permanent {
+                status: Some(_), ..
+            },
+        ) => Some(FailureClass::ProviderRejected),
+        _ => failure_class(result),
+    }
+}
+
 /// Hard ceiling on bytes read from a webhook response body. Sufficient for
 /// Slack error tokens (`no_service`, `channel_is_archived`, `ok`) and Discord
 /// 429 JSON (`{"retry_after": ...}`) while stopping an unbounded stream from
@@ -959,6 +981,70 @@ mod tests {
         assert_eq!(
             classify_adapter_response(SubscriptionFormat::Slack, 500, &empty, b"rollup_error"),
             DeliveryResult::ServerFailure(500)
+        );
+    }
+
+    /// #6751 × #6746: Slack 403 / 400 and Discord 401 / 403 end the delivery
+    /// and are ignored by both disable rules; a gone webhook still switches
+    /// off, and an oort 4xx still counts.
+    #[test]
+    fn adapter_refusals_end_the_delivery_without_counting() {
+        use momo_webhook::{failure_decision, DisableRule, FailureClass as F, FailureDecision};
+        let empty = reqwest::header::HeaderMap::new();
+        let rules = [
+            DisableRule::ConsecutiveFailures,
+            DisableRule::LegacyServer5xx,
+        ];
+        for (format, status, body) in [
+            (SubscriptionFormat::Slack, 403u16, &b"action_prohibited"[..]),
+            (SubscriptionFormat::Slack, 400, &b"invalid_payload"[..]),
+            (SubscriptionFormat::Discord, 401, &b"{}"[..]),
+            (SubscriptionFormat::Discord, 403, &b"{}"[..]),
+        ] {
+            let result = classify_adapter_response(format, status, &empty, body);
+            let class = failure_class_for(format, &result);
+            assert_eq!(class, Some(F::ProviderRejected), "{format} {status}");
+            for rule in rules {
+                assert_eq!(
+                    failure_decision(rule, F::ProviderRejected),
+                    FailureDecision::Ignore,
+                    "{format} {status} under {rule:?}"
+                );
+            }
+        }
+        // A gone webhook still switches off under both rules.
+        let gone = classify_adapter_response(SubscriptionFormat::Discord, 404, &empty, b"{}");
+        assert_eq!(
+            failure_class_for(SubscriptionFormat::Discord, &gone),
+            Some(F::ProviderGone)
+        );
+        for rule in rules {
+            assert_eq!(
+                failure_decision(rule, F::ProviderGone),
+                FailureDecision::DisableNow
+            );
+        }
+        // An oort receiver's 403 keeps counting under the #6746 rule.
+        let oort_403 = DeliveryResult::Permanent {
+            reason: "HTTP 403".into(),
+            status: Some(403),
+        };
+        assert_eq!(
+            failure_class_for(SubscriptionFormat::Oort, &oort_403),
+            Some(F::ClientError)
+        );
+        assert_eq!(
+            failure_decision(DisableRule::ConsecutiveFailures, F::ClientError),
+            FailureDecision::Count
+        );
+        // A refusal before any answer (address policy) keeps its own class.
+        let refused = DeliveryResult::Permanent {
+            reason: "SSRF guard rejected destination".into(),
+            status: None,
+        };
+        assert_eq!(
+            failure_class_for(SubscriptionFormat::Slack, &refused),
+            Some(F::Refused)
         );
     }
 

@@ -13800,7 +13800,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/RotatedEventSubscriptionResponse"
         "400":
-          description: overlapSeconds out of range.
+          description: overlapSeconds out of range, or a slack/discord subscription, which has no signing secret (error.code event_subscription_rotate_unsupported_format; the row is left unchanged).
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Human workspace owner or admin required.

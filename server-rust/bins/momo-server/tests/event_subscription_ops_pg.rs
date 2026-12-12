@@ -5,6 +5,7 @@
 //! | `only_a_human_admin_opens_the_delivery_routes` | adding a #6746 path to the agent or developer route tables, or dropping the handler's human/admin gate (each door must write nothing) |
 //! | `a_test_send_queues_one_ping_for_that_subscription_only_and_is_budgeted` | the test enqueue fanning out, the per-subscription budget removed, or a body/URL/secret in its audit line |
 //! | `rotation_answers_the_new_secret_once_and_stores_none` | the secret stored or re-answered, or no overlap kept |
+//! | `rotation_is_refused_for_slack_and_discord_and_leaves_the_row_untouched` | the route's format check removed (a Slack/Discord rotate then trips migration 221's shape CHECK as a 500), or a refused rotate writing a row change or audit line |
 //! | `redelivery_queues_a_new_delivery_of_the_same_event_once` | re-delivering a non-failed / out-of-window / disabled / already re-queued delivery |
 //! | `redelivery_is_capped_per_subscription_and_other_subscriptions_keep_theirs` | either re-delivery limit removed (in flight, per minute), the limits shared across subscriptions, or a refused request queuing anyway |
 //!
@@ -262,6 +263,38 @@ fn finish_tests_in_background(su: PgPool, workspace: Uuid) -> tokio::task::JoinH
     })
 }
 
+/// Settle every delivery this test queued in its own workspace, and check none
+/// is left due. The sender's claim is not scoped to a workspace, so a `pending`
+/// row left here is drained by the next sender test sharing the database and
+/// breaks its exact counts: #6751's `gone_endpoints_…` claimed 9 extra rows
+/// (6 test pings and 3 re-deliveries from this file) and went red.
+async fn settle_leftover_deliveries(su: &PgPool, workspace: Uuid) {
+    sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now(), \
+                last_error = 'settled by the test that queued it', \
+                lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+          WHERE kind = 'webhook_delivery' AND workspace_id = $1 \
+            AND status IN ('pending', 'processing')",
+    )
+    .bind(workspace)
+    .execute(su)
+    .await
+    .expect("settle leftover deliveries");
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE kind = 'webhook_delivery' AND workspace_id = $1 \
+            AND status IN ('pending', 'processing')",
+    )
+    .bind(workspace)
+    .fetch_one(su)
+    .await
+    .expect("leftover count");
+    assert_eq!(
+        left, 0,
+        "this test leaves no delivery for another test's sender"
+    );
+}
+
 fn routes(base: &str, workspace: Uuid, subscription: Uuid) -> Vec<(Method, String, Option<Value>)> {
     let root = format!("{base}/v1/workspaces/{workspace}/event-subscriptions/{subscription}");
     vec![
@@ -423,6 +456,7 @@ async fn a_test_send_queues_one_ping_for_that_subscription_only_and_is_budgeted(
             assert!(line.get(forbidden).is_none(), "{line}");
         }
     }
+    settle_leftover_deliveries(&su, fx.workspace).await;
 }
 
 #[tokio::test]
@@ -524,6 +558,102 @@ async fn rotation_answers_the_new_secret_once_and_stores_none() {
             .await
             .expect("previous");
     assert_eq!(previous, None);
+}
+
+/// The whole row as one text, so "untouched" covers every column.
+async fn row_snapshot(su: &PgPool, subscription: Uuid) -> String {
+    sqlx::query_scalar("SELECT to_jsonb(s)::text FROM event_subscription s WHERE id = $1")
+        .bind(subscription)
+        .fetch_one(su)
+        .await
+        .expect("row snapshot")
+}
+
+/// #6769: a Slack/Discord subscription has no signing secret. Rotating one is a
+/// coded 400 that changes nothing; an oort subscription in the same workspace
+/// still rotates. Without the check the UPDATE trips the shape CHECK, the tx
+/// rolls back and the answer is a 500 — the status/code asserts are what go red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn rotation_is_refused_for_slack_and_discord_and_leaves_the_row_untouched() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let collection = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+
+    for (format, url) in [
+        (
+            "slack",
+            "https://hooks.slack.com/services/T60000001/B60000002/RotateRefusal6769",
+        ),
+        (
+            "discord",
+            "https://discord.com/api/webhooks/676900000000000001/RotateRefusal6769",
+        ),
+    ] {
+        let (status, body) = call(
+            &http,
+            Method::POST,
+            &collection,
+            &owner,
+            Some(&json!({ "format": format, "url": url, "eventKinds": ["mention"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{format}: {body}");
+        let subscription =
+            Uuid::parse_str(body["eventSubscription"]["id"].as_str().expect("id")).unwrap();
+        let before = row_snapshot(&su, subscription).await;
+
+        let (status, body) = call(
+            &http,
+            Method::POST,
+            &format!("{collection}/{subscription}/rotate"),
+            &owner,
+            Some(&json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{format}: {body}");
+        assert_eq!(
+            body["error"]["code"], "event_subscription_rotate_unsupported_format",
+            "{format}: {body}"
+        );
+        assert!(body.get("secret").is_none(), "{format}: {body}");
+        assert_eq!(
+            row_snapshot(&su, subscription).await,
+            before,
+            "{format}: a refused rotate changes nothing"
+        );
+    }
+    assert!(
+        audits(&su, fx.workspace, "event_subscription.secret_rotated")
+            .await
+            .is_empty(),
+        "a refused rotate writes no audit line"
+    );
+
+    // An oort subscription in the same workspace still rotates.
+    let (subscription, first) = create(&http, &base, &fx, &owner).await;
+    let (status, body) = call(
+        &http,
+        Method::POST,
+        &format!("{collection}/{subscription}/rotate"),
+        &owner,
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let second = body["secret"].as_str().expect("new secret");
+    assert_ne!(second, first);
+    assert_eq!(
+        audits(&su, fx.workspace, "event_subscription.secret_rotated")
+            .await
+            .len(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -629,6 +759,7 @@ async fn redelivery_queues_a_new_delivery_of_the_same_event_once() {
     assert_eq!(audit.len(), 1, "one accepted re-delivery, one line");
     assert_eq!(audit[0]["redelivery_of"].as_i64(), Some(failed));
     assert!(!audit[0].to_string().contains("example.com"));
+    settle_leftover_deliveries(&su, fx.workspace).await;
 }
 
 /// A failed delivery of a real event on `subscription`, as the sender would
@@ -819,4 +950,5 @@ async fn redelivery_is_capped_per_subscription_and_other_subscriptions_keep_thei
         per_minute + 2,
         "one audit line per accepted re-delivery, none for a refused one"
     );
+    settle_leftover_deliveries(&su, fx.workspace).await;
 }

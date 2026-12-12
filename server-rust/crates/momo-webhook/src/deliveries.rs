@@ -83,6 +83,11 @@ pub enum FailureClass {
     /// [`FailureClass::Gone`]; kept apart only because it switches off under
     /// both rules — the legacy rule already did so before #6746.
     ProviderGone,
+    /// Slack or Discord answered a refusal that is not "gone" (#6751: Slack
+    /// `403 action_prohibited` · `400 invalid_payload`, Discord `401`/`403`).
+    /// That delivery ends without a retry and the subscription stays on under
+    /// both rules — #6751's landed contract. Stored as `client_error`.
+    ProviderRejected,
 }
 
 impl FailureClass {
@@ -96,6 +101,7 @@ impl FailureClass {
             FailureClass::Refused => "refused",
             FailureClass::RateLimited => "rate_limited",
             FailureClass::ProviderGone => "gone",
+            FailureClass::ProviderRejected => "client_error",
         }
     }
 }
@@ -103,7 +109,8 @@ impl FailureClass {
 /// Which failures switch a subscription off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisableRule {
-    /// #6746: 410 switches off at once; every other failure except 429 counts,
+    /// #6746: 410 switches off at once; every other failure except 429 and a
+    /// Slack/Discord refusal (#6751, [`FailureClass::ProviderRejected`]) counts,
     /// and the count reaching the threshold switches off. One success resets.
     ConsecutiveFailures,
     /// The rule before #6746: only 5xx counts. Kept selectable so the change can
@@ -146,6 +153,7 @@ pub fn failure_decision(rule: DisableRule, class: FailureClass) -> FailureDecisi
             FailureClass::Gone => FailureDecision::DisableNow,
             FailureClass::ProviderGone => FailureDecision::DisableNow,
             FailureClass::RateLimited => FailureDecision::Ignore,
+            FailureClass::ProviderRejected => FailureDecision::Ignore,
             FailureClass::ClientError
             | FailureClass::Timeout
             | FailureClass::Connect
@@ -796,12 +804,21 @@ mod tests {
             (Refused, Count),
             (RateLimited, Ignore),
             (ProviderGone, DisableNow),
+            (ProviderRejected, Ignore),
         ];
         for (class, decision) in expected {
             assert_eq!(failure_decision(new_rule, class), decision, "{class:?}");
         }
         let legacy = DisableRule::LegacyServer5xx;
-        for class in [Gone, ClientError, Timeout, Connect, Refused, RateLimited] {
+        for class in [
+            Gone,
+            ClientError,
+            Timeout,
+            Connect,
+            Refused,
+            RateLimited,
+            ProviderRejected,
+        ] {
             assert_eq!(failure_decision(legacy, class), Ignore, "{class:?}");
         }
         assert_eq!(failure_decision(legacy, ServerError), Count);
@@ -809,6 +826,9 @@ mod tests {
         // the legacy rule too, and is logged with the same word as a 410.
         assert_eq!(failure_decision(legacy, ProviderGone), DisableNow);
         assert_eq!(ProviderGone.as_str(), Gone.as_str());
+        // #6751: a Slack/Discord refusal ends that delivery and never switches
+        // off, under either rule; it is logged with the same word as a 4xx.
+        assert_eq!(ProviderRejected.as_str(), ClientError.as_str());
     }
 
     #[test]

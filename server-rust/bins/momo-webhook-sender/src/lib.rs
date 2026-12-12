@@ -726,7 +726,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 .await;
         }
 
-        let class = delivery::failure_class(&result);
+        let class = delivery::failure_class_for(target.format, &result);
         let settlement = if is_test {
             self.settle_test(&row, &result).await
         } else {

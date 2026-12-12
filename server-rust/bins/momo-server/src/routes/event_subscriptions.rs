@@ -939,9 +939,24 @@ pub async fn redeliver(
         .into_response())
 }
 
+/// Only an `oort` subscription has a signing secret. A Slack/Discord row holds
+/// a sealed URL and `secret_ref IS NULL` (migration 221's
+/// `event_subscription_destination_shape_ck`), so rotating one is refused as a
+/// coded 400 up front instead of tripping that CHECK as a 500.
+fn rotation_refusal(format: SubscriptionFormat) -> Option<ApiError> {
+    (format != SubscriptionFormat::Oort).then(|| {
+        ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "event_subscription_rotate_unsupported_format",
+            "only oort subscriptions have a signing secret to rotate",
+        )
+    })
+}
+
 /// `POST …/event-subscriptions/{subscription}/rotate` — a new signing secret,
 /// answered once. During the overlap (default one day) the previous secret's
 /// signature is sent alongside the new one; after it, only the new one.
+/// Slack/Discord subscriptions are refused ([`rotation_refusal`]).
 pub async fn rotate(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -970,6 +985,16 @@ pub async fn rotate(
             Box::pin(async move {
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
+                }
+                // The format is immutable, so reading it before the UPDATE
+                // cannot race a change. 403 → 404 → format refusal, in order.
+                let Some(format) =
+                    load_subscription_format(conn, workspace_id, subscription_id).await?
+                else {
+                    return Ok(Err(not_found_subscription()));
+                };
+                if let Some(refusal) = rotation_refusal(format) {
+                    return Ok(Err(refusal));
                 }
                 let Some(rotated) = momo_webhook::rotate_subscription_secret(
                     conn,
@@ -1181,6 +1206,22 @@ mod tests {
         let err = parse_format(Some("teams")).unwrap_err();
         assert_eq!(err.status, StatusCode::BAD_REQUEST);
         assert_eq!(err.code, Some("invalid_subscription_format"));
+    }
+
+    /// #6769: Slack/Discord rows have no signing secret (`secret_ref IS NULL`);
+    /// rotate must refuse them with a coded 400, and must not refuse oort.
+    #[test]
+    fn rotation_is_refused_for_every_format_but_oort() {
+        assert!(rotation_refusal(SubscriptionFormat::Oort).is_none());
+        for format in [SubscriptionFormat::Slack, SubscriptionFormat::Discord] {
+            let err = rotation_refusal(format).expect("non-oort rotate is refused");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{format:?}");
+            assert_eq!(
+                err.code,
+                Some("event_subscription_rotate_unsupported_format"),
+                "{format:?}"
+            );
+        }
     }
 
     #[test]
