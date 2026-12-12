@@ -7567,6 +7567,21 @@ export const catalog: MessageCatalog = {
       "value": " 条"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 0,
+      "value": "正在其他窗口中发送的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条消息不会被删除"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 0,
@@ -7580,6 +7595,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 条未发送的消息吗？"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "正在其他窗口中发送，暂时无法删除"
     }
   ],
   "timeline.send.failedCount": [

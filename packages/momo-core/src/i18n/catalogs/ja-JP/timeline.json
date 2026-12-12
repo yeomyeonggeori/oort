@@ -49,6 +49,8 @@
   "timeline.send.discardAllTitle": "送信できなかった{count, number}件のメッセージを削除しますか？",
   "timeline.send.discardAllBody": "この端末からのみ削除されます。削除したメッセージは元に戻せません。",
   "timeline.send.discardAllConfirm": "{count, number}件を削除",
+  "timeline.send.discardBlockedElsewhere": "別のウィンドウで送信中のため、今は削除できません",
+  "timeline.send.discardAllSkipped": "別のウィンドウで送信中の{count, number}件は削除されません",
   "timeline.send.cancel": "キャンセル",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

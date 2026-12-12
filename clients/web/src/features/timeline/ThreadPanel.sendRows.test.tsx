@@ -44,6 +44,25 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return { ...actual, ...api };
 });
+// 바닥 붙이기 손은 진짜 그대로 두고 「이제 바닥」 알림만 센다(#6923). jsdom 에는 배치가 없어 scrollTop 은 재지 않는다 — 진짜 엔진의 숫자는
+// `gates/gate-thread-hold.mjs`가 잰다. 재는 것은 패널이 **보낸 순간** 손에게 알리는가다.
+const holds = vi.hoisted(() => ({ bottom: 0 }));
+vi.mock("./scrollHold", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./scrollHold")>();
+  return {
+    ...actual,
+    holdScrollPosition: (...args: Parameters<typeof actual.holdScrollPosition>) => {
+      const real = actual.holdScrollPosition(...args);
+      return {
+        ...real,
+        expectBottom: () => {
+          holds.bottom += 1;
+          real.expectBottom();
+        },
+      };
+    },
+  };
+});
 vi.mock("./MessageRow", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./MessageRow")>();
   return {
@@ -53,7 +72,7 @@ vi.mock("./MessageRow", async (importOriginal) => {
   };
 });
 
-import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore";
+import { adoptSentAttachments, resetAttachmentDraftsForTest, surfaceKey } from "@/features/attachments/draftStore";
 import { clearThreadDraft } from "@/features/chat/draftStore";
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { getCurrentSlot } from "@/lib/session";
@@ -95,6 +114,10 @@ beforeEach(() => {
   api.fetchRoster.mockResolvedValue([]);
   api.markThreadRead.mockResolvedValue({});
   serverReplies = [];
+  holds.bottom = 0;
+  // 앞 시험이 이 기기에 남긴 「보내지 못한 글」이 다음 시험의 줄로 들어오지 않게(#6923).
+  localStorage.clear();
+  sessionStorage.clear();
   api.fetchThreadReplies.mockImplementation(async () => ({ messages: [...serverReplies] }));
   api.sendThreadReply.mockImplementation((_ws: string, _ch: string, _root: string, clientMsgId: string, body: string) => reply(body, clientMsgId));
   resetSchedulerDisabledForTest();
@@ -282,5 +305,127 @@ describe("스레드 패널의 대기 · 실패 줄 (#6910 W-10)", () => {
     expect(after).toHaveLength(2);
     expect(pendingIn()[0]?.getAttribute("data-send-state")).toBe("rejected");
     expect(pendingIn()[1]?.textContent).toContain("기다리는 답글");
+  });
+});
+
+describe("보낸 순간 맨 아래 · 보낸 첨부 (#6923 — #6910 검수 후속)", () => {
+  const FILE = { id: "0199cccc-0000-7000-8000-0000000000f1", name: "로그.txt", mime: "text/plain", sizeBytes: 12 };
+  const tray = () => surfaceKey(WS, CH, ROOT_ID, getCurrentSlot());
+  const repliesBox = () => one("thread-panel")?.querySelector<HTMLElement>("[data-message-scroll-container]") ?? null;
+  /** 이 본문으로 나간 요청의 `[열쇠, 선택 값]`. */
+  const requestsFor = (body: string) =>
+    api.sendThreadReply.mock.calls
+      .filter((call) => call[4] === body)
+      .map((call) => [call[3] as string, (call[5] ?? {}) as Record<string, unknown>] as const);
+
+  // 사보타주: `ThreadPanel.tsx`에서 `hasFreshSelfSend(...)`로 `selfSendTickRef`를 올리는 줄을 빼면(확정 때만 내려가면) 이 시험이 RED 여야 한다.
+  it("위로 올려 둔 패널에서 보내면 서버가 답하기 전(메아리)에 맨 아래로 간다 - 되살린 행 · 다시 보내기로는 가지 않는다", async () => {
+    serverReplies = Array.from({ length: 12 }, (_, index) => ({ ...confirmed(`앞 답글 ${index}`, `old-${index}`, index + 2), authorMemberId: "other" }) as Message);
+    let finish: () => void = () => undefined;
+    reply = (body, clientMsgId) =>
+      new Promise<Message>((resolve) => {
+        finish = () => resolve(confirmed(body, clientMsgId, 40));
+      });
+    await render();
+    const box = repliesBox();
+    expect(box).not.toBeNull();
+    // 위를 읽는 중이다(jsdom 은 scrollTop 을 배치와 무관하게 들고 있다).
+    if (box !== null) box.scrollTop = 0;
+    expect(holds.bottom).toBe(0);
+    await send("위에서 보낸 답글");
+    expect(pendingIn()).toHaveLength(1);
+    expect(api.sendThreadReply).toHaveBeenCalledTimes(1);
+    // 아직 서버가 답하지 않았다: 확정 때의 따라가기(`onReplySent`)가 아니라 메아리가 내린 것이다.
+    expect(holds.bottom).toBe(1);
+    await flush(2_000);
+    expect(holds.bottom).toBe(1);
+
+    // 닫았다 다시 열면 기다리는 행이 되살아나지만 방금 보낸 것이 아니다: 스레드는 맨 위에서 열린다.
+    await render(false);
+    await render(true);
+    await flush(100);
+    expect(pendingIn()).toHaveLength(1);
+    expect(holds.bottom).toBe(1);
+    await act(async () => finish());
+    await flush();
+  });
+
+  it("실패한 답글을 다시 보내도(같은 열쇠) 새 메아리가 아니라 맨 아래로 끌지 않는다", async () => {
+    let attempts = 0;
+    reply = async () => {
+      attempts += 1;
+      throw new ApiError(500, "boom");
+    };
+    await render();
+    await send("실패할 답글");
+    await flush(20_000);
+    const afterFirst = holds.bottom;
+    expect(afterFirst).toBe(1);
+    expect(pendingIn()[0]?.getAttribute("data-send-state")).toBe("failed");
+    const before = attempts;
+    await act(async () => one("pending-resend")?.click());
+    await flush();
+    expect(attempts).toBeGreaterThan(before);
+    expect(holds.bottom).toBe(afterFirst);
+  });
+
+  // 사보타주: `ThreadComposer.tsx` 보낼 때의 `takeSent(trayKey);` 줄을 빼면 이 시험이 RED 여야 한다(다시 연 입력창이 같은 첨부를 또 싣는다).
+  it("스레드 패널 길: 첨부를 붙여 보내고 10초 뒤 패널을 닫았다 다시 열어 보내도 같은 첨부가 두 번 나가지 않는다", async () => {
+    expect(adoptSentAttachments(tray(), [FILE])).toBe(true);
+    let down = true;
+    reply = async (body, clientMsgId) => {
+      if (down) throw new NetworkError("unreachable", 15_000);
+      const message = confirmed(body, clientMsgId, 2 + serverReplies.length);
+      serverReplies = [...serverReplies, message];
+      return message;
+    };
+    await render();
+    await send("파일을 붙인 답글");
+    await flush(10_500);
+    expect(pendingIn()).toHaveLength(1);
+    await render(false);
+    down = false;
+    await flush(20_000);
+    const first = requestsFor("파일을 붙인 답글");
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.at(-1)?.[1]).toMatchObject({ attachmentIds: [FILE.id] });
+    expect(new Set(first.map(([key]) => key)).size).toBe(1);
+
+    await render(true);
+    expect(pendingIn()).toHaveLength(0);
+    await send("다시 연 뒤의 답글");
+    await flush();
+    const after = requestsFor("다시 연 뒤의 답글");
+    expect(after).toHaveLength(1);
+    expect(Object.keys(after[0]?.[1] ?? {})).not.toContain("attachmentIds");
+    expect(api.sendThreadReply.mock.calls.filter((call) => (call[5] as { attachmentIds?: string[] } | undefined)?.attachmentIds?.includes(FILE.id))).toHaveLength(first.length);
+  });
+
+  // 사보타주: `rejectedToComposer.ts` `returnRejectedReplyToThreadComposer`의 `row.attachments ?? []`를 `[]`로 바꾸면 이 시험이 RED 여야 한다.
+  it("연필로 돌린 거절된 답글은 첨부도 그 스레드의 입력창으로 돌아와, 다시 보내면 같은 첨부가 실린다", async () => {
+    expect(adoptSentAttachments(tray(), [FILE])).toBe(true);
+    let gone = true;
+    reply = async (body, clientMsgId) => {
+      if (gone) throw new ApiError(404, "not found");
+      return confirmed(body, clientMsgId, 3);
+    };
+    await render();
+    await send("첨부를 단 답글");
+    await flush(100);
+    expect(pendingIn()[0]?.getAttribute("data-send-state")).toBe("rejected");
+    expect(requestsFor("첨부를 단 답글")[0]?.[1]).toMatchObject({ attachmentIds: [FILE.id] });
+    await act(async () => one("pending-pencil")?.click());
+    await flush();
+    expect(pendingIn()).toHaveLength(0);
+    expect(textarea().value).toBe("첨부를 단 답글");
+    gone = false;
+    await act(async () => {
+      one("thread-composer-send")?.click();
+    });
+    await flush();
+    const requests = requestsFor("첨부를 단 답글");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.[0]).not.toBe(requests[0]?.[0]);
+    expect(requests[1]?.[1]).toMatchObject({ attachmentIds: [FILE.id] });
   });
 });

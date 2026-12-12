@@ -48,6 +48,8 @@ import { useThreadFollow } from "./useThreadFollow";
 import { holdScrollPosition, plainListHold, type ScrollHold } from "./scrollHold";
 import { PendingRow } from "./PendingRow";
 import { useThreadSendRows } from "./useThreadSendRows";
+import { hasFreshSelfSend } from "./navigation";
+import type { SendLine } from "./sendLine";
 import { returnRejectedReplyToThreadComposer } from "./rejectedToComposer";
 import { isFailedRow } from "@momo/core/features/connection/sendFailure";
 import { getCurrentSlot } from "@/lib/session";
@@ -304,6 +306,27 @@ function ThreadPanelFrame({
   });
   const threadLine = sendRows.line;
   const pendingReplies = actions === undefined ? [] : sendRows.rows;
+  // 보낸 순간 맨 아래로 (#6923): 대화(`Timeline.tsx`)와 같은 규칙이다. 입력창은 보내는 순간 비는데 확정 때만 내려가면, 위를 읽던 중 보낸 답글의
+  // 대기 줄이 화면 밖에 서고 거절 · 실패면 아무 표시 없이 사라진 것처럼 보인다. 신호는 **처음 나타난 내 메아리**다(`hasFreshSelfSend`).
+  // 스레드가 바뀌었거나 줄을 막 잡은 첫 그림의 행(패널을 다시 열 때 되살린 행)은 보낸 것이 아니라 바탕으로만 적는다. 다시 보내기는 같은 열쇠라
+  // 새 메아리가 아니다. 옮기는 손은 확정 때와 같은 `expectBottom`이다(아래 레이아웃 효과).
+  const seenRepliesRef = useRef<{ rootId: string; line: SendLine | null; ids: ReadonlySet<string> } | null>(null);
+  const selfSendTickRef = useRef(0);
+  {
+    const seen = seenRepliesRef.current;
+    if (seen === null || seen.rootId !== root.id || seen.line !== threadLine) {
+      seenRepliesRef.current = { rootId: root.id, line: threadLine, ids: new Set(pendingReplies.map((row) => row.clientMsgId)) };
+    } else if (pendingReplies.some((row) => !seen.ids.has(row.clientMsgId))) {
+      if (hasFreshSelfSend(seen.ids, pendingReplies, Date.now())) selfSendTickRef.current += 1;
+      seenRepliesRef.current = { rootId: root.id, line: threadLine, ids: new Set(pendingReplies.map((row) => row.clientMsgId)) };
+    }
+  }
+  const handledSelfSendRef = useRef(0);
+  useLayoutEffect(() => {
+    if (selfSendTickRef.current === handledSelfSendRef.current) return;
+    handledSelfSendRef.current = selfSendTickRef.current;
+    holdRef.current?.expectBottom();
+  }, [sendRows.rows, root.id]);
   const [composerOccupied, setComposerOccupied] = useState(false);
   const [accountSlot] = useState(getCurrentSlot);
   const onPencilReply = (clientMsgId: string) => {

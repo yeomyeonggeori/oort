@@ -7939,6 +7939,38 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message en cours d'envoi depuis une autre fenêtre ne sera pas supprimé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages en cours d'envoi depuis une autre fenêtre ne seront pas supprimés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 6,
@@ -7977,6 +8009,12 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "Ce message est en cours d'envoi depuis une autre fenêtre, il ne peut pas être supprimé pour l'instant"
     }
   ],
   "timeline.send.failedCount": [
