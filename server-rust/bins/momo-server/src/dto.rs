@@ -929,7 +929,25 @@ pub struct ChannelFileListResponse {
     pub total_capped: bool,
 }
 
+/// Vault-original reference carried on collection items whose source is a messageless
+/// workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginRefDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+}
+
 /// One authorized item inside a `FileCollectionDto`.
+///
+/// Exactly one of `message` or `vault_original` is present.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileCollectionItemDto {
@@ -943,7 +961,84 @@ pub struct FileCollectionItemDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub added_at_ms: i64,
-    pub message: FileMessageRefDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<FileMessageRefDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vault_original: Option<VaultFileOriginRefDto>,
+}
+
+/// `GET /v1/workspaces/{ws}/file-vault/originals` query (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalsQuery {
+    pub channel_id: Option<String>,
+    pub source: Option<String>,
+    pub kind: Option<String>,
+    pub uploader_id: Option<String>,
+    pub from_ms: Option<String>,
+    pub to_ms: Option<String>,
+    pub q: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// One authorized messageless workspace vault original (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDto {
+    pub id: String,
+    pub source: String,
+    pub anchor_channel_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+    pub version_no: i32,
+    pub published_by_member_id: String,
+    pub published_by_active: bool,
+    pub published_at_ms: i64,
+    pub attachment: momo_messaging::MessageAttachment,
+}
+
+/// Page response for `GET /v1/workspaces/{ws}/file-vault/originals` (ADR-0231 증보 #6249 · #6702).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalListResponse {
+    pub items: Vec<VaultFileOriginalDto>,
+    pub next_cursor: Option<String>,
+    pub total: i64,
+}
+
+/// Deletion eligibility and confirmation preview for
+/// `GET /v1/workspaces/{ws}/file-vault/originals/{id}/deletion-check`.
+///
+/// For `mode = "workspace_admin_fallback"` (all 3 primary deleters absent), `file_name`,
+/// `anchor_channel_id`, and `anchor_channel_name` are ALWAYS omitted.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultFileOriginalDeletionCheckResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub can_delete: bool,
+    pub mode: String,
+    pub open_reference_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_channel_name: Option<String>,
+}
+
+/// Response for `DELETE /v1/workspaces/{ws}/file-vault/originals/{id}`.
+///
+/// Deliberately carries no file name or anchor channel name.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteVaultFileOriginalResponse {
+    pub original_id: String,
+    pub version_no: i32,
+    pub deleted_at_ms: i64,
+    pub closed_reference_count: i64,
+    pub mode: String,
 }
 
 /// One authorized collection with its readable item count and readable items (ADR-0231 D1 · D7).
@@ -2627,6 +2722,18 @@ pub struct AgentRunProgressDto {
     pub spent: Option<AgentRunSpentDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_reason: Option<String>,
+    /// #6760 (ADR-0162 증보 13 PX3): for a run of a member's own external connection, whether
+    /// its caller is the owner or a teammate (`owner` | `teammate`), from the stored trigger
+    /// author. Absent for every other agent's run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invoker_relation: Option<String>,
+    /// The caller's display name, beside `invokerRelation`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invoker_display_name: Option<String>,
+    /// `true` when the owner forwarded a teammate's 「확인 뒤 전달」 call into this run; absent
+    /// otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forwarded_by_owner: Option<bool>,
     /// 1 = next to be claimed. Absent unless the run is unclaimed and claimable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_position: Option<i64>,
@@ -3705,6 +3812,49 @@ pub struct SidebarPrefsResponse {
 }
 
 // ---------------------------------------------------------------------------
+// member appearance sync (ADR-0174 S1-S4 / #6667)
+// ---------------------------------------------------------------------------
+
+/// `GET/PUT …/members/me/appearance` response (ADR-0174 S4).
+///
+/// When the member has never saved (or has deleted their synced document), `rev`
+/// is `0` and both `doc` and `updatedAtMs` are omitted. When stored, `rev >= 1`,
+/// `doc` is the closed appearance JSON object, and `updatedAtMs` is the write time.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberAppearanceResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<Value>,
+    pub rev: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_ms: Option<i64>,
+}
+
+/// Error object carried inside [`MemberAppearanceConflictResponse`].
+#[derive(Debug, Serialize)]
+pub struct MemberAppearanceConflictError {
+    pub message: &'static str,
+    pub code: &'static str,
+}
+
+/// `409 Conflict` body for `PUT …/members/me/appearance` when `baseRev` does not
+/// match the server's current `rev` (ADR-0174 S4).
+///
+/// Carries the standard `error.{message,code}` envelope alongside the server's
+/// current `{doc?, rev, updatedAtMs?}` so the client can merge its changed field
+/// onto the latest server document and retry without a second GET.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberAppearanceConflictResponse {
+    pub error: MemberAppearanceConflictError,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<Value>,
+    pub rev: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_ms: Option<i64>,
+}
+
+// ---------------------------------------------------------------------------
 // reminders (ADR-0175 / #1888)
 // ---------------------------------------------------------------------------
 
@@ -3973,6 +4123,18 @@ pub struct RosterMemberDto {
     /// not look identical to a list that draws a sleep badge.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused: Option<bool>,
+    /// #6772: `true` on exactly one row — the workspace's default identity (코메토), the team AI
+    /// member the server seated when the workspace was born. Read from the two server-written
+    /// settings keys, never from a name or handle. Absent on every other row, including other
+    /// agents and a team AI turned on through the switch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_identity: Option<bool>,
+    /// #6772: on the default-identity row only — `true` while the team AI key does not open
+    /// (the same verdict that sends the worker's welcome to its static line), `false` once it does.
+    /// **Absent when the server could not decide** (the key read failed): a client then says
+    /// nothing about sleep. Never on another row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asleep: Option<bool>,
     /// `member.presence_status` — ADR-0160 ③, human only (`auto`/`away`/`dnd`).
     ///
     /// Skipped for an agent (프레즌스 사람 전용, D4) like every other kind-specific
@@ -7142,18 +7304,41 @@ pub struct WebhookRevokeResponse {
     pub revoked: bool,
 }
 
+/// Redacted raw JSON payload stored for a `raw_json` webhook message (#6711).
+/// Returned only to a current member of the message's channel with `no-store`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookRawPayloadResponse {
+    pub id: String,
+    pub message_id: String,
+    pub channel_id: String,
+    pub installation_id: String,
+    pub receipt_id: String,
+    pub payload: serde_json::Value,
+    pub payload_bytes: i32,
+    pub redacted_count: i32,
+    pub truncated_string_count: i32,
+    pub created_at_ms: i64,
+    pub expires_at_ms: i64,
+}
+
 // ---------------------------------------------------------------------------
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------
 
-/// One subscription. `secret` and `secretRef` are absent from this shape on
-/// purpose: the signing secret is answered once, by create, on a different type.
+/// One subscription. `secret`, `secretRef`, and `urlSealed` are absent from
+/// this shape on purpose: the `oort` signing secret is answered once, by create,
+/// on a different type, and `slack`/`discord` URLs are AEAD-sealed at rest and
+/// returned only as `host/••••XXXX`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventSubscriptionDto {
     pub id: String,
     pub workspace_id: String,
+    pub format: &'static str,
     pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
     pub enabled: bool,
     pub delivery_failure_count: i32,
@@ -7179,24 +7364,32 @@ pub struct EventSubscriptionResponse {
     pub event_subscription: EventSubscriptionDto,
 }
 
-/// The create response — the only place the outbound signing secret exists on
-/// this server's wire. Never selected from PG, never logged, never repeated.
+/// The create response — the only place the outbound `oort` signing secret
+/// exists on this server's wire. Never selected from PG, never logged, never
+/// repeated. Omitted for unsigned `slack`/`discord` subscriptions.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedEventSubscriptionResponse {
     pub event_subscription: EventSubscriptionDto,
-    pub secret: String,
-    pub signature_version: &'static str,
-    pub algorithm: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature_version: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub algorithm: Option<&'static str>,
 }
 
-#[derive(Debug, Deserialize)]
+/// Debug is hand-written below: `url` is the plaintext destination (for
+/// `slack`/`discord` the URL path is the credential), so it never prints.
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateEventSubscriptionRequest {
     pub url: String,
     pub event_kinds: Vec<String>,
     #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub format: Option<String>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -7206,7 +7399,7 @@ pub struct CreateEventSubscriptionRequest {
 /// (`EventSubscriptionRoutes.swift:24-30`) in one attribute: a typo'd
 /// `eventkinds` must be a rejection, not a silently ignored field that leaves
 /// the subscription sending something the admin thought they had changed.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateEventSubscriptionRequest {
     #[serde(default)]
@@ -7298,6 +7491,31 @@ pub struct RotatedEventSubscriptionResponse {
     /// Omitted when the rotation asked for no overlap.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub previous_secret_expires_at_ms: Option<i64>,
+}
+
+/// Stand-in printed for a request's plaintext destination. The raw string is
+/// unvalidated, so not even the host is shown.
+const REDACTED_SUBSCRIPTION_URL: &str = "<redacted>";
+
+impl std::fmt::Debug for CreateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateEventSubscriptionRequest")
+            .field("url", &REDACTED_SUBSCRIPTION_URL)
+            .field("event_kinds", &self.event_kinds)
+            .field("enabled", &self.enabled)
+            .field("format", &self.format)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for UpdateEventSubscriptionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpdateEventSubscriptionRequest")
+            .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
+            .field("event_kinds", &self.event_kinds)
+            .field("enabled", &self.enabled)
+            .finish()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -8913,12 +9131,15 @@ pub struct CloudBoxReconcileResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevAccessPolicyResponse {
-    /// `admins` | `members` | `off` (absent in DB = `admins`).
+    /// `admins` | `members` | `off` (absent in DB = `members`, 증보 D13).
     pub policy: &'static str,
     /// Scopes currently allowed by the workspace ceiling (absent in DB = all `dev:` scopes).
     /// Always includes `dev:identity`.
     pub allowed_scopes: Vec<String>,
-    /// The caller's role is one the switch admits, so the create button is live.
+    /// 「게스트의 연결 허용」 (증보 D16 · D29; absent in DB = `true`).
+    pub guests_allowed: bool,
+    /// The caller's role is one the switch (and, for a guest, 「게스트의 연결 허용」) admits,
+    /// so the create button is live.
     pub can_create: bool,
     /// Owner or admin: may update policy/cap, list every member's credentials and revoke down the ladder.
     pub can_manage_all: bool,
@@ -8938,15 +9159,19 @@ pub struct UpdateDevAccessPolicyRequest {
     /// `dev:identity`, or unknown/reserved scope = 400.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]
     pub allowed_scopes: OptionalPatch<Vec<String>>,
+    /// 「게스트의 연결 허용」 (증보 D16 · D29). Omitted = unchanged; explicit `null` = 400.
+    #[serde(default, deserialize_with = "deserialize_optional_patch")]
+    pub guests_allowed: OptionalPatch<bool>,
 }
 
-/// `PATCH …/dev-access` 200 response: the updated policy/cap and how many live
-/// developer token rows were revoked in the same transaction on narrowing.
+/// `PATCH …/dev-access` 200 response: the updated policy/cap/guest toggle and how many
+/// live developer token rows were revoked in the same transaction on narrowing.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateDevAccessPolicyResponse {
     pub policy: &'static str,
     pub allowed_scopes: Vec<String>,
+    pub guests_allowed: bool,
     pub revoked_tokens: u64,
 }
 
@@ -8960,8 +9185,8 @@ pub struct UpdateDevAccessPolicyResponse {
 pub struct CreateDevCredentialRequest {
     /// 1..=80 characters after trimming, no control characters.
     pub name: String,
-    /// `claude_code` | `codex` | `cli` | `other` — what the maker says it is for, never a
-    /// verified fact.
+    /// `claude_code` | `codex` | `cli` | `other` | `grok_build` | `antigravity` — what the
+    /// maker says it is for, never a verified fact.
     pub tool: String,
     /// Omitted = the 「읽기만」 preset. `dev:identity` is always added.
     #[serde(default, deserialize_with = "deserialize_optional_patch")]

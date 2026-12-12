@@ -1780,6 +1780,328 @@ BEGIN
 END $$;
 -- END worker-heartbeat-lockdown
 
+-- BEGIN agent-port-event-lockdown (#6767; ADR-0162 증보 12 EV2 · EV3 · EV6 · EV8, ADR-0171 #6744 증보).
+-- Identical in the agent_port_event_subscription migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The rows hold a
+-- sealed signing secret and a callback address, and the BYPASSRLS roles skip RLS, so table privileges are
+-- what keeps them away from every role that does not use them. Only two roles hold anything:
+--   momo_app (the api, RLS-bound) —
+--     agent_port_event_switch        SELECT, INSERT, UPDATE  (workspace_switch_in_tx · set_workspace_switch_in_tx
+--                                                             upsert; door_open_in_tx join)
+--     agent_port_event_subscription  SELECT, INSERT, UPDATE, DELETE  (finish_subscribe_in_tx upsert ·
+--                                                             begin_subscribe_in_tx FOR UPDATE + refresh ·
+--                                                             unsubscribe_in_tx · switch off · the EV6 triggers)
+--     agent_port_event_verification  SELECT, INSERT, DELETE  (begin_subscribe_in_tx · verification_state_in_tx ·
+--                                                             finish_subscribe_in_tx DELETE … RETURNING ·
+--                                                             switch off · the EV6 triggers; no UPDATE)
+--     agent_port_event_attempt       SELECT, INSERT, UPDATE, DELETE  (count_subscribe_attempt_in_tx ·
+--                                                             record_attempt prune · finish_subscribe_in_tx ok)
+--   momo_relay (momo-webhook-sender's DSN falls back to the relay credential) —
+--     agent_port_event_switch        SELECT  (the liveness join of claim_event_batch / subscription_still_live)
+--     agent_port_event_subscription  SELECT, UPDATE, DELETE  (claim FOR UPDATE · settle · consume ·
+--                                                             record_event_delivery incl. 410 delete ·
+--                                                             delete_expired_subscriptions)
+--     agent_port_event_verification  SELECT, UPDATE, DELETE  (claim_verifications · record_verification_result ·
+--                                                             delete_expired_subscriptions)
+-- PUBLIC, momo_worker, momo_notifier, momo_platform_admin and the SET ROLE targets hold zero privileges.
+-- Zero new BYPASSRLS roles are created.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_port_event_switch', 'agent_port_event_subscription',
+                           'agent_port_event_verification', 'agent_port_event_attempt'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' AND t = 'agent_port_event_switch' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_subscription' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_verification' THEN ARRAY['SELECT', 'INSERT', 'DELETE']
+        WHEN r = 'momo_app' AND t = 'agent_port_event_attempt' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_switch' THEN ARRAY['SELECT']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_subscription' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_relay' AND t = 'agent_port_event_verification' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-port-event-lockdown
+
+-- BEGIN agent-team-memory-grant-lockdown (#6668; ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56).
+-- Identical in the agent_team_memory_grant migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
+-- RLS-bound API role (momo_app) holds table privileges on agent_team_memory_grant (SELECT, INSERT,
+-- UPDATE — no DELETE: grant/revocation history is preserved). Every BYPASSRLS runtime role
+-- (momo_relay, momo_worker, momo_notifier, momo_platform_admin) and every SET ROLE target
+-- (momo_helper_read, momo_memory) plus PUBLIC holds zero privileges. Zero new BYPASSRLS roles.
+-- Idempotent and order-proof: a pass before the table or roles exist finishes what it can, and the
+-- pass after lands the rest.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_team_memory_grant'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-team-memory-grant-lockdown
+
+-- BEGIN file-vault-originals-lockdown (#6702; ADR-0231 D6 · D7 · 증보 #6249). Identical in the
+-- file_vault_originals migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
+-- RLS-bound API role (momo_app) holds table privileges on file_vault_original and
+-- file_collection_event (SELECT, INSERT, UPDATE, DELETE). Every BYPASSRLS runtime role
+-- (momo_relay, momo_worker, momo_notifier, momo_platform_admin) and every SET ROLE target
+-- (momo_helper_read, momo_memory) holds zero privileges. Idempotent and order-proof: a pass before
+-- the tables or roles exist finishes what it can, and the pass after lands the rest.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['file_vault_original', 'file_collection_event'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END file-vault-originals-lockdown
+
+-- BEGIN webhook-raw-payload-lockdown (#6711). Identical in the webhook_raw_json_payload
+-- migration, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql;
+-- tests compare the text between the markers. Only the RLS-bound API role (momo_app) holds table
+-- privileges on webhook_raw_payload (SELECT, INSERT, DELETE — no UPDATE). momo_notifier holds
+-- column-level SELECT on (workspace_id, expires_at) alone so the two-pool retention sweep can find
+-- expired workspaces without ever reading payload_json or deleting under BYPASSRLS. Every other
+-- BYPASSRLS runtime role (momo_relay, momo_worker, momo_platform_admin) and SET ROLE target
+-- (momo_helper_read, momo_memory) holds zero privileges. Idempotent and order-proof.
+DO $$
+DECLARE
+  r text;
+  p text;
+  c text;
+  allowed text[];
+  want boolean;
+BEGIN
+  IF to_regclass('public.webhook_raw_payload') IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE 'REVOKE ALL ON TABLE public.webhook_raw_payload FROM PUBLIC';
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.webhook_raw_payload FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.webhook_raw_payload TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    IF r = 'momo_notifier' THEN
+      EXECUTE format('GRANT SELECT (workspace_id, expires_at) ON TABLE public.webhook_raw_payload TO %I', r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.webhook_raw_payload', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on webhook_raw_payload',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+    FOR c IN SELECT a.attname::text FROM pg_attribute a
+              WHERE a.attrelid = 'public.webhook_raw_payload'::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE'] LOOP
+        want := p = ANY (allowed)
+                OR (p = 'SELECT' AND r = 'momo_notifier' AND c IN ('workspace_id', 'expires_at'));
+        IF has_column_privilege(r, 'public.webhook_raw_payload', c, p) IS DISTINCT FROM want THEN
+          RAISE EXCEPTION 'role % must % % on webhook_raw_payload.%',
+            r, CASE WHEN want THEN 'hold' ELSE 'not hold' END, p, c;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END webhook-raw-payload-lockdown
+
+-- BEGIN personal-external-teammate-call-lockdown (#6760; ADR-0162 증보 13 PX1 ~ PX6 · ADR-0229 R87 ~ R92).
+-- Identical in the personal_external_teammate_call migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. The RLS-bound application role (momo_app) holds
+-- SELECT/INSERT/UPDATE on the three tables (no DELETE). Two cross-tenant runtime roles read ONE
+-- table, because a predicate they already run reads it: momo_worker SELECTs
+-- hosted_channel_call_policy (momo_agent::load_mention_candidates_in_tx, called by
+-- bins/momo-agent-worker/src/a2a.rs for an agent's mention) and momo_notifier SELECTs
+-- hosted_channel_call_policy (momo_outbox::teammate_call_stop_sql!, embedded in
+-- lock_woken_job_facts_in_tx, called by bins/momo-notifier/src/run_stall_sweep.rs). PUBLIC, every
+-- other runtime role and SET ROLE targets hold zero privileges. Zero new BYPASSRLS roles are created.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hosted_channel_call_policy', 'hosted_teammate_forward', 'hosted_seat_request'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r IN ('momo_worker', 'momo_notifier') AND t = 'hosted_channel_call_policy' THEN ARRAY['SELECT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END personal-external-teammate-call-lockdown
+
+-- BEGIN helper-read-channel-seq (#6870; ADR-0221 증보 2026-12-11 D8-a). Identical in the
+-- helper_read_channel_seq migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The team
+-- AI's read tools run the member search as `SET LOCAL ROLE momo_helper_read` (NOBYPASSRLS), and that
+-- search hides an empty group DM from everyone but its creator by reading
+-- channel_seq.last_readable_seq (ADR-0221 D8). This role gets column SELECT on exactly channel_id,
+-- workspace_id and last_readable_seq: not last_seq, no table-level privilege, no write. channel_seq
+-- keeps FORCE RLS and its ws_isolation policy, so the role reads its own workspace's rows only. No
+-- other role is touched here. Idempotent and order-proof (a pass before the role, the table or the
+-- column exists does nothing; the pass after lands it), and it fails loudly if the result is not
+-- what is written here.
+DO $$
+DECLARE
+  p text;
+  c text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_helper_read')
+     OR NOT EXISTS (SELECT 1 FROM pg_attribute
+                     WHERE attrelid = to_regclass('public.channel_seq')
+                       AND attname = 'last_readable_seq' AND NOT attisdropped) THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.channel_seq FROM momo_helper_read;
+  GRANT SELECT (channel_id, workspace_id, last_readable_seq) ON TABLE public.channel_seq TO momo_helper_read;
+  FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+    IF has_table_privilege('momo_helper_read', 'public.channel_seq', p) THEN
+      RAISE EXCEPTION 'role momo_helper_read must not hold % on channel_seq', p;
+    END IF;
+  END LOOP;
+  FOR c IN
+    SELECT attname::text FROM pg_attribute
+     WHERE attrelid = 'public.channel_seq'::regclass AND attnum > 0 AND NOT attisdropped
+  LOOP
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'] LOOP
+      IF has_column_privilege('momo_helper_read', 'public.channel_seq', c, p)
+         IS DISTINCT FROM (p = 'SELECT' AND c IN ('channel_id', 'workspace_id', 'last_readable_seq')) THEN
+        RAISE EXCEPTION 'role momo_helper_read must % % on channel_seq.%',
+          CASE WHEN p = 'SELECT' AND c IN ('channel_id', 'workspace_id', 'last_readable_seq')
+               THEN 'hold' ELSE 'not hold' END, p, c;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END helper-read-channel-seq
+
+-- BEGIN member-appearance-lockdown (#6667; ADR-0174 S3 · S4 · S9 2). Identical in the
+-- member_appearance migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
+-- RLS-bound API role (momo_app) holds table privileges on member_appearance (SELECT, INSERT,
+-- UPDATE, DELETE). Every BYPASSRLS runtime role (momo_relay, momo_worker, momo_notifier,
+-- momo_platform_admin) and every SET ROLE target (momo_helper_read, momo_memory) holds zero
+-- privileges. Idempotent and order-proof: a pass before the table or roles exist finishes what it
+-- can, and the pass after lands the rest.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['member_appearance'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END member-appearance-lockdown
+
 -- BEGIN event-subscription-delivery-lockdown (#6746 security review r1 M1). Identical in the
 -- event_subscription_delivery migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The

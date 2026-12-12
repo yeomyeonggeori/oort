@@ -249,16 +249,13 @@ enum SubscriptionEffect {
 
 /// Does a signed `installation` payload say this installation holds both writes the manifest asks
 /// for (`contents: write` and `pull_requests: write`)? A missing or unexpected value is `false`.
+/// The truth itself lives in `momo_settings`, shared with the worker gate's live check.
 fn write_grant_accepted(payload: &Value) -> bool {
-    let permissions = payload
-        .get("installation")
-        .and_then(|installation| installation.get("permissions"));
-    let level = |name: &str| {
-        permissions
-            .and_then(|permissions| permissions.get(name))
-            .and_then(Value::as_str)
-    };
-    level("contents") == Some("write") && level("pull_requests") == Some("write")
+    momo_settings::github_app::permissions_grant_both_writes(
+        payload
+            .get("installation")
+            .and_then(|installation| installation.get("permissions")),
+    )
 }
 
 async fn apply_installation_event(

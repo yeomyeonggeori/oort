@@ -33,6 +33,81 @@ use uuid::Uuid;
 /// panel offers them.
 pub const EVENT_KINDS: [&str; 3] = ["mention", "approval_request", "work.status_changed"];
 
+/// The closed set `event_subscription_format_ck` accepts (ADR-0233 D9 / #6714).
+pub const SUBSCRIPTION_FORMATS: [&str; 3] = ["oort", "slack", "discord"];
+
+/// Closed `disabled_reason` written when Slack/Discord signals that the
+/// webhook endpoint no longer exists (`404`/`410`/`no_service` family).
+pub const DISABLED_REASON_DESTINATION_GONE: &str = "destination_gone";
+
+/// Outbound delivery format for an event subscription (ADR-0233 D9 / #6714).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SubscriptionFormat {
+    #[default]
+    Oort,
+    Slack,
+    Discord,
+}
+
+impl SubscriptionFormat {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "oort" => Some(Self::Oort),
+            "slack" => Some(Self::Slack),
+            "discord" => Some(Self::Discord),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Oort => "oort",
+            Self::Slack => "slack",
+            Self::Discord => "discord",
+        }
+    }
+
+    /// True when the destination URL is an unsigned bearer secret that must be
+    /// AEAD-sealed at rest and masked on every management/audit/log surface.
+    pub fn seals_url(self) -> bool {
+        matches!(self, Self::Slack | Self::Discord)
+    }
+}
+
+impl std::fmt::Display for SubscriptionFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Destination payload accepted by [`create_subscription`], split by storage
+/// contract so a `slack`/`discord` row can never accidentally write plaintext
+/// into `url` or mint a signing `secret_ref`.
+#[derive(Debug, Clone, Copy)]
+pub enum SubscriptionDestination<'a> {
+    Oort {
+        url: &'a str,
+        secret_ref: &'a str,
+    },
+    Sealed {
+        format: SubscriptionFormat,
+        url_sealed: &'a [u8],
+        url_masked: &'a str,
+    },
+}
+
+/// Destination update payload for [`update_subscription`].
+#[derive(Debug, Clone, Copy)]
+pub enum UpdateDestination<'a> {
+    Oort {
+        url: &'a str,
+    },
+    Sealed {
+        url_sealed: &'a [u8],
+        url_masked: &'a str,
+    },
+}
+
 /// One accepted event kind. A newtype over the wire token rather than an enum
 /// with a `From<&str>`, because the DB constraint — not this crate — is the
 /// authority, and a value that survived [`EventKind::parse`] is one the
@@ -72,14 +147,18 @@ pub fn validated_kinds(raw: &[String]) -> Option<Vec<String>> {
     Some(kinds)
 }
 
-/// One subscription as every read returns it. **There is no `secret_ref` field**:
-/// a struct that cannot hold derivation material is one fewer place it can be
-/// serialized from.
+/// One subscription as every read returns it. **There is no `secret_ref` and
+/// no `url_sealed` field**: a struct that cannot hold derivation material or
+/// sealed destination URLs is one fewer place either can be serialized from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubscriptionRow {
     pub id: Uuid,
     pub workspace_id: Uuid,
-    pub url: String,
+    pub format: SubscriptionFormat,
+    /// Plaintext URL for `oort` format; `None` for `slack`/`discord`.
+    pub url: Option<String>,
+    /// Masked host + last 4 chars for `slack`/`discord`; `None` for `oort`.
+    pub url_masked: Option<String>,
     pub event_kinds: Vec<String>,
     pub enabled: bool,
     pub delivery_failure_count: i32,
@@ -91,16 +170,43 @@ pub struct SubscriptionRow {
     pub updated_at: DateTime<Utc>,
 }
 
-/// The column list every statement below returns, spelled once.
-const PROJECTION: &str = "id, workspace_id, url, event_kinds, enabled, \
+impl SubscriptionRow {
+    /// Non-secret destination for API responses and display: the plaintext URL
+    /// for `oort`, or `host/••••XXXX` for `slack`/`discord`.
+    pub fn display_url(&self) -> String {
+        match self.format {
+            SubscriptionFormat::Oort => self.url.clone().unwrap_or_default(),
+            SubscriptionFormat::Slack | SubscriptionFormat::Discord => self
+                .url_masked
+                .clone()
+                .unwrap_or_else(|| "••••".to_string()),
+        }
+    }
+}
+
+/// The column list every management statement below returns, spelled once.
+/// Never selects `secret_ref` or `url_sealed`.
+const PROJECTION: &str = "id, workspace_id, format, url, url_masked, event_kinds, enabled, \
      delivery_failure_count, disabled_at, disabled_reason, \
      created_by, updated_by, created_at, updated_at";
 
+fn decode_format(raw: &str) -> Result<SubscriptionFormat, sqlx::Error> {
+    SubscriptionFormat::parse(raw).ok_or_else(|| {
+        sqlx::Error::Decode(Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("unknown event_subscription format: {raw}"),
+        )))
+    })
+}
+
 fn decode(row: &sqlx::postgres::PgRow) -> Result<SubscriptionRow, sqlx::Error> {
+    let raw_format: String = row.try_get("format")?;
     Ok(SubscriptionRow {
         id: row.try_get("id")?,
         workspace_id: row.try_get("workspace_id")?,
+        format: decode_format(&raw_format)?,
         url: row.try_get("url")?,
+        url_masked: row.try_get("url_masked")?,
         event_kinds: row.try_get("event_kinds")?,
         enabled: row.try_get("enabled")?,
         delivery_failure_count: row.try_get("delivery_failure_count")?,
@@ -111,6 +217,26 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<SubscriptionRow, sqlx::Error> {
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
+}
+
+/// Look up an existing subscription's immutable format inside a tenant
+/// transaction before running format-specific URL validation on `PUT`.
+pub async fn load_subscription_format(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    subscription_id: Uuid,
+) -> Result<Option<SubscriptionFormat>, DbError> {
+    let raw: Option<String> = sqlx::query_scalar(
+        "SELECT format FROM event_subscription WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(subscription_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    raw.as_deref()
+        .map(decode_format)
+        .transpose()
+        .map_err(DbError::from)
 }
 
 /// Newest first — the ordering Swift promises and the panel renders.
@@ -132,10 +258,10 @@ pub async fn list_subscriptions(
         .map_err(DbError::from)
 }
 
-/// Insert one subscription. `secret_ref` is supplied by the caller (which also
-/// derives the one-time secret from it) rather than generated here, so the
-/// value that goes into the row and the value the response is built from are
-/// provably the same one.
+/// Insert one subscription.
+///
+/// * `oort` stores plaintext `url` + non-secret `secret_ref` (NULL `url_sealed`/`url_masked`).
+/// * `slack` and `discord` store AEAD-sealed `url_sealed` + `url_masked` (NULL `url`/`secret_ref`).
 ///
 /// A subscription created disabled records `disabled_at`/`disabled_reason` in
 /// the same insert, because `event_subscription_disable_ck` allows a disabled
@@ -144,24 +270,46 @@ pub async fn list_subscriptions(
 pub async fn create_subscription(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    url: &str,
-    secret_ref: &str,
+    destination: SubscriptionDestination<'_>,
     event_kinds: &[String],
     enabled: bool,
     actor_member_id: Uuid,
 ) -> Result<SubscriptionRow, DbError> {
+    let (format, url, url_sealed, url_masked, secret_ref) = match destination {
+        SubscriptionDestination::Oort { url, secret_ref } => (
+            SubscriptionFormat::Oort,
+            Some(url),
+            None,
+            None,
+            Some(secret_ref),
+        ),
+        SubscriptionDestination::Sealed {
+            format,
+            url_sealed,
+            url_masked,
+        } => {
+            debug_assert!(
+                format.seals_url(),
+                "sealed destination requires slack/discord format"
+            );
+            (format, None, Some(url_sealed), Some(url_masked), None)
+        }
+    };
     let row = sqlx::query(&format!(
         "INSERT INTO event_subscription \
-           (workspace_id, url, secret_ref, event_kinds, enabled, \
-            disabled_at, disabled_reason, created_by, updated_by) \
-         VALUES ($1, $2, $3, $4, $5, \
-                 CASE WHEN $5 THEN NULL ELSE clock_timestamp() END, \
-                 CASE WHEN $5 THEN NULL ELSE 'disabled_by_admin' END, \
-                 $6, $6) \
+           (workspace_id, format, url, url_sealed, url_masked, secret_ref, \
+            event_kinds, enabled, disabled_at, disabled_reason, created_by, updated_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, \
+                 CASE WHEN $8 THEN NULL ELSE clock_timestamp() END, \
+                 CASE WHEN $8 THEN NULL ELSE 'disabled_by_admin' END, \
+                 $9, $9) \
          RETURNING {PROJECTION}"
     ))
     .bind(workspace_id)
+    .bind(format.as_str())
     .bind(url)
+    .bind(url_sealed)
+    .bind(url_masked)
     .bind(secret_ref)
     .bind(event_kinds)
     .bind(enabled)
@@ -171,49 +319,67 @@ pub async fn create_subscription(
     decode(&row).map_err(DbError::from)
 }
 
-/// Partial update. `None` means "leave alone" for all three fields, which is why
-/// every clause is a `COALESCE`/`CASE` over the parameter rather than a branch
-/// in Rust: one statement means one round trip and no read-modify-write window.
+/// Partial update. `None` means "leave alone" for destination, kinds, and
+/// enabled, so one statement updates without a read-modify-write window.
 ///
 /// **Re-enabling clears the failure ledger** (`delivery_failure_count = 0`,
-/// `disabled_at`/`disabled_reason` NULL). That is Swift's behaviour and it is
-/// the only way a subscription auto-disabled by the 5xx threshold can come back
-/// — without it the very next failure would trip the threshold again.
+/// `disabled_at`/`disabled_reason` NULL).
 ///
-/// Returns `Ok(None)` when no row in this workspace has that id (a 404, not a
-/// 500).
+/// `expected_format` pins the `WHERE` predicate so a destination shape can
+/// never land on a row of the wrong format.
+#[allow(clippy::too_many_arguments)]
 pub async fn update_subscription(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     subscription_id: Uuid,
-    url: Option<&str>,
+    expected_format: SubscriptionFormat,
+    destination: Option<UpdateDestination<'_>>,
     event_kinds: Option<&[String]>,
     enabled: Option<bool>,
     actor_member_id: Uuid,
 ) -> Result<Option<SubscriptionRow>, DbError> {
+    let (url, url_sealed, url_masked) = match destination {
+        None => (None, None, None),
+        Some(UpdateDestination::Oort { url }) => {
+            debug_assert_eq!(expected_format, SubscriptionFormat::Oort);
+            (Some(url), None, None)
+        }
+        Some(UpdateDestination::Sealed {
+            url_sealed,
+            url_masked,
+        }) => {
+            debug_assert!(expected_format.seals_url());
+            (None, Some(url_sealed), Some(url_masked))
+        }
+    };
     let row = sqlx::query(&format!(
         "UPDATE event_subscription \
-            SET url = COALESCE($3, url), \
-                event_kinds = COALESCE($4, event_kinds), \
-                enabled = COALESCE($5, enabled), \
+            SET url = COALESCE($4, url), \
+                url_sealed = COALESCE($5, url_sealed), \
+                url_masked = COALESCE($6, url_masked), \
+                event_kinds = COALESCE($7, event_kinds), \
+                enabled = COALESCE($8, enabled), \
                 delivery_failure_count = CASE \
-                  WHEN $5 IS TRUE THEN 0 ELSE delivery_failure_count END, \
+                  WHEN $8 IS TRUE THEN 0 ELSE delivery_failure_count END, \
                 disabled_at = CASE \
-                  WHEN $5 IS TRUE THEN NULL \
-                  WHEN $5 IS FALSE THEN COALESCE(disabled_at, clock_timestamp()) \
+                  WHEN $8 IS TRUE THEN NULL \
+                  WHEN $8 IS FALSE THEN COALESCE(disabled_at, clock_timestamp()) \
                   ELSE disabled_at END, \
                 disabled_reason = CASE \
-                  WHEN $5 IS TRUE THEN NULL \
-                  WHEN $5 IS FALSE THEN 'disabled_by_admin' \
+                  WHEN $8 IS TRUE THEN NULL \
+                  WHEN $8 IS FALSE THEN 'disabled_by_admin' \
                   ELSE disabled_reason END, \
-                updated_by = $6, \
+                updated_by = $9, \
                 updated_at = clock_timestamp() \
-          WHERE workspace_id = $1 AND id = $2 \
+          WHERE workspace_id = $1 AND id = $2 AND format = $3 \
         RETURNING {PROJECTION}"
     ))
     .bind(workspace_id)
     .bind(subscription_id)
+    .bind(expected_format.as_str())
     .bind(url)
+    .bind(url_sealed)
+    .bind(url_masked)
     .bind(event_kinds)
     .bind(enabled)
     .bind(actor_member_id)
@@ -256,16 +422,35 @@ pub async fn delete_subscription(
 
 /// What the sender needs to deliver one payload, and nothing else.
 ///
-/// `secret_ref` is here because signing requires it. It is deliberately absent
-/// from [`SubscriptionRow`], which is what the *routes* return: the two shapes
-/// differ by exactly the one field that must never reach a response body.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `secret_ref` and `url_sealed` live here because only the sender signs or
+/// opens sealed third-party webhook URLs. Neither exists on [`SubscriptionRow`],
+/// and the hand-written [`std::fmt::Debug`] below redacts them so a `{:?}` in
+/// logs can never emit a sealed box, plaintext URL, or derivation reference.
+#[derive(Clone, PartialEq, Eq)]
 pub struct DeliveryTarget {
     pub id: Uuid,
     pub workspace_id: Uuid,
-    pub url: String,
-    pub secret_ref: String,
+    pub format: SubscriptionFormat,
+    pub url: Option<String>,
+    pub url_sealed: Option<Vec<u8>>,
+    pub url_masked: Option<String>,
+    pub secret_ref: Option<String>,
     pub enabled: bool,
+}
+
+impl std::fmt::Debug for DeliveryTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeliveryTarget")
+            .field("id", &self.id)
+            .field("workspace_id", &self.workspace_id)
+            .field("format", &self.format)
+            .field("url_masked", &self.url_masked)
+            .field("has_url", &self.url.is_some())
+            .field("has_url_sealed", &self.url_sealed.is_some())
+            .field("has_secret_ref", &self.secret_ref.is_some())
+            .field("enabled", &self.enabled)
+            .finish()
+    }
 }
 
 /// The closed set of event kinds handled by workspace outbound subscriptions
@@ -474,17 +659,21 @@ pub async fn load_delivery_target(
     subscription_id: Uuid,
 ) -> Result<Option<DeliveryTarget>, DbError> {
     let row = sqlx::query(
-        "SELECT id, workspace_id, url, secret_ref, enabled \
+        "SELECT id, workspace_id, format, url, url_sealed, url_masked, secret_ref, enabled \
            FROM event_subscription WHERE id = $1",
     )
     .bind(subscription_id)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else { return Ok(None) };
+    let raw_format: String = row.try_get("format").map_err(DbError::from)?;
     Ok(Some(DeliveryTarget {
         id: row.try_get("id").map_err(DbError::from)?,
         workspace_id: row.try_get("workspace_id").map_err(DbError::from)?,
+        format: decode_format(&raw_format).map_err(DbError::from)?,
         url: row.try_get("url").map_err(DbError::from)?,
+        url_sealed: row.try_get("url_sealed").map_err(DbError::from)?,
+        url_masked: row.try_get("url_masked").map_err(DbError::from)?,
         secret_ref: row.try_get("secret_ref").map_err(DbError::from)?,
         enabled: row.try_get("enabled").map_err(DbError::from)?,
     }))
@@ -550,6 +739,7 @@ pub async fn register_delivery_failure(
         subscription_id,
         crate::deliveries::FailureClass::ServerError,
         Some(http_status),
+        None,
         outbox_id,
         crate::deliveries::DisableRule::LegacyServer5xx,
         disable_after,
@@ -627,16 +817,62 @@ mod tests {
         );
     }
 
-    /// The one field that separates what a route may return from what the sender
-    /// needs. If `SubscriptionRow` ever grows a `secret_ref`, this stops compiling
-    /// only if someone also writes the field — so the assertion is spelled out.
+    /// The fields that separate what a route may return from what the sender
+    /// needs. Neither `secret_ref` nor `url_sealed` may ever enter `PROJECTION`.
     #[test]
-    fn the_route_projection_names_no_derivation_material() {
+    fn the_route_projection_names_no_derivation_material_or_sealed_urls() {
         assert!(
             !PROJECTION.contains("secret_ref"),
             "no management response may select secret_ref: it is answered once, at create, \
              and recomputed nowhere else"
         );
+        assert!(
+            !PROJECTION.contains("url_sealed"),
+            "no management response may select url_sealed: sealed URLs are opened only in \
+             momo-webhook-sender"
+        );
+    }
+
+    #[test]
+    fn subscription_format_parsing_is_closed_and_case_sensitive() {
+        assert_eq!(
+            SubscriptionFormat::parse("oort"),
+            Some(SubscriptionFormat::Oort)
+        );
+        assert_eq!(
+            SubscriptionFormat::parse("slack"),
+            Some(SubscriptionFormat::Slack)
+        );
+        assert_eq!(
+            SubscriptionFormat::parse("discord"),
+            Some(SubscriptionFormat::Discord)
+        );
+        assert!(!SubscriptionFormat::Oort.seals_url());
+        assert!(SubscriptionFormat::Slack.seals_url());
+        assert!(SubscriptionFormat::Discord.seals_url());
+        for bad in ["", "SLACK", "Discord", "teams", "webhook"] {
+            assert_eq!(SubscriptionFormat::parse(bad), None, "must reject {bad}");
+        }
+    }
+
+    #[test]
+    fn delivery_target_debug_redacts_sealed_url_plaintext_url_and_secret_ref() {
+        let marker_url = "https://hooks.slack.com/services/T1/B1/SECRET_MARKER_9999";
+        let marker_ref = "REF_SECRET_MARKER_1234567890123456789012345";
+        let target = DeliveryTarget {
+            id: Uuid::from_u128(1),
+            workspace_id: Uuid::from_u128(2),
+            format: SubscriptionFormat::Slack,
+            url: Some(marker_url.to_string()),
+            url_sealed: Some(marker_url.as_bytes().to_vec()),
+            url_masked: Some("hooks.slack.com/••••9999".to_string()),
+            secret_ref: Some(marker_ref.to_string()),
+            enabled: true,
+        };
+        let rendered = format!("{target:?}");
+        assert!(!rendered.contains("SECRET_MARKER_9999"), "{rendered}");
+        assert!(!rendered.contains("REF_SECRET_MARKER"), "{rendered}");
+        assert!(rendered.contains("hooks.slack.com/••••9999"), "{rendered}");
     }
 
     #[test]

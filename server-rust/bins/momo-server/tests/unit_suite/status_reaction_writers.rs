@@ -5,9 +5,10 @@
 //!   (within the next [`FOLLOW_LINES`] lines);
 //! * **follow-up** — left to the api's follow-up removal (L7 5). Only the notifier's two writes
 //!   (approval expiry, abandoned lease) may be here; a third turns this red;
-//! * **via claim** — the connector-closure and archived-channel-closure CTEs inside the gateway
-//!   claim (`momo-outbox`, which cannot see `momo-messaging`): every claim call site, and every
-//!   direct call of the archived-channel closure, calls `on_agent_jobs_released_in_tx` after it.
+//! * **via claim** — the connector-closure, teammate-call-closure, and archived-channel-closure
+//!   CTEs inside the gateway claim (`momo-outbox`, which cannot see `momo-messaging`): every claim
+//!   call site, and every direct call of the archived-channel closure, calls
+//!   `on_agent_jobs_released_in_tx` after it.
 //!
 //! A new terminal write anywhere in `crates/*/src` or `bins/*/src` that is in none of the three
 //! turns this test red. And the notifier's sources name no `status_reaction` and no `reaction`
@@ -172,11 +173,32 @@ fn the_connector_closure_inside_the_claim_is_followed_by_a_release_sweep() {
         .find(|(file, _)| file.ends_with(VIA_CLAIM))
         .expect("gateway.rs");
     let closures = production(&gateway.1).matches("UPDATE agent_run").count();
-    // The connector closure (#3938) and the archived-channel closure (ADR-0229 R22, #6666).
+    // #3938 connector closure, #6760 teammate-call closure (both run only inside the claim),
+    // and ADR-0229 R22 (#6666) archived-channel closure (runs inside the claim and hosted inbox).
     assert_eq!(
-        closures, 2,
-        "momo-outbox gateway.rs: two terminal CTEs expected"
+        closures, 3,
+        "momo-outbox gateway.rs: three terminal CTEs expected (connector · teammate call · archived channel)"
     );
+    let claim_body = production(&gateway.1);
+    let connector = claim_body
+        .find("close_connector_foreign_jobs_in_tx(&mut *conn")
+        .expect("the claim closes connector-foreign jobs");
+    let teammate = claim_body
+        .find("close_teammate_call_refused_jobs_in_tx(&mut *conn")
+        .expect("the claim closes refused teammate-call jobs");
+    assert!(
+        teammate > connector && teammate - connector < 400,
+        "the teammate-call closure sits beside the connector closure inside the claim"
+    );
+    for (file, text) in &sources {
+        if file.ends_with(VIA_CLAIM) || file.contains("momo-outbox/src/lib.rs") {
+            continue;
+        }
+        assert!(
+            !production(text).contains("close_teammate_call_refused_jobs_in_tx("),
+            "{file}: the teammate-call closure runs only inside the claim"
+        );
+    }
     let mut claims = 0;
     for (file, text) in &sources {
         if file.ends_with(VIA_CLAIM) || file.contains("momo-outbox/src/lib.rs") {

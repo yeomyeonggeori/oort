@@ -300,6 +300,62 @@ macro_rules! trial_members_stop_sql {
     };
 }
 
+/// #6760 (ADR-0162 증보 13 PX1 · PX4 · ADR-0193 D19 증보 T5 · T6): the claim-time half of
+/// the teammate-call rule. TRUE (= refuse) for the agent `ca` when it is a member's own
+/// external connection (`personal_external_owner_id`) and the job is NOT one of:
+/// the owner's own call while the owner is an active non-guest person (a job that carries no
+/// author, such as the resume job `momo_agent::resume_job_payload` queues after an approval, is
+/// the owner's when its run's stored trigger message is the owner's); or a teammate's
+/// job (`invoker_relation = 'teammate'`, server-written) whose author is still an active
+/// non-guest person **and an active non-guest member of the job's channel** (PX5 ①: a teammate
+/// who left the channel gets nothing delivered for them) and whose channel's value still lets it through — 「팀원도」, or
+/// 「확인 뒤 전달」 for a job the owner forwarded. So 「주인만」으로 돌리면 기다리던 요청의
+/// 전달은 0, and an owner who left stops everything — read live at every claim.
+macro_rules! teammate_call_stop_sql {
+    () => {
+        "(ca.personal_external_owner_id IS NOT NULL AND NOT ( \
+           EXISTS (SELECT 1 FROM member ow \
+                     JOIN workspace_membership owm \
+                       ON owm.workspace_id = ow.workspace_id AND owm.member_id = ow.id \
+                    WHERE ow.workspace_id = ca.workspace_id \
+                      AND ow.id = ca.personal_external_owner_id \
+                      AND ow.kind = 'human' AND ow.status = 'active' \
+                      AND ow.deleted_at IS NULL AND owm.role <> 'guest') \
+           AND ( \
+             lower(COALESCE(o.payload->>'author_member_id', '')) \
+               = lower(ca.personal_external_owner_id::text) \
+             OR (o.payload->>'author_member_id' IS NULL \
+                 AND o.payload->>'invoker_relation' IS NULL \
+                 AND EXISTS (SELECT 1 FROM agent_run rr \
+                               JOIN message rm \
+                                 ON rm.id = rr.trigger_message_id AND rm.channel_id = rr.channel_id \
+                              WHERE rr.workspace_id = ca.workspace_id \
+                                AND rr.id::text = lower(o.payload->>'run_id') \
+                                AND rm.author_member_id = ca.personal_external_owner_id)) \
+             OR (o.payload->>'invoker_relation' = 'teammate' \
+                 AND EXISTS (SELECT 1 FROM member tm \
+                               JOIN workspace_membership tmm \
+                                 ON tmm.workspace_id = tm.workspace_id AND tmm.member_id = tm.id \
+                              WHERE tm.workspace_id = ca.workspace_id \
+                                AND lower(tm.id::text) = lower(o.payload->>'author_member_id') \
+                                AND tm.kind = 'human' AND tm.status = 'active' \
+                                AND tm.deleted_at IS NULL AND tmm.role <> 'guest') \
+                 AND EXISTS (SELECT 1 FROM membership tms \
+                              WHERE tms.workspace_id = ca.workspace_id \
+                                AND lower(tms.channel_id::text) = lower(o.payload->>'channel_id') \
+                                AND lower(tms.member_id::text) = lower(o.payload->>'author_member_id') \
+                                AND tms.left_at IS NULL AND tms.role <> 'guest') \
+                 AND EXISTS (SELECT 1 FROM hosted_channel_call_policy p \
+                              WHERE p.workspace_id = ca.workspace_id \
+                                AND p.agent_member_id = ca.member_id \
+                                AND lower(p.channel_id::text) = lower(o.payload->>'channel_id') \
+                                AND (p.value = 'teammates' \
+                                     OR (p.value = 'confirm_first' \
+                                         AND o.payload->>'forwarded_by_owner' = 'true')))) \
+           )))"
+    };
+}
+
 /// ADR-0229 R22 (#6666): TRUE when the job `o` belongs to an archived **public or private**
 /// channel — named by its payload, or by its run (`agent_run.channel_id`, so a payload without a
 /// usable `channel_id` is judged too). A macro, like [`trial_members_stop_sql`], so the claim
@@ -349,6 +405,12 @@ o.workspace_id = $1 \
                    AND (lower(COALESCE(o.payload->>'author_member_id', '')) \
                           <> lower(ca.connector_owner_human_id::text) \
                         OR ", trial_members_stop_sql!(), ") \
+              ) \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM agent ca \
+                 WHERE ca.workspace_id = o.workspace_id \
+                   AND ca.member_id = o.partition_key \
+                   AND ", teammate_call_stop_sql!(), " \
               ) \
               AND NOT ", archived_channel_job_sql!(), " \
               AND EXISTS ( \
@@ -445,6 +507,95 @@ pub async fn retire_settled_run_hosted_jobs_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// #6760 (ADR-0162 증보 13 PX5): the stored payload of one of this agent's gateway jobs,
+/// whatever its status — what a sealed lease handle's `job_id` names. The three teammate-job
+/// guards (closed tool list · read intersection · reply place) judge from it; `None` (no such
+/// row) is judged closed for a member's own external connection by the caller.
+pub async fn hosted_job_payload_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    job_id: i64,
+) -> Result<Option<Value>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND id = $3 \
+            AND kind = 'agent_job' AND method = 'gateway' \
+            AND partition_key = $2 \
+            AND lower(payload->>'agent_member_id') = lower($2::text)",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(job_id)
+    .fetch_optional(&mut *conn)
+    .await
+}
+
+/// Why a teammate-call job was closed unclaimed (#6760): the claim predicate's teammate arm
+/// refuses it (the seat's value went back to 「주인만」, the caller left the channel or the
+/// workspace, the owner is away).
+pub const TEAMMATE_CALL_JOB_LAST_ERROR: &str = "teammate call closed; job closed";
+/// The audit action of that closure.
+pub const TEAMMATE_CALL_JOB_CLOSED_ACTION: &str = "agent.teammate_call.job_closed";
+
+/// #6760: close the pending jobs of a member's own external connection that the claim
+/// predicate's teammate arm ([`teammate_call_stop_sql`]) refuses, so they do not sit
+/// `pending` for ever. The same shape as [`close_connector_foreign_jobs_in_tx`]: one
+/// statement, only a job nobody holds, its `queued`/`paused` run cancelled, one audit row per
+/// run. Nothing is delivered by this — the predicate already refused every one of them.
+pub async fn close_teammate_call_refused_jobs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(concat!(
+        "WITH closed AS ( \
+           UPDATE outbox o \
+              SET status = 'done', processed_at = now(), last_error = $3, \
+                  lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+             FROM agent ca \
+            WHERE o.workspace_id = $1 \
+              AND o.kind = 'agent_job' \
+              AND o.method = 'gateway' \
+              AND o.status = 'pending' \
+              AND o.partition_key = $2 \
+              AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= now()) \
+              AND ca.workspace_id = o.workspace_id \
+              AND ca.member_id = o.partition_key \
+              AND ",
+        teammate_call_stop_sql!(),
+        " \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), cancelled AS ( \
+           UPDATE agent_run r \
+              SET status = 'cancelled'::run_status, \
+                  error = jsonb_build_object('code', 'teammate_call_closed', \
+                                             'reason', 'the teammate call closed before the job was taken'), \
+                  deadline_at = NULL, updated_at = now(), finished_at = now() \
+             FROM closed c \
+            WHERE r.workspace_id = c.workspace_id AND r.id::text = c.run_id \
+              AND r.status IN ('queued','paused') \
+           RETURNING r.id, r.workspace_id \
+         ), audited AS ( \
+           INSERT INTO audit_log (workspace_id, subject_member_id, action, target_type, \
+                                  target_id, run_id, detail) \
+           SELECT x.workspace_id, $2, $4, 'agent_run', x.id, x.id, \
+                  jsonb_build_object('schema', 'momo.agent.teammate_call_job_closed.v1', \
+                                     'reason', 'teammate_call_closed') \
+             FROM cancelled x \
+           RETURNING 1 \
+         ) \
+         SELECT 1"
+    ))
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(TEAMMATE_CALL_JOB_LAST_ERROR)
+    .bind(TEAMMATE_CALL_JOB_CLOSED_ACTION)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// Why a delivery job was closed unclaimed: the agent runs its owner's connected
@@ -619,6 +770,8 @@ async fn claim_gateway_jobs(
     // E3 (#3938): foreign-author jobs of a connector agent are closed first, in
     // this transaction; the predicate below refuses them regardless.
     close_connector_foreign_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
+    // #6760: the same for a member's own external connection's refused teammate jobs.
+    close_teammate_call_refused_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
     // ADR-0229 R22 (#6666): jobs of an archived channel are closed too; the predicate
     // below refuses them regardless.
     close_archived_channel_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
@@ -1137,6 +1290,12 @@ pub async fn lock_woken_job_facts_in_tx(
                       AND (lower(COALESCE(o.payload->>'author_member_id', '')) \
                              <> lower(ca.connector_owner_human_id::text) \
                            OR ", trial_members_stop_sql!(), ") \
+                 ) \
+                 AND NOT EXISTS ( \
+                   SELECT 1 FROM agent ca \
+                    WHERE ca.workspace_id = o.workspace_id \
+                      AND ca.member_id = o.partition_key \
+                      AND ", teammate_call_stop_sql!(), " \
                  ) \
                  AND EXISTS ( \
                    SELECT 1 FROM member m \

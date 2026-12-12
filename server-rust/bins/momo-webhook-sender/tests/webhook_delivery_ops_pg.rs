@@ -7,6 +7,7 @@
 //! | `a_redelivery_has_a_new_delivery_id_the_same_event_id_and_says_so` | the new row reusing the old id, a changed event, the `X-Momo-Redelivery` marker dropped, or a non-failed / out-of-window row being re-deliverable |
 //! | `during_an_overlap_both_signatures_ride_and_after_it_only_the_new_one` | the previous secret not signing during the overlap, or still signing after it |
 //! | `the_disable_rule_by_failure_class` | any cell of the class table (410 at once, 4xx/timeout/5xx counted, 429 not, success resets) |
+//! | `a_gone_adapter_endpoint_is_switched_off_once_through_the_one_ledger` | a Slack/Discord gone endpoint switched off by a second path (two audit lines), the #6751 audit fields (`provider_code`, `url_masked`) dropped, or a disabled subscription sent to again |
 //! | `purge_removes_only_finished_rows_past_retention` | the purge naming `pending` / `processing` (rows with an old `processed_at` included), or ignoring the window |
 //! | `only_the_sender_role_rewrites_or_purges_the_delivery_log` | the log table's role lockdown widened (worker/notifier reach it, the api updates or deletes) or narrowed (the sender cannot advance or purge, the api cannot insert), or the policy erroring on an unbound tenant |
 //! | `a_send_never_starts_on_an_expired_lease` | the lease renewal before the send removed |
@@ -33,7 +34,11 @@ use momo_db::sqlx;
 use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_test_support::{ensure_schema_and_roles as ensure_schema, superuser_pool};
-use momo_webhook::{DeliveryAttempt, DeliveryOutcome, DisableRule, OutboundUrl, PendingDelivery};
+use momo_webhook::{
+    create_subscription, masked_subscription_url, seal_subscription_url, validated_url_for_format,
+    DeliveryAttempt, DeliveryOutcome, DisableRule, OutboundUrl, PendingDelivery,
+    SubscriptionDestination, SubscriptionFormat, DISABLED_REASON_DESTINATION_GONE,
+};
 use momo_webhook_sender::delivery::{
     classify, request_headers, DeliveryResult, OutboundRequest, WebhookTransport, TIMEOUT_REASON,
 };
@@ -174,6 +179,20 @@ impl WebhookTransport for ScriptedTransport {
         _delivery_id: &str,
         _event_kind: &str,
         _secret: &str,
+        _body: &[u8],
+    ) -> DeliveryResult {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(DeliveryResult::Ok(200))
+    }
+
+    async fn deliver_adapter(
+        &self,
+        _format: SubscriptionFormat,
+        _url: &OutboundUrl,
         _body: &[u8],
     ) -> DeliveryResult {
         self.calls.fetch_add(1, Ordering::SeqCst);
@@ -809,6 +828,121 @@ async fn the_disable_rule_by_failure_class() {
     );
     sender.drain_once().await.expect("drain legacy");
     assert_eq!(ledger(&su, legacy).await, (0, true, None));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #6746 migration"]
+async fn a_gone_adapter_endpoint_is_switched_off_once_through_the_one_ledger() {
+    // Under both rules: the legacy rule switched a gone Slack/Discord endpoint
+    // off before #6746 (#6751), and still does.
+    for rule in [
+        DisableRule::ConsecutiveFailures,
+        DisableRule::LegacyServer5xx,
+    ] {
+        gone_adapter_endpoint_once(rule).await;
+    }
+}
+
+async fn gone_adapter_endpoint_once(rule: DisableRule) {
+    ensure_schema();
+    let su = superuser_pool().await;
+    let tenant = seed(&su).await;
+    focus(&su, tenant.workspace).await;
+
+    // A Slack destination (#6751): sealed URL, masked form on the row.
+    let raw = "https://hooks.slack.com/services/T11111111/B22222222/GONE_ONCE_MARKER_7777";
+    let parsed = validated_url_for_format(raw, SubscriptionFormat::Slack, false).expect("url");
+    let sealed = seal_subscription_url(
+        &parsed.absolute,
+        TEST_MASTER_KEY,
+        tenant.workspace,
+        SubscriptionFormat::Slack,
+    )
+    .expect("seal");
+    let masked = masked_subscription_url(&parsed);
+    let sub = {
+        let mut conn = su.acquire().await.expect("conn");
+        create_subscription(
+            &mut conn,
+            tenant.workspace,
+            SubscriptionDestination::Sealed {
+                format: SubscriptionFormat::Slack,
+                url_sealed: &sealed,
+                url_masked: &masked,
+            },
+            &["mention".to_string()],
+            true,
+            tenant.member,
+        )
+        .await
+        .expect("create slack subscription")
+        .id
+    };
+
+    post_mention(&su, &tenant, 1, "gone once").await;
+    let sender = WebhookSender::new(
+        su.clone(),
+        ScriptedTransport::new(vec![DeliveryResult::EndpointGone {
+            status: 400,
+            provider_code: Some("no_service"),
+            reason: "slack webhook gone (no_service)".to_string(),
+        }]),
+        {
+            let mut cfg = config();
+            cfg.disable_rule = rule;
+            cfg
+        },
+    );
+    let stats = sender.drain_once().await.expect("drain gone");
+    assert_eq!((stats.failed, stats.requeued), (1, 0), "{stats:?}");
+    let (_, enabled, reason) = ledger(&su, sub).await;
+    assert!(
+        !enabled,
+        "a gone endpoint switches the subscription off at once"
+    );
+    assert_eq!(reason.as_deref(), Some(DISABLED_REASON_DESTINATION_GONE));
+
+    // A second event for the same (now off) destination sends nothing and adds
+    // no second audit line.
+    post_mention(&su, &tenant, 2, "after gone").await;
+    let again = sender.drain_once().await.expect("drain after gone");
+    assert_eq!((again.delivered, again.failed), (0, 0), "{again:?}");
+
+    let audits: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE action = 'event_subscription.auto_disabled' AND target_id = $1",
+    )
+    .bind(sub)
+    .fetch_all(&su)
+    .await
+    .expect("auto-disable audits");
+    assert_eq!(
+        audits.len(),
+        1,
+        "one gone endpoint, one audit line: {audits:?}"
+    );
+    let audit = &audits[0];
+    // #6751's shape and #6746's, on the one line.
+    assert_eq!(audit["reason"], DISABLED_REASON_DESTINATION_GONE);
+    assert_eq!(audit["provider_code"], "no_service");
+    assert_eq!(audit["url_masked"], masked.as_str());
+    assert_eq!(audit["format"], "slack");
+    assert_eq!(audit["failure_class"], "gone");
+    assert_eq!(audit["last_status"], 400);
+    let rendered = audit.to_string();
+    assert!(!rendered.contains("GONE_ONCE_MARKER"), "{rendered}");
+    assert!(!rendered.contains("T11111111"), "{rendered}");
+
+    let line: (String, Option<String>) = sqlx::query(
+        "SELECT outcome, failure_class FROM event_subscription_delivery \
+          WHERE subscription_id = $1 AND attempts > 0 ORDER BY created_at LIMIT 1",
+    )
+    .bind(sub)
+    .fetch_one(&su)
+    .await
+    .map(|row| (row.get(0), row.get(1)))
+    .expect("delivery log line");
+    assert_eq!(line, ("failed".to_string(), Some("gone".to_string())));
 }
 
 #[tokio::test]

@@ -47,9 +47,12 @@
 //!   operator-supplied URL would make invariant #2 unprovable from its
 //!   dependency graph.
 
+pub mod agent_events;
 pub mod config;
 pub mod delivery;
 pub mod doorbell;
+pub mod format;
+pub mod pacer;
 
 use std::future::Future;
 use std::time::Duration;
@@ -57,22 +60,25 @@ use std::time::Duration;
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::PgPool;
 use momo_outbox::{
-    backoff_seconds, claim_webhook_delivery_batch, clamp_webhook_lease_seconds, mark_done_in_tx,
-    mark_failed_in_tx, purge_finished_webhook_deliveries, reclaim_stuck_webhook_deliveries,
-    renew_webhook_lease, requeue_in_tx, ClaimedWebhookDelivery, MAX_WEBHOOK_LEASE_SECONDS,
-    NOTIFY_CHANNEL,
+    backoff_seconds, claim_webhook_delivery_batch, clamp_webhook_lease_seconds,
+    defer_for_rate_limit_in_tx, mark_done_in_tx, mark_failed_in_tx,
+    purge_finished_webhook_deliveries, reclaim_stuck_webhook_deliveries, renew_webhook_lease,
+    requeue_in_tx, ClaimedWebhookDelivery, MAX_WEBHOOK_LEASE_SECONDS, NOTIFY_CHANNEL,
 };
 use momo_webhook::{
     DeliveryAttempt, DeliveryEventScope, DeliveryOutcome, DeliveryScopeRejection, DeliveryTarget,
-    DisableRule, FailureClass, FailureDecision, RegisteredFailure, PING_EVENT_KIND,
+    DisableRule, FailureClass, FailureDecision, RegisteredFailure, SubscriptionFormat,
+    PING_EVENT_KIND,
 };
 use serde::Deserialize;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 pub use config::SenderConfig;
 pub use delivery::{
-    DeliveryResult, DoorbellTransport, OutboundRequest, SafeWebhookTransport, WebhookTransport,
+    classify_adapter_response, DeliveryResult, DoorbellTransport, OutboundRequest, RateLimitHint,
+    SafeWebhookTransport, WebhookTransport,
 };
 
 /// #6746: how often finished deliveries past retention are purged.
@@ -81,6 +87,8 @@ const PURGE_INTERVAL: Duration = Duration::from_secs(600);
 const PURGE_BATCH: i64 = 500;
 const PURGE_MAX_BATCHES: usize = 20;
 pub use doorbell::{DoorbellDrainStats, DoorbellWorker};
+pub use format::{format_delivery_body, FormatError, FormattedDelivery};
+pub use pacer::{PaceDecision, SubscriptionPacer};
 
 /// The `momo.webhook_delivery.v1` envelope migration 033 enqueues.
 ///
@@ -135,6 +143,7 @@ pub struct WebhookSender<T: WebhookTransport> {
     pool: PgPool,
     transport: T,
     config: SenderConfig,
+    pacer: SubscriptionPacer,
 }
 
 impl WebhookSender<SafeWebhookTransport> {
@@ -148,10 +157,13 @@ impl WebhookSender<SafeWebhookTransport> {
             .await?;
         let transport =
             SafeWebhookTransport::new(config.allow_development_http, config.request_timeout);
+        let pacer =
+            SubscriptionPacer::new(config.adapter_min_interval, config.adapter_max_inline_wait);
         Ok(WebhookSender {
             pool,
             transport,
             config,
+            pacer,
         })
     }
 }
@@ -159,10 +171,13 @@ impl WebhookSender<SafeWebhookTransport> {
 impl<T: WebhookTransport> WebhookSender<T> {
     /// Build from an existing pool + transport (conformance tests).
     pub fn new(pool: PgPool, transport: T, config: SenderConfig) -> Self {
+        let pacer =
+            SubscriptionPacer::new(config.adapter_min_interval, config.adapter_max_inline_wait);
         WebhookSender {
             pool,
             transport,
             config,
+            pacer,
         }
     }
 
@@ -299,7 +314,9 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 return Settlement::Requeued;
             }
         };
-
+        // Tenant boundary defense-in-depth: an outbox row must belong to the
+        // same workspace as the subscription row before anything else (scope
+        // checks, opening sealed URLs, sending).
         if target.workspace_id != row.workspace_id {
             tracing::warn!(
                 outbox_id = row.id,
@@ -364,6 +381,17 @@ impl<T: WebhookTransport> WebhookSender<T> {
                     .await;
             }
             return Settlement::Skipped;
+        }
+        if target.format.seals_url() && !self.config.adapters_enabled {
+            return self
+                .settle_without_send(
+                    &row,
+                    &log,
+                    &event_kind,
+                    Terminal::Done("outbound adapters disabled".to_string()),
+                    Settlement::Skipped,
+                )
+                .await;
         }
 
         // #6690 send-time double-check, for every row that carries an event from a
@@ -461,27 +489,104 @@ impl<T: WebhookTransport> WebhookSender<T> {
             }
         }
 
-        // SHAPE only. The address policy belongs immediately before the socket
-        // (`SafeWebhookTransport::checked_address`), because a name that
-        // resolved publicly when the admin saved it can resolve to
-        // 169.254.169.254 by the time this row drains — a check here would be
-        // the wrong one, run at the wrong moment, in a second place. What this
-        // parse buys is the host for the audit line and a permanent failure for
-        // a stored string that can never be a request at all.
-        let Ok(url) =
-            momo_webhook::parse_outbound_url(&target.url, self.config.allow_development_http)
-        else {
-            self.settle_alone(
-                row.id,
-                row.lease_owner,
-                Terminal::Failed("stored destination is not a permitted URL".to_string()),
-            )
-            .await;
-            return Settlement::Failed;
+        // Resolve the destination URL and validate format + host/path before
+        // any formatting or pacing. Plaintext sealed URLs are never logged.
+        let url = match target.format {
+            SubscriptionFormat::Oort => {
+                let Some(raw_url) = target.url.as_deref() else {
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Failed("oort subscription missing destination URL".to_string()),
+                    )
+                    .await;
+                    return Settlement::Failed;
+                };
+                // SHAPE only. The address policy belongs immediately before the
+                // socket (`SafeWebhookTransport::checked_address`), because a name
+                // that resolved publicly when the admin saved it can resolve to
+                // 169.254.169.254 by the time this row drains — a check here would
+                // be the wrong one, run at the wrong moment, in a second place.
+                // What this parse buys is the host for the audit line and a
+                // permanent failure for a stored string that can never be a
+                // request at all.
+                match momo_webhook::parse_outbound_url(raw_url, self.config.allow_development_http)
+                {
+                    Ok(url) => url,
+                    Err(_) => {
+                        self.settle_alone(
+                            row.id,
+                            row.lease_owner,
+                            Terminal::Failed(
+                                "stored destination is not a permitted URL".to_string(),
+                            ),
+                        )
+                        .await;
+                        return Settlement::Failed;
+                    }
+                }
+            }
+            SubscriptionFormat::Slack | SubscriptionFormat::Discord => {
+                let Some(sealed) = target.url_sealed.as_deref() else {
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Failed("sealed destination missing".to_string()),
+                    )
+                    .await;
+                    return Settlement::Failed;
+                };
+                let opened = match momo_webhook::open_subscription_url(
+                    sealed,
+                    &self.config.signing_master_key,
+                    row.workspace_id,
+                    target.format,
+                ) {
+                    Ok(opened) => opened,
+                    Err(_) => {
+                        tracing::error!(
+                            outbox_id = row.id,
+                            subscription_id = %target.id,
+                            format = target.format.as_str(),
+                            destination = target.url_masked.as_deref().unwrap_or("masked"),
+                            "failed to open sealed webhook destination"
+                        );
+                        self.settle_alone(
+                            row.id,
+                            row.lease_owner,
+                            Terminal::Failed("sealed destination could not be opened".to_string()),
+                        )
+                        .await;
+                        return Settlement::Failed;
+                    }
+                };
+                // Delivery-time format/host/path re-validation (always strict HTTPS).
+                match momo_webhook::validated_url_for_format(&opened, target.format, false) {
+                    Ok(url) => url,
+                    Err(_) => {
+                        tracing::warn!(
+                            outbox_id = row.id,
+                            subscription_id = %target.id,
+                            format = target.format.as_str(),
+                            destination = target.url_masked.as_deref().unwrap_or("masked"),
+                            "opened sealed destination failed host/path validation"
+                        );
+                        self.settle_alone(
+                            row.id,
+                            row.lease_owner,
+                            Terminal::Failed(
+                                "stored destination is not a permitted URL".to_string(),
+                            ),
+                        )
+                        .await;
+                        return Settlement::Failed;
+                    }
+                }
+            }
         };
 
-        let body = match serde_json::to_vec(&payload.event) {
-            Ok(body) => body,
+        let formatted = match format_delivery_body(target.format, &payload.event) {
+            Ok(formatted) => formatted,
             Err(error) => {
                 self.settle_alone(
                     row.id,
@@ -493,34 +598,75 @@ impl<T: WebhookTransport> WebhookSender<T> {
             }
         };
 
-        let secret =
-            momo_webhook::outbound_secret(&self.config.signing_master_key, &target.secret_ref);
-        // #6746: while a rotated secret's overlap is open, the previous secret
-        // signs too, so a receiver still holding it keeps verifying.
-        let previous = match self.load_previous_secret_ref(target.id).await {
-            Ok(previous) => previous.map(|reference| {
-                momo_webhook::outbound_secret(&self.config.signing_master_key, &reference)
-            }),
-            Err(error) => {
-                tracing::error!(outbox_id = row.id, error = %error, "previous secret lookup failed");
-                self.settle_alone(
-                    row.id,
-                    row.lease_owner,
-                    Terminal::Requeue("previous secret lookup failed".to_string()),
-                )
-                .await;
-                return Settlement::Requeued;
+        // #6746: an oort subscription signs with its current secret and, while a
+        // rotated secret's overlap is open, the previous one too, so a receiver
+        // still holding it keeps verifying. Slack and Discord carry no secret.
+        let signing = match target.format {
+            SubscriptionFormat::Oort => {
+                let Some(secret_ref) = target.secret_ref.as_deref() else {
+                    self.settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::Failed("oort subscription missing signing reference".to_string()),
+                    )
+                    .await;
+                    return Settlement::Failed;
+                };
+                let secret =
+                    momo_webhook::outbound_secret(&self.config.signing_master_key, secret_ref);
+                let previous = match self.load_previous_secret_ref(target.id).await {
+                    Ok(previous) => previous.map(|reference| {
+                        momo_webhook::outbound_secret(&self.config.signing_master_key, &reference)
+                    }),
+                    Err(error) => {
+                        tracing::error!(outbox_id = row.id, error = %error, "previous secret lookup failed");
+                        self.settle_alone(
+                            row.id,
+                            row.lease_owner,
+                            Terminal::Requeue("previous secret lookup failed".to_string()),
+                        )
+                        .await;
+                        return Settlement::Requeued;
+                    }
+                };
+                Some((secret, previous))
             }
+            SubscriptionFormat::Slack | SubscriptionFormat::Discord => None,
         };
-        let mut secrets: Vec<&str> = vec![secret.as_str()];
-        if let Some(previous) = previous.as_deref() {
-            secrets.push(previous);
+
+        // Per-subscription pacing (1 msg/sec baseline for Slack/Discord plus
+        // dynamic 429 / Discord X-RateLimit-* cooldowns).
+        match self
+            .pacer
+            .plan(target.id, Instant::now(), target.format.seals_url())
+        {
+            PaceDecision::Proceed => {}
+            PaceDecision::WaitInline(wait) => {
+                tokio::time::sleep(wait).await;
+            }
+            PaceDecision::Defer { delay_seconds } => {
+                if self
+                    .settle_alone(
+                        row.id,
+                        row.lease_owner,
+                        Terminal::DeferRateLimit {
+                            seconds: delay_seconds,
+                            reason: format!("rate-limit pacing ({delay_seconds}s)"),
+                        },
+                    )
+                    .await
+                {
+                    return Settlement::Requeued;
+                }
+                return Settlement::LeaseLost;
+            }
         }
 
         // #6746: never send on a lease that might run out mid-send. The renewal
         // is fenced on this process's lease and fails once the lease has
         // expired (the row may already be another sender's); the send below is
-        // bounded by the same budget the renewal covers.
+        // bounded by the same budget the renewal covers. It runs after the
+        // pacer's inline wait, so that wait cannot eat the renewed lease.
         let send_budget = self.send_budget();
         if !self
             .renew_lease(&row, send_budget + config::LEASE_MARGIN)
@@ -534,25 +680,42 @@ impl<T: WebhookTransport> WebhookSender<T> {
         }
 
         let delivery_id = row.id.to_string();
-        let request = OutboundRequest {
-            delivery_id: &delivery_id,
-            event_kind: &event_kind,
-            secrets: &secrets,
-            body: &body,
-            redelivery: payload.redelivery_of.is_some(),
-        };
         let started = std::time::Instant::now();
-        let result =
-            match tokio::time::timeout(send_budget, self.transport.deliver_with(&url, &request))
-                .await
-            {
-                Ok(result) => result,
-                Err(_elapsed) => DeliveryResult::Transient {
-                    reason: delivery::TIMEOUT_REASON.to_string(),
-                    status: None,
-                },
-            };
+        let send = async {
+            match &signing {
+                Some((secret, previous)) => {
+                    let mut secrets: Vec<&str> = vec![secret.as_str()];
+                    if let Some(previous) = previous.as_deref() {
+                        secrets.push(previous);
+                    }
+                    let request = OutboundRequest {
+                        delivery_id: &delivery_id,
+                        event_kind: &event_kind,
+                        secrets: &secrets,
+                        body: &formatted.body,
+                        redelivery: payload.redelivery_of.is_some(),
+                    };
+                    self.transport.deliver_with(&url, &request).await
+                }
+                None => {
+                    self.transport
+                        .deliver_adapter(target.format, &url, &formatted.body)
+                        .await
+                }
+            }
+        };
+        let result = match tokio::time::timeout(send_budget, send).await {
+            Ok(result) => result,
+            Err(_elapsed) => DeliveryResult::Transient {
+                reason: delivery::TIMEOUT_REASON.to_string(),
+                status: None,
+            },
+        };
         let duration_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
+
+        if let Some(delay) = result.rate_limit_delay() {
+            self.pacer.observe_delay(target.id, Instant::now(), delay);
+        }
 
         // #1204 — record that the payload left, before deciding what the queue
         // does next. The mention/approval projections carry the message BODY to
@@ -567,7 +730,8 @@ impl<T: WebhookTransport> WebhookSender<T> {
         let settlement = if is_test {
             self.settle_test(&row, &result).await
         } else {
-            self.settle_result(&row, &target, &result, class).await
+            self.settle_result(&row, &target, &url.host, &result, class)
+                .await
         };
         if settlement != Settlement::LeaseLost {
             self.record_log(
@@ -617,17 +781,22 @@ impl<T: WebhookTransport> WebhookSender<T> {
         result: &DeliveryResult,
     ) -> Settlement {
         let (terminal, settlement) = match result {
-            DeliveryResult::Ok(_) => (Terminal::Done("test".to_string()), Settlement::Delivered),
+            DeliveryResult::Ok(_) | DeliveryResult::OkWithRateLimit { .. } => {
+                (Terminal::Done("test".to_string()), Settlement::Delivered)
+            }
             DeliveryResult::ServerFailure(status) => (
                 Terminal::Failed(format!("test: HTTP {status}")),
                 Settlement::Failed,
             ),
-            DeliveryResult::Transient { reason, .. } | DeliveryResult::Permanent { reason, .. } => {
-                (
-                    Terminal::Failed(format!("test: {reason}")),
-                    Settlement::Failed,
-                )
-            }
+            // A test never touches the ledger: a gone endpoint or a 429 answered
+            // to a ping fails the ping and leaves the subscription as it is.
+            DeliveryResult::Transient { reason, .. }
+            | DeliveryResult::Permanent { reason, .. }
+            | DeliveryResult::RateLimited { reason, .. }
+            | DeliveryResult::EndpointGone { reason, .. } => (
+                Terminal::Failed(format!("test: {reason}")),
+                Settlement::Failed,
+            ),
         };
         if self.settle_alone(row.id, row.lease_owner, terminal).await {
             settlement
@@ -641,6 +810,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
         &self,
         row: &ClaimedWebhookDelivery,
         target: &DeliveryTarget,
+        host: &str,
         result: &DeliveryResult,
         class: Option<FailureClass>,
     ) -> Settlement {
@@ -655,15 +825,70 @@ impl<T: WebhookTransport> WebhookSender<T> {
             };
         };
         let rule = self.config.disable_rule;
-        if momo_webhook::failure_decision(rule, class) != FailureDecision::Ignore {
+        let decision = momo_webhook::failure_decision(rule, class);
+        if decision != FailureDecision::Ignore {
+            if let DeliveryResult::EndpointGone {
+                status,
+                provider_code,
+                ..
+            } = result
+            {
+                tracing::warn!(
+                    outbox_id = row.id,
+                    subscription_id = %target.id,
+                    format = target.format.as_str(),
+                    destination = target.url_masked.as_deref().unwrap_or(host),
+                    http_status = status,
+                    provider_code = provider_code.unwrap_or("none"),
+                    "webhook endpoint gone; disabling subscription"
+                );
+            }
             return self
                 .settle_counted_failure(row, target, result, class)
                 .await;
         }
         // Not counted against the subscription: the queue row alone moves.
         let terminal = match result {
-            DeliveryResult::Ok(_) => Terminal::Done("delivered".to_string()),
-            DeliveryResult::Permanent { reason, .. } => Terminal::Failed(reason.clone()),
+            DeliveryResult::Ok(_) | DeliveryResult::OkWithRateLimit { .. } => {
+                Terminal::Done("delivered".to_string())
+            }
+            DeliveryResult::Permanent { reason, .. }
+            | DeliveryResult::EndpointGone { reason, .. } => Terminal::Failed(reason.clone()),
+            // A 429 (ADR-0233 D9 / #6714): wait what the destination asked, and
+            // never count it against the subscription.
+            DeliveryResult::RateLimited {
+                retry_after_seconds,
+                reason,
+                ..
+            } => {
+                let seconds = retry_after_seconds
+                    .unwrap_or_else(|| backoff_seconds(row.attempts))
+                    .clamp(1, delivery::MAX_RETRY_AFTER_SECONDS);
+                // Always record the 429 cooldown in the pacer (even when
+                // Retry-After was absent and we fell back to backoff) so
+                // subsequent queued rows for the same subscription wait too.
+                self.pacer.observe_delay(
+                    target.id,
+                    Instant::now(),
+                    std::time::Duration::from_secs(seconds as u64),
+                );
+                if row.attempts >= self.config.max_attempts {
+                    Terminal::Failed(format!("max attempts: {reason}"))
+                } else {
+                    tracing::info!(
+                        outbox_id = row.id,
+                        subscription_id = %target.id,
+                        format = target.format.as_str(),
+                        destination = target.url_masked.as_deref().unwrap_or(host),
+                        retry_after_seconds = seconds,
+                        "webhook delivery rate limited; requeuing without counting failure"
+                    );
+                    Terminal::Backoff {
+                        seconds,
+                        reason: reason.clone(),
+                    }
+                }
+            }
             DeliveryResult::Transient { reason, .. }
                 if row.attempts >= self.config.max_attempts =>
             {
@@ -683,7 +908,9 @@ impl<T: WebhookTransport> WebhookSender<T> {
         };
         let settlement = match &terminal {
             Terminal::Failed(_) => Settlement::Failed,
-            Terminal::Backoff { .. } | Terminal::Requeue(_) => Settlement::Requeued,
+            Terminal::Backoff { .. } | Terminal::DeferRateLimit { .. } | Terminal::Requeue(_) => {
+                Settlement::Requeued
+            }
             Terminal::Done(_) => Settlement::Delivered,
         };
         if self.settle_alone(row.id, row.lease_owner, terminal).await {
@@ -824,9 +1051,19 @@ impl<T: WebhookTransport> WebhookSender<T> {
         let status = result.delivered_status();
         let (retryable, reason) = match result {
             DeliveryResult::ServerFailure(status) => (true, format!("HTTP {status}")),
-            DeliveryResult::Transient { reason, .. } => (true, reason.clone()),
-            DeliveryResult::Permanent { reason, .. } => (false, reason.clone()),
-            DeliveryResult::Ok(status) => (false, format!("HTTP {status}")),
+            DeliveryResult::Transient { reason, .. }
+            | DeliveryResult::RateLimited { reason, .. } => (true, reason.clone()),
+            DeliveryResult::Permanent { reason, .. }
+            | DeliveryResult::EndpointGone { reason, .. } => (false, reason.clone()),
+            DeliveryResult::Ok(status) | DeliveryResult::OkWithRateLimit { status, .. } => {
+                (false, format!("HTTP {status}"))
+            }
+        };
+        // Slack's or Discord's own word for a gone endpoint (#6751), carried
+        // into the one audit line that says the subscription was switched off.
+        let provider_code = match result {
+            DeliveryResult::EndpointGone { provider_code, .. } => *provider_code,
+            _ => None,
         };
 
         let outcome: Result<Settlement, momo_db::DbError> = async {
@@ -836,6 +1073,7 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 subscription_id,
                 class,
                 status.map(i32::from),
+                provider_code,
                 outbox_id,
                 rule,
                 disable_after,
@@ -1038,6 +1276,10 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 Terminal::Backoff { seconds, reason } => {
                     requeue_in_tx(&mut conn, outbox_id, lease_owner, *seconds, reason).await?
                 }
+                Terminal::DeferRateLimit { seconds, reason } => {
+                    defer_for_rate_limit_in_tx(&mut conn, outbox_id, lease_owner, *seconds, reason)
+                        .await?
+                }
                 Terminal::Requeue(reason) => {
                     requeue_in_tx(&mut conn, outbox_id, lease_owner, 1, reason).await?
                 }
@@ -1089,7 +1331,8 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
         let (wake_tx, mut wake_rx) = mpsc::channel::<()>(1);
         let listener = tokio::spawn(listen_loop(self.config.database_url.clone(), wake_tx));
-        let heartbeat = tokio::spawn(heartbeat_loop(self.pool.clone()));
+        let (heartbeat_stop, heartbeat_stopped) = watch::channel(false);
+        let heartbeat = tokio::spawn(heartbeat_loop(self.pool.clone(), heartbeat_stopped));
 
         let mut ticker = tokio::time::interval(self.config.poll_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -1119,7 +1362,13 @@ impl<T: WebhookTransport> WebhookSender<T> {
             self.drain_to_empty().await;
         }
 
-        heartbeat.abort();
+        // Stop the heartbeat between beats, never inside one (#6867). A task
+        // aborted while `pool.begin()` waits for BEGIN gives its connection back
+        // to this shared pool still inside that transaction (sqlx 0.8 does not
+        // roll it back), and every later autocommit write on that connection is
+        // then never committed. The listener owns its own connection.
+        let _ = heartbeat_stop.send(true);
+        let _ = heartbeat.await;
         listener.abort();
         tracing::info!("webhook sender stopped");
     }
@@ -1146,11 +1395,17 @@ async fn beat_webhook_sender_heartbeat(
     Ok(update)
 }
 
-async fn heartbeat_loop(pool: PgPool) {
+async fn heartbeat_loop(pool: PgPool, mut stop: watch::Receiver<bool>) {
     let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        ticker.tick().await;
+        tokio::select! {
+            _ = ticker.tick() => {}
+            _ = stop.changed() => return,
+        }
+        if *stop.borrow() {
+            return;
+        }
         if let Err(error) = beat_webhook_sender_heartbeat(&pool).await {
             tracing::warn!(error = %error, "webhook sender heartbeat upsert failed");
         }
@@ -1178,6 +1433,7 @@ enum Terminal {
     Done(String),
     Failed(String),
     Backoff { seconds: i64, reason: String },
+    DeferRateLimit { seconds: i64, reason: String },
     Requeue(String),
 }
 
@@ -1289,8 +1545,11 @@ mod tests {
         let deliver_pos = source
             .find(".deliver_with(&url,")
             .expect("transport.deliver_with call must exist");
+        let adapter_pos = source
+            .find(".deliver_adapter(target.format, &url,")
+            .expect("transport.deliver_adapter call must exist");
         assert!(
-            scope_pos < check_pos && check_pos < deliver_pos,
+            scope_pos < check_pos && check_pos < deliver_pos && check_pos < adapter_pos,
             "scope extraction and DB eligibility double-check must precede transport.deliver"
         );
         assert!(

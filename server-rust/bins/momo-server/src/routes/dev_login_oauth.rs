@@ -80,10 +80,10 @@ use axum::{Extension, Json};
 use momo_auth::{
     active_workspace_role, approve_dev_login_request_with_policy_in_tx,
     count_live_dev_lineages_in_tx, deny_dev_login_request_in_tx, dev_login_code_workspace_id,
-    dev_login_request_key, dev_refresh_workspace_id, dev_token_workspace_id,
-    has_active_realtime_credential, load_workspace_dev_access_policy_in_tx,
-    lock_dev_login_code_in_tx, normalized_current_password, normalized_dev_device_name,
-    normalized_dev_scopes, redeem_dev_login_code_with_policy_in_tx,
+    dev_login_request_key, dev_refresh_workspace_id, dev_role_allows_scopes,
+    dev_scope_combination_error, dev_token_workspace_id, has_active_realtime_credential,
+    load_workspace_dev_access_policy_in_tx, lock_dev_login_code_in_tx, normalized_current_password,
+    normalized_dev_device_name, normalized_dev_scopes, redeem_dev_login_code_with_policy_in_tx,
     resolve_dev_login_revocation_target_in_tx, revoke_dev_credential_in_tx,
     revoke_dev_login_lineage_in_tx, sign_dev_login_request, verify_current_password_in_tx,
     verify_dev_login_request, DevLoginApproval, DevLoginRedeem, DevLoginRefusal,
@@ -121,9 +121,10 @@ use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
 use crate::routes::dev_access::{
     log_password_budget_full, password_recheck_exhausted, password_recheck_key,
     password_recheck_window, refund_password_recheck, refuse_developer_token,
-    reserve_password_recheck, scope_capped_bad_request, too_many_password_failures, AUDIT_REVOKED,
-    AUDIT_TARGET, CODE_ACCESS_DENIED, CODE_CREDENTIAL_LIMIT, CODE_PASSWORD_INCORRECT,
-    CODE_PASSWORD_UNAVAILABLE, SCHEMA_REVOKED,
+    reserve_password_recheck, role_scope_denied_bad_request, scope_capped_bad_request,
+    scope_combination_bad_request, too_many_password_failures, AUDIT_REVOKED, AUDIT_TARGET,
+    CODE_ACCESS_DENIED, CODE_CREDENTIAL_LIMIT, CODE_PASSWORD_INCORRECT, CODE_PASSWORD_UNAVAILABLE,
+    SCHEMA_REVOKED,
 };
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, require_human, settle_db, workspace_scope, DbRejectable,
@@ -131,7 +132,7 @@ use crate::routes::shared::{
 use crate::AppState;
 
 /// `scopes_supported` of this arm in the authorization-server metadata.
-pub(super) const SCOPES_SUPPORTED: [&str; 5] = DEV_SCOPES;
+pub(super) const SCOPES_SUPPORTED: [&str; 10] = DEV_SCOPES;
 
 /// Refusal codes a client branches on (`error.code`). The three the card route already
 /// speaks are re-used from there so each sentence has one source.
@@ -572,7 +573,7 @@ async fn preview_inner(
                 // screen it could never act on.
                 let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
                 let role = active_workspace_role(conn, workspace_id, member_id).await?;
-                let Some(role) = role.filter(|role| ws_policy.policy.allows(*role)) else {
+                let Some(role) = role.filter(|role| ws_policy.admits(*role)) else {
                     return Ok(Err(access_denied()));
                 };
                 let Some(member) = get_member(conn, member_id).await? else {
@@ -666,6 +667,10 @@ async fn approve_inner(
     // A body check, before any slot is spent: an approval outside the request never gets
     // a password comparison. The ledger refuses it again as the second wall.
     let approved = resolve_approved_scopes(&claims.scp, &request.approved_scopes)?;
+    // 증보 D15: the approval is a lineage's whole scope set (never channel-restricted).
+    if dev_scope_combination_error(&approved, false).is_some() {
+        return Err(scope_combination_bad_request());
+    }
     // The session this request came in on; a person's access token always has its row.
     let session_token_id = principal
         .token_id
@@ -695,7 +700,7 @@ async fn approve_inner(
                 //     any password attempt is spent.
                 let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
                 let role = active_workspace_role(conn, workspace_id, member_id).await?;
-                if !role.is_some_and(|role| ws_policy.policy.allows(role)) {
+                let Some(role) = role.filter(|role| ws_policy.admits(*role)) else {
                     return refuse(
                         conn,
                         workspace_id,
@@ -704,6 +709,10 @@ async fn approve_inner(
                         ConsentRefusal::Policy,
                     )
                     .await;
+                };
+                // 증보 D29: a guest approves 「읽기」 only, before any password attempt.
+                if !dev_role_allows_scopes(role.as_db_label(), &approved) {
+                    return Ok(Err(role_scope_denied_bad_request()));
                 }
                 if !is_active_human_member(conn, workspace_id, member_id).await? {
                     return refuse(
@@ -880,7 +889,7 @@ async fn deny_inner(
             }
             let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
             let role = active_workspace_role(conn, workspace_id, member_id).await?;
-            if !role.is_some_and(|role| ws_policy.policy.allows(role)) {
+            if !role.is_some_and(|role| ws_policy.admits(role)) {
                 return refuse(
                     conn,
                     workspace_id,
@@ -1534,7 +1543,7 @@ mod tests {
         // Not in the vocabulary, reserved, empty, or `null`: 400.
         for refused in [
             chosen(&["dev:admin"]),
-            chosen(&["dev:search"]),
+            chosen(&["dev:work:read"]),
             chosen(&["messages:write"]),
             chosen(&[]),
             OptionalPatch::Set(None),
@@ -1906,8 +1915,8 @@ mod tests {
                 "invalid_scope",
             ),
             (
-                "the reserved search scope",
-                |q| q.scope = Some("dev:search".to_string()),
+                "a work scope (it arrives with the work screen)",
+                |q| q.scope = Some("dev:work:read".to_string()),
                 "invalid_scope",
             ),
             (
@@ -2702,6 +2711,7 @@ mod tests {
         let read_only_cap = WorkspaceDevAccessPolicy {
             policy: DevAccessPolicy::Admins,
             allowed_scopes: Some(scopes(&DEV_READ_ONLY_SCOPES)),
+            guests_allowed: true,
         };
         assert!(read_only_cap
             .capped_scopes_for(&default_approved)
@@ -2719,6 +2729,7 @@ mod tests {
         let identity_only_cap = WorkspaceDevAccessPolicy {
             policy: DevAccessPolicy::Admins,
             allowed_scopes: Some(scopes(&[SCOPE_DEV_IDENTITY])),
+            guests_allowed: true,
         };
         assert_eq!(
             identity_only_cap.capped_scopes_for(&default_approved),

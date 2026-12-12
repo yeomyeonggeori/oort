@@ -100,6 +100,7 @@
 //!   semantics decision (`momo_agent::a2a`) rather than a wiring one. Serving
 //!   `runId` made the follow-up possible; it did not make it correct by default.
 
+use momo_agent::teammate_call::{self, ClosedReason, TeammateRoute};
 use momo_agent::{
     connector_owner_notice_body, lock_and_find_recent_notice_in_tx, notice_root, notice_thread_key,
     owner_only_gate, subscription_notice_body, subscription_notice_props, SubscriptionNoticeKind,
@@ -317,6 +318,32 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // What differs is only what a refusal says: a mention is a human calling
         // this agent, so each refusal below tells them why in the timeline; a
         // wake is not, so it refuses silently ([`wake_thread_opener_in_tx`]).
+        // #6760 (ADR-0162 증보 13 PX4 · ADR-0193 D19 증보 T1): a member's own external
+        // connection. A closed seat is answered before the hosted gates, so a teammate
+        // hears the owner-only sentence and never an "approve this room" line.
+        let teammate = teammate_call_route_in_tx(&mut *conn, &send, agent).await?;
+        if let Some(TeammateRoute::Closed(reason)) = teammate {
+            skip(
+                &mut *conn,
+                &send,
+                &trigger,
+                agent,
+                *addressing,
+                SKIP_TEAMMATE_CALL_CLOSED,
+            )
+            .await?;
+            record_teammate_call(&mut *conn, &send, agent, None, reason.as_str()).await?;
+            // The existing one sentence (throttled; nameless where a guest reads it). Only a
+            // person who called is told; an away owner's connection says nothing.
+            if send.author_is_human
+                && !send.author_is_agent
+                && matches!(reason, ClosedReason::OwnerOnly | ClosedReason::Guest)
+            {
+                subscription_notice(&mut *conn, &send, agent, SubscriptionNoticeKind::NonOwner)
+                    .await?;
+            }
+            continue;
+        }
         let gate = delivery_gate(agent, &send);
         let hosted_connection_id = match gate {
             DeliveryGate::Open {
@@ -496,7 +523,11 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 // agent's or a non-person's send, a paused agent, the door
                 // switched off, the per-connection ceiling) keeps the line below.
                 if let Some(connection_id) = agent.hosted_active_connection_id {
+                    // #6760 (PX2): a personal external connection is seated through the
+                    // owner's request and another approver, never through this card (the
+                    // owner could otherwise approve their own seat).
                     if send.inplace_grant_enabled
+                        && agent.personal_external.is_none()
                         && send.author_is_human
                         && !send.author_is_agent
                         && !in_dm
@@ -564,6 +595,39 @@ pub(crate) async fn route_agent_mentions_in_tx(
         let routing = match resolve_mention_routing(agent, send.routing) {
             Ok(routing) => routing,
             Err(invalid) => return Ok(Err(ApiError::bad_request(invalid.to_string()))),
+        };
+        // #6760 (ADR-0193 D19 증보 T3): 「확인 뒤 전달」 — no job, no inbox row, no signal;
+        // one confirmation request the owner alone can act on.
+        if teammate == Some(TeammateRoute::ConfirmFirst) {
+            if let Some(connection_id) = hosted_connection_id {
+                let created = teammate_call::create_forward_request_in_tx(
+                    &mut *conn,
+                    send.workspace_id,
+                    agent.member_id,
+                    connection_id,
+                    send.channel_id,
+                    send.message_id,
+                    send.root_id,
+                    send.author_member_id,
+                )
+                .await?;
+                if let Some((forward_id, expires_at)) = created {
+                    forward_card(&mut *conn, &send, agent, forward_id, expires_at).await?;
+                }
+            }
+            record_teammate_call(
+                &mut *conn,
+                &send,
+                agent,
+                hosted_connection_id,
+                "confirm_pending",
+            )
+            .await?;
+            continue;
+        }
+        let invoker = match teammate {
+            Some(route) => turn_invoker_in_tx(&mut *conn, &send, agent, route).await?,
+            None => None,
         };
         // #4017 — 「ㅎㅇ」 then 「반가」: the person said one thing in two bubbles.
         // When the DM rule's turn for this agent has not been picked up yet, the
@@ -653,6 +717,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 wake_reason: None,
                 queued_action: MENTION_QUEUED_ACTION,
                 announce_offline_queue: true,
+                invoker,
             },
             hosted_connection_id,
             &routing,
@@ -660,6 +725,16 @@ pub(crate) async fn route_agent_mentions_in_tx(
         )
         .await?
         {
+            if teammate == Some(TeammateRoute::Teammate) {
+                record_teammate_call(
+                    &mut *conn,
+                    &send,
+                    agent,
+                    hosted_connection_id,
+                    "job_created",
+                )
+                .await?;
+            }
             queued.push(turn);
         }
     }
@@ -868,6 +943,19 @@ struct Turn<'a> {
     /// ADR-0193 D5's 「이어서 답할게요」 line for an offline subscription agent.
     /// Only a call earns that sentence; a wake (nobody called) stays silent.
     announce_offline_queue: bool,
+    /// #6760 (ADR-0162 증보 13 PX3): the invoker fields of a personal external
+    /// connection's job, from stored facts only. `None` for every other agent, so a
+    /// team connection's job payload is byte-for-byte what it was.
+    invoker: Option<TurnInvoker>,
+}
+
+/// The server-filled invoker fields of one job (PX3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TurnInvoker {
+    pub relation: teammate_call::InvokerRelation,
+    pub display_name: String,
+    /// 「확인 뒤 전달」: the owner who forwarded it.
+    pub forwarded_by: Option<String>,
 }
 
 /// The delegated user of an app-attached agent's job: the trigger's author, and
@@ -981,6 +1069,15 @@ async fn enqueue_turn_in_tx(
         .await?;
     if let (Some(reason), Some(object)) = (turn.wake_reason, payload.as_object_mut()) {
         object.insert("wake_reason".into(), Value::String(reason.to_string()));
+    }
+    // #6760 (PX3): only a personal external connection's job gets the invoker fields.
+    if let Some(invoker) = turn.invoker.as_ref() {
+        teammate_call::stamp_invoker(
+            &mut payload,
+            invoker.relation,
+            &invoker.display_name,
+            invoker.forwarded_by.as_deref(),
+        );
     }
     let method = if hosted || send.gateway_enabled {
         MENTION_JOB_METHOD_GATEWAY
@@ -1204,6 +1301,41 @@ async fn wake_thread_opener_in_tx(
         body: send.body,
         hlc_ts: send.hlc_ts,
     };
+    // #6760 (ADR-0193 D19 증보 T6): a thread-reply wake is a teammate's call too and is
+    // judged by the same value. A wake is never a confirmation request (nobody named the
+    // agent), so 「확인 뒤 전달」 wakes nothing — silently, with its audit row.
+    let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
+    match teammate {
+        Some(TeammateRoute::Closed(reason)) => {
+            wake_audit(
+                &mut *conn,
+                send,
+                &trigger,
+                agent,
+                THREAD_WAKE_SKIPPED_ACTION,
+                SKIP_TEAMMATE_CALL_CLOSED,
+                None,
+            )
+            .await?;
+            record_teammate_call(&mut *conn, send, agent, None, reason.as_str()).await?;
+            return Ok(None);
+        }
+        Some(TeammateRoute::ConfirmFirst) => {
+            wake_audit(
+                &mut *conn,
+                send,
+                &trigger,
+                agent,
+                THREAD_WAKE_SKIPPED_ACTION,
+                SKIP_TEAMMATE_CALL_CLOSED,
+                None,
+            )
+            .await?;
+            record_teammate_call(&mut *conn, send, agent, None, "wake_not_forwarded").await?;
+            return Ok(None);
+        }
+        _ => {}
+    }
     let gate = delivery_gate(agent, send);
     let DeliveryGate::Open {
         hosted_connection_id,
@@ -1291,7 +1423,11 @@ async fn wake_thread_opener_in_tx(
         }
     };
     let mut context_window = None;
-    enqueue_turn_in_tx(
+    let invoker = match teammate {
+        Some(route) => turn_invoker_in_tx(&mut *conn, send, agent, route).await?,
+        None => None,
+    };
+    let queued = enqueue_turn_in_tx(
         &mut *conn,
         send,
         &trigger,
@@ -1306,12 +1442,17 @@ async fn wake_thread_opener_in_tx(
             wake_reason: Some(THREAD_REPLY_WAKE_REASON),
             queued_action: THREAD_WAKE_QUEUED_ACTION,
             announce_offline_queue: false,
+            invoker,
         },
         hosted_connection_id,
         &routing,
         &mut context_window,
     )
-    .await
+    .await?;
+    if queued.is_some() && teammate == Some(TeammateRoute::Teammate) {
+        record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created").await?;
+    }
+    Ok(queued)
 }
 
 /// The audit row of a wake that did not start a turn. Same diagnostic schema
@@ -1779,6 +1920,320 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     Ok(Some(job_outbox_id))
 }
 
+/// #6760: the skip reason of a call a personal external connection's seat closed.
+const SKIP_TEAMMATE_CALL_CLOSED: &str = "teammate_call_closed";
+
+/// `message.props.source` of the 「확인 뒤 전달」 card (ADR-0193 D19 증보 T3).
+pub(crate) const TEAMMATE_FORWARD_CARD_SOURCE: &str = "server.teammate_forward.v1";
+
+/// #6760 (PX4): the one predicate for a personal external connection, shared by the
+/// mention and the thread-reply wake. `None` = not a personal external connection, or an
+/// app-attached agent's non-owner (`delivery_gate` refuses that one first, E3 · D16).
+async fn teammate_call_route_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+) -> Result<Option<TeammateRoute>, DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(None);
+    };
+    if agent
+        .connector_owner
+        .as_ref()
+        .is_some_and(|connector| connector.owner_member_id != send.author_member_id)
+    {
+        return Ok(None);
+    }
+    if send.author_member_id == personal.owner_member_id || !personal.owner_standing {
+        return Ok(Some(teammate_call::teammate_route(
+            personal,
+            send.author_member_id,
+            true,
+            false,
+        )));
+    }
+    let (person, guest) = teammate_call::author_standing_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        send.channel_id,
+        send.author_member_id,
+    )
+    .await?;
+    Ok(Some(teammate_call::teammate_route(
+        personal,
+        send.author_member_id,
+        person && send.author_is_human && !send.author_is_agent,
+        guest,
+    )))
+}
+
+/// One teammate-call audit row (PX6). The owner's own calls are not teammate calls.
+async fn record_teammate_call(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    connection_id: Option<Uuid>,
+    outcome: &str,
+) -> Result<(), DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(());
+    };
+    if send.author_member_id == personal.owner_member_id {
+        return Ok(());
+    }
+    teammate_call::record_teammate_call_in_tx(
+        conn,
+        send.workspace_id,
+        send.author_member_id,
+        send.channel_id,
+        agent.member_id,
+        connection_id.or(agent.hosted_active_connection_id),
+        personal.channel_value,
+        outcome,
+        send.via_token_id,
+    )
+    .await
+}
+
+/// The invoker fields of a job (PX3), from stored facts: the trigger's stored author and
+/// the agent row's owner. Never from the body or a tool argument.
+async fn turn_invoker_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    route: TeammateRoute,
+) -> Result<Option<TurnInvoker>, DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(None);
+    };
+    let relation = match route {
+        TeammateRoute::Owner => teammate_call::InvokerRelation::Owner,
+        TeammateRoute::Teammate => teammate_call::InvokerRelation::Teammate,
+        TeammateRoute::ConfirmFirst | TeammateRoute::Closed(_) => return Ok(None),
+    };
+    let display_name = if relation == teammate_call::InvokerRelation::Owner {
+        personal.owner_display_name.clone()
+    } else {
+        member_display_name_in_tx(conn, send.workspace_id, send.author_member_id).await?
+    };
+    Ok(Some(TurnInvoker {
+        relation,
+        display_name,
+        forwarded_by: None,
+    }))
+}
+
+pub(crate) async fn member_display_name_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<String, DbError> {
+    let name: Option<String> =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(member_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(DbError::from)?;
+    Ok(name.unwrap_or_default())
+}
+
+/// The 「확인 뒤 전달」 card (T3): one system line in the thread, in the agent's name,
+/// naming nobody and carrying no request text. Only its `notice_for_member_id` (the owner)
+/// can act on it (`POST …/teammate-forwards/{id}/decision`).
+async fn forward_card(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    forward_id: Uuid,
+    expires_at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), DbError> {
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(());
+    };
+    send_thread_notice_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        NewMessage {
+            channel_id: send.channel_id,
+            author_member_id: agent.member_id,
+            message_type: MessageType::System,
+            body: Some("주인이 확인하면 전달돼요.".to_string()),
+            props: serde_json::json!({
+                "source": TEAMMATE_FORWARD_CARD_SOURCE,
+                "forward_id": forward_id,
+                "agent_member_id": agent.member_id,
+                "notice_for_member_id": personal.owner_member_id,
+                "requester_member_id": send.author_member_id,
+                "trigger_message_id": send.message_id,
+                // When the request closes on its own (#6760 fix2): after this the owner can no
+                // longer forward it and the sweep closes it.
+                "expires_at_ms": expires_at.timestamp_millis(),
+            }),
+            root_id: Some(notice_root(send.message_id, send.root_id)),
+            reply_to_id: None,
+            client_msg_id: Some(send.message_id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// `message.props.source` of the line that tells a teammate their 「확인 뒤 전달」 call ended
+/// without being forwarded (#6760 fix2, ADR-0193 D19 증보 T3).
+pub(crate) const TEAMMATE_FORWARD_END_SOURCE: &str = "server.teammate_forward_end.v1";
+
+/// Why a 「확인 뒤 전달」 call ended without a job — the three ends its teammate is told about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForwardEnd {
+    /// The owner chose not to forward it.
+    Declined,
+    /// Nobody decided before its deadline.
+    Expired,
+    /// The called message was edited after the request, so what the owner saw is not what
+    /// would leave.
+    BodyChanged,
+}
+
+impl ForwardEnd {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Declined => "declined",
+            Self::Expired => "expired",
+            Self::BodyChanged => "body_changed",
+        }
+    }
+
+    /// The audit outcome a teammate-call row carries, back to the end it names.
+    pub(crate) fn from_outcome(outcome: &str) -> Option<Self> {
+        match outcome {
+            "declined" => Some(Self::Declined),
+            "expired" => Some(Self::Expired),
+            "body_changed" => Some(Self::BodyChanged),
+            _ => None,
+        }
+    }
+
+    fn sentence(self) -> &'static str {
+        match self {
+            Self::Declined => "주인이 이 부름을 넘기지 않았어요.",
+            Self::Expired => "주인이 정해진 때까지 확인하지 않아 이 부름이 닫혔어요.",
+            Self::BodyChanged => "부른 글이 바뀌어 이 부름은 넘기지 않았어요. 다시 불러 주세요.",
+        }
+    }
+}
+
+/// Tell the teammate, once, that their 「확인 뒤 전달」 call ended without being forwarded (#6760
+/// fix2). One system line in the called thread through the single message path, in the agent's
+/// name, addressed to the requester (`notice_for_member_id`), naming which call
+/// (`trigger_message_id`) and why (`reason`) — never the call's text. `client_msg_id` is the
+/// forward's own id, so a second close of the same request cannot add a second line (the card
+/// already uses the trigger's id for the same author). A forwarded call gets no line: its work
+/// shows.
+///
+/// The line never undoes the close it reports: a channel archived or a call deleted since gets no
+/// line, and a write that fails anyway is rolled back to a savepoint and logged — the request
+/// stays closed, its audit row stays, and a sweep does not stall on it. Returns whether a line was
+/// written.
+pub(crate) async fn forward_end_notice_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    request: &teammate_call::ForwardRequest,
+    end: ForwardEnd,
+) -> Result<bool, DbError> {
+    let place_live: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM channel c \
+                          JOIN message m ON m.workspace_id = c.workspace_id \
+                           AND m.channel_id = c.id AND m.id = $3 AND m.deleted_at IS NULL \
+                         WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(request.channel_id)
+    .bind(request.message_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if !place_live {
+        return Ok(false);
+    }
+    let mut savepoint = sqlx::Connection::begin(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+    let sent = send_thread_notice_in_tx(
+        &mut savepoint,
+        workspace_id,
+        NewMessage {
+            channel_id: request.channel_id,
+            author_member_id: request.agent_member_id,
+            message_type: MessageType::System,
+            body: Some(end.sentence().to_string()),
+            props: serde_json::json!({
+                "source": TEAMMATE_FORWARD_END_SOURCE,
+                "forward_id": request.id,
+                "agent_member_id": request.agent_member_id,
+                "notice_for_member_id": request.requester_member_id,
+                "trigger_message_id": request.message_id,
+                "reason": end.as_str(),
+            }),
+            root_id: Some(notice_root(request.message_id, request.root_id)),
+            reply_to_id: None,
+            client_msg_id: Some(request.id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await;
+    match sent {
+        Ok(_) => {
+            savepoint.commit().await.map_err(DbError::from)?;
+            Ok(true)
+        }
+        Err(error) => {
+            tracing::warn!(%workspace_id, forward_id = %request.id, %error,
+                "teammate forward end line not written; the request stays closed");
+            savepoint.rollback().await.map_err(DbError::from)?;
+            Ok(false)
+        }
+    }
+}
+
+/// The periodic close of 「확인 뒤 전달」 requests nobody decided before their deadline (#6760
+/// fix2): at most [`teammate_call::FORWARD_SWEEP_BATCH`] per workspace per pass, each moved
+/// `pending` → `expired` once (one UPDATE; a request the owner is deciding right now is skipped
+/// and left to that decision), each with one teammate-call audit row (outcome `expired`, no body)
+/// and one end line to its teammate. Returns how many were closed.
+pub(crate) async fn close_expired_forwards_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<usize, DbError> {
+    let expired = teammate_call::expire_overdue_forwards_in_tx(
+        &mut *conn,
+        workspace_id,
+        teammate_call::FORWARD_SWEEP_BATCH,
+    )
+    .await?;
+    for request in &expired {
+        teammate_call::record_teammate_call_in_tx(
+            &mut *conn,
+            workspace_id,
+            request.requester_member_id,
+            request.channel_id,
+            request.agent_member_id,
+            Some(request.connection_id),
+            Some(teammate_call::TeammateCallValue::ConfirmFirst),
+            ForwardEnd::Expired.as_str(),
+            None,
+        )
+        .await?;
+        forward_end_notice_in_tx(&mut *conn, workspace_id, request, ForwardEnd::Expired).await?;
+    }
+    Ok(expired.len())
+}
+
 /// An audited no-op — Swift `insertMentionDiagnostic` (:2195-2228).
 ///
 /// The audit row is the whole point: "the agent ignored me" and "the agent is
@@ -1855,10 +2310,15 @@ async fn subscription_notice(
         };
         connector_owner_notice_body(&connector.owner_display_name)
     } else {
-        let Some(scope) = agent.owner_only.as_ref() else {
-            return Ok(());
-        };
-        subscription_notice_body(kind, scope)
+        match (agent.owner_only.as_ref(), agent.personal_external.as_ref()) {
+            (Some(scope), _) => subscription_notice_body(kind, scope),
+            // #6760: a personal external connection's closed seat says the existing
+            // D4 sentence with its owner's name (guest readers get the nameless copy).
+            (None, Some(personal)) if kind == SubscriptionNoticeKind::NonOwner => {
+                momo_agent::non_owner_notice_body(&personal.owner_display_name)
+            }
+            _ => return Ok(()),
+        }
     };
     let thread_key = notice_thread_key(send.channel_id, send.root_id);
     let recent = lock_and_find_recent_notice_in_tx(
@@ -2335,6 +2795,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
             wake_reason: None,
             queued_action: MENTION_QUEUED_ACTION,
             announce_offline_queue: false,
+            invoker: None,
         },
         hosted_connection_id,
         &routing,
@@ -2342,6 +2803,133 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
     )
     .await?;
     Ok(())
+}
+
+/// #6760 (ADR-0193 D19 증보 T3 · ADR-0229 R90): the ONE job a forwarded 「확인 뒤 전달」
+/// request releases, built the way the mention path builds a teammate's job — from the stored
+/// trigger message, under the same run key (`mention:<message>:<agent>`, so a second forward,
+/// or any other door on the same message, can never make a second run) and through the same
+/// gate chain read **now** ([`delivery_gate`]). The job carries the requester as its invoker
+/// and the forwarding owner (`forwarded_by_owner`), both from stored facts (PX3).
+///
+/// Called only by the decision route, after [`teammate_call::decide_forward_in_tx`] answered
+/// `Forwarded` in the same transaction. Anything but [`ForwardedJob::Queued`] queued nothing (the
+/// message is gone or was edited since the request, the seat or the value changed, the gate
+/// closed, the run key was already used); the caller then closes the request as `cancelled`
+/// rather than leave a 「넘김」 with no job behind it.
+pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
+    conn: &mut PgConnection,
+    state: &crate::AppState,
+    workspace_id: Uuid,
+    request: &teammate_call::ForwardRequest,
+) -> Result<ForwardedJob, DbError> {
+    let Some(row) =
+        momo_messaging::find_message_in_tx(conn, request.channel_id, request.message_id).await?
+    else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    if row.author_member_id != request.requester_member_id || row.state == "deleted" {
+        return Ok(ForwardedJob::NotQueued);
+    }
+    let body = row.body.clone().unwrap_or_default();
+    // The text the owner confirmed is the text that leaves: the very string this job would
+    // carry is compared with the body pinned on the request. An edit since then: nothing.
+    if !teammate_call::forward_body_unchanged_in_tx(conn, workspace_id, request.id, &body).await? {
+        return Ok(ForwardedJob::BodyChanged);
+    }
+    let attest = state.cohosted.config.attest();
+    let mut send = admission_send(
+        state,
+        workspace_id,
+        request.channel_id,
+        request.requester_member_id,
+        request.message_id,
+        row.seq,
+        &body,
+        &attest,
+    );
+    send.root_id = row.root_id;
+    let candidates = load_mention_candidates_in_tx(conn, workspace_id, request.channel_id).await?;
+    let Some(agent) = candidates
+        .iter()
+        .find(|candidate| candidate.member_id == request.agent_member_id)
+    else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    // The same one predicate a mention uses, read now: still this owner's connection, the
+    // owner still standing, the value still 「확인 뒤 전달」, the requester still a non-guest person.
+    if teammate_call_route_in_tx(&mut *conn, &send, agent).await?
+        != Some(TeammateRoute::ConfirmFirst)
+    {
+        return Ok(ForwardedJob::NotQueued);
+    }
+    let Some(personal) = agent.personal_external.as_ref() else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    let DeliveryGate::Open {
+        hosted_connection_id,
+    } = delivery_gate(agent, &send)
+    else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    if hosted_connection_id != Some(request.connection_id) {
+        return Ok(ForwardedJob::NotQueued);
+    }
+    let Ok(routing) = resolve_mention_routing(agent, None) else {
+        return Ok(ForwardedJob::NotQueued);
+    };
+    let trigger = MentionTrigger {
+        workspace_id,
+        channel_id: request.channel_id,
+        message_id: request.message_id,
+        message_seq: row.seq,
+        author_member_id: request.requester_member_id,
+        body: &body,
+        hlc_ts: send.hlc_ts,
+    };
+    let requester_name =
+        member_display_name_in_tx(conn, workspace_id, request.requester_member_id).await?;
+    let queued = enqueue_turn_in_tx(
+        conn,
+        &send,
+        &trigger,
+        agent,
+        Turn {
+            trigger: RunTrigger::Mention {
+                message_id: request.message_id,
+                agent_member_id: agent.member_id,
+            },
+            addressing: Addressing::Mention,
+            requested: None,
+            wake_reason: None,
+            queued_action: MENTION_QUEUED_ACTION,
+            announce_offline_queue: false,
+            invoker: Some(TurnInvoker {
+                relation: teammate_call::InvokerRelation::Teammate,
+                display_name: requester_name,
+                forwarded_by: Some(personal.owner_display_name.clone()),
+            }),
+        },
+        hosted_connection_id,
+        &routing,
+        &mut None,
+    )
+    .await?;
+    Ok(match queued {
+        Some(turn) => ForwardedJob::Queued(turn.run_id),
+        None => ForwardedJob::NotQueued,
+    })
+}
+
+/// What [`enqueue_forwarded_teammate_job_in_tx`] did with a forwarded request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForwardedJob {
+    /// Exactly one job, this run.
+    Queued(Uuid),
+    /// The called message was edited after the request: zero jobs (closed as 「글이 바뀜」).
+    BodyChanged,
+    /// Zero jobs for any other reason (message gone, seat · value · gate · run key).
+    NotQueued,
 }
 
 #[cfg(test)]
@@ -2392,6 +2980,7 @@ mod tests {
             owner_member_id: None,
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
+            personal_external: None,
             thread_reply_wake: true,
             aliases: Vec::new(),
             classification: Some(momo_agent::AgentClassification::Team),

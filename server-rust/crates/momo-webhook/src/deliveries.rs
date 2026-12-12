@@ -49,8 +49,10 @@ pub const REDELIVERY_RETRY_AFTER_SECONDS: u64 = 60;
 /// is switched off under [`DisableRule::ConsecutiveFailures`].
 pub const DEFAULT_DISABLE_AFTER_FAILURES: i32 = 10;
 
-/// `disabled_reason` when the destination answered 410 Gone.
-pub const DISABLED_REASON_GONE: &str = "destination_gone";
+/// `disabled_reason` when the destination is gone: an oort destination
+/// answered 410, or Slack/Discord said the webhook no longer exists (#6751).
+/// One word with [`crate::DISABLED_REASON_DESTINATION_GONE`], by construction.
+pub const DISABLED_REASON_GONE: &str = crate::subscriptions::DISABLED_REASON_DESTINATION_GONE;
 /// `disabled_reason` when counted failures reached the threshold.
 pub const DISABLED_REASON_CONSECUTIVE: &str = "consecutive_failures";
 /// `disabled_reason` of the legacy rule (5xx only). Kept verbatim: deployed
@@ -76,6 +78,11 @@ pub enum FailureClass {
     Refused,
     /// HTTP 429 — the destination is asking us to slow down, not broken.
     RateLimited,
+    /// Slack or Discord said the webhook itself no longer exists (#6751: Slack
+    /// `404`/`410`/`no_service` family, Discord `404`). Stored as `gone` like
+    /// [`FailureClass::Gone`]; kept apart only because it switches off under
+    /// both rules — the legacy rule already did so before #6746.
+    ProviderGone,
 }
 
 impl FailureClass {
@@ -88,6 +95,7 @@ impl FailureClass {
             FailureClass::ServerError => "server_error",
             FailureClass::Refused => "refused",
             FailureClass::RateLimited => "rate_limited",
+            FailureClass::ProviderGone => "gone",
         }
     }
 }
@@ -136,6 +144,7 @@ pub fn failure_decision(rule: DisableRule, class: FailureClass) -> FailureDecisi
     match rule {
         DisableRule::ConsecutiveFailures => match class {
             FailureClass::Gone => FailureDecision::DisableNow,
+            FailureClass::ProviderGone => FailureDecision::DisableNow,
             FailureClass::RateLimited => FailureDecision::Ignore,
             FailureClass::ClientError
             | FailureClass::Timeout
@@ -145,6 +154,7 @@ pub fn failure_decision(rule: DisableRule, class: FailureClass) -> FailureDecisi
         },
         DisableRule::LegacyServer5xx => match class {
             FailureClass::ServerError => FailureDecision::Count,
+            FailureClass::ProviderGone => FailureDecision::DisableNow,
             _ => FailureDecision::Ignore,
         },
     }
@@ -159,18 +169,25 @@ pub fn failure_decision(rule: DisableRule, class: FailureClass) -> FailureDecisi
 /// so "switched off" and "this row was failed" commit as one fact. With
 /// [`FailureDecision::Ignore`] nothing is written and the current count is
 /// reported.
+///
+/// This is the only writer of `event_subscription.auto_disabled` for delivery
+/// failures: the 5xx threshold, the consecutive-failure threshold and a gone
+/// destination (an oort 410, or Slack's/Discord's gone answer — #6751) all
+/// switch off here, so one failed attempt writes at most one such line.
+/// `provider_code` is Slack's or Discord's own word for a gone endpoint.
 #[allow(clippy::too_many_arguments)]
 pub async fn register_failure(
     conn: &mut PgConnection,
     subscription_id: Uuid,
     class: FailureClass,
     http_status: Option<i32>,
+    provider_code: Option<&str>,
     outbox_id: i64,
     rule: DisableRule,
     disable_after: i32,
 ) -> Result<RegisteredFailure, DbError> {
     let current = sqlx::query(
-        "SELECT workspace_id, delivery_failure_count, enabled \
+        "SELECT workspace_id, format, url_masked, delivery_failure_count, enabled \
            FROM event_subscription WHERE id = $1 FOR UPDATE",
     )
     .bind(subscription_id)
@@ -180,6 +197,11 @@ pub async fn register_failure(
         return Ok(RegisteredFailure::Missing);
     };
     let workspace_id: Uuid = current.try_get("workspace_id").map_err(DbError::from)?;
+    let format: String = current.try_get("format").map_err(DbError::from)?;
+    // The masked destination (host + last four, #6751) — set only for the
+    // sealed formats; an oort subscription has none, so its line names no
+    // destination at all.
+    let url_masked: Option<String> = current.try_get("url_masked").map_err(DbError::from)?;
     let failure_count: i32 = current
         .try_get("delivery_failure_count")
         .map_err(DbError::from)?;
@@ -218,20 +240,26 @@ pub async fn register_failure(
         .execute(&mut *conn)
         .await?;
         // No actor: oort, not a person, turned the destination off. The detail
-        // names why — never the URL and never a body.
+        // names why — never the URL and never a body; a sealed destination
+        // appears only as its masked form.
+        let mut detail = serde_json::json!({
+            "failure_count": next,
+            "last_status": http_status,
+            "outbox_id": outbox_id,
+            "reason": reason,
+            "failure_class": class.as_str(),
+            "format": format,
+        });
+        if let Some(code) = provider_code {
+            detail["provider_code"] = serde_json::Value::String(code.to_string());
+        }
+        if let Some(masked) = url_masked {
+            detail["url_masked"] = serde_json::Value::String(masked);
+        }
         let entry =
             momo_db::audit::AuditEntry::new(workspace_id, "event_subscription.auto_disabled")
                 .target("event_subscription", subscription_id)
-                .with_schema(
-                    "momo.event_subscription.auto_disabled.v1",
-                    serde_json::json!({
-                        "failure_count": next,
-                        "last_status": http_status,
-                        "outbox_id": outbox_id,
-                        "reason": reason,
-                        "failure_class": class.as_str(),
-                    }),
-                );
+                .with_schema("momo.event_subscription.auto_disabled.v1", detail);
         momo_db::audit::write_audit(conn, &entry).await?;
         return Ok(RegisteredFailure::AutoDisabled {
             failure_count: next,
@@ -767,6 +795,7 @@ mod tests {
             (ServerError, Count),
             (Refused, Count),
             (RateLimited, Ignore),
+            (ProviderGone, DisableNow),
         ];
         for (class, decision) in expected {
             assert_eq!(failure_decision(new_rule, class), decision, "{class:?}");
@@ -776,6 +805,10 @@ mod tests {
             assert_eq!(failure_decision(legacy, class), Ignore, "{class:?}");
         }
         assert_eq!(failure_decision(legacy, ServerError), Count);
+        // #6751: a Slack/Discord endpoint that is gone switches off under
+        // the legacy rule too, and is logged with the same word as a 410.
+        assert_eq!(failure_decision(legacy, ProviderGone), DisableNow);
+        assert_eq!(ProviderGone.as_str(), Gone.as_str());
     }
 
     #[test]

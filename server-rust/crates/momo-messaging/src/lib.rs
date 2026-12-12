@@ -89,6 +89,8 @@ pub mod inbox;
 pub mod interaction;
 pub mod invite_link;
 pub mod member_activity;
+/// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document.
+pub mod member_appearance;
 pub mod member_avatar;
 pub mod member_rename;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and `mem_settings` writes (RLS only).
@@ -254,13 +256,20 @@ pub use dm_leave::{
 };
 pub use error::{MessagingError, ProvenanceRejected};
 pub use file_collection::{
-    clamp_file_list_limit, decode_channel_file_cursor, decode_file_collection_cursor,
-    encode_channel_file_cursor, encode_file_collection_cursor, list_channel_files_in_tx,
-    list_collections_with_items_in_tx, load_channel_file_access_in_tx, normalize_file_search_query,
+    add_file_collection_item_in_tx, check_vault_original_deletion_in_tx, clamp_file_list_limit,
+    decode_channel_file_cursor, decode_file_collection_cursor, decode_vault_original_cursor,
+    delete_vault_original_in_tx, encode_channel_file_cursor, encode_file_collection_cursor,
+    encode_vault_original_cursor, judge_vault_original_delete, list_channel_files_in_tx,
+    list_collections_with_items_in_tx, list_vault_originals_in_tx, load_channel_file_access_in_tx,
+    load_readable_vault_original_attachment_in_tx, load_readable_vault_original_in_tx,
+    normalize_file_search_query, publish_vault_original_in_tx, remove_file_collection_item_in_tx,
     ChannelFileAccess, ChannelFileItem, ChannelFilePage, FileCollectionItemView,
-    FileCollectionPage, FileCollectionScope, FileCollectionView, FileItemFilters, FileKindFilter,
-    FileMessageRef, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT, FILE_LIST_PAGE_MAX,
-    FILE_SEARCH_QUERY_MAX_CHARS,
+    FileCollectionItemWriteError, FileCollectionPage, FileCollectionScope, FileCollectionView,
+    FileItemFilters, FileKindFilter, FileMessageRef, PublishedVaultOriginal,
+    VaultDeleteCheckOutcome, VaultDeleteDecision, VaultDeleteMode, VaultDeleteOutcome,
+    VaultFileOriginRef, VaultFileOriginalFilters, VaultFileOriginalPage, VaultFileOriginalView,
+    VaultFileSource, VaultOriginalPublishError, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT,
+    FILE_LIST_PAGE_MAX, FILE_SEARCH_QUERY_MAX_CHARS,
 };
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
@@ -304,6 +313,18 @@ pub use interaction::{
 pub use member_activity::{
     touch_member_activity_in_tx, ActivityOutcome, ACTIVITY_LOCK_WAIT_SECS,
     ACTIVITY_MIN_REFRESH_SECS,
+};
+pub use member_appearance::{
+    delete_member_appearance_in_tx, get_member_appearance_in_tx,
+    parse_put_appearance_request_bytes, put_member_appearance_in_tx, validate_appearance_doc_raw,
+    validate_appearance_doc_value, AppearanceDocInvalid, AppearanceWriteOutcome,
+    StoredMemberAppearance, ValidatedAppearancePut, APPEARANCE_BUBBLE_CORNERS,
+    APPEARANCE_BUBBLE_RADIUS_MAX, APPEARANCE_BUBBLE_RADIUS_MIN, APPEARANCE_BUTTON_RADIUS_MAX,
+    APPEARANCE_BUTTON_RADIUS_MIN, APPEARANCE_BUTTON_SHAPES, APPEARANCE_DENSITIES,
+    APPEARANCE_DOC_KEYS, APPEARANCE_FONT_SIZES, APPEARANCE_GRADIENT_DIRECTIONS, APPEARANCE_MODES,
+    APPEARANCE_OVERRIDE_ROLES, APPEARANCE_SCHEMES, APPEARANCE_THREAD_LAYOUTS,
+    APPEARANCE_WALLPAPER_KINDS, MAX_APPEARANCE_DOC_BYTES, MAX_APPEARANCE_ID_BYTES,
+    MAX_APPEARANCE_PUT_BODY_BYTES,
 };
 pub use member_avatar::{
     activate_member_avatar_upload_in_tx, clear_own_member_avatar_in_tx, image_dimensions,

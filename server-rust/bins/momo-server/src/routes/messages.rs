@@ -152,6 +152,18 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
             key,
             "error_code" | "team_ai_model" | "tools_used" | "web_citations"
         )
+        // #6711 — webhook ingress provenance and raw-payload indicators written only
+        // by `routes/webhook_ingress.rs`. Neither a member nor an external sender may
+        // forge webhook metadata on a message.
+        || matches!(
+            key,
+            "webhook_installation_id"
+                | "webhook_mode"
+                | "webhook_label"
+                | "webhook_has_raw_payload"
+                | "webhook_redacted_count"
+                | "webhook_truncated_string_count"
+        )
 }
 
 /// The value-conditioned half of the server-owned rule: a prop whose **key** is ordinary

@@ -1,0 +1,14 @@
+# agent-port-event-lockdown (#6767; ADR-0162 증보 12 EV2 · EV3 · EV6 · EV8): momo_app and momo_relay hold
+# only the statements the api and the event sender run, every other role nothing (also measured by
+# momo-db tenant_catalog_pg::the_real_database_locks_down_the_agent_port_event_tables).
+agent_port_event_attempt
+agent_port_event_subscription
+agent_port_event_switch
+agent_port_event_verification
+allow agent_port_event_attempt momo_app SELECT,INSERT,UPDATE,DELETE
+allow agent_port_event_subscription momo_app SELECT,INSERT,UPDATE,DELETE
+allow agent_port_event_subscription momo_relay SELECT,UPDATE,DELETE
+allow agent_port_event_switch momo_app SELECT,INSERT,UPDATE
+allow agent_port_event_switch momo_relay SELECT
+allow agent_port_event_verification momo_app SELECT,INSERT,DELETE
+allow agent_port_event_verification momo_relay SELECT,UPDATE,DELETE
