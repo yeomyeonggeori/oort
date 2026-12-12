@@ -2518,4 +2518,55 @@ BEGIN
 END $$;
 -- END model-key-ledger-lockdown
 
+-- BEGIN agent-channel-read-floor-worker-lockdown (#7023; ADR-0229 D1-5 · D3).
+-- Identical in the agent_channel_read_floor_worker migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. The managed worker (momo_worker, BYPASSRLS) reads an
+-- agent's stored channel read tier only through the SECURITY DEFINER function
+-- public.agent_channel_read_floor_for_worker(uuid, uuid, uuid): it alone holds EXECUTE; PUBLIC and
+-- every other runtime role and SET ROLE target hold none. The worker keeps zero privileges on the
+-- agent_channel_read_grant table itself (agent-channel-read-grant-lockdown). Idempotent and
+-- order-proof: a pass before the function or roles exist finishes what it can.
+DO $$
+DECLARE
+  r text;
+  p text;
+  f text := 'public.agent_channel_read_floor_for_worker(uuid, uuid, uuid)';
+BEGIN
+  IF to_regprocedure(f) IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_proc pr
+       WHERE pr.oid = to_regprocedure(f)
+         AND pr.prosecdef
+         AND pr.proconfig IS NOT NULL
+         AND 'search_path=pg_catalog, public, pg_temp' = ANY (pr.proconfig)
+    ) THEN
+      RAISE EXCEPTION '% must be SECURITY DEFINER with search_path pinned to pg_catalog, public, pg_temp', f;
+    END IF;
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    IF has_function_privilege('public', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'PUBLIC must not hold EXECUTE on %', f;
+    END IF;
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF r = 'momo_worker' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_worker') THEN
+        RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+      END IF;
+    END LOOP;
+  END IF;
+
+  IF to_regclass('public.agent_channel_read_grant') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_worker') THEN
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege('momo_worker', 'public.agent_channel_read_grant', p) THEN
+        RAISE EXCEPTION 'momo_worker must reach agent_channel_read_grant only through %, not %', f, p;
+      END IF;
+    END LOOP;
+  END IF;
+END $$;
+-- END agent-channel-read-floor-worker-lockdown
+
 COMMIT;
