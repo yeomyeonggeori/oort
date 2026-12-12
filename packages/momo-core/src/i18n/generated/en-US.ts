@@ -20522,10 +20522,16 @@ export const catalog: MessageCatalog = {
       "value": "Connection value"
     }
   ],
+  "hostedAgents.listChip.methodUnknown": [
+    {
+      "type": 0,
+      "value": "Unknown"
+    }
+  ],
   "hostedAgents.listChip.pendingMeta": [
     {
       "type": 0,
-      "value": "Waiting for consent"
+      "value": "Waiting for approval"
     }
   ],
   "hostedAgents.listChip.statusActive": [
@@ -20534,10 +20540,22 @@ export const catalog: MessageCatalog = {
       "value": "Active"
     }
   ],
+  "hostedAgents.listChip.statusCleanupPending": [
+    {
+      "type": 0,
+      "value": "Cleaning up"
+    }
+  ],
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
       "value": "Detected"
+    }
+  ],
+  "hostedAgents.listChip.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "Disconnected"
     }
   ],
   "hostedAgents.listChip.statusExpired": [
@@ -21188,70 +21206,124 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthWait.remaining": [
     {
       "type": 6,
-      "value": "minutes",
-      "options": {
-        "=0": {
-          "value": []
-        },
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " minute "
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " minutes "
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 6,
       "value": "seconds",
       "options": {
-        "one": {
+        "=0": {
           "value": [
             {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " second"
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "Time ran out before it connected"
+                    }
+                  ]
+                },
+                "one": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minute left"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minutes left"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 7
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": []
+                },
+                "one": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minute "
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " minutes "
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            },
+            {
+              "type": 6,
+              "value": "seconds",
+              "options": {
+                "one": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " second"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " seconds"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             },
             {
               "type": 0,
-              "value": " seconds"
+              "value": " left"
             }
           ]
         }
       },
       "offset": 0,
       "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " left"
     }
   ],
   "hostedAgents.oauthWait.soonNote": [

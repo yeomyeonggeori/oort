@@ -38,7 +38,7 @@
   "hostedAgents.oauthAddress.serverUnknown": "此裝置無法讀取所連伺服器的網址，因此無法顯示網址。請在設定中確認伺服器網址後重新開啟此視窗。",
   "hostedAgents.oauthWait.title": "正在等待對方核准",
   "hostedAgents.oauthWait.lead": "在對方服務開啟的 oort 畫面上核准後即可連線。你可以讓這個視窗保持開啟。",
-  "hostedAgents.oauthWait.remaining": "還剩 {minutes, plural, =0 {} other {# 分 }}{seconds, plural, other {# 秒}}",
+  "hostedAgents.oauthWait.remaining": "{seconds, plural, =0 {{minutes, plural, =0 {已逾時，未能連線} other {還剩 # 分}}} other {還剩 {minutes, plural, =0 {} other {# 分 }}{seconds, plural, other {# 秒}}}}",
   "hostedAgents.oauthWait.until": "截至 {endsAt}",
   "hostedAgents.oauthWait.timeLeftLabel": "剩餘時間",
   "hostedAgents.oauthWait.checkNow": "立即檢查",
@@ -78,6 +78,9 @@
   "hostedAgents.listChip.statusDetected": "已偵測",
   "hostedAgents.listChip.statusPending": "等待連線",
   "hostedAgents.listChip.statusExpired": "已過期",
-  "hostedAgents.listChip.pendingMeta": "等待同意",
+  "hostedAgents.listChip.methodUnknown": "未知",
+  "hostedAgents.listChip.statusCleanupPending": "清理中",
+  "hostedAgents.listChip.statusDisconnected": "已中斷連線",
+  "hostedAgents.listChip.pendingMeta": "等待核准",
   "hostedAgents.listChip.expiredMeta": "需要重新建立"
 }

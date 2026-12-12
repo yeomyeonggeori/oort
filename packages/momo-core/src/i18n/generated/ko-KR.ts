@@ -18557,10 +18557,16 @@ export const catalog: MessageCatalog = {
       "value": "연결 값"
     }
   ],
+  "hostedAgents.listChip.methodUnknown": [
+    {
+      "type": 0,
+      "value": "모름"
+    }
+  ],
   "hostedAgents.listChip.pendingMeta": [
     {
       "type": 0,
-      "value": "동의를 기다리는 중"
+      "value": "승인을 기다리는 중"
     }
   ],
   "hostedAgents.listChip.statusActive": [
@@ -18569,10 +18575,22 @@ export const catalog: MessageCatalog = {
       "value": "활성"
     }
   ],
+  "hostedAgents.listChip.statusCleanupPending": [
+    {
+      "type": 0,
+      "value": "정리 중"
+    }
+  ],
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
       "value": "감지됨"
+    }
+  ],
+  "hostedAgents.listChip.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "연결 해제됨"
     }
   ],
   "hostedAgents.listChip.statusExpired": [
@@ -19214,48 +19232,91 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthWait.remaining": [
     {
       "type": 6,
-      "value": "minutes",
+      "value": "seconds",
       "options": {
         "=0": {
-          "value": []
+          "value": [
+            {
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "시간이 지나서 연결되지 않았어요"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": "분 남았어요"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            }
+          ]
         },
         "other": {
           "value": [
             {
-              "type": 7
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": []
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": "분 "
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            },
+            {
+              "type": 6,
+              "value": "seconds",
+              "options": {
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": "초"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             },
             {
               "type": 0,
-              "value": "분 "
+              "value": " 남았어요"
             }
           ]
         }
       },
       "offset": 0,
       "pluralType": "cardinal"
-    },
-    {
-      "type": 6,
-      "value": "seconds",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "초"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " 남았어요"
     }
   ],
   "hostedAgents.oauthWait.soonNote": [

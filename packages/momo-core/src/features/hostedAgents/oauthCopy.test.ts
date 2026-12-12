@@ -72,7 +72,10 @@ const SCENES: ReadonlyArray<readonly [scene: string, key: MessageKey, ko: string
   ['X-6a · X-7a', 'hostedAgents.listChip.statusDetected', '감지됨'],
   ['X-6a · X-7a', 'hostedAgents.listChip.statusPending', '연결 대기'],
   ['X-6a', 'hostedAgents.listChip.statusExpired', '만료됨'],
-  ['X-6a', 'hostedAgents.listChip.pendingMeta', '동의를 기다리는 중'],
+  ['X-6a · X-7a', 'hostedAgents.listChip.methodUnknown', '모름'],
+  ['X-6a · X-7a', 'hostedAgents.listChip.statusCleanupPending', '정리 중'],
+  ['X-6a · X-7a', 'hostedAgents.listChip.statusDisconnected', '연결 해제됨'],
+  ['X-6a', 'hostedAgents.listChip.pendingMeta', '승인을 기다리는 중'],
   ['X-6a', 'hostedAgents.listChip.expiredMeta', '새로 만들어야 해요'],
 ];
 
@@ -104,6 +107,21 @@ describe('바깥 에이전트 연결 2판 X-1 ~ X-7의 사전 키 (#6872)', () =
       .toBe('No approval came within 1 minute. Please connect again from the start.');
     expect(en.formatMessage('hostedAgents.oauthExpired.detail', { minutes: 15 }))
       .toBe('No approval came within 15 minutes. Please connect again from the start.');
+  });
+
+  it('정분에는 분만 남기고 0이면 기한이 지난 문장을 쓴다', async () => {
+    const { ko, en } = await services();
+    expect(ko.formatMessage('hostedAgents.oauthWait.remaining', { minutes: 15, seconds: 0 })).toBe('15분 남았어요');
+    expect(en.formatMessage('hostedAgents.oauthWait.remaining', { minutes: 1, seconds: 0 })).toBe('1 minute left');
+    for (const [locale, wholeMinute] of [
+      ['ko-KR', '1분 남았어요'], ['en-US', '1 minute left'], ['ja-JP', '残り1分'],
+      ['zh-Hans', '还剩 1 分'], ['zh-Hant', '還剩 1 分'], ['es-419', 'Queda 1 minuto'], ['fr-FR', 'Il reste 1 minute'],
+    ] as const) {
+      const copy = createMessageService({ messageLocale: locale, catalog: await loadMessageCatalog(locale) });
+      expect(copy.formatMessage('hostedAgents.oauthWait.remaining', { minutes: 1, seconds: 0 })).toBe(wholeMinute);
+      expect(copy.formatMessage('hostedAgents.oauthWait.remaining', { minutes: 0, seconds: 0 }))
+        .toBe(copy.formatMessage('hostedAgents.oauthExpired.title'));
+    }
   });
 
   it('정확한 남은 시간을 모를 때와 기한이 지났을 때의 문장', async () => {

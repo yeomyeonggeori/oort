@@ -38,7 +38,7 @@
   "hostedAgents.oauthAddress.serverUnknown": "Cet appareil n'a pas pu lire l'adresse du serveur auquel il est connecté, l'adresse ne peut donc pas être affichée. Vérifiez l'adresse du serveur dans les réglages, puis rouvrez cette fenêtre.",
   "hostedAgents.oauthWait.title": "En attente d'approbation de l'autre côté",
   "hostedAgents.oauthWait.lead": "La connexion se fait dès que vous approuvez sur l'écran oort ouvert par ce service. Vous pouvez laisser cette fenêtre ouverte en attendant.",
-  "hostedAgents.oauthWait.remaining": "Il reste {minutes, plural, =0 {} one {# minute } other {# minutes }}{seconds, plural, one {# seconde} other {# secondes}}",
+  "hostedAgents.oauthWait.remaining": "{seconds, plural, =0 {{minutes, plural, =0 {Le délai est écoulé, la connexion n'a pas abouti} one {Il reste # minute} other {Il reste # minutes}}} other {Il reste {minutes, plural, =0 {} one {# minute } other {# minutes }}{seconds, plural, one {# seconde} other {# secondes}}}}",
   "hostedAgents.oauthWait.until": "Jusqu'à {endsAt}",
   "hostedAgents.oauthWait.timeLeftLabel": "Temps restant",
   "hostedAgents.oauthWait.checkNow": "Vérifier maintenant",
@@ -78,6 +78,9 @@
   "hostedAgents.listChip.statusDetected": "Détectée",
   "hostedAgents.listChip.statusPending": "En attente de connexion",
   "hostedAgents.listChip.statusExpired": "Expirée",
-  "hostedAgents.listChip.pendingMeta": "En attente du consentement",
+  "hostedAgents.listChip.methodUnknown": "Inconnu",
+  "hostedAgents.listChip.statusCleanupPending": "Nettoyage en cours",
+  "hostedAgents.listChip.statusDisconnected": "Déconnecté",
+  "hostedAgents.listChip.pendingMeta": "En attente d'approbation",
   "hostedAgents.listChip.expiredMeta": "À recréer"
 }

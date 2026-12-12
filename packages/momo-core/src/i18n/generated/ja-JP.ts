@@ -2813,10 +2813,16 @@ export const catalog: MessageCatalog = {
       "value": "接続値"
     }
   ],
+  "hostedAgents.listChip.methodUnknown": [
+    {
+      "type": 0,
+      "value": "不明"
+    }
+  ],
   "hostedAgents.listChip.pendingMeta": [
     {
       "type": 0,
-      "value": "同意を待っています"
+      "value": "承認を待っています"
     }
   ],
   "hostedAgents.listChip.statusActive": [
@@ -2825,10 +2831,22 @@ export const catalog: MessageCatalog = {
       "value": "有効"
     }
   ],
+  "hostedAgents.listChip.statusCleanupPending": [
+    {
+      "type": 0,
+      "value": "整理中"
+    }
+  ],
   "hostedAgents.listChip.statusDetected": [
     {
       "type": 0,
       "value": "検出済み"
+    }
+  ],
+  "hostedAgents.listChip.statusDisconnected": [
+    {
+      "type": 0,
+      "value": "接続解除済み"
     }
   ],
   "hostedAgents.listChip.statusExpired": [
@@ -3426,43 +3444,90 @@ export const catalog: MessageCatalog = {
   ],
   "hostedAgents.oauthWait.remaining": [
     {
-      "type": 0,
-      "value": "残り"
-    },
-    {
       "type": 6,
-      "value": "minutes",
+      "value": "seconds",
       "options": {
         "=0": {
-          "value": []
+          "value": [
+            {
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "時間が過ぎたため接続されませんでした"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 0,
+                      "value": "残り"
+                    },
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": "分"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            }
+          ]
         },
         "other": {
           "value": [
             {
-              "type": 7
+              "type": 0,
+              "value": "残り"
             },
             {
-              "type": 0,
-              "value": "分"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 6,
-      "value": "seconds",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
+              "type": 6,
+              "value": "minutes",
+              "options": {
+                "=0": {
+                  "value": []
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": "分"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             },
             {
-              "type": 0,
-              "value": "秒"
+              "type": 6,
+              "value": "seconds",
+              "options": {
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": "秒"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
             }
           ]
         }

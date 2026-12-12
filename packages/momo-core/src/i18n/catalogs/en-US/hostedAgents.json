@@ -38,7 +38,7 @@
   "hostedAgents.oauthAddress.serverUnknown": "This device couldn’t read the address of the server it’s connected to, so we can’t show the address. Check the server address in settings, then reopen this window.",
   "hostedAgents.oauthWait.title": "Waiting for approval on their side",
   "hostedAgents.oauthWait.lead": "It connects once you approve on the oort screen that service opened. You can leave this window open while you go.",
-  "hostedAgents.oauthWait.remaining": "{minutes, plural, =0 {} one {# minute } other {# minutes }}{seconds, plural, one {# second} other {# seconds}} left",
+  "hostedAgents.oauthWait.remaining": "{seconds, plural, =0 {{minutes, plural, =0 {Time ran out before it connected} one {# minute left} other {# minutes left}}} other {{minutes, plural, =0 {} one {# minute } other {# minutes }}{seconds, plural, one {# second} other {# seconds}} left}}",
   "hostedAgents.oauthWait.until": "Until {endsAt}",
   "hostedAgents.oauthWait.timeLeftLabel": "Time left",
   "hostedAgents.oauthWait.checkNow": "Check now",
@@ -78,6 +78,9 @@
   "hostedAgents.listChip.statusDetected": "Detected",
   "hostedAgents.listChip.statusPending": "Waiting to connect",
   "hostedAgents.listChip.statusExpired": "Expired",
-  "hostedAgents.listChip.pendingMeta": "Waiting for consent",
+  "hostedAgents.listChip.methodUnknown": "Unknown",
+  "hostedAgents.listChip.statusCleanupPending": "Cleaning up",
+  "hostedAgents.listChip.statusDisconnected": "Disconnected",
+  "hostedAgents.listChip.pendingMeta": "Waiting for approval",
   "hostedAgents.listChip.expiredMeta": "Needs to be created again"
 }
