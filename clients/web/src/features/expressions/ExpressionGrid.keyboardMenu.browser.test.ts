@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
+import { waitForRectSettle } from "@/testing/waitForSettle";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
@@ -106,6 +107,8 @@ describe("칸 메뉴의 키보드 길: 실제 엔진, 실제 키 누름 (#5486 H
         expect(await page.locator(MENU).count(), `${at} 메뉴는 하나`).toBe(1);
         expect(await page.locator(`${MENU} [role="menuitem"]`).allTextContents(), at).toEqual(["즐겨찾기에 추가", "신고하기", "삭제하기"]);
         // 칸 위치: 메뉴의 왼쪽 위 모서리가 그 칸의 가로 안, 칸의 아래 가장자리에 선다(화면 왼쪽 위나 마우스 자리가 아니다).
+        // 떠 있는 메뉴는 처음 그려진 뒤 다음 프레임에 자리를 잡는다. 자리가 멈춘 뒤에 잰다.
+        await waitForRectSettle(page, MENU);
         const menu = await rectOf(page, MENU);
         expect(menu.left, `${at} 메뉴 왼쪽`).toBeGreaterThanOrEqual(cell.left);
         expect(menu.left, `${at} 메뉴 왼쪽`).toBeLessThanOrEqual(cell.right);

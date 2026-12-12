@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pressEscapeWhenReady, waitForFocusSettle } from "@/testing/pressEscapeWhenReady";
+import { waitForScrollSettle } from "@/testing/waitForSettle";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import {
@@ -455,6 +456,7 @@ describe("허들 참가자 판 (실제 엔진)", () => {
           if (before.atEnd) break;
           await page.keyboard.press("PageDown");
           await page.waitForTimeout(30);
+          await waitForScrollSettle(page, "[data-testid='huddle-panel-list']");
           const after = await scrollState();
           if (after.scrollTop === before.scrollTop) break;
         }
@@ -463,9 +465,12 @@ describe("허들 참가자 판 (실제 엔진)", () => {
           if (before.atEnd) break;
           await page.keyboard.press("ArrowDown");
           await page.waitForTimeout(20);
+          await waitForScrollSettle(page, "[data-testid='huddle-panel-list']");
           const after = await scrollState();
           if (after.scrollTop === before.scrollTop) break;
         }
+        // 키보드 스크롤은 몇 프레임에 걸쳐 끝난다. 멈춘 뒤에 잰다.
+        await waitForScrollSettle(page, "[data-testid='huddle-panel-list']");
         const m = await page.evaluate(() => {
           const surface = document
             .querySelector("[data-testid='huddle-panel-surface']")!
