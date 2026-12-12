@@ -895,10 +895,10 @@ function Author({
   );
 }
 
-function pillRows(chips: ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean) {
+function pillRows(chips: ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean, collapseWidth?: number) {
   const faceWidths = chips.map(chip => reactionPillMetrics(chip.count).faceWidth);
   const plan = (open: boolean) => reactionLayout({
-    bubbleWidth, emojiOnly, faceWidths,
+    bubbleWidth, emojiOnly, faceWidths, controlFaceWidth: open ? collapseWidth : undefined,
     mine: shape.mine, screen: 'phone', expanded: open,
   });
   const folded = plan(false);
@@ -940,13 +940,14 @@ function pillRows(chips: ReactionChip[], shape: PhoneShape, bubbleWidth: number,
 function Chips({
   chips,
   pills,
-  onFold,
+  onFold, onCollapseWidth,
   onToggle,
   end = false,
 }: {
   chips: ReactionChip[];
   pills?: ReturnType<typeof pillRows> | undefined;
   onFold?: () => void;
+  onCollapseWidth?: (width: number) => void;
   onToggle?: (emoji: string) => void;
   /** 내 글 아래(#6365): 칩이 말풍선의 오른쪽 끝에 서고, 넘치면 아래 줄도 오른쪽부터 선다. 알약은 세로만 44다. */
   end?: boolean;
@@ -999,7 +1000,8 @@ function Chips({
             </Text>
           )}
         </> : (
-          <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.chipCount, styles.pillCount]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit={!!count}
+            style={[styles.chipCount, styles.pillCount]}>
             {count ? formatMessage('chat.row.reactionMore', {count}) : formatMessage('chat.row.reactionCollapse')}
           </Text>
         )}
@@ -1015,6 +1017,16 @@ function Chips({
   const vertical = slopTo(reactionPill.faceHeight);
   return <>{pills.rows.map((row, lineIndex) => (
     <View key={lineIndex} style={[styles.pillRow, row.style, end && styles.chipRowEnd]} testID="reaction-chips">
+      {/* 단추 폭에 갇히지 않게 펼치기 전부터 줄 안에서 번역의 폭을 잰다. */}
+      {pills.canFold && lineIndex === 0 && (
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={styles.collapseProbe}>
+          <Text testID="reaction-collapse-width" numberOfLines={1} style={[styles.chipCount, styles.pillCount]}
+            onLayout={event => onCollapseWidth?.(Math.ceil(event.nativeEvent.layout.width) + reactionPill.controlPadX * 2)}>
+            {formatMessage('chat.row.reactionCollapse')}
+          </Text>
+        </View>
+      )}
       {row.pills.map((pill, i) => {
         const width = pill.width - reactionPill.rim * 2;
         const side = (pill.hitWidth - width) / 2;
@@ -3013,6 +3025,12 @@ function MessageRowInner({
   // 꼬리의 「수정됨」을 눌러 고친 시각 문장을 펼쳤는가(#5326). 행이 가진 화면 상태 하나이고 서버에는 가지 않는다.
   const [anchor, setAnchor] = useState<{width: number; emojiOnly: boolean}>();
   const [expanded, setExpanded] = useState(false);
+  const [collapseWidth, setCollapseWidth] = useState<number>();
+  const [statusRows, setStatusRows] = useState(0);
+  const trackStatus = useCallback(() => {
+    setStatusRows(n => n + 1);
+    return () => setStatusRows(n => n - 1);
+  }, []);
   const [editedOpen, setEditedOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editPending, setEditPending] = useState(false);
@@ -3624,12 +3642,15 @@ function MessageRowInner({
   // 행이 낭독 원소 하나로 합쳐지는가. 칩이 **실제로 서는** 행(머리 줄이 있는 행, 또는 칩이 어느 줄에나 서는 내 글)과 예외 줄이 설 수 있는 행(줄 안에
   // 설정·취소 단추가 선다)은 합치지 않는다 — 합치면 그 단추가 보조기술에서 사라진다. 이어지는 남의 글의 칩은 그려지지 않으므로(#4620) 칩만으로는 합침을 풀지 않는다.
   const bubbleShape = rowLayout ? undefined : shape;
-  const hasTail = tail.length > 0 || message.state === 'failed' || requestThinking || runStatus?.some(mayHaveException);
+  const statusFirst = !tail.length && message.state !== 'failed' && !requestThinking;
+  const hasTail = !statusFirst || statusRows > 0;
   const pills = bubbleShape && chips.length ? pillRows(chips, bubbleShape, anchor?.width ?? mineMax,
-    anchor?.emojiOnly ?? false, expanded, !!hasTail) : undefined;
-  const onPillAnchor = bubbleShape && !hasAttachments && !unfurlShows ? (width: number, emojiOnly: boolean) => {
+    anchor?.emojiOnly ?? false, expanded, hasTail, collapseWidth) : undefined;
+  const measurePills = pills && !unfurlShows ? (width: number, emojiOnly: boolean) => {
     if (width > 0 && (width !== anchor?.width || emojiOnly !== anchor.emojiOnly)) setAnchor({width, emojiOnly});
   } : undefined;
+  const attachmentShape = !hasBody && !unfurlShows ? bubbleShape : undefined;
+  const onPillAnchor = hasAttachments ? undefined : measurePills;
   const showName = !sideMine && (bubbleShape?.showName ?? startsGroup);
   const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
@@ -4004,6 +4025,9 @@ function MessageRowInner({
               <AttachmentList
                 channelId={message.channelId}
                 join={join}
+                shape={attachmentShape}
+                onPillAnchor={measurePills}
+                muted={!!attachmentShape && message.state === 'failed'}
                 followed={unfurlShows}
                 attachments={message.attachments}
                 gesture={attachmentGesture}
@@ -4068,7 +4092,7 @@ function MessageRowInner({
         )}
 
         </>)}
-        {pills && <Chips pills={pills} chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine}
+        {pills && <Chips pills={pills} onCollapseWidth={setCollapseWidth} chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine}
           onFold={() => { if (!longPress.consumeTap()) setExpanded(open => !open); }} />}
 
         {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
@@ -4180,6 +4204,7 @@ function MessageRowInner({
         // 닿지 않은 run 도 줄이 서므로 칩의 종류로 미리 거르지 않는다.
         runStatus !== undefined ? (
           <MessageRunStatus
+            afterPills={pills && statusFirst ? trackStatus : undefined}
             messageId={message.id}
             channelId={message.channelId}
             createdAtMs={message.createdAtMs}
@@ -5236,6 +5261,7 @@ export function PendingRow({
           <AttachmentList
             channelId={pending.channelId}
             join={join}
+            shape={sideMine && !echoHasBody ? shape : undefined}
             attachments={pending.attachments}
             muted={failed}
             renderContent={!echoHasBody && bodyEdge?.onPress ? content => (
@@ -5693,6 +5719,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   dividerLabelBoundary: {color: color.warn, fontWeight: '600'},
 
   afterPills: {paddingTop: 0},
+  collapseProbe: {position: 'absolute', opacity: 0},
   pillRow: {flexDirection: 'row'},
   pillSlot: {alignItems: 'center', justifyContent: 'center'},
   pillRim: {position: 'absolute', height: reactionPill.faceHeight + reactionPill.rim * 2, padding: reactionPill.rim, borderRadius: radius.pill, backgroundColor: conversationFloor(color)},

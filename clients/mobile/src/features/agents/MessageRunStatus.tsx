@@ -62,7 +62,7 @@ const FRESH_SEND_MS = 15_000;
 const ROW_HEIGHT = line.meta + space.xs * 2;
 
 export function MessageRunStatus({
-  end = false,
+  end = false, afterPills,
   messageId,
   channelId,
   createdAtMs,
@@ -74,6 +74,7 @@ export function MessageRunStatus({
 }: {
   /** 내 글 아래의 줄이다(#6365) — 줄 · 단추 · 영수증이 말풍선과 같은 오른쪽 끝에 선다. 누르는 자리(44)는 그대로다. */
   end?: boolean;
+  afterPills?: () => () => void;
   messageId: string;
   channelId: string;
   createdAtMs: number;
@@ -106,8 +107,9 @@ export function MessageRunStatus({
   if (candidates.length === 0) {
     return null;
   }
+  const Wrapper = afterPills ? React.Fragment : View;
   return (
-    <View testID="message-run-status">
+    <Wrapper {...(afterPills ? {} : {testID: 'message-run-status'})}>
       {candidates.map(progress => {
         const common = {
           progress,
@@ -119,7 +121,7 @@ export function MessageRunStatus({
             setReceipts(current => ({...current, [progress.id.toLowerCase()]: outcome})),
           onOpen: () => setOpened(progress),
           onOpenProfile,
-          end,
+          end, afterPills,
         };
         return progress.phase === 'queued' ? (
           <QueuedExceptionRow key={progress.id} {...common} />
@@ -134,7 +136,7 @@ export function MessageRunStatus({
           onClose={() => setOpened(null)}
         />
       ) : null}
-    </View>
+    </Wrapper>
   );
 }
 
@@ -153,6 +155,7 @@ export function mayHaveException(run: AgentRunProgress): boolean {
 }
 
 interface RowProps {
+  afterPills?: () => () => void;
   progress: AgentRunProgress;
   directory: Directory;
   requesterId?: string;
@@ -189,7 +192,7 @@ function RunExceptionView({
   onReceipt,
   onOpen,
   onOpenProfile,
-  end = false,
+  end = false, afterPills,
   doorbell,
   liveness,
 }: RowProps & {
@@ -202,7 +205,10 @@ function RunExceptionView({
     ...(doorbell === undefined ? {} : {doorbell}),
     ...(liveness === undefined ? {} : {liveness}),
   });
-  if (exception === null && receipt === undefined) {
+  // 유예 만료·원장 갱신·취소 영수증까지 실제로 서는 줄만 센다.
+  const visible = exception !== null || receipt !== undefined;
+  React.useLayoutEffect(() => visible ? afterPills?.() : undefined, [visible, afterPills]);
+  if (!visible) {
     return null;
   }
   const name = agentLabel(
@@ -234,7 +240,7 @@ function RunExceptionView({
             onPress={onOpen}
             // 한 줄(16) + 위아래 여백(4·4)이 상자다. 손가락 높이는 44까지 슬롭으로 채운다.
             hitSlop={{top: slopTo(ROW_HEIGHT), bottom: slopTo(ROW_HEIGHT)}}
-            style={({pressed}) => [styles.row, end && styles.rowEnd, pressed && styles.pressed]}
+            style={({pressed}) => [styles.row, afterPills && styles.flush, end && styles.rowEnd, pressed && styles.pressed]}
             testID={`message-run-status-open-${progress.id}`}>
             {icon !== undefined ? (
               <Image
@@ -287,7 +293,7 @@ function RunExceptionView({
       {receipt !== undefined ? (
         <Text
           accessibilityLiveRegion="polite"
-          style={[styles.receipt, end && styles.receiptEnd, receipt.kind === 'error' && styles.danger]}
+          style={[styles.receipt, afterPills && !exception && styles.flush, end && styles.receiptEnd, receipt.kind === 'error' && styles.danger]}
           testID={`run-exception-stop-outcome-${receipt.kind}`}>
           {receipt.sentence}
         </Text>
@@ -298,6 +304,7 @@ function RunExceptionView({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    flush: {marginTop: 0},
     row: {
       alignSelf: 'flex-start',
       flexDirection: 'row',
