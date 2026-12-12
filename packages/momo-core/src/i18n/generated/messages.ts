@@ -2610,6 +2610,7 @@ export const messageKeys = [
   "hostedAgents.listChip.statusPending",
   "hostedAgents.oauthAddress.copied",
   "hostedAgents.oauthAddress.copy",
+  "hostedAgents.oauthAddress.copyFailed",
   "hostedAgents.oauthAddress.due",
   "hostedAgents.oauthAddress.lead",
   "hostedAgents.oauthAddress.pasted",
@@ -10095,6 +10096,7 @@ export const argumentSpecs = {
   "hostedAgents.listChip.statusPending": {},
   "hostedAgents.oauthAddress.copied": {},
   "hostedAgents.oauthAddress.copy": {},
+  "hostedAgents.oauthAddress.copyFailed": {},
   "hostedAgents.oauthAddress.due": {
     "endsAt": "string",
     "minutes": "number"
@@ -18160,6 +18162,7 @@ export interface MessageArgs {
   "hostedAgents.listChip.statusPending": Record<string, never>;
   "hostedAgents.oauthAddress.copied": Record<string, never>;
   "hostedAgents.oauthAddress.copy": Record<string, never>;
+  "hostedAgents.oauthAddress.copyFailed": Record<string, never>;
   "hostedAgents.oauthAddress.due": { endsAt: string; minutes: number };
   "hostedAgents.oauthAddress.lead": Record<string, never>;
   "hostedAgents.oauthAddress.pasted": Record<string, never>;

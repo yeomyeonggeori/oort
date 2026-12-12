@@ -20,7 +20,7 @@ import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 // =============================================================================
 // 주소 연결(OAuth) 만들기의 뒤 세 장 (ADR-0162 증보 11 OA1 · P1, 시안 12-11 2판 X-3 · X-4 · X-5).
 //
-// 걸음은 코어 `hostedOauthWizard`가, 되묻는 간격 · 상한은 코어 `hostedOauthPollDelay`가 정한다.
+// 걸음은 코어 `hostedOauthWizard`가, 되묻는 간격은 코어 `hostedOauthPollDelay`가 정한다(5초, 상한은 기한).
 // 스스로 도는 확인과 「지금 확인」은 연결 하나에 하나인 코어 `hostedOauthChecker`를 함께 써서
 // 겹쳐 눌러도 요청은 하나다. 창이 닫히면(이 훅이 내려가면) · 창이 가려지면 요청은 0이다.
 // =============================================================================
@@ -34,7 +34,9 @@ export function useOauthWatch(
   workspaceId: string,
   connection: HostedAgentConnection | null,
   address: Address,
-  onRead: (next: HostedAgentConnection) => void
+  onRead: (next: HostedAgentConnection) => void,
+  /** 목록에서 연 연결: 열자마자 한 번 읽는다(첫 읽기까지 옛 상태를 보이지 않게). */
+  readOnOpen = false
 ) {
   const checker = useRef<{ id: string; run: () => Promise<HostedAgentConnection> } | null>(null);
   if (connection && checker.current?.id !== connection.id) {
@@ -47,6 +49,7 @@ export function useOauthWatch(
   const clock = useRef(nowMs);
   clock.current = nowMs;
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
+  // 스스로 도는 확인이 한 번 돌 때마다 하나씩 늘어 다음 타이머를 건다(상한은 횟수가 아니라 기한).
   const [attempts, setAttempts] = useState(0);
   // 누른 확인만 단추를 바꾼다. 스스로 도는 확인 · 돌아올 때 · 기한 때의 읽기는 단추를 건드리지 않는다.
   const [checking, setChecking] = useState(false);
@@ -66,7 +69,11 @@ export function useOauthWatch(
   const deadlineMs = raw && "deadline" in raw ? raw.deadline?.expiresAtMs : undefined;
   const holding = step === "expired" && !(readAt?.id === connection?.id && (readAt?.atMs ?? 0) >= (deadlineMs ?? 0));
   // 읽기 답이 오기 전에는 기한 직전의 기다림 장을 그대로 둔다(「기한 지남」을 미리 말하지 않는다).
-  const view = holding && connection ? hostedOauthWizard({ connection, nowMs: (deadlineMs ?? nowMs) - 1 }) : raw;
+  // 주소 장이면 주소 장 그대로 둔다(장 · 초점이 기다림을 거쳐 두 번 옮겨 가지 않게).
+  // 기한 때 읽기가 실패하면 기다림 걸음으로 내려 「불러오지 못했어요 · 다시 시도」 장이 서게 한다.
+  const view = holding && connection
+    ? hostedOauthWizard({ connection, address: failed ? undefined : address, nowMs: (deadlineMs ?? nowMs) - 1 })
+    : raw;
 
   const fetchOnce = useCallback(async (pressed: boolean) => {
     const current = checker.current;
@@ -106,7 +113,7 @@ export function useOauthWatch(
     return () => window.clearInterval(timer);
   }, [ticking]);
 
-  const delay = step ? hostedOauthPollDelay(step, true, visible, attempts) : 0;
+  const delay = step ? hostedOauthPollDelay(step, true, visible) : 0;
   useEffect(() => {
     if (delay === 0) return;
     const timer = window.setTimeout(() => {
@@ -121,11 +128,22 @@ export function useOauthWatch(
   useEffect(() => {
     const back = visible && !wasVisible.current;
     wasVisible.current = visible;
-    if (back && step && hostedOauthPollDelay(step, true, true, attempts) > 0) {
+    if (back && step && hostedOauthPollDelay(step, true, true) > 0) {
       setAttempts((count) => count + 1);
       void fetchOnce(false);
     }
   }, [visible, step, attempts, fetchOnce]);
+
+  // 목록에서 연 기다리는 연결은 열자마자 한 번 읽는다. 기한이 지난 줄은 아래 기한 때 읽기가 한 번 읽는다.
+  const openRead = useRef(readOnOpen);
+  useEffect(() => {
+    if (!openRead.current || !visible || !step) return;
+    openRead.current = false;
+    if (hostedOauthPollDelay(step, true, true) > 0) {
+      setAttempts((count) => count + 1);
+      void fetchOnce(false);
+    }
+  }, [visible, step, fetchOnce]);
 
   // 기한을 넘기면 서버를 한 번 읽고 그 답으로 장을 정한다(실패하면 다시 시도는 사람이 한다).
   // 기한 전에 시작한 읽기가 기한 뒤에 끝나면(readAt이 바뀌면) 기한 뒤의 읽기를 한 번 더 한다.
@@ -133,7 +151,7 @@ export function useOauthWatch(
     if (holding && visible) void fetchOnce(false);
   }, [holding, visible, deadlineMs, readAt, fetchOnce]);
 
-  return { view, check, checking, failed };
+  return { view, check, checking, failed, holding };
 }
 
 export function Line({ icon: Icon, children, testId }: { icon: typeof Info; children: ReactNode; testId?: string }) {
@@ -145,7 +163,12 @@ export function Line({ icon: Icon, children, testId }: { icon: typeof Info; chil
   );
 }
 
-function Remaining({ view, connection }: { view: NonNullable<OauthWatch["view"]>; connection: HostedAgentConnection }) {
+function Remaining({ view, connection, holding }: {
+  view: NonNullable<OauthWatch["view"]>;
+  connection: HostedAgentConnection;
+  /** 기한을 넘겨 서버를 읽는 동안: 「1초 남았어요」 대신 중립 「확인 중」. */
+  holding: boolean;
+}) {
   const formatMessage = useFormatMessage();
   const locale = useLocaleService();
   const bar = useRef<HTMLSpanElement>(null);
@@ -157,6 +180,7 @@ function Remaining({ view, connection }: { view: NonNullable<OauthWatch["view"]>
   }, [leftMs, totalMs]);
   if (!deadline || !("soon" in view)) return null;
   const endsAt = locale.formatTime(deadline.expiresAtMs);
+  const soon = view.soon && !holding;
   if (deadline.estimated) {
     return (
       <div className="flex min-w-0 flex-col gap-2" data-testid="oauth-wait-time" data-estimated="">
@@ -173,16 +197,20 @@ function Remaining({ view, connection }: { view: NonNullable<OauthWatch["view"]>
     );
   }
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-testid="oauth-wait-time" data-soon={view.soon ? "" : undefined}>
+    <div className="flex min-w-0 flex-col gap-2" data-testid="oauth-wait-time" data-soon={soon ? "" : undefined} data-holding={holding ? "" : undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
         {/* 매초 바뀌는 글자는 낭독하지 않는다. 낭독은 아래 분 단위 줄이 한다. */}
-        <span aria-hidden="true" className={cn("text-body font-semibold", view.soon && "text-warn")} data-numeric="">
-          {formatMessage("hostedAgents.oauthWait.remaining", { minutes: view.minutes, seconds: view.seconds })}
+        <span aria-hidden="true" className={cn("text-body font-semibold", soon && "text-warn")} data-numeric="">
+          {holding
+            ? formatMessage("hostedAgents.oauthWait.checking")
+            : formatMessage("hostedAgents.oauthWait.remaining", { minutes: view.minutes, seconds: view.seconds })}
         </span>
         <span className="text-meta text-ink-muted" data-numeric="">{formatMessage("hostedAgents.oauthWait.until", { endsAt })}</span>
       </div>
       <span role="status" className="sr-only" data-testid="oauth-wait-spoken">
-        {formatMessage("hostedAgents.oauthWait.remaining", { minutes: Math.ceil(leftMs / 60_000), seconds: 0 })}
+        {holding
+          ? formatMessage("hostedAgents.oauthWait.checking")
+          : formatMessage("hostedAgents.oauthWait.remaining", { minutes: Math.ceil(leftMs / 60_000), seconds: 0 })}
       </span>
       <div role="img" aria-label={formatMessage("hostedAgents.oauthWait.timeLeftLabel")} className="h-1 overflow-hidden rounded-full bg-line">
         <span
@@ -190,12 +218,12 @@ function Remaining({ view, connection }: { view: NonNullable<OauthWatch["view"]>
           data-testid="oauth-wait-bar"
           className={cn(
             "block h-full w-[var(--oauth-left)] rounded-full transition-[width] motion-reduce:transition-none",
-            view.soon ? "bg-warn" : "bg-ink-muted"
+            soon ? "bg-warn" : "bg-ink-muted"
           )}
         />
       </div>
       {/* 「곧 끝나요」 줄은 늘 자리를 잡아 둔다: 나타날 때 단추가 밀리지 않게(이동 0px). */}
-      <span className={cn("break-keep text-meta text-ink-muted", !view.soon && "invisible")} aria-hidden={!view.soon || undefined} data-testid="oauth-wait-soon">
+      <span className={cn("break-keep text-meta text-ink-muted", !soon && "invisible")} aria-hidden={!soon || undefined} data-testid="oauth-wait-soon">
         {formatMessage("hostedAgents.oauthWait.soonNote")}
       </span>
     </div>
@@ -280,7 +308,7 @@ export function OauthWaitPage(props: PageProps) {
       footer={<><span className="mr-auto min-w-0 break-keep text-meta text-ink-muted">{formatMessage("hostedAgents.oauthWait.closeNote")}</span>{close}</>}
     >
       <div className="flex min-w-0 flex-col gap-3 rounded-lg bg-sheet p-4">
-        <Remaining view={view} connection={connection} />
+        <Remaining view={view} connection={connection} holding={watch.holding} />
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           {/* 단추 글자는 바꾸지 않는다(폭이 흔들리지 않게). 「확인 중」은 늘 자리를 잡은 옆 표시로. */}
           <Button type="button" variant="secondary" size="sm" busy={watch.checking} onClick={() => void watch.check()} data-testid="oauth-check">

@@ -3610,6 +3610,12 @@ export const catalog: MessageCatalog = {
       "value": "复制地址"
     }
   ],
+  "hostedAgents.oauthAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "无法复制地址。请选中地址文字后自行复制。"
+    }
+  ],
   "hostedAgents.oauthAddress.due": [
     {
       "type": 0,

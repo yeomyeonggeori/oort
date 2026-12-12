@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
+import { hostedOauthPoll } from "@momo/core/features/hostedAgents/oauthWizard";
 import {
   hostedConnectionQuery,
   hostedConnectionQueryKey,
@@ -147,6 +148,10 @@ describe("쿼리 옵션", () => {
     expect(intervalFor("detected")).toBe(false);
     expect(intervalFor("active")).toBe(false);
     expect(intervalFor("expired")).toBe(false);
+  });
+
+  it("주소 연결 기다림의 확인 간격은 연결 값 마법사의 되묻는 간격과 같다(#6952, #6890 검수 M1)", () => {
+    expect(hostedOauthPoll.intervalMs).toBe(HOSTED_POLL_MS);
   });
 
   it("오프라인이면 구간과 무관하게 되묻지 않는다", () => {

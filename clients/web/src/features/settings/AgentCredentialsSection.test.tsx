@@ -839,7 +839,7 @@ describe("사보타주 ② 해제는 서버가 정한다", () => {
     expect(
       host.querySelector('[data-testid="hosted-connection-section"] h3')
         ?.textContent
-    ).toBe("김인턴 · 활성");
+    ).toBe("김인턴 · Active"); // #6952: 장부 제목의 상태 낱말은 사전 키(영어 화면에 한국어 고정 문구 0)
     act(() => {
       (
         host.querySelector(
@@ -1477,5 +1477,22 @@ describe("#6917 주소 연결 줄의 단추", () => {
     act(() => q("oauth-continue")?.click());
     await waitFor(() => q("hosted-agent-wizard") !== null, "credential wizard");
     expect(q("oauth-connect")).toBeNull();
+  });
+  it("X-6 줄: 머리 타일 · 이름 아래 @핸들과 코어 모형의 덧말 · ›, 기한이 지나면 덧말도 모형 값으로 바뀐다(#6952)", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc4";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() + 1_500 })],
+    });
+    const host = mountSection(false, true);
+    const row = () => host.querySelector<HTMLElement>(`[data-connection-id="${addressId}"]`);
+    await waitFor(() => row() !== null, "address row");
+    expect(row()?.querySelector('[data-testid="agent-credentials-row-tile"]')?.textContent).toBe("김");
+    expect(row()?.querySelector('[data-testid="agent-credentials-row-tile"]')?.getAttribute("aria-hidden")).toBe("true");
+    expect(row()?.querySelector('[data-testid="agent-credentials-row-sub"]')?.textContent).toBe("@intern · 승인을 기다리는 중");
+    expect(row()?.querySelector("[data-credentials-facts] > svg:last-child")?.getAttribute("aria-hidden")).toBe("true");
+    await waitFor(
+      () => row()?.querySelector('[data-testid="agent-credentials-row-sub"]')?.textContent === "@intern · 새로 만들어야 해요",
+      "meta redrawn at the deadline"
+    );
   });
 });

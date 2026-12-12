@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -20,7 +21,6 @@ import { memberFor, memberNameParts, useDirectory } from "@/features/workspace/u
 import { hostedPresetIdForMember } from "@momo/core/features/hostedAgents/detect";
 import {
   hostedFailureMessage,
-  hostedStatusLabel,
   isHostedOperatorDenied,
   HOSTED_AGENT_MISSING_NAME,
   type HostedAgentConnection,
@@ -29,6 +29,7 @@ import {
 import { hostedConnectionListRow } from "@momo/core/features/hostedAgents/listRow";
 import { regenerateGate } from "@momo/core/features/hostedAgents/wizard";
 import { relativeLabel } from "@momo/core/features/inbox/model";
+import { avatarInitial } from "@momo/core/features/workspace/avatar";
 import { uuidEq } from "@momo/core/lib/api";
 import {
   OperatorNotice,
@@ -148,11 +149,14 @@ function ActivityFacts({ updatedAtMs }: { updatedAtMs: number }) {
   );
 }
 
+/** X-6 줄 머리: 에이전트 타일 · 이름 · 그 아래 덧말(`@핸들` · 코어 모형의 상태 덧말). */
 function CredentialsRowName({
   name,
+  sub,
   folds = false,
 }: {
   name: string;
+  sub: string;
   /** 좁은 한 칸 행: 이름 칸 하한(`--spacing-name-floor`)에서 사실 묶음이 접힌다. */
   folds?: boolean;
 }) {
@@ -161,12 +165,28 @@ function CredentialsRowName({
       className={folds ? "min-w-0 credentials-row-name-fold" : "min-w-0 flex-1"}
       data-testid="agent-credentials-row-name"
     >
-      <TruncatingName
-        name={name}
-        className="block truncate text-body text-ink"
-        visualOnly
-      />
-      <span className="sr-only">{name}</span>
+      <span className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-admin-tile shrink-0 items-center justify-center rounded-md bg-agent-soft text-meta font-bold text-agent"
+          data-testid="agent-credentials-row-tile"
+        >
+          {avatarInitial(name)}
+        </span>
+        <span className="flex min-w-0 flex-col">
+          <TruncatingName
+            name={name}
+            className="block truncate text-body font-semibold text-ink"
+            visualOnly
+          />
+          <span className="sr-only">{name}</span>
+          {sub !== "" && (
+            <span className="block truncate text-meta text-ink-muted" data-testid="agent-credentials-row-sub">
+              {sub}
+            </span>
+          )}
+        </span>
+      </span>
     </span>
   );
 }
@@ -212,10 +232,14 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
           selected.agentMemberId,
           HOSTED_AGENT_MISSING_NAME
         ).name;
+  // 장부 제목의 상태 낱말도 목록 줄과 같은 코어 모형 값(사전 키)이다.
   const selectedHeading =
     selected === null
       ? ""
-      : `${selectedLabel} · ${hostedStatusLabel(selected.status)}`;
+      : formatMessage("attachments.status.pairDot", {
+          first: selectedLabel,
+          second: formatMessage(hostedConnectionListRow(selected, nowMs).statusKey),
+        });
 
   const openIssue = () => {
     setLaunch(null);
@@ -362,6 +386,11 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                 // X-6: 방식 칩 · 상태 칩의 낱말과 색조는 코어 목록 줄 모형이 정한다.
                 // 화면은 다시 판정하지 않는다(주소 연결의 동의 기한도 모형 몫).
                 const listRow = hostedConnectionListRow(row, nowMs);
+                const rowHandle = memberFor(directory, row.agentMemberId)?.handle;
+                const rowMeta = listRow.metaKey ? formatMessage(listRow.metaKey) : "";
+                const sub = rowHandle && rowMeta
+                  ? formatMessage("attachments.status.pairDot", { first: `@${rowHandle}`, second: rowMeta })
+                  : rowHandle ? `@${rowHandle}` : rowMeta;
                 const chips = (
                   <>
                     <StatusChip tone={chipTone(listRow.methodTone)}>
@@ -379,6 +408,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                   >
                     {chips}
                     <ActivityFacts updatedAtMs={row.updatedAtMs} />
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
                   </div>
                 );
                 // 주소 연결에는 다시 받을 값이 없다: 「재발급」 대신 만들기 흐름의 그 걸음으로 간다.
@@ -454,7 +484,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                             className="flex min-w-0 items-center overflow-hidden py-1"
                             data-testid="agent-credentials-row-body"
                           >
-                            <CredentialsRowName name={fullName} />
+                            <CredentialsRowName name={fullName} sub={sub} />
                           </div>
                           {facts}
                         </>
@@ -467,7 +497,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                               깎을 만큼 좁으면(AI 허브 안 600~700 폭) 사실 묶음이
                               이름 아래 둘째 줄로 접힌다 — 이름이 말줄임으로
                               먼저 사라지지 않는다. */}
-                          <CredentialsRowName name={fullName} folds />
+                          <CredentialsRowName name={fullName} sub={sub} folds />
                           {facts}
                         </div>
                       )}

@@ -11,6 +11,7 @@ import {
 } from "@momo/core/features/hostedAgents/model";
 import { hostedAwaitsRemoteEvent } from "@momo/core/features/hostedAgents/wizard";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
+import { uuidEq } from "@momo/core/lib/api";
 
 // =============================================================================
 // 호스티드 연결의 일회성 비밀값 둘을, 그 값을 보여준 화면의 수명에 묶는다.
@@ -50,31 +51,69 @@ export function hostedListQueryKey(workspaceId: string) {
 }
 
 /**
- * 목록 쿼리 옵션. **모듈 스코프에서만 만든다.**
- *
- * 돌려주는 `queryFn` 이 붙잡는 것은 이 팩토리의 인자(`workspaceId`) 하나뿐이라,
- * 그 쿼리가 자기 gcTime 을 다 살아도 함께 사는 것은 문자열 하나다.
+ * 목록 캐시에 사는 값. 목록 응답 한 번에서 연결 배열과 `oauthAvailable`(ADR-0162 증보 11 OA1)을
+ * 함께 읽어 두어, 고르는 창이 그 값을 알려고 목록을 한 번 더 읽지 않는다(#6952).
+ * 이 키에 `setQueryData`로 쓰는 쪽은 이 모양으로 쓴다(`writeHostedListRow`).
  */
-export function hostedListQuery(workspaceId: string) {
+export interface HostedListRead {
+  connections: HostedAgentConnection[];
+  oauthAvailable: boolean;
+}
+
+const selectHostedConnections = (read: HostedListRead) => read.connections;
+const selectHostedOauthAvailable = (read: HostedListRead) => read.oauthAvailable;
+
+function hostedListRead(workspaceId: string) {
   return {
     queryKey: hostedListQueryKey(workspaceId),
-    queryFn: async () =>
-      parseHostedConnections(await listHostedConnections(workspaceId)),
+    queryFn: async (): Promise<HostedListRead> => {
+      const wire = await listHostedConnections(workspaceId);
+      return { connections: parseHostedConnections(wire), oauthAvailable: hostedOAuthAvailable(wire) };
+    },
     // 403 은 "누가 할 수 있는가"를 그리는 분기이지 일시 오류가 아니다.
     retry: false,
   };
 }
 
 /**
- * 주소 연결(OAuth)을 이 서버에서 쓸 수 있는가(ADR-0162 증보 11 OA1). 관리자 목록 응답의
- * `oauthAvailable`이 정확히 `true`일 때만 참이다. 같은 이유로 모듈 스코프에서 만든다.
+ * 목록 쿼리 옵션. **모듈 스코프에서만 만든다.**
+ *
+ * 돌려주는 `queryFn` 이 붙잡는 것은 이 팩토리의 인자(`workspaceId`) 하나뿐이라,
+ * 그 쿼리가 자기 gcTime 을 다 살아도 함께 사는 것은 문자열 하나다. `select`도 모듈 스코프 함수다.
+ */
+export function hostedListQuery(workspaceId: string) {
+  return { ...hostedListRead(workspaceId), select: selectHostedConnections };
+}
+
+/**
+ * 주소 연결(OAuth)을 이 서버에서 쓸 수 있는가. 관리자 목록 응답의 `oauthAvailable`이
+ * 정확히 `true`일 때만 참이다. 목록과 같은 키 · 같은 읽기라 목록이 이미 있으면 요청 0이다.
  */
 export function hostedOauthAvailableQuery(workspaceId: string) {
-  return {
-    queryKey: ["hosted-agents", "oauth-available", workspaceId] as const,
-    queryFn: async () => hostedOAuthAvailable(await listHostedConnections(workspaceId)),
-    retry: false,
-  };
+  return { ...hostedListRead(workspaceId), select: selectHostedOauthAvailable };
+}
+
+/**
+ * 창이 읽은 연결 하나를 목록 캐시에 옮겨 적는다(목록 줄과 창의 상태가 어긋나지 않게, #6952).
+ * 목록에 그 연결이 없거나 상태 · 기한 · 승인 채널이 그대로면 쓰지 않는다(읽을 때마다 다시 그리지 않게).
+ */
+export function writeHostedListRow(client: QueryClient, workspaceId: string, next: HostedAgentConnection) {
+  client.setQueryData<HostedListRead>(hostedListQueryKey(workspaceId), (read) => {
+    if (read === undefined) return read;
+    const index = read.connections.findIndex((row) => uuidEq(row.id, next.id));
+    const row = read.connections[index];
+    if (
+      row === undefined ||
+      (row.status === next.status &&
+        row.authorizationExpiresAtMs === next.authorizationExpiresAtMs &&
+        row.approvedChannelIds.join() === next.approvedChannelIds.join())
+    ) {
+      return read;
+    }
+    const connections = [...read.connections];
+    connections[index] = next;
+    return { ...read, connections };
+  });
 }
 
 export function hostedConnectionQueryKey(

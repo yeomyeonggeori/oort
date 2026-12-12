@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { fireEvent, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
+import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { createHostedOauthConnection, listHostedConnections } from "@momo/core/features/hostedAgents/api";
 import { ApiError } from "@momo/core/lib/api";
 import { CreateAgentFlow } from "./CreateAgentFlow";
@@ -68,7 +69,7 @@ afterEach(() => {
 
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-function mount() {
+function mount(beside?: ReactElement) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -80,6 +81,7 @@ function mount() {
         createElement(
           SessionProvider,
           { value: session },
+          beside,
           createElement(CreateAgentFlow, { open: true, onOpenChange: () => {}, mayCreate: true })
         )
       )
@@ -170,19 +172,102 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
     }
   });
 
-  it("값을 읽는 동안에는 고를 수 없고, 다 읽은 뒤에 고르면 그 값대로 연다(#6917 M2)", async () => {
-    let answer: (value: unknown) => void = () => {};
-    vi.mocked(listHostedConnections).mockReturnValue(new Promise((done) => (answer = done)));
+  // #6952 (시안 2판 X-1b): 값을 읽는 동안 고르면 새 창이 읽는 중 장으로 서고, 읽은 값대로 바뀐다(#6917 M2의 잠금을 갈음).
+  it("X-1b: 읽는 동안 고르면 고를 것 없는 방법 장이 서고 「계속」이 잠기며, 참이면 X-1a · 거짓이면 지금 흐름(X-1c)이다(#6952)", async () => {
+    for (const available of [true, false]) {
+      let answer: (value: unknown) => void = () => {};
+      vi.mocked(listHostedConnections).mockReturnValue(new Promise((done) => (answer = done)));
+      mount();
+      await waitFor(() => expect(listHostedConnections).toHaveBeenCalledWith(WS));
+      act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
+      expect(q("external-preset-picker")).toBeNull();
+      expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
+      expect(q("oauth-method-reading")).not.toBeNull();
+      expect(q("oauth-method")).toBeNull();
+      expect(q("oauth-continue")?.getAttribute("aria-disabled")).toBe("true");
+      act(() => fireEvent.click(q("oauth-continue") as HTMLElement));
+      expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
+      expect(q("external-preset-picker")).toBeNull();
+      await act(async () => answer({ connections: [], oauthAvailable: available }));
+      await waitFor(() => expect(q("oauth-method-reading")).toBeNull());
+      if (available) {
+        expect((document.getElementById("oauth-method-address") as HTMLInputElement).checked).toBe(true);
+        expect(q("oauth-continue")?.getAttribute("aria-disabled")).toBeNull();
+      } else {
+        expect(q("oauth-connect")).toBeNull();
+        expect(q("external-preset-picker")).not.toBeNull();
+      }
+      act(() => root?.unmount());
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("X-1d: 읽지 못하면 연결 값 줄 하나 + 안내 띠, 「계속」은 지금 흐름, 「다시 확인」이 되면 X-1a(#6952)", async () => {
+    vi.mocked(listHostedConnections).mockRejectedValue(new ApiError(503, "HTTP 503"));
     mount();
     await waitFor(() => expect(listHostedConnections).toHaveBeenCalledWith(WS));
-    act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
-    expect(q("external-preset-picker")).toBeNull();
-    expect(q("oauth-connect")).toBeNull();
-    await act(async () => answer({ connections: [], oauthAvailable: true }));
     await act(() => new Promise((done) => setTimeout(done, 10)));
     act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
-    expect(q("oauth-connect")).not.toBeNull();
-    expect(q("external-preset-picker")).toBeNull();
+    expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
+    expect(q("oauth-method-check-failed")?.textContent).toContain("couldn’t check whether address connections are available");
+    expect(document.getElementById("oauth-method-address")).toBeNull();
+    // 먼저 골라 둔 「주소 연결」 줄이 없으니 남은 한 줄이 골라져 있다(「계속」이 제자리를 돌지 않는다).
+    expect((document.getElementById("oauth-method-credential") as HTMLInputElement).checked).toBe(true);
+    let recheck: (value: unknown) => void = () => {};
+    vi.mocked(listHostedConnections).mockReturnValue(new Promise((done) => (recheck = done)));
+    const again = q("oauth-method-check-failed")?.querySelector("button") as HTMLElement;
+    again.focus();
+    await act(async () => fireEvent.click(again));
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+    // 다시 확인하는 동안은 X-1d 그대로(띠와 단추가 남고 단추만 돈다).
+    expect(q("oauth-method-check-failed")?.querySelector("button")).toBe(again);
+    expect(again.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(again);
+    await act(async () => recheck({ connections: [], oauthAvailable: true }));
+    await waitFor(() => expect(document.getElementById("oauth-method-address")).not.toBeNull());
+    expect(q("oauth-method-check-failed")).toBeNull();
+    // 띠의 단추가 사라져도 초점은 body로 떨어지지 않고 장 제목으로 간다.
+    expect(document.activeElement?.textContent).toBe("How do you want to connect?");
+    expect((document.getElementById("oauth-method-address") as HTMLInputElement).checked).toBe(true);
+    act(() => root?.unmount());
+    document.body.innerHTML = "";
+    vi.mocked(listHostedConnections).mockRejectedValue(new ApiError(503, "HTTP 503"));
+    mount();
+    await waitFor(() => expect(listHostedConnections).toHaveBeenCalledWith(WS));
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+    act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
+    act(() => fireEvent.click(q("oauth-continue") as HTMLElement));
+    expect(q("oauth-connect")).toBeNull();
+    expect(q("external-preset-picker")).not.toBeNull();
+  });
+
+  it("고르는 창은 목록 쿼리와 같은 캐시를 읽는다: 목록을 먼저 읽고 나중에 창을 열어도 목록 요청은 한 번뿐이다(#6952)", async () => {
+    vi.mocked(listHostedConnections).mockClear();
+    vi.mocked(listHostedConnections).mockResolvedValue({ connections: [], oauthAvailable: true });
+    function ListConsumer() {
+      const list = useQuery(hostedListQuery(WS));
+      return createElement("span", { "data-testid": "list-consumer" }, String(list.data?.length ?? "-"));
+    }
+    // 앱 차례 그대로: 목록 화면이 먼저 읽고(시험 캐시는 staleTime 0 — 곧바로 낡음), 그 뒤에 고르는 창을 연다.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = (open: boolean) =>
+      createElement(QueryClientProvider, { client },
+        createElement(SessionProvider, { value: session },
+          createElement(ListConsumer),
+          createElement(CreateAgentFlow, { open, onOpenChange: () => {}, mayCreate: true })));
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root!.render(tree(false)));
+    await waitFor(() => expect(q("list-consumer")?.textContent).toBe("0"));
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+    act(() => root!.render(tree(true)));
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+    act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
+    expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
+    expect(document.getElementById("oauth-method-address")).not.toBeNull();
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+    expect(listHostedConnections).toHaveBeenCalledTimes(1);
   });
 
   it("오프라인이라 값을 읽지 못하고 멈춰 있으면 잠그지 않고 지금 흐름으로 간다(#6917 M2)", () => {
@@ -272,5 +357,17 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
     vi.mocked(createHostedOauthConnection).mockClear();
     await act(async () => fireEvent.click(q("oauth-submit") as HTMLElement));
     expect(createHostedOauthConnection).not.toHaveBeenCalled();
+  });
+  it("주소 복사가 막히면 사전 문장 한 줄이 서고 단추는 「주소 복사」 그대로다(#6952)", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    vi.mocked(createHostedOauthConnection).mockResolvedValue(created(Date.now()));
+    await toOauth(true);
+    toName();
+    await act(async () => fireEvent.click(q("oauth-submit") as HTMLElement));
+    expect(q("oauth-copy-failed")).toBeNull();
+    await act(async () => fireEvent.click(q("oauth-copy") as HTMLElement));
+    expect(q("oauth-copy-failed")?.textContent).toBe("Couldn’t copy the address. Select the address text and copy it yourself.");
+    expect(q("oauth-copy")?.textContent).toBe("Copy address");
   });
 });
