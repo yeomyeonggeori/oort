@@ -3,5 +3,9 @@
   "chat.typing.two": "{name}、{second} が入力中",
   "chat.typing.many": "{name} ほか{count, number}名が入力中",
   "chat.personalCall.destination": "自分のMac · {host} · {tool}",
-  "chat.personalCall.openDeviceSettings": "設定 › デバイスを開く"
+  "chat.personalCall.openDeviceSettings": "設定 › デバイスを開く",
+  "chat.row.reactionMore": "{count, plural, other {+#}}",
+  "chat.row.reactionMoreLabel": "{count, plural, other {リアクションをあと#件表示}}",
+  "chat.row.reactionCollapse": "折りたたむ",
+  "chat.row.reactionCollapseLabel": "リアクションを折りたたむ"
 }

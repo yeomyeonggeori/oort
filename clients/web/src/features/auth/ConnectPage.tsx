@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { ArrowLeft, FlaskConical } from "lucide-react";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
@@ -88,7 +89,7 @@ import {
 import { classifyEntry } from "./entryInput";
 import { claimHandoff, navigateTo, rememberServerBeforeClaim } from "./claimHandoff";
 import { connectGuide, formatConnectGuide } from "./connectGuide";
-import { OnboardingFieldBlock, ServerChip } from "./connectParts";
+import { LoginNoticeRow, OnboardingFieldBlock, ServerChip } from "./connectParts";
 import { LOGIN_OTHER_WORKSPACE_LABEL_KEY, LOGIN_WORKSPACE_ID_LABEL_KEY } from "./loginWorkspaceEntry";
 import { WelcomeStep } from "./WelcomeStep";
 
@@ -143,9 +144,15 @@ export interface ConnectPageReauth {
 export function ConnectPage({
   onLoggedIn,
   reauth,
+  sessionNotice,
 }: {
   onLoggedIn: (session: LoginResponse) => void;
   reauth?: ConnectPageReauth;
+  /**
+   * 세션 안내(만료 · 서버 안 닿음 · 서버를 바꿔 끝남, `app/SessionNotice`) 자리(#6879). 창 맨 위 고정 띠가 아니라
+   * 서버 칩 아래 · 폼 위의 안내 자리 맨 끝에 선다. 이 화면이 `app/`을 읽지 않도록 그린 것을 받는다.
+   */
+  sessionNotice?: ReactNode;
 }) {
   const formatMessage = useFormatMessage();
   const requiresServer = requiresServerUrl();
@@ -651,13 +658,8 @@ export function ConnectPage({
           testId="connect-test-prefill"
         />
       )}
-      {!online && (
-        <InlineBanner
-          tone="neutral"
-          message={formatMessage("auth.connection.offlineBanner")}
-          testId="connect-offline"
-        />
-      )}
+      {!online && <LoginNoticeRow text={formatMessage("auth.connection.offlineBanner")} testId="connect-offline" />}
+      {sessionNotice}
     </>
   );
 

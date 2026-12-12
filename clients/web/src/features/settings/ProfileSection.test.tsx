@@ -699,6 +699,28 @@ function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
 }
 
 describe("영어 화면 (#6848): 설정 › 프로필에 한글이 없다", () => {
+  it("사진 지우기 확인에서 취소까지 영어다", async () => {
+    const { host } = mountSection({ korean: false, avatarUrl: "/v1/avatar?v=m" });
+    await act(async () => tid(host, "profile-avatar-remove")!.click());
+    const question = tid(host, "profile-avatar-remove-question")!;
+    expect([...question.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+      "Remove", "Cancel",
+    ]);
+    expect(hangulLeft(question)).toEqual([]);
+  });
+
+  it("프로필 저장 실패 배너도 영어다", async () => {
+    changeMyProfile.mockRejectedValue(new ApiError(500, "failed"));
+    const { host } = mountSection({ korean: false });
+    act(() => setInputValue(tid(host, "profile-display-name") as HTMLInputElement, "River"));
+    await act(async () => tid(host, "profile-save")!.click());
+    await vi.waitFor(() => expect(tid(host, "profile-save-error")).not.toBeNull());
+    expect(tid(host, "profile-save-error")?.textContent).toBe(
+      "Couldn't complete the request. Please try again in a moment."
+    );
+    expect(hangulLeft(tid(host, "profile-save-error")!)).toEqual([]);
+  });
+
   it("히어로 · 사진 · 프로필 · 계정 정보 · 로그인 · 나가기가 영어 사전에서 나온다(사람 이름만 그대로)", async () => {
     const { host } = mountSection({ korean: false, avatarUrl: "https://example.test/a.png" });
     await act(async () => {

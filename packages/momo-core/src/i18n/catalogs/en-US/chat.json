@@ -277,5 +277,9 @@
   "chat.shell.emptyNoPermission": "Only workspace owners or admins can create channels. Ask an admin to create one.",
   "chat.typing.one": "{name} is typing",
   "chat.typing.two": "{name} and {second} are typing",
-  "chat.typing.many": "{name} and {count, plural, one {# other} other {# others}} are typing"
+  "chat.typing.many": "{name} and {count, plural, one {# other} other {# others}} are typing",
+  "chat.row.reactionMore": "{count, plural, one {+#} other {+#}}",
+  "chat.row.reactionMoreLabel": "{count, plural, one {Show # more reaction} other {Show # more reactions}}",
+  "chat.row.reactionCollapse": "Collapse",
+  "chat.row.reactionCollapseLabel": "Collapse reactions"
 }

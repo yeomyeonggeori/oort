@@ -31,6 +31,8 @@
   "timeline.send.retrying": "Nouvel envoi en cours",
   "timeline.send.waitingOnline": "Sera envoyé une fois la connexion rétablie",
   "timeline.send.toComposer": "Remettre dans la zone de saisie",
+  "timeline.send.toThreadComposerNamed": "Remettre la réponse dans la zone de saisie du fil de {name}",
+  "timeline.send.toThreadComposer": "Remettre la réponse dans la zone de saisie du fil",
   "timeline.send.toComposerBlocked": "Un brouillon est déjà en cours de saisie",
   "timeline.send.showReason": "Voir la raison",
   "timeline.send.reasonOffline": "Envoi impossible, car vous êtes hors ligne",
@@ -47,6 +49,8 @@
   "timeline.send.discardAllTitle": "{count, plural, one {Supprimer # message non envoyé ?} other {Supprimer # messages non envoyés ?}}",
   "timeline.send.discardAllBody": "Ils ne sont supprimés que sur cet appareil. Cette action est irréversible.",
   "timeline.send.discardAllConfirm": "{count, plural, one {Supprimer # message} other {Supprimer # messages}}",
+  "timeline.send.discardBlockedElsewhere": "Ce message est en cours d'envoi depuis une autre fenêtre, il ne peut pas être supprimé pour l'instant",
+  "timeline.send.discardAllSkipped": "{count, plural, one {# message en cours d'envoi depuis une autre fenêtre ne sera pas supprimé} other {# messages en cours d'envoi depuis une autre fenêtre ne seront pas supprimés}}",
   "timeline.send.cancel": "Annuler",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

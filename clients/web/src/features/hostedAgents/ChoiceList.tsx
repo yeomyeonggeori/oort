@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import { cn } from "@/design/lib/cn";
+import { StatusChip } from "@/design/ui/status-chip";
 
 // =============================================================================
 // 결과 문장을 상시 노출하는 선택 목록 — 라디오와 체크박스 한 벌.
@@ -47,6 +48,8 @@ export interface ChoiceListItem {
    * 서버가 반드시 요구하는 권한이 이 자리다.
    */
   locked?: boolean;
+  /** 이름 옆 칩 한 마디(「먼저 권해요」 등). 없으면 줄은 예전 그대로다. */
+  tag?: string;
 }
 
 export function ChoiceList({
@@ -203,6 +206,12 @@ export function ChoiceList({
                 )}
               />
               <span className="flex min-w-0 flex-col gap-px">
+                {item.tag ? (
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className={cn("break-keep text-body", ariaLock ? "text-ink-muted" : "text-ink")}>{item.label}</span>
+                    <StatusChip tone="agent" testId={`${name}-${item.id}-tag`}>{item.tag}</StatusChip>
+                  </span>
+                ) : (
                 <span
                   className={cn(
                     "break-keep text-body",
@@ -211,6 +220,7 @@ export function ChoiceList({
                 >
                   {item.label}
                 </span>
+                )}
                 {/* 결과 문장은 hover 뒤가 아니라 언제나 여기 있다. 그룹 잠금은
                     컨트롤만 흐리고 이름은 ink-muted, 사유는 읽힌다. 빈 설명은
                     묶지도 그리지 않는다. */}

@@ -11592,6 +11592,18 @@ export const catalog: MessageCatalog = {
       "value": "개, 내 반응 취소"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "반응 접기"
+    }
+  ],
   "chat.row.reactionMine": [
     {
       "type": 1,
@@ -11609,6 +11621,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개, 내 반응"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "반응 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개 더 보기"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.row.resend": [
@@ -18515,6 +18573,744 @@ export const catalog: MessageCatalog = {
       "value": "이모티콘 추천"
     }
   ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "바깥에서 도는 내 에이전트 · 이 채널에 없어요"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "이 채널에 없는 내 에이전트"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "채널에 추가 요청"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "처음에는 나만 불러요. 들어간 뒤에 채널마다 바꿀 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요."
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "들어온 뒤에 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님이 채널마다 바꿀 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가 요청"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "이 채널에 있는 공간 관리자가 승인하면 들어가요. 처음에는 나만 불러요."
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요. 연결한 뒤 이 채널에 추가를 요청해요."
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "끝나면 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가 요청으로 이어져요."
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가를 요청할까요?"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "바깥 에이전트 연결"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "(@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요."
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "지금 보고 있던 채널이에요."
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "내 요청은 내가 승인할 수 없어요. 이 채널의 다른 공간 관리자가 결정해요."
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "데스크탑에서 해요"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 에이전트를 데려와요."
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "멤버의 개인 바깥 연결 등록이 꺼져 있어요. 켜면 나와 멤버가 자기 에이전트를 연결할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스는 멤버의 개인 바깥 연결 등록을 꺼 뒀어요. 소유자·관리자가 켜면 연결할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "과"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "와"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 1:1 열기"
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "나와의 1:1은 승인 없이 열려요. 멘션 없이 써도 답해요."
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "채널에 들이려면 「내 도구」의 카드에서 추가를 요청해요."
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "끝나면 1:1 열기로 이어져요."
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "1:1에서 바로 써 보세요"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "아직 에이전트가 없어요."
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와서 이 채널에 추가를 요청할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "게스트가 있는 채널이에요. 요청 카드에 그 사실이 보여요."
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "코메토에게 「내 에이전트 연결해 줘」라고 써 두면, 데스크탑에서 그 카드로 바로 시작할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱에서 이 채널을 열어요."
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "입력 칸에 @를 치고 맨 아래 「내 에이전트 연결」을 눌러요."
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "그쪽 서비스 설정에 주소를 붙여 넣고 승인하는 걸음이라, 폰에서는 시작하지 않아요."
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "연결은 데스크탑에서 해요"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "처음에는 나만"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "처음에는 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "「내 도구」의 카드에서 나중에 요청해도 돼요."
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "내 에이전트를 불러오지 못했어요."
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "소유자·관리자가 켜면 여기서 시작할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "채널에 멤버를 추가하는 것은 소유자·관리자가 해요. 내 에이전트는 추가를 요청할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "바깥에서 도는 내 에이전트"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "이 채널에서 부를 수 있는 에이전트가 없어요."
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이 채널에 추가해 달라고 요청했어요. 승인되면 여기서 부를 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "내가 들어가 있지 않은 채널이라 요청할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "오프라인이라 지금은 연결을 시작할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "1:1을 열지 못했어요. 연결은 끝났어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "여는 중"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 개인 에이전트 · 주인만 요청할 수 있어요"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 1,
+      "value": "member"
+    },
+    {
+      "type": 0,
+      "value": "에게 「바깥 에이전트 연결」 카드를 제안했어요"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 개인 에이전트"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님만"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "다른 곳에서 쓰고 있는 에이전트를 데려와요"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 개인 에이전트예요. oort 밖의 서비스에서, "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 구독으로 돌아요."
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · 내 개인 에이전트, oort 밖의 서비스에서 돌아요"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "이 채널에 있는 공간 관리자가 승인하면 들어가요. 내 요청은 내가 승인할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "연결은 데스크탑에서 해요. 데스크탑에서 이 카드를 열면 바로 시작할 수 있어요."
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 추가해 달라고 요청할까요?"
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "코메토가 제안했어요"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "멤버의 개인 바깥 연결 등록"
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "추가 요청"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "요청하면 그 채널에 카드 한 장이 올라가요. 그 채널에 있는 공간 관리자가 승인하면 들어가요."
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "요청한 사람"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 채널에 추가 요청"
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 채널에 추가해 달라고 요청할까요?"
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "읽는 범위"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "채널에 있어도 부를 때만 움직이고, 지난 글은 읽지 않아요."
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "내 요청은 내가 승인할 수 없어요."
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "요청 보내기"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "요청을 보내지 못했어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이 채널에 추가해 달라고 요청했어요"
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "켜는 자리로 가기"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/에이전트"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "내 에이전트 연결 · 메시지로 보내지 않아요"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "팀 AI"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "팀 모두가 부르는 연결은 지금처럼 AI 화면의 「외부 연결」에서 만들어요."
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "내 에이전트 연결"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "승인 기다리는 중"
+    }
+  ],
   "hostedAgents.list.create": [
     {
       "type": 0,
@@ -21498,6 +22294,889 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "연결 끊김, 재연결 중입니다. 명부는 마지막으로 받은 상태이고, 새 대화는 연결이 돌아온 뒤 열립니다."
+    }
+  ],
+  "memory.browser.absent": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 팀 기억을 지원하지 않아요."
+    }
+  ],
+  "memory.browser.active": [
+    {
+      "type": 0,
+      "value": "지금 쓰는 기억"
+    }
+  ],
+  "memory.browser.all": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "memory.browser.allChannels": [
+    {
+      "type": 0,
+      "value": "모든 채널"
+    }
+  ],
+  "memory.browser.allKinds": [
+    {
+      "type": 0,
+      "value": "모든 종류"
+    }
+  ],
+  "memory.browser.back": [
+    {
+      "type": 0,
+      "value": "목록으로"
+    }
+  ],
+  "memory.browser.channel": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
+  "memory.browser.chooseStatus": [
+    {
+      "type": 0,
+      "value": "상태 고르기"
+    }
+  ],
+  "memory.browser.clear": [
+    {
+      "type": 0,
+      "value": "필터 지우기"
+    }
+  ],
+  "memory.browser.commitment": [
+    {
+      "type": 0,
+      "value": "약속"
+    }
+  ],
+  "memory.browser.decision": [
+    {
+      "type": 0,
+      "value": "결정"
+    }
+  ],
+  "memory.browser.detail": [
+    {
+      "type": 0,
+      "value": "기억 상세"
+    }
+  ],
+  "memory.browser.edited": [
+    {
+      "type": 0,
+      "value": " · 고친 사람 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memory.browser.empty": [
+    {
+      "type": 0,
+      "value": "아직 기억이 없어요."
+    }
+  ],
+  "memory.browser.emptyDetail": [
+    {
+      "type": 0,
+      "value": "채널에서 에이전트가 「기억해 둘게요」를 제안하고 누군가 기억하기를 누르면 여기에 쌓여요."
+    }
+  ],
+  "memory.browser.fact": [
+    {
+      "type": 0,
+      "value": "사실"
+    }
+  ],
+  "memory.browser.failed": [
+    {
+      "type": 0,
+      "value": "기억을 불러오지 못했어요."
+    }
+  ],
+  "memory.browser.history": [
+    {
+      "type": 0,
+      "value": "지난 버전"
+    }
+  ],
+  "memory.browser.kind": [
+    {
+      "type": 0,
+      "value": "종류"
+    }
+  ],
+  "memory.browser.lead": [
+    {
+      "type": 0,
+      "value": "팀이 기억해 두기로 한 것들이에요. 내가 볼 수 있는 기억만 나와요."
+    }
+  ],
+  "memory.browser.limit": [
+    {
+      "type": 0,
+      "value": "검색 결과는 관련도 순이고, 최대 "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "까지 보여요."
+    }
+  ],
+  "memory.browser.list": [
+    {
+      "type": 0,
+      "value": "기억 목록"
+    }
+  ],
+  "memory.browser.listView": [
+    {
+      "type": 0,
+      "value": "목록"
+    }
+  ],
+  "memory.browser.more": [
+    {
+      "type": 0,
+      "value": "더 보기"
+    }
+  ],
+  "memory.browser.noMatch": [
+    {
+      "type": 0,
+      "value": "조건에 맞는 기억이 없어요."
+    }
+  ],
+  "memory.browser.noMatchDetail": [
+    {
+      "type": 0,
+      "value": "필터를 바꾸거나 다른 말로 검색해 보세요."
+    }
+  ],
+  "memory.browser.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어요. 마지막으로 받은 기억을 보여 주고, 고치기와 잊기는 연결이 돌아온 뒤에 할 수 있어요."
+    }
+  ],
+  "memory.browser.paused": [
+    {
+      "type": 0,
+      "value": "내 기억 일시정지가 켜져 있어서 새 기억을 모으지 않아요. 이미 있는 기억은 그대로 보여요."
+    }
+  ],
+  "memory.browser.personal": [
+    {
+      "type": 0,
+      "value": "개인 공간"
+    }
+  ],
+  "memory.browser.pick": [
+    {
+      "type": 0,
+      "value": "왼쪽에서 기억을 고르면 자세히 볼 수 있어요."
+    }
+  ],
+  "memory.browser.placeholder": [
+    {
+      "type": 0,
+      "value": "기억 내용 검색"
+    }
+  ],
+  "memory.browser.preference": [
+    {
+      "type": 0,
+      "value": "선호"
+    }
+  ],
+  "memory.browser.procedure": [
+    {
+      "type": 0,
+      "value": "절차"
+    }
+  ],
+  "memory.browser.search": [
+    {
+      "type": 0,
+      "value": "기억 검색"
+    }
+  ],
+  "memory.browser.settings": [
+    {
+      "type": 0,
+      "value": "설정에서 바꾸기"
+    }
+  ],
+  "memory.browser.status": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "memory.browser.timeline": [
+    {
+      "type": 0,
+      "value": "결정 타임라인"
+    }
+  ],
+  "memory.browser.title": [
+    {
+      "type": 0,
+      "value": "기억"
+    }
+  ],
+  "memory.browser.unknownEditor": [
+    {
+      "type": 0,
+      "value": " · 고친 사람 알 수 없는 멤버"
+    }
+  ],
+  "memory.browser.view": [
+    {
+      "type": 0,
+      "value": "보기 방식"
+    }
+  ],
+  "memory.notice.absent": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 팀 고지를 지원하지 않아요."
+    }
+  ],
+  "memory.notice.agentDmMessageText": [
+    {
+      "type": 0,
+      "value": "에이전트와 나눈 1:1 대화 본문을 보내요."
+    }
+  ],
+  "memory.notice.attachments": [
+    {
+      "type": 0,
+      "value": "첨부 파일은 읽지 않아요."
+    }
+  ],
+  "memory.notice.authorDisplayName": [
+    {
+      "type": 0,
+      "value": "메시지를 쓴 사람의 표시 이름을 보내요."
+    }
+  ],
+  "memory.notice.channelMessageText": [
+    {
+      "type": 0,
+      "value": "채널 대화 본문을 보내요."
+    }
+  ],
+  "memory.notice.defaultModel": [
+    {
+      "type": 0,
+      "value": "제공자의 기본 모델"
+    }
+  ],
+  "memory.notice.deletedMessages": [
+    {
+      "type": 0,
+      "value": "삭제된 메시지는 읽지 않아요."
+    }
+  ],
+  "memory.notice.digestText": [
+    {
+      "type": 0,
+      "value": "이미 만든 요약 본문을 일간·주간 요약의 재료로 보내요."
+    }
+  ],
+  "memory.notice.embeddings": [
+    {
+      "type": 0,
+      "value": "기억 검색용 임베딩("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")은 이 서버 안에서 만들고 밖으로 보내지 않아요."
+    }
+  ],
+  "memory.notice.excludedChannels": [
+    {
+      "type": 0,
+      "value": "기억에서 제외한 채널은 읽지 않아요."
+    }
+  ],
+  "memory.notice.humanDirectMessages": [
+    {
+      "type": 0,
+      "value": "사람끼리 나눈 DM은 읽지 않아요."
+    }
+  ],
+  "memory.notice.loadError": [
+    {
+      "type": 0,
+      "value": "팀 고지를 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memory.notice.memoryItemText": [
+    {
+      "type": 0,
+      "value": "저장된 기억 항목 본문을 중복이나 변경을 가릴 때 보내요."
+    }
+  ],
+  "memory.notice.model": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "memory.notice.never": [
+    {
+      "type": 0,
+      "value": "읽지 않는 것"
+    }
+  ],
+  "memory.notice.none": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "memory.notice.off": [
+    {
+      "type": 0,
+      "value": "지금은 팀 기억이 꺼져 있어서 아무것도 보내지 않아요. 켜면 아래 내용이 전달돼요."
+    }
+  ],
+  "memory.notice.on": [
+    {
+      "type": 0,
+      "value": "지금 켜져 있어요. 아래 내용이 요약 AI 제공자에게 전달돼요."
+    }
+  ],
+  "memory.notice.otherSent": [
+    {
+      "type": 0,
+      "value": "이 앱이 아직 모르는 종류의 내용도 보내요. 자세한 내용은 서버 운영자에게 물어봐 주세요."
+    }
+  ],
+  "memory.notice.otherSkipped": [
+    {
+      "type": 0,
+      "value": "서버가 알려 준 읽지 않는 항목 중에 이 앱이 아직 모르는 것이 있어요."
+    }
+  ],
+  "memory.notice.paused": [
+    {
+      "type": 0,
+      "value": "지금은 잠시 멈춰 있어서 아무것도 보내지 않아요. 다시 시작하면 아래 내용이 전달돼요."
+    }
+  ],
+  "memory.notice.pausedMembersDms": [
+    {
+      "type": 0,
+      "value": "기억을 일시정지한 멤버의 DM은 읽지 않아요."
+    }
+  ],
+  "memory.notice.provider": [
+    {
+      "type": 0,
+      "value": "요약 AI 제공자"
+    }
+  ],
+  "memory.notice.sends": [
+    {
+      "type": 0,
+      "value": "요약 AI에게 보내는 것"
+    }
+  ],
+  "memory.notice.topicSummaryInput": [
+    {
+      "type": 0,
+      "value": "주제 이름과 주제 요약을 주제를 정리할 때 보내요."
+    }
+  ],
+  "memory.notice.unconfigured": [
+    {
+      "type": 0,
+      "value": "요약 AI가 아직 정해지지 않아서 아무것도 보내지 않아요."
+    }
+  ],
+  "memory.notice.unknown": [
+    {
+      "type": 0,
+      "value": "확인할 수 없어요"
+    }
+  ],
+  "memory.notice.unset": [
+    {
+      "type": 0,
+      "value": "정해지지 않았어요"
+    }
+  ],
+  "memory.reset.absent": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 기억 초기화를 지원하지 않아요."
+    }
+  ],
+  "memory.reset.audit": [
+    {
+      "type": 0,
+      "value": "누가 초기화했는지는 감사 기록에 남아요."
+    }
+  ],
+  "memory.reset.busy": [
+    {
+      "type": 0,
+      "value": "지금 다른 기억 작업이 진행 중이라 초기화하지 못했어요. 아무것도 지워지지 않았으니 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memory.reset.confirm": [
+    {
+      "type": 0,
+      "value": "기억 초기화 확인"
+    }
+  ],
+  "memory.reset.counts": [
+    {
+      "type": 0,
+      "value": "요약 "
+    },
+    {
+      "type": 2,
+      "value": "digests",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개, 기억 항목 "
+    },
+    {
+      "type": 2,
+      "value": "items",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개, 주제 "
+    },
+    {
+      "type": 2,
+      "value": "topics",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개, 기억 제안 "
+    },
+    {
+      "type": 2,
+      "value": "proposals",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개, 영수증 "
+    },
+    {
+      "type": 2,
+      "value": "servings",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개를 지웠어요."
+    }
+  ],
+  "memory.reset.deletes": [
+    {
+      "type": 0,
+      "value": "요약, 기억 항목, 주제, 기억 제안, 답변에 실린 기억 영수증과 이들에 딸린 근거·검색 색인을 영구히 지워요."
+    }
+  ],
+  "memory.reset.done": [
+    {
+      "type": 0,
+      "value": "기억을 초기화했어요. 이 워크스페이스에서 "
+    },
+    {
+      "type": 2,
+      "value": "epoch",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "번째 초기화예요. 팀 기억이 켜져 있으면 새 메시지부터 다시 쌓여요."
+    }
+  ],
+  "memory.reset.error": [
+    {
+      "type": 0,
+      "value": "초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요. 결과가 확실하지 않으면 화면을 새로 열어 확인해 주세요."
+    }
+  ],
+  "memory.reset.forbidden": [
+    {
+      "type": 0,
+      "value": "기억 초기화는 워크스페이스 관리자만 할 수 있어요."
+    }
+  ],
+  "memory.reset.forgotten": [
+    {
+      "type": 0,
+      "value": "사람들이 잊기로 한 문장의 기록(같은 문장을 다시 기억하지 않게 막는 표시)은 지우지 않아요."
+    }
+  ],
+  "memory.reset.fromNow": [
+    {
+      "type": 0,
+      "value": "초기화한 뒤에 올라온 메시지부터 새로 요약해요. 원본 메시지는 그대로예요."
+    }
+  ],
+  "memory.reset.label": [
+    {
+      "type": 0,
+      "value": "확인을 위해 「"
+    },
+    {
+      "type": 1,
+      "value": "word"
+    },
+    {
+      "type": 0,
+      "value": "」라고 입력해 주세요"
+    }
+  ],
+  "memory.reset.lead": [
+    {
+      "type": 0,
+      "value": "팀이 쌓아 온 기억을 모두 지우고 처음부터 다시 쌓아요. 되돌릴 수 없어요."
+    }
+  ],
+  "memory.reset.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어서 지금은 초기화할 수 없어요."
+    }
+  ],
+  "memory.reset.open": [
+    {
+      "type": 0,
+      "value": "기억 초기화…"
+    }
+  ],
+  "memory.reset.running": [
+    {
+      "type": 0,
+      "value": "지우는 중"
+    }
+  ],
+  "memory.reset.stale": [
+    {
+      "type": 0,
+      "value": "이미 초기화된 상태예요. 방금 다른 관리자가 초기화했거나 한 번 더 눌렀을 수 있어서 이번에는 아무것도 지우지 않았어요. 화면을 새로 고쳤어요."
+    }
+  ],
+  "memory.reset.submit": [
+    {
+      "type": 0,
+      "value": "모든 기억 영구 삭제"
+    }
+  ],
+  "memory.reset.switches": [
+    {
+      "type": 0,
+      "value": "켜기와 일시정지 같은 스위치는 지금 상태 그대로 둬요."
+    }
+  ],
+  "memory.reset.unauthorized": [
+    {
+      "type": 0,
+      "value": "로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요."
+    }
+  ],
+  "memory.reset.word": [
+    {
+      "type": 0,
+      "value": "초기화"
+    }
+  ],
+  "memory.settings.absent": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 팀 기억을 지원하지 않아요. 필요한 맥락은 채널에서 다시 알려 주면 에이전트가 그대로 써요."
+    }
+  ],
+  "memory.settings.admin": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "memory.settings.ask": [
+    {
+      "type": 0,
+      "value": "팀 기억 켜기 확인"
+    }
+  ],
+  "memory.settings.blocked": [
+    {
+      "type": 0,
+      "value": "고지를 불러오지 못해서 지금은 켤 수 없어요. 고지를 확인한 뒤에 켜 주세요."
+    }
+  ],
+  "memory.settings.channels": [
+    {
+      "type": 0,
+      "value": "채널마다"
+    }
+  ],
+  "memory.settings.confirm": [
+    {
+      "type": 0,
+      "value": "확인하고 켜기"
+    }
+  ],
+  "memory.settings.denied": [
+    {
+      "type": 0,
+      "value": "이 계정으로는 내 기억 설정을 바꿀 수 없어요."
+    }
+  ],
+  "memory.settings.disabled": [
+    {
+      "type": 0,
+      "value": "지금은 팀 설정에서 기억이 꺼져 있어요."
+    }
+  ],
+  "memory.settings.enable": [
+    {
+      "type": 0,
+      "value": "팀 기억 켜기"
+    }
+  ],
+  "memory.settings.enableHint": [
+    {
+      "type": 0,
+      "value": "끄면 새 요약을 만들지 않고, 에이전트도 기억을 참고하지 않아요."
+    }
+  ],
+  "memory.settings.exclude": [
+    {
+      "type": 0,
+      "value": "채널에서 제외하거나 멈추기"
+    }
+  ],
+  "memory.settings.excludeHint": [
+    {
+      "type": 0,
+      "value": "채널 헤더의 더 보기 메뉴(⋮)에서 기억 설정을 열어요."
+    }
+  ],
+  "memory.settings.forbidden": [
+    {
+      "type": 0,
+      "value": "사람 멤버만 기억 설정을 볼 수 있어요. 에이전트 계정이거나 이 워크스페이스의 멤버가 아니면 쓸 수 없어요. 멤버라면 워크스페이스에 다시 참여한 뒤 열어 보세요."
+    }
+  ],
+  "memory.settings.invalid": [
+    {
+      "type": 0,
+      "value": "서버가 이 값을 받아들이지 못했어요. 화면을 새로 열고 다시 시도해 주세요."
+    }
+  ],
+  "memory.settings.lead": [
+    {
+      "type": 0,
+      "value": "채널 대화를 요약해 두고, 에이전트가 답할 때 참고하게 해요. 요약에는 원본 메시지 링크가 함께 남아요."
+    }
+  ],
+  "memory.settings.loadError": [
+    {
+      "type": 0,
+      "value": "기억 설정을 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memory.settings.mine": [
+    {
+      "type": 0,
+      "value": "내 기억"
+    }
+  ],
+  "memory.settings.mineHint": [
+    {
+      "type": 0,
+      "value": "나에게만 걸리는 설정이에요. 멤버라면 누구나 바꿀 수 있어요."
+    }
+  ],
+  "memory.settings.notice": [
+    {
+      "type": 0,
+      "value": "요약 AI가 정해져 있고 팀 기억이 켜져 있으면, 채널 대화가 요약을 만드는 AI에게 전달돼요. 요약에는 원본 메시지 링크가 함께 남아요."
+    }
+  ],
+  "memory.settings.noticeTitle": [
+    {
+      "type": 0,
+      "value": "무엇이 어디로 가는지"
+    }
+  ],
+  "memory.settings.pause": [
+    {
+      "type": 0,
+      "value": "팀 기억 잠시 멈추기"
+    }
+  ],
+  "memory.settings.pauseHint": [
+    {
+      "type": 0,
+      "value": "멈춰 두면 요약 만들기와 참고를 쉬어요. 저장된 요약은 그대로 남아요."
+    }
+  ],
+  "memory.settings.pauseMine": [
+    {
+      "type": 0,
+      "value": "내 기억 일시정지"
+    }
+  ],
+  "memory.settings.pauseOff": [
+    {
+      "type": 0,
+      "value": "켜 두면 새 기억을 모으지도, 에이전트 답에 싣지도 않아요. 이미 있는 기억은 지우지 않고 그대로 둬요."
+    }
+  ],
+  "memory.settings.pauseOn": [
+    {
+      "type": 0,
+      "value": "지금 멈춰 있어요. 끄면 다시 요약하고 답에 실어요."
+    }
+  ],
+  "memory.settings.resetTitle": [
+    {
+      "type": 0,
+      "value": "기억 초기화"
+    }
+  ],
+  "memory.settings.review": [
+    {
+      "type": 0,
+      "value": "켜기 전에 확인해 주세요. 켜면 멘션 없이도 채널 대화가 아래 제공자로 전달돼요."
+    }
+  ],
+  "memory.settings.saveError": [
+    {
+      "type": 0,
+      "value": "저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "memory.settings.unconfigured": [
+    {
+      "type": 0,
+      "value": "켜기 전에 확인해 주세요. 요약 AI가 아직 정해지지 않아서, 켜도 지금은 아무것도 전달되지 않아요."
+    }
+  ],
+  "memory.settings.unsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 기억 설정을 지원하지 않아요."
+    }
+  ],
+  "memory.settings.workspace": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기억"
     }
   ],
   "mobile.addMember.addHint": [
@@ -37071,6 +38750,12 @@ export const catalog: MessageCatalog = {
       "value": "프로필 저장"
     }
   ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
   "settings.profile.title": [
     {
       "type": 0,
@@ -45136,6 +46821,21 @@ export const catalog: MessageCatalog = {
       "value": "개 지우기"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 0,
+      "value": "다른 창에서 보내는 중인 글 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개는 빼고 지워요"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 0,
@@ -45149,6 +46849,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개를 지울까요?"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "다른 창에서 보내는 중이라 지금은 지울 수 없어요"
     }
   ],
   "timeline.send.failed": [
@@ -45275,6 +46981,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "입력창에 쓰던 글이 있어요"
+    }
+  ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "답글을 스레드 입력창으로"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 0,
+      "value": "답글을 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님 스레드 입력창으로"
     }
   ],
   "timeline.send.waitingOnline": [

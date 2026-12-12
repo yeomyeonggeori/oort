@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { InlineBanner } from "@/features/common/States";
+import { LoginNoticeRow } from "@/features/auth/connectParts";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { badgeLabel, badgeWorthShowing } from "./model";
 import {
@@ -24,6 +24,8 @@ import {
 //
 // So the same store drives one quiet inline row here, with the same one click.
 // No navigation: there is no 설정 to send them to before they are signed in.
+//
+// 모양은 같은 자리의 오프라인 · 세션 안내와 한 벌인 로그인 열 안내 줄이다(`LoginNoticeRow`, 위쪽 띠 시안 12-11 B-2 · C-3, #6919).
 // =============================================================================
 
 export function UpdateNotice() {
@@ -57,12 +59,6 @@ export function UpdateNotice() {
         : null;
 
   return (
-    <InlineBanner
-      tone="neutral"
-      message={label}
-      actionLabel={action?.label}
-      onAction={action?.run}
-      testId="connect-update-notice"
-    />
+    <LoginNoticeRow text={label} actionLabel={action?.label} onAction={action?.run} testId="connect-update-notice" />
   );
 }

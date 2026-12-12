@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { sendMessage, type Message, type SendMessageOptions } from "@momo/core/lib/api";
+import { sendMessage, sendThreadReply, type Message, type SendMessageOptions, type ThreadReplyOptions } from "@momo/core/lib/api";
 import { NetworkError, REQUEST_TIMEOUT_MS } from "@momo/core/lib/http";
 import { sessionStamp } from "@momo/core/lib/sessionStamp";
 import {
@@ -10,6 +10,7 @@ import {
   type SendStore,
 } from "@momo/core/features/connection/sendQueueRunner";
 import {
+  countDiscardableSends,
   dueSends,
   findSend,
   isActiveStage,
@@ -72,6 +73,11 @@ export interface SendLine {
   /** 이 대화의 실패한 글(거절 포함)을 모두 이 기기에서 지운다(#6852 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수. */
   discardAll(channelId: string): number;
   /**
+   * 「모두 지우기」가 지금 지울 글의 수(#6920). `discardAll`과 같은 글을 같은 판정으로 센다: 다른 창이 보내는 중인 글(코어 줄 기록의
+   * `inFlightElsewhere`)은 빠진다. 확인 창은 이 수를 말한다.
+   */
+  discardableCount(channelId: string): number;
+  /**
    * 줄이 든 이 글의 기록(단계 · 이번 5분이 시작된 때 · 시도 수 · 이유, #6852). 줄이 모르는 글이면 `undefined`. 글 옆의 표시(시계 · 점 ·
    * 실패 아이콘 · 연필)가 이것만 읽는다 - 행의 `status`는 스스로 다시 보내는 동안 내내 보내는 중이다.
    */
@@ -82,8 +88,22 @@ export interface SendLine {
   settled(clientMsgId: string): void;
   /** 이 기기에 남은 이 대화의 글을 줄에 들인다(이미 있는 글은 건너뛴다). */
   restoreChannel(channelId: string): void;
-  /** 이 대화의 행, 보낸 차례대로. 상태는 줄의 단계를 두 값으로 접은 것이다. 바뀌지 않았으면 같은 객체다. */
+  /**
+   * 이 대화의 행, 보낸 차례대로. 상태는 줄의 단계를 두 값으로 접은 것이다. 바뀌지 않았으면 같은 객체다. 스레드 답글(`rootId`가 있는 행)은
+   * 들지 않는다(#6897): 같은 줄을 타지만 대화 화면에 서지 않는다.
+   */
   rowsFor(channelId: string): PendingMessage[];
+  /** 한 스레드의 답글 행, 보낸 차례대로(#6910 W-10). 스레드 패널이 대화와 같은 대기 · 실패 줄(`PendingRow`)로 그린다. */
+  rowsForThread(channelId: string, rootId: string): PendingMessage[];
+  /**
+   * 이 글이 줄에서 어디쯤인가(#6897, 스레드 입력창이 읽는다). 날아가거나 다시 나갈 글은 `active`, 실패로 남은 글은 `failed` · `rejected`,
+   * 줄이 모르는 글(확정 · 지움 · 사라짐)은 `null`.
+   */
+  stateOf(clientMsgId: string): "active" | "failed" | "rejected" | null;
+  /** 이 글의 마지막 요청이 던진 오류 그대로(#6897). 스레드 입력창의 실패 문장이 상태 코드로 고른다. 없으면 `undefined`. */
+  lastError(clientMsgId: string): unknown;
+  /** 줄이 멈췄나. 멈춘 줄은 새 요청을 내지 않는다. */
+  stopped(): boolean;
   /** 실패로 끝난 글의 원인 한 줄 종류. 알 수 없는 오류는 항목이 없다. */
   failureKinds(): ReadonlyMap<string, SendFailureKind>;
   socketChanged(connected: boolean): void;
@@ -103,6 +123,9 @@ export interface SendLineOptions {
 }
 
 const OWNER_KEY = "momo.send-owner.v1";
+
+/** 다른 창이 보내는 중인 글이 있는 동안 코어의 값을 다시 읽는 간격(#6920). 저장소 사건이 없는 끝(다른 창이 사라짐)을 이 안에 알아챈다. */
+const ELSEWHERE_RECHECK_MS = 1_000;
 
 function randomId(): string {
   try {
@@ -149,7 +172,10 @@ export function withSendDeadline<T>(request: Promise<T>, ms: number = REQUEST_TI
   });
 }
 
-/** 세션이 바뀌어 줄이 멈췄다. 이 실패는 아무 데도 적히지 않는다(멈춘 실행기는 답을 버린다). */
+/**
+ * 세션이 바뀌어 줄이 멈췄다. 날아가던 요청의 이 실패는 아무 데도 적히지 않는다(멈춘 실행기는 답을 버린다). 멈춘 뒤에 보낸 글은 이 오류로
+ * 실패 행이 된다(#6897).
+ */
 class SendLineStopped extends Error {}
 
 /** 저장된 사람 · 서버가 이 줄을 만든 때와 같은가. */
@@ -172,7 +198,17 @@ function sendOptions(row: PendingMessage): SendMessageOptions {
   };
 }
 
-export function createSendLine(key: SendLineKey, options: SendLineOptions = {}): SendLine & { stop(): void; stopped(): boolean } {
+/** 스레드 답글의 요청 선택(#6897). 지금 스레드 입력창이 싣는 것 그대로다: 첨부 id · 링크 미리보기 끄기(켠 때만 키가 간다). */
+function threadReplyOptions(row: PendingMessage): ThreadReplyOptions {
+  return {
+    ...(row.attachments === undefined || row.attachments.length === 0
+      ? {}
+      : { attachmentIds: row.attachments.map((a) => a.id) }),
+    ...(row.suppressUnfurl === true ? { suppressUnfurl: true } : {}),
+  };
+}
+
+export function createSendLine(key: SendLineKey, options: SendLineOptions = {}): SendLine & { stop(): void } {
   const stamp = sessionStamp();
   /** 줄이 든 행(상태는 줄의 단계로 맞춘다). 확정 · 지움 · 사라짐이면 뺀다. */
   const rows = new Map<string, PendingMessage>();
@@ -180,6 +216,8 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   const specs = new Map<string, PersonalCallSpec>();
   const calls = new Map<string, Promise<void>>();
   const kinds = new Map<string, SendFailureKind>();
+  /** 글마다 마지막 요청이 던진 오류(#6897). */
+  const errors = new Map<string, unknown>();
   /** 확정본이 먼저 들어와 화면에서 감춘 행. */
   const hidden = new Set<string>();
   const listeners = new Set<(event: SendLineEvent) => void>();
@@ -217,6 +255,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   function forget(clientMsgId: string): void {
     rows.delete(clientMsgId);
     kinds.delete(clientMsgId);
+    errors.delete(clientMsgId);
     specs.delete(clientMsgId);
     hidden.delete(clientMsgId);
   }
@@ -332,6 +371,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     }
     emit({ type: "changed" });
     wakeWaiters();
+    recheckElsewhere();
   }
 
   const deps: SendRunnerDeps = {
@@ -346,13 +386,50 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
         stop();
         return Promise.reject(new SendLineStopped());
       }
-      return withSendDeadline(sendMessage(key.workspaceId, row.channelId, row.clientMsgId, row.body, sendOptions(row)));
+      // 스레드 답글(#6897)은 같은 보내기 길에 루트를 실어 보낸다(`sendThreadReply`): 같은 열쇠 · 같은 첨부 · 같은 링크 미리보기 끄기.
+      const request =
+        row.rootId === undefined
+          ? sendMessage(key.workspaceId, row.channelId, row.clientMsgId, row.body, sendOptions(row))
+          : sendThreadReply(key.workspaceId, row.channelId, row.rootId, row.clientMsgId, row.body, threadReplyOptions(row));
+      return withSendDeadline(request).then(
+        (message) => {
+          errors.delete(row.clientMsgId);
+          return message;
+        },
+        (error: unknown) => {
+          errors.set(row.clientMsgId, error);
+          throw error;
+        }
+      );
     },
     deviceOnline: deviceOnlineNow,
     store,
     onEvent,
   };
   const runner: SendQueueRunner = startSendQueue(deps);
+
+  // 다른 창이 보내는 중인 글(#6920): 코어 줄 기록의 `inFlightElsewhere`는 읽을 때마다 저장소를 보는 값이라 이 줄에는 사건이 없다. 다른 창이
+  // 요청을 내거나 끝내면 저장소 사건이 오고, 다른 창이 사라지면(표지의 수명이 다하면) 사건이 없다. 그래서 저장소 사건마다, 그리고 켜진 글이
+  // 있는 동안만 짧게 다시 읽고, 값이 바뀌면 화면에 알린다. 판정은 코어의 값 그대로다(화면이 수명을 셈하지 않는다).
+  let elsewhere = "";
+  let elsewhereTimer: ReturnType<typeof setTimeout> | null = null;
+  function recheckElsewhere(): void {
+    if (elsewhereTimer !== null) {
+      clearTimeout(elsewhereTimer);
+      elsewhereTimer = null;
+    }
+    if (stopped) return;
+    const next = runner
+      .queue()
+      .entries.filter((entry) => entry.inFlightElsewhere === true)
+      .map((entry) => entry.clientMsgId)
+      .join("\n");
+    if (next !== "") elsewhereTimer = setTimeout(recheckElsewhere, ELSEWHERE_RECHECK_MS);
+    if (next === elsewhere) return;
+    elsewhere = next;
+    emit({ type: "changed" });
+  }
+  const onStorage = (): void => recheckElsewhere();
 
   // 기기의 온라인이 바뀌면 화면도 다시 읽는다(#6852): 오프라인이면 점 대신 시계만 선다.
   const onOnline = (): void => {
@@ -366,6 +443,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   if (typeof window !== "undefined") {
     window.addEventListener(BROWSER_ONLINE_EVENT, onOnline);
     window.addEventListener(BROWSER_OFFLINE_EVENT, onOffline);
+    window.addEventListener("storage", onStorage);
   }
   let socket: boolean | null = null;
 
@@ -379,14 +457,24 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     runner.restore(fresh);
     for (const one of fresh) restatus(one.row.clientMsgId);
     emit({ type: "changed" });
+    recheckElsewhere();
   }
 
   function rowsFor(channelId: string): PendingMessage[] {
     const out: PendingMessage[] = [];
     for (const row of rows.values()) {
-      if (row.channelId === channelId && !hidden.has(row.clientMsgId)) out.push(row);
+      if (row.channelId === channelId && row.rootId === undefined && !hidden.has(row.clientMsgId)) out.push(row);
     }
     // 보낸 시각 차례(같은 시각이면 들인 차례 그대로) - 되살린 글이 지금 글 사이 제자리에 선다.
+    return out.sort((a, b) => a.createdAtMs - b.createdAtMs);
+  }
+
+  function rowsForThread(channelId: string, rootId: string): PendingMessage[] {
+    const root = rootId.toLowerCase();
+    const out: PendingMessage[] = [];
+    for (const row of rows.values()) {
+      if (row.channelId === channelId && row.rootId?.toLowerCase() === root && !hidden.has(row.clientMsgId)) out.push(row);
+    }
     return out.sort((a, b) => a.createdAtMs - b.createdAtMs);
   }
 
@@ -397,6 +485,11 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     if (typeof window !== "undefined") {
       window.removeEventListener(BROWSER_ONLINE_EVENT, onOnline);
       window.removeEventListener(BROWSER_OFFLINE_EVENT, onOffline);
+      window.removeEventListener("storage", onStorage);
+    }
+    if (elsewhereTimer !== null) {
+      clearTimeout(elsewhereTimer);
+      elsewhereTimer = null;
     }
     for (const waiter of waiters) waiter.resolve();
     waiters.clear();
@@ -407,7 +500,19 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
 
   return {
     send(sent, personalCall) {
-      if (stopped || sent.length === 0) return Promise.resolve();
+      if (sent.length === 0) return Promise.resolve();
+      if (stopped) {
+        // 멈춘 줄(세션이 바뀌었다)은 요청을 내지 않는다(ADR-0227 I-3). 그래도 보낸 글이 행도 오류도 없이 사라지지 않게 이 기억에 실패 행으로
+        // 세운다(#6897): 화면은 실패 줄을, 스레드 입력창은 오류 한 줄을 본다. 이 기기에는 남기지 않는다(지금 칸의 사람이 쓴 글이 아닐 수 있다).
+        for (const row of sent) {
+          if (rows.has(row.clientMsgId)) continue;
+          rows.set(row.clientMsgId, { ...row, status: "failed" });
+          channelOf.set(row.clientMsgId, row.channelId);
+          errors.set(row.clientMsgId, new SendLineStopped());
+        }
+        emit({ type: "changed" });
+        return Promise.resolve();
+      }
       if (personalCall !== undefined) specs.set(sent[sent.length - 1].clientMsgId, personalCall);
       for (const row of sent) {
         rows.set(row.clientMsgId, row);
@@ -435,7 +540,15 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       let gone = 0;
       for (const row of rowsFor(channelId)) {
         const entry = findSend(runner.queue(), row.clientMsgId);
-        if (entry === undefined || isActiveStage(entry.stage)) continue;
+        if (entry === undefined) {
+          // 멈춘 줄이 세운 실패 행(#6897)은 줄의 기록이 없다: 하나씩 지울 때(`discard`)와 같이 기억에서만 뺀다(#6910).
+          if (stopped && row.status === "failed") {
+            forget(row.clientMsgId);
+            gone += 1;
+          }
+          continue;
+        }
+        if (isActiveStage(entry.stage)) continue;
         if (!runner.discard(row.clientMsgId).discarded) continue;
         forget(row.clientMsgId);
         gone += 1;
@@ -446,12 +559,29 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       }
       return gone;
     },
+    discardableCount(channelId) {
+      // `discardAll`과 같은 글(이 대화의 행 · 스레드 답글과 감춘 행은 빠짐)을 걷는다. 줄의 기록이 있는 글은 코어의 셈(`countDiscardableSends`)이다.
+      let orphans = 0;
+      const entries: SendEntry[] = [];
+      for (const row of rowsFor(channelId)) {
+        const entry = findSend(runner.queue(), row.clientMsgId);
+        if (entry !== undefined) entries.push(entry);
+        else if (stopped && row.status === "failed") orphans += 1;
+      }
+      return orphans + countDiscardableSends(entries);
+    },
     entryFor(clientMsgId) {
       return findSend(runner.queue(), clientMsgId);
     },
     discard(clientMsgId) {
       const row = rows.get(clientMsgId);
       if (row === undefined) return null;
+      if (stopped && findSend(runner.queue(), clientMsgId) === undefined) {
+        // 멈춘 뒤에 세운 실패 행: 줄의 기록이 없으니 기억에서만 뺀다.
+        forget(clientMsgId);
+        emit({ type: "changed" });
+        return row;
+      }
       const result = runner.discard(clientMsgId);
       if (!result.discarded) return null;
       forget(clientMsgId);
@@ -475,6 +605,13 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
       restore(readStoredSends(key.workspaceId, key.memberId, Date.now(), key.slot, channelId));
     },
     rowsFor,
+    rowsForThread,
+    stateOf(clientMsgId) {
+      const entry = findSend(runner.queue(), clientMsgId);
+      if (entry !== undefined) return isActiveStage(entry.stage) ? "active" : entry.stage === "rejected" ? "rejected" : "failed";
+      return rows.get(clientMsgId)?.status === "failed" ? "failed" : null;
+    },
+    lastError: (clientMsgId) => errors.get(clientMsgId),
     failureKinds: () => kinds,
     socketChanged(connected) {
       if (stopped || socket === connected) return;

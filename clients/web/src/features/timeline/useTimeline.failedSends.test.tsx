@@ -15,7 +15,7 @@ import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { clearAllDrafts, readFailedSends, readStoredSends } from "@/features/chat/draftStore";
 import { getCurrentSlot } from "@/lib/session";
 import { useTimeline } from "./useTimeline";
-import { useSessionSendLine } from "./sendLine";
+import { acquireSendLine, createSendLine, useSessionSendLine } from "./sendLine";
 import type { RealtimeHandle } from "@/lib/realtime";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -26,6 +26,7 @@ const MSG = "00000000-0000-7000-8000-00000000e002";
 
 const api = vi.hoisted(() => ({
   sendMessage: vi.fn(),
+  sendThreadReply: vi.fn(),
   fetchMessages: vi.fn(),
   observers: new Set<(outcome: unknown) => void>(),
 }));
@@ -35,6 +36,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return {
     ...actual,
     sendMessage: api.sendMessage,
+    sendThreadReply: api.sendThreadReply,
     fetchMessages: api.fetchMessages,
     fetchReactionSnapshot: vi.fn(async () => ({ reactions: [] })),
     fetchChannelPins: vi.fn(async () => ({ pins: [] })),
@@ -76,6 +78,8 @@ type Out = {
   /** #6852 - 행마다 보내기 줄의 기록(단계 · 이유). */
   sendEntries: ReadonlyMap<string, SendEntry>;
   discardAll: (() => number) | null;
+  /** #6920 - 「모두 지우기」가 지금 지울 수. */
+  discardableCount: number;
 };
 const out: Out = {
   send: null,
@@ -87,6 +91,7 @@ const out: Out = {
   failureKinds: new Map(),
   sendEntries: new Map(),
   discardAll: null,
+  discardableCount: 0,
 };
 
 function Probe({ channelId, rt = realtime }: { channelId: string; rt?: RealtimeHandle }): ReactElement {
@@ -102,6 +107,7 @@ function Probe({ channelId, rt = realtime }: { channelId: string; rt?: RealtimeH
       (t as { failureKinds?: ReadonlyMap<string, SendFailureKind> }).failureKinds ?? new Map();
     out.sendEntries = t.sendEntries;
     out.discardAll = t.discardAll;
+    out.discardableCount = t.discardableCount;
   });
   return createElement("div");
 }
@@ -154,6 +160,7 @@ beforeEach(async () => {
   online = true;
   vi.spyOn(window.navigator, "onLine", "get").mockImplementation(() => online);
   api.sendMessage.mockReset();
+  api.sendThreadReply.mockReset();
   api.fetchMessages.mockReset();
   api.fetchMessages.mockResolvedValue({ messages: [], nextBefore: undefined });
   api.observers.clear();
@@ -795,5 +802,67 @@ describe("줄은 로그인한 셸이 쥔다 (#6804, `useSessionSendLine`)", () =
     await advance(10);
     expect(keysCalled()).toEqual([id, id, id, id, id, id]);
     expect(out.pending).toEqual([]);
+  });
+});
+
+describe("스레드 답글은 같은 줄을 타도 대화 화면에 서지 않는다 (#6897)", () => {
+  const ROOT_ID = "00000000-0000-7000-8000-00000000e0ff";
+  it("날아가는 동안 · 확정된 뒤 이 화면의 대기 행 · 실패 원인 · 줄 기록 0건, 확정본은 실시간 프레임과 같은 문(applyBatch)으로 루트를 단 채 들어온다", async () => {
+    let finish: (message: Message) => void = () => undefined;
+    api.sendThreadReply.mockImplementationOnce(() => new Promise<Message>((resolve) => { finish = resolve; }));
+    const handle = acquireSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() });
+    try {
+      await act(async () => {
+        void handle.line.send([
+          { clientMsgId: "reply-1", channelId: CH, authorMemberId: ME, body: "답글", rootId: ROOT_ID, createdAtMs: Date.now(), sinceSeq: null, status: "sending" },
+        ]);
+      });
+      expect(api.sendThreadReply).toHaveBeenCalledTimes(1);
+      expect(out.pending).toEqual([]);
+      expect(out.sendEntries.size).toBe(0);
+      await act(async () => {
+        finish({ ...confirmedMessage("답글", 2, "m-reply-1"), rootId: ROOT_ID });
+      });
+      await advance(10);
+      expect(out.pending).toEqual([]);
+      expect(out.failureKinds.size).toBe(0);
+      expect(out.sendEntries.size).toBe(0);
+      expect(out.messages.filter((one) => one.id === "m-reply-1").map((one) => one.rootId)).toEqual([ROOT_ID]);
+    } finally {
+      handle.release();
+    }
+  });
+});
+
+describe("다른 창이 보내는 중인 글 (#6920)", () => {
+  // 지키는 것: 코어 기록의 `inFlightElsewhere`는 같은 객체의 값만 바뀐다. 훅은 그 값이 바뀔 때마다 새 지도로 다시 그린다(요청이 나갈 때 · 다른
+  // 창이 사라져 표지의 수명이 다할 때). 지울 수도 같이 움직인다.
+  it("다른 창의 요청이 나가면 · 끝나면 기록 지도가 새것이 되고(기록 객체는 그대로) 지울 수가 따라 움직인다", async () => {
+    const a = await sendRejected("첫째", new Error("boom"));
+    const before = out.sendEntries;
+    const entry = before.get(a);
+    expect(entry?.inFlightElsewhere).toBe(false);
+    api.sendMessage.mockReturnValue(deferred<Message>().promise);
+    const other = createSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() }, { ownerId: "other-window" });
+    try {
+      void other.resend(a);
+      await advance(1);
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent("storage", { key: "other-window-write" }));
+      });
+      expect(out.sendEntries).not.toBe(before);
+      expect(out.sendEntries.get(a)).toBe(entry);
+      expect(entry?.inFlightElsewhere).toBe(true);
+      expect(out.discardableCount).toBe(0);
+      other.stop();
+      const during = out.sendEntries;
+      await advance(21_000);
+      expect(out.sendEntries).not.toBe(during);
+      expect(out.sendEntries.get(a)).toBe(entry);
+      expect(entry?.inFlightElsewhere).toBe(false);
+      expect(out.discardableCount).toBe(1);
+    } finally {
+      other.stop();
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
@@ -11,6 +11,7 @@ import {
   type HostedLedgerLanding,
 } from "@/features/hostedAgents/HostedConnectionSection";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { OauthConnectDialog } from "@/features/hostedAgents/OauthConnectDialog";
 import {
   regenerateLaunchFromMember,
   type HostedWizardLaunch,
@@ -20,12 +21,12 @@ import { hostedPresetIdForMember } from "@momo/core/features/hostedAgents/detect
 import {
   hostedFailureMessage,
   hostedStatusLabel,
-  hostedStatusTone,
   isHostedOperatorDenied,
   HOSTED_AGENT_MISSING_NAME,
   type HostedAgentConnection,
   type HostedChipTone,
 } from "@momo/core/features/hostedAgents/model";
+import { hostedConnectionListRow } from "@momo/core/features/hostedAgents/listRow";
 import { regenerateGate } from "@momo/core/features/hostedAgents/wizard";
 import { relativeLabel } from "@momo/core/features/inbox/model";
 import { uuidEq } from "@momo/core/lib/api";
@@ -189,8 +190,19 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
     null
   );
   const wide = useCredentialsRowWide();
+  // 목록에서 연 주소 연결. 만들기 흐름(X-3 ~ X-5)이 그 연결의 지금 걸음에서 이어 간다.
+  const [resume, setResume] = useState<HostedAgentConnection | null>(null);
+  const [, setRedraw] = useState(0);
 
   const rows = list.data ?? [];
+  // 가장 가까운 동의 기한이 지나는 순간 칩 · 단추를 다시 그린다(타이머 하나).
+  const nowMs = Date.now();
+  const nextDeadline = Math.min(...rows.map((row) => hostedConnectionListRow(row, nowMs).deadline?.expiresAtMs ?? Infinity).filter((at) => at > nowMs));
+  useEffect(() => {
+    if (!Number.isFinite(nextDeadline)) return;
+    const timer = window.setTimeout(() => setRedraw((count) => count + 1), nextDeadline - Date.now() + 1);
+    return () => window.clearTimeout(timer);
+  }, [nextDeadline]);
   const selected = hostedRowByConnectionId(rows, selectedConnectionId);
   const selectedLabel =
     selected === null
@@ -347,21 +359,44 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                 const gate = regenerateGate(row);
                 const rowOfflineId = `agent-credentials-offline-${row.id}`;
                 const regenerateLocked = writesLocked && gate.allowed;
-                const statusChip = (
-                  <StatusChip tone={chipTone(hostedStatusTone(row.status))}>
-                    {hostedStatusLabel(row.status)}
-                  </StatusChip>
+                // X-6: 방식 칩 · 상태 칩의 낱말과 색조는 코어 목록 줄 모형이 정한다.
+                // 화면은 다시 판정하지 않는다(주소 연결의 동의 기한도 모형 몫).
+                const listRow = hostedConnectionListRow(row, nowMs);
+                const chips = (
+                  <>
+                    <StatusChip tone={chipTone(listRow.methodTone)}>
+                      {formatMessage(listRow.methodKey)}
+                    </StatusChip>
+                    <StatusChip tone={chipTone(listRow.statusTone)}>
+                      {formatMessage(listRow.statusKey)}
+                    </StatusChip>
+                  </>
                 );
                 const facts = (
                   <div
                     className="flex shrink-0 flex-nowrap items-center gap-2"
                     data-credentials-facts=""
                   >
-                    {statusChip}
+                    {chips}
                     <ActivityFacts updatedAtMs={row.updatedAtMs} />
                   </div>
                 );
-                const regenerateControl = gate.allowed && (
+                // 주소 연결에는 다시 받을 값이 없다: 「재발급」 대신 만들기 흐름의 그 걸음으로 간다.
+                const resumable = listRow.method === "address" && (listRow.status === "pairing_pending" || listRow.status === "detected" || listRow.status === "expired");
+                const regenerateControl = listRow.method === "address" ? resumable && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={(event) => {
+                      setWizardOpener(event.currentTarget);
+                      setResume(row);
+                    }}
+                    data-testid="agent-credentials-resume"
+                  >
+                    {formatMessage(listRow.status === "expired" ? "hostedAgents.oauthExpired.reconnect" : "hostedAgents.oauthSteps.wait")}
+                  </Button>
+                ) : gate.allowed && (
                   <Button
                     type="button"
                     variant="secondary"
@@ -460,7 +495,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
                               : undefined
                           }
                         >
-                          {offersDisconnect(row.status) && (
+                          {offersDisconnect(listRow.status) && (
                             <Button
                               type="button"
                               variant="secondary"
@@ -528,6 +563,18 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
         opener={wizardOpener}
         launch={launch}
         entry="settings"
+      />
+      <OauthConnectDialog
+        open={resume !== null}
+        onOpenChange={(open) => {
+          if (!open) setResume(null);
+        }}
+        onCredential={() => {
+          setResume(null);
+          openIssue();
+        }}
+        opener={wizardOpener}
+        resume={resume}
       />
     </div>
   );

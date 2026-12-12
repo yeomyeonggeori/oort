@@ -41,9 +41,12 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
 });
 
 import { clearThreadDraft } from "@/features/chat/draftStore";
-import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore";
+import { adoptSentAttachments, resetAttachmentDraftsForTest, surfaceKey } from "@/features/attachments/draftStore";
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { ThreadComposer } from "./ThreadComposer";
+import { acquireSendLine } from "./sendLine";
+import { getCurrentSlot } from "@/lib/session";
+import { NetworkError } from "@momo/core/lib/http";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -296,5 +299,146 @@ describe("스레드 입력창은 채널 입력창과 같은 카드다 (#5324)", 
     });
     await flush();
     expect(classes(need("thread-composer-frame"))).not.toContain("opacity-50");
+  });
+});
+
+describe("답글은 세션의 보내기 줄을 탄다 (#6897)", () => {
+  /** 다음 `sendThreadReply` 하나를 시험이 손으로 푼다. */
+  function holdNextReply() {
+    const held: { resolve: (value: unknown) => void; reject: (error: unknown) => void } = { resolve: () => undefined, reject: () => undefined };
+    api.sendThreadReply.mockImplementationOnce(
+      (_ws: string, _ch: string, rootId: string, clientMsgId: string, body: string) => {
+        sends.push({ clientMsgId, rootId, body, options: undefined });
+        return new Promise((resolve, reject) => {
+          held.resolve = resolve;
+          held.reject = reject;
+        });
+      }
+    );
+    return held;
+  }
+
+  it("보내던 중 다른 스레드로 옮겨도 그 답글은 확정되고, 옮긴 스레드의 입력창(글 · 잠김 · 오류)은 만지지 않는다", async () => {
+    const held = holdNextReply();
+    await mount(ROOT);
+    await type("첫 스레드 답글");
+    await send();
+    expect(textarea().disabled).toBe(true);
+    await showThread(OTHER_ROOT);
+    // 보내는 중 모양은 보내던 스레드의 것이다.
+    expect(textarea().disabled).toBe(false);
+    await type("둘째 스레드에서 쓰던 글");
+    await act(async () => {
+      held.resolve({ id: "reply-first" });
+    });
+    await flush();
+    expect(sends.map((one) => one.rootId)).toEqual([ROOT]);
+    expect(textarea().value).toBe("둘째 스레드에서 쓰던 글");
+    expect(textarea().disabled).toBe(false);
+    expect(byId("thread-composer-error")).toBeNull();
+  });
+
+  it("옮긴 뒤 앞 스레드의 답글이 실패해도 옮긴 스레드에는 오류 줄이 서지 않는다", async () => {
+    const held = holdNextReply();
+    await mount(ROOT);
+    await type("실패할 답글");
+    await send();
+    await showThread(OTHER_ROOT);
+    await act(async () => {
+      held.reject(new ApiError(403, "forbidden"));
+    });
+    await flush();
+    expect(byId("thread-composer-error")).toBeNull();
+    expect(textarea().disabled).toBe(false);
+  });
+
+  it("다른 스레드로 옮기고 아무것도 쓰지 않았다면, 앞 답글이 확정될 때 입력창에 남은 그 글만 비운다", async () => {
+    const held = holdNextReply();
+    await mount(ROOT);
+    await type("옮겨도 남는 답글");
+    await send();
+    await showThread(OTHER_ROOT);
+    await act(async () => {
+      held.resolve({ id: "reply-first" });
+    });
+    await flush();
+    expect(textarea().value).toBe("");
+    expect(byId("thread-composer-error")).toBeNull();
+  });
+
+  it("10초 오류 뒤 글을 고쳐 보내면 옛 열쇠는 더 나가지 않고 새 열쇠 하나만 나간다", async () => {
+    nextFailure = new NetworkError("unreachable", 15_000);
+    await mount();
+    await type("처음 쓴 답글");
+    await send();
+    await flush(10_500);
+    expect(byId("thread-composer-error")).not.toBeNull();
+    const oldKey = sends[0]?.clientMsgId;
+    const oldPosts = sends.filter((one) => one.clientMsgId === oldKey).length;
+    expect(oldPosts).toBeGreaterThanOrEqual(2);
+    nextFailure = null;
+    await type("고쳐 쓴 답글");
+    await send();
+    await flush(20_000);
+    expect(sends.filter((one) => one.clientMsgId === oldKey)).toHaveLength(oldPosts);
+    const fresh = sends.filter((one) => one.clientMsgId !== oldKey);
+    expect(fresh.map((one) => one.body)).toEqual(["고쳐 쓴 답글"]);
+    expect(textarea().value).toBe("");
+  });
+
+  it("입력창이 내려가도(패널을 닫음) 셸이 쥔 줄이 같은 열쇠로 이어서 보낸다", async () => {
+    const shell = acquireSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() });
+    try {
+      nextFailure = new NetworkError("unreachable", 15_000);
+      await mount();
+      await type("닫아도 가는 답글");
+      await send();
+      expect(sends).toHaveLength(1);
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      nextFailure = null;
+      await flush(2_000);
+      expect(sends).toHaveLength(2);
+      expect(sends[1]?.clientMsgId).toBe(sends[0]?.clientMsgId);
+      expect(sends[1]?.rootId).toBe(ROOT);
+      expect(shell.line.stateOf(sends[0]?.clientMsgId ?? "")).toBeNull();
+    } finally {
+      shell.release();
+    }
+  });
+});
+
+describe("조용한 10초가 지난 뒤 패널을 닫아도 지켜보기는 입력창에서 떨어진다 (#6910 — #6897 검수)", () => {
+  // 사보타주: `ThreadComposer.tsx` `ended`에서 `end.type !== "quiet"` 거름을 빼(조용한 기간에도 목록에서 빼면) 이 시험이 RED 여야 한다.
+  it("확정되면 보낸 첨부가 트레이에서 지워지고, 다시 열어 보내도 같은 첨부가 새 열쇠로 두 번 나가지 않는다", async () => {
+    const shell = acquireSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() });
+    const file = { id: "0199cccc-0000-7000-8000-0000000000f1", name: "로그.txt", mime: "text/plain", sizeBytes: 12 };
+    try {
+      expect(adoptSentAttachments(surfaceKey(WS, CH, ROOT, getCurrentSlot()), [file])).toBe(true);
+      nextFailure = new NetworkError("unreachable", 15_000);
+      await mount();
+      await type("파일을 붙인 답글");
+      await send();
+      await flush(10_500);
+      expect(byId("thread-composer-error")).not.toBeNull();
+      act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      nextFailure = null;
+      await flush(10_000);
+      const delivered = sends.filter((one) => one.body === "파일을 붙인 답글");
+      expect(delivered.at(-1)?.options).toMatchObject({ attachmentIds: [file.id] });
+      expect(new Set(delivered.map((one) => one.clientMsgId)).size).toBe(1);
+      expect(shell.line.stateOf(delivered[0]?.clientMsgId ?? "")).toBeNull();
+
+      await mount();
+      await type("다시 연 뒤의 답글");
+      await send();
+      const after = sends.filter((one) => one.body === "다시 연 뒤의 답글");
+      expect(after).toHaveLength(1);
+      expect(Object.keys(after[0]?.options ?? {})).not.toContain("attachmentIds");
+      expect(sends.filter((one) => one.body === "파일을 붙인 답글" && one.clientMsgId !== delivered[0]?.clientMsgId)).toHaveLength(0);
+    } finally {
+      shell.release();
+    }
   });
 });

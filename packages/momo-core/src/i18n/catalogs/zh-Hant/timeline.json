@@ -31,6 +31,8 @@
   "timeline.send.retrying": "正在重新傳送",
   "timeline.send.waitingOnline": "連線後傳送",
   "timeline.send.toComposer": "放回輸入框",
+  "timeline.send.toThreadComposerNamed": "將回覆放回{name}的討論串輸入框",
+  "timeline.send.toThreadComposer": "將回覆放回討論串輸入框",
   "timeline.send.toComposerBlocked": "輸入框裡已有未傳送的內容",
   "timeline.send.showReason": "查看原因",
   "timeline.send.reasonOffline": "處於離線狀態，未能傳送",
@@ -47,6 +49,8 @@
   "timeline.send.discardAllTitle": "要刪除 {count, number} 則未傳送的訊息嗎？",
   "timeline.send.discardAllBody": "僅從此裝置刪除，刪除後無法復原。",
   "timeline.send.discardAllConfirm": "刪除 {count, number} 則",
+  "timeline.send.discardBlockedElsewhere": "正在其他視窗中傳送，暫時無法刪除",
+  "timeline.send.discardAllSkipped": "正在其他視窗中傳送的 {count, number} 則訊息不會被刪除",
   "timeline.send.cancel": "取消",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

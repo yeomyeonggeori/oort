@@ -441,20 +441,23 @@ describe.skipIf(missing !== null)("보내기 표시의 자리 (#6852)", () => {
     }
   });
 
-  // 지키는 것: 좁은 창에서 실패한 이어지는 줄이 잇달아 있으면 둘째 줄부터 +10, 누르는 면끼리 위아래로 겹치지 않는다. 넓은 창은 그대로.
+  // 지키는 것: 좁은 창에서 실패한 줄이 잇달아 있으면 둘째 줄부터 +10, 누르는 면끼리 위아래로 겹치지 않는다. 넓은 창은 그대로.
+  // 어느 줄이 받는지는 시험이 손으로 넘기지 않는다(#6920): 시험대가 대화 화면과 같은 판정(`stackedFailedIds`)으로 정한다 — 이름 줄은 그대로.
   it.each(WIDTHS)("잇단 실패 줄: 좁은 창은 둘째 줄부터 +10이고 면이 겹치지 않는다 — %s", async (width) => {
     const { page, close } = await open(width);
     try {
       const rows: HarnessRow[] = [
         { body: SHORT, startsGroup: true, state: "failed" },
         { body: "링크는 스레드에 둘게요.", startsGroup: false, state: "failed" },
-        { body: "확인 부탁드려요.", startsGroup: false, state: "failed", stacked: true },
+        { body: "확인 부탁드려요.", startsGroup: false, state: "failed" },
       ];
       const plain = await show(page, rows.map((row) => ({ ...row, stacked: false })));
       const stacked = await show(page, rows);
       const add = narrowOf(width) ? 10 : 0;
-      near(stacked[2]!.row.height - plain[2]!.row.height, add, `${width} 둘째 줄의 위 여백`);
-      near(stacked[1]!.row.height, plain[1]!.row.height, `${width} 첫 이어지는 줄은 그대로`);
+      near(stacked[0]!.row.height, plain[0]!.row.height, `${width} 이름 줄은 그대로`);
+      near(stacked[1]!.row.height - plain[1]!.row.height, add, `${width} 둘째 줄의 위 여백`);
+      near(stacked[2]!.row.height - plain[2]!.row.height, add, `${width} 셋째 줄의 위 여백`);
+      expect(stacked[1]!.first!.top, `${width} 면 겹침 0(첫째 ↔ 둘째)`).toBeGreaterThanOrEqual(stacked[0]!.first!.bottom - NEAR);
       expect(stacked[2]!.first!.top, `${width} 면 겹침 0`).toBeGreaterThanOrEqual(stacked[1]!.first!.bottom - NEAR);
     } finally {
       await close();

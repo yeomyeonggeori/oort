@@ -1739,6 +1739,64 @@ export const catalog: MessageCatalog = {
       "value": "開啟設定 › 裝置"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "收合"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "收合回應"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "再顯示 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個回應"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2777,6 +2835,677 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
+    }
+  ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "我的外部代理程式 · 未加入此頻道"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "未加入此頻道的我的代理程式"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "申請加入頻道"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "誰可以呼叫"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "起初只有你。加入後可依頻道變更。"
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "連接你在其他服務使用的代理程式。"
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "加入後，"
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 可依頻道變更。"
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "申請加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "此頻道內的工作區管理員核准後即可加入。起初只有你能呼叫。"
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "連接你在其他服務使用的代理程式，再申請加入此頻道。"
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "連接後可申請加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "申請加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "連接外部代理程式"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 0,
+      "value": "現在可以私訊 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")。頻道內須先核准加入。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "這是你剛才查看的頻道。"
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "你不能核准自己的申請。由此頻道內的其他工作區管理員決定。"
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "請在桌面版操作"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "連接你在其他地方使用的代理程式。"
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "成員個人外部連線註冊已關閉。開啟後，你和其他成員都能連接自己的代理程式。"
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "此工作區已關閉成員個人外部連線註冊。擁有者或管理員啟用後即可連接。"
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 0,
+      "value": "與 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 私訊"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "私訊無須核准。即使不提及也會回覆。"
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "若要加入頻道，請從「我的工具」卡片申請。"
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "連接後可開啟私訊。"
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "立即在私訊中試用"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "還沒有代理程式。"
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "可連接你在其他服務使用的代理程式並申請加入此頻道。"
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "此頻道有訪客，申請卡片會註明。"
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "請 Kometto「連接我的代理程式」，即可在桌面版從卡片開始。"
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "在桌面應用程式開啟此頻道。"
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "在輸入框輸入 @，選擇底部的「連接我的代理程式」。"
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "需在對方服務設定中貼上地址並授權，因此無法在手機上開始。"
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "請在桌面版連接"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "起初只有我"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "起初僅限 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "也可稍後從「我的工具」卡片申請。"
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入你的代理程式。"
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "擁有者或管理員啟用後即可在此開始。"
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "由擁有者和管理員新增頻道成員。你可以申請加入自己的代理程式。"
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "我的外部代理程式"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "此頻道沒有可呼叫的代理程式。"
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 0,
+      "value": "已申請將 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入此頻道。核准後即可在此呼叫。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "你未加入此頻道，無法申請。"
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "目前離線，無法開始連接。"
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "無法開啟私訊。已連接。請檢查網路後重試。"
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "正在開啟"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的個人代理程式 · 僅擁有者可申請"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 0,
+      "value": "已向 "
+    },
+    {
+      "type": 1,
+      "value": "member"
+    },
+    {
+      "type": 0,
+      "value": " 建議「連接外部代理程式」卡片"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的個人代理程式"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 0,
+      "value": "僅限 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "連接你在其他地方使用的代理程式"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 0,
+      "value": "這是 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的個人代理程式，使用 "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的訂閱在 oort 以外的服務運作。"
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · 我的個人代理程式，在 oort 外運作"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "此頻道內的工作區管理員核准後即可加入。不能核准自己的申請。"
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "請在桌面版連接。開啟此卡片即可開始。"
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 0,
+      "value": "申請將 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "Kometto 的建議"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "成員個人外部連線註冊"
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "申請加入"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "申請卡片會發到該頻道。頻道內的工作區管理員核准後即可加入。"
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "申請人"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 0,
+      "value": "申請將 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入頻道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 0,
+      "value": "申請將 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入頻道？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "讀取範圍"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "加入頻道後也只在被呼叫時運作，不讀取歷史訊息。"
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "你不能核准自己的申請。"
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "送出申請"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "申請傳送失敗。請檢查網路後重試。"
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 0,
+      "value": "已申請將 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入此頻道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "前往設定啟用"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/代理程式"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "連接我的代理程式 · 不會傳送訊息"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "團隊 AI"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "團隊共用的連線仍在 AI 頁面的「外部連線」建立。"
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "連接我的代理程式"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "等待核准"
     }
   ],
   "hostedAgents.list.create": [
@@ -7567,6 +8296,21 @@ export const catalog: MessageCatalog = {
       "value": " 則"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 0,
+      "value": "正在其他視窗中傳送的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則訊息不會被刪除"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 0,
@@ -7580,6 +8324,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 則未傳送的訊息嗎？"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "正在其他視窗中傳送，暫時無法刪除"
     }
   ],
   "timeline.send.failedCount": [
@@ -7692,6 +8442,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "輸入框裡已有未傳送的內容"
+    }
+  ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "將回覆放回討論串輸入框"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 0,
+      "value": "將回覆放回"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的討論串輸入框"
     }
   ],
   "timeline.send.waitingOnline": [

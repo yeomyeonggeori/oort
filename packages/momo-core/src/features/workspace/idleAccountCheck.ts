@@ -46,8 +46,10 @@ export const IDLE_CHECK_INTERVAL_MS = 60_000;
 /** 칸마다 성공한 자격 갱신 사이의 최소 간격 = 접근 토큰의 수명(ADR-0227 D10: 15분). */
 export const IDLE_ROTATION_MIN_GAP_MS = 15 * 60_000;
 
-/** 서버에 닿지 않으면 실패한 때부터 한 주기 쉰다. */
+/** 첫 연결 실패는 한 주기, 서버 오류는 두 주기부터 시작한다. */
 const IDLE_ROTATION_BACKOFF_MS = IDLE_CHECK_INTERVAL_MS;
+const IDLE_SERVER_BACKOFF_MS = 2 * IDLE_CHECK_INTERVAL_MS;
+const IDLE_MAX_BACKOFF_MS = IDLE_ROTATION_MIN_GAP_MS;
 
 /**
  * 쉬는 칸들의 자격 갱신을 모두 합쳐 60초에 이만큼까지만 시작한다. 쉬는 칸은 N − 1개이고 칸마다 60초에
@@ -82,7 +84,7 @@ export type IdleCheckFailure =
   | "forbidden" // 읽기의 403
   | "absent" // 받은함 길이 없는 옛 서버(404)
   | "refused" // 그 밖의 4xx
-  | "server" // 5xx
+  | "server" // 5xx 또는 갱신의 429
   | "timeout"
   | "network"
   | "shape"; // 답의 모양을 읽지 못했다
@@ -165,7 +167,7 @@ export interface IdleCheckDeps {
   /** 읽기 둘을 보낸다. 기본은 전역 `fetch`. */
   fetch(url: string, init: RequestInit): Promise<Response>;
   /** 그 칸의 자격 갱신. 기본은 코어의 회전(`rotateAccountOutcome`). */
-  rotate(account: AccountPort): Promise<RefreshOutcome>;
+  rotate(account: AccountPort, onServerFailure?: (waitMs: number) => void): Promise<RefreshOutcome>;
 }
 
 const defaultDeps: IdleCheckDeps = {
@@ -197,6 +199,8 @@ interface SlotTiming {
   lastStartAt: number | null;
   /** 마지막으로 성공한 자격 갱신을 시작한 시각. */
   lastRotationAt: number | null;
+  lastAttemptAt?: number;
+  backoffMs?: number;
   retryAt?: number;
   /** 갱신이 거절됐거나 내밀 토큰이 없다: 다시 로그인하기 전까지 묻지 않는다. */
   stopped: boolean;
@@ -371,7 +375,11 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
         return;
       }
       rotationStarts.push(now);
-      const outcome = await d.rotate(account);
+      timing.lastAttemptAt = now;
+      let serverWaitMs: number | undefined;
+      const outcome = await d.rotate(account, (ms) => {
+        serverWaitMs = ms;
+      });
       if (outcome === "rejected") {
         // 그 포트의 회전이 `markAuthExpired`를 불렀다(내밀 토큰이 없었으면 부르지 않는다). 어느 쪽이든
         // 다시 로그인하기 전에는 묻지 않는다.
@@ -380,10 +388,16 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
         return;
       }
       if (outcome !== "rotated") {
-        timing.retryAt = d.now() + IDLE_ROTATION_BACKOFF_MS;
-        settle(slot, generation, run, { kind: "error", reason: "network" });
+        const server = serverWaitMs !== undefined;
+        const minimum = server ? IDLE_SERVER_BACKOFF_MS : IDLE_ROTATION_BACKOFF_MS;
+        timing.backoffMs = Math.min(IDLE_MAX_BACKOFF_MS, Math.max(minimum, (timing.backoffMs ?? 0) * 2));
+        // 서버가 요청한 대기는 자체 상한보다 길어도 지킨다.
+        timing.retryAt = d.now() + Math.max(timing.backoffMs, serverWaitMs ?? 0);
+        settle(slot, generation, run, { kind: "error", reason: server ? "server" : "network" });
         return;
       }
+      timing.backoffMs = 0;
+      delete timing.retryAt;
       timing.lastRotationAt = now;
       token = accessTokenOf(account);
       if (!token) {
@@ -493,9 +507,12 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
     const now = d.now();
     const current = host.currentSlot();
     let nextAt = Number.POSITIVE_INFINITY;
-    for (const row of host.ledger()?.rows ?? []) {
-      if (!eligible(row, current)) continue;
-      const timing = timingOf(row);
+    // 장부는 그대로 두고, 아직 갱신하지 않은 칸 다음에 시도한 지 오래된 칸부터 본다.
+    const candidates = (host.ledger()?.rows ?? [])
+      .filter((row) => eligible(row, current))
+      .map((row) => ({ row, timing: timingOf(row) }))
+      .sort((a, b) => (a.timing.lastAttemptAt ?? -Infinity) - (b.timing.lastAttemptAt ?? -Infinity));
+    for (const { row, timing } of candidates) {
       if (timing.stopped) continue;
       // 떠 있는 확인은 끝날 때(`settle`) 다시 잡는다.
       if (entries.get(row.slot)?.inFlight) continue;
@@ -519,7 +536,10 @@ export function createIdleAccountChecker(host: IdleCheckHost, deps: Partial<Idle
       start(row, timing);
       nextAt = Math.min(nextAt, now + IDLE_CHECK_INTERVAL_MS);
     }
-    if (Number.isFinite(nextAt)) timer = d.setTimeout(pump, Math.max(nextAt - now, 0));
+    if (Number.isFinite(nextAt)) {
+      // 긴 Retry-After가 타이머의 32비트 범위를 넘으면 나눠 기다린다.
+      timer = d.setTimeout(pump, Math.min(2_147_483_647, Math.max(nextAt - now, 0)));
+    }
   };
 
   const sync = (): void => {

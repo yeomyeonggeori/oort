@@ -3,7 +3,12 @@ import { fetchWithDeadline } from "../../lib/http";
 import { num, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
-import type { HostedInvocationScope, SubscriptionHarnessWire } from "./model";
+import {
+  parseHostedConnection,
+  type HostedAgentConnection,
+  type HostedInvocationScope,
+  type SubscriptionHarnessWire,
+} from "./model";
 import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
 
 // =============================================================================
@@ -54,13 +59,13 @@ async function hostedRequest(
   if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
   const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
   if (!res.ok) {
-    // STATUS 만 쓴다. 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
+    // 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
     // 진단용으로 오류에만 남는다.
     const body = res.jsonOrNull<{ error?: { message?: string; code?: string } }>();
     // `error.code`는 서버가 이름 붙인 거절(예: claude_subscription_agent_paused)이다.
     // 문장은 다시 쓰일 수 있지만 코드는 그렇지 않다 — 화면은 코드로 가른다(#3389).
     const code = typeof body?.error?.code === "string" ? body.error.code : undefined;
-    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code);
+    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code, res.retryAfterSeconds);
   }
   return responseRecord(res.json<unknown>());
 }
@@ -138,6 +143,56 @@ export function getHostedConnection(
   connectionId: string
 ): Promise<unknown> {
   return hostedRequest(connection(workspaceId, connectionId));
+}
+
+// Do not forward server text or JSON excerpts from this flow.
+function oauthConnectionFailure(error: unknown): never {
+  if (error instanceof ApiError) {
+    throw new ApiError(error.status, `HTTP ${error.status}`, error.code, error.retryAfterSeconds);
+  }
+  if (error instanceof SyntaxError) throw new WireShapeError();
+  throw error;
+}
+
+/** ADR-0162 OA1. Keep the 201 deadline on the connection for subsequent reads. */
+export async function createHostedOauthConnection(
+  workspaceId: string,
+  { displayName, handle }: Pick<CreateHostedConnectionInput, "displayName" | "handle">
+) {
+  const wire = await createHostedConnection(workspaceId, {
+    displayName, handle, authMode: "oauth",
+  }).catch(oauthConnectionFailure);
+  const connection = parseHostedConnection(wire);
+  const authorizationExpiresAtMs = num(wire, "authorizationExpiresAtMs");
+  if (
+    connection.authMode !== "oauth" ||
+    connection.status !== "pairing_pending" ||
+    authorizationExpiresAtMs === undefined ||
+    !Number.isSafeInteger(authorizationExpiresAtMs)
+  ) {
+    throw new WireShapeError();
+  }
+  return { connection: { ...connection, authorizationExpiresAtMs }, authorizationExpiresAtMs };
+}
+
+/** One instance per open connection, shared by manual and scheduled checks. */
+export function hostedOauthChecker(workspaceId: string, initial: HostedAgentConnection) {
+  let deadline = initial.authorizationExpiresAtMs;
+  let pending: Promise<HostedAgentConnection> | undefined;
+  async function read() {
+    const wire = await getHostedConnection(workspaceId, initial.id).catch(oauthConnectionFailure);
+    const next = parseHostedConnection(wire);
+    if (next.id !== initial.id || next.authMode !== "oauth") throw new WireShapeError();
+    if (next.status !== "pairing_pending") return next;
+    deadline = next.authorizationExpiresAtMs ?? deadline;
+    return deadline === undefined ? next : { ...next, authorizationExpiresAtMs: deadline };
+  }
+  return () => {
+    pending ??= read().finally(() => {
+      pending = undefined;
+    });
+    return pending;
+  };
 }
 
 /**

@@ -1,20 +1,22 @@
+import type { Message } from "@momo/core/lib/api";
 import type { SendBundleMessage } from "@momo/core/features/expressions/sendBundle";
-import { judgeSendFailure } from "@momo/core/features/connection/sendVerdict";
-import { sendRetryDelayMs } from "@momo/core/features/connection/sendQueue";
-import { SEND_QUIET_MS, SEND_SERVER_ERROR_MAX } from "@momo/core/features/connection/thresholds";
-import { deviceOnlineNow } from "@/lib/deviceOnline";
-import { withSendDeadline } from "./sendLine";
+import { SEND_QUIET_MS } from "@momo/core/features/connection/thresholds";
+import type { SendLine } from "./sendLine";
 
 // =============================================================================
-// 스레드 답글의 보내기 (#6804, 배선 칸 - 모양은 지금 그대로).
+// 스레드 답글의 보내기 (#6804 → #6897, 배선 칸 - 모양은 지금 그대로).
 //
-// 웹의 스레드 입력창에는 대기 줄이 없다(실패하면 글을 입력창에 남기고 이유 한 줄만 선다). 그래서 두 가지만 한다:
+// 답글은 대화의 글과 **같은 보내기 줄**(`sendLine.ts` → 코어 실행기)을 탄다: 같은 열쇠로 다시 보냄 · 한 대화 한 줄의 차례 · 5분 한도 · 마감 있는
+// 요청 · 다시 보낼지와 간격은 모두 코어 판정이다. 입력창이 내려가도(패널을 닫거나 다른 스레드로 옮겨도) 줄은 이어서 보낸다.
+//
+// 웹의 스레드 패널에는 아직 대기 줄이 없다(실패하면 글을 입력창에 남기고 이유 한 줄만 선다 - 대기 · 실패 줄의 모양은 다음 조각). 그래서 입력창은
+// 줄을 지켜보기만 한다(`watchThreadReply`):
 //
 //   ① 같은 열쇠: 실패한 뒤 글을 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(`retryPlan`). 서버가 받고 답만 잃었던 답글이 두 번 서지 않는다.
 //      글 · 표현 · 첨부 · 링크 미리보기 끄기 중 하나라도 바뀌면 새 글이라 새 열쇠다.
-//   ② 조용한 기간: 입력창이 붙들고 있는 동안(처음 보낸 때부터 10초, `SEND_QUIET_MS`) 다시 보내도 되는 실패는 스스로 다시 보낸다(`sendQuietly`).
-//      다시 보낼지 · 간격 · 5xx 세 번은 채널의 보내기 줄과 같은 코어 판정이다(`judgeSendFailure` · `sendRetryDelayMs`). 10초 안에 끝나지 않으면
-//      지금처럼 이유 한 줄로 끝난다.
+//   ② 조용한 기간: 처음 보낸 때부터 10초(`SEND_QUIET_MS`) 안에 확정도 실패도 아니면 입력창은 지금처럼 이유 한 줄로 끝내고 풀린다. 줄은 그 뒤에도
+//      5분 안에서 같은 열쇠로 이어 보낸다(다시 눌러도 같은 열쇠라 두 번 서지 않는다).
+//   ③ 입력창이 내려간 뒤: 이 스레드의 저장소(답글 초안 · 첨부 트레이)만 정리하고, 입력창의 상태(글 · 오류 · 보내는 중)는 만지지 않는다(`detach`).
 // =============================================================================
 
 /** 실패로 끝난 답글의 남은 통과, 그때의 선택. */
@@ -49,44 +51,111 @@ export function retryPlan(
   return same ? failed.messages : planned;
 }
 
-export interface QuietRetryDeps {
-  readonly now: () => number;
-  readonly sleep: (ms: number) => Promise<void>;
-  readonly random: () => number;
-  readonly deviceOnline: () => boolean | null;
+/** 지켜보는 답글의 끝. `index`는 확정되지 않은 첫 통의 차례(묶음이면 0 또는 1)이고 `cause`는 그 통의 마지막 오류다(없으면 `undefined`). */
+export type ThreadReplyEnd =
+  | { readonly type: "sent" }
+  | { readonly type: "failed"; readonly index: number; readonly cause: unknown }
+  /** 조용한 기간이 끝났다. 줄은 이어서 보낸다. */
+  | { readonly type: "quiet"; readonly index: number; readonly cause: unknown };
+
+export interface ThreadReplyWatch {
+  /** 입력창이 내려갔다: 그 뒤로는 `view`를 부르지 않는다(저장소 정리 `store`는 끝까지 간다). */
+  detach(): void;
 }
 
-const realDeps: QuietRetryDeps = {
-  now: () => Date.now(),
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  random: () => Math.random(),
-  deviceOnline: deviceOnlineNow,
-};
+export interface ThreadReplyHandlers {
+  /** 입력창이 붙어 있을 때만 부른다. 한 통이 확정될 때마다(`last`는 마지막 통) · 끝날 때 한 번. */
+  readonly view: {
+    readonly confirmed: (index: number, message: Message, last: boolean) => void;
+    readonly ended: (end: ThreadReplyEnd) => void;
+  };
+  /**
+   * 입력창이 내려가도 부른다(이 스레드의 저장소 정리). 한 통이 확정될 때마다. `held`는 입력창이 아직 붙어 있는데 그쪽의 끝(조용한 기간 · 실패)이
+   * 이미 났다는 뜻이다: 입력창이 글을 쥐고 있으니 저장소를 비우지 않는다(다시 누르면 같은 열쇠라 서버가 같은 글을 돌려준다).
+   */
+  readonly store: (index: number, message: Message, last: boolean, held: boolean) => void;
+}
+
+export interface ThreadReplyWatchOptions {
+  readonly quietMs?: number;
+  readonly setTimer?: (run: () => void, ms: number) => unknown;
+  readonly clearTimer?: (handle: unknown) => void;
+}
 
 /**
- * 요청 하나(같은 열쇠)를 조용한 기간 동안 다시 보낸다. 마감은 지금 보내기 요청의 것 그대로다. 다시 보내지 않을 실패이거나 다음 시도가
- * 조용한 기간 밖이면 마지막 실패를 던진다.
+ * 줄에 올린 답글(`ids`, 보낸 차례)을 끝날 때까지 지켜본다. 모든 통이 확정되면 `sent`, 한 통이라도 실패로 남거나(거절 포함) 확정 없이 줄에서
+ * 사라지면 `failed`, 조용한 기간 안에 끝나지 않으면 `quiet`. 끝나면 줄 구독을 거둔다. 조용한 기간이 끝난 뒤의 확정도 `store`로 받는다.
  */
-export async function sendQuietly<T>(attempt: () => Promise<T>, deps: QuietRetryDeps = realDeps): Promise<T> {
-  const startedAt = deps.now();
-  let attempts = 0;
-  let serverErrors = 0;
-  for (;;) {
-    attempts += 1;
-    try {
-      return await withSendDeadline(attempt());
-    } catch (error: unknown) {
-      const verdict = judgeSendFailure(error, deps.deviceOnline());
-      let waitMs: number;
-      if (verdict.action === "retry") waitMs = sendRetryDelayMs(attempts, deps.random());
-      else if (verdict.action === "retryAfter") waitMs = Math.max(verdict.waitMs, sendRetryDelayMs(attempts, deps.random()));
-      else if (verdict.action === "retryLimited") {
-        serverErrors += 1;
-        if (serverErrors >= SEND_SERVER_ERROR_MAX) throw error;
-        waitMs = sendRetryDelayMs(attempts, deps.random());
-      } else throw error;
-      if (deps.now() + waitMs - startedAt >= SEND_QUIET_MS) throw error;
-      await deps.sleep(waitMs);
+export function watchThreadReply(
+  line: SendLine,
+  ids: readonly string[],
+  handlers: ThreadReplyHandlers,
+  options: ThreadReplyWatchOptions = {}
+): ThreadReplyWatch {
+  const quietMs = options.quietMs ?? SEND_QUIET_MS;
+  const setTimer = options.setTimer ?? ((run, ms) => setTimeout(run, ms));
+  const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+  const confirmed = new Set<number>();
+  let attached = true;
+  /** 입력창 쪽의 끝이 났다(그 뒤로 `view`를 부르지 않는다). */
+  let viewDone = false;
+  let finished = false;
+  let timer: unknown = null;
+
+  const firstOpen = (): number => ids.findIndex((_, index) => !confirmed.has(index));
+  const endView = (end: ThreadReplyEnd): void => {
+    if (viewDone) return;
+    viewDone = true;
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+    if (attached) handlers.view.ended(end);
+  };
+  const finish = (): void => {
+    finished = true;
+    unsubscribe();
+  };
+
+  const check = (): void => {
+    if (finished) return;
+    for (const [index, id] of ids.entries()) {
+      if (confirmed.has(index)) continue;
+      const state = line.stateOf(id);
+      if (state === "active") return;
+      // 실패로 남았거나(거절 포함) 확정 없이 줄에서 사라졌다: 뒤 통은 나가지 않는다(묶음은 함께 실패한다).
+      endView({ type: "failed", index, cause: line.lastError(id) });
+      finish();
+      return;
     }
-  }
+    endView({ type: "sent" });
+    finish();
+  };
+
+  const unsubscribe = line.subscribe((event) => {
+    if (finished) return;
+    if (event.type === "confirmed") {
+      const index = event.row === null ? -1 : ids.indexOf(event.row.clientMsgId);
+      if (index >= 0 && !confirmed.has(index)) {
+        confirmed.add(index);
+        const last = confirmed.size === ids.length;
+        handlers.store(index, event.message, last, attached && viewDone);
+        if (attached && !viewDone) handlers.view.confirmed(index, event.message, last);
+      }
+    }
+    check();
+  });
+  timer = setTimer(() => {
+    timer = null;
+    if (finished || viewDone) return;
+    const index = Math.max(0, firstOpen());
+    endView({ type: "quiet", index, cause: line.lastError(ids[index] ?? "") });
+  }, quietMs);
+  check();
+
+  return {
+    detach() {
+      attached = false;
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+    },
+  };
 }

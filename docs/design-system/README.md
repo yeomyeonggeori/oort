@@ -45,6 +45,7 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | 어느 일에 어느 공용 부품을 쓰는지, 그 규격이 어디 있는지(또는 없는지) 찾는다 | [components.md](components.md) — 일 → 웹 · 폰 부품 → 규격 절 → 상태 견본 → 시험을 한 장에. 맨 위에 「규격 없음」의 수. |
 | 새 표면을 만든다 | §4 상태 — 빈·로딩·오류·오프라인 넷이 다 있어야 출하다. 폰이면 시트·페이지·드로어 고르기와 공용 부품은 [phone-sheets.md](phone-sheets.md). |
 | 대화 안에서 에이전트가 일하는 모습(레일·칩·예외 줄)을 건드린다 | [agent-work-display.md](agent-work-display.md) — 어느 자리가 무엇을 말하는지, 유예·낱말을 한 곳이 정하는 규칙, Buzz 대비. |
+| 대화의 말풍선·반응 알약·첨부·보내기 움직임을 바꾼다 | [ADR-0189 증보 8 값 표](../adr/0189-design-system-2-dawn-sky-multi-theme.md#bubble-v2) — 폰과 웹·데스크탑의 DM·채널은 말풍선이 기본이다. 개인 설정의 줄 보기도 유지한다. |
 | 에이전트에게 부탁한 일의 제안·결정·결과(묶음 카드·상태 칩·생각 줄·푸시 문장·인박스 「승인」 칸)를 건드린다 | [agent-request-loop.md](agent-request-loop.md) — 한 요청 한 묶음의 카드 문법과 상태표, 요청 스레드 자리 규칙, 푸시 문장과 바로 승인 기준, 승인 고리의 말 사전. |
 | 에이전트가 대화에 띄우는 카드의 바닥 규칙(등록된 종류 · 누가 확인한 값인지 · 버튼 · 그림)을 건드린다 | §2.13 — 등록된 종류만 카드가 되고 모르는 것은 본문 글이다. 에이전트가 알린 값에는 「에이전트 보고」를 달고, 서버를 바꾸는 일은 승인 카드에서 결정한다. 열린 질문은 §7 미결 11~17. |
 | 링크 카드(링크 미리보기)의 크기·빠진 항목 대체 규칙을 건드린다 | [link-cards.md](link-cards.md) — 작게·크게·끄기, 그림 칸 셋, 빠진 것마다 한 모양(코어 표시 모델 한 곳), 아이콘 지연 로딩과 조용한 실패, 접근성 이름. |
@@ -275,15 +276,15 @@ OmD가 읽는 루트 `DESIGN.md`와 `.omd/system/*`는 이 정본을 Core v2로 
 | `--motion-instant` | 120ms | 피드백 — 눌림·색·툴팁 |
 | `--motion-fast` | 180ms | 작은 표면 나타남(이동 알약·서식 막대·줄 도구 막대·툴팁·칩) · 메뉴·팝오버 닫힘(`POPOVER_MOTION` `motion-exit`) |
 | `--motion-standard` | 240ms | 상태 변화 — 패널·리스트 삽입 · 메뉴·팝오버 열림(`POPOVER_MOTION` `motion-enter`, 닫힘은 `--motion-fast` 180). 데스크톱 사이드바 접기(셸 상태 변화) = `--motion-standard` 240 · 390 오버레이 드로어·스크림(`--elevation-float` 표면) = `--motion-fast` 180 대칭 |
-| `send-arrive` (폰 전용 — `motion.ts` `SEND_ARRIVE_*`, 웹 토큰 없음) | 300ms | 보낸 내 메시지의 등장(#4455). `standard` 240과 `arrival` 500 사이 칸. Buzz `easeOutCubic`(.215,.61,.355,1) · 시작 거리 자기 높이 ×1.5(머리 행 ×2.5) · 보낸 지 1초 안에 그려진 것만 · 확정본이 등장 도중에 와도 오름이 끝날 때까지(+60ms) 메아리를 자리에 둔다. 동작 줄이기면 0 — 자리에 선다. 웹·데스크탑 등장은 후속 |
+| `send-arrive` (폰 `motion.ts` `SEND_ARRIVE_*` · 웹·데스크탑은 후속 칸) | 300ms | 보낸 내 메시지의 등장(#4455). `standard` 240과 `arrival` 500 사이 칸. Buzz `easeOutCubic`(.215,.61,.355,1) · 시작 거리 자기 높이 ×1.5(머리 행 ×2.5) · 보낸 지 1초 안에 그려진 것만 · 확정본이 등장 도중에 와도 오름이 끝날 때까지(+60ms) 메아리를 자리에 둔다. 동작 줄이기면 0 — 자리에 선다. 증보 8 S-3에 따라 내 말풍선만 보낸 쪽 아래 모서리를 기준으로 커졌다 돌아온다 |
 | `--motion-arrival` | 500ms | 합성 도착 — 새 메시지·첫 진입. UX-R1d: `motion-enter-conversation` + `@utility enter-conversation` |
 | `--motion-modal-open` / `--motion-modal-close` | 200ms / 150ms | D4 예외 2호. `motion.ts`의 `MODAL_*_MOTION` 이 소비 |
 | `--motion-ease-standard` | `cubic-bezier(0.25, 1, 0.5, 1)` | 기존 `ease-out` 손기입의 흡수처 |
 | `--motion-ease-arrival` | `cubic-bezier(0.16, 1, 0.3, 1)` | 도착 전용 |
 | `--motion-distance-arrival` | 0.75rem | 도착 translateY (값만. 재생은 UX-R1) |
 | `--motion-blur-arrival` | 2px | 도착 blur (값만) |
-| 반응 스프링 `REACTION_SPRING` ([ADR-0179](../adr/0179-expression-axes-motion-press-elevation-density.md) 증보 2026-12-10 O1, #6738) | 강성 900 · 감쇠 31 · 질량 1 (감쇠비 ≈ 0.517) | 가감속 두 곡선 곁의 **셋째 곡선 하나**. 일부러 넘친다(60% → 100%에서 약 106%, 첫 꼭대기 약 122ms). 웹은 `--motion-standard` 240ms 창을 16칸으로 나눠 뜬 표본 키프레임(`motion-reaction-spring` · `motion-big-emoji-spring`, 표본 사이 linear, 마지막 표본은 정확히 100%)이고 폰은 같은 값의 네이티브 스프링(넘침 막기 끔)을 진행값 0 → 1에 걸고, 끝 문턱 `REACTION_SPRING_REST`(거리 0.025 · 속도 0.4/s)로 웹 창과 같은 때(240 ± 16ms)에 끝값에 선다. 새 길이 칸 0. 쓰는 자리는 R-1 첫 칩 · R-8 ✅ · R-9 큰 이모지뿐 |
-| 넘쳐도 되는 자리 (같은 증보 O2) | 칩 +6% · 이모지 +22% 상한 | 닫힌 목록이다: 내 손이 방금 단 첫 칩(`motion-reaction-pop`) · 내 손이 올린 칩 안의 이모지(`motion-reaction-emoji-bump`: 진행값 35%에 122% · 70%에 97%, 240ms — 꼭대기 약 24ms) · 웹 고르개의 이모지(`motion-reaction-emoji-raise` 115%, 120ms · `motion-reaction-emoji-press` 진행값 40%에 90%, 180ms — 약 21ms) · 폰 시트에서 누른 이모지(진행값 50%에 120%, 240ms — 약 38ms) · 큰 이모지 글자(`motion-big-emoji-pop`, 70% → 100%) · 에이전트의 ✅가 👀 자리에 앉음(`motion-reaction-pop`: 같은 스프링 + 불투명도 `--motion-instant` 120ms). 스프링이 아닌 모양은 시안처럼 표준 가감속(`--motion-ease-standard`)을 **움직임 전체**에 건다 — 지점은 시간의 %가 아니라 가감속을 지난 진행값의 자리다. 웹은 그 진행값을 6.25% 격자 + 꼭짓점으로 뜬 표본 키프레임(표본 사이 linear, 모양 표 `REACTION_EMOJI_BUMP_SHAPE` · `REACTION_EMOJI_PRESS_SHAPE`)이고, 폰은 `Animated.timing(진행값, {easing: REACTION_SHAPE_EASING})`에 모양 표를 `interpolate`로 붙인다. 그 밖의 반응 움직임은 넘치지 않는다: 남의 반응 도착 `motion-reaction-arrive`(90% · 0 → 100% · 1, 180ms) · 뗌 `motion-reaction-leave`(→ 90% · 0, 120ms) · 👀 빠짐 `motion-reaction-emoji-out`(→ 60% · 0, 120ms). 허들 칩 스프링(폰, #6423)은 이 목록과 따로 그대로다. 패널 · 메뉴 · 시트 · 글 줄은 넘치지 않는다 |
+| 반응 스프링 `REACTION_SPRING` ([ADR-0179](../adr/0179-expression-axes-motion-press-elevation-density.md) 증보 2026-12-10 O1, #6738) | 강성 900 · 감쇠 31 · 질량 1 (감쇠비 ≈ 0.517) | 가감속 두 곡선 곁의 **셋째 곡선 하나**. 일부러 넘친다(60% → 100%에서 약 106%, 첫 꼭대기 약 122ms). 웹은 `--motion-standard` 240ms 창을 16칸으로 나눠 뜬 표본 키프레임(`motion-reaction-spring` · `motion-big-emoji-spring`, 표본 사이 linear, 마지막 표본은 정확히 100%)이고 폰은 같은 값의 네이티브 스프링(넘침 막기 끔)을 진행값 0 → 1에 걸고, 끝 문턱 `REACTION_SPRING_REST`(거리 0.025 · 속도 0.4/s)로 웹 창과 같은 때(240 ± 16ms)에 끝값에 선다. 새 길이 칸 0. 쓰는 자리는 R-1 첫 칩 · R-8 ✅ · R-9 큰 이모지와 증보 8 S-3의 내 말풍선이다 |
+| 넘쳐도 되는 자리 (같은 증보 O2) | 칩 +6% · 이모지 +22% 상한 | 반응에서 허용하는 자리는 다음과 같다. 내 손이 방금 단 첫 칩(`motion-reaction-pop`) · 내 손이 올린 칩 안의 이모지(`motion-reaction-emoji-bump`: 진행값 35%에 122% · 70%에 97%, 240ms — 꼭대기 약 24ms) · 웹 고르개의 이모지(`motion-reaction-emoji-raise` 115%, 120ms · `motion-reaction-emoji-press` 진행값 40%에 90%, 180ms — 약 21ms) · 폰 시트에서 누른 이모지(진행값 50%에 120%, 240ms — 약 38ms) · 큰 이모지 글자(`motion-big-emoji-pop`, 70% → 100%) · 에이전트의 ✅가 👀 자리에 앉음(`motion-reaction-pop`: 같은 스프링 + 불투명도 `--motion-instant` 120ms). 스프링이 아닌 모양은 시안처럼 표준 가감속(`--motion-ease-standard`)을 **움직임 전체**에 건다 — 지점은 시간의 %가 아니라 가감속을 지난 진행값의 자리다. 웹은 그 진행값을 6.25% 격자 + 꼭짓점으로 뜬 표본 키프레임(표본 사이 linear, 모양 표 `REACTION_EMOJI_BUMP_SHAPE` · `REACTION_EMOJI_PRESS_SHAPE`)이고, 폰은 `Animated.timing(진행값, {easing: REACTION_SHAPE_EASING})`에 모양 표를 `interpolate`로 붙인다. 그 밖의 반응 움직임은 넘치지 않는다: 남의 반응 도착 `motion-reaction-arrive`(90% · 0 → 100% · 1, 180ms) · 뗌 `motion-reaction-leave`(→ 90% · 0, 120ms) · 👀 빠짐 `motion-reaction-emoji-out`(→ 60% · 0, 120ms). 허들 칩 스프링(폰, #6423)은 이 목록과 따로 그대로다. 증보 8 S-3은 내 말풍선 크기만 2% 넘긴다. 패널 · 메뉴 · 시트 · 글 줄은 넘치지 않는다 |
 | 숫자 한 칸 (같은 증보 O3) | `--motion-fast` 180ms | 반응 칩의 숫자가 한 번 바뀌면 새 값이 자기 높이만큼 한 칸 넘어 들어온다(`motion-count-up-in` · `-up-out` · `-down-in` · `-down-out`, 오를 때는 아래에서 위로). 사이 값을 굴리지 않는다 — 여러 칸 셈 연출은 계속 금지. 자리는 반응 칩의 숫자뿐 |
 | 어긋남 값 (같은 증보 O4) | 차례 간격 15 · 40 / 늦춤 60 · 80 / 「방금」 창 1000 (ms) | **길이가 아니다** — 사다리를 늘리지 않는다. 웹은 `motion.ts`의 이름(`REACTION_SHEET_STAGGER_MS` · `REACTION_CHIP_STAGGER_MS` · `REACTION_FOLLOW_DELAY_MS` · `REACTION_PAUSE_DELAY_MS` · `REACTION_RECENT_WINDOW_MS`)이고 `motion.css`에는 적지 않는다. CSS에서 늦춤이 필요하면 표면이 그 상수를 `--motion-delay`로 내려 쓰고, 동작 줄이기에서는 `--motion-delay-scale`이 그 늦춤도 0으로 만든다. 폰은 같은 이름이 `clients/mobile/src/design/motion.ts`에 있다 |
 
@@ -305,7 +306,7 @@ reduced-motion(D9): 사다리 네 duration과 모달 200/150은 `0ms`가 된다.
 
 오르트 로더(#3961, 시안 A 「공전」, owner 2026-10-17)는 연결 끊김·다시 연결 중·첫 로딩에서 도는 브랜드 표시다. 링은 가만히 있고 위성이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다(한 주기 1.8s). 움직이는 속성은 `transform`·`opacity`뿐이다. 감소된 동작에서는 회전 대신 정지 마크 + 투명도 1↔0.5이고, 진행 중이 아닌 자리(오프라인·재시도 실패)는 정지 마크다(움직임이 곧 「지금 시도 중」이라는 주장이라서). 마크 사용 규칙은 `docs/brand/mark/README.md` 「로더」.
 
-**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰 전용 `send-arrive` 300ms는 값이 아니라 관계 `standard < send-arrive < arrival` 을 `sendArrival.test.tsx` 가 단정한다(§6 「폰에 값을 더할 때」). 예외는 반응 움직임 값(#6738)이다: 폰 `REACTION_*` 상수(스프링 · 길이 120 · 180 · 240 · 모양 · 어긋남 값)는 웹 짝이 있어 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 웹 `motion.ts` · `motion.css`를 읽어 바이트로 대조한다. 그 밖의 폰 움직임 값은 지금처럼 짝이 없다. 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
+**폰에는 이 사다리가 없다.** `clients/mobile/src/design/motion.ts`는 사다리 이름 없이 기능마다 상수를 둔다(탭 페이드 150 · 메뉴 180 · 층 200/150/240/180 · 보내기 300 등). 웹 사다리의 이름은 그 주석이 근거를 말할 때만 나온다(예: `LANDED_TINT_FADE_MS`는 `standard` 240과 같은 값). 폰 시험 `sendArrival.test.tsx`는 오름 `send-arrive` 300ms가 `standard < send-arrive < arrival` 관계를 지키는지 확인한다(§6 「폰에 값을 더할 때」). 웹·데스크탑은 후속 칸에서 같은 오름을 구현한다(증보 8 S-3, 웹 `--motion-send-arrive`). 반응 움직임 값(#6738)은 두 화면이 공유한다. 폰 `REACTION_*` 상수(스프링 · 길이 120 · 180 · 240 · 모양 · 어긋남 값)는 웹 짝이 있어 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 웹 `motion.ts` · `motion.css`를 읽어 바이트로 대조한다. 그 밖의 폰 움직임 값은 지금처럼 웹 짝이 없다. 2026-07-28 권고 `instant 0 / fast 120 / standard 180 / slow 240`은 이 결정이 대체한다 — `instant 0`은 값이 아니라 reduced-motion 상태다. 폰 `tokens.ts` 파생은 M1a(아직 안 했다 — 위 문장대로 폰 코드에 사다리가 없다).
 
 아직 이 축이 안 재는 것(owed, 이 PR이 닫지 않음):
 
@@ -323,7 +324,7 @@ reduced-motion(D9): 사다리 네 duration과 모달 200/150은 `0ms`가 된다.
 | **44** | `--tap-target` + `@utility tap-target`(600px 미만에서만 자란다) | `TOUCH_TARGET` | WCAG 2.5.5 / Apple HIG |
 | **24** | `--touch-target` + `@utility touch-target`(`hover: none`에서만) | — | WCAG 2.5.8 AA 바닥선. 본문에 섞여 사는 링크용 |
 
-44는 두 클라가 같은 값을 들고 `designSystem.test.ts`가 대조한다. 24는 폰에 짝이 없다.
+44는 두 클라가 같은 값을 들고 `designSystem.test.ts`가 대조한다. 24는 폰에 짝이 없다. 폰 반응 알약은 세로만 슬롭으로 44를 맞춘다. 가로는 면 폭 + 면 사이 6(수 없는 알약은 25 + 6 = 31)으로 나눠 이웃 알약과 겹치지 않게 한다(증보 8 R-1).
 
 **폰에서 44는 손으로 적는 값이 아니라 도출되어야 하는 값이다.** `slopTo(size)`가 콘텐츠 상자 크기에서 슬롭을 계산한다 — 슬롭을 손으로 적었을 때 아무도 산수를 다시 확인하지 않아서 답글 표식 29pt · 롤업 29pt · 오류 닫기 33pt가 출하됐던 것이 이 함수가 생긴 이유다(감사 M-14).
 
@@ -415,6 +416,8 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 
 ### 2.10 대화 안 이미지 카드의 크기·모서리·해상도 (#5189, owner 2026-11-02)
 
+말풍선 보기에서 사진·영상 타일의 반경은 증보 8 A-1에 따라 바깥은 기본 18(개인 설정 시 설정값), 맞닿는 보낸 쪽은 4다. 두 값 모두 타일 표시 높이의 1/4을 넘지 않는다(#5189). 여러 장은 A-2에 따라 틈을 2로 두고 격자 바깥 네 모서리만 둥글게 한다.
+
 > 계기(요약): owner 데스크탑 검수에서 원본은 네모인데 대화 안 카드는 양끝이 둥글고, 미리보기를 열기 전에는 안의 글자가 구분이 안 간다고 했다. 가로로 긴 화면 캡처(2072×110)에서 두드러졌다.
 
 **원인은 표시 크기였고 해상도가 아니었다.**
@@ -449,7 +452,7 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 
 **왜 1/2 인가.** 넓은 그림을 보통 상자 밖으로 키우는 한계를 원본 폭의 절반으로 둔 것은 해상도 규칙이다. 캡처는 보통 2배 화면(레티나)에서 찍혀 원본 픽셀이 CSS 크기의 두 배이고, 절반 크기가 그 캡처가 화면에서 보이던 참 크기다. 절반까지만 키우면 2배 화면에서 원본 픽셀이 1:1 이라 확대로 흐려지지 않는다(표시 폭 × DPR ≤ 원본 폭). 보통 상자 안의 그림은 이 한계를 받지 않는다(예전 그대로이고 새로 흐려지지 않는다). 원본 자체가 작으면 없는 픽셀을 만들지 않고 원본 크기에서 멈춘다. 이 가정은 DPR 값을 읽지 않는 대신 정한 상수다: 같은 사람의 두 화면에서 크기가 달라지지 않고, 폭을 읽는 훅이 필요 없다.
 
-**모서리.** 이미지 모서리는 `image-corner` 유틸(`tokens.css`)이다: `border-radius: min(var(--radius-md), 25%)`. 반경은 `--radius-md`(10)를 넘지 않고, 한 축의 반경은 그 축 변의 1/4 도 넘지 않는다(퍼센트는 가로 반경을 폭으로, 세로 반경을 높이로 푸므로 렌더된 상자를 따라가고, 열이 좁아 비율대로 줄어든 가로 캡처의 반경도 같이 줄어든다). 높이 40 이상은 예전과 같은 10 이고, 그보다 낮은 가로 캡처는 높이의 1/4 이다(높이 30 이면 7.5, 18 이면 4.5). 사다리(`--radius-*`)에 값을 더하지 않는다(폰이 사다리를 대조한다). 클립 `button`과 `img`가 같은 유틸을 써야 클립과 포커스 링이 어긋나지 않는다.
+**기존 웹 인라인 이미지 구현(#5189).** 말풍선 보기의 A-1과 구분한다. 이미지 모서리는 `image-corner` 유틸(`tokens.css`)이다: `border-radius: min(var(--radius-md), 25%)`. 반경은 `--radius-md`(10)를 넘지 않고, 한 축의 반경은 그 축 변의 1/4 도 넘지 않는다(퍼센트는 가로 반경을 폭으로, 세로 반경을 높이로 푸므로 렌더된 상자를 따라가고, 열이 좁아 비율대로 줄어든 가로 캡처의 반경도 같이 줄어든다). 높이 40 이상은 예전과 같은 10 이고, 그보다 낮은 가로 캡처는 높이의 1/4 이다(높이 30 이면 7.5, 18 이면 4.5). 사다리(`--radius-*`)에 값을 더하지 않는다(폰이 사다리를 대조한다). 클립 `button`과 `img`가 같은 유틸을 써야 클립과 포커스 링이 어긋나지 않는다.
 
 **호버 행동 줄.** 높이 48 미만의 그림은 행동 줄(내려받기·크게 보기, 32)을 위에서 8 띄워 얹으면 그림 밖으로 나가므로 세로 가운데에 놓는다.
 

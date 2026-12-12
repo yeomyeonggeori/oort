@@ -31,6 +31,8 @@
   "timeline.send.retrying": "正在重新发送",
   "timeline.send.waitingOnline": "联网后发送",
   "timeline.send.toComposer": "放回输入框",
+  "timeline.send.toThreadComposerNamed": "将回复放回{name}的话题输入框",
+  "timeline.send.toThreadComposer": "将回复放回话题输入框",
   "timeline.send.toComposerBlocked": "输入框里已有未发送的内容",
   "timeline.send.showReason": "查看原因",
   "timeline.send.reasonOffline": "处于离线状态，未能发送",
@@ -47,6 +49,8 @@
   "timeline.send.discardAllTitle": "要删除 {count, number} 条未发送的消息吗？",
   "timeline.send.discardAllBody": "仅从此设备删除，删除后无法恢复。",
   "timeline.send.discardAllConfirm": "删除 {count, number} 条",
+  "timeline.send.discardBlockedElsewhere": "正在其他窗口中发送，暂时无法删除",
+  "timeline.send.discardAllSkipped": "正在其他窗口中发送的 {count, number} 条消息不会被删除",
   "timeline.send.cancel": "取消",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

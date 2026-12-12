@@ -13,6 +13,7 @@ import {
   createHostedConnection,
   disconnectHostedConnection,
   getHostedConnection,
+  hostedOauthChecker,
   listHostedConnections,
   regenerateHostedPairing,
 } from "@momo/core/features/hostedAgents/api";
@@ -50,6 +51,7 @@ vi.mock("@momo/core/features/hostedAgents/api", () => ({
   completeHostedDisconnect: vi.fn(),
   registerHostedDoorbell: vi.fn(),
   unregisterHostedDoorbell: vi.fn(),
+  hostedOauthChecker: vi.fn(() => vi.fn()),
 }));
 
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
@@ -931,7 +933,8 @@ describe("B-1 선택은 연결 id 다", () => {
       updatedAtMs: 1_000,
     });
     mockListAndDetail([active, expired]);
-    const host = mountSection();
+    // 상태 칩은 사전 문구다(X-6): 한국어 낱말을 보려면 한국어 언어 객체로 감싼다.
+    const host = mountSection(false, true);
     await waitFor(
       () =>
         host.querySelectorAll('[data-testid="agent-credentials-row"]').length ===
@@ -1207,7 +1210,8 @@ describe("H-1 터미널 행은 도어벨을 두지 않는다", () => {
       wireConnection({ id: pendingId, status: "cleanup_pending" }),
       wireConnection({ id: doneId, status: "disconnected" }),
     ]);
-    const host = mountSection();
+    // 상태 칩은 사전 문구다(X-6): 한국어 낱말을 세려면 한국어 언어 객체로 감싼다.
+    const host = mountSection(false, true);
     await waitFor(
       () =>
         host.querySelectorAll('[data-testid="agent-credentials-row"]').length ===
@@ -1332,3 +1336,146 @@ describe("여섯 상태는 빈 액션 칸이 없다", () => {
   });
 });
 
+
+describe("X-6 줄마다 방식 칩 · 상태 칩", () => {
+  function factChips(host: HTMLElement, connectionId: string) {
+    const row = host.querySelector(
+      `[data-connection-id="${connectionId}"]`
+    ) as HTMLElement | null;
+    const facts = row?.querySelector("[data-credentials-facts]");
+    const chips = [...(facts?.children ?? [])].filter(
+      (node) => node.tagName === "SPAN"
+    ) as HTMLElement[];
+    return chips.map((chip) => ({ text: chip.textContent, className: chip.className }));
+  }
+
+  it("방식은 연결 값 · 주소 연결 · 모름으로 서고, 모르는 방식도 줄이 남는다", async () => {
+    const ids = [
+      "019f9a01-0000-7000-8000-0000000009c1",
+      "019f9a01-0000-7000-8000-0000000009c2",
+      "019f9a01-0000-7000-8000-0000000009c3",
+    ] as const;
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({ id: ids[0], status: "active", authMode: "static_bearer" }),
+        wireConnection({ id: ids[1], status: "active", authMode: "oauth" }),
+        wireConnection({ id: ids[2], status: "active", authMode: "future_mode" }),
+      ],
+    });
+    const host = mountSection(false, true);
+    await waitFor(
+      () =>
+        host.querySelectorAll('[data-testid="agent-credentials-row"]').length === 3,
+      "three rows"
+    );
+    const expected = [
+      [ids[0], "연결 값"],
+      [ids[1], "주소 연결"],
+      [ids[2], "모름"],
+    ] as const;
+    for (const [id, method] of expected) {
+      const chips = factChips(host, id);
+      expect(chips.map((chip) => chip.text)).toEqual([method, "활성"]);
+      expect(chips[0]?.className).toContain("text-ink-muted");
+      expect(chips[1]?.className).toContain("text-ok");
+    }
+  });
+
+  it("상태 칩은 코어 모형의 판정이다: 주소 연결의 동의 기한이 지나면 만료됨", async () => {
+    const lapsedId = "019f9a01-0000-7000-8000-000000000ac1";
+    const waitingId = "019f9a01-0000-7000-8000-000000000ac2";
+    const credentialId = "019f9a01-0000-7000-8000-000000000ac3";
+    const now = Date.now();
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({
+          id: lapsedId,
+          authMode: "oauth",
+          status: "pairing_pending",
+          authorizationExpiresAtMs: now - 60_000,
+        }),
+        wireConnection({
+          id: waitingId,
+          authMode: "oauth",
+          status: "pairing_pending",
+          authorizationExpiresAtMs: now + 10 * 60_000,
+        }),
+        // 연결 값 방식은 동의 기한이 없다: 오래된 대기 줄도 만료로 바뀌지 않는다.
+        wireConnection({
+          id: credentialId,
+          authMode: "static_bearer",
+          status: "pairing_pending",
+        }),
+      ],
+    });
+    const host = mountSection(false, true);
+    await waitFor(
+      () =>
+        host.querySelectorAll('[data-testid="agent-credentials-row"]').length === 3,
+      "three pending rows"
+    );
+    const lapsed = factChips(host, lapsedId);
+    expect(lapsed.map((chip) => chip.text)).toEqual(["주소 연결", "만료됨"]);
+    expect(lapsed[1]?.className).toContain("text-danger");
+    const waiting = factChips(host, waitingId);
+    expect(waiting.map((chip) => chip.text)).toEqual(["주소 연결", "연결 대기"]);
+    expect(waiting[1]?.className).toContain("text-ink-muted");
+    expect(factChips(host, credentialId).map((chip) => chip.text)).toEqual([
+      "연결 값",
+      "연결 대기",
+    ]);
+  });
+});
+
+// #6917: 주소 연결 줄의 단추는 코어 목록 줄 모형의 상태를 따른다(재발급 없음, 기한이 지나는 순간 다시 그림).
+describe("#6917 주소 연결 줄의 단추", () => {
+  // 기한이 지난 연결은 서버를 한 번 읽고 X-5를 정한다(리뷰 r1 H1): 읽기 답은 그 연결 그대로(아직 대기).
+  beforeEach(() => {
+    vi.mocked(hostedOauthChecker).mockImplementation((_workspaceId, connection) => async () => connection);
+  });
+
+  it("기다리는 줄은 만들기 흐름을 열고, 기한이 지나는 순간 「해제」 대신 「다시 연결하기」로 다시 그린다", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc1";
+    const credentialId = "019f9a01-0000-7000-8000-000000000bc2";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() + 1_500 }),
+        wireConnection({ id: credentialId, authMode: "static_bearer", status: "pairing_pending" }),
+      ],
+    });
+    const host = mountSection(false, true);
+    await waitFor(() => host.querySelectorAll('[data-testid="agent-credentials-row"]').length === 2, "two rows");
+    const button = (id: string, testId: string) =>
+      host.querySelector<HTMLElement>(`[data-connection-id="${id}"] [data-testid="${testId}"]`);
+    expect(button(addressId, "agent-credentials-resume")?.textContent).toBe("승인 기다리기");
+    expect(button(addressId, "agent-credentials-regenerate")).toBeNull();
+    expect(button(addressId, "agent-credentials-disconnect")).not.toBeNull();
+    expect(button(credentialId, "agent-credentials-regenerate")).not.toBeNull();
+    expect(button(credentialId, "agent-credentials-resume")).toBeNull();
+    await waitFor(() => button(addressId, "agent-credentials-resume")?.textContent === "다시 연결하기", "redrawn at the deadline");
+    expect(host.querySelector(`[data-connection-id="${addressId}"] [data-credentials-facts]`)?.textContent).toContain("만료됨");
+    expect(button(addressId, "agent-credentials-disconnect")).toBeNull();
+    act(() => button(addressId, "agent-credentials-resume")?.click());
+    await waitFor(() => document.querySelector('[data-testid="oauth-connect"]')?.getAttribute("data-step") === "expired", "expired after one read");
+  });
+
+  it("목록에서 연 창: 다시 연결하기 → 이전 → 「연결 값」 → 계속은 연결 값 만들기 흐름을 연다(창만 닫히지 않는다)", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc3";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() - 60_000 })],
+    });
+    const host = mountSection(false, true);
+    const resume = () => host.querySelector<HTMLElement>(`[data-connection-id="${addressId}"] [data-testid="agent-credentials-resume"]`);
+    await waitFor(() => resume() !== null, "address row");
+    act(() => resume()?.click());
+    const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    await waitFor(() => q("oauth-connect")?.getAttribute("data-step") === "expired", "expired");
+    act(() => q("oauth-restart")?.click());
+    act(() => q("oauth-back")?.click());
+    expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
+    act(() => document.getElementById("oauth-method-credential")?.click());
+    act(() => q("oauth-continue")?.click());
+    await waitFor(() => q("hosted-agent-wizard") !== null, "credential wizard");
+    expect(q("oauth-connect")).toBeNull();
+  });
+});

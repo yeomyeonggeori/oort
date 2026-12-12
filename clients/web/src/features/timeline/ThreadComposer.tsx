@@ -10,8 +10,10 @@ import {
 } from "@/features/chat/draftStore";
 import { getCurrentSlot } from "@/lib/session";
 import { BEFORE_RELAUNCH_EVENT } from "@/features/updates/relaunchFlush";
-import { sendThreadReply, type Channel } from "@momo/core/lib/api";
-import { retryPlan, sendQuietly, type FailedThreadReply } from "./threadReplyRetry";
+import type { Channel } from "@momo/core/lib/api";
+import type { PendingMessage } from "@momo/core/features/timeline/model";
+import { retryPlan, watchThreadReply, type FailedThreadReply, type ThreadReplyWatch } from "./threadReplyRetry";
+import { acquireSendLine, type SendLineHandle } from "./sendLine";
 import {
   composerKeyIntent,
   isComposingEvent,
@@ -43,6 +45,7 @@ import {
   dropDraft,
   peekSent,
   retryDraft,
+  takeSent,
   surfaceKey,
   useAttachmentSurface,
 } from "@/features/attachments/draftStore";
@@ -126,8 +129,8 @@ const closesPreview = (intent: ComposerKeyIntent): boolean => intent === "previe
 // 보이는 안내 글은 없다(예전의 「큰 그림으로 보내요 …」 줄은 두 입력창 어디에도 없다). 작은 이모지는 예전처럼 글 속 캐럿 자리에 들어간다.
 // 사람이 `:이름:`만 손으로 쳐도 안내 글은 서지 않고, 큰 그림으로 나가는 것은 그대로다(글 본문이 `:이름:` 하나면 서버·타임라인이 큰 그림으로 그린다).
 //
-// 채널 입력창과 다른 것은 **보내는 길**뿐이다. 이 패널에는 보내는 중·실패 행이 없다(`useTimeline` 의 대기 목록이 없다). 그래서 코어 `planSendBundle`
-// 이 정한 순서와 메시지마다 다른 멱등 열쇠를 그대로 쓰되, 둘째는 **첫째가 서버에 확정된 뒤에만** 보낸다(`sendInOrder`):
+// 보내는 길은 채널 입력창과 같은 세션의 보내기 줄이다(#6897). 이 패널에는 아직 보내는 중·실패 행이 없어(다음 조각) 입력창이 줄을 지켜본다. 코어
+// `planSendBundle` 이 정한 순서와 메시지마다 다른 멱등 열쇠를 그대로 쓰고, 둘째는 **첫째가 서버에 확정된 뒤에만** 나간다(`sendOnLine`):
 //   · 첫째가 실패하면 둘째는 나가지 않는다. 미리 보기·글·첨부는 입력창에 남고, 이유는 기존 실패 줄(`thread-composer-error`)에 선다.
 //   · 첫째는 되고 둘째만 실패하면 그림은 이미 나갔으므로 미리 보기는 비고, 글·첨부는 남는다(다시 보내면 글만 나간다. 그림이 두 번 나가지 않는다).
 // 열쇠는 보내기 시도마다 새로 만든다(아래 `submit` 의 기존 규칙 그대로).
@@ -141,6 +144,8 @@ export function ThreadComposer({
   channels,
   onSent,
   followHint,
+  rowsShown = false,
+  onOccupiedChange,
 }: {
   workspaceId: string;
   channelId: string;
@@ -152,6 +157,13 @@ export function ThreadComposer({
   onSent: () => void;
   /** 처음 답하는 사람에게 입력창 곁에 한 줄로 알릴 말(#5017). 세울지는 호스트가 정한다(`followOnReplyHint`). 없으면 줄이 없다. */
   followHint?: string;
+  /**
+   * 호스트가 이 스레드의 대기 · 실패 줄을 그린다(#6910 W-10 — 스레드 패널). 그러면 대화의 입력창처럼 보내는 순간 글 · 첨부 · 미리 본 그림을 비우고
+   * 잠그지 않는다: 기다림 · 실패 · 다시 보내기 · 지우기 · 연필은 줄이 맡는다. 없으면(받은함 상세) 지금처럼 입력창이 줄을 지켜본다.
+   */
+  rowsShown?: boolean;
+  /** 입력창에 쓰던 글 · 첨부 · 미리 본 그림이 있는가(#6910). 거절된 답글의 연필이 덮지 않게 흐려진다. */
+  onOccupiedChange?: (occupied: boolean) => void;
 }) {
   const { store: expressionStore, cache: expressionCache } = useExpressions();
   // 미리 본 큰 그림은 **이 스레드의 것**이다. 패널은 스레드를 옮겨도 다시 올라오지 않으므로(`key="thread-panel"`) 고른 자리(scope)를 같이 적어 두고,
@@ -170,9 +182,27 @@ export function ThreadComposer({
   const expressionGone = pendingExpression !== null && livePending === null;
   const [accountSlot] = useState(getCurrentSlot);
   const [draft, setDraft] = useState(() => readThreadDraft(workspaceId, rootId, Date.now(), accountSlot));
-  const [sending, setSending] = useState(false);
+  // 보내는 중인 답글의 스레드(#6897). 보내는 중 모양은 그 스레드에만 선다: 다른 스레드로 옮기면 그쪽 입력창은 풀려 있다.
+  const [sendingFor, setSendingFor] = useState<string | null>(null);
+  const sending = sendingFor === scope;
   // 실패로 끝난 답글의 남은 통과 열쇠(#6804). 고치지 않고 다시 누르면 이 열쇠로 나간다(`retryPlan`).
   const failedReplyRef = useRef<FailedThreadReply | null>(null);
+  // 답글은 대화의 글과 같은 세션의 보내기 줄을 탄다(#6897). 셸(`useSessionSendLine`)이 줄을 쥐므로 이 입력창이 내려가도 줄은 이어서 보낸다.
+  const lineRef = useRef<SendLineHandle | null>(null);
+  // 지금 보이는 스레드. 줄의 답은 나중에 오므로 그때의 스레드와 견준다.
+  const scopeRef = useRef(scope);
+  useEffect(() => {
+    scopeRef.current = scope;
+  }, [scope]);
+  // 지켜보는 답글들. 입력창이 내려가면 모두 떼어 낸다(그 뒤로 입력창의 상태를 만지지 않는다).
+  const watchesRef = useRef(new Set<ThreadReplyWatch>());
+  useEffect(() => {
+    const watches = watchesRef.current;
+    return () => {
+      for (const watch of watches) watch.detach();
+      watches.clear();
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const formatMessage = useFormatMessage();
   // 키 모양을 보고 전송을 막은 횟수 (#2942 GC-1). 채널 컴포저와 같은 문이다.
@@ -194,6 +224,14 @@ export function ThreadComposer({
   const compositionEndedAtRef = useRef<number | null>(null);
   const isMobile = useIsMobileShell();
   const viewer = useSession().session.member;
+  useEffect(() => {
+    const handle = acquireSendLine({ workspaceId, memberId: viewer.id, slot: accountSlot });
+    lineRef.current = handle;
+    return () => {
+      if (lineRef.current === handle) lineRef.current = null;
+      handle.release();
+    };
+  }, [workspaceId, viewer.id, accountSlot]);
   // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
   const agentNotice = useMemo(
     () => composerAgentNotice(formatMessage, calledAgents(mentionRoutingTarget(draft, directory.members)), viewer.id),
@@ -278,6 +316,10 @@ export function ThreadComposer({
     return () => window.removeEventListener(THREAD_COMPOSER_SEED_EVENT, onSeed);
   }, [rootId]);
   const tray = useAttachmentSurface(trayKey);
+  const occupied = draft.trim() !== "" || tray.drafts.length > 0 || pendingExpression !== null;
+  useEffect(() => {
+    onOccupiedChange?.(occupied);
+  }, [onOccupiedChange, occupied]);
   const attachTarget = useMemo(
     () => ({ workspaceId, channelId }),
     [workspaceId, channelId]
@@ -342,54 +384,122 @@ export function ThreadComposer({
   const followHintId = followHint === undefined ? undefined : "thread-composer-follow-hint";
 
   /**
-   * 정한 순서대로 한 통씩 보낸다. 둘째는 첫째가 서버에 확정된 **뒤에만** 나간다(`await`). 어느 통이 실패하든 거기서 멈추고 이유를 기존 실패 줄에 둔다.
-   * 보내기 옵션(첨부·링크 미리보기 끄기)은 마지막 통(글)이 나른다 - 코어 `bundleCarriesOptions`. 표현만 보내면 그 하나가 마지막이다.
+   * 답글을 세션의 보내기 줄에 올리고(#6897) 끝날 때까지 지켜본다. 차례 · 다시 보냄 · 5분 한도는 줄(코어 실행기)이 정한다: 묶음의 둘째는 첫째가
+   * 서버에 확정된 **뒤에만** 나가고(`bundleMayPost`), 첫째가 실패하면 둘째도 함께 실패한다. 보내기 옵션(첨부 · 링크 미리보기 끄기)은 마지막 통(글)이
+   * 나른다 - 코어 `bundleCarriesOptions`. 표현만 보내면 그 하나가 마지막이다.
    */
-  const sendInOrder = async (messages: readonly SendBundleMessage[], attachmentIds: string[]) => {
-    const suppressUnfurl = linkPreview.suppressed;
-    try {
-      for (const [index, message] of messages.entries()) {
-        const carries = bundleCarriesOptions(messages, index);
-        let replyId: string;
-        try {
-          // 키는 통마다 다르다(`planSendBundle` 이 정한다): 같은 키를 나누면 둘째가 첫째로 접혀 글이 조용히 사라진다. 실패한 뒤 고치지 않고 다시
-          // 누르면 실패한 그 키로 나간다(#6804 `retryPlan`) - 서버가 받고 답만 잃은 답글이 두 번 서지 않는다. 입력창이 붙든 10초 동안은 같은 키로
-          // 스스로 다시 보낸다(`sendQuietly`).
-          const reply = await sendQuietly(() =>
-            sendThreadReply(workspaceId, channelId, rootId, message.clientMsgId, message.body, {
-              ...(carries ? { attachmentIds } : {}),
-              // ✕로 끈 채 보낸다(켠 때만 키가 간다). 값은 이 렌더의 것이고, 실패하면 글이 남아 ✕도 남으므로 다시
-              // 보내도 같은 선택이다. 성공하면 글이 비어 저절로 풀린다.
-              ...(carries && suppressUnfurl ? { suppressUnfurl: true } : {}),
-            })
-          );
-          replyId = reply.id;
-          // 스레드에는 보내는 중인 줄이 없다: 내가 보낸 큰 이모지(R-9)는 서버가 돌려준 글이 처음 그려질 때 한 번 튄다.
-          grantBigEmojiPop(replyId);
-        } catch (cause: unknown) {
-          failedReplyRef.current = { channelId, rootId, messages: messages.slice(index), attachmentIds, suppressUnfurl };
-          setError(formatMessage(replyFailureKey(cause)));
-          return;
-        }
-        expressionStore?.recordSuccess(message.body, replyId);
-        if (index < messages.length - 1) {
-          // 앞 통(큰 그림)은 나갔다: 미리 보기는 비우고(다시 보내면 글만 나간다), 글·첨부는 뒤 통이 끝날 때까지 입력창에 남긴다.
-          setPicked(null);
-          onSent();
-        }
-      }
-      failedReplyRef.current = null;
-      clearThreadDraft(workspaceId, rootId, accountSlot);
-      setDraft("");
-      setPicked(null);
-      autocomplete.close();
-      format.dismiss();
-      clearSurface(trayKey);
-      onSent();
-      ref.current?.focus();
-    } finally {
-      setSending(false);
+  const sendOnLine = (
+    messages: readonly SendBundleMessage[],
+    sent: ReturnType<typeof peekSent>,
+    suppressUnfurl: boolean,
+    sentText: string
+  ) => {
+    const line = lineRef.current?.line;
+    if (line === undefined) return;
+    const createdAtMs = Date.now();
+    // 키는 통마다 다르다(`planSendBundle` 이 정한다): 같은 키를 나누면 둘째가 첫째로 접혀 글이 조용히 사라진다.
+    const rows: PendingMessage[] = messages.map((message, index) => {
+      const carries = bundleCarriesOptions(messages, index);
+      return {
+        clientMsgId: message.clientMsgId,
+        channelId,
+        authorMemberId: viewer.id,
+        body: message.body,
+        rootId,
+        ...(carries && sent.attachments.length > 0 ? { attachments: sent.attachments } : {}),
+        // ✕로 끈 채 보낸다(켠 때만 키가 간다). 실패하면 글이 남아 ✕도 남으므로 다시 보내도 같은 선택이다.
+        ...(carries && suppressUnfurl ? { suppressUnfurl: true } : {}),
+        ...(message.after === undefined ? {} : { after: message.after }),
+        createdAtMs,
+        sinceSeq: null,
+        status: "sending",
+      };
+    });
+    // 실패한 뒤 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(#6804 `retryPlan`): 줄에 실패로 남은 글은 다시 세우고(새 5분), 아직 날아가는 글은
+    // 그대로 기다리며, 줄이 모르는 글만 새로 올린다. 같은 열쇠라 서버가 받고 답만 잃은 답글이 두 번 서지 않는다.
+    const stale = rows.find((row) => {
+      const state = line.stateOf(row.clientMsgId);
+      return state === "failed" || state === "rejected";
+    });
+    if (stale !== undefined) void line.resend(stale.clientMsgId);
+    const fresh = rows.filter((row) => line.stateOf(row.clientMsgId) === null);
+    if (fresh.length > 0) void line.send(fresh);
+
+    const where = scope;
+    let ended = false;
+    let watch: ThreadReplyWatch | null = null;
+    if (rowsShown) {
+      // 줄이 보내는 중 · 실패를 그린다(#6910): 입력창은 표현 사용 기록만 남긴다. 저장소(초안 · 트레이)는 보낼 때 이미 비웠다 - 확정 때 비우면
+      // 그사이 새로 쓴 글을 지운다. 큰 이모지는 대기 줄이 보낸 때로 스스로 튄다(확정본에 다시 허락하면 두 번 튄다).
+      watch = watchThreadReply(line, rows.map((row) => row.clientMsgId), {
+        store: (index, message) => {
+          expressionStore?.recordSuccess(rows[index].body, message.id);
+        },
+        view: {
+          confirmed: () => undefined,
+          ended: (end) => {
+            if (end.type === "quiet") return;
+            ended = true;
+            if (watch !== null) watchesRef.current.delete(watch);
+          },
+        },
+      });
+      if (!ended) watchesRef.current.add(watch);
+      return;
     }
+    setSendingFor(where);
+    watch = watchThreadReply(
+      line,
+      rows.map((row) => row.clientMsgId),
+      {
+        // 입력창이 내려가도 하는 일: 이 스레드의 저장소뿐이다.
+        store: (index, message, last, held) => {
+          // 스레드에는 보내는 중인 줄이 없다: 내가 보낸 큰 이모지(R-9)는 서버가 돌려준 글이 처음 그려질 때 한 번 튄다.
+          grantBigEmojiPop(message.id);
+          expressionStore?.recordSuccess(rows[index].body, message.id);
+          if (last && !held) {
+            clearThreadDraft(workspaceId, rootId, accountSlot);
+            clearSurface(trayKey);
+          }
+        },
+        // 입력창이 붙어 있을 때만. 그사이 다른 스레드로 옮겼으면 지금 입력창의 글 · 오류는 그 스레드의 것이라 만지지 않는다.
+        view: {
+          confirmed: (_index, _message, last) => {
+            if (last || scopeRef.current !== where) return;
+            // 앞 통(큰 그림)은 나갔다: 미리 보기는 비우고(다시 보내면 글만 나간다), 글·첨부는 뒤 통이 끝날 때까지 입력창에 남긴다.
+            setPicked(null);
+            onSent();
+          },
+          ended: (end) => {
+            // 조용한 기간이 끝나도 지켜보기는 이어 간다(#6910 — #6897 검수): 목록에 남겨 두어야 입력창이 내려갈 때 떼어 내고(`detach`), 그 뒤의
+            // 확정이 이 스레드의 저장소(초안 · 보낸 첨부)를 비운다. 빼 버리면 다시 연 입력창이 같은 첨부를 새 열쇠로 한 번 더 보낸다.
+            if (end.type !== "quiet") {
+              ended = true;
+              if (watch !== null) watchesRef.current.delete(watch);
+            }
+            setSendingFor((current) => (current === where ? null : current));
+            if (end.type !== "sent") {
+              // 조용한 기간이 끝났거나 실패로 남았다: 글 · 첨부는 입력창에 남고 이유는 기존 실패 줄에 선다(지금과 같다).
+              failedReplyRef.current = { channelId, rootId, messages: messages.slice(end.index), attachmentIds: sent.attachmentIds, suppressUnfurl };
+              if (scopeRef.current === where) setError(formatMessage(replyFailureKey(end.cause)));
+              return;
+            }
+            if (scopeRef.current !== where) {
+              // 다른 스레드로 옮겨도 입력창은 다시 올라오지 않아 보낸 글이 그대로 남아 있을 수 있다. 그 글이 보낸 글 그대로일 때만 비운다(새로 쓴 글은 둔다).
+              if (sentText !== "" && draftRef.current.trim() === sentText) setDraft("");
+              return;
+            }
+            setDraft("");
+            setPicked(null);
+            autocomplete.close();
+            format.dismiss();
+            onSent();
+            ref.current?.focus();
+          },
+        },
+      }
+    );
+    if (!ended) watchesRef.current.add(watch);
   };
 
   const submit = () => {
@@ -414,12 +524,31 @@ export function ThreadComposer({
       newId: () => crypto.randomUUID(),
     });
     if (!plan.ok) return;
-    setSending(true);
+    const suppressUnfurl = linkPreview.suppressed;
+    const previous = failedReplyRef.current;
+    const messages = retryPlan(plan.messages, previous, { channelId, rootId }, sent.attachmentIds, suppressUnfurl);
+    // 고쳐서 새 열쇠로 보낸다: 이 스레드에서 실패로 남은 옛 답글은 줄에서 지운다(같은 답글이 두 벌로 남지 않게).
+    const line = lineRef.current?.line;
+    // 조용한 기간이 끝나 오류를 보인 답글은 줄이 아직 다시 보내는 중일 수 있다: 기다리는 글도 지운다(고친 글과 옛 글이 둘 다 서지 않게). 묶음은 뒤 통부터
+    // 지운다(앞 통이 먼저 빠지면 뒤 통이 곧바로 나갈 차례가 된다). 요청이 날아가는 중인 글은 줄이 지우지 않는다(서버가 받았을 수 있다).
+    if (line !== undefined && previous !== null && messages !== previous.messages && previous.channelId === channelId && previous.rootId === rootId) {
+      for (const message of [...previous.messages].reverse()) line.discard(message.clientMsgId);
+    }
+    failedReplyRef.current = null;
     setError(null);
-    void sendInOrder(
-      retryPlan(plan.messages, failedReplyRef.current, { channelId, rootId }, sent.attachmentIds, linkPreview.suppressed),
-      sent.attachmentIds
-    );
+    sendOnLine(messages, sent, suppressUnfurl, draft.trim());
+    // 줄을 아직 잡지 못했으면(`sendOnLine`이 올리지 않았다) 글을 비우지 않는다 - 보낸 글이 행도 없이 사라지지 않게.
+    if (rowsShown && line !== undefined) {
+      // 대화의 입력창과 같다(#6910): 보낸 글은 대기 줄이 들고 있으니 입력창은 곧바로 빈다. 첨부는 줄의 행이 같은 id 로 다시 싣는다.
+      takeSent(trayKey);
+      clearThreadDraft(workspaceId, rootId, accountSlot);
+      draftRef.current = "";
+      setDraft("");
+      setPicked(null);
+      autocomplete.close();
+      format.dismiss();
+      ref.current?.focus();
+    }
   };
 
   return (

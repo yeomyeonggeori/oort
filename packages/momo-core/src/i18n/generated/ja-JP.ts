@@ -1735,6 +1735,64 @@ export const catalog: MessageCatalog = {
       "value": "設定 › デバイスを開く"
     }
   ],
+  "chat.row.reactionCollapse": [
+    {
+      "type": 0,
+      "value": "折りたたむ"
+    }
+  ],
+  "chat.row.reactionCollapseLabel": [
+    {
+      "type": 0,
+      "value": "リアクションを折りたたむ"
+    }
+  ],
+  "chat.row.reactionMore": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "+"
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMoreLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "リアクションをあと"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件表示"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -2769,6 +2827,649 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
+    }
+  ],
+  "hostedAgents.entry.absent": [
+    {
+      "type": 0,
+      "value": "外部で動く自分のエージェント · 未参加"
+    }
+  ],
+  "hostedAgents.entry.absentGroup": [
+    {
+      "type": 0,
+      "value": "このチャンネルにいない自分のエージェント"
+    }
+  ],
+  "hostedAgents.entry.addToChannel": [
+    {
+      "type": 0,
+      "value": "チャンネルへの追加を申請"
+    }
+  ],
+  "hostedAgents.entry.callers": [
+    {
+      "type": 0,
+      "value": "呼べる人"
+    }
+  ],
+  "hostedAgents.entry.callersDetail": [
+    {
+      "type": 0,
+      "value": "最初は自分だけです。参加後にチャンネルごとに変更できます。"
+    }
+  ],
+  "hostedAgents.entry.cardDetail": [
+    {
+      "type": 0,
+      "value": "他のサービスで使う自分のエージェントを接続します。"
+    }
+  ],
+  "hostedAgents.entry.changeOwner": [
+    {
+      "type": 0,
+      "value": "参加後は "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " さんがチャンネルごとに変更できます。"
+    }
+  ],
+  "hostedAgents.entry.channelAction": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " への追加を申請"
+    }
+  ],
+  "hostedAgents.entry.channelApproval": [
+    {
+      "type": 0,
+      "value": "このチャンネルのワークスペース管理者が承認すると参加します。最初は自分だけが呼べます。"
+    }
+  ],
+  "hostedAgents.entry.channelDetail": [
+    {
+      "type": 0,
+      "value": "他のサービスで使う自分のエージェントを接続し、このチャンネルへの追加を申請します。"
+    }
+  ],
+  "hostedAgents.entry.channelLead": [
+    {
+      "type": 0,
+      "value": "接続後、#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " への追加申請に進みます。"
+    }
+  ],
+  "hostedAgents.entry.channelNext": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " への追加を申請しますか？"
+    }
+  ],
+  "hostedAgents.entry.channelTitle": [
+    {
+      "type": 0,
+      "value": "外部エージェントを接続"
+    }
+  ],
+  "hostedAgents.entry.connected": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "（@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": "）を今すぐ1対1で呼べます。チャンネルでは追加承認後に呼べます。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.current": [
+    {
+      "type": 0,
+      "value": "先ほど見ていたチャンネルです。"
+    }
+  ],
+  "hostedAgents.entry.decision": [
+    {
+      "type": 0,
+      "value": "自分の申請は承認できません。このチャンネルの別のワークスペース管理者が決めます。"
+    }
+  ],
+  "hostedAgents.entry.desktop": [
+    {
+      "type": 0,
+      "value": "デスクトップで操作"
+    }
+  ],
+  "hostedAgents.entry.detail": [
+    {
+      "type": 0,
+      "value": "他のサービスで使うエージェントを接続します。"
+    }
+  ],
+  "hostedAgents.entry.disabledAdmin": [
+    {
+      "type": 0,
+      "value": "メンバーの個人外部接続の登録が無効です。有効にすると自分も他のメンバーも自分のエージェントを接続できます。"
+    }
+  ],
+  "hostedAgents.entry.disabledMember": [
+    {
+      "type": 0,
+      "value": "このワークスペースではメンバーの個人外部接続の登録が無効です。所有者か管理者が有効にすると接続できます。"
+    }
+  ],
+  "hostedAgents.entry.dmAction": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " と1対1で話す"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.dmDetail": [
+    {
+      "type": 0,
+      "value": "1対1なら承認不要です。メンションなしでも返信します。"
+    }
+  ],
+  "hostedAgents.entry.dmHint": [
+    {
+      "type": 0,
+      "value": "チャンネルへの追加は「マイツール」のカードから申請します。"
+    }
+  ],
+  "hostedAgents.entry.dmLead": [
+    {
+      "type": 0,
+      "value": "接続後、1対1の会話に進みます。"
+    }
+  ],
+  "hostedAgents.entry.dmNext": [
+    {
+      "type": 0,
+      "value": "1対1ですぐに試しましょう"
+    }
+  ],
+  "hostedAgents.entry.empty": [
+    {
+      "type": 0,
+      "value": "まだエージェントがいません。"
+    }
+  ],
+  "hostedAgents.entry.emptyDetail": [
+    {
+      "type": 0,
+      "value": "他のサービスの自分のエージェントを接続し、このチャンネルへの追加を申請できます。"
+    }
+  ],
+  "hostedAgents.entry.guests": [
+    {
+      "type": 0,
+      "value": "ゲストがいるチャンネルです。申請カードにも表示されます。"
+    }
+  ],
+  "hostedAgents.entry.guideCard": [
+    {
+      "type": 0,
+      "value": "コメトに「自分のエージェントを接続して」と頼むと、デスクトップでカードから開始できます。"
+    }
+  ],
+  "hostedAgents.entry.guideChannel": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリでこのチャンネルを開きます。"
+    }
+  ],
+  "hostedAgents.entry.guideMention": [
+    {
+      "type": 0,
+      "value": "入力欄に @ を入力し、一番下の「自分のエージェントを接続」を押します。"
+    }
+  ],
+  "hostedAgents.entry.guideReason": [
+    {
+      "type": 0,
+      "value": "相手のサービスの設定にアドレスを貼り付けて承認するため、スマホでは開始できません。"
+    }
+  ],
+  "hostedAgents.entry.guideTitle": [
+    {
+      "type": 0,
+      "value": "接続はデスクトップで行います"
+    }
+  ],
+  "hostedAgents.entry.initialMe": [
+    {
+      "type": 0,
+      "value": "最初は自分だけ"
+    }
+  ],
+  "hostedAgents.entry.initialOwner": [
+    {
+      "type": 0,
+      "value": "最初は "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " さんのみ"
+    }
+  ],
+  "hostedAgents.entry.later": [
+    {
+      "type": 0,
+      "value": "後で「マイツール」のカードからも申請できます。"
+    }
+  ],
+  "hostedAgents.entry.loadFailed": [
+    {
+      "type": 0,
+      "value": "自分のエージェントを読み込めませんでした。"
+    }
+  ],
+  "hostedAgents.entry.lockedCard": [
+    {
+      "type": 0,
+      "value": "所有者か管理者が有効にするとここから開始できます。"
+    }
+  ],
+  "hostedAgents.entry.memberHint": [
+    {
+      "type": 0,
+      "value": "メンバーを追加できるのは所有者と管理者です。自分のエージェントの追加は申請できます。"
+    }
+  ],
+  "hostedAgents.entry.mine": [
+    {
+      "type": 0,
+      "value": "外部で動く自分のエージェント"
+    }
+  ],
+  "hostedAgents.entry.none": [
+    {
+      "type": 0,
+      "value": "このチャンネルで呼べるエージェントはいません。"
+    }
+  ],
+  "hostedAgents.entry.notice": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " の追加を申請しました。承認後ここで呼べます。"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.notMember": [
+    {
+      "type": 0,
+      "value": "参加していないチャンネルには申請できません。"
+    }
+  ],
+  "hostedAgents.entry.offline": [
+    {
+      "type": 0,
+      "value": "オフラインのため今は接続を開始できません。"
+    }
+  ],
+  "hostedAgents.entry.openFailed": [
+    {
+      "type": 0,
+      "value": "1対1を開けませんでした。接続は完了しました。ネットワークを確認して再試行してください。"
+    }
+  ],
+  "hostedAgents.entry.opening": [
+    {
+      "type": 0,
+      "value": "開いています"
+    }
+  ],
+  "hostedAgents.entry.otherOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " さんの個人エージェント · 所有者のみ申請できます"
+    }
+  ],
+  "hostedAgents.entry.otherSuggestion": [
+    {
+      "type": 1,
+      "value": "member"
+    },
+    {
+      "type": 0,
+      "value": " に「外部エージェントを接続」カードを提案しました"
+    }
+  ],
+  "hostedAgents.entry.owner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " さんの個人エージェント"
+    }
+  ],
+  "hostedAgents.entry.ownerOnly": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " さんのみ"
+    }
+  ],
+  "hostedAgents.entry.palette": [
+    {
+      "type": 0,
+      "value": "他のサービスで使うエージェントを接続"
+    }
+  ],
+  "hostedAgents.entry.personal": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " さんの個人エージェントです。oort 外のサービスで "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " さんの契約を使って動きます。"
+    }
+  ],
+  "hostedAgents.entry.phoneAgent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · oort 外で動く自分の個人エージェント"
+    }
+  ],
+  "hostedAgents.entry.phoneApproval": [
+    {
+      "type": 0,
+      "value": "このチャンネルのワークスペース管理者が承認すると参加します。自分の申請は承認できません。"
+    }
+  ],
+  "hostedAgents.entry.phoneCard": [
+    {
+      "type": 0,
+      "value": "接続はデスクトップで行います。そこでこのカードを開くと開始できます。"
+    }
+  ],
+  "hostedAgents.entry.phoneRequest": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " の #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " への追加を申請しますか？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.phoneSuggested": [
+    {
+      "type": 0,
+      "value": "コメトからの提案"
+    }
+  ],
+  "hostedAgents.entry.registration": [
+    {
+      "type": 0,
+      "value": "メンバーの個人外部接続の登録"
+    }
+  ],
+  "hostedAgents.entry.request": [
+    {
+      "type": 0,
+      "value": "追加を申請"
+    }
+  ],
+  "hostedAgents.entry.requestDetail": [
+    {
+      "type": 0,
+      "value": "申請カードがチャンネルに表示されます。参加中のワークスペース管理者が承認すると追加されます。"
+    }
+  ],
+  "hostedAgents.entry.requester": [
+    {
+      "type": 0,
+      "value": "申請者"
+    }
+  ],
+  "hostedAgents.entry.requestLabel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "をチャンネルに追加するよう申請"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.requestTitle": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " のチャンネルへの追加を申請しますか？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.scope": [
+    {
+      "type": 0,
+      "value": "読み取り範囲"
+    }
+  ],
+  "hostedAgents.entry.scopeDetail": [
+    {
+      "type": 0,
+      "value": "参加後も呼ばれたときだけ動き、過去の投稿は読みません。"
+    }
+  ],
+  "hostedAgents.entry.selfApproval": [
+    {
+      "type": 0,
+      "value": "自分の申請は承認できません。"
+    }
+  ],
+  "hostedAgents.entry.send": [
+    {
+      "type": 0,
+      "value": "申請を送信"
+    }
+  ],
+  "hostedAgents.entry.sendFailed": [
+    {
+      "type": 0,
+      "value": "申請を送信できませんでした。ネットワークを確認して再試行してください。"
+    }
+  ],
+  "hostedAgents.entry.sent": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " のこのチャンネルへの追加を申請しました"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.entry.settings": [
+    {
+      "type": 0,
+      "value": "有効化の設定へ"
+    }
+  ],
+  "hostedAgents.entry.slash": [
+    {
+      "type": 0,
+      "value": "/エージェント"
+    }
+  ],
+  "hostedAgents.entry.slashHint": [
+    {
+      "type": 0,
+      "value": "自分のエージェントを接続 · メッセージは送信しません"
+    }
+  ],
+  "hostedAgents.entry.teamAi": [
+    {
+      "type": 0,
+      "value": "チームAI"
+    }
+  ],
+  "hostedAgents.entry.teamHint": [
+    {
+      "type": 0,
+      "value": "チーム全員が呼べる接続はこれまでどおり AI 画面の「外部接続」で作成します。"
+    }
+  ],
+  "hostedAgents.entry.title": [
+    {
+      "type": 0,
+      "value": "自分のエージェントを接続"
+    }
+  ],
+  "hostedAgents.entry.waiting": [
+    {
+      "type": 0,
+      "value": "承認待ち"
     }
   ],
   "hostedAgents.list.create": [
@@ -7503,6 +8204,21 @@ export const catalog: MessageCatalog = {
       "value": "件を削除"
     }
   ],
+  "timeline.send.discardAllSkipped": [
+    {
+      "type": 0,
+      "value": "別のウィンドウで送信中の"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件は削除されません"
+    }
+  ],
   "timeline.send.discardAllTitle": [
     {
       "type": 0,
@@ -7516,6 +8232,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "件のメッセージを削除しますか？"
+    }
+  ],
+  "timeline.send.discardBlockedElsewhere": [
+    {
+      "type": 0,
+      "value": "別のウィンドウで送信中のため、今は削除できません"
     }
   ],
   "timeline.send.failedCount": [
@@ -7624,6 +8346,22 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "入力欄に書きかけの文章があります"
+    }
+  ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "スレッドの入力欄に返信を戻す"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのスレッドの入力欄に返信を戻す"
     }
   ],
   "timeline.send.waitingOnline": [

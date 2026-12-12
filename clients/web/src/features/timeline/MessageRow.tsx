@@ -1,5 +1,5 @@
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
-import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { threadRollup, uuidEq, type Message, type RosterMember, type ThreadRollup } from "@momo/core/lib/api";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
@@ -122,6 +122,7 @@ import {
   useRowRovingFocus,
 } from "./rowFocus";
 import { useRowClockPlacement } from "./rowClockPlacement";
+import type { BubbleView } from "./bubbleRows";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
 import { EditRequestContext } from "./editRequest";
@@ -321,9 +322,31 @@ export interface MessageRowActions {
   onRemoveUnfurls?: (message: Message) => Promise<void>;
 }
 
+/** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
+function BubbleLine({ view, author, atMs, children }: { view?: BubbleView; author: RosterMember | null; atMs: number; children: ReactNode }) {
+  if (!view || view.content === "fullCard") return <>{children}</>;
+  return (
+    <div className="bubble-line" data-testid="bubble-line">
+      {view.side === "other" && (
+        <span className="bubble-avatar">
+          {view.avatarSize > 0 && <Avatar member={author} className="size-bubble-avatar" faceSize={view.avatarSize} testId="bubble-avatar" />}
+        </span>
+      )}
+      <div className="bubble-shape" data-testid="bubble-shape" data-bubble-join={view.joins.join(" ") || undefined} data-bubble-content={view.content}>
+        {children}
+      </div>
+      {/* 시각은 DOM에 늘 있고 같은 분의 마지막 글에서만 보인다(줄 꼴의 거터 시계와 같은 원칙, 숨김은 opacity). */}
+      <time dateTime={new Date(atMs).toISOString()} data-numeric data-testid="bubble-time" data-shown={view.showTime ? "" : undefined} className="bubble-time text-timestamp text-ink-muted">
+        {timeLabel(atMs)}
+      </time>
+    </div>
+  );
+}
+
 export function MessageRow({
   message,
   startsGroup,
+  bubble,
   directory,
   actions,
   pausedRepeat,
@@ -347,6 +370,8 @@ export function MessageRow({
 }: {
   message: Message;
   startsGroup: boolean;
+  /** 말풍선 꼴의 자리(목록이 코어 `bubbleLayout`으로 정해 넣는다, 개발 스위치 뒤). 없으면 줄 꼴 그대로다. */
+  bubble?: BubbleView;
   directory: Directory;
   actions?: MessageRowActions;
   /**
@@ -929,6 +954,8 @@ export function MessageRow({
       data-actionable={actionable ? "true" : undefined}
       data-row-banner={rowError ? "open" : undefined}
       data-entrance-play={entrance.playing ? "1" : undefined}
+      data-bubble-side={bubble?.side}
+      data-bubble-shape={bubble?.shape}
       onAnimationEnd={entrance.onAnimationEnd}
       onKeyDown={(event) => {
         onRowKeyDown(event);
@@ -952,7 +979,7 @@ export function MessageRow({
       // selection from yielding the app menu (macOS WebKit, #5192).
       {...contextMenuYield}
       {...(actionable ? longPress : {})}
-      className={cn(
+      className={bubble ? cn("group relative bubble-row focus-visible:focus-ring", actionable && "no-touch-callout", entrance.className) : cn(
         // `group` lets the gutter clock react to a hover anywhere on the row.
         // The hover toolbar is JS-mounted (not group-hover opacity) so a
         // non-hovered row contributes zero toolbar tab stops.
@@ -1002,6 +1029,7 @@ export function MessageRow({
           `relative`인 이유는 그 시각이 24px 상자보다 넓기 때문이다 — 절대 배치로
           거터 오른끝에 붙이면 남는 글자는 행의 `px-4` 여백 쪽으로 흘러나가고, 그래서
           레이아웃을 한 픽셀도 밀지 않는다(H-2에서 배운 것과 같은 규칙). */}
+      {!bubble && (
       <div className={cn("relative shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
         {startsGroup ? (
           author ? (
@@ -1063,12 +1091,18 @@ export function MessageRow({
           </>
         )}
       </div>
+      )}
       {/* `data-row-body` is the box whose text Range the capture gate measures
           against the hover toolbar: intersection with this row's glyphs and
           the immediate neighbour rows must be 0 (B11 R2 Blocker / #1743 B-3
           · N-2). */}
       <div data-row-body className="min-w-0 flex-1">
-        {startsGroup && (
+        {bubble?.showName && (
+          <div className={cn("bubble-name text-meta font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
+            {isAgent ? `@${author?.handle ?? name}` : name}
+          </div>
+        )}
+        {startsGroup && !bubble && (
           <div className={hasRunChip ? MESSAGE_HEAD_CHIP_CLASS : MESSAGE_HEAD_CLASS}>
             {/* 이름은 이름이다 (R1 M8). 프로필 진입점은 옆의 아바타다. 그 버튼은
                 `data-row-action` 로 이 행의 기존 로빙 그룹에 합류하므로 메시지마다
@@ -1134,6 +1168,7 @@ export function MessageRow({
             있는 것과 대칭이고, 그 대칭이 ADR-0148의 두 장치를 화면에서 갈라 놓는 첫 번째 축이다.
             tombstone에도 그린다: 지워진 메시지도 무언가를 가리켰다는 사실은
             지워지지 않는다. 본문이 없거나 편집기가 서는 행은 머리만 선 카드다. */}
+        <BubbleLine view={bubble} author={author} atMs={message.createdAtMs}>
         {drawnQuote && !quoteCardHoldsBody && (
           <QuoteCard
             block={drawnQuote}
@@ -1207,6 +1242,7 @@ export function MessageRow({
             null
           ))}
         </QuoteCardAround>
+        </BubbleLine>
         {/* 서버 안내 줄의 문 (#2871): 본문 문장이 말한 곳으로 바로 간다. */}
         {!deleted && <NoticeActionLink message={message} />}
         {appNotice && <AppNoticeLine notice={appNotice} />}

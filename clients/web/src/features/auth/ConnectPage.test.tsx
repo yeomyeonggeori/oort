@@ -20,6 +20,15 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { ConnectPage } from "./ConnectPage";
+import { SessionNotice } from "@/app/SessionNotice";
+import {
+  clearSessionNotices,
+  getBootUnreachableNotice,
+  markBootUnreachableNotice,
+  markServerSwitchSignedOutNotice,
+  markSessionExpiredNotice,
+} from "@/lib/sessionNotice";
+import { resetUpdateStoreForTest, seedUpdateStateForTest } from "@/features/updates/store";
 import { formatNewWorkspaceEntryGuide } from "./loginWorkspaceEntry";
 import {
   clearPhoneLinkCardForTests,
@@ -1428,5 +1437,130 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
     });
     expect(restoreSession).not.toHaveBeenCalled();
     expect(q("session-restoring")).toBeNull();
+  });
+});
+
+// 지키는 것(#6919, 위쪽 띠 시안 12-11 B-2 · C-3): 로그인 열의 업데이트 · 오프라인 · 세션 안내는 한 벌의 둥근 안내 줄이고(같은 부품 · 같은 값),
+// 업데이트 → 오프라인 → 세션 안내 차례로 열 간격 그대로 쌓인다. 기기가 오프라인이면 「서버에 닿지 못했어요」는 서지 않고(오프라인 안내 하나만),
+// 사실은 남아 온라인으로 돌아오면 다시 선다. 만료 · 서버를 바꿔 끝남은 오프라인이어도 선다.
+describe("로그인 열의 안내 줄 한 벌 (#6919)", () => {
+  const NOTICE_IDS = ["connect-update-notice", "connect-offline", "boot-unreachable-notice", "session-expired-notice", "server-switch-signed-out-notice"];
+
+  afterEach(() => {
+    act(() => {
+      clearSessionNotices();
+      resetUpdateStoreForTest();
+    });
+  });
+
+  function mountWithNotices(): HTMLElement {
+    setServerBase("https://team.example.com");
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() => {
+      mountedRoot?.render(
+        inKorean(
+          createElement(ConnectPage, {
+            onLoggedIn: () => undefined,
+            sessionNotice: createElement(SessionNotice, { onRetryRestore: vi.fn() }),
+          })
+        )
+      );
+    });
+    return host;
+  }
+
+  function goOffline(): void {
+    act(() => {
+      online = false;
+      window.dispatchEvent(new Event("offline"));
+    });
+  }
+
+  function goOnline(): void {
+    act(() => {
+      online = true;
+      window.dispatchEvent(new Event("online"));
+    });
+  }
+
+  const standing = () => NOTICE_IDS.filter((id) => q(id) !== null);
+
+  it("업데이트 · 오프라인 · 세션 안내가 같은 둥근 줄로, 업데이트 → 오프라인 → 세션 차례로 서버 칩 아래 · 이메일 칸 위에 선다", () => {
+    seedUpdateStateForTest({
+      kind: "available",
+      update: { version: "0.1.48", currentVersion: "0.1.47", notes: "", publishedAt: "2026-12-12T00:00:00Z" },
+    });
+    markSessionExpiredNotice();
+    mountWithNotices();
+    goOffline();
+    expect(standing()).toEqual(["connect-update-notice", "connect-offline", "session-expired-notice"]);
+    const rows = standing().map((id) => q(id) as HTMLElement);
+    // 열 간격(--spacing-4) 그대로: 세 줄이 같은 부모(열의 화면 칸) 아래 형제로 서고 감싸는 상자가 없다.
+    const parent = q("login-email")?.closest("form")?.parentElement ?? null;
+    expect(parent).not.toBeNull();
+    expect(q("onboarding-sign-in")?.contains(parent)).toBe(true);
+    for (const row of rows) expect(row.parentElement, row.dataset.testid).toBe(parent);
+    for (let i = 1; i < rows.length; i += 1) {
+      expect(rows[i - 1].compareDocumentPosition(rows[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(q("connect-server-chip")!.compareDocumentPosition(rows[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows[rows.length - 1].compareDocumentPosition(q("login-email")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 같은 부품 · 같은 값: 둥근 안내 띠 · 서버 줄의 면(--surface + --elevation-rest). 각진 회색 띠(bar · --surface-hover)는 남지 않는다.
+    for (const row of rows) {
+      const classes = row.className.split(/\s+/);
+      expect(row.getAttribute("data-inline-banner-variant"), row.dataset.testid).toBe("band");
+      expect(classes, row.dataset.testid).toEqual(expect.arrayContaining(["rounded-lg", "bg-surface", "shadow-sm"]));
+      expect(classes, row.dataset.testid).not.toContain("bg-surface-muted");
+      expect(classes, row.dataset.testid).not.toContain("bg-surface-hover");
+    }
+    // 업데이트 단추는 세션 안내 「다시 시도」와 같은 단추(서버 줄 「선택」의 onboarding-action-sm).
+    const updateButton = q("connect-update-notice")?.querySelector("button");
+    expect(updateButton?.textContent).toBe("지금 업데이트");
+    expect(updateButton?.className.split(/\s+/)).toContain("onboarding-action-sm");
+    // 문장은 사전 문장 그대로이고 화면에서만 첫 문장(굵게)과 나머지(보조 줄)로 나뉜다.
+    const offline = q("connect-offline");
+    expect(offline?.querySelector("[data-inline-banner-message]")?.textContent).toBe("오프라인입니다. ");
+    expect(offline?.querySelector("[data-inline-banner-detail]")?.textContent).toBe("네트워크가 연결되면 다시 시도하세요.");
+    expect(offline?.textContent).toBe("오프라인입니다. 네트워크가 연결되면 다시 시도하세요.");
+  });
+
+  it("기기가 오프라인이면 서버 안내는 서지 않고 오프라인 안내 하나만 선다. 온라인으로 돌아오면 서버 안내가 다시 선다", () => {
+    markBootUnreachableNotice();
+    mountWithNotices();
+    expect(standing()).toEqual(["boot-unreachable-notice"]);
+    goOffline();
+    expect(standing()).toEqual(["connect-offline"]);
+    // 사실은 남는다: 그리기만 쉰다.
+    expect(getBootUnreachableNotice()).toBe(true);
+    goOnline();
+    expect(standing()).toEqual(["boot-unreachable-notice"]);
+    expect(q("boot-unreachable-notice")?.querySelector("button")?.textContent).toBe("다시 시도");
+  });
+
+  it("처음부터 오프라인으로 열려도 서버 안내는 서지 않는다", () => {
+    online = false;
+    markBootUnreachableNotice();
+    mountWithNotices();
+    expect(standing()).toEqual(["connect-offline"]);
+    goOnline();
+    expect(standing()).toEqual(["boot-unreachable-notice"]);
+  });
+
+  it.each([
+    { name: "만료", mark: () => markSessionExpiredNotice(), testId: "session-expired-notice" },
+    {
+      name: "서버를 바꿔 끝남",
+      mark: () => markServerSwitchSignedOutNotice("https://old.oort.test"),
+      testId: "server-switch-signed-out-notice",
+    },
+  ])("$name 안내는 오프라인이어도 오프라인 안내 아래에 그대로 선다", ({ mark, testId }) => {
+    mark();
+    markBootUnreachableNotice();
+    mountWithNotices();
+    goOffline();
+    expect(standing()).toEqual(["connect-offline", testId]);
   });
 });

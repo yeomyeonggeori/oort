@@ -22,6 +22,16 @@ function row(fields: Record<string, unknown>, nowMs: number) {
 }
 
 describe("X-6 / X-7", () => {
+  it("guides expired credentials to reissue without asking for a new connection", () => {
+    expect(row({ authMode: "static_bearer", status: "expired" }, 120_000)).toMatchObject({
+      metaKey: null,
+      metaDetail: "연결 값이 만료됐어요. 새 값을 발급해 AI 회사 설정을 다시 채우세요.",
+    });
+    expect(row({ authMode: "future", status: "expired" }, 120_000)).toMatchObject({
+      metaKey: null, metaDetail: null,
+    });
+  });
+
   it.each([
     ["static_bearer", "credential", "hostedAgents.listChip.methodCredential"],
     ["oauth", "address", "hostedAgents.listChip.methodAddress"],
