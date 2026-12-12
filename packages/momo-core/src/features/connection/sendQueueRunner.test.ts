@@ -3,6 +3,7 @@ import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
 import type { PendingMessage } from "../timeline/model";
 import { parseFailedSend, serializeFailedSend, type StoredFailedSend } from "./failedSendRecord";
+import { countDiscardableSends, isActiveStage } from "./sendQueue";
 import { startSendQueue, type SendQueueRunner, type SendRunnerEvent, type SendStore } from "./sendQueueRunner";
 
 // =============================================================================
@@ -644,17 +645,63 @@ describe("같은 저장소를 보는 실행기 둘", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     // A의 첫 요청이 날아가는 중: 저장된 표지에 적혀 있고, B는 지우지 않는다.
     expect(store.read("a")?.send).toMatchObject({ owner: "tab-a", inFlight: true });
+    const observed = b.runner.queue().entries[0];
+    expect(observed.inFlightElsewhere).toBe(true);
+    expect(a.runner.queue().entries[0].inFlightElsewhere).toBe(false);
     expect(b.runner.discard("a")).toEqual({ discarded: false, refused: "sending" });
     expect(store.read("a")).not.toBeNull();
     // 요청이 끝나 A가 기다리는 중이 되면 표지에서 내려가고, 그때는 지울 수 있다. 지운 뒤 A의 요청은 0건이다.
     await vi.advanceTimersByTimeAsync(2_100);
     expect(store.read("a")?.send?.inFlight).toBeUndefined();
+    expect(observed.inFlightElsewhere).toBe(false);
     const discardedAt = Date.now();
     expect(b.runner.discard("a")).toEqual({ discarded: true });
     await vi.advanceTimersByTimeAsync(120_000);
     expect(server.posts.filter((one) => one.at >= discardedAt)).toEqual([]);
     expect(server.stored).toEqual([]);
     expect(a.runner.queue().entries).toEqual([]);
+  });
+
+  it("멈춘 실패 줄에서도 다른 창 표지가 20초를 넘기면 풀리고 모두 지우기 수가 맞는다 (#6887)", async () => {
+    const store = memoryStore();
+    const b = start({ owner: "tab-b", store, online: false });
+    const records: StoredFailedSend[] = ["a", "b", "c"].map((key) => ({
+      row: row(key, { status: "failed" }),
+      kind: "server",
+      atMs: T0,
+      send: {
+        firstSentAt: T0, attempts: 1, serverErrors: 0, state: key === "c" ? "rejected" : "failed",
+        reason: "server", owner: "tab-b", aliveAt: T0,
+      },
+    }));
+    for (const record of records) store.write(record);
+    b.runner.restore(records);
+    b.runner.send(row("waiting"));
+    const entries = b.runner.queue().entries;
+    expect(entries.map((entry) => entry.inFlightElsewhere)).toEqual([false, false, false, false]);
+    expect(countDiscardableSends(entries)).toBe(3);
+
+    // 다른 창이 실패한 글을 다시 보내다 사라진다. 이 창의 단계는 그대로다.
+    const a = start({ owner: "tab-a", store });
+    a.runner.restore(records);
+    server.sendDelayMs = 1_000;
+    expect(a.runner.resend("a")).toBe(true);
+    a.runner.stop();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(b.runner.queue().entries).toBe(entries);
+    expect(entries[0].inFlightElsewhere).toBe(true);
+    const count = countDiscardableSends(entries);
+    expect(count).toBe(2);
+    const removed = entries.filter((entry) => !isActiveStage(entry.stage) && b.runner.discard(entry.clientMsgId).discarded);
+    expect(removed.map((entry) => entry.clientMsgId)).toEqual(["b", "c"]);
+    expect(removed).toHaveLength(count);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(entries[0].inFlightElsewhere).toBe(false);
+    expect(countDiscardableSends(b.runner.queue().entries)).toBe(1);
+    expect(b.runner.discard("a")).toEqual({ discarded: true });
+    expect(countDiscardableSends(b.runner.queue().entries)).toBe(0);
+    expect(server.posts.map((post) => post.key)).toEqual(["a"]);
   });
 
   it("「보내는 중」 표지도 주인이 20초 넘게 소식이 없으면 보지 않는다(지울 수 있다) (#6804)", async () => {
