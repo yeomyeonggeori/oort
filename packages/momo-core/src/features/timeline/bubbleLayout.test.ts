@@ -6,63 +6,66 @@ function row(seconds: number, fields: Partial<BubbleRow> = {}): BubbleRow {
   return { kind: "message", authorMemberId: "a", createdAtMs: start + seconds * 1000, ...fields };
 }
 
-const base = { current: row(0), screen: "phone", conversation: "channel", mine: false } as const;
+const base = { screen: "phone", conversation: "channel", viewerMemberId: "viewer" } as const;
 const round = { topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18 };
 
 describe("bubbleLayout", () => {
-  it("M-2: 바로 앞 글과 3분 미만, 분이 바뀔 때만 시각을 남긴다", () => {
+  it("M-2: 작성자 ID 대소문자를 무시하고 바로 앞 글과 3분 미만, 분이 바뀔 때만 시각을 남긴다", () => {
     const current = row(179, { authorMemberId: "A" });
-    expect(bubbleLayout({ ...base, previous: row(0), current, next: row(358) })).toMatchObject({
+    expect(bubbleLayout({ ...base, rows: [row(0), current, row(358)] })[1]).toMatchObject({
       shapePosition: "middle", showTime: true, showName: false, avatarSize: 0,
     });
     for (const next of [row(180), row(181), row(-1), row(1, { authorMemberId: "b" })]) {
-      expect(bubbleLayout({ ...base, next })).toMatchObject({ shapePosition: "single", showTime: true });
+      expect(bubbleLayout({ ...base, rows: [row(0), next] })[0]).toMatchObject({ shapePosition: "single", showTime: true });
     }
-    expect(bubbleLayout({ ...base, current: row(59), next: row(60) })).toMatchObject({
+    expect(bubbleLayout({ ...base, rows: [row(59), row(60)] })[0]).toMatchObject({
       shapePosition: "first", showTime: true,
     });
     const next = row(1, { kind: "pending" });
-    expect(bubbleLayout({ ...base, next }).showTime).toBe(false);
-    expect(bubbleLayout({ ...base, next: { ...next, startsGroup: true } }).showTime).toBe(true);
+    expect(bubbleLayout({ ...base, rows: [row(0), next] })[0]!.showTime).toBe(false);
+    expect(bubbleLayout({ ...base, rows: [row(0), { ...next, startsGroup: true }] })[0]!.showTime).toBe(true);
   });
 
   it("날짜 줄이 없어도 자정을 넘지 않는다", () => {
     const createdAtMs = new Date(2026, 0, 13).getTime();
     const current = row(0, { createdAtMs: createdAtMs - 1 });
-    expect(bubbleLayout({ ...base, current, next: row(0, { createdAtMs }) }).shapePosition).toBe("single");
+    expect(bubbleLayout({ ...base, rows: [current, row(0, { createdAtMs })] })[0]!.shapePosition).toBe("single");
   });
 
   it.each(["day", "unread", "recovery", "system", "working"] as const)("%s 양쪽을 끊는다", (kind) => {
-    expect(bubbleLayout({ ...base, previous: { kind }, next: { kind } })).toMatchObject({
+    const divider = { ...row(1), kind };
+    const layouts = bubbleLayout({ ...base, rows: [row(0), divider, row(2)] });
+    for (const index of [0, 2]) expect(layouts[index]).toMatchObject({
       shapePosition: "single", cornerPosition: "single", showName: true, avatarSize: 28, showTime: true,
     });
+    expect(layouts[1]).toBeNull();
   });
 
   it("C-1b: 보낸 쪽만 작아지고 설정 반경을 넘지 않는다", () => {
-    const first = bubbleLayout({ ...base, next: row(1) });
+    const first = bubbleLayout({ ...base, rows: [row(0), row(1)] })[0]!;
     expect(first.corners).toEqual({ ...round, bottomLeft: 4 });
-    const last = { ...base, previous: row(0), current: row(1) };
-    expect(bubbleLayout(last).corners).toEqual({ ...round, topLeft: 4 });
-    expect(bubbleLayout({ ...last, mine: true }).corners).toEqual({ ...round, topRight: 4 });
-    const middle = { ...last, next: row(2), mine: true };
-    expect(bubbleLayout(middle)).toMatchObject({
+    const last = { ...base, rows: [row(0), row(1)] };
+    expect(bubbleLayout(last)[1]!.corners).toEqual({ ...round, topLeft: 4 });
+    expect(bubbleLayout({ ...last, viewerMemberId: "a" })[1]!.corners).toEqual({ ...round, topRight: 4 });
+    const middle = { ...last, rows: [...last.rows, row(2)], viewerMemberId: "a" };
+    expect(bubbleLayout(middle)[1]).toMatchObject({
       cornerPosition: "middle", corners: { ...round, topRight: 4, bottomRight: 4 },
     });
-    expect(bubbleLayout({ ...middle, radius: 22 }).corners).toEqual({
+    expect(bubbleLayout({ ...middle, radius: 22 })[1]!.corners).toEqual({
       topLeft: 22, topRight: 4, bottomLeft: 22, bottomRight: 4,
     });
-    expect(bubbleLayout({ ...middle, radius: 3 }).corners).toEqual({
+    expect(bubbleLayout({ ...middle, radius: 3 })[1]!.corners).toEqual({
       topLeft: 3, topRight: 3, bottomLeft: 3, bottomRight: 3,
     });
   });
 
   it.each(["hasReactions", "hasThreadRow"] as const)("R-5a: %s 아래 모서리만 끊는다", (key) => {
     const marked = row(1, { [key]: true });
-    expect(bubbleLayout({ ...base, previous: row(0), current: marked, next: row(2) })).toMatchObject({
+    expect(bubbleLayout({ ...base, rows: [row(0), marked, row(2)] })[1]).toMatchObject({
       shapePosition: "middle", cornerPosition: "last", corners: { ...round, topLeft: 4 },
       showTime: false, avatarSize: 0, showName: false,
     });
-    expect(bubbleLayout({ ...base, previous: marked, current: row(2), next: row(3) })).toMatchObject({
+    expect(bubbleLayout({ ...base, rows: [marked, row(2), row(3)] })[1]).toMatchObject({
       shapePosition: "middle", cornerPosition: "first", corners: { ...round, bottomLeft: 4 },
       showName: false, avatarSize: 0, showTime: false,
     });
@@ -70,11 +73,39 @@ describe("bubbleLayout", () => {
 
   it.each(["fullCard", "codeBlock", "table", "largeEmoji"] as const)("%s 앞뒤는 R", (content) => {
     const block = row(1, { content });
-    expect(bubbleLayout({ ...base, next: block }).corners).toEqual(round);
-    expect(bubbleLayout({ ...base, previous: row(0), current: block, next: row(2) })).toMatchObject({
+    expect(bubbleLayout({ ...base, rows: [row(0), block] })[0]!.corners).toEqual(round);
+    expect(bubbleLayout({ ...base, rows: [row(0), block, row(2)] })[1]).toMatchObject({
       shapePosition: "middle", cornerPosition: "single", corners: round,
     });
-    expect(bubbleLayout({ ...base, previous: block, current: row(2) }).corners).toEqual(round);
+    expect(bubbleLayout({ ...base, rows: [block, row(2)] })[1]!.corners).toEqual(round);
+  });
+
+  const card = (seconds: number) => row(seconds, { content: "fullCard" });
+  const bare = { showName: false, avatarSize: 0, showTime: false };
+
+  it.each(["phone", "desktop"] as const)("M-4 · D-3b: %s 끝의 넓은 카드 앞에 사진을 둔다", (screen) => {
+    const other = row(31, { authorMemberId: "b" });
+    const rows = [row(0), row(15), card(30), other];
+    expect(bubbleLayout({ ...base, screen, rows })).toMatchObject([
+      { showName: true, avatarSize: 0 }, { showName: false, avatarSize: 28 },
+      { ...bare, shapePosition: "last" }, { showName: true, avatarSize: 28 },
+    ]);
+    expect(bubbleLayout({ ...base, screen, rows: [row(0), card(30), other] })).toMatchObject([
+      { showName: true, avatarSize: 28 }, bare, { showName: true, avatarSize: 28 },
+    ]);
+  });
+
+  it("넓은 카드가 앞뒤와 사이에 이어져도 첫 말풍선에 이름, 마지막에 사진을 둔다", () => {
+    const rows = [card(0), card(1), row(2), card(3), card(4), row(5), card(6), card(7)];
+    expect(bubbleLayout({ ...base, rows })).toMatchObject([
+      bare, bare, { showName: true, avatarSize: 0 }, bare, bare, { showName: false, avatarSize: 28 }, bare, bare,
+    ]);
+    expect(bubbleLayout({ ...base, rows: [card(0)] })).toMatchObject([bare]);
+  });
+
+  it.each(["codeBlock", "table", "largeEmoji"] as const)("%s에는 이름과 사진을 둔다", (content) => {
+    expect(bubbleLayout({ ...base, rows: [card(0), row(1, { content }), card(2)] })[1])
+      .toMatchObject({ showName: true, avatarSize: 28 });
   });
 
   it.each([
@@ -82,16 +113,16 @@ describe("bubbleLayout", () => {
     ["phone", "groupDm", true, 28],
     ["phone", "channel", true, 28],
     ["desktop", "dm", false, 28],
-    ["desktop", "groupDm", false, 28],
+    ["desktop", "groupDm", true, 28],
     ["desktop", "channel", true, 28],
   ] as const)("M-2~4, D-2, D-3b: %s %s", (screen, conversation, showName, avatarSize) => {
-    const options = { ...base, screen, conversation };
-    expect(bubbleLayout({ ...options, next: row(1) })).toMatchObject({
+    const options = { ...base, screen, conversation, rows: [row(0), row(1)] };
+    expect(bubbleLayout(options)[0]).toMatchObject({
       shapePosition: "first", showName, avatarSize: 0,
     });
-    expect(bubbleLayout({ ...options, previous: row(0), current: row(1) })).toMatchObject({
+    expect(bubbleLayout(options)[1]).toMatchObject({
       shapePosition: "last", showName: false, avatarSize,
     });
-    expect(bubbleLayout({ ...options, mine: true })).toMatchObject({ showName: false, avatarSize: 0 });
+    expect(bubbleLayout({ ...options, rows: [row(0)], viewerMemberId: "a" })[0]).toMatchObject({ showName: false, avatarSize: 0 });
   });
 });

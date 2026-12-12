@@ -2,7 +2,6 @@ import { DEFAULT_BUBBLE_RADIUS } from "../../design/bubble";
 import { uuidEq } from "../../lib/api";
 import { dayKey, startsAuthorGroup, type GroupingRow } from "./model";
 
-// ADR-0189 증보 8. 화면에 보이는 바로 앞뒤 줄을 넘긴다. 에코 시각은 서버 기준으로 맞춘다.
 export type BubbleRow = GroupingRow & {
   kind: "message" | "pending";
   /** buildTimelineItems가 에코 시각까지 반영한 같은 분 판정이 있으면 그대로 쓴다. */
@@ -12,7 +11,7 @@ export type BubbleRow = GroupingRow & {
   hasThreadRow?: boolean;
 };
 
-type Neighbor = BubbleRow | { kind: "day" | "unread" | "recovery" | "system" | "working" };
+export type BubbleLayoutRow = BubbleRow | { kind: "day" | "unread" | "recovery" | "system" | "working" };
 type BubblePosition = "single" | "first" | "middle" | "last";
 
 function position(above: boolean, below: boolean): BubblePosition {
@@ -31,36 +30,62 @@ function joinsCorners(a: BubbleRow, b: BubbleRow): boolean {
   return !a.content && !b.content && !a.hasReactions && !a.hasThreadRow;
 }
 
+/**
+ * ADR-0189 증보 8. 가상화로 자르기 전 표시 순서대로 묶음 전체와 구분 줄을 넘긴다.
+ * 에코는 서버 기준 시각, hasThreadRow는 실제 답글 줄에만 쓴다. 넓은 카드만 fullCard다.
+ * 결과는 입력과 같은 인덱스이며 구분 줄은 null이다. 넓은 카드는 모양 묶음에 남지만
+ * 이름과 사진은 그 묶음에서 넓은 카드를 뺀 첫 줄과 마지막 줄에만 놓는다.
+ */
 export function bubbleLayout({
-  previous, current, next, mine, conversation, screen, radius = DEFAULT_BUBBLE_RADIUS,
+  rows, viewerMemberId, conversation, screen, radius = DEFAULT_BUBBLE_RADIUS,
 }: {
-  previous?: Neighbor;
-  current: BubbleRow;
-  next?: Neighbor;
-  mine: boolean;
+  rows: readonly BubbleLayoutRow[];
+  viewerMemberId: string;
   conversation: "dm" | "groupDm" | "channel";
   screen: "phone" | "desktop";
   radius?: number;
 }) {
-  const above = (previous?.kind === "message" || previous?.kind === "pending") &&
-    sameShape(previous, current);
-  const below = (next?.kind === "message" || next?.kind === "pending") &&
-    sameShape(current, next);
-  const top = above && joinsCorners(previous, current);
-  const bottom = below && joinsCorners(current, next);
+  const messages = rows.map(row => row.kind === "message" || row.kind === "pending" ? row : null);
   const small = Math.min(4, radius);
-  const identity = !mine && (screen === "desktop" || conversation !== "dm");
-  return {
-    shapePosition: position(above, below),
-    cornerPosition: position(top, bottom),
-    corners: {
-      topLeft: !mine && top ? small : radius,
-      topRight: mine && top ? small : radius,
-      bottomLeft: !mine && bottom ? small : radius,
-      bottomRight: mine && bottom ? small : radius,
-    },
-    showTime: !below || (next.startsGroup ?? startsAuthorGroup(current, next)),
-    showName: identity && !above && (screen === "phone" || conversation === "channel"),
-    avatarSize: identity && !below ? 28 : 0,
-  };
+  let end = -1;
+  let firstBubble = -1;
+  let lastBubble = -1;
+  return messages.map((current, i) => {
+    if (!current) return null;
+    const above = i <= end;
+    // 묶음 첫 줄에서만 끝까지 훑는다. 카드만 있으면 두 자리 모두 비운다.
+    if (!above) {
+      firstBubble = lastBubble = -1;
+      let row = current;
+      for (end = i; ; end++) {
+        if (row.content !== "fullCard") {
+          if (firstBubble === -1) firstBubble = end;
+          lastBubble = end;
+        }
+        const following = messages[end + 1];
+        if (!following || !sameShape(row, following)) break;
+        row = following;
+      }
+    }
+    const previous = above ? messages[i - 1] : null;
+    const next = i < end ? messages[i + 1] : null;
+    const top = !!previous && joinsCorners(previous, current);
+    const bottom = !!next && joinsCorners(current, next);
+    const mine = uuidEq(current.authorMemberId, viewerMemberId);
+    const identity = !mine && (screen === "desktop" || conversation !== "dm");
+    return {
+      shapePosition: position(above, !!next),
+      cornerPosition: position(top, bottom),
+      corners: {
+        topLeft: !mine && top ? small : radius,
+        topRight: mine && top ? small : radius,
+        bottomLeft: !mine && bottom ? small : radius,
+        bottomRight: mine && bottom ? small : radius,
+      },
+      showTime: current.content !== "fullCard" &&
+        (!next || (next.startsGroup ?? startsAuthorGroup(current, next))),
+      showName: identity && i === firstBubble && conversation !== "dm",
+      avatarSize: identity && i === lastBubble ? 28 : 0,
+    };
+  });
 }
