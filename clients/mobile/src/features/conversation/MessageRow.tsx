@@ -254,7 +254,7 @@ import {
 } from './sendArrival';
 import {useSlowSend} from './sendSlow';
 import {lastLineCenterFromBottom, SEND_ACTIONS_ROOM, SEND_REASON_KEYS, type SendFailure} from './sendMark';
-import {SendFailBelow, SendFailSide, SendPendingMark, useSendMark, useSendTransition} from './SendMarks';
+import {SendFailBelow, SendFailOver, SendFailSide, SendPendingMark, useSendMark, useSendTransition} from './SendMarks';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 
 /** 표가 없는 표면(측정 하네스·검색 미리보기)에서 매번 새 Map 을 짓지 않으려고. */
@@ -3934,7 +3934,8 @@ function MessageRowInner({
                 messageId={message.id}
                 mayHaveCard={!deleted && messageMayHaveUnfurls(message.body)}
                 onLongPressCard={openLinkSheet}
-                maxWidth={sideMine ? mineMax : otherMax}
+                // 내 글(#6898 검수 M3): 사진 · 파일과 같은 상한 — 상한이 걸리는 폭(320 · 375)에서 한 글 안의 사진과 카드의 폭이 같다. 메아리에는 카드가 없다.
+                maxWidth={sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax}
                 trailing={
                   sideMine
                     ? mineHost === 'unfurl' ? sideMeta : null
@@ -4991,8 +4992,13 @@ export function PendingRow({
       : undefined;
   const sideMeta =
     sideMine && !showFailure && (timeShown || sendMark !== 'none') ? echoSideMeta(false) : failSide;
-  // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙). 실패한 글은 그 자리에 아이콘 둘.
-  const sideMetaHeld = sideMine ? (showFailure ? failBelowNode : echoSideMeta(true)) : null;
+  // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙). 실패한 글은 시각을 내려놓은
+  // 같은 줄 위에 아이콘 둘을 겹쳐 세운다(#6898 — 시계 → 점 → 실패 → 확정본 높이 변화 0).
+  const sideMetaHeld = sideMine
+    ? showFailure
+      ? <SendFailOver {...failActions} line={<BubbleSideMeta side="start" holdTime />} />
+      : echoSideMeta(true)
+    : null;
   // 내 글에 딸린 것(#6365): 서버 사본(`MessageRow`)과 같은 함수 · 같은 값으로 시각 칸의 덩어리를 고른다 — 보내는 중인 글이 서버 사본으로 바뀔 때 아무것도 옮겨 가지 않는다.
   // 메아리에는 링크 카드가 없다(카드는 서버가 읽은 뒤 온다).
   const mineMax = windowWidth * CONV.mineMaxRatio;

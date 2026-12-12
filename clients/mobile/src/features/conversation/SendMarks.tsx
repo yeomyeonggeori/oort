@@ -39,6 +39,7 @@ import {
 //   `SendFailSide`      실패한 말풍선 옆 칸. 칸의 폭을 재서 아이콘 둘을 말풍선 옆 마지막 글줄 가운데에 절대 배치로 세운다(줄 높이 0).
 //                       옆자리가 모자라면(폭 320의 가장 긴 말풍선) 아무것도 그리지 않고 `onBelow` 로 알린다 — 그때는 `SendFailBelow`.
 //   `SendFailBelow`     말풍선 아래 오른쪽의 아이콘 둘(말풍선과의 틈 2, 간격은 기준 그대로).
+//   `SendFailOver`      덩어리(코드 블록)로 끝나는 글 아래 시각 줄 위에 겹쳐 선 아이콘 둘(줄 높이 0 — 시계 → 점 → 실패 높이 변화 0).
 // =============================================================================
 
 /** 기다리는 글의 표시. 실패한 글은 `none` 이다. */
@@ -327,7 +328,25 @@ export function SendFailSide({
 
 const UNMEASURED: SendActionsPlacement = {below: false, shift: 0};
 
-/** 말풍선 아래 오른쪽의 아이콘 둘(폭 320의 가장 긴 말풍선 · 옆자리가 없는 덩어리). */
+/**
+ * 덩어리(코드 블록)로 끝나는 글 아래 한 줄의 아이콘 둘(#6898, Acceptance 3). 시각을 내려놓은 줄(`line` — 기다림 · 확정본과 같은 높이)
+ * 위에 겹쳐 서서 줄 높이를 보태지 않는다: 시계 → 점 → 실패 내내 그 줄은 확정본의 시각 줄과 같은 높이다. 누르는 자리 44는 그대로이고
+ * 줄 가운데에 맞춰 위아래로 넘친다(`SendFailSide` 와 같은 길).
+ */
+export function SendFailOver({line, reduceMotion, ...buttons}: FailActionsProps & {line: React.ReactNode}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const opacity = useFadeIn(SEND_FAIL_APPEAR_MS, reduceMotion);
+  return (
+    <View testID="pending-fail-over">
+      {line}
+      <Animated.View pointerEvents="box-none" style={[styles.overActions, {opacity}]} testID="pending-fail-over-actions">
+        <FailButtons {...buttons} />
+      </Animated.View>
+    </View>
+  );
+}
+
+/** 말풍선 아래 오른쪽의 아이콘 둘(폭 320의 가장 긴 말풍선). */
 export function SendFailBelow({reduceMotion, ...buttons}: FailActionsProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
@@ -369,6 +388,8 @@ const buildStyles = (color: Palette) =>
     side: {flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: 'stretch'},
     sideActions: {position: 'absolute', flexDirection: 'row'},
     below: {flexDirection: 'row', justifyContent: 'flex-end', paddingTop: SEND_MARK.hitGap},
+    // 덩어리 아래 줄 위의 아이콘 줄: 줄 상자를 다 덮고 가운데에 선다 — 44 칸이 줄보다 높아 위아래로 같게 넘친다. 흐름에 높이가 없다.
+    overActions: {position: 'absolute', top: 0, bottom: 0, right: 0, flexDirection: 'row', alignItems: 'center'},
     hit: {
       width: SEND_MARK.hit,
       height: SEND_MARK.hit,

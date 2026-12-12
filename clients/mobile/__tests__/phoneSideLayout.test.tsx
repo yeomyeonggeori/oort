@@ -16,6 +16,7 @@ import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {timeLabel} from '../src/features/conversation/MessageActionSheet';
 import {MessageRow, PendingRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
+import {SEND_ACTIONS_ROOM} from '../src/features/conversation/sendMark';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {drainRender, flat, member} from './testkit';
 
@@ -564,8 +565,9 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     }
   });
 
-  // #6365: 내 글의 사진 · 링크 카드는 남의 글의 상한(269)이 아니라 말풍선과 같은 상한(화면 × 0.72 = 282.96)을 입는다 — 사진은 280 · 136 그대로이고 링크 카드만 300 → 상한.
-  it('내 글의 사진 · 사진 둘 · 링크 카드는 남의 글의 상한(269)을 입지 않는다 — 말풍선과 같은 상한(282.96), 시각 칸은 왼쪽', () => {
+  // #6365: 내 글의 사진 · 링크 카드는 남의 글의 상한(269)이 아니라 내 첨부 상한(#6898 — 화면 × 0.72 = 282.96과 실패 단추 자리를 남긴 281 중 작은 값)을
+  // 입는다 — 사진은 280 · 136 그대로이고 링크 카드만 300 → 상한.
+  it('내 글의 사진 · 사진 둘 · 링크 카드는 남의 글의 상한(269)을 입지 않는다 — 내 첨부 상한(281), 시각 칸은 왼쪽', () => {
     setWidth(393);
     const photo = (id: string) => ({id, name: `${id}.png`, mime: 'image/png', sizeBytes: 4_000});
     const one = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m1')]})]));
@@ -582,7 +584,10 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
         unfurls: {[linked.id]: [{id: 'u2', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
       }),
     );
-    expect(flat(screen.getByTestId('unfurl-group').props.style).maxWidth).toBeCloseTo(393 * CONV.mineMaxRatio, 5);
+    expect(flat(screen.getByTestId('unfurl-group').props.style).maxWidth).toBeCloseTo(
+      Math.min(393 * CONV.mineMaxRatio, 393 - 2 * ROW_FACE.outer - ROW_FACE.inner - SEND_ACTIONS_ROOM),
+      5,
+    );
     expect(flat(screen.getByTestId('unfurl-trailing-line').props.style).justifyContent).toBe('flex-end');
   });
 
@@ -793,6 +798,8 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     return false;
   };
   const cap = (width: number) => width * CONV.mineMaxRatio;
+  // 내 첨부 · 링크 카드의 상한(#6898): 말풍선 상한과 「화면 − 줄 그릇 − 실패 단추 자리」 중 작은 값.
+  const attachmentCap = (width: number) => Math.min(cap(width), width - 2 * ROW_FACE.outer - ROW_FACE.inner - SEND_ACTIONS_ROOM);
   const BLEED = CONV.avatar + CONV.avatarGap;
   const root = message(1, OTHER, '배포 글 올릴 시간 정해요', BASE);
   const SNAPSHOT = {items: FIXTURE_EXPRESSIONS, shelf: FIXTURE_EXPRESSIONS, state: 'ready', revision: 0};
@@ -825,7 +832,7 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     [393, 136],
     [375, 129],
     [430, 136],
-  ])('폭 %ipt: 내 사진 · 사진 둘 · 링크 카드 · 파일은 오른쪽 끝 줄에서 폭 상한(화면 × 0.72) 안, 시각은 그 왼쪽 칸 하나', (width, tile) => {
+  ])('폭 %ipt: 내 사진 · 사진 둘 · 링크 카드 · 파일은 오른쪽 끝 줄에서 첨부 상한(화면 × 0.72와 실패 단추 자리를 남긴 폭 중 작은 값) 안, 시각은 그 왼쪽 칸 하나', (width, tile) => {
     setWidth(width);
     const lineOf = (testID: string) => {
       const line = screen.getByTestId(testID);
@@ -840,19 +847,19 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     lineOf('attachment-trailing-line');
     const singleWidth = flat(screen.getByTestId('attachment-preview').props.style).width;
     expect(singleWidth).toBeGreaterThan(0);
-    expect(singleWidth).toBeLessThanOrEqual(cap(width));
+    expect(singleWidth).toBeLessThanOrEqual(attachmentCap(width));
     one.unmount();
     const two = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m2'), photo('m3')]})]));
     lineOf('attachment-trailing-line');
     expect(screen.getAllByTestId('attachment-preview').map(node => flat(node.props.style).width)).toEqual([tile, tile]);
     expect(tile).toBeGreaterThan(0);
-    expect(2 * tile + 4).toBeLessThanOrEqual(cap(width));
+    expect(2 * tile + 4).toBeLessThanOrEqual(attachmentCap(width));
     two.unmount();
     const file = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [pdf]})]));
     lineOf('attachment-trailing-line');
     const fileWidth = ancestors(screen.getByTestId('attachment-item') as never).find(style => typeof style.width === 'number')?.width;
     expect(fileWidth).toBeGreaterThan(0);
-    expect(fileWidth).toBeLessThanOrEqual(cap(width));
+    expect(fileWidth).toBeLessThanOrEqual(attachmentCap(width));
     expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
     file.unmount();
     const linked = message(1, SELF, '참고한 글 https://example.com/post', BASE + 2_000);
@@ -864,10 +871,24 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     lineOf('unfurl-trailing-line');
     const unfurlWidth = flat(screen.getByTestId('unfurl-group').props.style).width;
     expect(unfurlWidth).toBeGreaterThan(0);
-    expect(unfurlWidth).toBeLessThanOrEqual(cap(width));
-    expect(unfurlWidth).toBeCloseTo(Math.min(300, cap(width)), 5);
+    expect(unfurlWidth).toBeLessThanOrEqual(attachmentCap(width));
+    expect(unfurlWidth).toBeCloseTo(Math.min(300, attachmentCap(width)), 5);
     // 맨 아래 덩어리가 카드라 말풍선 줄에는 시각 칸이 없다.
     expect(within(screen.getByTestId('message-bubble-line')).queryAllByTestId('row-side-meta', HIDDEN)).toHaveLength(0);
+  });
+
+  it('폭 320: 사진과 링크 카드가 함께 있는 내 글은 사진과 카드의 폭이 같다 — 둘 다 첨부 상한(#6898 검수 M3)', () => {
+    setWidth(320);
+    const linked = message(1, SELF, '참고한 글 https://example.com/post', BASE + 2_000, {attachments: [photo('lp')]});
+    render(
+      timeline([linked], {
+        unfurls: {[linked.id]: [{id: 'u4', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      }),
+    );
+    const photoWidth = flat(screen.getByTestId('attachment-preview').props.style).width;
+    const cardWidth = flat(screen.getByTestId('unfurl-group').props.style).width;
+    expect(photoWidth).toBeCloseTo(attachmentCap(320), 5);
+    expect(cardWidth).toBeCloseTo(photoWidth, 5);
   });
 
   // 남의 글에 딸린 것의 줄은 거울이 아니다(#6188 그대로): 왼쪽 맞춤이고 줄이 본문 칸 밖으로 나가지 않는다.
