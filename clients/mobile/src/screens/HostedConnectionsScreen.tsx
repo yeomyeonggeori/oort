@@ -14,7 +14,7 @@ import {
 import {hostedConnectionListRow} from '@momo/core/features/hostedAgents/listRow';
 import {isHostedOperatorDenied} from '@momo/core/features/hostedAgents/model';
 import {memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useEffect, useMemo, useReducer} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {
   EmptyState,
@@ -71,9 +71,10 @@ export default function HostedConnectionsScreen({
   const directoryQuery = useDirectory(workspaceId);
   const online = useOnline();
 
+  const [, refreshClock] = useReducer((tick: number) => tick + 1, 0);
+  const nowMs = Date.now();
   const rows = useMemo<HostedRowItem[]>(() => {
     const connections = connectionsQuery.data ?? [];
-    const nowMs = Date.now();
     return connections.map(connection => {
       const parts = memberNameParts(
         directoryQuery.directory,
@@ -87,7 +88,19 @@ export default function HostedConnectionsScreen({
         handle: member?.handle ?? null,
       };
     });
-  }, [connectionsQuery.data, directoryQuery.directory]);
+  }, [connectionsQuery.data, directoryQuery.directory, nowMs]);
+
+  // 상세 아래에 남아 있는 목록은 타이머를 쉬고, 돌아온 순간의 시각으로 다시 그린다.
+  const nextExpiry = rows.reduce((next, {chips}) => {
+    const expiry = chips.deadline?.expiresAtMs;
+    return expiry !== undefined && expiry > nowMs ? Math.min(next, expiry) : next;
+  }, Infinity);
+  useEffect(() => {
+    if (!active || !Number.isFinite(nextExpiry)) return;
+    const delay = Math.max(0, nextExpiry - Date.now());
+    const timer = setTimeout(refreshClock, Math.min(delay, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [active, nextExpiry, nowMs]);
 
   const refetch = connectionsQuery.refetch;
   const {refreshControl, scrollProps, notice} = usePullRefresh(
@@ -129,7 +142,7 @@ export const UNKNOWN_AGENT_LABEL = '이름 확인 안 됨';
 
 export interface HostedRowItem {
   row: HostedListRow;
-  chips: Pick<ReturnType<typeof hostedConnectionListRow>, 'methodKey' | 'methodTone'>;
+  chips: ReturnType<typeof hostedConnectionListRow>;
   handle: string | null;
 }
 
@@ -253,8 +266,12 @@ function Row({
   const {row, handle, chips} = item;
   const formatMessage = useFormatMessage();
   const method = formatMessage(chips.methodKey);
+  const status = formatMessage(chips.statusKey);
+  const detail = chips.metaKey && chips.status === 'expired'
+    ? formatMessage(chips.metaKey)
+    : chips.metaDetail ?? row.statusDetail;
   // Keep the full words in the row announcement even when the chips truncate.
-  const label = `${row.title}${handle ? `, @${handle}` : ''}, ${method}, ${row.statusLabel}. ${row.statusDetail}`;
+  const label = `${row.title}${handle ? `, @${handle}` : ''}, ${method}, ${status}. ${detail}`;
   return (
     <TapRow
       accessibilityLabel={label}
@@ -272,7 +289,7 @@ function Row({
           ) : null}
         </View>
         <Sentence style={styles.rowDetail} numberOfLines={2}>
-          {row.statusDetail}
+          {detail}
         </Sentence>
       </View>
       <View style={styles.chips} testID={`hosted-row-chips-${row.connectionId}`}>
@@ -284,8 +301,8 @@ function Row({
         />
         <StatusChip
           singleLine
-          tone={row.statusTone}
-          label={row.statusLabel}
+          tone={chips.statusTone}
+          label={status}
           testID={`hosted-row-chip-${row.connectionId}`}
         />
       </View>

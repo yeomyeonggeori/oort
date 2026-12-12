@@ -45,15 +45,30 @@ it("posts only OAuth fields and never propagates or logs credentials", async () 
   for (const log of logs) expect(log).not.toHaveBeenCalled();
 });
 
-it("keeps refusal status without passing through error text or codes", async () => {
+it("keeps refusal status without passing through error text or inventing a code", async () => {
   const fetch = serve();
-  const error = { message: "sentinel", code: "sentinel" };
+  const error = { message: "sentinel", code: ["sentinel"] };
   fetch.mockResolvedValue(new Response(JSON.stringify({ error }), { status: 403 }));
   await expect(createHostedOauthConnection("ws", input)).rejects.toMatchObject({
     status: 403, message: "HTTP 403", code: undefined,
   });
   fetch.mockResolvedValue(new Response("sentinel"));
   await expect(hostedOauthChecker("ws", connection)()).rejects.toMatchObject({ name: "WireShapeError" });
+});
+
+it("keeps the refusal code on create and the retry delay on polling", async () => {
+  const fetch = serve();
+  const error = { message: "sentinel", code: "oauth_disabled" };
+  fetch.mockResolvedValueOnce(new Response(JSON.stringify({ error }), { status: 400 }));
+  await expect(createHostedOauthConnection("ws", input)).rejects.toMatchObject({
+    status: 400, message: "HTTP 400", code: error.code,
+  });
+  fetch.mockResolvedValueOnce(new Response("sentinel", {
+    status: 429, headers: { "Retry-After": "17" },
+  }));
+  await expect(hostedOauthChecker("ws", connection)()).rejects.toMatchObject({
+    status: 429, message: "HTTP 429", retryAfterSeconds: 17,
+  });
 });
 
 it.each([

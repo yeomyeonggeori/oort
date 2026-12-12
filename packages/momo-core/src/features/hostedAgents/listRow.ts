@@ -2,6 +2,7 @@ import type { PlainMessageKey } from "../../i18n";
 import {
   hostedConnectionMethod,
   type HostedConnectionMethod,
+  hostedStatusDetail,
   hostedStatusTone,
   type HostedAgentConnection,
   type HostedConnectionStatus,
@@ -38,7 +39,7 @@ export function hostedConnectionListRow(connection: HostedAgentConnection, nowMs
       }
     : null;
   const status = deadline && nowMs >= deadline.expiresAtMs ? "expired" : connection.status;
-  const metaKey: PlainMessageKey | null = status === "expired"
+  const metaKey: PlainMessageKey | null = method === "address" && status === "expired"
     ? "hostedAgents.listChip.expiredMeta"
     : deadline ? "hostedAgents.listChip.pendingMeta" : null;
   return {
@@ -49,6 +50,7 @@ export function hostedConnectionListRow(connection: HostedAgentConnection, nowMs
     statusKey: statusKeys[status],
     statusTone: hostedStatusTone(status),
     metaKey,
+    metaDetail: method === "credential" && status === "expired" ? hostedStatusDetail(connection) : null,
     deadline,
   } as const;
 }

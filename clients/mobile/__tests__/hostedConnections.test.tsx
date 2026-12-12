@@ -4,13 +4,13 @@ import {
 } from '@momo/core/features/hostedAgents/status';
 import {parseHostedConnectionDetail} from '@momo/core/features/hostedAgents/disconnect';
 import {hostedConnectionListRow} from '@momo/core/features/hostedAgents/listRow';
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {
+import HostedConnectionsScreen, {
   HostedConnectionsView,
   type HostedRowItem,
 } from '../src/screens/HostedConnectionsScreen';
@@ -56,10 +56,65 @@ function listItem(over: Record<string, unknown> = {}): HostedRowItem {
   };
 }
 
+const mockConnections = [1000, 2000].map((delay, i) =>
+  parseHostedConnectionDetail({
+    connection: connectionWire({
+      id: CONNECTION_ID.slice(0, -1) + i,
+      authMode: 'oauth',
+      status: 'pairing_pending',
+      authorizationExpiresAtMs: 1_700_000_100_000 + delay,
+    }),
+  }).connection,
+);
+jest.mock('../src/session/useSession', () => ({useSession: () => ({workspaceId: 'w'})}));
+jest.mock('../src/features/inbox/useOnline', () => ({useOnline: () => true}));
+jest.mock('../src/features/workspace/queries', () => {
+  const directory = {byId: new Map()};
+  return {useDirectory: () => ({directory})};
+});
+jest.mock('../src/features/hostedAgents/queries', () => ({
+  useHostedConnections: () => ({data: mockConnections}),
+}));
+
 afterEach(cleanup);
 
 describe('list — the four states plus permission and offline', () => {
   const noop = () => {};
+
+  it('expires at each consent deadline with one timer only while visible', () => {
+    jest.useFakeTimers({now: 1_700_000_100_000});
+    try {
+      const list = (active: boolean) => (
+        <FixedScheme scheme="light">
+          <HostedConnectionsScreen active={active} onBack={noop} onOpenConnection={noop} />
+        </FixedScheme>
+      );
+      const {rerender, unmount} = render(list(false));
+      expect(jest.getTimerCount()).toBe(0);
+      rerender(list(true));
+      act(() => jest.advanceTimersByTime(999));
+      expect(jest.getTimerCount()).toBe(1);
+      expect(screen.getAllByText('연결 대기')).toHaveLength(2);
+      act(() => jest.advanceTimersByTime(1));
+      const row = screen.getByTestId(`hosted-row-${mockConnections[0]!.id}`);
+      const chip = within(row).getByTestId(`hosted-row-chip-${mockConnections[0]!.id}`);
+      expect(chip).toHaveTextContent('만료됨');
+      expect(chip).toHaveStyle({backgroundColor: lightPalette.dangerSurface});
+      expect(within(row).getByText('새로 만들어야 해요')).toBeTruthy();
+      expect(row.props.accessibilityLabel).toContain('주소 연결, 만료됨');
+      expect(screen.getAllByText('연결 대기')).toHaveLength(1);
+      rerender(list(false));
+      act(() => jest.advanceTimersByTime(999));
+      expect(jest.getTimerCount()).toBe(0);
+      act(() => jest.advanceTimersByTime(1));
+      rerender(list(true));
+      expect(screen.getAllByText('만료됨')).toHaveLength(2);
+      unmount();
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it.each(['light', 'dark'] as const)('X-7a shows method before status in %s', scheme => {
     const palette = scheme === 'light' ? lightPalette : darkPalette;
@@ -189,6 +244,22 @@ describe('detail — read-only status, honest time, cleanup progress', () => {
       '김인턴',
     );
   }
+
+  it('X-7a shows the address method in the detail facts', () => {
+    render(
+      <HostedConnectionDetailView
+        title="Test"
+        state="ready"
+        view={detailView({authMode: 'oauth'})}
+        offline={false}
+        onBack={noop}
+        onRetry={noop}
+      />,
+    );
+    const facts = within(screen.getByTestId('hosted-detail-facts'));
+    expect(facts.getByText('인증 방식')).toBeTruthy();
+    expect(facts.getByText('주소 연결')).toBeTruthy();
+  });
 
   it('shows the status chip, the detected≠active sentence, and the read-only note', () => {
     render(

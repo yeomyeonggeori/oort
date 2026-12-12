@@ -59,13 +59,13 @@ async function hostedRequest(
   if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
   const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
   if (!res.ok) {
-    // STATUS 만 쓴다. 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
+    // 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
     // 진단용으로 오류에만 남는다.
     const body = res.jsonOrNull<{ error?: { message?: string; code?: string } }>();
     // `error.code`는 서버가 이름 붙인 거절(예: claude_subscription_agent_paused)이다.
     // 문장은 다시 쓰일 수 있지만 코드는 그렇지 않다 — 화면은 코드로 가른다(#3389).
     const code = typeof body?.error?.code === "string" ? body.error.code : undefined;
-    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code);
+    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code, res.retryAfterSeconds);
   }
   return responseRecord(res.json<unknown>());
 }
@@ -147,7 +147,9 @@ export function getHostedConnection(
 
 // Do not forward server text or JSON excerpts from this flow.
 function oauthConnectionFailure(error: unknown): never {
-  if (error instanceof ApiError) throw new ApiError(error.status, `HTTP ${error.status}`);
+  if (error instanceof ApiError) {
+    throw new ApiError(error.status, `HTTP ${error.status}`, error.code, error.retryAfterSeconds);
+  }
   if (error instanceof SyntaxError) throw new WireShapeError();
   throw error;
 }
