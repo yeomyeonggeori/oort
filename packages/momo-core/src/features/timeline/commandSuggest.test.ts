@@ -8,6 +8,7 @@ import {
   COMMAND_SUGGEST_PROP_KEY,
   aiConnectFocus,
   commandSuggestCard,
+  externalConnectSuggestion,
   commandSuggestHead,
   commandSuggestOneLine,
   commandSuggestViewer,
@@ -75,6 +76,21 @@ function suggestMessage(envelope: unknown, over: Partial<Message> = {}): Message
     ...over,
   } as unknown as Message;
 }
+
+it("E-4d 바깥 연결을 아는 판독기만 빈 인자의 제안을 읽는다", () => {
+  const card = { v: 1, command_id: "agent.external.connect", args: {}, for_member_id: HUMAN };
+  expect(commandSuggestCard(suggestMessage(card), directory)).toBeNull();
+  expect(externalConnectSuggestion(suggestMessage(card), directory)).toMatchObject({
+    commandId: card.command_id, forMemberId: HUMAN,
+  });
+  for (const change of [
+    { command_id: "unknown" }, { args: { channelId: "c" } }, { args: [] }, { args: undefined },
+    { for_member_id: AGENT }, { v: 2 }, { extra: true },
+  ]) {
+    expect(externalConnectSuggestion(suggestMessage({ ...card, ...change }), directory)).toBeNull();
+  }
+  expect(externalConnectSuggestion(suggestMessage(card, { authorMemberId: HUMAN }), directory)).toBeNull();
+});
 
 describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
   it("G3 샘플을 읽는다: 대상·에이전트 이름·펼칠 줄", () => {

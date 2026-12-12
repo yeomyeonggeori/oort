@@ -5,6 +5,7 @@ import { takesFinalForm } from "../../lib/koreanParticle";
 import { aiHubSection } from "../ai/aiHubModel";
 import {
   AGENT_SUGGESTABLE_COMMANDS,
+  EXTERNAL_CONNECT_COMMAND,
   type AiConnectLine,
 } from "../commands/registry";
 import {
@@ -314,30 +315,11 @@ export function aiConnectFocus(args: unknown): AiConnectFocus | undefined {
   return null;
 }
 
-/**
- * 메시지 → 제안 카드 모델. null이면 본문 폴백(머리말 1층).
- */
-export function commandSuggestCard(
-  message: Message,
-  directory: Directory
-): CommandSuggestCard | null {
+function suggestionEnvelope(message: Message, directory: Directory) {
   if (message.state === "deleted") return null;
   const envelope = message.props?.[COMMAND_SUGGEST_PROP_KEY];
   if (!isObj(envelope)) return null;
   if (envelope["v"] !== COMMAND_SUGGEST_VERSION) return null;
-  const commandId = envelope["command_id"];
-  if (typeof commandId !== "string" || !SUGGESTABLE_CLIENT_IDS.has(commandId)) {
-    return null;
-  }
-  // 이 빌드가 그리는 명령은 이 셋이다. 레지스트리에 새 제안 명령이 생겨도 이 파일이
-  // 그 명령의 카드를 모르면 본문 폴백이다(AX-5가 여기에 갈래를 더한다).
-  if (
-    commandId !== "ai.connect" &&
-    commandId !== "settings.open" &&
-    commandId !== "work.request.open"
-  ) {
-    return null;
-  }
   const forMemberId = envelope["for_member_id"];
   if (typeof forMemberId !== "string" || forMemberId === "") return null;
   const target = memberFor(directory, forMemberId);
@@ -352,6 +334,46 @@ export function commandSuggestCard(
   const labelOk =
     label === undefined ||
     (typeof label === "string" && [...label].length <= COMMAND_SUGGEST_LABEL_MAX);
+  return { envelope, forMemberId, target, author, extraKey, labelOk };
+}
+
+// EN4: 명령을 모르는 기존 표면은 계속 commandSuggestCard에서 본문만 받는다.
+export function externalConnectSuggestion(message: Message, directory: Directory) {
+  const data = suggestionEnvelope(message, directory);
+  if (!data || data.extraKey || !data.labelOk || data.target.kind !== "human") return null;
+  const args = data.envelope["args"];
+  if (data.envelope["command_id"] !== EXTERNAL_CONNECT_COMMAND.id ||
+      !isObj(args) || Object.keys(args).length !== 0) return null;
+  return {
+    commandId: EXTERNAL_CONNECT_COMMAND.id,
+    forMemberId: data.forMemberId,
+    forMemberName: memberNameParts(directory, data.forMemberId, data.target.displayName),
+  };
+}
+
+/**
+ * 메시지 → 제안 카드 모델. null이면 본문 폴백(머리말 1층).
+ */
+export function commandSuggestCard(
+  message: Message,
+  directory: Directory
+): CommandSuggestCard | null {
+  const data = suggestionEnvelope(message, directory);
+  if (!data) return null;
+  const { envelope, forMemberId, target, author, extraKey, labelOk } = data;
+  const commandId = envelope["command_id"];
+  if (typeof commandId !== "string" || !SUGGESTABLE_CLIENT_IDS.has(commandId)) {
+    return null;
+  }
+  // 이 빌드가 그리는 명령은 이 셋이다. 레지스트리에 새 제안 명령이 생겨도 이 파일이
+  // 그 명령의 카드를 모르면 본문 폴백이다(AX-5가 여기에 갈래를 더한다).
+  if (
+    commandId !== "ai.connect" &&
+    commandId !== "settings.open" &&
+    commandId !== "work.request.open"
+  ) {
+    return null;
+  }
   const isSettings = commandId === "settings.open";
   const isWorkRequest = commandId === "work.request.open";
   const isAiConnect = !isSettings && !isWorkRequest;
