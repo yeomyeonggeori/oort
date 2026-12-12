@@ -176,6 +176,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/message.rs", "agent_auto_reply_streak_in_tx", "message", 2, Machine, "agent-to-agent gate"),
     ("crates/momo-messaging/src/message.rs", "agent_context_window_for_member_in_tx", "message", 4, Floor, "agent context; also read by the mention route"),
     ("crates/momo-messaging/src/message.rs", "channel_page_sql", "message", 1, Floor, "history"),
+    ("crates/momo-messaging/src/message.rs", "channel_page_within_floor_sql", "message", 2, Floor, "agent port history under the stored channel read tier"),
     ("crates/momo-messaging/src/message.rs", "client_msg_id_of", "message", 1, Write, "send retry"),
     ("crates/momo-messaging/src/message.rs", "find_client_message_in_tx", "message", 1, Machine, "agent gateway and tools"),
     ("crates/momo-messaging/src/message.rs", "find_message_in_tx", "message", 1, Floor, "approval and mention routes"),
