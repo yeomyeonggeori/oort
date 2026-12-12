@@ -53,8 +53,9 @@ const all = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid
 const corners = (el: HTMLElement) => ["--att-tl", "--att-tr", "--att-br", "--att-bl"].map((name) => el.style.getPropertyValue(name));
 
 describe("말풍선 꼴의 첨부 덩어리 (A-1 ~ A-4)", () => {
-  it("A-1 한 장: 표시 높이를 코어에 넘겨 낮은 그림의 반경이 높이의 1/4(40 → 10)이고, image-corner 대신 묶음 모서리 틀이다", () => {
-    render([photo("low", 200, 40)], other);
+  it("A-1 한 장: 원본 높이가 아니라 줄어 선 규칙 상자 높이를 코어에 넘겨 반경이 그 1/4(800 × 80 → 400 × 40 → 10)이고, image-corner 대신 묶음 모서리 틀이다", () => {
+    // 원본 높이(80)를 넘기면 1/4 = 20이 상한 18에 걸려 18px이 된다 — 상자가 원본보다 작게 서는 그림이라야 둘이 갈린다(#7009).
+    render([photo("shrunk", 800, 80)], other);
     const [figure] = all("attachment-image");
     expect(corners(figure)).toEqual(["10px", "10px", "10px", "10px"]);
     expect(figure.querySelector("button")?.classList.contains("bubble-att-picture")).toBe(true);
