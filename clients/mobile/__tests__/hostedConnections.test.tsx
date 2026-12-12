@@ -3,7 +3,8 @@ import {
   hostedListRow,
 } from '@momo/core/features/hostedAgents/status';
 import {parseHostedConnectionDetail} from '@momo/core/features/hostedAgents/disconnect';
-import {cleanup, render, screen} from '@testing-library/react-native';
+import {hostedConnectionListRow} from '@momo/core/features/hostedAgents/listRow';
+import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
 
 import '../src/boot/polyfills';
@@ -13,6 +14,8 @@ import {
   HostedConnectionsView,
   type HostedRowItem,
 } from '../src/screens/HostedConnectionsScreen';
+import {FixedScheme} from '../src/design/theme';
+import {lightPalette, darkPalette} from '../src/design/tokens';
 import {HostedConnectionDetailView} from '../src/screens/HostedConnectionDetailScreen';
 
 // =============================================================================
@@ -46,13 +49,63 @@ function listItem(over: Record<string, unknown> = {}): HostedRowItem {
   const connection = parseHostedConnectionDetail({
     connection: connectionWire(over),
   }).connection;
-  return {row: hostedListRow(connection, '김인턴'), handle: 'kim-intern'};
+  return {
+    row: hostedListRow(connection, '김인턴'),
+    chips: hostedConnectionListRow(connection, 1_700_000_100_000),
+    handle: 'kim-intern',
+  };
 }
 
 afterEach(cleanup);
 
 describe('list — the four states plus permission and offline', () => {
   const noop = () => {};
+
+  it.each(['light', 'dark'] as const)('X-7a shows method before status in %s', scheme => {
+    const palette = scheme === 'light' ? lightPalette : darkPalette;
+    const cases = [
+      ['oauth', 'active', '주소 연결', '활성', palette.okSurface],
+      ['oauth', 'pairing_pending', '주소 연결', '연결 대기', palette.surface],
+      ['static_bearer', 'detected', '연결 값', '감지됨', palette.warnSurface],
+      ['future', 'active', '모름', '활성', palette.okSurface],
+    ] as const;
+    const rows = cases.map(([authMode, status], i) =>
+      listItem({id: CONNECTION_ID.slice(0, -1) + i, authMode, status}),
+    );
+    const open = jest.fn();
+    render(
+      <FixedScheme scheme={scheme}>
+        <HostedConnectionsView
+          state="ready"
+          rows={rows}
+          offline={false}
+          onBack={noop}
+          onRetry={noop}
+          onOpenConnection={open}
+        />
+      </FixedScheme>,
+    );
+    cases.forEach(([, , method, status, backgroundColor], i) => {
+      const {connectionId, agentMemberId, title} = rows[i]!.row;
+      const row = screen.getByTestId(`hosted-row-${connectionId}`);
+      const first = within(row).getByTestId(`hosted-row-method-${connectionId}`);
+      const second = within(row).getByTestId(`hosted-row-chip-${connectionId}`);
+      const group = within(row).getByTestId(`hosted-row-chips-${connectionId}`);
+      expect(within(group).getAllByText(/.+/).map(text => text.props.children)).toEqual([
+        method,
+        status,
+      ]);
+      expect(group).toHaveStyle({flexDirection: 'row', gap: 4, flexShrink: 1});
+      expect(first).toHaveStyle({backgroundColor: palette.surface, flexShrink: 1});
+      expect(second).toHaveStyle({backgroundColor, flexShrink: 1});
+      expect(within(first).getByText(method).props.numberOfLines).toBe(1);
+      expect(within(second).getByText(status).props.numberOfLines).toBe(1);
+      expect(row.props.accessibilityLabel).toContain(`${method}, ${status}`);
+      expect(within(row).getByRole('button')).toBe(row);
+      fireEvent.press(row);
+      expect(open).toHaveBeenNthCalledWith(i + 1, {connectionId, agentMemberId, title});
+    });
+  });
 
   it('draws a row with the status word and its sentence, and is one a11y element', () => {
     render(
