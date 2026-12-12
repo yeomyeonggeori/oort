@@ -224,3 +224,20 @@ ADR-0217의 표를 사람 N명으로 다시 돈다.
 | L-8 목록 한도 | 두 명 가정 표·서버-1b 수용 |
 | L-9 기억 시험 수준 | D1 수용 ④ (DB 함수 직접 호출) |
 | L-10 스레드 깨움 | D6 수용 ⑩ |
+
+## 증보 2026-12-11 — D8-a 팀 AI 읽기 역할이 「읽을 글 순번」 세 열을 읽는다 (#6870)
+
+- Status: **Accepted** (2026-12-11 결정, 이슈 #6870). 보안 경계를 넓히는 변경이라 독립 보안 검수 1회(넓어지는 범위를 따로 본다)가 머지 조건이다.
+- 무엇: DB 역할 `momo_helper_read`(팀 AI 읽기 도구가 `SET LOCAL ROLE`로 쓰는 NOLOGIN · NOBYPASSRLS 역할, ADR-0201 증보 v2 H4-2)에 `channel_seq`의 **열 셋** `channel_id` · `workspace_id` · `last_readable_seq`의 **SELECT만** 준다. 역할 잠금 블록 `helper-read-channel-seq`가 새 migration과 두 역할 SQL 파일에 글자 그대로 같이 있다.
+- 왜: D8의 빈 그룹 DM 숨김이 사람 검색 함수(`search_messages`)에도 들어가면서(#6485) 그 함수가 `channel_seq.last_readable_seq`를 읽는다. 팀 AI 읽기 도구는 같은 함수를 이 역할로 부르는데, 이 역할의 표 목록에 `channel_seq`가 없어 팀 AI의 「메시지 찾기」가 `permission denied`로 막혔다(닫힌 쪽 실패라 새는 것은 없었다).
+- 지키는 것:
+  - `last_seq`(채널 머리 순번)는 주지 않는다. 표 단위 권한은 0이다.
+  - 쓰기(INSERT · UPDATE · DELETE · TRUNCATE · REFERENCES · TRIGGER)는 0이다.
+  - `channel_seq`의 RLS(ENABLE · FORCE)와 `ws_isolation` 정책은 그대로다. 이 역할은 NOBYPASSRLS라 자기 공간(`app.workspace_id`)의 행만 읽는다.
+  - 다른 역할의 권한은 바꾸지 않는다. 새 역할 · 새 BYPASSRLS 역할은 0개다.
+- 넓어지는 범위(정확히): 권한만 보면 이 역할은 **자기 공간의 모든 채널**(비공개 · 남의 DM 포함)의 `last_readable_seq` 숫자를 읽을 수 있다. 행 단위로 채널을 거르는 정책은 공간 격리 하나뿐이기 때문이다. 「요청자가 볼 수 있는 채널의 숫자만」은 **고정된 질의**가 지킨다: 검색 질의는 `channel_seq`를 요청자의 `membership` 행에 묶인 `LATERAL` 안에서만 붙이고(`SEARCH_VISIBLE_CHANNELS_HEAD`), 그 결과로 숫자 자체를 돌려주지 않는다(숨길지 판정에만 쓴다). 도구 SQL은 코드에 고정돼 있고 모델이 SQL을 고르지 못한다. 이 역할로 도는 다른 문장 중 `channel_seq`를 읽는 곳은 없다(검색 하나).
+- 고르지 않은 두 길:
+  - ㉠-1 도우미 검색에서만 숨김 조건을 뺀다 — 사람 검색이 숨기는 빈 그룹 DM의 시스템 줄이 팀 AI에게는 보이게 되어 D8의 계약이 줄어든다.
+  - ㉠-2 숨김 판정을 `message` 존재 검사로 바꾼다 — 모든 사람의 검색 질의 계획이 바뀐다(그 CTE 주석이 막으려는 계획 뒤집힘). 권한 변화는 0이지만 위험이 더 크다.
+- 검증: 운영 준비 경로(역할 파일 → migration → 역할 파일)에서 이 역할의 `channel_seq` 권한이 정확히 세 열 × SELECT이고 표 단위 · 쓰기 · `last_seq` · `SELECT *` 가 42501로 거절되며, 자기 공간 행은 읽히고(양성 대조) 다른 공간 행은 0인지 잰다. 도구 쪽에서는 요청자가 멤버가 아닌 공개 채널 · 비공개 채널 · 다른 공간의 글이 검색 결과와 오류 글에 0이고 요청자의 채널은 찾아지는지 잰다. 시험 이름과 실측은 PR 본문이 정본이다.
+- `channel_seq`는 `lockdown_tables.d`(표 전체를 역할마다 잠그는 목록)에 넣지 않는다. 그 목록은 API · 릴레이 · 워커가 다 읽고 쓰는 표를 「잠금이 사라짐」으로 거절하고, 그 표를 잠그면 다른 역할의 권한이 바뀌어 이 증보의 범위를 넘는다. 대신 위 전용 시험이 이 역할의 열 권한을 못 박는다.

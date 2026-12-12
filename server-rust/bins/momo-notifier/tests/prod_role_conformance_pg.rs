@@ -24,6 +24,7 @@
 //! |---|---|
 //! | `every_notifier_job_iteration_runs_as_its_production_role` | drop a notifier GRANT the job needs (e.g. `work_session_share`, or #5594's `work_permission_request` read), move a write back onto the notifier pool, or widen #5614's column grant (table SELECT/UPDATE opens the owner-only `preview`) |
 //! | `the_notifier_role_has_no_delete_and_no_table_it_does_not_name` | add DELETE / `ALL TABLES` for `momo_notifier` |
+//! | `the_helper_read_role_reads_three_channel_seq_columns_of_its_own_workspace_only` (#6870, ADR-0221 증보 D8-a) | widen the `helper-read-channel-seq` grant (`last_seq`, table-level SELECT, a write), drop it (the positive read goes red), or drop FORCE / the `ws_isolation` policy on `channel_seq` |
 //! | `a_hosted_work_run_push_and_run_status_trigger_run_as_the_notifier_role` (#3553) | drop `GRANT SELECT (workspace_id, agent_member_id) ON hosted_agent_connection` — the push judgment `wrun` arm and the migration-120 `agent_run` trigger both read it |
 //! | `a_hosted_work_run_push_and_run_status_trigger_run_as_the_notifier_role` (#3740) | drop `GRANT SELECT, INSERT ON agent_run_event TO momo_notifier` — the migration-128 ledger trigger appends as the invoking role (verified red: `permission denied for table agent_run_event`) |
 //! | `an_approval_audience_is_judged_as_the_production_notifier_role` (ADR-0204 D7, #3928) | drop `GRANT SELECT (workspace_id, member_id, role) ON workspace_membership` — `may_approve_in_tx` reads it for every role-gated card (verified red: `permission denied for table workspace_membership`); or drop the `agent` / `work_host` SELECT the agent-owner and host-owner arms read |
@@ -1791,6 +1792,188 @@ async fn the_notifier_role_has_no_delete_and_no_table_it_does_not_name() {
     assert!(
         offenders.is_empty(),
         "momo_notifier holds privileges it must never have: {offenders:?}"
+    );
+}
+
+/// #6870 (ADR-0221 증보 2026-12-11 D8-a, block `helper-read-channel-seq`): on the production
+/// provisioning path (runtime roles file → migrations → runtime roles file — the team AI suites run
+/// the dev file instead), the team AI's read role holds `channel_seq` by column only: SELECT on
+/// `channel_id`, `workspace_id`, `last_readable_seq` and nothing else — no `last_seq`, no
+/// table-level privilege, no write. RLS stays ENABLE + FORCE with the one `ws_isolation` policy, so
+/// under the role the own workspace's row is read (positive control) and another workspace's is not.
+#[tokio::test]
+#[ignore = "needs a pgvector/pg18 superuser DB (DATABASE_URL); creates and drops a database"]
+async fn the_helper_read_role_reads_three_channel_seq_columns_of_its_own_workspace_only() {
+    async fn as_helper_read(
+        su: &PgPool,
+        workspace: Uuid,
+        statement: &str,
+    ) -> Result<Vec<(Uuid, Uuid, i64)>, sqlx::Error> {
+        let mut tx = su.begin().await?;
+        sqlx::query("SET LOCAL ROLE momo_helper_read")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(workspace.to_string())
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query_as(statement).fetch_all(&mut *tx).await;
+        tx.rollback().await?;
+        rows
+    }
+
+    let db = ProdDb::create().await;
+    let table_privs: Vec<String> = sqlx::query_scalar(
+        "SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p \
+          WHERE has_table_privilege('momo_helper_read', 'public.channel_seq', p) ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("table privilege scan");
+    let column_privs: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s', a.attname, p.priv) \
+           FROM pg_attribute a \
+           CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS p(priv) \
+          WHERE a.attrelid = 'public.channel_seq'::regclass AND a.attnum > 0 AND NOT a.attisdropped \
+            AND has_column_privilege('momo_helper_read', a.attrelid, a.attnum, p.priv) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("column privilege scan");
+    let (rls_on, rls_forced): (bool, bool) = sqlx::query_as(
+        "SELECT relrowsecurity, relforcerowsecurity FROM pg_class \
+          WHERE oid = 'public.channel_seq'::regclass",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("rls flags");
+    let policies: Vec<String> = sqlx::query_scalar(
+        "SELECT polname::text FROM pg_policy WHERE polrelid = 'public.channel_seq'::regclass ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("policies");
+
+    let (ws_a, ws_b, ch_a, ch_b) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    for (ws, ch) in [(ws_a, ch_a), (ws_b, ch_b)] {
+        for statement in [
+            "INSERT INTO workspace (id, slug, name) VALUES ($1, $1::text, $1::text)",
+            "INSERT INTO channel (id, workspace_id, kind, name) \
+             VALUES ($2, $1, 'public', 'c6870-' || left(replace($2::text, '-', ''), 8))",
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq, last_readable_seq) \
+             VALUES ($2, $1, 5, 3)",
+        ] {
+            sqlx::query(statement)
+                .bind(ws)
+                .bind(ch)
+                .execute(&db.su)
+                .await
+                .unwrap_or_else(|error| panic!("seed {statement}: {error}"));
+        }
+    }
+    let own = as_helper_read(
+        &db.su,
+        ws_a,
+        "SELECT channel_id, workspace_id, last_readable_seq FROM channel_seq ORDER BY 1",
+    )
+    .await;
+    let foreign = as_helper_read(
+        &db.su,
+        ws_a,
+        &format!(
+            "SELECT channel_id, workspace_id, last_readable_seq FROM channel_seq WHERE workspace_id = '{ws_b}'"
+        ),
+    )
+    .await;
+    let mut refused = Vec::new();
+    for statement in [
+        "SELECT channel_id, workspace_id, last_seq::bigint FROM channel_seq".to_string(),
+        "SELECT channel_id, workspace_id, last_readable_seq FROM channel_seq WHERE last_seq > 0"
+            .to_string(),
+        "SELECT * FROM channel_seq".to_string(),
+        "UPDATE channel_seq SET last_readable_seq = last_readable_seq WHERE false \
+         RETURNING channel_id, workspace_id, last_readable_seq"
+            .to_string(),
+        format!(
+            "INSERT INTO channel_seq (channel_id, workspace_id, last_seq) \
+             VALUES (gen_random_uuid(), '{ws_a}', 0) \
+             RETURNING channel_id, workspace_id, last_readable_seq"
+        ),
+        "DELETE FROM channel_seq WHERE false RETURNING channel_id, workspace_id, last_readable_seq"
+            .to_string(),
+    ] {
+        let outcome = as_helper_read(&db.su, ws_a, &statement).await;
+        let code = outcome
+            .as_ref()
+            .err()
+            .and_then(|error| error.as_database_error())
+            .and_then(|error| error.code())
+            .map(|code| code.to_string());
+        refused.push((statement, code));
+    }
+    let truncate = {
+        let mut tx = db.su.begin().await.expect("begin");
+        sqlx::query("SET LOCAL ROLE momo_helper_read")
+            .execute(&mut *tx)
+            .await
+            .expect("set role");
+        let outcome = sqlx::query("TRUNCATE channel_seq").execute(&mut *tx).await;
+        let _ = tx.rollback().await;
+        outcome.err().and_then(|error| {
+            error
+                .as_database_error()
+                .and_then(|e| e.code())
+                .map(|c| c.to_string())
+        })
+    };
+    db.finish().await;
+
+    assert!(
+        table_privs.is_empty(),
+        "momo_helper_read must hold no table-level privilege on channel_seq: {table_privs:?}"
+    );
+    assert_eq!(
+        column_privs,
+        vec![
+            "channel_id:SELECT".to_string(),
+            "last_readable_seq:SELECT".to_string(),
+            "workspace_id:SELECT".to_string(),
+        ],
+        "momo_helper_read holds exactly three column SELECTs on channel_seq"
+    );
+    assert!(rls_on && rls_forced, "channel_seq keeps RLS ENABLE + FORCE");
+    assert_eq!(
+        policies,
+        vec!["ws_isolation".to_string()],
+        "channel_seq keeps its one ws_isolation policy"
+    );
+    assert_eq!(
+        own.expect("the three columns are readable under the role"),
+        vec![(ch_a, ws_a, 3)],
+        "positive control: the own workspace's row and only that row"
+    );
+    assert_eq!(
+        foreign.expect("an RLS-filtered read is not an error"),
+        Vec::new(),
+        "another workspace's channel_seq row is invisible under the role"
+    );
+    for (statement, code) in refused {
+        assert_eq!(
+            code.as_deref(),
+            Some("42501"),
+            "momo_helper_read must be refused: {statement}"
+        );
+    }
+    assert_eq!(
+        truncate.as_deref(),
+        Some("42501"),
+        "momo_helper_read must be refused: TRUNCATE channel_seq"
     );
 }
 
