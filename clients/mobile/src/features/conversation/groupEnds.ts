@@ -1,3 +1,4 @@
+import type {bubbleLayout, BubbleLayoutRow} from '@momo/core/features/timeline/bubbleLayout';
 import type {Message} from '@momo/core/lib/api';
 import {hasRenderableBody} from '@momo/core/features/timeline/bodySlot';
 import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
@@ -111,29 +112,47 @@ export function mineTimeHost(facts: {
   return null;
 }
 
-export type WithGroupEnd<T> = T & {endsGroup?: boolean; sideTime?: SideTimeSpot | null};
+export type PhoneShape = Pick<NonNullable<ReturnType<typeof bubbleLayout>[number]>, 'corners' | 'shapePosition'>;
+
+export function samePhoneShape(left?: PhoneShape, right?: PhoneShape): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.shapePosition !== right.shapePosition) return false;
+  const a = left.corners;
+  const b = right.corners;
+  return a.topLeft === b.topLeft && a.topRight === b.topRight &&
+    a.bottomLeft === b.bottomLeft && a.bottomRight === b.bottomRight;
+}
+
+export type WithGroupEnd<T> = T & {shape?: PhoneShape; endsGroup?: boolean; sideTime?: SideTimeSpot | null};
 
 /** 항목 → (그때의 `endsGroup` · `sideTime`, 만든 객체). 원래 항목이 버려지면 함께 버려진다. */
-export type GroupEndCache = WeakMap<object, {ends: boolean; at: SideTimeSpot | null; out: object}>;
+export type GroupEndCache = WeakMap<object, {shape?: PhoneShape; ends: boolean; at: SideTimeSpot | null; out: object}>;
 
 export function withGroupEnds<T extends EndCandidate>(
   items: readonly T[],
   cache: GroupEndCache,
   /** 남의 글의 시각 줄(#6188). 안 주면 `sideTime` 을 붙이지 않는다. */
   chunkOf?: (message: Message) => boolean,
+  layout?: {rows: BubbleLayoutRow[]; shapes: ReturnType<typeof bubbleLayout>},
 ): WithGroupEnd<T>[] {
   // 다음으로 보이는 항목(대기 서버 사본은 건너뛴다).
   const out: WithGroupEnd<T>[] = new Array(items.length);
   let next: T | undefined;
+  let visible = layout?.rows.length ?? 0;
+  let trailingCard = false;
   // 지금 걷는 묶음에서 이 줄보다 아래 줄이 이미 덩어리를 가졌는가(아래에서 위로 걷는다).
   let chunkBelow = false;
   for (let i = items.length - 1; i >= 0; i -= 1) {
     const item = items[i];
-    if (isStandbyItem(item) || (item.kind !== 'message' && item.kind !== 'pending')) {
+    const standby = isStandbyItem(item);
+    if (!standby) visible -= 1;
+    if (standby || (item.kind !== 'message' && item.kind !== 'pending')) {
       out[i] = item;
-      if (!isStandbyItem(item)) next = item;
+      if (!standby) next = item;
       continue;
     }
+    const shape = layout?.shapes[visible] ?? undefined;
+    const row = layout?.rows[visible];
     const ends = next === undefined || !opensNothing(next);
     let at: SideTimeSpot | null = null;
     if (chunkOf !== undefined) {
@@ -145,12 +164,20 @@ export function withGroupEnds<T extends EndCandidate>(
         at = 'head';
       }
     }
+    // 같은 분 끝의 넓은 카드들은 시각을 앞 말풍선에 넘긴다. 카드뿐이면 머리 줄에 남긴다.
+    const fullCard = row?.kind === 'message' && row.content === 'fullCard';
+    if (ends) trailingCard = fullCard;
     const hit = cache.get(item);
-    if (hit !== undefined && hit.ends === ends && hit.at === at) {
+    // 인용 머리가 따로 선 카드라면 그 머리가 마지막 말풍선이다.
+    const showTime = fullCard
+      ? trailingCard && (at === 'chunk' || !!item.startsGroup)
+      : trailingCard || (shape?.showTime ?? ends);
+    if (!fullCard || at === 'chunk') trailingCard = false;
+    if (hit !== undefined && samePhoneShape(hit.shape, shape) && hit.ends === showTime && hit.at === at) {
       out[i] = hit.out as WithGroupEnd<T>;
     } else {
-      const made = chunkOf === undefined ? {...item, endsGroup: ends} : {...item, endsGroup: ends, sideTime: at};
-      cache.set(item, {ends, at, out: made});
+      const made = {...item, shape, endsGroup: showTime, ...(chunkOf && {sideTime: at})};
+      cache.set(item, {shape, ends: showTime, at, out: made});
       out[i] = made;
     }
     next = item;

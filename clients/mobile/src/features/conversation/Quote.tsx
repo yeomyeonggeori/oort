@@ -1,3 +1,4 @@
+import type {PhoneShape} from './groupEnds';
 import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {
   QUOTE_CANCEL_KEY,
@@ -155,6 +156,7 @@ export function QuoteBlock({
   colors,
   divider = false,
   radius = 0,
+  corners,
 }: {
   block: QuoteBlockModel;
   directory: Directory;
@@ -169,6 +171,7 @@ export function QuoteBlock({
    * 띠가 모서리를 따라간다. 아래에 본문이 없으면(`divider` 없음: 머리뿐인 말풍선) 아래 두 모서리도 같은 반경이다.
    */
   radius?: number;
+  corners?: PhoneShape['corners'];
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -182,10 +185,10 @@ export function QuoteBlock({
   const label = quoteHeadLabel(block, directory, formatMessage);
   const headStyle = [
     styles.head,
-    {backgroundColor: c.fill, borderTopLeftRadius: radius, borderTopRightRadius: radius},
+    {backgroundColor: c.fill, borderTopLeftRadius: corners?.topLeft ?? radius, borderTopRightRadius: corners?.topRight ?? radius},
     divider
       ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line}
-      : {borderBottomLeftRadius: radius, borderBottomRightRadius: radius},
+      : {borderBottomLeftRadius: corners?.bottomLeft ?? radius, borderBottomRightRadius: corners?.bottomRight ?? radius},
   ];
   const inner = (
     <>

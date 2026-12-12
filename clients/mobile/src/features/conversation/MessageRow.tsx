@@ -134,7 +134,7 @@ import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {threadDraftKey, useDraftFilled} from './drafts';
 import {BubblePress, MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
-import {bodyHasBubble, holdsSideChunk, mineTimeHost, standaloneQuoteHead, type SideTimeSpot} from './groupEnds';
+import {bodyHasBubble, holdsSideChunk, mineTimeHost, standaloneQuoteHead, samePhoneShape, type PhoneShape, type SideTimeSpot} from './groupEnds';
 import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
 import {LinkActionSheet} from './LinkActionSheet';
@@ -395,6 +395,19 @@ import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
  * 패딩이 절반씩 문다. 시험이 상한(8)을 지킨다 — 다시 벌어지면 빨개진다.
  */
 const CONTINUATION_GAP = 6;
+
+// 묶음 바깥과 목록 끝은 기존 여백을 지키고 맞닿는 두 행만 간격을 나눠 갖는다.
+function startsShape(startsGroup: boolean, shape?: PhoneShape) {
+  return shape ? shape.shapePosition === 'first' || shape.shapePosition === 'single' : startsGroup;
+}
+
+function joinedPadding(shape?: PhoneShape) {
+  if (!shape || shape.shapePosition === 'single') return undefined;
+  const half = CONV.bubbleGap / 2;
+  if (shape.shapePosition === 'first') return {paddingBottom: half};
+  if (shape.shapePosition === 'last') return {paddingTop: half};
+  return {paddingVertical: half};
+}
 
 /**
  * 이어지는 행의 느린 전송 시계가 아바타 칸에서 서는 높이(#4455): 말풍선 첫 줄의 가운데. 본문 줄 높이는 글자 배율
@@ -2475,6 +2488,7 @@ export interface MessageRowActions {
 export interface MessageRowProps {
   message: Message;
   startsGroup: boolean;
+  shape?: PhoneShape;
   /**
    * 이 행이 묶음(같은 사람 · 같은 분)의 **마지막 줄**인가 (#6187). 내 글은 이 줄에만 시각이 선다(말풍선 왼쪽 아래 칸). 목록이 다음 줄을 보고
    * 정한다(`groupEnds.ts`). 안 주면(단독 행을 세우는 표면) 마지막 줄로 읽는다 — 시각을 지어 빼지 않는다.
@@ -2707,6 +2721,7 @@ function delegateSourceBody(
 function MessageRowInner({
   message,
   startsGroup,
+  shape,
   endsGroup = true,
   sideTime: sideTimeSpot,
   directory,
@@ -3657,7 +3672,7 @@ function MessageRowInner({
       style={[
         styles.row,
         // 대기 중인 서버 사본은 위 여백도 지지 않는다 — 레이아웃에 0 을 낸다(메아리가 아직 그 자리를 지킨다).
-        startsGroup && !standby && styles.rowStartsGroup,
+        !standby && startsShape(startsGroup, shape) && styles.rowStartsGroup,
         standby && styles.rowStandby,
         // 착지 틴트는 **그릇**이 입는다. 그릇 상자가 곧 강조 면이다 — 화면 끝에서
         // `ROW_FACE.outer` 떨어지고 모서리가 둥글다(눌림 면·물러나는 덮개와 같은 상자,
@@ -3684,6 +3699,7 @@ function MessageRowInner({
         disabled={actions === undefined}
         style={({pressed}) => [
           styles.rowInner,
+          joinedPadding(shape),
           // 칸의 예약은 **여기 한 곳**이다 (design-review M-1) — 아래
           // `rowAvatarReserve` 주석이 왜 자식이 아니라 그릇인지 든다. DS2-4 에서
           // 오른쪽 시각 칸이 사라지고 아바타 칸 하나가 남았다(연속 행 시각은 #3386 에서 접었다).
@@ -3775,7 +3791,7 @@ function MessageRowInner({
             side={sideMine ? 'start' : 'end'}
             bleed={sideMine ? mineBleed : 0}
             trailing={sideMine ? (mineHost === 'quote' ? sideMeta : null) : otherHost === 'quote' ? otherTime : null}>
-            <QuoteHeadBubble quoteHead={quoteHeadSpec} bubble={rowBubble} />
+            <QuoteHeadBubble corners={shape?.corners} quoteHead={quoteHeadSpec} bubble={rowBubble} />
           </Capped>
         ) : null}
 
@@ -3797,6 +3813,7 @@ function MessageRowInner({
               // 본문에 걸어 두었더니 본문이 첫 자식이 아닌 행마다 구멍이었다
               // (design-review M-1).
               <MessageBody
+                corners={shape?.corners}
                 body={body}
                 directory={directory}
                 selfMemberId={actions?.myMemberId}
@@ -4365,6 +4382,7 @@ function sameIds(a: readonly string[] | undefined, b: readonly string[] | undefi
 export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   message: true,
   startsGroup: true,
+  shape: true,
   endsGroup: true,
   sideTime: true,
   directory: true,
@@ -4438,6 +4456,7 @@ export function sameMessageRowProps(
   return (
     a.message === b.message &&
     a.startsGroup === b.startsGroup &&
+    samePhoneShape(a.shape, b.shape) &&
     // 넷째 글이 같은 분에 붙으면 셋째 줄의 시각이 그 줄로 옮겨 간다 — 이 값이 바뀐 행은 다시 그려져야 한다(#6187).
     a.endsGroup === b.endsGroup &&
     // 남의 글도 같은 분에 새 글이 붙으면 시각이 그 줄로 옮겨 간다(#6188).
@@ -4754,6 +4773,7 @@ export function PendingRow({
   marked,
   settling = false,
   startsGroup,
+  shape,
   endsGroup = true,
   directory,
   quote,
@@ -4773,6 +4793,7 @@ export function PendingRow({
   marked?: Set<string>;
   settling?: boolean;
   startsGroup: boolean;
+  shape?: PhoneShape;
   /** 묶음의 마지막 줄인가(#6187) — 서버 사본(`MessageRow` 의 같은 이름)과 같은 규칙으로 이 줄에만 시각이 선다. */
   endsGroup?: boolean;
   directory: Directory;
@@ -5051,7 +5072,7 @@ export function PendingRow({
     <Animated.View
       style={[
         styles.row,
-        startsGroup && styles.rowStartsGroup,
+        startsShape(startsGroup, shape) && styles.rowStartsGroup,
         arrival !== null && {transform: [{translateY: arrival.translateY}]},
       ]}
       onLayout={arrival !== null ? onArriveLayout : undefined}
@@ -5060,7 +5081,7 @@ export function PendingRow({
           행의 존재 이유가 「서버 사본이 대체할 때 글이 다시 흐르지 않게」이고,
           왼쪽 들여쓰기가 다르면 그 흐름이 정확히 여기서 일어난다 (감사 M-12 가
           좌우 여백에 대해 잡은 것과 같은 결함이다). */}
-      <View style={[styles.rowInner, styles.rowAvatarReserve]}>
+      <View style={[styles.rowInner, joinedPadding(shape), styles.rowAvatarReserve]}>
         {startsGroup && !sideMine ? (
           <View style={styles.rowAvatar}>
             <Avatar directory={directory} memberId={pending.authorMemberId} size={CONV.avatar} ground="muted" />
@@ -5093,7 +5114,7 @@ export function PendingRow({
             side="start"
             bleed={mineBleed}
             trailing={mineHost === 'quote' ? sideMeta : null}>
-            <QuoteHeadBubble quoteHead={echoQuoteHead} bubble="mine" muted={failed} />
+            <QuoteHeadBubble corners={shape?.corners} quoteHead={echoQuoteHead} bubble="mine" muted={failed} />
           </Capped>
         ) : null}
         {/* Same anatomy as a confirmed row: the text must not re-flow when the
@@ -5106,6 +5127,7 @@ export function PendingRow({
             nothing to read (`hasRenderableBody`, a photo-only send #4294). */}
         {hasRenderableBody(pending.body) ? (
           <MessageBody
+            corners={shape?.corners}
             body={pending.body}
             directory={directory}
             muted={failed}

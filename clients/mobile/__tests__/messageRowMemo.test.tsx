@@ -113,6 +113,7 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   requestThinking: {requestThinking: true},
   message: {message: message(2)},
   startsGroup: {startsGroup: false},
+  shape: {shape: {shapePosition: 'first', corners: {topLeft: 18, topRight: 18, bottomLeft: 4, bottomRight: 18}}},
   // #6187. 묶음의 마지막 줄인가 — 내 글은 이 줄에만 시각이 선다. 비교자가 이것을 안 보면 넷째 글이 붙어도 셋째 줄에 시각이 남는다.
   endsGroup: {endsGroup: false},
   // #6188. 남의 글의 시각이 서는 자리 — 같은 분에 넷째 글이 붙으면 셋째 줄이 시각을 내려놓는다. 비교자가 이것을 안 보면 시각이 두 줄에 남는다.
