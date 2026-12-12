@@ -51,6 +51,11 @@ Run `scripts/oort upgrade` (or `scripts/self_host_env.sh --ensure-managed-keys`)
 the key already in use; it re-issues nothing."
     )]
     MissingWebhookMasterKey(&'static str),
+    /// #6942: two root secrets in [`distinct_server_secrets`] hold the same value. Carries the
+    /// two environment **names** only — there is no room for a value, so neither the refusal nor
+    /// the boot log can echo one.
+    #[error("invalid security config: {0} must not reuse {1}")]
+    SecretReuse(&'static str, &'static str),
 }
 
 /// Everything the server needs to boot.
@@ -3339,6 +3344,91 @@ impl ModelVaultSealClientConfig {
     }
 }
 
+/// ADR-0234 D1 · H2 · ADR-0205 D1 · ADR-0228 D4 (#6942) — the root secrets `momo-server` holds
+/// that must **all** hold different values, as one list.
+///
+/// Each surface's own `boot_error` was written against the secrets that existed when it landed,
+/// so two surfaces that landed apart never compared each other (the status token and the model
+/// vault's internal auth key). This list is compared pair by pair in
+/// [`first_reused_secret_pair`]: a secret added here is checked against every other one without
+/// anyone writing a new pair by hand.
+///
+/// Order is the order a refusal names them in: the later name "must not reuse" the earlier one.
+/// `jwt_secret` is the resolved `JWT_HMAC` (or its `MOMO_JWT_SECRET` fallback); the webhook keys
+/// are the resolved [`WebhookSettings`] values, never a re-read of the environment (#2066).
+pub fn distinct_server_secrets<'a>(
+    jwt_secret: &'a str,
+    webhook: &'a WebhookSettings,
+    provider_link_master_key: Option<&'a str>,
+    github_app_master_key: Option<&'a str>,
+    model_vault_internal_auth_key: Option<&'a str>,
+    status_token: Option<&'a str>,
+) -> Vec<(&'static str, Option<&'a str>)> {
+    vec![
+        ("JWT_HMAC", Some(jwt_secret)),
+        (
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            Some(webhook.outbound_master_key.as_str()),
+        ),
+        (
+            "WEBHOOK_INGRESS_MASTER_KEY",
+            Some(webhook.ingress_master_key.as_str()),
+        ),
+        ("PROVIDER_LINK_MASTER_KEY", provider_link_master_key),
+        ("GITHUB_APP_MASTER_KEY", github_app_master_key),
+        (
+            "MODEL_VAULT_INTERNAL_AUTH_KEY",
+            model_vault_internal_auth_key,
+        ),
+        ("OORT_STATUS_TOKEN", status_token),
+    ]
+}
+
+/// ADR-0004 증보 4 D2(a): while an installation migrates, either webhook master key may still be
+/// a copy of `JWT_HMAC` (boot warns, see [`WebhookSettings::reuses_jwt_secret`]). Inside this
+/// set, a pair is allowed only when the shared value **is** the JWT secret — so ingress ==
+/// outbound stays refused unless both are that copy, exactly as [`WebhookSettings::boot_error`].
+const JWT_WEBHOOK_MIGRATION_WINDOW: [&str; 3] = [
+    "JWT_HMAC",
+    "OUTBOUND_WEBHOOK_MASTER_KEY",
+    "WEBHOOK_INGRESS_MASTER_KEY",
+];
+
+/// The first two entries of `secrets` that hold the same value, as `(later, earlier)` **names**.
+///
+/// * An unset (`None`) or empty value equals nothing — two secrets an operator never set are
+///   not a reuse.
+/// * Values are compared with [`constant_time_eq`]; the result carries names only, so neither a
+///   refusal nor a log line built from it can echo a value.
+pub fn first_reused_secret_pair(
+    secrets: &[(&'static str, Option<&str>)],
+) -> Option<(&'static str, &'static str)> {
+    let jwt = secrets
+        .iter()
+        .find(|(name, _)| *name == "JWT_HMAC")
+        .and_then(|(_, value)| *value);
+    for (i, (earlier, earlier_value)) in secrets.iter().enumerate() {
+        let Some(earlier_value) = earlier_value.filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        for (later, later_value) in &secrets[i + 1..] {
+            let Some(later_value) = later_value.filter(|value| !value.is_empty()) else {
+                continue;
+            };
+            if !constant_time_eq(earlier_value, later_value) {
+                continue;
+            }
+            let migration_copy = JWT_WEBHOOK_MIGRATION_WINDOW.contains(earlier)
+                && JWT_WEBHOOK_MIGRATION_WINDOW.contains(later)
+                && jwt.is_some_and(|jwt| constant_time_eq(jwt, earlier_value));
+            if !migration_copy {
+                return Some((*later, *earlier));
+            }
+        }
+    }
+    None
+}
+
 /// Default public `GET /v1/status` response cache TTL (seconds, ADR-0234 P1).
 pub const DEFAULT_STATUS_CACHE_SECONDS: u64 = 5;
 
@@ -4019,6 +4109,20 @@ impl Config {
             github.master_key.as_deref(),
         ) {
             return Err(ConfigError::InvalidSecurity(message));
+        }
+
+        // #6942: every root secret against every other, from one list. The per-surface checks
+        // above keep their sentences and run first; this catches the pairs none of them was
+        // written to see (the status token was checked before the vault key was even parsed).
+        if let Some((secret, reused)) = first_reused_secret_pair(&distinct_server_secrets(
+            &jwt_secret,
+            &webhook,
+            settings.provider_link_master_key.as_deref(),
+            github.master_key.as_deref(),
+            model_vault_seal.internal_auth_key.as_deref(),
+            status.token.as_deref(),
+        )) {
+            return Err(ConfigError::SecretReuse(secret, reused));
         }
 
         // ADR-0146 개정 (#3022): a signature requirement nobody can meet.
@@ -6708,5 +6812,262 @@ mod tests {
                 "expected InvalidSecurity naming {env_key}, got {err}"
             );
         }
+    }
+    /// #6942 — the list is written out here by hand, **not** read from
+    /// [`distinct_server_secrets`], so dropping a secret from the production list turns this red.
+    const EXPECTED_DISTINCT_SECRETS: [&str; 7] = [
+        "JWT_HMAC",
+        "OUTBOUND_WEBHOOK_MASTER_KEY",
+        "WEBHOOK_INGRESS_MASTER_KEY",
+        "PROVIDER_LINK_MASTER_KEY",
+        "GITHUB_APP_MASTER_KEY",
+        "MODEL_VAULT_INTERNAL_AUTH_KEY",
+        "OORT_STATUS_TOKEN",
+    ];
+
+    /// Seven distinct values, in [`EXPECTED_DISTINCT_SECRETS`] order.
+    const DISTINCT_6942: [&str; 7] = [
+        "jwt-6942-Qm4rX9sTk2vL7nB3cF6hJ1kD5zY0aE",
+        "outbound-6942-Wq8eR5tY2uI9oP3aS6dF1gH4jK7",
+        "ingress-6942-Zx3cV8bN1mQ6wE9rT2yU5iO7pA4s",
+        "provider-6942-Lk5jH2gF8dS3aP9oI6uY1tR4eW7q",
+        "github-6942-Mn7bV4cX1zL8kJ5hG2fD9sA6pO3iU",
+        "vault-6942-Tr2eW9qA6sD3fG8hJ5kL1zX4cV7bN",
+        "status-6942-Yu6iO3pA9sD2fG5hJ8kL4zX1cV7bNm",
+    ];
+
+    fn secrets_6942(values: [Option<&str>; 7]) -> Vec<(&'static str, Option<String>)> {
+        let webhook = WebhookSettings {
+            outbound_master_key: values[1].unwrap_or_default().to_string(),
+            ingress_master_key: values[2].unwrap_or_default().to_string(),
+            ..WebhookSettings::default()
+        };
+        distinct_server_secrets(
+            values[0].unwrap_or_default(),
+            &webhook,
+            values[3],
+            values[4],
+            values[5],
+            values[6],
+        )
+        .into_iter()
+        .map(|(name, value)| (name, value.map(str::to_string)))
+        .collect()
+    }
+
+    fn reused_6942(values: [Option<&str>; 7]) -> Option<(&'static str, &'static str)> {
+        let owned = secrets_6942(values);
+        let borrowed: Vec<(&'static str, Option<&str>)> = owned
+            .iter()
+            .map(|(name, value)| (*name, value.as_deref()))
+            .collect();
+        first_reused_secret_pair(&borrowed)
+    }
+
+    #[test]
+    fn the_distinct_secret_list_names_every_root_secret() {
+        let names: Vec<&str> = secrets_6942(DISTINCT_6942.map(Some))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, EXPECTED_DISTINCT_SECRETS);
+        // Every name carries its own value through (a slot wired to the wrong input is red).
+        for ((name, value), expected) in secrets_6942(DISTINCT_6942.map(Some))
+            .into_iter()
+            .zip(DISTINCT_6942)
+        {
+            assert_eq!(
+                value.as_deref(),
+                Some(expected),
+                "{name} carries its own value"
+            );
+        }
+    }
+
+    /// Positive control: all different boots; unset and empty values are never "the same".
+    #[test]
+    fn distinct_or_unset_secrets_pass() {
+        assert_eq!(reused_6942(DISTINCT_6942.map(Some)), None);
+        // Every optional secret unset (the webhook pair stays required and distinct).
+        let mut unset = DISTINCT_6942.map(Some);
+        for slot in [3, 4, 5, 6] {
+            unset[slot] = None;
+        }
+        assert_eq!(reused_6942(unset), None);
+        // Two empty values are not a reuse.
+        let mut empty = DISTINCT_6942.map(Some);
+        empty[5] = Some("");
+        empty[6] = Some("");
+        assert_eq!(reused_6942(empty), None);
+    }
+
+    /// Every pair, both members set to the same value, refuses — naming both, never the value.
+    #[test]
+    fn every_pair_of_root_secrets_must_differ() {
+        for earlier in 0..DISTINCT_6942.len() {
+            for later in earlier + 1..DISTINCT_6942.len() {
+                let mut values = DISTINCT_6942.map(Some);
+                values[later] = values[earlier];
+                let (a, b) = (
+                    EXPECTED_DISTINCT_SECRETS[later],
+                    EXPECTED_DISTINCT_SECRETS[earlier],
+                );
+                // ADR-0004 증보 4 D2(a): a webhook key copied from JWT_HMAC is the migration
+                // window, asserted on its own below.
+                if earlier == 0 && (later == 1 || later == 2) {
+                    assert_eq!(reused_6942(values), None, "{a} = {b} is the D2(a) window");
+                    continue;
+                }
+                assert_eq!(reused_6942(values), Some((a, b)), "{a} = {b} must refuse");
+                let message = ConfigError::SecretReuse(a, b).to_string();
+                assert_eq!(
+                    message,
+                    format!("invalid security config: {a} must not reuse {b}")
+                );
+                assert!(!message.contains(DISTINCT_6942[earlier]));
+            }
+        }
+    }
+
+    /// The pair this issue is about, by name.
+    #[test]
+    fn the_status_token_and_the_vault_internal_auth_key_must_differ() {
+        let mut values = DISTINCT_6942.map(Some);
+        values[6] = values[5];
+        assert_eq!(
+            reused_6942(values),
+            Some(("OORT_STATUS_TOKEN", "MODEL_VAULT_INTERNAL_AUTH_KEY"))
+        );
+        // The per-surface checks pass this same configuration: the list is what sees it.
+        let webhook = WebhookSettings {
+            outbound_master_key: DISTINCT_6942[1].to_string(),
+            ingress_master_key: DISTINCT_6942[2].to_string(),
+            ..WebhookSettings::default()
+        };
+        let status = StatusSettings {
+            enabled: true,
+            token: Some(DISTINCT_6942[5].to_string()),
+            ..StatusSettings::default()
+        };
+        assert_eq!(
+            status.boot_error(
+                DISTINCT_6942[0],
+                &webhook,
+                Some(DISTINCT_6942[3]),
+                Some(DISTINCT_6942[4]),
+                &RealtimeSettings::default(),
+                &EphemeralSettings::default(),
+                &AgentGatewaySettings::default(),
+            ),
+            None
+        );
+    }
+
+    /// ADR-0004 증보 4 D2(a) still boots; ingress = outbound refuses unless both are the JWT copy.
+    #[test]
+    fn the_webhook_jwt_migration_window_is_the_only_allowed_equality() {
+        let jwt = DISTINCT_6942[0];
+        let mut both_copies = DISTINCT_6942.map(Some);
+        both_copies[1] = Some(jwt);
+        both_copies[2] = Some(jwt);
+        assert_eq!(reused_6942(both_copies), None);
+
+        let mut shared = DISTINCT_6942.map(Some);
+        shared[2] = shared[1];
+        assert_eq!(
+            reused_6942(shared),
+            Some(("WEBHOOK_INGRESS_MASTER_KEY", "OUTBOUND_WEBHOOK_MASTER_KEY"))
+        );
+
+        // Inside the window, the other secrets may still not reuse the JWT copy.
+        let mut window_and_status = both_copies;
+        window_and_status[6] = Some(jwt);
+        assert_eq!(
+            reused_6942(window_and_status),
+            Some(("OORT_STATUS_TOKEN", "JWT_HMAC"))
+        );
+    }
+
+    /// The boot path runs the list check (a refactor that drops the call is red here).
+    #[test]
+    fn config_from_env_runs_the_distinct_secret_check() {
+        let source = include_str!("config.rs");
+        let start = source
+            .find("pub fn from_env() -> Result<Config, ConfigError> {")
+            .expect("Config::from_env");
+        let body = &source[start..];
+        let end = body.find("Ok(Config {").expect("Config::from_env body");
+        let body = &body[..end];
+        assert!(body.contains("first_reused_secret_pair(&distinct_server_secrets("));
+        assert!(body.contains("model_vault_seal.internal_auth_key.as_deref(),"));
+        assert!(body.contains("status.token.as_deref(),"));
+        assert!(body.contains("Err(ConfigError::SecretReuse(secret, reused))"));
+    }
+
+    /// #6942 — a tripwire for a secret this file reads but the list does not hold. Every
+    /// whole-literal ALL_CAPS name in this file that says SECRET, KEY, HMAC or TOKEN must sit in
+    /// exactly one place: the list ([`distinct_server_secrets`]), [`UNLISTED_SECRETS_6942`] (a
+    /// secret deliberately left out, with its reason), or [`NOT_SECRETS_6942`]. A new secret
+    /// read is red here until someone decides which.
+    ///
+    /// `MODEL_VAULT_INTERNAL_AUTH_KEY` is read through a `momo_settings` constant, so the scan
+    /// cannot see its read; the list holds it anyway.
+    const UNLISTED_SECRETS_6942: [(&str, &str); 7] = [
+        ("CENT_TOKEN_HMAC", "seen by the status check only"),
+        ("CENT_PROXY_SECRET", "seen by the status check only"),
+        ("CENT_API_KEY", "seen by the status check only"),
+        ("AGENT_GATEWAY_SECRET", "seen by the status check only"),
+        ("MOMO_TURN_STATIC_AUTH_SECRET", "shared with the TURN relay"),
+        ("MOMO_LIVEKIT_API_SECRET", "shared with LiveKit"),
+        ("HERMES_LOGIN_RELAY_KEY", "shared with the agent"),
+    ];
+
+    /// Names that only look like secrets: an alias, a path, a switch, a number.
+    const NOT_SECRETS_6942: [&str; 9] = [
+        "MOMO_JWT_SECRET",
+        "MOMO_DRIVE_SA_KEY_PATH",
+        "MOMO_LIVEKIT_API_KEY",
+        "MOMO_ALLOW_LEGACY_GATEWAY_SECRET",
+        "CENT_CONNECTION_TOKEN_TTL_SECONDS",
+        "MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN",
+        "MOMO_DEV_ACCESS_RATE_LIMIT_PER_TOKEN",
+        "MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN",
+        "TEAM_AI_DAILY_TOKEN_CAP",
+    ];
+
+    #[test]
+    fn every_secret_name_this_file_reads_is_listed_or_set_aside_on_purpose() {
+        let listed: Vec<&str> = secrets_6942(DISTINCT_6942.map(Some))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        let source = include_str!("config.rs").as_bytes();
+        let mut checked = 0usize;
+        for (start, _) in source.iter().enumerate().filter(|(_, byte)| **byte == b'"') {
+            let rest = &source[start + 1..];
+            let len = rest
+                .iter()
+                .take_while(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || **b == b'_')
+                .count();
+            if len == 0 || !rest[0].is_ascii_uppercase() || rest.get(len) != Some(&b'"') {
+                continue;
+            }
+            let name = std::str::from_utf8(&rest[..len]).expect("ascii");
+            // Environment names carry an underscore; the bare words below do not.
+            if !name.contains('_')
+                || !["SECRET", "KEY", "HMAC", "TOKEN"]
+                    .iter()
+                    .any(|word| name.contains(word))
+            {
+                continue;
+            }
+            let places = usize::from(listed.contains(&name))
+                + usize::from(UNLISTED_SECRETS_6942.iter().any(|(n, _)| *n == name))
+                + usize::from(NOT_SECRETS_6942.contains(&name));
+            assert_eq!(places, 1, "{name}: list it, set it aside, or not secret");
+            checked += 1;
+        }
+        // The scan itself must see the names it is meant to guard.
+        assert!(checked >= 20, "scan found only {checked} names");
     }
 }
