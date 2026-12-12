@@ -7298,7 +7298,7 @@
  * 판정은 코어 `bubbleLayout`(`features/timeline/bubbleRows.ts`)이 하고 행은 `data-bubble-*`로만 찍는다. 단위 px:
  * 대화 칸 가운데 최대 720 · 좌우 16 · 묶음 사이 16 · 묶음 안 2 · 받은 글 왼쪽 52(16 + 사진 28 + 틈 8) · 말풍선 75% 안에서 최대 420 ·
  * 최소 45 · 안 여백 12 × 8 · 큰 반경 18 · 보낸 쪽 맞닿는 모서리 4 · 시각은 말풍선 옆 아래(틈 4 · 칸 38). 색은 받은 글 눌림 면,
- * 내 글 신호색 채움(시안의 `--o-pr` · `--o-sg`). 간격은 padding이다: 가상 목록은 줄의 상자 높이를 잰다. */
+ * 내 글 신호색 채움. 간격은 padding이다: 가상 목록은 줄의 상자 높이를 잰다. */
 .bubble-row {
   display: flex;
   width: 100%;
@@ -7313,7 +7313,7 @@
 .bubble-row[data-bubble-flush] {
   padding-top: 0;
 }
-/* 답글 줄이 달린 글 다음 글까지 14(시안 D-3b `prevHang`). */
+/* 답글 줄이 달린 글 다음 글까지 14(시안 D-3b). */
 .bubble-row[data-bubble-after-thread] {
   padding-top: 14px;
 }
@@ -7438,7 +7438,7 @@
 .bubble-time:not([data-shown]) {
   opacity: 0;
 }
-/* 보내는 중 줄(#6966): 시계 · 점 · 실패 아이콘은 내 말풍선 바로 옆, 아래 끝(보내기 3판의 폰 규칙 · 시안 D-2 `.tm`). 다시 보내기가 말풍선 쪽이다. */
+/* 보내는 중 줄(#6966): 시계 · 점 · 실패 아이콘은 내 말풍선 바로 옆, 아래 끝(보내기 3판의 폰 규칙 · 시안 D-2). 다시 보내기가 말풍선 쪽이다. */
 .bubble-send-slot {
   display: flex;
   flex: none;
@@ -7447,6 +7447,90 @@
 .bubble-send-slot > :is([data-send-pending], [data-send-actions]) {
   position: static;
   flex-direction: row-reverse;
+}
+/* 반응 알약 (증보 8 R-1 · R-5 ~ R-7, #6974): 면 25 × 20(수가 한 자리면 33 · 두 자리면 41, 코어 `reactionPillMetrics`) · 둘레 틈 2는 대화 바닥색
+ * `--pane`(배경 그림 위에서도 같은 토큰) · 면 사이 6 · 줄 사이 8 · 틈까지 높이의 3분의 1(8)을 말풍선 아래 모서리에 겹친다(이모지만이면 2 + 틈).
+ * 자리는 `bubbleReactionPlan`(코어 `reactionLayout`)이 정하고 스크립트가 px을 건넨다: `--rx-edge` 보낸 쪽 말풍선 끝 → 첫 면,
+ * `--rx-hang` 말풍선 아래 끝 → 알약 틈 끝(줄이 자리를 잡아 가상 목록이 잰다), `--rx-lift` 넘칠 때 시각 · 보내기 표시를 10 올림. */
+.bubble-rx {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% - 6px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.bubble-rx[data-rx-side="mine"] {
+  align-items: flex-end;
+}
+.bubble-rx[data-rx-emoji] {
+  top: calc(100% - 2px);
+}
+.bubble-rx[data-rx-center] {
+  align-items: center;
+}
+.bubble-rx-row {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  width: max-content;
+  margin-inline-start: var(--rx-edge, 7px);
+}
+.bubble-rx[data-rx-side="mine"] .bubble-rx-row {
+  margin-inline: 0 var(--rx-edge, 10px);
+}
+.bubble-rx[data-rx-center] .bubble-rx-row {
+  margin-inline: 0;
+}
+.bubble-line {
+  padding-bottom: var(--rx-hang, 0px);
+}
+.bubble-line > :is(.bubble-time, .bubble-send-slot) {
+  margin-bottom: var(--rx-lift, 0px);
+}
+/* 다음 글은 알약 틈 끝에서 14(보낸 사람이 바뀌어도). 답글 줄은 알약 틈 끝에서 6(R-5a). */
+.bubble-row[data-bubble-after-reactions] {
+  padding-top: 14px;
+}
+.bubble-row[data-bubble-rx] .bubble-tail {
+  margin-top: 6px;
+}
+.reaction-pill {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 20px;
+  min-width: 25px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px var(--pane);
+  line-height: 1;
+}
+.reaction-pill[data-pill-w="25"] { width: 25px; }
+.reaction-pill[data-pill-w="33"] { width: 33px; }
+.reaction-pill[data-pill-w="41"] { width: 41px; }
+.reaction-pill[data-pill-w="31"] {
+  min-width: 31px;
+  font-size: var(--text-timestamp);
+  font-weight: var(--font-weight-semibold);
+}
+.reaction-pill .expression-image[data-size="reaction"] {
+  height: 16px;
+  max-width: 16px;
+}
+/* 누르는 자리(R-1): 세로는 슬롭으로 44, 가로는 면 + 틈 사이 절반씩(이웃과 겹치지 않는다). 600 미만에서만. */
+@media (width < 600px) {
+  .reaction-pill::after {
+    content: "";
+    position: absolute;
+    inset-block: calc((20px - var(--tap-target)) / 2);
+    inset-inline: -3px;
+  }
 }
 
 /* 보내기 표시 — 글 오른쪽의 시계 · 차오르는 점 · 실패 아이콘 둘 (#6852, 보내기 시안 12-10 3판 W-1 ~ W-12, owner 확정 2026-12-11) ------

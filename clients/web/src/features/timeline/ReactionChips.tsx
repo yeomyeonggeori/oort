@@ -1,5 +1,5 @@
 import { ExpressionText } from "@/features/expressions/ExpressionText";
-import { useLayoutEffect, useMemo, useRef, type AnimationEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type AnimationEvent } from "react";
 import { Smile } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import type { Directory } from "@momo/core/features/workspace/directory";
@@ -8,7 +8,10 @@ import {
   formatReactionNames,
   reactionChipAccessibleName,
 } from "@momo/core/features/timeline/reactionNames";
+import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
+import { reactionPillMetrics } from "@momo/core/features/timeline/reactionLayout";
+import { bubbleReactionPlan } from "./bubbleReactionPlan";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRowTipSide } from "./rowTipSide";
 import { useExpressions } from "@/features/expressions/context";
@@ -34,25 +37,35 @@ import {
 // which is what the absence already says.
 //
 // 모양 (#4879, owner 2026-10-31, Buzz 기준): 알약, 보이는 높이 28(`h-control-sm`), 이모지 16,
-// 숫자 13 굵게. 내가 단 칩은 `accent-soft` 바탕 + 1px `accent` 테두리 + 강조 글자, 안 단 칩은 흐린
-// 바탕(`surface-muted`)에 테두리 없음 + `ink-muted` 글자다. 색만으로 가르지 않는다: 테두리 유무와
-// `aria-pressed`가 같은 말을 한다. 안 단 칩의 「테두리 없음」은 투명 1px이라 두 상태의 상자가
+// 숫자 13 굵게. 내가 단 칩은 `accent-soft` 바탕 + 강조 글자, 안 단 칩은 흐린 바탕(`surface-muted`) +
+// `ink-muted` 글자다. 테두리는 두 상태 모두 없고(2판 R-4) 상태는 바탕색과 `aria-pressed`가 말한다. 두 상태의 상자가
 // 같다 — 눌러서 바뀌어도 이웃 칩이 밀리지 않는다. 색은 전부 토큰이라 워크스페이스 강조색(테마)이
 // 그대로 따라온다. 600px 아래의 누르는 영역은 `tap-target`(44)이 지고, 이 유틸은 줄이지 않는다.
 //
 // 움직임 (#6847, R-1 ~ R-4): 「언제 · 무엇이」는 `reactionChipMotion.ts` 가 정하고 이 파일은 받은 이름을 붙이기만 한다. 모양 · 여백 ·
 // 자리는 움직임과 무관하다: 움직임은 칩 상자(`chipFaceClass`)의 변형 · 불투명도, 이모지 칸과 숫자 칸의 변형 · 불투명도뿐이다.
+//
+// 2판 (ADR-0189 증보 8, #6974): 테두리는 없고 수는 2부터 보인다(줄 꼴 R-4도 같다). 말풍선 꼴(`bubble`)이면 칩은 말풍선 닻의 아래
+// 모서리에 걸리는 알약(면 25 × 20, R-1)이고 자리는 `bubbleReactionPlan`(코어 `reactionLayout`)이 정한다. 그림자도 같은 면과 같은 칸에 선다.
 // =============================================================================
 
-/** 칩 상자의 얼굴(모양 · 크기 · 색). 칩과 사라지는 칩의 그림자가 같은 상자를 쓴다 — 그림자가 칩과 다른 크기면 사라지는 동안 이웃이 밀린다. */
-function chipFaceClass(mine: boolean): string {
+/** 칩 상자의 얼굴(모양 · 크기 · 색). 칩과 사라지는 칩의 그림자가 같은 상자를 쓴다 — 그림자가 칩과 다른 크기면 사라지는 동안 이웃이 밀린다.
+ *  알약(`pill`)은 받은 말풍선과 같은 면 · 내 것은 옅은 강조 면이고 크기 · 틈은 tokens.css `.reaction-pill`이 진다. */
+function chipFaceClass(mine: boolean, pill = false): string {
   return cn(
-    "tap-target flex h-control-sm items-center gap-1 rounded-full border px-2",
-    mine
-      ? "border-accent bg-accent-soft text-signal-text"
-      : "border-transparent bg-surface-muted text-ink-muted"
+    pill ? "reaction-pill" : "tap-target flex h-control-sm items-center gap-1 rounded-full px-2",
+    mine ? "bg-accent-soft text-signal-text" : pill ? "bg-surface-pressed text-ink-muted" : "bg-surface-muted text-ink-muted"
   );
 }
+
+/** 말풍선 꼴의 자리(#6974): 보낸 쪽과 이모지만 있는 글인지. */
+export interface ReactionBubble {
+  side: "mine" | "other";
+  emojiOnly: boolean;
+}
+
+/** 말풍선 폭을 아직 재지 못했을 때(첫 그리기 · jsdom)는 말풍선 최대 폭으로 둔다. */
+const UNMEASURED_BUBBLE = 420;
 
 export function ReactionChips({
   chips,
@@ -62,6 +75,7 @@ export function ReactionChips({
   onOpenPicker,
   disabled,
   messageId,
+  bubble,
 }: {
   chips: ReactionChip[];
   directory: Directory;
@@ -72,65 +86,148 @@ export function ReactionChips({
   disabled?: boolean;
   /** 이 칩 줄의 글. 있으면 방금 일어난 변화를 움직임으로 그린다(#6847). 없으면(갤러리 · 미리 보기) 움직이지 않는다. */
   messageId?: string;
+  /** 말풍선 꼴이면 알약(R-1 · R-5 ~ R-7). 말풍선 닻(`.bubble-anchor`) 안에 놓여야 한다. 없으면 줄 꼴 칩(R-4). */
+  bubble?: ReactionBubble;
 }) {
   const formatMessage = useFormatMessage();
   const motion = useReactionChipsMotion(messageId, chips);
   // 툴팁 방향은 단추 자리로 가른다: 스크롤 칸 맨 위 띠에 걸리면 아래, 그 밖(맨 아래 글 포함)은 위(#5980, `rowTipSide.ts`).
   const tip = useRowTipSide();
+  const [expanded, setExpanded] = useState(false);
+  const [bubbleWidth, setBubbleWidth] = useState(0);
+  const drawn = motion.entries.length > 0;
+  const pill = bubble !== undefined;
+  // 말풍선 폭을 잰다: 알약 줄은 말풍선 닻 안에 서고, 닻의 말풍선이 폭을 정한다.
+  useLayoutEffect(() => {
+    const shape = pill && drawn ? motion.rowRef.current?.parentElement?.querySelector(".bubble-shape") : null;
+    if (!shape) return;
+    const read = () => setBubbleWidth(shape.getBoundingClientRect().width);
+    read();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(read);
+    observer.observe(shape);
+    return () => observer.disconnect();
+  }, [pill, drawn, motion.rowRef]);
+  const plan = bubble && drawn
+    ? bubbleReactionPlan({
+        bubbleWidth: bubbleWidth > 0 ? bubbleWidth : UNMEASURED_BUBBLE,
+        faceWidths: motion.entries.map((entry) => reactionPillMetrics(entry.type === "chip" ? entry.chip.count : entry.ghost.chip.count).faceWidth),
+        mine: bubble.side === "mine",
+        emojiOnly: bubble.emojiOnly,
+        expanded,
+      })
+    : null;
+  const edge = plan?.edge;
+  const hang = plan?.hang;
+  const lift = plan?.lift;
+  // 스크립트가 px을 건네고 놓는 규칙은 tokens.css `.bubble-rx` 하나다(JSX `style` 없음). 줄(`.bubble-line`)이 알약 아래 끝까지 자리를 잡아
+  // 가상 목록이 그 높이를 잰다. 알약이 넘치면(R-6 ③) 시각 · 보내기 표시가 10 올라간다.
+  useLayoutEffect(() => {
+    const row = motion.rowRef.current;
+    const line = row?.closest<HTMLElement>(".bubble-line");
+    if (!row || edge === undefined || hang === undefined) return;
+    row.style.setProperty("--rx-edge", `${edge}px`);
+    line?.style.setProperty("--rx-hang", `${hang}px`);
+    line?.style.setProperty("--rx-lift", lift ? "10px" : "0px");
+    return () => {
+      line?.style.removeProperty("--rx-hang");
+      line?.style.removeProperty("--rx-lift");
+    };
+  }, [motion.rowRef, edge, hang, lift]);
   // 사라지는 마지막 칩의 그림자가 서 있는 동안은 줄이 남는다(R-3: 120ms 뒤 자리가 닫힌다 — 「+」 단추도 그때 같이 빠진다).
-  if (motion.entries.length === 0) return null;
+  if (!drawn) return null;
+  const entryNode = (entry: (typeof motion.entries)[number]) =>
+    entry.type === "chip" ? (
+      <ReactionChipButton
+        key={entry.chip.emoji}
+        chip={entry.chip}
+        directory={directory}
+        myMemberId={myMemberId}
+        disabled={disabled}
+        onToggle={onToggle}
+        play={motion.playOf(entry.chip.emoji)}
+        onPlayEnd={motion.endPlay}
+        pill={pill}
+      />
+    ) : (
+      <ReactionChipShadow
+        key={`leaving:${entry.ghost.chip.emoji}:${entry.ghost.token}`}
+        ghost={entry.ghost}
+        onEnd={motion.endGhost}
+        pill={pill}
+      />
+    );
+  const addButton = onOpenPicker && (
+    // The add button lives at the end of an existing row only. On a message
+    // with no reactions the entry point is the action bar (or the long-press
+    // sheet); putting a permanent 「+」 under every message would draw a
+    // control on every row of the channel to serve the rare one.
+    <IconButton
+      size="sm"
+      variant="secondary"
+      disabled={disabled}
+      data-testid="reaction-add"
+      data-row-action=""
+      label={formatMessage("timeline.actions.moreReactions")}
+      tooltipSide={tip.side}
+      onPointerEnter={tip.probe}
+      onFocus={tip.probe}
+      onClick={(event) => onOpenPicker(event.currentTarget)}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) motion.endPlus();
+      }}
+      // 칩과 같은 높이(`control-sm` 28)의 원, 흐린 바탕, 테두리 없음 (#4879). 말풍선 꼴의 알약 줄에는 서지 않는다(시안 R-1).
+      // 첫 칩이 생길 때 옅게 따라 뜬다(R-1, 사다리 fast 의 불투명도뿐).
+      className={cn("tap-target text-ink-muted", motion.plusEnter && "motion-fast-enter motion-reduce:animate-none")}
+    >
+      <Smile className="size-4" aria-hidden="true" />
+    </IconButton>
+  );
+  if (plan) {
+    return (
+      <div
+        ref={motion.rowRef}
+        className="bubble-rx"
+        data-testid="reaction-chips"
+        data-rx-side={bubble?.side}
+        data-rx-emoji={bubble?.emojiOnly ? "" : undefined}
+        data-rx-center={plan.center ? "" : undefined}
+      >
+        {plan.rows.map((row, index) => (
+          <div key={index} className="bubble-rx-row">
+            {row.map((slot) =>
+              slot.kind === "reaction" ? entryNode(motion.entries[slot.index]) : (
+                // R-7: 세 줄을 넘으면 「+N」, 누르면 그 자리에서 펼쳐지고 「접기」가 선다.
+                <Button
+                  key="fold"
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="reaction-fold"
+                  data-row-action=""
+                  data-pill-w={31}
+                  aria-expanded={expanded}
+                  aria-label={expanded ? formatMessage("chat.row.reactionCollapseLabel") : formatMessage("chat.row.reactionMoreLabel", { count: plan.hidden })}
+                  onClick={() => setExpanded((open) => !open)}
+                  className="reaction-pill bg-surface-pressed text-ink-muted"
+                >
+                  {expanded ? formatMessage("chat.row.reactionCollapse") : formatMessage("chat.row.reactionMore", { count: plan.hidden })}
+                </Button>
+              )
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div
       ref={motion.rowRef}
       className="mt-1 flex flex-wrap items-center gap-1"
       data-testid="reaction-chips"
     >
-      {motion.entries.map((entry) =>
-        entry.type === "chip" ? (
-          <ReactionChipButton
-            key={entry.chip.emoji}
-            chip={entry.chip}
-            directory={directory}
-            myMemberId={myMemberId}
-            disabled={disabled}
-            onToggle={onToggle}
-            play={motion.playOf(entry.chip.emoji)}
-            onPlayEnd={motion.endPlay}
-          />
-        ) : (
-          <ReactionChipShadow
-            key={`leaving:${entry.ghost.chip.emoji}:${entry.ghost.token}`}
-            ghost={entry.ghost}
-            onEnd={motion.endGhost}
-          />
-        )
-      )}
-      {onOpenPicker && (
-        // The add button lives at the end of an existing row only. On a message
-        // with no reactions the entry point is the action bar (or the long-press
-        // sheet); putting a permanent 「+」 under every message would draw a
-        // control on every row of the channel to serve the rare one.
-        <IconButton
-          size="sm"
-          variant="secondary"
-          disabled={disabled}
-          data-testid="reaction-add"
-          data-row-action=""
-          label={formatMessage("timeline.actions.moreReactions")}
-          tooltipSide={tip.side}
-          onPointerEnter={tip.probe}
-          onFocus={tip.probe}
-          onClick={(event) => onOpenPicker(event.currentTarget)}
-          onAnimationEnd={(event) => {
-            if (event.target === event.currentTarget) motion.endPlus();
-          }}
-          // 칩과 같은 높이(`control-sm` 28)의 원, 흐린 바탕, 테두리 없음 (#4879).
-          // 첫 칩이 생길 때 옅게 따라 뜬다(R-1, 사다리 fast 의 불투명도뿐).
-          className={cn("tap-target text-ink-muted", motion.plusEnter && "motion-fast-enter motion-reduce:animate-none")}
-        >
-          <Smile className="size-4" aria-hidden="true" />
-        </IconButton>
-      )}
+      {motion.entries.map(entryNode)}
+      {addButton}
     </div>
   );
 }
@@ -143,6 +240,7 @@ function ReactionChipButton({
   onToggle,
   play,
   onPlayEnd,
+  pill = false,
 }: {
   chip: ReactionChip;
   directory: Directory;
@@ -151,6 +249,7 @@ function ReactionChipButton({
   onToggle: (emoji: string) => void;
   play?: ReactionChipPlay;
   onPlayEnd?: (emoji: string, token: number) => void;
+  pill?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const { cache } = useExpressions();
@@ -159,7 +258,9 @@ function ReactionChipButton({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const glyphRef = useRef<HTMLSpanElement>(null);
   const enter = play?.enter;
-  const roll = play?.roll;
+  // 수는 2부터 보인다(증보 8 R-1 · R-4). 숫자 칸이 서거나 빠지는 1 ↔ 2는 한 칸 넘김 없이 바로 바뀐다(보이지 않던 1이 굴러 나가지 않게).
+  const showCount = chip.count >= 2;
+  const roll = play?.roll !== undefined && play.roll.from >= 2 && showCount ? play.roll : undefined;
   const token = play?.token;
   // 늦춤(동시 상한의 차례)은 CSSOM 으로 내려 쓴다. 이모지 튐은 이모지 칸의 클래스를 떼었다 다시 붙여 처음부터 튼다 — 새 움직임이 오면
   // (달았다 바로 뗌) 앞의 튐은 그 자리에서 끊긴다.
@@ -204,6 +305,7 @@ function ReactionChipButton({
       data-row-action=""
       data-emoji={chip.emoji}
       data-mine={chip.mine ? "true" : "false"}
+      data-pill-w={pill ? reactionPillMetrics(chip.count).faceWidth : undefined}
       aria-pressed={chip.mine}
       // Native `title` is the house tooltip (FeedRow, huddle Live chip,
       // toolbar react). @radix-ui/react-tooltip is not a dependency; a
@@ -215,7 +317,7 @@ function ReactionChipButton({
       ref={buttonRef}
       onAnimationEnd={settle}
       className={cn(
-        chipFaceClass(chip.mine),
+        chipFaceClass(chip.mine, pill),
         "press focus-visible:focus-ring disabled:opacity-50",
         chip.mine ? "active:bg-surface-pressed" : "hover:bg-surface-hover",
         enter !== undefined && `${enter.className} motion-reduce:animate-none`
@@ -225,7 +327,7 @@ function ReactionChipButton({
       <span
         ref={glyphRef}
         aria-hidden="true"
-        className="text-heading leading-none"
+        className={cn(pill ? "text-code" : "text-heading", "leading-none")}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.classList.remove(REACTION_MOTION.emojiBump);
         }}
@@ -236,10 +338,11 @@ function ReactionChipButton({
           색은 칩(버튼)이 정하고 숫자는 물려받는다: 내 칩은 강조 글자, 안 단 칩은 ink-muted.
           숫자 한 칸(R-2 · R-3 · R-4): 도는 동안만 새 숫자와 앞 숫자를 겹쳐 둔다. 앞 숫자는 자리를 차지하지 않아(absolute) 칸의 폭은
           처음부터 새 숫자의 폭이다 — 자릿수가 같으면 폭 변화 0, 자릿수가 바뀌면 한 번에 바뀐다. 칸 밖으로 나간 숫자는 잘린다. */}
+      {showCount && (
       <span
         aria-hidden="true"
         data-numeric
-        className={cn("text-code font-semibold", roll !== undefined && "relative shrink-0 overflow-hidden")}
+        className={cn(pill ? "text-timestamp" : "text-code", "font-semibold", roll !== undefined && "relative shrink-0 overflow-hidden")}
       >
         {roll === undefined ? (
           chip.count
@@ -268,6 +371,7 @@ function ReactionChipButton({
           </>
         )}
       </span>
+      )}
     </button>
   );
 }
@@ -276,14 +380,15 @@ function ReactionChipButton({
  * 사라지는 칩의 그림자(R-3): 같은 상자로 120ms 동안 90%로 줄며 옅어진 뒤 걷힌다. 화면 낭독 · 초점 · 누름에는 없다 — 칩은 이미
  * 사라졌고, 움직임 때문에 더 읽히는 것은 없어야 한다. 그림자는 `token` 이 0 인 동안(허락을 묻는 한 번의 그리기)은 움직이지 않는다.
  */
-function ReactionChipShadow({ ghost, onEnd }: { ghost: ReactionChipGhost; onEnd: (token: number) => void }) {
+function ReactionChipShadow({ ghost, onEnd, pill = false }: { ghost: ReactionChipGhost; onEnd: (token: number) => void; pill?: boolean }) {
   return (
     <span
       aria-hidden="true"
       data-testid="reaction-chip-leaving"
       data-emoji={ghost.chip.emoji}
+      data-pill-w={pill ? reactionPillMetrics(ghost.chip.count).faceWidth : undefined}
       className={cn(
-        chipFaceClass(ghost.chip.mine),
+        chipFaceClass(ghost.chip.mine, pill),
         "pointer-events-none select-none",
         ghost.token !== 0 && `${REACTION_MOTION.leave} motion-reduce:animate-none`
       )}
@@ -291,12 +396,14 @@ function ReactionChipShadow({ ghost, onEnd }: { ghost: ReactionChipGhost; onEnd:
         if (event.target === event.currentTarget && ghost.token !== 0) onEnd(ghost.token);
       }}
     >
-      <span className="text-heading leading-none">
+      <span className={cn(pill ? "text-code" : "text-heading", "leading-none")}>
         <ExpressionText text={ghost.chip.emoji} reaction />
       </span>
-      <span data-numeric className="text-code font-semibold">
-        {ghost.chip.count}
-      </span>
+      {ghost.chip.count >= 2 && (
+        <span data-numeric className={cn(pill ? "text-timestamp" : "text-code", "font-semibold")}>
+          {ghost.chip.count}
+        </span>
+      )}
     </span>
   );
 }

@@ -49,10 +49,15 @@ const session: SessionContextValue = {
 };
 
 const opened: string[] = [];
+/** 다음 `mount`의 반응 칩(#6974). 시험마다 비운다. */
+let rowChips: { emoji: string; count: number; mine: boolean; memberIds: string[] }[] = [];
+afterEach(() => {
+  rowChips = [];
+});
 function mount(author: string, bubble?: BubbleView, extra: Partial<Message> = {}, editing = false, withActions = editing): HTMLElement {
   const message: Message = { id: "0199eeee-0000-7000-8000-000000000501", channelId: CH, seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: author, type: "text", body: "배포 노트 초안", state: "sent", createdAtMs: 1000, ...extra };
   const agent: RosterMember = { ...person(AGENT, "루미"), kind: "agent" };
-  const actions = { myMemberId: ME, chips: [], pinned: false, onToggleReaction: async () => undefined, onTogglePin: async () => undefined, onEditMessage: async () => undefined, onDeleteMessage: async () => undefined };
+  const actions = { myMemberId: ME, chips: rowChips, pinned: false, onToggleReaction: async () => undefined, onTogglePin: async () => undefined, onEditMessage: async () => undefined, onDeleteMessage: async () => undefined };
   const plainRow = createElement(MessageRow, { message, startsGroup: true, bubble, directory: makeDirectory([person(ME, "나"), person(PEER, "상대"), agent]), ...(withActions ? { actions } : {}) });
   // 고치는 중: 입력칸의 ↑ 요청 길(`EditRequestContext`)로 이 행의 편집기를 연다.
   const row = editing ? createElement(EditRequestContext.Provider, { value: { request: { messageId: message.id, nonce: 1 }, consume: () => undefined, finished: () => undefined } }, plainRow) : plainRow;
@@ -169,5 +174,33 @@ describe("웹 말풍선 ③ 행 (#6966 · 시안 D-3b)", () => {
     act(() => avatar.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
     expect(document.activeElement?.closest("[role=\"toolbar\"]")?.parentElement?.hasAttribute("data-bubble-anchor")).toBe(true);
     visible.mockRestore();
+  });
+});
+
+describe("웹 반응 알약 행 (#6974 · 시안 R-1 · R-4)", () => {
+  it("말풍선이 서는 행: 알약 줄은 말풍선 닻 안(막대 다음)에 하나만 서고, 행이 「알약 있음」 표지를 단다", () => {
+    rowChips = [{ emoji: "👍", count: 2, mine: false, memberIds: [PEER, ME] }];
+    const el = mount(PEER, view({}), {}, false, true);
+    const rx = el.querySelectorAll("[data-testid=\"reaction-chips\"]");
+    expect(rx).toHaveLength(1);
+    expect(rx[0].parentElement?.hasAttribute("data-bubble-anchor")).toBe(true);
+    expect(rx[0].closest(".bubble-shape")).toBeNull();
+    expect(rx[0].querySelector("[data-testid=\"reaction-chip\"]")?.classList.contains("reaction-pill")).toBe(true);
+    // 반응할 수 있는 행이어도 알약 줄에는 더하기 단추가 없다(시안 R-1 · R-4: 막대 · 길게 누름이 그 길).
+    expect(rx[0].querySelector("[data-testid=\"reaction-add\"]")).toBeNull();
+    expect(q(el, "timeline-message")?.hasAttribute("data-bubble-rx")).toBe(true);
+  });
+
+  it("줄 꼴 행(R-4): 칩은 닻 밖 꼬리 아래, 알약이 아닌 칩이고 표지가 없다", () => {
+    rowChips = [{ emoji: "👍", count: 2, mine: false, memberIds: [PEER, ME] }];
+    const el = mount(PEER, undefined, {}, false, true);
+    const rx = q(el, "reaction-chips");
+    expect(rx?.closest("[data-bubble-anchor]")).toBeNull();
+    expect(rx?.querySelector("[data-testid=\"reaction-chip\"]")?.classList.contains("reaction-pill")).toBe(false);
+    expect(q(el, "timeline-message")?.hasAttribute("data-bubble-rx")).toBe(false);
+  });
+
+  it("바로 위 글에 알약이 달렸으면 표지(위 14)를 단다", () => {
+    expect(q(mount(PEER, view({ afterReactions: true })), "timeline-message")?.hasAttribute("data-bubble-after-reactions")).toBe(true);
   });
 });

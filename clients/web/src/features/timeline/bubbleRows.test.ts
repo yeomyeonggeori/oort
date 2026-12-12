@@ -112,3 +112,15 @@ describe("웹 말풍선 ③ — 답글 줄 다음 글 (#6966 · 시안 D-3b)", (
     expect(items.map((item) => views.get(item.key)?.afterThread)).toEqual([false, false, true]);
   });
 });
+
+describe("웹 반응 알약 — 다음 글 (#6974 · 시안 R-1 · R-5)", () => {
+  it("바로 위 글에 반응이 달렸으면 다음 글은 알약 틈 끝에서 14(afterReactions), 그 글의 아래 모서리와 다음 글의 위 모서리는 끊긴다", () => {
+    const items = [msg(PEER, T0), msg(PEER, T0 + 10_000), msg(PEER, T0 + 20_000)];
+    const reacted = items[0].kind === "message" ? items[0].message.id : "";
+    const views = bubbleViews(items, facts({ hasReactions: (message) => message.id === reacted }));
+    expect(views.get(items[1].key)?.afterReactions).toBe(true);
+    expect(views.get(items[2].key)?.afterReactions).toBe(false);
+    expect(views.get(items[0].key)?.joins).toEqual([]);
+    expect(views.get(items[1].key)?.joins).toEqual(["bl"]);
+  });
+});

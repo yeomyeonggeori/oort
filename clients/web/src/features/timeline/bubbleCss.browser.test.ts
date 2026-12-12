@@ -159,3 +159,52 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
     }
   }, 60_000);
 });
+
+// 반응 알약(#6974 · 시안 R-1 · R-5 · R-7): 클래스는 `ReactionChips` · `MessageRow`가 찍는 그대로, px은 `bubbleReactionPlan`이 건네는 값을 스크립트처럼 넣는다.
+const pill = (id: string, w: number) => `<button id="${id}" class="reaction-pill bg-surface-pressed text-ink-muted" data-pill-w="${w}"><span class="text-code">👍</span>${w > 25 ? '<span class="text-timestamp font-semibold">2</span>' : ""}</button>`;
+const rxRow = (id: string, side: string, rows: string, tail: boolean) =>
+  `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single" data-bubble-rx><div data-row-body class="min-w-0 flex-1"><div id="${id}-line" class="bubble-line">${side === "other" ? '<span class="bubble-avatar"></span>' : ""}<div class="bubble-anchor" data-bubble-anchor><div id="${id}-shape" class="bubble-shape">글</div><div id="${id}-rx" class="bubble-rx" data-rx-side="${side}">${rows}</div></div><time id="${id}-time" class="bubble-time" data-shown>10:41</time></div>${tail ? `<div id="${id}-tail" class="mt-1 bubble-tail">답글 1개</div>` : ""}</div></div>`;
+const FOUR = rxRow("a", "other", `<div class="bubble-rx-row">${pill("a-p1", 25)}${pill("a-p2", 33)}</div>`, true)
+  + rxRow("b", "mine", `<div class="bubble-rx-row">${pill("b-p1", 33)}</div><div class="bubble-rx-row">${pill("b-p2", 41)}</div>`, false)
+  + '<div class="bubble-row" data-bubble-side="other" data-bubble-shape="single" data-bubble-after-reactions><div data-row-body class="min-w-0 flex-1"><div class="bubble-line"><div class="bubble-anchor"><div id="c-shape" class="bubble-shape">다음 글</div></div></div></div></div>';
+
+describe.skipIf(ENGINES.length === 0)("반응 알약 계산값 (시안 R-1 · R-5 · R-7)", () => {
+  it.each(ENGINES)("%s: 면 25 / 33 / 41 × 20 · 틈 2는 대화 바닥색 · 아래 모서리 6 겹침 · 첫 면 7 / 10 · 면 사이 6 · 줄 사이 8 · 답글 줄 6 · 다음 글 14 · 넘치면 시각 10 올림", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      const css = await compileTokensCss(["min-w-0", "flex-1", "mt-1", "bg-surface-pressed", "text-ink-muted", "text-code", "text-timestamp", "font-semibold"]);
+      await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0;width:1200px}</style></head><body>${FOUR}</body></html>`);
+      const m = await page.evaluate(() => {
+        const el = (id: string) => document.getElementById(id)!;
+        const box = (id: string) => el(id).getBoundingClientRect();
+        el("a-rx").style.setProperty("--rx-edge", "7px");
+        el("a-line").style.setProperty("--rx-hang", "16px");
+        el("b-rx").style.setProperty("--rx-edge", "10px");
+        el("b-line").style.setProperty("--rx-hang", "44px");
+        el("b-line").style.setProperty("--rx-lift", "10px");
+        const probe = document.body.appendChild(document.createElement("div"));
+        probe.style.setProperty("color", "var(--pane)");
+        const a1 = box("a-p1"), a2 = box("a-p2"), as = box("a-shape"), b1 = box("b-p1"), b2 = box("b-p2"), bs = box("b-shape");
+        return {
+          faces: [a1.width, a1.height, a2.width, b2.width], ring: getComputedStyle(el("a-p1")).boxShadow.includes(`${getComputedStyle(probe).color} 0px 0px 0px 2px`),
+          other: [a1.left - as.left, a1.top - as.bottom, a2.left - a1.right], mine: [bs.right - b1.right, bs.right - b2.right, b2.top - b1.bottom],
+          tail: box("a-tail").top - a1.bottom, next: box("c-shape").top - b2.bottom, lift: bs.bottom - box("b-time").bottom, unlifted: as.bottom - box("a-time").bottom,
+        };
+      });
+      expect(m.faces).toEqual([25, 20, 33, 41]);
+      expect(m.ring).toBe(true);
+      // 어둡게에서도 틈은 대화 바닥색이다(밝게에서는 바닥 · 면 토큰 몇이 같은 값이라 어둡게로 가른다).
+      await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+      expect(await page.evaluate(() => getComputedStyle(document.getElementById("a-p1")!).boxShadow.includes(`${getComputedStyle(document.body.lastElementChild!).color} 0px 0px 0px 2px`))).toBe(true);
+      expect(m.other).toEqual([7, -6, 6]);
+      expect(m.mine).toEqual([10, 10, 8]);
+      expect(m.tail).toBe(8);
+      expect(m.next).toBe(16);
+      expect([m.lift, m.unlifted]).toEqual([10, 0]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});

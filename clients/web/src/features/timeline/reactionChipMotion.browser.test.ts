@@ -267,9 +267,11 @@ describe("반응 칩의 움직임 — 실제 엔진 (#6847)", () => {
       try {
         await inPage(page, (w) => {
           const rx = w.rx;
+          // 수는 2부터 보인다(2판 R-1 · R-4, #6974): 숫자 한 칸은 3 → 2로 잰다(1 ↔ 2는 숫자 칸이 서거나 빠져 한 칸 넘김이 없다).
           rx.apply([
             { row: 0, emoji: "👍", action: "added", member: "me", source: "initial" },
             { row: 0, emoji: "👍", action: "added", member: 1, source: "initial" },
+            { row: 0, emoji: "👍", action: "added", member: 2, source: "initial" },
             { row: 2, emoji: "🙏", action: "added", member: "me", source: "initial" },
           ]);
         });
@@ -335,12 +337,17 @@ describe("반응 칩의 움직임 — 실제 엔진 (#6847)", () => {
           const info = p.info(chip);
           const sweep = p.sweep(chip, 0, 180, 4);
           p.finishAll();
+          // 1 → 2는 숫자 칸이 바로 선다(2판: 수는 2부터, #6974). 한 칸 넘김은 2 → 3으로 잰다.
           rx.apply([{ row: 0, emoji: "🎉", action: "added", member: 2, source: "live" }]);
+          const boundary = p.info(p.rollIn(0, "🎉")).length;
+          p.finishAll();
+          rx.apply([{ row: 0, emoji: "🎉", action: "added", member: 3, source: "live" }]);
           const glyph = p.info(p.glyph(0, "🎉")).length;
           const roll = p.info(p.rollIn(0, "🎉")).map((i: { duration: number }) => i.duration);
           const box = p.info(p.chip(0, "🎉")).length;
-          return { info, sweep, glyph, roll, box };
+          return { info, sweep, glyph, roll, box, boundary };
         });
+        expect(r.boundary, `${at} 1 → 2는 한 칸 넘김 없이 숫자 칸이 선다`).toBe(0);
         expect(r.info, `${at} 조용히 뜸`).toEqual([{ duration: 180, delay: 0, props: ["opacity", "transform"] }]);
         expect(near(r.sweep[0].scale, 0.9, 0.001) && r.sweep[0].opacity < 0.01, `${at} 출발`).toBe(true);
         expect(Math.max(...r.sweep.map((s) => s.scale)), `${at} 넘침 0`).toBeLessThanOrEqual(1.0001);
@@ -496,7 +503,8 @@ describe("반응 칩의 움직임 — 실제 엔진 (#6847)", () => {
           const p = w.probe;
           return { anims: p.settledEverywhere(), ghost: p.ghost(0, "👍") !== null, row0: p.rowBox(0) !== null, count: p.chip(1, "🙏")?.textContent };
         });
-        expect(after, `${at} 끝난 뒤`).toEqual({ anims: 0, ghost: false, row0: false, count: "🙏1" });
+        // 수는 2부터(2판 R-4, #6974): 하나뿐인 🙏은 숫자 없이 이모지만.
+        expect(after, `${at} 끝난 뒤`).toEqual({ anims: 0, ghost: false, row0: false, count: "🙏" });
         expect(errors, `${at} 페이지 오류`).toEqual([]);
       } finally { await close(); }
     });
