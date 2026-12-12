@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { fireEvent, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
@@ -87,15 +87,18 @@ function mount() {
   });
 }
 
-function toPicker() {
+async function toPicker() {
+  // #6917: 고르는 창은 서버 값(`oauthAvailable`)을 다 읽은 뒤에만 「다른 곳에서 도는 에이전트」를 연다.
+  await waitFor(() => expect(listHostedConnections).toHaveBeenCalledWith(WS));
+  await act(() => new Promise((done) => setTimeout(done, 10)));
   act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
 }
 
 describe("CreateAgentFlow 외부 프리셋 (#3523)", () => {
-  it("웹: 추천 없이 그록봇·일반을 고를 수 있고 dots 는 곧 지원으로 잠긴다", () => {
+  it("웹: 추천 없이 그록봇·일반을 고를 수 있고 dots 는 곧 지원으로 잠긴다", async () => {
     probe.value = { desktop: false, ready: true, probes: [] };
     mount();
-    toPicker();
+    await toPicker();
     expect(q("external-preset-picker")).not.toBeNull();
     expect(q("external-preset-grok")?.getAttribute("data-state")).toBe("available");
     expect(q("external-preset-grok")?.getAttribute("data-recommended")).toBeNull();
@@ -110,20 +113,20 @@ describe("CreateAgentFlow 외부 프리셋 (#3523)", () => {
     expect(wizardLaunch.value).toEqual({ presetId: "generic", displayName: "", handle: "" });
   });
 
-  it("데스크탑에서 앱이 보이면 그록봇이 추천이고 위저드에 이름·핸들이 프리필된다", () => {
+  it("데스크탑에서 앱이 보이면 그록봇이 추천이고 위저드에 이름·핸들이 프리필된다", async () => {
     probe.value = { desktop: true, ready: true, probes: [{ id: "grok", bundlePresent: true, processRunning: false }] };
     mount();
-    toPicker();
+    await toPicker();
     expect(q("external-preset-grok")?.getAttribute("data-recommended")).toBe("true");
     expect(q("external-preset-grok-badge")?.textContent).toBe("추천");
     act(() => fireEvent.click(q("external-preset-grok") as HTMLElement));
     expect(wizardLaunch.value).toEqual({ presetId: "grok", displayName: "그록봇", handle: "grokbot" });
   });
 
-  it("데스크탑에서 앱을 못 찾았으면 추천하지 않고 이어갈 수 있다", () => {
+  it("데스크탑에서 앱을 못 찾았으면 추천하지 않고 이어갈 수 있다", async () => {
     probe.value = { desktop: true, ready: true, probes: [{ id: "grok", bundlePresent: false, processRunning: false }] };
     mount();
-    toPicker();
+    await toPicker();
     expect(q("external-preset-grok")?.getAttribute("data-recommended")).toBeNull();
     expect(q("external-preset-grok")?.textContent).toContain("이 컴퓨터에서는 앱을 찾지 못했어요");
     expect(q("external-preset-grok")?.getAttribute("data-state")).toBe("available");
@@ -146,9 +149,7 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
   async function toOauth(available: unknown) {
     vi.mocked(listHostedConnections).mockResolvedValue({ connections: [], oauthAvailable: available });
     mount();
-    await waitFor(() => expect(listHostedConnections).toHaveBeenCalledWith(WS));
-    await act(() => new Promise((done) => setTimeout(done, 10)));
-    toPicker();
+    await toPicker();
   }
 
   function toName() {
@@ -166,6 +167,32 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
       expect(q("external-preset-picker")).not.toBeNull();
       act(() => root?.unmount());
       document.body.innerHTML = "";
+    }
+  });
+
+  it("값을 읽는 동안에는 고를 수 없고, 다 읽은 뒤에 고르면 그 값대로 연다(#6917 M2)", async () => {
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(listHostedConnections).mockReturnValue(new Promise((done) => (answer = done)));
+    mount();
+    await waitFor(() => expect(listHostedConnections).toHaveBeenCalledWith(WS));
+    act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
+    expect(q("external-preset-picker")).toBeNull();
+    expect(q("oauth-connect")).toBeNull();
+    await act(async () => answer({ connections: [], oauthAvailable: true }));
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+    act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
+    expect(q("oauth-connect")).not.toBeNull();
+    expect(q("external-preset-picker")).toBeNull();
+  });
+
+  it("오프라인이라 값을 읽지 못하고 멈춰 있으면 잠그지 않고 지금 흐름으로 간다(#6917 M2)", () => {
+    onlineManager.setOnline(false);
+    try {
+      mount();
+      act(() => fireEvent.click(q("create-kind-external") as HTMLElement));
+      expect(q("external-preset-picker")).not.toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
     }
   });
 
@@ -216,6 +243,10 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/v1/mcp/agent-port`);
     expect(q("oauth-copy")?.textContent).toBe("Copied");
     expect(q("oauth-pasted")?.className).toContain("bg-primary");
+    // #6917: 「붙여 넣었어요」 뒤에는 창을 닫지 않고 기다림 장(X-3)으로 잇는다.
+    act(() => fireEvent.click(q("oauth-pasted") as HTMLElement));
+    expect(q("oauth-connect")?.getAttribute("data-step")).toBe("waiting");
+    expect(q("oauth-connect-counter")?.textContent).toBe("4 / 5 · Wait for approval");
   });
 
   it("만들기 실패: 이름은 남고, 거절 · 권한 · 일시 오류가 다른 문장으로, 오프라인이면 막힌다", async () => {

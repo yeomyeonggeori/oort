@@ -134,14 +134,18 @@ export function CreateAgentFlow({
   const externalProvided = isExternalProvided();
   // 서버가 주소 연결을 쓸 수 있다고 알려 준 때만 새 흐름이 선다. 모르거나 못 쓰면 지금 흐름 그대로다.
   const { workspaceId } = useSession();
-  const oauthAvailable = useQuery({
+  const oauthQuery = useQuery({
     ...hostedOauthAvailableQuery(workspaceId),
     enabled: open && mayCreate && externalProvided,
-  }).data === true;
+  });
+  const oauthAvailable = oauthQuery.data === true;
+  // 값을 읽는 동안에는 「다른 곳에서 도는 에이전트」를 고르지 못한다: 읽기 전에 골라 옛 흐름으로 새지 않게(#6917).
+  const oauthReading = open && mayCreate && externalProvided && oauthQuery.isLoading;
   const [oauth, setOauth] = useState(false);
   const options = createKindOptions(formatMessage, { mayCreate, externalProvided });
 
   const choose = (id: CreateKindId) => {
+    if (id === "external" && oauthReading) return;
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     onOpenChange(false);
     setOauth(id === "external" && oauthAvailable);

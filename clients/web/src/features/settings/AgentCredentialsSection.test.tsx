@@ -50,6 +50,7 @@ vi.mock("@momo/core/features/hostedAgents/api", () => ({
   completeHostedDisconnect: vi.fn(),
   registerHostedDoorbell: vi.fn(),
   unregisterHostedDoorbell: vi.fn(),
+  hostedOauthChecker: vi.fn(() => vi.fn()),
 }));
 
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
@@ -1422,5 +1423,33 @@ describe("X-6 줄마다 방식 칩 · 상태 칩", () => {
       "연결 값",
       "연결 대기",
     ]);
+  });
+});
+
+// #6917: 주소 연결 줄의 단추는 코어 목록 줄 모형의 상태를 따른다(재발급 없음, 기한이 지나는 순간 다시 그림).
+describe("#6917 주소 연결 줄의 단추", () => {
+  it("기다리는 줄은 만들기 흐름을 열고, 기한이 지나는 순간 「해제」 대신 「다시 연결하기」로 다시 그린다", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc1";
+    const credentialId = "019f9a01-0000-7000-8000-000000000bc2";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [
+        wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() + 1_500 }),
+        wireConnection({ id: credentialId, authMode: "static_bearer", status: "pairing_pending" }),
+      ],
+    });
+    const host = mountSection(false, true);
+    await waitFor(() => host.querySelectorAll('[data-testid="agent-credentials-row"]').length === 2, "two rows");
+    const button = (id: string, testId: string) =>
+      host.querySelector<HTMLElement>(`[data-connection-id="${id}"] [data-testid="${testId}"]`);
+    expect(button(addressId, "agent-credentials-resume")?.textContent).toBe("승인 기다리기");
+    expect(button(addressId, "agent-credentials-regenerate")).toBeNull();
+    expect(button(addressId, "agent-credentials-disconnect")).not.toBeNull();
+    expect(button(credentialId, "agent-credentials-regenerate")).not.toBeNull();
+    expect(button(credentialId, "agent-credentials-resume")).toBeNull();
+    await waitFor(() => button(addressId, "agent-credentials-resume")?.textContent === "다시 연결하기", "redrawn at the deadline");
+    expect(host.querySelector(`[data-connection-id="${addressId}"] [data-credentials-facts]`)?.textContent).toContain("만료됨");
+    expect(button(addressId, "agent-credentials-disconnect")).toBeNull();
+    act(() => button(addressId, "agent-credentials-resume")?.click());
+    expect(document.querySelector('[data-testid="oauth-connect"]')?.getAttribute("data-step")).toBe("expired");
   });
 });

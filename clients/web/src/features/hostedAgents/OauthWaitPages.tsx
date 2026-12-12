@@ -1,0 +1,310 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, AtSign, Info, Link2, Lock, RefreshCw } from "lucide-react";
+import { useSession } from "@/app/session";
+import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
+import { DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { InlineBanner } from "@/features/common/States";
+import { channelPath } from "@/features/inbox/anchor";
+import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import { hostedOauthChecker } from "@momo/core/features/hostedAgents/api";
+import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
+import { hostedOauthPollDelay, hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
+import { memberFor } from "@momo/core/features/workspace/directory";
+import { uuidEq } from "@momo/core/lib/api";
+import { takesFinalForm } from "@momo/core/lib/koreanParticle";
+
+// =============================================================================
+// 주소 연결(OAuth) 만들기의 뒤 세 장 (ADR-0162 증보 11 OA1 · P1, 시안 12-11 2판 X-3 · X-4 · X-5).
+//
+// 걸음은 코어 `hostedOauthWizard`가, 되묻는 간격 · 상한은 코어 `hostedOauthPollDelay`가 정한다.
+// 스스로 도는 확인과 「지금 확인」은 연결 하나에 하나인 코어 `hostedOauthChecker`를 함께 써서
+// 겹쳐 눌러도 요청은 하나다. 창이 닫히면(이 훅이 내려가면) · 창이 가려지면 요청은 0이다.
+// =============================================================================
+
+type Address = "copy" | "copied" | undefined;
+export type OauthWatch = ReturnType<typeof useOauthWatch>;
+// 라틴 핸들(@bot)도 읽는 소리로 조사를 고른다.
+const josa = (word: string) => (takesFinalForm(word) ? "final" : "other");
+
+export function useOauthWatch(
+  workspaceId: string,
+  connection: HostedAgentConnection | null,
+  address: Address,
+  onRead: (next: HostedAgentConnection) => void
+) {
+  const checker = useRef<{ id: string; run: () => Promise<HostedAgentConnection> } | null>(null);
+  if (connection && checker.current?.id !== connection.id) {
+    checker.current = { id: connection.id, run: hostedOauthChecker(workspaceId, connection) };
+  }
+  const read = useRef(onRead);
+  read.current = onRead;
+  // 시계는 뒤로 가지 않는다(기기 시계를 되돌려도 지난 기한이 다시 열리지 않게).
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
+  const [attempts, setAttempts] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // 새 연결(「다시 연결하기」 뒤)은 횟수 · 실패를 처음부터 센다.
+  const [watchedId, setWatchedId] = useState(connection?.id);
+  if (connection?.id !== watchedId) {
+    setWatchedId(connection?.id);
+    setAttempts(0);
+    setFailed(false);
+  }
+  const view = connection ? hostedOauthWizard({ connection, address, nowMs }) : null;
+  const step = view?.step;
+
+  const check = useCallback(async () => {
+    const run = checker.current?.run;
+    if (!run) return;
+    setChecking(true);
+    try {
+      const next = await run();
+      setFailed(false);
+      read.current(next);
+    } catch {
+      setFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  const ticking = visible && (step === "waiting" || step === "address");
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = window.setInterval(() => setNowMs((before) => Math.max(before, Date.now())), 1_000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+
+  const delay = step ? hostedOauthPollDelay(step, true, visible, attempts) : 0;
+  useEffect(() => {
+    if (delay === 0) return;
+    const timer = window.setTimeout(() => {
+      setAttempts((count) => count + 1);
+      void check();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [delay, attempts, check]);
+
+  return { view, check, checking, failed };
+}
+
+export function Line({ icon: Icon, children, testId }: { icon: typeof Info; children: ReactNode; testId?: string }) {
+  return (
+    <p className="flex min-w-0 items-start gap-2 break-keep text-meta text-ink-muted" data-testid={testId}>
+      <Icon aria-hidden="true" className="mt-px size-4 shrink-0" />
+      {children}
+    </p>
+  );
+}
+
+function Remaining({ view, connection }: { view: NonNullable<OauthWatch["view"]>; connection: HostedAgentConnection }) {
+  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const bar = useRef<HTMLSpanElement>(null);
+  const deadline = "deadline" in view ? view.deadline : null;
+  const leftMs = deadline && "nowMs" in view ? Math.max(0, deadline.expiresAtMs - view.nowMs) : 0;
+  const totalMs = deadline ? Math.max(1, deadline.expiresAtMs - connection.createdAtMs) : 1;
+  useLayoutEffect(() => {
+    bar.current?.style.setProperty("--oauth-left", `${Math.min(100, (leftMs / totalMs) * 100)}%`);
+  }, [leftMs, totalMs]);
+  if (!deadline || !("soon" in view)) return null;
+  const endsAt = locale.formatTime(deadline.expiresAtMs);
+  if (deadline.estimated) {
+    return (
+      <div className="flex min-w-0 flex-col gap-2" data-testid="oauth-wait-time" data-estimated="">
+        <span className="text-body font-semibold" data-numeric="">
+          {formatMessage("hostedAgents.oauthWait.endsAround", { endsAt })}
+        </span>
+        <span className="break-keep text-meta text-ink-muted" data-testid="oauth-wait-estimate">
+          {formatMessage("hostedAgents.oauthWait.estimateNote", {
+            createdAt: locale.formatTime(connection.createdAtMs),
+            minutes: Math.round(totalMs / 60_000),
+          })}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-testid="oauth-wait-time" data-soon={view.soon ? "" : undefined}>
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+        {/* 매초 바뀌는 글자는 낭독하지 않는다. 낭독은 아래 분 단위 줄이 한다. */}
+        <span aria-hidden="true" className={cn("text-body font-semibold", view.soon && "text-warn")} data-numeric="">
+          {formatMessage("hostedAgents.oauthWait.remaining", { minutes: view.minutes, seconds: view.seconds })}
+        </span>
+        <span className="text-meta text-ink-muted" data-numeric="">{formatMessage("hostedAgents.oauthWait.until", { endsAt })}</span>
+      </div>
+      <span role="status" className="sr-only" data-testid="oauth-wait-spoken">
+        {formatMessage("hostedAgents.oauthWait.remaining", { minutes: Math.ceil(leftMs / 60_000), seconds: 0 })}
+      </span>
+      <div role="img" aria-label={formatMessage("hostedAgents.oauthWait.timeLeftLabel")} className="h-1 overflow-hidden rounded-full bg-line">
+        <span
+          ref={bar}
+          data-testid="oauth-wait-bar"
+          className={cn(
+            "block h-full w-[var(--oauth-left)] rounded-full transition-[width] motion-reduce:transition-none",
+            view.soon ? "bg-warn" : "bg-ink-muted"
+          )}
+        />
+      </div>
+      {/* 「곧 끝나요」 줄은 늘 자리를 잡아 둔다: 나타날 때 단추가 밀리지 않게(이동 0px). */}
+      <span className={cn("break-keep text-meta text-ink-muted", !view.soon && "invisible")} aria-hidden={!view.soon || undefined} data-testid="oauth-wait-soon">
+        {formatMessage("hostedAgents.oauthWait.soonNote")}
+      </span>
+    </div>
+  );
+}
+
+function ConnectedNext({ channelId, channel, handle, onClose }: { channelId: string; channel: string; handle: string; onClose: () => void }) {
+  const formatMessage = useFormatMessage();
+  const navigate = useNavigate();
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-sheet p-4" data-testid="oauth-connected-next">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="break-keep text-body font-semibold">{formatMessage("hostedAgents.oauthConnected.tryTitle", { channel })}</span>
+        <span className="break-keep text-meta text-ink-muted">
+          {formatMessage("hostedAgents.oauthConnected.tryDetail", { handle, handleJosa: josa(handle) })}
+        </span>
+      </div>
+      <Button type="button" onClick={() => { onClose(); navigate(channelPath(channelId)); }} data-testid="oauth-try">
+        {formatMessage("hostedAgents.oauthConnected.tryAction", { channel })}
+        <ArrowRight aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+type PageProps = {
+  watch: OauthWatch;
+  connection: HostedAgentConnection;
+  /** 만든 창에서 넣은 이름. 명부에 아직 없을 때 쓴다. */
+  names: { displayName: string; handle: string };
+  titleRef: RefObject<HTMLHeadingElement>;
+  onClose: () => void;
+  onRestart: () => void;
+};
+
+function Frame({ titleRef, title, lead, children, footer }: {
+  titleRef: RefObject<HTMLHeadingElement>; title: string; lead: string; children?: ReactNode; footer: ReactNode;
+}) {
+  return (
+    <>
+      <div className="flex min-w-0 flex-col gap-6 px-6 pt-3">
+        <div className="flex min-w-0 flex-col gap-2">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">{title}</DialogTitle>
+          <DialogDescription>{lead}</DialogDescription>
+        </div>
+        {children}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 p-6">{footer}</div>
+    </>
+  );
+}
+
+/** X-3 · X-4 · X-5와 상태를 못 읽은 장. 머리(제목 · 설명) · 몸 · 아래 단추를 모두 그린다. */
+export function OauthWaitPage(props: PageProps) {
+  const formatMessage = useFormatMessage();
+  const { watch, connection, titleRef, onClose } = props;
+  const view = watch.view;
+  const close = (
+    <Button type="button" variant="secondary" onClick={onClose} data-testid="oauth-close">
+      {formatMessage("common.action.close")}
+    </Button>
+  );
+  if (view?.step === "connected" || view?.step === "expired") return <NamedPage {...props} close={close} />;
+  if (view?.step === "finishing") {
+    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthConnected.finishingTitle")} lead={formatMessage("hostedAgents.oauthConnected.finishingDetail", { minutes: 1 })} footer={close} />;
+  }
+  if (view?.step !== "waiting") return null;
+  const retry = (
+    <Button type="button" busy={watch.checking} onClick={() => void watch.check()} data-testid="oauth-retry">
+      {!watch.checking && <RefreshCw aria-hidden="true" />}
+      {formatMessage("common.action.retry")}
+    </Button>
+  );
+  if (watch.failed) {
+    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthWait.loadFailedTitle")} lead={formatMessage("hostedAgents.oauthWait.loadFailedDetail")} footer={<>{close}{retry}</>} />;
+  }
+  return (
+    <Frame
+      titleRef={titleRef}
+      title={formatMessage("hostedAgents.oauthWait.title")}
+      lead={formatMessage("hostedAgents.oauthWait.lead")}
+      footer={<><span className="mr-auto min-w-0 break-keep text-meta text-ink-muted">{formatMessage("hostedAgents.oauthWait.closeNote")}</span>{close}</>}
+    >
+      <div className="flex min-w-0 flex-col gap-3 rounded-lg bg-sheet p-4">
+        <Remaining view={view} connection={connection} />
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <Button type="button" variant="secondary" size="sm" busy={watch.checking} onClick={() => void watch.check()} data-testid="oauth-check">
+            {!watch.checking && <RefreshCw aria-hidden="true" />}
+            {formatMessage(watch.checking ? "hostedAgents.oauthWait.checking" : "hostedAgents.oauthWait.checkNow")}
+          </Button>
+        </div>
+      </div>
+      <Line icon={Lock}>{formatMessage("hostedAgents.oauthWait.lockedNote")}</Line>
+    </Frame>
+  );
+}
+
+/** X-4 · X-5. 이름 · 채널은 이 두 장에서만 읽는다(기다리는 동안 명부 · 채널 요청 0). */
+function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, close }: PageProps & { close: ReactNode }) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const { directory } = useDirectory(workspaceId);
+  const channels = useChannels(workspaceId).groups.channels;
+  const member = memberFor(directory, connection.agentMemberId);
+  const name = member?.displayName ?? names.displayName;
+  const handle = member?.handle ?? names.handle;
+  const view = watch.view;
+  if (view?.step === "expired") {
+    const minutes = view.deadline ? Math.round((view.deadline.expiresAtMs - connection.createdAtMs) / 60_000) : 15;
+    return (
+      <Frame
+        titleRef={titleRef}
+        title={formatMessage("hostedAgents.oauthExpired.title")}
+        lead={formatMessage("hostedAgents.oauthExpired.detail", { minutes })}
+        footer={<>{close}<Button type="button" onClick={onRestart} data-testid="oauth-restart">{formatMessage("hostedAgents.oauthExpired.reconnect")}</Button></>}
+      >
+        <div className="flex min-w-0 flex-col gap-2" data-testid="oauth-expired-facts">
+          <Line icon={Link2}>{formatMessage("hostedAgents.oauthExpired.addressKept")}</Line>
+          <Line icon={AtSign}>{formatMessage("hostedAgents.oauthExpired.handleBound", { handle, handleJosa: josa(handle) })}</Line>
+          <Line icon={Info} testId="oauth-no-reissue">{formatMessage("hostedAgents.oauthExpired.noReissue")}</Line>
+        </div>
+      </Frame>
+    );
+  }
+  const channelNames = connection.approvedChannelIds.map((id) => {
+    const found = channels.find((channel) => uuidEq(channel.id, id));
+    return `#${found?.name ?? formatMessage("workspace.directory.unnamedChannel")}`;
+  });
+  const first = connection.approvedChannelIds[0];
+  return (
+    <Frame
+      titleRef={titleRef}
+      title={formatMessage("hostedAgents.oauthConnected.title")}
+      lead={first === undefined
+        ? formatMessage("hostedAgents.oauthConnected.noChannelDetail")
+        : formatMessage("hostedAgents.oauthConnected.detail", { channels: channelNames.join(", "), name, handle, nameJosa: josa(name) })}
+      footer={close}
+    >
+      {first === undefined ? (
+        <InlineBanner variant="band" tone="neutral" message={formatMessage("hostedAgents.oauthConnected.noChannelNote")} testId="oauth-no-channel" />
+      ) : (
+        <>
+          <ConnectedNext channelId={first} channel={channelNames[0] ?? ""} handle={handle} onClose={onClose} />
+          <Line icon={Info}>{formatMessage("hostedAgents.oauthConnected.disconnectNote")}</Line>
+        </>
+      )}
+    </Frame>
+  );
+}
