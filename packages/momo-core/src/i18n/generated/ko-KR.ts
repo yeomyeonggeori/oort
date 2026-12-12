@@ -37071,6 +37071,12 @@ export const catalog: MessageCatalog = {
       "value": "프로필 저장"
     }
   ],
+  "settings.profile.saveFailed": [
+    {
+      "type": 0,
+      "value": "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
   "settings.profile.title": [
     {
       "type": 0,

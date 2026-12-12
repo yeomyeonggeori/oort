@@ -748,6 +748,7 @@
   "settings.profile.displayNameLabel": "표시 이름",
   "settings.profile.handleLabel": "핸들",
   "settings.profile.save": "프로필 저장",
+  "settings.profile.saveFailed": "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도하세요.",
   "settings.profile.accountTitle": "계정 정보",
   "settings.profile.accountDescription": "이 서버에서 나를 가리키는 번호예요. 문의할 때 알려 주면 찾기 쉬워요.",
   "settings.profile.workspaceIdLabel": "워크스페이스 ID",

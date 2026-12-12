@@ -8,6 +8,8 @@ import { ApiError } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { forgetUsage } from "@momo/core/features/settings/usageModel";
 import { forgetQuota } from "@momo/core/features/settings/quotaModel";
+import * as quotaModel from "@momo/core/features/settings/quotaModel";
+import { SLOT_MARKS } from "./messageSlots";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { UsageSection } from "./UsageSection";
@@ -223,6 +225,21 @@ describe("설정 › 사용량 (카드 문법, #3578 S5c)", () => {
 
 
 describe("영어 화면 (#6848): 설정 › 사용량", () => {
+  it("단위 안의 표지 글자는 숫자 자리로 다시 해석하지 않는다", async () => {
+    const unit = `m${SLOT_MARKS[0]}${SLOT_MARKS[1]}`;
+    const original = quotaModel.quotaGauge;
+    const gauge = vi.spyOn(quotaModel, "quotaGauge").mockImplementation((...args) => {
+      const value = original(...args);
+      return { ...value, age: { ...value.age, amount: 3, unit } };
+    });
+    try {
+      const h = await render("usage-quota-age", false);
+      expect(byId(h, "usage-quota-age")?.textContent).toBe(`Last checked 3 ${unit} ago`);
+    } finally {
+      gauge.mockRestore();
+    }
+  });
+
   // 이 칸이 옮긴 문장(이 화면 세 파일의 글)만 잰다. 기간 · 단위 이름, 범위 줄, 예산 상태, 잔여량 창 이름 · 리셋 시각,
   // 낭독 문장, 「에이전트 월 보고」 제목은 코어 설정 모형(usageModel · quotaModel · agentUsage)의 글이라 이 칸 밖이다.
   const MOVED = [

@@ -54,7 +54,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
   const [busy, setBusy] = useState(false);
   const [displayError, setDisplayError] = useState<string | null>(null);
   const [handleError, setHandleError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const saveStarted = useRef(false);
   // 서버가 거절한 핸들(정규화 값). 값이 그대로인 동안 blur의 로컬 검사가 서버 오류를 덮지 않는다.
   const serverRejectedHandle = useRef<string | null>(null);
@@ -71,9 +71,9 @@ export function ProfileSection({ offline }: { offline: boolean }) {
   }, [savedHandle]);
 
   useEffect(() => {
-    if (!formError) return;
+    if (!saveFailed) return;
     bannerRef.current?.focus({ preventScroll: true });
-  }, [formError]);
+  }, [saveFailed]);
 
   const displayDirty = draft !== savedName;
   const handleDirty = normalizeHandle(handleDraft) !== savedHandle;
@@ -117,7 +117,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
     const nextHandleError = handleDirty ? handleFieldError(handleDraft) : null;
     setDisplayError(nextDisplayError);
     setHandleError(nextHandleError);
-    setFormError(null);
+    setSaveFailed(false);
     if (nextDisplayError || nextHandleError) {
       focusFirstInvalid(nextDisplayError, nextHandleError);
       return;
@@ -133,7 +133,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
       replaceSessionMember(member);
       setDraft(member.displayName);
       setHandleDraft(member.handle);
-      setFormError(null);
+      setSaveFailed(false);
       recordOwnerOnboardingSettingsSave("profile");
     } catch (failure) {
       if (
@@ -153,7 +153,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
         displayInputRef.current?.focus({ preventScroll: true });
         return;
       }
-      setFormError(displayNameSaveMessage(failure));
+      setSaveFailed(true);
     } finally {
       saveStarted.current = false;
       setBusy(false);
@@ -182,7 +182,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
           testId="profile-offline-banner"
         />
       ) : null}
-      {formError ? (
+      {saveFailed ? (
         <div
           ref={bannerRef}
           tabIndex={-1}
@@ -190,7 +190,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
         >
           <InlineBanner
             tone="error"
-            message={formError}
+            message={formatMessage("settings.profile.saveFailed")}
             testId="profile-save-error"
           />
         </div>
@@ -229,7 +229,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
                 onChange={(event) => {
                   setDraft(event.currentTarget.value);
                   setDisplayError(null);
-                  setFormError(null);
+                  setSaveFailed(false);
                 }}
                 onBlur={handleDisplayBlur}
               />
@@ -242,7 +242,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
               onChange={(value) => {
                 setHandleDraft(value);
                 setHandleError(null);
-                setFormError(null);
+                setSaveFailed(false);
               }}
               onBlur={handleHandleBlur}
               error={handleError}

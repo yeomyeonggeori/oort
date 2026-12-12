@@ -938,6 +938,18 @@ function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
 }
 
 describe("영어 화면 (#6848): 설정 › 기기의 네 카드에 한글이 없다", () => {
+  it("연결 해제 확인에서 취소 단추와 기기별 낭독 이름도 영어다", async () => {
+    core.listLinkedDevices.mockResolvedValue({
+      devices: [{ id: "link-1", label: "Tablet", platform: "ios", linkedAt: 1, current: false }],
+    });
+    const host = mount(false);
+    await waitFor(() => q(host, "linked-device-disconnect") !== null, "linked row");
+    await click(q(host, "linked-device-disconnect"), "ask");
+    const question = q(host, "linked-device-disconnect-question")!;
+    expect(question.querySelector('[aria-label="Tablet Disconnect Cancel"]')?.textContent).toBe("Cancel");
+    expect(hangulLeft(q(host, "linked-devices-card")!)).toEqual([]);
+  });
+
   it("지시 서명 · 승인 패널 · 연결된 기기 · 폰 연결이 영어 사전에서 나온다(폰이 정한 이름만 그대로)", async () => {
     const host = mount(false);
     await waitFor(() => q(host, "device-key-endorse-start") !== null, "phone row");
