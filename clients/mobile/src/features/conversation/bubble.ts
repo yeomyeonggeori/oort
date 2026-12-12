@@ -269,6 +269,16 @@ export function bubbleFor(
   return resolveBubbleTokens(p, overrides, signal).tokens;
 }
 
+// 파일 상태색은 그대로 읽히면 보존하고, 부족할 때만 말풍선 글자색 쪽으로 옮긴다.
+export function fileStatusInk(status: string, tone: {bg: string; fg: string}): string {
+  if (contrast(status, tone.bg) >= BUBBLE_MIN_CONTRAST) return status;
+  for (let step = 1; step < 10; step++) {
+    const ink = mixOklab(status, tone.fg, step / 10);
+    if (contrast(ink, tone.bg) >= BUBBLE_MIN_CONTRAST) return ink;
+  }
+  return tone.fg;
+}
+
 // =============================================================================
 // 인용 머리의 색 (#5381 Q4 — 말풍선 **안** 윗칸)
 //

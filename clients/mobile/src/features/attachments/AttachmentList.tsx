@@ -37,7 +37,7 @@ import {
 } from '../../design/tokens';
 import {OutlineButton, PrimaryButton, Sentence} from '../../design/atoms';
 import type {PhoneShape} from '../conversation/groupEnds';
-import {bubbleFor, conversationFloor} from '../conversation/bubble';
+import {bubbleFor, conversationFloor, fileStatusInk} from '../conversation/bubble';
 import { useStyles, useTheme } from '../../design/theme';
 import {
   CONV_ICONS,
@@ -299,7 +299,11 @@ function ImageTile({
   );
 }
 
-function FileCardStatusLine({state, ink}: {state: FileCardState; ink?: {color: string}}): React.JSX.Element | null {
+function FileCardStatusLine({state, ink, okInk}: {
+  state: FileCardState;
+  ink?: {color: string};
+  okInk?: {color: string};
+}): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
 
@@ -343,7 +347,7 @@ function FileCardStatusLine({state, ink}: {state: FileCardState; ink?: {color: s
     }
     if (state.notice?.kind === 'saved') {
       return (
-        <Sentence style={styles.downloadOk} testID="attachment-save-status">
+        <Sentence style={[styles.downloadOk, okInk]} testID="attachment-save-status">
           {formatMessage(
             state.notice.route === 'photos'
               ? 'mobile.attachmentSave.savedToPhotos'
@@ -353,7 +357,7 @@ function FileCardStatusLine({state, ink}: {state: FileCardState; ink?: {color: s
       );
     }
     return (
-      <Sentence style={styles.downloadOk} testID="attachment-download-ready">
+      <Sentence style={[styles.downloadOk, okInk]} testID="attachment-download-ready">
         {formatMessage('mobile.fileCard.downloaded')}
       </Sentence>
     );
@@ -464,7 +468,12 @@ function FileCard({
   };
   const tone = bubbleCard ? bubbleFor(palette, bubble, signal).other : undefined;
   const ink = tone && {color: tone.fg};
+  const okInk = tone && card.state.phase === 'ready' ? {color: fileStatusInk(palette.ok, tone)} : undefined;
   const readyNotice = card.state.phase === 'ready' ? card.state.notice : null;
+
+  const failedInk = tone && (card.state.phase === 'failed' || readyNotice)
+    ? {color: fileStatusInk(palette.danger, tone)}
+    : undefined;
 
   return (
     <View
@@ -517,7 +526,7 @@ function FileCard({
             <Text style={[styles.fileMeta, ink]} testID="attachment-meta">
               {meta}
             </Text>
-            {onPlay === undefined ? <FileCardStatusLine state={card.state} ink={ink} /> : null}
+            {onPlay === undefined ? <FileCardStatusLine state={card.state} ink={ink} okInk={okInk} /> : null}
           </View>
           {onPlay !== undefined ? (
             <View style={styles.downloadMark}>
@@ -621,7 +630,7 @@ function FileCard({
           </View>
           {readyNotice?.kind === 'failed' ? (
             <View style={styles.noticeBlock} testID="attachment-action-notice">
-              <Sentence style={styles.downloadFailed} testID="attachment-action-error">
+              <Sentence style={[styles.downloadFailed, failedInk]} testID="attachment-action-error">
                 {formatMessage(actionFailureMessageKey(readyNotice.reason))}
               </Sentence>
               <OutlineButton
@@ -638,7 +647,7 @@ function FileCard({
           ) : null}
           {readyNotice?.kind === 'photos_denied' ? (
             <View style={styles.noticeBlock} testID="attachment-save-denied-box">
-              <Sentence style={styles.downloadFailed} testID="attachment-save-status">
+              <Sentence style={[styles.downloadFailed, failedInk]} testID="attachment-save-status">
                 {formatMessage('mobile.fileCard.photosDenied')}
               </Sentence>
               <OutlineButton
@@ -657,7 +666,7 @@ function FileCard({
 
       {onPlay === undefined && card.state.phase === 'failed' ? (
         <View style={styles.failedFooter} testID="attachment-failed-actions">
-          <Sentence style={styles.downloadFailed} testID="attachment-download-failed">
+          <Sentence style={[styles.downloadFailed, failedInk]} testID="attachment-download-failed">
             {formatMessage(downloadFailureMessageKey(card.state.reason))}
           </Sentence>
           <OutlineButton
