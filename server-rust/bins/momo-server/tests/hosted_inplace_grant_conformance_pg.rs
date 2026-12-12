@@ -19,6 +19,7 @@
 //! | `read_tier_7014::the_gateway_snapshot_starts_at_tier_one_when_the_access_layer_is_on_7023` | #7023 | access layer on + no stored tier row: the gateway snapshot is ① (call threads only); red if the server's switch never reaches the gateway claim |
 //! | `read_tier_7014::the_agent_port_snapshot_needs_messages_read_7030` | #7030 (ADR-0162 증보 16) | without `messages:read` the claim and `oort_job_start` carry no `work.recentMessages` (the prompt still rides); with it back the same lease carries the snapshot |
 //! | `read_tier_7085::the_read_tier_said_is_the_floor_enforced_and_the_inbox_follows_it_7085` | #7085 | both teammate-call reads say as `readTier` the floor the conversation read enforces (no row: layer off `history` · on `mention_thread`; ③ · ② · ①; revoked only `mention_thread`), checked against the page ids; a rejected held run's call opens no thread while a stopped run's call does; the inbox drops message references outside the floor (③ shows the same one); a thread-reply wake job keeps its prompt while its snapshot and page follow ①; an agent's call makes no run; an archived channel shows no message reference at ③ or ① |
+//! | `read_tier_7104::an_agents_call_gives_an_external_connection_no_job_at_any_tier_7104` | #7104 | the managed worker's A2A pass gives a team external connection no run and no job at ③ or ① (audited `hosted_delivery_not_enabled`) while the same reply delegates to a plain managed agent; the agent's call is in the connection's page at ③ and not at ①, its inbox references it at neither (the worker's answer spine projects no inbox reference), and there is nothing to claim; a personal external connection · `owner_only` · connector target get zero under their own reasons |
 //! | `read_tier_6982::agent_port_conversation_read_follows_the_stored_read_tier_6982` | #6982 | the conversation read and a claimed job's conversation follow the stored read tier (③ 8 · ② 6 · ① 3 ids); a refused range equals an empty approved channel; a seat with no stored tier reads the whole channel with the access layer off and only its calls with it on |
 //!
 //! Run through `scripts/verify_agent_port_tools.sh` so the database is isolated.
@@ -1772,3 +1773,6 @@ mod read_tier_7014;
 
 #[path = "hosted_inplace_grant/read_tier_7085.rs"]
 mod read_tier_7085;
+
+#[path = "hosted_inplace_grant/read_tier_7104.rs"]
+mod read_tier_7104;
