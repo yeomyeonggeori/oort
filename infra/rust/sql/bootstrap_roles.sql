@@ -1901,4 +1901,40 @@ BEGIN
 END $$;
 -- END event-subscription-delivery-lockdown
 
+-- BEGIN agent-owner-notification-lockdown (#6651; ADR-0229 D1-3 · R06). Identical in
+-- the personal_agent_management migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. Only the api (momo_app) reads, creates and updates
+-- agent_owner_notification (SELECT, INSERT, UPDATE — no DELETE: notification trail is preserved).
+-- All other runtime roles (including BYPASSRLS roles and SET ROLE targets) hold no privileges.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_owner_notification'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-owner-notification-lockdown
+
 COMMIT;

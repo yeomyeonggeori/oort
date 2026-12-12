@@ -61,9 +61,9 @@
 //!   who would approve by redirecting to a workspace host is not woken.
 
 use momo_agent::approval::reference_execution_host;
-use momo_agent::provisioning::agent_owner_in_tx;
 use momo_agent::{
-    decider_gate, pinned_expression_subject, pinned_target_agent, pinned_target_member, GatePlan,
+    agent_editor_allows_in_tx, decider_gate, pinned_expression_subject, pinned_target_agent,
+    pinned_target_member, GatePlan,
 };
 use momo_db::DbError;
 use momo_t3::{remote_host_owner_in_tx, T3Error};
@@ -173,21 +173,17 @@ impl CardAudience {
                     "expression adder judgment failed: {other}"
                 ))),
             }),
-            // `require_profile_editor_in_tx`: an active workspace member who is an
-            // admin or the target agent's owner. The target is the card's pin; a
-            // card that pinned none has nobody to judge the owner arm against, so
-            // only an admin passes (the route fails such a card closed).
-            GatePlan::TargetAgent => {
-                match momo_messaging::active_workspace_role(conn, workspace_id, member_id).await? {
-                    None => Ok(false),
-                    Some(role) if role.is_admin() => Ok(true),
-                    Some(_) => match self.target_agent {
-                        Some(agent) => Ok(agent_owner_in_tx(conn, workspace_id, agent).await?
-                            == Some(Some(member_id))),
-                        None => Ok(false),
-                    },
+            // `require_profile_editor_in_tx` (#6651 · ADR-0229 R03 · ADR-0186 v11 Q1):
+            // calls the exact same shared `agent_editor_allows_in_tx` predicate as
+            // the decision route so lock-screen push audience and decision authority
+            // never diverge — for a personal agent, ONLY the active non-guest owner
+            // is woken (non-owner workspace admins are excluded).
+            GatePlan::TargetAgent => match self.target_agent {
+                Some(agent) => {
+                    agent_editor_allows_in_tx(conn, workspace_id, agent, member_id).await
                 }
-            }
+                None => Ok(false),
+            },
         }
     }
 }

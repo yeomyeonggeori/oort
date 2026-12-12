@@ -184,6 +184,16 @@ pub async fn enable(
                         )));
                     }
                     let mut row = existing;
+                    // #6651 (ADR-0229 D1-3 · R06 · Acceptance #4): an admin-imposed
+                    // pause in `agent_profile` also blocks owner alias re-enable,
+                    // even if `member.status` is still active or owner-disabled.
+                    if momo_agent::is_agent_admin_paused_in_tx(conn, workspace_id, row.id).await? {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            CODE_SUSPENDED,
+                            "this personal agent was suspended by an administrator",
+                        )));
+                    }
                     if !row.enabled {
                         if !row.owner_disabled {
                             return Ok(Err(ApiError::coded(

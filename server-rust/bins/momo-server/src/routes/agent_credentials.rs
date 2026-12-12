@@ -8,16 +8,19 @@ use axum::extract::{Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use momo_agent::{
+    agent_connection_manager_authorizes, load_agent_edit_subject_in_tx, member_qualification_in_tx,
+};
 use momo_auth::{
-    active_agent_for_credential_list, active_workspace_role,
-    agent_credential_mutation_policy_in_tx, agent_credential_requires_instance_operator,
-    issue_agent_credential_in_tx, list_agent_credentials_in_tx, mint_agent_bearer,
-    normalized_agent_credential_label, normalized_agent_credential_reason,
-    normalized_agent_credential_scopes, revoke_agent_credential_in_tx,
-    validated_agent_credential_expiry, validated_rotation_grace_seconds, verified_operator_email,
-    AgentCredentialInputError, AgentCredentialMutation, AgentCredentialMutationPolicy,
-    AgentCredentialRecord, Principal, AUDIT_ACTION_ISSUED, AUDIT_ACTION_REVOKED,
-    AUDIT_SCHEMA_ISSUED, AUDIT_SCHEMA_REVOKED, HOSTED_CONNECTION_MANAGED_CODE,
+    active_agent_for_credential_list, agent_credential_mutation_policy_in_tx,
+    agent_credential_requires_instance_operator, issue_agent_credential_in_tx,
+    list_agent_credentials_in_tx, mint_agent_bearer, normalized_agent_credential_label,
+    normalized_agent_credential_reason, normalized_agent_credential_scopes,
+    revoke_agent_credential_in_tx, validated_agent_credential_expiry,
+    validated_rotation_grace_seconds, verified_operator_email, AgentCredentialInputError,
+    AgentCredentialMutation, AgentCredentialMutationPolicy, AgentCredentialRecord, Principal,
+    AUDIT_ACTION_ISSUED, AUDIT_ACTION_REVOKED, AUDIT_SCHEMA_ISSUED, AUDIT_SCHEMA_REVOKED,
+    HOSTED_CONNECTION_MANAGED_CODE,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use serde_json::json;
@@ -61,6 +64,43 @@ fn now_ms() -> i64 {
 
 fn hosted_connection_managed() -> ApiError {
     ApiError::new(StatusCode::CONFLICT, HOSTED_CONNECTION_MANAGED_CODE)
+}
+
+/// Credential-management authorization (#6651 · ADR-0229 D1-3 · R04):
+/// * `(Classified, Personal)`: active non-guest human owner ONLY.
+/// * `(Classified, Team)` / `(Pending, None)`: active workspace admin only.
+/// * Missing/inactive target: 404 for admins, 403 for non-admins (no oracle).
+async fn require_agent_credential_manager_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: uuid::Uuid,
+    agent_member_id: uuid::Uuid,
+    actor_member_id: uuid::Uuid,
+) -> Result<Result<(), ApiError>, momo_db::DbError> {
+    let Some(qual) = member_qualification_in_tx(conn, workspace_id, actor_member_id).await? else {
+        return Ok(Err(ApiError::forbidden("not an active workspace member")));
+    };
+    if !qual.is_human || !qual.is_active || !qual.is_not_deleted {
+        return Ok(Err(ApiError::forbidden("not an active workspace member")));
+    }
+    let Some(role) = qual.role else {
+        return Ok(Err(ApiError::forbidden("not an active workspace member")));
+    };
+    let Some(subject) = load_agent_edit_subject_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        if role.is_admin() {
+            return Ok(Err(ApiError::not_found("active agent not found")));
+        }
+        return Ok(Err(ApiError::forbidden("workspace admin required")));
+    };
+    if !agent_connection_manager_authorizes(&subject, actor_member_id, Some(qual)) {
+        let message = if subject.is_personal() {
+            "agent owner required"
+        } else {
+            "workspace admin required"
+        };
+        return Ok(Err(ApiError::forbidden(message)));
+    }
+    Ok(Ok(()))
 }
 
 async fn deny_hosted_mutation(
@@ -118,9 +158,15 @@ pub async fn create(
         "agent_credentials.create",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let role = active_workspace_role(conn, workspace_id, actor_member_id).await?;
-                if !role.is_some_and(|role| role.is_admin()) {
-                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                if let Err(rejection) = require_agent_credential_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    actor_member_id,
+                )
+                .await?
+                {
+                    return Ok(Err(rejection));
                 }
 
                 match agent_credential_mutation_policy_in_tx(conn, workspace_id, agent_member_id)
@@ -278,9 +324,15 @@ pub async fn list(
         "agent_credentials.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let role = active_workspace_role(conn, workspace_id, actor_member_id).await?;
-                if !role.is_some_and(|role| role.is_admin()) {
-                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                if let Err(rejection) = require_agent_credential_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    actor_member_id,
+                )
+                .await?
+                {
+                    return Ok(Err(rejection));
                 }
                 if !active_agent_for_credential_list(conn, workspace_id, agent_member_id).await? {
                     return Ok(Err(ApiError::not_found("active agent not found")));
@@ -320,9 +372,15 @@ pub async fn revoke(
         "agent_credentials.revoke",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let role = active_workspace_role(conn, workspace_id, actor_member_id).await?;
-                if !role.is_some_and(|role| role.is_admin()) {
-                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                if let Err(rejection) = require_agent_credential_manager_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    actor_member_id,
+                )
+                .await?
+                {
+                    return Ok(Err(rejection));
                 }
                 if matches!(
                     agent_credential_mutation_policy_in_tx(conn, workspace_id, agent_member_id)

@@ -3,7 +3,7 @@
 //!
 //! | route | who |
 //! |---|---|
-//! | `PUT /v1/workspaces/{ws}/agents/{agent}/expression-grant` | an active human administrator (gives) |
+//! | `PUT /v1/workspaces/{ws}/agents/{agent}/expression-grant` | active human administrator (and for a personal agent, its owner only) |
 //! | `DELETE …/expression-grant` | any administrator, the person who gave it, the agent's owner (revokes) |
 //! | `GET …/expression-grant` | administrators and the agent's owner (reads, with what is left today and in 30 days) |
 //! | `GET /v1/workspaces/{ws}/expression-grants` | administrators (every live grant) and owners (their agents' only) |
@@ -65,7 +65,9 @@ pub async fn put(
     let agent = path_uuid(&agent, "invalid agent id")?;
     let outcome = momo_expressions::transaction(&state.pool, actor, move |conn| {
         Box::pin(async move {
-            if !self_register::active_admin_in_tx(conn, actor.workspace, actor.member).await? {
+            if !self_register::may_give_grant_in_tx(conn, actor.workspace, actor.member, agent)
+                .await?
+            {
                 return Err(Error::Role);
             }
             let connection =

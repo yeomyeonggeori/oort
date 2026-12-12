@@ -233,7 +233,7 @@ async fn standing_with(
     let Some(grant) = live_grant_in_tx(conn, caller.workspace, caller.agent).await? else {
         return Ok(Err(Closed::NoGrant));
     };
-    if !active_admin_in_tx(conn, caller.workspace, grant.granted_by).await? {
+    if !may_give_grant_in_tx(conn, caller.workspace, grant.granted_by, caller.agent).await? {
         return Ok(Err(Closed::GranterInvalid));
     }
     let live = match agent {
@@ -298,6 +298,52 @@ pub async fn active_admin_in_tx(
     .bind(member)
     .fetch_one(&mut *conn)
     .await?)
+}
+
+fn grant_writer_authorized(
+    is_personal: bool,
+    actor_is_active_admin: bool,
+    actor_is_owner: bool,
+) -> bool {
+    if !actor_is_active_admin {
+        return false;
+    }
+    !is_personal || actor_is_owner
+}
+
+/// #6651 (ADR-0229 D1-3 · R04 · ADR-0218 §19 Y2.1): who may write a standing
+/// expression grant onto an agent's live connection (and whose continued
+/// standing keeps that grant valid).
+///
+/// * Writing a standing team-expression grant always requires an active human
+///   workspace administrator (Y2.1, also enforced by `expression_agent_grant_guard`).
+/// * For a `Classified + Personal` agent, writing onto its live connection is
+///   also an owner-only connection write (R04), so a non-owner admin is refused.
+/// * For team / pending agents, any active human workspace administrator is allowed.
+pub async fn may_give_grant_in_tx(
+    conn: &mut PgConnection,
+    workspace: Uuid,
+    person: Uuid,
+    agent: Uuid,
+) -> Result<bool, Error> {
+    if !active_admin_in_tx(conn, workspace, person).await? {
+        return Ok(false);
+    }
+    let row: Option<(Option<String>, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT classification, classification_status, owner_human_id \
+           FROM agent \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let is_personal = matches!(
+        row.as_ref(),
+        Some((Some(class), status, _)) if status == "classified" && class == "personal"
+    );
+    let is_owner = matches!(row, Some((_, _, Some(owner_id))) if owner_id == person);
+    Ok(grant_writer_authorized(is_personal, true, is_owner))
 }
 
 /// The numbers the ceilings are judged on (Y3), all from the database.
@@ -817,19 +863,21 @@ async fn owns_agent_in_tx(
     .await?)
 }
 
-/// Give the standing grant (Y2.1). `admin` must be an active human administrator **now**
-/// ([`Error::Role`] otherwise); `agent` an agent of the workspace ([`Error::NotFound`]). A live grant is
-/// answered as it is (the request is idempotent). `connection` is the agent's live connection the caller
-/// read in this transaction (settings) or the card's pin (card).
+/// Give the standing grant (Y2.1 · #6651 ADR-0229 R04). For a `Classified + Personal` agent,
+/// `actor` must be its active non-guest human owner; for team / pending agents, an active human
+/// workspace administrator ([`Error::Role`] otherwise). `agent` must be an agent of the workspace
+/// ([`Error::NotFound`]). A live grant is answered as it is (the request is idempotent).
+/// `connection` is the agent's live connection the caller read in this transaction (settings) or
+/// the card's pin (card).
 pub async fn give_in_tx(
     conn: &mut PgConnection,
     workspace: Uuid,
-    admin: Uuid,
+    actor: Uuid,
     agent: Uuid,
     connection: Uuid,
     via: Via,
 ) -> Result<Value, Error> {
-    if !active_admin_in_tx(conn, workspace, admin).await? {
+    if !may_give_grant_in_tx(conn, workspace, actor, agent).await? {
         return Err(Error::Role);
     }
     if !is_agent_in_tx(conn, workspace, agent).await? {
@@ -841,31 +889,32 @@ pub async fn give_in_tx(
         .bind(agent)
         .execute(&mut *conn)
         .await?;
-    insert_grant_in_tx(conn, workspace, admin, agent, connection, via).await?;
+    insert_grant_in_tx(conn, workspace, actor, agent, connection, via).await?;
     grant_json_in_tx(conn, workspace, agent).await
 }
 
-/// 「승인하고 계속 허용」 (Y2.1 ②, #6137): the grant a person gives by approving that agent's
-/// `expression.create` card with `keepAllowing: true`, in the decision's own transaction, after the
-/// picture was registered. `admin` must be an active human administrator **now** ([`Error::Role`]
-/// otherwise); `connection` is the connection the card was raised through (the card's pin). Takes no
-/// lock on the agent's row — the decision has already share-locked rows an agent's own calls wait on, so
-/// the one live grant is kept by the partial unique index instead — and answers whether a new grant was
-/// written (`false`: one was already live and stays as it is).
+/// 「승인하고 계속 허용」 (Y2.1 ②, #6137 · #6651 ADR-0229 R04): the grant a person gives by
+/// approving that agent's `expression.create` card with `keepAllowing: true`, in the decision's
+/// own transaction, after the picture was registered. `actor` must satisfy
+/// [`may_give_grant_in_tx`] **now** ([`Error::Role`] otherwise); `connection` is the connection
+/// the card was raised through (the card's pin). Takes no lock on the agent's row — the decision
+/// has already share-locked rows an agent's own calls wait on, so the one live grant is kept by
+/// the partial unique index instead — and answers whether a new grant was written (`false`: one
+/// was already live and stays as it is).
 pub async fn give_on_card_in_tx(
     conn: &mut PgConnection,
     workspace: Uuid,
-    admin: Uuid,
+    actor: Uuid,
     agent: Uuid,
     connection: Uuid,
 ) -> Result<bool, Error> {
-    if !active_admin_in_tx(conn, workspace, admin).await? {
+    if !may_give_grant_in_tx(conn, workspace, actor, agent).await? {
         return Err(Error::Role);
     }
     if !is_agent_in_tx(conn, workspace, agent).await? {
         return Err(Error::NotFound);
     }
-    insert_grant_in_tx(conn, workspace, admin, agent, connection, Via::Card).await
+    insert_grant_in_tx(conn, workspace, actor, agent, connection, Via::Card).await
 }
 
 /// Write one live grant unless one is live already (the partial unique index decides), with its
@@ -1116,5 +1165,20 @@ mod tests {
             workspace_store: WORKSPACE_STORE_CAP - 1,
         };
         assert_eq!(ceiling(under, true), None);
+    }
+
+    #[test]
+    fn grant_writer_rule_restricts_personal_agents_to_owner_and_preserves_team_admins() {
+        // Personal agent: requires active admin AND owner; non-owner admin and non-admin member are refused.
+        assert!(grant_writer_authorized(true, true, true));
+        assert!(!grant_writer_authorized(true, true, false));
+        assert!(!grant_writer_authorized(true, false, true));
+        assert!(!grant_writer_authorized(true, false, false));
+
+        // Team / pending agent: active workspace admin only; non-admin owner is refused.
+        assert!(grant_writer_authorized(false, true, false));
+        assert!(grant_writer_authorized(false, true, true));
+        assert!(!grant_writer_authorized(false, false, true));
+        assert!(!grant_writer_authorized(false, false, false));
     }
 }

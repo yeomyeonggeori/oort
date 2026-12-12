@@ -287,6 +287,31 @@ fn apply_agent_roster_facts(
 ) {
     dto.apply_read_facts(facts, claude_enabled);
     dto.apply_personal_facts(facts, viewer);
+    // #6651 (ADR-0229 D1-3 · R04 · ADR-0162 N1 · Acceptance #7): for a
+    // `Classified + Personal` agent, strip configured model & execution-knob
+    // settings (`agentModel`, `maxConcurrentRuns`, `maxRunSteps`) from every
+    // non-owner viewer (both workspace admin and regular teammate), while
+    // preserving the public roster display fields (`displayName`, `tagline`,
+    // `roleLabel`, `avatarPreset`, `owner`, `classification`, `executionPlace`,
+    // `paused`, etc.).
+    let is_personal_classified = facts.axes.classification_status
+        == momo_agent::AgentClassificationStatus::Classified
+        && facts.axes.classification == Some(momo_agent::AgentClassification::Personal);
+    if is_personal_classified {
+        let viewer_is_owner = facts
+            .owner
+            .as_ref()
+            .is_some_and(|(owner_id, _)| *owner_id == viewer)
+            || dto
+                .owner_human_id
+                .as_deref()
+                .is_some_and(|id| Uuid::parse_str(id).ok() == Some(viewer));
+        if !viewer_is_owner {
+            dto.agent_model = None;
+            dto.max_concurrent_runs = None;
+            dto.max_run_steps = None;
+        }
+    }
     if viewer_is_guest {
         dto.host_online = None;
         let owner_visible = dto.owner.as_ref().is_some_and(|owner| {
@@ -954,6 +979,109 @@ mod tests {
         assert_eq!(member_wire["executionPlace"], "local_machine");
         assert_eq!(member_wire["authLocation"], "local_device");
         assert_eq!(member_wire["hostOnline"], true);
+    }
+
+    /// #6651 (Acceptance #7): reading the same personal agent as owner,
+    /// non-owner workspace admin, and regular member strips hidden model &
+    /// execution settings (`agentModel`, `maxConcurrentRuns`, `maxRunSteps`)
+    /// from admin and member responses while preserving display fields and
+    /// leaving team agents untouched.
+    #[test]
+    fn personal_agent_roster_hides_model_and_run_limits_from_non_owners_only() {
+        let owner_id = Uuid::from_u128(0x1111);
+        let admin_id = Uuid::from_u128(0x2222);
+        let member_id = Uuid::from_u128(0x3333);
+
+        let mut personal_row = member(MemberKind::Agent);
+        personal_row.owner_human_id = Some(owner_id);
+        personal_row.agent_model = Some("claude-sonnet-secret-model".into());
+        personal_row.agent_tagline = Some("개인 비서 소개".into());
+        personal_row.agent_role_label = Some("개인 도우미".into());
+        personal_row.agent_avatar_preset = Some("preset-fox".into());
+        personal_row.max_concurrent_runs = Some(2);
+        personal_row.max_run_steps = Some(12);
+
+        let personal_facts = momo_agent::AgentReadFacts {
+            agent_member_id: personal_row.id,
+            brain: momo_agent::AgentBrain::PersonalKey,
+            callable_by: momo_agent::CALLABLE_BY_OWNER_ONLY,
+            owner: Some((owner_id, "주인".into())),
+            host_online: None,
+            subscription_harness: None,
+            personal: None,
+            subscription_retired: false,
+            axes: momo_agent::AgentReadAxes {
+                classification: Some(momo_agent::AgentClassification::Personal),
+                classification_status: momo_agent::AgentClassificationStatus::Classified,
+                invocation_scope: momo_agent::AgentInvocationScope::OwnerOnly,
+                execution_place: momo_agent::AgentExecutionPlace::SharedRunner,
+                auth_location: momo_agent::AgentAuthLocation::ServerVault,
+            },
+            co_managing_owner_id: None,
+        };
+        let visible = HashSet::from([owner_id, admin_id, member_id, personal_row.id]);
+
+        // Owner keeps model & run settings plus display fields.
+        let mut owner_dto = roster_dto(&personal_row);
+        apply_agent_roster_facts(
+            &mut owner_dto,
+            &personal_facts,
+            owner_id,
+            false,
+            &visible,
+            true,
+        );
+        let owner_wire = serde_json::to_value(&owner_dto).expect("owner json");
+        assert_eq!(owner_wire["agentModel"], "claude-sonnet-secret-model");
+        assert_eq!(owner_wire["maxConcurrentRuns"], 2);
+        assert_eq!(owner_wire["maxRunSteps"], 12);
+        assert_eq!(owner_wire["tagline"], "개인 비서 소개");
+        assert_eq!(owner_wire["roleLabel"], "개인 도우미");
+        assert_eq!(owner_wire["avatarPreset"], "preset-fox");
+
+        // Non-owner admin and regular teammate: hidden model/config fields are 0, display fields remain.
+        for (label, viewer) in [("non-owner admin", admin_id), ("regular member", member_id)] {
+            let mut dto = roster_dto(&personal_row);
+            apply_agent_roster_facts(&mut dto, &personal_facts, viewer, false, &visible, true);
+            let wire = serde_json::to_value(&dto).expect("viewer json");
+            assert!(
+                wire.get("agentModel").is_none(),
+                "{label} must not receive agentModel: {wire}"
+            );
+            assert!(
+                wire.get("maxConcurrentRuns").is_none(),
+                "{label} must not receive maxConcurrentRuns: {wire}"
+            );
+            assert!(
+                wire.get("maxRunSteps").is_none(),
+                "{label} must not receive maxRunSteps: {wire}"
+            );
+            assert_eq!(wire["displayName"], "김인턴");
+            assert_eq!(wire["tagline"], "개인 비서 소개");
+            assert_eq!(wire["roleLabel"], "개인 도우미");
+            assert_eq!(wire["avatarPreset"], "preset-fox");
+            assert_eq!(wire["classification"], "personal");
+        }
+
+        // Regression control: Team agent keeps `agentModel` for non-owner viewers.
+        let team_facts = momo_agent::AgentReadFacts {
+            axes: momo_agent::AgentReadAxes {
+                classification: Some(momo_agent::AgentClassification::Team),
+                ..personal_facts.axes
+            },
+            ..personal_facts
+        };
+        let mut team_for_member = roster_dto(&personal_row);
+        apply_agent_roster_facts(
+            &mut team_for_member,
+            &team_facts,
+            member_id,
+            false,
+            &visible,
+            true,
+        );
+        let team_wire = serde_json::to_value(&team_for_member).expect("team json");
+        assert_eq!(team_wire["agentModel"], "claude-sonnet-secret-model");
     }
 
     /// #6772 security review r1: the roster opens no key row on a reader's request. The only

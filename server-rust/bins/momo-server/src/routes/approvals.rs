@@ -1315,10 +1315,11 @@ async fn keep_allowing_stands_in_tx(
     input: &DecisionInput<'_>,
     now: chrono::DateTime<Utc>,
 ) -> Result<Result<Uuid, Decision>, momo_db::DbError> {
-    if !momo_expressions::self_register::active_admin_in_tx(
+    if !momo_expressions::self_register::may_give_grant_in_tx(
         conn,
         input.workspace_id,
         input.member_id,
+        approval.requested_by,
     )
     .await
     .map_err(expression_db_error)?
@@ -1948,6 +1949,44 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     {
         return role_required_refusal(conn, &approval, &input, now, Some(RequiredRole::Admin))
             .await;
+    }
+    // #6651 (ADR-0229 R03 · ADR-0186 증보 v11 Q1): rejecting an `agent.rename`
+    // or `agent.profile.update` card that targets a `Personal` agent belongs
+    // exclusively to that personal agent's active non-guest owner. A non-owner
+    // workspace admin or teammate cannot dismiss the owner's card. Team and
+    // Pending agent cards preserve existing reject behavior.
+    if !input.approve
+        && approval.action_type == ACTION_TYPE_WORKSPACE_ACTION
+        && action_required_role(&approval.payload) == Some(RequiredRole::AgentEditor)
+    {
+        if let Some(target_agent) = momo_agent::pinned_target_agent(&approval.payload) {
+            if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                conn,
+                input.workspace_id,
+                target_agent,
+            )
+            .await?
+            {
+                if subject.is_personal() {
+                    let qual = momo_agent::member_qualification_in_tx(
+                        conn,
+                        input.workspace_id,
+                        input.member_id,
+                    )
+                    .await?;
+                    if !momo_agent::agent_editor_authorizes(&subject, input.member_id, qual) {
+                        return role_required_refusal(
+                            conn,
+                            &approval,
+                            &input,
+                            now,
+                            Some(RequiredRole::AgentEditor),
+                        )
+                        .await;
+                    }
+                }
+            }
+        }
     }
     // ADR-0222 D4 · F1.5 (#6499): a work-item question card belongs solely to its designated
     // non-guest human recipient (`action.pins.target`) on both approve and reject halves.
@@ -2745,12 +2784,68 @@ async fn execute_workspace_action(
             // has not run, so a decider who is not at least an admin gets the
             // generic `role_required` — only an authorised decider sees that the
             // card went stale.
-            if required_role == Some(RequiredRole::AgentEditor)
-                && require_admin(conn, input.workspace_id, input.member_id)
+            if required_role == Some(RequiredRole::AgentEditor) {
+                // #6651: a `Personal` target is decided by its owner alone, so only
+                // that owner (admin or not) learns the card went stale; a non-owner
+                // admin is refused like anyone else. Team and Pending targets keep
+                // the pre-#6651 rule (Acceptance #8): only an admin sees the stale
+                // answer, and every non-admin — the target's owner included — gets
+                // the generic `role_required`.
+                let mut personal_target = false;
+                if let Some(target_agent) = momo_agent::pinned_target_agent(&approval.payload) {
+                    if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                        conn,
+                        input.workspace_id,
+                        target_agent,
+                    )
+                    .await?
+                    {
+                        if subject.is_personal() {
+                            let qual = momo_agent::member_qualification_in_tx(
+                                conn,
+                                input.workspace_id,
+                                input.member_id,
+                            )
+                            .await?;
+                            if !momo_agent::agent_editor_authorizes(&subject, input.member_id, qual)
+                            {
+                                return role_required_refusal(
+                                    conn,
+                                    approval,
+                                    input,
+                                    now,
+                                    required_role,
+                                )
+                                .await;
+                            }
+                            personal_target = true;
+                        }
+                    }
+                }
+                if require_admin(conn, input.workspace_id, input.member_id)
                     .await?
                     .is_err()
-            {
-                return role_required_refusal(conn, approval, input, now, required_role).await;
+                {
+                    // A non-admin personal owner still has to be the target's live
+                    // editor (active, non-deleted agent) to learn the card went stale.
+                    let is_personal_owner = match momo_agent::pinned_target_agent(&approval.payload)
+                    {
+                        Some(target_agent) if personal_target => {
+                            momo_agent::agent_editor_allows_in_tx(
+                                conn,
+                                input.workspace_id,
+                                target_agent,
+                                input.member_id,
+                            )
+                            .await?
+                        }
+                        _ => false,
+                    };
+                    if !is_personal_owner {
+                        return role_required_refusal(conn, approval, input, now, required_role)
+                            .await;
+                    }
+                }
             }
             // The same for the person-judged role: only the person the card was drawn for
             // may learn that it went stale (an admin may not — an admin is not who decides).

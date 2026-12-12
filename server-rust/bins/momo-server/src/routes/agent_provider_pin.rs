@@ -204,25 +204,57 @@ fn response(agent_id: Uuid, env_base_url: &str, snapshot: &Snapshot) -> AgentPro
 struct AgentFacts {
     invocation_scope: String,
     model_source: String,
+    is_personal: bool,
+    owner_human_id: Option<Uuid>,
 }
+
+impl AgentFacts {
+    /// #6651 (ADR-0229 D1-1 · R04): an operator who does not own a personal
+    /// agent may neither read nor write/clear its provider pin. Clearing stays
+    /// open on team / pending agents as the way back.
+    fn allows_operator(&self, actor_member_id: Uuid) -> bool {
+        !self.is_personal || self.owner_human_id == Some(actor_member_id)
+    }
+}
+
+type AgentFactsRow = (String, String, Option<String>, String, Option<Uuid>);
 
 async fn read_agent_facts(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<AgentFacts>, momo_db::DbError> {
-    let row: Option<(String, String)> = momo_db::sqlx::query_as(
-        "SELECT invocation_scope, model_source FROM agent \
+    let row: Option<AgentFactsRow> = momo_db::sqlx::query_as(
+        "SELECT invocation_scope, model_source, classification, classification_status, owner_human_id \
+           FROM agent \
           WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
     .fetch_optional(&mut *conn)
     .await?;
-    Ok(row.map(|(invocation_scope, model_source)| AgentFacts {
-        invocation_scope,
-        model_source,
-    }))
+    Ok(row.map(
+        |(
+            invocation_scope,
+            model_source,
+            classification,
+            classification_status,
+            owner_human_id,
+        )| {
+            let (parsed_class, parsed_status) = momo_agent::parse_stored_classification(
+                classification.as_deref(),
+                &classification_status,
+            );
+            let is_personal = parsed_status == momo_agent::AgentClassificationStatus::Classified
+                && parsed_class == Some(momo_agent::AgentClassification::Personal);
+            AgentFacts {
+                invocation_scope,
+                model_source,
+                is_personal,
+                owner_human_id,
+            }
+        },
+    ))
 }
 
 pub async fn get(
@@ -233,26 +265,35 @@ pub async fn get(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let agent_member_id = path_uuid(&agent, "invalid agent id")?;
     require_instance_operator(&state, &principal).await?;
-    let snapshot: Option<Snapshot> =
+    let actor_member_id = principal.member_id;
+    let snapshot: Result<Snapshot, Refusal> =
         with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if read_agent_facts(conn, workspace_id, agent_member_id)
-                    .await?
-                    .is_none()
-                {
-                    return Ok(None);
+                let Some(facts) = read_agent_facts(conn, workspace_id, agent_member_id).await?
+                else {
+                    return Ok(Err(Refusal::NotFound));
+                };
+                // #6651 (ADR-0229 D1-1 · R04): an operator who does not own a
+                // personal agent cannot read its provider connection settings.
+                if !facts.allows_operator(actor_member_id) {
+                    return Ok(Err(Refusal::OwnerRequired));
                 }
                 let pin = read_agent_pin(conn, workspace_id, agent_member_id)
                     .await
                     .map_err(pin_read_error)?;
                 let link = read_link(conn).await?;
                 let chain = read_chain(conn).await?;
-                Ok(Some((pin, link, chain)))
+                Ok(Ok((pin, link, chain)))
             })
         })
         .await
         .map_err(|error| ApiError::internal("agent_provider_pin.get", error))?;
-    let snapshot = snapshot.ok_or_else(|| ApiError::not_found("agent not found"))?;
+    let snapshot = match snapshot {
+        Ok(snapshot) => snapshot,
+        Err(Refusal::NotFound) => return Err(ApiError::not_found("agent not found")),
+        Err(Refusal::OwnerRequired) => return Err(ApiError::forbidden("agent owner required")),
+        Err(_) => return Err(ApiError::not_found("agent not found")),
+    };
     Ok(Json(response(
         agent_member_id,
         &state.settings.env_provider.base_url,
@@ -273,6 +314,7 @@ fn pin_read_error(error: momo_settings::PinReadError) -> momo_db::DbError {
 /// The refusals a write can end in, decided inside the transaction.
 enum Refusal {
     NotFound,
+    OwnerRequired,
     OwnerOnly,
     OwnModelRequired,
     UnknownPosition(i32),
@@ -307,13 +349,21 @@ pub async fn put(
                     else {
                         return Ok(Err(Refusal::NotFound));
                     };
+                    // #6651 (ADR-0229 D1-1 · R04): a non-owner operator cannot
+                    // write or clear a personal agent's provider pin.
+                    if !facts.allows_operator(actor) {
+                        return Ok(Err(Refusal::OwnerRequired));
+                    }
                     let link = read_link(conn).await?;
                     let chain = read_chain(conn).await?;
                     let before = read_agent_pin(conn, workspace_id, agent_member_id)
                         .await
                         .map_err(pin_read_error)?;
-                    // Clearing a pin must work on any agent: it is the way back.
-                    if change != PinChange::Clear && facts.invocation_scope == "owner_only" {
+                    // Clearing a pin stays open on team / pending agents (and
+                    // for a personal agent's own owner): it is the way back.
+                    if change != PinChange::Clear
+                        && (facts.invocation_scope == "owner_only" || facts.is_personal)
+                    {
                         return Ok(Err(Refusal::OwnerOnly));
                     }
                     let (kind, position, label) = match change {
@@ -408,6 +458,7 @@ pub async fn put(
     match outcome {
         Ok(snapshot) => Ok(Json(response(agent_member_id, &env_base_url, &snapshot))),
         Err(Refusal::NotFound) => Err(ApiError::not_found("agent not found")),
+        Err(Refusal::OwnerRequired) => Err(ApiError::forbidden("agent owner required")),
         Err(Refusal::OwnerOnly) => Err(ApiError::coded(
             StatusCode::CONFLICT,
             "owner_only_agent_cannot_be_pinned",
@@ -528,5 +579,28 @@ mod tests {
         assert!(pin_dto(&pin, "http://hermes.railway.internal:8642/v1", None, &[]).link_resolved);
         assert!(!pin_dto(&pin, "", None, &[]).link_resolved);
         assert!(!pin_dto(&pin, "  ", None, &[]).link_resolved);
+    }
+
+    #[test]
+    fn personal_agent_pin_blocks_non_owner_operator_while_preserving_owner_and_team() {
+        let owner = Uuid::from_u128(1);
+        let other_operator = Uuid::from_u128(2);
+        let personal = AgentFacts {
+            invocation_scope: "workspace".to_string(),
+            model_source: "agent".to_string(),
+            is_personal: true,
+            owner_human_id: Some(owner),
+        };
+        assert!(personal.allows_operator(owner));
+        assert!(!personal.allows_operator(other_operator));
+
+        let team = AgentFacts {
+            invocation_scope: "workspace".to_string(),
+            model_source: "agent".to_string(),
+            is_personal: false,
+            owner_human_id: Some(owner),
+        };
+        assert!(team.allows_operator(owner));
+        assert!(team.allows_operator(other_operator));
     }
 }

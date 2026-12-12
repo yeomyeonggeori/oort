@@ -491,6 +491,23 @@ impl RegistrationCallerRole {
     pub const fn is_non_guest(self) -> bool {
         !matches!(self, Self::Guest)
     }
+
+    /// ADR-0128 hierarchy rank (lower = higher privilege), matching
+    /// `momo_auth::WorkspaceRole::rank`.
+    pub const fn rank(self) -> i32 {
+        match self {
+            Self::Owner => 0,
+            Self::Admin => 1,
+            Self::Member => 2,
+            Self::Guest => 3,
+        }
+    }
+
+    /// Returns `true` when `self` is a workspace admin (`owner` or `admin`)
+    /// strictly outranking `target` (ADR-0128 D2/D3).
+    pub const fn can_manage_target(self, target: Self) -> bool {
+        self.is_admin() && target.rank() > self.rank()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -672,6 +689,296 @@ pub async fn is_active_co_managing_owner_in_tx(
         active_co_managing_owner_in_tx(conn, workspace_id, agent_member_id).await?
             == Some(actor_member_id),
     )
+}
+
+// ---------------------------------------------------------------------------
+// Personal-agent edit, connection, and pause authorization (#6651 · 아11)
+// ADR-0229 D1-3 · R03 · R04 · R05 · R06 · ADR-0186 증보 v11 Q1 · ADR-0198 D9
+// ---------------------------------------------------------------------------
+
+/// Closed 409 error code when a personal agent's owner tries to resume an
+/// agent that was stopped by a workspace administrator (#6651 · Acceptance #4).
+pub const CODE_PERSONAL_AGENT_ADMIN_PAUSED: &str = "personal_agent_admin_paused";
+
+/// Classification and ownership facts for an active agent target, loaded once
+/// per authorization check inside a tenant transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentEditSubject {
+    pub classification: Option<AgentClassification>,
+    pub classification_status: AgentClassificationStatus,
+    pub owner_human_id: Option<Uuid>,
+    pub co_managing_owner_id: Option<Uuid>,
+}
+
+impl AgentEditSubject {
+    /// Returns `true` when the agent is settled as `Classified` + `Personal`.
+    pub const fn is_personal(&self) -> bool {
+        matches!(
+            (self.classification_status, self.classification),
+            (
+                AgentClassificationStatus::Classified,
+                Some(AgentClassification::Personal)
+            )
+        )
+    }
+}
+
+/// Pure single-source-of-truth authorization check for editing an agent's
+/// name, profile card, instructions, model, or connection settings
+/// (ADR-0229 D1-3 · R03 · R04 · ADR-0186 증보 v11 Q1 · #6651).
+///
+/// * Caller MUST be an active, non-deleted human workspace member.
+/// * `(Classified, Personal)`: **ONLY** the current active, non-deleted,
+///   non-guest human owner (`owner_human_id == Some(actor_member_id)`).
+///   Non-owner workspace admins, guests, departed/suspended owners, and
+///   other-workspace owners are refused.
+/// * `(Classified, Team)` and `(Pending, None)`: the pre-#6651 editor rule,
+///   unchanged (Acceptance #8 — 「팀 에이전트 편집은 전과 같음」): an active
+///   workspace admin (`owner` | `admin`) OR the agent's registered owner
+///   (`owner_human_id`). Pending guards elsewhere remain unchanged.
+pub fn agent_editor_authorizes(
+    subject: &AgentEditSubject,
+    actor_member_id: Uuid,
+    actor_qualification: Option<MemberQualificationFacts>,
+) -> bool {
+    let Some(qual) = actor_qualification else {
+        return false;
+    };
+    if !qual.is_human || !qual.is_active || !qual.is_not_deleted {
+        return false;
+    }
+    let Some(role) = qual.role else {
+        return false;
+    };
+    match (subject.classification_status, subject.classification) {
+        (AgentClassificationStatus::Classified, Some(AgentClassification::Personal)) => {
+            qual.is_active_non_guest_human() && subject.owner_human_id == Some(actor_member_id)
+        }
+        // Team and Pending keep the pre-#6651 rule (admin OR registered owner),
+        // exactly as `require_profile_editor_in_tx` judged it before this change.
+        (AgentClassificationStatus::Classified, Some(AgentClassification::Team))
+        | (AgentClassificationStatus::Pending, _)
+        | (_, None) => role.is_admin() || subject.owner_human_id == Some(actor_member_id),
+    }
+}
+
+/// Pure authorization check for connection-level management (hosted connection
+/// read/confirm/regenerate/disconnect/doorbell/OAuth/credentials) — R04.
+///
+/// * `(Classified, Personal)`: **ONLY** the active non-guest human owner.
+/// * `(Classified, Team)` / `(Pending, None)`: active workspace admin
+///   (preserving existing admin-only hosted/credential doors).
+pub fn agent_connection_manager_authorizes(
+    subject: &AgentEditSubject,
+    actor_member_id: Uuid,
+    actor_qualification: Option<MemberQualificationFacts>,
+) -> bool {
+    let Some(qual) = actor_qualification else {
+        return false;
+    };
+    if !qual.is_human || !qual.is_active || !qual.is_not_deleted {
+        return false;
+    }
+    let Some(role) = qual.role else {
+        return false;
+    };
+    if subject.is_personal() {
+        qual.is_active_non_guest_human() && subject.owner_human_id == Some(actor_member_id)
+    } else {
+        role.is_admin()
+    }
+}
+
+/// Pure ADR-0128 hierarchy check for a non-owner workspace admin stopping or
+/// removing another member's `Personal` agent (ADR-0229 R06).
+///
+/// When the personal agent's owner still holds a workspace role (`Some(role)`),
+/// the acting admin must strictly outrank the owner (`Owner > Admin > Member > Guest`).
+/// When the owner has already departed/been removed (`None`), any active
+/// workspace admin may stop or remove the orphaned personal agent.
+pub fn admin_can_manage_personal_agent_owner(
+    actor_role: RegistrationCallerRole,
+    owner_role: Option<RegistrationCallerRole>,
+) -> bool {
+    if !actor_role.is_admin() {
+        return false;
+    }
+    match owner_role {
+        Some(owner_role) => actor_role.can_manage_target(owner_role),
+        None => true,
+    }
+}
+
+/// Outcome of deciding `PUT /agents/{agent}/pause` for a `Classified + Personal`
+/// agent (#6651 · R05 · R06 · Acceptance #4 · #5 · #9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonalPauseDecision {
+    /// Owner sets `paused = true` from running (0 owner notifications).
+    ApplyOwnerPause,
+    /// Owner clears their own pause (`paused = false`, `paused_by_admin = false`).
+    ApplyOwnerResume,
+    /// Non-owner admin stops the personal agent (`paused = true, paused_by_admin = true`),
+    /// recording 1 audit + 1 owner notification in the same transaction.
+    ApplyAdminPause,
+    /// Non-owner admin lifts a prior admin-imposed stop (`paused = false, paused_by_admin = false`).
+    ApplyAdminLift,
+    /// Requested state already holds (or owner requested pause while already admin-paused:
+    /// preserves `paused_by_admin = true` without downgrade). Writes 0 mutations/audits/notifications.
+    NoOp,
+    /// Owner attempted to resume while `paused_by_admin == true` (409).
+    RefusedAdminPaused,
+    /// Caller lacks authority (non-owner member, guest, admin attempting to unpause an
+    /// owner-paused/running agent, or admin failing ADR-0128 hierarchy) (403).
+    RefusedForbidden,
+    /// Admin failed ADR-0128 role hierarchy against the personal agent's owner (403).
+    RefusedHierarchy,
+}
+
+/// Pure pause/resume state machine for `(Classified, Personal)` agents.
+#[allow(clippy::too_many_arguments)]
+pub fn decide_personal_agent_pause(
+    subject: &AgentEditSubject,
+    actor_member_id: Uuid,
+    actor_qualification: Option<MemberQualificationFacts>,
+    owner_current_role: Option<RegistrationCallerRole>,
+    currently_paused: bool,
+    currently_paused_by_admin: bool,
+    requested_paused: bool,
+) -> PersonalPauseDecision {
+    let Some(qual) = actor_qualification else {
+        return PersonalPauseDecision::RefusedForbidden;
+    };
+    if !qual.is_human || !qual.is_active || !qual.is_not_deleted {
+        return PersonalPauseDecision::RefusedForbidden;
+    }
+    let Some(actor_role) = qual.role else {
+        return PersonalPauseDecision::RefusedForbidden;
+    };
+    let is_owner =
+        qual.is_active_non_guest_human() && subject.owner_human_id == Some(actor_member_id);
+    if is_owner {
+        if requested_paused {
+            // Preserve `paused_by_admin = true` if already admin-paused so owner
+            // cannot downgrade an admin stop to an owner pause.
+            if currently_paused {
+                PersonalPauseDecision::NoOp
+            } else {
+                PersonalPauseDecision::ApplyOwnerPause
+            }
+        } else if currently_paused_by_admin {
+            PersonalPauseDecision::RefusedAdminPaused
+        } else if currently_paused {
+            PersonalPauseDecision::ApplyOwnerResume
+        } else {
+            PersonalPauseDecision::NoOp
+        }
+    } else if actor_role.is_admin() {
+        if !admin_can_manage_personal_agent_owner(actor_role, owner_current_role) {
+            return PersonalPauseDecision::RefusedHierarchy;
+        }
+        if requested_paused {
+            if currently_paused && currently_paused_by_admin {
+                PersonalPauseDecision::NoOp
+            } else {
+                PersonalPauseDecision::ApplyAdminPause
+            }
+        } else if currently_paused && currently_paused_by_admin {
+            PersonalPauseDecision::ApplyAdminLift
+        } else {
+            PersonalPauseDecision::RefusedForbidden
+        }
+    } else {
+        PersonalPauseDecision::RefusedForbidden
+    }
+}
+
+/// Load [`AgentEditSubject`] for an **active** agent inside a tenant transaction.
+/// Returns `Ok(None)` when the agent does not exist or is not active/non-deleted.
+pub async fn load_agent_edit_subject_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<AgentEditSubject>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.classification, a.classification_status, a.owner_human_id, a.co_managing_owner_id \
+           FROM agent a \
+           JOIN member m ON m.workspace_id = a.workspace_id AND m.id = a.member_id \
+          WHERE a.workspace_id = $1 AND a.member_id = $2 \
+            AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
+          LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let stored_classification: Option<String> = row.try_get("classification")?;
+    let stored_status: String = row.try_get("classification_status")?;
+    let (classification, classification_status) =
+        parse_stored_classification(stored_classification.as_deref(), &stored_status);
+    Ok(Some(AgentEditSubject {
+        classification,
+        classification_status,
+        owner_human_id: row.try_get("owner_human_id")?,
+        co_managing_owner_id: row.try_get("co_managing_owner_id")?,
+    }))
+}
+
+/// Load [`AgentEditSubject`] for an agent row regardless of `member.status`
+/// (used by reject/cleanup paths and membership lifecycle notifications where
+/// the agent may be paused, suspended, or just deleted).
+pub async fn load_agent_subject_any_status_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<AgentEditSubject>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.classification, a.classification_status, a.owner_human_id, a.co_managing_owner_id \
+           FROM agent a \
+          WHERE a.workspace_id = $1 AND a.member_id = $2 \
+          LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let stored_classification: Option<String> = row.try_get("classification")?;
+    let stored_status: String = row.try_get("classification_status")?;
+    let (classification, classification_status) =
+        parse_stored_classification(stored_classification.as_deref(), &stored_status);
+    Ok(Some(AgentEditSubject {
+        classification,
+        classification_status,
+        owner_human_id: row.try_get("owner_human_id")?,
+        co_managing_owner_id: row.try_get("co_managing_owner_id")?,
+    }))
+}
+
+/// Single shared DB predicate answering "may `actor_member_id` edit
+/// `agent_member_id` right now?" — called by `routes/agents.rs`,
+/// `routes/approvals.rs`, `momo-push/src/approvers.rs`, and
+/// `momo-workspace-actions/src/team_ai.rs` so every edit/card/push surface
+/// evaluates the exact same rule (#6651).
+pub async fn agent_editor_allows_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+    if qual.is_none() {
+        return Ok(false);
+    }
+    let Some(subject) = load_agent_edit_subject_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(false);
+    };
+    Ok(agent_editor_authorizes(&subject, actor_member_id, qual))
 }
 
 /// Registration provenance written atomically at agent creation time.
@@ -1674,6 +1981,347 @@ mod tests {
                 co_managing_owner_id: None,
             },
             "a suspended/deleted/guest human must not be copied into co_managing_owner_id"
+        );
+    }
+
+    #[test]
+    fn personal_agent_editor_allows_only_active_non_guest_owner_and_preserves_team_and_pending() {
+        let owner = Uuid::from_u128(0x10);
+        let admin = Uuid::from_u128(0x20);
+        let teammate = Uuid::from_u128(0x30);
+
+        let qual = |role: Option<RegistrationCallerRole>,
+                    is_human: bool,
+                    is_active: bool,
+                    is_not_deleted: bool| {
+            Some(MemberQualificationFacts {
+                is_human,
+                is_active,
+                is_not_deleted,
+                role,
+            })
+        };
+        let active_member = qual(Some(RegistrationCallerRole::Member), true, true, true);
+        let active_admin = qual(Some(RegistrationCallerRole::Admin), true, true, true);
+        let active_owner_role = qual(Some(RegistrationCallerRole::Owner), true, true, true);
+        let active_guest = qual(Some(RegistrationCallerRole::Guest), true, true, true);
+        let departed = qual(None, true, false, false);
+        let suspended = qual(Some(RegistrationCallerRole::Member), true, false, true);
+
+        // 1. Classified Personal: ONLY active non-guest owner.
+        let personal = AgentEditSubject {
+            classification: Some(AgentClassification::Personal),
+            classification_status: AgentClassificationStatus::Classified,
+            owner_human_id: Some(owner),
+            co_managing_owner_id: None,
+        };
+        assert!(agent_editor_authorizes(&personal, owner, active_member));
+        assert!(agent_editor_authorizes(&personal, owner, active_admin));
+        assert!(agent_connection_manager_authorizes(
+            &personal,
+            owner,
+            active_member
+        ));
+        // Non-owner workspace owner/admin and regular teammate MUST be refused.
+        assert!(
+            !agent_editor_authorizes(&personal, admin, active_owner_role),
+            "non-owner workspace owner must not edit another member's personal agent"
+        );
+        assert!(
+            !agent_editor_authorizes(&personal, admin, active_admin),
+            "non-owner workspace admin must not edit another member's personal agent"
+        );
+        assert!(
+            !agent_connection_manager_authorizes(&personal, admin, active_owner_role),
+            "non-owner workspace owner must not read/manage another member's personal connection"
+        );
+        assert!(!agent_editor_authorizes(&personal, teammate, active_member));
+        // Disqualified owner (guest / departed / suspended / other workspace None).
+        assert!(!agent_editor_authorizes(&personal, owner, active_guest));
+        assert!(!agent_editor_authorizes(&personal, owner, departed));
+        assert!(!agent_editor_authorizes(&personal, owner, suspended));
+        assert!(!agent_editor_authorizes(&personal, owner, None));
+
+        // 2. Classified Team: unchanged pre-#6651 rule — admin OR registered owner
+        //    (`owner_human_id`), Acceptance #8.
+        let team = AgentEditSubject {
+            classification: Some(AgentClassification::Team),
+            classification_status: AgentClassificationStatus::Classified,
+            owner_human_id: Some(owner),
+            co_managing_owner_id: Some(owner),
+        };
+        assert!(agent_editor_authorizes(&team, admin, active_admin));
+        assert!(agent_editor_authorizes(&team, owner, active_member));
+        assert!(!agent_editor_authorizes(&team, teammate, active_member));
+        assert!(!agent_editor_authorizes(&team, owner, departed));
+        assert!(!agent_editor_authorizes(&team, owner, None));
+        // The registered owner still edits when `co_managing_owner_id` is absent
+        // or names someone else — the team rule is keyed on `owner_human_id`.
+        let owner_only_team = AgentEditSubject {
+            co_managing_owner_id: None,
+            ..team
+        };
+        assert!(
+            agent_editor_authorizes(&owner_only_team, owner, active_member),
+            "a team agent's registered owner must keep editing it (Acceptance #8)"
+        );
+        assert!(agent_editor_authorizes(
+            &owner_only_team,
+            admin,
+            active_admin
+        ));
+        let co_managed_by_teammate = AgentEditSubject {
+            co_managing_owner_id: Some(teammate),
+            ..team
+        };
+        assert!(agent_editor_authorizes(
+            &co_managed_by_teammate,
+            owner,
+            active_member
+        ));
+        assert!(!agent_editor_authorizes(
+            &co_managed_by_teammate,
+            teammate,
+            active_member
+        ));
+        // Team connection stays admin-only.
+        assert!(agent_connection_manager_authorizes(
+            &team,
+            admin,
+            active_admin
+        ));
+        assert!(!agent_connection_manager_authorizes(
+            &team,
+            owner,
+            active_member
+        ));
+
+        // 3. Pending: keeps pre-#6651 admin-or-owner rule.
+        let pending = AgentEditSubject {
+            classification: None,
+            classification_status: AgentClassificationStatus::Pending,
+            owner_human_id: Some(owner),
+            co_managing_owner_id: None,
+        };
+        assert!(agent_editor_authorizes(&pending, admin, active_admin));
+        assert!(agent_editor_authorizes(&pending, owner, active_member));
+        assert!(!agent_editor_authorizes(&pending, teammate, active_member));
+    }
+
+    #[test]
+    fn personal_agent_pause_state_machine_enforces_admin_lock_hierarchy_and_idempotency() {
+        let owner = Uuid::from_u128(0x10);
+        let admin = Uuid::from_u128(0x20);
+        let ws_owner = Uuid::from_u128(0x30);
+        let teammate = Uuid::from_u128(0x40);
+        let personal = AgentEditSubject {
+            classification: Some(AgentClassification::Personal),
+            classification_status: AgentClassificationStatus::Classified,
+            owner_human_id: Some(owner),
+            co_managing_owner_id: None,
+        };
+        let member_q = Some(MemberQualificationFacts {
+            is_human: true,
+            is_active: true,
+            is_not_deleted: true,
+            role: Some(RegistrationCallerRole::Member),
+        });
+        let admin_q = Some(MemberQualificationFacts {
+            is_human: true,
+            is_active: true,
+            is_not_deleted: true,
+            role: Some(RegistrationCallerRole::Admin),
+        });
+        let ws_owner_q = Some(MemberQualificationFacts {
+            is_human: true,
+            is_active: true,
+            is_not_deleted: true,
+            role: Some(RegistrationCallerRole::Owner),
+        });
+
+        // Owner pauses and clears their own pause; repeated pause is NoOp.
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                owner,
+                member_q,
+                Some(RegistrationCallerRole::Member),
+                false,
+                false,
+                true
+            ),
+            PersonalPauseDecision::ApplyOwnerPause
+        );
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                owner,
+                member_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                false,
+                true
+            ),
+            PersonalPauseDecision::NoOp
+        );
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                owner,
+                member_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                false,
+                false
+            ),
+            PersonalPauseDecision::ApplyOwnerResume
+        );
+
+        // Non-owner admin pauses member's personal agent; repeat is NoOp.
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                admin,
+                admin_q,
+                Some(RegistrationCallerRole::Member),
+                false,
+                false,
+                true
+            ),
+            PersonalPauseDecision::ApplyAdminPause
+        );
+        // Escalating an owner-pause to an admin-pause is a real change.
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                admin,
+                admin_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                false,
+                true
+            ),
+            PersonalPauseDecision::ApplyAdminPause
+        );
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                admin,
+                admin_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                true,
+                true
+            ),
+            PersonalPauseDecision::NoOp
+        );
+
+        // Admin-paused personal agent CANNOT be resumed or downgraded by its owner.
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                owner,
+                member_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                true,
+                false
+            ),
+            PersonalPauseDecision::RefusedAdminPaused
+        );
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                owner,
+                member_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                true,
+                true
+            ),
+            PersonalPauseDecision::NoOp
+        );
+
+        // Admin CANNOT unpause an owner-paused agent; admin CAN lift an admin-imposed pause.
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                admin,
+                admin_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                false,
+                false
+            ),
+            PersonalPauseDecision::RefusedForbidden
+        );
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                admin,
+                admin_q,
+                Some(RegistrationCallerRole::Member),
+                true,
+                true,
+                false
+            ),
+            PersonalPauseDecision::ApplyAdminLift
+        );
+
+        // ADR-0128 hierarchy: admin cannot pause workspace owner's or peer admin's personal agent;
+        // workspace owner can pause admin's personal agent; any admin can pause departed owner's agent.
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                admin,
+                admin_q,
+                Some(RegistrationCallerRole::Owner),
+                false,
+                false,
+                true
+            ),
+            PersonalPauseDecision::RefusedHierarchy
+        );
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                admin,
+                admin_q,
+                Some(RegistrationCallerRole::Admin),
+                false,
+                false,
+                true
+            ),
+            PersonalPauseDecision::RefusedHierarchy
+        );
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                ws_owner,
+                ws_owner_q,
+                Some(RegistrationCallerRole::Admin),
+                false,
+                false,
+                true
+            ),
+            PersonalPauseDecision::ApplyAdminPause
+        );
+        assert_eq!(
+            decide_personal_agent_pause(&personal, admin, admin_q, None, false, false, true),
+            PersonalPauseDecision::ApplyAdminPause
+        );
+        // Teammate is always refused.
+        assert_eq!(
+            decide_personal_agent_pause(
+                &personal,
+                teammate,
+                member_q,
+                Some(RegistrationCallerRole::Member),
+                false,
+                false,
+                true
+            ),
+            PersonalPauseDecision::RefusedForbidden
         );
     }
 }

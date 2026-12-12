@@ -2343,6 +2343,12 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-item-handoffs/notifications",
             get(routes::work_item_handoffs::list_notifications),
         )
+        // #6651 (ADR-0229 D1-3 · R06) — 관리자가 남의 개인 에이전트를 멈추거나 내보낼 때
+        // 주인에게 남긴 알림 한 줄 조회(본인 수신자 고정 바인딩).
+        .route(
+            "/v1/workspaces/{ws}/agent-owner-notifications",
+            get(routes::agent_owner_notifications::list),
+        )
         // #3505 (ADR-0197 M2) — 런너 등록·회전·폐기. 인스턴스 운영자만(D2 역할 분리). 런너가 쓰는
         // claim/complete/boxes 는 이 라우터가 아니라 아래 공개 라우터에 있다(런너 자격 하나만 받는다).
         .route(
@@ -2476,7 +2482,8 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::hosted_agent_doorbell::ring),
         )
         // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
-        // signal status. Admin only; the door itself lives on the Agent Port.
+        // signal status. Admin only (a personal agent's signal status: its owner only, #6651);
+        // the door itself lives on the Agent Port.
         .route(
             "/v1/workspaces/{ws}/agent-port-events",
             get(routes::agent_port_events::get_switch).put(routes::agent_port_events::put_switch),

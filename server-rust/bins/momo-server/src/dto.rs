@@ -6310,7 +6310,9 @@ pub struct HostedAgentConnectionListResponse {
     pub connections: Vec<HostedAgentConnectionDto>,
     /// ADR-0162 증보 11 OA1 · P2 — `true` when this server's OAuth arm is open
     /// (switch on, issuer and consent surface set, at least one registered
-    /// client). Omitted while it is closed. Admin-only, like the list itself.
+    /// client). Omitted while it is closed, and always omitted for a caller who
+    /// is not a workspace owner/admin (#6651: a member's list carries only their
+    /// own personal connections).
     #[serde(rename = "oauthAvailable", skip_serializing_if = "Option::is_none")]
     pub oauth_available: Option<bool>,
 }
@@ -6551,6 +6553,9 @@ pub struct AgentProfileDto {
     pub enabled_tools: Vec<String>,
     pub triggers: Value,
     pub paused: bool,
+    /// #6651 (ADR-0229 D1-3 · R06): `true` when the active pause was imposed by
+    /// a workspace administrator on a personal agent.
+    pub paused_by_admin: bool,
     pub version: i32,
     pub updated_by: String,
     pub updated_at_ms: i64,
@@ -6567,6 +6572,37 @@ pub struct AgentProfileDto {
 #[derive(Debug, Serialize)]
 pub struct AgentProfileResponse {
     pub profile: AgentProfileDto,
+}
+
+/// #6651 (ADR-0229 D1-3 · R04): narrow pause projection returned by
+/// `PUT /v1/workspaces/{ws}/agents/{agent}/pause` when the caller does not
+/// satisfy profile-edit authorization (a non-owner workspace administrator
+/// stopping, lifting, or retrying a personal agent). Carries only identity and
+/// pause state so owner-only fields (`instructions`, `modelPref`,
+/// `effortPref`, `enabledTools`, `triggers`, `modelSource`, `threadReplyWake`,
+/// `agentReactions`) are absent from the serialized JSON.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactedAgentPauseProfileDto {
+    pub agent_member_id: String,
+    pub workspace_id: String,
+    pub paused: bool,
+    pub paused_by_admin: bool,
+    pub version: i32,
+}
+
+/// Payload under `profile` for `PUT /v1/workspaces/{ws}/agents/{agent}/pause`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum AgentPauseProfileDto {
+    Full(Box<AgentProfileDto>),
+    Redacted(RedactedAgentPauseProfileDto),
+}
+
+/// Response envelope for `PUT /v1/workspaces/{ws}/agents/{agent}/pause`.
+#[derive(Debug, Serialize)]
+pub struct AgentPauseResponse {
+    pub profile: AgentPauseProfileDto,
 }
 
 /// `PUT …/agents/{agent}/pause` request (Swift `AgentPauseInput` :457-476).
@@ -9851,4 +9887,38 @@ pub struct WorkItemEventListResponse {
     /// Opaque server-sealed cursor; present only when more rows follow.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Personal-agent owner notifications (#6651 · ADR-0229 D1-3 · R06)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationQuery {
+    #[serde(default)]
+    pub agent_member_id: Option<String>,
+    #[serde(default)]
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub agent_member_id: String,
+    pub actor_member_id: String,
+    pub action: String,
+    pub audit_log_id: String,
+    pub summary_line: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOwnerNotificationListResponse {
+    pub notifications: Vec<AgentOwnerNotificationDto>,
 }
