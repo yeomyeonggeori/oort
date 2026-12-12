@@ -22,7 +22,7 @@ use momo_messaging::{
     create_channel, followed_unread_by_channel_in_tx, list_read_state_projection,
     mark_thread_read_in_tx, send_message_with_mentions_in_tx, set_thread_follow_in_tx,
     thread_follow_views_in_tx, ChannelKind, NewChannel, NewMessage, ReadStateProjection,
-    SendExtras,
+    SendExtras, SendRejected,
 };
 use momo_test_support::{ensure_schema_and_roles, superuser_pool};
 use sqlx::Row;
@@ -631,10 +631,11 @@ async fn a_reply_reaches_its_channel_before_any_follower_frame() {
 }
 
 /// An archived channel signals nobody: the same followers that got a frame for the first reply get
-/// none once the channel is archived (the send spine itself does not refuse it — the route does).
+/// none once the channel is archived. Since #6666 the send spine itself refuses the reply
+/// (`SendRejected::ChannelArchived`), so the reply never exists and no follower hears of it.
 ///
-/// Sabotage (measured RED, see the PR): drop `c.archived_at IS NULL` from
-/// `signal_followers_of_reply_in_tx` → the second reply reaches both followers.
+/// Sabotage: let the send spine accept a reply in an archived channel → the refusal assertion
+/// goes red.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
 async fn a_reply_in_an_archived_channel_signals_nobody() {
@@ -661,7 +662,22 @@ async fn a_reply_in_an_archived_channel_signals_nobody() {
         .await
         .expect("archive the channel");
     let mark = outbox_mark(&su).await;
-    say(&app, &room, ch, "replier", Some(root), "after archiving").await;
+    let mut input = NewMessage::text(ch, room.id("replier"), "after archiving");
+    input.client_msg_id = Some(Uuid::new_v4());
+    input.root_id = Some(root);
+    let ws = room.ws;
+    let refused = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            send_message_with_mentions_in_tx(conn, ws, input, SendExtras::default()).await
+        })
+    })
+    .await
+    .expect("rest send");
+    assert!(
+        matches!(refused, Err(SendRejected::ChannelArchived)),
+        "a reply in an archived channel is refused at the send spine (#6666): {:?}",
+        refused.as_ref().err()
+    );
     assert!(
         frames_since(&su, mark).await.is_empty(),
         "an archived channel has no projection line to re-read, so its replies signal nobody"
