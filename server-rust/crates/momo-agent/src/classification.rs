@@ -732,10 +732,10 @@ impl AgentEditSubject {
 ///   non-guest human owner (`owner_human_id == Some(actor_member_id)`).
 ///   Non-owner workspace admins, guests, departed/suspended owners, and
 ///   other-workspace owners are refused.
-/// * `(Classified, Team)`: active workspace admin (`owner` | `admin`) OR
-///   the active non-deleted non-guest human `co_managing_owner_id`.
-/// * `(Pending, None)`: preserves the pre-#6651 editor rule (workspace admin
-///   or active human `owner_human_id`) while pending guards remain unchanged.
+/// * `(Classified, Team)` and `(Pending, None)`: the pre-#6651 editor rule,
+///   unchanged (Acceptance #8 — 「팀 에이전트 편집은 전과 같음」): an active
+///   workspace admin (`owner` | `admin`) OR the agent's registered owner
+///   (`owner_human_id`). Pending guards elsewhere remain unchanged.
 pub fn agent_editor_authorizes(
     subject: &AgentEditSubject,
     actor_member_id: Uuid,
@@ -754,19 +754,11 @@ pub fn agent_editor_authorizes(
         (AgentClassificationStatus::Classified, Some(AgentClassification::Personal)) => {
             qual.is_active_non_guest_human() && subject.owner_human_id == Some(actor_member_id)
         }
-        (AgentClassificationStatus::Classified, Some(AgentClassification::Team)) => {
-            role.is_admin()
-                || co_managing_owner_authorizes(
-                    subject.classification_status,
-                    subject.classification,
-                    subject.co_managing_owner_id,
-                    actor_member_id,
-                    Some(qual),
-                )
-        }
-        (AgentClassificationStatus::Pending, _) | (_, None) => {
-            role.is_admin() || subject.owner_human_id == Some(actor_member_id)
-        }
+        // Team and Pending keep the pre-#6651 rule (admin OR registered owner),
+        // exactly as `require_profile_editor_in_tx` judged it before this change.
+        (AgentClassificationStatus::Classified, Some(AgentClassification::Team))
+        | (AgentClassificationStatus::Pending, _)
+        | (_, None) => role.is_admin() || subject.owner_human_id == Some(actor_member_id),
     }
 }
 
@@ -2050,7 +2042,8 @@ mod tests {
         assert!(!agent_editor_authorizes(&personal, owner, suspended));
         assert!(!agent_editor_authorizes(&personal, owner, None));
 
-        // 2. Classified Team: admin OR active non-guest co_managing_owner_id.
+        // 2. Classified Team: unchanged pre-#6651 rule — admin OR registered owner
+        //    (`owner_human_id`), Acceptance #8.
         let team = AgentEditSubject {
             classification: Some(AgentClassification::Team),
             classification_status: AgentClassificationStatus::Classified,
@@ -2060,21 +2053,36 @@ mod tests {
         assert!(agent_editor_authorizes(&team, admin, active_admin));
         assert!(agent_editor_authorizes(&team, owner, active_member));
         assert!(!agent_editor_authorizes(&team, teammate, active_member));
-        assert!(!agent_editor_authorizes(&team, owner, active_guest));
-        // After transfer (co_managing_owner_id = None), former owner is an ordinary member.
-        let transferred_team = AgentEditSubject {
+        assert!(!agent_editor_authorizes(&team, owner, departed));
+        assert!(!agent_editor_authorizes(&team, owner, None));
+        // The registered owner still edits when `co_managing_owner_id` is absent
+        // or names someone else — the team rule is keyed on `owner_human_id`.
+        let owner_only_team = AgentEditSubject {
             co_managing_owner_id: None,
             ..team
         };
-        assert!(!agent_editor_authorizes(
-            &transferred_team,
+        assert!(
+            agent_editor_authorizes(&owner_only_team, owner, active_member),
+            "a team agent's registered owner must keep editing it (Acceptance #8)"
+        );
+        assert!(agent_editor_authorizes(
+            &owner_only_team,
+            admin,
+            active_admin
+        ));
+        let co_managed_by_teammate = AgentEditSubject {
+            co_managing_owner_id: Some(teammate),
+            ..team
+        };
+        assert!(agent_editor_authorizes(
+            &co_managed_by_teammate,
             owner,
             active_member
         ));
-        assert!(agent_editor_authorizes(
-            &transferred_team,
-            admin,
-            active_admin
+        assert!(!agent_editor_authorizes(
+            &co_managed_by_teammate,
+            teammate,
+            active_member
         ));
         // Team connection stays admin-only.
         assert!(agent_connection_manager_authorizes(

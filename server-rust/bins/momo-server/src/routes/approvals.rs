@@ -2785,6 +2785,13 @@ async fn execute_workspace_action(
             // generic `role_required` — only an authorised decider sees that the
             // card went stale.
             if required_role == Some(RequiredRole::AgentEditor) {
+                // #6651: a `Personal` target is decided by its owner alone, so only
+                // that owner (admin or not) learns the card went stale; a non-owner
+                // admin is refused like anyone else. Team and Pending targets keep
+                // the pre-#6651 rule (Acceptance #8): only an admin sees the stale
+                // answer, and every non-admin — the target's owner included — gets
+                // the generic `role_required`.
+                let mut personal_target = false;
                 if let Some(target_agent) = momo_agent::pinned_target_agent(&approval.payload) {
                     if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
                         conn,
@@ -2811,6 +2818,7 @@ async fn execute_workspace_action(
                                 )
                                 .await;
                             }
+                            personal_target = true;
                         }
                     }
                 }
@@ -2818,8 +2826,11 @@ async fn execute_workspace_action(
                     .await?
                     .is_err()
                 {
-                    let is_owner = match momo_agent::pinned_target_agent(&approval.payload) {
-                        Some(target_agent) => {
+                    // A non-admin personal owner still has to be the target's live
+                    // editor (active, non-deleted agent) to learn the card went stale.
+                    let is_personal_owner = match momo_agent::pinned_target_agent(&approval.payload)
+                    {
+                        Some(target_agent) if personal_target => {
                             momo_agent::agent_editor_allows_in_tx(
                                 conn,
                                 input.workspace_id,
@@ -2828,9 +2839,9 @@ async fn execute_workspace_action(
                             )
                             .await?
                         }
-                        None => false,
+                        _ => false,
                     };
-                    if !is_owner {
+                    if !is_personal_owner {
                         return role_required_refusal(conn, approval, input, now, required_role)
                             .await;
                     }

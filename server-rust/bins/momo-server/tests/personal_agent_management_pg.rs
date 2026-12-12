@@ -3091,7 +3091,8 @@ async fn team_agent_regression_and_pending_classification_guard_remain_intact() 
     let co_owner_jwt = login(&http, &base, ws, &co_owner_email).await;
     let mate_jwt = login(&http, &base, ws, &mate_email).await;
 
-    // Both admin and co-managing owner can edit the team agent; regular member cannot.
+    // Both admin and the registered owner (here also the co-managing owner) can edit
+    // the team agent — the unchanged pre-#6651 rule (Acceptance #8); a regular member cannot.
     assert_eq!(
         http.patch(format!("{base}/v1/workspaces/{ws}/agents/{team_agent}"))
             .bearer_auth(&admin_jwt)
