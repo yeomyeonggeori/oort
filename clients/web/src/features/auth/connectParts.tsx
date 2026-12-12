@@ -5,6 +5,7 @@ import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { splitNoticeSentence } from "@/lib/sessionNotice";
 import { serverLabel } from "./entryInput";
+import "./loginNotice.css";
 
 // Reading this as: onboarding for internal team users on web+Tauri,
 // density 5/10, motion 2/10.
@@ -164,7 +165,7 @@ export function ServerRow({
 /**
  * 로그인 열의 안내 줄 한 벌(위쪽 띠 시안 12-11 B-2 · C-1 ~ C-3, #6879 · #6919). 서버 칩 아래 · 폼 위의 안내 자리(`notices`)에
  * 서는 안내(업데이트 · 오프라인 · 세션 안내)가 모두 이 줄로 선다. 그릇은 같은 화면 서버 줄의 값(둥근 안내 띠 · `--surface` +
- * `--elevation-rest`), 단추는 서버 줄 「선택」과 같은 `onboarding-action-sm`. 안내 띠의 기본 면(`--surface-muted`)은 이 바닥
+ * `--elevation-rest`), 단추는 서버 줄 「선택」과 같은 `onboarding-action-sm`(그림자 없음, `loginNotice.css` #7065). 안내 띠의 기본 면(`--surface-muted`)은 이 바닥
  * 위에서 거의 안 보여 서버 줄과 같은 면을 쓴다. 문장은 사전 문장 그대로이고, 화면에서만 첫 문장(굵게)과 나머지(보조 줄)로 나눠 보인다.
  * 줄 사이 간격은 열 간격(`.onboarding-frame-col`의 `--spacing-4`) 그대로라 감싸는 상자를 두지 않는다.
  */
@@ -193,7 +194,7 @@ export function LoginNoticeRow({
       onAction={onAction}
       actionClassName="onboarding-action-sm"
       testId={testId}
-      className="bg-surface shadow-sm"
+      className="login-notice-row bg-surface shadow-sm"
     />
   );
 }
