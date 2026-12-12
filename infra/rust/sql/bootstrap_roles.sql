@@ -2318,4 +2318,56 @@ BEGIN
 END $$;
 -- END agent-channel-read-floor-worker-lockdown
 
+-- BEGIN model-key-ledger-unknown-lockdown (#7119; ADR-0147 증보 2026-12-02 D2 4 · 6 로18 ②).
+-- Identical in the model_key_ledger_unknown migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. The worker moves one in-flight reservation into the
+-- unknown balance only through public.model_key_ledger_mark_unknown(uuid, uuid, uuid): SECURITY
+-- DEFINER, search_path pinned, owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS role
+-- momo_key_ledger_definer, and executable only by momo_key_ledger_worker (momo_worker reaches it
+-- through SET LOCAL ROLE only). PUBLIC and every other runtime role hold no EXECUTE. The worker's
+-- zero table privileges on the ledger tables stay with model-key-ledger-lockdown. Idempotent and
+-- order-proof: a pass before the function or roles exist finishes what it can.
+DO $$
+DECLARE
+  r text;
+  f text := 'public.model_key_ledger_mark_unknown(uuid, uuid, uuid)';
+  runtime_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+    'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ];
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
+     WHERE pr.oid = to_regprocedure(f)
+       AND pr.prosecdef
+       AND pr.proconfig IS NOT NULL
+       AND 'search_path=pg_catalog, public, pg_temp' = ANY (pr.proconfig)
+       AND o.rolname = 'momo_key_ledger_definer'
+       AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION '% must be SECURITY DEFINER, search_path pinned, owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ledger_definer', f;
+  END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_key_ledger_worker' THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+    END IF;
+  END LOOP;
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not execute %', f;
+  END IF;
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_key_ledger_worker') THEN
+      RAISE EXCEPTION 'role % EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END model-key-ledger-unknown-lockdown
+
 COMMIT;
