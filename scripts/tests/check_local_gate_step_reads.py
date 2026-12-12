@@ -871,6 +871,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "PR CI track/contract wiring regression",
         "scripts/check_oort_plugin.py",
     ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (alignment job); script itself is not opened or executed by test_pr_ci_guardrails.sh",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/nightly_failure_issue.sh",
+    ): "Workflow run: string asserted inside .github/workflows/track-push-ci.yml (notify job, #6809); script itself is not opened or executed by test_pr_ci_guardrails.sh (its behavior is covered by test_nightly_failure_issue.sh)",
 }
 
 # Steps whose own test fixture files intentionally enumerate synthetic repo path
