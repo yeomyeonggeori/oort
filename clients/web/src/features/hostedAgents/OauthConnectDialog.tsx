@@ -22,19 +22,20 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { ApiError } from "@momo/core/lib/api";
 import { createHostedOauthConnection } from "@momo/core/features/hostedAgents/api";
-import { hostedFailureMessage } from "@momo/core/features/hostedAgents/model";
+import { hostedFailureMessage, type HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
 import { agentPortEndpoint } from "@momo/core/features/hostedAgents/presets";
 import { ChoiceList } from "./ChoiceList";
 import { hostedListQueryKey } from "./hostedCredentialScope";
+import { Line as Note, OauthWaitPage, useOauthWatch } from "./OauthWaitPages";
 
 // =============================================================================
 // 주소 연결(OAuth) 만들기의 앞 두 걸음 (ADR-0162 증보 11 OA1, 시안 12-11 2판 X-0 ㉮ · X-1 · X-2).
 //
 // 서버가 목록 응답에 `oauthAvailable: true`를 실을 때만 부르는 쪽(CreateAgentFlow)이 이 창을 연다.
 // 걸음 · 주 단추 · 뒤로 가기는 코어 `hostedOauthWizard` 한 곳이 정하고, 이 파일은 그 답을 그린다.
-// 「연결 값」을 고르면 `onCredential`로 지금의 흐름에 넘긴다. 기다림 · 연결됨 · 기한 지남은 다음 조각이라
-// 그 걸음이 오면 창을 닫고, 만든 연결은 목록에서 이어 간다.
+// 「연결 값」을 고르면 `onCredential`로 지금의 흐름에 넘긴다. 기다림 · 연결됨 · 기한 지남(X-3 ~ X-5)은
+// `OauthWaitPages`가 그리고, 목록에서 연 연결(`resume`)은 그 연결의 지금 걸음에서 이어 간다.
 // =============================================================================
 
 const STEP_KEYS = [
@@ -58,33 +59,27 @@ const METHOD = {
 
 type Method = keyof typeof METHOD;
 
-export function OauthConnectDialog({ open, onOpenChange, onCredential, opener }: {
+export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** 「연결 값」을 골랐다. 지금의 흐름(프리셋 고르기 → 연결 값 마법사)이 이어받는다. */
   onCredential: () => void;
   opener?: DialogFocusTarget | null;
+  /** 목록에서 연 주소 연결. 주어지면 그 연결의 지금 걸음(기다림 · 연결됨 · 기한 지남)에서 시작한다. */
+  resume?: HostedAgentConnection | null;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <Body onClose={() => onOpenChange(false)} onCredential={onCredential} opener={opener ?? null} />}
+      {open && <Body onClose={() => onOpenChange(false)} onCredential={onCredential} opener={opener ?? null} resume={resume} />}
     </Dialog>
   );
 }
 
-function Note({ icon: Icon, children, testId }: { icon: typeof Info; children: string; testId?: string }) {
-  return (
-    <p className="flex min-w-0 items-start gap-2 break-keep text-meta text-ink-muted" data-testid={testId}>
-      <Icon aria-hidden="true" className="mt-px size-4 shrink-0" />
-      {children}
-    </p>
-  );
-}
-
-function Body({ onClose, onCredential, opener }: {
+function Body({ onClose, onCredential, opener, resume }: {
   onClose: () => void;
   onCredential: () => void;
   opener: DialogFocusTarget | null;
+  resume: HostedAgentConnection | null;
 }) {
   const { workspaceId } = useSession();
   const client = useQueryClient();
@@ -100,7 +95,9 @@ function Body({ onClose, onCredential, opener }: {
   const [draft, setDraft] = useState({ displayName: "", handle: "" });
   const [touched, setTouched] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [nowMs, setNowMs] = useState(0);
+  // 「붙여 넣었어요」를 누른 뒤(또는 목록에서 다시 연 때)는 주소 장을 건너 기다림으로 간다.
+  const [pasted, setPasted] = useState(resume !== null);
+  const [connection, setConnection] = useState(resume);
 
   const create = useMutation({
     mutationFn: () =>
@@ -108,28 +105,28 @@ function Body({ onClose, onCredential, opener }: {
         displayName: draft.displayName.trim(),
         handle: normalizeAgentHandle(draft.handle),
       }),
-    onSuccess: () => {
-      setNowMs(Date.now());
+    onSuccess: (data) => {
+      setConnection(data.connection);
       void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
     },
     onSettled: () => {
       inFlight.current = false;
     },
   });
-  const connection = create.data?.connection ?? null;
-  const view = connection
-    ? hostedOauthWizard({ connection, address: copied ? "copied" : "copy", nowMs })
-    : hostedOauthWizard({ oauthAvailable: true, method, creating: create.isPending });
+  const watch = useOauthWatch(workspaceId, connection, pasted ? undefined : copied ? "copied" : "copy", setConnection);
+  const view = watch.view ?? hostedOauthWizard({ oauthAvailable: true, method, creating: create.isPending });
   const page = view.step in PAGE ? PAGE[view.step as keyof typeof PAGE] : null;
+  const later = view.step === "waiting" || view.step === "finishing" || view.step === "connected" || view.step === "expired";
+  const n = page?.n ?? (view.step === "connected" ? 5 : 4);
 
-  // 장이 넘어가면 초점은 새 장의 제목으로 간다. 이 조각이 그리지 않는 걸음이면 창을 닫는다.
+  // 장이 넘어가면 초점은 새 장의 제목으로 간다. 그릴 장이 없는 연결(다른 방식 · 해제됨)이면 창을 닫는다.
   useEffect(() => {
     titleRef.current?.focus();
   }, [view.step]);
   useEffect(() => {
-    if (page === null) onClose();
-  }, [page, onClose]);
-  if (page === null) return null;
+    if (page === null && !later) onClose();
+  }, [page, later, onClose]);
+  if (page === null && !later) return null;
 
   const nameIssue = agentDisplayNameIssue(draft.displayName);
   const handleIssue = agentHandleIssue(draft.handle);
@@ -138,6 +135,16 @@ function Body({ onClose, onCredential, opener }: {
   const refused = error instanceof ApiError && error.status === 400;
   const retryable = error !== null && !(error instanceof ApiError && error.status < 500);
   const deadline = "deadline" in view ? view.deadline : null;
+
+  function restart() {
+    create.reset();
+    setMethod("address");
+    setConnection(null);
+    setPasted(false);
+    setCopied(false);
+    setDraft({ displayName: "", handle: "" });
+    setTouched(false);
+  }
 
   function next() {
     const target = hostedOauthWizard({ oauthAvailable: true, method: picked });
@@ -179,14 +186,14 @@ function Body({ onClose, onCredential, opener }: {
       <div className="flex min-w-0 flex-wrap items-center gap-2 pl-6 pr-2 pt-2">
         <div className="onboarding-dots" aria-hidden="true">
           {STEP_KEYS.map((key, index) => (
-            <span key={key} className="onboarding-dot" data-state={index + 1 === page.n ? "current" : index + 1 < page.n ? "done" : "todo"} />
+            <span key={key} className="onboarding-dot" data-state={index + 1 === n ? "current" : index + 1 < n ? "done" : "todo"} />
           ))}
         </div>
         <span className="text-meta text-ink-muted" data-numeric="" data-testid="oauth-connect-counter">
           {formatMessage("hostedAgents.oauthSteps.counter", {
-            current: page.n,
+            current: n,
             total: STEP_KEYS.length,
-            step: formatMessage(STEP_KEYS[page.n - 1]),
+            step: formatMessage(STEP_KEYS[n - 1]),
           })}
         </span>
         <Button type="button" variant="ghost" size="icon" className="ml-auto" aria-label={formatMessage("common.action.close")} onClick={onClose}>
@@ -194,6 +201,9 @@ function Body({ onClose, onCredential, opener }: {
         </Button>
       </div>
 
+      {page === null && connection !== null ? (
+        <OauthWaitPage watch={watch} connection={connection} names={draft} titleRef={titleRef} onClose={onClose} onRestart={restart} />
+      ) : page !== null && (<>
       <div className="flex min-w-0 flex-col gap-6 px-6 pt-3">
         <div className="flex min-w-0 flex-col gap-2">
           <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">
@@ -352,13 +362,14 @@ function Body({ onClose, onCredential, opener }: {
           <Button
             type="button"
             variant={endpoint !== null && view.primary === "pasted" ? "default" : "secondary"}
-            onClick={onClose}
+            onClick={() => (endpoint === null ? onClose() : setPasted(true))}
             data-testid="oauth-pasted"
           >
             {formatMessage(endpoint === null ? "common.action.close" : "hostedAgents.oauthAddress.pasted")}
           </Button>
         )}
       </div>
+      </>)}
     </DialogContent>
   );
 }
