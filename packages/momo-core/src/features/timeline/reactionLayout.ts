@@ -67,11 +67,11 @@ export function reactionLayout({
     append(row, { kind: i === total ? "collapse" : "reaction", width });
   }
 
-  const widest = rows.reduce((max, row) => Math.max(max, row.width), 0);
-  const overflow = widest > bubbleWidth;
-  // R-7. 여러 줄은 가장 긴 줄의 남는 폭으로 다시 가운데 정렬하지 않는다.
-  const useInset = rows.length > 1 || widest + 24 <= bubbleWidth;
-  const offset = overflow ? 0 : useInset ? inset : (bubbleWidth - widest) / 2;
+  // fitRx는 여러 줄일 때 알약이 차지한 폭 대신 줄바꿈 상자의 폭으로 판정한다.
+  const layoutWidth = rows.length > 1 ? available : rows[0]?.width ?? 0;
+  const overflow = layoutWidth > bubbleWidth;
+  const useInset = layoutWidth + 24 <= bubbleWidth;
+  const offset = overflow ? 0 : useInset ? inset : (bubbleWidth - layoutWidth) / 2;
   // 이모지는 면이 2만큼 겹치므로 바깥 틈까지 더한다.
   const overlap = emojiOnly ? 2 + rim : 8;
   return {

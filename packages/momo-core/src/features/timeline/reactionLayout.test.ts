@@ -111,6 +111,20 @@ describe("reactionLayout", () => {
     expect(result.nextGap).toBe(58);
   });
 
+  it("R-6 / R-7 centers the expanded phone container at equal available and bubble widths", () => {
+    const result = layout(128, 5, { mine: true, expanded: true });
+    expect(result.rows.map(row => row.width)).toEqual([122, 66]);
+    expect(result.rows.map(row => row.pills[0].x)).toEqual([6, 62]);
+    expect(result.metadataLift).toBe(0);
+  });
+
+  it("R-6 / R-7 lifts the time when only the desktop container overflows", () => {
+    const result = layout(125, 5, { screen: "desktop" });
+    expect(result.rows.map(row => row.width)).toEqual([122, 29]);
+    expect(result.rows.map(row => row.pills[0].x)).toEqual([0, 0]);
+    expect(result.metadataLift).toBe(10);
+  });
+
   it("R-7 desktop reserves more only on overflow and aligns rows to the sent edge", () => {
     const options = { screen: "desktop", mine: true } as const;
     const full = layout(150, 12, options);
