@@ -226,6 +226,7 @@ function mountChipRow() {
 }
 
 const numberOf = (chip: Element) => chip.querySelector("[data-numeric]");
+const borderTokens = (tokens: string[]) => tokens.filter((token) => token === "border" || /^border-/.test(token));
 const emojiOf = (chip: Element) => chip.firstElementChild;
 
 /** 두 클래스 목록이 서로 다른 토큰 전부(대칭차). */
@@ -239,13 +240,11 @@ function differingTokens(a: string[], b: string[]): Set<string> {
 }
 
 describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
-  it("내가 단 칩: 강조 바탕 + 1px 강조 테두리 + 강조색 글자(숫자), aria-pressed=true", () => {
+it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(2판 R-4), aria-pressed=true", () => {
     const { mine } = mountChipRow();
     const own = classesOf(mine);
-    expect(own).toContain("border");
-    expect(own).toContain("border-accent");
+    expect(borderTokens(own)).toEqual([]);
     expect(own).toContain("bg-accent-soft");
-    expect(own).not.toContain("border-transparent");
     expect(own).not.toContain("bg-surface-muted");
     // 숫자 색은 칩(버튼)의 글자색이고 숫자 칸은 그것을 물려받는다(자기 색 클래스가 없다).
     expect(own).toContain("text-signal-text");
@@ -261,9 +260,8 @@ describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
   it("안 단 칩: 흐린 바탕 + 테두리 없음 + ink-muted 글자(숫자), aria-pressed=false", () => {
     const { other } = mountChipRow();
     const own = classesOf(other);
-    // 「테두리 없음」은 투명 1px이다: 보이는 테두리 색이 하나도 없다.
-    expect(own).toContain("border-transparent");
-    expect(own.filter((token) => /^border-(accent|line)/.test(token))).toEqual([]);
+    // 「테두리 없음」(2판 R-4): 테두리 클래스가 하나도 없다.
+    expect(borderTokens(own)).toEqual([]);
     expect(own).toContain("bg-surface-muted");
     expect(own).not.toContain("bg-accent-soft");
     expect(own).toContain("text-ink-muted");
@@ -274,17 +272,15 @@ describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
     expect(other.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("두 상태의 상자는 같다: 갈리는 클래스는 색 여덟 개뿐이라 눌러 바꿔도 이웃이 밀리지 않는다", () => {
+  it("두 상태의 상자는 같다: 갈리는 클래스는 색 여섯 개뿐이라 눌러 바꿔도 이웃이 밀리지 않는다", () => {
     const { mine, other } = mountChipRow();
     expect(
       differingTokens(classesOf(mine), classesOf(other))
     ).toEqual(
       new Set([
-        "border-accent",
         "bg-accent-soft",
         "text-signal-text",
         "active:bg-surface-pressed",
-        "border-transparent",
         "bg-surface-muted",
         "text-ink-muted",
         "hover:bg-surface-hover",
@@ -438,10 +434,8 @@ describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 28 · 16 ·
     );
     expect(css).toContain("--font-weight-semibold: 600;");
 
-    // 테두리: 1px, 내 칩은 강조색, 안 단 칩은 투명.
-    expect(declarationsOf(css, "border")).toContain("border-width: 1px;");
-    expect(declarationsOf(css, "border-accent")).toBe("border-color: var(--accent);");
-    expect(declarationsOf(css, "border-transparent")).toBe("border-color: transparent;");
+    // 테두리: 2판(R-4)은 두 상태 모두 없다 — 칩 줄이 쓰는 클래스에 테두리가 하나도 없다.
+    expect(borderTokens([...used])).toEqual([]);
     expect(declarationsOf(css, "rounded-full")).toContain("border-radius: calc(infinity * 1px);");
   });
 
@@ -542,5 +536,94 @@ describe("빠른 반응: 내가 단 이모지는 색을 칠하지 않는다 (#48
     });
     expect(onReact).toHaveBeenCalledTimes(1);
     expect(onReact).toHaveBeenCalledWith(first);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// 2판(ADR-0189 증보 8, #6974): 수는 2부터, 말풍선 꼴은 닻 아래 모서리의 알약(R-1 · R-6 · R-7).
+// -----------------------------------------------------------------------------
+
+const ONE: ReactionChip = { emoji: "🙏", count: 1, mine: false, memberIds: [MINJUN] };
+
+/** 말풍선 닻(줄 · 닻 · 말풍선)을 흉내 내고 그 안에 알약 줄을 세운다. 말풍선 폭은 재는 값을 바꿔 준다. */
+function mountPills(chips: ReactionChip[], side: "mine" | "other", width?: number) {
+  const measure = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return { width: this.classList.contains("bubble-shape") ? width ?? 0 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  });
+  const root = mount(
+    createElement("div", { className: "bubble-line" },
+      createElement("div", { className: "bubble-anchor" },
+        createElement("div", { className: "bubble-shape" }),
+        // 앱처럼 반응할 수 있는 행(더하기 길이 있음)으로 세운다: 그래도 알약 줄에는 더하기가 없다(시안 R-1).
+        createElement(ReactionChips, { chips, directory: DIRECTORY, myMemberId: ME, onToggle: () => undefined, onOpenPicker: () => undefined, bubble: { side, emojiOnly: false } })))
+  );
+  measure.mockRestore();
+  const rx = root.querySelector<HTMLElement>("[data-testid='reaction-chips']");
+  if (!rx) throw new Error("알약 줄이 없다");
+  return { root, rx, line: root.querySelector<HTMLElement>(".bubble-line")! };
+}
+
+describe("ReactionChips 2판: 수는 2부터 · 말풍선 꼴 알약 (#6974)", () => {
+  it("줄 꼴(R-4)도 수는 2부터: 하나뿐인 반응은 숫자 칸이 없다", () => {
+    const root = mount(createElement(ReactionChips, { chips: [ONE, MINE_CHIP], directory: DIRECTORY, myMemberId: ME, onToggle: () => undefined }));
+    const [one, two] = Array.from(root.querySelectorAll("[data-testid='reaction-chip']"));
+    expect(numberOf(one)).toBeNull();
+    expect(numberOf(two)?.textContent).toBe("2");
+    // 숫자가 없어도 낭독 이름은 수를 말한다.
+    expect(one.getAttribute("aria-label")).toContain("1개");
+  });
+
+  it("알약: 면 클래스 · 수에 따른 면 폭 25 / 33 / 41 · 받은 말풍선 면과 옅은 강조 면 · 테두리와 44 유틸 없음", () => {
+    const { rx } = mountPills([ONE, MINE_CHIP, OTHER_CHIP], "other");
+    expect(rx.classList.contains("bubble-rx")).toBe(true);
+    const chips = Array.from(rx.querySelectorAll<HTMLElement>("[data-testid='reaction-chip']"));
+    expect(chips.map((chip) => chip.getAttribute("data-pill-w"))).toEqual(["25", "33", "41"]);
+    for (const chip of chips) {
+      expect(classesOf(chip)).toContain("reaction-pill");
+      expect(classesOf(chip)).not.toContain("tap-target");
+      expect(borderTokens(classesOf(chip))).toEqual([]);
+    }
+    expect(classesOf(chips[1])).toContain("bg-accent-soft");
+    expect(classesOf(chips[2])).toContain("bg-surface-pressed");
+    expect(classesOf(numberOf(chips[2]))).toContain("text-timestamp");
+  });
+
+  it.each([
+    // 말풍선 폭 · 쪽 · 첫 면까지(R-1 · R-6 ①②) — 시안 장면 값
+    [200, "other", "7px"],
+    [200, "mine", "10px"],
+    [52, "other", "13.5px"],
+  ] as const)("잰 말풍선 폭 %i · %s: 첫 면 자리 %s, 다음 글까지의 자리는 줄이 잡는다", (width, side, edge) => {
+    const { rx, line } = mountPills([ONE], side, width);
+    expect(rx.style.getPropertyValue("--rx-edge")).toBe(edge);
+    expect(line.style.getPropertyValue("--rx-hang")).toBe("16px");
+    expect(line.style.getPropertyValue("--rx-lift")).toBe("0px");
+  });
+
+  it("R-6 ③: 알약 줄이 말풍선보다 넓으면 보낸 쪽 끝에서 자라고 시각 · 보내기 표시를 10 올린다", () => {
+    const three = [ONE, { ...ONE, emoji: "👀" }, { ...ONE, emoji: "🔥" }];
+    const { rx, line } = mountPills(three, "mine", 45);
+    expect(rx.style.getPropertyValue("--rx-edge")).toBe("2px");
+    expect(line.style.getPropertyValue("--rx-lift")).toBe("10px");
+  });
+
+  it("R-7: 세 줄을 넘으면 「+N」(사전 문장 · 낭독 이름), 누르면 그 자리에서 펼쳐지고 「접기」 — 알약 줄에는 더하기 단추가 없다", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const { rx } = mountPills(many, "other", 200);
+    const fold = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']");
+    if (!fold) throw new Error("「+N」이 없다");
+    const shown = rx.querySelectorAll("[data-testid='reaction-chip']").length;
+    const hidden = 30 - shown;
+    expect(hidden).toBeGreaterThan(0);
+    expect(rx.querySelectorAll(".bubble-rx-row")).toHaveLength(3);
+    expect(fold.textContent).toBe(`+${hidden}`);
+    expect(fold.getAttribute("aria-label")).toBe(`반응 ${hidden}개 더 보기`);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(rx.querySelector("[data-testid='reaction-add']")).toBeNull();
+    act(() => fold.click());
+    expect(rx.querySelectorAll("[data-testid='reaction-chip']")).toHaveLength(30);
+    const collapse = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']");
+    expect(collapse?.textContent).toBe("접기");
+    expect(collapse?.getAttribute("aria-label")).toBe("반응 접기");
   });
 });

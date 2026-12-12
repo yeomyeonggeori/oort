@@ -28,10 +28,12 @@ export interface BubbleView {
   showName: boolean;
   /** 상대 사진의 한 변(코어 판정: 묶음 마지막 말풍선 28, 그 밖 0). */
   avatarSize: number;
-  /** 바로 위가 말풍선이 아닌 줄(날짜 · 안 읽음 · 복구 · 시스템 · 소개)이거나 맨 위면 위 여백 0(시안 D-2 · D-3b `conv`). 코어는 이 값을 주지 않는다. */
+  /** 바로 위가 말풍선이 아닌 줄(날짜 · 안 읽음 · 복구 · 시스템 · 소개)이거나 맨 위면 위 여백 0(시안 D-2 · D-3b). 코어는 이 값을 주지 않는다. */
   flush: boolean;
-  /** 바로 위 글에 스레드 답글 줄이 달려 있다: 위 14(시안 D-3b `prevHang`). 코어는 이 값을 주지 않는다. */
+  /** 바로 위 글에 스레드 답글 줄이 달려 있다: 위 14(시안 D-3b). 코어는 이 값을 주지 않는다. */
   afterThread?: boolean;
+  /** 바로 위 글에 반응 알약이 달려 있다: 위 14(알약 틈 끝에서, R-1 · R-5). 코어는 이 값을 주지 않는다. */
+  afterReactions?: boolean;
 }
 
 type ListItem = TimelineItem | { kind: "intro"; key: string };
@@ -111,6 +113,7 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
       avatarSize: cell.avatarSize,
       flush: !isBubble(rows[i - 1]),
       afterThread: rows[i - 1]?.kind === "message" && (rows[i - 1] as BubbleRow).hasThreadRow === true,
+      afterReactions: rows[i - 1]?.kind === "message" && (rows[i - 1] as BubbleRow).hasReactions === true,
     });
   });
   return views;

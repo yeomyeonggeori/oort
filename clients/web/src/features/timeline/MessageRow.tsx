@@ -334,7 +334,7 @@ function AvatarProfileButton({ testId, agent, profile, children }: { testId: str
 }
 
 /** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
-export function BubbleLine({ view, plain, author, atMs, aside, bar, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
+export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; rx?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
   // `plain`: 본문이 없는 글(첨부만 · 쉬는 카드)에 빈 말풍선을 세우지 않고, 고치는 중인 편집 칸은 내 말풍선의 색 다시 묶기 밖에 둔다.
   if (!view || plain || view.content === "fullCard") return <>{children}</>;
   return (
@@ -358,6 +358,8 @@ export function BubbleLine({ view, plain, author, atMs, aside, bar, bare, openPr
           {children}
         </div>
         {bar}
+        {/* 반응 알약(R-1)은 닻의 아래 모서리에 걸린다. 막대 다음이라 행 로빙 차례(사진 → 막대 → 알약)는 줄 꼴과 같은 「막대 → 칩」이다. */}
+        {rx}
       </div>
       {/* 보내는 중 줄의 시계 · 점 · 실패 아이콘(#6966): 내 말풍선 바로 옆(폰 규칙, 보내기 3판), 시각은 그 바깥. */}
       {aside !== undefined && <span className="bubble-send-slot">{aside}</span>}
@@ -953,6 +955,19 @@ export function MessageRow({
   const bubbleShaped = bubble !== undefined && !bubblePlain && bubble.content !== "fullCard";
   // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 28 · 시각이 선다(A-1의 바탕 없음은 그대로, 덩어리 모양은 다음 조각).
   const bubbleBare = bubble !== undefined && bubblePlain && !editing && !deleted && attachments.length > 0;
+  // 반응 칩: 말풍선이 서는 행이면 닻 안의 알약(R-1), 그 밖(줄 꼴 · 본문 없는 글 · 넓은 카드)은 꼬리 아래 칩 줄(R-4).
+  const reactionChips = (inBubble: boolean) => actions && (
+    <ReactionChips
+      messageId={message.id}
+      chips={actions.chips}
+      directory={directory}
+      myMemberId={actions.myMemberId}
+      disabled={deleted}
+      onToggle={(emoji) => callbacks.onReact(emoji)}
+      onOpenPicker={available.react ? openReactionPicker : undefined}
+      bubble={inBubble && bubble ? { side: bubble.side, emojiOnly: bubble.content === "largeEmoji" } : undefined}
+    />
+  );
   const authorProfile = author ? { label: formatMessage("timeline.message.openProfile", { name: `${author.displayName} @${author.handle}` }), onOpen: (anchor: HTMLElement) => openMemberProfile(author.id, anchor) } : undefined;
   const hoverToolbar = actions && showHoverToolbar && (
     <MessageHoverToolbar
@@ -1008,6 +1023,8 @@ export function MessageRow({
       data-bubble-shape={bubble?.shape}
       data-bubble-flush={bubble?.flush ? "" : undefined}
       data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
+      data-bubble-after-reactions={bubble?.afterReactions ? "" : undefined}
+      data-bubble-rx={bubbleShaped && (actions?.chips.length ?? 0) > 0 ? "" : undefined}
       data-bubble-content={bubble?.content}
       onAnimationEnd={entrance.onAnimationEnd}
       onKeyDown={(event) => {
@@ -1202,6 +1219,7 @@ export function MessageRow({
           author={author}
           atMs={message.createdAtMs}
           bar={bubbleShaped ? hoverToolbar : undefined}
+          rx={bubbleShaped ? reactionChips(true) : undefined}
           openProfile={authorProfile}
         >
         {drawnQuote && !quoteCardHoldsBody && (
@@ -1462,19 +1480,7 @@ export function MessageRow({
         {showThought && runStatus !== undefined && (runStatus.length === 0
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => <RequestThoughtLine key={run.id} run={run} directory={directory} />))}
-        {actions && (
-          <ReactionChips
-            messageId={message.id}
-            chips={actions.chips}
-            directory={directory}
-            myMemberId={actions.myMemberId}
-            disabled={deleted}
-            onToggle={(emoji) => callbacks.onReact(emoji)}
-            onOpenPicker={
-              available.react ? openReactionPicker : undefined
-            }
-          />
-        )}
+        {!bubbleShaped && reactionChips(false)}
         {rowError && (
           <div
             data-testid="message-action-error-slot"
