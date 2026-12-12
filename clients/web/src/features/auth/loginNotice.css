@@ -1,0 +1,7 @@
+/* 로그인 안내 줄(`LoginNoticeRow`, #6879 · #6919)의 단추는 그림자 없이 선다 (#7065, 위쪽 띠 시안 12-11 B-2 · C-1 ~ C-3의 `.osm`).
+ * 공용 `InlineBanner` band의 단추는 바닥 위 알약 문법이라 `--elevation-rest`를 늘 입는다. 이 줄의 단추는 같은 화면 서버 줄
+ * 「선택」과 같은 `onboarding-action-sm`(테두리 단추, 그림자 없음)이어야 해서 그림자만 걷는다. 줄 자체의 그림자와 공용 band의
+ * 기본값은 그대로다. 레이어 밖 규칙이라 유틸리티를 이긴다(`.onboarding-action-sm`과 같은 까닭). 초점 고리는 `outline`이라 닿지 않는다. */
+.login-notice-row > .onboarding-action-sm {
+  box-shadow: none;
+}
