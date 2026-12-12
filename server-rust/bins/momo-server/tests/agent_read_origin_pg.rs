@@ -1142,8 +1142,7 @@ async fn body_props_metadata_and_tool_arguments_cannot_forge_or_alter_origin() {
     let http = no_redirect_http();
     let owner_jwt = login(&http, &base, f.workspace, &f.owner_email).await;
 
-    // 1. Human REST send with spoofed body + spoofed props (`source: "external_webhook"`,
-    //    `webhook_label`, `source: "github"`, `github_repository`, `origin`).
+    // 1. Human REST send with spoofed body and props.
     let forged_human_resp = http
         .post(format!(
             "{base}/v1/workspaces/{}/channels/{}/messages",
@@ -1171,14 +1170,27 @@ async fn body_props_metadata_and_tool_arguments_cannot_forge_or_alter_origin() {
         .parse()
         .unwrap();
 
-    // Positive control: `source: "external_webhook"` and `webhook_label` genuinely landed in
-    // `message.props`, so any implementation that reads `props` instead of `webhook_installation`
-    // would be fooled here.
-    let stored_props: Value = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
+    // #6711 reserves webhook labels and modes for ingress. Ordinary props still pass.
+    let rest_props: Value = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
         .bind(forged_human_id)
         .fetch_one(&su)
         .await
-        .expect("stored props");
+        .expect("human REST props");
+    assert_eq!(rest_props["source"], json!("external_webhook"));
+    assert!(rest_props.get("webhook_label").is_none());
+    assert!(rest_props.get("webhook_mode").is_none());
+
+    // Recreate a pre-#6711 row so both reads still face a stored forged label.
+    let stored_props: Value = sqlx::query_scalar(
+        "UPDATE message SET props = props || $3::jsonb \
+         WHERE workspace_id = $1 AND id = $2 RETURNING props",
+    )
+    .bind(f.workspace)
+    .bind(forged_human_id)
+    .bind(json!({"webhook_label": "Spoofed Hook", "webhook_mode": "native"}))
+    .fetch_one(&su)
+    .await
+    .expect("seed legacy webhook props");
     assert_eq!(stored_props["source"], json!("external_webhook"));
     assert_eq!(stored_props["webhook_label"], json!("Spoofed Hook"));
 
@@ -1208,6 +1220,14 @@ async fn body_props_metadata_and_tool_arguments_cannot_forge_or_alter_origin() {
         .unwrap()
         .parse()
         .unwrap();
+
+    let agent_props: Value = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
+        .bind(forged_agent_id)
+        .fetch_one(&su)
+        .await
+        .expect("agent REST props");
+    assert_eq!(agent_props["source"], json!("external_webhook"));
+    assert!(agent_props.get("webhook_label").is_none());
 
     // 3. Native webhook attempting to impersonate a human via text + metadata.
     let native_created = create_webhook(
