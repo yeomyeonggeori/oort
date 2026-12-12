@@ -30,6 +30,7 @@ public.mem_suppress_msg mem_suppress_msg_ins,mem_suppress_msg_only_definer,mem_s
 public.mem_topic mem_topic_del,mem_topic_ins,mem_topic_marked_del,mem_topic_marked_ins,mem_topic_marked_upd,mem_topic_sel,mem_topic_sel_definer,mem_topic_upd # memory-plane topic per-command workspace + marked-write policies (ADR-0196)
 public.mem_topic_summary mem_topic_summary_del,mem_topic_summary_ins,mem_topic_summary_marked_del,mem_topic_summary_marked_ins,mem_topic_summary_marked_upd,mem_topic_summary_sel,mem_topic_summary_sel_definer,mem_topic_summary_upd # memory-plane topic summary per-command workspace + marked-write policies (ADR-0196)
 public.mem_usage mem_usage_ins,mem_usage_sel,mem_usage_sel_definer,mem_usage_upd # memory-plane usage per-command workspace + definer read policies (ADR-0196)
+public.member_appearance member_appearance_owner # workspace plus owner-member appearance policy (ADR-0174 S3, #6667)
 public.message dm_agent_read_boundary,dm_leave_history_floor,message_mem_no_write,ws_isolation # ws_isolation plus restrictive DM agent boundary, DM leave floor, and mem_definer write guard
 public.message_reminder reminder_owner # workspace plus owner-member reminder policy (migration 082)
 public.scheduled_message scheduled_message_author,scheduled_message_sched_definer # author-scoped workspace policy plus momo_sched_definer read policy (ADR-0208)

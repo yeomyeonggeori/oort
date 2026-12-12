@@ -3812,6 +3812,49 @@ pub struct SidebarPrefsResponse {
 }
 
 // ---------------------------------------------------------------------------
+// member appearance sync (ADR-0174 S1-S4 / #6667)
+// ---------------------------------------------------------------------------
+
+/// `GET/PUT …/members/me/appearance` response (ADR-0174 S4).
+///
+/// When the member has never saved (or has deleted their synced document), `rev`
+/// is `0` and both `doc` and `updatedAtMs` are omitted. When stored, `rev >= 1`,
+/// `doc` is the closed appearance JSON object, and `updatedAtMs` is the write time.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberAppearanceResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<Value>,
+    pub rev: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_ms: Option<i64>,
+}
+
+/// Error object carried inside [`MemberAppearanceConflictResponse`].
+#[derive(Debug, Serialize)]
+pub struct MemberAppearanceConflictError {
+    pub message: &'static str,
+    pub code: &'static str,
+}
+
+/// `409 Conflict` body for `PUT …/members/me/appearance` when `baseRev` does not
+/// match the server's current `rev` (ADR-0174 S4).
+///
+/// Carries the standard `error.{message,code}` envelope alongside the server's
+/// current `{doc?, rev, updatedAtMs?}` so the client can merge its changed field
+/// onto the latest server document and retry without a second GET.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberAppearanceConflictResponse {
+    pub error: MemberAppearanceConflictError,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<Value>,
+    pub rev: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_ms: Option<i64>,
+}
+
+// ---------------------------------------------------------------------------
 // reminders (ADR-0175 / #1888)
 // ---------------------------------------------------------------------------
 
