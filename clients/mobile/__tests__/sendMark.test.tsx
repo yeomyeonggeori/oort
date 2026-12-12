@@ -1,16 +1,21 @@
 import {stopSendLine} from '../src/features/conversation/sendLine';
 import {act, cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
 import type {SendEntry} from '@momo/core/features/connection/sendQueue';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {sendMessage} from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
 import React from 'react';
+import {Animated, Dimensions, StyleSheet} from 'react-native';
+import * as preference from '../src/lib/useReduceMotion';
+import * as sendLine from '../src/features/conversation/sendLine';
 
 import '../src/boot/polyfills';
 import {FixedScheme} from '../src/design/theme';
+import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {CONV} from '../src/features/conversation/convDesign';
-import {PendingRow} from '../src/features/conversation/MessageRow';
+import {MessageRow, PendingRow} from '../src/features/conversation/MessageRow';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
 import {
   nextSendMarkAt,
@@ -26,7 +31,7 @@ import {
   waitingDiscardable,
 } from '../src/features/conversation/sendMark';
 import {useTimeline} from '../src/features/conversation/useTimeline';
-import {member} from './testkit';
+import {flat, member, message} from './testkit';
 
 // =============================================================================
 // 내 말풍선 왼쪽의 보내기 표시 (#6838, 보내기 시안 12-10 3판 P-1 ~ P-9 · 자리 ① ~ ③, owner 확정 2026-12-11).
@@ -37,6 +42,16 @@ import {member} from './testkit';
 //   · 기다리는 글의 지우기: 지우면 그 글의 요청이 더 나가지 않는다.
 // jest 는 배치를 하지 않는다 — 시뮬레이터의 실제 자리 · 줄 높이는 화면 검수 몫이다(`runtime-unverified`).
 // =============================================================================
+
+jest.mock('../src/session/useSession', () => ({
+  useSession: () => ({workspaceId: 'ws', member: {id: 'self'}, signOut: jest.fn()}),
+}));
+
+// 큰 이모티콘 줄(#6898 Acceptance 3)의 높이만 잰다 — 그림을 받는 층은 이 시험의 몫이 아니라 정사각 칸 하나로 세운다.
+jest.mock('../src/features/expressions/ExpressionImage', () => {
+  const {View} = jest.requireActual('react-native');
+  return {ExpressionImage: () => <View style={{width: 48, height: 48}} testID="expression-image-stub" />};
+});
 
 jest.mock('@momo/core/lib/api', () => ({
   ...jest.requireActual('@momo/core/lib/api'),
@@ -158,6 +173,172 @@ describe('표시의 때 — 1.5초 · 10초 · 오프라인', () => {
     expect(waitingDiscardable(entry(), NOW + 10_000)).toEqual({offered: true, enabled: true});
     expect(waitingDiscardable(entry({stage: 'sending'}), NOW + 10_000)).toEqual({offered: true, enabled: false});
     expect(waitingDiscardable(entry({stage: 'rejected'}), NOW + 60_000)).toEqual({offered: false, enabled: false});
+  });
+});
+
+describe('P-1 ~ P-9 보내기 전환', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(NOW + 2000);
+    jest.spyOn(sendLine, 'sendLineEntry').mockReturnValue(entry());
+  });
+  afterEach(() => {
+    cleanup();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  const file = {id: 'f', name: 'a.pdf', mime: 'application/pdf', sizeBytes: 10};
+  const SNAPSHOT = {items: FIXTURE_EXPRESSIONS, shelf: FIXTURE_EXPRESSIONS, state: 'ready', revision: 0};
+  const SHELF = {subscribe: () => () => {}, snapshot: () => SNAPSHOT};
+  const row = (status: PendingMessage['status'], body: string, settling = false) => (
+    <PhoneExpressions.Provider value={SHELF as never}>
+      <FixedScheme scheme="light">
+        <PendingRow
+          pending={pending({status, body, attachments: body ? [] : [file]})} settling={settling}
+          startsGroup directory={DIRECTORY} onResend={jest.fn()} onDiscard={jest.fn()}
+        />
+      </FixedScheme>
+    </PhoneExpressions.Provider>
+  );
+
+  const confirmed = (body: string) => (
+    <PhoneExpressions.Provider value={SHELF as never}>
+      <FixedScheme scheme="light">
+        <MessageRow
+          message={message(1, {authorMemberId: SELF, body, createdAtMs: NOW})}
+          startsGroup directory={DIRECTORY} chips={[]} nowMs={NOW}
+          actions={{myMemberId: SELF, onToggleReaction: jest.fn(), onEdit: jest.fn(), onDelete: jest.fn()}}
+        />
+      </FixedScheme>
+    </PhoneExpressions.Provider>
+  );
+
+  // 코드 아래 칸 · 마지막 덩어리 줄만 계산한다. 렌더된 가로줄은 가장 높은 자식, 세로줄은 합계이며 글자는 한 줄로 본다.
+  type Node = {type: unknown; props: {style?: unknown}; children: (Node | string)[]};
+  function hostChildren(node: Node): Node[] {
+    return node.children.flatMap(child =>
+      typeof child === 'string' ? [] : typeof child.type === 'string' ? [child] : hostChildren(child),
+    );
+  }
+  function height(node: Node): number {
+    const style = flat(node.props.style);
+    if (style.position === 'absolute') return 0;
+    const children = hostChildren(node).map(height);
+    const content = style.flexDirection === 'row' ? Math.max(0, ...children) : children.reduce((a, b) => a + b, 0);
+    return Math.max(style.minHeight ?? 0, style.height ?? style.lineHeight ?? content + (style.paddingTop ?? 0));
+  }
+  const footerHeight = () => height(screen.getByTestId('row-side-meta-below'));
+
+  it.each(['```\na\n```', 'abc\n\n```\na\n```'])('코드 끝 %s은 빠른 전송 · 시계 · 점 · 성공에서 확정본과 높이가 같다', body => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(false);
+    jest.spyOn(Animated, 'timing').mockImplementation(
+      () => ({start: jest.fn(), stop: jest.fn(), reset: jest.fn()}) as never,
+    );
+    jest.setSystemTime(NOW);
+    const view = render(row('sending', body));
+    expect(screen.queryByTestId('pending-mark')).toBeNull();
+    const fast = footerHeight();
+    act(() => jest.advanceTimersByTime(2000));
+    expect(screen.getByTestId('pending-mark')).toBeTruthy();
+    const clock = footerHeight();
+    act(() => jest.advanceTimersByTime(8000));
+    expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBeTruthy();
+    const dots = footerHeight();
+    view.rerender(row('sending', body, true));
+    const settling = footerHeight();
+    view.rerender(confirmed(body));
+    const sent = footerHeight();
+    view.unmount();
+    expect(sent).toBeGreaterThan(0);
+    expect([fast, clock, dots, settling]).toEqual([sent, sent, sent, sent]);
+  });
+
+  // 실패 칸 높이 = 확정본 높이(#6898 Acceptance 3): 코드 끝은 아래 칸, 큰 이모티콘 · 글 끝은 마지막 덩어리 줄(시각 칸이 그 옆이다)을 잰다.
+  it.each([
+    ['코드 끝', '```\na\n```', 'row-side-meta-below', 'pending-fail-over-actions'],
+    ['큰 이모티콘 끝', ':party_parrot: :party_parrot:', 'message-bubble-line', 'pending-fail-actions'],
+    ['글 끝', 'abc', 'message-bubble-line', 'pending-fail-actions'],
+  ])('%s: 시계 → 점 → 실패의 줄 높이가 확정본과 같다 — 실패 단추는 흐름 밖에 겹쳐 선다', (name, body, lineId, actionsId) => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(true);
+    const lineHeight = () => height(screen.getByTestId(lineId));
+    const view = render(row('sending', body));
+    if (name === '큰 이모티콘 끝') expect(screen.getByTestId('expression-body-medium')).toBeTruthy();
+    expect(screen.getByTestId('pending-mark')).toBeTruthy();
+    const clock = lineHeight();
+    act(() => jest.advanceTimersByTime(8000));
+    expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBeTruthy();
+    const dots = lineHeight();
+    view.rerender(row('failed', body));
+    expect(screen.getByTestId('pending-resend')).toBeTruthy();
+    const failed = lineHeight();
+    const actions = screen.queryByTestId(actionsId);
+    const actionsPosition = actions === null ? null : flat(actions.props.style).position;
+    const below = screen.queryByTestId('pending-fail-below');
+    view.rerender(confirmed(body));
+    if (name === '큰 이모티콘 끝') expect(screen.getByTestId('expression-body-medium')).toBeTruthy();
+    const sent = lineHeight();
+    view.unmount();
+    expect(sent).toBeGreaterThan(0);
+    expect([clock, dots, failed]).toEqual([sent, sent, sent]);
+    expect(actionsPosition).toBe('absolute');
+    expect(below).toBeNull();
+  });
+
+  it('첨부 옆 시계 · 점은 같은 높이고 실패 단추는 줄 높이를 보태지 않는다', () => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(true);
+    const view = render(row('sending', ''));
+    const markHeight = () => flat(screen.getByTestId('pending-mark').props.style).height;
+    expect(flat(screen.getByTestId('attachment-trailing-line').props.style).flexDirection).toBe('row');
+    expect(markHeight()).toBe(12);
+    act(() => jest.advanceTimersByTime(8000));
+    expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBeTruthy();
+    expect(markHeight()).toBe(12);
+    view.rerender(row('failed', ''));
+    expect(screen.queryByTestId('pending-mark')).toBeNull();
+    expect(screen.getByTestId('pending-resend')).toBeTruthy();
+    expect(flat(screen.getByTestId('pending-fail-actions').props.style).position).toBe('absolute');
+  });
+
+  it('폭 320에서도 파일 옆에 실패 단추 둘이 들어간다', () => {
+    const base = Dimensions.get('window');
+    const win = {...base, width: 320};
+    Dimensions.set({window: win, screen: win});
+    try {
+      const view = render(row('failed', ''));
+      const width = StyleSheet.flatten(screen.getByTestId('attachment-file-card').props.style).maxWidth;
+      const slot = win.width - 2 * (ROW_FACE.outer + ROW_FACE.inner) - width - SEND_MARK.sideGap;
+      expect(sendSideRoom(slot)).toBeGreaterThanOrEqual(90);
+      fireEvent(screen.getByTestId('pending-fail-side'), 'layout', {nativeEvent: {layout: {width: slot}}});
+      expect(screen.queryByTestId('pending-fail-below')).toBeNull();
+      view.unmount();
+    } finally {
+      Dimensions.set({window: base, screen: base});
+    }
+  });
+
+  it('실패할 때 점이 사라진 다음에만 단추가 나타난다', () => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(false);
+    const timing = jest.spyOn(Animated, 'timing').mockImplementation(
+      () => ({start: jest.fn(), stop: jest.fn(), reset: jest.fn()}) as never,
+    );
+    const view = render(row('sending', 'abc'));
+    act(() => jest.advanceTimersByTime(8000));
+    const dots = screen.getByTestId('pending-dots', {includeHiddenElements: true});
+    const bubble = screen.getByTestId('message-bubble');
+    timing.mockClear();
+    view.rerender(row('failed', 'abc'));
+    expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBe(dots);
+    expect(screen.queryByTestId('pending-resend')).toBeNull();
+    expect(screen.getByTestId('message-bubble')).not.toBe(bubble);
+    expect(screen.getByTestId('message-bubble-press')).toBeTruthy();
+    const leave = timing.mock.calls.findIndex(([, c]) => c.toValue === 0 && c.duration === 180);
+    expect(leave).toBeGreaterThanOrEqual(0);
+    expect(timing.mock.calls.filter(([, c]) => c.duration === 240)).toHaveLength(1);
+    act(() => timing.mock.results[leave].value.start.mock.calls[0][0]({finished: true}));
+    expect(screen.queryByTestId('pending-mark')).toBeNull();
+    expect(screen.getByTestId('pending-resend')).toBeTruthy();
+    expect(timing.mock.calls.filter(([, c]) => c.duration === 240)).toHaveLength(2);
   });
 });
 

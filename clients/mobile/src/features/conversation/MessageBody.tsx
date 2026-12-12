@@ -20,6 +20,7 @@ import {
 import {mentionableNames} from '@momo/core/features/routing/helperAliases';
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Animated,
   Linking,
   Pressable,
   ScrollView,
@@ -727,6 +728,7 @@ export function QuoteHeadBubble({
  * (코드 블록이 뒤따라도) 또는 큰 이모티콘의 오른쪽 아래에 선다. 옆자리가 없는 아래 줄(`below`)은 없다 — 덩어리가 없는 줄의 시각은 이름 줄이 진다.
  */
 export type BubbleEdge = {
+  sendTone?: Animated.Value;
   /** 말풍선의 어느 쪽에 시각 칸이 서는가 — `'start'`(기본) 내 글은 왼쪽, `'end'` 남의 글은 오른쪽(#6188). */
   side?: 'start' | 'end';
   maxWidth: number;
@@ -907,6 +909,8 @@ export function MessageBody({
         ? edged
         : undefined;
     const shellSpoken = press === undefined ? spoken : undefined;
+    // 기다림과 확정은 같은 내 글 색이다. 실패만 대비를 지키는 옅은 채움으로 이어진다.
+    const fill = edged?.sendTone?.interpolate({inputRange: [0, 1], outputRange: [tokens.mine.bg, tone.bg]});
     const box = (
       <View
         accessible={shellSpoken !== undefined ? true : undefined}
@@ -931,6 +935,13 @@ export function MessageBody({
             ? [styles.bubbleEdge, {maxWidth: edged.maxWidth}]
             : null,
         ]}>
+        {fill ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, {backgroundColor: fill, borderRadius: tokens.radius}]}
+            testID="send-bubble-tone"
+          />
+        ) : null}
         {head}
         {head === null ? (
           children

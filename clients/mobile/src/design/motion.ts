@@ -360,10 +360,12 @@ export const TYPING_BAND_ENTER_OFFSET = 8;
 
 /** 시계 · 점이 나타나는 시간(사다리 「빠름」). */
 export const SEND_MARK_APPEAR_MS = 180;
-/** 실패로 바뀔 때 시계 · 점이 사라지는 시간(사다리 「빠름」 — 사라짐은 나타남보다 길지 않다). */
+/** 보내지거나 실패로 바뀔 때 시계 · 점이 사라지는 시간(사다리 「빠름」 — 사라짐은 나타남보다 길지 않다). */
 export const SEND_MARK_LEAVE_MS = 180;
 /** 실패로 바뀔 때 아이콘 둘이 나타나는 시간(사다리 「보통」 — 상태 변화). */
 export const SEND_FAIL_APPEAR_MS = 240;
+/** 내 말풍선의 보내기 상태가 바뀔 때 채움 전환. */
+export const SEND_BUBBLE_TONE_MS = 240;
 /** 점 셋이 차오르는 한 바퀴(「답하는 중」 점과 같은 1.2초). 셋이 다 차면 처음으로. */
 export const SEND_DOTS_CYCLE_MS = 1200;
 /** 다음 점이 켜지기까지(한 바퀴 ÷ 3). */

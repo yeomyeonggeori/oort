@@ -16,6 +16,7 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
+import * as motionPreference from '../src/lib/useReduceMotion';
 import {Animated, Dimensions, View} from 'react-native';
 import type {
   PendingMessage,
@@ -1600,6 +1601,31 @@ describe('sendArrivalStandby (#4455)', () => {
     /** 그려진 대기 서버 사본(낭독에서 숨긴 요소라 조회가 기본으로 건너뛴다). */
     const standbyRows = () => screen.queryAllByTestId('message-row-standby', {includeHiddenElements: true}).length;
 
+    it.each([false, true])('P-1 ~ P-9 확정 교체와 동작 줄이기(%s)', async reduce => {
+      jest.spyOn(motionPreference, 'useReduceMotion').mockReturnValue(reduce);
+      const timing = spyTiming();
+      const content = {body: 'abc', attachments: []};
+      const view = render(tl(history, [echo({...content, createdAtMs: NOW - 2000})]));
+      const clock = screen.getByTestId('pending-mark');
+      timing.mockClear();
+      view.rerender(tl([...history, mine(3, content)], []));
+      if (reduce) {
+        expect(echoes()).toBe(0);
+        expect(timing).not.toHaveBeenCalled();
+      } else {
+        expect(screen.getByTestId('pending-mark')).toBe(clock);
+        expect(screen.getByTestId('send-bubble-tone')).toBeTruthy();
+        expect(timing.mock.calls.map(([, c]) => [c.toValue, c.duration, c.useNativeDriver])).toEqual(
+          expect.arrayContaining([[0, 180, true], [1, 240, true]]),
+        );
+        act(() => jest.advanceTimersByTime(239));
+        expect(echoes()).toBe(1);
+        act(() => jest.advanceTimersByTime(1));
+        expect(echoes()).toBe(0);
+      }
+      await settle();
+    });
+
     it.each([
       ['POST 응답 경로(확정본과 pending 제거가 한 렌더)', 30],
       ['등장 중간', 150],
@@ -1819,6 +1845,7 @@ describe('sendArrivalStandbyTail (#4455)', () => {
     id === 'pending-row' ||
     id === 'attachment-preview' ||
     id === 'message-row' ||
+    id === 'message-bubble' ||
     id === 'message-row-standby';
   const seen: Record<string, Set<unknown>> = {};
   function trackInstances() {
@@ -1923,6 +1950,30 @@ describe('sendArrivalStandbyTail (#4455)', () => {
     jest.restoreAllMocks();
     resetArrivedForTest();
     expect(consoleErrors).toEqual([]);
+  });
+
+  it('긴 목록을 스크롤할 때 시계와 실패 단추가 바뀐 한 줄만 다시 그린다', async () => {
+    jest.spyOn(motionPreference, 'useReduceMotion').mockReturnValue(false);
+    const rows = Array.from({length: 120}, (_, index) => message(index + 1));
+    const text = echo({body: 'abc', attachments: [], sinceSeq: rows.length});
+    const view = render(tl(rows, [text]));
+    converge();
+    await settle();
+    fireEvent(screen.getByTestId('timeline-list'), 'scrollBeginDrag');
+    layoutPass();
+    for (const key of Object.keys(seen)) seen[key].clear();
+    act(() => jest.advanceTimersByTime(1000));
+    expect(screen.getByTestId('pending-mark')).toBeTruthy();
+    expect(instances('pending-row')).toBe(1);
+    expect(instances('message-row')).toBe(0);
+    expect(instances('message-bubble')).toBe(1);
+    seen['pending-row'].clear();
+    view.rerender(tl(rows, [{...text, status: 'failed'}]));
+    expect(screen.getByTestId('message-bubble-press')).toBeTruthy();
+    expect(instances('pending-row')).toBe(1);
+    expect(instances('message-row')).toBe(0);
+    expect(instances('message-bubble')).toBe(2);
+    await settle();
   });
 
   describe('사진 뒤에 서 있는 행은 대기 서버 사본이 끼어도 새 인스턴스로 다시 서지 않는다', () => {
