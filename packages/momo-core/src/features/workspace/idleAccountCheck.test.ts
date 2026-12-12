@@ -61,7 +61,7 @@ interface Call {
 }
 
 type ReadMode = "ok" | 401 | 403 | 404 | 500 | "hang" | "slow";
-type RefreshMode = "ok" | "reject" | "down";
+type RefreshMode = "ok" | "reject" | "down" | { status: 429 | 503; retryAfter?: string };
 
 let ledger: AccountLedger;
 let current: number;
@@ -70,6 +70,7 @@ let fgListeners: Set<(fg: boolean) => void>;
 let sides: Map<number, SlotSide>;
 let ports: Map<number, AccountPort>;
 let calls: Call[];
+let rotationStarts: number[];
 let readMode: Map<number, ReadMode>;
 let refreshMode: Map<number, RefreshMode>;
 let readRows: Map<number, unknown[]>;
@@ -120,6 +121,7 @@ function port(slot: number): AccountPort {
     },
     clearSession: () => {},
     exclusiveRotation: async (work) => {
+      rotationStarts.push(Date.now() - T0);
       side.locks += 1;
       if (side.lockDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, side.lockDelayMs));
       return work();
@@ -181,6 +183,11 @@ async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}): Prom
     const mode = refreshMode.get(slot);
     if (mode === "reject") return json(401, { error: { code: "refresh_token_invalid", message: "no" } });
     if (mode === "down") throw new TypeError("offline");
+    if (typeof mode === "object") {
+      const response = json(mode.status, {});
+      if (mode.retryAfter) response.headers.set("Retry-After", mode.retryAfter);
+      return response;
+    }
     side.refreshSeq += 1;
     const accessToken = opaqueTokens
       ? `at-${slot}-${side.refreshSeq}`
@@ -271,6 +278,7 @@ function maxPerMinute(list: Call[]): number {
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
   calls = [];
+  rotationStarts = [];
   current = 1;
   foreground = true;
   fgListeners = new Set();
@@ -529,6 +537,75 @@ describe("쉬는 칸의 접근 토큰", () => {
 });
 
 describe("갱신 실패와 읽기 오류", () => {
+  it.each([[2, 0], [4, 0], [4, 500]])(
+    "앞 %i칸이 매번 %ims 만에 실패해도 뒤 두 칸은 첫 차례에 수를 받는다",
+    async (failed, delay) => {
+      setup(failed + 3);
+      for (let slot = 2; slot < failed + 2; slot++) {
+        refreshMode.set(slot, "down");
+        sides.get(slot)!.lockDelayMs = delay;
+      }
+      const healthy = [failed + 2, failed + 3];
+      for (const slot of healthy) inboxUnread.set(slot, slot);
+      const c = startChecker();
+      await vi.advanceTimersByTimeAsync((failed / 2) * MIN - 1);
+      for (const slot of healthy) expect(refreshes(calls, slot)).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      for (const slot of healthy) expect(idleCounts(c.stateOf(slot))?.inboxUnread).toBe(slot);
+      // 한도는 잠금 대기를 포함한 갱신 시작 시각에 걸린다.
+      expect(rotationStarts).toEqual(failed === 2 ? [0, 0, MIN, MIN] : [0, 0, MIN, MIN, 2 * MIN, 2 * MIN]);
+    },
+  );
+
+  it("장부 순서가 바뀌어도 마지막 시도가 오래된 칸이 먼저 재시도한다", async () => {
+    setup(5);
+    for (const slot of [2, 3, 4, 5]) refreshMode.set(slot, "down");
+    const c = startChecker();
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(refreshes(calls).map((call) => call.slot)).toEqual([2, 3, 4, 5]);
+    ledger = { ...ledger, rows: [...ledger.rows].reverse() };
+    for (const slot of [2, 3, 4, 5]) refreshMode.set(slot, "ok");
+    c.sync();
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(refreshes(calls).slice(4).map((call) => call.slot).sort()).toEqual([2, 3]);
+    expect(c.stateOf(2).kind).toBe("ready");
+    expect(c.stateOf(3).kind).toBe("ready");
+  });
+
+  it("즉시 실패가 이어지면 간격을 늘려 15분에서 멈추고 성공하면 다시 한 주기부터 쉰다", async () => {
+    setup(2);
+    refreshMode.set(2, "down");
+    const c = startChecker();
+    await vi.advanceTimersByTimeAsync(45 * MIN);
+    expect(refreshes(calls).map((call) => (call.at - T0) / MIN)).toEqual([0, 1, 3, 7, 15, 30, 45]);
+    refreshMode.set(2, "ok");
+    await vi.advanceTimersByTimeAsync(15 * MIN);
+    expect(c.stateOf(2).kind).toBe("ready");
+    refreshMode.set(2, "down");
+    await vi.advanceTimersByTimeAsync(16 * MIN);
+    expect(refreshes(calls).slice(-2).map((call) => (call.at - T0) / MIN)).toEqual([75, 76]);
+  });
+
+  it.each([
+    { status: 429, retryAfter: "1200", wait: 20 * MIN },
+    { status: 503, retryAfter: new Date(T0 + 3 * MIN).toUTCString(), wait: 3 * MIN },
+    { status: 503, retryAfter: undefined, wait: 2 * MIN },
+  ] as const)("갱신 $status 응답 뒤 $wait ms 동안 기다리고 다시 수를 읽는다", async (mode) => {
+    setup(2);
+    refreshMode.set(2, mode);
+    const c = startChecker();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.stateOf(2)).toEqual({ kind: "error", reason: "server" });
+    refreshMode.set(2, "ok");
+    await vi.advanceTimersByTimeAsync(mode.wait - 1);
+    c.sync();
+    expect(refreshes(calls)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(refreshes(calls)).toHaveLength(2);
+    expect(sides.get(2)!.expired).toBe(0);
+    expect(c.stateOf(2).kind).toBe("ready");
+  });
+
   it("갱신이 서버에 닿지 않으면 실패한 때부터 한 주기 쉬고 한 번만 다시 갱신해 수를 읽는다", async () => {
     setup(2);
     const side = sides.get(2)!;
