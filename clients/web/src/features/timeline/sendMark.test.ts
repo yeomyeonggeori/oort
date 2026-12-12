@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SendEntry, SendStage } from "@momo/core/features/connection/sendQueue";
 import { SEND_QUIET_MS } from "@momo/core/features/connection/thresholds";
+import { SEND_ACTIONS_ROOM, SEND_MARK_PLACE } from "@momo/core/features/timeline/sendMarkPlace";
 import {
   SEND_DOTS_WIDTH,
+  SEND_MARK,
   SEND_PENDING_ROOM,
   SEND_REASON_KEYS,
   nextSendMarkAt,
@@ -157,5 +159,19 @@ describe("이유 문장의 키", () => {
     expect(sendReasonKey("forbidden", "server")).toBe("timeline.send.reasonForbidden");
     expect(sendReasonKey(null, "offline")).toBe("timeline.send.reasonOffline");
     expect(sendReasonKey(undefined, null)).toBe("timeline.send.reasonUnknown");
+  });
+});
+
+describe("자리 값은 코어 한 값 (#7051, 폰과 짝)", () => {
+  it("아이콘 · 글 끝(말풍선)과의 틈 · 아이콘 사이 · 누르는 면이 코어 `SEND_MARK_PLACE`이고, 좁은 창의 아이콘 둘 자리 90이 폰과 같다", () => {
+    expect([SEND_MARK.icon, SEND_MARK.fromText, SEND_MARK.iconGap, SEND_MARK.hitWide, SEND_MARK.hitNarrow]).toEqual([
+      SEND_MARK_PLACE.icon,
+      SEND_MARK_PLACE.fromBubble,
+      SEND_MARK_PLACE.iconGap,
+      SEND_MARK_PLACE.hitWide,
+      SEND_MARK_PLACE.hit,
+    ]);
+    expect(sendActionsRoom(true)).toBe(SEND_ACTIONS_ROOM);
+    expect(sendActionsRoom(false)).toBe(80);
   });
 });
