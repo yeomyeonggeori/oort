@@ -104,3 +104,11 @@ describe("같은 분이 넓은 카드로 끝날 때의 시각", () => {
     expect(cardEndsMinute([row(), row()], 0)).toBe(false);
   });
 });
+
+describe("웹 말풍선 ③ — 답글 줄 다음 글 (#6966 · 시안 D-3b)", () => {
+  it("스레드 답글 줄이 달린 글 바로 다음 글만 위 14 표지를 받는다", () => {
+    const items = [msg(PEER, T0), msg(PEER, T0 + 10_000), msg(PEER, T0 + 20_000)];
+    const views = bubbleViews(items, facts({ hasThreadRow: (message) => message.id === items[1].key }));
+    expect(items.map((item) => views.get(item.key)?.afterThread)).toEqual([false, false, true]);
+  });
+});

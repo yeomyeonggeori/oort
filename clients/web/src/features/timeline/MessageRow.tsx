@@ -322,24 +322,51 @@ export interface MessageRowActions {
   onRemoveUnfurls?: (message: Message) => Promise<void>;
 }
 
+type AuthorProfile = { label: string; onOpen: (anchor: HTMLElement) => void };
+
+/** 사진 누름 = 글쓴이 프로필 열기. 줄 꼴 거터와 말풍선 사진이 같은 단추다(툴팁 없음 #5965, 이름은 `aria-label`). */
+function AvatarProfileButton({ testId, agent, profile, children }: { testId: string; agent: boolean; profile: AuthorProfile; children: ReactNode }) {
+  return (
+    <button type="button" data-testid={testId} data-row-action="" aria-label={profile.label} onClick={(event) => profile.onOpen(event.currentTarget)} className={cn("press focus-visible:focus-ring", agent ? "rounded-sm" : "rounded-full")}>
+      {children}
+    </button>
+  );
+}
+
 /** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
-function BubbleLine({ view, plain, author, atMs, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number; children: ReactNode }) {
+export function BubbleLine({ view, plain, author, atMs, aside, bar, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
   // `plain`: 본문이 없는 글(첨부만 · 쉬는 카드)에 빈 말풍선을 세우지 않고, 고치는 중인 편집 칸은 내 말풍선의 색 다시 묶기 밖에 둔다.
   if (!view || plain || view.content === "fullCard") return <>{children}</>;
   return (
     <div className="bubble-line" data-testid="bubble-line">
       {view.side === "other" && (
         <span className="bubble-avatar">
-          {view.avatarSize > 0 && <Avatar member={author} className="size-bubble-avatar" faceSize={view.avatarSize} testId="bubble-avatar" />}
+          {/* 사진 누름은 줄 꼴의 거터 사진과 같은 프로필 열기다(#6966). 따로 선 단추는 두지 않는다. */}
+          {view.avatarSize > 0 &&
+            (openProfile ? (
+              <AvatarProfileButton testId="bubble-avatar-profile" agent={author?.kind === "agent"} profile={openProfile}>
+                <Avatar member={author} className="size-bubble-avatar" faceSize={view.avatarSize} testId="bubble-avatar" />
+              </AvatarProfileButton>
+            ) : (
+              <Avatar member={author} className="size-bubble-avatar" faceSize={view.avatarSize} testId="bubble-avatar" />
+            ))}
         </span>
       )}
-      <div className="bubble-shape" data-testid="bubble-shape" data-bubble-join={view.joins.join(" ") || undefined} data-bubble-content={view.content}>
-        {children}
+      {/* 올렸을 때의 막대(D-3b)는 말풍선 위 모서리에 걸쳐 화면 가운데 쪽으로 뻗는다: 말풍선을 싼 닻에 서고, 색 다시 묶기(`.bubble-shape`) 밖이다. */}
+      <div className="bubble-anchor" data-bubble-anchor="">
+        <div className="bubble-shape" data-testid={bare ? "bubble-bare" : "bubble-shape"} data-bubble-bare={bare ? "" : undefined} data-bubble-join={view.joins.join(" ") || undefined} data-bubble-content={view.content}>
+          {children}
+        </div>
+        {bar}
       </div>
+      {/* 보내는 중 줄의 시계 · 점 · 실패 아이콘(#6966): 내 말풍선 바로 옆(폰 규칙, 보내기 3판), 시각은 그 바깥. */}
+      {aside !== undefined && <span className="bubble-send-slot">{aside}</span>}
       {/* 시각은 DOM에 늘 있고 같은 분의 마지막 글에서만 보인다(줄 꼴의 거터 시계와 같은 원칙, 숨김은 opacity). */}
-      <time dateTime={new Date(atMs).toISOString()} data-numeric data-testid="bubble-time" data-shown={view.showTime ? "" : undefined} className="bubble-time text-meta font-medium text-ink-muted">
-        {timeLabel(atMs)}
-      </time>
+      {atMs !== null && (
+        <time dateTime={new Date(atMs).toISOString()} data-numeric data-testid="bubble-time" data-shown={view.showTime ? "" : undefined} className="bubble-time text-meta font-medium text-ink-muted">
+          {timeLabel(atMs)}
+        </time>
+      )}
     </div>
   );
 }
@@ -371,7 +398,7 @@ export function MessageRow({
 }: {
   message: Message;
   startsGroup: boolean;
-  /** 말풍선 꼴의 자리(목록이 코어 `bubbleLayout`으로 정해 넣는다, 개발 스위치 뒤). 없으면 줄 꼴 그대로다. */
+  /** 말풍선 꼴의 자리(목록이 코어 `bubbleLayout`으로 정해 넣는다, 줄 보기면 없음). 없으면 줄 꼴 그대로다. */
   bubble?: BubbleView;
   directory: Directory;
   actions?: MessageRowActions;
@@ -921,6 +948,28 @@ export function MessageRow({
     return () => observer.disconnect();
   }, [rowHovered, rowFocused]);
 
+  // 말풍선 꼴에서 말풍선이 서는 행이면 올렸을 때의 막대는 말풍선 닻에 선다(D-3b). 본문 없는 글 · 고치는 중 · 넓은 카드는 줄 자리 그대로다.
+  const bubblePlain = (editing && actions !== undefined) || (drawnQuote === null && !(keepsBody && idleNotice === null && (deleted || hasBody)));
+  const bubbleShaped = bubble !== undefined && !bubblePlain && bubble.content !== "fullCard";
+  // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 28 · 시각이 선다(A-1의 바탕 없음은 그대로, 덩어리 모양은 다음 조각).
+  const bubbleBare = bubble !== undefined && bubblePlain && !editing && !deleted && attachments.length > 0;
+  const authorProfile = author ? { label: formatMessage("timeline.message.openProfile", { name: `${author.displayName} @${author.handle}` }), onOpen: (anchor: HTMLElement) => openMemberProfile(author.id, anchor) } : undefined;
+  const hoverToolbar = actions && showHoverToolbar && (
+    <MessageHoverToolbar
+      available={available}
+      copyState={copyState}
+      callbacks={callbacks}
+      onOpenPicker={(el) =>
+        openReactionPicker(el ?? actionTriggerRef.current)
+      }
+      menuOpen={actionMenuOpen}
+      onMenuOpenChange={setActionMenuOpen}
+      onMenuSettled={settleRowFocus}
+      triggerRef={actionTriggerRef}
+      mineEmojis={mineEmojis}
+    />
+  );
+
   // `data-message-id` is the row's second published identity (MOMO-677).
   // `seq` orders the channel and is what the inbox jumps by; a projection
   // that knows a message only by id (the workstream anchor thread) has no
@@ -958,6 +1007,7 @@ export function MessageRow({
       data-bubble-side={bubble?.side}
       data-bubble-shape={bubble?.shape}
       data-bubble-flush={bubble?.flush ? "" : undefined}
+      data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
       data-bubble-content={bubble?.content}
       onAnimationEnd={entrance.onAnimationEnd}
       onKeyDown={(event) => {
@@ -1013,21 +1063,7 @@ export function MessageRow({
           {rowAnnouncement}
         </span>
       )}
-      {actions && showHoverToolbar && (
-        <MessageHoverToolbar
-          available={available}
-          copyState={copyState}
-          callbacks={callbacks}
-          onOpenPicker={(el) =>
-            openReactionPicker(el ?? actionTriggerRef.current)
-          }
-          menuOpen={actionMenuOpen}
-          onMenuOpenChange={setActionMenuOpen}
-          onMenuSettled={settleRowFocus}
-          triggerRef={actionTriggerRef}
-          mineEmojis={mineEmojis}
-        />
-      )}
+      {!bubbleShaped && hoverToolbar}
       {/* 거터. 그룹 머리 행에는 아바타가, 이어지는 행에는 **시각**이 온다 (H-3).
           `relative`인 이유는 그 시각이 24px 상자보다 넓기 때문이다 — 절대 배치로
           거터 오른끝에 붙이면 남는 글자는 행의 `px-4` 여백 쪽으로 흘러나가고, 그래서
@@ -1035,26 +1071,12 @@ export function MessageRow({
       {!bubble && (
       <div className={cn("relative shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
         {startsGroup ? (
-          author ? (
+          authorProfile ? (
             // 툴팁을 두지 않는다(#5965): 이름과 핸들이 바로 옆 머리 줄에 보이는 자리라 같은 글을 다시 띄울 이유가 없고, 맨 아래 글에서는
             // 스크롤 칸에 잘리고 읽는 글을 덮는다. 이름은 `aria-label`이 진다(`title`도 되살리지 않는다).
-            <button
-              type="button"
-              data-testid="row-avatar-profile"
-              data-row-action=""
-              aria-label={formatMessage("timeline.message.openProfile", {
-                name: `${author.displayName} @${author.handle}`,
-              })}
-              onClick={(event) =>
-                openMemberProfile(author.id, event.currentTarget)
-              }
-              className={cn(
-                "press focus-visible:focus-ring",
-                isAgent ? "rounded-sm" : "rounded-full"
-              )}
-            >
+            <AvatarProfileButton testId="row-avatar-profile" agent={isAgent} profile={authorProfile}>
               <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
-            </button>
+            </AvatarProfileButton>
           ) : (
             <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
           )
@@ -1174,7 +1196,14 @@ export function MessageRow({
             있는 것과 대칭이고, 그 대칭이 ADR-0148의 두 장치를 화면에서 갈라 놓는 첫 번째 축이다.
             tombstone에도 그린다: 지워진 메시지도 무언가를 가리켰다는 사실은
             지워지지 않는다. 본문이 없거나 편집기가 서는 행은 머리만 선 카드다. */}
-        <BubbleLine view={bubble} plain={(editing && actions !== undefined) || (drawnQuote === null && !(keepsBody && idleNotice === null && (deleted || hasBody)))} author={author} atMs={message.createdAtMs}>
+        <BubbleLine
+          view={bubble}
+          plain={bubblePlain}
+          author={author}
+          atMs={message.createdAtMs}
+          bar={bubbleShaped ? hoverToolbar : undefined}
+          openProfile={authorProfile}
+        >
         {drawnQuote && !quoteCardHoldsBody && (
           <QuoteCard
             block={drawnQuote}
@@ -1272,6 +1301,7 @@ export function MessageRow({
             것이다. 삭제된 행에는 그리지 않는다 — 묘비는 본문을 지운 자리이고,
             거기 파일 카드가 남아 있으면 지워진 것이 무엇인지 말이 어긋난다. */}
         {!deleted && attachments.length > 0 && (
+          <BubbleLine view={bubble} plain={!bubbleBare} bare author={author} atMs={message.createdAtMs} openProfile={authorProfile}>
           <AttachmentList
             channelId={message.channelId}
             attachments={attachments}
@@ -1286,6 +1316,7 @@ export function MessageRow({
               exportBlocked: false,
             }}
           />
+          </BubbleLine>
         )}
         {!deleted && unfurls.length > 0 && (
           <UnfurlCards

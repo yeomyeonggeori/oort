@@ -10,7 +10,7 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { BubbleView } from "./bubbleRows";
 import { EditRequestContext } from "./editRequest";
 import { MessageRow } from "./MessageRow";
@@ -48,11 +48,12 @@ const session: SessionContextValue = {
   workspaceId: WS, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined,
 };
 
-function mount(author: string, bubble?: BubbleView, extra: Partial<Message> = {}, editing = false): HTMLElement {
+const opened: string[] = [];
+function mount(author: string, bubble?: BubbleView, extra: Partial<Message> = {}, editing = false, withActions = editing): HTMLElement {
   const message: Message = { id: "0199eeee-0000-7000-8000-000000000501", channelId: CH, seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: author, type: "text", body: "배포 노트 초안", state: "sent", createdAtMs: 1000, ...extra };
   const agent: RosterMember = { ...person(AGENT, "루미"), kind: "agent" };
   const actions = { myMemberId: ME, chips: [], pinned: false, onToggleReaction: async () => undefined, onTogglePin: async () => undefined, onEditMessage: async () => undefined, onDeleteMessage: async () => undefined };
-  const plainRow = createElement(MessageRow, { message, startsGroup: true, bubble, directory: makeDirectory([person(ME, "나"), person(PEER, "상대"), agent]), ...(editing ? { actions } : {}) });
+  const plainRow = createElement(MessageRow, { message, startsGroup: true, bubble, directory: makeDirectory([person(ME, "나"), person(PEER, "상대"), agent]), ...(withActions ? { actions } : {}) });
   // 고치는 중: 입력칸의 ↑ 요청 길(`EditRequestContext`)로 이 행의 편집기를 연다.
   const row = editing ? createElement(EditRequestContext.Provider, { value: { request: { messageId: message.id, nonce: 1 }, consume: () => undefined, finished: () => undefined } }, plainRow) : plainRow;
   const client = new QueryClient();
@@ -60,7 +61,7 @@ function mount(author: string, bubble?: BubbleView, extra: Partial<Message> = {}
   document.body.append(host);
   root = createRoot(host);
   act(() => root?.render(createElement(LocaleProvider, { locale: koLocale, children: createElement(SessionProvider, { value: session },
-    createElement(OpenMemberProfileContext.Provider, { value: () => undefined }, createElement(QueryClientProvider, { client }, row))) })));
+    createElement(OpenMemberProfileContext.Provider, { value: (id: string) => void opened.push(id) }, createElement(QueryClientProvider, { client }, row))) })));
   return host;
 }
 
@@ -106,7 +107,7 @@ describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
   it("채널 이름 줄: 에이전트 표지(낭독 낱말)가 이름 줄에 서고, 구분 줄 아래 첫 말풍선은 위 여백 0 표지를 단다 (시안 D-3b)", () => {
     const el = mount(AGENT, view({ shape: "first", showName: true, flush: true }));
     expect(q(el, "bubble-name")?.textContent).toContain("@루미");
-    expect(q(el, "bubble-name")?.querySelector(".sr-only")?.textContent).not.toBe("");
+    expect(q(el, "bubble-name")?.querySelector(".sr-only")?.textContent).toBe(koreanFormatMessage("timeline.message.agentSuffix"));
     expect(q(el, "row-agent-sr")).toBeNull();
     expect(q(el, "timeline-message")?.hasAttribute("data-bubble-flush")).toBe(true);
   });
@@ -130,5 +131,43 @@ describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
     expect(q(el, "bubble-line")).toBeNull();
     expect(q(el, "row-avatar")).not.toBeNull();
     expect(q(el, "row-time")).not.toBeNull();
+  });
+});
+
+describe("웹 말풍선 ③ 행 (#6966 · 시안 D-3b)", () => {
+  it("사진 누름은 줄 꼴과 같은 프로필 열기다(같은 낭독 이름)", () => {
+    opened.length = 0;
+    const el = mount(PEER, view({}));
+    const button = q(el, "bubble-avatar-profile") as HTMLButtonElement;
+    expect(button.getAttribute("aria-label")).toBe(koreanFormatMessage("timeline.message.openProfile", { name: "상대 @상대" }));
+    act(() => button.click());
+    expect(opened).toEqual([PEER]);
+  });
+
+  it("올렸을 때의 막대는 말풍선 닻에 서고 내 말풍선의 색 다시 묶기(.bubble-shape) 밖이다", () => {
+    const el = mount(ME, view({ side: "mine", avatarSize: 0 }), {}, false, true);
+    act(() => q(el, "bubble-shape")?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    const bar = q(el, "message-hover-toolbar");
+    expect(bar?.parentElement?.hasAttribute("data-bubble-anchor")).toBe(true);
+    expect(bar?.closest(".bubble-shape")).toBeNull();
+  });
+
+  it("받은 묶음이 첨부만 있는 글로 끝나면 바탕 없는 덩어리 옆에 사진 28 · 시각이 선다 (#6949 검수 M-2)", () => {
+    const attachments = [{ id: "f1", name: "견적.pdf", mime: "application/pdf", sizeBytes: 9000 }] as Message["attachments"];
+    const el = mount(PEER, view({}), { body: "", attachments });
+    expect(q(el, "bubble-shape")).toBeNull();
+    expect(q(el, "bubble-bare")?.closest("[data-testid=\"bubble-line\"]")?.querySelector("[data-testid=\"bubble-avatar\"]")).not.toBeNull();
+    expect(q(el, "bubble-time")?.hasAttribute("data-shown")).toBe(true);
+  });
+
+  it("키보드: 사진 단추에서 → 를 누르면 행 로빙이 말풍선 닻의 막대 항목으로 간다", () => {
+    // jsdom 은 배치가 없어 `offsetParent` 가 늘 null 이다: 로빙 구성원이 보이는 것으로 둔다.
+    const visible = vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockReturnValue(document.body);
+    const el = mount(PEER, view({}), {}, false, true);
+    const avatar = q(el, "bubble-avatar-profile") as HTMLButtonElement;
+    act(() => avatar.focus());
+    act(() => avatar.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(document.activeElement?.closest("[role=\"toolbar\"]")?.parentElement?.hasAttribute("data-bubble-anchor")).toBe(true);
+    visible.mockRestore();
   });
 });
