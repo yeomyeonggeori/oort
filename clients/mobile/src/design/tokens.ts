@@ -784,7 +784,7 @@ export const SHEET = {
 // 관계**를 시험이 잰다(`docs/design-system/README.md` §6 「폰에 값을 더할 때」, `attachmentViewer.test.tsx` 「⑧ 검정 무대는 테마와
 // 무관하다」): ① 무대는 두 테마에서 같다 ② 무대 위 글자·글리프는 무대와 7:1 이상 ③ 유리의 불투명·대체 면 위 글리프도 7:1 이상.
 //
-// hex 는 이 파일에만 둔다(`conversationHygiene.test.tsx` M-13). 소비처는 `features/attachments/viewerDesign.ts` 하나다.
+// hex 는 이 파일에만 둔다(`conversationHygiene.test.tsx` M-13). 보기 화면과 격자의 사진 위 글자에 쓴다.
 // =============================================================================
 export const photoStage = {
   /** 무대 바닥. 순흑. */
@@ -839,4 +839,10 @@ export const photoStage = {
     fallback: 'rgba(28, 28, 30, 0.94)',
     opaque: '#2C2C2E',
   },
+} as const;
+
+/** 사진 위 글자 전용. 흰 사진에서도 보기 화면의 가장 옅은 판과 같은 대비를 지킨다. */
+export const photoCaption = {
+  cover: `rgba(${photoStage.scrim.rgb}, ${photoStage.scrim.plateau[1]})`,
+  ink: photoStage.ink,
 } as const;
