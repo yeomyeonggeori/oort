@@ -569,7 +569,10 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
         onOpenChange={(open) => {
           if (!open) setResume(null);
         }}
-        onCredential={() => setResume(null)}
+        onCredential={() => {
+          setResume(null);
+          openIssue();
+        }}
         opener={wizardOpener}
         resume={resume}
       />

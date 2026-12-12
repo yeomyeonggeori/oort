@@ -13,6 +13,7 @@ import {
   createHostedConnection,
   disconnectHostedConnection,
   getHostedConnection,
+  hostedOauthChecker,
   listHostedConnections,
   regenerateHostedPairing,
 } from "@momo/core/features/hostedAgents/api";
@@ -1428,6 +1429,11 @@ describe("X-6 줄마다 방식 칩 · 상태 칩", () => {
 
 // #6917: 주소 연결 줄의 단추는 코어 목록 줄 모형의 상태를 따른다(재발급 없음, 기한이 지나는 순간 다시 그림).
 describe("#6917 주소 연결 줄의 단추", () => {
+  // 기한이 지난 연결은 서버를 한 번 읽고 X-5를 정한다(리뷰 r1 H1): 읽기 답은 그 연결 그대로(아직 대기).
+  beforeEach(() => {
+    vi.mocked(hostedOauthChecker).mockImplementation((_workspaceId, connection) => async () => connection);
+  });
+
   it("기다리는 줄은 만들기 흐름을 열고, 기한이 지나는 순간 「해제」 대신 「다시 연결하기」로 다시 그린다", async () => {
     const addressId = "019f9a01-0000-7000-8000-000000000bc1";
     const credentialId = "019f9a01-0000-7000-8000-000000000bc2";
@@ -1450,6 +1456,26 @@ describe("#6917 주소 연결 줄의 단추", () => {
     expect(host.querySelector(`[data-connection-id="${addressId}"] [data-credentials-facts]`)?.textContent).toContain("만료됨");
     expect(button(addressId, "agent-credentials-disconnect")).toBeNull();
     act(() => button(addressId, "agent-credentials-resume")?.click());
-    expect(document.querySelector('[data-testid="oauth-connect"]')?.getAttribute("data-step")).toBe("expired");
+    await waitFor(() => document.querySelector('[data-testid="oauth-connect"]')?.getAttribute("data-step") === "expired", "expired after one read");
+  });
+
+  it("목록에서 연 창: 다시 연결하기 → 이전 → 「연결 값」 → 계속은 연결 값 만들기 흐름을 연다(창만 닫히지 않는다)", async () => {
+    const addressId = "019f9a01-0000-7000-8000-000000000bc3";
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [wireConnection({ id: addressId, authMode: "oauth", status: "pairing_pending", authorizationExpiresAtMs: Date.now() - 60_000 })],
+    });
+    const host = mountSection(false, true);
+    const resume = () => host.querySelector<HTMLElement>(`[data-connection-id="${addressId}"] [data-testid="agent-credentials-resume"]`);
+    await waitFor(() => resume() !== null, "address row");
+    act(() => resume()?.click());
+    const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    await waitFor(() => q("oauth-connect")?.getAttribute("data-step") === "expired", "expired");
+    act(() => q("oauth-restart")?.click());
+    act(() => q("oauth-back")?.click());
+    expect(q("oauth-connect")?.getAttribute("data-step")).toBe("method");
+    act(() => document.getElementById("oauth-method-credential")?.click());
+    act(() => q("oauth-continue")?.click());
+    await waitFor(() => q("hosted-agent-wizard") !== null, "credential wizard");
+    expect(q("oauth-connect")).toBeNull();
   });
 });

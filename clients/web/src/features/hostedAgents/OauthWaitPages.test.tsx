@@ -36,7 +36,8 @@ const pending = (extra: Partial<HostedAgentConnection> = {}): HostedAgentConnect
 });
 
 let reply: () => unknown = () => ({ connection: pending() });
-const fetchMock = vi.fn(async () => new Response(JSON.stringify(reply()), { status: 200, headers: { "Content-Type": "application/json" } }));
+const respond = async () => new Response(JSON.stringify(reply()), { status: 200, headers: { "Content-Type": "application/json" } });
+const fetchMock = vi.fn(respond);
 const reads = () => fetchMock.mock.calls.filter((call) => String((call as unknown[])[0]).includes(`/hosted-agent-connections/${ID}`)).length;
 let hidden = false;
 let host: HTMLElement | null = null;
@@ -53,7 +54,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   vi.setSystemTime(T0 + 2 * 60_000);
   vi.stubGlobal("fetch", fetchMock);
-  fetchMock.mockClear();
+  // 앞 시험이 바꾼 응답(503 등)이 남지 않게 구현까지 되돌린다.
+  fetchMock.mockReset().mockImplementation(respond);
   reply = () => ({ connection: pending() });
   hidden = false;
   handle.value = "helper";
@@ -124,8 +126,13 @@ describe("주소 연결 만들기 ② (#6917)", () => {
     expect(reads()).toBe(1);
     hidden = false;
     act(() => document.dispatchEvent(new Event("visibilitychange")));
-    await tick(30_000);
+    // 다시 보이면 한 번 바로 읽고, 그 뒤로 다시 30초 간격이다.
+    await tick(0);
     expect(reads()).toBe(2);
+    await tick(29_999);
+    expect(reads()).toBe(2);
+    await tick(1);
+    expect(reads()).toBe(3);
     for (let round = 0; round < 40; round += 1) await tick(30_000);
     expect(reads()).toBe(30);
     act(() => root?.unmount());
@@ -173,6 +180,7 @@ describe("주소 연결 만들기 ② (#6917)", () => {
     expect(step()).toBe("waiting");
     await tick(5_000);
     expect(step()).toBe("expired");
+    expect(reads()).toBe(1);
     expect(q("oauth-no-reissue")?.textContent).toContain("no “Reissue”");
     expect(document.body.textContent).toContain("@helper is tied to this connection");
     act(() => fireEvent.click(q("oauth-restart") as HTMLElement));
@@ -184,6 +192,7 @@ describe("주소 연결 만들기 ② (#6917)", () => {
     handle.value = "bot";
     vi.setSystemTime(T0 + 16 * 60_000);
     mount(pending({ authorizationExpiresAtMs: T0 + 15 * 60_000 }), (tree) => createElement(LocaleProvider, { locale: ko, children: tree }));
+    await tick(0);
     expect(step()).toBe("expired");
     expect(document.body.textContent).toContain("@bot은 이 연결에 묶여 있어요");
   });
@@ -202,5 +211,143 @@ describe("주소 연결 만들기 ② (#6917)", () => {
     expect(result.current.failed).toBe(false);
     await tick(30_000);
     expect(fetchMock.mock.calls.filter((call) => String((call as unknown[])[0]).includes(other.id)).length).toBe(1);
+  });
+  // 리뷰 r1 H1: 「기한 지남」은 기기 시계만으로 정하지 않는다 — 기한 뒤에 서버를 한 번 읽고 그 답으로 장을 정한다.
+  const approved = () => ({ connection: { ...pending(), status: "active", approvedChannelIds: [CHANNEL] } });
+  const held = (done: (release: () => void) => void) => async () => {
+    await new Promise<void>((resolve) => done(resolve));
+    return new Response(JSON.stringify(reply()), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+
+  it("H1: 5분째 다른 곳에서 승인하고 16분째 돌아오면, 가려진 동안 0건 · 돌아와 한 번 읽고 X-4다", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 15 * 60_000 }));
+    hidden = true;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tick(3 * 60_000);
+    reply = approved;
+    await tick(11 * 60_000);
+    expect(reads()).toBe(0);
+    hidden = false;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tick(0);
+    expect(step()).toBe("connected");
+    expect(reads()).toBe(1);
+  });
+
+  it("H1: 가려진 채 기한을 넘기고 돌아왔는데 정말 승인이 없으면, 돌아온 즉시 한 번 읽고 X-5다(더 읽지 않는다)", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 15 * 60_000 }));
+    hidden = true;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tick(14 * 60_000);
+    hidden = false;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tick(0);
+    expect(step()).toBe("expired");
+    expect(reads()).toBe(1);
+    await tick(60_000);
+    expect(reads()).toBe(1);
+  });
+
+  it("H1: 마지막 확인과 기한 사이에 승인하면 기한 때 한 번 읽고 X-4다(읽는 동안 X-5를 그리지 않는다)", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 2 * 60_000 + 45_000 }));
+    await tick(30_000);
+    expect(reads()).toBe(1);
+    reply = approved;
+    let release: () => void = () => {};
+    fetchMock.mockImplementationOnce(held((done) => (release = done)));
+    await tick(15_000);
+    expect(reads()).toBe(2);
+    expect(step()).toBe("waiting");
+    expect(q("oauth-restart")).toBeNull();
+    await act(async () => release());
+    await tick(0);
+    expect(step()).toBe("connected");
+  });
+
+  it("H1: 기한 전에 시작한 확인이 기한 뒤에 끝나 아직 대기라고 하면, 기한 뒤의 읽기를 한 번 더 하고 X-5다(멈춰 있지 않는다)", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 2 * 60_000 + 31_000 }));
+    let release: () => void = () => {};
+    fetchMock.mockImplementationOnce(held((done) => (release = done)));
+    await tick(30_000);
+    await tick(1_000);
+    expect(reads()).toBe(1);
+    expect(step()).toBe("waiting");
+    expect(q("oauth-restart")).toBeNull();
+    await act(async () => release());
+    await tick(0);
+    expect(reads()).toBe(2);
+    expect(step()).toBe("expired");
+    await tick(60_000);
+    expect(reads()).toBe(2);
+  });
+
+  it("H1: 주소 장(복사 전)에서 기한이 지나도 한 번 읽은 뒤에 X-5다(읽는 동안은 기다림)", async () => {
+    let release: () => void = () => {};
+    fetchMock.mockImplementationOnce(held((done) => (release = done)));
+    const { result } = renderHook(() => useOauthWatch(WS, pending({ authorizationExpiresAtMs: T0 + 2 * 60_000 + 5_000 }), "copy", () => {}));
+    expect(result.current.view?.step).toBe("address");
+    await tick(5_000);
+    expect(reads()).toBe(1);
+    expect(result.current.view?.step).toBe("waiting");
+    await act(async () => release());
+    await tick(0);
+    expect(result.current.view?.step).toBe("expired");
+    expect(reads()).toBe(1);
+  });
+
+  it("H1: 정말 안 됐으면 X-5 — 기한 때 읽기가 실패하면 X-5 대신 「불러오지 못했어요」이고 되풀이하지 않는다", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 2 * 60_000 + 5_000 }));
+    fetchMock.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
+    await tick(5_000);
+    expect(reads()).toBe(1);
+    expect(step()).toBe("waiting");
+    expect(q("oauth-retry")).not.toBeNull();
+    await tick(60_000);
+    expect(reads()).toBe(1);
+    act(() => fireEvent.click(q("oauth-retry") as HTMLElement));
+    await tick(0);
+    expect(reads()).toBe(2);
+    expect(step()).toBe("expired");
+  });
+
+  it("「지금 확인」 단추 글자는 스스로 도는 확인 때도 누른 때도 그대로다(폭 고정) — 누른 때만 옆에 「확인 중」", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 60 * 60_000 }));
+    let release: () => void = () => {};
+    fetchMock.mockImplementationOnce(held((done) => (release = done)));
+    await tick(30_000);
+    expect(reads()).toBe(1);
+    expect(q("oauth-check")?.textContent).toBe("Check now");
+    expect(q("oauth-check")?.hasAttribute("data-busy")).toBe(false);
+    expect(q("oauth-checking")?.className).toContain("invisible");
+    await act(async () => release());
+    await tick(0);
+    fetchMock.mockImplementationOnce(held((done) => (release = done)));
+    act(() => fireEvent.click(q("oauth-check") as HTMLElement));
+    await tick(0);
+    expect(reads()).toBe(2);
+    expect(q("oauth-check")?.textContent).toBe("Check now");
+    expect(q("oauth-check")?.getAttribute("aria-busy")).toBe("true");
+    expect(q("oauth-checking")?.className).not.toContain("invisible");
+    expect(q("oauth-checking")?.textContent).toBe("Checking");
+    await act(async () => release());
+    await tick(0);
+    expect(q("oauth-checking")?.className).toContain("invisible");
+  });
+
+  it("X-5에서 같은 @이름으로 다시 만들면 서버의 409(핸들 겹침)는 핸들 문장이다 — 「주소 연결을 받지 않아요」가 아니다", async () => {
+    mount(pending({ authorizationExpiresAtMs: T0 + 2 * 60_000 }));
+    await tick(0);
+    expect(step()).toBe("expired");
+    act(() => fireEvent.click(q("oauth-restart") as HTMLElement));
+    act(() => {
+      fireEvent.change(q("oauth-display-name") as HTMLElement, { target: { value: "Helper" } });
+      fireEvent.change(q("oauth-handle") as HTMLElement, { target: { value: "helper" } });
+    });
+    fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ error: "handle already exists" }), { status: 409, headers: { "Content-Type": "application/json" } }));
+    act(() => fireEvent.click(q("oauth-submit") as HTMLElement));
+    await tick(0);
+    expect(q("oauth-create-failed")?.textContent).toContain("같은 핸들의 멤버가 이미 있어요");
+    expect(q("oauth-create-failed")?.textContent).not.toContain("isn’t accepting address connections");
+    expect(q("oauth-create-failed")?.querySelector("button")).toBeNull();
   });
 });

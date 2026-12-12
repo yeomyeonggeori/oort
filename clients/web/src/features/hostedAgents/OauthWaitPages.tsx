@@ -44,10 +44,16 @@ export function useOauthWatch(
   read.current = onRead;
   // 시계는 뒤로 가지 않는다(기기 시계를 되돌려도 지난 기한이 다시 열리지 않게).
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const clock = useRef(nowMs);
+  clock.current = nowMs;
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
   const [attempts, setAttempts] = useState(0);
+  // 누른 확인만 단추를 바꾼다. 스스로 도는 확인 · 돌아올 때 · 기한 때의 읽기는 단추를 건드리지 않는다.
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
+  // 기한 뒤에 시작해 성공한 읽기. 이것이 있어야 X-5를 그린다(그 사이 다른 곳에서 승인했을 수 있다).
+  const [readAt, setReadAt] = useState<{ id: string; atMs: number } | null>(null);
+  const since = useRef<number | null>(null);
   // 새 연결(「다시 연결하기」 뒤)은 횟수 · 실패를 처음부터 센다.
   const [watchedId, setWatchedId] = useState(connection?.id);
   if (connection?.id !== watchedId) {
@@ -55,26 +61,40 @@ export function useOauthWatch(
     setAttempts(0);
     setFailed(false);
   }
-  const view = connection ? hostedOauthWizard({ connection, address, nowMs }) : null;
-  const step = view?.step;
+  const raw = connection ? hostedOauthWizard({ connection, address, nowMs }) : null;
+  const step = raw?.step;
+  const deadlineMs = raw && "deadline" in raw ? raw.deadline?.expiresAtMs : undefined;
+  const holding = step === "expired" && !(readAt?.id === connection?.id && (readAt?.atMs ?? 0) >= (deadlineMs ?? 0));
+  // 읽기 답이 오기 전에는 기한 직전의 기다림 장을 그대로 둔다(「기한 지남」을 미리 말하지 않는다).
+  const view = holding && connection ? hostedOauthWizard({ connection, nowMs: (deadlineMs ?? nowMs) - 1 }) : raw;
 
-  const check = useCallback(async () => {
-    const run = checker.current?.run;
-    if (!run) return;
-    setChecking(true);
+  const fetchOnce = useCallback(async (pressed: boolean) => {
+    const current = checker.current;
+    if (!current) return;
+    // 겹친 확인은 요청 하나를 나눠 쓰므로, 그 요청이 시작된 때를 함께 쓴다.
+    const atMs = since.current ?? Math.max(Date.now(), clock.current);
+    since.current = atMs;
+    if (pressed) setChecking(true);
     try {
-      const next = await run();
+      const next = await current.run();
       setFailed(false);
+      setReadAt({ id: current.id, atMs });
       read.current(next);
     } catch {
       setFailed(true);
     } finally {
-      setChecking(false);
+      since.current = null;
+      if (pressed) setChecking(false);
     }
   }, []);
+  const check = useCallback(() => fetchOnce(true), [fetchOnce]);
 
   useEffect(() => {
-    const onVisibility = () => setVisible(document.visibilityState !== "hidden");
+    const onVisibility = () => {
+      const shown = document.visibilityState !== "hidden";
+      setVisible(shown);
+      if (shown) setNowMs((before) => Math.max(before, Date.now()));
+    };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
@@ -91,10 +111,27 @@ export function useOauthWatch(
     if (delay === 0) return;
     const timer = window.setTimeout(() => {
       setAttempts((count) => count + 1);
-      void check();
+      void fetchOnce(false);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [delay, attempts, check]);
+  }, [delay, attempts, fetchOnce]);
+
+  // 다시 보이게 되면 30초를 기다리지 않고 한 번 바로 읽는다(간격 · 상한은 그대로 센다).
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    const back = visible && !wasVisible.current;
+    wasVisible.current = visible;
+    if (back && step && hostedOauthPollDelay(step, true, true, attempts) > 0) {
+      setAttempts((count) => count + 1);
+      void fetchOnce(false);
+    }
+  }, [visible, step, attempts, fetchOnce]);
+
+  // 기한을 넘기면 서버를 한 번 읽고 그 답으로 장을 정한다(실패하면 다시 시도는 사람이 한다).
+  // 기한 전에 시작한 읽기가 기한 뒤에 끝나면(readAt이 바뀌면) 기한 뒤의 읽기를 한 번 더 한다.
+  useEffect(() => {
+    if (holding && visible) void fetchOnce(false);
+  }, [holding, visible, deadlineMs, readAt, fetchOnce]);
 
   return { view, check, checking, failed };
 }
@@ -245,10 +282,14 @@ export function OauthWaitPage(props: PageProps) {
       <div className="flex min-w-0 flex-col gap-3 rounded-lg bg-sheet p-4">
         <Remaining view={view} connection={connection} />
         <div className="flex min-w-0 flex-wrap items-center gap-3">
+          {/* 단추 글자는 바꾸지 않는다(폭이 흔들리지 않게). 「확인 중」은 늘 자리를 잡은 옆 표시로. */}
           <Button type="button" variant="secondary" size="sm" busy={watch.checking} onClick={() => void watch.check()} data-testid="oauth-check">
             {!watch.checking && <RefreshCw aria-hidden="true" />}
-            {formatMessage(watch.checking ? "hostedAgents.oauthWait.checking" : "hostedAgents.oauthWait.checkNow")}
+            {formatMessage("hostedAgents.oauthWait.checkNow")}
           </Button>
+          <span className={cn("text-meta text-ink-muted", !watch.checking && "invisible")} aria-hidden={!watch.checking || undefined} data-testid="oauth-checking">
+            {formatMessage("hostedAgents.oauthWait.checking")}
+          </span>
         </div>
       </div>
       <Line icon={Lock}>{formatMessage("hostedAgents.oauthWait.lockedNote")}</Line>
