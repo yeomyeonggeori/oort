@@ -7,7 +7,7 @@ import {
   ImageIcon,
   RotateCw,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useSession } from "@/app/session";
 import { currentAccountKey } from "@/app/queryClient";
 import { useOffline } from "@/features/common/useOffline";
@@ -58,6 +58,8 @@ import {
 } from "@momo/core/features/attachments/model";
 import { IconButton } from "@/design/ui/icon-button";
 import { themeFileCardIds } from "@momo/core/design/themeFileCard";
+import { attachmentLayout } from "@momo/core/features/attachments/attachmentLayout";
+import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
 import { ThemeFileCard } from "./ThemeFileCard";
 
 // =============================================================================
@@ -148,7 +150,39 @@ const PREVIEW_FRAME_CLASS =
   "flex h-preview-frame w-pane max-w-full items-center justify-center overflow-hidden rounded-md bg-surface-hover press hover:bg-surface-raised focus-visible:focus-ring";
 
 /** 그림이 온 뒤(또는 크기를 아는 한 장이 오는 동안)의 틀. 모서리는 그림과 같은 `image-corner` 다(고정 반경은 낮은 띠를 알약으로 만든다). */
-const CLIP_CLASS = "block max-w-full overflow-hidden image-corner press focus-visible:focus-ring";
+const CLIP_CLASS = "block max-w-full overflow-hidden press focus-visible:focus-ring";
+
+// ---- 말풍선 꼴의 첨부 덩어리 (ADR-0189 증보 8 A-1 ~ A-4) ------------------------------------
+// 모서리 · 격자 자리는 코어 `attachmentLayout`이 정하고(사진 · 타일은 표시 높이의 1/4 상한), 여기서는 px을 CSS 변수로 건넨다
+// (JSX `style` 없음 — tokens.css `.bubble-att-*`가 읽는다). 줄 꼴은 `bubble`이 없어 지금 그대로다.
+
+/** 행이 넘기는 말풍선 꼴의 자리. 없으면 줄 꼴이다. */
+export interface AttachmentBubble {
+  mine: boolean;
+  /** 모서리 묶음 안의 자리(보낸 쪽 맞닿음). */
+  position: BubblePosition;
+  /** 위에 글 말풍선이 따로 서 있다(A-4): 첨부의 보낸 쪽 위 모서리가 맞닿는다. */
+  hasText: boolean;
+}
+type Block = ReturnType<typeof attachmentLayout>[number];
+type Corners = Block["corners"];
+/** 격자 타일 한 변: tokens.css `--spacing-inline-image-tile`(2열) · `-sm`(3열)과 같은 값(웹 상한 그대로). */
+const BUBBLE_TILES = { 2: 176, 3: 112 } as const;
+const CORNER_VARS = [["--att-tl", "topLeft"], ["--att-tr", "topRight"], ["--att-br", "bottomRight"], ["--att-bl", "bottomLeft"]] as const;
+const WIDE_TILE = ["bubble-att-wide"] as const;
+const COL_START = ["col-start-1", "col-start-2", "col-start-3"] as const;
+const MORE_CLASS = ["bubble-att-more", "bubble-att-picture", "text-body", "font-semibold"] as const;
+const BUBBLE_FILE_CLASS = ["relative", "flex", "w-pane", "max-w-full", "flex-col", "border", "bubble-att-file", "px-3", "py-2", "focus-visible:focus-ring"] as const;
+
+function useCornerVars(ref: RefObject<HTMLElement | null>, corners: Corners | null) {
+  const key = corners === null ? "" : CORNER_VARS.map(([, side]) => `${corners[side]}px`).join(" ");
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (node === null) return;
+    const values = key.split(" ");
+    CORNER_VARS.forEach(([name], index) => (key === "" ? node.style.removeProperty(name) : node.style.setProperty(name, values[index])));
+  }, [ref, key]);
+}
 
 /**
  * 크기를 아는 한 장이 오는 동안(ADR-0151 증보 9) 틀에 더하는 중립 면. 틀 안의 `<canvas>` 가 그림이 설 상자와 같은 치수 속성으로 그 비율을
@@ -186,6 +220,9 @@ function ImageTile({
   registerSource,
   pictureFrame = false,
   announceEnabled = true,
+  bubbleCorners,
+  cellClass,
+  more = 0,
 }: {
   workspaceId: string;
   channelId: string;
@@ -199,6 +236,12 @@ function ImageTile({
   registerSource: (id: string, node: HTMLImageElement | null) => void;
   /** 라이트박스가 이 이미지를 열고 있으면 뒤쪽 타일의 중복 낭독을 막는다. */
   announceEnabled?: boolean;
+  /** 말풍선 꼴(A-1 · A-2): 표시 높이를 받아 코어가 정한 모서리. 없으면 `image-corner`. */
+  bubbleCorners?: (height: number | undefined) => Corners;
+  /** 말풍선 꼴 격자의 칸 자리(넓은 첫 장 · 보낸 쪽에 붙인 마지막 줄). */
+  cellClass?: string;
+  /** 여섯 장을 넘을 때 마지막 칸의 「+N」(A-2). */
+  more?: number;
 }) {
   const formatMessage = useFormatMessage();
   const [actionNotice, setActionNotice] = useState<string | null>(null);
@@ -245,9 +288,13 @@ function ImageTile({
   const ready = preview.status === "ready";
   const reserved = fixedFrame ? !ready : single && box !== null && waiting;
   // 그림과 그 자리(`<canvas>`)가 같은 클래스를 쓴다: 자리를 세우는 상자와 그림이 서는 상자가 갈라질 길이 없다.
+  // 말풍선 꼴은 표시 높이(규칙 상자의 높이)를 코어에 넘겨야 낮은 그림이 알약이 되지 않는다(#6939).
+  const corners = bubbleCorners?.(box?.height) ?? null;
+  useCornerVars(figureRef, corners);
+  const corner = corners === null ? "image-corner" : "bubble-att-picture";
   const pictureClass = single
-    ? cn("block image-corner object-contain", ...(fixedFrame ? PICTURE_FRAME_FIT : box === null ? IMAGE_FIT_UNKNOWN : IMAGE_FIT_KNOWN))
-    : "block size-full image-corner object-cover";
+    ? cn("block object-contain", corner, ...(fixedFrame ? PICTURE_FRAME_FIT : box === null ? IMAGE_FIT_UNKNOWN : IMAGE_FIT_KNOWN))
+    : cn("block size-full object-cover", corner);
   const compact = isCompactImage(box);
   const denseDoneOverlay = !single || compact || (box !== null && box.width < 220);
   const ultraNarrowTile = layout === "grid-3" || (box !== null && box.width < 150);
@@ -305,7 +352,7 @@ function ImageTile({
       data-wide={box?.wide ? "" : undefined}
       data-compact={compact ? "" : undefined}
       data-revealed={revealed ? "" : undefined}
-      className={cn("relative m-0", single ? "w-fit max-w-full" : tileClass)}
+      className={cn("relative m-0", single ? "w-fit max-w-full" : cellClass ?? tileClass)}
       {...handlers}
       onFocusCapture={() => {
         wasFocusedInsideRef.current = true;
@@ -331,10 +378,10 @@ function ImageTile({
         title={label}
         className={
           ready
-            ? cn(CLIP_CLASS, !single && "size-full", ...(fixedFrame ? RESERVED_FRAME_EXTRA : []))
+            ? cn(CLIP_CLASS, corner, !single && "size-full", ...(fixedFrame ? RESERVED_FRAME_EXTRA : []))
             : reserved
-              ? cn(CLIP_CLASS, ...RESERVED_FRAME_EXTRA)
-              : cn(PREVIEW_FRAME_CLASS, !single && "size-full")
+              ? cn(CLIP_CLASS, corner, ...RESERVED_FRAME_EXTRA)
+              : cn(PREVIEW_FRAME_CLASS, corners !== null && corner, !single && "size-full")
         }
       >
         {preview.status === "ready" ? (
@@ -366,6 +413,12 @@ function ImageTile({
         ) : (
           <span className="px-2 text-meta text-ink-muted">
             {formatMessage(waiting ? ATTACH_COPY.previewLoading : ATTACH_COPY.previewFailed)}
+          </span>
+        )}
+        {/* 나머지 장은 라이트박스에서 넘겨 본다. 몇 장인지는 단추 이름의 「n/N」이 말한다. */}
+        {more > 0 && (
+          <span aria-hidden="true" data-testid="attachment-image-more" className={cn(...MORE_CLASS)}>
+            {formatMessage("chat.row.reactionMore", { count: more })}
           </span>
         )}
       </button>
@@ -599,6 +652,7 @@ function ImageGroup({
   registerSource,
   pictureFrame,
   lightboxAttachmentId,
+  bubble,
 }: {
   workspaceId: string;
   channelId: string;
@@ -607,9 +661,12 @@ function ImageGroup({
   registerSource: (id: string, node: HTMLImageElement | null) => void;
   pictureFrame?: boolean;
   lightboxAttachmentId: string | null;
+  /** 말풍선 꼴: 한 장의 모서리(표시 높이를 받는다)와 격자(A-2: 여섯 장까지 · 넓은 첫 장 · 바깥 모서리만). */
+  bubble?: { photo: (height: number | undefined) => Corners; grid: Block["grid"] };
 }) {
   const columns = imageGridColumns(images.length);
-  const tiles = images.map((attachment, index) => (
+  const grid = bubble?.grid ?? null;
+  const tiles = (grid === null ? images : images.slice(0, grid.tiles.length)).map((attachment, index) => (
     <ImageTile
       key={attachment.id}
       workspaceId={workspaceId}
@@ -621,6 +678,7 @@ function ImageGroup({
       announceEnabled={lightboxAttachmentId !== attachment.id}
       position={images.length > 1 ? `${index + 1}/${images.length}` : null}
       onOpen={(opener) => onOpen(attachment.id, opener)}
+      {...(bubble === undefined ? {} : grid === null ? { bubbleCorners: bubble.photo } : tileProps(grid.tiles[index], columns))}
     />
   ));
   if (columns === 1) return <>{tiles}</>;
@@ -629,21 +687,34 @@ function ImageGroup({
     <div
       data-testid="attachment-image-grid"
       data-columns={columns}
-      className={cn("grid w-fit gap-1", columns === 2 ? "grid-cols-2" : "grid-cols-3")}
+      className={cn("grid w-fit", grid === null ? "gap-1" : "bubble-att-grid", columns === 2 ? "grid-cols-2" : "grid-cols-3")}
     >
       {tiles}
     </div>
   );
 }
 
+/** 격자 타일 하나(코어 `photoGrid`의 칸): 모서리 · 칸 자리 · 「+N」. */
+function tileProps(tile: NonNullable<Block["grid"]>["tiles"][number], columns: number) {
+  const size = columns === 3 ? "size-inline-image-tile-sm" : "size-inline-image-tile";
+  return {
+    bubbleCorners: () => tile.corners,
+    cellClass: cn(...(tile.span === 2 ? WIDE_TILE : [size]), COL_START[tile.column]),
+    more: tile.more,
+  };
+}
+
 function FileCard({
   workspaceId,
   channelId,
   attachment,
+  corners = null,
 }: {
   workspaceId: string;
   channelId: string;
   attachment: MessageAttachment;
+  /** 말풍선 꼴(A-3): 테두리 없는 중립 채움 · 코어가 정한 모서리. 없으면 줄 꼴 카드. */
+  corners?: Corners | null;
 }) {
   const formatMessage = useFormatMessage();
   const [openFailure, setOpenFailure] = useState<PdfOpenFailure | null>(null);
@@ -661,6 +732,7 @@ function FileCard({
     formatMessage,
   });
   const cardRef = useRef<HTMLDivElement | null>(null);
+  useCornerVars(cardRef, corners);
   const retryRef = useRef<HTMLButtonElement | null>(null);
   const openFailureRef = useRef<HTMLParagraphElement | null>(null);
   const wasFocusedInsideRef = useRef(false);
@@ -767,10 +839,10 @@ function FileCard({
       // 줄고, 행동 줄을 이름 위에 얹으면 이름 끝을 가리고 위 가장자리에 걸치면 앞
       // 줄 글자를 가렸다(캡처에서 둘 다 실측). 고정 폭 + 고정 크기의 행동 자리가
       // 호버가 아무것도 움직이지 않는 유일한 배치다.
-      className={cn(
+      className={corners === null ? cn(
         "relative flex w-pane max-w-full flex-col rounded-lg border bg-surface-raised px-3 py-2 focus-visible:focus-ring",
         showFailed ? "border-danger" : "border-line"
-      )}
+      ) : cn(...BUBBLE_FILE_CLASS, showFailed ? "border-danger" : "border-transparent")}
       {...handlers}
       onFocusCapture={() => {
         wasFocusedInsideRef.current = true;
@@ -1017,6 +1089,7 @@ export function AttachmentList({
   sentAtMs,
   pictureFrame,
   themeCard,
+  bubble,
 }: {
   /** 첨부는 채널에 속한다. 프록시 주소가 그 사실 위에 서 있다. */
   channelId: string;
@@ -1033,6 +1106,8 @@ export function AttachmentList({
   pictureFrame?: boolean;
   /** 세팅 파일 첨부를 카드로 그릴 때의 그 메시지 사실(#6244). 없으면 세팅 파일도 파일 줄이다. */
   themeCard?: ThemeCardContext;
+  /** 말풍선 꼴의 첨부 덩어리(A-1 ~ A-4). 없으면 줄 꼴 그대로다. */
+  bubble?: AttachmentBubble;
 }) {
   // 워크스페이스는 셸이 이미 알고 있다. 타임라인 전체에 프롭으로 흘려보내는 대신
   // 여기서 읽는다 — `Composer` 가 같은 값을 같은 방법으로 읽는다.
@@ -1052,12 +1127,21 @@ export function AttachmentList({
   const files = attachments.filter((attachment) => !showsInlinePreview(attachment));
   // 카드 후보(사람이 쓴 글 · 세팅 파일 이름 · 메타데이터 크기 · 처음 넷)만 바이트를 받는다. 나머지는 지금과 같은 파일 줄이다.
   const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind, themeCard.messageType);
+  // 덩어리 차례는 글 → 사진(한 장 · 격자) → 파일 칸이다(A-4). 사진 한 장의 표시 높이는 그 칸이 안다.
+  const blocksFor = bubble === undefined ? null : (photoHeight?: number) => attachmentLayout({
+    mine: bubble.mine, cornerPosition: bubble.position, photoCount: images.length, photoHeight,
+    tileSizes: BUBBLE_TILES, cards: files.map(() => "file" as const), hasText: bubble.hasText,
+  });
+  const blocks = blocksFor?.() ?? null;
+  const photoAt = bubble?.hasText ? 1 : 0;
+  const cardAt = photoAt + (images.length > 0 ? 1 : 0);
   if (attachments.length === 0) return null;
   return (
     <>
       <ul
-        className={cn("mt-1 flex flex-col gap-1", muted && "opacity-70")}
+        className={cn(blocks === null ? "mt-1 flex flex-col gap-1" : "bubble-att-list", muted && "opacity-70")}
         data-testid="attachment-list"
+        data-after-text={bubble?.hasText ? "" : undefined}
         onClickCapture={(event) => {
           lightboxByKeyboard.current = event.detail === 0;
         }}
@@ -1070,6 +1154,7 @@ export function AttachmentList({
               images={images}
               pictureFrame={pictureFrame}
               lightboxAttachmentId={lightbox?.attachmentId ?? null}
+              {...(blocksFor === null || blocks === null ? {} : { bubble: { photo: (height: number | undefined) => blocksFor(height)[photoAt].corners, grid: blocks[photoAt].grid } })}
               registerSource={(id, node) => {
                 if (node) sources.current.set(id, node);
                 else sources.current.delete(id);
@@ -1081,12 +1166,13 @@ export function AttachmentList({
             />
           </li>
         )}
-        {files.map((attachment) => {
+        {files.map((attachment, index) => {
           const fileRow = (
             <FileCard
               workspaceId={workspaceId}
               channelId={channelId}
               attachment={attachment}
+              corners={blocks?.[cardAt + index].corners ?? null}
             />
           );
           return (

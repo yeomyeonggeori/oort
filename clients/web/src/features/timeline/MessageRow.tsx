@@ -123,6 +123,7 @@ import {
 } from "./rowFocus";
 import { useRowClockPlacement } from "./rowClockPlacement";
 import type { BubbleView } from "./bubbleRows";
+import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
 import { EditRequestContext } from "./editRequest";
@@ -332,6 +333,9 @@ function AvatarProfileButton({ testId, agent, profile, children }: { testId: str
     </button>
   );
 }
+
+/** 보낸 쪽 위 · 아래가 맞닿았는지로 모서리 묶음 안의 자리를 되찾는다(코어 `bubbleLayout`의 `cornerPosition`과 같은 규칙). */
+const bubblePositionOf = (top: boolean, bottom: boolean): BubblePosition => (top ? (bottom ? "middle" : "last") : bottom ? "first" : "single");
 
 /** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
 export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; rx?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
@@ -953,8 +957,19 @@ export function MessageRow({
   // 말풍선 꼴에서 말풍선이 서는 행이면 올렸을 때의 막대는 말풍선 닻에 선다(D-3b). 본문 없는 글 · 고치는 중 · 넓은 카드는 줄 자리 그대로다.
   const bubblePlain = (editing && actions !== undefined) || (drawnQuote === null && !(keepsBody && idleNotice === null && (deleted || hasBody)));
   const bubbleShaped = bubble !== undefined && !bubblePlain && bubble.content !== "fullCard";
-  // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 28 · 시각이 선다(A-1의 바탕 없음은 그대로, 덩어리 모양은 다음 조각).
+  // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 28 · 시각이 선다(덩어리 모양은 아래 `attBlock`).
   const bubbleBare = bubble !== undefined && bubblePlain && !editing && !deleted && attachments.length > 0;
+  // 첨부 덩어리(A-1 ~ A-4): 글이 있으면 글 말풍선 아래 따로 선 덩어리(사이 2 · 맞닿는 보낸 쪽 4), 없으면 바탕 없는 첨부만.
+  // 반응 알약 · 시각 · 사진은 글에 한 번, 맨 아래 덩어리에 선다.
+  const attBlock = bubble !== undefined && bubble.content !== "fullCard" && !deleted && attachments.length > 0 && (bubbleBare || bubbleShaped);
+  const pillRow = bubbleShaped || attBlock;
+  const [senderTop, senderBottom] = bubble?.side === "mine" ? (["tr", "br"] as const) : (["tl", "bl"] as const);
+  const textView = bubble && attBlock && bubbleShaped ? { ...bubble, avatarSize: 0, joins: [...bubble.joins.filter((c) => c !== senderBottom), senderBottom] } : bubble;
+  const attBubble = bubble && attBlock ? {
+    mine: bubble.side === "mine",
+    position: bubblePositionOf(bubble.joins.includes(senderTop), bubble.joins.includes(senderBottom)),
+    hasText: bubbleShaped,
+  } : undefined;
   // 반응 칩: 말풍선이 서는 행이면 닻 안의 알약(R-1), 그 밖(줄 꼴 · 본문 없는 글 · 넓은 카드)은 꼬리 아래 칩 줄(R-4).
   const reactionChips = (inBubble: boolean) => actions && (
     <ReactionChips
@@ -965,7 +980,7 @@ export function MessageRow({
       disabled={deleted}
       onToggle={(emoji) => callbacks.onReact(emoji)}
       onOpenPicker={available.react ? openReactionPicker : undefined}
-      bubble={inBubble && bubble ? { side: bubble.side, emojiOnly: bubble.content === "largeEmoji" } : undefined}
+      bubble={inBubble && bubble ? { side: bubble.side, emojiOnly: bubble.content === "largeEmoji" && !attBlock } : undefined}
     />
   );
   const authorProfile = author ? { label: formatMessage("timeline.message.openProfile", { name: `${author.displayName} @${author.handle}` }), onOpen: (anchor: HTMLElement) => openMemberProfile(author.id, anchor) } : undefined;
@@ -1024,7 +1039,7 @@ export function MessageRow({
       data-bubble-flush={bubble?.flush ? "" : undefined}
       data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
       data-bubble-after-reactions={bubble?.afterReactions ? "" : undefined}
-      data-bubble-rx={bubbleShaped && (actions?.chips.length ?? 0) > 0 ? "" : undefined}
+      data-bubble-rx={pillRow && (actions?.chips.length ?? 0) > 0 ? "" : undefined}
       data-bubble-content={bubble?.content}
       onAnimationEnd={entrance.onAnimationEnd}
       onKeyDown={(event) => {
@@ -1214,12 +1229,12 @@ export function MessageRow({
             tombstone에도 그린다: 지워진 메시지도 무언가를 가리켰다는 사실은
             지워지지 않는다. 본문이 없거나 편집기가 서는 행은 머리만 선 카드다. */}
         <BubbleLine
-          view={bubble}
+          view={textView}
           plain={bubblePlain}
           author={author}
-          atMs={message.createdAtMs}
+          atMs={attBlock ? null : message.createdAtMs}
           bar={bubbleShaped ? hoverToolbar : undefined}
-          rx={bubbleShaped ? reactionChips(true) : undefined}
+          rx={bubbleShaped && !attBlock ? reactionChips(true) : undefined}
           openProfile={authorProfile}
         >
         {drawnQuote && !quoteCardHoldsBody && (
@@ -1319,8 +1334,9 @@ export function MessageRow({
             것이다. 삭제된 행에는 그리지 않는다 — 묘비는 본문을 지운 자리이고,
             거기 파일 카드가 남아 있으면 지워진 것이 무엇인지 말이 어긋난다. */}
         {!deleted && attachments.length > 0 && (
-          <BubbleLine view={bubble} plain={!bubbleBare} bare author={author} atMs={message.createdAtMs} openProfile={authorProfile}>
+          <BubbleLine view={bubble} plain={!attBlock} bare author={author} atMs={message.createdAtMs} rx={attBlock ? reactionChips(true) : undefined} openProfile={authorProfile}>
           <AttachmentList
+            bubble={attBubble}
             channelId={message.channelId}
             attachments={attachments}
             senderName={name}
@@ -1480,7 +1496,7 @@ export function MessageRow({
         {showThought && runStatus !== undefined && (runStatus.length === 0
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => <RequestThoughtLine key={run.id} run={run} directory={directory} />))}
-        {!bubbleShaped && reactionChips(false)}
+        {!pillRow && reactionChips(false)}
         {rowError && (
           <div
             data-testid="message-action-error-slot"
