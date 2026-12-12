@@ -36,8 +36,8 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, require_human, require_workspace_admin_write,
-    require_workspace_operator, settle_db, workspace_scope, DbRejectable,
+    agent_tenant_tx, audit_via_token_id, require_human, require_workspace_admin_read,
+    require_workspace_admin_write, settle_db, workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -136,7 +136,7 @@ pub async fn get(
 ) -> Result<Json<Value>, ApiError> {
     require_human(&principal, "workspace settings require a human bearer")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_read(&state, &principal, workspace_id).await?;
     let include_status = wants_limits_status(&query)?;
     let caps = state.team_ai_caps;
     let process = delegation_process_facts(&state);

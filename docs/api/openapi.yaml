@@ -2253,7 +2253,9 @@ paths:
       operationId: getWorkspaceSettings
       summary: Read the workspace.settings bag.
       description: >
-        Owner/admin only (`require_workspace_operator`). Returns the stored
+        Owner/admin of this workspace only (`require_workspace_admin_read`); an
+        installation operator's `platform:read` session alone is refused like a
+        plain member (ADR-0229 D1-1, #7114). Returns the stored
         jsonb object, or `{}` when the workspace has never written a key.
         This is deliberately a sibling of `GET /v1/workspaces/{workspaceId}`,
         which must not grow a `settings` field — the bag is an extensible
@@ -15978,7 +15980,8 @@ paths:
       operationId: getWorkspaceUnfurlSettings
       summary: Read the workspace link-unfurl fetch switch.
       description: >
-        Owner/admin. Missing row means enabled. Off skips fetch itself, not just
+        Owner/admin (`platform:read` alone is refused, ADR-0229 D1-1, #7114).
+        Missing row means enabled. Off skips fetch itself, not just
         client render (ADR-0170 D4). Instance-level `MOMO_UNFURL_ENABLED` (default
         0) is a separate opt-in that must also be on before any GET leaves the
         process.
