@@ -516,6 +516,26 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(timesIn('가')).toBe(0);
   });
 
+  it.each([
+    ['dm', SELF, '나'], ['dm', OTHER, '김도현'], ['public', OTHER, '김도현'],
+  ])('줄 보기 %s · %s는 묶음 첫 행에 사진 40과 이름 옆 시각을 둔다', (channelKind, author, name) => {
+    const messages = [1, 2].map(i => message(i, author, String(i), BASE + i));
+    const view = render(timeline(messages, {channelKind}));
+    const {shape} = screen.getByTestId('timeline-list').props.data.find((r: {shape?: unknown}) => r.shape);
+    const checkHead = () => {
+      const head = within(rowOf('1'));
+      expect(flat(head.getByTestId('avatar-human', HIDDEN).props.style).width).toBe(40);
+      expect(within(head.getByText(name).parent!.parent!).getByTestId('row-time', HIDDEN)).toBeTruthy();
+    };
+    view.rerender(timeline(messages, {channelKind}, ROW_LAYOUT));
+    checkHead();
+    expect(timesIn('2')).toBe(0);
+    view.unmount();
+    // Timeline은 줄 보기에서 shape를 빼지만, 행에 말풍선 shape가 남아도 같은 머리를 그려야 한다.
+    row(messages[0], {shape}, ROW_LAYOUT);
+    checkHead();
+  });
+
   it('작은 개인 반경 · 구분 줄 · 줄 보기', () => {
     const messages = [1, 2].map(i => message(i, OTHER, String(i), BASE + i));
     const view = render(timeline(messages, {}, {radius: 3}));

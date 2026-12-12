@@ -3563,7 +3563,8 @@ function MessageRowInner({
   ) : null;
   // 행이 낭독 원소 하나로 합쳐지는가. 칩이 **실제로 서는** 행(머리 줄이 있는 행, 또는 칩이 어느 줄에나 서는 내 글)과 예외 줄이 설 수 있는 행(줄 안에
   // 설정·취소 단추가 선다)은 합치지 않는다 — 합치면 그 단추가 보조기술에서 사라진다. 이어지는 남의 글의 칩은 그려지지 않으므로(#4620) 칩만으로는 합침을 풀지 않는다.
-  const showName = !sideMine && (shape?.showName ?? startsGroup);
+  const bubbleShape = rowLayout ? undefined : shape;
+  const showName = !sideMine && (bubbleShape?.showName ?? startsGroup);
   const rowGrouped = !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
@@ -3641,11 +3642,11 @@ function MessageRowInner({
     ? 'head'
     : null;
   const grouped = sideOther && shape !== undefined && shape.conversation !== 'dm';
-  const join = joinBody(shape, (hasAttachments || unfurlShows) && presentation.keepsBody && hasBody && bodyHasBubble(body));
+  const join = joinBody(bubbleShape, (hasAttachments || unfurlShows) && presentation.keepsBody && hasBody && bodyHasBubble(body));
   const wrapGroup = (children: React.ReactNode) => grouped
     ? <View style={styles.bubbleColumn}>{children}</View> : children;
   const avatarColumn = grouped ? bubbleColumn : 0;
-  const avatarSize = shape?.avatarSize ?? (startsGroup && !sideMine ? CONV.avatar : 0);
+  const avatarSize = bubbleShape?.avatarSize ?? (startsGroup && !sideMine ? CONV.avatar : 0);
   const otherMax = sideOther ? otherChunkMaxWidth(windowWidth, fontScale, shape && avatarColumn) : undefined;
   const otherHost =
     otherSpot !== 'chunk'
@@ -3764,7 +3765,7 @@ function MessageRowInner({
             // 남의 글(#6188)은 시각이 말풍선 옆으로 갔다 — 이름 줄은 덩어리가 없는 묶음에서만 시각을 오른쪽 끝에 진다.
             time={!sideOther || otherHeadTime ? timeLabel(message.createdAtMs) : undefined}
             timeAtEnd={sideOther}
-            holdTime={sideOther && !shape}
+            holdTime={sideOther && !bubbleShape}
             chipHead={requestChip != null || (runStatus?.length ?? 0) > 0}
             requestChip={requestChipNode}
           />
@@ -5060,7 +5061,7 @@ export function PendingRow({
   const mineBleed = CONV.avatar + CONV.avatarGap;
   const echoHasBody = hasRenderableBody(pending.body);
   const echoHasAttachments = (pending.attachments?.length ?? 0) > 0;
-  const join = joinBody(shape, echoHasAttachments && echoHasBody && bodyHasBubble(pending.body));
+  const join = joinBody(sideMine ? shape : undefined, echoHasAttachments && echoHasBody && bodyHasBubble(pending.body));
   const mineHost = !sideMine
     ? null
     : mineTimeHost({
