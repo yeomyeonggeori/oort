@@ -1068,3 +1068,73 @@ async fn the_inbox_ledger_is_deletable_only_by_the_teardown_that_owns_it() {
     // ---- (4) and the first workspace is still intact -----------------------
     assert_eq!(ledger_rows(&su, f.workspace).await, 1);
 }
+
+/// ADR-0229 R22 (#6666): **a hosted agent's inbox does not hand out references from an archived
+/// channel.** Two references are written while both channels are live; one channel is then
+/// archived. The page shows only the live channel's reference (positive control in the same
+/// read). After the channel is restored, a new reference from it shows again.
+#[tokio::test]
+#[ignore = "needs verifier-owned disposable PG18 + migrated schema + momo_app role"]
+async fn r22_hosted_inbox_hides_references_from_an_archived_channel() {
+    let (su, app) = pools().await;
+    let f = seed(&su).await;
+    let [archived, live] = f.channels;
+    let queued_before = send_and_append(&app, &f, archived, "queued before archive").await;
+    let live_message = send_and_append(&app, &f, live, "live channel").await;
+
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(archived)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let workspace = f.workspace;
+    let agent = f.agent;
+    let connection = f.connection;
+    let page = with_tenant_tx(&app, workspace, move |conn| {
+        Box::pin(async move {
+            list_hosted_inbox_in_tx(conn, workspace, agent, connection, None, 10, "test-key").await
+        })
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let shown: Vec<Option<Uuid>> = page.events.iter().map(|e| e.source_message_id).collect();
+    assert_eq!(
+        shown,
+        vec![Some(live_message)],
+        "only the live channel's reference is shown"
+    );
+    assert!(!shown.contains(&Some(queued_before)));
+
+    sqlx::query("UPDATE channel SET archived_at = NULL WHERE id = $1")
+        .bind(archived)
+        .execute(&su)
+        .await
+        .unwrap();
+    let after_restore = send_and_append(&app, &f, archived, "after restore").await;
+    let cursor = page.next_cursor;
+    let next = with_tenant_tx(&app, workspace, move |conn| {
+        Box::pin(async move {
+            list_hosted_inbox_in_tx(
+                conn,
+                workspace,
+                agent,
+                connection,
+                Some(&cursor),
+                10,
+                "test-key",
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let shown: Vec<Option<Uuid>> = next.events.iter().map(|e| e.source_message_id).collect();
+    assert_eq!(
+        shown,
+        vec![Some(after_restore)],
+        "a new reference from the restored channel is shown"
+    );
+}

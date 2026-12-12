@@ -300,6 +300,26 @@ macro_rules! trial_members_stop_sql {
     };
 }
 
+/// ADR-0229 R22 (#6666): TRUE when the job `o` belongs to an archived **public or private**
+/// channel — named by its payload, or by its run (`agent_run.channel_id`, so a payload without a
+/// usable `channel_id` is judged too). A macro, like [`trial_members_stop_sql`], so the claim
+/// predicate and the closing statement share one definition. DM rows also carry `archived_at`
+/// with another meaning (`momo_messaging::archive_guard`), so `kind` is part of it. Text
+/// comparisons, never a `::uuid` cast: one malformed payload must not fail the tenant's claim.
+macro_rules! archived_channel_job_sql {
+    () => {
+        "(EXISTS (SELECT 1 FROM channel ach \
+                   WHERE ach.workspace_id = o.workspace_id \
+                     AND ach.kind IN ('public', 'private') \
+                     AND ach.archived_at IS NOT NULL \
+                     AND (ach.id::text = lower(o.payload->>'channel_id') \
+                          OR EXISTS (SELECT 1 FROM agent_run achr \
+                                      WHERE achr.workspace_id = o.workspace_id \
+                                        AND achr.id::text = lower(o.payload->>'run_id') \
+                                        AND achr.channel_id = ach.id))))"
+    };
+}
+
 /// The ONE definition of "this pending gateway job can be claimed right now" — the
 /// claim statement and the queue-position read (`list_claimable_hosted_jobs_in_tx`,
 /// ADR-0200 D3) both embed it, so a position can never be given to a run the claim
@@ -330,6 +350,7 @@ o.workspace_id = $1 \
                           <> lower(ca.connector_owner_human_id::text) \
                         OR ", trial_members_stop_sql!(), ") \
               ) \
+              AND NOT ", archived_channel_job_sql!(), " \
               AND EXISTS ( \
                 SELECT 1 \
                   FROM member m \
@@ -517,6 +538,76 @@ pub async fn close_connector_foreign_jobs_in_tx(
     Ok(())
 }
 
+/// Why a delivery job was closed unclaimed: its channel was archived after it was
+/// queued (ADR-0229 R22, #6666).
+pub const CHANNEL_ARCHIVED_JOB_LAST_ERROR: &str = "channel archived; job closed";
+
+/// `agent_run.error.code` of a run closed because its channel was archived — the same
+/// code the internal worker writes for the same closure (ADR-0229 R22, #6666).
+pub const CHANNEL_ARCHIVED_RUN_CODE: &str = "channel_archived";
+
+/// Close the pending gateway jobs of one agent whose channel is an archived public or
+/// private channel (ADR-0229 R22, #6666) — the gateway half of what the internal worker
+/// does before it calls a model.
+///
+/// The claim predicate ([`CLAIMABLE_JOB_PREDICATE`]) already refuses such a job, so it
+/// is never leased and its work and conversation never leave the server; this closes it
+/// so it does not sit `pending` forever: the job `done` with a reason, and its run
+/// `cancelled` with code [`CHANNEL_ARCHIVED_RUN_CODE`] — a recorded failure, not a
+/// silent drop. Only a job nobody holds (a live lease is work already handed over; the
+/// next claim after it expires closes it), and never a job whose run is parked
+/// (`awaiting_approval`: a person decides that one). A run still `running` behind an
+/// expired lease is closed too, so it is not left without a job. Runs in the caller's
+/// transaction; every caller follows it with the status-eye release sweep.
+/// Returns how many runs were closed.
+pub async fn close_archived_channel_jobs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(concat!(
+        "WITH closed AS ( \
+           UPDATE outbox o \
+              SET status = 'done', processed_at = now(), last_error = $3, \
+                  lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+            WHERE o.workspace_id = $1 \
+              AND o.kind = 'agent_job' \
+              AND o.method = 'gateway' \
+              AND o.status = 'pending' \
+              AND o.partition_key = $2 \
+              AND lower(o.payload->>'agent_member_id') = lower($2::text) \
+              AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= now()) \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM agent_run pr \
+                 WHERE pr.workspace_id = o.workspace_id \
+                   AND pr.id::text = lower(o.payload->>'run_id') \
+                   AND pr.status = 'awaiting_approval' \
+              ) \
+              AND ",
+        archived_channel_job_sql!(),
+        " \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), cancelled AS ( \
+           UPDATE agent_run r \
+              SET status = 'cancelled'::run_status, \
+                  error = jsonb_build_object('code', $4::text, \
+                                             'reason', 'the channel was archived'), \
+                  deadline_at = NULL, updated_at = now(), finished_at = now() \
+             FROM closed c \
+            WHERE r.workspace_id = c.workspace_id AND r.id::text = c.run_id \
+              AND r.status IN ('queued', 'running', 'paused') \
+           RETURNING r.id \
+         ) \
+         SELECT count(*) FROM cancelled"
+    ))
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(CHANNEL_ARCHIVED_JOB_LAST_ERROR)
+    .bind(CHANNEL_ARCHIVED_RUN_CODE)
+    .fetch_one(&mut *conn)
+    .await
+}
+
 async fn claim_gateway_jobs(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -528,6 +619,9 @@ async fn claim_gateway_jobs(
     // E3 (#3938): foreign-author jobs of a connector agent are closed first, in
     // this transaction; the predicate below refuses them regardless.
     close_connector_foreign_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
+    // ADR-0229 R22 (#6666): jobs of an archived channel are closed too; the predicate
+    // below refuses them regardless.
+    close_archived_channel_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
     // `$3 IS NULL` selects the managed branch, so both callers execute one
     // prepared statement whose only difference is which hosted predicate is
     // live. Two SQL literals would be two things to keep in step.

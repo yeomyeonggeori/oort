@@ -2375,6 +2375,38 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_one(&db.su)
     .await
     .expect("dev access policy table count");
+    // `worker-heartbeat-lockdown` (bootstrap_runtime_roles.sql, #6713; ADR-0234 D2 · H5):
+    // installation-wide worker heartbeats (no tenant data). Only the three worker DB roles
+    // (momo_relay, momo_worker, momo_notifier) hold SELECT/INSERT/UPDATE (no DELETE/TRUNCATE);
+    // momo_app holds SELECT only; all other runtime roles hold nothing.
+    let worker_heartbeat_drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s:%s has=%s', r.rolname, c.relname, p.priv, \
+                       has_table_privilege(r.rolname, c.oid, p.priv)) \
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+           CROSS JOIN (SELECT rolname FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', \
+                       'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory')) AS r \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv) \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = 'worker_heartbeat' \
+            AND has_table_privilege(r.rolname, c.oid, p.priv) \
+                IS DISTINCT FROM ( \
+                  (r.rolname = 'momo_app' AND p.priv = 'SELECT') \
+                  OR (r.rolname IN ('momo_relay', 'momo_worker', 'momo_notifier') \
+                      AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
+                ) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("worker heartbeat privilege scan");
+    let worker_heartbeat_tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \
+            AND c.relname = 'worker_heartbeat'",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("worker heartbeat table count");
     // `event-subscription-delivery-lockdown` (bootstrap_runtime_roles.sql, #6746 security review r1 M1):
     // the outbound delivery log. `momo_app` reads it and inserts the pending line of a test or a
     // re-delivery (SELECT/INSERT); `momo_relay`, the webhook sender's credential, advances and purges
@@ -2597,6 +2629,15 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
         dev_access_policy_drift.is_empty(),
         "workspace_dev_access_policy privileges drifted from the lockdown (momo_app alone holds SELECT/INSERT/UPDATE): \
          {dev_access_policy_drift:?}"
+    );
+    assert_eq!(
+        worker_heartbeat_tables, 1,
+        "the scan must actually see worker_heartbeat, or it proves nothing"
+    );
+    assert!(
+        worker_heartbeat_drift.is_empty(),
+        "worker_heartbeat privileges drifted from the lockdown (momo_app=SELECT; momo_relay/momo_worker/momo_notifier=SELECT/INSERT/UPDATE; others=none): \
+         {worker_heartbeat_drift:?}"
     );
     assert_eq!(
         delivery_log_tables, 1,

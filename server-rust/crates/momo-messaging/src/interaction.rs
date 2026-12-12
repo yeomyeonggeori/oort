@@ -197,6 +197,11 @@ pub enum InteractionRefused {
     /// arbitrate between a marked ending and a `streaming: true` beside it.
     #[error("stream outcome may only accompany the final slice")]
     StreamOutcomeNotFinal,
+    /// ADR-0229 R22 (#6666): the message lives in an archived public or private channel. Judged
+    /// after [`lock_and_authorize`] (so a non-member keeps [`InteractionRefused::NotAMember`]),
+    /// for edits, streamed slices and both reaction verbs.
+    #[error("this channel is archived and takes no new writes")]
+    ChannelArchived,
 }
 
 /// The row-locked message an interaction is about to act on (Swift
@@ -593,6 +598,25 @@ async fn lock_and_authorize(
     Ok(Ok(locked))
 }
 
+/// ADR-0229 R22 (#6666): [`lock_and_authorize`], then refuse when the message's channel is an
+/// archived public or private channel. The edit, the streamed slice and both reaction verbs come
+/// through here; delete and pin keep [`lock_and_authorize`] (not writes of something new).
+async fn lock_and_authorize_write(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Result<LockedMessage, InteractionRefused>, DbError> {
+    let locked = match lock_and_authorize(&mut *conn, message_id, actor_member_id).await? {
+        Ok(locked) => locked,
+        Err(refused) => return Ok(Err(refused)),
+    };
+    if crate::archive_guard::channel_archived_key_share_in_tx(&mut *conn, locked.channel_id).await?
+    {
+        return Ok(Err(InteractionRefused::ChannelArchived));
+    }
+    Ok(Ok(locked))
+}
+
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` — rewrite a message's body.
 ///
 /// Author-only, and the check is here rather than in the route because it is a
@@ -620,7 +644,7 @@ pub async fn edit_message_in_tx(
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
     }
-    let locked = match lock_and_authorize(&mut *conn, message_id, actor_member_id).await? {
+    let locked = match lock_and_authorize_write(&mut *conn, message_id, actor_member_id).await? {
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
@@ -1076,7 +1100,7 @@ pub async fn stream_message_body_in_tx(
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
     }
-    let locked = match lock_and_authorize(&mut *conn, message_id, actor_member_id).await? {
+    let locked = match lock_and_authorize_write(&mut *conn, message_id, actor_member_id).await? {
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
@@ -1373,7 +1397,7 @@ pub async fn set_reaction_in_tx(
     emoji: &str,
     action: ReactionAction,
 ) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
-    let locked = match lock_and_authorize(&mut *conn, message_id, member_id).await? {
+    let locked = match lock_and_authorize_write(&mut *conn, message_id, member_id).await? {
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };

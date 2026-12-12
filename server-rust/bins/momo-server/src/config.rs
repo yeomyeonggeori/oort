@@ -19,6 +19,8 @@
 //! is the operator's job (compose/systemd), so no secret is ever read from a file
 //! by this process, and no secret value is ever logged.
 
+use std::time::Duration;
+
 use momo_auth::RefreshProofMode;
 use momo_db::pool::PoolConfig;
 
@@ -80,6 +82,9 @@ pub struct Config {
     /// ADR-0205 D1 — the GitHub App's dedicated master key (optional: absent closes only the
     /// GitHub surface with a 503).
     pub github: GithubAppSettings,
+    /// ADR-0234 D1 · H2 (#6713) — installation status endpoint (`GET /v1/status`). Default off;
+    /// `OORT_STATUS_ENABLED=true` opens it and `OORT_STATUS_TOKEN` enables detailed output.
+    pub status: StatusSettings,
     /// ADR-0203 — the operator's declaration about a co-hosted agent.
     pub cohosted: CohostedAgentConfig,
     /// #4079: the Hermes login relay (`HERMES_LOGIN_RELAY_URL` + `HERMES_LOGIN_RELAY_KEY`).
@@ -3318,6 +3323,259 @@ impl ModelVaultSealClientConfig {
     }
 }
 
+/// Default public `GET /v1/status` response cache TTL (seconds, ADR-0234 P1).
+pub const DEFAULT_STATUS_CACHE_SECONDS: u64 = 5;
+
+/// Default failed `X-Oort-Status-Token` attempts allowed per IP per rate-limit window
+/// before answering `429 Too Many Requests` (ADR-0234 D1 · H2).
+pub const DEFAULT_STATUS_FAILED_TOKEN_PER_IP_LIMIT: u32 = 10;
+
+/// Minimum length in bytes for `OORT_STATUS_TOKEN` (256-bit / 32-byte floor, ADR-0234 D1 · H2).
+pub const MIN_STATUS_TOKEN_BYTES: usize = 32;
+
+/// Maximum length in bytes for `OORT_STATUS_TOKEN` (bounds constant-time header comparison).
+pub const MAX_STATUS_TOKEN_BYTES: usize = 256;
+
+/// Minimum distinct ASCII characters required in `OORT_STATUS_TOKEN` to reject low-entropy
+/// repetitions like `"a".repeat(64)`.
+pub const MIN_STATUS_TOKEN_DISTINCT_BYTES: usize = 8;
+
+/// Environment variable naming the workers this installation deliberately does not run
+/// (comma-separated closed names: `webhook-sender`, `notifier`, `agent-worker`). A listed worker
+/// is left out of the health judgment: its missing or stale heartbeat row shows as `inactive`
+/// (off) and never counts as an outage. `relay` carries the core message path and can never be
+/// listed (review M2 · #6713).
+pub const STATUS_DISABLED_WORKERS_ENV: &str = "OORT_STATUS_DISABLED_WORKERS";
+
+/// Parse [`STATUS_DISABLED_WORKERS_ENV`]. Blank entries are ignored; an unknown name or `relay`
+/// is a boot error so a typo never silently hides an outage.
+pub fn parse_status_disabled_workers(
+    raw: Option<&str>,
+) -> Result<std::collections::BTreeSet<momo_db::WorkerService>, &'static str> {
+    let mut out = std::collections::BTreeSet::new();
+    for entry in raw.unwrap_or_default().split(',') {
+        let name = entry.trim();
+        if name.is_empty() {
+            continue;
+        }
+        match momo_db::WorkerService::parse(name) {
+            Some(momo_db::WorkerService::Relay) => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS must not list relay (the core message path)",
+                );
+            }
+            Some(service) => {
+                out.insert(service);
+            }
+            None => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS accepts only webhook-sender, notifier, agent-worker",
+                );
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// ADR-0234 D1 · H2 (#6713) — installation status endpoint (`GET /v1/status`).
+///
+/// * **Default off (`OORT_STATUS_ENABLED=true` opens it)**: when off, `/v1/status` is not mounted
+///   and answers the exact same 404 as an unknown path.
+/// * **Operator status token (`OORT_STATUS_TOKEN`)**: read-only token passed via
+///   `X-Oort-Status-Token` for detailed component counters. Validated at boot whenever present.
+/// * Held in memory only; [`Debug`] redacts the token.
+#[derive(Clone)]
+pub struct StatusSettings {
+    pub enabled: bool,
+    pub token: Option<String>,
+    pub cache_ttl: Duration,
+    pub stale_after_seconds: i64,
+    pub failed_token_per_ip_limit: u32,
+    pub version: String,
+    /// Workers this installation does not run ([`STATUS_DISABLED_WORKERS_ENV`]).
+    pub disabled_workers: std::collections::BTreeSet<momo_db::WorkerService>,
+    /// Parse failure of [`STATUS_DISABLED_WORKERS_ENV`], surfaced by [`Self::boot_error`].
+    pub disabled_workers_error: Option<&'static str>,
+}
+
+impl Default for StatusSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            token: None,
+            cache_ttl: Duration::from_secs(DEFAULT_STATUS_CACHE_SECONDS),
+            stale_after_seconds: momo_db::DEFAULT_HEARTBEAT_STALE_SECS,
+            failed_token_per_ip_limit: DEFAULT_STATUS_FAILED_TOKEN_PER_IP_LIMIT,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            disabled_workers: std::collections::BTreeSet::new(),
+            disabled_workers_error: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for StatusSettings {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("StatusSettings")
+            .field("enabled", &self.enabled)
+            .field("token_configured", &self.token.is_some())
+            .field("cache_ttl", &self.cache_ttl)
+            .field("stale_after_seconds", &self.stale_after_seconds)
+            .field("failed_token_per_ip_limit", &self.failed_token_per_ip_limit)
+            .field("version", &self.version)
+            .field("disabled_workers", &self.disabled_workers)
+            .field("disabled_workers_error", &self.disabled_workers_error)
+            .finish()
+    }
+}
+
+impl StatusSettings {
+    pub fn from_env() -> Self {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    /// Environment parse separated from process env for deterministic unit testing.
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
+        let enabled = lookup("OORT_STATUS_ENABLED").is_some_and(|v| v.trim() == "true");
+        // Keep raw non-empty value so whitespace / control-byte issues are caught by `boot_error`
+        // rather than silently trimmed. Empty string (compose `${OORT_STATUS_TOKEN:-}`) means unset.
+        let token = lookup("OORT_STATUS_TOKEN").filter(|v| !v.is_empty());
+        let version = resolve_status_version(
+            lookup("MOMO_VERSION").as_deref(),
+            lookup("MOMO_BUILD_SHA").as_deref(),
+        );
+        let (disabled_workers, disabled_workers_error) =
+            match parse_status_disabled_workers(lookup(STATUS_DISABLED_WORKERS_ENV).as_deref()) {
+                Ok(set) => (set, None),
+                Err(message) => (std::collections::BTreeSet::new(), Some(message)),
+            };
+        Self {
+            enabled,
+            token,
+            version,
+            disabled_workers,
+            disabled_workers_error,
+            ..Self::default()
+        }
+    }
+
+    /// Boot-time quality and key-reuse guard (ADR-0234 D1 · H2).
+    ///
+    /// * Absent token is allowed (closes the detailed view with `401` while allowing the
+    ///   unauthenticated two-field summary when `OORT_STATUS_ENABLED=true`).
+    /// * Any configured token must be 32..=256 bytes of printable non-whitespace ASCII, must pass
+    ///   `!is_unsafe_secret`, must have at least 8 distinct characters, and must not reuse any
+    ///   other root secret or master key.
+    #[allow(clippy::too_many_arguments)]
+    pub fn boot_error(
+        &self,
+        jwt_secret: &str,
+        webhook: &WebhookSettings,
+        provider_link_master_key: Option<&str>,
+        github_master_key: Option<&str>,
+        realtime: &RealtimeSettings,
+        ephemeral: &EphemeralSettings,
+        agent_gateway: &AgentGatewaySettings,
+    ) -> Option<&'static str> {
+        if let Some(message) = self.disabled_workers_error {
+            return Some(message);
+        }
+        let token = self.token.as_deref()?;
+        if token.len() < MIN_STATUS_TOKEN_BYTES {
+            return Some("OORT_STATUS_TOKEN must be at least 32 bytes");
+        }
+        if token.len() > MAX_STATUS_TOKEN_BYTES {
+            return Some("OORT_STATUS_TOKEN must be at most 256 bytes");
+        }
+        if !token.bytes().all(|b| b.is_ascii_graphic()) {
+            return Some(
+                "OORT_STATUS_TOKEN must contain only printable ASCII characters without whitespace",
+            );
+        }
+        if is_unsafe_secret(token) {
+            return Some("OORT_STATUS_TOKEN must not use a weak or placeholder value");
+        }
+        let mut seen = [false; 128];
+        let mut distinct = 0usize;
+        for byte in token.bytes() {
+            let idx = byte as usize;
+            if idx < seen.len() && !seen[idx] {
+                seen[idx] = true;
+                distinct += 1;
+            }
+        }
+        if distinct < MIN_STATUS_TOKEN_DISTINCT_BYTES {
+            return Some(
+                "OORT_STATUS_TOKEN has insufficient entropy (too few distinct characters)",
+            );
+        }
+        if !jwt_secret.is_empty() && constant_time_eq(token, jwt_secret) {
+            return Some("OORT_STATUS_TOKEN must not reuse JWT_HMAC");
+        }
+        if !webhook.outbound_master_key.is_empty()
+            && constant_time_eq(token, &webhook.outbound_master_key)
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse OUTBOUND_WEBHOOK_MASTER_KEY");
+        }
+        if !webhook.ingress_master_key.is_empty()
+            && constant_time_eq(token, &webhook.ingress_master_key)
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse WEBHOOK_INGRESS_MASTER_KEY");
+        }
+        if provider_link_master_key
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse PROVIDER_LINK_MASTER_KEY");
+        }
+        if github_master_key.is_some_and(|key| !key.is_empty() && constant_time_eq(token, key)) {
+            return Some("OORT_STATUS_TOKEN must not reuse GITHUB_APP_MASTER_KEY");
+        }
+        if realtime
+            .cent_token_hmac
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_TOKEN_HMAC");
+        }
+        if realtime
+            .cent_proxy_secret
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_PROXY_SECRET");
+        }
+        if ephemeral
+            .cent_api_key
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_API_KEY");
+        }
+        if !agent_gateway.secret.is_empty() && constant_time_eq(token, &agent_gateway.secret) {
+            return Some("OORT_STATUS_TOKEN must not reuse MOMO_AGENT_GATEWAY_SECRET");
+        }
+        None
+    }
+}
+
+fn sanitize_status_version(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 64
+        || trimmed.eq_ignore_ascii_case("unknown")
+        || !trimmed.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn resolve_status_version(momo_version: Option<&str>, build_sha: Option<&str>) -> String {
+    sanitize_status_version(momo_version)
+        .or_else(|| sanitize_status_version(build_sha))
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+}
+
 /// `PLATFORM_ADMIN_EMAILS` → lowercased, comma-split, blanks dropped.
 fn platform_admin_emails_from_env() -> Vec<String> {
     env("PLATFORM_ADMIN_EMAILS")
@@ -3703,6 +3961,22 @@ impl Config {
             return Err(ConfigError::InvalidSecurity(message));
         }
 
+        let ephemeral = EphemeralSettings::from_env();
+
+        // ADR-0234 D1 · H2 (#6713): installation status token quality and reuse guard.
+        let status = StatusSettings::from_env();
+        if let Some(message) = status.boot_error(
+            &jwt_secret,
+            &webhook,
+            settings.provider_link_master_key.as_deref(),
+            github.master_key.as_deref(),
+            &realtime,
+            &ephemeral,
+            &agent_gateway,
+        ) {
+            return Err(ConfigError::InvalidSecurity(message));
+        }
+
         // ADR-0151: the one Drive misconfiguration that is fatal — see
         // [`DriveSettings::boot_error`] for why a *missing* archive is not.
         let drive = DriveSettings::from_env();
@@ -3753,6 +4027,7 @@ impl Config {
             realtime,
             settings,
             github,
+            status,
             cohosted,
             login_relay,
             rate_limit: RateLimitConfig::from_env(),
@@ -3771,7 +4046,7 @@ impl Config {
             // on the two routes — the same posture as every other subsystem
             // here, and byte-for-byte today's behaviour for a deployment that
             // does not update its env block.
-            ephemeral: EphemeralSettings::from_env(),
+            ephemeral,
             // #1222 / ADR-0004 증보 4: validated above, because unlike every
             // other subsystem here an absent value cannot mean "closed" — a
             // webhook secret is *derived*, so a defaulted key silently changes

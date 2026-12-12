@@ -1482,6 +1482,53 @@ BEGIN
 END $$;
 -- END dev-access-policy-lockdown
 
+-- BEGIN worker-heartbeat-lockdown (#6713; ADR-0234 D2 · H5). Identical in the worker_heartbeat
+-- migration, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql;
+-- tests compare the text between the markers. Only the three worker DB roles (momo_relay,
+-- momo_worker, momo_notifier) may upsert their own row (SELECT, INSERT, UPDATE — no DELETE or
+-- TRUNCATE); the RLS-bound API role (momo_app) holds SELECT only so GET /v1/status can read
+-- heartbeats without gaining write privileges on a non-tenant table. Every other runtime role
+-- (momo_platform_admin, momo_helper_read, momo_memory) and PUBLIC hold zero privileges.
+-- Idempotent and order-proof: a pass before the table or roles exist finishes what it can, and
+-- the pass after lands the rest.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.worker_heartbeat') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.worker_heartbeat FROM PUBLIC;
+  FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+    IF has_table_privilege('public', 'public.worker_heartbeat', p) THEN
+      RAISE EXCEPTION 'PUBLIC must not hold % on worker_heartbeat', p;
+    END IF;
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE r
+      WHEN 'momo_app' THEN ARRAY['SELECT']
+      WHEN 'momo_relay' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN 'momo_worker' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN 'momo_notifier' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.worker_heartbeat FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.worker_heartbeat TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.worker_heartbeat', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on worker_heartbeat',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END worker-heartbeat-lockdown
+
 -- BEGIN event-subscription-delivery-lockdown (#6746 security review r1 M1). Identical in the
 -- event_subscription_delivery migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The

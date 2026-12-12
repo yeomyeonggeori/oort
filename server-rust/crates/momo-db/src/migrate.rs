@@ -311,8 +311,9 @@ mod tests {
 
     /// Migrations up to and including this number are published: every number
     /// from 001 to here must stay on disk, and every file above it must open
-    /// with a one-line summary comment. It moves at promotion only — a PR that
-    /// adds a migration leaves this file untouched (#6810).
+    /// with a one-line summary comment. Above it a PR may leave a gap — the
+    /// integrator closes it at landing (#6835). It moves at promotion only — a
+    /// PR that adds a migration leaves this file untouched (#6810).
     const PUBLISHED_MIGRATION_FLOOR: i64 = 217;
 
     /// A one-line summary comment: `-- ` followed by text with at least one
@@ -322,6 +323,13 @@ mod tests {
             .trim_end()
             .strip_prefix("-- ")
             .is_some_and(|text| text.chars().any(char::is_alphabetic))
+    }
+
+    /// `NNN_`: exactly three ASCII digits before the first underscore.
+    fn has_three_digit_prefix(name: &str) -> bool {
+        name.split_once('_').is_some_and(|(prefix, _)| {
+            prefix.len() == 3 && prefix.bytes().all(|b| b.is_ascii_digit())
+        })
     }
 
     /// Every structural rule of the migration set, computed from `dir` alone.
@@ -346,20 +354,23 @@ mod tests {
         let mut versions: Vec<i64> = migrations.iter().map(|m| m.version).collect();
         versions.dedup();
         let max = versions.last().copied().unwrap_or(0);
-        let expected: Vec<i64> = (1..=max).collect();
-        if versions != expected {
-            let missing: Vec<i64> = expected
-                .iter()
-                .filter(|version| !versions.contains(version))
-                .copied()
-                .collect();
-            let unexpected: Vec<i64> = versions
-                .iter()
-                .filter(|version| **version < 1)
-                .copied()
-                .collect();
+
+        // Contiguity is required up to the published floor only. Above it a PR
+        // may hold a gap (a lower number still open in another PR); the
+        // integrator closes it at landing with
+        // `scripts/check_migration_numbers.sh --contiguous` (#6835).
+        let missing: Vec<i64> = (1..=floor)
+            .filter(|version| !versions.contains(version))
+            .collect();
+        let unexpected: Vec<i64> = versions
+            .iter()
+            .filter(|version| **version < 1)
+            .copied()
+            .collect();
+        if !missing.is_empty() || !unexpected.is_empty() {
             problems.push(format!(
-                "not contiguous from 001 to {max}: missing {missing:?}, below 001 {unexpected:?}"
+                "not contiguous from 001 to the published floor {floor}: \
+                 missing {missing:?}, below 001 {unexpected:?}"
             ));
         }
 
@@ -376,6 +387,35 @@ mod tests {
                 first.name
             )),
             None => problems.push(format!("no migrations under {}", dir.display())),
+        }
+
+        // Above the floor: a three-digit prefix, and names in ascending byte
+        // order. `scripts/migrate.sh` applies by `LANG=C sort` on the name while
+        // this runner applies by number; the two orders agree only while every
+        // name sorts after the one numbered before it.
+        // Files sharing a number are the duplicate rule's, not this one's, so
+        // the comparison is with the last file of a smaller number.
+        let mut previous: Option<&Migration> = migrations.iter().rev().find(|m| m.version <= floor);
+        for migration in migrations.iter().filter(|m| m.version > floor) {
+            if !has_three_digit_prefix(&migration.name) {
+                problems.push(format!(
+                    "{} is above the published floor {floor} and must use a three-digit \
+                     number (`NNN_name.sql`)",
+                    migration.name
+                ));
+            }
+            if let Some(previous) = previous.filter(|p| p.version < migration.version) {
+                if migration.name <= previous.name {
+                    problems.push(format!(
+                        "{} is above the published floor {floor} and must sort after {} \
+                         by name, the order scripts/migrate.sh applies",
+                        migration.name, previous.name
+                    ));
+                }
+            }
+            if previous.is_none_or(|p| p.version < migration.version) {
+                previous = Some(migration);
+            }
         }
 
         for migration in migrations.iter().filter(|m| m.version > floor) {
@@ -398,16 +438,20 @@ mod tests {
     }
 
     /// Structural conformance without a DB, computed from the directory: no two
-    /// files share a number, the set is contiguous from `001_init`, it reaches
-    /// [`PUBLISHED_MIGRATION_FLOOR`], and every file above the floor opens with
-    /// a one-line summary comment. Nothing here names a count or a last file, so
-    /// a PR that adds a migration does not touch this file.
+    /// files share a number, the set starts at `001_init` and is contiguous up
+    /// to [`PUBLISHED_MIGRATION_FLOOR`], and every file above the floor has a
+    /// three-digit number, sorts after the one before it by name and opens with
+    /// a one-line summary comment. Above the floor a gap is allowed (#6835).
+    /// Nothing here names a count or a last file, so a PR that adds a migration
+    /// does not touch this file.
     ///
     /// What the old hard-coded form (`001..=N` plus the last file name) caught,
     /// and where it is caught now:
     ///   * two files claiming one number — here, and
     ///     `scripts/check_migration_numbers.sh` (run by `scripts/migrate.sh`);
-    ///   * a file dropped from the middle — here (contiguity);
+    ///   * a file dropped from the middle at or below the floor — here
+    ///     (contiguity); above the floor —
+    ///     `scripts/check_migration_numbers.sh --contiguous` on the merged tree;
     ///   * a file dropped at or below the floor — here (floor);
     ///   * a file renamed, deleted or edited, or a new number not above the
     ///     track's highest — `scripts/check_migration_numbers.sh --base <ref>`.
@@ -483,8 +527,9 @@ mod tests {
         );
         assert_red(&dup, "duplicate migration number 2");
 
-        // A gap in the middle.
-        let gap = problems_for("gap", 2, &[base[0], base[1], ("004_four.sql", "-- four\n")]);
+        // A gap in the middle, at or below the floor (#6835: above the floor a
+        // gap is green, see `above_the_floor_gaps_pass_and_collisions_fail`).
+        let gap = problems_for("gap", 4, &[base[0], base[1], ("004_four.sql", BANNER)]);
         assert_red(&gap, "missing [3]");
 
         // A file at or below the floor dropped from the end.
@@ -516,6 +561,87 @@ mod tests {
             ],
         );
         assert!(summary.is_empty(), "{summary:#?}");
+    }
+
+    /// #6835: above the floor only collisions, three-digit numbers and name
+    /// order are enforced; a gap there is green. At or below the floor the
+    /// contiguity rule is unchanged.
+    #[test]
+    fn above_the_floor_gaps_pass_and_collisions_fail() {
+        let base = [("001_init.sql", BANNER), ("002_two.sql", BANNER)];
+
+        // (가) A gap above the floor: green.
+        let gap = problems_for(
+            "above-gap",
+            2,
+            &[base[0], base[1], ("004_four.sql", "-- four\n")],
+        );
+        assert!(gap.is_empty(), "{gap:#?}");
+        let wide_gap = problems_for(
+            "above-wide-gap",
+            2,
+            &[
+                base[0],
+                base[1],
+                ("003_three.sql", "-- three\n"),
+                ("007_seven.sql", "-- seven\n"),
+            ],
+        );
+        assert!(wide_gap.is_empty(), "{wide_gap:#?}");
+
+        // (나) Two files on one number above the floor, with a gap below them.
+        let collision = problems_for(
+            "above-dup",
+            2,
+            &[
+                base[0],
+                base[1],
+                ("004_a.sql", "-- a\n"),
+                ("004_b.sql", "-- b\n"),
+            ],
+        );
+        assert_red(&collision, "duplicate migration number 4");
+
+        // (다) A gap at or below the floor stays red.
+        let below = problems_for("below-gap", 3, &[base[0], ("003_three.sql", BANNER)]);
+        assert_red(&below, "missing [2]");
+
+        // Not three digits above the floor: red, with or without a gap.
+        let short = problems_for(
+            "above-short",
+            2,
+            &[base[0], base[1], ("03_x.sql", "-- x\n")],
+        );
+        assert_red(
+            &short,
+            "03_x.sql is above the published floor 2 and must use a three-digit",
+        );
+        let long = problems_for(
+            "above-long",
+            2,
+            &[base[0], base[1], ("1000_x.sql", "-- x\n")],
+        );
+        assert_red(
+            &long,
+            "1000_x.sql is above the published floor 2 and must use a three-digit",
+        );
+
+        // Name order: `1000_x` sorts before `999_y` by name though it is the
+        // larger number — scripts/migrate.sh would apply it first.
+        let order = problems_for(
+            "above-order",
+            2,
+            &[
+                base[0],
+                base[1],
+                ("999_y.sql", "-- y\n"),
+                ("1000_x.sql", "-- x\n"),
+            ],
+        );
+        assert_red(
+            &order,
+            "1000_x.sql is above the published floor 2 and must sort after 999_y.sql",
+        );
     }
 
     #[test]

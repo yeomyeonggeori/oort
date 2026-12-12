@@ -38,6 +38,8 @@ mod drive_upload_edge;
 mod event_subscription_delivery_gates;
 #[path = "unit_suite/file_collections_gates.rs"]
 mod file_collections_gates;
+#[path = "unit_suite/installation_status_gates.rs"]
+mod installation_status_gates;
 #[path = "unit_suite/permission_matrix_contract.rs"]
 mod permission_matrix_contract;
 #[path = "unit_suite/presence_activity_gates.rs"]
