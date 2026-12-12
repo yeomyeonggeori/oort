@@ -737,6 +737,74 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
   const measureBubble = (width: number) =>
     fireEvent(screen.getByTestId('message-bubble'), 'layout', {nativeEvent: {layout: {width}}});
 
+  describe.each([
+    {width: 320, author: SELF, side: '내 글'},
+    {width: 320, author: OTHER, side: '받은 글'},
+    {width: 393, author: SELF, side: '내 글'},
+    {width: 393, author: OTHER, side: '받은 글'},
+  ])('A-4 · R-7 폭 $width, $side', ({width, author}) => {
+    it.each([5, 11])('사진 아래 링크 카드 폭으로 반응 %i개를 한 줄에 놓는다', async count => {
+      setWidth(width);
+      const url = 'https://example.com/post';
+      const m = message(1, author, `[x](${url})`, BASE);
+      const keys = Array.from('👍🎉👏🚀🙂💡🍎🌱🔥🎯✨').slice(0, count);
+      const reactions = {[m.id]: Object.fromEntries(keys.map(key => [key, [OTHER]]))};
+      // 카드가 뜨면 본문은 더 재지 않는다. 같은 행에 짧은 본문의 측정값을 먼저 남긴다.
+      const {rerenderAsync} = render(timeline([m], {reactions}));
+      const bodyWidth = 45;
+      measureBubble(bodyWidth);
+      expect(screen.getAllByTestId(/^reaction-chip-/)).toHaveLength(3);
+      expect(screen.getByText('+' + (count - 3))).toBeTruthy();
+
+      const plan = jest.spyOn(pillLayout, 'reactionLayout');
+      try {
+        await rerenderAsync(timeline([{...m, attachments: photos(3)}], {
+          reactions,
+          unfurls: {[m.id]: [{id: 'u', messageId: m.id, url, status: 'ok', title: 'x', domain: 'example.com'}]},
+        }));
+        const cardWidth = flat(screen.getByTestId('unfurl-group').props.style).width;
+        expect(cardWidth).toBeGreaterThan(bodyWidth);
+        expect(plan).toHaveBeenLastCalledWith(expect.objectContaining({bubbleWidth: cardWidth, expanded: false}));
+
+        // R-1 · R-7: 한 명씩 누른 알약은 틈까지 29, 더 보기는 31 + 양쪽 2, 사이 간격은 2다.
+        const room = cardWidth - 2 * (author === SELF ? 8 : 5);
+        const gap = 2;
+        const step = 29 + gap;
+        const more = 31 + 2 * 2;
+        const fits = count * step - gap <= room;
+        expect(fits).toBe(count === 5);
+        const shown = fits ? count : Math.floor((room - more) / step);
+        const checkFolded = () => {
+          const blocks = screen.getAllByTestId(/^(message-bubble|attachment-image-group|unfurl-group|reaction-chips)$/);
+          expect(blocks.map(node => node.props.testID)).toEqual([
+            'message-bubble', 'attachment-image-group', 'unfurl-group', 'reaction-chips',
+          ]);
+          const strip = screen.getByTestId('reaction-chips');
+          const style = flat(strip.props.style);
+          expect(style.flexDirection).toBe('row');
+          expect(style.flexWrap ?? 'nowrap').toBe('nowrap');
+          expect(within(strip).getAllByTestId(/^reaction-chip-/)).toHaveLength(shown);
+          if (fits) {
+            expect(screen.queryByTestId('reaction-fold')).toBeNull();
+          } else {
+            const fold = within(strip).getByTestId('reaction-fold');
+            expect(within(fold).getByText('+' + (count - shown))).toBeTruthy();
+          }
+        };
+        checkFolded();
+        if (fits) return;
+        fireEvent.press(screen.getByTestId('reaction-fold'));
+        expect(screen.getByTestId('reaction-fold').props.accessibilityState.expanded).toBe(true);
+        expect(screen.getAllByTestId(/^reaction-chip-/)).toHaveLength(count);
+        for (const key of keys) expect(screen.getByTestId('reaction-chip-' + key)).toBeTruthy();
+        fireEvent.press(screen.getByTestId('reaction-fold'));
+        checkFolded();
+      } finally {
+        plan.mockRestore();
+      }
+    });
+  });
+
   it.each([OTHER, SELF])('R-6: %s, 평소 자리와 가운데, 넘치면 시각을 올린다', author => {
     const first = message(1, author, 'x', BASE);
     const view = (many: boolean) => timeline([first], {reactions: {[first.id]:
