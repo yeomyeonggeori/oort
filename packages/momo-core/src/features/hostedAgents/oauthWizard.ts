@@ -2,7 +2,13 @@ import { hostedConnectionListRow } from "./listRow";
 import type { HostedAgentConnection } from "./model";
 
 type WizardInput =
-  | { oauthAvailable: boolean; method?: "address" | "credential"; creating?: boolean }
+  | {
+      oauthAvailable: boolean;
+      method?: "address" | "credential";
+      creating?: boolean;
+      /** X-1b: the server's answer is still being read. X-1d: reading it failed (credential stays open). */
+      check?: "reading" | "failed";
+    }
   | {
       connection: HostedAgentConnection;
       address?: "copy" | "copied"; // Omit after paste or when reopening from the list.
@@ -13,12 +19,15 @@ type WizardInput =
 export function hostedOauthWizard(input: WizardInput) {
   if (!("connection" in input)) {
     if (input.method === "credential") return { step: "credential" } as const;
+    const check = input.oauthAvailable ? "ready" : input.check ?? "ready";
     if (input.oauthAvailable && input.method === "address") {
       return { step: "name", primary: "getAddress", canGoBack: !input.creating } as const;
     }
+    // X-1b has nothing to pick yet; X-1d keeps the credential path open whatever failed.
     return {
-      step: "method", primary: "continue", canGoBack: false,
-      methods: input.oauthAvailable ? ["address", "credential"] : ["credential"],
+      step: "method", primary: "continue", canGoBack: false, check,
+      canContinue: check !== "reading",
+      methods: check === "reading" ? [] : input.oauthAvailable ? ["address", "credential"] : ["credential"],
     } as const;
   }
 
@@ -56,14 +65,15 @@ export function hostedOauthWizard(input: WizardInput) {
   return { ...time, step: "waiting", primary: "check", canGoBack: false } as const;
 }
 
-export const hostedOauthPoll = { intervalMs: 30_000, maxAttempts: 30 } as const;
+// Same cadence as the credential wizard's single-connection poll. There is no attempt cap:
+// "waiting" exists only before the consent deadline (the wizard answers "expired" after it), so
+// the deadline is the cap. "finishing" has no deadline, like the credential wizard's wait.
+export const hostedOauthPoll = { intervalMs: 5_000 } as const;
 
 export function hostedOauthPollDelay(
   step: ReturnType<typeof hostedOauthWizard>["step"],
   open: boolean,
-  visible: boolean,
-  attempts: number
+  visible: boolean
 ) {
-  return open && visible && (step === "waiting" || step === "finishing") &&
-    attempts < hostedOauthPoll.maxAttempts ? hostedOauthPoll.intervalMs : 0;
+  return open && visible && (step === "waiting" || step === "finishing") ? hostedOauthPoll.intervalMs : 0;
 }

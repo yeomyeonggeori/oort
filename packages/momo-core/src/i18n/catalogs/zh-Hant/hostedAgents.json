@@ -29,6 +29,7 @@
   "hostedAgents.oauthAddress.lead": "只需搬運這一行網址。",
   "hostedAgents.oauthAddress.copy": "複製網址",
   "hostedAgents.oauthAddress.copied": "已複製",
+  "hostedAgents.oauthAddress.copyFailed": "無法複製地址。請選取地址文字後自行複製。",
   "hostedAgents.oauthAddress.todoTitle": "在對方服務中要做的事",
   "hostedAgents.oauthAddress.todoOpen": "在設定中開啟「新增連接器(MCP 伺服器)」。",
   "hostedAgents.oauthAddress.todoPaste": "貼到網址欄。如果要求選擇驗證方式，請選 OAuth。",

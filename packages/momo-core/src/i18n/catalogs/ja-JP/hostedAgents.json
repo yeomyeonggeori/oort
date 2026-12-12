@@ -29,6 +29,7 @@
   "hostedAgents.oauthAddress.lead": "移すのはこのアドレス1行だけです。",
   "hostedAgents.oauthAddress.copy": "アドレスをコピー",
   "hostedAgents.oauthAddress.copied": "コピーしました",
+  "hostedAgents.oauthAddress.copyFailed": "アドレスをコピーできませんでした。アドレスの文字を選んで自分でコピーしてください。",
   "hostedAgents.oauthAddress.todoTitle": "相手のサービスですること",
   "hostedAgents.oauthAddress.todoOpen": "設定で「コネクタ(MCP サーバー)を追加」を開きます。",
   "hostedAgents.oauthAddress.todoPaste": "アドレス欄に貼り付けます。認証方式を聞かれたら OAuth です。",

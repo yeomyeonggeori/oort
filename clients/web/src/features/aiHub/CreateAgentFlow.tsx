@@ -134,23 +134,31 @@ export function CreateAgentFlow({
   const externalProvided = isExternalProvided();
   // 서버가 주소 연결을 쓸 수 있다고 알려 준 때만 새 흐름이 선다. 모르거나 못 쓰면 지금 흐름 그대로다.
   const { workspaceId } = useSession();
+  // 목록과 같은 캐시를 읽는다: 목록이 이미 있으면 요청 0(#6952).
   const oauthQuery = useQuery({
     ...hostedOauthAvailableQuery(workspaceId),
-    enabled: open && mayCreate && externalProvided,
+    enabled: (open || flow === "external") && mayCreate && externalProvided,
+    // 목록이 이미 있으면 그 값을 쓴다(낡았다고 다시 읽지 않는다). 다시 읽는 길은 X-1d의 「다시 확인」 하나다.
+    staleTime: Infinity,
   });
-  const oauthAvailable = oauthQuery.data === true;
-  // 값을 읽는 동안에는 「다른 곳에서 도는 에이전트」를 고르지 못한다: 읽기 전에 골라 옛 흐름으로 새지 않게(#6917).
-  const oauthReading = open && mayCreate && externalProvided && oauthQuery.isLoading;
+  // 읽는 중이면 X-1b, 읽지 못했으면 X-1d로 새 창을 연다(#6952). 못 쓴다고 읽었거나, 오프라인이라
+  // 읽기가 멈춰 있으면 지금 흐름(연결 값) 그대로다.
+  // 읽지 못한 뒤 「다시 확인」하는 동안은 X-1d 그대로 둔다(띠의 단추가 돌고, 초점이 사라지지 않게).
+  // (다시 읽기가 시작되면 react-query는 값 없는 쿼리의 오류를 지우므로, 한 번이라도 실패했는지는 errorUpdateCount로 본다.)
+  const oauthCheck = oauthQuery.data === true ? "ready"
+    : oauthQuery.data === undefined && (oauthQuery.isError || oauthQuery.errorUpdateCount > 0) ? "failed"
+    : oauthQuery.data === undefined && oauthQuery.isFetching ? "reading" : "off";
   const [oauth, setOauth] = useState(false);
   const options = createKindOptions(formatMessage, { mayCreate, externalProvided });
 
   const choose = (id: CreateKindId) => {
-    if (id === "external" && oauthReading) return;
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     onOpenChange(false);
-    setOauth(id === "external" && oauthAvailable);
+    setOauth(id === "external" && oauthCheck !== "off");
     setFlow(id);
   };
+  // 읽기가 「못 씀」으로 끝나면 X-1c: 새 창은 내려가고 지금 흐름이 선다.
+  const oauthOpen = flow === "external" && oauth && oauthQuery.data !== false;
 
   return (
     <>
@@ -185,7 +193,7 @@ export function CreateAgentFlow({
         onCreated={(created) => onCreated?.(created)}
       />
       <ExternalPresetPicker
-        open={flow === "external" && !oauth && externalLaunch === null}
+        open={flow === "external" && !oauthOpen && externalLaunch === null}
         onOpenChange={(next) => {
           if (!next) setFlow(null);
         }}
@@ -193,7 +201,10 @@ export function CreateAgentFlow({
         opener={opener ?? openerRef.current}
       />
       <OauthConnectDialog
-        open={flow === "external" && oauth}
+        open={oauthOpen}
+        check={oauthCheck === "ready" ? undefined : oauthCheck === "failed" ? "failed" : "reading"}
+        onRecheck={() => void oauthQuery.refetch()}
+        rechecking={oauthCheck === "failed" && oauthQuery.isFetching}
         onOpenChange={(next) => {
           if (!next) setFlow(null);
         }}

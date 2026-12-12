@@ -1,3 +1,6 @@
+import {readStoredSend, writeStoredSend} from '../src/features/conversation/failedSends';
+import {stopSendLine} from '../src/features/conversation/sendLine';
+import {channelDraftKey, readDraft, saveDraft, threadDraftKey} from '../src/features/conversation/drafts';
 import {
   CHANNEL_COPY_FAILURE_KEY,
   CHANNEL_LEAVE_KEY,
@@ -1756,6 +1759,77 @@ describe('화면 — 채널 목록을 모르는 동안과 대화가 바뀔 때 (
     const view = render(tree(which));
     return {view, tree};
   }
+
+  function storeRejectedReply() {
+    const rootId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+    const body = '다시 쓸 답글';
+    const now = Date.now();
+    const channelId = WORLD.general;
+    saveDraft(channelDraftKey(channelId), '대화 초안', now, channelId);
+    expect(writeStoredSend(WS, {
+      row: {clientMsgId: 'reply', channelId, rootId, authorMemberId: SELF_ID, body, status: 'failed', sinceSeq: null, createdAtMs: now},
+      kind: 'rejected', atMs: now,
+      send: {firstSentAt: now, attempts: 1, serverErrors: 0, state: 'rejected', reason: 'forbidden', owner: 'phone', aliveAt: now},
+    })).toBe(true);
+    return {rootId, body, now, channelId};
+  }
+
+  it.each([403, 404])('연필로 연 스레드가 %i로 거절되면 실패 줄과 대화 초안을 남긴다', async status => {
+    installFetch();
+    const {rootId, body, channelId} = storeRejectedReply();
+    const real = globalThis.fetch as unknown as jest.Mock;
+    const base = real.getMockImplementation() as (url: string, init?: unknown) => Promise<Response>;
+    real.mockImplementation(async (url: string, init?: unknown) =>
+      url.includes(`/messages/${rootId}/replies`) ? jsonResponse(status, {}) : base(url, init),
+    );
+    const {view} = mountScreen(jest.fn());
+    try {
+      fireEvent.press(await screen.findByTestId('pending-pencil'));
+      const error = await screen.findByTestId('thread-error');
+      expect(readStoredSend('reply')?.row.body).toBe(body);
+      expect(readDraft(threadDraftKey(rootId))).toBe('');
+      expect(readDraft(channelDraftKey(channelId))).toBe('대화 초안');
+      expect(screen.getByTestId('pending-pencil', {includeHiddenElements: true})).toBeEnabled();
+      expect(within(error).getByText(koFormat(status === 403
+        ? 'timeline.workRecord.failureNotAuthorized'
+        : 'timeline.actionFailure.replyOriginalNotFound'))).toBeTruthy();
+
+      real.mockImplementation(base);
+      fireEvent.press(screen.getByTestId('thread-error-retry'));
+      await waitFor(() => expect(screen.getByTestId('composer-input').props.value).toBe(body));
+      expect(readStoredSend('reply')).toBeNull();
+      expect(readDraft(channelDraftKey(channelId))).toBe('대화 초안');
+    } finally {
+      view.unmount();
+      stopSendLine();
+    }
+  });
+
+  it('거절된 답글의 연필은 대화 초안을 보존하고 원글이 아직 없어도 스레드 입력창을 연다', async () => {
+    installFetch();
+    const {rootId, body, now, channelId} = storeRejectedReply();
+    const {view} = mountScreen(jest.fn());
+    try {
+      const pencil = await screen.findByTestId('pending-pencil');
+      act(() => saveDraft(threadDraftKey(rootId), '기존 답글', now, channelId));
+      expect(pencil).toBeDisabled();
+      fireEvent.press(pencil);
+      expect(screen.queryByTestId('thread-title')).toBeNull();
+      expect(readDraft(threadDraftKey(rootId))).toBe('기존 답글');
+      act(() => saveDraft(threadDraftKey(rootId), '', now, channelId));
+      fireEvent.press(pencil);
+      await screen.findByTestId('thread-title');
+      await waitFor(() => expect(screen.getByTestId('composer-input').props.value).toBe(body));
+      expect(readDraft(threadDraftKey(rootId))).toBe(body);
+      expect(await screen.findByText(koFormat('timeline.actionFailure.replyOriginalNotFound'))).toBeTruthy();
+      expect(screen.queryByText(koFormat('timeline.emptyChannel.channelHeadline'))).toBeNull();
+      expect(readDraft(channelDraftKey(channelId))).toBe('대화 초안');
+      expect(screen.queryByTestId('pending-pencil', {includeHiddenElements: true})).toBeNull();
+    } finally {
+      view.unmount();
+      stopSendLine();
+    }
+  });
 
   it('채널 목록이 이 대화를 모르면 ⋮ 는 그래도 열린다 — 고정 목록만 서고 정보·알림·닫기·나가기는 없다, 머리는 이름만이다', async () => {
     installFetch({serverClosure: true});

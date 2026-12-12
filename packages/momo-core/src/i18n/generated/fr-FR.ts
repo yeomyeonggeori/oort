@@ -3812,6 +3812,12 @@ export const catalog: MessageCatalog = {
       "value": "Copier l'adresse"
     }
   ],
+  "hostedAgents.oauthAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de copier l’adresse. Sélectionnez le texte de l’adresse et copiez-le vous-même."
+    }
+  ],
   "hostedAgents.oauthAddress.due": [
     {
       "type": 0,

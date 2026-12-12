@@ -124,7 +124,6 @@ import {
   channelDraftKey,
   readDraft,
   seedDraft,
-  threadDraftKey,
   useDraftFilled,
 } from '../features/conversation/drafts';
 import {adoptSentAttachments, attachmentSurfaceKey} from '../features/attachments/draftStore';
@@ -943,7 +942,11 @@ export default function ConversationScreen({
   const onTyping = useTypingSender(workspaceId, channelId, railLive);
 
   // ---- the action surface ---------------------------------------------------
-  const [thread, setThread] = useState<Message | null>(null);
+  const [threadRequest, setThread] = useState<{
+    root: Message | Pick<Message, 'id'>;
+    pencilClientMsgId?: string;
+  } | null>(null);
+  const thread = threadRequest?.root ?? null;
   // 열린 스레드를 **보고 있는가**(스레드 화면이 떠 있고 앱이 앞이다): 채널 목록의 그 루트 요약 줄은 남의 새 답글에도 안 읽은
   // 수를 0으로 읽는다. 스레드 화면이 읽음 신호를 보내는 조건(`ThreadPanel`)과 같은 앱 앞 판정이다(#5032). 스레드가 열려 있을
   // 때만 구독한다 — 열려 있지 않으면 이 화면은 앱 앞뒤 전환에 다시 그려지지 않는다.
@@ -1872,10 +1875,10 @@ export default function ConversationScreen({
     discardWaiting,
     reload,
   } = timeline;
-  const openThread = useCallback((message: Message) => {
+  const openThread = useCallback((message: Message | Pick<Message, 'id'>, pencilClientMsgId?: string) => {
     setThreadLanding(null);
     setNotificationNotice(current => (current?.inThread ? null : current));
-    setThread(message);
+    setThread({root: message, pencilClientMsgId});
   }, []);
   const onStartReached = useCallback(() => void loadOlder(), [loadOlder]);
   const onResend = useCallback(
@@ -1918,13 +1921,19 @@ export default function ConversationScreen({
     (clientMsgId: string) => {
       const row = pencilRowsRef.current.find(p => p.clientMsgId === clientMsgId);
       if (row === undefined) return;
-      const key = row.rootId === undefined ? channelDraftKey(channelId) : threadDraftKey(row.rootId);
+      if (row.rootId !== undefined) {
+        // 읽기가 거절되거나 도중에 닫혀도 실패 줄이 남도록 스레드가 읽은 뒤에 옮긴다.
+        const root = pencilMessagesRef.current.find(message => uuidEq(message.id, row.rootId)) ?? {id: row.rootId};
+        openThread(root, clientMsgId);
+        return;
+      }
+      const key = channelDraftKey(channelId);
       if (row.body.trim() !== '') {
         if (!seedDraft(key, row.body, Date.now(), channelId)) return;
       } else if (readDraft(key).trim() !== '') {
         return;
       }
-      if (row.rootId === undefined && row.replyToId !== undefined) {
+      if (row.replyToId !== undefined) {
         const target = pencilMessagesRef.current.find(message => uuidEq(message.id, row.replyToId));
         if (target !== undefined) {
           setQuote(quoteDraftFor(formatMenuMessage, target));
@@ -1933,14 +1942,14 @@ export default function ConversationScreen({
       }
       if (row.attachments !== undefined && row.attachments.length > 0) {
         adoptSentAttachments(
-          attachmentSurfaceKey({workspaceId, channelId, ...(row.rootId === undefined ? {} : {rootId: row.rootId})}),
+          attachmentSurfaceKey({workspaceId, channelId}),
           row.attachments,
         );
       }
       discard(clientMsgId);
-      if (row.rootId === undefined) focusComposer();
+      focusComposer();
     },
-    [channelId, workspaceId, discard, cancelReply, focusComposer, formatMenuMessage],
+    [channelId, workspaceId, discard, cancelReply, focusComposer, formatMenuMessage, openThread],
   );
   const closeThread = useCallback(() => {
     setThread(null);
@@ -2247,7 +2256,7 @@ export default function ConversationScreen({
     setAdeOpen(false);
     closeMemberProfile();
     closeAvatarViewer();
-    setThread(plan.thread);
+    setThread(plan.thread ? {root: plan.thread} : null);
     setThreadLanding(
       plan.thread
         ? {messageId: notification.messageId, token: notification.token}
@@ -2713,6 +2722,7 @@ export default function ConversationScreen({
       {thread ? (
         <ThreadPanel
           root={thread}
+          pencilClientMsgId={threadRequest?.pencilClientMsgId}
           workspaceId={workspaceId}
           channelId={channelId}
           landOn={threadLanding ?? undefined}

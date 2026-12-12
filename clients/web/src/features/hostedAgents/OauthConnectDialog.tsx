@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Clock, Copy, Info, X } from "lucide-react";
+import { Check, CircleAlert, Clock, Copy, Info, KeyRound, Link2, X } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, type DialogFocusTarget } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { BlockedReason } from "@/features/common/BlockedReason";
-import { InlineBanner } from "@/features/common/States";
+import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { Field } from "@/features/settings/SettingsFields";
 import {
@@ -26,7 +26,7 @@ import { hostedFailureMessage, type HostedAgentConnection } from "@momo/core/fea
 import { hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
 import { agentPortEndpoint } from "@momo/core/features/hostedAgents/presets";
 import { ChoiceList } from "./ChoiceList";
-import { hostedListQueryKey } from "./hostedCredentialScope";
+import { hostedListQueryKey, writeHostedListRow } from "./hostedCredentialScope";
 import { Line as Note, OauthWaitPage, useOauthWatch } from "./OauthWaitPages";
 
 // =============================================================================
@@ -53,13 +53,13 @@ const PAGE = {
 } as const;
 
 const METHOD = {
-  address: { title: "hostedAgents.oauthMethod.addressTitle", detail: "hostedAgents.oauthMethod.addressDetail" },
-  credential: { title: "hostedAgents.oauthMethod.credentialTitle", detail: "hostedAgents.oauthMethod.credentialDetail" },
+  address: { title: "hostedAgents.oauthMethod.addressTitle", detail: "hostedAgents.oauthMethod.addressDetail", icon: Link2 },
+  credential: { title: "hostedAgents.oauthMethod.credentialTitle", detail: "hostedAgents.oauthMethod.credentialDetail", icon: KeyRound },
 } as const;
 
 type Method = keyof typeof METHOD;
 
-export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null, lead = null }: {
+export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null, check, onRecheck, rechecking = false, lead = null }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** 「연결 값」을 골랐다. 지금의 흐름(프리셋 고르기 → 연결 값 마법사)이 이어받는다. */
@@ -67,21 +67,41 @@ export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, r
   opener?: DialogFocusTarget | null;
   /** 목록에서 연 주소 연결. 주어지면 그 연결의 지금 걸음(기다림 · 연결됨 · 기한 지남)에서 시작한다. */
   resume?: HostedAgentConnection | null;
+  /** 서버의 「쓸 수 있음」 값을 읽는 중(X-1b) · 읽지 못함(X-1d). 없으면 쓸 수 있다고 읽은 뒤다. */
+  check?: "reading" | "failed";
+  /** X-1d의 「다시 확인」. */
+  onRecheck?: () => void;
+  /** 「다시 확인」이 도는 중. */
+  rechecking?: boolean;
   /** 대화 위에서 연 문(`ExternalAgentDoor`)이 건네는 「끝나면 …로 이어져요」 한 줄(시안 E-1a2). 없으면 그리지 않는다. */
   lead?: string | null;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <Body onClose={() => onOpenChange(false)} onCredential={onCredential} opener={opener ?? null} resume={resume} lead={lead} />}
+      {open && (
+        <Body
+          onClose={() => onOpenChange(false)}
+          onCredential={onCredential}
+          opener={opener ?? null}
+          resume={resume}
+          check={check}
+          onRecheck={onRecheck}
+          rechecking={rechecking}
+          lead={lead}
+        />
+      )}
     </Dialog>
   );
 }
 
-function Body({ onClose, onCredential, opener, resume, lead }: {
+function Body({ onClose, onCredential, opener, resume, check, onRecheck, rechecking, lead }: {
   onClose: () => void;
   onCredential: () => void;
   opener: DialogFocusTarget | null;
   resume: HostedAgentConnection | null;
+  check: "reading" | "failed" | undefined;
+  onRecheck: (() => void) | undefined;
+  rechecking: boolean;
   lead: string | null;
 }) {
   const { workspaceId } = useSession();
@@ -98,6 +118,7 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
   const [draft, setDraft] = useState({ displayName: "", handle: "" });
   const [touched, setTouched] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   // 「붙여 넣었어요」를 누른 뒤(또는 목록에서 다시 연 때)는 주소 장을 건너 기다림으로 간다.
   const [pasted, setPasted] = useState(resume !== null);
   const [connection, setConnection] = useState(resume);
@@ -116,16 +137,27 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
       inFlight.current = false;
     },
   });
-  const watch = useOauthWatch(workspaceId, connection, pasted ? undefined : copied ? "copied" : "copy", setConnection);
-  const view = watch.view ?? hostedOauthWizard({ oauthAvailable: true, method, creating: create.isPending });
+  // 창이 읽은 상태를 목록 줄에도 옮겨 적는다(목록과 창이 어긋나지 않게).
+  const onRead = (next: HostedAgentConnection) => {
+    setConnection(next);
+    writeHostedListRow(client, workspaceId, next);
+  };
+  const watch = useOauthWatch(workspaceId, connection, pasted ? undefined : copied ? "copied" : "copy", onRead, resume !== null);
+  const view = watch.view ?? hostedOauthWizard({ oauthAvailable: check === undefined, check, method, creating: create.isPending });
+  // X-1d에는 「연결 값」 줄 하나뿐이다: 먼저 골라 둔 「주소 연결」이 없으면 있는 줄을 고른 것으로 본다.
+  const chosen: Method = view.step === "method" && !view.methods.some((id) => id === picked)
+    ? view.methods[0] === "address" ? "address" : "credential"
+    : picked;
   const page = view.step in PAGE ? PAGE[view.step as keyof typeof PAGE] : null;
   const later = view.step === "waiting" || view.step === "finishing" || view.step === "connected" || view.step === "expired";
   const n = page?.n ?? (view.step === "connected" ? 5 : 4);
 
   // 장이 넘어가면 초점은 새 장의 제목으로 간다. 그릴 장이 없는 연결(다른 방식 · 해제됨)이면 창을 닫는다.
+  // 방법 장 안에서 읽는 중 · 확인 실패가 풀려 고를 것이 바뀌어도 제목으로 간다(띠의 단추가 사라질 때 초점이 body로 떨어지지 않게).
+  const methodCheck = view.step === "method" ? view.check : null;
   useEffect(() => {
     titleRef.current?.focus();
-  }, [view.step]);
+  }, [view.step, methodCheck]);
   useEffect(() => {
     if (page === null && !later) onClose();
   }, [page, later, onClose]);
@@ -150,9 +182,10 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
   }
 
   function next() {
-    const target = hostedOauthWizard({ oauthAvailable: true, method: picked });
+    if (view.step !== "method" || !view.canContinue) return;
+    const target = hostedOauthWizard({ oauthAvailable: check === undefined, check, method: chosen });
     if (target.step === "credential") onCredential();
-    else setMethod(picked);
+    else setMethod(chosen);
   }
 
   function submit() {
@@ -167,8 +200,10 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
     try {
       await navigator.clipboard.writeText(endpoint);
       setCopied(true);
+      setCopyFailed(false);
     } catch {
-      // 클립보드가 막혀도 주소 글자는 그대로 보여 고를 수 있다.
+      // 클립보드가 막혀도 주소 글자는 그대로 보여 고를 수 있다. 그 사실을 한 줄로 말한다.
+      setCopyFailed(true);
     }
   }
 
@@ -218,9 +253,15 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
           <InlineBanner variant="band" tone="neutral" message={<BlockedReason frame="keepViewIssueLater" />} testId="oauth-connect-offline" />
         )}
 
+        {view.step === "method" && view.check === "reading" && (
+          <div role="status" data-testid="oauth-method-reading">
+            <span className="sr-only">{formatMessage("hostedAgents.oauthSteps.method")}</span>
+            <Skeleton ready={false} rows={2} className="p-0" />
+          </div>
+        )}
         {view.step === "method" && (
           <>
-            <ChoiceList
+            {view.methods.length > 0 && <ChoiceList
               name="oauth-method"
               legend={formatMessage("hostedAgents.oauthSteps.method")}
               multiple={false}
@@ -228,12 +269,25 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
                 id,
                 label: formatMessage(METHOD[id].title),
                 detail: formatMessage(METHOD[id].detail),
+                icon: METHOD[id].icon,
                 ...(id === "address" ? { tag: formatMessage("hostedAgents.oauthMethod.recommended") } : {}),
               }))}
-              selected={[picked]}
+              selected={[chosen]}
               onChange={(next) => setPicked(next[0] === "credential" ? "credential" : "address")}
+              look="card"
               testId="oauth-method"
-            />
+            />}
+            {view.check === "failed" && (
+              <InlineBanner
+                variant="band"
+                tone="neutral"
+                message={formatMessage("hostedAgents.oauthMethod.checkFailed")}
+                actionLabel={onRecheck ? formatMessage("common.action.checkAgain") : undefined}
+                onAction={onRecheck}
+                actionBusy={rechecking}
+                testId="oauth-method-check-failed"
+              />
+            )}
             <Note icon={Info}>{formatMessage("hostedAgents.oauthMethod.lockedNote")}</Note>
           </>
         )}
@@ -315,6 +369,11 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
                 <li>{formatMessage("hostedAgents.oauthAddress.todoApprove")}</li>
               </ol>
             </div>
+            {copyFailed && (
+              <div role="status">
+                <Note icon={CircleAlert} testId="oauth-copy-failed">{formatMessage("hostedAgents.oauthAddress.copyFailed")}</Note>
+              </div>
+            )}
             {deadline && connection && (
               <Note icon={Clock} testId="oauth-due">
                 {formatMessage("hostedAgents.oauthAddress.due", {
@@ -334,7 +393,13 @@ function Body({ onClose, onCredential, opener, resume, lead }: {
           </span>
         )}
         {view.step === "method" && (
-          <Button type="button" onClick={next} data-testid="oauth-continue">
+          <Button
+            type="button"
+            onClick={next}
+            aria-disabled={!view.canContinue || undefined}
+            className={cn(!view.canContinue && "opacity-50")}
+            data-testid="oauth-continue"
+          >
             {formatMessage("hostedAgents.oauthMethod.continue")}
           </Button>
         )}

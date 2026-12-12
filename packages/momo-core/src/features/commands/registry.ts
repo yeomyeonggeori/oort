@@ -616,8 +616,8 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     // `SuggestableCommandId`에 이 id가 들어오는 변경과 같은 승격에서 켠다: 웹 드리프트 시험이
     // 양쪽 일치를 잰다. 켜도 `commandSuggestCard`는 이 id를 모르므로 카드는 본문으로 남는다.
     id: "agent.external.connect",
-    // 이름은 사전 키로 그린다(직접 문구를 늘리지 않는다). `title`은 낱말집의 「외부 연결」을 빌린다.
-    title: glossaryEntry("externalConnection").term,
+    // 이름은 사전 키로 그린다. `title`은 사전 키(`hostedAgents.entry.channelTitle`)와 같은 낱말이다(#6957 검수 M-2).
+    title: "바깥 에이전트 연결",
     titleKey: "hostedAgents.entry.channelTitle",
     group: "settings",
     kind: "client",

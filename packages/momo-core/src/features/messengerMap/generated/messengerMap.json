@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "32b1d7d571180128c793202e6941265ba2fe955959d4a2abe52004ebccb8f784",
+  "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "32b1d7d571180128c793202e6941265ba2fe955959d4a2abe52004ebccb8f784",
+    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "32b1d7d571180128c793202e6941265ba2fe955959d4a2abe52004ebccb8f784",
+    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -472,7 +472,7 @@
       {
         "path": "commands/client/agent.external.connect",
         "category": "commands",
-        "title": "외부 연결",
+        "title": "바깥 에이전트 연결",
         "summary": "/settings?section=agents",
         "status": "live",
         "available": true,
@@ -485,7 +485,7 @@
           "connect",
           "external",
           "settings",
-          "외부 연결"
+          "바깥 에이전트 연결"
         ]
       },
       {
@@ -2497,7 +2497,7 @@
       "path": "commands/client/agent.external.connect",
       "category": "commands",
       "id": "agent.external.connect",
-      "title": "외부 연결",
+      "title": "바깥 에이전트 연결",
       "summary": "/settings?section=agents",
       "status": "live",
       "available": true,
