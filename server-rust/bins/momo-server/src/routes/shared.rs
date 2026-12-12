@@ -444,6 +444,9 @@ pub(crate) async fn require_instance_operator_write(
 ///
 /// The platform path needs no DB lookup, so only the role fallback opens a
 /// tenant read.
+///
+/// **Reads only** (#7101): a route that changes the workspace's own settings uses
+/// [`require_workspace_admin_write`], which gives `platform:read` nothing.
 pub(crate) async fn require_workspace_operator(
     state: &crate::AppState,
     principal: &Principal,
@@ -473,6 +476,42 @@ pub(crate) async fn require_workspace_operator(
     } else {
         Err(ApiError::forbidden(
             "platform:read scope or workspace owner/admin required",
+        ))
+    }
+}
+
+/// The **write** variant of [`require_workspace_operator`] (ADR-0229 D1-1, #7101): an
+/// installation operator's `platform:read` scope is a read scope and gives no authority over a
+/// workspace, so it is NOT enough here. Only a human who is an active owner/admin of THIS
+/// workspace passes, judged from the membership row on every call. Every route that changes the
+/// workspace's own settings uses it: the settings PATCH, the unfurl switch PUT and both halves of
+/// the workspace avatar write.
+pub(crate) async fn require_workspace_admin_write(
+    state: &crate::AppState,
+    principal: &Principal,
+    workspace_id: Uuid,
+) -> Result<(), ApiError> {
+    require_human(principal, "a human workspace owner/admin is required")?;
+    let member_id = principal.member_id;
+    let role = settle_db(
+        "settings.authorize_workspace_admin_write",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                Ok(Ok(momo_auth::active_workspace_role(
+                    conn,
+                    workspace_id,
+                    member_id,
+                )
+                .await?))
+            })
+        })
+        .await,
+    )?;
+    if role.is_some_and(|role| role.is_admin()) {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "workspace owner/admin required; platform:read is not enough",
         ))
     }
 }
