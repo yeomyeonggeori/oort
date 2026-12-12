@@ -63,10 +63,11 @@ use momo_mcp::{
     ToolView,
 };
 use momo_messaging::{
-    clamp_history_limit, is_channel_member, list_channel_page, list_hosted_inbox_in_tx,
-    list_message_origins_in_tx, list_message_ref_stubs_in_tx, send_thread_notice_in_tx,
-    validate_quote_target_in_tx, validate_thread_root_in_tx, HistoryCursor, MessageOrigin,
-    MessageRefKind, MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
+    clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_within_floor,
+    list_hosted_inbox_in_tx, list_message_origins_in_tx, list_message_ref_stubs_in_tx,
+    message_ids_within_floor_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
+    validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind,
+    MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
     HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
@@ -1372,6 +1373,7 @@ async fn conversation_read(
     let limit = clamp_history_limit(optional_i64(args, "limit")?);
     let cursor = HistoryCursor::from_query(before, after);
     let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
     // ADR-0162 증보 13 PX5 ① (#6760): the sealed handle of the job this read is for. Optional —
     // without it the read is exactly what it always was (the connection's approved range, PX5 ④).
     let raw_handle = optional_str(args, "leaseHandle", 512)?
@@ -1443,6 +1445,7 @@ async fn conversation_read(
                 cursor,
                 limit,
                 message_refs_enabled,
+                access_layer_enabled,
             )
             .await?
             .ok_or(ToolFailure::Unavailable))
@@ -1467,6 +1470,11 @@ async fn conversation_read(
 /// caller proves the `messages:read` scope on both halves of the intersection
 /// before it gets here (`authorize_in_tx` for the read tool,
 /// [`job_conversation`] for the composites).
+///
+/// Inside an approved channel the stored read tier narrows the page (ADR-0229 D3, #6982):
+/// rows outside it are not in the statement at all, so a refused range is the same empty page
+/// a quiet channel gives, and nothing in the answer says another tier exists.
+#[allow(clippy::too_many_arguments)]
 async fn gated_channel_page(
     conn: &mut PgConnection,
     caller: HostedCaller,
@@ -1475,13 +1483,20 @@ async fn gated_channel_page(
     cursor: HistoryCursor,
     limit: i64,
     message_refs_enabled: bool,
+    access_layer_enabled: bool,
 ) -> Result<Option<Value>, DbError> {
     if !identity.approved_channel_ids.contains(&channel_id)
         || !is_channel_member(conn, channel_id, caller.agent_member_id).await?
     {
         return Ok(None);
     }
-    let page = list_channel_page(conn, channel_id, cursor, limit).await?;
+    let floor = agent_port_read_floor_in_tx(conn, caller, channel_id, access_layer_enabled).await?;
+    let page = match floor {
+        Some(floor) => {
+            list_channel_page_within_floor(conn, channel_id, cursor, limit, floor).await?
+        }
+        None => list_channel_page(conn, channel_id, cursor, limit).await?,
+    };
     // The **picture** files attached to these messages (ADR-0186 증보 v3
     // V3-2a, X8-1): an agent can only propose a workspace file as an avatar
     // or as the source of a team expression if it can name one, and the
@@ -1561,6 +1576,69 @@ async fn gated_channel_page(
     ))
 }
 
+/// ADR-0229 D3 (#6982): the read floor of this agent's seat in `channel_id`, or `None` for the
+/// whole channel. Only public and private channels carry a stored read tier; a DM (the owner's
+/// 1:1, a consented group DM) keeps its own consent rules and reads as before.
+async fn agent_port_read_floor_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<ChannelPageReadFloor>, DbError> {
+    agent_read_floor_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await
+}
+
+/// The ONE read-floor judgment for an agent's seat (ADR-0229 D3): the Agent Port reads above and
+/// the REST gateway's job snapshot (#7014) all ask this function, so the paths cannot drift.
+pub(crate) async fn agent_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<ChannelPageReadFloor>, DbError> {
+    let tiered: bool = momo_db::sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM channel \
+          WHERE workspace_id = $1 AND id = $2 AND kind IN ('public', 'private'))",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !tiered {
+        return Ok(None);
+    }
+    let snapshot = momo_agent::load_channel_read_grant_state_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+    )
+    .await?;
+    Ok(
+        momo_agent::agent_port_read_floor(&snapshot, access_layer_enabled).map(
+            |floor| match floor {
+                momo_agent::AgentPortReadFloor::MentionThreads => {
+                    ChannelPageReadFloor::MentionThreads { agent_member_id }
+                }
+                momo_agent::AgentPortReadFloor::MentionThreadsOrSince(approved_at) => {
+                    ChannelPageReadFloor::MentionThreadsOrSince {
+                        agent_member_id,
+                        approved_at,
+                    }
+                }
+            },
+        ),
+    )
+}
+
 /// The latest messages of a job's channel for a composite tool, or `None` when
 /// the caller may not read them (#3831). Exactly [`gated_channel_page`] plus the
 /// `messages:read` scope on both halves — the scope `oort_conversation_read`
@@ -1572,6 +1650,7 @@ async fn job_conversation(
     identity: &HostedToolIdentity,
     channel_id: Uuid,
     message_refs_enabled: bool,
+    access_layer_enabled: bool,
 ) -> Result<Option<Value>, DbError> {
     if !has_scope(identity, momo_auth::SCOPE_MESSAGES_READ) {
         return Ok(None);
@@ -1584,6 +1663,7 @@ async fn job_conversation(
         HistoryCursor::Newest,
         JOB_CONVERSATION_ROWS,
         message_refs_enabled,
+        access_layer_enabled,
     )
     .await?;
     if let Some(messages) = page
@@ -1690,6 +1770,83 @@ fn strip_job_content(entry: &mut Value) {
     if let Some(work) = entry.get_mut("work").and_then(Value::as_object_mut) {
         work.remove("recentMessages");
     }
+}
+
+/// Hold a handed-out job's queued conversation snapshot (`work.recentMessages`, taken when the
+/// job was queued or a thread reply refreshed it) to the agent's stored read floor in the job's
+/// channel — the floor [`gated_channel_page`] holds the live conversation to (ADR-0229 D3,
+/// #6996). Applied when the job is handed out, so a tier narrowed after queueing is honoured.
+/// No floor: the snapshot is untouched. A floored snapshot keeps only the entries whose
+/// `message_id` the floor admits; an entry without a readable id is dropped.
+async fn hold_job_snapshot_to_read_floor(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    channel_id: Uuid,
+    work: &mut Value,
+    access_layer_enabled: bool,
+) -> Result<(), DbError> {
+    let Some(snapshot) = work.get("recentMessages").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    if let Some(kept) = snapshot_within_read_floor_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        channel_id,
+        snapshot,
+        None,
+        access_layer_enabled,
+    )
+    .await?
+    {
+        work["recentMessages"] = Value::Array(kept);
+    }
+    Ok(())
+}
+
+/// The entries of a queued conversation snapshot (`recent_messages` entries, keyed by
+/// `message_id`) that the agent's stored read floor in `channel_id` admits — the condition
+/// [`gated_channel_page`] reads under (ADR-0229 D3, #6996 · #7014). `None` when the seat has no
+/// floor: the caller leaves the snapshot exactly as it was. `keep` names one message that stays
+/// whatever the floor (the job's own trigger on the gateway path, #7014); an entry without a
+/// readable id is dropped.
+pub(crate) async fn snapshot_within_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    snapshot: &[Value],
+    keep: Option<Uuid>,
+    access_layer_enabled: bool,
+) -> Result<Option<Vec<Value>>, DbError> {
+    let Some(floor) = agent_read_floor_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let entry_id = |entry: &Value| {
+        entry
+            .get("message_id")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok())
+    };
+    let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
+    let readable = message_ids_within_floor_in_tx(conn, channel_id, &ids, floor).await?;
+    Ok(Some(
+        snapshot
+            .iter()
+            .filter(|entry| {
+                entry_id(entry).is_some_and(|id| readable.contains(&id) || keep == Some(id))
+            })
+            .cloned()
+            .collect(),
+    ))
 }
 
 /// The channel a job's payload names (the claim already required it to be in the
@@ -2203,6 +2360,7 @@ async fn jobs_claim(
     let secret = state.agent_port.envelope_secret().to_string();
     let lease_seconds = state.agent_port.config.hosted_lease_seconds;
     let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -2321,6 +2479,15 @@ async fn jobs_claim(
                 .await?;
                 if !content_allowed {
                     strip_job_content(&mut entry);
+                } else if let Some(work) = entry.get_mut("work") {
+                    hold_job_snapshot_to_read_floor(
+                        conn,
+                        caller,
+                        job_channel_id_value,
+                        work,
+                        access_layer_enabled,
+                    )
+                    .await?;
                 }
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
@@ -2334,6 +2501,7 @@ async fn jobs_claim(
                         &identity,
                         job_channel_id_value,
                         message_refs_enabled,
+                        access_layer_enabled,
                     )
                     .await?
                     {
@@ -2415,6 +2583,7 @@ async fn job_start(
     let secret = state.agent_port.envelope_secret().to_string();
     let lease_seconds = state.agent_port.config.hosted_lease_seconds;
     let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -2654,7 +2823,15 @@ async fn job_start(
             )
             .await?;
             let conversation = if content_allowed {
-                job_conversation(conn, caller, &identity, job_channel, message_refs_enabled).await?
+                job_conversation(
+                    conn,
+                    caller,
+                    &identity,
+                    job_channel,
+                    message_refs_enabled,
+                    access_layer_enabled,
+                )
+                .await?
             } else {
                 None
             };
@@ -2672,6 +2849,15 @@ async fn job_start(
                 if let Some(job) = answer.get_mut("job") {
                     strip_job_content(job);
                 }
+            } else if let Some(work) = answer.pointer_mut("/job/work") {
+                hold_job_snapshot_to_read_floor(
+                    conn,
+                    caller,
+                    job_channel,
+                    work,
+                    access_layer_enabled,
+                )
+                .await?;
             }
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;

@@ -1,37 +1,44 @@
 # Tenant tables whose RLS policy set is deliberately NOT the single `ws_isolation` policy (#6864).
 #
 # Every user-schema table with a live `workspace_id` column must carry exactly one pg_policy row
-# named `ws_isolation` unless listed here with its exact ASCII-sorted policy list and reason.
-# Format: `schema.table policy1,policy2,... # reason`
+# named `ws_isolation` unless listed here with its exact ASCII-sorted policy list, policy
+# fingerprint and reason.
+# Format: `schema.table policy1,policy2,... <md5> # reason`
+#
+# <md5> (#7035) is `table_policy_fingerprint` in server-rust/crates/momo-db/tests/common/mod.rs: one
+# md5 over every policy on the table (name, command, permissive/restrictive, TO roles, USING and
+# WITH CHECK text, whitespace collapsed, sorted by name). Re-creating a listed policy under the same
+# name with another kind, command or role list changes it; the test failure prints the new value.
 #
 # Attaching an extra policy to any unlisted table, adding/removing/renaming any policy on a listed
-# table, or leaving a stale entry (table gone, no workspace_id, or already only `ws_isolation`)
-# fails `momo-db::tenant_catalog_pg`. Adding or changing a line is a tenant-boundary decision.
-public.agent_provider_pin agent_provider_pin_delete,agent_provider_pin_insert,agent_provider_pin_read,agent_provider_pin_update # per-command owner/admin workspace policies (ADR-0200)
-public.agent_subscription_fee subscription_fee_read,subscription_fee_write # workspace read vs admin-gated write policies (migration 157)
-public.expression_assembly expression_assembly_agent,ws_isolation # ws_isolation plus restrictive agent-isolation policy (migration 159)
-public.expression_assembly_image expression_assembly_image_agent,ws_isolation # ws_isolation plus restrictive agent-isolation policy (migration 159)
-public.expression_report expression_report_admin,expression_report_no_delete,expression_report_no_update,expression_report_submitter,ws_isolation # ws_isolation plus restrictive submitter/admin/append-only policies (migration 158)
-public.github_app_installation github_app_installation_insert,github_app_installation_select,github_app_installation_update # per-command workspace + GUC-gated ingress/link policies (migrations 140/142)
-public.github_link_claim github_link_claim_link_select,github_link_claim_link_update,ws_isolation # ws_isolation plus GUC-gated install-link callback policies (migrations 140/142)
-public.mem_cons_pair mem_cons_pair_del,mem_cons_pair_ins,mem_cons_pair_only_definer,mem_cons_pair_sel,mem_cons_pair_upd # memory-plane per-command workspace + definer-only write policies (ADR-0196)
-public.mem_cons_state mem_cons_state_del,mem_cons_state_ins,mem_cons_state_only_definer,mem_cons_state_sel,mem_cons_state_upd # memory-plane per-command workspace + definer-only write policies (ADR-0196)
-public.mem_cursor mem_cursor_del,mem_cursor_ins,mem_cursor_sel,mem_cursor_sel_definer,mem_cursor_upd # memory-plane per-command workspace + definer read policies (ADR-0196)
-public.mem_digest mem_digest_del,mem_digest_ins,mem_digest_sel,mem_digest_sel_definer,mem_digest_upd # memory-plane per-command workspace + definer read policies (ADR-0196)
-public.mem_event mem_event_ins,mem_event_no_delete,mem_event_no_update,mem_event_sel,mem_event_sel_definer # memory-plane append-only event ledger policies (ADR-0196)
-public.mem_evidence mem_evidence_del,mem_evidence_ins,mem_evidence_marked_del,mem_evidence_no_update,mem_evidence_sel,mem_evidence_sel_definer,mem_evidence_upd # memory-plane per-command workspace + marked-delete/no-update policies (ADR-0196)
-public.mem_item mem_item_del,mem_item_ins,mem_item_only_definer_del,mem_item_only_definer_ins,mem_item_only_definer_upd,mem_item_sel,mem_item_sel_definer,mem_item_upd # memory-plane per-command workspace + definer-only write policies (ADR-0196)
-public.mem_item_embedding mem_item_embedding_del,mem_item_embedding_ins,mem_item_embedding_no_update,mem_item_embedding_only_definer_del,mem_item_embedding_only_definer_ins,mem_item_embedding_sel_definer # memory-plane embedding definer-only write + no-update policies (ADR-0196)
-public.mem_proposal mem_proposal_del,mem_proposal_ins,mem_proposal_only_definer_del,mem_proposal_only_definer_ins,mem_proposal_only_definer_upd,mem_proposal_sel,mem_proposal_sel_definer,mem_proposal_upd # memory-plane per-command workspace + definer-only write policies (ADR-0196)
-public.mem_serving mem_serving_del,mem_serving_ins,mem_serving_sel,mem_serving_sel_definer,mem_serving_upd # memory-plane per-command workspace + definer read policies (ADR-0196)
-public.mem_settings mem_settings_del,mem_settings_ins,mem_settings_reset_ins,mem_settings_reset_upd,mem_settings_sel,mem_settings_sel_definer,mem_settings_upd # memory-plane per-command workspace + reset policies (ADR-0196)
-public.mem_suppress mem_suppress_ins,mem_suppress_only_definer,mem_suppress_sel # memory-plane suppression definer-only write policies (ADR-0196)
-public.mem_suppress_msg mem_suppress_msg_ins,mem_suppress_msg_only_definer,mem_suppress_msg_sel # memory-plane message suppression definer-only write policies (ADR-0196)
-public.mem_topic mem_topic_del,mem_topic_ins,mem_topic_marked_del,mem_topic_marked_ins,mem_topic_marked_upd,mem_topic_sel,mem_topic_sel_definer,mem_topic_upd # memory-plane topic per-command workspace + marked-write policies (ADR-0196)
-public.mem_topic_summary mem_topic_summary_del,mem_topic_summary_ins,mem_topic_summary_marked_del,mem_topic_summary_marked_ins,mem_topic_summary_marked_upd,mem_topic_summary_sel,mem_topic_summary_sel_definer,mem_topic_summary_upd # memory-plane topic summary per-command workspace + marked-write policies (ADR-0196)
-public.mem_usage mem_usage_ins,mem_usage_sel,mem_usage_sel_definer,mem_usage_upd # memory-plane usage per-command workspace + definer read policies (ADR-0196)
-public.member_appearance member_appearance_owner # workspace plus owner-member appearance policy (ADR-0174 S3, #6667)
-public.message dm_agent_read_boundary,dm_leave_history_floor,message_mem_no_write,ws_isolation # ws_isolation plus restrictive DM agent boundary, DM leave floor, and mem_definer write guard
-public.message_reminder reminder_owner # workspace plus owner-member reminder policy (migration 082)
-public.scheduled_message scheduled_message_author,scheduled_message_sched_definer # author-scoped workspace policy plus momo_sched_definer read policy (ADR-0208)
-public.scheduled_message_attachment scheduled_message_attachment_author # author-scoped workspace policy (ADR-0208)
+# table, changing a listed policy's definition (fingerprint mismatch), or leaving a stale entry
+# (table gone, no workspace_id, or already only `ws_isolation`) fails `momo-db::tenant_catalog_pg`.
+# Adding or changing a line is a tenant-boundary decision.
+public.agent_provider_pin agent_provider_pin_delete,agent_provider_pin_insert,agent_provider_pin_read,agent_provider_pin_update 11ceabb4cc31ec2fb746b82f5af3a36b # per-command owner/admin workspace policies (ADR-0200)
+public.agent_subscription_fee subscription_fee_read,subscription_fee_write 1c3dc6ea91bec608824dd3a2ae00d311 # workspace read vs admin-gated write policies (migration 157)
+public.expression_assembly expression_assembly_agent,ws_isolation 36be60d7918c8e407e220ebb2628bf41 # ws_isolation plus restrictive agent-isolation policy (migration 159)
+public.expression_assembly_image expression_assembly_image_agent,ws_isolation eaf5756eef5db2e45e43e86777c5b520 # ws_isolation plus restrictive agent-isolation policy (migration 159)
+public.expression_report expression_report_admin,expression_report_no_delete,expression_report_no_update,expression_report_submitter,ws_isolation c43f68d442cb7ecdcb3c0c11ab6d3661 # ws_isolation plus restrictive submitter/admin/append-only policies (migration 158)
+public.github_app_installation github_app_installation_insert,github_app_installation_select,github_app_installation_update ed0d9be91c913357b1388b0b68738085 # per-command workspace + GUC-gated ingress/link policies (migrations 140/142)
+public.github_link_claim github_link_claim_link_select,github_link_claim_link_update,ws_isolation bbeab2ee82cdf75cc0b8505434d23b6d # ws_isolation plus GUC-gated install-link callback policies (migrations 140/142)
+public.mem_cons_pair mem_cons_pair_del,mem_cons_pair_ins,mem_cons_pair_only_definer,mem_cons_pair_sel,mem_cons_pair_upd 9a9d832efd38a5403ea468bd5b629442 # memory-plane per-command workspace + definer-only write policies (ADR-0196)
+public.mem_cons_state mem_cons_state_del,mem_cons_state_ins,mem_cons_state_only_definer,mem_cons_state_sel,mem_cons_state_upd 472918773bd569bafcc40613acd3a73d # memory-plane per-command workspace + definer-only write policies (ADR-0196)
+public.mem_cursor mem_cursor_del,mem_cursor_ins,mem_cursor_sel,mem_cursor_sel_definer,mem_cursor_upd c98817faa10cb550f41d01a768156379 # memory-plane per-command workspace + definer read policies (ADR-0196)
+public.mem_digest mem_digest_del,mem_digest_ins,mem_digest_sel,mem_digest_sel_definer,mem_digest_upd 192e820abb93b5bafe1c9adfabed6de9 # memory-plane per-command workspace + definer read policies (ADR-0196)
+public.mem_event mem_event_ins,mem_event_no_delete,mem_event_no_update,mem_event_sel,mem_event_sel_definer d6ce63259cb7d291aa0d046a027fda45 # memory-plane append-only event ledger policies (ADR-0196)
+public.mem_evidence mem_evidence_del,mem_evidence_ins,mem_evidence_marked_del,mem_evidence_no_update,mem_evidence_sel,mem_evidence_sel_definer,mem_evidence_upd c04fc2df9376beb1cb8a38ccef20c068 # memory-plane per-command workspace + marked-delete/no-update policies (ADR-0196)
+public.mem_item mem_item_del,mem_item_ins,mem_item_only_definer_del,mem_item_only_definer_ins,mem_item_only_definer_upd,mem_item_sel,mem_item_sel_definer,mem_item_upd cdc335f38c31aea0b37260ba8440e445 # memory-plane per-command workspace + definer-only write policies (ADR-0196)
+public.mem_item_embedding mem_item_embedding_del,mem_item_embedding_ins,mem_item_embedding_no_update,mem_item_embedding_only_definer_del,mem_item_embedding_only_definer_ins,mem_item_embedding_sel_definer 363b510a3f1a7e05469b31ea08356ad7 # memory-plane embedding definer-only write + no-update policies (ADR-0196)
+public.mem_proposal mem_proposal_del,mem_proposal_ins,mem_proposal_only_definer_del,mem_proposal_only_definer_ins,mem_proposal_only_definer_upd,mem_proposal_sel,mem_proposal_sel_definer,mem_proposal_upd df520ddca67ad6d5e180fe2060742a00 # memory-plane per-command workspace + definer-only write policies (ADR-0196)
+public.mem_serving mem_serving_del,mem_serving_ins,mem_serving_sel,mem_serving_sel_definer,mem_serving_upd 6373786c18c3d1d9662637bc8087bf1e # memory-plane per-command workspace + definer read policies (ADR-0196)
+public.mem_settings mem_settings_del,mem_settings_ins,mem_settings_reset_ins,mem_settings_reset_upd,mem_settings_sel,mem_settings_sel_definer,mem_settings_upd fb745227cc1a27d2d0501f826d4841aa # memory-plane per-command workspace + reset policies (ADR-0196)
+public.mem_suppress mem_suppress_ins,mem_suppress_only_definer,mem_suppress_sel f6170f83acae19b42e69e71b6623516d # memory-plane suppression definer-only write policies (ADR-0196)
+public.mem_suppress_msg mem_suppress_msg_ins,mem_suppress_msg_only_definer,mem_suppress_msg_sel ee9833798a99ca8ff3920c24a7100ef2 # memory-plane message suppression definer-only write policies (ADR-0196)
+public.mem_topic mem_topic_del,mem_topic_ins,mem_topic_marked_del,mem_topic_marked_ins,mem_topic_marked_upd,mem_topic_sel,mem_topic_sel_definer,mem_topic_upd f275dcfda6e8794d6b2df6a252313f71 # memory-plane topic per-command workspace + marked-write policies (ADR-0196)
+public.mem_topic_summary mem_topic_summary_del,mem_topic_summary_ins,mem_topic_summary_marked_del,mem_topic_summary_marked_ins,mem_topic_summary_marked_upd,mem_topic_summary_sel,mem_topic_summary_sel_definer,mem_topic_summary_upd 6b4ac9e95b3f26fe910a2236f444b468 # memory-plane topic summary per-command workspace + marked-write policies (ADR-0196)
+public.mem_usage mem_usage_ins,mem_usage_sel,mem_usage_sel_definer,mem_usage_upd 72ef66b00e55169c70bbed533982a5d4 # memory-plane usage per-command workspace + definer read policies (ADR-0196)
+public.member_appearance member_appearance_owner 065fd0efe4cace882f6821e22b0f06ce # workspace plus owner-member appearance policy (ADR-0174 S3, #6667)
+public.message dm_agent_read_boundary,dm_leave_history_floor,message_mem_no_write,ws_isolation bd43b1d229df1fcfa44f6c726bc5142b # ws_isolation plus restrictive DM agent boundary, DM leave floor, and mem_definer write guard
+public.message_reminder reminder_owner 0070813513b3b2c7e37f32886df4704f # workspace plus owner-member reminder policy (migration 082)
+public.scheduled_message scheduled_message_author,scheduled_message_sched_definer 8d1254c5ac00afacd5dfae94a9c28a7c # author-scoped workspace policy plus momo_sched_definer read policy (ADR-0208)
+public.scheduled_message_attachment scheduled_message_attachment_author 965648eb3fe26337d29d5b5f53e7dfd4 # author-scoped workspace policy (ADR-0208)

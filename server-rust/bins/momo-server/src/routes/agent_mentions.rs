@@ -1944,23 +1944,26 @@ async fn teammate_call_route_in_tx(
     {
         return Ok(None);
     }
-    if send.author_member_id == personal.owner_member_id || !personal.owner_standing {
-        return Ok(Some(teammate_call::teammate_route(
-            personal,
+    let registration_enabled =
+        momo_settings::member_personal_hosted_connections_enabled(Some(&agent.workspace_settings));
+    let (person, guest) = if registration_enabled
+        && personal.owner_standing
+        && send.author_member_id != personal.owner_member_id
+    {
+        teammate_call::author_standing_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            send.channel_id,
             send.author_member_id,
-            true,
-            false,
-        )));
-    }
-    let (person, guest) = teammate_call::author_standing_in_tx(
-        &mut *conn,
-        send.workspace_id,
-        send.channel_id,
-        send.author_member_id,
-    )
-    .await?;
+        )
+        .await?
+    } else {
+        // The route decides these cases before consulting the author's standing.
+        (false, false)
+    };
     Ok(Some(teammate_call::teammate_route(
         personal,
+        registration_enabled,
         send.author_member_id,
         person && send.author_is_human && !send.author_is_agent,
         guest,

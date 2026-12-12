@@ -112,6 +112,7 @@ pub async fn pending_jobs(
     require_actor_is_target_agent(&caller, workspace_id, agent_id)?;
 
     let limit = clamp_claim_limit(query.limit());
+    let access_layer_enabled = state.channel_access_layer_enabled;
     let jobs = settle_db(
         "agent_gateway.pending_jobs",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -130,23 +131,79 @@ pub async fn pending_jobs(
                     agent_id,
                 )
                 .await?;
-                Ok(Ok(claimed
-                    .into_iter()
-                    .map(|job| AgentGatewayPendingJob {
+                let mut jobs = Vec::with_capacity(claimed.len());
+                for mut job in claimed {
+                    hold_gateway_snapshot_to_read_floor_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_id,
+                        &mut job.payload,
+                        access_layer_enabled,
+                    )
+                    .await?;
+                    jobs.push(AgentGatewayPendingJob {
                         id: job.id,
                         run_id: job.run_id_field().to_string(),
                         created_at_ms: epoch_ms(job.created_at),
                         lease_id: job.lease_id.to_string(),
                         lease_expires_at_ms: epoch_ms(job.lease_expires_at),
                         payload: job.payload,
-                    })
-                    .collect::<Vec<_>>()))
+                    });
+                }
+                Ok(Ok(jobs))
             })
         })
         .await,
     )?;
 
     Ok(Json(AgentGatewayPendingJobsResponse { jobs }))
+}
+
+/// #7014 (ADR-0229 D3): a gateway job's queued snapshot (`payload.recent_messages`) goes out held
+/// to the agent's stored read floor in the job's channel — the same judgment the Agent Port's
+/// page and snapshot use ([`crate::routes::agent_port_tools::snapshot_within_read_floor_in_tx`]).
+/// Applied at hand-out, so a tier narrowed after queueing is honoured. The job's own trigger
+/// message always stays (an adapter answers from this snapshot alone). No floor, or a payload
+/// without a channel id: the payload is untouched. The workspace's team helper (the team AI) keeps
+/// the room it answers in as it was — D3's helper exception.
+async fn hold_gateway_snapshot_to_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    payload: &mut Value,
+    access_layer_enabled: bool,
+) -> Result<(), momo_db::DbError> {
+    let uuid_at = |key: &str| {
+        payload
+            .get(key)
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok())
+    };
+    let (Some(channel_id), trigger) = (uuid_at("channel_id"), uuid_at("trigger_message_id")) else {
+        return Ok(());
+    };
+    let Some(snapshot) = payload.get("recent_messages").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    let helper =
+        momo_messaging::team_ai_alias::read_team_ai_member_in_tx(conn, workspace_id).await?;
+    if helper.member_id == Some(agent_member_id) {
+        return Ok(());
+    }
+    if let Some(kept) = crate::routes::agent_port_tools::snapshot_within_read_floor_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        snapshot,
+        trigger,
+        access_layer_enabled,
+    )
+    .await?
+    {
+        payload["recent_messages"] = Value::Array(kept);
+    }
+    Ok(())
 }
 
 /// `POST …/jobs/{job}/lease/renew` — a long run keeps its claim alive.

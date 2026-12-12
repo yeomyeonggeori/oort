@@ -148,6 +148,8 @@ pub enum TeammateRoute {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClosedReason {
+    /// 공간에서 개인 바깥 연결 등록을 껐다(R87). 채널 값은 그대로 둔다.
+    RegistrationDisabled,
     /// 그 채널의 값이 「주인만」(또는 행 없음).
     OwnerOnly,
     /// 게스트는 개인 에이전트를 부르지 못한다(R08 게스트 ×).
@@ -162,6 +164,7 @@ impl ClosedReason {
     /// 감사 줄의 결과 낱말.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::RegistrationDisabled => "registration_disabled",
             Self::OwnerOnly => "owner_only_zero",
             Self::Guest => "guest_refused",
             Self::NotPerson => "not_person",
@@ -176,10 +179,14 @@ impl ClosedReason {
 /// (부르는 쪽이 `owner_only_gate`를 먼저 돈다).
 pub fn teammate_route(
     personal: &PersonalExternal,
+    registration_enabled: bool,
     author_member_id: Uuid,
     author_is_person: bool,
     author_is_guest: bool,
 ) -> TeammateRoute {
+    if !registration_enabled {
+        return TeammateRoute::Closed(ClosedReason::RegistrationDisabled);
+    }
     if !personal.owner_standing {
         return TeammateRoute::Closed(ClosedReason::OwnerAway);
     }
@@ -577,6 +584,8 @@ pub async fn channel_call_value_in_tx(
 /// 재료(주인이 지금 활성 비게스트인가 · 그 채널에 저장된 읽는 단계). (#6976)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChannelCallValue {
+    /// 호출 판정용 R87. 응답에는 설정 자체를 싣지 않는다.
+    pub registration_enabled: bool,
     pub agent_member_id: Uuid,
     pub owner_member_id: Uuid,
     pub value: TeammateCallValue,
@@ -621,6 +630,7 @@ pub fn reported_read_tier(
 
 /// 그 채널을 지금 읽는 비게스트 사람(`reader_member_id`)이 이 연결을 부르면 가는 길 — 멘션 ·
 /// 스레드 답글 깨우기와 **같은** [`teammate_route`]로 판다(고르개가 집행과 어긋나지 않게).
+/// 공간의 개인 연결 등록 허용(R87)도 멘션과 같은 값으로 넘긴다 — 꺼져 있으면 닫힘(#6984).
 /// 읽는 라우트는 이미 그 사람이 그 채널의 활성 비게스트 사람임을 확인했다.
 pub fn reader_route(entry: &ChannelCallValue, reader_member_id: Uuid) -> TeammateRoute {
     teammate_route(
@@ -630,6 +640,7 @@ pub fn reader_route(entry: &ChannelCallValue, reader_member_id: Uuid) -> Teammat
             owner_standing: entry.owner_standing,
             channel_value: Some(entry.value),
         },
+        entry.registration_enabled,
         reader_member_id,
         true,
         false,
@@ -685,8 +696,11 @@ pub async fn channel_call_values_in_tx(
                 a.connector_owner_human_id, \
                 EXISTS (SELECT 1 FROM membership am \
                          WHERE am.workspace_id = a.workspace_id AND am.channel_id = $2 \
-                           AND am.member_id = a.member_id AND am.left_at IS NULL) AS agent_in_channel \
+                           AND am.member_id = a.member_id AND am.left_at IS NULL) AS agent_in_channel, \
+                COALESCE(w.settings -> 'member_personal_hosted_connections' = 'true'::jsonb, false) \
+                    AS registration_enabled \
            FROM agent a \
+           JOIN workspace w ON w.id = a.workspace_id \
            JOIN hosted_agent_connection hc \
              ON hc.workspace_id = a.workspace_id AND hc.agent_member_id = a.member_id \
             AND hc.status = 'active' \
@@ -709,6 +723,7 @@ pub async fn channel_call_values_in_tx(
         .map(|row| {
             let value: Option<String> = row.try_get("value").map_err(DbError::from)?;
             Ok(ChannelCallValue {
+                registration_enabled: row.try_get("registration_enabled").map_err(DbError::from)?,
                 agent_member_id: row.try_get("agent_member_id").map_err(DbError::from)?,
                 owner_member_id: row.try_get("owner_member_id").map_err(DbError::from)?,
                 value: TeammateCallValue::from_stored(value.as_deref()),
@@ -1626,12 +1641,13 @@ mod tests {
         assert_eq!(TeammateCallValue::ON_SEAT, TeammateCallValue::OwnerOnly);
         assert_eq!(TeammateCallValue::ON_ENABLE, TeammateCallValue::Teammates);
         assert_eq!(
-            teammate_route(&personal(None), TEAMMATE, true, false),
+            teammate_route(&personal(None), true, TEAMMATE, true, false),
             TeammateRoute::Closed(ClosedReason::OwnerOnly)
         );
         assert_eq!(
             teammate_route(
                 &personal(Some(TeammateCallValue::ON_ENABLE)),
+                true,
                 TEAMMATE,
                 true,
                 false
@@ -1653,13 +1669,20 @@ mod tests {
         ];
         for (value, expected) in cases {
             let p = personal(Some(value));
+            for caller in [p.owner_member_id, TEAMMATE] {
+                assert_eq!(
+                    teammate_route(&p, false, caller, true, false),
+                    TeammateRoute::Closed(ClosedReason::RegistrationDisabled),
+                    "{value:?}"
+                );
+            }
             assert_eq!(
-                teammate_route(&p, TEAMMATE, true, false),
+                teammate_route(&p, true, TEAMMATE, true, false),
                 expected,
                 "{value:?}"
             );
             assert_eq!(
-                teammate_route(&p, p.owner_member_id, true, false),
+                teammate_route(&p, true, p.owner_member_id, true, false),
                 TeammateRoute::Owner,
                 "the owner is never gated by the channel value"
             );
@@ -1671,21 +1694,21 @@ mod tests {
     fn a_guest_a_non_person_and_an_away_owner_are_closed_even_on_teammates() {
         let p = personal(Some(TeammateCallValue::Teammates));
         assert_eq!(
-            teammate_route(&p, TEAMMATE, true, true),
+            teammate_route(&p, true, TEAMMATE, true, true),
             TeammateRoute::Closed(ClosedReason::Guest)
         );
         assert_eq!(
-            teammate_route(&p, TEAMMATE, false, false),
+            teammate_route(&p, true, TEAMMATE, false, false),
             TeammateRoute::Closed(ClosedReason::NotPerson)
         );
         let mut away = p.clone();
         away.owner_standing = false;
         assert_eq!(
-            teammate_route(&away, away.owner_member_id, true, false),
+            teammate_route(&away, true, away.owner_member_id, true, false),
             TeammateRoute::Closed(ClosedReason::OwnerAway)
         );
         assert_eq!(
-            teammate_route(&away, TEAMMATE, true, false),
+            teammate_route(&away, true, TEAMMATE, true, false),
             TeammateRoute::Closed(ClosedReason::OwnerAway)
         );
     }
@@ -1979,6 +2002,7 @@ mod tests {
         use crate::channel_read_grant::ChannelReadTier;
         let owner = Uuid::from_u128(1);
         let entry = |value, owner_standing| ChannelCallValue {
+            registration_enabled: true,
             agent_member_id: Uuid::from_u128(9),
             owner_member_id: owner,
             value,
@@ -2050,5 +2074,14 @@ mod tests {
         away.agent_in_channel = false;
         assert_eq!(reader_call(&away, TEAMMATE), open(false, false));
         assert_eq!(reader_call(&away, owner), open(false, false));
+        // Registration off (R87, #6984): the same route closes every reader, the owner included.
+        let mut off = entry(Teammates, true);
+        off.registration_enabled = false;
+        assert_eq!(
+            reader_route(&off, TEAMMATE),
+            TeammateRoute::Closed(ClosedReason::RegistrationDisabled)
+        );
+        assert_eq!(reader_call(&off, TEAMMATE), open(false, false));
+        assert_eq!(reader_call(&off, owner), open(false, false));
     }
 }
