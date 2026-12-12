@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | `conversation_read_inbox_read_and_job_start_project_distinct_server_origins_for_all_four_kinds` | AC-1 · AC-3 · AC-4 · Out of scope | any of the four kinds (human, agent, webhook native/slack, GitHub) collides or misses `origin`, existing message/inbox fields drift, revoked webhook loses its origin, or human REST history/inbox grows an `origin` key |
 //! | `body_props_metadata_and_tool_arguments_cannot_forge_or_alter_origin` | AC-2 · AC-6 | origin starts reading `message.body`, `message.props->>'source'`, `webhook_label`, webhook `metadata`, GitHub PR title/body, or MCP tool arguments |
-//! | `cross_workspace_service_author_rows_never_affect_origin_in_this_workspace` | AC-2 · tenant isolation | `webhook_installation` or `github_workspace_author` join drops `workspace_id` |
+//! | `cross_workspace_service_author_rows_never_affect_origin_in_this_workspace` | AC-2 · tenant isolation | another workspace's `webhook_installation` or `github_workspace_author` row makes a member's message here `service`: only when that table's row-level security **and** the join's `workspace_id` condition are both gone. Either one alone stays green here (as `momo_app` the other workspace's row is already hidden); the join condition alone is held by the SQL source tests (`origin_sql_never_reads_body_or_secrets_and_gates_props_to_github_author` in `message_origin.rs`, `message_origin_sql_never_reads_body_caller_props_or_secrets` in the unit suite) |
 //! | `read_visibility_channel_approval_membership_and_dm_floor_remain_unchanged` | AC-7 | unapproved/non-member/absent channels stop returning identical `-32004`, DM admission floor stops hiding pre-admission messages, or revoking channel approval leaks inbox events |
 //!
 //! ```text
