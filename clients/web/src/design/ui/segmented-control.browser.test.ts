@@ -76,10 +76,10 @@ html, body { margin: 0; }
 }
 
 /**
- * 두 스크린숏이 어디서 얼마나 다른지(#7022): 다른 픽셀 수 · 채널 차이의 최댓값 · 다른 픽셀을 감싸는 상자. 판정은 바꾸지 않는다(같은 픽셀이어야 한다) —
- * 리눅스 CI에서만 비활성 · 쉼/가리킴이 달라 로컬에서 되살리지 못해, 다음 실측이 크기를 보이게 실패 글에 붙인다.
+ * 두 스크린숏이 어디서 얼마나 다른지(#7022): 다른 픽셀 수 · 채널 차이의 최댓값 · 다른 픽셀을 감싸는 상자. 실패 글에 붙이고, 아래 허용치(#7031)를
+ * 가리는 데 쓴다. 허용치 밖의 판정은 그대로 같은 픽셀이다.
  */
-async function pixelDiff(p: Page, a: Buffer, b: Buffer): Promise<string> {
+async function pixelDiff(p: Page, a: Buffer, b: Buffer): Promise<{ count: number; max: number; text: string }> {
   return p.evaluate(async ([left, right]) => {
     const pixels = async (src: string) => {
       const img = new Image();
@@ -93,7 +93,7 @@ async function pixelDiff(p: Page, a: Buffer, b: Buffer): Promise<string> {
       return ctx.getImageData(0, 0, canvas.width, canvas.height);
     };
     const [x, y] = [await pixels(left!), await pixels(right!)];
-    if (x.width !== y.width || x.height !== y.height) return `(크기 ${x.width}×${x.height} ≠ ${y.width}×${y.height})`;
+    if (x.width !== y.width || x.height !== y.height) return { count: Infinity, max: Infinity, text: `(크기 ${x.width}×${x.height} ≠ ${y.width}×${y.height})` };
     let count = 0;
     let max = 0;
     const box = { l: x.width, t: x.height, r: -1, b: -1 };
@@ -110,9 +110,20 @@ async function pixelDiff(p: Page, a: Buffer, b: Buffer): Promise<string> {
       box.r = Math.max(box.r, px);
       box.b = Math.max(box.b, py);
     }
-    return `(다른 픽셀 ${count}/${x.width * x.height} · 최대 차이 ${max} · 상자 x${box.l}~${box.r} y${box.t}~${box.b})`;
+    return { count, max, text: `(다른 픽셀 ${count}/${x.width * x.height} · 최대 차이 ${max} · 상자 x${box.l}~${box.r} y${box.t}~${box.b})` };
   }, [a.toString("base64"), b.toString("base64")] as const);
 }
+
+/**
+ * 비활성 · 쉼/가리킴에만 두는 좁은 허용치(#7031). 리눅스 CI 크로미엄(#7018 브라우저 잡)에서만 비활성 묶음(`opacity-50`) 아래 쉼 · 가리킴
+ * 넷이 수리 전과 달랐다: 다른 픽셀 9531 · 9531 · 10370 · 10517 / 23040, 최대 채널 차이 33 · 33 · 27 · 27(라이트 · 다크). 같은 잡에서 비활성
+ * 눌림 · 모든 활성 상태 · 칸 상자는 같았고, 맥(두 엔진)에서는 차이 0이다. 투명도 묶음을 그리는 방식(리눅스 소프트웨어 래스터)의 차이로 보고
+ * 원인은 가리지 못했다. 허용치는 리눅스 크로미엄에서만 쓰고, 잰 값 하나하나의 1.5배 안(13000 ≤ 1.5 × 9531, 40 ≤ 1.5 × 27)이다. 활성 · 초점 · 비활성 눌림은 그대로
+ * 같은 픽셀이어야 하고, 넘는 차이(예: 글자 굵기가 바뀌면 최대 차이 70)는 여전히 붉다.
+ */
+const DISABLED_REST_TOLERANCE = { pixels: 13_000, channel: 40 } as const;
+/** 허용치는 잰 곳(리눅스 크로미엄)에만 둔다: 맥 두 엔진과 WebKit은 차이 0이라 그대로 같은 픽셀을 요구한다. */
+const LINUX_CHROMIUM = (engine: string) => engine === "chromium" && process.platform === "linux";
 
 describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 수리)", () => {
   it.skipIf(ENGINES.length === 0)(
@@ -176,7 +187,17 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                 for (const state of ["rest", "hover", "pressed", "focus"] as const) {
                   if (kind === "disabled" && state === "focus") continue; // 비활성 묶음에는 초점이 가지 않는다
                   compared += 1;
-                  if (!a[state].equals(b[state])) problems.push(`${at} ${kind} ${state}: 수리 전과 픽셀이 다르다 ${await pixelDiff(p, a[state], b[state])}`);
+                  if (!a[state].equals(b[state])) {
+                    const diff = await pixelDiff(p, a[state], b[state]);
+                    const tolerated =
+                      LINUX_CHROMIUM(engine) &&
+                      kind === "disabled" &&
+                      (state === "rest" || state === "hover") &&
+                      diff.count <= DISABLED_REST_TOLERANCE.pixels &&
+                      diff.max <= DISABLED_REST_TOLERANCE.channel;
+                    if (tolerated) console.info(`[#7031] ${at} ${kind} ${state}: 허용치 안의 픽셀 차이 ${diff.text}`);
+                    else problems.push(`${at} ${kind} ${state}: 수리 전과 픽셀이 다르다 ${diff.text}`);
+                  }
                 }
                 a.boxes.forEach((box, n) => {
                   const old = b.boxes[n]!;
