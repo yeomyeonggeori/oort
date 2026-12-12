@@ -200,6 +200,32 @@ describe("웹 반응 알약 행 (#6974 · 시안 R-1 · R-4)", () => {
     expect(q(el, "timeline-message")?.hasAttribute("data-bubble-rx")).toBe(false);
   });
 
+  it("글 + 첨부(A-4): 글 말풍선의 보낸 쪽 아래가 맞닿고, 사진 28 · 시각 · 알약은 맨 아래 첨부 덩어리에 한 번만 선다", () => {
+    rowChips = [{ emoji: "👍", count: 2, mine: false, memberIds: [PEER, ME] }];
+    const attachments = [{ id: "f1", name: "견적.pdf", mime: "application/pdf", sizeBytes: 9000 }] as Message["attachments"];
+    const el = mount(PEER, view({}), { attachments }, false, true);
+    const text = q(el, "bubble-shape") as HTMLElement;
+    expect(text.dataset.bubbleJoin?.split(" ").sort()).toEqual(["bl", "tl"]);
+    const textLine = text.closest("[data-testid=\"bubble-line\"]") as HTMLElement;
+    const bareLine = q(el, "bubble-bare")?.closest("[data-testid=\"bubble-line\"]") as HTMLElement;
+    expect(textLine.querySelector("[data-testid=\"bubble-time\"], [data-testid=\"bubble-avatar\"], [data-testid=\"reaction-chips\"]")).toBeNull();
+    expect(bareLine.querySelectorAll("[data-testid=\"bubble-time\"]")).toHaveLength(1);
+    expect(bareLine.querySelector("[data-testid=\"bubble-avatar\"]")).not.toBeNull();
+    const rx = el.querySelectorAll("[data-testid=\"reaction-chips\"]");
+    expect(rx).toHaveLength(1);
+    expect(rx[0].parentElement?.contains(q(el, "bubble-bare"))).toBe(true);
+    expect(q(el, "attachment-card")?.classList.contains("bubble-att-file")).toBe(true);
+    expect(q(el, "timeline-message")?.hasAttribute("data-bubble-rx")).toBe(true);
+  });
+
+  it("본문 없는 넓은 카드 행은 첨부 덩어리를 세우지 않고 칩 줄을 지킨다", () => {
+    rowChips = [{ emoji: "👍", count: 2, mine: false, memberIds: [PEER, ME] }];
+    const attachments = [{ id: "f1", name: "견적.pdf", mime: "application/pdf", sizeBytes: 9000 }] as Message["attachments"];
+    const el = mount(PEER, view({ content: "fullCard" }), { body: "", attachments }, false, true);
+    expect(el.querySelectorAll("[data-testid=\"reaction-chips\"]")).toHaveLength(1);
+    expect(q(el, "attachment-card")?.classList.contains("bubble-att-file")).toBe(false);
+  });
+
   it("바로 위 글에 알약이 달렸으면 표지(위 14)를 단다", () => {
     expect(q(mount(PEER, view({ afterReactions: true })), "timeline-message")?.hasAttribute("data-bubble-after-reactions")).toBe(true);
   });
