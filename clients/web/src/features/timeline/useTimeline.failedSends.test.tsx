@@ -15,7 +15,7 @@ import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { clearAllDrafts, readFailedSends, readStoredSends } from "@/features/chat/draftStore";
 import { getCurrentSlot } from "@/lib/session";
 import { useTimeline } from "./useTimeline";
-import { useSessionSendLine } from "./sendLine";
+import { acquireSendLine, useSessionSendLine } from "./sendLine";
 import type { RealtimeHandle } from "@/lib/realtime";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -26,6 +26,7 @@ const MSG = "00000000-0000-7000-8000-00000000e002";
 
 const api = vi.hoisted(() => ({
   sendMessage: vi.fn(),
+  sendThreadReply: vi.fn(),
   fetchMessages: vi.fn(),
   observers: new Set<(outcome: unknown) => void>(),
 }));
@@ -35,6 +36,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return {
     ...actual,
     sendMessage: api.sendMessage,
+    sendThreadReply: api.sendThreadReply,
     fetchMessages: api.fetchMessages,
     fetchReactionSnapshot: vi.fn(async () => ({ reactions: [] })),
     fetchChannelPins: vi.fn(async () => ({ pins: [] })),
@@ -154,6 +156,7 @@ beforeEach(async () => {
   online = true;
   vi.spyOn(window.navigator, "onLine", "get").mockImplementation(() => online);
   api.sendMessage.mockReset();
+  api.sendThreadReply.mockReset();
   api.fetchMessages.mockReset();
   api.fetchMessages.mockResolvedValue({ messages: [], nextBefore: undefined });
   api.observers.clear();
@@ -795,5 +798,34 @@ describe("줄은 로그인한 셸이 쥔다 (#6804, `useSessionSendLine`)", () =
     await advance(10);
     expect(keysCalled()).toEqual([id, id, id, id, id, id]);
     expect(out.pending).toEqual([]);
+  });
+});
+
+describe("스레드 답글은 같은 줄을 타도 대화 화면에 서지 않는다 (#6897)", () => {
+  const ROOT_ID = "00000000-0000-7000-8000-00000000e0ff";
+  it("날아가는 동안 · 확정된 뒤 이 화면의 대기 행 · 실패 원인 · 줄 기록 0건, 확정본은 실시간 프레임과 같은 문(applyBatch)으로 루트를 단 채 들어온다", async () => {
+    let finish: (message: Message) => void = () => undefined;
+    api.sendThreadReply.mockImplementationOnce(() => new Promise<Message>((resolve) => { finish = resolve; }));
+    const handle = acquireSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() });
+    try {
+      await act(async () => {
+        void handle.line.send([
+          { clientMsgId: "reply-1", channelId: CH, authorMemberId: ME, body: "답글", rootId: ROOT_ID, createdAtMs: Date.now(), sinceSeq: null, status: "sending" },
+        ]);
+      });
+      expect(api.sendThreadReply).toHaveBeenCalledTimes(1);
+      expect(out.pending).toEqual([]);
+      expect(out.sendEntries.size).toBe(0);
+      await act(async () => {
+        finish({ ...confirmedMessage("답글", 2, "m-reply-1"), rootId: ROOT_ID });
+      });
+      await advance(10);
+      expect(out.pending).toEqual([]);
+      expect(out.failureKinds.size).toBe(0);
+      expect(out.sendEntries.size).toBe(0);
+      expect(out.messages.filter((one) => one.id === "m-reply-1").map((one) => one.rootId)).toEqual([ROOT_ID]);
+    } finally {
+      handle.release();
+    }
   });
 });
