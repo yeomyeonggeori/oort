@@ -31,6 +31,8 @@
   "timeline.send.retrying": "Reenviando",
   "timeline.send.waitingOnline": "Se enviará cuando vuelvas a tener conexión",
   "timeline.send.toComposer": "Volver al editor",
+  "timeline.send.toThreadComposerNamed": "Devolver la respuesta al editor del hilo de {name}",
+  "timeline.send.toThreadComposer": "Devolver la respuesta al editor del hilo",
   "timeline.send.toComposerBlocked": "Ya hay un borrador en el editor",
   "timeline.send.showReason": "Ver motivo",
   "timeline.send.reasonOffline": "No se pudo enviar porque no tienes conexión",

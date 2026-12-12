@@ -8057,6 +8057,22 @@ export const catalog: MessageCatalog = {
       "value": "Un brouillon est déjà en cours de saisie"
     }
   ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "Remettre la réponse dans la zone de saisie du fil"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 0,
+      "value": "Remettre la réponse dans la zone de saisie du fil de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "timeline.send.waitingOnline": [
     {
       "type": 0,

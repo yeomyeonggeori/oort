@@ -45216,6 +45216,26 @@ export const catalog: MessageCatalog = {
       "value": "입력창에 쓰던 글이 있어요"
     }
   ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "답글을 스레드 입력창으로"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 0,
+      "value": "답글을 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님 스레드 입력창으로"
+    }
+  ],
   "timeline.send.waitingOnline": [
     {
       "type": 0,

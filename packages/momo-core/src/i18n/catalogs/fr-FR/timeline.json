@@ -31,6 +31,8 @@
   "timeline.send.retrying": "Nouvel envoi en cours",
   "timeline.send.waitingOnline": "Sera envoyé une fois la connexion rétablie",
   "timeline.send.toComposer": "Remettre dans la zone de saisie",
+  "timeline.send.toThreadComposerNamed": "Remettre la réponse dans la zone de saisie du fil de {name}",
+  "timeline.send.toThreadComposer": "Remettre la réponse dans la zone de saisie du fil",
   "timeline.send.toComposerBlocked": "Un brouillon est déjà en cours de saisie",
   "timeline.send.showReason": "Voir la raison",
   "timeline.send.reasonOffline": "Envoi impossible, car vous êtes hors ligne",

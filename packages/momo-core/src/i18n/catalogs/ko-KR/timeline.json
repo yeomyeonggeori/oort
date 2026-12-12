@@ -763,6 +763,8 @@
   "timeline.send.retrying": "다시 보내는 중",
   "timeline.send.waitingOnline": "연결되면 보낼게요",
   "timeline.send.toComposer": "입력창으로",
+  "timeline.send.toThreadComposerNamed": "답글을 {name}님 스레드 입력창으로",
+  "timeline.send.toThreadComposer": "답글을 스레드 입력창으로",
   "timeline.send.toComposerBlocked": "입력창에 쓰던 글이 있어요",
   "timeline.send.showReason": "이유 보기",
   "timeline.send.reasonOffline": "오프라인이라 보내지 못했어요",

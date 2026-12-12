@@ -31,6 +31,8 @@
   "timeline.send.retrying": "再送信中",
   "timeline.send.waitingOnline": "接続したら送信します",
   "timeline.send.toComposer": "入力欄に戻す",
+  "timeline.send.toThreadComposerNamed": "{name}さんのスレッドの入力欄に返信を戻す",
+  "timeline.send.toThreadComposer": "スレッドの入力欄に返信を戻す",
   "timeline.send.toComposerBlocked": "入力欄に書きかけの文章があります",
   "timeline.send.showReason": "理由を表示",
   "timeline.send.reasonOffline": "オフラインのため送信できませんでした",

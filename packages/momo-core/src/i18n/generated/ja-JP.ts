@@ -7561,6 +7561,22 @@ export const catalog: MessageCatalog = {
       "value": "入力欄に書きかけの文章があります"
     }
   ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "スレッドの入力欄に返信を戻す"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのスレッドの入力欄に返信を戻す"
+    }
+  ],
   "timeline.send.waitingOnline": [
     {
       "type": 0,

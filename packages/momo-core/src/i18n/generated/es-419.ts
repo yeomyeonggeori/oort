@@ -8081,6 +8081,22 @@ export const catalog: MessageCatalog = {
       "value": "Ya hay un borrador en el editor"
     }
   ],
+  "timeline.send.toThreadComposer": [
+    {
+      "type": 0,
+      "value": "Devolver la respuesta al editor del hilo"
+    }
+  ],
+  "timeline.send.toThreadComposerNamed": [
+    {
+      "type": 0,
+      "value": "Devolver la respuesta al editor del hilo de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "timeline.send.waitingOnline": [
     {
       "type": 0,
