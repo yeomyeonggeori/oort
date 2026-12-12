@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
+import { measureHoverToolbarOverlap } from "../../../scripts/lib/hoverToolbarOverlap.mjs";
+import { TOOLBAR_CLASS } from "./MessageActions";
 
 // 웹 말풍선 ①(ADR-0189 증보 8 D-2 · C-1b · C-2)의 값을 **엔진이 계산한 값**으로 잰다. 클래스 · 속성은 행이 찍는 그대로다.
 const LONG = "배포 노트 초안 올려 뒀어요 ".repeat(12);
@@ -132,7 +134,7 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
         const contrast = (id: string) => { const a = lum(pixelOf(getComputedStyle(el(id)).color)), b = lum(ground(el(id))); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
         return {
           bar: [box("o-bar").left - box("o-anchor").right, box("m-anchor").left - box("m-bar").right, box("o-bar").top < box("o-anchor").top && box("o-bar").bottom > box("o-anchor").top],
-          // 막대가 말풍선 위 모서리 안으로 들어오는 깊이(시안 D-3b: 위 −24 · 높이 36 → 12, #6986).
+          // 막대 밑단은 말풍선 위 여백의 끝에 맞춘다(#7054).
           depth: [box("o-bar").bottom - box("o-shape").top, box("m-bar").bottom - box("m-shape").top],
           slot: [box("m-anchor").left - document.querySelector("#m .bubble-time")!.getBoundingClientRect().right, document.querySelector("#m .bubble-time")!.getBoundingClientRect().left - box("m-slot").right], afterThread: getComputedStyle(el("m")).paddingTop,
           tail: [box("w-tail").left - box("w-card").left, box("v-tail").left - box("v-card").left],
@@ -143,7 +145,7 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
         const m = await measure();
         expect(m.bar).toEqual([-28, -28, true]);
-        expect(m.depth).toEqual([12, 12]);
+        expect(m.depth).toEqual([8, 8]);
         // 시각이 보이는 보내는 중 줄(#7051): 시각은 말풍선 옆 4 그대로, 시계 칸은 시각 바깥 6.
         expect(m.slot).toEqual([4, 6]);
         expect(m.afterThread).toBe("14px");
@@ -160,6 +162,47 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
       expect(n.seat).toBe(44);
       // 막대 닻의 좌표 = 말풍선 상자(위 모서리 · 양 끝): 막대 자리(`left` / `right: 100% − 28` · 위 모서리 걸침)가 말풍선 기준이다(#6966 검수 L-2).
       expect(n.anchors).toEqual([[0, 0, 0], [0, 0, 0]]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+// #6999 실측과 같은 기본 자리에서 캡처용 자로 막대와 글자별 Range의 교차를 잰다.
+describe.skipIf(ENGINES.length === 0)("말풍선 위 모서리의 막대 (#7054)", () => {
+  it.each(ENGINES)("%s: 세 폭에서 받은 글과 내 글의 첫 줄을 가리지 않는다 (짧은 한 줄 포함)", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const page = await browser.newPage();
+      const css = await compileTokensCss(["min-w-0", "flex-1", "size-control", "flex", ...TOOLBAR_CLASS.split(" "), "hover-toolbar-straddle"]);
+      const items = '<span class="flex size-control"></span>'.repeat(3);
+      const texts = [LONG, "가".repeat(200), "W".repeat(200), "a".repeat(400), "배포 노트 초안 올려 뒀어요"];
+      for (const width of [1200, 700, 400]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const [index, text] of texts.entries()) {
+          for (const side of ["other", "mine"]) {
+            const seq = `${width}-${side}-${index}`;
+            await page.setContent(`<!doctype html><html lang="ko"><head><style>${css}
+              body{margin:0;padding-top:80px} *{animation:none!important;transition:none!important}</style></head><body>
+              <div data-testid="timeline-message" data-seq="${seq}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single">
+                <div data-row-body class="min-w-0 flex-1"><div class="bubble-line">
+                  ${side === "other" ? '<span class="bubble-avatar"></span>' : ""}
+                  <div class="bubble-anchor" data-bubble-anchor>
+                    <div class="bubble-shape">${text}</div>
+                    <div data-testid="message-hover-toolbar" role="toolbar" class="${TOOLBAR_CLASS} hover-toolbar-straddle">${items}</div>
+                  </div><time class="bubble-time" data-shown>10:41</time>
+                </div></div>
+              </div></body></html>`);
+            const measured = await measureHoverToolbarOverlap(page);
+            expect.soft(measured, seq).toMatchObject([{
+              looked: [{ where: "self", kind: "row", seq }],
+              chars: 0,
+              area: 0,
+            }]);
+          }
+        }
+      }
     } finally {
       await browser.close();
     }

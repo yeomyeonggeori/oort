@@ -3194,8 +3194,7 @@
  * `--hover-toolbar-nudge`(단위 없는 px, 없으면 0)는 두 straddle이 모두 읽는 가로 비끼기다:
  * 글줄 끝이 막대 왼쪽 끝을 1~2px 넘는 경계에서 막대를 오른쪽으로 비껴 세운다(#5179).
  *
- * `--hover-toolbar-depth`(없으면 `--spacing-row`)는 막대가 자기 칸 안으로 들어오는 깊이다. 말풍선 닻만 12로 둔다(#6986, 시안 D-3b).
- * 그 12는 말풍선 안 여백(위 8)보다 깊어, 위의 「하단 가장자리가 패딩 상자 안」은 닻에서는 서지 않는다: 말풍선 끝 28 안쪽(글 칸 16)의 첫 줄 위 4와 겹칠 수 있다.
+ * `--hover-toolbar-depth`(없으면 `--spacing-row`)는 막대가 자기 칸 안으로 들어오는 깊이다. 말풍선에서는 글자를 가리지 않도록 위아래 안 여백에 맞춘다(#7054).
  * 위 · 아래 자리가 같은 깊이를 읽는다 — 자리 계산(`belowStraddleRect` · `restToolbarRect`)이 그 대칭을 서 있는 상자에서 잰다. */
 @utility hover-toolbar-straddle {
   top: 0;
@@ -7364,7 +7363,7 @@
   gap: 4px;
   width: 100%;
 }
-/* 말풍선의 닻(#6966): 폭 규칙은 여기 서고 말풍선은 그 안을 채운다. 올렸을 때의 막대가 닻 위 모서리에 12 들어와 걸친다(D-3b, #6986) — 받은 글은 말풍선 오른끝 28 안쪽에서
+/* 말풍선의 닻(#6966): 폭 규칙은 여기 서고 말풍선은 그 안을 채운다. 올렸을 때의 막대가 닻 위 모서리에 걸친다(D-3b, #6986). 받은 글은 말풍선 오른끝 28 안쪽에서
  * 오른쪽으로, 내 글은 왼끝 28 안쪽에서 왼쪽으로(화면 가운데 쪽). 창 끝에 닿으면 막대 자리 계산이 안쪽으로 비껴 세운다(`clampToolbarNudge`). */
 .bubble-anchor {
   position: relative;
@@ -7376,7 +7375,7 @@
   max-width: 100%;
 }
 .bubble-anchor > [role="toolbar"] {
-  --hover-toolbar-depth: 12px;
+  --hover-toolbar-depth: 8px;
   width: max-content;
 }
 .bubble-row[data-bubble-side="other"] .bubble-anchor > [role="toolbar"] {
