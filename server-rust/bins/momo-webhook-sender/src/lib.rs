@@ -48,6 +48,7 @@
 //!   dependency graph.
 
 pub mod agent_events;
+pub mod alert_gate;
 pub mod config;
 pub mod delivery;
 pub mod doorbell;
