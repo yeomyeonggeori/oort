@@ -93,6 +93,8 @@ pub mod extract;
 pub mod github_gate;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
+/// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
+mod kometto;
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -552,6 +554,22 @@ pub struct ResolvedTransport {
     link_vault_meta: Option<LinkVaultMeta>,
 }
 
+/// #6773 — a [`ResolvedTransport`] and whether it is a guess (`provider_link` could not be read
+/// and no live decision stood in for it). See [`AgentWorker::resolve_transport`].
+struct CheckedTransport {
+    transport: ResolvedTransport,
+    read_failed: bool,
+}
+
+impl From<ResolvedTransport> for CheckedTransport {
+    fn from(transport: ResolvedTransport) -> Self {
+        Self {
+            transport,
+            read_failed: false,
+        }
+    }
+}
+
 impl ResolvedTransport {
     fn oauth(&self) -> Option<&OpenAiOAuthCredential> {
         self.credential.as_openai_oauth()
@@ -600,7 +618,14 @@ pub struct AgentWorker {
     items_stored: tokio::sync::Notify,
     /// Pre-bound TCP listener for the private internal model vault seal door (#6665).
     seal_listener: Mutex<Option<tokio::net::TcpListener>>,
+    /// #6773 — the clock the scripted line's ten-minute window is measured on: `None` in production
+    /// (the database clock, the one `message.created_at` is written on); a conformance test injects
+    /// its own ([`AgentWorker::with_scripted_clock`]).
+    scripted_clock: Option<ScriptedClock>,
 }
+
+/// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
+pub type ScriptedClock = Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
 
 impl AgentWorker {
     /// Build a worker with its own pool. The connection string must be the
@@ -704,7 +729,15 @@ impl AgentWorker {
             embed: embed::EmbedService::from_config(&config_memory),
             items_stored: tokio::sync::Notify::new(),
             seal_listener: Mutex::new(None),
+            scripted_clock: None,
         }
+    }
+
+    /// #6773 — measure the scripted line's window on `clock` instead of the wall clock
+    /// (conformance tests that check 「within ten minutes 0, after ten minutes 1」 without waiting).
+    pub fn with_scripted_clock(mut self, clock: ScriptedClock) -> Self {
+        self.scripted_clock = Some(clock);
+        self
     }
 
     /// Build the worker's internal model vault seal door state wired to this
@@ -973,6 +1006,9 @@ impl AgentWorker {
         // #4820 C2a: only the agent pinned to the operator's env link — the co-hosted Hermes — can be
         // handed a photo address. A team link, the team's own resolution or a personal key never is.
         let mut cohosted_pin = false;
+        // #6773: the team transport is closed because `provider_link` could not be read (not because
+        // a stored key is sealed shut) — see `resolve_transport_checked`.
+        let mut link_read_failed = false;
         let mut transport = if let PinOutcome::Applied(pinned_transport, route, kind) = pin {
             cohosted_pin = matches!(kind, PinKind::OperatorEnv);
             if let Some(route) = route {
@@ -1023,7 +1059,9 @@ impl AgentWorker {
                 }
             }
         } else {
-            self.resolve_transport().await
+            let checked = self.resolve_transport_checked().await;
+            link_read_failed = checked.read_failed;
+            checked.transport
         };
 
         // #2897 (ADR-0135 D1: no silent fallback) — no team key, no model call,
@@ -1033,7 +1071,39 @@ impl AgentWorker {
         // be presented to an endpoint. The caller is told why in the #2871
         // shape instead.
         if !owner_key_turn && !pinned && !self.provider_is_configured(&transport) {
-            return self.settle_provider_required(&job, &payload, run_id).await;
+            // #6773: the default identity says what it knows about the key (A3 none · A4 attached
+            // but unreachable). A read that failed knows nothing, so it is not said: the job goes
+            // back through the ordinary retry (still no model call — the transport is closed).
+            if link_read_failed {
+                match self
+                    .is_default_identity(job.workspace_id, payload.agent_member_id)
+                    .await
+                {
+                    Ok(false) => {}
+                    Ok(true) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                "provider_link read failed; no scripted line on a guess",
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    Err(error) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("default identity check: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+            }
+            let line = kometto::sleeping_line_for_source(transport.endpoint.source);
+            return self
+                .settle_provider_required(&job, &payload, run_id, line)
+                .await;
         }
 
         // #3041 — the operator's 「기본 AI」 row, for a turn whose agent chose no
@@ -3158,11 +3228,54 @@ impl AgentWorker {
                 .await;
             return WelcomePrep::StaticPosted;
         }
-        let transport = self.resolve_transport().await;
+        let checked = self.resolve_transport_checked().await;
+        let transport = checked.transport;
+        // #6773 — only the default identity greets from the closed list, so only it asks (a DB
+        // error here retries rather than guess).
+        let default_identity = match self
+            .is_default_identity(job.workspace_id, payload.agent_member_id)
+            .await
+        {
+            Ok(default_identity) => default_identity,
+            Err(error) => {
+                return self
+                    .welcome_retry(job, &format!("default identity check: {error}"), &transport)
+                    .await;
+            }
+        };
         if !self.provider_is_configured(&transport) {
+            if checked.read_failed && default_identity {
+                // A read that failed is not "no AI": A1 · A2 are once per person, so they are not
+                // spent on a guess.
+                return self
+                    .welcome_retry(job, "provider_link read failed", &transport)
+                    .await;
+            }
             return self
                 .commit_provider_required(job, payload, &transport)
                 .await;
+        }
+        // #6773 (ADR-0201 증보 2026-12-10, 첫 인사 차례의 상태 ②): the key opens but the 「기본 AI」 row
+        // the welcome speaks on does not resolve. The default identity still greets from the closed
+        // list (A1 · A2), never with the line for a call (A4), and before the opener run exists —
+        // the opener key stays unspent for the awakening once the row resolves.
+        if default_identity && payload.follows_instance_default() {
+            match self
+                .resolve_default_ai_role(DefaultAiRole::Summary, None, &transport)
+                .await
+            {
+                DefaultAiOutcome::Unresolved(_) => {
+                    return self
+                        .commit_provider_required(job, payload, &transport)
+                        .await;
+                }
+                DefaultAiOutcome::ReadFailed(error) => {
+                    return self
+                        .welcome_retry(job, &format!("default ai read failed: {error}"), &transport)
+                        .await;
+                }
+                DefaultAiOutcome::NotApplicable | DefaultAiOutcome::Applied { .. } => {}
+            }
         }
         match self
             .ensure_welcome_run(job, payload, WelcomeKind::Opener)
@@ -3191,6 +3304,42 @@ impl AgentWorker {
                 }
             }
         }
+    }
+
+    /// A welcome that cannot decide now goes back through the ordinary retry.
+    async fn welcome_retry(
+        &self,
+        job: &ClaimedAgentJob,
+        reason: &str,
+        transport: &ResolvedTransport,
+    ) -> WelcomePrep {
+        match self
+            .settle_retryable(job, &format!("welcome: {reason}"), &transport.endpoint)
+            .await
+        {
+            Settlement::Failed => WelcomePrep::Failed,
+            _ => WelcomePrep::Requeued,
+        }
+    }
+
+    /// #6773 — is `agent_member_id` the workspace's default identity (the one judgement,
+    /// `kometto_scripted::is_default_identity_in_tx`), read in its own tenant transaction.
+    async fn is_default_identity(
+        &self,
+        workspace_id: Uuid,
+        agent_member_id: Uuid,
+    ) -> Result<bool, DbError> {
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await
+            })
+        })
+        .await
     }
 
     async fn ensure_welcome_run(
@@ -3295,6 +3444,28 @@ impl AgentWorker {
                 )
                 .await?;
                 if !created.created {
+                    return Ok(created.id);
+                }
+                // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
+                // its own text, the mark on, no reaction; every other agent keeps the line below.
+                if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    kometto::commit_scripted_welcome_in_tx(
+                        conn,
+                        kometto::ScriptedWelcome {
+                            workspace_id,
+                            channel_id,
+                            agent_member_id,
+                            member_id,
+                            run_id: created.id,
+                        },
+                    )
+                    .await?;
                     return Ok(created.id);
                 }
                 mark_run_started_in_tx(conn, created.id).await?;
@@ -3540,18 +3711,23 @@ impl AgentWorker {
     /// transaction: run close, line, audit and rail frame commit together
     /// through the single message path. No model is called and nothing is
     /// retried — only an operator adding a key changes the answer.
+    ///
+    /// #6773 — the sleeping default identity says `sleeping` (A3 no AI · A4 unreachable) from the
+    /// closed list instead, as its own text line (`settle_refused_turn_as`).
     async fn settle_provider_required(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
+        sleeping: momo_workspace_actions::kometto_scripted::ScriptedLine,
     ) -> Settlement {
-        self.settle_refused_turn(
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::ProviderRequired,
             json!({"code": PROVIDER_REQUIRED, "reason": "no team key"}),
+            kometto::call_line(payload, sleeping),
         )
         .await
     }
@@ -3643,6 +3819,24 @@ impl AgentWorker {
         reason: HostedSkipReason,
         error: Value,
     ) -> Settlement {
+        self.settle_refused_turn_as(job, payload, run_id, reason, error, None)
+            .await
+    }
+
+    /// [`Self::settle_refused_turn`], with the closed-list line a **sleeping default identity**
+    /// says instead of the system line (#6773). `sleeping` is only a candidate: the transaction asks
+    /// `is_default_identity_in_tx`, and every other agent keeps the line below unchanged.
+    async fn settle_refused_turn_as(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: HostedSkipReason,
+        error: Value,
+        sleeping: Option<momo_workspace_actions::kometto_scripted::ScriptedLine>,
+    ) -> Settlement {
+        let author_member_id = payload.author_member_id;
+        let now = self.scripted_clock.as_ref().map(|clock| clock());
         let code = error
             .get("code")
             .and_then(Value::as_str)
@@ -3663,6 +3857,31 @@ impl AgentWorker {
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(false);
+                }
+                if let Some(line) = sleeping {
+                    if momo_workspace_actions::kometto_scripted::is_default_identity_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                    )
+                    .await?
+                    {
+                        kometto::settle_scripted_turn_in_tx(
+                            conn,
+                            &snapshot,
+                            kometto::ScriptedTurn {
+                                workspace_id,
+                                run_id,
+                                line,
+                                author_member_id,
+                                trigger_message_id,
+                                error,
+                                now,
+                            },
+                        )
+                        .await?;
+                        return Ok(true);
+                    }
                 }
                 // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): this line stands in for an answer,
                 // so it stands where the answer would have — under the request's thread, or
@@ -4007,12 +4226,19 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("default ai audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach. Not
+        // on a welcome: the default identity's welcome decided this before its opener run
+        // (`prepare_welcome`), and A4 is the line for a call.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::DefaultAiUnresolved,
             json!({"code": DEFAULT_AI_UNRESOLVED, "reason": "default ai link changed"}),
+            kometto::call_line(
+                payload,
+                momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable,
+            ),
         )
         .await
     }
@@ -4222,12 +4448,14 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("agent pin audit failed: {error}"), &endpoint)
                 .await;
         }
-        self.settle_refused_turn(
+        // #6773: for the sleeping default identity this is A4 — an attached AI it cannot reach.
+        self.settle_refused_turn_as(
             job,
             payload,
             run_id,
             HostedSkipReason::PinnedLinkUnresolved,
             json!({"code": PINNED_LINK_UNRESOLVED, "reason": "pinned link unavailable"}),
+            Some(momo_workspace_actions::kometto_scripted::ScriptedLine::AiUnreachable),
         )
         .await
     }
@@ -4290,6 +4518,16 @@ impl AgentWorker {
     /// [`resolve_endpoint`](AgentWorker::resolve_endpoint) plus the credential
     /// behind it, which is what an OAuth turn needs in order to refresh itself.
     pub async fn resolve_transport(&self) -> ResolvedTransport {
+        self.resolve_transport_checked().await.transport
+    }
+
+    /// [`resolve_transport`](AgentWorker::resolve_transport), and whether its answer is a guess:
+    /// `read_failed` is true when `provider_link` could not be read and no live decision was
+    /// cached, so the closed transport stands for "unknown", not for a stored key that is sealed
+    /// shut. The transport is the same either way (closed, no env fallback); only a caller that
+    /// would *say* something about the key (#6773, the default identity's A3 · A4) needs the
+    /// difference.
+    async fn resolve_transport_checked(&self) -> CheckedTransport {
         let env_transport = || self.env_transport();
 
         {
@@ -4298,13 +4536,14 @@ impl AgentWorker {
             if let Some(cached) = entry.as_ref() {
                 if self.link_cache.is_fresh_hit(cached, now) {
                     if cached.vault_closed {
-                        return Self::vault_closed_transport();
+                        return Self::vault_closed_transport().into();
                     }
                     return transport_or_env(
                         cached.resolved.clone(),
                         cached.updated_at_ms,
                         env_transport,
-                    );
+                    )
+                    .into();
                 }
             }
         }
@@ -4317,7 +4556,7 @@ impl AgentWorker {
                         error = %error,
                         "provider_link read failed; retaining warm cache or closing"
                     );
-                    return self.cached_or_closed(env_transport);
+                    return self.cached_or_closed_checked(env_transport);
                 }
             };
             match read_link(&mut conn).await {
@@ -4330,14 +4569,14 @@ impl AgentWorker {
                         error = %error,
                         "provider_link read failed; retaining warm cache or closing"
                     );
-                    return self.cached_or_closed(env_transport);
+                    return self.cached_or_closed_checked(env_transport);
                 }
             }
         };
 
         let Some(stored) = stored else {
             self.store_cache(None, false, None);
-            return env_transport();
+            return env_transport().into();
         };
 
         // Unchanged since the last decrypt ⇒ reuse without paying SHA-256 +
@@ -4358,9 +4597,10 @@ impl AgentWorker {
                     drop(entry);
                     self.touch_cache();
                     if vault_closed {
-                        return Self::vault_closed_transport();
+                        return Self::vault_closed_transport().into();
                     }
-                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport);
+                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport)
+                        .into();
                 }
             }
         }
@@ -4403,7 +4643,7 @@ impl AgentWorker {
                     "provider_link model vault envelope closed; refusing env fallback"
                 );
                 self.store_cache(None, true, Some(stored.updated_at_ms));
-                return Self::vault_closed_transport();
+                return Self::vault_closed_transport().into();
             }
             Err(ModelOpenError::LegacyUnreadable(error)) => {
                 tracing::warn!(
@@ -4451,7 +4691,26 @@ impl AgentWorker {
             _ => None,
         };
         self.store_cache(link.clone(), false, Some(stored.updated_at_ms));
-        transport_or_env(link, Some(stored.updated_at_ms), env_transport)
+        transport_or_env(link, Some(stored.updated_at_ms), env_transport).into()
+    }
+
+    /// [`cached_or_closed`](AgentWorker::cached_or_closed), marking the answer a guess when no live
+    /// decision stood behind it (#6773).
+    fn cached_or_closed_checked(
+        &self,
+        env_transport: impl Fn() -> ResolvedTransport,
+    ) -> CheckedTransport {
+        let live = {
+            let now = Instant::now();
+            let entry = self.link_cache.entry.lock().expect("provider link cache");
+            entry
+                .as_ref()
+                .is_some_and(|cached| self.link_cache.is_decision_alive(cached, now))
+        };
+        CheckedTransport {
+            transport: self.cached_or_closed(env_transport),
+            read_failed: !live,
+        }
     }
 
     /// DB read failure fallback for `provider_link` (ADR-0228 D4 / #6552).
