@@ -711,3 +711,142 @@ async fn per_installation_rate_limit_is_429() {
         "one row per burst, not one per refused request"
     );
 }
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6971): an archived channel refuses a delivery and keeps no receipt
+// ---------------------------------------------------------------------------
+
+async fn set_archived(su: &PgPool, channel: Uuid, archived: bool) {
+    sqlx::query("UPDATE channel SET archived_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+        .bind(channel)
+        .bind(archived)
+        .execute(su)
+        .await
+        .expect("set channel archived_at");
+}
+
+async fn receipt_count(su: &PgPool, installation: Uuid, delivery_id: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM webhook_receipt \
+          WHERE installation_id = $1 AND delivery_id = $2",
+    )
+    .bind(installation)
+    .bind(delivery_id)
+    .fetch_one(su)
+    .await
+    .expect("count webhook_receipt")
+}
+
+async fn channel_message_count(su: &PgPool, channel: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*)::bigint FROM message WHERE channel_id = $1")
+        .bind(channel)
+        .fetch_one(su)
+        .await
+        .expect("count channel messages")
+}
+
+/// The refusal and the receipt roll back together. A delivery into an archived channel answers
+/// exactly what it answered before (404, the same sentence as an unprovisioned channel — the
+/// archive is not told to the sender) and leaves no `webhook_receipt` row, no message and no seq
+/// bump. Once the channel is unarchived the SAME delivery is taken once (201, one message), and a
+/// replay of it is still the ordinary duplicate (200, `duplicate: true`, still one message).
+///
+/// Red when the receipt is committed outside the refusal (the receipt row survives, and the
+/// redelivery after unarchive is refused instead of taken).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn archived_channel_refuses_a_delivery_without_keeping_its_receipt() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fixture = seed(&su, "inbound-archived").await;
+    let base = start_server(momo_app_pool().await, 60).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fixture.workspace, &fixture.owner_email).await;
+    let created = create_install(
+        &http,
+        &base,
+        &token,
+        fixture.workspace,
+        fixture.channel,
+        "native",
+        "archived",
+    )
+    .await;
+    let creds = native_creds(fixture.workspace, &created);
+    let body = br#"{"text":"delivered while archived"}"#.to_vec();
+    let delivery = "archived-delivery-1";
+
+    set_archived(&su, fixture.channel, true).await;
+    for attempt in 1..=2 {
+        let refused = post_native(
+            &http,
+            &base,
+            &creds,
+            delivery,
+            unix_now(),
+            body.clone(),
+            None,
+        )
+        .await;
+        let (status, message) = error_of(refused).await;
+        assert_eq!(
+            status, 404,
+            "attempt {attempt}: an archived channel is refused"
+        );
+        assert_eq!(
+            message, "webhook channel is not provisioned",
+            "attempt {attempt}: the refusal keeps the sentence it always had"
+        );
+        assert_eq!(
+            receipt_count(&su, creds.installation, delivery).await,
+            0,
+            "attempt {attempt}: the refusal keeps no receipt"
+        );
+        assert_eq!(
+            channel_message_count(&su, fixture.channel).await,
+            0,
+            "attempt {attempt}: nothing lands in an archived channel"
+        );
+    }
+    let last_seq: i64 =
+        sqlx::query_scalar("SELECT last_seq FROM channel_seq WHERE channel_id = $1")
+            .bind(fixture.channel)
+            .fetch_one(&su)
+            .await
+            .expect("channel_seq");
+    assert_eq!(last_seq, 0, "a refused delivery does not advance the seq");
+
+    set_archived(&su, fixture.channel, false).await;
+    let taken = post_native(
+        &http,
+        &base,
+        &creds,
+        delivery,
+        unix_now(),
+        body.clone(),
+        None,
+    )
+    .await;
+    assert_eq!(
+        taken.status(),
+        201,
+        "after unarchive the same delivery is taken, not treated as already received"
+    );
+    let taken_body: Value = taken.json().await.expect("201 body");
+    assert_eq!(taken_body["duplicate"], false);
+    assert_eq!(receipt_count(&su, creds.installation, delivery).await, 1);
+    assert_eq!(channel_message_count(&su, fixture.channel).await, 1);
+
+    // A live channel keeps its dedupe: the same delivery again is the duplicate, still one message.
+    let replay = post_native(&http, &base, &creds, delivery, unix_now(), body, None).await;
+    assert_eq!(
+        replay.status(),
+        200,
+        "a replay on a live channel is a duplicate"
+    );
+    let replay_body: Value = replay.json().await.expect("200 body");
+    assert_eq!(replay_body["duplicate"], true);
+    assert_eq!(replay_body["messageId"], taken_body["messageId"]);
+    assert_eq!(receipt_count(&su, creds.installation, delivery).await, 1);
+    assert_eq!(channel_message_count(&su, fixture.channel).await, 1);
+}
