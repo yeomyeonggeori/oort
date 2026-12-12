@@ -9,6 +9,7 @@ import { fetchWithDeadline } from "@momo/core/lib/http";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
 import { clearAllDrafts, readStoredSend } from "@/features/chat/draftStore";
 import { getCurrentSlot } from "@/lib/session";
+import { replyFailureKey } from "@momo/core/features/timeline/actionCopy";
 import { createSendLine, type SendLineEvent } from "./sendLine";
 
 const SERVER = "http://server.test";
@@ -29,6 +30,15 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
       const response = await fetchWithDeadline(`${SERVER}/v1/workspaces/${workspaceId}/channels/${channelId}/messages`, {
         method: "POST",
         body: JSON.stringify({ clientMsgId, body }),
+      });
+      if (!response.ok) throw new actual.ApiError(response.status, "refused", undefined, response.retryAfterSeconds);
+      return response.json();
+    },
+    // #6897: 스레드 답글도 같은 보내기 길이다(루트를 싣는다).
+    sendThreadReply: async (workspaceId: string, channelId: string, rootId: string, clientMsgId: string, body: string) => {
+      const response = await fetchWithDeadline(`${SERVER}/v1/workspaces/${workspaceId}/channels/${channelId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ clientMsgId, rootId, body }),
       });
       if (!response.ok) throw new actual.ApiError(response.status, "refused", undefined, response.retryAfterSeconds);
       return response.json();
@@ -198,8 +208,6 @@ describe("한 글의 요청 수 - 실제 연결 신호를 이은 채로 5분", (
       // 내내 실패하면 그 뒤로는 손으로 누르기 전에 요청이 나가지 않는다.
       await vi.advanceTimersByTimeAsync(60_000);
       expect(server.postsOf("a").length).toBe(count);
-      // 재 본 값을 시험 출력에 남긴다(인계의 잰 값).
-      console.info(`[6804] 신호 2초 오감 · ${name}: 요청 ${count}건, 실패 ${failedSeen[0] - T0}ms`);
     });
   }
 
@@ -334,3 +342,154 @@ describe("요청의 마감", () => {
 });
 
 export type { Message };
+
+// =============================================================================
+// #6897: 스레드 답글도 같은 줄을 탄다. 같은 가짜 서버 · 실제 연결 신호 · 실제 저장소로 잰다.
+// =============================================================================
+
+const ROOT = "00000000-0000-7000-8000-000000000003";
+const reply = (key: string) => row(key, { rootId: ROOT });
+const rootOf = (post: { body: string }) => (JSON.parse(post.body) as { rootId?: string }).rootId;
+
+describe("스레드 답글 - 같은 줄 실행기 (#6897)", () => {
+  it("닿지 못함 두 번 뒤 성공: 요청 3건(0 · 0.4 · 1.2초), 모두 같은 열쇠 · 루트를 싣고, 대화의 행에는 한 번도 서지 않는다", async () => {
+    server.sendReply = (_key, nth) => (nth < 3 ? "refused" : "ok");
+    const { line, events } = startLine({ random: MIN });
+    const seenInChannel: string[] = [];
+    line.subscribe(() => {
+      for (const one of line.rowsFor(CH)) seenInChannel.push(one.clientMsgId);
+    });
+    void line.send([reply("r")]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    const posts = server.postsOf("r");
+    expect(posts.map((one) => one.at - T0)).toEqual([0, 400, 1_200]);
+    expect(posts.map(rootOf)).toEqual([ROOT, ROOT, ROOT]);
+    expect(seenInChannel).toEqual([]);
+    const confirmed = events.find((event) => event.type === "confirmed");
+    expect(confirmed?.type === "confirmed" ? confirmed.row?.rootId : undefined).toBe(ROOT);
+    expect(line.stateOf("r")).toBeNull();
+  });
+
+  for (const [name, random] of [["가장 짧은 간격", MIN], ["가장 긴 간격", MAX]] as const) {
+    it(`내내 실패하고 신호가 2초마다 오가도 · ${name}: 한 답글의 요청 20건 이하, 실패는 5분에 한 번`, async () => {
+      server.sendReply = () => "refused";
+      let reach = true;
+      server.otherReply = () => (reach ? "ok" : "refused");
+      const { line } = startLine({ random });
+      let up = true;
+      const flapper = setInterval(() => {
+        up = !up;
+        reach = up;
+        setOnline(up);
+        line.socketChanged(up);
+        void otherRequest();
+      }, 1_000);
+      void line.send([reply("r")]);
+      await vi.advanceTimersByTimeAsync(299_000);
+      expect(line.stateOf("r")).toBe("active");
+      await vi.advanceTimersByTimeAsync(2_000);
+      clearInterval(flapper);
+      expect(line.stateOf("r")).toBe("failed");
+      const count = server.postsOf("r").length;
+      expect(count).toBeLessThanOrEqual(20);
+      expect(count).toBeGreaterThanOrEqual(8);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(server.postsOf("r").length).toBe(count);
+    });
+  }
+
+  it("보내기 길만 502이고 다른 요청은 1초마다 성공해도 답글의 요청 20건 이하", async () => {
+    server.sendReply = () => 502;
+    const { line } = startLine({ random: MIN });
+    const ticker = setInterval(() => void otherRequest(), 1_000);
+    void line.send([reply("r")]);
+    await vi.advanceTimersByTimeAsync(301_000);
+    clearInterval(ticker);
+    expect(server.postsOf("r").length).toBeLessThanOrEqual(20);
+    expect(line.stateOf("r")).toBe("failed");
+  });
+
+  it("한 대화 한 줄: 대화의 글이 날아가는 동안 같은 대화의 답글은 나가지 않고, 그 글이 확정된 뒤에 나간다", async () => {
+    server.sendReply = (key) => (key === "a" && Date.now() - T0 < 1_000 ? "refused" : "ok");
+    const { line, events } = startLine({ random: MIN });
+    void line.send([row("a")]);
+    void line.send([reply("r")]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const confirmedA = events.find((event) => event.type === "confirmed" && event.row?.clientMsgId === "a");
+    const firstReply = server.postsOf("r")[0];
+    expect(confirmedA).toBeDefined();
+    expect(firstReply).toBeDefined();
+    expect(firstReply.at).toBeGreaterThanOrEqual(confirmedA?.at ?? Number.POSITIVE_INFINITY);
+    expect(server.postsOf("r")).toHaveLength(1);
+  });
+
+  it("답하려던 글이 없어졌다(404): 요청 1건, 거절로 남고 마지막 오류가 그대로다(문장은 코어 판정 `replyFailureKey`)", async () => {
+    server.sendReply = () => 404;
+    const { line } = startLine();
+    void line.send([reply("r")]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.postsOf("r")).toHaveLength(1);
+    expect(line.stateOf("r")).toBe("rejected");
+    expect(replyFailureKey(line.lastError("r"))).toBe("timeline.actionFailure.replyOriginalNotFound");
+  });
+
+  it("대화의 「모두 다시 보내기」 · 「모두 지우기」는 실패한 답글을 건드리지 않는다", async () => {
+    server.sendReply = () => 500;
+    const { line } = startLine();
+    void line.send([row("a")]);
+    void line.send([reply("r")]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(line.stateOf("a")).toBe("failed");
+    expect(line.stateOf("r")).toBe("failed");
+    expect(line.rowsFor(CH).map((one) => one.clientMsgId)).toEqual(["a"]);
+    const before = server.postsOf("r").length;
+    server.sendReply = () => "ok";
+    await line.resendAll(CH);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(line.stateOf("a")).toBeNull();
+    expect(server.postsOf("r").length).toBe(before);
+    expect(line.discardAll(CH)).toBe(0);
+    expect(line.stateOf("r")).toBe("failed");
+  });
+
+  it("새로 고친 탭이 되살린 답글은 다시 답글로 나간다(루트를 싣고, 대화의 글로 새지 않는다)", async () => {
+    server.sendReply = () => "refused";
+    const first = startLine({ owner: "tab-a" });
+    void first.line.send([reply("r")]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    first.line.stop();
+    expect(readStoredSend(WS, CH, "r")?.row.rootId).toBe(ROOT);
+    server.sendReply = () => "ok";
+    const again = startLine({ owner: "tab-a" });
+    expect(again.line.rowsFor(CH)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    const posts = server.postsOf("r");
+    expect(posts.length).toBeGreaterThanOrEqual(2);
+    expect(posts.map(rootOf).every((one) => one === ROOT)).toBe(true);
+    expect(again.line.stateOf("r")).toBeNull();
+  });
+});
+
+describe("멈춘 줄에서 보낸 글은 사라지지 않는다 (#6897)", () => {
+  it("대화의 글: 요청 0건, 실패 행으로 선다 - 지우면 빠진다", async () => {
+    const { line } = startLine();
+    line.stop();
+    await line.send([row("a")]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.posts).toHaveLength(0);
+    expect(line.rowsFor(CH).map((one) => [one.clientMsgId, one.status])).toEqual([["a", "failed"]]);
+    expect(line.stateOf("a")).toBe("failed");
+    expect(line.discard("a")?.clientMsgId).toBe("a");
+    expect(line.rowsFor(CH)).toEqual([]);
+  });
+
+  it("답글: 요청 0건, 실패로 남고 오류가 있다(입력창이 오류 한 줄을 세울 수 있다) - 이 기기에는 남기지 않는다", async () => {
+    const { line } = startLine();
+    line.stop();
+    await line.send([reply("r")]);
+    expect(server.posts).toHaveLength(0);
+    expect(line.stateOf("r")).toBe("failed");
+    expect(line.lastError("r")).toBeInstanceOf(Error);
+    expect(readStoredSend(WS, CH, "r")).toBeNull();
+  });
+});

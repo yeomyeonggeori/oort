@@ -362,7 +362,8 @@ describe("허락하는 자리(배선)", () => {
 
   it("내 스레드 답: 서버가 돌려준 글 id 로 허락한다(실패한 보냄은 허락 없음)", () => {
     const composer = code("./ThreadComposer.tsx");
-    expect(composer).toMatch(/replyId = reply\.id;\s*grantBigEmojiPop\(replyId\);/);
+    // #6897: 답글은 보내기 줄을 탄다. 허락은 줄이 확정을 알린 자리(`store`, 확정 때만 불린다)에서 서버가 돌려준 글 id 로 한다.
+    expect(composer).toMatch(/store: \(index, message, last, held\) => \{\s*(?:\/\/[^\n]*\n\s*)*grantBigEmojiPop\(message\.id\);/);
     expect(composer.match(/grantBigEmojiPop\(/g)).toHaveLength(1);
   });
 });
