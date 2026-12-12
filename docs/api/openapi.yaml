@@ -13697,7 +13697,9 @@ paths:
         subscription. It is delivered by the webhook sender; the response waits
         a bounded time for that attempt. A disabled subscription can be tested.
         A test never counts toward automatic disabling. Limited per subscription
-        per minute.
+        per minute. Only oort subscriptions can be tested; a slack/discord
+        subscription is refused, because its destination is a human-read channel
+        (#6951).
       security:
         - bearerAuth: []
       parameters:
@@ -13719,6 +13721,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EventSubscriptionTestResponse"
+        "400":
+          description: A slack/discord subscription (error.code event_subscription_test_unsupported_format; nothing is queued, logged or audited).
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Human workspace owner or admin required.
@@ -30940,7 +30944,7 @@ components:
         disabledAtMs: {type: integer, format: int64}
         disabledReason:
           type: string
-          enum: [disabled_by_admin, server_5xx_threshold, destination_gone]
+          enum: [disabled_by_admin, server_5xx_threshold, destination_gone, consecutive_failures]
         createdBy: {type: string, format: uuid}
         updatedBy: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
