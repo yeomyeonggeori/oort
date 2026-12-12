@@ -2331,7 +2331,9 @@ pub fn validate_pure(
 ///
 /// #6760 (ADR-0162 증보 13 PX1): a member's own external connection
 /// (`agent.personal_external_owner_id`) is a candidate for its owner only — the smallest reading;
-/// a teammate reaches it by mentioning it where the owner opened the channel.
+/// a teammate reaches it by mentioning it where the owner opened the channel. #7075 (R87): and
+/// only while the workspace's member registration switch is on (a JSON `true`, the reading
+/// `member_personal_hosted_connections_enabled` makes) — the mention it would post is closed.
 pub async fn delegation_candidates_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -2352,7 +2354,11 @@ pub async fn delegation_candidates_in_tx(
           WHERE m.workspace_id = $1 AND m.kind = 'agent' AND m.status = 'active' \
             AND m.deleted_at IS NULL AND m.id <> $2 AND m.handle IS NOT NULL \
             AND NOT ap.paused \
-            AND (a.personal_external_owner_id IS NULL OR a.personal_external_owner_id = $4) \
+            AND (a.personal_external_owner_id IS NULL \
+                 OR (a.personal_external_owner_id = $4 \
+                     AND COALESCE((SELECT w.settings -> 'member_personal_hosted_connections' \
+                                     = 'true'::jsonb \
+                                     FROM workspace w WHERE w.id = m.workspace_id), false))) \
             AND EXISTS (SELECT 1 FROM membership cm \
                          WHERE cm.workspace_id = m.workspace_id AND cm.channel_id = $3 \
                            AND cm.member_id = m.id AND cm.left_at IS NULL) \
