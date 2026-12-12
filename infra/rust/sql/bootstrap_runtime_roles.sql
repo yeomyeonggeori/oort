@@ -1976,6 +1976,94 @@ BEGIN
 END $$;
 -- END webhook-raw-payload-lockdown
 
+-- BEGIN personal-external-teammate-call-lockdown (#6760; ADR-0162 증보 13 PX1 ~ PX6 · ADR-0229 R87 ~ R92).
+-- Identical in the personal_external_teammate_call migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. The RLS-bound application role (momo_app) holds
+-- SELECT/INSERT/UPDATE on the three tables (no DELETE). Two cross-tenant runtime roles read ONE
+-- table, because a predicate they already run reads it: momo_worker SELECTs
+-- hosted_channel_call_policy (momo_agent::load_mention_candidates_in_tx, called by
+-- bins/momo-agent-worker/src/a2a.rs for an agent's mention) and momo_notifier SELECTs
+-- hosted_channel_call_policy (momo_outbox::teammate_call_stop_sql!, embedded in
+-- lock_woken_job_facts_in_tx, called by bins/momo-notifier/src/run_stall_sweep.rs). PUBLIC, every
+-- other runtime role and SET ROLE targets hold zero privileges. Zero new BYPASSRLS roles are created.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hosted_channel_call_policy', 'hosted_teammate_forward', 'hosted_seat_request'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN r IN ('momo_worker', 'momo_notifier') AND t = 'hosted_channel_call_policy' THEN ARRAY['SELECT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END personal-external-teammate-call-lockdown
+
+-- BEGIN helper-read-channel-seq (#6870; ADR-0221 증보 2026-12-11 D8-a). Identical in the
+-- helper_read_channel_seq migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. The team
+-- AI's read tools run the member search as `SET LOCAL ROLE momo_helper_read` (NOBYPASSRLS), and that
+-- search hides an empty group DM from everyone but its creator by reading
+-- channel_seq.last_readable_seq (ADR-0221 D8). This role gets column SELECT on exactly channel_id,
+-- workspace_id and last_readable_seq: not last_seq, no table-level privilege, no write. channel_seq
+-- keeps FORCE RLS and its ws_isolation policy, so the role reads its own workspace's rows only. No
+-- other role is touched here. Idempotent and order-proof (a pass before the role, the table or the
+-- column exists does nothing; the pass after lands it), and it fails loudly if the result is not
+-- what is written here.
+DO $$
+DECLARE
+  p text;
+  c text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_helper_read')
+     OR NOT EXISTS (SELECT 1 FROM pg_attribute
+                     WHERE attrelid = to_regclass('public.channel_seq')
+                       AND attname = 'last_readable_seq' AND NOT attisdropped) THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.channel_seq FROM momo_helper_read;
+  GRANT SELECT (channel_id, workspace_id, last_readable_seq) ON TABLE public.channel_seq TO momo_helper_read;
+  FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+    IF has_table_privilege('momo_helper_read', 'public.channel_seq', p) THEN
+      RAISE EXCEPTION 'role momo_helper_read must not hold % on channel_seq', p;
+    END IF;
+  END LOOP;
+  FOR c IN
+    SELECT attname::text FROM pg_attribute
+     WHERE attrelid = 'public.channel_seq'::regclass AND attnum > 0 AND NOT attisdropped
+  LOOP
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'] LOOP
+      IF has_column_privilege('momo_helper_read', 'public.channel_seq', c, p)
+         IS DISTINCT FROM (p = 'SELECT' AND c IN ('channel_id', 'workspace_id', 'last_readable_seq')) THEN
+        RAISE EXCEPTION 'role momo_helper_read must % % on channel_seq.%',
+          CASE WHEN p = 'SELECT' AND c IN ('channel_id', 'workspace_id', 'last_readable_seq')
+               THEN 'hold' ELSE 'not hold' END, p, c;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END helper-read-channel-seq
+
+
 -- BEGIN agent-owner-notification-lockdown (#6651; ADR-0229 D1-3 · R06). Identical in
 -- the personal_agent_management migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. Only the api (momo_app) reads, creates and updates
@@ -2011,5 +2099,4 @@ BEGIN
   END LOOP;
 END $$;
 -- END agent-owner-notification-lockdown
-
 COMMIT;

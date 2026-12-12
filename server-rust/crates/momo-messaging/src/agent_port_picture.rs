@@ -25,8 +25,10 @@
 //! **expiry** is not asked — an OAuth access credential lives 30 minutes and may lapse inside the 120
 //! seconds; the same rule as `momo_auth::hosted_connection_stands_in_tx`), both the credential and the
 //! connection carry `messages:write`, the agent is an active agent member whose profile is not paused,
-//! the channel is one the connection is approved for, and the agent is an active member of it and it is
-//! not archived. `false` is every refusal alike.
+//! a member's own external connection's owner is still an active non-guest person of the workspace (#6760,
+//! ADR-0162 증보 13 PX1 — the tool authority's clause, word for word), the channel is one the connection is
+//! approved for, and the agent is an active member of it and it is not archived. `false` is every refusal
+//! alike.
 //!
 //! **One serialization point** for the counts: a transaction-scoped advisory lock on the workspace,
 //! taken after the standing predicate's row locks, at issue and at the row write alike, so two
@@ -189,6 +191,16 @@ pub(crate) async fn standing_in_tx(
             AND $5 = ANY(t.scopes) AND $5 = ANY(hc.approved_scopes) \
             AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
             AND ap.paused = false \
+            AND NOT EXISTS (SELECT 1 FROM agent pa \
+                             WHERE pa.workspace_id = hc.workspace_id AND pa.member_id = hc.agent_member_id \
+                               AND pa.personal_external_owner_id IS NOT NULL \
+                               AND NOT EXISTS (SELECT 1 FROM member po \
+                                                 JOIN workspace_membership pwm \
+                                                   ON pwm.workspace_id = po.workspace_id AND pwm.member_id = po.id \
+                                                WHERE po.workspace_id = pa.workspace_id \
+                                                  AND po.id = pa.personal_external_owner_id \
+                                                  AND po.kind = 'human' AND po.status = 'active' \
+                                                  AND po.deleted_at IS NULL AND pwm.role<>'guest')) \
           FOR SHARE OF hc, t, m, wm, ap",
     )
     .bind(workspace_id)

@@ -126,6 +126,21 @@ pub async fn change_workspace_role(
                         // (which also revokes channel-admin eligibility under R62), post the
                         // single no-admin channel notice for any pending handoff channel left with
                         // 0 eligible managers.
+                        // ADR-0162 증보 13 PX1 (#6760): an owner made a guest — their own external
+                        // connections stop in this same transaction.
+                        if applied.old_role != WorkspaceRole::Guest
+                            && applied.new_role == WorkspaceRole::Guest
+                        {
+                            super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                actor_id,
+                                via_token,
+                                super::hosted_agent_connections::OwnerDeparture::MadeGuest,
+                            )
+                            .await?;
+                        }
                         let lost_manager_standing = (applied.old_role.is_admin()
                             && !applied.new_role.is_admin())
                             || (applied.old_role != WorkspaceRole::Guest
@@ -312,6 +327,18 @@ async fn set_status(
                                 RevocationCause::Suspended,
                             )
                             .await?;
+                            // ADR-0162 증보 13 PX1 (#6760): a suspended owner's own external
+                            // connections stop in this same transaction; reinstating does not
+                            // bring them back.
+                            super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                actor_id,
+                                via_token,
+                                super::hosted_agent_connections::OwnerDeparture::Suspended,
+                            )
+                            .await?;
                         }
                         let notice_target = if transition == StatusTransition::Suspend {
                             Some(
@@ -441,6 +468,17 @@ pub async fn remove(
                             workspace_id,
                             target_id,
                             RevocationCause::Removed,
+                        )
+                        .await?;
+                        // ADR-0162 증보 13 PX1 (#6760): a removed owner's own external
+                        // connections stop in this same transaction.
+                        super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            actor_id,
+                            via_token,
+                            super::hosted_agent_connections::OwnerDeparture::Removed,
                         )
                         .await?;
                         // ADR-0208 D14 point 3: someone who is no longer here has nobody to

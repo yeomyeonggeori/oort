@@ -5951,6 +5951,213 @@ paths:
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Connection has not been detected or was already confirmed, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/channels/{channelId}/teammate-calls:
+    get:
+      tags: [agents]
+      operationId: listChannelTeammateCallValues
+      summary: The teammate-call value of every member's own external connection seated in one channel (ADR-0193 D19 T1).
+      description: >
+        What the owner's settings screen and the mention picker read. Each entry is a personal
+        external connection's agent seated in this channel (its connection active and the channel
+        in its approved set), its owner and the channel value (`owner_only` when none was set).
+        Only a person who reads the channel now — an active non-guest member of it, the channel
+        not archived — gets an answer; anyone else, a guest included, gets the not-found answer a
+        missing channel gets, so no owner is named to a guest.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The seated personal external connections and their values (possibly none).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [channelId, agents]
+                properties:
+                  channelId: {type: string, format: uuid}
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [agentMemberId, ownerMemberId, value]
+                      properties:
+                        agentMemberId: {type: string, format: uuid}
+                        ownerMemberId: {type: string, format: uuid}
+                        value: {type: string, enum: [owner_only, teammates, confirm_first]}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not a human member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: Not a person who reads this channel now (a guest included), or no such channel, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/channels/{channelId}/teammate-call:
+    put:
+      tags: [agents]
+      operationId: setHostedTeammateCallValue
+      summary: Choose who may call a member's own external connection in one seated channel (ADR-0193 D19 T1, ADR-0229 R89).
+      description: >
+        The connection's active owner alone sets the value for a channel the connection is
+        seated in. `owner_only` is the seated default; `teammates` lets a non-guest teammate's
+        call become a job; `confirm_first` turns it into a request the owner forwards or not
+        (the owner must be an active member of the channel). Every change is audited; turning
+        a channel back to `owner_only` cancels its pending forward requests. Anyone else gets
+        the not-found answer.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value: {type: string, enum: [owner_only, teammates, confirm_first]}
+      responses:
+        "200":
+          description: Value set; the disclosure the owner sees when a seat opens to teammates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channelId, value, before, disclosure]
+                properties:
+                  channelId: {type: string, format: uuid}
+                  value: {type: string, enum: [owner_only, teammates, confirm_first]}
+                  before: {type: string, enum: [owner_only, teammates, confirm_first]}
+                  disclosure:
+                    type: object
+                    required: [requestsGoToExternalHost, usesOwnerSubscription, ownerHostMayHoldOtherContext]
+                    properties:
+                      requestsGoToExternalHost: {type: boolean}
+                      usesOwnerSubscription: {type: boolean}
+                      ownerHostMayHoldOtherContext: {type: boolean}
+        "400": {description: Unknown value or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {description: Not this connection's active owner, or no such connection, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Not seated in this channel, the owner is not in the channel (confirm_first), or the teammate-job guard is off, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/seat-requests:
+    post:
+      tags: [agents]
+      operationId: requestHostedAgentSeat
+      summary: The owner of a member's own external connection requests a seat in one channel (ADR-0162 증보 13 PX2, ADR-0229 R91).
+      description: >
+        A request only: the approved channel set, the inbox and the jobs do not change until a
+        workspace admin who is an active member of that channel (never the owner) decides it.
+        The owner must be an active non-guest member of that live non-DM channel, and the
+        connection detected or active. One card in the channel shows the request; the same
+        request again answers the pending one with 200.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [channelId]
+              properties:
+                channelId: {type: string, format: uuid}
+      responses:
+        "201": {description: Request recorded, content: {application/json: {schema: {$ref: "#/components/schemas/HostedSeatRequestResponse"}}}}
+        "200": {description: The same request is already pending, content: {application/json: {schema: {$ref: "#/components/schemas/HostedSeatRequestResponse"}}}}
+        "400": {description: Missing channelId or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {description: Not this connection's owner, or a channel the owner cannot request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Already seated, or the connection is not detected or active, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-seat-requests/{requestId}/decision:
+    post:
+      tags: [agents]
+      operationId: decideHostedAgentSeat
+      summary: Approve or decline a seat request (ADR-0162 증보 13 PX2, ADR-0229 R92).
+      description: >
+        The decider is today's channel approver (ADR-0162 증보 5 G2 · G3): a workspace admin who
+        is an active member of that channel. Outside the channel the request does not exist; a
+        member without the workspace admin role is refused; the connection's owner and the
+        requester cannot decide their own request. Approval seats exactly that channel through
+        the existing grant writer.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approve]
+              properties:
+                approve: {type: boolean}
+      responses:
+        "200":
+          description: Decided.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seatRequestId, status]
+                properties:
+                  seatRequestId: {type: string, format: uuid}
+                  status: {type: string, enum: [approved, declined]}
+        "400": {description: Missing approve or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not a workspace admin, or a decision on one's own request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No pending request visible to the caller, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: The connection is not active or cannot be seated in this channel, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/teammate-forwards/{forwardId}/decision:
+    post:
+      tags: [agents]
+      operationId: decideTeammateForward
+      summary: The owner forwards (or not) a teammate's confirm-first call (ADR-0193 D19 T3, ADR-0229 R90).
+      description: >
+        The connection's active owner alone decides. Just before forwarding the server re-checks
+        the connection, the seat, the channel value, the requester and the channel, then the
+        mention's own gates; only then is exactly one job made, carrying the requester and the
+        forwarding owner. Declining, a passed deadline or a failed re-check makes none. The
+        same decision again changes nothing.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: forwardId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [forward]
+              properties:
+                forward: {type: boolean}
+      responses:
+        "200":
+          description: Settled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forwardId, status]
+                properties:
+                  forwardId: {type: string, format: uuid}
+                  status: {type: string, enum: [forwarded, declined, expired, cancelled, decided]}
+        "400": {description: Missing forward or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {description: Not the owner, or no such request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/disconnect:
     post:
       tags: [agents]
@@ -24571,6 +24778,22 @@ components:
           type: integer
           format: int64
           description: The deadline of `approvalId`, under the same rule.
+        invokerRelation:
+          type: string
+          enum: [owner, teammate]
+          description: >
+            #6760 (ADR-0162 증보 13 PX3). For a run of a member's own external connection, whether
+            its caller is the connection's owner or a teammate, from the stored trigger author —
+            never from a body or a tool argument. Absent for every other agent's run.
+        invokerDisplayName:
+          type: string
+          description: The caller's display name, beside `invokerRelation`.
+        forwardedByOwner:
+          type: boolean
+          enum: [true]
+          description: >
+            Present (and `true`) only when the owner forwarded a teammate's confirm-first call
+            into this run.
         bundle:
           type: object
           additionalProperties: false
@@ -25885,6 +26108,15 @@ components:
             OAuth arm is open and the caller is a workspace owner/admin; omitted
             while it is closed and always omitted for any other member (#6651).
 
+    HostedSeatRequestResponse:
+      type: object
+      description: "#6760 — a member's own external connection's seat request (ADR-0162 증보 13 PX2). hasGuests is present when the request was just made."
+      required: [seatRequestId, channelId, status]
+      properties:
+        seatRequestId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        status: {type: string, enum: [pending]}
+        hasGuests: {type: boolean}
     ConfirmHostedAgentConnectionRequest:
       type: object
       additionalProperties: false

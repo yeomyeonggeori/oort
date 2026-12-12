@@ -184,6 +184,11 @@ pub struct MentionCandidate {
     /// cannot start personal-billed execution.
     pub classification: Option<crate::classification::AgentClassification>,
     pub classification_status: crate::classification::AgentClassificationStatus,
+    /// #6760 (ADR-0162 증보 13 PX1 · PX4): `Some` when `agent.personal_external_owner_id`
+    /// is set — a member's own external connection, called by its owner and, per channel,
+    /// by the teammates the owner let in ([`crate::teammate_call::teammate_route`]).
+    /// `None` for every other agent (a team connection's path is unchanged).
+    pub personal_external: Option<crate::teammate_call::PersonalExternal>,
 }
 
 /// Read every active agent of the workspace, with its channel membership and
@@ -253,6 +258,18 @@ pub async fn load_mention_candidates_in_tx(
                 a.invocation_scope, a.subscription_harness, a.owner_human_id, a.uses_owner_key, \
                 a.personal_agent, a.thread_reply_wake, a.connector_owner_human_id, \
                 a.classification, a.classification_status, \
+                a.personal_external_owner_id, \
+                EXISTS (SELECT 1 FROM member pe \
+                          JOIN workspace_membership pewm \
+                            ON pewm.workspace_id = pe.workspace_id AND pewm.member_id = pe.id \
+                         WHERE pe.workspace_id = m.workspace_id \
+                           AND pe.id = a.personal_external_owner_id \
+                           AND pe.kind = 'human' AND pe.status = 'active' \
+                           AND pe.deleted_at IS NULL AND pewm.role <> 'guest') \
+                  AS personal_external_owner_standing, \
+                (SELECT p.value FROM hosted_channel_call_policy p \
+                  WHERE p.workspace_id = m.workspace_id AND p.agent_member_id = m.id \
+                    AND p.channel_id = $2) AS teammate_call_value, \
                 (SELECT c.display_name FROM member c \
                   WHERE c.workspace_id = m.workspace_id AND c.id = a.connector_owner_human_id) \
                   AS connector_owner_display_name, \
@@ -388,9 +405,34 @@ pub async fn load_mention_candidates_in_tx(
             aliases: row.try_get("aliases").map_err(DbError::from)?,
             classification,
             classification_status,
+            personal_external: personal_external(row)?,
         });
     }
     Ok(candidates)
+}
+
+/// The candidate's personal-external facts, or `None` for every other agent.
+fn personal_external(
+    row: &sqlx::postgres::PgRow,
+) -> Result<Option<crate::teammate_call::PersonalExternal>, DbError> {
+    let Some(owner_member_id) = row
+        .try_get::<Option<Uuid>, _>("personal_external_owner_id")
+        .map_err(DbError::from)?
+    else {
+        return Ok(None);
+    };
+    let owner_display_name: Option<String> =
+        row.try_get("owner_display_name").map_err(DbError::from)?;
+    let value: Option<String> = row.try_get("teammate_call_value").map_err(DbError::from)?;
+    Ok(Some(crate::teammate_call::PersonalExternal {
+        owner_member_id,
+        owner_display_name: owner_display_name.unwrap_or_default(),
+        owner_standing: row
+            .try_get("personal_external_owner_standing")
+            .map_err(DbError::from)?,
+        channel_value: value
+            .map(|raw| crate::teammate_call::TeammateCallValue::from_stored(Some(&raw))),
+    }))
 }
 
 /// One agent member's display name, for a server line said in its name
@@ -1053,6 +1095,7 @@ mod tests {
             owner_member_id: None,
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
+            personal_external: None,
             thread_reply_wake: true,
             aliases: Vec::new(),
             classification: Some(crate::classification::AgentClassification::Team),

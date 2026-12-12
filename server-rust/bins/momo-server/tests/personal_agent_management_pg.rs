@@ -14,6 +14,7 @@
 //! | `personal_provider_pin_clear_and_expression_grant_write_enforce_owner_only_and_preserve_team` (`#[ignore]`) | AC #2 · #8 · #9 | allow non-owner operator to clear personal provider pin, allow non-owner admin to write personal expression grant, or regress team clear/grant paths |
 //! | `departed_owner_and_other_workspace_owner_edits_are_refused` (`#[ignore]`) | AC #6 · #9 | drop active/non-deleted human qualification or workspace scope check |
 //! | `three_role_read_comparison_hides_instructions_model_and_connection_from_admin_and_member` (`#[ignore]`) | AC #7 | expose `agentModel` on roster or allow non-owner admin/member reads on profile, allowed-models, hosted connections, liveness, or credentials |
+//! | `personal_connection_read_and_disconnect_stay_owner_only_including_external_and_suspended_agents` (`#[ignore]`) | AC #2 · #7 · #9 (merge with #6760) | let a non-owner admin read · disconnect · regenerate a personal connection (#6760 `OwnerOrAdmin`, or a `personal_external_owner_id`-only test), or skip the liveness owner check when the personal agent is not active |
 //! | `team_agent_regression_and_pending_classification_guard_remain_intact` (`#[ignore]`) | AC #8 | break admin/co-owner team editing or weaken `#6521` pending guards |
 //! | `agent_owner_notification_rls_force_and_role_lockdown` (`#[ignore]`) | RLS FORCE & role lockdown | weaken RLS FORCE or grant `agent_owner_notification` privileges to BYPASSRLS roles |
 
@@ -2779,6 +2780,243 @@ async fn three_role_read_comparison_hides_instructions_model_and_connection_from
             "{label} GET personal liveness must be 404"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// Merge with #6760 (personal external connections): connection read ·
+// disconnect stay owner-only, also for a personal agent whose own member row
+// is no longer active.
+// ---------------------------------------------------------------------------
+
+/// ADR-0229 R04 (connection settings read · write = owner only) and ADR-0162
+/// 증보 13 PX1 (a personal connection's owner disconnects it; a workspace admin's
+/// acts on it are stopping and removing the agent). A member's own external
+/// connection (#6760: `agent.personal_external_owner_id` set) and a personal
+/// agent without that column both go through the one classification gate, so a
+/// non-owner admin's read and disconnect are refused (403, `agent owner
+/// required`) with nothing written, while the owner reads it (positive control).
+/// The liveness door keeps the owner-only rule when the personal agent itself is
+/// suspended: the owner still reads it (200), a non-owner admin
+/// and a teammate who share the channel get the not-found answer.
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (#6651)"]
+async fn personal_connection_read_and_disconnect_stay_owner_only_including_external_and_suspended_agents(
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+    let base = start_test_server(app).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "px1").await;
+    let (admin_id, admin_email) = seed_human(&su, ws, "owner", "관리자", "admpx").await;
+    let (owner_id, owner_email) = seed_human(&su, ws, "member", "주인", "ownpx").await;
+    let (mate_id, mate_email) = seed_human(&su, ws, "member", "팀원", "matpx").await;
+    let ch = seed_channel(&su, ws, "general", admin_id).await;
+    join_channel(&su, ws, ch, admin_id, "owner").await;
+    join_channel(&su, ws, ch, owner_id, "member").await;
+    join_channel(&su, ws, ch, mate_id, "member").await;
+
+    verify_human_email(&su, ws, admin_id).await;
+    let owner_jwt = login(&http, &base, ws, &owner_email).await;
+    let admin_jwt = login(&http, &base, ws, &admin_email).await;
+    let mate_jwt = login(&http, &base, ws, &mate_email).await;
+
+    // A member's own external connection, registered through the real #6760 door
+    // (workspace switch R87 on, the member registers with invocationScope owner_channels).
+    let switch_on = http
+        .patch(format!("{base}/v1/workspaces/{ws}/settings"))
+        .bearer_auth(&admin_jwt)
+        .json(&json!({ "member_personal_hosted_connections": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(switch_on.status().as_u16(), 200, "turning R87 on");
+    let registered = http
+        .post(format!(
+            "{base}/v1/workspaces/{ws}/hosted-agent-connections"
+        ))
+        .bearer_auth(&owner_jwt)
+        .json(&json!({
+            "displayName": "바깥개인비서",
+            "handle": format!("pxext{}", &Uuid::new_v4().simple().to_string()[..8]),
+            "invocationScope": "owner_channels",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        registered.status().as_u16(),
+        201,
+        "the member registers their own connection"
+    );
+    let registered: Value = registered.json().await.unwrap();
+    let external_conn: Uuid = registered["connection"]["id"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+        .unwrap_or_else(|| panic!("registered connection id: {registered}"));
+    let external_id: Uuid = registered["connection"]["agentMemberId"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+        .unwrap_or_else(|| panic!("registered agent id: {registered}"));
+    // The stored row is what the gate reads: classified personal, owned by the member.
+    let (classification, classification_status, owner_human, external_owner): (
+        Option<String>,
+        String,
+        Option<Uuid>,
+        Option<Uuid>,
+    ) = sqlx::query_as(
+        "SELECT classification, classification_status::text, owner_human_id, \
+                personal_external_owner_id \
+           FROM agent WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(external_id)
+    .fetch_one(&su)
+    .await
+    .expect("read the registered agent");
+    assert_eq!(classification.as_deref(), Some("personal"));
+    assert_eq!(classification_status, "classified");
+    assert_eq!(owner_human, Some(owner_id));
+    assert_eq!(external_owner, Some(owner_id));
+
+    // A personal agent without personal_external_owner_id (a subscription harness).
+    let (harness_id, _) =
+        seed_personal_hosted_agent(&su, ws, "pxsub", "구독개인비서", owner_id).await;
+    join_channel(&su, ws, ch, harness_id, "member").await;
+    let harness_conn = seed_hosted_connection(&su, ws, harness_id, owner_id).await;
+
+    let connection_status = |conn_id: Uuid| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT status::text FROM hosted_agent_connection WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(ws)
+            .bind(conn_id)
+            .fetch_one(&su)
+            .await
+            .expect("connection status")
+        }
+    };
+    let audits_before = count_audits(&su, ws, None).await;
+
+    for (label, conn_id) in [("external", external_conn), ("harness", harness_conn)] {
+        // Positive control: the owner reads their own connection.
+        let owner_read = http
+            .get(format!(
+                "{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}"
+            ))
+            .bearer_auth(&owner_jwt)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            owner_read.status().as_u16(),
+            200,
+            "{label}: the owner must read their own connection"
+        );
+
+        // Non-owner admin: read and disconnect refused with the owner code.
+        for (method, path) in [
+            (
+                reqwest::Method::GET,
+                format!("{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}"),
+            ),
+            (
+                reqwest::Method::POST,
+                format!("{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}/disconnect"),
+            ),
+            (
+                reqwest::Method::POST,
+                format!("{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}/pairing-challenge/regenerate"),
+            ),
+        ] {
+            let resp = http
+                .request(method.clone(), &path)
+                .bearer_auth(&admin_jwt)
+                .send()
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            assert_eq!(
+                status, 403,
+                "{label}: non-owner admin {method} {path} must be 403: {body}"
+            );
+            assert!(
+                body.contains("agent owner required"),
+                "{label}: non-owner admin {method} {path} must get the owner code: {body}"
+            );
+        }
+        // A teammate who is not the owner: the same refusal on read.
+        let mate_read = http
+            .get(format!(
+                "{base}/v1/workspaces/{ws}/hosted-agent-connections/{conn_id}"
+            ))
+            .bearer_auth(&mate_jwt)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            mate_read.status().as_u16(),
+            403,
+            "{label}: a teammate must not read another member's connection"
+        );
+        assert_eq!(
+            connection_status(conn_id).await,
+            "pairing_pending",
+            "{label}: the refused disconnect must leave the connection as it was"
+        );
+    }
+    assert_eq!(
+        count_audits(&su, ws, None).await,
+        audits_before,
+        "refused reads and disconnects write no audit row"
+    );
+    assert_eq!(
+        count_owner_notifications(&su, ws, None).await,
+        0,
+        "refused reads and disconnects write no owner notification"
+    );
+
+    // The personal agent itself suspended: the liveness owner check still applies.
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE workspace_id = $1 AND id = $2")
+        .bind(ws)
+        .bind(harness_id)
+        .execute(&su)
+        .await
+        .expect("suspend the personal agent");
+    let liveness = |jwt: String| {
+        let http = http.clone();
+        let base = base.clone();
+        async move {
+            http.get(format!(
+                "{base}/v1/workspaces/{ws}/agents/{harness_id}/liveness"
+            ))
+            .bearer_auth(jwt)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16()
+        }
+    };
+    assert_eq!(
+        liveness(owner_jwt.clone()).await,
+        200,
+        "the owner still reads a suspended personal agent's liveness"
+    );
+    assert_eq!(
+        liveness(admin_jwt.clone()).await,
+        404,
+        "a non-owner admin sharing the channel must not read a suspended personal agent's liveness"
+    );
+    assert_eq!(
+        liveness(mate_jwt.clone()).await,
+        404,
+        "a teammate sharing the channel must not read a suspended personal agent's liveness"
+    );
 }
 
 // ---------------------------------------------------------------------------
