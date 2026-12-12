@@ -142,6 +142,7 @@
   "hostedAgents.entry.guideTitle": "Conecta desde el escritorio",
   "hostedAgents.entry.guideReason": "Debes pegar la dirección en los ajustes del otro servicio y aprobar el acceso. No puedes empezar en el teléfono.",
   "hostedAgents.entry.guideChannel": "Abre este canal en la aplicación de escritorio.",
+  "hostedAgents.entry.guideDm": "Abre un nuevo chat privado en la aplicación de escritorio.",
   "hostedAgents.entry.guideMention": "Escribe @ y selecciona «Conectar mi agente» al final de la lista.",
   "hostedAgents.entry.guideCard": "Pide a Kometto «Conecta mi agente» y empieza desde la tarjeta en el escritorio.",
   "hostedAgents.entry.phoneRequest": "¿Solicitar agregar a {agent} a #{channel}?{agentJosa, select, other {}}",

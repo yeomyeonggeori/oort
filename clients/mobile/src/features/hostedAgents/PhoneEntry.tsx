@@ -1,3 +1,4 @@
+import {externalAgentEntry, type ExternalAgentStart} from '@momo/core/features/hostedAgents/entry';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
@@ -10,29 +11,43 @@ import {useStyles} from '../../design/theme';
 import {phoneEntry as spec, radius, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useOnline} from '../inbox/useOnline';
+import {useRegistrationEnabled} from './queries';
 
 export type RosterState = 'loading' | 'error' | 'ready';
 
-// 등록을 실행하지 않는 폰 안내만 다룬다. 등록 정책 조회는 en-E4에서 제공한다.
-export function usePhoneEntry(directory: Directory, viewerId?: string, state: RosterState = 'ready') {
+export function entryRosterState(query: {isError: boolean; isPending: boolean; data: unknown}): RosterState {
+  return query.isError && query.data === undefined ? 'error' : query.isPending ? 'loading' : 'ready';
+}
+
+export function usePhoneEntry(
+  start: ExternalAgentStart,
+  directory: Directory,
+  viewerId?: string,
+  state: RosterState = 'ready',
+) {
   const t = useFormatMessage();
   const s = useStyles(styles);
   const online = useOnline();
   const [open, setOpen] = useState(false);
   const viewer = memberFor(directory, viewerId);
-  const role = viewer?.role;
-  const visible = viewer?.kind === 'human' && viewer.status === 'active' &&
-    (role === 'member' || role === 'owner' || role === 'admin');
+  const role = viewer?.kind === 'human' && viewer.status === 'active' ? viewer.role : undefined;
+  const entry = externalAgentEntry({
+    device: 'phone',
+    start,
+    role,
+    registrationEnabled: useRegistrationEnabled(),
+  });
+  const enabled = entry.kind === 'desktopRequired' && online && state === 'ready';
   useEffect(() => {
-    if (!visible || state !== 'ready') setOpen(false);
-  }, [visible, state]);
-  const row = state !== 'ready' ? (
+    if (!enabled) setOpen(false);
+  }, [enabled]);
+  const row = entry.kind !== 'locked' && entry.kind !== 'desktopRequired' ? null : state !== 'ready' ? (
     <Text accessibilityLiveRegion="polite" style={s.status}>
       {state === 'loading' ? t('common.state.loading') : t('connection.load.membersTitle')}
     </Text>
-  ) : visible ? (
-    <PressSurface testID="phone-entry" accessibilityRole="button" disabled={!online}
-      accessibilityState={{disabled: !online}} onPress={() => setOpen(true)}
+  ) : (
+    <PressSurface testID="phone-entry" accessibilityRole="button" disabled={!enabled}
+      accessibilityState={{disabled: !enabled}} onPress={() => setOpen(true)}
       style={s.row}>
       <View style={s.tile}><Image source={CONV_ICONS.plus} style={s.plus} /></View>
       <View style={s.column}>
@@ -43,11 +58,14 @@ export function usePhoneEntry(directory: Directory, viewerId?: string, state: Ro
             <Text style={s.tag}>{t('hostedAgents.entry.desktop')}</Text>
           </View>
         </View>
-        <Text style={s.meta}>{t(online ? 'hostedAgents.entry.detail' : 'hostedAgents.entry.offline')}</Text>
+        <Text style={s.meta}>
+          {t(entry.kind === 'locked' ? entry.reasonKey :
+            online ? 'hostedAgents.entry.detail' : 'hostedAgents.entry.offline')}
+        </Text>
       </View>
     </PressSurface>
-  ) : null;
-  return {row, showing: open && visible && state === 'ready', close: () => setOpen(false)};
+  );
+  return {row, showing: open && enabled, close: () => setOpen(false)};
 }
 
 export function MentionGuide({onClose}: {onClose: () => void}) {
@@ -55,12 +73,13 @@ export function MentionGuide({onClose}: {onClose: () => void}) {
   return (
     <PageSheet height="fit" onClose={onClose} accessibilityLabel={t('hostedAgents.entry.guideTitle')}
       scrimLabel={t('common.action.close')}>
-      <DesktopGuide />
+      <DesktopGuide source="mention" />
     </PageSheet>
   );
 }
 
-export function DesktopGuide() {
+export function DesktopGuide({source}: {source: 'mention' | 'dm'}) {
+  const firstStep = source === 'dm' ? 'hostedAgents.entry.guideDm' : 'hostedAgents.entry.guideChannel';
   const t = useFormatMessage();
   const s = useStyles(styles);
   const close = usePageSheetClose();
@@ -69,7 +88,7 @@ export function DesktopGuide() {
       <Text accessibilityRole="header" style={s.head}>{t('hostedAgents.entry.guideTitle')}</Text>
       <Text style={s.reason}>{t('hostedAgents.entry.guideReason')}</Text>
       <View style={s.steps}>
-        {(['hostedAgents.entry.guideChannel', 'hostedAgents.entry.guideMention'] as const).map((key, i) => (
+        {([firstStep, 'hostedAgents.entry.guideMention'] as const).map((key, i) => (
           <View key={key} style={s.step}>
             <Text style={s.number}>{i + 1}.</Text><Text style={s.instruction}>{t(key)}</Text>
           </View>

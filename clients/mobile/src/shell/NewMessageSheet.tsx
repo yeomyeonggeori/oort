@@ -12,7 +12,7 @@ import {GroupCardItem, GroupLabel, InputPill, ListRow} from '../design/sheetPart
 import {useStyles} from '../design/theme';
 import {font, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {SHELL_ICONS} from '../design/icons';
-import {DesktopGuide, usePhoneEntry} from '../features/hostedAgents/PhoneEntry';
+import {DesktopGuide, entryRosterState, usePhoneEntry} from '../features/hostedAgents/PhoneEntry';
 import {Avatar} from '../features/conversation/Avatar';
 import {FaceWithStatusDot} from '../features/presence/FaceWithStatusDot';
 import {useHumanStatusDot} from '../features/presence/useHumanStatusDot';
@@ -53,8 +53,9 @@ export function NewMessageSheet({
   const formatMessage = useFormatMessage();
   const {member, workspaceId} = useSession();
   const directoryQuery = useDirectory(workspaceId);
-  const entry = usePhoneEntry(directoryQuery.directory, member.id,
-    directoryQuery.isError ? 'error' : directoryQuery.isPending ? 'loading' : 'ready');
+  const entry = usePhoneEntry(
+    {source: 'dm', channelId: null}, directoryQuery.directory, member.id, entryRosterState(directoryQuery),
+  );
   return (
     <PageSheet
       height={entry.showing ? 'fit' : 'large'}
@@ -123,7 +124,7 @@ function SheetBody({
 
   // 머리(원형 X·제목)는 목록 밖에 고정이다 — 목록이 스크롤돼도 닫기가 사라지지 않는다.
   // 검색 칸과 오류는 목록의 머리라 목록과 함께 스크롤한다.
-  if (entry.showing) return <DesktopGuide />;
+  if (entry.showing) return <DesktopGuide source="dm" />;
   const listHeader = (
     <View style={styles.listHeader}>
       <GroupLabel>{formatMessage('sidebar.newDm.recipient')}</GroupLabel>
@@ -164,7 +165,7 @@ function SheetBody({
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.list}
         ListFooterComponent={entry.row}
-        ListEmptyComponent={directoryQuery.isPending || directoryQuery.isError ? null :
+        ListEmptyComponent={entryRosterState(directoryQuery) !== 'ready' ? null :
           <Sentence style={styles.empty} testID="new-dm-empty">
             {query.trim() === ''
               ? formatMessage('sidebar.newDm.empty')

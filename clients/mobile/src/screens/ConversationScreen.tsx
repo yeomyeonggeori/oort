@@ -120,6 +120,7 @@ import {
   Composer,
   type ComposerSendOptions,
 } from '../features/conversation/Composer';
+import {entryRosterState} from '../features/hostedAgents/PhoneEntry';
 import {
   channelDraftKey,
   readDraft,
@@ -462,8 +463,9 @@ export default function ConversationScreen({
   }, [insets.top],);
   const nowMs = useNow();
 
-  const {directory, data: rosterMembers, refetch: refetchDirectory, isPending: rosterPending, isError: rosterError} = useDirectory(workspaceId);
-  const rosterState = rosterError ? 'error' : rosterPending ? 'loading' : 'ready';
+  const directoryQuery = useDirectory(workspaceId);
+  const {directory, data: rosterMembers, refetch: refetchDirectory} = directoryQuery;
+  const rosterState = entryRosterState(directoryQuery);
   const {groups, refetch: refetchChannels} = useChannels(workspaceId);
   const readStates = useReadStates(workspaceId);
   const roleLabels = useRoleLabels(workspaceId);

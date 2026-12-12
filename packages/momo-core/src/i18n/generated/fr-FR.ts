@@ -3285,6 +3285,12 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrez ce canal dans l’application de bureau."
     }
   ],
+  "hostedAgents.entry.guideDm": [
+    {
+      "type": 0,
+      "value": "Ouvrez une nouvelle conversation privée dans l’application de bureau."
+    }
+  ],
   "hostedAgents.entry.guideMention": [
     {
       "type": 0,

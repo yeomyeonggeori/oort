@@ -1642,8 +1642,11 @@ export function Composer({
     [query, directory.members, channel, viewerHumanId],
   );
   const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
-  const phoneEntry = usePhoneEntry(directory, viewerHumanId ?? undefined, rosterState);
-  const showMentions = candidates.length > 0 || (query !== null && phoneEntry.row !== null);
+  const phoneEntry = usePhoneEntry(
+    {source: 'mention', channelId: channel?.kind === 'dm' ? null : channel?.id ?? null},
+    directory, viewerHumanId ?? undefined, rosterState,
+  );
+  const showMentions = candidates.length > 0;
   // 후보의 AI 보조 줄 (AIH-9b). 문장은 전부 코어 `mentionAnnotation` 이 만든다 — 폰은
   // 그리기만 한다. 서버가 쓰는 AI를 안 알려 준 에이전트(구서버)는 null 이라 줄이 없다.
   const annotations = useMemo(

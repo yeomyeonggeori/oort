@@ -20810,6 +20810,12 @@ export const catalog: MessageCatalog = {
       "value": "Open this channel in the desktop app."
     }
   ],
+  "hostedAgents.entry.guideDm": [
+    {
+      "type": 0,
+      "value": "Open a new DM in the desktop app."
+    }
+  ],
   "hostedAgents.entry.guideMention": [
     {
       "type": 0,

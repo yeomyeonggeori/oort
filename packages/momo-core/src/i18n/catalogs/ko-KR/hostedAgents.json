@@ -142,6 +142,7 @@
   "hostedAgents.entry.guideTitle": "연결은 데스크탑에서 해요",
   "hostedAgents.entry.guideReason": "그쪽 서비스 설정에 주소를 붙여 넣고 승인하는 걸음이라, 폰에서는 시작하지 않아요.",
   "hostedAgents.entry.guideChannel": "데스크탑 앱에서 이 채널을 열어요.",
+  "hostedAgents.entry.guideDm": "데스크탑 앱에서 새 DM을 열어요.",
   "hostedAgents.entry.guideMention": "입력 칸에 @를 치고 맨 아래 「내 에이전트 연결」을 눌러요.",
   "hostedAgents.entry.guideCard": "코메토에게 「내 에이전트 연결해 줘」라고 써 두면, 데스크탑에서 그 카드로 바로 시작할 수 있어요.",
   "hostedAgents.entry.phoneRequest": "{agent}{agentJosa, select, final {을} other {를}} #{channel}에 추가해 달라고 요청할까요?",
