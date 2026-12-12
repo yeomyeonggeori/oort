@@ -172,7 +172,8 @@ pub async fn load_message(
 /// ADR-0170 증보 2026-11-14 (#5872): the server never fetches an address an agent wrote. Two
 /// exceptions, both an admin-installed inbound path that reads no channel, and both named by a
 /// stored row, never by a handle or by "has no `agent` row": the service member a
-/// `webhook_installation` names as its `author_member_id`, and the member
+/// `webhook_installation` names as its `author_member_id` (excluding `raw_json` mode, #6711,
+/// whose channel summary is plain text with link previews suppressed), and the member
 /// `github_workspace_author` names as its workspace's author. A member row that cannot be read
 /// counts as barred, and so does one that belongs to another workspace than the job's.
 pub async fn author_is_agent(
@@ -183,7 +184,9 @@ pub async fn author_is_agent(
     let may_fetch: Option<bool> = sqlx::query_scalar(
         "SELECT m.kind = 'human' \
              OR EXISTS (SELECT 1 FROM webhook_installation w \
-                         WHERE w.workspace_id = m.workspace_id AND w.author_member_id = m.id) \
+                         WHERE w.workspace_id = m.workspace_id \
+                           AND w.author_member_id = m.id \
+                           AND w.mode <> 'raw_json') \
              OR EXISTS (SELECT 1 FROM github_workspace_author g \
                          WHERE g.workspace_id = m.workspace_id AND g.author_member_id = m.id) \
            FROM member m WHERE m.id = $1 AND m.workspace_id = $2",

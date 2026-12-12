@@ -1128,6 +1128,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "the leaver's rows below the floor are deleted (D16-1, row count)",
     ),
     ("unfurl_job", "the unfurl worker's queue"),
+    (
+        "webhook_raw_payload",
+        "redacted raw JSON webhook payload; read joins live message under bound requester floor and current channel membership (#6711)",
+    ),
     ("webhook_receipt", "inbound webhook dedupe; no human read"),
     (
         "work_control",

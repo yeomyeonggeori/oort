@@ -52,12 +52,17 @@ pub const DEFAULT_ROTATION_OVERLAP_SECONDS: i64 = 24 * 60 * 60;
 /// `webhook_installation_label_ck` — `length(label) BETWEEN 1 AND 80`.
 pub const LABEL_MAX_CHARS: usize = 80;
 
-/// The two ingress dialects. `slack_compatible` exists so a team can point an
-/// existing Slack integration at oort without rewriting it.
+/// The three ingress dialects:
+/// * `native` — per-install HMAC-SHA256 with a strict `{ text, event_type?, metadata? }` schema.
+/// * `slack_compatible` — URL-secret model matching Slack/Mattermost legacy payloads.
+/// * `raw_json` (#6711) — URL-secret model accepting arbitrary bounded JSON objects, redacting
+///   secrets before storage in `webhook_raw_payload`, and posting a server-rendered plain-text
+///   summary to the bound channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WebhookMode {
     Native,
     SlackCompatible,
+    RawJson,
 }
 
 impl WebhookMode {
@@ -65,14 +70,22 @@ impl WebhookMode {
         match self {
             WebhookMode::Native => "native",
             WebhookMode::SlackCompatible => "slack_compatible",
+            WebhookMode::RawJson => "raw_json",
         }
     }
 
-    /// Trim + lowercase, then the closed set. Swift `normalizedMode`.
+    /// Whether this dialect authenticates with a one-time URL token at
+    /// `POST /hooks/{token}` (stored only as `token_hash`, revealed once).
+    pub fn is_url_token_mode(self) -> bool {
+        matches!(self, WebhookMode::SlackCompatible | WebhookMode::RawJson)
+    }
+
+    /// Trim + lowercase, then the closed set. Swift `normalizedMode` plus `#6711` `raw_json`.
     pub fn parse(raw: &str) -> Option<WebhookMode> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "native" => Some(WebhookMode::Native),
             "slack_compatible" => Some(WebhookMode::SlackCompatible),
+            "raw_json" => Some(WebhookMode::RawJson),
             _ => None,
         }
     }
@@ -544,12 +557,18 @@ mod tests {
             WebhookMode::parse("SLACK_COMPATIBLE"),
             Some(WebhookMode::SlackCompatible)
         );
+        assert_eq!(WebhookMode::parse(" raw_json "), Some(WebhookMode::RawJson));
+        assert_eq!(WebhookMode::parse("RAW_JSON"), Some(WebhookMode::RawJson));
         assert_eq!(WebhookMode::parse("discord"), None);
         assert_eq!(WebhookMode::Native.as_db_label(), "native");
         assert_eq!(
             WebhookMode::SlackCompatible.as_db_label(),
             "slack_compatible"
         );
+        assert_eq!(WebhookMode::RawJson.as_db_label(), "raw_json");
+        assert!(!WebhookMode::Native.is_url_token_mode());
+        assert!(WebhookMode::SlackCompatible.is_url_token_mode());
+        assert!(WebhookMode::RawJson.is_url_token_mode());
     }
 
     #[test]
