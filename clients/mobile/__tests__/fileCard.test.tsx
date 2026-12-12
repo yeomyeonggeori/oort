@@ -6,7 +6,7 @@ import React from 'react';
 import {AccessibilityInfo, Share} from 'react-native';
 
 import {FixedScheme} from '../src/design/theme';
-import {TOUCH_TARGET} from '../src/design/tokens';
+import {paletteFrom, TOUCH_TARGET} from '../src/design/tokens';
 import {AttachmentList} from '../src/features/attachments/AttachmentList';
 import {
   cachedAttachmentFile,
@@ -184,6 +184,20 @@ afterEach(() => {
 });
 
 describe('장면 ① → ② → ③ 전환과 줄 글 · 낭독 일치 (Acceptance 2 · 6)', () => {
+  it('A-3: 말풍선 파일 칸도 실패와 완료는 각 상태 색을 써요', async () => {
+    const palette = paletteFrom('dawnsky', 'light');
+    fileSystem.__state.failure = new NetworkError('unreachable', 0);
+    render(<FixedScheme scheme="light"><AttachmentList channelId="ch" attachments={[PDF]}
+      shape={{mine: true, conversation: 'dm', cornerPosition: 'single', shapePosition: 'single',
+        showName: false, avatarSize: 0, corners: {topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18}}} />
+    </FixedScheme>);
+    fireEvent.press(screen.getByTestId('attachment-item'));
+    expect(flatten((await screen.findByTestId('attachment-download-failed')).props.style).color).toBe(palette.danger);
+    fileSystem.__state.failure = null;
+    fireEvent.press(screen.getByTestId('attachment-download-retry'));
+    expect(flatten((await screen.findByTestId('attachment-download-ready')).props.style).color).toBe(palette.ok);
+  });
+
   it('장면 ① 줄 글·낭독 이름은 「내려받기」이고 공유 시트를 암시하지 않으며, 누르면 진행 막대(장면 ②) 뒤 장면 ③(열기 · 공유 · 파일에 저장)이 선다', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     fileSystem.__state.progress = [{bytesWritten: 1, totalBytes: 4}];

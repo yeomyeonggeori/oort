@@ -31,6 +31,8 @@ import {
   type NativeSyntheticEvent,
   type TextLayoutEventData,
 } from 'react-native';
+import {EASE_OUT, SEND_CORNER_MS} from '../../design/motion';
+import {ReduceMotionRefContext} from './LandedTintFade';
 import {BUBBLE_LINK_MIN_CONTRAST} from '@momo/core/design/bubble';
 import {contrast} from '@momo/core/design/color';
 import {headroomLineHeight} from '../../design/lineHeadroom';
@@ -798,7 +800,32 @@ export function BubblePress({edge, label, children, prose}: {
   );
 }
 
+// 이미 서 있던 내 말풍선에 다음 글이 붙을 때만 오른쪽 아래를 접는다.
+function useSendCorner(corners?: PhoneShape['corners']) {
+  const reduce = useContext(ReduceMotionRefContext);
+  const target = corners?.bottomRight;
+  const joined = corners && corners.bottomRight < corners.bottomLeft;
+  const previous = useRef(target);
+  const [value] = useState(() => new Animated.Value(target ?? 0));
+  React.useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = target;
+    if (target === undefined) return;
+    if (!joined || reduce?.current || from === undefined || from <= target) {
+      value.setValue(target);
+      return;
+    }
+    const run = Animated.timing(value, {
+      toValue: target, duration: SEND_CORNER_MS, easing: EASE_OUT, useNativeDriver: true,
+    });
+    run.start();
+    return () => run.stop();
+  }, [joined, target, reduce, value]);
+  return joined ? {borderBottomRightRadius: value} : undefined;
+}
+
 export function MessageBody({
+  sendScale,
   corners,
   body,
   muted = false,
@@ -812,6 +839,7 @@ export function MessageBody({
   edge,
 }: {
   corners?: PhoneShape['corners'];
+  sendScale?: Animated.AnimatedInterpolation<number>;
   body: string;
   /**
    * 말풍선 (#4300). `'mine'`·`'other'` 면 **산문**(문단·목록)을 그 사람의 말풍선에 담고,
@@ -863,6 +891,7 @@ export function MessageBody({
   );
   const probe = useContext(BubbleProbeContext);
   const {palette, tokens, tone, mine} = useBubbleTone(bubble, muted);
+  const sendCorner = useSendCorner(mine ? corners : undefined);
   const ink = useMemo(
     () => (tone !== null && bubble !== null ? {fg: tone.fg, bg: tone.bg, mine} : null),
     [tone, bubble, mine],
@@ -955,8 +984,9 @@ export function MessageBody({
     const shellSpoken = press === undefined ? spoken : undefined;
     // 기다림과 확정은 같은 내 글 색이다. 실패만 대비를 지키는 옅은 채움으로 이어진다.
     const fill = edged?.sendTone?.interpolate({inputRange: [0, 1], outputRange: [tokens.mine.bg, tone.bg]});
+    const BubbleBox = mine ? Animated.View : View;
     const box = (
-      <View
+      <BubbleBox
         accessible={shellSpoken !== undefined ? true : undefined}
         accessibilityLabel={shellSpoken}
         key={lined || press !== undefined ? undefined : key}
@@ -970,6 +1000,8 @@ export function MessageBody({
           styles.bubble,
           {backgroundColor: tone.bg, borderRadius: tokens.radius},
           bubbleShape(corners),
+          sendCorner,
+          sendScale && [styles.sendOrigin, {transform: [{scale: sendScale}]}],
           // 머리가 있는 말풍선: 머리는 말풍선 가장자리까지 가득 차고(띠), 본문은 안쪽 여백을 따로 진다.
           head === null ? {paddingHorizontal: tokens.padX, paddingVertical: tokens.padY} : null,
           // 내 글: 오른쪽 끝에 묶고 폭 상한은 pt 값이다. 시각 칸은 이 폭을 정하지 않는다(줄지 않는다).
@@ -983,7 +1015,7 @@ export function MessageBody({
         {fill ? (
           <Animated.View
             pointerEvents="none"
-            style={[StyleSheet.absoluteFill, {backgroundColor: fill, borderRadius: tokens.radius}, bubbleShape(corners)]}
+            style={[StyleSheet.absoluteFill, {backgroundColor: fill, borderRadius: tokens.radius}, bubbleShape(corners), sendCorner]}
             testID="send-bubble-tone"
           />
         ) : null}
@@ -993,7 +1025,7 @@ export function MessageBody({
         ) : (
           <View style={{paddingHorizontal: tokens.padX, paddingVertical: tokens.padY}}>{children}</View>
         )}
-      </View>
+      </BubbleBox>
     );
     const shell =
       press === undefined ? (
@@ -1188,6 +1220,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   expressionRow: {flexDirection: 'row', flexWrap: 'wrap', gap: space.xs},
   markdown: {gap: space.sm},
   // 말풍선은 내용 폭까지만 — 짧은 글(「네네」)은 좁다. 가장 넓어도 행 칸(본문 열)을 넘지 않는다.
+  sendOrigin: {transformOrigin: 'right bottom'},
   bubble: {alignSelf: 'flex-start', maxWidth: '100%'},
   // 내 글의 말풍선(#6187): 줄의 오른쪽 끝에 서고 줄지 않는다 — 옆 칸이 무엇을 들든 폭은 `maxWidth`(pt)와 내용이 정한다.
   bubbleEdge: {alignSelf: 'flex-end', flexShrink: 0},

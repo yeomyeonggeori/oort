@@ -241,6 +241,9 @@ export const COMPOSER_EXPAND_SPRING = {stiffness: 816, damping: 52.55, mass: 1} 
 /** 등장 길이. 사다리 전용 칸 `send-arrive` — Buzz `localMessageSendTransitionDuration`(위 설명). */
 export const SEND_ARRIVE_MS = 300;
 
+/** S-3. 반응 스프링의 진행률을 이 크기에서 원래 크기까지 옮긴다. */
+export const SEND_BUBBLE_START_SCALE = 0.85;
+
 /** 등장 곡선. Flutter `Curves.easeOutCubic` = `cubic-bezier(0.215, 0.61, 0.355, 1)` 그대로. */
 export const SEND_ARRIVE_EASE = Easing.bezier(0.215, 0.61, 0.355, 1);
 
@@ -360,6 +363,8 @@ export const TYPING_BAND_ENTER_OFFSET = 8;
 
 /** 시계 · 점이 나타나는 시간(사다리 「빠름」). */
 export const SEND_MARK_APPEAR_MS = 180;
+/** S-3. 앞 말풍선의 보낸 쪽 아래 모서리도 같은 fast 박자다. */
+export const SEND_CORNER_MS = SEND_MARK_APPEAR_MS;
 /** 보내지거나 실패로 바뀔 때 시계 · 점이 사라지는 시간(사다리 「빠름」 — 사라짐은 나타남보다 길지 않다). */
 export const SEND_MARK_LEAVE_MS = 180;
 /** 실패로 바뀔 때 아이콘 둘이 나타나는 시간(사다리 「보통」 — 상태 변화). */

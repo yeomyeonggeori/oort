@@ -1,3 +1,5 @@
+import * as pillLayout from '@momo/core/features/timeline/reactionLayout';
+import * as hero from '../src/features/attachments/heroSource';
 import {contrast} from '@momo/core/design/color';
 import type {Message} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
@@ -578,6 +580,19 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
   const photos = (length: number) => Array.from({length}, (_, i) =>
     ({id: 'grid' + i, name: 'p.png', mime: 'image/png', sizeBytes: 1024}));
 
+  it.each([false, true])('링크 카드 폭이 알약의 기준이에요 (사진 %s)', attached => {
+    setWidth(430);
+    const plan = jest.spyOn(pillLayout, 'reactionLayout');
+    const url = 'https://example.com/post';
+    const m = message(1, SELF, url, BASE, {attachments: attached ? photos(1) : []});
+    render(timeline([m], {reactions: {[m.id]: {'👍': [SELF]}},
+      unfurls: {[m.id]: [{id: 'u', messageId: m.id, url, status: 'ok', title: '글', domain: 'example.com'}]}}));
+    const width = flat(screen.getByTestId('unfurl-group').props.style).width;
+    expect(width).toBe(300);
+    expect(plan).toHaveBeenLastCalledWith(expect.objectContaining({bubbleWidth: width}));
+    plan.mockRestore();
+  });
+
   it('A-2 · A-4: 글 아래 세 장은 첫 장만 두 칸이고 알약과 시각은 격자에 붙어요', () => {
     setWidth(393);
     const m = message(1, OTHER, 'x', BASE, {attachments: photos(3)});
@@ -599,13 +614,28 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
 
   it('A-2: 여덟 장의 낭독은 전체 수를 읽고 여섯째 칸에만 남은 수가 보여요', () => {
     setWidth(393);
+    const register = jest.fn();
+    const source = jest.spyOn(hero, 'useHeroSources').mockReturnValue({register, has: () => false, measure: async () => null});
     render(timeline([message(1, SELF, '', BASE, {attachments: photos(8)})]));
+    expect(screen.getByTestId('message-row').props.accessibilityLabel).not.toContain('p.png');
     expect(screen.getByTestId('message-row').props.accessibilityLabel).toContain('사진 8장');
     const tiles = screen.getAllByTestId('attachment-preview');
     expect(tiles).toHaveLength(6);
     expect(flat(tiles[5].props.style)).toMatchObject({width: 88, height: 88, borderBottomRightRadius: 18});
+    const count = screen.getByText('+2');
+    const destination = {};
+    const last = screen.UNSAFE_root.find((node: typeof count) => node.props.attachment?.id === 'grid5' && !!node.props.registerSource);
+    last.props.registerSource('grid5', destination);
+    expect(register.mock.calls.slice(-3)).toEqual(['grid5', 'grid6', 'grid7'].map(id => [id, destination]));
+    source.mockRestore();
     expect(within(tiles[5]).getByText('+2')).toBeTruthy();
     expect(screen.getAllByText('+2')).toHaveLength(1);
+    const cover = ancestors(count.parent).find(style => style.backgroundColor)?.backgroundColor;
+    expect(cover).toMatch(/^rgba\(/);
+    const [r, g, b, alpha] = cover.slice(5, -1).split(',').map(Number);
+    const whitePhoto = '#' + [r, g, b].map(c =>
+      Math.round(c * alpha + 255 * (1 - alpha)).toString(16).padStart(2, '0')).join('');
+    expect(contrast(flat(count.props.style).color, whitePhoto)).toBeGreaterThanOrEqual(3);
   });
 
   it('A-2: 좁은 세 열은 실제 높이의 1/4까지만 둥글어요', () => {

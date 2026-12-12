@@ -27,6 +27,7 @@ import {
 } from 'react-native';
 import {
   ATTACHMENT_INLINE_IMAGE,
+  photoCaption,
   font,
   line,
   radius,
@@ -342,7 +343,7 @@ function FileCardStatusLine({state, ink}: {state: FileCardState; ink?: {color: s
     }
     if (state.notice?.kind === 'saved') {
       return (
-        <Sentence style={[styles.downloadOk, ink]} testID="attachment-save-status">
+        <Sentence style={styles.downloadOk} testID="attachment-save-status">
           {formatMessage(
             state.notice.route === 'photos'
               ? 'mobile.attachmentSave.savedToPhotos'
@@ -352,7 +353,7 @@ function FileCardStatusLine({state, ink}: {state: FileCardState; ink?: {color: s
       );
     }
     return (
-      <Sentence style={[styles.downloadOk, ink]} testID="attachment-download-ready">
+      <Sentence style={styles.downloadOk} testID="attachment-download-ready">
         {formatMessage('mobile.fileCard.downloaded')}
       </Sentence>
     );
@@ -620,7 +621,7 @@ function FileCard({
           </View>
           {readyNotice?.kind === 'failed' ? (
             <View style={styles.noticeBlock} testID="attachment-action-notice">
-              <Sentence style={[styles.downloadFailed, ink]} testID="attachment-action-error">
+              <Sentence style={styles.downloadFailed} testID="attachment-action-error">
                 {formatMessage(actionFailureMessageKey(readyNotice.reason))}
               </Sentence>
               <OutlineButton
@@ -637,7 +638,7 @@ function FileCard({
           ) : null}
           {readyNotice?.kind === 'photos_denied' ? (
             <View style={styles.noticeBlock} testID="attachment-save-denied-box">
-              <Sentence style={[styles.downloadFailed, ink]} testID="attachment-save-status">
+              <Sentence style={styles.downloadFailed} testID="attachment-save-status">
                 {formatMessage('mobile.fileCard.photosDenied')}
               </Sentence>
               <OutlineButton
@@ -656,7 +657,7 @@ function FileCard({
 
       {onPlay === undefined && card.state.phase === 'failed' ? (
         <View style={styles.failedFooter} testID="attachment-failed-actions">
-          <Sentence style={[styles.downloadFailed, ink]} testID="attachment-download-failed">
+          <Sentence style={styles.downloadFailed} testID="attachment-download-failed">
             {formatMessage(downloadFailureMessageKey(card.state.reason))}
           </Sentence>
           <OutlineButton
@@ -819,7 +820,10 @@ export function AttachmentList({
               photoEdge={photoEdge}
               layout={layout}
               gesture={gesture}
-              registerSource={sources.register}
+              registerSource={grid?.tiles[position].more ? (id, node) => {
+                sources.register(id, node);
+                for (const hidden of images.slice(position + 1)) sources.register(hidden.id, node);
+              } : sources.register}
               maxWidth={maxWidth}
               onOpen={() => {
                 // Present immediately; native measurement prepares only the floating picture.
@@ -952,8 +956,8 @@ const buildStyles = (color: Palette) =>
     // 내 글의 거울(#6365): 줄의 오른쪽 끝에 서고, 시각 칸은 칸의 왼쪽.
     trailingLineStart: { justifyContent: 'flex-end', alignSelf: 'stretch' },
     trailingChunk: { flexShrink: 0 },
-    more: {...StyleSheet.absoluteFill, backgroundColor: color.scrim, alignItems: 'center', justifyContent: 'center'},
-    moreCount: {...ATTACHMENT_INLINE_IMAGE.moreCount, color: color.mode === 'light' ? color.onPrimary : color.text},
+    more: {...StyleSheet.absoluteFill, backgroundColor: photoCaption.cover, alignItems: 'center', justifyContent: 'center'},
+    moreCount: {...ATTACHMENT_INLINE_IMAGE.moreCount, color: photoCaption.ink},
     imageItem: { borderRadius: radius.md },
     // 테두리 없음: 그림이 곧 내용이다(Buzz). 중립 면은 그림이 서기 전의 자리를 지킨다 — 받는 동안, 그리고 **새로 마운트된 이미지 뷰의 첫
     // 프레임**(네이티브 첫 페인트는 한 프레임 늦다, 8~23ms). 보낸 사진이 서버 사본으로 바뀔 때 눈에 보이는 프레임에 이 면이 드러나지 않게

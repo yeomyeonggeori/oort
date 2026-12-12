@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import * as motionPreference from '../src/lib/useReduceMotion';
-import {Animated, Dimensions, View} from 'react-native';
+import {Animated, Dimensions, FlatList, View} from 'react-native';
 import type {
   PendingMessage,
   TimelineItem,
@@ -25,6 +25,8 @@ import type {
 
 import {FixedScheme} from '../src/design/theme';
 import {
+  EASE_OUT,
+  SEND_MARK_APPEAR_MS,
   SEND_ARRIVE_EASE,
   SEND_ARRIVE_HOLD_SLACK_MS,
   SEND_ARRIVE_MS,
@@ -369,8 +371,18 @@ describe('sendArrival (#4455)', () => {
     it.each(['dark', 'light'] as const)(
       '%s: 말풍선의 펼친 스타일이 서버 사본과 같다 (색 한 번 튀지 않는다)',
       scheme => {
+        jest.useFakeTimers();
+        const spring = Animated.spring;
+        jest.spyOn(Animated, 'spring').mockImplementation((value, config) =>
+          spring(value, {...config, useNativeDriver: false}));
         const view = render(<FixedScheme scheme={scheme}>{echo()}</FixedScheme>);
+        const start = flat(screen.getByTestId('message-bubble').props.style);
+        act(() => { jest.advanceTimersByTime(120); });
+        const peak = flat(screen.getByTestId('message-bubble').props.style);
+        expect(peak.transform[0].scale).toBeCloseTo(1.02, 2);
+        act(() => { jest.advanceTimersByTime(136); });
         const mine = flat(screen.getByTestId('message-bubble').props.style);
+        expect(start).toEqual({...mine, transformOrigin: 'right bottom', transform: [{scale: 0.85}]});
         view.unmount();
         render(<FixedScheme scheme={scheme}>{server()}</FixedScheme>);
         const theirs = flat(screen.getByTestId('message-bubble').props.style);
@@ -776,6 +788,7 @@ describe('sendArrival (#4455)', () => {
 
     it('「동작 줄이기」면 애니메이션 호출 0, transform 없이 처음부터 자리에 선다', () => {
       const timing = spyTiming();
+      const spring = jest.spyOn(Animated, 'spring');
       render(
         <ReduceMotionRefContext.Provider value={{current: true}}>
           <FixedScheme scheme="dark">{echo({createdAtMs: NOW})}</FixedScheme>
@@ -784,6 +797,8 @@ describe('sendArrival (#4455)', () => {
       expect(timing).not.toHaveBeenCalled();
       expect(row().transform).toBeUndefined();
       expect(row().opacity).toBeUndefined();
+      expect(spring).not.toHaveBeenCalled();
+      expect(flat(screen.getByTestId('message-bubble').props.style).transform).toBeUndefined();
     });
 
     it('같은 메아리를 다시 마운트하면 두 번째 등장은 없다 (한 번만)', () => {
@@ -1140,6 +1155,54 @@ describe('sendArrivalHold (#4455)', () => {
     /** 보이는 확정본 행(남의 글 2개 + 확정된 내 글) 개수. */
     const confirmedRows = () => screen.queryAllByTestId('message-press').length;
     const echoRows = () => screen.queryAllByTestId('pending-row').length;
+
+    it('S-3: 0.85 → 1.02 → 1 동안 목록과 행, 말풍선의 배치 값은 그대로예요', () => {
+      spyTiming();
+      const spring = jest.spyOn(Animated, 'spring').mockImplementation(
+        () => ({start: jest.fn(), stop: jest.fn(), reset: jest.fn()}) as never,
+      );
+      render(tl(history, [echo()]));
+      expect(spring).toHaveBeenCalledTimes(1);
+      const [progress, config] = spring.mock.calls[0];
+      expect(config).toMatchObject({stiffness: 900, damping: 31, mass: 1, overshootClamping: false,
+        restDisplacementThreshold: 0.025, restSpeedThreshold: 0.4, toValue: 1, useNativeDriver: true});
+      const style = (id: string) => flat(screen.getByTestId(id).props.style);
+      const bubble = () => flat(within(screen.getByTestId('pending-row')).getByTestId('message-bubble').props.style);
+      fireEvent(screen.getByTestId('pending-row'), 'layout', {nativeEvent: {layout: {height: 60}}});
+      const layout = () => [style('timeline-list'), style('pending-row'), ...screen.getAllByTestId('message-row').map(n => flat(n.props.style))];
+      const before = layout();
+      const start = bubble();
+      const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+      expect(before[1].transform).toEqual([{translateY: 90}]);
+      expect(start.transform).toEqual([{scale: 0.85}]);
+      // 시안 120ms의 꼭대기와 끝점. 줄 높이에 영향을 줄 수 있는 모든 스타일을 대조한다.
+      for (const fraction of [1.15, 1]) {
+        act(() => { (progress as Animated.Value).setValue(fraction); });
+        expect(bubble().transform[0].scale).toBeCloseTo(fraction === 1 ? 1 : 1.0225, 4);
+        expect(bubble()).toEqual({...start, transform: bubble().transform});
+        expect(layout()).toEqual(before);
+        expect(scroll).not.toHaveBeenCalled();
+      }
+      expect([SEND_ARRIVE_MS, SEND_ARRIVE_WINDOW_MS, SEND_SLOW_MS, SEND_MARK_APPEAR_MS]).toEqual([300, 1000, 1500, 180]);
+    });
+
+    it.each([true, false])('S-3: 이어 붙는 내 글의 앞 모서리 18 → 4, 동작 줄이기 %s', reduce => {
+      jest.spyOn(motionPreference, 'useReduceMotionRef').mockReturnValue({current: reduce});
+      const timing = spyTiming();
+      const first = mine(2, {createdAtMs: NOW - 1});
+      const view = render(tl([first], []));
+      const corner = () => flat(within(screen.getByTestId('message-row')).getByTestId('message-bubble').props.style).borderBottomRightRadius;
+      expect(corner()).toBe(18);
+      view.rerender(tl([first], [echo()]));
+      const joins = timing.mock.calls.filter(([, c]) => c.toValue === 4);
+      expect(joins).toHaveLength(reduce ? 0 : 1);
+      if (!reduce) {
+        expect(joins[0][1]).toMatchObject({duration: 180, easing: EASE_OUT, useNativeDriver: true});
+        expect(corner()).toBe(18);
+        act(() => { (joins[0][0] as Animated.Value).setValue(4); });
+      }
+      expect(corner()).toBe(4);
+    });
 
     it.each([
       ['POST 응답 경로 — 확정본과 pending 제거가 한 렌더', 30],
