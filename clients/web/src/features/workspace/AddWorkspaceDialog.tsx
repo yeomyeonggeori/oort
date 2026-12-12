@@ -32,7 +32,7 @@ import {
 } from "@/features/settings/SettingsFields";
 import { LOGIN_WORKSPACE_ID_LABEL_KEY } from "@/features/auth/loginWorkspaceEntry";
 import { useJoinPrefill } from "@/features/auth/useJoinPrefill";
-import { ApiError } from "@momo/core/lib/api";
+import { ApiError, type LoginResponse } from "@momo/core/lib/api";
 import {
   joinFailureCopy,
   signInFailureCopy,
@@ -43,9 +43,14 @@ import {
   addAccount,
   addAccountByInvite,
   getCurrentSlot,
+  subscribeAccountAdded,
   subscribeSession,
   type AddAccountResult,
 } from "@/lib/session";
+import {
+  recordFreshSignupFirstRun,
+  recordLoginFirstRun,
+} from "@/features/welcome/freshSignupFirstRun";
 import { beginWorkspaceAdd, endWorkspaceAdd } from "@/app/workspaceSwitch";
 import { classifyEntry, serverLabel } from "@/features/auth/entryInput";
 import { normalizeServerUrl } from "@momo/core/lib/serverUrl";
@@ -119,8 +124,9 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 //
 // A join link that arrives while signed in (the page URL on the web, an oort://
 // link on the desktop) opens this dialog on a confirm step and does nothing else
-// until 「계속」 (I-9). With nine accounts on the device the two adding cards stay
-// on screen with the reason and do not lead anywhere (house rule #1383).
+// until 「계속」 (I-9). With nine accounts on the device 「이미 계정이 있어요」 stays on
+// screen with the reason and does not lead anywhere (house rule #1383); 「초대로 참여」
+// stays open and only an invite for this server stops before sending (#6874).
 // =============================================================================
 
 const FORM_ID = "add-workspace-form";
@@ -134,6 +140,12 @@ export interface WorkspaceDraft {
 }
 
 const EMPTY_DRAFT: WorkspaceDraft = { name: "", slug: "" };
+
+/** 초대로 더한 계정의 첫 실행 표지: 로그인 화면의 참여와 같다. 이미 있던 멤버는 로그인과 같은 판정. */
+function recordInviteFirstRun(added: LoginResponse): void {
+  if ("createdMember" in added && added.createdMember === true) recordFreshSignupFirstRun(added);
+  else recordLoginFirstRun(added);
+}
 
 /**
  * 창 안의 걸음. 열 때마다 `choose`에서 시작한다(패널은 열려 있는 동안만 마운트된다). 참여 칸의 링크는
@@ -504,6 +516,12 @@ function AddWorkspacePanel({
       target.kind === "invite" &&
       (target.serverUrl === "" || isSameServer(target.serverUrl, absoluteApiBase()))
     ) {
+      // 이 서버의 초대는 칸을 쓴다: 아홉 칸이 다 찼으면 보내기 전에 여기서 멈추고 까닭을 말한다.
+      if (accountSlotsFull()) {
+        setJoinError(formatMessage("workspace.switch.reauthSlotsFull"));
+        if (origin === "join") joinInputRef.current?.focus();
+        return;
+      }
       clearAccountForm();
       setEmail("");
       setJoinTarget(target);
@@ -575,7 +593,8 @@ function AddWorkspacePanel({
   async function runAdd(
     perform: () => Promise<AddAccountResult>,
     targetLabel: string,
-    failureCopy: (cause: unknown) => ConnectFailure
+    failureCopy: (cause: unknown) => ConnectFailure,
+    recordFirstRun: (added: LoginResponse) => void = recordLoginFirstRun
   ) {
     if (addingRef.current || offline) return;
     setFieldError(null);
@@ -594,6 +613,9 @@ function AddWorkspacePanel({
     if (!beginWorkspaceAdd({ fromSession: session, fromSlot, targetLabel })) return;
     addingRef.current = true;
     setAdding(true);
+    // 첫 실행 표지는 새 칸이 채택된 그 순간에만 찍는다(칸이 바뀐 뒤, 새 화면이 그려지기 전). 실패 · 칸 없음 ·
+    // 이미 든 계정으로 바뀌기만 한 경우는 이 알림이 없어 아무것도 찍지 않는다.
+    const stopFirstRun = subscribeAccountAdded(({ session: added }) => recordFirstRun(added));
     try {
       const result = await perform();
       if (!mountedRef.current) return;
@@ -625,6 +647,7 @@ function AddWorkspacePanel({
         setPendingFocus("password");
       }
     } finally {
+      stopFirstRun();
       endWorkspaceAdd();
       addingRef.current = false;
       if (mountedRef.current) setAdding(false);
@@ -645,7 +668,8 @@ function AddWorkspacePanel({
             displayName: displayName.trim() === "" ? undefined : displayName,
           }),
         "",
-        joinFailureCopy
+        joinFailureCopy,
+        recordInviteFirstRun
       );
       return;
     }
@@ -848,7 +872,8 @@ function AddWorkspacePanel({
             className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4"
             data-testid="add-workspace-choices"
           >
-            {/* 아홉 칸이 다 찼다: 더하는 두 길은 숨기지 않고 까닭과 함께 잠긴다(만들기는 칸을 쓰지 않는다). */}
+            {/* 아홉 칸이 다 찼다: 「이미 계정이 있어요」는 숨기지 않고 까닭과 함께 잠긴다. 「초대로 참여」는 열려 있다(다른
+                서버의 옛 길은 칸을 쓰지 않고, 이 서버의 초대는 링크를 넣은 뒤 멈춘다). 만들기는 칸을 쓰지 않는다. */}
             {slotsFull && (
               <InlineBanner
                 tone="neutral"
@@ -859,14 +884,7 @@ function AddWorkspacePanel({
             <ChoiceCard
               icon={LinkIcon}
               title={formatMessage("workspace.add.joinTitle")}
-              lead={formatMessage(
-                slotsFull
-                  ? "workspace.switch.reauthSlotsFull"
-                  : IS_TAURI
-                    ? "workspace.add.joinLead"
-                    : "workspace.add.joinLeadWeb"
-              )}
-              unavailable={slotsFull}
+              lead={formatMessage(IS_TAURI ? "workspace.add.joinLead" : "workspace.add.joinLeadWeb")}
               onChoose={() => {
                 setJoinOrigin("join");
                 goTo("join", "join");
