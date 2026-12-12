@@ -33,10 +33,10 @@ use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_messaging::begin_preview_snapshot;
 use momo_webhook::{
-    active_channel_exists, create_installation, list_installations, load_installation_for_update,
-    load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, validated_overlap_seconds, InstallationRow, NewInstallation,
-    StoredRawPayload, WebhookMode,
+    channel_accepts_installation_by, create_installation, list_installations,
+    load_installation_for_update, load_readable_raw_payload_in_tx, normalized_label, receive_url,
+    revoke_installation, rotate_installation_secret, validated_overlap_seconds, InstallationRow,
+    NewInstallation, StoredRawPayload, WebhookMode,
 };
 use uuid::Uuid;
 
@@ -170,7 +170,12 @@ pub async fn create(
                     if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                         return Ok(Err(rejection));
                     }
-                    if !active_channel_exists(conn, workspace_id, channel_id).await? {
+                    // R79: the role gate above (403), then the target channel in
+                    // the same transaction. A DM, an archived or foreign channel
+                    // and a private channel the caller is not in share one 404.
+                    if !channel_accepts_installation_by(conn, workspace_id, channel_id, member_id)
+                        .await?
+                    {
                         return Ok(Err(ApiError::not_found("active channel not found")));
                     }
                     let created = create_installation(

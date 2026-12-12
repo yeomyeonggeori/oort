@@ -83,13 +83,16 @@ async fn start_server(pool: PgPool) -> String {
 struct Fixture {
     workspace: Uuid,
     owner: Uuid,
+    member: Uuid,
+    admin: Uuid,
     channel: Uuid,
     owner_email: String,
     member_email: String,
+    admin_email: String,
 }
 
-/// One workspace, an owner, a plain member (the 403 case), and one public
-/// channel for the installation to bind to.
+/// One workspace, an owner, a plain member (the 403 case), an admin, and one
+/// public channel for the installation to bind to.
 async fn seed(su: &PgPool, hint: &str) -> Fixture {
     let workspace = Uuid::new_v4();
     sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
@@ -100,7 +103,7 @@ async fn seed(su: &PgPool, hint: &str) -> Fixture {
         .expect("seed workspace");
 
     let mut people = Vec::new();
-    for role in ["owner", "member"] {
+    for role in ["owner", "member", "admin"] {
         let id = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
@@ -158,9 +161,12 @@ async fn seed(su: &PgPool, hint: &str) -> Fixture {
     Fixture {
         workspace,
         owner: people[0].0,
+        member: people[1].0,
+        admin: people[2].0,
         channel,
         owner_email: people[0].1.clone(),
         member_email: people[1].1.clone(),
+        admin_email: people[2].1.clone(),
     }
 }
 
@@ -477,6 +483,178 @@ async fn the_webhook_panel_installs_rotates_and_revokes() {
         outbox_rows(&su).await,
         outbox_before,
         "no route in this batch may append an outbox row"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 1b. the target channel gate (R79 · ADR-0115 증보 1 · ADR-0235 D2)
+// ---------------------------------------------------------------------------
+
+async fn seed_channel(su: &PgPool, f: &Fixture, kind: &str, dm_key: Option<String>) -> Uuid {
+    let id = Uuid::new_v4();
+    let name = (kind != "dm").then(|| format!("c-{}", id.simple()));
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, dm_key, created_by) \
+         VALUES ($1, $2, $3::channel_kind, $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(f.workspace)
+    .bind(kind)
+    .bind(name)
+    .bind(dm_key)
+    .bind(f.owner)
+    .execute(su)
+    .await
+    .expect("seed channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(id)
+        .bind(f.workspace)
+        .execute(su)
+        .await
+        .expect("seed channel_seq");
+    id
+}
+
+async fn seat(su: &PgPool, f: &Fixture, channel: Uuid, member: Uuid, left: bool) {
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, left_at) \
+         VALUES ($1, $2, $3, CASE WHEN $4 THEN now() ELSE NULL END) \
+         ON CONFLICT (channel_id, member_id) \
+         DO UPDATE SET left_at = CASE WHEN $4 THEN now() ELSE NULL END",
+    )
+    .bind(f.workspace)
+    .bind(channel)
+    .bind(member)
+    .bind(left)
+    .execute(su)
+    .await
+    .expect("seat member");
+}
+
+/// (installations, dedicated authors) in one workspace — the two things a
+/// create writes that a refusal must leave untouched.
+async fn install_counts(su: &PgPool, workspace: Uuid) -> (i64, i64) {
+    let row = sqlx::query(
+        "SELECT (SELECT count(*) FROM webhook_installation WHERE workspace_id = $1)::bigint, \
+                (SELECT count(*) FROM member WHERE workspace_id = $1 AND kind = 'agent' \
+                    AND handle LIKE 'webhook-%')::bigint",
+    )
+    .bind(workspace)
+    .fetch_one(su)
+    .await
+    .expect("count installations");
+    (row.get(0), row.get(1))
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_ingress_address_binds_only_to_a_channel_its_installer_may_reach() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-target").await;
+    let foreign = seed(&su, "wh-target-foreign").await;
+    let base = start_server(momo_app_pool().await).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let member = login(&http, &base, f.workspace, &f.member_email).await;
+    let collection = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let create = |token: &str, channel: Uuid| {
+        http.post(&collection)
+            .bearer_auth(token.to_string())
+            .json(&json!({ "channelId": channel.to_string(), "mode": "native", "label": "t" }))
+            .send()
+    };
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+    let dm = seed_channel(&su, &f, "dm", Some(format!("dm:{}", Uuid::new_v4()))).await;
+    let group = seed_channel(&su, &f, "dm", Some(format!("group:{}", Uuid::new_v4()))).await;
+    // The admin sits in both DMs, so only the kind check can refuse them.
+    for room in [dm, group] {
+        seat(&su, &f, room, f.owner, false).await;
+        seat(&su, &f, room, f.admin, false).await;
+    }
+    seat(&su, &f, group, f.member, false).await;
+    let archived = seed_channel(&su, &f, "public", None).await;
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(archived)
+        .execute(&su)
+        .await
+        .expect("archive channel");
+    // The plain member is IN the public channel and still refused.
+    seat(&su, &f, f.channel, f.member, false).await;
+
+    // The 404 a channel that does not exist gets — every refusal below must be it.
+    let missing = create(&owner, Uuid::new_v4())
+        .await
+        .expect("missing channel");
+    assert_eq!(missing.status(), 404);
+    let missing: Value = missing.json().await.expect("404 body");
+
+    let refused = |label: &'static str, token: String, channel: Uuid| {
+        let su = su.clone();
+        let missing = missing.clone();
+        let create = &create;
+        async move {
+            let before = install_counts(&su, f.workspace).await;
+            let response = create(&token, channel).await.expect(label);
+            assert_eq!(response.status(), 404, "{label}");
+            let body: Value = response.json().await.expect("refusal body");
+            assert_eq!(
+                body, missing,
+                "{label}: indistinguishable from a missing channel"
+            );
+            assert_eq!(
+                install_counts(&su, f.workspace).await,
+                before,
+                "{label}: wrote"
+            );
+        }
+    };
+    refused("owner → 1:1 DM", owner.clone(), dm).await;
+    refused("admin → 1:1 DM", admin.clone(), dm).await;
+    refused("owner → group DM", owner.clone(), group).await;
+    refused("admin → group DM", admin.clone(), group).await;
+    refused("owner → archived", owner.clone(), archived).await;
+    refused("owner → other workspace", owner.clone(), foreign.channel).await;
+    refused("admin outside private", admin.clone(), private).await;
+    seat(&su, &f, private, f.admin, true).await;
+    refused("admin who left private", admin.clone(), private).await;
+
+    seat(&su, &f, private, f.member, false).await;
+    let before = install_counts(&su, f.workspace).await;
+    for channel in [f.channel, private, group] {
+        let response = create(&member, channel).await.expect("member create");
+        assert_eq!(
+            response.status(),
+            403,
+            "a plain member is refused, even inside"
+        );
+    }
+    assert_eq!(install_counts(&su, f.workspace).await, before);
+
+    // The positive controls: each success writes exactly one address and author.
+    let mut expected = before;
+    for (label, token, channel) in [
+        ("owner → public", &owner, f.channel),
+        ("admin → public, not a member", &admin, f.channel),
+        ("owner → own private", &owner, private),
+    ] {
+        let response = create(token, channel).await.expect(label);
+        assert_eq!(response.status(), 201, "{label}");
+        expected = (expected.0 + 1, expected.1 + 1);
+        assert_eq!(install_counts(&su, f.workspace).await, expected, "{label}");
+    }
+    seat(&su, &f, private, f.admin, false).await;
+    assert_eq!(
+        create(&admin, private).await.expect("rejoined").status(),
+        201
+    );
+    assert_eq!(
+        install_counts(&su, foreign.workspace).await,
+        (0, 0),
+        "nothing landed in the other workspace"
     );
 }
 
