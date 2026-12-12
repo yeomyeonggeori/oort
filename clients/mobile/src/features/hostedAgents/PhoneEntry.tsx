@@ -13,7 +13,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useOnline} from '../inbox/useOnline';
 import {useRegistrationEnabled} from './queries';
 
-export type RosterState = 'loading' | 'error' | 'ready';
+type RosterState = 'loading' | 'error' | 'ready';
 
 export function entryRosterState(query: {isError: boolean; isPending: boolean; data: unknown}): RosterState {
   return query.isError && query.data === undefined ? 'error' : query.isPending ? 'loading' : 'ready';
@@ -23,29 +23,24 @@ export function usePhoneEntry(
   start: ExternalAgentStart,
   directory: Directory,
   viewerId?: string,
-  state: RosterState = 'ready',
 ) {
   const t = useFormatMessage();
   const s = useStyles(styles);
   const online = useOnline();
   const [open, setOpen] = useState(false);
-  const viewer = memberFor(directory, viewerId);
+  const viewer = memberFor(directory, viewerId) ?? undefined;
   const role = viewer?.kind === 'human' && viewer.status === 'active' ? viewer.role : undefined;
   const entry = externalAgentEntry({
     device: 'phone',
     start,
     role,
-    registrationEnabled: useRegistrationEnabled(),
+    registrationEnabled: useRegistrationEnabled(role && role !== 'guest' ? viewer : undefined),
   });
-  const enabled = entry.kind === 'desktopRequired' && online && state === 'ready';
+  const enabled = entry.kind === 'desktopRequired' && online;
   useEffect(() => {
     if (!enabled) setOpen(false);
   }, [enabled]);
-  const row = entry.kind !== 'locked' && entry.kind !== 'desktopRequired' ? null : state !== 'ready' ? (
-    <Text accessibilityLiveRegion="polite" style={s.status}>
-      {state === 'loading' ? t('common.state.loading') : t('connection.load.membersTitle')}
-    </Text>
-  ) : (
+  const row = entry.kind !== 'locked' && entry.kind !== 'desktopRequired' ? null : (
     <PressSurface testID="phone-entry" accessibilityRole="button" disabled={!enabled}
       accessibilityState={{disabled: !enabled}} onPress={() => setOpen(true)}
       style={s.row}>
@@ -101,7 +96,6 @@ export function DesktopGuide({source}: {source: 'mention' | 'dm'}) {
 }
 
 const styles = (p: Palette) => StyleSheet.create({
-  status: {...spec.label, color: p.textMuted, padding: space.md},
   row: {flexDirection: 'row', gap: spec.gap, paddingVertical: spec.gap, paddingHorizontal: space.md,
     borderTopColor: p.border, borderTopWidth: StyleSheet.hairlineWidth},
   tile: {width: spec.tile, height: spec.tile, borderRadius: spec.tileRadius, backgroundColor: p.surfaceMuted,

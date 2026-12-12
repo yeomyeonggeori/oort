@@ -5,6 +5,7 @@ import { fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
+import { personalExternalRegistrationQueryKey } from "@momo/core/features/hostedAgents/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -19,6 +20,18 @@ vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()),
   settingsRequest: (...args: unknown[]) => request(...args) as Promise<unknown>,
 }));
+// 경계는 코어의 읽기 함수 하나다(폰과 같은 코어 함수 · 캐시 키, #7110). 답의 꼴 검사는 코어 몫이라, 여기서는 그 약속
+// (참 · 거짓이면 그 값, 아니면 던짐)대로 흉내 낸다.
+const reg = vi.hoisted(() => vi.fn());
+vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/features/hostedAgents/api")>()),
+  getMyPersonalExternalRegistration: (...args: unknown[]) => reg(...args) as Promise<boolean>,
+}));
+function registrationAnswer(answer: unknown): Promise<boolean> {
+  if (answer instanceof Error) return Promise.reject(answer);
+  const value = (answer as { canRegister?: unknown } | null)?.canRegister;
+  return typeof value === "boolean" ? Promise.resolve(value) : Promise.reject(new Error("canRegister is not a boolean"));
+}
 
 const viewer = vi.hoisted(() => ({ role: "admin" as string | undefined }));
 vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => ({
@@ -33,7 +46,7 @@ const session = {
   workspaceId: WS,
 } as unknown as SessionContextValue;
 const BAG_PATH = `/v1/workspaces/${WS}/settings`;
-const REG_PATH = `/v1/workspaces/${WS}/members/me/personal-external-registration`;
+const ME = "00000000-0000-7000-8000-000000000101";
 const KEY = "member_personal_hosted_connections";
 
 let ko: AppLocale;
@@ -46,6 +59,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   request.mockReset();
+  reg.mockReset();
   viewer.role = "admin";
 });
 afterEach(() => {
@@ -69,19 +83,20 @@ function serve(o: { bag: unknown; reg: unknown; patch?: (body: Record<string, un
     const answer = (value: unknown) => (value instanceof Error ? Promise.reject(value) : Promise.resolve(value));
     if (init?.method === "PATCH") return (o.patch ?? (() => Promise.resolve({})))(JSON.parse(init.body ?? "{}"));
     if (path === BAG_PATH) return answer(o.bag);
-    if (path === REG_PATH) return answer(o.reg);
     return Promise.reject(new Error(`unexpected ${path}`));
   });
+  reg.mockImplementation(() => registrationAnswer(o.reg));
 }
 
 const calls = (path: string, method?: string) =>
   request.mock.calls.filter((call) => call[0] === path && (call[1] as Init)?.method === method);
 
-async function mount(offline = false): Promise<HTMLElement> {
+async function mount(offline = false, seed?: (client: QueryClient) => void): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  seed?.(client);
   act(() => {
     root?.render(
       createElement(LocaleProvider, {
@@ -125,7 +140,7 @@ describe("멤버의 개인 바깥 연결 등록 스위치", () => {
     serve({ bag: new ApiError(403, "forbidden"), reg: { canRegister: false } });
     const view = await mount();
     expect(card(view)).toBeNull();
-    expect(calls(REG_PATH)).toHaveLength(0);
+    expect(reg).not.toHaveBeenCalled();
   });
 
   it.each(["member", "guest", undefined])("명부의 역할이 %s이면 가방이 열려도(설치 운영자의 읽기 세션) 카드가 없어요(음성 대조)", async (role) => {
@@ -133,7 +148,25 @@ describe("멤버의 개인 바깥 연결 등록 스위치", () => {
     serve({ bag: {}, reg: { canRegister: false } });
     const view = await mount();
     expect(card(view)).toBeNull();
-    expect(calls(REG_PATH)).toHaveLength(0);
+    expect(reg).not.toHaveBeenCalled();
+  });
+
+  it("입구가 이미 캐시에 값을 채운 뒤에도, 역할이 멤버면 가방이 열려도 카드가 없어요", async () => {
+    viewer.role = "member";
+    serve({ bag: {}, reg: { canRegister: true } });
+    const view = await mount(false, (client) =>
+      client.setQueryData(personalExternalRegistrationQueryKey(WS, ME), true)
+    );
+    expect(card(view)).toBeNull();
+    expect(reg).not.toHaveBeenCalled();
+  });
+
+  it("같은 캐시가 찬 상태의 관리자는 카드를 봐요(양성 대조)", async () => {
+    serve({ bag: {}, reg: { canRegister: true } });
+    const view = await mount(false, (client) =>
+      client.setQueryData(personalExternalRegistrationQueryKey(WS, ME), true)
+    );
+    expect(card(view)).not.toBeNull();
   });
 
   it("소유자도 카드를 봐요(양성 대조)", async () => {
@@ -146,7 +179,7 @@ describe("멤버의 개인 바깥 연결 등록 스위치", () => {
     serve({ bag: {}, reg: new ApiError(404, "not found") });
     const view = await mount();
     expect(card(view)).toBeNull();
-    expect(calls(REG_PATH)).toHaveLength(1);
+    expect(reg).toHaveBeenCalledTimes(1);
   });
 
   it("켜면 불리언 하나만 PATCH하고, 입구가 읽는 값을 다시 읽어요", async () => {
@@ -157,7 +190,7 @@ describe("멤버의 개인 바깥 연결 등록 스위치", () => {
     const patches = calls(BAG_PATH, "PATCH").map((call) => JSON.parse((call[1] as { body: string }).body));
     expect(patches).toEqual([{ [KEY]: true }]);
     expect(checked(view)).toBe("true");
-    expect(calls(REG_PATH).length).toBeGreaterThanOrEqual(2);
+    expect(reg.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it("저장이 거절되면 까닭 한 줄이 서고 스위치는 저장된 값으로 돌아가요", async () => {

@@ -170,11 +170,12 @@ describe('E-5a · E-5a2', () => {
     expect(screen.queryByTestId('desktop-guide')).toBeNull();
   });
 
-  it.each(['loading', 'error'] as const)('게스트에게 명부 %s 줄을 세우지 않는다', rosterState => {
-    composer([{...self, role: 'guest'}], {rosterState});
+  it('게스트에게 명부 상태 줄을 세우지 않는다', () => {
+    composer([{...self, role: 'guest'}]);
     openSheet();
     expect(screen.getByTestId('mention-list')).toBeTruthy();
-    expect(screen.queryByText(koFm(rosterState === 'loading' ? 'common.state.loading' : 'connection.load.membersTitle'))).toBeNull();
+    expect(screen.queryByText(koFm('common.state.loading'))).toBeNull();
+    expect(screen.queryByText(koFm('connection.load.membersTitle'))).toBeNull();
   });
 
   it('명부 오류는 저장된 목록이 없을 때만 보인다', () => {
@@ -224,11 +225,13 @@ describe('E-5a · E-5a2', () => {
     expect(screen.queryByTestId('phone-entry')).toBeNull();
   });
 
-  it.each(['loading', 'error'] as const)('명부 %s 중에는 입구를 숨긴다', rosterState => {
-    composer([self], {rosterState});
+  it('명부가 없을 때는 입구와 상태 줄을 숨긴다', () => {
+    composer([]);
     openSheet();
-    expect(screen.getByText(koFm(rosterState === 'loading' ? 'common.state.loading' : 'connection.load.membersTitle'))).toBeTruthy();
+    expect(screen.queryByText(koFm('common.state.loading'))).toBeNull();
+    expect(screen.queryByText(koFm('connection.load.membersTitle'))).toBeNull();
     expect(screen.queryByTestId('phone-entry')).toBeNull();
+    expect(screen.queryByTestId('mention-list')).toBeNull();
   });
 });
 

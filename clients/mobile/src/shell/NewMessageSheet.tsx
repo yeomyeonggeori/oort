@@ -54,7 +54,7 @@ export function NewMessageSheet({
   const {member, workspaceId} = useSession();
   const directoryQuery = useDirectory(workspaceId);
   const entry = usePhoneEntry(
-    {source: 'dm', channelId: null}, directoryQuery.directory, member.id, entryRosterState(directoryQuery),
+    {source: 'dm', channelId: null}, directoryQuery.directory, member.id,
   );
   return (
     <PageSheet

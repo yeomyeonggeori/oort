@@ -1,6 +1,8 @@
 import {
   getHostedConnection,
+  getMyPersonalExternalRegistration,
   listHostedConnections,
+  personalExternalRegistrationQueryKey,
 } from '@momo/core/features/hostedAgents/api';
 import {parseHostedConnections} from '@momo/core/features/hostedAgents/model';
 import {
@@ -8,10 +10,11 @@ import {
   type HostedConnectionDetail,
 } from '@momo/core/features/hostedAgents/disconnect';
 import type {HostedAgentConnection} from '@momo/core/features/hostedAgents/model';
-import {useQuery} from '@tanstack/react-query';
+import {QueryClient, QueryClientContext, skipToken, useQuery} from '@tanstack/react-query';
+import {useContext} from 'react';
 
 // =============================================================================
-// 호스티드 연결의 두 읽기 (goal HAP-UX3 / #1359). 쓰기는 없다.
+// 호스티드 연결 조회 (goal HAP-UX3 / #1359). 쓰기는 없다.
 //
 // ADR-0137 D3 keeps react-query hooks in the HOST, so this is the RN sibling of
 // the web `features/hostedAgents/hostedCredentialScope.ts` — and, exactly as the
@@ -68,7 +71,18 @@ export function useHostedConnection(workspaceId: string, connectionId: string) {
   });
 }
 
-// 서버가 현재 공간의 등록 허용 값을 제공하기 전에는 미정으로 둔다.
-export function useRegistrationEnabled(): boolean | undefined {
-  return undefined;
+// 입력창만 그리는 곳에서는 조회하지 않는다.
+const noProviderClient = new QueryClient({defaultOptions: {queries: {gcTime: 0}}});
+
+export function useRegistrationEnabled(viewer?: {workspaceId: string; id: string}): boolean | undefined {
+  const client = useContext(QueryClientContext);
+  const query = useQuery({
+    queryKey: personalExternalRegistrationQueryKey(viewer?.workspaceId ?? '', viewer?.id ?? ''),
+    queryFn: client && viewer?.workspaceId && viewer.id
+      ? () => getMyPersonalExternalRegistration(viewer.workspaceId)
+      : skipToken,
+    retry: false,
+  }, client ?? noProviderClient);
+  // 다시 읽기가 실패하면 캐시에 남은 이전 허용 값도 쓰지 않는다.
+  return query.isSuccess ? query.data : undefined;
 }

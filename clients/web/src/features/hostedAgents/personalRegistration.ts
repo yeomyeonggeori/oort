@@ -6,7 +6,10 @@ import type { PlainMessageKey } from "@momo/core/i18n";
 import type { MembershipRole } from "@momo/core/lib/api";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { externalAgentEntry, type ExternalAgentStart } from "@momo/core/features/hostedAgents/entry";
-import { settingsRequest } from "@momo/core/features/settings/api";
+import {
+  getMyPersonalExternalRegistration,
+  personalExternalRegistrationQueryKey,
+} from "@momo/core/features/hostedAgents/api";
 
 // =============================================================================
 // 멤버의 개인 바깥 연결 등록 (ADR-0162 증보 14 EN5 · ADR-0229 R87 · R88, 시안 E-6a · E-6a2 · E-6c · E-6f).
@@ -14,24 +17,12 @@ import { settingsRequest } from "@momo/core/features/settings/api";
 // 두 길이 있다(#7092): 공간 설정 가방의 불리언 키(없으면 꺼짐, 소유자 · 관리자만 바꿈)와, 멤버가 「내가 지금 등록할 수
 // 있는가」 한 값만 읽는 GET. 입구는 둘째 값만 읽는다. 그 값이 참 · 거짓으로 오지 않으면(403 · 404 · 오류 · 읽는 중)
 // 미정으로 두고, 코어 `externalAgentEntry`가 미정을 「입구 없음」으로 읽는다. 떴다가 잠기는 줄을 만들지 않는다.
+// 읽기 함수와 캐시 키는 폰과 같은 코어 것이다(`getMyPersonalExternalRegistration` · `personalExternalRegistrationQueryKey`).
 //
 // runtime-unverified: 화면 트랙의 서버에는 아직 두 길이 없다. 경로 · 키 · 응답 꼴은 엔진 트랙의 계약 글에서 옮겼다.
 // =============================================================================
 
 export const MEMBER_REGISTRATION_SETTINGS_KEY = "member_personal_hosted_connections";
-
-export function personalRegistrationQueryKey(workspaceId: string) {
-  return ["hosted-agents", "personal-registration", workspaceId.toLowerCase()] as const;
-}
-
-/** 멤버가 읽는 한 값. 참 · 거짓이 아닌 답은 던진다(문이 닫힌 쪽). */
-export async function fetchPersonalRegistration(workspaceId: string): Promise<boolean> {
-  const body = await settingsRequest<Record<string, unknown>>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/personal-external-registration`
-  );
-  if (typeof body.canRegister !== "boolean") throw new Error("canRegister is not a boolean");
-  return body.canRegister;
-}
 
 /** 가방에서 읽은 스위치. 키가 없거나 불리언 참이 아니면 꺼짐이다(서버가 닫힌 쪽으로 읽는 값). */
 export function readMemberRegistration(bag: unknown): boolean {
@@ -83,8 +74,8 @@ export function useExternalAgentEntry(start: ExternalAgentStart): ExternalAgentE
   const offline = useOffline();
   const provided = isSurfaceProvided("hostedAgentPairing");
   const registration = useQuery({
-    queryKey: personalRegistrationQueryKey(workspaceId),
-    queryFn: () => fetchPersonalRegistration(workspaceId),
+    queryKey: personalExternalRegistrationQueryKey(workspaceId, session.member.id),
+    queryFn: () => getMyPersonalExternalRegistration(workspaceId),
     // 게스트는 서버가 403으로 답하는 값이라 묻지 않는다.
     enabled: provided && role !== undefined && role !== "guest",
     retry: false,

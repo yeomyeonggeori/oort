@@ -17,11 +17,18 @@ import { useExternalAgentEntry, webExternalAgentEntry } from "./personalRegistra
 // #7109 (시안 E-6a · E-6a2 · E-6c · E-6f): 등록이 꺼진 공간의 입구. 멤버는 까닭만, 소유자 · 관리자는 같은 줄에
 // 「켜는 자리로 가기」, 게스트에게는 줄이 서지 않는다. 그 밖에 꺼지는 때(빌드 · 오프라인)는 열린 입구 위에만 덮는다.
 
-const request = vi.hoisted(() => vi.fn());
-vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()),
-  settingsRequest: (...args: unknown[]) => request(...args) as Promise<unknown>,
+// 경계는 코어의 읽기 함수 하나다(폰과 같은 코어 함수 · 캐시 키, #7110). 답의 꼴 검사는 코어 몫이라, 여기서는 그 약속
+// (참 · 거짓이면 그 값, 아니면 던짐)대로 흉내 낸다.
+const reg = vi.hoisted(() => vi.fn());
+vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/features/hostedAgents/api")>()),
+  getMyPersonalExternalRegistration: (...args: unknown[]) => reg(...args) as Promise<boolean>,
 }));
+function registrationAnswer(answer: unknown): Promise<boolean> {
+  if (answer instanceof Error) return Promise.reject(answer);
+  const value = (answer as { canRegister?: unknown } | null)?.canRegister;
+  return typeof value === "boolean" ? Promise.resolve(value) : Promise.reject(new Error("canRegister is not a boolean"));
+}
 const surface = vi.hoisted(() => ({ provided: true }));
 vi.mock("@momo/core/features/capabilities/serverSurfaces", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/capabilities/serverSurfaces")>()),
@@ -38,7 +45,6 @@ vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => ({
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-0000000000c1";
-const REG_PATH = `/v1/workspaces/${WS}/members/me/personal-external-registration`;
 const session = {
   session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS } },
   workspaceId: WS,
@@ -61,7 +67,7 @@ beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
-  request.mockReset();
+  reg.mockReset();
   surface.provided = true;
   net.offline = false;
   viewer.role = "member";
@@ -111,11 +117,7 @@ function mount(start: ExternalAgentStart, place: LockedRowPlace = "me") {
 }
 
 function serve(answer: unknown) {
-  request.mockImplementation((path: string) =>
-    path === REG_PATH
-      ? answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)
-      : Promise.reject(new Error(`unexpected ${path}`))
-  );
+  reg.mockImplementation(() => registrationAnswer(answer));
 }
 
 async function settle() {
@@ -170,17 +172,17 @@ describe("게스트 · 미정 (E-6c 「세우지 않음」)", () => {
     await settle();
     expect(q("external-agent-entry-locked")).toBeNull();
     expect(q("entry-open")).toBeNull();
-    expect(request).not.toHaveBeenCalled();
+    expect(reg).not.toHaveBeenCalled();
   });
 
   it.each([
     ["403", Object.assign(new Error("forbidden"), { status: 403 })],
-    ["불리언이 아닌 답", { canRegister: "yes" }],
+    ["꼴이 틀려 던진 답", { canRegister: "yes" }],
   ])("등록 값이 %s이면 떴다가 잠기는 줄 없이 아무것도 서지 않아요", async (_name, answer) => {
     serve(answer);
     mount(mention);
     await settle();
-    expect(request).toHaveBeenCalledWith(REG_PATH);
+    expect(reg).toHaveBeenCalledWith(WS);
     expect(q("external-agent-entry-locked")).toBeNull();
     expect(q("entry-open")).toBeNull();
   });
@@ -202,7 +204,7 @@ describe("그 밖에 꺼지는 때 (E-6f)", () => {
     mount(mention);
     await waitFor(() => expect(q("external-agent-entry-locked")).not.toBeNull());
     expect(q("external-agent-entry-locked-reason")?.textContent).toBe(R_BUILD);
-    expect(request).not.toHaveBeenCalled();
+    expect(reg).not.toHaveBeenCalled();
   });
 
   it("판정표: 게스트 · 역할 모름은 늘 입구 없음, 등록 꺼짐은 오프라인이어도 등록 까닭", () => {

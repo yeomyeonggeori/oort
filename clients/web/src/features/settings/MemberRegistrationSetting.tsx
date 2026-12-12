@@ -7,9 +7,11 @@ import { settingsRequest } from "@momo/core/features/settings/api";
 import { Switch } from "@/design/ui/switch";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import {
-  fetchPersonalRegistration,
+  getMyPersonalExternalRegistration,
+  personalExternalRegistrationQueryKey,
+} from "@momo/core/features/hostedAgents/api";
+import {
   MEMBER_REGISTRATION_SETTINGS_KEY,
-  personalRegistrationQueryKey,
   readMemberRegistration,
 } from "@/features/hostedAgents/personalRegistration";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -39,6 +41,8 @@ export function MemberRegistrationSetting({ workspaceId, offline }: { workspaceI
   const { directory } = useDirectory(workspaceId);
   const canEdit = isWorkspaceOperator(memberFor(directory, session.member.id)?.role);
   const bagKey = ["settings", "member-registration", workspaceId.toLowerCase()] as const;
+  // 입구 훅과 같은 코어 캐시 키라, 바꾼 뒤 다시 읽으면 입구의 잠김도 함께 풀리거나 선다.
+  const registrationKey = personalExternalRegistrationQueryKey(workspaceId, session.member.id);
   const bag = useQuery({
     queryKey: bagKey,
     queryFn: () => fetchWorkspaceSettingsBag(workspaceId),
@@ -46,8 +50,8 @@ export function MemberRegistrationSetting({ workspaceId, offline }: { workspaceI
     staleTime: 30_000,
   });
   const registration = useQuery({
-    queryKey: personalRegistrationQueryKey(workspaceId),
-    queryFn: () => fetchPersonalRegistration(workspaceId),
+    queryKey: registrationKey,
+    queryFn: () => getMyPersonalExternalRegistration(workspaceId),
     enabled: canEdit && bag.isSuccess,
     retry: false,
     staleTime: 30_000,
@@ -60,7 +64,7 @@ export function MemberRegistrationSetting({ workspaceId, offline }: { workspaceI
       }),
     onSuccess: (saved) => {
       client.setQueryData(bagKey, saved);
-      void client.invalidateQueries({ queryKey: personalRegistrationQueryKey(workspaceId) });
+      void client.invalidateQueries({ queryKey: registrationKey });
     },
   });
 
