@@ -178,6 +178,42 @@ pub async fn list_installations(
         .map_err(DbError::from)
 }
 
+/// [`list_installations`] narrowed to the rows `actor_member_id` may manage:
+/// each row's channel is put through [`channel_accepts_installation_by`] — the
+/// one predicate create, rotate, revoke and ingress all take (ADR-0229 R79 ·
+/// R19) — so an address bound to a private channel the caller is not in, a DM
+/// or an archived channel is absent, exactly as if it did not exist. Decided
+/// once per distinct channel, not per row.
+pub async fn list_installations_visible_to(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Vec<InstallationRow>, DbError> {
+    let rows = list_installations(conn, workspace_id).await?;
+    let mut verdicts: std::collections::HashMap<Uuid, bool> = std::collections::HashMap::new();
+    let mut visible = Vec::with_capacity(rows.len());
+    for row in rows {
+        let accepted = match verdicts.get(&row.channel_id) {
+            Some(known) => *known,
+            None => {
+                let verdict = channel_accepts_installation_by(
+                    conn,
+                    workspace_id,
+                    row.channel_id,
+                    actor_member_id,
+                )
+                .await?;
+                verdicts.insert(row.channel_id, verdict);
+                verdict
+            }
+        };
+        if accepted {
+            visible.push(row);
+        }
+    }
+    Ok(visible)
+}
+
 /// Everything a create needs that the caller decided: which channel, which
 /// dialect, what to call it, and the credential material it already generated
 /// (so the row and the one-time response are provably built from one value).
@@ -211,6 +247,14 @@ pub struct CreatedInstallation {
 /// disclosed to a workspace admin outside it. Decided inside the caller's tenant
 /// transaction, before any of the four writes. The confidential-channel
 /// narrowing (ADR-0231) is added to this one predicate when that schema lands.
+///
+/// The same predicate guards every later door (#7102): the list
+/// ([`list_installations_visible_to`]), rotate and revoke ask it with the
+/// caller as actor and answer an unknown-installation 404 on `false`; the
+/// public ingress asks it with the installation's dedicated author as actor
+/// (seated in the bound channel at create), so an address bound to a DM, a
+/// group DM or an archived channel — including one made before this check —
+/// receives nothing.
 pub async fn channel_accepts_installation_by(
     conn: &mut PgConnection,
     workspace_id: Uuid,
