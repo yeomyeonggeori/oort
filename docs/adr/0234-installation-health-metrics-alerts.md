@@ -257,7 +257,9 @@ owner 결정 밖에서 planner가 제안 · 정리한 처음 값과 세부 규�
 | D1 HTTP 상태 코드(`#6833`에서 더함) | 전체 `down` → `503`, `ok` · `degraded` → `200`, 인증 없는 답과 자세한 답이 같은 규칙 | `server-rust/bins/momo-server/src/routes/status.rs:65-70,741,756` |
 | 남는 위험 4 | `relay` 여럿이면 한 행을 나눠 씀 | 박동 행이 `service`마다 하나(`heartbeat.rs`의 upsert) |
 
-## 증보 — 경보 관측 범위 (Accepted · 운영 감시 범위 안의 planner 결정 2026-12-13 · #7068)
+## 증보 — 경보 관측 범위 (Proposed · owner 승인 대기 · #7068)
 
-- 감시 루프는 `relay` · `webhook-sender` · `notifier` · `agent-worker` 넷 모두 박동 행이 없거나 90초 넘게 낡으면 「이상」으로 세요. `relay`가 통째로 죽어도 `system.relay.lagging`이 나가요.
+- 상태: 새 공개 이벤트(`system.database.migration_mismatch.recovered`)가 늘어나므로 [ADR-0100](0100-decision-governance.md)에 따라 owner 승인 뒤 Accepted로 바꾸고, 그때까지 이 PR은 착륙하지 않는다.
+
+- 감시 루프는 `relay` · `webhook-sender` · `notifier` · `agent-worker` 넷 모두 박동 행이 없거나 90초 넘게 낡으면 「이상」으로 세요. 단, 설치가 꺼 둔 워커(`OORT_STATUS_DISABLED_WORKERS`, 예: 푸시를 켜지 않아 `notifier`가 없는 설치)는 api 상태 응답과 같이 빼요. `relay`가 통째로 죽어도 `system.relay.lagging`이 나가요.
 - `system.database.migration_mismatch`도 2분 이어질 때만 보내고 풀리면 `.recovered`를 1회 보내요(판을 올릴 때 DB가 먼저 앞서는 동안 배포마다 경보가 나가지 않게). 실행판의 migration 수는 실행판 이미지의 migration 폴더(`/opt/momo/migrations`)에서 세요.
