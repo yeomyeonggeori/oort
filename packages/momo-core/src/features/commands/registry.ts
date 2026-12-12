@@ -718,6 +718,13 @@ export const AGENT_SUGGESTABLE_COMMANDS: readonly Pick<Command, "id" | "kind">[]
     ({ id, kind }) => ({ id, kind })
   );
 
+// ADR-0162 EN4. 전용 판독기를 쓰는 표면만 인식한다. 공용 목록은 서버 enum과 함께 바꾼다.
+export const EXTERNAL_CONNECT_COMMAND = {
+  id: "agent.external.connect",
+  kind: "client",
+  risk: "none",
+} as const;
+
 /** 에이전트 라우팅 명령의 id. 한 에이전트에 하나다. */
 export function agentRoutingCommandId(memberId: string): string {
   return `agent.routing:${memberId}`;
