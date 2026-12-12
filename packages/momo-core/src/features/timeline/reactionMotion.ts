@@ -1,3 +1,5 @@
+import type { ReactionSnapshotWire } from "../../lib/api";
+import { resyncReactionMap } from "./reconnectResync";
 import {
   applyReactionDelta,
   type ReactionChange,
@@ -618,6 +620,25 @@ export function releaseDueReactionChanges(
 ): ReactionGateStep {
   const released = releaseDue(map, gate, nowMs, ctx);
   return { ...released, nextDueAtMs: nextDue(released.gate.pending) };
+}
+
+/**
+ * 묶기를 쓰는 화면은 재연결 때 지도와 문을 함께 맞춘다. 같은 지도가 돌아와도
+ * 스냅샷이 이전 변화를 대신한다. 읽는 동안 바뀌어 덮지 않은 글만 계속 기다린다.
+ */
+export function resyncReactionMotion(
+  map: ReactionMap,
+  gate: ReactionMotionGate,
+  wire: ReactionSnapshotWire,
+  skip: ReadonlySet<string> = new Set()
+): ReactionGateStep {
+  const pending = gate.pending.filter(({ change }) => skip.has(change.messageId));
+  return {
+    map: resyncReactionMap(map, wire, skip),
+    gate: pending.length === gate.pending.length ? gate : { ...gate, pending },
+    events: [],
+    nextDueAtMs: nextDue(pending),
+  };
 }
 
 /**
