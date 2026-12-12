@@ -52,6 +52,10 @@
 //
 // 값의 정본은 소스를 읽는다(`--touch-target`, `AVATAR_SIZE`). 여기 베껴 적으면
 // 두 벌이 조용히 갈라지고, 이 레포는 U4-4R W-2에서 그 값을 이미 치렀다.
+//
+// 꼴 (#6999): 타임라인 갈래(5 ~ 8 · 10 · 13)는 줄 보기 장면(개인 설정 `bubble.layout = "row"`)에서 먼저, 기본 꼴인 말풍선
+// 장면에서 다시 돈다. 말풍선에서 8번의 「접힌 줄의 저자」는 말풍선이 서는 쪽(내 글 = 내 쪽)이고, 10번의 얼굴은 모양 묶음 끝
+// 말풍선 옆 사진(코어 `bubbleLayout`의 지름)이다.
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -60,6 +64,7 @@ import { chromium } from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { landingClass } from "./landing-class.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { assertLayout, openLayout } from "./message-layout.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -70,6 +75,17 @@ function touchTargetPx() {
   if (match === null) {
     throw new Error("tokens.css의 --touch-target을 읽지 못했다");
   }
+  return Number(match[1]);
+}
+
+/** 말풍선 꼴의 상대 사진 지름의 정본은 코어 `bubbleLayout`이다(ADR-0189 증보 8 D-2, #6999). */
+function bubbleAvatarSizePx() {
+  const source = readFileSync(
+    resolve(webRoot, "../../packages/momo-core/src/features/timeline/bubbleLayout.ts"),
+    "utf8"
+  );
+  const match = source.match(/avatarSize: identity && i === lastBubble \? (\d+) : 0/);
+  if (match === null) throw new Error("코어 bubbleLayout의 사진 지름을 읽지 못했다");
   return Number(match[1]);
 }
 
@@ -140,6 +156,7 @@ function emptyActionLabels() {
 
 const TOUCH_TARGET = touchTargetPx();
 const AVATAR_SIZE = avatarSizePx();
+const BUBBLE_AVATAR_SIZE = bubbleAvatarSizePx();
 const COMPOSER_OFFLINE_LINE = composerOfflineCopy();
 const EMPTY_ACTIONS = emptyActionLabels();
 const LANDING_CLASS = landingClass(webRoot);
@@ -983,18 +1000,21 @@ async function exerciseComposer(browser) {
 
 // ---- 5~8. 타임라인 (문장의 격·경계의 색·복구 어휘·묘비의 접힘) ---------------
 
-async function exerciseTimeline(browser) {
+async function exerciseTimeline(browser, layout) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
     // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
     locale: "ko-KR",
   });
+  await openLayout(context, layout);
   const page = await context.newPage();
   await installRealtimeSocket(page);
   await installRoutes(context);
   await login(page);
   await openChannel(page, channelA);
+  await rowLocator(page, QUOTING_MSG).waitFor();
+  await assertLayout(page, layout, "gate-composer 타임라인");
 
   // ---- 13. 스레드 컴포저 동등성 (#1688) -----------------------------------
   const threadSource = rowLocator(page, LONG_MSG);
@@ -1070,7 +1090,11 @@ async function exerciseTimeline(browser) {
     );
   }
   // 접힌 행에는 자기 저자가 있어야 한다: 머리를 접으면 「누가 지웠는가」가 사라진다.
-  if ((await headRow.getByTestId("row-avatar").count()) !== 1) {
+  // 말풍선 꼴에서 내 글의 저자는 말풍선이 서는 쪽이다(내 글에는 사진 · 이름이 없다, 시안 D-2).
+  const headAuthor = layout === "row"
+    ? (await headRow.getByTestId("row-avatar").count()) === 1
+    : (await headRow.getAttribute("data-bubble-side")) === "mine" && (await headRow.getByTestId("bubble-line").count()) === 1;
+  if (!headAuthor) {
     throw new Error("접힌 묘비 줄이 자기 작성자 줄을 잃었다");
   }
 
@@ -1315,8 +1339,11 @@ async function exerciseTimeline(browser) {
   }
 
   // ---- 10. 아바타가 얼굴이다 (진단 H-11) -----------------------------------
-  const humanAvatar = rowLocator(page, QUOTING_MSG).getByTestId("row-avatar");
-  const agentAvatar = rowLocator(page, LONG_MSG).getByTestId("row-avatar");
+  // 말풍선 꼴은 모양 묶음 끝 말풍선 옆 사진이다: 두 글 모두 자기 묶음의 끝이다(#6999).
+  const faceId = layout === "row" ? "row-avatar" : "bubble-avatar";
+  const faceSize = layout === "row" ? AVATAR_SIZE : BUBBLE_AVATAR_SIZE;
+  const humanAvatar = rowLocator(page, QUOTING_MSG).getByTestId(faceId);
+  const agentAvatar = rowLocator(page, LONG_MSG).getByTestId(faceId);
   const size = await humanAvatar.evaluate((node) =>
     Math.round(node.getBoundingClientRect().width)
   );
@@ -1328,11 +1355,11 @@ async function exerciseTimeline(browser) {
   );
   const agentKind = await agentAvatar.getAttribute("data-avatar-kind");
   console.log(
-    `[avatar] ${size}px (코어 ${AVATAR_SIZE}) · 사람 radius ${humanRadius} · 에이전트 radius ${agentRadius} (${agentKind})`
+    `[avatar] ${layout} ${size}px (코어 ${faceSize}) · 사람 radius ${humanRadius} · 에이전트 radius ${agentRadius} (${agentKind})`
   );
-  if (size !== AVATAR_SIZE) {
+  if (size !== faceSize) {
     throw new Error(
-      `아바타가 ${size}px이다 (코어 계약 ${AVATAR_SIZE}px). 24px 정사각 이니셜은 ` +
+      `아바타가 ${size}px이다 (코어 계약 ${faceSize}px). 24px 정사각 이니셜은 ` +
         "아바타로 읽히지 않고 워크스페이스 스위처의 같은 글자와 충돌한다 (H-11)"
     );
   }
@@ -1620,7 +1647,9 @@ async function main() {
     const browser = await chromium.launch();
     try {
       await exerciseComposer(browser);
-      await exerciseTimeline(browser);
+      // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
+      await exerciseTimeline(browser, "row");
+      await exerciseTimeline(browser, "bubble");
       await exerciseTouch(browser);
       await exerciseEmptyFirstAction(browser);
       if (process.env.COMPOSER_GATE_SHOTS === "1") await captureShots(browser);

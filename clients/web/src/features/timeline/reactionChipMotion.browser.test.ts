@@ -155,6 +155,8 @@ describe("반응 칩의 움직임 — 실제 엔진 (#6847)", () => {
       const { page, errors, close } = await open(rig);
       const at = `[${rig.engine}]`;
       try {
+        // 내 손으로 단 반응은 그 행 위의 포인터에서 온다: 행을 올린 채로 잰다(숨은 「+」는 움직이지 않는다 — 아래 M-3).
+        await page.hover('[data-row="0"] p');
         const result = await inPage(page, (w) => {
           const p = w.probe;
           const rx = w.rx;
@@ -183,6 +185,41 @@ describe("반응 칩의 움직임 — 실제 엔진 (#6847)", () => {
         expect(result.belowFirst, `${at} 줄이 자랐다`).toBeGreaterThan(result.belowBefore as number);
         expect(result.belowFirst, `${at} 아래 글은 첫 프레임에 최종 자리`).toBe(result.belowFinal);
         expect(result.plusInfo, `${at} 「+」 옅게 따라 뜸`).toEqual([{ duration: 180, delay: 0, props: ["opacity"] }]);
+        expect(errors, `${at} 페이지 오류`).toEqual([]);
+      } finally { await close(); }
+    });
+  }, 120_000);
+
+  it.skipIf(ENGINES.length === 0)("(M-3) 줄 보기 · 올리지 않은 행에 첫 반응이 실시간으로 들어와도 숨은 「+」는 떠오르지 않고, 올리면 보인다", async () => {
+    await each(async (rig) => {
+      const { page, errors, close } = await open(rig);
+      const at = `[${rig.engine}]`;
+      try {
+        // 포인터는 다른 행(5) 위: 행 0은 올리지 않았고 행 안에 초점도 없다.
+        await page.hover('[data-row="5"] p');
+        const hidden = await inPage(page, (w) => {
+          const p = w.probe;
+          w.rx.apply([{ row: 0, emoji: "👍", action: "added", member: 1, source: "live" }]);
+          const add = p.add(0);
+          const chipMoves = p.info(p.chip(0, "👍")).length;
+          const info = p.info(add);
+          // 등장 움직임 길이(180ms)의 가운데 · 끝에서 엔진이 계산한 불투명도.
+          const mid = p.at(add, 90).opacity;
+          const end = p.at(add, 179).opacity;
+          return { info, mid, end, chipMoves, events: getComputedStyle(add!).pointerEvents };
+        });
+        expect(hidden.chipMoves, `${at} 칩은 실시간 등장 움직임을 탄다(장면이 실제로 돌았다)`).toBeGreaterThan(0);
+        expect(hidden.info, `${at} 숨은 「+」에 걸린 움직임`).toEqual([]);
+        expect([hidden.mid, hidden.end], `${at} 숨은 「+」의 불투명도`).toEqual([0, 0]);
+        expect(hidden.events, `${at} 숨은 「+」는 눌리지 않는다`).toBe("none");
+        await page.hover('[data-row="0"] p');
+        await page.waitForTimeout(400);
+        const shown = await inPage(page, (w) => {
+          const add = w.probe.add(0)!;
+          return { opacity: Number(getComputedStyle(add).opacity), events: getComputedStyle(add).pointerEvents };
+        });
+        expect(shown.opacity, `${at} 올린 행의 「+」 불투명도`).toBeGreaterThan(0.99);
+        expect(shown.events, `${at} 올린 행의 「+」는 눌린다`).not.toBe("none");
         expect(errors, `${at} 페이지 오류`).toEqual([]);
       } finally { await close(); }
     });

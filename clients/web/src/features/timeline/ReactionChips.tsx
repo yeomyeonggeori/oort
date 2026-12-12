@@ -195,10 +195,11 @@ export function ReactionChips({
       }}
       // `control-sm` 28의 원, 흐린 바탕, 테두리 없음 (#4879). 말풍선 꼴의 알약 줄에는 서지 않는다(시안 R-1).
       // 줄 보기에서는 행을 올리거나 행 안에 초점이 있을 때만 보이고 눌린다(시안 R-4 메모, #6986). 숨김은 불투명도라 자리 · 로빙 차례는 그대로다.
-      // 첫 칩이 생길 때 옅게 따라 뜬다(R-1, 사다리 fast 의 불투명도뿐).
+      // 첫 칩이 생길 때 옅게 따라 뜬다(R-1, 사다리 fast 의 불투명도뿐). 등장 움직임도 보일 때(행을 올림 · 행 안 초점)만 건다:
+      // 숨은 채 첫 반응이 실시간으로 들어오면 움직임이 `opacity-0`을 이겨 180ms 떠올랐다 사라진다(#6986 검수 M-3).
       className={cn(
         "tap-target text-ink-muted pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none",
-        motion.plusEnter && "motion-fast-enter motion-reduce:animate-none"
+        motion.plusEnter && "group-hover:motion-fast-enter group-focus-within:motion-fast-enter motion-reduce:animate-none"
       )}
     >
       <Smile className="size-4" aria-hidden="true" />
