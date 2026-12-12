@@ -2,3 +2,5 @@
 # measured by the file_collection* drift scan in the same test and by file_vault_originals_pg.
 file_vault_original
 file_collection_event
+allow file_vault_original momo_app SELECT,INSERT,UPDATE,DELETE
+allow file_collection_event momo_app SELECT,INSERT,UPDATE,DELETE

@@ -70,7 +70,7 @@ use momo_webhook::{
     RegisteredFailure, SubscriptionFormat,
 };
 use serde::Deserialize;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -1033,7 +1033,8 @@ impl<T: WebhookTransport> WebhookSender<T> {
 
         let (wake_tx, mut wake_rx) = mpsc::channel::<()>(1);
         let listener = tokio::spawn(listen_loop(self.config.database_url.clone(), wake_tx));
-        let heartbeat = tokio::spawn(heartbeat_loop(self.pool.clone()));
+        let (heartbeat_stop, heartbeat_stopped) = watch::channel(false);
+        let heartbeat = tokio::spawn(heartbeat_loop(self.pool.clone(), heartbeat_stopped));
 
         let mut ticker = tokio::time::interval(self.config.poll_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -1057,7 +1058,13 @@ impl<T: WebhookTransport> WebhookSender<T> {
             self.drain_to_empty().await;
         }
 
-        heartbeat.abort();
+        // Stop the heartbeat between beats, never inside one (#6867). A task
+        // aborted while `pool.begin()` waits for BEGIN gives its connection back
+        // to this shared pool still inside that transaction (sqlx 0.8 does not
+        // roll it back), and every later autocommit write on that connection is
+        // then never committed. The listener owns its own connection.
+        let _ = heartbeat_stop.send(true);
+        let _ = heartbeat.await;
         listener.abort();
         tracing::info!("webhook sender stopped");
     }
@@ -1084,11 +1091,17 @@ async fn beat_webhook_sender_heartbeat(
     Ok(update)
 }
 
-async fn heartbeat_loop(pool: PgPool) {
+async fn heartbeat_loop(pool: PgPool, mut stop: watch::Receiver<bool>) {
     let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        ticker.tick().await;
+        tokio::select! {
+            _ = ticker.tick() => {}
+            _ = stop.changed() => return,
+        }
+        if *stop.borrow() {
+            return;
+        }
         if let Err(error) = beat_webhook_sender_heartbeat(&pool).await {
             tracing::warn!(error = %error, "webhook sender heartbeat upsert failed");
         }

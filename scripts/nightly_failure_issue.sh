@@ -5,6 +5,13 @@
 # Issue body contains strictly: workflow name, run URL, failed job name(s), and commit SHA.
 # Never reads or appends job logs, arbitrary environment variables, or secrets.
 # Compatible with bash 3.2 (macOS) and GNU bash (Linux runners).
+#
+# Track-push mode (#6809, `.github/workflows/track-push-ci.yml`): only when NIGHTLY_MODE=track-push
+# AND NIGHTLY_EVENT_NAME=push. One issue per track ("[track-ci] <track> 빨강"); a red run opens it or
+# comments on the open bot-authored one, a green run comments "복구됨" once on the open one (skipped
+# when the last bot comment is already a recovery). Body/comments carry only commit, failed job
+# names (read from this run's jobs API), and run URL. Without NIGHTLY_MODE the push event is skipped
+# exactly as before.
 set -euo pipefail
 
 fail() {
@@ -156,10 +163,153 @@ cleanup() {
     rm -f -- \
       "$TMP_DIR/issues.json" \
       "$TMP_DIR/labels.json" \
+      "$TMP_DIR/jobs.json" \
+      "$TMP_DIR/comments.json" \
       "$TMP_DIR/body.md" \
       "$TMP_DIR/comment.md"
     rmdir -- "$TMP_DIR" 2>/dev/null || true
   fi
+}
+
+# ── Track-push mode (#6809) ───────────────────────────────────────────────────
+TRACK_PUSH_RECOVERED_MARK="복구됨"
+TRACK_PUSH_JOBS_FALLBACK="(잡 이름을 읽지 못했어요 — 실행 링크에서 확인해 주세요)"
+
+is_positive_int() {
+  case "$1" in
+    ''|0*|*[!0-9]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+# Failed job names of this run attempt, comma-joined, one line. Never fails the script:
+# an unreadable job list still alarms, with a fixed fallback text instead of names.
+track_failed_job_names() {
+  local repo="$1" run_id="$2" attempt="$3" out_file="$4" names=""
+  if gh_call api --paginate --slurp \
+    "repos/${repo}/actions/runs/${run_id}/attempts/${attempt}/jobs?per_page=100" \
+    >"$out_file" 2>/dev/null; then
+    names="$(jq -r '
+      [ .[]? | objects | (.jobs // [])[]?
+        | select(type == "object" and .conclusion == "failure" and (.name | type == "string"))
+        | .name | gsub("[\\r\\n]+"; " ") ]
+      | unique | join(", ")
+    ' "$out_file" 2>/dev/null || true)"
+  fi
+  [ -n "$names" ] || names="$TRACK_PUSH_JOBS_FALLBACK"
+  printf '%s' "$names"
+}
+
+# True (exit 0) only when the newest comment written by the workflow bot is a recovery
+# comment. Human comments are ignored. An unreadable comment list fails closed.
+last_bot_comment_is_recovery() {
+  local repo="$1" number="$2" out_file="$3"
+  if ! gh_call api --paginate --slurp \
+    "repos/${repo}/issues/${number}/comments?per_page=100" >"$out_file"; then
+    fail "gh api issue comments failed"
+  fi
+  jq -e 'type == "array" and all(.[]; type == "array")' "$out_file" >/dev/null 2>&1 \
+    || fail "issue comments returned malformed JSON"
+  jq -e \
+    --arg mark "$TRACK_PUSH_RECOVERED_MARK" \
+    --argjson allowed_authors "$ALLOWED_BOT_AUTHOR_LOGINS_JSON" '
+    [ .[][]
+      | select(type == "object" and (.body | type == "string"))
+      | select(
+          (.user | type == "object")
+          and (.user.login | type == "string")
+          and ((.user.login) as $login | ($allowed_authors | index($login)) != null)
+        )
+    ]
+    | (last // null)
+    | . != null and (.body | startswith($mark))
+  ' "$out_file" >/dev/null 2>&1
+}
+
+track_push_main() {
+  local repo="$1" run_url="$2" commit_sha="$3"
+  local branch="${NIGHTLY_BRANCH:-}"
+  local result="${NIGHTLY_RUN_RESULT:-}"
+  local run_id="${NIGHTLY_RUN_ID:-}"
+  local attempt="${NIGHTLY_RUN_ATTEMPT:-}"
+  local fixed_label="${NIGHTLY_ISSUE_LABEL-area:ci}"
+
+  case "$branch" in
+    track/engine|track/uxui) ;;
+    *) fail "NIGHTLY_BRANCH must be track/engine or track/uxui" ;;
+  esac
+  case "$commit_sha" in
+    *[!0-9a-f]*) fail "NIGHTLY_COMMIT_SHA must be a 40-hex commit" ;;
+  esac
+  [ "${#commit_sha}" -eq 40 ] || fail "NIGHTLY_COMMIT_SHA must be a 40-hex commit"
+  is_positive_int "$run_id" || fail "NIGHTLY_RUN_ID must be a positive integer"
+  is_positive_int "$attempt" || fail "NIGHTLY_RUN_ATTEMPT must be a positive integer"
+
+  case "$result" in
+    success|failure) ;;
+    *)
+      echo "[nightly-failure-issue] skip: track run result is not success/failure"
+      exit 0
+      ;;
+  esac
+
+  command -v jq >/dev/null 2>&1 || fail "jq is required"
+  command -v gh >/dev/null 2>&1 || fail "gh CLI is required"
+
+  TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/oort-nightly-issue.XXXXXX")"
+  trap cleanup EXIT INT TERM
+
+  local title_prefix="[track-ci] ${branch}"
+  local title="${title_prefix} 빨강"
+  local existing_number=""
+  existing_number="$(find_open_issue "$repo" "$title_prefix" "$fixed_label" "$TMP_DIR/issues.json")"
+
+  if [ "$result" = "success" ]; then
+    if [ -z "$existing_number" ]; then
+      echo "[nightly-failure-issue] skip: green and no open track issue (${branch})"
+      return 0
+    fi
+    if last_bot_comment_is_recovery "$repo" "$existing_number" "$TMP_DIR/comments.json"; then
+      echo "[nightly-failure-issue] skip: #${existing_number} already marked recovered (${branch})"
+      return 0
+    fi
+    printf '%s · 커밋: %s · 실행: %s\n' "$TRACK_PUSH_RECOVERED_MARK" "$commit_sha" "$run_url" \
+      >"$TMP_DIR/comment.md"
+    gh_call issue comment "$existing_number" \
+      --repo "$repo" \
+      --body-file "$TMP_DIR/comment.md" >/dev/null
+    echo "[nightly-failure-issue] recovered #${existing_number} (${branch})"
+    return 0
+  fi
+
+  local failed_jobs=""
+  failed_jobs="$(track_failed_job_names "$repo" "$run_id" "$attempt" "$TMP_DIR/jobs.json")"
+
+  if [ -n "$existing_number" ]; then
+    printf '빨강 · 커밋: %s · 깨진 줄: %s · 실행: %s\n' "$commit_sha" "$failed_jobs" "$run_url" \
+      >"$TMP_DIR/comment.md"
+    gh_call issue comment "$existing_number" \
+      --repo "$repo" \
+      --body-file "$TMP_DIR/comment.md" >/dev/null
+    echo "[nightly-failure-issue] commented on #${existing_number} (${branch})"
+    return 0
+  fi
+
+  printf '트랙 push 확인 빨강\n\n- 커밋: %s\n- 깨진 줄: %s\n- 실행: %s\n' \
+    "$commit_sha" "$failed_jobs" "$run_url" >"$TMP_DIR/body.md"
+  if label_exists "$repo" "$fixed_label" "$TMP_DIR/labels.json"; then
+    gh_call issue create \
+      --repo "$repo" \
+      --title "$title" \
+      --body-file "$TMP_DIR/body.md" \
+      --label "$fixed_label" >/dev/null
+  else
+    gh_call issue create \
+      --repo "$repo" \
+      --title "$title" \
+      --body-file "$TMP_DIR/body.md" >/dev/null
+  fi
+  echo "[nightly-failure-issue] created track issue (${branch})"
 }
 
 main() {
@@ -183,6 +333,19 @@ main() {
   esac
   [ -n "$commit_sha" ] || fail "NIGHTLY_COMMIT_SHA is required"
   is_single_line "$commit_sha" || fail "NIGHTLY_COMMIT_SHA must be single-line"
+
+  case "${NIGHTLY_MODE:-}" in
+    '') ;;
+    track-push)
+      if [ "$event_name" != "push" ]; then
+        echo "[nightly-failure-issue] skip: track-push mode needs the push event"
+        exit 0
+      fi
+      track_push_main "$repo" "$run_url" "$commit_sha"
+      return 0
+      ;;
+    *) fail "unknown NIGHTLY_MODE" ;;
+  esac
 
   if [ -n "$event_name" ]; then
     case "$event_name" in

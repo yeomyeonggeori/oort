@@ -143,6 +143,44 @@ case "${cmd}:${sub}" in
       esac
     done
     ;;
+  api:*)
+    # Track-push mode (#6809): gh api --paginate --slurp <endpoint>.
+    endpoint=""
+    for arg in "$sub" "$@"; do
+      case "$arg" in
+        --*) ;;
+        *) endpoint="$arg" ;;
+      esac
+    done
+    case "$endpoint" in
+      repos/*/actions/runs/*/attempts/*/jobs*)
+        if [ "${FAKE_GH_JOBS_FAIL:-0}" = "1" ]; then
+          echo "simulated jobs api failure" >&2
+          exit 1
+        fi
+        if [ -f "$FAKE_GH_STATE_DIR/jobs.json" ]; then
+          cat "$FAKE_GH_STATE_DIR/jobs.json"
+        else
+          printf '[]\n'
+        fi
+        ;;
+      repos/*/issues/*/comments*)
+        if [ "${FAKE_GH_COMMENTS_FAIL:-0}" = "1" ]; then
+          echo "simulated comments api failure" >&2
+          exit 1
+        fi
+        if [ -f "$FAKE_GH_STATE_DIR/comments.json" ]; then
+          cat "$FAKE_GH_STATE_DIR/comments.json"
+        else
+          printf '[[]]\n'
+        fi
+        ;;
+      *)
+        echo "unexpected fake gh api endpoint: $endpoint" >&2
+        exit 64
+        ;;
+    esac
+    ;;
   *)
     echo "unexpected fake gh invocation: ${cmd} ${sub} $*" >&2
     exit 64
@@ -847,5 +885,203 @@ mutate_wf perf-if-suffix-pr "$PERF_WF" \
 mutate_wf perf-notify-container "$PERF_WF" \
   $'s/^    timeout-minutes: 5$/    timeout-minutes: 5\\\n    container: alpine:3.20/' \
   blind-pty-loopback
+
+# ══ Track-push mode (#6809, track-push-ci.yml) ═════════════════════════════════
+TRACK_SHA="89abcdef0123456789abcdef0123456789abcdef"
+TRACK_ENGINE_TITLE="[track-ci] track/engine 빨강"
+run_track() { # <case_dir> <branch> <result> [extra env, later wins]
+  local cdir="$1" br="$2" res="$3"
+  shift 3
+  run_script_in_case "$cdir" \
+    NIGHTLY_MODE=track-push \
+    NIGHTLY_REPOSITORY="$BASE_REPO" \
+    NIGHTLY_WORKFLOW_NAME="track-push-ci" \
+    NIGHTLY_RUN_URL="$BASE_URL" \
+    NIGHTLY_RUN_ID=123456789 \
+    NIGHTLY_RUN_ATTEMPT=2 \
+    NIGHTLY_COMMIT_SHA="$TRACK_SHA" \
+    NIGHTLY_EVENT_NAME=push \
+    NIGHTLY_BRANCH="$br" \
+    NIGHTLY_RUN_RESULT="$res" \
+    "$@"
+}
+assert_no_gh() { # <case_dir> <label>
+  [ ! -s "$1/calls.log" ] || fail "$2: expected 0 gh calls, got: $(cat "$1/calls.log")"
+}
+
+# ── T0: push without the explicit mode keeps the old skip; mode with another event / non-final result skips
+cdir="$TMP_DIR/case-track-push-without-mode"
+run_script_in_case "$cdir" \
+  NIGHTLY_REPOSITORY="$BASE_REPO" \
+  NIGHTLY_WORKFLOW_NAME="track-push-ci" \
+  NIGHTLY_RUN_URL="$BASE_URL" \
+  NIGHTLY_COMMIT_SHA="$TRACK_SHA" \
+  NIGHTLY_EVENT_NAME=push \
+  NIGHTLY_JOB_RESULTS="lanes=failure" >/dev/null
+assert_no_gh "$cdir" "push without NIGHTLY_MODE"
+pass "push event without NIGHTLY_MODE keeps the nightly skip (0 gh calls)"
+
+for spec in "schedule|failure" "workflow_dispatch|failure" "pull_request|failure" "pull_request_target|failure" \
+  "push|cancelled" "push|skipped" "push|"; do
+  ev="${spec%%|*}"
+  res="${spec#*|}"
+  cdir="$TMP_DIR/case-track-skip-${ev}-${res:-empty}"
+  run_track "$cdir" track/engine "$res" NIGHTLY_EVENT_NAME="$ev" >/dev/null
+  assert_no_gh "$cdir" "track skip $ev/$res"
+  pass "track-push mode: 0 gh calls on event=$ev result=${res:-empty}"
+done
+
+# ── T0b: malformed inputs fail closed before any gh call
+for spec in \
+  "bad-mode|NIGHTLY_MODE=track_push" \
+  "branch-main|NIGHTLY_BRANCH=main" \
+  "branch-suffix|NIGHTLY_BRANCH=track/engine-x" \
+  "branch-empty|NIGHTLY_BRANCH=" \
+  "branch-newline|NIGHTLY_BRANCH=track/engine"$'\n'"x" \
+  "sha-short|NIGHTLY_COMMIT_SHA=89abcdef" \
+  "sha-upper|NIGHTLY_COMMIT_SHA=89ABCDEF0123456789abcdef0123456789abcdef" \
+  "run-id-text|NIGHTLY_RUN_ID=abc" \
+  "run-id-newline|NIGHTLY_RUN_ID=1"$'\n'"2" \
+  "attempt-zero|NIGHTLY_RUN_ATTEMPT=0"; do
+  name="${spec%%|*}"
+  assignment="${spec#*|}"
+  cdir="$TMP_DIR/case-track-reject-$name"
+  if run_track "$cdir" track/engine failure "$assignment" >/dev/null 2>&1; then
+    fail "track reject $name: expected non-zero exit"
+  fi
+  assert_no_gh "$cdir" "track reject $name"
+  pass "track-push mode rejects $name before any gh call"
+done
+
+TRACK_JOBS_JSON='[{"total_count":4,"jobs":[
+  {"name":"트랙 커밋 PR CI / cargo test + 카고 라이선스 게이트","conclusion":"failure"},
+  {"name":"트랙 커밋 PR CI / PR CI gate","conclusion":"failure"},
+  {"name":"트랙 커밋 PR CI / TS web — 타입체크 + lint + 디자인 사전 검사 + 단위 시험","conclusion":"success"},
+  {"name":"트랙 빨강 이슈 알림","conclusion":null}]}]'
+TRACK_FAILED="트랙 커밋 PR CI / PR CI gate, 트랙 커밋 PR CI / cargo test + 카고 라이선스 게이트"
+
+# ── T1: red, no open issue -> 1 create, exact 3-field body, failed jobs of this attempt only
+cdir="$TMP_DIR/case-track-create"
+mkdir -p "$cdir"
+printf '[{"name":"area:ci"}]\n' >"$cdir/labels.json"
+printf '%s\n' "$TRACK_JOBS_JSON" >"$cdir/jobs.json"
+run_track "$cdir" track/engine failure >/dev/null
+[ "$(read_count "$cdir/create.count")" = "1" ] || fail "T1: expected 1 create"
+[ "$(read_count "$cdir/comment.count")" = "0" ] || fail "T1: expected 0 comments"
+[ "$(cat "$cdir/create.title")" = "$TRACK_ENGINE_TITLE" ] || fail "T1: unexpected title: $(cat "$cdir/create.title")"
+grep -Fxq "area:ci" "$cdir/create.labels" || fail "T1: missing area:ci label"
+grep -Fq "repos/$BASE_REPO/actions/runs/123456789/attempts/2/jobs" "$cdir/calls.log" \
+  || fail "T1: failed jobs must be read from this run attempt"
+if grep -Fq "/comments" "$cdir/calls.log"; then
+  fail "T1: a red run must not read issue comments"
+fi
+expected_body="$(printf '트랙 push 확인 빨강\n\n- 커밋: %s\n- 깨진 줄: %s\n- 실행: %s\n' "$TRACK_SHA" "$TRACK_FAILED" "$BASE_URL")"
+[ "$(cat "$cdir/create.body")" = "$expected_body" ] || fail "T1: body mismatch: $(cat "$cdir/create.body")"
+if grep -Fq "oort-canary-secret-never-emit" "$cdir/create.body"; then
+  fail "T1: secret canary leaked into issue body"
+fi
+pass "track red: create 1 issue per track with exact commit/failed-lane/run body"
+
+# ── T2: red, open bot issue for this track -> 1 comment on it (other track and foreign issues ignored)
+cdir="$TMP_DIR/case-track-comment"
+mkdir -p "$cdir"
+cat >"$cdir/list-label.json" <<'JSON'
+[
+  {"number": 800, "title": "[track-ci] track/engine 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "outside-user"}},
+  {"number": 801, "title": "[track-ci] track/uxui 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}},
+  {"number": 802, "title": "[track-ci] track/engine 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}}
+]
+JSON
+printf '%s\n' "$TRACK_JOBS_JSON" >"$cdir/jobs.json"
+run_track "$cdir" track/engine failure >/dev/null
+[ "$(read_count "$cdir/create.count")" = "0" ] || fail "T2: expected 0 creates"
+[ "$(read_count "$cdir/comment.count")" = "1" ] || fail "T2: expected 1 comment"
+[ "$(cat "$cdir/comment.number")" = "802" ] || fail "T2: expected #802, got $(cat "$cdir/comment.number")"
+expected_comment="빨강 · 커밋: ${TRACK_SHA} · 깨진 줄: ${TRACK_FAILED} · 실행: ${BASE_URL}"
+[ "$(cat "$cdir/comment.body")" = "$expected_comment" ] || fail "T2: unexpected comment: $(cat "$cdir/comment.body")"
+[ "$(wc -l <"$cdir/comment.body" | tr -d '[:space:]')" = "1" ] || fail "T2: comment must be a single line"
+pass "track red: comment 1 line on the open bot issue of the same track only"
+
+# ── T3: red, jobs API fails -> still alarms with the fixed fallback text
+cdir="$TMP_DIR/case-track-jobs-fail"
+mkdir -p "$cdir"
+FAKE_GH_JOBS_FAIL=1 run_track "$cdir" track/uxui failure >/dev/null
+[ "$(read_count "$cdir/create.count")" = "1" ] || fail "T3: expected 1 create even when jobs api fails"
+[ "$(cat "$cdir/create.title")" = "[track-ci] track/uxui 빨강" ] || fail "T3: unexpected title"
+grep -Fq -- "- 깨진 줄: (잡 이름을 읽지 못했어요 — 실행 링크에서 확인해 주세요)" "$cdir/create.body" \
+  || fail "T3: fallback text missing: $(cat "$cdir/create.body")"
+pass "track red: jobs api failure still opens the issue with fallback text"
+
+# ── T4: red on uxui while only an engine issue is open -> new uxui issue, engine untouched
+cdir="$TMP_DIR/case-track-other-track"
+mkdir -p "$cdir"
+cat >"$cdir/list-label.json" <<'JSON'
+[{"number": 810, "title": "[track-ci] track/engine 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}}]
+JSON
+cp "$cdir/list-label.json" "$cdir/list-search.json"
+run_track "$cdir" track/uxui failure >/dev/null
+[ "$(read_count "$cdir/comment.count")" = "0" ] || fail "T4: engine issue must not take uxui alarms"
+[ "$(read_count "$cdir/create.count")" = "1" ] || fail "T4: expected 1 create for uxui"
+pass "track red: one issue per track (no cross-track comment)"
+
+# ── T5: green, no open issue -> no write, no comment read
+cdir="$TMP_DIR/case-track-green-none"
+run_track "$cdir" track/engine success >/dev/null
+[ "$(read_count "$cdir/create.count")" = "0" ] || fail "T5: green must not create"
+[ "$(read_count "$cdir/comment.count")" = "0" ] || fail "T5: green without issue must not comment"
+if grep -q "^api " "$cdir/calls.log"; then
+  fail "T5: green without issue must not call gh api"
+fi
+pass "track green without an open issue: 0 writes"
+
+# ── T6..T10: green with an open issue -> 「복구됨」 exactly once
+track_green_case() { # <name> <comments json> <expected comment count>
+  local name="$1" comments="$2" want="$3"
+  local cdir="$TMP_DIR/case-track-green-$name"
+  mkdir -p "$cdir"
+  cat >"$cdir/list-label.json" <<'JSON'
+[{"number": 820, "title": "[track-ci] track/engine 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}}]
+JSON
+  printf '%s\n' "$comments" >"$cdir/comments.json"
+  run_track "$cdir" track/engine success >/dev/null
+  [ "$(read_count "$cdir/create.count")" = "0" ] || fail "green $name: must not create"
+  [ "$(read_count "$cdir/comment.count")" = "$want" ] || fail "green $name: expected $want comment(s), got $(read_count "$cdir/comment.count")"
+  grep -Fq "repos/$BASE_REPO/issues/820/comments" "$cdir/calls.log" || fail "green $name: must read comments of #820"
+  if [ "$want" = "1" ]; then
+    [ "$(cat "$cdir/comment.number")" = "820" ] || fail "green $name: wrong issue"
+    [ "$(cat "$cdir/comment.body")" = "복구됨 · 커밋: ${TRACK_SHA} · 실행: ${BASE_URL}" ] \
+      || fail "green $name: unexpected recovery comment: $(cat "$cdir/comment.body")"
+  fi
+  pass "track green ($name): $want recovery comment(s)"
+}
+track_green_case no-comments '[[]]' 1
+track_green_case last-bot-red '[[{"user":{"login":"github-actions[bot]"},"body":"복구됨 · 커밋: a · 실행: b"}],[{"user":{"login":"github-actions[bot]"},"body":"빨강 · 커밋: c"}]]' 1
+track_green_case already-recovered '[[{"user":{"login":"github-actions[bot]"},"body":"빨강 · 커밋: c"},{"user":{"login":"github-actions[bot]"},"body":"복구됨 · 커밋: d · 실행: e"},{"user":{"login":"someone"},"body":"봤어요"}]]' 0
+track_green_case foreign-fake-recovery '[[{"user":{"login":"github-actions[bot]"},"body":"빨강 · 커밋: c"},{"user":{"login":"outside-user"},"body":"복구됨 (가짜)"}]]' 1
+
+cdir="$TMP_DIR/case-track-green-comments-fail"
+mkdir -p "$cdir"
+cat >"$cdir/list-label.json" <<'JSON'
+[{"number": 830, "title": "[track-ci] track/engine 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}}]
+JSON
+if FAKE_GH_COMMENTS_FAIL=1 run_track "$cdir" track/engine success >/dev/null 2>&1; then
+  fail "green comments-fail: expected non-zero exit"
+fi
+[ "$(read_count "$cdir/comment.count")" = "0" ] || fail "green comments-fail: must not comment blindly"
+pass "track green: unreadable comment list fails closed (0 comments)"
+
+# ── T11: hostile job name -> literal single-line comment, nothing executed
+pwn_track="$TMP_DIR/pwned-by-track-job-name"
+cdir="$TMP_DIR/case-track-inject"
+mkdir -p "$cdir"
+cat >"$cdir/list-label.json" <<'JSON'
+[{"number": 840, "title": "[track-ci] track/engine 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions"}}]
+JSON
+jq -n --arg n "bad"$'\n'"\"q\" \$(touch $pwn_track)" '[{"jobs":[{"name":$n,"conclusion":"failure"}]}]' >"$cdir/jobs.json"
+run_track "$cdir" track/engine failure >/dev/null
+[ ! -e "$pwn_track" ] || fail "T11: command inside job name was executed!"
+[ "$(wc -l <"$cdir/comment.body" | tr -d '[:space:]')" = "1" ] || fail "T11: comment must stay a single line"
+grep -Fq "\$(touch $pwn_track)" "$cdir/comment.body" || fail "T11: job name must be kept literally"
+pass "track red: hostile job name stays literal and single-line"
 
 echo "[nightly-failure-issue-test] ALL PASS ($CASES cases)"

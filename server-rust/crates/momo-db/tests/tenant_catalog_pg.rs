@@ -19,11 +19,13 @@ mod common;
 use common::{
     app_definer_violations, app_definer_violations_against, definer_search_path_violations,
     definer_search_path_violations_against, exposed_relation_violations,
-    non_tenant_policy_violations, non_tenant_policy_violations_against, policy_fingerprint,
+    load_ws_isolation_exceptions, non_tenant_policy_violations,
+    non_tenant_policy_violations_against, parse_ws_isolation_exceptions, policy_fingerprint,
     public_definer_violations, public_definer_violations_against, role_boundary_violations,
     table_policy_fingerprint, tenant_rls_violations, tenant_rls_violations_against,
     tenant_table_count, unforced_dml_violations, unprotected_write_violations,
-    untracked_table_violations, GUC_GATED_POLICIES, NON_TENANT_POLICY_PINS, NON_TENANT_TABLES,
+    untracked_table_violations, ws_isolation_only_violations, ws_isolation_only_violations_against,
+    WsIsolationException, GUC_GATED_POLICIES, NON_TENANT_POLICY_PINS, NON_TENANT_TABLES,
     PG_CATALOG_ONLY_DEFINERS,
 };
 use momo_db::sqlx;
@@ -112,6 +114,63 @@ async fn the_real_database_has_rls_force_and_a_workspace_policy_on_every_tenant_
         "tenant tables must have RLS enabled + FORCEd, a SELECT policy on app.workspace_id, and no permissive policy that ignores it: {violations:#?}"
     );
     println!("tenant catalog: {tenant} workspace_id tables, 0 violations");
+}
+
+#[test]
+fn ws_isolation_exceptions_file_parses_and_rejects_malformed_lines() {
+    let exceptions = load_ws_isolation_exceptions();
+    assert!(
+        !exceptions.is_empty(),
+        "rls_ws_isolation_exceptions.txt must not vanish"
+    );
+    for (case, bad) in [
+        ("missing reason", "public.foo p1,p2\n"),
+        ("too-short reason", "public.foo p1,p2 # short\n"),
+        ("unqualified table", "foo p1,p2 # valid reason here\n"),
+        (
+            "only ws_isolation",
+            "public.foo ws_isolation # no exception needed\n",
+        ),
+        (
+            "unsorted tables",
+            "public.zeta p1 # valid reason here\npublic.alpha p1 # valid reason here\n",
+        ),
+        (
+            "duplicate tables",
+            "public.alpha p1 # valid reason here\npublic.alpha p2 # valid reason here\n",
+        ),
+        (
+            "unsorted policies",
+            "public.alpha z_pol,a_pol # valid reason here\n",
+        ),
+        (
+            "duplicate policies",
+            "public.alpha a_pol,a_pol # valid reason here\n",
+        ),
+    ] {
+        assert!(
+            parse_ws_isolation_exceptions(bad).is_err(),
+            "parser must reject {case}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_has_only_ws_isolation_policy_on_every_tenant_table() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let tenant = tenant_table_count(&pool, None).await;
+    assert!(
+        tenant > 0,
+        "the scan found no workspace_id table at all: the check is blind"
+    );
+    let violations = ws_isolation_only_violations(&pool, None).await;
+    assert!(
+        violations.is_empty(),
+        "every tenant table must carry only the single `ws_isolation` policy unless pinned in infra/rust/sql/rls_ws_isolation_exceptions.txt: {violations:#?}"
+    );
+    println!("ws_isolation-only catalog: {tenant} tenant tables, 0 violations");
 }
 
 #[tokio::test]
@@ -1260,6 +1319,124 @@ async fn control_search_path_pg_temp_must_be_a_whole_last_element() {
     assert!(
         names_only(&found, "sec04_neg.fake_temp():"),
         "got {found:#?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn control_extra_or_renamed_policy_beside_ws_isolation_is_red() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let ddl = format!(
+        "CREATE TABLE sec04_neg.clean (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.clean ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.clean FORCE ROW LEVEL SECURITY;
+         CREATE POLICY ws_isolation ON sec04_neg.clean USING ({WS_EQ});
+
+         CREATE TABLE sec04_neg.extra_perm (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.extra_perm ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.extra_perm FORCE ROW LEVEL SECURITY;
+         CREATE POLICY ws_isolation ON sec04_neg.extra_perm USING ({WS_EQ});
+         CREATE POLICY second_perm ON sec04_neg.extra_perm FOR SELECT USING ({WS_EQ});
+
+         CREATE TABLE sec04_neg.extra_restr (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.extra_restr ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.extra_restr FORCE ROW LEVEL SECURITY;
+         CREATE POLICY ws_isolation ON sec04_neg.extra_restr USING ({WS_EQ});
+         CREATE POLICY second_restr ON sec04_neg.extra_restr AS RESTRICTIVE FOR SELECT USING ({WS_EQ});
+
+         CREATE TABLE sec04_neg.renamed (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.renamed ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.renamed FORCE ROW LEVEL SECURITY;
+         CREATE POLICY custom_ws ON sec04_neg.renamed USING ({WS_EQ});"
+    );
+    let found = in_scratch(&pool, &ddl, |p, s| async move {
+        ws_isolation_only_violations(&p, Some(s)).await
+    })
+    .await;
+    assert_eq!(
+        found.len(),
+        3,
+        "extra_perm, extra_restr and renamed only — never clean: {found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|l| l.starts_with("sec04_neg.extra_perm: expected only RLS policy")),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|l| l.starts_with("sec04_neg.extra_restr: expected only RLS policy")),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|l| l.starts_with("sec04_neg.renamed: expected only RLS policy")),
+        "{found:#?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn control_ws_isolation_exception_is_exact_and_catches_extra_or_stale() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let ddl = format!(
+        "CREATE TABLE sec04_neg.exc (id int PRIMARY KEY, workspace_id uuid NOT NULL);
+         ALTER TABLE sec04_neg.exc ENABLE ROW LEVEL SECURITY;
+         ALTER TABLE sec04_neg.exc FORCE ROW LEVEL SECURITY;
+         CREATE POLICY ws_isolation ON sec04_neg.exc USING ({WS_EQ});
+         CREATE POLICY extra_one ON sec04_neg.exc AS RESTRICTIVE FOR SELECT USING (true);"
+    );
+    let pin = vec![WsIsolationException {
+        table: "sec04_neg.exc".to_string(),
+        policies: vec!["extra_one".to_string(), "ws_isolation".to_string()],
+        reason: "reviewed restrictive policy".to_string(),
+    }];
+    let stale_pin = vec![
+        pin[0].clone(),
+        WsIsolationException {
+            table: "sec04_neg.ghost".to_string(),
+            policies: vec!["extra_one".to_string()],
+            reason: "stale table entry".to_string(),
+        },
+    ];
+    let found = in_scratch(&pool, &ddl, |p, s| async move {
+        let mut all = ws_isolation_only_violations_against(&p, Some(s), &pin).await;
+        all.push("---1".to_string());
+        all.extend(ws_isolation_only_violations_against(&p, Some(s), &stale_pin).await);
+        all.push("---2".to_string());
+        sqlx::raw_sql(
+            "CREATE POLICY sneaked ON sec04_neg.exc AS RESTRICTIVE FOR SELECT USING (true)",
+        )
+        .execute(&p)
+        .await
+        .expect("add sneaked policy");
+        all.extend(ws_isolation_only_violations_against(&p, Some(s), &pin).await);
+        all
+    })
+    .await;
+    let i1 = found.iter().position(|l| l == "---1").unwrap();
+    let i2 = found.iter().position(|l| l == "---2").unwrap();
+    assert!(
+        found[..i1].is_empty(),
+        "exact pinned exception must be green: {found:#?}"
+    );
+    assert!(
+        found[i1 + 1..i2]
+            .iter()
+            .any(|l| l
+                .starts_with("sec04_neg.ghost: rls_ws_isolation_exceptions.txt entry is stale")),
+        "stale exception must be red: {found:#?}"
+    );
+    assert!(
+        found[i2 + 1..]
+            .iter()
+            .any(|l| l.starts_with("sec04_neg.exc: RLS policies")),
+        "adding one more policy to an excepted table must be red: {found:#?}"
     );
 }
 
