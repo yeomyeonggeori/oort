@@ -987,17 +987,32 @@ async fn one_token_is_one_picture_and_every_token_refusal_is_one_404() {
     assert_eq!(media::decoder_children_started(), children);
 }
 
+/// Turns the token's agent into a member's own external connection of its owner (#6760): the
+/// `agent_personal_external_owner_ck` shape — classified personal, the owner column = `owner_human_id`.
+macro_rules! personal_external_agent_sql {
+    () => {
+        "UPDATE agent SET classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classified_at = now(), \
+                personal_external_owner_id = owner_human_id \
+          WHERE workspace_id = $1 AND member_id = (SELECT actor_member_id FROM token WHERE id = $2)"
+    };
+}
+
 /// PA2: after the address is issued, any one of five changes stops the picture — checked when the token is
 /// spent (no row, no object) and, for a change that lands while the picture is decoded, when the row is
 /// written (no row, the object removed). The connection's own state is a case of its own (#6124): it
 /// leaves `active` while its credential stays unrevoked and `active_token_id` stays set. (`proved_at`
 /// cannot be emptied alone: `hosted_agent_connection_activation_shape_ck` refuses an active row without it.)
+/// A member's own external connection is one more (#6760, ADR-0162 증보 13 PX1): its owner stops being an
+/// active person here while the connection, its credential and its seats stay as they were — the tool
+/// authority's owner clause, asked by the road too. Its positive control: the same connection with its
+/// owner standing uploads.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs DATABASE_URL to a disposable PG18"]
 async fn the_standing_is_asked_again_when_the_token_is_spent_and_when_the_row_is_written() {
     let _gate = GATE.lock().await;
     let w = boot().await;
-    let cases: [(&str, &str); 7] = [
+    let cases: [(&str, &str); 8] = [
         ("the credential is revoked", "UPDATE token SET revoked_at = now() WHERE workspace_id = $1 AND id = $2"),
         ("the connection leaves active, its credential untouched", "UPDATE hosted_agent_connection SET status = 'cleanup_pending' WHERE workspace_id = $1 AND active_token_id = $2 AND $3 IS NOT NULL"),
         ("the agent is paused", "UPDATE agent_profile SET paused = true WHERE workspace_id = $1 AND agent_member_id = (SELECT actor_member_id FROM token WHERE id = $2) AND $3 IS NOT NULL"),
@@ -1005,6 +1020,11 @@ async fn the_standing_is_asked_again_when_the_token_is_spent_and_when_the_row_is
         ("the channel is no longer approved", "UPDATE hosted_agent_connection SET approved_channel_ids = array_remove(approved_channel_ids, $3) WHERE workspace_id = $1 AND active_token_id = $2"),
         ("the agent left the channel", "UPDATE membership SET left_at = now() WHERE workspace_id = $1 AND channel_id = $3 AND member_id = (SELECT actor_member_id FROM token WHERE id = $2)"),
         ("the channel is archived", "UPDATE channel SET archived_at = now() WHERE workspace_id = $1 AND id = $3 AND $2 IS NOT NULL"),
+        ("a member's own external connection whose owner is suspended", concat!(
+            "WITH personal AS (", personal_external_agent_sql!(), " RETURNING owner_human_id) ",
+            "UPDATE member SET status = 'suspended' WHERE workspace_id = $1 ",
+            "AND id = (SELECT owner_human_id FROM personal) AND $3 IS NOT NULL",
+        )),
     ];
     for (what, sql) in cases {
         // at the spend
@@ -1039,6 +1059,18 @@ async fn the_standing_is_asked_again_when_the_token_is_spent_and_when_the_row_is
             "{what}: the stored object is removed"
         );
     }
+
+    // positive control of the last case: the same member's own external connection, its owner standing
+    let t = seed(&w.su).await;
+    exec(
+        &w.su,
+        concat!(personal_external_agent_sql!(), " AND $3 IS NOT NULL"),
+        &[t.ws, t.a.token_id, t.channel],
+    )
+    .await;
+    let url = begin(&w, &t.a, t.channel).await;
+    attachment_id(&put(&w, &url, png(64, 64)).await);
+    assert_eq!(attachments(&w, &t).await, 1);
 }
 
 /// PA3 · PA4 (slot): no length, too long and a busy slot are refused before the token, which stays

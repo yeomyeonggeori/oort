@@ -89,6 +89,8 @@ pub mod inbox;
 pub mod interaction;
 pub mod invite_link;
 pub mod member_activity;
+/// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document.
+pub mod member_appearance;
 pub mod member_avatar;
 pub mod member_rename;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and `mem_settings` writes (RLS only).
@@ -311,6 +313,18 @@ pub use interaction::{
 pub use member_activity::{
     touch_member_activity_in_tx, ActivityOutcome, ACTIVITY_LOCK_WAIT_SECS,
     ACTIVITY_MIN_REFRESH_SECS,
+};
+pub use member_appearance::{
+    delete_member_appearance_in_tx, get_member_appearance_in_tx,
+    parse_put_appearance_request_bytes, put_member_appearance_in_tx, validate_appearance_doc_raw,
+    validate_appearance_doc_value, AppearanceDocInvalid, AppearanceWriteOutcome,
+    StoredMemberAppearance, ValidatedAppearancePut, APPEARANCE_BUBBLE_CORNERS,
+    APPEARANCE_BUBBLE_RADIUS_MAX, APPEARANCE_BUBBLE_RADIUS_MIN, APPEARANCE_BUTTON_RADIUS_MAX,
+    APPEARANCE_BUTTON_RADIUS_MIN, APPEARANCE_BUTTON_SHAPES, APPEARANCE_DENSITIES,
+    APPEARANCE_DOC_KEYS, APPEARANCE_FONT_SIZES, APPEARANCE_GRADIENT_DIRECTIONS, APPEARANCE_MODES,
+    APPEARANCE_OVERRIDE_ROLES, APPEARANCE_SCHEMES, APPEARANCE_THREAD_LAYOUTS,
+    APPEARANCE_WALLPAPER_KINDS, MAX_APPEARANCE_DOC_BYTES, MAX_APPEARANCE_ID_BYTES,
+    MAX_APPEARANCE_PUT_BODY_BYTES,
 };
 pub use member_avatar::{
     activate_member_avatar_upload_in_tx, clear_own_member_avatar_in_tx, image_dimensions,

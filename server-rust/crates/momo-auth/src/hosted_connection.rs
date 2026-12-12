@@ -718,7 +718,11 @@ pub(crate) async fn hosted_identity_is_live_in_tx(
 /// credential that somehow survived on a retired connection is inert anyway:
 /// [`prove_hosted_binding_in_tx`] admits a bearer only while it still IS its
 /// connection's `active_token_id` and that connection is `detected`/`active`.
-async fn invalidate_hosted_lifecycle_in_tx(
+///
+/// Public for one more caller (#6760, ADR-0162 증보 13 PX1): a member's own external connection
+/// still `pairing_pending` when its owner stops standing is retired here, under the same
+/// precondition — the caller locks the connection row `FOR UPDATE` first.
+pub async fn invalidate_hosted_lifecycle_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
@@ -949,6 +953,15 @@ pub async fn prove_hosted_binding_in_tx(
     let Some(status) = status else {
         return Ok(HostedProof::Rejected);
     };
+    // #6760 (ADR-0162 증보 13 PX1): a member's own external connection stops answering the
+    // moment its owner is no longer an active non-guest person here (left · suspended · guest).
+    // The same answer as a dead credential, and nothing is written: the connection itself is
+    // not torn down here (the same-transaction stop at the owner's departure is a later step).
+    if !personal_external_owner_stands_in_tx(conn, identity.workspace_id, identity.member_id)
+        .await?
+    {
+        return Ok(HostedProof::Rejected);
+    }
     let token_live: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM token WHERE workspace_id=$1 AND id=$2 AND actor_member_id=$3 \
           AND kind='agent_bearer' \
@@ -1054,6 +1067,32 @@ pub async fn prove_hosted_binding_in_tx(
     }
 }
 
+/// #6760 (ADR-0162 증보 13 PX1): `false` only for a member's own external connection whose owner
+/// is no longer an active non-guest person of the workspace. Every other agent: `true`.
+async fn personal_external_owner_stands_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS ( \
+           SELECT 1 FROM agent pa \
+            WHERE pa.workspace_id = $1 AND pa.member_id = $2 \
+              AND pa.personal_external_owner_id IS NOT NULL \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM member po \
+                  JOIN workspace_membership pwm \
+                    ON pwm.workspace_id = po.workspace_id AND pwm.member_id = po.id \
+                 WHERE po.workspace_id = pa.workspace_id AND po.id = pa.personal_external_owner_id \
+                   AND po.kind = 'human' AND po.status = 'active' AND po.deleted_at IS NULL \
+                   AND pwm.role <> 'guest'))",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await
+}
+
 /// The live capability projection one authenticated Agent Port request has —
 /// the connection it is bound to, plus both halves of the scope intersection
 /// (ADR-0162 / HAP-E5).
@@ -1091,6 +1130,11 @@ pub struct HostedToolIdentity {
 ///
 /// Lock order is HAP-E4's: connection → token → member → membership → profile.
 /// Any other order here would reopen the AB-BA pair #1374 closed.
+///
+/// #6760 (ADR-0162 증보 13 PX1): a member's own external connection
+/// (`agent.personal_external_owner_id`) also takes this exit while its owner is not an active
+/// non-guest person of the workspace — left, suspended or made a guest. The owner rows are read,
+/// not locked: they are not part of the hosted lock prefix.
 pub async fn resolve_hosted_tool_identity_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1098,7 +1142,7 @@ pub async fn resolve_hosted_tool_identity_in_tx(
     token_id: Uuid,
 ) -> Result<Option<HostedToolIdentity>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT hc.id AS connection_id, hc.agent_member_id, t.id AS token_id,                 t.scopes AS token_scopes, hc.approved_scopes, hosted_connection_channel_ids(hc.workspace_id, hc.id) AS approved_channel_ids,                 hc.auth_mode='oauth' AS oauth            FROM hosted_agent_connection hc            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id            JOIN member m ON m.workspace_id=hc.workspace_id AND m.id=hc.agent_member_id            JOIN workspace_membership wm              ON wm.workspace_id=hc.workspace_id AND wm.member_id=hc.agent_member_id            JOIN agent_profile ap              ON ap.workspace_id=hc.workspace_id AND ap.agent_member_id=hc.agent_member_id           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 AND t.id=$3             AND hc.status='active' AND hc.proved_at IS NOT NULL             AND t.kind='agent_bearer'             AND t.credential_class IN ('hosted_active','hosted_oauth_access')             AND t.revoked_at IS NULL             AND (t.expires_at IS NULL OR t.expires_at > now())             AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id             AND t.audience=$4             AND 'agent:port:connect'=ANY(t.scopes)             AND 'agent:port:connect'=ANY(hc.approved_scopes)             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL             AND ap.paused=false           FOR SHARE OF hc,t,m,wm,ap",
+        "SELECT hc.id AS connection_id, hc.agent_member_id, t.id AS token_id,                 t.scopes AS token_scopes, hc.approved_scopes, hosted_connection_channel_ids(hc.workspace_id, hc.id) AS approved_channel_ids,                 hc.auth_mode='oauth' AS oauth            FROM hosted_agent_connection hc            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id            JOIN member m ON m.workspace_id=hc.workspace_id AND m.id=hc.agent_member_id            JOIN workspace_membership wm              ON wm.workspace_id=hc.workspace_id AND wm.member_id=hc.agent_member_id            JOIN agent_profile ap              ON ap.workspace_id=hc.workspace_id AND ap.agent_member_id=hc.agent_member_id           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 AND t.id=$3             AND hc.status='active' AND hc.proved_at IS NOT NULL             AND t.kind='agent_bearer'             AND t.credential_class IN ('hosted_active','hosted_oauth_access')             AND t.revoked_at IS NULL             AND (t.expires_at IS NULL OR t.expires_at > now())             AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id             AND t.audience=$4             AND 'agent:port:connect'=ANY(t.scopes)             AND 'agent:port:connect'=ANY(hc.approved_scopes)             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL             AND ap.paused=false             AND NOT EXISTS (SELECT 1 FROM agent pa                              WHERE pa.workspace_id=hc.workspace_id AND pa.member_id=hc.agent_member_id                                AND pa.personal_external_owner_id IS NOT NULL                                AND NOT EXISTS (SELECT 1 FROM member po                                                  JOIN workspace_membership pwm                                                    ON pwm.workspace_id=po.workspace_id AND pwm.member_id=po.id                                                 WHERE po.workspace_id=pa.workspace_id                                                   AND po.id=pa.personal_external_owner_id                                                   AND po.kind='human' AND po.status='active'                                                   AND po.deleted_at IS NULL AND pwm.role<>'guest'))           FOR SHARE OF hc,t,m,wm,ap",
     )
     .bind(workspace_id)
     .bind(agent_member_id)

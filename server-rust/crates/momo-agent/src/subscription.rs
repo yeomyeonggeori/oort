@@ -235,11 +235,7 @@ pub fn subscription_notice_body(kind: SubscriptionNoticeKind, scope: &OwnerOnlyS
             .connector_trial_stop()
             .map(|stop| crate::connector_trial::connector_trial_notice_body(stop).to_string())
             .unwrap_or_default(),
-        SubscriptionNoticeKind::NonOwner => format!(
-            "{}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.",
-            // #2900: the owner chose this name; it must not become markup.
-            crate::inert_display_name(&scope.owner_display_name)
-        ),
+        SubscriptionNoticeKind::NonOwner => non_owner_notice_body(&scope.owner_display_name),
         SubscriptionNoticeKind::OfflineQueued => format!(
             "지금은 오프라인이에요. 맥에서 {}를 다시 열면 이어서 답할게요.",
             scope.harness.product_name()
@@ -257,6 +253,16 @@ pub fn subscription_notice_body(kind: SubscriptionNoticeKind, scope: &OwnerOnlyS
                 .to_string()
         }
     }
+}
+
+/// D4's sentence to a person who is not the owner. Also said by a personal external
+/// connection's closed seat (#6760), so both say exactly the same words.
+pub fn non_owner_notice_body(owner_display_name: &str) -> String {
+    format!(
+        "{}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.",
+        // #2900: the owner chose this name; it must not become markup.
+        crate::inert_display_name(owner_display_name)
+    )
 }
 
 /// ADR-0113 증보 2 E3: the one sentence said, in the agent's name, to a person

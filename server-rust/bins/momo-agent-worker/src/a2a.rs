@@ -46,6 +46,7 @@
 //!   or the step it consumes), and a provider-failure notice must not delegate
 //!   the failure to somebody else.
 
+use momo_agent::teammate_call::SKIP_PERSONAL_EXTERNAL_NON_OWNER;
 use momo_agent::{
     consume_run_step_in_tx, create_agent_run_in_tx, evaluate_a2a_spawn, inherited_depth,
     load_a2a_gate_snapshot_in_tx, load_mention_candidates_in_tx, mention_diagnostic_detail,
@@ -206,6 +207,21 @@ pub async fn route_a2a_mentions_in_tx(
                 &trigger,
                 agent,
                 SKIP_OWNER_ONLY_NON_OWNER,
+                None,
+            )
+            .await?;
+            continue;
+        }
+        // #6760 (ADR-0162 증보 13 PX1 · ADR-0193 D19 증보 T4) — a member's own external
+        // connection is called by its owner and, per channel, by the teammates the owner let in;
+        // an agent is neither. Audit only, like the two refusals around it.
+        if agent.personal_external.is_some() {
+            skip_reason(
+                &mut *conn,
+                &send,
+                &trigger,
+                agent,
+                SKIP_PERSONAL_EXTERNAL_NON_OWNER,
                 None,
             )
             .await?;
@@ -728,6 +744,7 @@ mod tests {
             owner_member_id: None,
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
+            personal_external: None,
             thread_reply_wake: true,
             aliases: Vec::new(),
             classification: Some(momo_agent::AgentClassification::Team),

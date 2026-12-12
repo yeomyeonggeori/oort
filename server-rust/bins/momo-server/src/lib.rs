@@ -1540,6 +1540,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/members/me/sidebar-prefs",
             get(routes::sidebar_prefs::get).put(routes::sidebar_prefs::put),
         )
+        // ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — the caller's own synced
+        // appearance document (closed values <= 16KB, optimistic baseRev CAS). Human app session
+        // only twice over: absent from agent, developer-token, work-host, and narrow-push route
+        // tables (layer 1), and every handler checks `require_human` + `FullPersonSession`
+        // (layer 2). `/members/me` is the entire path; no route names another member.
+        .route(
+            "/v1/workspaces/{ws}/members/me/appearance",
+            get(routes::member_appearance::get)
+                .put(routes::member_appearance::put)
+                .delete(routes::member_appearance::delete),
+        )
         // ADR-0161 증보 (#3277) — member avatar. Write paths are `/members/me/…`
         // only (no `{member}` to name someone else); the read path serves any
         // member's avatar to any active workspace member.
@@ -2390,6 +2401,34 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/confirm",
             post(routes::hosted_agent_connections::confirm),
+        )
+        // #6760 (ADR-0193 D19 증보 T1 · ADR-0229 R89) — a personal external connection's
+        // per-channel teammate-call value; its owner alone sets it.
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/channels/{channel}/teammate-call",
+            put(routes::hosted_agent_connections::put_teammate_call),
+        )
+        // #6760 fix2 (ADR-0193 D19 증보 T1) — the per-channel teammate-call values of the
+        // personal external connections seated in a channel, for a person who reads it now.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/teammate-calls",
+            get(routes::hosted_agent_connections::get_channel_teammate_calls),
+        )
+        // #6760 (ADR-0162 증보 13 PX2 · ADR-0229 R91 · R92) — the owner requests a seat; today's
+        // channel approver (a workspace admin in that channel, never the owner) decides it.
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests",
+            post(routes::hosted_agent_connections::request_seat),
+        )
+        .route(
+            "/v1/workspaces/{ws}/hosted-seat-requests/{request}/decision",
+            post(routes::hosted_agent_connections::decide_seat_request),
+        )
+        // #6760 (ADR-0193 D19 증보 T3 · ADR-0229 R90) — the owner forwards (or not) a teammate's
+        // 「확인 뒤 전달」 request; only a forward makes the one job.
+        .route(
+            "/v1/workspaces/{ws}/teammate-forwards/{forward}/decision",
+            post(routes::hosted_agent_connections::decide_teammate_forward),
         )
         // HAP-E6 — the disconnect lifecycle. `disconnect` is the atomic start
         // (revoke + pause + suppress + `cleanup_pending` + manifest seed);

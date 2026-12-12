@@ -70,8 +70,8 @@
     "totalRows": 95,
     "roleCount": 7,
     "totalCells": 665,
-    "verifiedRows": 9,
-    "unverifiedRows": 86
+    "verifiedRows": 10,
+    "unverifiedRows": 85
   },
   "rows": [
     {
@@ -2056,9 +2056,12 @@
         "self_agent": "×",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "TC1 · 개인 바깥 연결"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r88_personal_external_registration_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/hosted-agent-connections (invocationScope owner_channels) 실제 입구에서 비게스트 4역할(공간 관리자·채널 관리자·멤버·주인 ◐: R87 켜짐 201이고 개인 연결 주인=호출자, R87 꺼짐 403 personal_external_connections_disabled, 남의 이름(주인 칸) 거절, OAuth 방식 400 — 지금 구현은 고정 값 방식만)과 게스트·자신·운영자(공간 밖 설치 운영자 및 대상 공간 게스트+운영자 자격) ×(403, 행 0) 검증"
       }
     },
     {

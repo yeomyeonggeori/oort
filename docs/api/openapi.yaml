@@ -5900,6 +5900,213 @@ paths:
         "404": {description: Hosted connection not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Connection has not been detected or was already confirmed, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/channels/{channelId}/teammate-calls:
+    get:
+      tags: [agents]
+      operationId: listChannelTeammateCallValues
+      summary: The teammate-call value of every member's own external connection seated in one channel (ADR-0193 D19 T1).
+      description: >
+        What the owner's settings screen and the mention picker read. Each entry is a personal
+        external connection's agent seated in this channel (its connection active and the channel
+        in its approved set), its owner and the channel value (`owner_only` when none was set).
+        Only a person who reads the channel now — an active non-guest member of it, the channel
+        not archived — gets an answer; anyone else, a guest included, gets the not-found answer a
+        missing channel gets, so no owner is named to a guest.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The seated personal external connections and their values (possibly none).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [channelId, agents]
+                properties:
+                  channelId: {type: string, format: uuid}
+                  agents:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [agentMemberId, ownerMemberId, value]
+                      properties:
+                        agentMemberId: {type: string, format: uuid}
+                        ownerMemberId: {type: string, format: uuid}
+                        value: {type: string, enum: [owner_only, teammates, confirm_first]}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not a human member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: Not a person who reads this channel now (a guest included), or no such channel, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/channels/{channelId}/teammate-call:
+    put:
+      tags: [agents]
+      operationId: setHostedTeammateCallValue
+      summary: Choose who may call a member's own external connection in one seated channel (ADR-0193 D19 T1, ADR-0229 R89).
+      description: >
+        The connection's active owner alone sets the value for a channel the connection is
+        seated in. `owner_only` is the seated default; `teammates` lets a non-guest teammate's
+        call become a job; `confirm_first` turns it into a request the owner forwards or not
+        (the owner must be an active member of the channel). Every change is audited; turning
+        a channel back to `owner_only` cancels its pending forward requests. Anyone else gets
+        the not-found answer.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: channelId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value: {type: string, enum: [owner_only, teammates, confirm_first]}
+      responses:
+        "200":
+          description: Value set; the disclosure the owner sees when a seat opens to teammates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channelId, value, before, disclosure]
+                properties:
+                  channelId: {type: string, format: uuid}
+                  value: {type: string, enum: [owner_only, teammates, confirm_first]}
+                  before: {type: string, enum: [owner_only, teammates, confirm_first]}
+                  disclosure:
+                    type: object
+                    required: [requestsGoToExternalHost, usesOwnerSubscription, ownerHostMayHoldOtherContext]
+                    properties:
+                      requestsGoToExternalHost: {type: boolean}
+                      usesOwnerSubscription: {type: boolean}
+                      ownerHostMayHoldOtherContext: {type: boolean}
+        "400": {description: Unknown value or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {description: Not this connection's active owner, or no such connection, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Not seated in this channel, the owner is not in the channel (confirm_first), or the teammate-job guard is off, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/seat-requests:
+    post:
+      tags: [agents]
+      operationId: requestHostedAgentSeat
+      summary: The owner of a member's own external connection requests a seat in one channel (ADR-0162 증보 13 PX2, ADR-0229 R91).
+      description: >
+        A request only: the approved channel set, the inbox and the jobs do not change until a
+        workspace admin who is an active member of that channel (never the owner) decides it.
+        The owner must be an active non-guest member of that live non-DM channel, and the
+        connection detected or active. One card in the channel shows the request; the same
+        request again answers the pending one with 200.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [channelId]
+              properties:
+                channelId: {type: string, format: uuid}
+      responses:
+        "201": {description: Request recorded, content: {application/json: {schema: {$ref: "#/components/schemas/HostedSeatRequestResponse"}}}}
+        "200": {description: The same request is already pending, content: {application/json: {schema: {$ref: "#/components/schemas/HostedSeatRequestResponse"}}}}
+        "400": {description: Missing channelId or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {description: Not this connection's owner, or a channel the owner cannot request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Already seated, or the connection is not detected or active, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-seat-requests/{requestId}/decision:
+    post:
+      tags: [agents]
+      operationId: decideHostedAgentSeat
+      summary: Approve or decline a seat request (ADR-0162 증보 13 PX2, ADR-0229 R92).
+      description: >
+        The decider is today's channel approver (ADR-0162 증보 5 G2 · G3): a workspace admin who
+        is an active member of that channel. Outside the channel the request does not exist; a
+        member without the workspace admin role is refused; the connection's owner and the
+        requester cannot decide their own request. Approval seats exactly that channel through
+        the existing grant writer.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approve]
+              properties:
+                approve: {type: boolean}
+      responses:
+        "200":
+          description: Decided.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seatRequestId, status]
+                properties:
+                  seatRequestId: {type: string, format: uuid}
+                  status: {type: string, enum: [approved, declined]}
+        "400": {description: Missing approve or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not a workspace admin, or a decision on one's own request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: No pending request visible to the caller, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: The connection is not active or cannot be seated in this channel, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/teammate-forwards/{forwardId}/decision:
+    post:
+      tags: [agents]
+      operationId: decideTeammateForward
+      summary: The owner forwards (or not) a teammate's confirm-first call (ADR-0193 D19 T3, ADR-0229 R90).
+      description: >
+        The connection's active owner alone decides. Just before forwarding the server re-checks
+        the connection, the seat, the channel value, the requester and the channel, then the
+        mention's own gates; only then is exactly one job made, carrying the requester and the
+        forwarding owner. Declining, a passed deadline or a failed re-check makes none. The
+        same decision again changes nothing.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: forwardId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [forward]
+              properties:
+                forward: {type: boolean}
+      responses:
+        "200":
+          description: Settled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forwardId, status]
+                properties:
+                  forwardId: {type: string, format: uuid}
+                  status: {type: string, enum: [forwarded, declined, expired, cancelled, decided]}
+        "400": {description: Missing forward or extra field, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {description: Not the owner, or no such request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/disconnect:
     post:
       tags: [agents]
@@ -8072,6 +8279,116 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "422":
           description: The body is not a sidebar-prefs payload (unknown or missing key).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/members/me/appearance:
+    get:
+      tags: [membership]
+      operationId: getMemberAppearance
+      summary: Read the caller's own synced appearance document.
+      description: >
+        ADR-0174 증보 2026-11-30 S1-S4 · 증보 A S9 2 (#6667). Returns the signed-in
+        person's synced appearance document (`doc`), monotonic `rev`, and `updatedAtMs`
+        for this workspace. When the member has never saved (or deleted their document),
+        returns `200 {"rev": 0}` with `doc` and `updatedAtMs` omitted without creating
+        a row. Full human app session only: agent bearers, developer tokens, signed work
+        hosts, and narrow push tokens are refused. `/members/me` is the entire path; no
+        other member or operator can read this document.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: "The caller's synced appearance document, or `{rev: 0}` when absent."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberAppearanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session and active workspace membership required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [membership]
+      operationId: putMemberAppearance
+      summary: Replace the caller's own synced appearance document with optimistic rev check.
+      description: >
+        ADR-0174 증보 2026-11-30 S2-S4 (#6667). Accepts a closed-schema appearance `doc`
+        object (at most 16,384 UTF-8 bytes) and `baseRev` (non-negative integer; `0` when
+        no row exists yet). Writes and bumps `rev` only when the server's current `rev`
+        matches `baseRev`; otherwise answers `409 Conflict` with `error.code =
+        "appearance_rev_conflict"` and the current server document so the client can merge
+        and retry. Emits no realtime event and writes no audit log row.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberAppearanceRequest"
+      responses:
+        "200":
+          description: The stored appearance document at its incremented revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberAppearanceResponse"
+        "400":
+          description: "Invalid request envelope, unknown key, forbidden value (photo, `user:` theme, font name, arbitrary gradient angle, 3rd stop, out-of-range radius), or document larger than 16,384 bytes."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session and active workspace membership required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`baseRev` did not match the server's current `rev`; returns the current document unchanged."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberAppearanceConflictResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [membership]
+      operationId: deleteMemberAppearance
+      summary: Delete the caller's own synced appearance document.
+      description: >
+        ADR-0174 증보 2026-11-30 S4 (#6667). Deletes the caller's synced appearance row
+        for this workspace (idempotent). Subsequent GET answers `{"rev": 0}`. Full human
+        app session only; emits no realtime event and writes no audit log row.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "204":
+          description: Synced appearance document deleted (or already absent).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session and active workspace membership required.
           content:
             application/json:
               schema:
@@ -24484,6 +24801,22 @@ components:
           type: integer
           format: int64
           description: The deadline of `approvalId`, under the same rule.
+        invokerRelation:
+          type: string
+          enum: [owner, teammate]
+          description: >
+            #6760 (ADR-0162 증보 13 PX3). For a run of a member's own external connection, whether
+            its caller is the connection's owner or a teammate, from the stored trigger author —
+            never from a body or a tool argument. Absent for every other agent's run.
+        invokerDisplayName:
+          type: string
+          description: The caller's display name, beside `invokerRelation`.
+        forwardedByOwner:
+          type: boolean
+          enum: [true]
+          description: >
+            Present (and `true`) only when the owner forwarded a teammate's confirm-first call
+            into this run.
         bundle:
           type: object
           additionalProperties: false
@@ -25797,6 +26130,15 @@ components:
             ADR-0162 증보 11 OA1 · P2. Present (true) only while this server's
             OAuth arm is open; omitted while it is closed.
 
+    HostedSeatRequestResponse:
+      type: object
+      description: "#6760 — a member's own external connection's seat request (ADR-0162 증보 13 PX2). hasGuests is present when the request was just made."
+      required: [seatRequestId, channelId, status]
+      properties:
+        seatRequestId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        status: {type: string, enum: [pending]}
+        hasGuests: {type: boolean}
     ConfirmHostedAgentConnectionRequest:
       type: object
       additionalProperties: false
@@ -27100,6 +27442,215 @@ components:
             When the row was last written. Omitted for a member who has never
             saved. Observability, not a concurrency token — v1 is
             last-write-wins between the member's own devices.
+
+    MemberAppearanceSignal:
+      nullable: true
+      description: >
+        Accent/signal selection (`null` for theme default, `{preset}` slug <= 64
+        chars, or `{custom}` `#rrggbb` hex).
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [preset]
+          properties:
+            preset:
+              type: string
+              maxLength: 64
+              pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        - type: object
+          additionalProperties: false
+          required: [custom]
+          properties:
+            custom:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+
+    MemberAppearanceWallpaper:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: >
+        Closed synced wallpaper value (ADR-0174 S2). Local photos (`image`/`photo`),
+        animated assets, and `attachment:` references are refused with 400.
+      properties:
+        kind:
+          type: string
+          enum: [none, solid, preset, gradient]
+        id:
+          type: string
+          maxLength: 64
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          description: Required for `solid` and `preset`; forbidden for `none` and `gradient`.
+        value:
+          type: string
+          pattern: "^linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down)$"
+          description: Required for `gradient`; two-stop linear gradient (`right` or `down`).
+        behindConversation:
+          type: boolean
+          description: Optional on `solid`, `preset`, and `gradient`; forbidden on `none`.
+
+    MemberAppearanceOverridePalette:
+      type: object
+      additionalProperties: false
+      description: Closed nine override color roles per mode (`#rrggbb` only).
+      properties:
+        canvas: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        surface: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        ink: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        ink-muted: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        agent: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        ok: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        warn: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        danger: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        band: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+
+    MemberAppearanceButton:
+      type: object
+      additionalProperties: false
+      description: >
+        Primary button color (`#rrggbb` or two-stop `right`/`down` gradient per mode)
+        and button shape (`pill`/`rounded`/`square`) or integer radius (`0..=24`,
+        mutually exclusive with `shape`).
+      properties:
+        primary:
+          type: object
+          additionalProperties: false
+          properties:
+            light:
+              type: string
+              pattern: "^(#[0-9a-fA-F]{6}|linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down))$"
+            dark:
+              type: string
+              pattern: "^(#[0-9a-fA-F]{6}|linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down))$"
+        shape:
+          $ref: "#/components/schemas/AppearanceButtonShape"
+        radius:
+          $ref: "#/components/schemas/AppearanceButtonRadius"
+
+    MemberAppearanceBubble:
+      type: object
+      additionalProperties: false
+      description: >
+        Synced bubble colors and corner (`corner` or `radius` 0..=28, mutually exclusive).
+        Two-stop gradients are permitted only on `mine.bg`. Bubble `layout` is refused.
+      properties:
+        mine:
+          type: object
+          additionalProperties: false
+          properties:
+            bg:
+              type: string
+              pattern: "^(#[0-9a-fA-F]{6}|linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down))$"
+            fg:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+        other:
+          type: object
+          additionalProperties: false
+          properties:
+            bg:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+            fg:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+        corner:
+          $ref: "#/components/schemas/AppearanceBubbleCorner"
+        radius:
+          type: integer
+          minimum: 0
+          maximum: 28
+
+    MemberAppearanceDoc:
+      type: object
+      additionalProperties: false
+      description: >
+        Closed synced appearance document (ADR-0174 S2, max 16,384 UTF-8 bytes).
+        Unknown keys, `glass`, font names (`fontSans`/`fontMono`), `user:` theme
+        references, photos, animated wallpaper refs, icons, and shortcuts are refused.
+      properties:
+        scheme:
+          $ref: "#/components/schemas/AppearanceScheme"
+        theme:
+          type: string
+          maxLength: 64
+          pattern: "^(catalog:)?[a-z0-9]+(-[a-z0-9]+)*$"
+          description: "First-party or `catalog:<slug>` id (syntax only, <= 64 chars). `user:` is refused."
+        signal:
+          $ref: "#/components/schemas/MemberAppearanceSignal"
+        density:
+          $ref: "#/components/schemas/AppearanceDensity"
+        fontSize:
+          $ref: "#/components/schemas/AppearanceFontSize"
+        wallpaper:
+          $ref: "#/components/schemas/MemberAppearanceWallpaper"
+        overrides:
+          type: object
+          additionalProperties: false
+          properties:
+            light:
+              $ref: "#/components/schemas/MemberAppearanceOverridePalette"
+            dark:
+              $ref: "#/components/schemas/MemberAppearanceOverridePalette"
+        button:
+          $ref: "#/components/schemas/MemberAppearanceButton"
+        bubble:
+          $ref: "#/components/schemas/MemberAppearanceBubble"
+        prominentActive:
+          type: boolean
+        threadLayout:
+          $ref: "#/components/schemas/AppearanceThreadLayout"
+
+    UpdateMemberAppearanceRequest:
+      type: object
+      additionalProperties: false
+      required: [doc, baseRev]
+      properties:
+        doc:
+          $ref: "#/components/schemas/MemberAppearanceDoc"
+        baseRev:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Expected current server revision (`0` when creating the first document).
+
+    MemberAppearanceResponse:
+      type: object
+      additionalProperties: false
+      required: [rev]
+      properties:
+        doc:
+          $ref: "#/components/schemas/MemberAppearanceDoc"
+        rev:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Current revision (`0` when no document is stored; `>= 1` when stored).
+        updatedAtMs:
+          type: integer
+          format: int64
+          description: Last write timestamp in Unix epoch milliseconds (omitted when absent).
+
+    MemberAppearanceConflictResponse:
+      type: object
+      additionalProperties: false
+      required: [error, rev]
+      properties:
+        error:
+          type: object
+          required: [message, code]
+          properties:
+            message: {type: string}
+            code: {type: string, enum: [appearance_rev_conflict]}
+        doc:
+          $ref: "#/components/schemas/MemberAppearanceDoc"
+        rev:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedAtMs:
+          type: integer
+          format: int64
 
     CreateReminderRequest:
       type: object
