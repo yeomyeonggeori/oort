@@ -3574,6 +3574,12 @@ export const catalog: MessageCatalog = {
       "value": "アドレスをコピー"
     }
   ],
+  "hostedAgents.oauthAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーできませんでした。アドレスの文字を選んで自分でコピーしてください。"
+    }
+  ],
   "hostedAgents.oauthAddress.due": [
     {
       "type": 1,

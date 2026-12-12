@@ -29,6 +29,7 @@
   "hostedAgents.oauthAddress.lead": "Solo tienes que copiar esta dirección.",
   "hostedAgents.oauthAddress.copy": "Copiar dirección",
   "hostedAgents.oauthAddress.copied": "Copiada",
+  "hostedAgents.oauthAddress.copyFailed": "No se pudo copiar la dirección. Selecciona el texto de la dirección y cópialo tú.",
   "hostedAgents.oauthAddress.todoTitle": "Qué hacer en ese servicio",
   "hostedAgents.oauthAddress.todoOpen": "En la configuración, abre “Añadir conector (servidor MCP)”.",
   "hostedAgents.oauthAddress.todoPaste": "Pégala en el campo de dirección. Si te pide elegir la autenticación, elige OAuth.",

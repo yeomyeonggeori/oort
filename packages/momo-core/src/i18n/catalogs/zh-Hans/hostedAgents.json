@@ -29,6 +29,7 @@
   "hostedAgents.oauthAddress.lead": "只需搬运这一行地址。",
   "hostedAgents.oauthAddress.copy": "复制地址",
   "hostedAgents.oauthAddress.copied": "已复制",
+  "hostedAgents.oauthAddress.copyFailed": "无法复制地址。请选中地址文字后自行复制。",
   "hostedAgents.oauthAddress.todoTitle": "在对方服务中要做的事",
   "hostedAgents.oauthAddress.todoOpen": "在设置中打开“添加连接器(MCP 服务器)”。",
   "hostedAgents.oauthAddress.todoPaste": "粘贴到地址栏。如果要求选择认证方式，请选 OAuth。",

@@ -29,6 +29,7 @@
   "hostedAgents.oauthAddress.lead": "This one address is all you need to carry over.",
   "hostedAgents.oauthAddress.copy": "Copy address",
   "hostedAgents.oauthAddress.copied": "Copied",
+  "hostedAgents.oauthAddress.copyFailed": "Couldn’t copy the address. Select the address text and copy it yourself.",
   "hostedAgents.oauthAddress.todoTitle": "What to do in that service",
   "hostedAgents.oauthAddress.todoOpen": "In settings, open “Add connector (MCP server)”.",
   "hostedAgents.oauthAddress.todoPaste": "Paste it into the address field. If asked to choose authentication, pick OAuth.",

@@ -100,6 +100,7 @@ it("shares one GET, retains known time, releases failures and reads fresh status
 it("X-1 offers address first only when available and delegates credential", () => {
   expect(wizard({ oauthAvailable: true })).toEqual({
     step: "method", primary: "continue", canGoBack: false, methods: ["address", "credential"],
+    check: "ready", canContinue: true,
   });
   expect(wizard({ oauthAvailable: false, method: "address" })).toMatchObject({ methods: ["credential"] });
   expect(wizard({ oauthAvailable: true, method: "credential" })).toEqual({ step: "credential" });
@@ -146,12 +147,30 @@ it.each([
   })).toMatchObject({ step, primary, canGoBack: false });
 });
 
-it("bounds automatic reads to a visible open wait", () => {
-  expect(hostedOauthPoll).toEqual({ intervalMs: 30_000, maxAttempts: 30 });
-  expect(hostedOauthPollDelay("waiting", true, true, 29)).toBe(30_000);
-  expect(hostedOauthPollDelay("finishing", true, true, 0)).toBe(30_000);
-  expect(hostedOauthPollDelay("waiting", true, true, 30)).toBe(0);
-  expect(hostedOauthPollDelay("waiting", false, true, 0)).toBe(0);
-  expect(hostedOauthPollDelay("waiting", true, false, 0)).toBe(0);
-  expect(hostedOauthPollDelay("connected", true, true, 0)).toBe(0);
+it("X-1b holds the method page with nothing to pick; X-1d leaves only the credential path (#6952)", () => {
+  expect(wizard({ oauthAvailable: false, check: "reading" })).toMatchObject({
+    step: "method", check: "reading", canContinue: false, methods: [],
+  });
+  expect(wizard({ oauthAvailable: false, check: "failed" })).toMatchObject({
+    step: "method", check: "failed", canContinue: true, methods: ["credential"],
+  });
+  // A server answer wins over a stale reading or failure.
+  expect(wizard({ oauthAvailable: true, check: "failed" })).toMatchObject({
+    step: "method", check: "ready", methods: ["address", "credential"],
+  });
+  expect(wizard({ oauthAvailable: false, check: "failed", method: "credential" })).toEqual({ step: "credential" });
+});
+
+it("reads every 5 seconds while a visible open wait lasts, and the consent deadline is the cap (#6952)", () => {
+  expect(hostedOauthPoll).toEqual({ intervalMs: 5_000 });
+  expect(hostedOauthPollDelay("waiting", true, true)).toBe(5_000);
+  expect(hostedOauthPollDelay("finishing", true, true)).toBe(5_000);
+  expect(hostedOauthPollDelay("waiting", false, true)).toBe(0);
+  expect(hostedOauthPollDelay("waiting", true, false)).toBe(0);
+  expect(hostedOauthPollDelay("connected", true, true)).toBe(0);
+  expect(hostedOauthPollDelay("address", true, true)).toBe(0);
+  // No attempt cap: the last millisecond before the deadline still reads, the deadline itself does not.
+  const due = { ...connection, authorizationExpiresAtMs: 900_000 };
+  expect(hostedOauthPollDelay(wizard({ connection: due, nowMs: 899_999 }).step, true, true)).toBe(5_000);
+  expect(hostedOauthPollDelay(wizard({ connection: due, nowMs: 900_000 }).step, true, true)).toBe(0);
 });

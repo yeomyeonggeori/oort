@@ -29,6 +29,7 @@
   "hostedAgents.oauthAddress.lead": "옮길 것은 이 주소 한 줄뿐이에요.",
   "hostedAgents.oauthAddress.copy": "주소 복사",
   "hostedAgents.oauthAddress.copied": "복사했어요",
+  "hostedAgents.oauthAddress.copyFailed": "주소를 복사하지 못했어요. 주소 글자를 직접 골라 복사해 주세요.",
   "hostedAgents.oauthAddress.todoTitle": "그쪽 서비스에서 할 일",
   "hostedAgents.oauthAddress.todoOpen": "설정에서 「커넥터(MCP 서버) 추가」를 열어요.",
   "hostedAgents.oauthAddress.todoPaste": "주소 칸에 붙여 넣어요. 인증을 고르라고 하면 OAuth예요.",

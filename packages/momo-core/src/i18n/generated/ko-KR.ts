@@ -19413,6 +19413,12 @@ export const catalog: MessageCatalog = {
       "value": "주소 복사"
     }
   ],
+  "hostedAgents.oauthAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "주소를 복사하지 못했어요. 주소 글자를 직접 골라 복사해 주세요."
+    }
+  ],
   "hostedAgents.oauthAddress.due": [
     {
       "type": 1,
