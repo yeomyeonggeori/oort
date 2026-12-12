@@ -1,3 +1,4 @@
+import koHosted from "../../i18n/catalogs/ko-KR/hostedAgents.json";
 import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
@@ -557,6 +558,7 @@ export function connectionFacts(
 }
 
 export function hostedAuthModeLabel(authMode: string): string {
+  if (hostedConnectionMethod(authMode) === "address") return koHosted["hostedAgents.listChip.methodAddress"];
   return authMode === HOSTED_AUTH_MODE
     ? "고정 bearer (static bearer)"
     : "이 빌드가 모르는 방식";

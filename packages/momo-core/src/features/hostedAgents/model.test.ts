@@ -295,8 +295,13 @@ describe("감지 화면이 그리는 사실", () => {
     ]);
   });
 
+  it("X-7a 인증 방식에 주소 연결을 표시한다", () => {
+    const facts = connectionFacts(connection({ authMode: "oauth" }), "");
+    expect(facts[2]).toEqual({ key: "인증 방식", value: "주소 연결" });
+  });
+
   it("모르는 인증 방식을 아는 척하지 않는다", () => {
-    const facts = connectionFacts(connection({ authMode: "oauth" }), "김인턴");
+    const facts = connectionFacts(connection({ authMode: "future" }), "김인턴");
     expect(facts[2]?.value).toBe("이 빌드가 모르는 방식");
   });
 });
