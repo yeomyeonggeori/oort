@@ -2987,3 +2987,152 @@ async fn registration_7075_a_queued_job_is_held_at_the_claim_and_delivered_after
         "switch on: the same one job is leased, no second job"
     );
 }
+
+/// #7108 (ADR-0229 R97): the requester reads their own seat requests on the connection —
+/// pending and decided, newest first, with channel · status · decided time — while a teammate, an
+/// admin in the channel, a guest, the agent's credential and another workspace get the answer a
+/// missing connection gets. A channel the requester has left drops out of the read entirely.
+/// The decision route is the unchanged one (the admin's card path).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn seat_requests_7108_the_requester_reads_their_own_and_nobody_else_sees_them() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let ws = px.workspace;
+    let path_of = |connection: Uuid| {
+        format!("/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests")
+    };
+    let own = path_of(px.connection);
+    let (channel_c, _) = seed_public_channel_6760(&su, ws, "seat-c").await;
+    let (channel_d, _) = seed_public_channel_6760(&su, ws, "seat-d").await;
+    let (admin_in, admin_in_jwt) = seed_human_2915(&su, &px.fixture, "admin", "Admin In").await;
+    let (guest, guest_jwt) = seed_human_2915(&su, &px.fixture, "guest", "Guest").await;
+    for channel in [channel_c, channel_d] {
+        for member in [px.fixture.human, admin_in, px.teammate, guest] {
+            add_member_2915(&su, ws, channel, member).await;
+        }
+    }
+    let rows = |body: &Value| -> Vec<(String, String, bool)> {
+        body["seatRequests"]
+            .as_array()
+            .unwrap_or_else(|| panic!("seatRequests: {body}"))
+            .iter()
+            .map(|entry| {
+                (
+                    entry["channelId"].as_str().expect("channelId").to_string(),
+                    entry["status"].as_str().expect("status").to_string(),
+                    entry["decidedAt"].is_null(),
+                )
+            })
+            .collect()
+    };
+
+    // Before any request: an empty list for the owner.
+    let (status, empty) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!(status, 200, "{empty}");
+    assert_eq!(
+        empty,
+        json!({"connectionId": px.connection, "seatRequests": []})
+    );
+
+    // The owner requests C then D: both pending, newest first, nothing decided.
+    let mut request_c = String::new();
+    for channel in [channel_c, channel_d] {
+        let (status, body) = post_json_6760(
+            &client,
+            &base,
+            &px.owner_jwt,
+            &own,
+            json!({"channelId": channel}),
+        )
+        .await;
+        assert_eq!(status, 201, "{body}");
+        if channel == channel_c {
+            request_c = body["seatRequestId"].as_str().expect("id").to_string();
+        }
+    }
+    let (status, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!(status, 200, "{body}");
+    let (c, d) = (channel_c.to_string(), channel_d.to_string());
+    let pending = |channel: &str| (channel.to_string(), "pending".to_string(), true);
+    assert_eq!(rows(&body), vec![pending(&d), pending(&c)], "{body}");
+    assert_eq!(body["seatRequests"][1]["seatRequestId"], json!(request_c));
+
+    // Another admin in C declines through the unchanged decision route; the next read says so.
+    let (status, decided) = post_json_6760(
+        &client,
+        &base,
+        &admin_in_jwt,
+        &format!("/v1/workspaces/{ws}/hosted-seat-requests/{request_c}/decision"),
+        json!({"approve": false}),
+    )
+    .await;
+    assert_eq!(status, 200, "{decided}");
+    let (_, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!(
+        rows(&body),
+        vec![pending(&d), (c.clone(), "declined".to_string(), false)],
+        "{body}"
+    );
+
+    // Everyone else gets exactly the answer a connection that does not exist gets.
+    let (missing_status, missing_body) =
+        get_json_6760(&client, &base, &px.teammate_jwt, &path_of(Uuid::new_v4())).await;
+    assert_eq!(missing_status, 404, "{missing_body}");
+    for jwt in [&px.teammate_jwt, &admin_in_jwt, &guest_jwt] {
+        let (status, body) = get_json_6760(&client, &base, jwt, &own).await;
+        assert_eq!((status, &body), (missing_status, &missing_body));
+    }
+    let (status, body) = get_json_6760(&client, &base, &px.bearer, &own).await;
+    assert_eq!(status, 403, "agent credential: {body}");
+    assert!(!body.to_string().contains(&c), "{body}");
+    let other = seed(&su).await;
+    let (status, body) = get_json_6760(&client, &base, &other.human_jwt, &own).await;
+    assert_eq!(status, 403, "another workspace: {body}");
+    let other_ws = other.workspace;
+    let elsewhere = |connection: Uuid| {
+        format!("/v1/workspaces/{other_ws}/hosted-agent-connections/{connection}/seat-requests")
+    };
+    let (status, body) =
+        get_json_6760(&client, &base, &other.human_jwt, &elsewhere(px.connection)).await;
+    let random = get_json_6760(&client, &base, &other.human_jwt, &elsewhere(Uuid::new_v4())).await;
+    assert_eq!((status, body), random);
+
+    // The owner leaves D: its request is gone from the read; leaving C too, the read is empty.
+    for (channel, left) in [
+        (channel_d, vec![(c.clone(), "declined".to_string(), false)]),
+        (channel_c, vec![]),
+    ] {
+        sqlx::query(
+            "UPDATE membership SET left_at = now() \
+              WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+        )
+        .bind(ws)
+        .bind(channel)
+        .bind(px.fixture.human)
+        .execute(&su)
+        .await
+        .expect("owner leaves the channel");
+        let (status, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(rows(&body), left, "{body}");
+    }
+    let (_, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!(body, empty);
+
+    // The owner turned guest no longer stands: the missing-connection answer.
+    sqlx::query(
+        "UPDATE workspace_membership SET role='guest' WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(ws)
+    .bind(px.fixture.human)
+    .execute(&su)
+    .await
+    .expect("owner becomes a guest");
+    let (status, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
+    assert_eq!((status, &body), (missing_status, &missing_body));
+}
