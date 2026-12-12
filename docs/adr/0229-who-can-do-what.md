@@ -420,3 +420,11 @@
 
 - **권1 표 대조**: `python3 scripts/check_permission_matrix.py`와 `momo-server`의 `permission_matrix_contract`가 96줄 · 672칸 · `R01`~`R96`을 대조한다.
 - **실제 입구 시험**: 주인 · 팀원 · 공간 관리자 · 게스트 · 에이전트 자격 · 다른 공간의 허용과 거절, 값을 바꾼 다음 읽기(`momo-server` `agent_port_tools_conformance_pg`의 `e2_*`).
+
+## 증보 — 관리형 워커의 채널 읽기 단계 (2026-12-12, #7023)
+
+- 서버 안 관리형 워커는 모델에 넘기기 직전에 그 순간의 저장된 채널 읽기 단계로 대화 문맥을 걸러요. 판정 규칙은 Agent Port · 게이트웨이와 같은 함수 하나를 써요(트리거 글은 늘 남고, 팀 도우미 = 팀 AI는 D3 예외).
+- 워커 DB 역할은 단계 표를 읽지 않아요. 대신 단계 판정 정의자 함수 하나(SECURITY DEFINER, `search_path` 고정, `app.workspace_id`가 다르거나 없으면 42501)의 EXECUTE만 받아요. 이 권한 하나가 이 증보가 넓히는 경계예요.
+- 깨우기 방송은 대화 스냅샷을 싣지 않아요. 어댑터는 REST로 다시 읽어요.
+- 배포 순서: migration이 워커보다 먼저예요. 접근 층 스위치를 켤 때는 서버와 워커에 같은 값을 함께 넣어요.
+- 상태: Accepted (owner 승인, 2026-12-13).

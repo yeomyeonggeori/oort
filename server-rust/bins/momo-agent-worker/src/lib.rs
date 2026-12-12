@@ -100,6 +100,7 @@ pub mod partial;
 pub mod payload;
 mod personal;
 pub mod provider;
+pub mod read_floor;
 pub mod responses;
 /// #4820 C2a — the photo address the co-hosted Hermes' picture tool reads: the worker's half (mint + the one line).
 /// #4934 — and the worker's own read of a requester's attachment through the api's private address.
@@ -888,6 +889,23 @@ impl AgentWorker {
                     .settle_retryable(&job, &format!("channel-archived check: {error}"), &endpoint)
                     .await;
             }
+        }
+
+        // ADR-0229 D3 · 검증 표 「접근 회수·기록」 (#7023) — the queued conversation snapshot is held
+        // to the agent's stored read tier as it stands now, before anything reads it (memory
+        // serving, the context window). A failed read is retried, never run on the wide snapshot.
+        if let Err(error) = read_floor::hold_recent_messages_to_read_floor(
+            &self.pool,
+            job.workspace_id,
+            &mut payload,
+            self.config.channel_access_layer_enabled,
+        )
+        .await
+        {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(&job, &format!("read-tier check: {error}"), &endpoint)
+                .await;
         }
 
         // ADR-0113 증보 2 E3 (#3938, 결재: claim 시점 재확인) — an agent that runs
