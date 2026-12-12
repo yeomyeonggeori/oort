@@ -253,7 +253,7 @@ import {
   withinArrivalWindow,
 } from './sendArrival';
 import {useSlowSend} from './sendSlow';
-import {lastLineCenterFromBottom, SEND_ACTIONS_ROOM, SEND_MARK, SEND_REASON_KEYS, type SendFailure} from './sendMark';
+import {lastLineCenterFromBottom, SEND_ACTIONS_ROOM, SEND_REASON_KEYS, type SendFailure} from './sendMark';
 import {SendFailBelow, SendFailSide, SendPendingMark, useSendMark, useSendTransition} from './SendMarks';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 
@@ -3770,7 +3770,7 @@ function MessageRowInner({
         {quoteHeadSpec && quoteSpot === 'row' ? (
           // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이고, 이 줄의 맨 아래 덩어리면 그 옆에 시각이 선다(수리 1).
           <Capped
-            maxWidth={sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax}
+            maxWidth={sideMine ? mineMax : otherMax}
             side={sideMine ? 'start' : 'end'}
             bleed={sideMine ? mineBleed : 0}
             trailing={sideMine ? (mineHost === 'quote' ? sideMeta : null) : otherHost === 'quote' ? otherTime : null}>
@@ -3906,7 +3906,7 @@ function MessageRowInner({
                 senderName={authorLabel}
                 sentAtMs={message.createdAtMs}
                 // 남의 글(#6188): 시각 칸을 비운 폭, 맨 아래 칸이면 그 오른쪽 아래에 시각.
-                maxWidth={sideMine ? mineMax : otherMax}
+                maxWidth={sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax}
                 // 남의 글은 시각이 있든 없든 같은 줄 모양(`null` = 빈 칸)이라 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 내 글(#6365)도 같다 — 오른쪽 끝 줄이고 시각 칸은 왼쪽.
                 trailing={
                   sideMine
@@ -4992,11 +4992,7 @@ export function PendingRow({
   const sideMeta =
     sideMine && !showFailure && (timeShown || sendMark !== 'none') ? echoSideMeta(false) : failSide;
   // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙). 실패한 글은 그 자리에 아이콘 둘.
-  const sideMetaHeld = sideMine ? (
-    <View style={styles.pendingFooter} testID="pending-footer">
-      {showFailure ? failBelowNode : echoSideMeta(true)}
-    </View>
-  ) : null;
+  const sideMetaHeld = sideMine ? (showFailure ? failBelowNode : echoSideMeta(true)) : null;
   // 내 글에 딸린 것(#6365): 서버 사본(`MessageRow`)과 같은 함수 · 같은 값으로 시각 칸의 덩어리를 고른다 — 보내는 중인 글이 서버 사본으로 바뀔 때 아무것도 옮겨 가지 않는다.
   // 메아리에는 링크 카드가 없다(카드는 서버가 읽은 뒤 온다).
   const mineMax = windowWidth * CONV.mineMaxRatio;
@@ -5481,7 +5477,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 말풍선 없이 선 내 글의 시각 칸 — 그 덩어리 아래 오른쪽 한 줄(`MessageBody` 의 `edgeBelow` 와 같은 모양).
   // 칸은 줄 폭을 다 받고(칩이 쓸 폭을 재려고 — `SideMetaRoom`) 안의 것들이 오른쪽 끝에 붙는다.
   sideMetaBelow: {alignItems: 'stretch'},
-  pendingFooter: {minHeight: SEND_MARK.hit + SEND_MARK.hitGap, justifyContent: 'flex-end'},
   failedText: {fontSize: font.meta, color: color.danger},
   resend: {
     minHeight: TOUCH_TARGET,

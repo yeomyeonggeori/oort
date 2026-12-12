@@ -13,7 +13,7 @@ import * as sendLine from '../src/features/conversation/sendLine';
 import '../src/boot/polyfills';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
-import {PendingRow} from '../src/features/conversation/MessageRow';
+import {MessageRow, PendingRow} from '../src/features/conversation/MessageRow';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
 import {
   nextSendMarkAt,
@@ -29,7 +29,7 @@ import {
   waitingDiscardable,
 } from '../src/features/conversation/sendMark';
 import {useTimeline} from '../src/features/conversation/useTimeline';
-import {member} from './testkit';
+import {flat, member, message} from './testkit';
 
 // =============================================================================
 // 내 말풍선 왼쪽의 보내기 표시 (#6838, 보내기 시안 12-10 3판 P-1 ~ P-9 · 자리 ① ~ ③, owner 확정 2026-12-11).
@@ -180,35 +180,90 @@ describe('P-1 ~ P-9 보내기 전환', () => {
     jest.useRealTimers();
   });
 
-  const row = (status: PendingMessage['status'], body: string) => (
+  const file = {id: 'f', name: 'a.pdf', mime: 'application/pdf', sizeBytes: 10};
+  const row = (status: PendingMessage['status'], body: string, settling = false) => (
     <FixedScheme scheme="light">
       <PendingRow
-        pending={pending({status, body, attachments: body ? [] : [{id: 'f', name: 'a.pdf', mime: 'application/pdf', sizeBytes: 10}]})}
+        pending={pending({status, body, attachments: body ? [] : [file]})} settling={settling}
         startsGroup directory={DIRECTORY} onResend={jest.fn()} onDiscard={jest.fn()}
       />
     </FixedScheme>
   );
 
-  it.each(['', '```\na\n```', 'abc\n\n```\na\n```'])('첨부 또는 덩어리 끝 %s의 표시 칸 높이가 그대로다', body => {
-    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(true);
+  const confirmed = (body: string) => (
+    <FixedScheme scheme="light">
+      <MessageRow
+        message={message(1, {authorMemberId: SELF, body, createdAtMs: NOW})}
+        startsGroup directory={DIRECTORY} chips={[]} nowMs={NOW}
+        actions={{myMemberId: SELF, onToggleReaction: jest.fn(), onEdit: jest.fn(), onDelete: jest.fn()}}
+      />
+    </FixedScheme>
+  );
+
+  // 코드 아래 한 줄만 계산한다. 렌더된 가로줄은 가장 높은 자식, 세로줄은 합계이며 글자는 한 줄로 본다.
+  type Node = {type: unknown; props: {style?: unknown}; children: (Node | string)[]};
+  function hostChildren(node: Node): Node[] {
+    return node.children.flatMap(child =>
+      typeof child === 'string' ? [] : typeof child.type === 'string' ? [child] : hostChildren(child),
+    );
+  }
+  function height(node: Node): number {
+    const style = flat(node.props.style);
+    if (style.position === 'absolute') return 0;
+    const children = hostChildren(node).map(height);
+    const content = style.flexDirection === 'row' ? Math.max(0, ...children) : children.reduce((a, b) => a + b, 0);
+    return Math.max(style.minHeight ?? 0, style.height ?? style.lineHeight ?? content + (style.paddingTop ?? 0));
+  }
+  const footerHeight = () => height(screen.getByTestId('row-side-meta-below'));
+
+  it.each(['```\na\n```', 'abc\n\n```\na\n```'])('코드 끝 %s은 빠른 전송 · 시계 · 점 · 성공에서 확정본과 높이가 같다', body => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(false);
+    jest.spyOn(Animated, 'timing').mockImplementation(
+      () => ({start: jest.fn(), stop: jest.fn(), reset: jest.fn()}) as never,
+    );
+    jest.setSystemTime(NOW);
     const view = render(row('sending', body));
-    const height = () => {
-      const slot = screen.getByTestId(body ? 'pending-footer' : 'attachment-trailing-line');
-      const style = StyleSheet.flatten(slot.props.style);
-      if (body) return style.minHeight;
-      expect(style.flexDirection).toBe('row');
-      return screen.queryByTestId('pending-fail-actions')
-        ? StyleSheet.flatten(screen.getByTestId('pending-fail-actions').props.style).position
-        : StyleSheet.flatten(screen.getByTestId('pending-mark').props.style).height;
-    };
-    expect(height()).toBe(body ? 46 : 12);
+    expect(screen.queryByTestId('pending-mark')).toBeNull();
+    const fast = footerHeight();
+    act(() => jest.advanceTimersByTime(2000));
+    expect(screen.getByTestId('pending-mark')).toBeTruthy();
+    const clock = footerHeight();
     act(() => jest.advanceTimersByTime(8000));
     expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBeTruthy();
-    expect(height()).toBe(body ? 46 : 12);
+    const dots = footerHeight();
+    view.rerender(row('sending', body, true));
+    const settling = footerHeight();
+    view.rerender(confirmed(body));
+    const sent = footerHeight();
+    view.unmount();
+    expect(sent).toBeGreaterThan(0);
+    expect([fast, clock, dots, settling]).toEqual([sent, sent, sent, sent]);
+  });
+
+  it('코드 아래 칸은 실패 단추가 설 때만 커진다', () => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(true);
+    const body = '```\na\n```';
+    const view = render(row('sending', body));
+    const before = footerHeight();
     view.rerender(row('failed', body));
+    expect(screen.getByTestId('pending-resend')).toBeTruthy();
+    expect(footerHeight()).toBe(SEND_MARK.hit + SEND_MARK.hitGap);
+    expect(footerHeight()).toBeGreaterThan(before);
+  });
+
+  it('첨부 옆 시계 · 점은 같은 높이고 실패 단추는 줄 높이를 보태지 않는다', () => {
+    jest.spyOn(preference, 'useReduceMotion').mockReturnValue(true);
+    const view = render(row('sending', ''));
+    const markHeight = () => flat(screen.getByTestId('pending-mark').props.style).height;
+    expect(flat(screen.getByTestId('attachment-trailing-line').props.style).flexDirection).toBe('row');
+    expect(markHeight()).toBe(12);
+    act(() => jest.advanceTimersByTime(8000));
+    expect(screen.getByTestId('pending-dots', {includeHiddenElements: true})).toBeTruthy();
+    expect(markHeight()).toBe(12);
+    view.rerender(row('failed', ''));
     expect(screen.queryByTestId('pending-mark')).toBeNull();
     expect(screen.getByTestId('pending-resend')).toBeTruthy();
-    expect(height()).toBe(body ? 46 : 'absolute');
+    expect(flat(screen.getByTestId('pending-fail-actions').props.style).position).toBe('absolute');
   });
 
   it('폭 320에서도 파일 옆에 실패 단추 둘이 들어간다', () => {

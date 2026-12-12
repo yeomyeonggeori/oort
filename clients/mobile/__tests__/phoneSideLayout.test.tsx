@@ -821,9 +821,9 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
   });
 
   it.each([
-    [320, 113],
+    [320, 102],
     [393, 136],
-    [375, 133],
+    [375, 129],
     [430, 136],
   ])('폭 %ipt: 내 사진 · 사진 둘 · 링크 카드 · 파일은 오른쪽 끝 줄에서 폭 상한(화면 × 0.72) 안, 시각은 그 왼쪽 칸 하나', (width, tile) => {
     setWidth(width);
@@ -890,10 +890,10 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
   });
 
   it.each([
-    [320, 5, 230],
+    [320, 5, 206],
     [393, 4, 276],
     [430, 5, 272],
-    [375, 6, 269],
+    [375, 6, 263],
   ])('폭 %ipt: 사진 %i장 묶음은 열 수 · 타일로 폭을 못 박아 오른쪽 끝을 맞추고 상한 안에서 줄을 바꾼다(한 줄 네 장 없음)', (width, count, expected) => {
     setWidth(width);
     const photos = Array.from({length: count}, (_, index) => photo(`g${index}`));
@@ -1016,8 +1016,8 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
   });
 
-  it('단독 인용 머리(본문 없는 답)도 오른쪽 끝 줄 · 상한 안이고, 맨 아래 덩어리가 머리면 시각이 그 왼쪽이다', () => {
-    setWidth(393);
+  it.each([320, 375, 393])('폭 %ipt: 단독 인용 머리는 오른쪽 끝 줄 · 말풍선 상한 그대로이고 시각이 그 왼쪽이다', width => {
+    setWidth(width);
     const quoted = message(1, OTHER, '이 간격 값 맞아요?', BASE);
     const reply = message(2, SELF, '', BASE + 30_000, {
       type: 'approval_request',
@@ -1027,6 +1027,9 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     render(timeline([quoted, reply]));
     const mineRow = screen.getAllByTestId('message-row')[1]!;
     const headLine = within(mineRow).getByTestId('quote-head-line');
+    expect(ancestors(within(headLine).getByTestId('quote-head-bubble') as never)).toContainEqual(
+      expect.objectContaining({maxWidth: cap(width)}),
+    );
     expect(flat(headLine.props.style).justifyContent).toBe('flex-end');
     expect(flat(headLine.props.style).marginLeft).toBe(-BLEED);
     expect(within(headLine).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
@@ -1063,30 +1066,36 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     expect(hostOf(screen.getByTestId(testID)) === before).toBe(true);
   });
 
-  it('보내는 중인 사진 + 파일(메아리)은 서버 사본과 같은 줄 모양 · 폭 · 시각 자리다 — 바뀌는 순간 아무것도 옮겨 가지 않는다', () => {
-    setWidth(393);
-    const attachments = [photo('s1'), pdf];
-    const echo = render(
-      <FixedScheme scheme="light">
-        <PendingRow
-          pending={{clientMsgId: 'c-swap', channelId: 'ch', authorMemberId: SELF, body: '', createdAtMs: BASE + 2_000, sinceSeq: 1, status: 'sending', attachments} as PendingMessage}
-          startsGroup
-          directory={DIRECTORY}
-        />
-      </FixedScheme>,
-    );
-    const shape = () => ({
-      lines: screen.getAllByTestId('attachment-trailing-line').map(line => flat(line.props.style)),
-      group: screen.queryByTestId('attachment-image-group') ? flat(screen.getByTestId('attachment-image-group').props.style) : null,
-      times: screen.getAllByTestId('row-time', HIDDEN).map(node => inTestId(node, 'attachment-trailing-line')),
-      below: screen.queryByTestId('row-side-meta-below') !== null,
-    });
-    const echoShape = shape();
-    echo.unmount();
-    render(timeline([message(1, SELF, '', BASE + 2_000, {attachments})]));
-    expect(shape()).toEqual(echoShape);
-    expect(echoShape.lines).toHaveLength(2);
-    expect(echoShape.times).toEqual([true]);
+  it.each([320, 375, 393])('폭 %ipt: 사진 한 장 · 두 칸과 파일은 메아리와 서버 사본의 줄 모양 · 폭 · 시각 자리가 같다', width => {
+    setWidth(width);
+    for (const attachments of [[photo('s1'), pdf], [photo('s2'), photo('s3'), pdf]]) {
+      const echo = render(
+        <FixedScheme scheme="light">
+          <PendingRow
+            pending={{clientMsgId: 'c-swap', channelId: 'ch', authorMemberId: SELF, body: '', createdAtMs: BASE + 2_000, sinceSeq: 1, status: 'sending', attachments} as PendingMessage}
+            startsGroup
+            directory={DIRECTORY}
+          />
+        </FixedScheme>,
+      );
+      const shape = () => ({
+        photos: screen.getAllByTestId('attachment-preview').map(node => flat(node.props.style).width),
+        file: flat(screen.getByTestId('attachment-file-card').props.style).maxWidth,
+        lines: screen.getAllByTestId('attachment-trailing-line').map(line => flat(line.props.style)),
+        group: screen.queryByTestId('attachment-image-group') ? flat(screen.getByTestId('attachment-image-group').props.style) : null,
+        times: screen.getAllByTestId('row-time', HIDDEN).map(node => inTestId(node, 'attachment-trailing-line')),
+        below: screen.queryByTestId('row-side-meta-below') !== null,
+      });
+      const echoShape = shape();
+      echo.unmount();
+      const sent = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments})]));
+      expect(echoShape.photos).toEqual(attachments.slice(0, -1).map(() => expect.any(Number)));
+      expect(echoShape.file).toBeGreaterThan(0);
+      expect(shape()).toEqual(echoShape);
+      sent.unmount();
+      expect(echoShape.lines).toHaveLength(2);
+      expect(echoShape.times).toEqual([true]);
+    }
   });
 
   // 회귀(#6365 수리 1): 사진 · 파일 · 링크 카드가 있던 내 글을 지우면 행에 attachments · unfurls 자료가 남는다.
