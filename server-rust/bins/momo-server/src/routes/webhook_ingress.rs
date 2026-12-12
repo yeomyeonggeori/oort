@@ -831,6 +831,7 @@ mod tests {
             "webhook_has_raw_payload",
             "webhook_redacted_count",
             "webhook_truncated_string_count",
+            "signal",
         ];
         let mut client = BTreeMap::new();
         client.insert("keep".to_string(), "me".to_string());
@@ -911,6 +912,50 @@ mod tests {
                 "{kind}: {props}"
             );
         }
+    }
+
+    /// #7080 (ADR-0235 D1 · D7): a webhook cannot stamp the server's `signal` block on its line —
+    /// the forged key is dropped (0), the ordinary key rides (1) and `source` stays the webhook's.
+    /// Spelled literally so dropping the reservation from the shared rule turns this red.
+    #[test]
+    fn a_webhook_cannot_forge_the_signal_block() {
+        let mut client = BTreeMap::new();
+        client.insert(
+            "signal".to_string(),
+            r#"{"v":1,"trust":"internal"}"#.to_string(),
+        );
+        client.insert("keep".to_string(), "me".to_string());
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "label", &client, None);
+        let object = props.as_object().expect("props object");
+        assert_eq!(
+            object.keys().filter(|k| *k == "signal").count(),
+            0,
+            "{props}"
+        );
+        assert_eq!(object.keys().filter(|k| *k == "keep").count(), 1, "{props}");
+        assert_eq!(props["keep"], json!("me"));
+        assert_eq!(props["source"], json!("external_webhook"));
+    }
+
+    /// #7080 — a signed native body's `metadata.signal` is the sender's own data: it is stored
+    /// under its prefixed key and never promoted to the top-level `signal` block.
+    #[test]
+    fn native_metadata_signal_stays_sender_data() {
+        let rendered = momo_webhook::parse_native(
+            br#"{"text":"build failed","metadata":{"signal":"forged","ticket":"T-1"}}"#,
+        )
+        .expect("a valid native body");
+        let props = webhook_props(
+            Uuid::nil(),
+            WebhookMode::Native,
+            "label",
+            &rendered.client_props,
+            None,
+        );
+        assert_eq!(props["metadata.signal"], json!("forged"));
+        assert_eq!(props["metadata.ticket"], json!("T-1"));
+        assert!(props.get("signal").is_none(), "{props}");
+        assert_eq!(props["source"], json!("external_webhook"));
     }
 
     #[test]

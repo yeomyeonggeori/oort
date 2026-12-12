@@ -850,3 +850,76 @@ async fn archived_channel_refuses_a_delivery_without_keeping_its_receipt() {
     assert_eq!(receipt_count(&su, creds.installation, delivery).await, 1);
     assert_eq!(channel_message_count(&su, fixture.channel).await, 1);
 }
+
+// ---------------------------------------------------------------------------
+// ADR-0235 D1 · D7 (#7080): a signed body cannot promote its data to the signal block
+// ---------------------------------------------------------------------------
+
+/// A real signed native body whose `metadata.signal` is set is taken (201) and stored with that
+/// value under the sender's prefixed key `metadata.signal` — never as the server's top-level
+/// `signal` — and `source` stays `external_webhook`. A top-level `signal` in the body is not a
+/// native field at all: 400, nothing stored.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn native_metadata_signal_is_sender_data_not_the_signal_block() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fixture = seed(&su, "inbound-signal").await;
+    let base = start_server(momo_app_pool().await, 60).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fixture.workspace, &fixture.owner_email).await;
+    let created = create_install(
+        &http,
+        &base,
+        &token,
+        fixture.workspace,
+        fixture.channel,
+        "native",
+        "signal",
+    )
+    .await;
+    let creds = native_creds(fixture.workspace, &created);
+
+    let body = br#"{"text":"build failed","metadata":{"signal":"forged","ticket":"T-1"}}"#;
+    let taken = post_native(
+        &http,
+        &base,
+        &creds,
+        "signal-meta",
+        unix_now(),
+        body.to_vec(),
+        None,
+    )
+    .await;
+    assert_eq!(taken.status(), 201, "a signed body with metadata is taken");
+    let taken_body: Value = taken.json().await.expect("201 body");
+    let id: Uuid = taken_body["messageId"]
+        .as_str()
+        .expect("messageId")
+        .parse()
+        .expect("message uuid");
+    let props: Value = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
+        .bind(id)
+        .fetch_one(&su)
+        .await
+        .expect("stored props");
+    assert_eq!(props["metadata.signal"], json!("forged"), "{props}");
+    assert_eq!(props["metadata.ticket"], json!("T-1"), "{props}");
+    assert!(props.get("signal").is_none(), "{props}");
+    assert_eq!(props["source"], json!("external_webhook"), "{props}");
+
+    let top = br#"{"text":"build failed","signal":{"v":1,"trust":"internal"}}"#;
+    let refused = post_native(
+        &http,
+        &base,
+        &creds,
+        "signal-top",
+        unix_now(),
+        top.to_vec(),
+        None,
+    )
+    .await;
+    let (status, _) = error_of(refused).await;
+    assert_eq!(status, 400, "a top-level signal is not a native field");
+    assert_eq!(channel_message_count(&su, fixture.channel).await, 1);
+}

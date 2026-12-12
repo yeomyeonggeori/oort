@@ -31640,7 +31640,11 @@ components:
             webhook-ingress `props`; only the signed GitHub receiver writes them.
             ADR-0113 증보 3 F5 (#4313): `requestedApps` is server-owned too (the
             composer's app chips — send the `apps` field instead), stripped from
-            this map and from webhook-ingress `props`. Because the map is flat,
+            this map and from webhook-ingress `props`. ADR-0235 D1 (#7080): the
+            top-level `signal` key is server-owned as well (the signal block) and
+            is dropped, not refused, from this map and from webhook-ingress
+            `props`; a native webhook's `metadata.signal` stays the sender's data
+            under `metadata.signal`. Because the map is flat,
             a structured block cannot be sent through it at all.
         apps:
           type: array
