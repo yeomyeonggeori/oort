@@ -1354,11 +1354,78 @@ pub async fn get_channel_teammate_calls(
         "channelId": channel_id,
         "agents": values
             .iter()
-            .map(|entry| json!({
-                "agentMemberId": entry.agent_member_id,
-                "ownerMemberId": entry.owner_member_id,
-                "value": entry.value.as_wire(),
-            }))
+            .map(|entry| {
+                // #6976 (ADR-0193 D19 증보 T2): what THIS reader's call would do here — the
+                // app-attached owner gate, the agent's seat, then the mention pass's own
+                // `teammate_route` — never the reason a call is closed.
+                let call = momo_agent::teammate_call::reader_call(entry, actor);
+                json!({
+                    "agentMemberId": entry.agent_member_id,
+                    "ownerMemberId": entry.owner_member_id,
+                    "value": entry.value.as_wire(),
+                    "canCall": call.can_call,
+                    "confirmFirst": call.confirm_first,
+                    "readTier": momo_agent::teammate_call::reported_read_tier(
+                        entry.stored_read_tier,
+                    )
+                    .as_str(),
+                })
+            })
+            .collect::<Vec<_>>(),
+    })))
+}
+
+/// `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/teammate-calls` (#6976,
+/// ADR-0193 D19 증보 T1).
+///
+/// The owner's settings card: every channel the connection is seated in now (an active
+/// connection's approved set, live public/private channels only) with its value. Only the
+/// connection's active non-guest owner gets an answer — anyone else, an admin included, gets the
+/// not-found answer a missing connection gets (the same as setting a value). `readTier` is sent
+/// only for a channel the owner reads now. No channel name, no counts.
+pub async fn get_connection_teammate_calls(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, connection)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_human(&principal, "the connection's owner is required")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let connection_id = path_uuid(&connection, "invalid hosted connection id")?;
+    let actor = principal.member_id;
+    let channels = settle_db(
+        "hosted_agent_connections.get_connection_teammate_calls",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                Ok(momo_agent::teammate_call::connection_channel_values_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                .ok_or_else(|| ApiError::not_found("hosted connection not found")))
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(json!({
+        "connectionId": connection_id,
+        "channels": channels
+            .iter()
+            .map(|entry| {
+                let mut value = json!({
+                    "channelId": entry.channel_id,
+                    "value": entry.value.as_wire(),
+                    "ownerInChannel": entry.owner_reads_now,
+                });
+                if entry.owner_reads_now {
+                    value["readTier"] = json!(momo_agent::teammate_call::reported_read_tier(
+                        entry.stored_read_tier,
+                    )
+                    .as_str());
+                }
+                value
+            })
             .collect::<Vec<_>>(),
     })))
 }

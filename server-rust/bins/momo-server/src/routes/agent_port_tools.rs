@@ -1765,6 +1765,15 @@ async fn teammate_job_content_allowed_in_tx(
     Ok(false)
 }
 
+/// #7030 (ADR-0162 증보 16, #6996 security review E): may a handed-out job carry its queued
+/// conversation snapshot (`work.recentMessages`)? Only with `messages:read` on both halves — the scope the live
+/// conversation and `oort_conversation_read` already require. Without it the job still carries its
+/// prompt (the trigger text).
+fn snapshot_scope_held(identity: &HostedToolIdentity) -> bool {
+    let scope = momo_auth::SCOPE_MESSAGES_READ;
+    has_scope(identity, scope)
+}
+
 /// Strip what a bare job must not carry (PX5 ①): the queued conversation snapshot.
 fn strip_job_content(entry: &mut Value) {
     if let Some(work) = entry.get_mut("work").and_then(Value::as_object_mut) {
@@ -2477,7 +2486,9 @@ async fn jobs_claim(
                     momo_mcp::TOOL_JOBS_CLAIM,
                 )
                 .await?;
-                if !content_allowed {
+                // #7030 (ADR-0162 증보 16): the queued snapshot is message content — it leaves only
+                // with `messages:read`, the scope the live conversation already requires.
+                if !content_allowed || !snapshot_scope_held(&identity) {
                     strip_job_content(&mut entry);
                 } else if let Some(work) = entry.get_mut("work") {
                     hold_job_snapshot_to_read_floor(
@@ -2845,7 +2856,8 @@ async fn job_start(
                 "started": started,
                 "resumed": resumed,
             });
-            if !content_allowed {
+            // #7030: the snapshot needs `messages:read` here too (same rule as the claim).
+            if !content_allowed || !snapshot_scope_held(&identity) {
                 if let Some(job) = answer.get_mut("job") {
                     strip_job_content(job);
                 }

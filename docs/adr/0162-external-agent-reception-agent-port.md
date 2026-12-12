@@ -16,6 +16,8 @@
 - 증보: **증보 12 — 에이전트 문의 사건 구독: 「일이 왔다」 신호를 서명해 보내기 (2026-12-10, `#6744`) · Accepted (2026-12-11, `#6821` — 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 구현 칸의 머지 조건이 충족됨).** 채택하며 구현(`#6767`)과 맞춘 것은 그 절 끝 「채택 때 구현과 맞춘 것」. 증보 10이 「별도 증보」로 미룬 사건 메서드 셋을 닫힌 조건 다섯 안에서 연다([ADR-0171](0171-hosted-agent-doorbell-webhook.md) #6744 증보와 함께 읽음). 파일 끝 「증보 12」 절.
 - 증보: **증보 13 — 개인 바깥 연결: 등록 · 채널에 앉히는 길 · 일감의 호출자 칸 (2026-12-10, `#6744`) · Accepted (2026-12-11, `#6821` — 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 구현 칸의 머지 조건이 충족됨).** 채택하며 보안 검수 결과(`#6760`)와 맞춘 것은 그 절 끝 「채택 때 구현과 맞춘 것」. 팀원 호출의 채널 값은 [ADR-0193](0193-onboarding-2-subscription-agent-boundary.md) D19 증보(#6744), 권한 줄은 [ADR-0229](0229-who-can-do-what.md) `R87`~`R95`. 파일 끝 「증보 13」 절.
 - 증보: **증보 14 — 바깥 연결을 대화에서 시작하는 입구 · 코메토 카드의 명령 하나 (2026-12-11, `#6889`) · Accepted (2026-12-11 owner 확정 — 입구 덧장 시안 E-1 ~ E-7, 물음 둘은 추천대로 · 독립 설계(보안) 검수 Blocker 0 · High 0, 채택됨 — 이 입구 묶음의 화면 · 서버 칸의 머지 조건이 충족됨).** 같은 걸음(2판 X-1 ~ X-5)을 여는 대화 안의 입구 다섯과 폰, 넣지 않은 넷, 대화에서 만든 연결은 늘 개인 연결이고 채널에는 요청으로만 들어감, 게스트 · 등록이 꺼진 공간의 모습, 그리고 제안 카드의 허용 목록에 클라이언트 명령 하나(「내 에이전트 연결 걸음 열기」 — [ADR-0186](0186-agent-workspace-actions.md) G2 · [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md) B8의 목록). 증보 13 PX1 끝 문장의 「후속 칸」이 가리키는 곳을 이 절의 서버 칸으로 고쳤고, 개인 OAuth 연결의 동의는 채널을 고르지 않는다(PX2 첫 줄을 그 연결에 한해 좁힌다 — EN3). 파일 끝 「증보 14」 절.
+- 증보: **증보 15 — 꺼진 서버의 만들기 400에 안정 코드 (2026-12-12, `#6958`) · Accepted (owner 승인, 2026-12-13).** 주소 연결이 꺼진 서버에서 관리자의 `static_bearer` 아닌 만들기 요청의 400에 `error.code` `hosted_oauth_disabled`를, 이름 · 핸들 형식 거절에 `display_name_invalid` · `handle_invalid`를 싣는다. 증보 11 「byte 동일」 ① · OA-T1을 좁힌다(같은 값끼리는 응답 바이트가 같고, 관리자가 아닌 사람의 403 차례와 쓰인 줄 0은 그대로). 개인 갈래와 확인(confirm) 라우트에는 코드를 싣지 않는다. 파일 끝 「증보 15」 절.
+- 증보: **증보 16 — 일감 스냅샷 `work.recentMessages`는 `messages:read`가 있을 때만 (2026-12-12, `#7030`) · Accepted (owner 승인, 2026-12-13 — 지금 구현 그대로 좁은 쪽).** 증보 4 J5의 끝 문장(「`messages:read`와 무관하게 전달되던 기존 동작이라 그대로 둔다」)을 바꾼다. 트리거 글(`work.prompt`)은 그대로 실린다. 새 scope · 도구 · 마이그레이션 없음. 파일 끝 「증보 16」 절. 본문(J5 줄)은 끝에 「증보 16이 바꿈」 표시만 달았다.
 - 역방향: 2026-10-16 **D16** — 앱(커넥터)을 붙인 호스팅 에이전트는 `agent.connector_owner_human_id` 배달 규칙을 따른다. 소유자 본인만 부를 수 있어서 D16의 「채널 승인 뒤 다른 멤버의 요청」 노출은 그 에이전트에는 열리지 않는다([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E3, 구현 C-S2 #3938). D16 본문은 고치지 않았다.
 - 역방향: 2026-10-28 [ADR-0216](0216-oort-cli-terminal-access.md)(#4660)이 개인 개발자 도구에 한해 이 문장을 좁힌다. 가리키는 곳은 D4의 「shared auth는 일반 REST route-scope dispatch보다 먼저 credential class·connection·audience를 검사하고 … generic non-hosted bearer의 기존 REST 권한은 유지한다」(에이전트 자격·generic 에이전트 문)와 증보 1 A3의 「세 credential은 서로 승격되지 않는다」다. 사람이 자기 이름으로 쓰는 CLI·AI 도구는 에이전트 자격이 아니라 사람의 개발자 토큰(`momo_dev_v1`, `token_kind='dev'`)이라는 별도 문으로 붙는다. credential class에 이 개발자 토큰이 더해지고, Agent Port는 이를 모르는 문자열(`invalid_token`)로 거절하며 에이전트 자격·pairing·hosted OAuth도 그 문에 들어가지 못한다(A3와 같은 원리, 서로 승격되지 않는다). Agent Port와 generic 에이전트 자격의 본문 결정은 바꾸지 않았다. OAuth 서버를 「사람 주체」로 넓히는 일은 ADR-0216의 체크리스트(증보 대기)다. → 2026-10-28 #4700이 ADR-0216 D6 (나)로 구현했다: 내장 공개 클라이언트 `oort-cli`·고정 루프백 후보·별도 원장(migration 153)·별도 봉투 키와 코드 접두(`momo_devc_v1`)·`MOMO_DEV_LOGIN_OAUTH_ENABLED`(호스티드 flag와 독립, 기본 닫힘). 호스티드 arm의 경로·응답·접근자는 바뀌지 않았고, 이 증보 1의 별도 증보 전문은 쓰지 않았다(ADR-0216 D6이 이 면을 Accepted로 정했다). 임의 포트·`localhost`·CIMD는 여전히 증보 대기다.
 - 증보 포인터: 2026-11-12 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보(#5687) E3이 채널 승인의 쓰임 한 가지를 더한다. 에이전트가 방금 만든 새 채널(글 0건, 서버가 판정)에 이미 워크스페이스 멤버인 다른 에이전트를 넣을 때, 그 에이전트 connection의 승인 채널에 그 채널 하나를 올린다. 「채널 승인 권한 주체는 관리자」는 그대로다(관리자가 직접 부른 run 안이거나 관리자가 카드로 승인할 때만 실행된다. 앞의 경우 관리자는 그 넣기를 따로 확인하지 않는다). confirm·DM 승인·승인 scope는 건드리지 않고, 「새 채널」 판정에 맞지 않는 채널로 넓히는 길은 열지 않는다. owner 확인을 기다리는 줄이고(그 절의 「결재 기록」), owner가 확인하기 전에는 구현하지 않는다. 본문은 바꾸지 않았다.
@@ -568,7 +570,7 @@ D13·D14를 구현하면서 정한 세부다. 계약을 바꾸지 않고, 실측
 | J2 | **새 권한 없음.** 도구는 `agent:jobs:read`(claim의 scope)로 열린다. 호출 안에서 두 번째로 `agent:runs:callback`을 양쪽(승인·토큰)에서 다시 증명하고, 없으면 **claim 전에** `NotAuthorized`로 거절한다(반쯤 시작된 job이 생기지 않는다). 잘못된 `stage`도 claim 전에 `InvalidArguments`다. | 시작 보고는 `oort_run_event`의 권한이므로 같은 권한이 있어야 한다. 권한 없는 합성 호출이 더 넓은 문이 되지 않는다. |
 | J3 | **대화 노출 = `oort_conversation_read`와 같은 게이트, 코드도 한 벌.** `messages:read`(양쪽 교집합) + 사람이 승인한 채널 + 에이전트의 채널 멤버십. 하나라도 어긋나면 `conversation` 키가 **없다**(job은 그대로 전달). 게이트는 `gated_channel_page` 한 함수이고 `oort_conversation_read`·`oort_job_start`·`oort_jobs_claim`이 모두 그것을 부른다. | 합성 도구가 대화를 더 넓게 열면 그것이 곧 권한 상승이다. 한 함수로 두어야 두 곳이 어긋나지 않는다. |
 | J4 | **멱등.** 시작 보고의 event id는 lease id에서 결정적으로 만든다(UUIDv5). 이미 가진 job은 `leaseHandle`을 주어 재진입한다: 기존 핸들 검증(`bound_handle`) → 같은 job·같은 대화 → 두 번째 `claimed` 행·단계·lease 없음, `resumed:true`. 핸들 없는 두 번째 호출은 새 job이 없으면 `job:null`이다. 다른 에이전트의 핸들·끝난 job의 핸들은 거절·409다. | 모델이 재시도해도 한 lease에 시작 보고가 한 번이다. |
-| J5 | **`oort_jobs_claim`에 최근 대화(O4).** 각 job에 J3과 같은 게이트의 `conversation`(`oort_conversation_read`와 같은 모양, 최신 `CONTEXT_WINDOW_DEFAULT`=30행)을 싣는다. 한 호출에서 앞의 5개 job에만 붙인다(claim 한도는 100이고 100×30행은 응답이 아니다). 합성 도구의 메시지 본문은 2 000자에서 잘라 `bodyTruncated:true`로 표시한다(`oort_conversation_read`는 그대로 전체를 준다) — 응답 상한이 30행×2 000자(×5 job)로 닫힌다. 기존 `work.recentMessages`는 job을 큐에 넣을 때 찍은 **스냅샷**이고 `messages:read`와 무관하게 전달되던 기존 동작이라 그대로 둔다. | 행 수는 기존 한도(30)를 재사용한다. |
+| J5 | **`oort_jobs_claim`에 최근 대화(O4).** 각 job에 J3과 같은 게이트의 `conversation`(`oort_conversation_read`와 같은 모양, 최신 `CONTEXT_WINDOW_DEFAULT`=30행)을 싣는다. 한 호출에서 앞의 5개 job에만 붙인다(claim 한도는 100이고 100×30행은 응답이 아니다). 합성 도구의 메시지 본문은 2 000자에서 잘라 `bodyTruncated:true`로 표시한다(`oort_conversation_read`는 그대로 전체를 준다) — 응답 상한이 30행×2 000자(×5 job)로 닫힌다. 기존 `work.recentMessages`는 job을 큐에 넣을 때 찍은 **스냅샷**이고 `messages:read`와 무관하게 전달되던 기존 동작이라 그대로 둔다. → 이 끝 문장은 증보 16이 바꿈(2026-12-13 Accepted): `work.recentMessages`는 `messages:read`가 토큰과 승인 양쪽에 있을 때만 싣는다. | 행 수는 기존 한도(30)를 재사용한다. |
 | J6 | **`oort_inbox_read`의 job 본문(O3) — 확인 결과: 넣지 않는다.** `oort_inbox_read`는 `agent:inbox:read`만 요구하는 순수 읽기이고 이벤트에는 id만 있다(ADR-0200). 본문을 넣으면 `messages:read` 없이 메시지 내용이 나가므로 「새 권한 없음」과 충돌한다. job 본문(`work.prompt`)은 `oort_job_start` 응답이 준다. | 왕복 비용은 inbox→start 한 번으로 이미 줄었고, inbox 본문은 그 위에 더하는 이득이 없다. 결재 문구의 「없으면 포함」 조건은 이 판단으로 닫는다. |
 
 **열지 않는 것.** 새 scope·컬럼·테이블·마이그레이션 없음. 시작 보고가 거절돼도(멈춘·끝난 run) claim은 되돌리지 않고 `started:false`로 알린다. 서버 측 즉시 처리(O1)·도어벨 계약은 바꾸지 않는다. 도구 수는 12 → 13.
@@ -1497,3 +1499,58 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 - 이름 · 핸들 형식 거절은 `display_name_invalid` · `handle_invalid`를 실어요(보낸 본문만 말하고 서버 설정과 무관).
 - 개인(`owner_channels`) 갈래와 확인(confirm) 라우트의 같은 문장에는 코드를 싣지 않아요 — 스위치와 무관한 고정 거절이라 가를 까닭이 없어요.
 - 상태: Accepted (owner 승인, 2026-12-13).
+
+## 증보 16 (2026-12-12, #7030) — 일감 스냅샷은 `messages:read`가 있을 때만
+
+- Status: **Accepted (owner 승인, 2026-12-13)** (2026-12-12 기안, 이슈 `#7030` · 묶음 `v0.1.48`). owner가 지금 구현 그대로 좁은 쪽(합쳐진 뒤 글도 `messages:read`가 없으면 빠짐, 아래 「영향」)을 승인했다. 공개 Agent Port 응답이 좁아지므로 [ADR-0100](0100-decision-governance.md)에 따라 이 Accepted가 구현 칸(`#7030`)의 머지 조건이다.
+
+### 맥락
+
+증보 4 J5는 `oort_jobs_claim`의 최근 대화(`conversation`)를 J3의 게이트(`messages:read` 양쪽 교집합 · 승인 채널 · 멤버십) 아래에 두면서, 일감을 큐에 넣을 때 찍은 스냅샷 `work.recentMessages`는 「`messages:read`와 무관하게 전달되던 기존 동작이라 그대로 둔다」고 적었다. 그래서 `agent:jobs:read`만 승인받고 `messages:read`는 승인받지 않은 연결도 `oort_jobs_claim` · `oort_job_start`로 주변 글 최대 30행을 받는다. 같은 연결이 `oort_conversation_read`로는 그 글을 읽지 못하고 `conversation` 키도 받지 못한다. 스냅샷도 글 본문이라, 이 길이 사람이 끈 읽기 권한을 비켜 간다(#6996 보안 검수 E, #7014가 찾음).
+
+### 무엇이 바뀌나 (전 → 후)
+
+| 무엇 | 전 | 후 |
+|---|---|---|
+| `oort_jobs_claim` · `oort_job_start`의 `work.recentMessages` | `agent:jobs:read`만 있으면 실림(채널 읽기 단계로는 거름, ADR-0229 D3) | 토큰과 승인 **양쪽에** `messages:read`가 있을 때만 실림. 없으면 그 키가 없다 |
+| `work.prompt`(트리거 글) · `channelId` · `triggerMessageId` 등 나머지 `work` 칸 | 실림 | 그대로 실림 |
+| `conversation`(J3 · J5의 실시간 최근 대화) | J3 게이트 | 그대로 |
+| REST 게이트웨이 `payload.recent_messages` · 서버 안 관리형 워커 | — | 이 증보 밖(바뀌지 않음) |
+
+### 결정
+
+- **S1.** `oort_jobs_claim` · `oort_job_start`가 일감을 내줄 때 `work.recentMessages`는 `messages:read`가 토큰과 승인 양쪽에 있을 때만 싣는다. J3이 `conversation`에 쓰는 scope 검사와 같은 낱말(`has_scope`)이다. 판정은 내줄 때마다 지금 값으로 하므로, 큐에 넣은 뒤 `messages:read`가 빠져도 따라간다.
+- **S2.** `messages:read`가 없어도 일감은 전달된다. `work.prompt`(트리거 글)와 그 밖의 `work` 칸은 그대로다 — 일감을 만든 글은 부름을 받은 에이전트가 늘 본다. 거절 · 오류 · 원장 행은 늘지 않는다. 기다리는 일감에 **합쳐진** 뒤 글(아래 「영향」)은 트리거가 아니라 스냅샷으로만 가므로, `messages:read`가 없으면 함께 빠진다.
+- **S3.** 스냅샷이 실릴 때의 거름(ADR-0229 D3 읽는 단계, 팀원 호출의 내용 조건)은 그대로다. 이 증보는 그 앞에 scope 조건 하나를 더할 뿐이다.
+
+### 하지 않는 것
+
+- 새 scope · 도구 · 오류 코드 · 테이블 · 마이그레이션 없음. 도구 설명 글자도 바꾸지 않는다(스냅샷을 약속하는 문장이 없다).
+- REST 게이트웨이(`/gateway/jobs/pending`)와 깨우기 방송, 서버 안 관리형 워커의 모델 문맥은 다루지 않는다(#7014 인계의 열린 줄, 따로 칸).
+- 이미 승인된 연결의 scope를 바꾸지 않는다.
+
+### 불변식
+
+1. `messages:read`가 토큰이나 승인 어느 한쪽에 없으면 `oort_jobs_claim` · `oort_job_start` 응답의 어느 일감에도 `work.recentMessages`가 없다.
+2. 그때도 일감은 전달되고 `work.prompt`는 실린다.
+3. 같은 lease에 `messages:read`가 돌아오면 스냅샷이 다시 실린다(S1의 판정은 내줄 때의 값).
+
+### 되돌리기
+
+`snapshot_scope_held`를 부르는 두 자리(claim · start)를 빼면 증보 4 J5의 끝 문장대로 돌아간다. 결정을 뒤집으면 이 절의 Status와 파일 머리의 증보 16 줄을 고친다.
+
+### 수용 기준 (되돌리면 빨개지는 것)
+
+| # | 시험 | 빨개지는 곳 |
+|---|---|---|
+| ST1 | 격리 PG: 토큰에서 `messages:read`를 뺀 연결의 `oort_jobs_claim` · `oort_job_start`에 `work.recentMessages`가 없고 `conversation`도 없으며 `work.prompt`에 트리거 글이 있다(음성 대조) | claim 자리나 start 자리의 scope 검사를 빼면 빨강 |
+| ST2 | 같은 lease에 `messages:read`를 되돌리면 `oort_job_start`의 `work.recentMessages`에 트리거 글이 있다(양성 대조) | 검사를 늘 거짓으로 만들면 빨강 |
+
+### 영향 — 권한 없이 스냅샷에 기대던 곳 (2026-12-12, `track/engine` `a4ed19178`에서 읽음)
+
+- 웹 · 데스크탑의 연결 승인 기본값(`DEFAULT_HOSTED_SCOPES`)에는 `agent:jobs:read`도 `messages:read`도 없다. 그래서 바뀌는 연결은 사람이 `agent:jobs:read`를 켜고 `messages:read`는 끈 연결뿐이다.
+- 바깥 에이전트 설정 안내(`docs/SELF_HOST_AGENT.md` · `.ko.md`)의 일감 절차는 「`conversation` 키가 없으면 그 채널을 읽을 수 없으니 `work.prompt`를 쓴다」고 적고, `work.recentMessages`를 읽으라고 하지 않는다. preset 파일들에는 scope 묶음이 없다.
+- 저장소 안에서 `recentMessages`를 읽는 곳은 서버와 그 시험뿐이고, 시험 연결은 `messages:read`를 가진다.
+- Hermes 어댑터 · 모의 Hermes · 서버 안 관리형 워커는 REST 게이트웨이나 일감 payload의 `recent_messages`를 읽는다. Agent Port 길이 아니라 이 증보와 닿지 않는다.
+- **합쳐진 글이 스냅샷으로만 가는 길이 셋 있다.** ① 1:1 DM에서 수령 전에 잇따라 보낸 글은 한 턴으로 합쳐지고(감사 `agent.dm.coalesced`), ② 증보 5 W2의 스레드 답글 합치기(감사 `agent.thread_wake.coalesced`)도 그렇다. ③ 증보 5 G2의 승인 카드 대기 중 합치기(감사 `agent.hosted_grant_card.coalesced`)도 스냅샷에 기댄다(2026-12-13 코드로 확인): 대기 중의 다시 부름은 감사 1행만 남기고 run · job을 만들지 않으며(`agent_mentions.rs`의 `in_place_grant_card`), 승인 때 만드는 일감은 `prompt`를 처음 부른 글로 두고 최근 대화를 승인 시점의 방에서 새로 읽어 스냅샷에 넣는다(같은 파일의 `enqueue_granted_mention_job_in_tx`, 시험 `hosted_inplace_grant_conformance_pg.rs`의 「the coalesced call is read on the first turn」). 세 경우 모두 일감의 `prompt`는 첫 글이고, 뒤 글은 큐 스냅샷(과 J3 게이트의 `conversation`)에만 있다. 받은함 이벤트에는 id만 있다. 그래서 `messages:read`가 없는 연결은 이 증보 뒤로 합쳐진 뒤 글을 받지 못한다(전에는 스냅샷으로 받았다). 증보 5 W2의 「수령 때 최근 대화(J5)로 함께 읽힌다」와 G2의 「그 멘션은 승인 뒤 첫 job의 최근 대화(J5)로 읽힌다」는 `messages:read`가 있는 연결에서만 참이 된다. 합쳐진 글을 트리거처럼 늘 남기지는 않는다 — owner가 지금 구현 그대로 더 좁은 쪽을 승인했다(2026-12-13).
+- 저장소 밖에서 Agent Port를 쓰는 에이전트가 `messages:read` 없이 `work.recentMessages`에 기대고 있었는지는 저장소로 알 수 없다. 그런 연결은 `work.prompt`만 받는다.
