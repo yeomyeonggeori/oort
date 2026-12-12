@@ -103,7 +103,9 @@ async fn start(pool: PgPool, server: Server) -> String {
         environment: "local".to_string(),
     })
     .with_default_identity_seat_enabled(server.seat);
-    serve_state_with_connect_info(state).await
+    // The team key is sealed by the worker's seal door since #6665; with no sealer attached the
+    // save answers 503 `model_vault_sealer_unavailable`. Attached only when `master_key` is set.
+    serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await
 }
 
 /// The instance-global key rows and any worker job another test left behind: this suite judges
