@@ -10,9 +10,11 @@
 //! ```
 //!
 //! The provider is a counting script: 「model calls 0」 is the number of requests it saw, not the
-//! fact that it is a fake. The default identity is seated the provisional way
-//! (`kometto_scripted::is_default_identity_in_tx`): the team AI switched on by the shipped
-//! function, then given the handle `kometto` — what the seating issue does for a new workspace.
+//! fact that it is a fake. The default identity is seated the way the seating (#6772) leaves it: the
+//! team AI switched on by the shipped function, given the handle `kometto` and the name 「코메토」,
+//! and named by the server-written key `team_ai::SETTINGS_DEFAULT_IDENTITY_KEY`. Only the key
+//! decides (`kometto_scripted::is_default_identity_in_tx` → `kometto_persona`'s settings-key rule);
+//! the handle and the name are seated too so the other tests read like a real workspace.
 //!
 //! | test | acceptance | revert that makes it red |
 //! |---|---|---|
@@ -23,6 +25,8 @@
 //! | `a_stored_key_that_cannot_be_opened_is_a4_and_a_wrong_master_key_reads_as_no_ai` | 7 | answer `VAULT_CLOSED_SOURCE` with A3 in `sleeping_line_for_source` |
 //! | `other_agents_and_agent_authors_get_no_kometto_line` | 9 · 10 | drop the person check in `settle_scripted_turn_in_tx` (the agent-author half), or widen `is_default_identity_in_tx` to every team AI (the old-helper half). The 「another agent called」 half rests on the send route queuing a job for the called agent only — it is a regression check, not a guard of this change |
 //! | `a_model_answer_carries_no_mark` | 4 (model side) | put the mark on a model answer |
+//! | `a_team_ai_that_only_holds_the_handle_does_not_speak_from_the_list` | KM-V1 (#6772) | judge the default identity by the handle `kometto` instead of the settings keys, or by the team AI key alone |
+//! | `a_renamed_default_identity_still_speaks_from_the_list` | KM-V1 (#6772) | judge the default identity by the handle `kometto` instead of the settings keys |
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
@@ -47,10 +51,12 @@ use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
 };
 use momo_workspace_actions::kometto_scripted::{
-    scripted_body, ScriptedLine, SlotValues, DEFAULT_IDENTITY_HANDLE, KOMETTO_SCRIPTED_SOURCE,
-    SCRIPTED_SKIPPED_ACTION, SCRIPTED_THROTTLED_ACTION, SLOT_VALUE_MAX_CHARS,
+    scripted_body, ScriptedLine, SlotValues, KOMETTO_SCRIPTED_SOURCE, SCRIPTED_SKIPPED_ACTION,
+    SCRIPTED_THROTTLED_ACTION, SLOT_VALUE_MAX_CHARS,
 };
-use momo_workspace_actions::team_ai;
+use momo_workspace_actions::team_ai::{
+    self, DEFAULT_IDENTITY_HANDLE, SETTINGS_DEFAULT_IDENTITY_KEY, SETTINGS_MEMBER_KEY,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -142,7 +148,8 @@ async fn join(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uuid) {
 }
 
 /// A workspace with an owner, an admin, a plain member, a guest, and the team AI switched on by the
-/// shipped function — then seated as the default identity when `seat_default` (handle `kometto`).
+/// shipped function — then seated as the default identity when `seat_default` (handle `kometto`,
+/// name 「코메토」, and the server-written default-identity key naming it).
 /// One public **default** channel (found by its mark, as the welcome finds it) with everyone in it.
 async fn seed(su: &PgPool, pool: &PgPool, seat_default: bool) -> Tenant {
     let workspace_id = Uuid::new_v4();
@@ -178,6 +185,16 @@ async fn seed(su: &PgPool, pool: &PgPool, seat_default: bool) -> Tenant {
         .execute(su)
         .await
         .expect("seat the default identity");
+        sqlx::query(
+            "UPDATE workspace SET settings = settings || jsonb_build_object($2::text, $3::text) \
+              WHERE id = $1",
+        )
+        .bind(workspace_id)
+        .bind(SETTINGS_DEFAULT_IDENTITY_KEY)
+        .bind(agent_id.to_string())
+        .execute(su)
+        .await
+        .expect("the server-written default-identity key");
     }
     let channel_id = Uuid::new_v4();
     sqlx::query(
@@ -1290,5 +1307,114 @@ async fn the_names_in_a_greeting_are_the_current_name_and_an_inert_person_name()
         "the params are the body's value"
     );
     assert_eq!(lines[0].props["scripted"]["params"]["self"], json!("별님"));
+    assert_eq!(script.calls(), 0);
+}
+
+/// The agent's handle and the two server-written settings keys, as stored.
+async fn identity_facts(su: &PgPool, t: &Tenant) -> (String, Option<String>, Option<String>) {
+    sqlx::query_as(
+        "SELECT m.handle, w.settings ->> $3::text, w.settings ->> $4::text \
+           FROM member m JOIN workspace w ON w.id = m.workspace_id \
+          WHERE m.workspace_id = $1 AND m.id = $2",
+    )
+    .bind(t.workspace_id)
+    .bind(t.agent_id)
+    .bind(SETTINGS_MEMBER_KEY)
+    .bind(SETTINGS_DEFAULT_IDENTITY_KEY)
+    .fetch_one(su)
+    .await
+    .expect("identity facts")
+}
+
+async fn set_agent_handle(su: &PgPool, t: &Tenant, handle: &str, display: &str) {
+    let changed = sqlx::query(
+        "UPDATE member SET handle = $3, display_name = $4 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(t.workspace_id)
+    .bind(t.agent_id)
+    .bind(handle)
+    .bind(display)
+    .execute(su)
+    .await
+    .expect("set the agent's handle")
+    .rows_affected();
+    assert_eq!(changed, 1, "exactly the agent's row");
+}
+
+/// KM-V1 (#6772) — the team AI of a workspace whose default-identity key does not name it keeps the
+/// old helper's sentences, even when it holds the handle `kometto` and the name 「코메토」: the handle
+/// is not the judgement.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_team_ai_that_only_holds_the_handle_does_not_speak_from_the_list() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, false).await;
+    set_agent_handle(&su, &t, DEFAULT_IDENTITY_HANDLE, "코메토").await;
+    let (handle, team_ai_key, default_key) = identity_facts(&su, &t).await;
+    assert_eq!(handle, "kometto");
+    assert_eq!(
+        team_ai_key,
+        Some(t.agent_id.to_string()),
+        "it is the team AI"
+    );
+    assert_eq!(default_key, None, "no default-identity key");
+    let script = Script::new(vec![]);
+    let clock = TestClock::new();
+    let w = worker_with(script.clone(), &clock).await;
+
+    welcome(&pool, &t, t.owner_id).await;
+    drain(&w).await;
+    mention(&pool, &t, t.agent_id, t.member_id, None).await;
+    drain(&w).await;
+
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    assert_eq!(lines[0].kind, "text");
+    assert_eq!(lines[0].body.as_deref(), Some(PROVIDER_REQUIRED_BODY));
+    assert_eq!(
+        lines[0].props["source"],
+        json!("agent_worker.welcome.provider_required.v1")
+    );
+    assert_eq!(lines[1].kind, "system");
+    assert_eq!(lines[1].body.as_deref(), Some(team_ai::NO_KEY_SENTENCE));
+    assert!(lines.iter().all(|line| !is_marked(line)), "{lines:#?}");
+    assert_eq!(script.calls(), 0);
+}
+
+/// KM-V1 (#6772) — the default identity whose handle was changed (an admin renamed it) still speaks
+/// from the closed list: the settings keys name it, and the handle is not the judgement.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_renamed_default_identity_still_speaks_from_the_list() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    set_agent_handle(&su, &t, "star-6773", "코메토").await;
+    let (handle, team_ai_key, default_key) = identity_facts(&su, &t).await;
+    assert_eq!(handle, "star-6773");
+    assert_eq!(team_ai_key, Some(t.agent_id.to_string()));
+    assert_eq!(default_key, Some(t.agent_id.to_string()));
+    let script = Script::new(vec![]);
+    let clock = TestClock::new();
+    let w = worker_with(script.clone(), &clock).await;
+
+    welcome(&pool, &t, t.owner_id).await;
+    drain(&w).await;
+    mention(&pool, &t, t.agent_id, t.member_id, None).await;
+    drain(&w).await;
+
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    let numbers: Vec<&str> = lines
+        .iter()
+        .map(|line| line.props["scripted"]["line"].as_str().unwrap_or("-"))
+        .collect();
+    assert_eq!(numbers, vec!["A1", "A3"], "{lines:#?}");
+    assert!(lines.iter().all(is_marked), "{lines:#?}");
+    assert!(lines.iter().all(|line| line.kind == "text"), "{lines:#?}");
     assert_eq!(script.calls(), 0);
 }

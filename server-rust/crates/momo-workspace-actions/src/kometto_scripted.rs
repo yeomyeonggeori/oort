@@ -22,8 +22,8 @@
 //!   goes through the one send path (`channel_seq` bump + `message` + broadcast outbox, the
 //!   caller's transaction).
 //!
-//! Who speaks from this list is decided by [`is_default_identity_in_tx`] — one function, so the
-//! seating issue's value can replace its rule in one place.
+//! Who speaks from this list is decided by [`is_default_identity_in_tx`] — one function, which
+//! calls the seating's settings-key rule (`kometto_persona::is_default_identity_in_tx`) as it is.
 
 use chrono::{DateTime, Utc};
 use momo_db::{DbError, PgConnection};
@@ -46,11 +46,6 @@ pub const SCRIPTED_PROPS_KEY: &str = "scripted";
 /// The longest a place value (the default identity's own name, a person's name) may be, in
 /// characters, after it is made inert ([`inert_slot_value`]).
 pub const SLOT_VALUE_MAX_CHARS: usize = 64;
-
-/// The handle the default identity is seated with (owner-confirmed 2026-12-10, new workspaces
-/// only). **Provisional rule** for [`is_default_identity_in_tx`] until the seating issue lands its
-/// own value; existing workspaces keep `oort-helper` and never match.
-pub const DEFAULT_IDENTITY_HANDLE: &str = "kometto";
 
 /// `props.source` of every scripted message — the mark. Server-owned by its prefix.
 pub const KOMETTO_SCRIPTED_SOURCE: &str = "agent_worker.kometto.scripted.v1";
@@ -483,37 +478,20 @@ pub async fn post_scripted_in_tx(
 }
 
 /// Is `agent_member_id` this workspace's **default identity** — the member that speaks from the
-/// closed list while it has no AI? **The one judgement**: every scripted path asks it, and the
-/// seating issue swaps its rule here.
+/// closed list while it has no AI? **The one judgement**: every scripted path asks it.
 ///
-/// Today's rule: the workspace's team AI (`workspace.settings`, server-written) **and** seated with
-/// [`DEFAULT_IDENTITY_HANDLE`]. A workspace whose helper was turned on before the default identity
-/// existed keeps `oort-helper` and its own sentences; a person's agent that happens to hold the
-/// handle is not the team AI and never matches.
+/// It is the seating's rule, called as it is: `crate::kometto_persona::is_default_identity_in_tx`
+/// (KM-V1) — both server-written `workspace.settings` keys, the default-identity key and the team
+/// AI member key, name `agent_member_id`. Never judged by handle or display name: a team AI that
+/// merely holds the handle `kometto` (a workspace whose helper was turned on before the default
+/// identity existed) keeps its own sentences, and a default identity whose handle was changed still
+/// speaks from the list.
 pub async fn is_default_identity_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<bool, DbError> {
-    if !crate::team_ai::read_state_in_tx(conn, workspace_id)
-        .await?
-        .is_team_ai(agent_member_id)
-    {
-        return Ok(false);
-    }
-    let seated: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-            SELECT 1 FROM member \
-             WHERE workspace_id = $1 AND id = $2 AND kind = 'agent' \
-               AND deleted_at IS NULL AND handle = $3 \
-         )",
-    )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .bind(DEFAULT_IDENTITY_HANDLE)
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(seated)
+    crate::kometto_persona::is_default_identity_in_tx(conn, workspace_id, agent_member_id).await
 }
 
 /// The reader's workspace role, for [`doors_for`] (`None` for someone who is not an active member).
