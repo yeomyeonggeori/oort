@@ -20,6 +20,9 @@ import { SegmentedControl } from "./segmented-control";
 //   (2) 포인터는 전처럼 라벨이 받는다: 칸 가운데에서 맞는 요소가 라디오가 아니라 라벨(또는 그 안)이고, 누르면 그 칸이 골라진다.
 //   (3) 초점 따라가기: 스크롤 상자 아래 밖에 있는 세그먼트에 Tab으로 닿으면 상자가 움직여 고른 칸이 온전히 보이고, Shift+Tab으로
 //       앞 단추에 갔다가 다시 Tab으로 와도 그렇다(설정 › 모양 검수 r3 B-1c의 부품 판).
+//   (4) 비활성 묶음은 반투명(`opacity-50`)이므로, 그때 라벨 안의 아이콘 · 글자는 배치된 요소(`position: relative`)다
+//       (`radio-cover-dimmable`, #7045). 그렇지 않으면 리눅스 크로미엄에서 비활성 묶음이 수리 전과 다른 픽셀로 그려졌다(#7040 · #7045
+//       탐침). 맥에서는 그 차이가 나지 않으므로 픽셀이 아니라 계산된 스타일로 잰다. 모든 상태 · 엔진에서 픽셀은 수리 전과 같아야 한다(허용치 없음).
 // 사보타주: `radio-cover`의 라디오를 `sr-only` 기하로 바꾸면 (3)이 붉고, `pointer-events: none`을 걷으면 (2)가 붉고, 라벨의
 // `position: relative`를 걷으면 (1)의 상자 단정과 (3)이 붉다.
 // =============================================================================
@@ -56,9 +59,12 @@ function markupOf(disabled: boolean): string {
   return html;
 }
 
-/** 수리 전 판: 라벨에서 `radio-cover`를 빼고 라디오에 `sr-only`를 단다. */
+/** 수리 전 판: 라벨에서 `radio-cover` · `radio-cover-dimmable`을 빼고 라디오에 `sr-only`를 단다. */
 function legacyOf(html: string): string {
-  const out = html.replaceAll("radio-cover ", "").replaceAll('<input type="radio"', '<input class="sr-only" type="radio"');
+  const out = html
+    .replaceAll("radio-cover-dimmable ", "")
+    .replaceAll("radio-cover ", "")
+    .replaceAll('<input type="radio"', '<input class="sr-only" type="radio"');
   if (out === html || out.includes("radio-cover")) throw new Error("수리 전 판을 만들지 못했다: 마크업 모양이 바뀌었다");
   return out;
 }
@@ -75,10 +81,7 @@ html, body { margin: 0; }
 </style></head><body class="bg-canvas text-ink">${body}</body></html>`;
 }
 
-/**
- * 두 스크린숏이 어디서 얼마나 다른지(#7022): 다른 픽셀 수 · 채널 차이의 최댓값 · 다른 픽셀을 감싸는 상자. 실패 글에 붙이고, 아래 허용치(#7031)를
- * 가리는 데 쓴다. 허용치 밖의 판정은 그대로 같은 픽셀이다.
- */
+/** 두 스크린숏이 어디서 얼마나 다른지(#7022): 다른 픽셀 수 · 채널 차이의 최댓값 · 다른 픽셀을 감싸는 상자. 실패 글에 붙인다. */
 async function pixelDiff(p: Page, a: Buffer, b: Buffer): Promise<{ count: number; max: number; text: string }> {
   return p.evaluate(async ([left, right]) => {
     const pixels = async (src: string) => {
@@ -113,18 +116,6 @@ async function pixelDiff(p: Page, a: Buffer, b: Buffer): Promise<{ count: number
     return { count, max, text: `(다른 픽셀 ${count}/${x.width * x.height} · 최대 차이 ${max} · 상자 x${box.l}~${box.r} y${box.t}~${box.b})` };
   }, [a.toString("base64"), b.toString("base64")] as const);
 }
-
-/**
- * 비활성 · 쉼/가리킴에만 두는 허용치(#7031). 리눅스 CI 크로미엄(#7018 브라우저 잡)에서만 비활성 묶음(`opacity-50`) 아래 쉼 · 가리킴
- * 넷이 수리 전과 달랐다: 다른 픽셀 9531 · 9531 · 10370 · 10517 / 23040, 최대 채널 차이 33 · 33 · 27 · 27(라이트 · 다크), 차이 상자는
- * 컨트롤 폭 전체(x16~343)에 위아래로 컨트롤(y16~47) 밖까지(라이트 y14~63 · 다크 y7~63). 같은 잡에서 비활성 눌림 · 모든 활성 상태 · 칸 상자는
- * 같았다. 맥 크로미엄에서는 대체 글꼴 · GPU 끔 · 소프트웨어 래스터 · 시험 차례를 바꿔 재도 차이 0이라(#7040) 원인은 아직 재지 못했다.
- * 허용치는 리눅스 크로미엄에서만 쓰고, 잰 값 하나하나의 1.5배 안(13000 ≤ 1.5 × 9531, 40 ≤ 1.5 × 27)이다. 활성 · 초점 · 비활성 눌림은 그대로
- * 같은 픽셀이어야 한다.
- */
-const DISABLED_REST_TOLERANCE = { pixels: 13_000, channel: 40 } as const;
-/** 허용치는 잰 곳(리눅스 크로미엄)에만 둔다: 맥 두 엔진과 WebKit은 차이 0이라 그대로 같은 픽셀을 요구한다. */
-const LINUX_CHROMIUM = (engine: string) => engine === "chromium" && process.platform === "linux";
 
 describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 수리)", () => {
   it.skipIf(ENGINES.length === 0)(
@@ -161,8 +152,15 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                 const boxes = await p.evaluate(() =>
                   [...document.querySelectorAll("#host label")].map((l) => {
                     const r = l.getBoundingClientRect();
-                    const i = l.querySelector("input")!.getBoundingClientRect();
-                    return { label: [r.x, r.y, r.width, r.height], input: [i.x, i.y, i.width, i.height] };
+                    const input = l.querySelector("input")!;
+                    const i = input.getBoundingClientRect();
+                    const s = getComputedStyle(input);
+                    return {
+                      label: [r.x, r.y, r.width, r.height],
+                      input: [i.x, i.y, i.width, i.height],
+                      look: { display: s.display, visibility: s.visibility },
+                      content: [...l.children].filter((c) => c !== input).map((c) => getComputedStyle(c).position),
+                    };
                   })
                 );
                 const rest = await host.screenshot({ animations: "disabled" });
@@ -190,20 +188,18 @@ describe("세그먼트 컨트롤의 라디오가 칸을 덮는다 (#5783 구조 
                   compared += 1;
                   if (!a[state].equals(b[state])) {
                     const diff = await pixelDiff(p, a[state], b[state]);
-                    const tolerated =
-                      LINUX_CHROMIUM(engine) &&
-                      kind === "disabled" &&
-                      (state === "rest" || state === "hover") &&
-                      diff.count <= DISABLED_REST_TOLERANCE.pixels &&
-                      diff.max <= DISABLED_REST_TOLERANCE.channel;
-                    if (tolerated) console.info(`[#7031] ${at} ${kind} ${state}: 허용치 안의 픽셀 차이 ${diff.text}`);
-                    else problems.push(`${at} ${kind} ${state}: 수리 전과 픽셀이 다르다 ${diff.text}`);
+                    problems.push(`${at} ${kind} ${state}: 수리 전과 픽셀이 다르다 ${diff.text}`);
                   }
                 }
                 a.boxes.forEach((box, n) => {
                   const old = b.boxes[n]!;
                   if (box.label.some((v, k) => Math.abs(v - old.label[k]!) > 0.01)) problems.push(`${at} ${kind} 칸 ${n}: 자리·크기가 수리 전과 다르다 ${JSON.stringify(box.label)} ≠ ${JSON.stringify(old.label)}`);
                   if (box.input.some((v, k) => Math.abs(v - box.label[k]!) > 0.01)) problems.push(`${at} ${kind} 칸 ${n}: 라디오 상자 ${JSON.stringify(box.input)}가 칸 ${JSON.stringify(box.label)}과 다르다`);
+                  // (4) 비활성일 때 라벨 내용(아이콘 · 글자)은 배치된 요소다(#7045). 활성일 때는 전처럼 배치되지 않는다. 라디오는 어느 쪽이든
+                  // 접근성 트리에서 빠지는 감추기(`display: none` · `visibility: hidden`)를 쓰지 않는다.
+                  const want = kind === "disabled" ? "relative" : "static";
+                  if (box.content.length === 0 || box.content.some((pos) => pos !== want)) problems.push(`${at} ${kind} 칸 ${n}: 라벨 내용의 position이 ${JSON.stringify(box.content)}(기대 ${want})`);
+                  if (box.look.display === "none" || box.look.visibility !== "visible") problems.push(`${at} ${kind} 칸 ${n}: 라디오가 접근성 트리에서 빠지는 감추기 ${JSON.stringify(box.look)}`);
                 });
               }
 
