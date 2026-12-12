@@ -89,7 +89,7 @@
   "hostedAgents.entry.request": "申請加入",
   "hostedAgents.entry.otherOwner": "{owner} 的個人代理程式 · 僅擁有者可申請",
   "hostedAgents.entry.channelLead": "連接後可申請加入 #{channel}。",
-  "hostedAgents.entry.connected": "現在可以私訊 {agent} (@{handle})。頻道內須先核准加入。",
+  "hostedAgents.entry.connected": "現在可以私訊 {agent} (@{handle})。頻道內須先核准加入。{agentJosa, select, other {}}",
   "hostedAgents.entry.channelNext": "申請加入 #{channel}？",
   "hostedAgents.entry.channelApproval": "此頻道內的工作區管理員核准後即可加入。起初只有你能呼叫。",
   "hostedAgents.entry.channelAction": "申請加入 #{channel}",
@@ -135,8 +135,6 @@
   "hostedAgents.entry.slashHint": "連接我的代理程式 · 不會傳送訊息",
   "hostedAgents.entry.opening": "正在開啟",
   "hostedAgents.entry.openFailed": "無法開啟私訊。已連接。請檢查網路後重試。",
-  "hostedAgents.entry.reply": "我無法代你連接。輸入 @，選擇清單底部的「連接我的代理程式」即可開始。",
-  "hostedAgents.entry.suggested": "@kometto 的建議",
   "hostedAgents.entry.cardDetail": "連接你在其他服務使用的代理程式。",
   "hostedAgents.entry.otherSuggestion": "已向 {member} 建議「連接外部代理程式」卡片",
   "hostedAgents.entry.desktop": "請在桌面版操作",
@@ -157,10 +155,8 @@
   "hostedAgents.entry.teamHint": "團隊共用的連線仍在 AI 頁面的「外部連線」建立。",
   "hostedAgents.entry.registration": "成員個人外部連線註冊",
   "hostedAgents.entry.memberHint": "由擁有者和管理員新增頻道成員。你可以申請加入自己的代理程式。",
-  "hostedAgents.entry.disabledReply": "現在無法連接。此工作區已關閉成員個人外部連線註冊，擁有者或管理員可以啟用。",
   "hostedAgents.entry.lockedCard": "擁有者或管理員啟用後即可在此開始。",
-  "hostedAgents.entry.guestReply": "訪客無法連接代理程式。成為工作區正式成員後即可連接。",
   "hostedAgents.entry.offline": "目前離線，無法開始連接。",
   "hostedAgents.entry.teamAi": "團隊 AI",
-  "hostedAgents.entry.requestLabel": "申請將 {agent} 加入頻道"
+  "hostedAgents.entry.requestLabel": "申請將 {agent} 加入頻道{agentJosa, select, other {}}"
 }

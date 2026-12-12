@@ -18698,7 +18698,33 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ")는 지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요."
+      "value": ")"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요."
     }
   ],
   "hostedAgents.entry.current": [
@@ -18735,12 +18761,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 워크스페이스는 멤버의 개인 바깥 연결 등록을 꺼 뒀어요. 소유자·관리자가 켜면 연결할 수 있어요."
-    }
-  ],
-  "hostedAgents.entry.disabledReply": [
-    {
-      "type": 0,
-      "value": "지금은 연결할 수 없어요. 이 워크스페이스는 멤버의 개인 바깥 연결 등록을 꺼 뒀고, 소유자·관리자가 켤 수 있어요."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -18809,12 +18829,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와서 이 채널에 추가를 요청할 수 있어요."
-    }
-  ],
-  "hostedAgents.entry.guestReply": [
-    {
-      "type": 0,
-      "value": "게스트는 에이전트를 연결할 수 없어요. 워크스페이스의 정식 멤버가 되면 그때 연결할 수 있어요."
     }
   ],
   "hostedAgents.entry.guests": [
@@ -19111,12 +19125,6 @@ export const catalog: MessageCatalog = {
       "value": "멤버의 개인 바깥 연결 등록"
     }
   ],
-  "hostedAgents.entry.reply": [
-    {
-      "type": 0,
-      "value": "연결은 제가 대신 할 수 없어요. @를 쳐서 목록 맨 아래의 「내 에이전트 연결」을 누르면 직접 시작할 수 있어요."
-    }
-  ],
   "hostedAgents.entry.request": [
     {
       "type": 0,
@@ -19139,6 +19147,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
     },
     {
       "type": 0,
@@ -19255,12 +19285,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 에이전트 연결 · 메시지로 보내지 않아요"
-    }
-  ],
-  "hostedAgents.entry.suggested": [
-    {
-      "type": 0,
-      "value": "@kometto가 제안했어요"
     }
   ],
   "hostedAgents.entry.teamAi": [

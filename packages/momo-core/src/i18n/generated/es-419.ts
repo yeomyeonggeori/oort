@@ -3173,6 +3173,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ") por mensaje directo. En canales, espera la aprobación."
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.current": [
@@ -3209,12 +3218,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este espacio desactivó las conexiones externas personales. Podrás conectarte cuando un propietario o administrador las active."
-    }
-  ],
-  "hostedAgents.entry.disabledReply": [
-    {
-      "type": 0,
-      "value": "Ahora no puedes conectarte. El espacio desactivó las conexiones externas personales. Un propietario o administrador puede activarlas."
     }
   ],
   "hostedAgents.entry.dmAction": [
@@ -3270,12 +3273,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puedes conectar tu agente de otro servicio y solicitar agregarlo a este canal."
-    }
-  ],
-  "hostedAgents.entry.guestReply": [
-    {
-      "type": 0,
-      "value": "Los invitados no pueden conectar agentes. Podrás hacerlo cuando seas miembro pleno del espacio."
     }
   ],
   "hostedAgents.entry.guests": [
@@ -3558,12 +3555,6 @@ export const catalog: MessageCatalog = {
       "value": "Conexiones externas personales de miembros"
     }
   ],
-  "hostedAgents.entry.reply": [
-    {
-      "type": 0,
-      "value": "No puedo conectarlo por ti. Escribe @ y elige «Conectar mi agente» al final de la lista."
-    }
-  ],
   "hostedAgents.entry.request": [
     {
       "type": 0,
@@ -3594,6 +3585,15 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " al canal"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.requestTitle": [
@@ -3688,12 +3688,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Conectar mi agente · No se enviará un mensaje"
-    }
-  ],
-  "hostedAgents.entry.suggested": [
-    {
-      "type": 0,
-      "value": "Sugerencia de @kometto"
     }
   ],
   "hostedAgents.entry.teamAi": [

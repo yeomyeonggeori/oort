@@ -89,7 +89,7 @@
   "hostedAgents.entry.request": "Solicitar incorporación",
   "hostedAgents.entry.otherOwner": "Agente personal de {owner} · Solo su titular puede solicitarlo",
   "hostedAgents.entry.channelLead": "Después podrás solicitar agregar tu agente a #{channel}.",
-  "hostedAgents.entry.connected": "Ya puedes hablar con {agent} (@{handle}) por mensaje directo. En canales, espera la aprobación.",
+  "hostedAgents.entry.connected": "Ya puedes hablar con {agent} (@{handle}) por mensaje directo. En canales, espera la aprobación.{agentJosa, select, other {}}",
   "hostedAgents.entry.channelNext": "¿Solicitar agregar tu agente a #{channel}?",
   "hostedAgents.entry.channelApproval": "Se agregará cuando lo apruebe un administrador del espacio en este canal. Al principio solo tú podrás llamarlo.",
   "hostedAgents.entry.channelAction": "Solicitar incorporación a #{channel}",
@@ -135,8 +135,6 @@
   "hostedAgents.entry.slashHint": "Conectar mi agente · No se enviará un mensaje",
   "hostedAgents.entry.opening": "Abriendo",
   "hostedAgents.entry.openFailed": "No se pudo abrir el chat privado. El agente está conectado. Revisa tu red e inténtalo de nuevo.",
-  "hostedAgents.entry.reply": "No puedo conectarlo por ti. Escribe @ y elige «Conectar mi agente» al final de la lista.",
-  "hostedAgents.entry.suggested": "Sugerencia de @kometto",
   "hostedAgents.entry.cardDetail": "Conecta tu agente de otro servicio.",
   "hostedAgents.entry.otherSuggestion": "Se sugirió la tarjeta «Conectar un agente externo» a {member}",
   "hostedAgents.entry.desktop": "Usa la aplicación de escritorio",
@@ -157,10 +155,8 @@
   "hostedAgents.entry.teamHint": "Crea conexiones para todo el equipo en Conexiones externas de la pantalla de IA como antes.",
   "hostedAgents.entry.registration": "Conexiones externas personales de miembros",
   "hostedAgents.entry.memberHint": "Los propietarios y administradores agregan miembros al canal. Puedes solicitar agregar a tu agente.",
-  "hostedAgents.entry.disabledReply": "Ahora no puedes conectarte. El espacio desactivó las conexiones externas personales. Un propietario o administrador puede activarlas.",
   "hostedAgents.entry.lockedCard": "Podrás empezar aquí cuando un propietario o administrador lo active.",
-  "hostedAgents.entry.guestReply": "Los invitados no pueden conectar agentes. Podrás hacerlo cuando seas miembro pleno del espacio.",
   "hostedAgents.entry.offline": "No tienes conexión y no puedes empezar ahora.",
   "hostedAgents.entry.teamAi": "IA del equipo",
-  "hostedAgents.entry.requestLabel": "Solicitar agregar a {agent} al canal"
+  "hostedAgents.entry.requestLabel": "Solicitar agregar a {agent} al canal{agentJosa, select, other {}}"
 }

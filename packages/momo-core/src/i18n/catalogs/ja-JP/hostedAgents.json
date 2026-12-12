@@ -89,7 +89,7 @@
   "hostedAgents.entry.request": "追加を申請",
   "hostedAgents.entry.otherOwner": "{owner} さんの個人エージェント · 所有者のみ申請できます",
   "hostedAgents.entry.channelLead": "接続後、#{channel} への追加申請に進みます。",
-  "hostedAgents.entry.connected": "{agent}（@{handle}）を今すぐ1対1で呼べます。チャンネルでは追加承認後に呼べます。",
+  "hostedAgents.entry.connected": "{agent}（@{handle}）を今すぐ1対1で呼べます。チャンネルでは追加承認後に呼べます。{agentJosa, select, other {}}",
   "hostedAgents.entry.channelNext": "#{channel} への追加を申請しますか？",
   "hostedAgents.entry.channelApproval": "このチャンネルのワークスペース管理者が承認すると参加します。最初は自分だけが呼べます。",
   "hostedAgents.entry.channelAction": "#{channel} への追加を申請",
@@ -135,8 +135,6 @@
   "hostedAgents.entry.slashHint": "自分のエージェントを接続 · メッセージは送信しません",
   "hostedAgents.entry.opening": "開いています",
   "hostedAgents.entry.openFailed": "1対1を開けませんでした。接続は完了しました。ネットワークを確認して再試行してください。",
-  "hostedAgents.entry.reply": "代わりに接続はできません。@ を入力し、一覧の一番下の「自分のエージェントを接続」を押してください。",
-  "hostedAgents.entry.suggested": "@kometto からの提案",
   "hostedAgents.entry.cardDetail": "他のサービスで使う自分のエージェントを接続します。",
   "hostedAgents.entry.otherSuggestion": "{member} に「外部エージェントを接続」カードを提案しました",
   "hostedAgents.entry.desktop": "デスクトップで操作",
@@ -157,10 +155,8 @@
   "hostedAgents.entry.teamHint": "チーム全員が呼べる接続はこれまでどおり AI 画面の「外部接続」で作成します。",
   "hostedAgents.entry.registration": "メンバーの個人外部接続の登録",
   "hostedAgents.entry.memberHint": "メンバーを追加できるのは所有者と管理者です。自分のエージェントの追加は申請できます。",
-  "hostedAgents.entry.disabledReply": "今は接続できません。このワークスペースではメンバーの個人外部接続の登録が無効です。所有者か管理者が有効にできます。",
   "hostedAgents.entry.lockedCard": "所有者か管理者が有効にするとここから開始できます。",
-  "hostedAgents.entry.guestReply": "ゲストはエージェントを接続できません。ワークスペースの正式メンバーになると接続できます。",
   "hostedAgents.entry.offline": "オフラインのため今は接続を開始できません。",
   "hostedAgents.entry.teamAi": "チームAI",
-  "hostedAgents.entry.requestLabel": "{agent} のチャンネルへの追加を申請"
+  "hostedAgents.entry.requestLabel": "{agent}をチャンネルに追加するよう申請{agentJosa, select, other {}}"
 }

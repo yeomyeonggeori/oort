@@ -89,7 +89,7 @@
   "hostedAgents.entry.request": "申请添加",
   "hostedAgents.entry.otherOwner": "{owner} 的个人智能体 · 仅所有者可申请",
   "hostedAgents.entry.channelLead": "连接后可申请加入 #{channel}。",
-  "hostedAgents.entry.connected": "现在可以私聊 {agent} (@{handle})。频道内需先获准添加。",
+  "hostedAgents.entry.connected": "现在可以私聊 {agent} (@{handle})。频道内需先获准添加。{agentJosa, select, other {}}",
   "hostedAgents.entry.channelNext": "申请加入 #{channel}？",
   "hostedAgents.entry.channelApproval": "此频道内的工作区管理员批准后即可加入。最初只有你能调用。",
   "hostedAgents.entry.channelAction": "申请加入 #{channel}",
@@ -135,8 +135,6 @@
   "hostedAgents.entry.slashHint": "连接我的智能体 · 不会发送消息",
   "hostedAgents.entry.opening": "正在打开",
   "hostedAgents.entry.openFailed": "无法打开私聊。已连接。请检查网络后重试。",
-  "hostedAgents.entry.reply": "我无法代你连接。输入 @，选择列表底部的“连接我的智能体”即可开始。",
-  "hostedAgents.entry.suggested": "@kometto 的建议",
   "hostedAgents.entry.cardDetail": "连接你在其他服务中使用的智能体。",
   "hostedAgents.entry.otherSuggestion": "已向 {member} 推荐“连接外部智能体”卡片",
   "hostedAgents.entry.desktop": "请在桌面端操作",
@@ -157,10 +155,8 @@
   "hostedAgents.entry.teamHint": "团队共用的连接仍在 AI 页面的“外部连接”中创建。",
   "hostedAgents.entry.registration": "成员个人外部连接注册",
   "hostedAgents.entry.memberHint": "由所有者和管理员添加频道成员。你可以申请添加自己的智能体。",
-  "hostedAgents.entry.disabledReply": "现在无法连接。此工作区已关闭成员个人外部连接注册，所有者或管理员可以启用。",
   "hostedAgents.entry.lockedCard": "所有者或管理员启用后即可在此开始。",
-  "hostedAgents.entry.guestReply": "访客无法连接智能体。成为工作区正式成员后即可连接。",
   "hostedAgents.entry.offline": "当前离线，无法开始连接。",
   "hostedAgents.entry.teamAi": "团队 AI",
-  "hostedAgents.entry.requestLabel": "申请将 {agent} 添加到频道"
+  "hostedAgents.entry.requestLabel": "申请将 {agent} 添加到频道{agentJosa, select, other {}}"
 }

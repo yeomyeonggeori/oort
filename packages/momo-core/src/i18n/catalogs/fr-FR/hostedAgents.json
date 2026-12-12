@@ -89,7 +89,7 @@
   "hostedAgents.entry.request": "Demander l’ajout",
   "hostedAgents.entry.otherOwner": "Agent personnel de {owner} · Seul son propriétaire peut faire la demande",
   "hostedAgents.entry.channelLead": "Vous pourrez ensuite demander l’ajout à #{channel}.",
-  "hostedAgents.entry.connected": "Vous pouvez contacter {agent} (@{handle}) en privé. Dans un canal, attendez l’approbation de l’ajout.",
+  "hostedAgents.entry.connected": "Vous pouvez contacter {agent} (@{handle}) en privé. Dans un canal, attendez l’approbation de l’ajout.{agentJosa, select, other {}}",
   "hostedAgents.entry.channelNext": "Demander l’ajout à #{channel} ?",
   "hostedAgents.entry.channelApproval": "Un administrateur de l’espace présent dans ce canal doit approuver l’ajout. Au début, vous seul pourrez appeler l’agent.",
   "hostedAgents.entry.channelAction": "Demander l’ajout à #{channel}",
@@ -135,8 +135,6 @@
   "hostedAgents.entry.slashHint": "Connecter mon agent · Aucun message envoyé",
   "hostedAgents.entry.opening": "Ouverture en cours",
   "hostedAgents.entry.openFailed": "Impossible d’ouvrir la conversation privée. L’agent est connecté. Vérifiez le réseau et réessayez.",
-  "hostedAgents.entry.reply": "Je ne peux pas le connecter à votre place. Tapez @ et choisissez « Connecter mon agent » en bas de la liste.",
-  "hostedAgents.entry.suggested": "Suggestion de @kometto",
   "hostedAgents.entry.cardDetail": "Connectez votre agent externe.",
   "hostedAgents.entry.otherSuggestion": "Fiche « Connecter un agent externe » proposée à {member}",
   "hostedAgents.entry.desktop": "Utilisez l’application de bureau",
@@ -157,10 +155,8 @@
   "hostedAgents.entry.teamHint": "Créez comme avant les connexions de toute l’équipe dans Connexions externes sur l’écran IA.",
   "hostedAgents.entry.registration": "Connexions externes personnelles des membres",
   "hostedAgents.entry.memberHint": "Les propriétaires et administrateurs ajoutent les membres au canal. Vous pouvez demander l’ajout de votre agent.",
-  "hostedAgents.entry.disabledReply": "Connexion impossible pour le moment. Cet espace a désactivé les connexions externes personnelles. Un propriétaire ou administrateur peut les activer.",
   "hostedAgents.entry.lockedCard": "Vous pourrez commencer ici après activation par un propriétaire ou administrateur.",
-  "hostedAgents.entry.guestReply": "Les invités ne peuvent pas connecter d’agent. Vous pourrez le faire une fois membre à part entière de l’espace.",
   "hostedAgents.entry.offline": "Vous êtes hors ligne et ne pouvez pas lancer la connexion.",
   "hostedAgents.entry.teamAi": "IA d’équipe",
-  "hostedAgents.entry.requestLabel": "Demander l’ajout de {agent} au canal"
+  "hostedAgents.entry.requestLabel": "Demander l’ajout de {agent} au canal{agentJosa, select, other {}}"
 }

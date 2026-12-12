@@ -2537,7 +2537,6 @@ export const messageKeys = [
   "hostedAgents.entry.detail",
   "hostedAgents.entry.disabledAdmin",
   "hostedAgents.entry.disabledMember",
-  "hostedAgents.entry.disabledReply",
   "hostedAgents.entry.dmAction",
   "hostedAgents.entry.dmDetail",
   "hostedAgents.entry.dmHint",
@@ -2545,7 +2544,6 @@ export const messageKeys = [
   "hostedAgents.entry.dmNext",
   "hostedAgents.entry.empty",
   "hostedAgents.entry.emptyDetail",
-  "hostedAgents.entry.guestReply",
   "hostedAgents.entry.guests",
   "hostedAgents.entry.guideCard",
   "hostedAgents.entry.guideChannel",
@@ -2577,7 +2575,6 @@ export const messageKeys = [
   "hostedAgents.entry.phoneRequest",
   "hostedAgents.entry.phoneSuggested",
   "hostedAgents.entry.registration",
-  "hostedAgents.entry.reply",
   "hostedAgents.entry.request",
   "hostedAgents.entry.requestDetail",
   "hostedAgents.entry.requester",
@@ -2592,7 +2589,6 @@ export const messageKeys = [
   "hostedAgents.entry.settings",
   "hostedAgents.entry.slash",
   "hostedAgents.entry.slashHint",
-  "hostedAgents.entry.suggested",
   "hostedAgents.entry.teamAi",
   "hostedAgents.entry.teamHint",
   "hostedAgents.entry.title",
@@ -9863,6 +9859,7 @@ export const argumentSpecs = {
   "hostedAgents.entry.channelTitle": {},
   "hostedAgents.entry.connected": {
     "agent": "string",
+    "agentJosa": "string",
     "handle": "string"
   },
   "hostedAgents.entry.current": {},
@@ -9871,7 +9868,6 @@ export const argumentSpecs = {
   "hostedAgents.entry.detail": {},
   "hostedAgents.entry.disabledAdmin": {},
   "hostedAgents.entry.disabledMember": {},
-  "hostedAgents.entry.disabledReply": {},
   "hostedAgents.entry.dmAction": {
     "agent": "string",
     "agentJosa": "string"
@@ -9882,7 +9878,6 @@ export const argumentSpecs = {
   "hostedAgents.entry.dmNext": {},
   "hostedAgents.entry.empty": {},
   "hostedAgents.entry.emptyDetail": {},
-  "hostedAgents.entry.guestReply": {},
   "hostedAgents.entry.guests": {},
   "hostedAgents.entry.guideCard": {},
   "hostedAgents.entry.guideChannel": {},
@@ -9936,12 +9931,12 @@ export const argumentSpecs = {
   },
   "hostedAgents.entry.phoneSuggested": {},
   "hostedAgents.entry.registration": {},
-  "hostedAgents.entry.reply": {},
   "hostedAgents.entry.request": {},
   "hostedAgents.entry.requestDetail": {},
   "hostedAgents.entry.requester": {},
   "hostedAgents.entry.requestLabel": {
-    "agent": "string"
+    "agent": "string",
+    "agentJosa": "string"
   },
   "hostedAgents.entry.requestTitle": {
     "agent": "string",
@@ -9959,7 +9954,6 @@ export const argumentSpecs = {
   "hostedAgents.entry.settings": {},
   "hostedAgents.entry.slash": {},
   "hostedAgents.entry.slashHint": {},
-  "hostedAgents.entry.suggested": {},
   "hostedAgents.entry.teamAi": {},
   "hostedAgents.entry.teamHint": {},
   "hostedAgents.entry.title": {},
@@ -17830,14 +17824,13 @@ export interface MessageArgs {
   "hostedAgents.entry.channelLead": { channel: string };
   "hostedAgents.entry.channelNext": { channel: string };
   "hostedAgents.entry.channelTitle": Record<string, never>;
-  "hostedAgents.entry.connected": { agent: string; handle: string };
+  "hostedAgents.entry.connected": { agent: string; agentJosa: string; handle: string };
   "hostedAgents.entry.current": Record<string, never>;
   "hostedAgents.entry.decision": Record<string, never>;
   "hostedAgents.entry.desktop": Record<string, never>;
   "hostedAgents.entry.detail": Record<string, never>;
   "hostedAgents.entry.disabledAdmin": Record<string, never>;
   "hostedAgents.entry.disabledMember": Record<string, never>;
-  "hostedAgents.entry.disabledReply": Record<string, never>;
   "hostedAgents.entry.dmAction": { agent: string; agentJosa: string };
   "hostedAgents.entry.dmDetail": Record<string, never>;
   "hostedAgents.entry.dmHint": Record<string, never>;
@@ -17845,7 +17838,6 @@ export interface MessageArgs {
   "hostedAgents.entry.dmNext": Record<string, never>;
   "hostedAgents.entry.empty": Record<string, never>;
   "hostedAgents.entry.emptyDetail": Record<string, never>;
-  "hostedAgents.entry.guestReply": Record<string, never>;
   "hostedAgents.entry.guests": Record<string, never>;
   "hostedAgents.entry.guideCard": Record<string, never>;
   "hostedAgents.entry.guideChannel": Record<string, never>;
@@ -17877,11 +17869,10 @@ export interface MessageArgs {
   "hostedAgents.entry.phoneRequest": { agent: string; agentJosa: string; channel: string };
   "hostedAgents.entry.phoneSuggested": Record<string, never>;
   "hostedAgents.entry.registration": Record<string, never>;
-  "hostedAgents.entry.reply": Record<string, never>;
   "hostedAgents.entry.request": Record<string, never>;
   "hostedAgents.entry.requestDetail": Record<string, never>;
   "hostedAgents.entry.requester": Record<string, never>;
-  "hostedAgents.entry.requestLabel": { agent: string };
+  "hostedAgents.entry.requestLabel": { agent: string; agentJosa: string };
   "hostedAgents.entry.requestTitle": { agent: string; agentJosa: string };
   "hostedAgents.entry.scope": Record<string, never>;
   "hostedAgents.entry.scopeDetail": Record<string, never>;
@@ -17892,7 +17883,6 @@ export interface MessageArgs {
   "hostedAgents.entry.settings": Record<string, never>;
   "hostedAgents.entry.slash": Record<string, never>;
   "hostedAgents.entry.slashHint": Record<string, never>;
-  "hostedAgents.entry.suggested": Record<string, never>;
   "hostedAgents.entry.teamAi": Record<string, never>;
   "hostedAgents.entry.teamHint": Record<string, never>;
   "hostedAgents.entry.title": Record<string, never>;

@@ -89,7 +89,7 @@
   "hostedAgents.entry.request": "Request addition",
   "hostedAgents.entry.otherOwner": "Personal agent of {owner} · Only the owner can request addition",
   "hostedAgents.entry.channelLead": "Once connected, you can request to add your agent to #{channel}.",
-  "hostedAgents.entry.connected": "You can now reach {agent} (@{handle}) in a DM. In channels, wait for approval first.",
+  "hostedAgents.entry.connected": "You can now reach {agent} (@{handle}) in a DM. In channels, wait for approval first.{agentJosa, select, other {}}",
   "hostedAgents.entry.channelNext": "Request to add your agent to #{channel}?",
   "hostedAgents.entry.channelApproval": "A workspace admin in this channel must approve the addition. At first, only you can call the agent.",
   "hostedAgents.entry.channelAction": "Request addition to #{channel}",
@@ -135,8 +135,6 @@
   "hostedAgents.entry.slashHint": "Connect my agent · Won’t send a message",
   "hostedAgents.entry.opening": "Opening",
   "hostedAgents.entry.openFailed": "Couldn’t open the DM. Your agent is connected. Check your network and try again.",
-  "hostedAgents.entry.reply": "I can’t connect it for you. Type @ and select “Connect my agent” at the bottom of the list to get started.",
-  "hostedAgents.entry.suggested": "Suggested by @kometto",
   "hostedAgents.entry.cardDetail": "Bring in your agent from another service.",
   "hostedAgents.entry.otherSuggestion": "Suggested the “Connect an external agent” card to {member}",
   "hostedAgents.entry.desktop": "Use the desktop app",
@@ -157,10 +155,8 @@
   "hostedAgents.entry.teamHint": "As before, create connections for the whole team under External connections on the AI screen.",
   "hostedAgents.entry.registration": "Personal external connections for members",
   "hostedAgents.entry.memberHint": "Owners and admins add members to channels. You can request to add your agent.",
-  "hostedAgents.entry.disabledReply": "You can’t connect right now. This workspace has disabled personal external connections for members. An owner or admin can enable them.",
   "hostedAgents.entry.lockedCard": "You can start here once an owner or admin enables connections.",
-  "hostedAgents.entry.guestReply": "Guests can’t connect agents. You can connect one once you become a full workspace member.",
   "hostedAgents.entry.offline": "You’re offline and can’t start connecting right now.",
   "hostedAgents.entry.teamAi": "Team AI",
-  "hostedAgents.entry.requestLabel": "Request to add {agent} to the channel"
+  "hostedAgents.entry.requestLabel": "Request to add {agent} to the channel{agentJosa, select, other {}}"
 }
