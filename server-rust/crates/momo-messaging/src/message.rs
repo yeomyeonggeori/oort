@@ -2163,8 +2163,9 @@ pub async fn list_channel_page(
 /// cursor never steps over a row the agent may not see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelPageReadFloor {
-    /// ①: only threads in which some message of this channel names `agent_member_id` in
-    /// `props.mention_member_ids` — the calling message, its root and every reply of that thread.
+    /// ①: only threads holding a valid call of `agent_member_id` (a human's message naming it in
+    /// `props.mention_member_ids` that triggered one of its runs, #6996) — the call, its root and
+    /// every reply of that thread.
     MentionThreads { agent_member_id: Uuid },
     /// ②: ①, plus every message created at or after `approved_at` (R26 keeps ①'s threads).
     MentionThreadsOrSince {
@@ -2173,33 +2174,109 @@ pub enum ChannelPageReadFloor {
     },
 }
 
+impl ChannelPageReadFloor {
+    /// The agent whose floor this is, and ②'s approval time.
+    fn parts(self) -> (Uuid, Option<DateTime<Utc>>) {
+        match self {
+            Self::MentionThreads { agent_member_id } => (agent_member_id, None),
+            Self::MentionThreadsOrSince {
+                agent_member_id,
+                approved_at,
+            } => (agent_member_id, Some(approved_at)),
+        }
+    }
+}
+
+/// The read floor as one SQL condition on the row `m` (ADR-0229 D3, #6982 · #6996): the ONE
+/// spelling both floored reads use — the conversation page and the queued snapshot a job carries —
+/// so the two cannot drift. `channel` is the channel both statements read (the same value as
+/// `m.channel_id`), `token` the agent's mention token, `agent` its member id and `since` the
+/// approval time (read for ② only). The call threads are one uncorrelated set, so the planner
+/// hashes it once per statement instead of probing it per row (#6996: 200 000 rows, ② newest
+/// page 0.2 ms).
+///
+/// ①'s thread opens only for a **valid call** (#6996 M-3): a message of this channel that names the
+/// agent in the server-written `props.mention_member_ids`, was written by a human, and is the
+/// trigger of a run of this agent. A mention that made no run (a quote, a call the mention pass
+/// refused) and another agent's call do not open a thread.
+fn agent_read_floor_predicate(
+    floor: ChannelPageReadFloor,
+    channel: &str,
+    token: &str,
+    agent: &str,
+    since: &str,
+) -> String {
+    let since = match floor {
+        ChannelPageReadFloor::MentionThreads { .. } => String::new(),
+        ChannelPageReadFloor::MentionThreadsOrSince { .. } => format!("OR m.created_at >= {since}"),
+    };
+    format!(
+        "(COALESCE(m.root_id, m.id) IN ( \
+            SELECT COALESCE(call_msg.root_id, call_msg.id) FROM message call_msg \
+              JOIN member call_author ON call_author.id = call_msg.author_member_id \
+               AND call_author.kind = 'human' \
+             WHERE call_msg.channel_id = {channel} \
+               AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
+               AND jsonb_exists(call_msg.props->'mention_member_ids', {token}) \
+               AND EXISTS (SELECT 1 FROM agent_run call_run \
+                            WHERE call_run.workspace_id = call_msg.workspace_id \
+                              AND call_run.trigger_message_id = call_msg.id \
+                              AND call_run.agent_member_id = {agent} \
+                              AND call_run.channel_id = call_msg.channel_id)) \
+         {since})"
+    )
+}
+
 /// [`channel_page_sql`] plus a [`ChannelPageReadFloor`]. `$3` is always the cursor seq (bound
 /// even for the newest page, where the statement does not read it); the floor reads `$4`
-/// (the agent's mention token) and, for ②, `$5` (the approval time).
+/// (the agent's mention token), `$5` (the agent's member id) and, for ②, `$6` (the approval
+/// time).
 fn channel_page_within_floor_sql(cursor: HistoryCursor, floor: ChannelPageReadFloor) -> String {
     let (predicate, order) = match cursor {
         HistoryCursor::Newest => ("", "DESC"),
         HistoryCursor::Before(_) => ("AND m.seq < $3 ", "DESC"),
         HistoryCursor::After(_) => ("AND m.seq > $3 ", "ASC"),
     };
-    let since = match floor {
-        ChannelPageReadFloor::MentionThreads { .. } => "",
-        ChannelPageReadFloor::MentionThreadsOrSince { .. } => "OR m.created_at >= $5",
-    };
+    let floor = agent_read_floor_predicate(floor, "$1", "$4", "$5", "$6");
     let cols = paged_cols_with_attachments();
     format!(
         "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
          {PAGED_ATTACHMENT_JOIN} \
           WHERE m.channel_id = $1 {predicate}\
-            AND (EXISTS (SELECT 1 FROM message call_msg \
-                          WHERE call_msg.channel_id = m.channel_id \
-                            AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
-                            AND jsonb_exists(call_msg.props->'mention_member_ids', $4) \
-                            AND COALESCE(call_msg.root_id, call_msg.id) = COALESCE(m.root_id, m.id)) \
-                 {since}) \
+            AND {floor} \
           ORDER BY m.seq {order} \
           LIMIT $2"
     )
+}
+
+/// The members of `message_ids` (all of `channel_id`) that `floor` lets the agent read — the
+/// filter for the conversation snapshot a job carries (`work.recentMessages`, #6996). Same
+/// condition as [`list_channel_page_within_floor`]; an id that is not a message of this channel
+/// is not returned.
+pub async fn message_ids_within_floor_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    message_ids: &[Uuid],
+    floor: ChannelPageReadFloor,
+) -> Result<std::collections::HashSet<Uuid>, DbError> {
+    if message_ids.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
+    let predicate = agent_read_floor_predicate(floor, "$1", "$3", "$4", "$5");
+    let sql = format!(
+        "SELECT m.id FROM message m \
+          WHERE m.channel_id = $1 AND m.id = ANY($2) AND {predicate}"
+    );
+    let (agent_member_id, approved_at) = floor.parts();
+    let mut query = sqlx::query_scalar::<_, Uuid>(&sql)
+        .bind(channel_id)
+        .bind(message_ids)
+        .bind(crate::read_state::mention_id_token(agent_member_id))
+        .bind(agent_member_id);
+    if let Some(approved_at) = approved_at {
+        query = query.bind(approved_at);
+    }
+    Ok(query.fetch_all(&mut *conn).await?.into_iter().collect())
 }
 
 /// [`list_channel_page`] held to `floor` (ADR-0229 D3, #6982). Same ordering, cursor and
@@ -2217,18 +2294,13 @@ pub async fn list_channel_page_within_floor(
         HistoryCursor::Newest => 0,
         HistoryCursor::Before(seq) | HistoryCursor::After(seq) => seq,
     };
-    let (agent_member_id, approved_at) = match floor {
-        ChannelPageReadFloor::MentionThreads { agent_member_id } => (agent_member_id, None),
-        ChannelPageReadFloor::MentionThreadsOrSince {
-            agent_member_id,
-            approved_at,
-        } => (agent_member_id, Some(approved_at)),
-    };
+    let (agent_member_id, approved_at) = floor.parts();
     let mut query = sqlx::query(&sql)
         .bind(channel_id)
         .bind(limit)
         .bind(seq)
-        .bind(crate::read_state::mention_id_token(agent_member_id));
+        .bind(crate::read_state::mention_id_token(agent_member_id))
+        .bind(agent_member_id);
     if let Some(approved_at) = approved_at {
         query = query.bind(approved_at);
     }

@@ -65,9 +65,10 @@ use momo_mcp::{
 use momo_messaging::{
     clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_within_floor,
     list_hosted_inbox_in_tx, list_message_origins_in_tx, list_message_ref_stubs_in_tx,
-    send_thread_notice_in_tx, validate_quote_target_in_tx, validate_thread_root_in_tx,
-    ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind, MessageRefRole,
-    MessageRefStub, MessageType, NewMessage, SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
+    message_ids_within_floor_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
+    validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind,
+    MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
+    HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -1753,6 +1754,44 @@ fn strip_job_content(entry: &mut Value) {
     }
 }
 
+/// Hold a handed-out job's queued conversation snapshot (`work.recentMessages`, taken when the
+/// job was queued or a thread reply refreshed it) to the agent's stored read floor in the job's
+/// channel — the floor [`gated_channel_page`] holds the live conversation to (ADR-0229 D3,
+/// #6996). Applied when the job is handed out, so a tier narrowed after queueing is honoured.
+/// No floor: the snapshot is untouched. A floored snapshot keeps only the entries whose
+/// `message_id` the floor admits; an entry without a readable id is dropped.
+async fn hold_job_snapshot_to_read_floor(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    channel_id: Uuid,
+    work: &mut Value,
+    access_layer_enabled: bool,
+) -> Result<(), DbError> {
+    let Some(snapshot) = work.get("recentMessages").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    let Some(floor) =
+        agent_port_read_floor_in_tx(conn, caller, channel_id, access_layer_enabled).await?
+    else {
+        return Ok(());
+    };
+    let entry_id = |entry: &Value| {
+        entry
+            .get("message_id")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok())
+    };
+    let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
+    let readable = message_ids_within_floor_in_tx(conn, channel_id, &ids, floor).await?;
+    let kept: Vec<Value> = snapshot
+        .iter()
+        .filter(|entry| entry_id(entry).is_some_and(|id| readable.contains(&id)))
+        .cloned()
+        .collect();
+    work["recentMessages"] = Value::Array(kept);
+    Ok(())
+}
+
 /// The channel a job's payload names (the claim already required it to be in the
 /// live approved set).
 fn job_channel_id(payload: &Value) -> Option<Uuid> {
@@ -2383,6 +2422,15 @@ async fn jobs_claim(
                 .await?;
                 if !content_allowed {
                     strip_job_content(&mut entry);
+                } else if let Some(work) = entry.get_mut("work") {
+                    hold_job_snapshot_to_read_floor(
+                        conn,
+                        caller,
+                        job_channel_id_value,
+                        work,
+                        access_layer_enabled,
+                    )
+                    .await?;
                 }
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
@@ -2744,6 +2792,15 @@ async fn job_start(
                 if let Some(job) = answer.get_mut("job") {
                     strip_job_content(job);
                 }
+            } else if let Some(work) = answer.pointer_mut("/job/work") {
+                hold_job_snapshot_to_read_floor(
+                    conn,
+                    caller,
+                    job_channel,
+                    work,
+                    access_layer_enabled,
+                )
+                .await?;
             }
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;
