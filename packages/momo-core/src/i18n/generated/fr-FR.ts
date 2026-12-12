@@ -2400,6 +2400,12 @@ export const catalog: MessageCatalog = {
       "value": "Seuls les propriétaires et administrateurs peuvent modifier cela"
     }
   ],
+  "common.state.loading": [
+    {
+      "type": 0,
+      "value": "Chargement"
+    }
+  ],
   "common.tabs.needsAttention": [
     {
       "type": 0,

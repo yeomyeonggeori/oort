@@ -2236,6 +2236,12 @@ export const catalog: MessageCatalog = {
       "value": "オーナー・管理者のみ変更できます"
     }
   ],
+  "common.state.loading": [
+    {
+      "type": 0,
+      "value": "読み込み中"
+    }
+  ],
   "common.tabs.needsAttention": [
     {
       "type": 0,

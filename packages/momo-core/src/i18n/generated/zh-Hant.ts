@@ -2240,6 +2240,12 @@ export const catalog: MessageCatalog = {
       "value": "僅擁有者與管理員可變更"
     }
   ],
+  "common.state.loading": [
+    {
+      "type": 0,
+      "value": "正在載入"
+    }
+  ],
   "common.tabs.needsAttention": [
     {
       "type": 0,
