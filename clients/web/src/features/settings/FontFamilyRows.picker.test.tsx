@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { act, type ReactElement } from "react";
+import { getByRole } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1172,5 +1173,55 @@ describe("FontFamilyRows #6703: 언어 지원 감지 묶음 · 오른쪽 수 · 
     } finally {
       Element.prototype.scrollIntoView = origScrollIntoView;
     }
+  });
+});
+
+describe("FontPicker #6871: 찾기 칸의 낭독 구조 — combobox · 펼침 · 가리키는 항목 · 목록 밖 빈 결과 알림", () => {
+  it("찾기 칸은 목록을 거느리는 combobox이고, 빈 결과 알림은 listbox 밖의 status다", async () => {
+    const families = ["Apple SD Gothic Neo", "Menlo", "Pretendard"];
+    const loadFonts = vi.fn(async () => ({
+      status: "ok" as const,
+      families,
+      fonts: families.map((name) => ({ name, languages: [] as const })),
+    }));
+    const host = mount(
+      <LocaleProvider locale={korean}>
+        <FontFamilyRows installedSourceOverride="desktop" loadFontsOverride={loadFonts} />
+      </LocaleProvider>
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    act(() => byId<HTMLButtonElement>(host, "font-sans-picker").click());
+    const searchInput = byId<HTMLInputElement>(document, "font-sans-search");
+    const listbox = byId<HTMLElement>(document, "font-sans-listbox");
+
+    // 역할 · 이름 · 펼침은 접근성 트리에서 읽는다(속성 글자 비교가 아니라 역할 질의).
+    const combo = getByRole(document.body, "combobox", { name: "글꼴 이름 찾기", expanded: true });
+    expect(combo).toBe(searchInput);
+    expect(combo.getAttribute("aria-autocomplete")).toBe("list");
+    // 거느리는 목록은 이 칸이 가리키는 listbox다.
+    const controlled = document.getElementById(combo.getAttribute("aria-controls") ?? "");
+    expect(controlled).toBe(listbox);
+    expect(controlled?.getAttribute("role")).toBe("listbox");
+
+    // 맞는 글꼴이 있으면 가리키는 항목은 그 listbox 안의 option이다.
+    setSearchInputValue(searchInput, "pretend");
+    const pointed = document.getElementById(combo.getAttribute("aria-activedescendant") ?? "");
+    expect(pointed?.getAttribute("role")).toBe("option");
+    expect(pointed?.getAttribute("data-value")).toBe("Pretendard");
+    expect(listbox.contains(pointed)).toBe(true);
+
+    // 맞는 글꼴이 없으면: 알림은 status 역할로 서되 listbox 안이 아니다. listbox 안에는 option · group 밖의 것이 없다.
+    setSearchInputValue(searchInput, "존재하지않는글꼴xyz");
+    const status = getByRole(document.body, "status");
+    expect(status.textContent).toBe("맞는 글꼴이 없어요.");
+    expect(status.closest('[role="listbox"]')).toBeNull();
+    expect(listbox.contains(status)).toBe(false);
+    expect(listbox.querySelector('[role="status"]')).toBeNull();
+    expect(combo.getAttribute("aria-activedescendant")).toBeNull();
+    // 알림은 찾기 칸과 같은 팝오버(목록의 스크롤 그릇) 안에 있다: 다른 데 서지 않는다.
+    expect(listbox.parentElement?.contains(status)).toBe(true);
   });
 });

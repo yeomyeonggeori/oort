@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
+import { getByRole, queryByRole } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkSession } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -249,5 +250,22 @@ describe("작업 판(WorkPanel) Esc 가드 (#6526)", () => {
 
     fireEsc(row, { isComposing: false });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("작업 판(WorkPanel) 넓게 보기 단추의 낭독 (#6871)", () => {
+  it("낭독 이름은 누르기 전후 하나로 같고, 눌림은 aria-pressed만 바뀐다", () => {
+    const { host: el } = mountPanel();
+    const before = getByRole(el, "button", { name: "패널 넓게 보기", pressed: false });
+    expect(before.getAttribute("data-testid")).toBe("work-panel-wide");
+
+    act(() => before.click());
+    // 이름이 눌림에 따라 「좁게 보기」로 바뀌면 이 질의가 빈다: 같은 이름 · 눌림 참인 단추가 같은 노드여야 한다.
+    const after = getByRole(el, "button", { name: "패널 넓게 보기", pressed: true });
+    expect(after).toBe(before);
+    expect(queryByRole(el, "button", { name: "패널 좁게 보기" })).toBeNull();
+
+    act(() => after.click());
+    expect(getByRole(el, "button", { name: "패널 넓게 보기", pressed: false })).toBe(before);
   });
 });
