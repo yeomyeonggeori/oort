@@ -39,6 +39,7 @@ import {
 import { useSendMarkPlacement } from "./useSendMarkPlacement";
 import type { BubbleView } from "./bubbleRows";
 import { fadeConfirmedMark } from "./sendMarkFade";
+import { useSendArrive } from "./sendArrive";
 import { useTimelineLive } from "./timelineLiveContext";
 import {
   MESSAGE_AVATAR_GUTTER_CLASS,
@@ -297,6 +298,9 @@ export function PendingRow({
   const below = pendingBelow || failBelow;
   // 말풍선 꼴에서 글이 있으면 표시는 말풍선 옆 칸에 선다(`BubbleLine`의 `aside`). 첨부만 보낸 글은 줄 꼴의 아래 자리 그대로다.
   const inBubble = bubble !== undefined && hasText;
+  // 내 글 등장(S-3, #7006): 말풍선이 서는 내 글만 보낸 시각으로 스스로 시작한다(`sendArrive.ts`). 큰 이모지는 자기 튐이 따로 있다.
+  const arrives = inBubble && bubble?.side === "mine" && bubble.content !== "largeEmoji" && bubble.content !== "fullCard";
+  useSendArrive(rowRef, arrives ? pending.clientMsgId : undefined, pending.createdAtMs, bubble?.showName);
 
   // 확정으로 내려가면 서 있던 시계 · 점이 같은 자리에서 180ms에 걸쳐 사라진다(`sendMarkFade.ts`). 레이아웃 정리라 새 줄이 그려지기 전에 잰다.
   const clockShownRef = useRef(clockShown);

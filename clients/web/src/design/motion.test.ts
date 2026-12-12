@@ -24,6 +24,12 @@ import {
   REACTION_SHEET_STAGGER_MS,
   REACTION_SPRING,
   REACTION_SPRING_WINDOW_MS,
+  SEND_ARRIVE_EASE,
+  SEND_ARRIVE_MS,
+  SEND_ARRIVE_POP_FROM,
+  SEND_ARRIVE_RISE_FACTOR,
+  SEND_ARRIVE_RISE_FACTOR_HEAD,
+  SEND_ARRIVE_WINDOW_MS,
   cubicBezierProgress,
   shapeValue,
   springProgress,
@@ -634,7 +640,8 @@ describe("ADR-0179 D10 사다리 밖 ms 리터럴", () => {
       "200ms",
       "150ms",
     ]);
-    const found = msLiterals(codeOnly(MOTION_CSS));
+    // 사다리 밖 칸은 증보 8 S-3 의 `--motion-send-arrive` 선언 하나뿐이다(그 자리 밖의 300ms 는 붉다).
+    const found = msLiterals(codeOnly(MOTION_CSS).replace(/--motion-send-arrive:\s*300ms/, ""));
     for (const value of found) {
       expect(allowed.has(value), `motion.css off-ladder ${value}`).toBe(true);
     }
@@ -742,6 +749,7 @@ describe("ADR-0179 증보 O1 반응 스프링 (#6738)", () => {
   it.each([
     ["motion-reaction-spring", REACTION_POP_FROM, 0.6],
     ["motion-big-emoji-spring", BIG_EMOJI_POP_FROM, 0.7],
+    ["motion-send-arrive-pop", SEND_ARRIVE_POP_FROM, 0.85],
   ] as const)("%s 의 표본이 식과 같고 마지막 표본은 정확히 1이다", (name, from, expectedFrom) => {
     expect(from).toBe(expectedFrom);
     const stops = keyframeStops(MOTION_CSS, name);
@@ -1105,6 +1113,107 @@ describe("ADR-0179 증보 반응 움직임 — 실제 엔진 (#6738)", () => {
         } finally {
           await context.close();
         }
+      }
+    },
+    30_000
+  );
+});
+
+/** ADR-0189 증보 8 S-3 (#7006) — 내 글 등장: 폰과 같은 오름 + 말풍선만 반응 스프링으로 살짝 튐. 자격 · 이어 받기는 `sendArrive.test.tsx`. */
+describe("ADR-0189 증보 8 S-3 내 글 등장 (#7006)", () => {
+  it("--motion-send-arrive 300ms 는 standard 와 arrival 사이 칸, 동작 줄이기에서 0ms, 곡선은 폰 easeOutCubic 과 같은 점이다", () => {
+    expect(SEND_ARRIVE_MS).toBe(300);
+    expect(ladderMs("send-arrive")).toBe(SEND_ARRIVE_MS);
+    expect(ladderMs("standard")).toBeLessThan(SEND_ARRIVE_MS);
+    expect(SEND_ARRIVE_MS).toBeLessThan(ladderMs("arrival"));
+    const ease = /--motion-ease-send-arrive:\s*cubic-bezier\(([^)]*)\)/.exec(MOTION_CSS);
+    expect(ease?.[1].split(",").map(Number)).toEqual([...SEND_ARRIVE_EASE]);
+    expect([...SEND_ARRIVE_EASE]).toEqual([0.215, 0.61, 0.355, 1]);
+    const reduce = MOTION_CSS.slice(MOTION_CSS.search(/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/));
+    expect(reduce).toMatch(/--motion-send-arrive:\s*0ms/);
+    expect([SEND_ARRIVE_RISE_FACTOR, SEND_ARRIVE_RISE_FACTOR_HEAD, SEND_ARRIVE_WINDOW_MS]).toEqual([1.5, 2.5, 1000]);
+  });
+
+  it("줄은 세로로 잘라 제자리, 몸통은 send-arrive 곡선으로 오르고, 말풍선은 standard 창 linear 표본 · 보낸 쪽 아래 기준, 둘 다 backwards · 같은 늦춤", () => {
+    const css = codeOnly(MOTION_CSS);
+    const rule = (selector: string) => {
+      const at = css.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThanOrEqual(0);
+      return css.slice(at, css.indexOf("}", at)).replace(/\s+/g, " ");
+    };
+    expect(rule("[data-send-arrive]")).toMatch(/overflow-y: clip;/);
+    const rise = rule("[data-send-arrive] > [data-row-body]");
+    const pop = rule("[data-send-arrive] .bubble-shape:not([data-bubble-bare])");
+    expect(rise).toMatch(/animation: motion-send-arrive-rise var\(--motion-send-arrive\) var\(--motion-ease-send-arrive\) backwards;/);
+    expect(pop).toMatch(/animation: motion-send-arrive-pop var\(--motion-standard\) linear backwards;/);
+    expect(pop).toMatch(/transform-origin: right bottom;/);
+    for (const body of [rise, pop]) expect(body).toMatch(/animation-delay: var\(--send-arrive-delay, 0ms\);/);
+    expect(lastAtKeyframeBlock(css, "motion-send-arrive-rise").replace(/\s+/g, " ")).toMatch(
+      /from \{ transform: translateY\(var\(--send-arrive-rise\)\); \} to \{ transform: none; \}/
+    );
+  });
+
+  it("말풍선 튐 0.85 → 꼭대기 1.015 ~ 1.03 → 1 (반응 칩 넘침 +6% 안)", () => {
+    const scales = keyframeStops(MOTION_CSS, "motion-send-arrive-pop").map((stop) => stop.scale as number);
+    expect(Math.max(...scales)).toBeGreaterThanOrEqual(1.015);
+    expect(Math.max(...scales)).toBeLessThanOrEqual(1.03);
+  });
+
+  /** 끝에 붙은 내 글이 오르는 동안 프레임마다 목록 · 줄 · 몸통 · 말풍선 · 앞 말풍선 모서리를 잰다. */
+  async function sendArriveFrames(reducedMotion: "reduce" | "no-preference") {
+    const row = (id: string, shape: string, join: string) =>
+      `<div id="${id}" class="bubble-row" data-bubble-side="mine" data-bubble-shape="${shape}"><div id="${id}-body" data-row-body><div class="bubble-line"><div class="bubble-anchor"><div id="${id}-shape" class="bubble-shape" data-bubble-join="${join}">글</div></div></div></div></div>`;
+    const body = `<div id="list" style="height:300px;overflow:auto;width:600px"><div style="height:400px"></div>${row("prev", "first", "")}${row("row", "last", "tr")}</div>`;
+    const { context, page } = await reactionPage(reducedMotion, body, []);
+    try {
+      return await page.evaluate(
+        () =>
+          new Promise<{ sh: number; st: number; rowH: number; rowTop: number; bodyY: number; bodyH: number; scale: number; prevR: number }[]>((resolve) => {
+            const el = (id: string) => document.getElementById(id) as HTMLElement;
+            const list = el("list");
+            list.scrollTop = list.scrollHeight;
+            const read = () => ({
+              sh: list.scrollHeight, st: list.scrollTop, rowH: el("row").offsetHeight, rowTop: el("row").getBoundingClientRect().top,
+              bodyY: new DOMMatrixReadOnly(getComputedStyle(el("row-body")).transform).m42, bodyH: el("row-body").offsetHeight,
+              scale: new DOMMatrixReadOnly(getComputedStyle(el("row-shape")).transform).a, prevR: parseFloat(getComputedStyle(el("prev-shape")).borderBottomRightRadius),
+            });
+            const frames = [read()];
+            el("row").style.setProperty("--send-arrive-rise", "150%");
+            el("row").setAttribute("data-send-arrive", "");
+            el("prev-shape").setAttribute("data-bubble-join", "br");
+            const start = performance.now();
+            const tick = () => {
+              frames.push(read());
+              if (performance.now() - start < 450) requestAnimationFrame(tick);
+              else resolve(frames);
+            };
+            requestAnimationFrame(tick);
+          })
+      );
+    } finally {
+      await context.close();
+    }
+  }
+
+  it.skipIf(!chromiumAvailable)(
+    "실제 엔진: 목록 높이 · 스크롤 · 줄 높이 · 줄 자리 변화 0, 몸통은 아래에서 오르고 말풍선은 작게 시작해 1에 선다, 앞 모서리 18 → 4는 전이로 (대조: 동작 줄이기면 처음부터 자리)",
+    async () => {
+      for (const reducedMotion of ["no-preference", "reduce"] as const) {
+        const [before, first, ...rest] = await sendArriveFrames(reducedMotion);
+        const last = rest[rest.length - 1];
+        for (const frame of [first, ...rest]) {
+          expect([frame.sh, frame.st, frame.rowH, frame.rowTop], reducedMotion).toEqual([before.sh, before.st, before.rowH, before.rowTop]);
+        }
+        expect([before.bodyY, before.scale, before.prevR]).toEqual([0, 1, 18]);
+        expect([last.bodyY, last.scale, last.prevR]).toEqual([0, 1, 4]);
+        if (reducedMotion === "reduce") {
+          expect([first.bodyY, first.scale, first.prevR]).toEqual([0, 1, 4]);
+          continue;
+        }
+        expect(first.bodyY).toBeGreaterThan(first.bodyH * 0.5);
+        expect(first.scale).toBeLessThan(0.95);
+        expect(Math.max(...rest.map((frame) => frame.scale))).toBeGreaterThan(1);
+        expect(rest.some((frame) => frame.prevR > 4 && frame.prevR < 18)).toBe(true);
       }
     },
     30_000
