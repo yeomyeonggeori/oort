@@ -1,4 +1,4 @@
-import {followThread, markThreadRead, unfollowThread, uuidEq, type Message} from '@momo/core/lib/api';
+import {ApiError, followThread, markThreadRead, unfollowThread, uuidEq, type Message} from '@momo/core/lib/api';
 import {createThreadReadSender} from '@momo/core/features/timeline/threadRead';
 import {
   createThreadFollowController,
@@ -69,6 +69,7 @@ const EVIDENCE_TOKEN_BASE = 1_000_000;
 
 export function ThreadPanel({
   root,
+  pencilClientMsgId,
   workspaceId,
   channelId,
   landOn,
@@ -92,6 +93,7 @@ export function ThreadPanel({
 }: {
   /** 되살린 실패 답글은 원글이 아직 대화 목록에 없을 수 있다. */
   root: Message | Pick<Message, 'id'>;
+  pencilClientMsgId?: string;
   /**
    * 머리에 「따라가기」를 둘 수 있는 곳인가(#4890). DM 채널의 스레드는 따라가지 않는다(모든 메시지가 이미 알림이다 — 서버도
    * 400 `thread_follow_not_applicable`). 대화 화면이 채널 종류를 안다. 생략하면 둘 수 있다.
@@ -152,7 +154,7 @@ export function ThreadPanel({
   };
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 403 | 404>('loading');
   const [reloadNonce, setReloadNonce] = useState(0);
   // 루트가 바뀌면 판정도 새로 한다 — **렌더 중에** (#2584 design-review R2 N-A).
   //
@@ -200,6 +202,7 @@ export function ThreadPanel({
       const key = threadDraftKey(root.id);
       if (row.body.trim() !== '') {
         if (!seedDraft(key, row.body, Date.now(), channelId)) return;
+        if (clientMsgId === pencilClientMsgId && readDraft(key) !== row.body) return;
       } else if (readDraft(key).trim() !== '') {
         return;
       }
@@ -208,7 +211,7 @@ export function ThreadPanel({
       }
       discardThreadRow(clientMsgId);
     },
-    [root.id, channelId, workspaceId, discardThreadRow, repliesPending],
+    [root.id, channelId, workspaceId, discardThreadRow, repliesPending, pencilClientMsgId],
   );
   const onThreadDiscardWaiting = useCallback(
     (clientMsgId: string) => void discardThreadWaiting(clientMsgId),
@@ -224,13 +227,16 @@ export function ThreadPanel({
         follow.sync(load?.following === true);
         setStatus('ready');
       })
-      .catch(() => {
-        if (!cancelled) setStatus('error');
+      .catch(error => {
+        if (cancelled) return;
+        setStatus(pencilClientMsgId && error instanceof ApiError && (error.status === 403 || error.status === 404)
+          ? error.status
+          : 'error');
       });
     return () => {
       cancelled = true;
     };
-  }, [loadReplies, root.id, reloadNonce, follow]);
+  }, [loadReplies, root.id, reloadNonce, follow, pencilClientMsgId]);
 
   // The replies already in the shared state — including any that arrived on the
   // rail while this panel was open, because they land in the same array.
@@ -255,6 +261,13 @@ export function ThreadPanel({
 
   // 답글을 다 받아 그린 뒤인가 — 착지 점프와 읽음 신호가 같은 때를 쓴다.
   const ready = status === 'ready';
+  // 읽는 동안 쓴 초안도 덮지 않는다. 이후 초안을 비워도 연필을 다시 누르기 전에는 옮기지 않는다.
+  const handledPencil = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!ready || !pencilClientMsgId || handledPencil.current === pencilClientMsgId) return;
+    handledPencil.current = pencilClientMsgId;
+    onThreadPencil(pencilClientMsgId);
+  }, [ready, pencilClientMsgId, onThreadPencil]);
 
   // 「여기까지 읽었어요」 신호 (#4878, #4889 2단계): 답글을 다 받아 화면에 그린 뒤(`ready`), 그리고 새 답글이 그려질 때마다
   // 든 답글의 최대 seq가 오르면 한 번 보낸다. 앱이 앞에 있을 때만이다. 응답은 든 루트의 요약에 반영한다
@@ -400,7 +413,12 @@ export function ThreadPanel({
     ],
   );
 
-  const pending = timeline.repliesPending(root.id);
+  const threadRows = timeline.repliesPending(root.id);
+  const pending = pencilClientMsgId && !ready
+    ? threadRows.filter(row => row.clientMsgId !== pencilClientMsgId)
+    : threadRows;
+  const missingRoot = !liveRoot ? formatMessage('timeline.actionFailure.replyOriginalNotFound') : undefined;
+  const rootNotice = ready && (messages.length || pending.length) ? missingRoot : undefined;
   // 채널 컴포저·승인 카드와 **같은 신호**다(#5262, #5201 결정 ③) — 답글도 REST POST 로 나가고, 같은 앱의 두 입력창이 같은 상황에 다른 얼굴을 하면
   // 그것은 어휘 분열이다(`features/inbox/useOnline.ts` 머리말이 승인 컨트롤에 대해 하는 말과 같다). 막는 기준은 NetInfo 하나가 아니라 연결 상태
   // 모델의 답이다: 기기 오프라인이거나 서버에 닿지 못함이 확정일 때만 막고, 실시간(소켓)만 끊기면 열어 둔다. 모델이 없는 곳(격리 하네스·시험)은
@@ -445,6 +463,7 @@ export function ThreadPanel({
 
   const topNotice = useMemo(() => (
     <>
+      {rootNotice ? <NoticeBlock headline={rootNotice} testID="thread-root-missing" /> : null}
       {showFollow && followView.failed ? (
         <NoticeBlock headline={followCopy.failed} onDismiss={follow.dismissError} testID="thread-follow-failed" />
       ) : null}
@@ -471,9 +490,9 @@ export function ThreadPanel({
         />
       ) : null}
     </>
-  ), [notice, memory, workspaceId, channelId, status, root.id, unreadReplies, openEvidence, showFollow, followView.failed, followCopy.failed, follow]);
+  ), [rootNotice, notice, memory, workspaceId, channelId, status, root.id, unreadReplies, openEvidence, showFollow, followView.failed, followCopy.failed, follow]);
 
-  if (status === 'error') {
+  if (status === 'error' || status === 403 || status === 404) {
     return (
       // 실패 화면도 대화를 통째로 덮는다 — 낭독 경계는 아래 본 화면과 같다(#5544).
       <EdgeSwipeBack
@@ -495,7 +514,11 @@ export function ThreadPanel({
           />
           <ErrorState
             headline={formatMessage('chat.thread.loadFailed')}
-            detail={formatMessage('chat.thread.loadFailedDetail')}
+            detail={formatMessage(status === 403
+              ? 'timeline.workRecord.failureNotAuthorized'
+              : status === 404
+              ? 'timeline.actionFailure.replyOriginalNotFound'
+              : 'chat.thread.loadFailedDetail')}
             onRetry={() => setReloadNonce(n => n + 1)}
             testID="thread-error"
           />
@@ -556,7 +579,8 @@ export function ThreadPanel({
                 contentTopInset={headerInset}
                 messages={messages}
                 directory={directory}
-                status="ready"
+                status={missingRoot && !ready ? 'loading' : 'ready'}
+                emptyOverride={missingRoot ? {headline: missingRoot} : undefined}
                 pending={pending}
                 // #5624 — 답글 에코도 같은 훅의 장부·시계 차이로 묶는다(확정 때 머리가 섰다 사라지지 않게).
                 echoPins={timeline.echoPins}
