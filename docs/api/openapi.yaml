@@ -8286,6 +8286,116 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/members/me/appearance:
+    get:
+      tags: [membership]
+      operationId: getMemberAppearance
+      summary: Read the caller's own synced appearance document.
+      description: >
+        ADR-0174 증보 2026-11-30 S1-S4 · 증보 A S9 2 (#6667). Returns the signed-in
+        person's synced appearance document (`doc`), monotonic `rev`, and `updatedAtMs`
+        for this workspace. When the member has never saved (or deleted their document),
+        returns `200 {"rev": 0}` with `doc` and `updatedAtMs` omitted without creating
+        a row. Full human app session only: agent bearers, developer tokens, signed work
+        hosts, and narrow push tokens are refused. `/members/me` is the entire path; no
+        other member or operator can read this document.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: "The caller's synced appearance document, or `{rev: 0}` when absent."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberAppearanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session and active workspace membership required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [membership]
+      operationId: putMemberAppearance
+      summary: Replace the caller's own synced appearance document with optimistic rev check.
+      description: >
+        ADR-0174 증보 2026-11-30 S2-S4 (#6667). Accepts a closed-schema appearance `doc`
+        object (at most 16,384 UTF-8 bytes) and `baseRev` (non-negative integer; `0` when
+        no row exists yet). Writes and bumps `rev` only when the server's current `rev`
+        matches `baseRev`; otherwise answers `409 Conflict` with `error.code =
+        "appearance_rev_conflict"` and the current server document so the client can merge
+        and retry. Emits no realtime event and writes no audit log row.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberAppearanceRequest"
+      responses:
+        "200":
+          description: The stored appearance document at its incremented revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberAppearanceResponse"
+        "400":
+          description: "Invalid request envelope, unknown key, forbidden value (photo, `user:` theme, font name, arbitrary gradient angle, 3rd stop, out-of-range radius), or document larger than 16,384 bytes."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session and active workspace membership required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`baseRev` did not match the server's current `rev`; returns the current document unchanged."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberAppearanceConflictResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [membership]
+      operationId: deleteMemberAppearance
+      summary: Delete the caller's own synced appearance document.
+      description: >
+        ADR-0174 증보 2026-11-30 S4 (#6667). Deletes the caller's synced appearance row
+        for this workspace (idempotent). Subsequent GET answers `{"rev": 0}`. Full human
+        app session only; emits no realtime event and writes no audit log row.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "204":
+          description: Synced appearance document deleted (or already absent).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session and active workspace membership required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/reminders:
     post:
       tags: [reminders]
@@ -27332,6 +27442,215 @@ components:
             When the row was last written. Omitted for a member who has never
             saved. Observability, not a concurrency token — v1 is
             last-write-wins between the member's own devices.
+
+    MemberAppearanceSignal:
+      nullable: true
+      description: >
+        Accent/signal selection (`null` for theme default, `{preset}` slug <= 64
+        chars, or `{custom}` `#rrggbb` hex).
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [preset]
+          properties:
+            preset:
+              type: string
+              maxLength: 64
+              pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        - type: object
+          additionalProperties: false
+          required: [custom]
+          properties:
+            custom:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+
+    MemberAppearanceWallpaper:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: >
+        Closed synced wallpaper value (ADR-0174 S2). Local photos (`image`/`photo`),
+        animated assets, and `attachment:` references are refused with 400.
+      properties:
+        kind:
+          type: string
+          enum: [none, solid, preset, gradient]
+        id:
+          type: string
+          maxLength: 64
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          description: Required for `solid` and `preset`; forbidden for `none` and `gradient`.
+        value:
+          type: string
+          pattern: "^linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down)$"
+          description: Required for `gradient`; two-stop linear gradient (`right` or `down`).
+        behindConversation:
+          type: boolean
+          description: Optional on `solid`, `preset`, and `gradient`; forbidden on `none`.
+
+    MemberAppearanceOverridePalette:
+      type: object
+      additionalProperties: false
+      description: Closed nine override color roles per mode (`#rrggbb` only).
+      properties:
+        canvas: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        surface: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        ink: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        ink-muted: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        agent: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        ok: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        warn: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        danger: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+        band: {type: string, pattern: "^#[0-9a-fA-F]{6}$"}
+
+    MemberAppearanceButton:
+      type: object
+      additionalProperties: false
+      description: >
+        Primary button color (`#rrggbb` or two-stop `right`/`down` gradient per mode)
+        and button shape (`pill`/`rounded`/`square`) or integer radius (`0..=24`,
+        mutually exclusive with `shape`).
+      properties:
+        primary:
+          type: object
+          additionalProperties: false
+          properties:
+            light:
+              type: string
+              pattern: "^(#[0-9a-fA-F]{6}|linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down))$"
+            dark:
+              type: string
+              pattern: "^(#[0-9a-fA-F]{6}|linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down))$"
+        shape:
+          $ref: "#/components/schemas/AppearanceButtonShape"
+        radius:
+          $ref: "#/components/schemas/AppearanceButtonRadius"
+
+    MemberAppearanceBubble:
+      type: object
+      additionalProperties: false
+      description: >
+        Synced bubble colors and corner (`corner` or `radius` 0..=28, mutually exclusive).
+        Two-stop gradients are permitted only on `mine.bg`. Bubble `layout` is refused.
+      properties:
+        mine:
+          type: object
+          additionalProperties: false
+          properties:
+            bg:
+              type: string
+              pattern: "^(#[0-9a-fA-F]{6}|linear:#[0-9a-fA-F]{6}:#[0-9a-fA-F]{6}:(right|down))$"
+            fg:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+        other:
+          type: object
+          additionalProperties: false
+          properties:
+            bg:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+            fg:
+              type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+        corner:
+          $ref: "#/components/schemas/AppearanceBubbleCorner"
+        radius:
+          type: integer
+          minimum: 0
+          maximum: 28
+
+    MemberAppearanceDoc:
+      type: object
+      additionalProperties: false
+      description: >
+        Closed synced appearance document (ADR-0174 S2, max 16,384 UTF-8 bytes).
+        Unknown keys, `glass`, font names (`fontSans`/`fontMono`), `user:` theme
+        references, photos, animated wallpaper refs, icons, and shortcuts are refused.
+      properties:
+        scheme:
+          $ref: "#/components/schemas/AppearanceScheme"
+        theme:
+          type: string
+          maxLength: 64
+          pattern: "^(catalog:)?[a-z0-9]+(-[a-z0-9]+)*$"
+          description: "First-party or `catalog:<slug>` id (syntax only, <= 64 chars). `user:` is refused."
+        signal:
+          $ref: "#/components/schemas/MemberAppearanceSignal"
+        density:
+          $ref: "#/components/schemas/AppearanceDensity"
+        fontSize:
+          $ref: "#/components/schemas/AppearanceFontSize"
+        wallpaper:
+          $ref: "#/components/schemas/MemberAppearanceWallpaper"
+        overrides:
+          type: object
+          additionalProperties: false
+          properties:
+            light:
+              $ref: "#/components/schemas/MemberAppearanceOverridePalette"
+            dark:
+              $ref: "#/components/schemas/MemberAppearanceOverridePalette"
+        button:
+          $ref: "#/components/schemas/MemberAppearanceButton"
+        bubble:
+          $ref: "#/components/schemas/MemberAppearanceBubble"
+        prominentActive:
+          type: boolean
+        threadLayout:
+          $ref: "#/components/schemas/AppearanceThreadLayout"
+
+    UpdateMemberAppearanceRequest:
+      type: object
+      additionalProperties: false
+      required: [doc, baseRev]
+      properties:
+        doc:
+          $ref: "#/components/schemas/MemberAppearanceDoc"
+        baseRev:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Expected current server revision (`0` when creating the first document).
+
+    MemberAppearanceResponse:
+      type: object
+      additionalProperties: false
+      required: [rev]
+      properties:
+        doc:
+          $ref: "#/components/schemas/MemberAppearanceDoc"
+        rev:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Current revision (`0` when no document is stored; `>= 1` when stored).
+        updatedAtMs:
+          type: integer
+          format: int64
+          description: Last write timestamp in Unix epoch milliseconds (omitted when absent).
+
+    MemberAppearanceConflictResponse:
+      type: object
+      additionalProperties: false
+      required: [error, rev]
+      properties:
+        error:
+          type: object
+          required: [message, code]
+          properties:
+            message: {type: string}
+            code: {type: string, enum: [appearance_rev_conflict]}
+        doc:
+          $ref: "#/components/schemas/MemberAppearanceDoc"
+        rev:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedAtMs:
+          type: integer
+          format: int64
 
     CreateReminderRequest:
       type: object
