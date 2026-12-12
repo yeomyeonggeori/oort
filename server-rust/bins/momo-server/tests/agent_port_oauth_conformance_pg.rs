@@ -2125,6 +2125,19 @@ async fn an_expired_authorization_code_is_refused() {
     .await
     .expect("read connection");
     assert_eq!(status, "detected", "an expired code does not activate");
+    // #6964: consent was given, so the row reports no consent deadline.
+    let (status, list, text) =
+        list_hosted(&client, &base, fixture.workspace, Some(&fixture.owner_jwt)).await;
+    assert_eq!(status, 200, "{text}");
+    let row = list["connections"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .find(|row| row["id"] == json!(fixture.oauth_connection.to_string()))
+        .expect("the connection is listed")
+        .clone();
+    assert_eq!(row["status"], json!("detected"), "{text}");
+    assert!(row.get("authorizationExpiresAtMs").is_none(), "{text}");
 }
 
 // ---------------------------------------------------------------------------
@@ -3828,6 +3841,196 @@ async fn oa_t5_oauth_available_is_read_by_a_logged_in_admin_only() {
     .await;
     assert_eq!(status, 200, "{text}");
     assert!(list.get("oauthAvailable").is_none(), "{text}");
+}
+
+/// #6964 (ADR-0162 증보 11 OA1) — the consent deadline is read back, not
+/// guessed. The value a waiting OAuth connection's create answer carries is
+/// the value its detail and its list row carry; the cell is on that row only
+/// (a waiting or active static row and the same OAuth row once `expired` have
+/// none); the readers are exactly the ones the row already had (a plain member
+/// and a guest are refused the detail and read no deadline from the list); and
+/// a server with the switch off lists the same rows with the same values as
+/// one with it on. Red if `dto()` stops copying the deadline, drops its
+/// `pairing_pending` or `oauth` guard, or if the read gate widens.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn the_consent_deadline_is_read_back_by_the_rows_readers_only() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let enabled = start_server(momo_app_pool().await, true).await;
+    let disabled = start_server(momo_app_pool().await, false).await;
+    let (_, guest_jwt) = seed_human(&super_pool, fixture.workspace, "guest", "Guest").await;
+
+    let (status, created, _, text) = create_hosted(
+        &client,
+        &enabled,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        create_body("oauth"),
+    )
+    .await;
+    assert_eq!(status, 201, "{text}");
+    let deadline = created["authorizationExpiresAtMs"].clone();
+    assert!(deadline.is_i64(), "{text}");
+    let waiting = created["connection"]["id"]
+        .as_str()
+        .expect("id")
+        .to_string();
+    let detail = |base: &str, id: &str, jwt: &str| {
+        let url = format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections/{id}",
+            fixture.workspace
+        );
+        let jwt = jwt.to_string();
+        let client = client.clone();
+        async move { workspace_call(&client, reqwest::Method::GET, url, Some(&jwt), None).await }
+    };
+    let row_of = |list: &Value, id: &str| -> Value {
+        list["connections"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|row| row["id"] == json!(id))
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+
+    // A waiting static row, made on the disabled server: it has a pairing
+    // deadline of its own but no consent-deadline cell, on either server.
+    let (status, waiting_static, _, text) = create_hosted(
+        &client,
+        &disabled,
+        fixture.workspace,
+        &fixture.owner_jwt,
+        create_body("static_bearer"),
+    )
+    .await;
+    assert_eq!(status, 201, "{text}");
+    let waiting_static = waiting_static["connection"]["id"]
+        .as_str()
+        .expect("id")
+        .to_string();
+    for base in [&enabled, &disabled] {
+        let (status, shown, text) = detail(base, &waiting_static, &fixture.owner_jwt).await;
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(
+            shown["connection"]["status"],
+            json!("pairing_pending"),
+            "{text}"
+        );
+        assert!(!text.contains("authorizationExpiresAtMs"), "{text}");
+    }
+
+    // Positive control: the admin reads the created value back, on both reads.
+    let (status, shown, text) = detail(&enabled, &waiting, &fixture.owner_jwt).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(
+        shown["connection"]["authorizationExpiresAtMs"], deadline,
+        "{text}"
+    );
+    let (status, list_on, list_on_text) = list_hosted(
+        &client,
+        &enabled,
+        fixture.workspace,
+        Some(&fixture.owner_jwt),
+    )
+    .await;
+    assert_eq!(status, 200, "{list_on_text}");
+    assert_eq!(
+        row_of(&list_on, &waiting)["authorizationExpiresAtMs"],
+        deadline,
+        "{list_on_text}"
+    );
+
+    // The readers did not change: a plain member and a guest are refused the
+    // detail, and neither reads a deadline off the list (the member's list is
+    // their own rows — none here; the guest's list is refused).
+    for (label, jwt, list_status) in [
+        ("member", fixture.member_jwt.as_str(), 200),
+        ("guest", guest_jwt.as_str(), 403),
+    ] {
+        let (status, _, text) = detail(&enabled, &waiting, jwt).await;
+        assert_eq!(status, 403, "{label}: {text}");
+        assert!(
+            !text.contains("authorizationExpiresAtMs"),
+            "{label}: {text}"
+        );
+        let (status, list, text) =
+            list_hosted(&client, &enabled, fixture.workspace, Some(jwt)).await;
+        assert_eq!(status, list_status, "{label}: {text}");
+        assert!(
+            !text.contains("authorizationExpiresAtMs"),
+            "{label}: {text}"
+        );
+        if status == 200 {
+            assert_eq!(listed_ids(&list), Vec::<Uuid>::new(), "{label}: {text}");
+        }
+    }
+
+    // A finished row carries no deadline: the fixture's active static row.
+    let static_id = fixture.static_connection.to_string();
+    let (status, shown, text) = detail(&enabled, &static_id, &fixture.owner_jwt).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(shown["connection"]["status"], json!("active"), "{text}");
+    assert!(
+        shown["connection"]
+            .get("authorizationExpiresAtMs")
+            .is_none(),
+        "{text}"
+    );
+
+    // The switch does not change a row: the disabled server lists the same rows,
+    // the same bytes, and its static row has no deadline cell.
+    let (status, list_off, list_off_text) = list_hosted(
+        &client,
+        &disabled,
+        fixture.workspace,
+        Some(&fixture.owner_jwt),
+    )
+    .await;
+    assert_eq!(status, 200, "{list_off_text}");
+    assert_eq!(
+        list_off["connections"], list_on["connections"],
+        "on: {list_on_text}\noff: {list_off_text}"
+    );
+    for list in [&list_on, &list_off] {
+        for id in [&static_id, &waiting_static] {
+            let row = row_of(list, id);
+            assert!(row.is_object(), "{id} listed: {list}");
+            assert!(row.get("authorizationExpiresAtMs").is_none(), "{row}");
+        }
+    }
+
+    // Past its deadline the same row is `expired` and the cell is gone, on the
+    // list (the admin's list sweeps it) and on the detail.
+    move_deadline_past(
+        &super_pool,
+        fixture.workspace,
+        Uuid::parse_str(&waiting).expect("uuid"),
+    )
+    .await;
+    let (status, list, text) = list_hosted(
+        &client,
+        &enabled,
+        fixture.workspace,
+        Some(&fixture.owner_jwt),
+    )
+    .await;
+    assert_eq!(status, 200, "{text}");
+    let row = row_of(&list, &waiting);
+    assert_eq!(row["status"], json!("expired"), "{text}");
+    assert!(row.get("authorizationExpiresAtMs").is_none(), "{text}");
+    let (status, shown, text) = detail(&enabled, &waiting, &fixture.owner_jwt).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(shown["connection"]["status"], json!("expired"), "{text}");
+    assert!(
+        shown["connection"]
+            .get("authorizationExpiresAtMs")
+            .is_none(),
+        "{text}"
+    );
 }
 
 /// OA-T3b (#6651) — the deadline sweep is a write, so it runs only on a request

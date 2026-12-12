@@ -25931,9 +25931,14 @@ components:
           format: int64
           description: >
             ADR-0162 amendment 11 OA1. The consent deadline of a waiting OAuth
-            connection; present only when authMode is oauth and status is
-            pairing_pending (create, list and get). Past it the connection is
-            expired. Absent on every other row, static pending rows included.
+            connection, in epoch milliseconds; present only when authMode is
+            oauth and status is pairing_pending (create, list and get). The
+            list and get rows carry the same value as the create answer's
+            top-level authorizationExpiresAtMs. Past it the connection is
+            expired. Absent on every other row: every static_bearer row
+            (pending included) and every oauth row past waiting (detected,
+            active, expired, cleanup_pending, disconnected). It is read by
+            whoever may read the row; it adds no reader.
         doorbellUrl: {type: string, format: uri, description: Present only when a doorbell is registered and MOMO_DOORBELL_ENABLED=true.}
         doorbellSecretMasked: {type: string, description: Non-secret display tail. Never the Bearer.}
         doorbellLastFiredAtMs: {type: integer, format: int64}
