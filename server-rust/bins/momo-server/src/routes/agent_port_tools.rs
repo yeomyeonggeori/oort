@@ -1585,11 +1585,30 @@ async fn agent_port_read_floor_in_tx(
     channel_id: Uuid,
     access_layer_enabled: bool,
 ) -> Result<Option<ChannelPageReadFloor>, DbError> {
+    agent_read_floor_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await
+}
+
+/// The ONE read-floor judgment for an agent's seat (ADR-0229 D3): the Agent Port reads above and
+/// the REST gateway's job snapshot (#7014) all ask this function, so the paths cannot drift.
+pub(crate) async fn agent_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<ChannelPageReadFloor>, DbError> {
     let tiered: bool = momo_db::sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM channel \
           WHERE workspace_id = $1 AND id = $2 AND kind IN ('public', 'private'))",
     )
-    .bind(caller.workspace_id)
+    .bind(workspace_id)
     .bind(channel_id)
     .fetch_one(&mut *conn)
     .await?;
@@ -1598,12 +1617,11 @@ async fn agent_port_read_floor_in_tx(
     }
     let snapshot = momo_agent::load_channel_read_grant_state_in_tx(
         conn,
-        caller.workspace_id,
+        workspace_id,
         channel_id,
-        caller.agent_member_id,
+        agent_member_id,
     )
     .await?;
-    let agent_member_id = caller.agent_member_id;
     Ok(
         momo_agent::agent_port_read_floor(&snapshot, access_layer_enabled).map(
             |floor| match floor {
@@ -1747,6 +1765,15 @@ async fn teammate_job_content_allowed_in_tx(
     Ok(false)
 }
 
+/// #7014 (#6996 security review E): may a handed-out job carry its queued conversation snapshot
+/// (`work.recentMessages`)? Only with `messages:read` on both halves — the scope the live
+/// conversation and `oort_conversation_read` already require. Without it the job still carries its
+/// prompt (the trigger text).
+fn snapshot_scope_held(identity: &HostedToolIdentity) -> bool {
+    let scope = momo_auth::SCOPE_MESSAGES_READ;
+    has_scope(identity, scope)
+}
+
 /// Strip what a bare job must not carry (PX5 ①): the queued conversation snapshot.
 fn strip_job_content(entry: &mut Value) {
     if let Some(work) = entry.get_mut("work").and_then(Value::as_object_mut) {
@@ -1770,10 +1797,47 @@ async fn hold_job_snapshot_to_read_floor(
     let Some(snapshot) = work.get("recentMessages").and_then(Value::as_array) else {
         return Ok(());
     };
-    let Some(floor) =
-        agent_port_read_floor_in_tx(conn, caller, channel_id, access_layer_enabled).await?
+    if let Some(kept) = snapshot_within_read_floor_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        channel_id,
+        snapshot,
+        None,
+        access_layer_enabled,
+    )
+    .await?
+    {
+        work["recentMessages"] = Value::Array(kept);
+    }
+    Ok(())
+}
+
+/// The entries of a queued conversation snapshot (`recent_messages` entries, keyed by
+/// `message_id`) that the agent's stored read floor in `channel_id` admits — the condition
+/// [`gated_channel_page`] reads under (ADR-0229 D3, #6996 · #7014). `None` when the seat has no
+/// floor: the caller leaves the snapshot exactly as it was. `keep` names one message that stays
+/// whatever the floor (the job's own trigger on the gateway path, #7014); an entry without a
+/// readable id is dropped.
+pub(crate) async fn snapshot_within_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    snapshot: &[Value],
+    keep: Option<Uuid>,
+    access_layer_enabled: bool,
+) -> Result<Option<Vec<Value>>, DbError> {
+    let Some(floor) = agent_read_floor_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await?
     else {
-        return Ok(());
+        return Ok(None);
     };
     let entry_id = |entry: &Value| {
         entry
@@ -1783,13 +1847,15 @@ async fn hold_job_snapshot_to_read_floor(
     };
     let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
     let readable = message_ids_within_floor_in_tx(conn, channel_id, &ids, floor).await?;
-    let kept: Vec<Value> = snapshot
-        .iter()
-        .filter(|entry| entry_id(entry).is_some_and(|id| readable.contains(&id)))
-        .cloned()
-        .collect();
-    work["recentMessages"] = Value::Array(kept);
-    Ok(())
+    Ok(Some(
+        snapshot
+            .iter()
+            .filter(|entry| {
+                entry_id(entry).is_some_and(|id| readable.contains(&id) || keep == Some(id))
+            })
+            .cloned()
+            .collect(),
+    ))
 }
 
 /// The channel a job's payload names (the claim already required it to be in the
@@ -2420,7 +2486,9 @@ async fn jobs_claim(
                     momo_mcp::TOOL_JOBS_CLAIM,
                 )
                 .await?;
-                if !content_allowed {
+                // #7014 (#6996 review E): the queued snapshot is message content — it leaves only
+                // with `messages:read`, the scope the live conversation already requires.
+                if !content_allowed || !snapshot_scope_held(&identity) {
                     strip_job_content(&mut entry);
                 } else if let Some(work) = entry.get_mut("work") {
                     hold_job_snapshot_to_read_floor(
@@ -2788,7 +2856,8 @@ async fn job_start(
                 "started": started,
                 "resumed": resumed,
             });
-            if !content_allowed {
+            // #7014: the snapshot needs `messages:read` here too (same rule as the claim).
+            if !content_allowed || !snapshot_scope_held(&identity) {
                 if let Some(job) = answer.get_mut("job") {
                     strip_job_content(job);
                 }
