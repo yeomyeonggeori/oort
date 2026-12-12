@@ -18,6 +18,7 @@
 //! | `read_tier_7014::the_gateway_job_snapshot_follows_the_stored_read_tier_7014` | #7014 | the REST gateway's `payload.recent_messages` follows the same floor at hand-out (no row + layer off: payload equals the queued one · ③ 5 · ② 4 · ① 3 ids); the job's own trigger stays at ① even outside the floor; the workspace's team AI keeps all five at ① (D3 helper exception) |
 //! | `read_tier_7014::the_gateway_snapshot_starts_at_tier_one_when_the_access_layer_is_on_7023` | #7023 | access layer on + no stored tier row: the gateway snapshot is ① (call threads only); red if the server's switch never reaches the gateway claim |
 //! | `read_tier_7014::the_agent_port_snapshot_needs_messages_read_7030` | #7030 (ADR-0162 증보 16) | without `messages:read` the claim and `oort_job_start` carry no `work.recentMessages` (the prompt still rides); with it back the same lease carries the snapshot |
+//! | `read_tier_7085::the_read_tier_said_is_the_floor_enforced_and_the_inbox_follows_it_7085` | #7085 | both teammate-call reads say as `readTier` the floor the conversation read enforces (no row: layer off `history` · on `mention_thread`; ③ · ② · ①; revoked only `mention_thread`), checked against the page ids; a rejected held run's call opens no thread while a stopped run's call does; the inbox drops message references outside the floor (③ shows the same one); a thread-reply wake job keeps its prompt while its snapshot and page follow ①; an agent's call makes no run; an archived channel shows no message reference at ③ or ① |
 //! | `read_tier_6982::agent_port_conversation_read_follows_the_stored_read_tier_6982` | #6982 | the conversation read and a claimed job's conversation follow the stored read tier (③ 8 · ② 6 · ① 3 ids); a refused range equals an empty approved channel; a seat with no stored tier reads the whole channel with the access layer off and only its calls with it on |
 //!
 //! Run through `scripts/verify_agent_port_tools.sh` so the database is isolated.
@@ -493,6 +494,15 @@ async fn count(pool: &PgPool, sql: &str, workspace: Uuid) -> i64 {
         .unwrap_or_else(|error| panic!("{sql}: {error}"))
 }
 
+/// `agent_run.input.hold` of `run` (#7085: the read floor's valid-call condition reads it).
+async fn run_hold_7085(pool: &PgPool, run: Uuid) -> Option<String> {
+    sqlx::query_scalar("SELECT input->>'hold' FROM agent_run WHERE id = $1")
+        .bind(run)
+        .fetch_one(pool)
+        .await
+        .expect("read the run's hold marker")
+}
+
 async fn jobs_for_agent(pool: &PgPool, f: &Fixture) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM outbox WHERE workspace_id=$1 AND kind='agent_job' \
@@ -863,6 +873,8 @@ async fn approving_widens_the_grant_and_releases_exactly_one_job() {
         "the room is now granted"
     );
     assert_eq!(run_state(&su, run).await.0, "queued");
+    // #7085: approval clears the hold marker, so the approved call opens its ① thread.
+    assert_eq!(run_hold_7085(&su, run).await, None);
     // Independent review of #3858: the hold marker leaves with the hold. A
     // released run that later parks on an ordinary approval must count against
     // the concurrency cap again (`live_run_count_in_tx`).
@@ -1422,6 +1434,11 @@ async fn rejection_ends_the_held_run_with_a_reason_the_caller_reads() {
             Some("channel_grant_rejected".to_string())
         )
     );
+    // #7085: a rejection leaves the hold marker, so this call opens no ① thread.
+    assert_eq!(
+        run_hold_7085(&su, run).await.as_deref(),
+        Some("channel_grant")
+    );
     assert_eq!(jobs_for_agent(&su, &f).await, 0);
     assert_eq!(
         inbox_events(&su, &f).await,
@@ -1752,3 +1769,6 @@ mod read_tier_6996;
 
 #[path = "hosted_inplace_grant/read_tier_7014.rs"]
 mod read_tier_7014;
+
+#[path = "hosted_inplace_grant/read_tier_7085.rs"]
+mod read_tier_7085;
