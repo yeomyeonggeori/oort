@@ -180,7 +180,7 @@ async function fakeFetch(input: RequestInfo | URL, init: RequestInit = {}): Prom
     const side = sides.get(slot)!;
     const mode = refreshMode.get(slot);
     if (mode === "reject") return json(401, { error: { code: "refresh_token_invalid", message: "no" } });
-    if (mode === "down") return json(503, { error: { code: "unavailable", message: "down" } });
+    if (mode === "down") throw new TypeError("offline");
     side.refreshSeq += 1;
     const accessToken = opaqueTokens
       ? `at-${slot}-${side.refreshSeq}`
@@ -528,7 +528,32 @@ describe("쉬는 칸의 접근 토큰", () => {
   });
 });
 
-describe("갱신 거절과 읽기 오류", () => {
+describe("갱신 실패와 읽기 오류", () => {
+  it("갱신이 서버에 닿지 않으면 실패한 때부터 한 주기 쉬고 한 번만 다시 갱신해 수를 읽는다", async () => {
+    setup(2);
+    const side = sides.get(2)!;
+    side.lockDelayMs = 5_000;
+    refreshMode.set(2, "down");
+    inboxUnread.set(2, 7);
+    const c = startChecker();
+    await vi.advanceTimersByTimeAsync(side.lockDelayMs);
+    expect(c.stateOf(2)).toEqual({ kind: "error", reason: "network" });
+    expect(side.expired).toBe(0);
+    expect(refreshes(calls, 2)).toHaveLength(1);
+
+    side.lockDelayMs = 0;
+    refreshMode.set(2, "ok");
+    await vi.advanceTimersByTimeAsync(MIN - 1);
+    c.sync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(idleCalls()).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(refreshes(calls, 2)).toHaveLength(2);
+    expect(reads(idleCalls())).toHaveLength(2);
+    expect(idleCounts(c.stateOf(2))?.inboxUnread).toBe(7);
+  });
+
   it("갱신이 거절된 칸만 「다시 로그인 필요」가 되고, 그 칸에는 다시 묻지 않는다", async () => {
     setup(3);
     refreshMode.set(2, "reject");
@@ -552,6 +577,7 @@ describe("갱신 거절과 읽기 오류", () => {
     const c = startChecker();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(c.stateOf(2)).toEqual({ kind: "error", reason: "signed-out" });
+    expect(refreshes(calls, 2)).toHaveLength(1);
     const asked = idleCalls().filter((call) => call.slot === 2).length;
     await vi.advanceTimersByTimeAsync(60 * MIN);
     c.sync();
