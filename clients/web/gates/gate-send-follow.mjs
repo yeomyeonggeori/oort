@@ -451,7 +451,8 @@ async function runScenes(browser, engine, colorScheme) {
     const out = {};
     for (const id of ids) {
       const el = document.querySelector(`[data-testid="timeline-message"][data-message-id="${id}"]`);
-      out[id] = el === null ? null : el.querySelector('[data-testid="row-avatar-profile"]') !== null;
+      // 묶음 머리: 줄 보기는 거터 사진, 말풍선 기본(#6966)은 이름 줄(묶음 첫 말풍선 위, 받은 글)이 머리다(#6986).
+      out[id] = el === null ? null : el.querySelector('[data-testid="row-avatar-profile"], [data-testid="bubble-name"]') !== null;
     }
     return out;
   }, [MIN47_MSG, MIN50_MSG, SAME1_MSG, SAME2_MSG]);

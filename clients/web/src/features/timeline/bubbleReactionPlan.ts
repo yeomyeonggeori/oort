@@ -29,16 +29,18 @@ export interface BubbleReactionPlan {
   lift: boolean;
 }
 
-export function bubbleReactionPlan({ bubbleWidth, faceWidths, mine, emojiOnly, expanded }: {
+export function bubbleReactionPlan({ bubbleWidth, faceWidths, mine, emojiOnly, expanded, controlFaceWidth }: {
   bubbleWidth: number;
   faceWidths: readonly number[];
   mine: boolean;
   emojiOnly: boolean;
   expanded: boolean;
+  /** 「+N」 · 「접기」의 잰 면 폭. 없으면 코어 기본(31). */
+  controlFaceWidth?: number;
 }): BubbleReactionPlan {
   // 알약 줄에는 더하기 단추가 없다(시안 R-1 · R-4: 반응을 더하는 길은 올렸을 때의 막대 · 길게 누름 시트). 더하기 칸을 넣으면 한 글자
   // 말풍선에서 R-6 ①②가 ③으로 바뀐다.
-  const layout = reactionLayout({ bubbleWidth, faceWidths, mine, emojiOnly, expanded, screen: "desktop" });
+  const layout = reactionLayout({ bubbleWidth, faceWidths, mine, emojiOnly, expanded, screen: "desktop", controlFaceWidth });
   let next = 0;
   const rows = layout.rows.map((row) =>
     row.pills.map((pill): PillSlot => (pill.kind === "reaction" ? { kind: "reaction", index: next++ } : { kind: pill.kind }))

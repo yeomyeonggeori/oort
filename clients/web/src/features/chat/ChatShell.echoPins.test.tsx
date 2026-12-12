@@ -22,6 +22,7 @@ import type { Channel, Message, RosterMember } from "@momo/core/lib/api";
 import type { EchoPins, PendingMessage } from "@momo/core/features/timeline/model";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { updateAppearance } from "@/design/theme";
 import { ChatShell } from "./ChatShell";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -356,5 +357,25 @@ describe("#6930 — ChatShell은 훅의 「지울 수」를 대기 줄까지 넘
     mountShell();
     expect(discardAll()).not.toBeNull();
     expect(discardAll()?.disabled).toBe(false);
+  });
+});
+
+// #6986 (#6966 검수 L-1): 개인 설정의 배치 값(외양 `bubble.layout`)은 셸이 읽어 `Timeline`에 넘긴다(`messageLayout={messageLayoutOf(bubbleChoice)}`).
+// 말풍선이 기본이라 그 줄이 빠져도 기본 화면은 그대로다 — 줄 보기를 고른 사람의 화면에서만 드러나므로 줄 보기로 잰다.
+describe("#6986 — ChatShell은 개인 설정의 배치 값(줄 보기)을 목록까지 넘긴다", () => {
+  afterEach(() => act(() => updateAppearance({ bubble: undefined })));
+
+  it("외양 기록이 줄 보기면 행이 줄 꼴이다(말풍선 행 0)", () => {
+    updateAppearance({ bubble: { layout: "row" } });
+    timelineOver.value = { state: { messages: [FIRST, BOUNDARY], oldestSeq: 1, newestSeq: 2 } };
+    mountShell();
+    expect(document.querySelectorAll("[data-testid='timeline-message']").length).toBe(2);
+    expect(document.querySelectorAll(".bubble-row")).toHaveLength(0);
+  });
+
+  it("대조: 배치 값이 없으면 같은 글이 말풍선 행이다", () => {
+    timelineOver.value = { state: { messages: [FIRST, BOUNDARY], oldestSeq: 1, newestSeq: 2 } };
+    mountShell();
+    expect(document.querySelectorAll(".bubble-row")).toHaveLength(2);
   });
 });

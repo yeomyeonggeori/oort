@@ -295,14 +295,14 @@ it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(
     ).toEqual(new Set());
   });
 
-  it("알약 · 28 높이 · 이모지 16 역할 · 숫자 13 굵게 · 누르는 영역 tap-target", () => {
+  it("알약 · 26 높이(2판 R-4) · 이모지 16 역할 · 숫자 13 굵게 · 누르는 영역 tap-target", () => {
     const { mine, other } = mountChipRow();
     for (const chip of [mine, other]) {
       const own = classesOf(chip);
       expect(own).toEqual(
         expect.arrayContaining([
           "rounded-full",
-          "h-control-sm",
+          "reaction-chip",
           "tap-target",
           "press",
         ])
@@ -331,6 +331,10 @@ it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(
       []
     );
     expect(own).not.toContain("rounded-sm");
+    // 2판 R-4 메모: 줄 보기의 더하기 단추는 올렸을 때(또는 행 안 초점)만 보인다(#6986).
+    expect(own).toEqual(expect.arrayContaining(["opacity-0", "group-hover:opacity-100", "group-focus-within:opacity-100"]));
+    // 숨은 동안은 눌리지도 않는다(터치에서 보이지 않는 단추가 눌리지 않게).
+    expect(own).toEqual(expect.arrayContaining(["pointer-events-none", "group-hover:pointer-events-auto", "group-focus-within:pointer-events-auto"]));
   });
 });
 
@@ -409,10 +413,8 @@ describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 28 · 16 ·
     // 오타·없는 토큰은 규칙이 0개다 — jsdom은 그것을 모른다.
     expect([...used].filter((token) => !hasRule(css, token))).toEqual([]);
 
-    // 보이는 높이: 칩은 `h-control-sm`, 더하기는 `size-control-sm` — 같은 토큰을 읽고 그 값이 26~28이다.
-    expect(declarationsOf(css, "h-control-sm")).toBe(
-      "height: var(--spacing-control-sm);"
-    );
+    // 보이는 높이: 칩은 `reaction-chip` 26(2판 R-4, #6986), 더하기는 `size-control-sm`(26~28).
+    expect(declarationsOf(css, "reaction-chip")).toBe("height: 26px;");
     expect(declarationsOf(css, "size-control-sm")).toBe(
       "width: var(--spacing-control-sm); height: var(--spacing-control-sm);"
     );
@@ -546,9 +548,12 @@ describe("빠른 반응: 내가 단 이모지는 색을 칠하지 않는다 (#48
 const ONE: ReactionChip = { emoji: "🙏", count: 1, mine: false, memberIds: [MINJUN] };
 
 /** 말풍선 닻(줄 · 닻 · 말풍선)을 흉내 내고 그 안에 알약 줄을 세운다. 말풍선 폭은 재는 값을 바꿔 준다. */
-function mountPills(chips: ReactionChip[], side: "mine" | "other", width?: number) {
-  const measure = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    return { width: this.classList.contains("bubble-shape") ? width ?? 0 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+function mountPills(chips: ReactionChip[], side: "mine" | "other", width?: number, foldWidth: number | ((fold: HTMLElement) => number) = 0, keepMeasure = false) {
+  // 폭은 레이아웃 폭(`offsetWidth`)으로 잰다(#6974 검수 L-1: 변형에 흔들리지 않게). 「+N」 · 「접기」 단추도 같은 자로 잰다(L-3).
+  const measure = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("bubble-shape")) return width ?? 0;
+    if (this.getAttribute("data-testid") !== "reaction-fold") return 0;
+    return typeof foldWidth === "function" ? foldWidth(this) : foldWidth;
   });
   const root = mount(
     createElement("div", { className: "bubble-line" },
@@ -557,10 +562,10 @@ function mountPills(chips: ReactionChip[], side: "mine" | "other", width?: numbe
         // 앱처럼 반응할 수 있는 행(더하기 길이 있음)으로 세운다: 그래도 알약 줄에는 더하기가 없다(시안 R-1).
         createElement(ReactionChips, { chips, directory: DIRECTORY, myMemberId: ME, onToggle: () => undefined, onOpenPicker: () => undefined, bubble: { side, emojiOnly: false } })))
   );
-  measure.mockRestore();
+  if (!keepMeasure) measure.mockRestore();
   const rx = root.querySelector<HTMLElement>("[data-testid='reaction-chips']");
   if (!rx) throw new Error("알약 줄이 없다");
-  return { root, rx, line: root.querySelector<HTMLElement>(".bubble-line")! };
+  return { root, rx, line: root.querySelector<HTMLElement>(".bubble-line")!, measure };
 }
 
 describe("ReactionChips 2판: 수는 2부터 · 말풍선 꼴 알약 (#6974)", () => {
@@ -625,5 +630,47 @@ describe("ReactionChips 2판: 수는 2부터 · 말풍선 꼴 알약 (#6974)", (
     const collapse = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']");
     expect(collapse?.textContent).toBe("접기");
     expect(collapse?.getAttribute("aria-label")).toBe("반응 접기");
+  });
+
+  it("(#6974 검수 L-3) 「+N」 면 폭은 잰 값으로 자리를 잡는다: 잰 폭이 코어 계산에 들어간다(31 → 11개, 150 → 17개, 코어 `reactionLayout` 값)", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const shownWith = (foldWidth: number) => {
+      const { rx, root } = mountPills(many, "other", 200, foldWidth);
+      const shown = rx.querySelectorAll("[data-testid='reaction-chip']").length;
+      act(() => root.remove());
+      return shown;
+    };
+    expect([shownWith(31), shownWith(150)]).toEqual([11, 17]);
+  });
+
+  it("(#6974 검수 M-3) 「+N」 · 「접기」를 누른 뒤 초점이 줄을 옮겨 새로 그려진 맞은편 단추에 남는다", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const { rx } = mountPills(many, "other", 200);
+    const fold = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+    act(() => fold.focus());
+    act(() => fold.click());
+    const collapse = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+    // 단추가 셋째 줄에서 마지막 줄로 옮겨 새 노드가 된다: 같은 노드였다면 이 시험은 아무것도 재지 않는다.
+    expect(collapse).not.toBe(fold);
+    expect(document.activeElement).toBe(collapse);
+    act(() => collapse.click());
+    const more = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("(M-3) 펼친 뒤 「접기」가 더 넓게 재져 자리를 다시 잡아도 초점은 마지막에 선 단추에 남는다", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const { rx, measure } = mountPills(many, "other", 200, (fold) => (fold.getAttribute("aria-expanded") === "true" ? 150 : 31), true);
+    try {
+      const fold = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+      act(() => fold.focus());
+      act(() => fold.click());
+      const collapse = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+      expect(collapse.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(collapse);
+    } finally {
+      measure.mockRestore();
+    }
   });
 });

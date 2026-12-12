@@ -107,7 +107,7 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 �
 const bar = (id: string) => `<div id="${id}" role="toolbar" class="absolute right-3 hover-toolbar-straddle">👍 ✅ 🙏 · 반응 · 답장 · 더 보기</div>`;
 const line = (id: string, side: string, inner: string, extra = "", hovered = true) =>
   `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single" ${extra}><div data-row-body class="min-w-0 flex-1"><div class="bubble-line">${side === "other" ? '<span class="bubble-avatar"></span>' : ""}
-  <div id="${id}-anchor" class="bubble-anchor" data-bubble-anchor><div class="bubble-shape">${inner}</div>${hovered ? bar(`${id}-bar`) : ""}</div><span id="${id}-slot" class="bubble-send-slot"><span data-send-pending>●●●</span></span><time class="bubble-time" data-shown>10:41</time></div></div></div>`;
+  <div id="${id}-anchor" class="bubble-anchor" data-bubble-anchor><div id="${id}-shape" class="bubble-shape">${inner}</div>${hovered ? bar(`${id}-bar`) : ""}</div><span id="${id}-slot" class="bubble-send-slot"><span data-send-pending>●●●</span></span><time class="bubble-time" data-shown>10:41</time></div></div></div>`;
 const card = (id: string, side: string) =>
   `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single" data-bubble-content="fullCard"><div data-row-body class="min-w-0 flex-1"><div id="${id}-card">승인</div><div id="${id}-tail" class="mt-1 bubble-tail">답글 2개</div></div></div>`;
 const THREE = line("o", "other", "짧은 글") + line("m", "mine", `<code id="m-code" class="rounded-sm bg-surface-hover font-mono text-meta px-1">x = 1</code><div class="quote-card"><span id="m-quote" class="text-ink-muted">인용 글</span></div>`, "data-bubble-after-thread")
@@ -132,6 +132,8 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
         const contrast = (id: string) => { const a = lum(pixelOf(getComputedStyle(el(id)).color)), b = lum(ground(el(id))); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
         return {
           bar: [box("o-bar").left - box("o-anchor").right, box("m-anchor").left - box("m-bar").right, box("o-bar").top < box("o-anchor").top && box("o-bar").bottom > box("o-anchor").top],
+          // 막대가 말풍선 위 모서리 안으로 들어오는 깊이(시안 D-3b: 위 −24 · 높이 36 → 12, #6986).
+          depth: [box("o-bar").bottom - box("o-shape").top, box("m-bar").bottom - box("m-shape").top],
           slot: box("m-anchor").left - box("m-slot").right, afterThread: getComputedStyle(el("m")).paddingTop,
           tail: [box("w-tail").left - box("w-card").left, box("v-tail").left - box("v-card").left],
           contrast: ["m-code", "m-quote"].map(contrast), overflow: el("narrow").scrollWidth - 400,
@@ -141,6 +143,7 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
         const m = await measure();
         expect(m.bar).toEqual([-28, -28, true]);
+        expect(m.depth).toEqual([12, 12]);
         expect(m.slot).toBe(4);
         expect(m.afterThread).toBe("14px");
         expect(m.tail).toEqual([0, 0]);
@@ -151,9 +154,11 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
       const narrow = await browser.newPage({ viewport: { width: 400, height: 600 } });
       const fail = '<span data-send-actions><button class="tap-target inline-flex size-6 shrink-0">↻</button><button class="tap-target inline-flex size-6 shrink-0">×</button></span>';
       await narrow.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0}</style></head><body>${line("f", "mine", LONG, "", false).replace("●●●", "").replace("<span data-send-pending></span>", fail)}${line("s", "mine", LONG, "", false)}</body></html>`);
-      const n = await narrow.evaluate(() => ({ overflow: document.documentElement.scrollWidth - 400, anchors: ["f-anchor", "s-anchor"].map((id) => Math.round(document.getElementById(id)!.getBoundingClientRect().width)), seat: Math.round(document.querySelector(".tap-target")!.getBoundingClientRect().width) }));
+      const n = await narrow.evaluate(() => ({ overflow: document.documentElement.scrollWidth - 400, anchors: ["f", "s"].map((id) => { const a = document.getElementById(`${id}-anchor`)!.getBoundingClientRect(), s = document.getElementById(`${id}-shape`)!.getBoundingClientRect(); return [a.top - s.top, a.left - s.left, a.right - s.right]; }), seat: Math.round(document.querySelector(".tap-target")!.getBoundingClientRect().width) }));
       expect(n.overflow).toBe(0);
       expect(n.seat).toBe(44);
+      // 막대 닻의 좌표 = 말풍선 상자(위 모서리 · 양 끝): 막대 자리(`left` / `right: 100% − 28` · 위 모서리 걸침)가 말풍선 기준이다(#6966 검수 L-2).
+      expect(n.anchors).toEqual([[0, 0, 0], [0, 0, 0]]);
     } finally {
       await browser.close();
     }
