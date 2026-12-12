@@ -136,7 +136,7 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
           bar: [box("o-bar").left - box("o-anchor").right, box("m-anchor").left - box("m-bar").right, box("o-bar").top < box("o-anchor").top && box("o-bar").bottom > box("o-anchor").top],
           // 막대 밑단은 말풍선 위 여백의 끝에 맞춘다(#7054).
           depth: [box("o-bar").bottom - box("o-shape").top, box("m-bar").bottom - box("m-shape").top],
-          slot: box("m-anchor").left - box("m-slot").right, afterThread: getComputedStyle(el("m")).paddingTop,
+          slot: [box("m-anchor").left - document.querySelector("#m .bubble-time")!.getBoundingClientRect().right, document.querySelector("#m .bubble-time")!.getBoundingClientRect().left - box("m-slot").right], afterThread: getComputedStyle(el("m")).paddingTop,
           tail: [box("w-tail").left - box("w-card").left, box("v-tail").left - box("v-card").left],
           contrast: ["m-code", "m-quote"].map(contrast), overflow: el("narrow").scrollWidth - 400,
         };
@@ -146,7 +146,8 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b 
         const m = await measure();
         expect(m.bar).toEqual([-28, -28, true]);
         expect(m.depth).toEqual([8, 8]);
-        expect(m.slot).toBe(4);
+        // 시각이 보이는 보내는 중 줄(#7051): 시각은 말풍선 옆 4 그대로, 시계 칸은 시각 바깥 6.
+        expect(m.slot).toEqual([4, 6]);
         expect(m.afterThread).toBe("14px");
         expect(m.tail).toEqual([0, 0]);
         for (const ratio of m.contrast) expect([theme, ratio >= 4.5]).toEqual([theme, true]);
@@ -292,6 +293,107 @@ describe.skipIf(ENGINES.length === 0)("첨부 덩어리 계산값 (A-1 ~ A-3)", 
         for (const value of m.contrast) expect(value).toBeGreaterThanOrEqual(4.5);
         // 넓은 첫 장은 176 × 2 + 2: 그림의 자연 폭(4000)이 격자를 늘리지 않는다.
         expect(m.grid).toBe(354);
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+// 보내는 중 줄의 보내기 표시(#7051, 보내기 시안 3판 「말풍선 옆 16 · 마지막 글줄 가운데」 — 폰과 같은 자리). 클래스는 `PendingRow` ·
+// `PendingMark` · `SendFailureActions` · `MessageBody`가 찍는 그대로이고, 글리프(svg)와 말풍선 · 시각 상자를 좌표로 잰다.
+const glyph = (id: string) => `<svg id="${id}" class="size-4" viewBox="0 0 16 16" aria-hidden="true"></svg>`;
+const sendMarkHtml = (id: string) => `<span data-send-pending><span class="flex rounded-full">${glyph(`${id}-g1`)}</span><span id="${id}-dots" data-send-dots><i></i><i></i><i></i></span></span>`;
+const sendFailHtml = (id: string) => ["g1", "g2"].map((g, i) => `<button id="${id}-b${i + 1}" type="button" class="tap-target inline-flex size-6 shrink-0 items-center justify-center rounded-full">${glyph(`${id}-${g}`)}</button>`).join("");
+const sendRow = (id: string, text: string, mark: "none" | "clock" | "fail", opts: { shown?: boolean; shape?: string; stacked?: boolean } = {}) =>
+  `<div id="${id}" class="bubble-row" data-bubble-side="mine" data-bubble-shape="${opts.shape ?? "single"}" data-send-row${mark === "fail" ? ' data-send-fail-place="below"' : ""}${opts.stacked ? " data-send-stacked" : ""}><div data-row-body class="min-w-0 flex-1"><div class="bubble-line">` +
+  `<div class="bubble-anchor" data-bubble-anchor><div id="${id}-shape" class="bubble-shape"><div data-send-body><p id="${id}-text" class="whitespace-pre-wrap break-words text-body leading-relaxed">${text}</p></div></div></div>` +
+  (mark === "none" ? "" : `<span class="bubble-send-slot">${mark === "clock" ? sendMarkHtml(id) : `<span data-send-actions>${sendFailHtml(id)}</span>`}</span>`) +
+  `<time id="${id}-time" class="bubble-time text-meta font-medium"${opts.shown === false ? "" : " data-shown"}>10:41</time></div></div></div>`;
+const SEND_ROWS = ["short", "long"].flatMap((kind) => {
+  const text = kind === "short" ? "올렸어요" : LONG;
+  return [...(["none", "clock", "fail"] as const).map((mark) => sendRow(`${kind}-${mark}`, text, mark)), sendRow(`${kind}-quiet`, text, "clock", { shown: false })];
+}).join("");
+// 잇단 실패 셋(한 줄): 둘째 줄부터 `data-send-stacked`(Timeline `stackedFailedIds`), 묶음 안이라 위 여백 2.
+const STACK_ROWS = [1, 2, 3].map((n) => sendRow(`stk${n}`, "올렸어요", "fail", { shape: n === 1 ? "first" : n === 2 ? "middle" : "last", stacked: n > 1 })).join("");
+
+describe.skipIf(ENGINES.length === 0)("보내는 중 줄의 보내기 표시 자리 (#7051 · 보내기 3판)", () => {
+  it.each(ENGINES)("%s: 말풍선 ↔ 첫 아이콘 16 · 아이콘 사이 28 · 마지막 글줄 가운데 · 시각은 말풍선 옆 4 그대로(밀림 0) · 시계는 시각 바깥 6 · 실패 중 시각 숨김 · 줄 높이 · 말풍선 폭 그대로 · 면 24 / 44 · 잇단 실패 면 겹침 0 · 넘침 0", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const css = await compileTokensCss(["min-w-0", "flex-1", "size-4", "flex", "rounded-full", "tap-target", "inline-flex", "size-6", "shrink-0", "items-center", "justify-center", "whitespace-pre-wrap", "break-words", "text-body", "leading-relaxed", "text-meta", "font-medium"]);
+      for (const viewport of [{ width: 1200, hit: 24, hitGap: 12 }, { width: 400, hit: 44, hitGap: 2 }]) {
+        const page = await browser.newPage({ viewport: { width: viewport.width, height: 1400 } });
+        await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0} *{animation:none!important}</style></head><body>${SEND_ROWS}${STACK_ROWS}</body></html>`);
+        const m = await page.evaluate(() => {
+          const el = (id: string) => document.getElementById(id)!;
+          const box = (id: string) => el(id).getBoundingClientRect();
+          const textBox = (id: string) => {
+            const range = document.createRange();
+            range.selectNodeContents(el(id).firstChild!);
+            const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+            return rects[rects.length - 1]!;
+          };
+          const mid = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+          const shown = (id: string) => getComputedStyle(el(id)).visibility === "visible" && el(id).hasAttribute("data-shown");
+          const rows = ["short", "long"].map((kind) => {
+            const fail = box(`${kind}-fail-shape`), quiet = box(`${kind}-quiet-shape`);
+            const clock = box(`${kind}-clock-g1`), still = box(`${kind}-quiet-g1`), time = textBox(`${kind}-clock-time`);
+            const g1 = box(`${kind}-fail-g1`), g2 = box(`${kind}-fail-g2`), b1 = box(`${kind}-fail-b1`), b2 = box(`${kind}-fail-b2`);
+            return {
+              // 시각: 말풍선 ↔ 시각 4, 표시가 서도 x 그대로, 실패 중에는 보이지 않는다.
+              time: ["none", "clock", "fail"].map((mark) => box(`${kind}-${mark}-shape`).left - box(`${kind}-${mark}-time`).right),
+              timeShown: ["none", "clock", "fail"].map((mark) => shown(`${kind}-${mark}-time`)),
+              // 시각이 보이는 줄의 시계: 시각 글자 바깥 6 · 시각 줄 가운데 · 점은 시계 바깥 4.
+              clock: [time.left - clock.right, clock.left - box(`${kind}-clock-dots`).right, clock.width, mid(clock) - mid(time)],
+              // 시각이 없는 줄의 시계: 말풍선에서 16(다시 보내기 자리) · 마지막 글줄 가운데.
+              quiet: [quiet.left - still.right, mid(still) - mid(textBox(`${kind}-quiet-text`))],
+              fail: [fail.left - g1.right, g1.left - g2.right, g1.width, mid(g1) - mid(textBox(`${kind}-fail-text`)), mid(g2) - mid(g1)],
+              hit: [Math.round(b1.width), Math.round(b1.height), fail.left - b1.right, b1.left - b2.right, mid(b1) - mid(g1), (b1.left + b1.right) / 2 - (g1.left + g1.right) / 2],
+              heights: ["none", "clock", "fail", "quiet"].map((mark) => box(`${kind}-${mark}`).height),
+              widths: ["none", "clock", "fail", "quiet"].map((mark) => box(`${kind}-${mark}-shape`).width),
+              // 누르는 면 가운데를 누르면 그 단추다(덮이지 않음 · 창 안).
+              pointHits: [b1, b2].map((rect, n) => document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)?.closest("button")?.id === `${kind}-fail-b${n + 1}`),
+            };
+          });
+          // 잇단 실패: 아래 줄 면 위 끝 − 위 줄 면 아래 끝(겹침이면 음수), 말풍선 높이, 둘째 줄의 위 여백.
+          const stack = {
+            gaps: [1, 2].map((n) => box(`stk${n + 1}-b1`).top - box(`stk${n}-b1`).bottom),
+            shapes: [1, 2, 3].map((n) => box(`stk${n}-shape`).height),
+            pad: parseFloat(getComputedStyle(el("stk2")).paddingTop),
+          };
+          return { rows, stack, overflow: document.documentElement.scrollWidth - innerWidth };
+        });
+        for (const [i, row] of m.rows.entries()) {
+          const at = `${viewport.width} ${i === 0 ? "한 줄" : "여러 줄"}`;
+          expect([at, ...row.time]).toEqual([at, 4, 4, 4]);
+          expect([at, ...row.timeShown]).toEqual([at, true, true, false]);
+          expect([at, Math.abs(row.clock[0] - 6) <= 0.5, row.clock[1], row.clock[2], Math.abs(row.clock[3]) <= 0.5]).toEqual([at, true, 4, 16, true]);
+          expect([at, row.quiet[0], Math.abs(row.quiet[1]) <= 0.5]).toEqual([at, 16, true]);
+          expect([at, row.fail[0], row.fail[1], row.fail[2], row.fail[4]]).toEqual([at, 16, 28, 16, 0]);
+          expect([at, Math.abs(row.fail[3]) <= 0.5]).toEqual([at, true]);
+          expect([at, ...row.hit]).toEqual([at, viewport.hit, viewport.hit, viewport.hitGap, viewport.hit === 24 ? 20 : 0, 0, 0]);
+          // 표시가 서고 실패로 바뀌어도 줄 높이 · 말풍선 폭이 그대로다(칸 폭 0 · 표시는 절대 배치).
+          expect([at, ...row.heights.map((h) => h - row.heights[0])]).toEqual([at, 0, 0, 0, 0]);
+          expect([at, ...row.widths.map((w) => w - row.widths[0])]).toEqual([at, 0, 0, 0, 0]);
+          expect([at, ...row.pointHits]).toEqual([at, true, true]);
+        }
+        // 잇단 실패: 면끼리 겹침 0(맞닿음까지), 말풍선은 그대로. 넓은 창은 면 24라 위 여백을 더하지 않는다.
+        // 600 미만은 맞닿음(더한 여백이 겹침을 없앨 만큼만이라 틈 1 미만).
+        for (const gap of m.stack.gaps) expect([viewport.width, gap >= -0.01, viewport.width === 1200 || gap < 1]).toEqual([viewport.width, true, true]);
+        expect(new Set(m.stack.shapes).size).toBe(1);
+        if (viewport.width === 1200) expect(m.stack.pad).toBe(2);
+        expect([viewport.width, m.overflow]).toEqual([viewport.width, 0]);
+        // 키보드: Tab 두 번이 다시 보내기 → 지우기(첫 실패 줄). WebKit은 기본 설정에서 Tab이 단추를 건너뛰어 Chromium에서만 잰다.
+        if (engine === "chromium") {
+          await page.keyboard.press("Tab");
+          const first = await page.evaluate(() => document.activeElement?.id);
+          await page.keyboard.press("Tab");
+          const second = await page.evaluate(() => document.activeElement?.id);
+          expect([first, second]).toEqual(["short-fail-b1", "short-fail-b2"]);
+        }
+        await page.close();
       }
     } finally {
       await browser.close();
