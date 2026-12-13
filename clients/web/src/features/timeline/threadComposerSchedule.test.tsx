@@ -241,7 +241,7 @@ describe("입구와 막힌 이유 (UI 명세 0.4: 스레드 입력창)", () => {
     expect(document.getElementById(reasonId)?.textContent).toBe("보낼 내용을 쓰면 예약할 수 있어요");
     // 시계 단추는 보내기 원 왼쪽에 따로 선 34 원이고, 보내기도 언제나 완전한 원이다(#6586 시안 7 D4).
     const send = need("thread-composer-send");
-    expect(send.className).toContain("rounded-full");
+    expect(send.className).toContain("rounded-button");
     expect(send.className).not.toContain("rounded-r-none");
     expect(triggerEl().compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -251,7 +251,7 @@ describe("입구와 막힌 이유 (UI 명세 0.4: 스레드 입력창)", () => {
     await mount();
     expect(byId("thread-composer-schedule-trigger")).toBeNull();
     expect(byId("thread-composer-scheduled-banner")).toBeNull();
-    expect(need("thread-composer-send").className).toContain("rounded-full");
+    expect(need("thread-composer-send").className).toContain("rounded-button");
     expect(need("thread-composer-send").className).not.toContain("rounded-r-none");
   });
 

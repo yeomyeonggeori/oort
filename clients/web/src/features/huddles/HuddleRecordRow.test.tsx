@@ -140,7 +140,7 @@ describe("HuddleRecordRow — 시안 19 세로 카드 · 공용 알약 · 가득
     expect(join?.querySelector("svg")).not.toBeNull();
     expect(join?.className).toContain("bg-ok");
     expect(join?.className).toContain("text-surface");
-    expect(join?.className).toContain("rounded-full");
+    expect(join?.className).toContain("rounded-button");
     expect(join?.className).toContain("text-meta");
     expect(join?.className).not.toContain("text-code");
     expect(join?.className).toContain("focus-ring-on-primary");

@@ -359,7 +359,7 @@ describe("입구: 서버에 예약이 있을 때만 선다 (UI 명세 0.4 첫 �
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     // 시계 단추는 보내기 원 왼쪽에 따로 선 34 원이고, 보내기도 언제나 완전한 원이다(#6586 시안 7 D4).
     const send = need("composer-send");
-    expect(send.className).toContain("rounded-full");
+    expect(send.className).toContain("rounded-button");
     expect(send.className).not.toContain("rounded-r-none");
     expect(trigger.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

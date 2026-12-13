@@ -194,6 +194,7 @@ describe("알약 금지 · 단추/칩 클래스 미사용 · 키보드 링크", 
     for (const link of allTabLinks(container)) {
       const tokens = link.className.split(/\s+/);
       expect(tokens).not.toContain("rounded-full");
+      expect(tokens).not.toContain("rounded-button");
       expect(tokens).not.toContain("bg-primary");
       expect(tokens).not.toContain("bg-surface-muted");
       expect(tokens).not.toContain("bg-accent-soft");
