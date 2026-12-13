@@ -171,6 +171,11 @@ alignment_job_compliant() {
   # Dockerfile COPY list can break on a PR no path filter would connect to it.
   grep -Fxq '        run: scripts/check_ghcr_notice_bundle.sh --stale-only' <<<"$alignment" || return 1
   grep -Fxq '        run: python3 scripts/check_oort_plugin.py' <<<"$alignment" || return 1
+  # #7148: the merged tree is compared with the base it was built from (first
+  # parent), every run; track pushes also require contiguous numbers.
+  grep -Fxq "          base_oid=\"\$(git rev-parse --verify 'HEAD^1')\"" <<<"$alignment" || return 1
+  grep -Fxq '            sh scripts/check_migration_numbers.sh --base "$base_oid" server/Migrations' <<<"$alignment" || return 1
+  grep -Fxq '            sh scripts/check_migration_numbers.sh --contiguous --base "$base_oid" server/Migrations' <<<"$alignment" || return 1
   # Always on, like gitleaks: the gate requires `success`, never `skipped`.
   if grep -Fq '    if:' <<<"$alignment"; then
     return 1
@@ -191,9 +196,14 @@ policy_job_compliant() {
     test_pr_ci_guardrails \
     test_policy_integrity_gate \
     test_trusted_policy_runner \
-    test_ghcr_notice_bundle; do
+    test_ghcr_notice_bundle \
+    test_check_migration_numbers \
+    test_migration_number \
+    test_verify_merge_tree_lanes; do
     grep -Fxq "          scripts/tests/${fixture}.sh" <<<"$policy" || return 1
   done
+  # #7148: the merge-tree lanes test needs cargo and node; a missing tool is red, never a skip.
+  grep -Fxq '          for tool in git node npm cargo; do' <<<"$policy" || return 1
   # #6314: the long branch-protection apply/TOCTOU red proof moved to nightly.
   if grep -Ev '^[[:space:]]*#' <<<"$policy" | grep -Fq 'test_github_track_guardrails.sh'; then
     return 1
@@ -249,6 +259,9 @@ security_pack_jobs_compliant() {
   neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$pack1"$'\n'"$pack2" | grep -Fc 'scripts/security_pack.sh negative' || true)"
   [ "$neg_cnt" = 1 ] || return 1
   grep -Fxq '        run: scripts/security_pack.sh negative' <<<"$pack2" || return 1
+  # #7148: the verify_rls.sh catalog red proof needs PG, so it runs once, in shard 2, after the pack.
+  grep -Fxq '        run: bash scripts/tests/test_verify_rls_catalog.sh' <<<"$pack2" || return 1
+  [ "$(grep -Ev '^[[:space:]]*#' <<<"$pack1"$'\n'"$pack2" | grep -Fc 'test_verify_rls_catalog.sh' || true)" = 1 ] || return 1
   return 0
 }
 
@@ -663,6 +676,25 @@ LEGACY_JOB
 if workflow_compliant "$TMP_DIR/restored-legacy.yml"; then
   fail "restored web-legacy contract lane was accepted"
 fi
+
+# #7148: each newly wired check must turn the contract red when its line goes.
+for wired in \
+  'test_check_migration_numbers\.sh' \
+  'test_migration_number\.sh' \
+  'test_verify_merge_tree_lanes\.sh' \
+  'test_verify_rls_catalog\.sh' \
+  'check_migration_numbers\.sh --base' \
+  'check_migration_numbers\.sh --contiguous --base' \
+  'for tool in git node npm cargo'; do
+  cp "$WORKFLOW" "$TMP_DIR/missing-wired.yml"
+  sed -i.bak "/$wired/d" "$TMP_DIR/missing-wired.yml"
+  if cmp -s "$WORKFLOW" "$TMP_DIR/missing-wired.yml"; then
+    fail "mutation for $wired changed nothing"
+  fi
+  if workflow_compliant "$TMP_DIR/missing-wired.yml"; then
+    fail "dropped #7148 wiring was accepted: $wired"
+  fi
+done
 
 cp "$WORKFLOW" "$TMP_DIR/missing-notice.yml"
 sed -i.bak '/test_ghcr_notice_bundle\.sh/d' "$TMP_DIR/missing-notice.yml"

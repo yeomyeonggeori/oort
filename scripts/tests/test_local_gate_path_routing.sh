@@ -326,6 +326,17 @@ PATH_ROUTING_TABLE=(
   "ORT own-image digest pin contract (#6012)|server-rust/Dockerfile|$NEGATIVE_DOC"
   "ORT own-image digest pin contract (#6012)|scripts/check_ort_own_image.sh|$NEGATIVE_DOC"
   "ORT own-image digest pin contract (#6012)|scripts/tests/test_check_ort_own_image.sh|$NEGATIVE_DOC"
+  # 72-74. tool tests wired by #7148
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/tests/test_check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/migration_number.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/tests/test_migration_number.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/verify_merge_tree.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/check_track_alignment.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/tests/test_verify_merge_tree_lanes.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|packages/momo-core/package.json|$NEGATIVE_DOC"
 )
 
 # Create a minimal git repo with a base commit on main + origin/main,
