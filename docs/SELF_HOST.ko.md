@@ -1044,19 +1044,27 @@ docker compose --env-file "$ENV_FILE" \
   (`scripts/oort upgrade`가 부르는 `--ensure-managed-keys` 포함)에서는 줄이 없을
   때만 더하고, 이미 있는 값은 고쳐 쓰지 않는다. 빠진 줄은 export된
   `MOMO_INSTANCE_ID`가 있으면 그 값으로, 없으면 새 난수로 채운다.
-- **env 파일과 함께 백업한다.** `scripts/oort backup`은 DB 덤프만 만든다. 덤프마다
-  env 파일(`infra/rust/local.secrets.env`, 권한 0600) 사본을 함께 둔다. 복원한 모델
-  키가 열리려면 같은 `MOMO_INSTANCE_ID`(와 같은 마스터 키)가 필요하다.
+- **env 파일은 덤프와 따로 백업한다.** `scripts/oort backup`은 DB 덤프만 만든다.
+  env 파일(`infra/rust/local.secrets.env`, 권한 0600) 사본은 덤프와 **별도 보관처**
+  (비밀 관리자나 암호화된 다른 경로)에 둔다. 덤프와 같은 아카이브·폴더·버킷에 두지
+  않는다: env 파일에 마스터 키가 있어 덤프가 한 번 새면 암호문과 키가 함께 새기
+  때문이다(ADR-0228 D4). 복원한 모델 키가 열리려면 같은 `MOMO_INSTANCE_ID`(와 같은
+  마스터 키)가 필요하다.
 - **플랫폼(Railway 등 T2)에는 env 파일이 없다.** 플랫폼 출력(`--platform railway`)은
   export되지 않은 생성 비밀마다 새 난수를 낸다 — `MOMO_INSTANCE_ID`와 마스터 키도 마찬가지다.
-  기존 프로젝트에 새 출력을 통째로 붙여 넣지 않는다. 생성기를 다시 돌리기 전에 지금
+  기존 프로젝트에 새 출력을 통째로 붙여 넣지 않고, 기존 로컬 비밀 사본 위에 출력을
+  덮어쓰지도 않는다(셸은 `>` 대상 파일을 스크립트가 돌기 전에 먼저 비운다). 생성기를 다시 돌리기 전에 지금
   쓰는 값을 전부 플랫폼 변수 화면에서 복사해 export하고(출력하지 않는다) 출력에 그 값이
   그대로 있는지 확인하거나, 새로 더하는 줄만 옮긴다:
 
   ```bash
-  export MOMO_INSTANCE_ID='<지금 쓰이는 값>'   # 지금 쓰는 다른 값들도 모두
-  umask 077; scripts/self_host_env.sh --platform railway --claim > ~/.momo-secrets/railway-oort.env
+  export MOMO_INSTANCE_ID='<지금 쓰이는 값>'   # 지금 쓰는 다른 값들도 모두(RAILWAY_PUBLIC_DOMAIN · DATABASE_URL 포함)
+  umask 077; scripts/self_host_env.sh --platform railway --claim > ~/.momo-secrets/railway-oort.new.env
   ```
+
+  위처럼 **새** 파일 이름으로 쓰고, 옛 사본과 비교한 뒤에 바꾼다. 키가 셸 기록에
+  남지 않게, 값은 직접 치지 말고 `0600` 파일에서 불러온다(예: `set -a; .
+  ~/.momo-secrets/railway-oort.env; set +a`).
 
 - **이 변수가 생기기 전의 기존 Railway 배포**는 공유 변수 `MOMO_INSTANCE_ID`를 먼저
   만든 뒤 `api`와 `agent-worker` 서비스를 갱신해 두 서비스 모두

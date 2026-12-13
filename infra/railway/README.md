@@ -132,9 +132,16 @@ the model keys again. So:
   paste a fresh render over an existing project's Shared Variables: either
   export every value in use first (`export MOMO_INSTANCE_ID='<the value in use>'`
   and the rest, copied from Shared Variables, not printed) and check the output
-  still carries them, or copy only the lines you are adding.
+  still carries them (also `RAILWAY_PUBLIC_DOMAIN` and `DATABASE_URL`, which the
+  generator requires), or copy only the lines you are adding. Write the output
+  to a **new** file name (for example `railway-oort.new.env`), never over your
+  existing local copy: the shell empties a `>` target before the script runs.
+  Load values from a `0600` file instead of typing keys, so they stay out of
+  shell history.
 - Keep a copy of the shared variables (at least `MOMO_INSTANCE_ID` and the
-  master keys) with your database backups; a restore needs the same values.
+  master keys) in a **separate place** from your database backups (a secrets
+  manager or another encrypted location, never the dump's archive or bucket;
+  ADR-0228 D4); a restore needs the same values.
 - A project deployed before this variable existed: **create the shared variable
   `MOMO_INSTANCE_ID` first** (the generator's `MOMO_INSTANCE_ID=` line, or
   `inst-` followed by `openssl rand -hex 16`), **then update the `api` and
