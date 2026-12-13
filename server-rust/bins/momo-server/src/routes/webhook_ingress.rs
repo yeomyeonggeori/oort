@@ -860,6 +860,40 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
+    /// #7175 (review M-1): until address settings are stored, every address reads the closed
+    /// state and every remaining check is closed, so a delivery posts and makes no run. Opening
+    /// either value turns this red.
+    #[test]
+    fn every_address_reads_the_closed_state_until_settings_are_stored() {
+        let target = IngressTarget {
+            installation_id: Uuid::from_u128(1),
+            channel_id: Uuid::from_u128(2),
+            author_member_id: Uuid::from_u128(3),
+            label: "address".into(),
+            mode: WebhookMode::RawJson,
+            secret_ref: None,
+        };
+        let state = address_gate_state(&target);
+        assert_eq!(ingress_gate(&state), IngressGate::PostOnly);
+        assert_eq!(state.ingress_status, IngressStatus::Active);
+        assert!(!state.automation_paused);
+        assert_eq!(state.assigned_agent_id, None);
+        assert_eq!(state.automation_stage, AutomationStage::NotifyOnly);
+        let RemainingChecks {
+            assignee_person_valid,
+            execution_site_confirmed,
+            switches_on,
+            group_idle,
+        } = UNANSWERED_CHECKS;
+        let open = [
+            assignee_person_valid,
+            execution_site_confirmed,
+            switches_on,
+            group_idle,
+        ];
+        assert_eq!(open, [false; 4], "every remaining check stays closed");
+    }
+
     /// #4054 — an external sender cannot print a blocked-app sentence or a 「쓴 앱」
     /// receipt: the three server-owned app keys are dropped from the sender's
     /// props, and its ordinary keys survive.
