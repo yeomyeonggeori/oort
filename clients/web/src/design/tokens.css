@@ -1312,6 +1312,24 @@
   --focus-ring-offset: -4px;
 }
 
+/* 단추 모양 (ADR-0186 증보 v10 C10-16 3 · 4, `design/buttonShape.ts`). 공용 단추가 모서리를 이 두 유틸로 읽는다.
+ * 폴백은 `rounded-full`과 같은 값이라 고르지 않은 기기의 반경은 이전과 같다(`--radius-*` 사다리에 더하지 않는다).
+ * 로그인 전 화면 · 온보딩 틀(`.onboarding-frame` · `.onboarding-landing`)이 문서에 있으면 값을 세우지 않는다(포털 단추 포함). */
+@utility rounded-button {
+  border-radius: var(--button-radius, calc(infinity * 1px));
+}
+@utility rounded-button-sm {
+  border-radius: var(--button-radius-sm, calc(infinity * 1px));
+}
+:root[data-button-shape="rounded"]:not(:has(.onboarding-frame, .onboarding-landing)) {
+  --button-radius: 10px;
+  --button-radius-sm: 8px;
+}
+:root[data-button-shape="square"]:not(:has(.onboarding-frame, .onboarding-landing)) {
+  --button-radius: 4px;
+  --button-radius-sm: 4px;
+}
+
 /* 목록 묶음 첫 줄·마지막 줄의 초점 고리 모서리 (#6486, README §2.14 ②).
  * 묶음 그릇(`overflow-hidden`)은 본문 판 위 카드(`--radius-2xl`, `card-edge` 1px) 또는
  * 시트 채움(`--radius-lg`, 테두리 없음)의 둥근 모서리로 안쪽 줄을 자른다. 줄 단추 모서리가

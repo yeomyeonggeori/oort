@@ -279,7 +279,7 @@ describe("스레드 입력창은 채널 입력창과 같은 카드다 (#5324)", 
     expect(labels).toContain("서식");
     const sendButton = need("thread-composer-send");
     expect(sendButton.getAttribute("aria-label")).toBe("답글 보내기");
-    expect(classes(sendButton)).toEqual(expect.arrayContaining(["size-icon-button", "rounded-full", "bg-primary"]));
+    expect(classes(sendButton)).toEqual(expect.arrayContaining(["size-icon-button", "rounded-button", "bg-primary"]));
   });
 
   it("보내는 중에는 그릇 전체가 흐려지고 단추는 더 흐려지지 않는다(이중 흐림 금지)", async () => {

@@ -196,7 +196,7 @@ describe("#5184 Live 칩은 이름을 품지 않지만 전문은 낭독과 title
     expect(join?.className).not.toContain("bg-primary");
     expect(join?.className).toContain("text-surface");
     expect(join?.className).not.toContain("text-on-primary");
-    expect(join?.className).toContain("rounded-full");
+    expect(join?.className).toContain("rounded-button");
     expect(join?.className).toContain("h-control");
     expect(join?.className).not.toContain("h-control-sm");
     expect(join?.className).not.toContain("tap-target");
@@ -256,7 +256,7 @@ describe("#5184 Live 칩은 이름을 품지 않지만 전문은 낭독과 title
     expect(locked?.textContent).toBe("가득 찼어요");
     expect(locked?.className).toContain("bg-surface-muted");
     expect(locked?.className).toContain("text-ink-muted");
-    expect(locked?.className).toContain("rounded-full");
+    expect(locked?.className).toContain("rounded-button");
     expect(locked?.className).toContain("h-control");
     expect(locked?.className).not.toContain("h-control-sm");
     expect(locked?.className).not.toContain("tap-target");

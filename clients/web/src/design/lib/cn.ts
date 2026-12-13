@@ -180,6 +180,8 @@ const twMerge = extendTailwindMerge({
       p: [{ p: [...NAMED_MEASURES] }],
       px: [{ px: [...NAMED_MEASURES] }],
       z: [{ layer: [...LAYER_NAMES] }],
+      // 단추 모양(C10-16): 단추 모서리 유틸도 반경 묶음이다. 호출처가 `rounded-md` 를 넘기면 나중 것이 이긴다.
+      rounded: [{ rounded: ["button", "button-sm"] }],
     },
   },
 });

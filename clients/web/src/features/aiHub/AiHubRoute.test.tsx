@@ -352,6 +352,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     for (const tab of tabs) {
       const classes = tab.className.split(/\s+/);
       expect(classes).not.toContain("rounded-full");
+      expect(classes).not.toContain("rounded-button");
       expect(classes).not.toContain("bg-primary");
       expect(classes).not.toContain("bg-surface-muted");
       expect(classes).not.toContain("bg-accent-soft");

@@ -103,6 +103,16 @@
 
 `default` · `lg`는 폭 600 미만에서 `tap-target`으로 44까지 자란다(README §2.7). `sm` · `icon`은 자라지 않는다. 손가락 자리가 필요하면 그 자리에서 `tap-target`을 단다. 글리프 · 돌림 표시는 모든 크기에서 16이고, 글자와의 사이는 8이다.
 
+### 모양
+
+모서리는 `rounded-button`(작게는 `rounded-button-sm`) 하나를 읽는다. 고르지 않은 기기는 알약 그대로다(`rounded-full`과 같은 계산 값). 이 기기의 단추 모양(`design/buttonShape.ts`, 고르는 화면은 다음 조각)에 따라 아래처럼 바뀌고, 높이 · 폭 · 가로 여백 · 글자 자리 · 초점 고리의 굵기는 바뀌지 않는다(초점 고리는 outline이라 모서리를 따라 그려진다). 호출처가 `className`으로 넘긴 `rounded-*`는 모양과 무관하게 그대로다. 로그인 전 화면 · 온보딩 틀(`.onboarding-frame` · `.onboarding-landing`)이 떠 있는 동안은 알약이다(ADR-0186 증보 v10 C10-16 3 · 4).
+
+| 모양 | 저장 값 | 기본 · 크게 · 원형 · 아이콘 단추 · 보내기 | 작게 |
+|---|---|---|---|
+| 알약(기본) | `pill` 또는 값 없음 | pill | pill |
+| 둥근 네모 | `rounded` | 10 | 8 |
+| 각진 | `square` | 4 | 4 |
+
 ### 상태
 
 | 상태 | 모양 | 부품에서 |
@@ -138,7 +148,7 @@
 ### 견본과 시험
 
 - 견본: 웹 `#/design` 갤러리의 「Button 종류 × 상태」(종류 4 × 상태 6 = 24칸)와 「Button size」 줄.
-- 시험: `buttonSpec.test.tsx`(문서 표 ↔ 변형 표, 진행 중의 누름 0 · `aria-busy`), `gallery.test.tsx`(24칸), `pressLedger.test.ts` · `motion.test.ts` · `focusRing.test.ts` · `controlBorders.test.ts`(바탕 줄의 눌림 · 초점 · 테두리).
+- 시험: `buttonShape.test.ts`(저장 값 셋 · 테마와 따로 · 컴파일된 모서리 값) · `buttonShape.browser.test.ts`(모양 셋 × 종류 넷 × 크기 넷의 계산된 반경 · 크기 · 글자 자리, 온보딩 틀), `buttonSpec.test.tsx`(문서 표 ↔ 변형 표, 진행 중의 누름 0 · `aria-busy`), `gallery.test.tsx`(24칸), `pressLedger.test.ts` · `motion.test.ts` · `focusRing.test.ts` · `controlBorders.test.ts`(바탕 줄의 눌림 · 초점 · 테두리).
 
 ## 아이콘 단추 — 웹 규격 (DS-12, [#6080](https://github.com/yeomyeonggeori/oort/issues/6080))
 
@@ -148,7 +158,7 @@
 
 모든 크기가 정사각(`shrink-0`)이고 글리프는 `lucide-react` 16px(`size-4`) 하나다. 폰 폭 44px 터치 타깃이 필요한 자리는 부르는 쪽이 `tap-target` 또는 `touch-target`을 얹는다.
 
-모서리 기본은 원(`rounded-full`)이다(보내기 원 · 메시지 행동 · 반응 · 카드/대화 상자 닫기 · 미리보기 취소처럼 독립해 서는 자리). 줄 · 머리 · 패널 · 입력 칸 안에 들어가는 자리는 `className`으로 반경 사다리 토큰을 덮어써도 된다(임의 픽셀 값 금지):
+모서리 기본은 원(`rounded-full`과 같은 값 — 부품은 위 「단추」 절의 `rounded-button`을 읽어 단추 모양을 고르면 10 · 4가 된다)이다(보내기 원 · 메시지 행동 · 반응 · 카드/대화 상자 닫기 · 미리보기 취소처럼 독립해 서는 자리). 줄 · 머리 · 패널 · 입력 칸 안에 들어가는 자리는 `className`으로 반경 사다리 토큰을 덮어써도 된다(임의 픽셀 값 금지, 덮어쓴 반경은 단추 모양과 무관하다):
 
 - `rounded-sm` (6px, `--radius-sm`): 사이드바 구역 `+` · 좁은 서랍과 터미널 독 도구 · 첨부 행동 · 이모지 탭 · 떠 있는 행 `⋯`
 - `rounded-md` (10px, `--radius-md`): 대화 머리 · 창 띠 · 패널 도구 · 목록 `⋯` · 작업 격자/도크 도구
