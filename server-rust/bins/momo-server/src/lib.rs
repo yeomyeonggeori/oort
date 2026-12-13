@@ -1231,6 +1231,14 @@ pub fn build_app(state: AppState) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
                 .route_layer(member_write(rate_limit::MemberWrite::MessageRefResolve)),
         )
+        // ADR-0226 증보 E5 (#7207) — 「보낸 곳」 reverse read: same app-session-only door and the
+        // same per-member budget axis as resolve (absent from every narrow route table).
+        .route(
+            "/v1/workspaces/{ws}/message-refs/sent-places",
+            post(routes::messages::sent_places)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+                .route_layer(member_write(rate_limit::MemberWrite::MessageRefResolve)),
+        )
         .route(
             "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
             put(routes::messages::add_reaction).delete(routes::messages::remove_reaction),
