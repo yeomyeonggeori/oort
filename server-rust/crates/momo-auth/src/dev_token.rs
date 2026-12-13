@@ -647,10 +647,10 @@ pub struct DevRoute {
     pub scope: &'static str,
 }
 
-/// L1–L8 (ADR-0216 D4) and L9 (증보 D17). The ONLY REST a developer token reaches; a
-/// pair not in this table is refused before any DB work. Keys are the route template
-/// the router resolved, never the raw request path.
-pub const DEV_ROUTE_TABLE: [DevRoute; 9] = [
+/// L1–L8 (ADR-0216 D4) and L9 · L12 · L19 (증보 D17). The ONLY REST a developer token
+/// reaches; a pair not in this table is refused before any DB work. Keys are the route
+/// template the router resolved, never the raw request path.
+pub const DEV_ROUTE_TABLE: [DevRoute; 11] = [
     // L1 whoami
     DevRoute {
         method: "GET",
@@ -704,6 +704,18 @@ pub const DEV_ROUTE_TABLE: [DevRoute; 9] = [
         method: "GET",
         template: "/v1/workspaces/{ws}/search/messages",
         scope: SCOPE_DEV_SEARCH,
+    },
+    // L12 open (or find) a 1:1 DM (증보 D22). Never on a restricted token (D15).
+    DevRoute {
+        method: "POST",
+        template: "/v1/workspaces/{ws}/dms",
+        scope: SCOPE_DEV_DMS_OPEN,
+    },
+    // L19 the narrowed roster (증보 D28). The `…/members` alias stays off the table.
+    DevRoute {
+        method: "GET",
+        template: "/v1/workspaces/{ws}/roster",
+        scope: SCOPE_DEV_MEMBERS_READ,
     },
 ];
 
@@ -2611,6 +2623,8 @@ mod tests {
             ("GET", "/v1/workspaces/{ws}/inbox", "dev:inbox:read"),
             ("POST", "/v1/mcp/me", "dev:identity"),
             ("GET", "/v1/workspaces/{ws}/search/messages", "dev:search"),
+            ("POST", "/v1/workspaces/{ws}/dms", "dev:dms:open"),
+            ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
         ];
         for (method, template, scope) in rows {
             assert_eq!(
@@ -2622,8 +2636,16 @@ mod tests {
         assert_eq!(
             DEV_ROUTE_TABLE.len(),
             rows.len(),
-            "the table is L1-L9, no more"
+            "the table is L1-L9 and L12 · L19, no more"
         );
+        // The roster's alias, the DM list and the group DM rows stay closed (증보 D17).
+        for (method, template) in [
+            ("GET", "/v1/workspaces/{ws}/members"),
+            ("GET", "/v1/workspaces/{ws}/dms"),
+            ("POST", "/v1/workspaces/{ws}/dms/groups"),
+        ] {
+            assert_eq!(required_dev_scope(method, template), None, "{template}");
+        }
     }
 
     #[test]
