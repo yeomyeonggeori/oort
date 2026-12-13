@@ -1,6 +1,7 @@
 //! Status-endpoint probe for the system-alert loop (ADR-0234 D4 · #7068).
 //!
-//! `system.scheduler.overdue` and `system.storage.failing` come from the api's
+//! `system.scheduler.overdue` and `system.storage.failing` (and their
+//! `.recovered` pairs) come from the api's
 //! own aggregate, `GET /v1/status`, read over the private network with the
 //! existing read-only operator status token, so the scheduled-message lockdown
 //! stays and this process gets no storage credential. Only
@@ -29,11 +30,24 @@ pub enum StatusKind {
 }
 
 impl StatusKind {
-    /// Event name from the ADR-0234 D4 table (which lists no `.recovered` for either).
+    /// Alert event name from the ADR-0234 D4 table, sent on [`AlertDecision::Fire`].
+    ///
+    /// [`AlertDecision::Fire`]: crate::alert_gate::AlertDecision::Fire
     pub const fn event(self) -> &'static str {
         match self {
             StatusKind::SchedulerOverdue => "system.scheduler.overdue",
             StatusKind::StorageFailing => "system.storage.failing",
+        }
+    }
+
+    /// Recovery event name from the same table (component + `.recovered`), sent once
+    /// on [`AlertDecision::Recovered`] so every installation alert opens and closes.
+    ///
+    /// [`AlertDecision::Recovered`]: crate::alert_gate::AlertDecision::Recovered
+    pub const fn recovered_event(self) -> &'static str {
+        match self {
+            StatusKind::SchedulerOverdue => "system.scheduler.recovered",
+            StatusKind::StorageFailing => "system.storage.recovered",
         }
     }
 }
@@ -147,7 +161,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use tracing_subscriber::fmt::MakeWriter;
     use Observation::{Abnormal, Normal, Unknown};
-    use StatusKind::SchedulerOverdue;
+    use StatusKind::{SchedulerOverdue, StorageFailing};
 
     const TOKEN: &str = "status-token-marker-7068-abcdefghijklmnopqrstuvwxyz";
     const MARKER: &str = "raw-body-marker-7068";
@@ -278,6 +292,59 @@ mod tests {
         for haystack in [text, format!("{:?}", probe(&sick.url))] {
             assert!(!haystack.contains(TOKEN) && !haystack.contains(MARKER));
         }
+    }
+
+    /// #7146: each kind opens once past 120 s, a failed read closes nothing, and the
+    /// first normal read sends its own `.recovered` exactly once. A failed read is fed
+    /// as the probe's `Unknown` pair (covered above) so this test logs nothing and
+    /// cannot race the log capture of the test above.
+    #[tokio::test]
+    async fn each_kind_opens_then_recovers_once_and_failed_reads_never_recover() {
+        let sched = mock(200, detailed("degraded", "ok"), 0, None).await;
+        let both = mock(503, detailed("down", "down"), 0, None).await;
+        let store = mock(200, detailed("ok", "down"), 0, None).await;
+        let fine = mock(200, detailed("ok", "ok"), 0, None).await;
+        let steps = [
+            (0, Some(&sched)),
+            (60, Some(&both)),
+            (121, Some(&both)),
+            (150, None),
+            (170, Some(&store)),
+            (179, None),
+            (181, Some(&store)),
+            (200, None),
+            (210, Some(&fine)),
+            (220, Some(&fine)),
+            (230, None),
+        ];
+        let (mut gate, t0, mut sent) =
+            (AlertGate::new(SUSTAIN), tokio::time::Instant::now(), vec![]);
+        for (s, m) in steps {
+            let obs = match m {
+                Some(m) => probe(&m.url).observe().await,
+                None => [(SchedulerOverdue, Unknown), (StorageFailing, Unknown)],
+            };
+            for d in gate.observe_all(obs, t0 + Duration::from_secs(s)) {
+                let name = match d {
+                    AlertDecision::Fire(k) => k.event(),
+                    AlertDecision::Recovered(k) => k.recovered_event(),
+                };
+                sent.push((s, name));
+            }
+        }
+        assert_eq!(
+            sent,
+            [
+                (121, "system.scheduler.overdue"),
+                (170, "system.scheduler.recovered"),
+                (181, "system.storage.failing"),
+                (210, "system.storage.recovered"),
+            ]
+        );
+        assert_eq!(
+            [SchedulerOverdue, StorageFailing].map(|k| k.recovered_event()),
+            ["system.scheduler.recovered", "system.storage.recovered"]
+        );
     }
 
     #[test]
