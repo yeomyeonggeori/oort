@@ -6637,6 +6637,8 @@ export const messageKeys = [
   "workItems.field.assigneeNone",
   "workItems.field.channel",
   "workItems.field.createdAt",
+  "workItems.field.doer",
+  "workItems.field.doerNone",
   "workItems.field.due",
   "workItems.field.dueNone",
   "workItems.field.participants",
@@ -6702,6 +6704,7 @@ export const messageKeys = [
   "workItems.participants.teamAgent",
   "workItems.person.left",
   "workItems.person.me",
+  "workItems.person.unknown",
   "workItems.picker.channelAgents",
   "workItems.picker.channelPeople",
   "workItems.picker.meBadge",
@@ -15991,6 +15994,8 @@ export const argumentSpecs = {
   "workItems.field.assigneeNone": {},
   "workItems.field.channel": {},
   "workItems.field.createdAt": {},
+  "workItems.field.doer": {},
+  "workItems.field.doerNone": {},
   "workItems.field.due": {},
   "workItems.field.dueNone": {},
   "workItems.field.participants": {},
@@ -16100,6 +16105,7 @@ export const argumentSpecs = {
   "workItems.person.me": {
     "name": "string"
   },
+  "workItems.person.unknown": {},
   "workItems.picker.channelAgents": {
     "channel": "string"
   },
@@ -23007,6 +23013,8 @@ export interface MessageArgs {
   "workItems.field.assigneeNone": Record<string, never>;
   "workItems.field.channel": Record<string, never>;
   "workItems.field.createdAt": Record<string, never>;
+  "workItems.field.doer": Record<string, never>;
+  "workItems.field.doerNone": Record<string, never>;
   "workItems.field.due": Record<string, never>;
   "workItems.field.dueNone": Record<string, never>;
   "workItems.field.participants": Record<string, never>;
@@ -23072,6 +23080,7 @@ export interface MessageArgs {
   "workItems.participants.teamAgent": Record<string, never>;
   "workItems.person.left": { name: string };
   "workItems.person.me": { name: string };
+  "workItems.person.unknown": Record<string, never>;
   "workItems.picker.channelAgents": { channel: string };
   "workItems.picker.channelPeople": { channel: string };
   "workItems.picker.meBadge": Record<string, never>;

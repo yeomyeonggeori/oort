@@ -9572,6 +9572,18 @@ export const catalog: MessageCatalog = {
       "value": "Créé"
     }
   ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "En attente"
+    }
+  ],
   "workItems.field.due": [
     {
       "type": 0,
@@ -10126,6 +10138,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " (vous)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "Ancien membre"
     }
   ],
   "workItems.picker.channelAgents": [

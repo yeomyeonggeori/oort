@@ -31,6 +31,12 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
   ...api,
 }));
+// 업무 원장 표시(#7292 M-3): 서랍을 닫을 때 주소 모양이 갈린다. 상수라 읽는 쪽에서 켜고 끈다.
+const ledger = vi.hoisted(() => ({ on: false }));
+vi.mock("@momo/core/features/workItems/model", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@momo/core/features/workItems/model")>();
+  return Object.defineProperty({ ...real }, "WORK_ITEMS_LEDGER_ENABLED", { get: () => ledger.on, enumerable: true });
+});
 vi.mock("@/app/SidebarDrawerToggle", () => ({ SidebarDrawerToggle: () => null }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => false }));
 const shell = vi.hoisted(() => ({ desktop: false }));
@@ -150,6 +156,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  ledger.on = false;
   vi.restoreAllMocks();
   cleanup();
   resetEscapeLayers();
@@ -356,6 +363,18 @@ describe("「작업」 한 화면: 결과 중심 줄 (ADR-0202 D1)", () => {
     expect(new URLSearchParams(seen.search).get("card")).toBe(mineRun.sessionId);
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("team-board-drawer")).toBeNull());
+  });
+
+  it("원장 표시가 켜져 있으면 서랍을 닫을 때 ?view=team이 업무 목록 탭(?tab=team)으로 옮겨져 남지 않는다", async () => {
+    ledger.on = true;
+    serve({ mine: [], team: [mineRun] });
+    render(mount(`/work?view=team&card=${mineRun.sessionId}`));
+    await screen.findByTestId("team-board-drawer");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("team-board-drawer")).toBeNull());
+    expect(new URLSearchParams(seen.search).has("view")).toBe(false);
+    expect(new URLSearchParams(seen.search).get("tab")).toBe("team");
+    expect(new URLSearchParams(seen.search).has("card")).toBe(false);
   });
 
   it("옛 서버 줄(에이전트 보고 없음)은 꼬리표 없이 PR 번호만, 끝나지 않았으면 「아직 결과 없음」", async () => {
