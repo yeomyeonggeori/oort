@@ -464,14 +464,17 @@ fn route_groups_come_from_the_route_template_not_the_path() {
 #[test]
 fn every_edge_caddyfile_answers_metrics_with_an_explicit_403() {
     let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
-    // The edge set is discovered, so a new platform edge cannot sit outside this check.
-    let mut found = BTreeSet::new();
-    for dir in ["infra/rust", "infra/railway"] {
-        for entry in std::fs::read_dir(root.join(dir)).expect("read infra dir") {
-            let name = entry.expect("dir entry").file_name().to_string_lossy().to_string();
-            if name.starts_with("Caddyfile") {
-                found.insert(format!("{dir}/{name}"));
-            }
+    // The edge set is named file by file (a directory read would make the whole infra/rust tree a
+    // cargo-lane input, #4055); the railway edge dir is discovered, so a new file there is caught.
+    let mut found = BTreeSet::from([
+        "infra/rust/Caddyfile".to_string(),
+        "infra/rust/Caddyfile.host-network".to_string(),
+        "infra/rust/Caddyfile.local".to_string(),
+    ]);
+    for entry in std::fs::read_dir(root.join("infra/railway")).expect("read infra/railway") {
+        let name = entry.expect("dir entry").file_name().to_string_lossy().to_string();
+        if name.starts_with("Caddyfile") {
+            found.insert(format!("infra/railway/{name}"));
         }
     }
     assert_eq!(
