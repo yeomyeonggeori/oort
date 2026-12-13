@@ -6,11 +6,11 @@ import { memoryEventLabel } from "./browser";
 import type { MemoryItem, MemoryItemEvent } from "./model";
 import {
   CLEANUP_NOTE_KEY,
-  REVERT_CONFLICT_MESSAGE,
-  REVERT_FAILED_MESSAGE,
-  REVERT_FORBIDDEN_MESSAGE,
-  REVERT_GONE_MESSAGE,
-  REVERT_UNSUPPORTED_MESSAGE,
+  REVERT_CONFLICT_MESSAGE_KEY,
+  REVERT_FAILED_MESSAGE_KEY,
+  REVERT_FORBIDDEN_MESSAGE_KEY,
+  REVERT_GONE_MESSAGE_KEY,
+  REVERT_UNSUPPORTED_MESSAGE_KEY,
   canRevertEvent,
   closerFromEvents,
   consolidationEventView,
@@ -20,10 +20,10 @@ import {
   mergeWinnerFromEvents,
   needsEventsForLinks,
   revertError,
-  revertSuccessMessage,
+  revertSuccessKey,
 } from "./timeline";
 
-// 타임라인 문장은 사전(`memory.json`)에 있다(#7193). 제품과 같은 한국어 생성물로 키를 풀어 단정한다.
+// 되돌리기 · 타임라인 문장은 사전(`memory.json`)에 있다(#7180 · #7193). 제품과 같은 한국어 생성물로 키를 풀어 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const koRef = (ref: ReturnType<typeof decisionIntervalRef>) => ko(ref.key, ref.values as never);
 
@@ -198,22 +198,24 @@ describe("consolidation events", () => {
 
 describe("revertError", () => {
   it("maps each status to its own sentence", () => {
-    expect(revertError(new ApiError(403, "x")).message).toBe(REVERT_FORBIDDEN_MESSAGE);
-    expect(revertError(new ApiError(404, "x"))).toMatchObject({ message: REVERT_GONE_MESSAGE, gone: true });
-    expect(revertError(new ApiError(409, "x"))).toMatchObject({ message: REVERT_CONFLICT_MESSAGE, refetch: true });
-    expect(revertError(new ApiError(422, "x")).message).toBe(REVERT_UNSUPPORTED_MESSAGE);
-    expect(revertError(new ApiError(500, "x")).message).toBe(REVERT_FAILED_MESSAGE);
-    expect(revertError(new Error("offline")).message).toBe(REVERT_FAILED_MESSAGE);
+    expect(revertError(new ApiError(403, "x")).messageKey).toBe(REVERT_FORBIDDEN_MESSAGE_KEY);
+    expect(revertError(new ApiError(404, "x"))).toMatchObject({ messageKey: REVERT_GONE_MESSAGE_KEY, gone: true });
+    expect(revertError(new ApiError(409, "x"))).toMatchObject({ messageKey: REVERT_CONFLICT_MESSAGE_KEY, refetch: true });
+    expect(revertError(new ApiError(422, "x")).messageKey).toBe(REVERT_UNSUPPORTED_MESSAGE_KEY);
+    expect(revertError(new ApiError(500, "x")).messageKey).toBe(REVERT_FAILED_MESSAGE_KEY);
+    expect(revertError(new Error("offline")).messageKey).toBe(REVERT_FAILED_MESSAGE_KEY);
+    const keys = [403, 404, 409, 422, 500].map((status) => revertError(new ApiError(status, "x")).messageKey);
+    expect(new Set(keys.map((key) => ko(key))).size).toBe(5);
   });
 
   it("does not tell 403 and 404 apart in words", () => {
-    expect(REVERT_GONE_MESSAGE).not.toMatch(/권한/);
+    expect(ko(REVERT_GONE_MESSAGE_KEY)).not.toMatch(/권한/);
   });
 
   it("names what each revert did", () => {
-    expect(revertSuccessMessage("merged")).toContain("합치기");
-    expect(revertSuccessMessage("superseded")).toContain("기간");
-    expect(revertSuccessMessage("decayed")).toContain("살렸어요");
+    expect(ko(revertSuccessKey("merged"))).toContain("합치기");
+    expect(ko(revertSuccessKey("superseded"))).toContain("기간");
+    expect(ko(revertSuccessKey("decayed"))).toContain("살렸어요");
   });
 });
 

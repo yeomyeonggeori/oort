@@ -50,6 +50,7 @@ import {
   evidenceAccessibleLabel,
   evidenceLabel,
 } from "@momo/core/features/memory/presentation";
+import * as revert from "@momo/core/features/memory/timeline";
 import { ApiError } from "@momo/core/lib/api";
 import { memoryEventLabelKey } from "./memoryEventLabelKey";
 import { koreanFormatMessage as t, koreanLocale } from "@/testing/koLocale";
@@ -166,6 +167,57 @@ describe("기억 화면 사전의 한국어 값 (#7174)", () => {
         new Intl.DateTimeFormat("ko-KR", { ...opts, timeZone: "Asia/Seoul" }).format(ms)
       );
     }
+  });
+
+  // #7180: the cleanup-history revert copy moved from core constants in timeline.ts to keys; its Korean
+  // is the old constants' text, written out here because the constants are gone.
+  it("자동 정리 되돌리기 문구가 예전 코어 상수와 글자째 같다 (#7180)", () => {
+    const error = (status: number) => t(revert.revertError(new ApiError(status, "x")).messageKey);
+    expect([
+      t(revert.HISTORY_CLEANUP_NOTE_KEY),
+      t(revert.REVERT_LABEL_KEY),
+      t(revert.REVERT_ALREADY_KEY),
+      t(revert.REVERT_AUTOMATIC_AT_KEY, { at: "A" }),
+      t(revert.REVERT_GUEST_READONLY_KEY),
+      t(revert.REVERT_OFFLINE_KEY),
+      t(revert.REVERT_CONFIRM_LABEL_KEY),
+      t(revert.REVERT_CANCEL_LABEL_KEY),
+      t(revert.REVERT_BUSY_KEY),
+      t(revert.REVERT_TITLE_KEY),
+      t(revert.REVERT_CONSEQUENCE_KEY.merged),
+      t(revert.REVERT_CONSEQUENCE_KEY.closed),
+      t(revert.REVERT_CONSEQUENCE_KEY.decayed),
+      t(revert.revertSuccessKey("merged")),
+      t(revert.revertSuccessKey("superseded")),
+      t(revert.revertSuccessKey("decayed")),
+      error(403),
+      error(404),
+      error(409),
+      error(422),
+      error(500),
+    ]).toEqual([
+      "정리한 기록은 남고, 멤버는 되돌릴 수 있어요.",
+      "되돌리기",
+      "되돌렸어요",
+      "자동 정리 · A",
+      "게스트는 정리 이력을 볼 수만 있어요. 되돌리는 건 멤버만 할 수 있어요.",
+      "연결이 끊겨 있어서 지금은 되돌릴 수 없어요.",
+      "되돌리기",
+      "취소",
+      "되돌리는 중",
+      "이 정리를 되돌릴까요?",
+      "합쳐진 기억을 다시 따로 보이게 해요. 이긴 쪽에 옮겨 둔 근거도 원래대로 돌려요. 되돌린 뒤에는 이 둘을 자동으로 다시 합치지 않아요.",
+      "닫힌 결정을 다시 지금 유효한 결정으로 열어요. 되돌린 뒤에는 이 둘을 자동으로 다시 정리하지 않아요.",
+      "오래 쓰지 않아 내려간 기억을 다시 살려요. 살아난 기억은 14일을 새로 얻고, 그 뒤에도 쓰이지 않으면 다시 정리될 수 있어요.",
+      "합치기를 되돌렸어요. 두 기억이 다시 따로 보여요.",
+      "닫힌 기간을 되돌렸어요. 이 결정이 다시 지금 유효해요.",
+      "내려간 기억을 다시 살렸어요.",
+      "게스트는 정리를 되돌릴 수 없어요.",
+      "없는 기록이거나 볼 수 없는 기록이에요.",
+      "이미 되돌렸거나 그 사이 상태가 바뀌어서 지금은 되돌릴 수 없어요. 지금 상태를 다시 불러왔어요.",
+      "이 기록은 되돌릴 수 없는 종류예요.",
+      "되돌리지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+    ]);
   });
 
   it("웹 파일에 글로 박혀 있던 문구와 글자째 같다", () => {

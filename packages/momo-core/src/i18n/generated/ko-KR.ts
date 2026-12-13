@@ -23697,6 +23697,124 @@ export const catalog: MessageCatalog = {
       "value": "초기화"
     }
   ],
+  "memory.revert.action": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "memory.revert.automaticAt": [
+    {
+      "type": 0,
+      "value": "자동 정리 · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.revert.busy": [
+    {
+      "type": 0,
+      "value": "되돌리는 중"
+    }
+  ],
+  "memory.revert.conflict": [
+    {
+      "type": 0,
+      "value": "이미 되돌렸거나 그 사이 상태가 바뀌어서 지금은 되돌릴 수 없어요. 지금 상태를 다시 불러왔어요."
+    }
+  ],
+  "memory.revert.consequenceClosed": [
+    {
+      "type": 0,
+      "value": "닫힌 결정을 다시 지금 유효한 결정으로 열어요. 되돌린 뒤에는 이 둘을 자동으로 다시 정리하지 않아요."
+    }
+  ],
+  "memory.revert.consequenceDecayed": [
+    {
+      "type": 0,
+      "value": "오래 쓰지 않아 내려간 기억을 다시 살려요. 살아난 기억은 14일을 새로 얻고, 그 뒤에도 쓰이지 않으면 다시 정리될 수 있어요."
+    }
+  ],
+  "memory.revert.consequenceMerged": [
+    {
+      "type": 0,
+      "value": "합쳐진 기억을 다시 따로 보이게 해요. 이긴 쪽에 옮겨 둔 근거도 원래대로 돌려요. 되돌린 뒤에는 이 둘을 자동으로 다시 합치지 않아요."
+    }
+  ],
+  "memory.revert.done": [
+    {
+      "type": 0,
+      "value": "되돌렸어요"
+    }
+  ],
+  "memory.revert.doneClosed": [
+    {
+      "type": 0,
+      "value": "닫힌 기간을 되돌렸어요. 이 결정이 다시 지금 유효해요."
+    }
+  ],
+  "memory.revert.doneDecayed": [
+    {
+      "type": 0,
+      "value": "내려간 기억을 다시 살렸어요."
+    }
+  ],
+  "memory.revert.doneMerged": [
+    {
+      "type": 0,
+      "value": "합치기를 되돌렸어요. 두 기억이 다시 따로 보여요."
+    }
+  ],
+  "memory.revert.failed": [
+    {
+      "type": 0,
+      "value": "되돌리지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "memory.revert.forbidden": [
+    {
+      "type": 0,
+      "value": "게스트는 정리를 되돌릴 수 없어요."
+    }
+  ],
+  "memory.revert.gone": [
+    {
+      "type": 0,
+      "value": "없는 기록이거나 볼 수 없는 기록이에요."
+    }
+  ],
+  "memory.revert.guestReadonly": [
+    {
+      "type": 0,
+      "value": "게스트는 정리 이력을 볼 수만 있어요. 되돌리는 건 멤버만 할 수 있어요."
+    }
+  ],
+  "memory.revert.historyNote": [
+    {
+      "type": 0,
+      "value": "정리한 기록은 남고, 멤버는 되돌릴 수 있어요."
+    }
+  ],
+  "memory.revert.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어서 지금은 되돌릴 수 없어요."
+    }
+  ],
+  "memory.revert.title": [
+    {
+      "type": 0,
+      "value": "이 정리를 되돌릴까요?"
+    }
+  ],
+  "memory.revert.unsupported": [
+    {
+      "type": 0,
+      "value": "이 기록은 되돌릴 수 없는 종류예요."
+    }
+  ],
   "memory.settings.absent": [
     {
       "type": 0,

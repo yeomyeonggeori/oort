@@ -210,9 +210,11 @@ import { App } from "@/app/App";
 import {
   WORKSPACE_SWITCH_SLOW_MS,
   beginWorkspaceAdd,
+  cancelSlowWorkspaceSwitch,
   endWorkspaceAdd,
   resetWorkspaceSwitchForTest,
 } from "@/app/workspaceSwitch";
+import { signOutOfWorkspace } from "@/features/sidebar/workspaceTileActions";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { setServerBase } from "@/lib/serverBase";
@@ -864,5 +866,76 @@ describe("#6849 — 로그아웃 없이 더하기: 타일 +1 · 새 워크스페
     });
     expect(mocks.restoreCalls).toBe(restoresBefore + 1);
     expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS3);
+  });
+});
+
+describe("#7173 — 레일 메뉴로 지금 워크스페이스에서 로그아웃: 남은 칸으로, 돌아갈 곳이 없으면 로그인 화면", () => {
+  async function flush() {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  }
+
+  function startSignOutOfSlot1(): ReturnType<typeof signOutOfWorkspace> {
+    const logoutCurrent = vi.fn();
+    const landing = signOutOfWorkspace(1, { session: SESSION_1, logoutCurrent });
+    expect(logoutCurrent).not.toHaveBeenCalled();
+    return landing;
+  }
+
+  it("복원이 되면 남은 칸(2번)의 셸이 서고, 지운 칸의 이름 · 대화 · 초안과 장부 줄이 0이다", async () => {
+    await mountOnSlot1();
+    const gate = deferred<LoginResponse | null>();
+    mocks.restoreImpl = () => gate.promise;
+    await act(async () => {
+      expect(startSignOutOfSlot1()).toBe("switched");
+    });
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).not.toBeNull();
+    expect(host!.innerHTML).not.toContain("알파 비밀 회의 안건");
+    expect(sessionMod.getAccountLedger()?.rows.some((row) => row.slot === 1 && !row.removing)).toBe(false);
+    await act(async () => {
+      gate.resolve(SESSION_2);
+      await gate.promise;
+      await flush();
+    });
+    expect(host!.querySelector('[data-testid="active-app-shell"]')?.getAttribute("data-workspace-id")).toBe(WS2);
+    expect(host!.innerHTML).not.toContain("알파디자인팀");
+    expect(host!.innerHTML).not.toContain("알파 비밀 회의 안건");
+    expect(host!.innerHTML).not.toContain("알파 작성 중인 초안");
+    expect(host!.querySelector('[data-workspace-slot="1"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="workspace-switch-error"]')).toBeNull();
+  });
+
+  it("남은 칸 복원이 실패하면(서버 꺼짐) 「복원 중」에 머물지 않고 로그인 화면이다", async () => {
+    await mountOnSlot1();
+    const gate = deferred<LoginResponse | null>();
+    mocks.restoreImpl = () => gate.promise;
+    await act(async () => {
+      startSignOutOfSlot1();
+    });
+    await act(async () => {
+      gate.reject(new Error("unreachable"));
+      await gate.promise.catch(() => undefined);
+      await flush();
+    });
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="session-restoring"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="login-email"]')).not.toBeNull();
+    expect(host!.innerHTML).not.toContain("알파디자인팀");
+  });
+
+  it("느림 안내의 「이전 워크스페이스로 돌아가기」도 돌아갈 곳이 없으면 로그인 화면이다(갇히지 않음)", async () => {
+    await mountOnSlot1();
+    const gate = deferred<LoginResponse | null>();
+    mocks.restoreImpl = () => gate.promise;
+    await act(async () => {
+      startSignOutOfSlot1();
+    });
+    await act(async () => {
+      cancelSlowWorkspaceSwitch();
+      await flush();
+    });
+    expect(host!.querySelector('[data-testid="workspace-switching"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="session-restoring"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="login-email"]')).not.toBeNull();
+    gate.resolve(null);
   });
 });

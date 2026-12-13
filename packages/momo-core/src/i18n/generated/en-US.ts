@@ -26179,6 +26179,124 @@ export const catalog: MessageCatalog = {
       "value": "RESET"
     }
   ],
+  "memory.revert.action": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "memory.revert.automaticAt": [
+    {
+      "type": 0,
+      "value": "Automatic cleanup · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.revert.busy": [
+    {
+      "type": 0,
+      "value": "Undoing"
+    }
+  ],
+  "memory.revert.conflict": [
+    {
+      "type": 0,
+      "value": "This was already undone or has changed since, so it can’t be undone now. The current state has been reloaded."
+    }
+  ],
+  "memory.revert.consequenceClosed": [
+    {
+      "type": 0,
+      "value": "The closed decision opens again as currently valid. After this, these two won’t be cleaned up automatically again."
+    }
+  ],
+  "memory.revert.consequenceDecayed": [
+    {
+      "type": 0,
+      "value": "The memory that dropped from disuse comes back. It gets a fresh 14 days, and if it still isn’t used after that, it may be cleaned up again."
+    }
+  ],
+  "memory.revert.consequenceMerged": [
+    {
+      "type": 0,
+      "value": "The merged memories show separately again, and the sources moved to the kept one go back. After this, these two won’t be merged automatically again."
+    }
+  ],
+  "memory.revert.done": [
+    {
+      "type": 0,
+      "value": "Undone"
+    }
+  ],
+  "memory.revert.doneClosed": [
+    {
+      "type": 0,
+      "value": "Closing undone. This decision is currently valid again."
+    }
+  ],
+  "memory.revert.doneDecayed": [
+    {
+      "type": 0,
+      "value": "The memory is back."
+    }
+  ],
+  "memory.revert.doneMerged": [
+    {
+      "type": 0,
+      "value": "Merge undone. The two memories show separately again."
+    }
+  ],
+  "memory.revert.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t undo. Check your connection and try again."
+    }
+  ],
+  "memory.revert.forbidden": [
+    {
+      "type": 0,
+      "value": "Guests can’t undo cleanups."
+    }
+  ],
+  "memory.revert.gone": [
+    {
+      "type": 0,
+      "value": "This record doesn’t exist or you can’t access it."
+    }
+  ],
+  "memory.revert.guestReadonly": [
+    {
+      "type": 0,
+      "value": "Guests can only view the cleanup history. Only members can undo cleanups."
+    }
+  ],
+  "memory.revert.historyNote": [
+    {
+      "type": 0,
+      "value": "Cleanups stay on record, and members can undo them."
+    }
+  ],
+  "memory.revert.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline, so you can’t undo this right now."
+    }
+  ],
+  "memory.revert.title": [
+    {
+      "type": 0,
+      "value": "Undo this cleanup?"
+    }
+  ],
+  "memory.revert.unsupported": [
+    {
+      "type": 0,
+      "value": "This kind of record can’t be undone."
+    }
+  ],
   "memory.settings.absent": [
     {
       "type": 0,

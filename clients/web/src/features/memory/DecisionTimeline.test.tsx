@@ -4,16 +4,7 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
-import type { MemoryItemEvent } from "@momo/core/features/memory/model";
-import {
-  HISTORY_CLEANUP_NOTE,
-  REVERT_CONFLICT_MESSAGE,
-  REVERT_FAILED_MESSAGE,
-  REVERT_FORBIDDEN_MESSAGE,
-  REVERT_GONE_MESSAGE,
-  REVERT_GUEST_READONLY,
-  REVERT_UNSUPPORTED_MESSAGE,
-} from "@momo/core/features/memory/timeline";
+import type { MemoryItem, MemoryItemEvent } from "@momo/core/features/memory/model";
 import { MemoryBrowserRoute } from "./MemoryBrowserRoute";
 import { CH, ME, WS, byTestId, click, item, mount, settings, unmount, waitUntil } from "./memoryTestKit";
 
@@ -39,6 +30,15 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return { ...actual, listChannels: (...a: unknown[]) => listChannels(...a) as unknown };
 });
+
+// #7180: the revert copy now lives in the dictionary; these are its Korean values, written out.
+const HISTORY_CLEANUP_NOTE = "정리한 기록은 남고, 멤버는 되돌릴 수 있어요.";
+const REVERT_GUEST_READONLY = "게스트는 정리 이력을 볼 수만 있어요. 되돌리는 건 멤버만 할 수 있어요.";
+const REVERT_FORBIDDEN_MESSAGE = "게스트는 정리를 되돌릴 수 없어요.";
+const REVERT_GONE_MESSAGE = "없는 기록이거나 볼 수 없는 기록이에요.";
+const REVERT_CONFLICT_MESSAGE = "이미 되돌렸거나 그 사이 상태가 바뀌어서 지금은 되돌릴 수 없어요. 지금 상태를 다시 불러왔어요.";
+const REVERT_UNSUPPORTED_MESSAGE = "이 기록은 되돌릴 수 없는 종류예요.";
+const REVERT_FAILED_MESSAGE = "되돌리지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
 
 const DAY = 86_400_000;
 const T0 = Date.parse("2026-09-03T10:00:00+09:00");
@@ -137,6 +137,7 @@ beforeEach(() => {
 afterEach(() => {
   unmount();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -374,6 +375,18 @@ describe("English decision timeline (#7193)", () => {
     noHangul();
   });
 
+  it("busy undo button with the detail open", async () => {
+    revertMemoryConsolidation.mockReturnValue(new Promise(() => {}));
+    getMemoryItem.mockImplementation((_ws: string, at: string) => Promise.resolve({ item: ASCII.find((row) => row.id === at) ?? ASCII[0], evidence: [] }));
+    const { host } = await render({ en: true, route: `/memory?view=timeline&item=${OLD}` });
+    await waitUntil(historyReady(host, "memory-event-revert"), "history with undo shown");
+    click(byTestId(host, "memory-event-revert"));
+    await waitUntil(dialogOpen, "undo dialog opened");
+    click(dialogButton("memory-revert-confirm"));
+    await waitUntil(() => dialogButton("memory-revert-confirm")?.textContent === "Undoing", "busy undo label");
+    noHangul();
+  });
+
   it("loading", async () => {
     listMemoryItems.mockReturnValue(new Promise(() => {}));
     const locale = await koreanLocale();
@@ -535,5 +548,108 @@ describe("정리 이력과 되돌리기", () => {
     expect(byTestId(host, "memory-history-offline")?.textContent).toContain("연결이 끊겨");
     expect(byTestId(host, "memory-event-revert")?.hasAttribute("disabled")).toBe(true);
     vi.restoreAllMocks();
+  });
+});
+
+// #7180: with English on, an item detail whose history holds automatic cleanups carries no Hangul — the
+// cleanup note, the automatic head, the undo button, its dialog for each kind, the result and every
+// failure. Server content is ASCII so the check sees only what the app writes.
+describe("English cleanup history (#7180)", () => {
+  const ASCII: MemoryItem[] = [
+    { ...OLD_ITEM, subjectKey: "retry-queue", body: "Queue doubled" },
+    { ...MERGED_ITEM, subjectKey: "deploy-day", body: "Deploy on Thursday" },
+    { ...DECAYED_ITEM, body: "Worker limit 512MB" },
+  ];
+  const noHangul = () => expect(document.body.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+  async function renderEn(id: string, role: "member" | "guest" = "member") {
+    listMemoryItems.mockResolvedValue({ items: ASCII });
+    getMemoryItem.mockImplementation((_ws: string, at: string) =>
+      Promise.resolve({ item: ASCII.find((row) => row.id === at) ?? ASCII[0], evidence: [] })
+    );
+    listChannels.mockResolvedValue([{ id: CH, workspaceId: WS, kind: "public", name: "billing-dev", muted: false }]);
+    const locale = await koreanLocale();
+    await locale.setPreference("en-US");
+    return mount(<LocaleProvider locale={locale}><MemoryBrowserRoute /></LocaleProvider>, { role, route: `/memory?item=${id}` });
+  }
+  async function openDialog(host: HTMLElement) {
+    await waitUntil(historyReady(host, "memory-event-revert"), "history with undo shown");
+    click(byTestId(host, "memory-event-revert"));
+    await waitUntil(dialogOpen, "undo dialog opened");
+  }
+
+  it("closed decision: note, automatic head, button, dialog and result", async () => {
+    const { host } = await renderEn(OLD);
+    await waitUntil(historyReady(host, "memory-event-revert"), "history with undo shown");
+    expect(byTestId(host, "memory-history-cleanup-note")?.textContent).toBe("Cleanups stay on record, and members can undo them.");
+    expect(byTestId(host, "memory-detail-event")?.textContent).toMatch(/Automatic cleanup · \S/);
+    expect(byTestId(host, "memory-event-revert")?.textContent).toBe("Undo");
+    noHangul();
+    await openDialog(host);
+    expect(dialog()?.textContent).toContain("Undo this cleanup?");
+    expect(dialogButton("memory-revert-description")?.textContent).toMatch(/^The closed decision opens again/);
+    expect(dialogButton("memory-revert-cancel")?.textContent).toBe("Cancel");
+    expect(dialogButton("memory-revert-confirm")?.textContent).toBe("Undo");
+    noHangul();
+    click(dialogButton("memory-revert-confirm"));
+    await waitUntil(() => byTestId(host, "memory-browser-notice")?.textContent?.includes("Closing undone.") === true, "result notice");
+    noHangul();
+  });
+
+  it.each([
+    [MERGED, "merged", /won’t be merged automatically again/],
+    [DECAYED, "decayed", /fresh 14 days/],
+  ])("%s dialog", async (id, kind, consequence) => {
+    revertMemoryConsolidation.mockResolvedValue({ reverted: kind, itemId: id });
+    const { host } = await renderEn(id);
+    await openDialog(host);
+    expect(dialogButton("memory-revert-description")?.textContent).toMatch(consequence);
+    noHangul();
+    click(dialogButton("memory-revert-confirm"));
+    await waitUntil(() => byTestId(host, "memory-browser-notice") !== null, "result notice");
+    expect(byTestId(host, "memory-browser-notice")?.textContent).toMatch(kind === "merged" ? /Merge undone\./ : /The memory is back\./);
+    noHangul();
+  });
+
+  it("already undone, guest and offline notes", async () => {
+    EVENTS[OLD] = [CLOSE, { id: "e-rev", action: "reverted", detail: { of: CLOSE_EVENT, what: "superseded" }, createdAtMs: T0 + 7 * DAY }];
+    try {
+      const undone = await renderEn(OLD);
+      await waitUntil(historyReady(undone.host, "memory-event-reverted"), "undone marker");
+      expect(byTestId(undone.host, "memory-event-reverted")?.textContent).toBe("Undone");
+      noHangul();
+    } finally {
+      EVENTS[OLD] = [CLOSE];
+    }
+    unmount();
+    document.body.innerHTML = "";
+    const guest = await renderEn(OLD, "guest");
+    await waitUntil(historyReady(guest.host, "memory-history-guest"), "guest note");
+    expect(byTestId(guest.host, "memory-history-guest")?.textContent).toMatch(/^Guests can only view/);
+    noHangul();
+    unmount();
+    document.body.innerHTML = "";
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const offline = await renderEn(OLD);
+    await waitUntil(historyReady(offline.host, "memory-history-offline"), "offline note");
+    expect(byTestId(offline.host, "memory-history-offline")?.textContent).toMatch(/^You’re offline/);
+    noHangul();
+  });
+
+  it.each([
+    [403, "Guests can’t undo cleanups."],
+    [404, "This record doesn’t exist or you can’t access it."],
+    [409, "already undone or has changed since"],
+    [422, "This kind of record can’t be undone."],
+    [500, "Couldn’t undo."],
+  ])("failure %i", async (status, message) => {
+    revertMemoryConsolidation.mockRejectedValue(new ApiError(status, "x"));
+    const { host } = await renderEn(OLD);
+    await openDialog(host);
+    click(dialogButton("memory-revert-confirm"));
+    // 404 closes the detail and says so in the browser notice; the rest stay in the history banner.
+    const where = status === 404 ? "memory-browser-notice" : "memory-history-error";
+    await waitUntil(() => byTestId(host, where)?.textContent?.includes(message) === true, "undo failure shown");
+    expect(byTestId(host, "memory-detail") === null).toBe(status === 404);
+    noHangul();
   });
 });
