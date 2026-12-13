@@ -337,7 +337,13 @@ async fn switch_off_two_restarts_preserve_legacy_three_kinds_and_rollback_reads_
             .await
             .unwrap();
         assert_eq!(link_resp["source"], "database");
-        assert_eq!(link_resp["bearerLast4"], "aaaa");
+        // #7235: a legacy row has no masked state recorded at seal time, so the read opens
+        // nothing and reports "needs check"; the worker still opens it below.
+        assert_eq!(link_resp["bearerLast4"], Value::Null);
+        assert_eq!(
+            link_resp["diagnostics"],
+            json!([momo_server::routes::provider_link::MODEL_VAULT_MASK_MISSING])
+        );
 
         let chain_resp: Value = http
             .get(format!("{base}/v1/provider/link/chain"))
@@ -348,7 +354,8 @@ async fn switch_off_two_restarts_preserve_legacy_three_kinds_and_rollback_reads_
             .json()
             .await
             .unwrap();
-        assert_eq!(chain_resp["entries"][1]["bearerLast4"], "bbbb");
+        assert_eq!(chain_resp["entries"][1]["bearerLast4"], Value::Null);
+        assert_eq!(chain_resp["entries"][1]["bearerUnavailable"], json!(true));
 
         let worker = build_worker(
             worker_pool.clone(),

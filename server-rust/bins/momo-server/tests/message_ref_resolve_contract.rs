@@ -159,7 +159,7 @@ fn openapi_message_ref_contract_has_no_url_or_name_fields() {
     let stub_block = yaml_block(&spec, "    MessageRefStub:");
     assert!(stub_block.contains("additionalProperties: false"));
     let stub_props = schema_property_names(stub_block);
-    let expected_stub: BTreeSet<String> = ["id", "kind", "role"]
+    let expected_stub: BTreeSet<String> = ["id", "kind", "ordinal", "role"]
         .into_iter()
         .map(String::from)
         .collect();
@@ -261,6 +261,7 @@ fn openapi_message_ref_contract_has_no_url_or_name_fields() {
         id: Uuid::from_u128(1).to_string(),
         role: "origin",
         kind: "message",
+        ordinal: 0,
     };
     let stub_dto_keys: BTreeSet<String> = serde_json::to_value(stub_dto)
         .expect("serialize stub dto")
@@ -479,6 +480,7 @@ fn projections_push_and_search_carry_zero_resolved_target_or_on_behalf_fields() 
         id: ref_id,
         role: MessageRefRole::Origin,
         kind: MessageRefKind::Message,
+        ordinal: 0,
     };
 
     // Realtime `message.new` base payload + `message.edited` with stubs.
@@ -585,10 +587,10 @@ fn projections_push_and_search_carry_zero_resolved_target_or_on_behalf_fields() 
             assert!(!wire.contains(needle), "{label} leaked `{needle}`: {wire}");
         }
     }
-    // Positive control: `edited` DOES carry the non-sensitive stub (`id`, `role`, `kind`).
+    // Positive control: `edited` DOES carry the non-sensitive stub (`id`, `role`, `kind`, `ordinal`).
     assert_eq!(
         serde_json::to_value(stub).expect("stub"),
-        json!({"id": ref_id, "role": "origin", "kind": "message"})
+        json!({"id": ref_id, "role": "origin", "kind": "message", "ordinal": 0})
     );
 }
 

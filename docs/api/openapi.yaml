@@ -19054,11 +19054,16 @@ paths:
         marks read; `approvalsPending` is always empty) and `oort_me_search` (`GET
         …/search/messages`, `dev:search`; `query`, `channelId`, `limit`, `cursor`; a
         channel-restricted token searches its chosen channels only, and the tool spends
-        the same per-token and per-member search budgets as the REST row). There is no
+        the same per-token and per-member search budgets as the REST row) — and two with
+        no `oort` command yet (ADR-0216 amendment D17): `oort_me_dm_open` (`POST …/dms`,
+        `dev:dms:open`; `memberId`; finds or opens the 1:1 room, spends the token's write
+        budget and, when it changes state, the new-DM cap) and `oort_me_members` (`GET
+        …/roster`, `dev:members:read`; `kind`, `limit`; the narrowed roster, with its own
+        per-token budget). There is no
         structure change, no approval decision and no proposal: the closed table
         keeps those out of a developer token's reach, so there is nothing to call.
         `tools/list` carries `annotations` on every entry (`readOnlyHint` is false for
-        `oort_me_post` alone, and the annotation is derived from the tool's scope), and
+        `oort_me_post` and `oort_me_dm_open`, and the annotation is derived from the tool's scope), and
         lists only the tools whose scope the token carries; a tool outside the token's
         scopes answers a call exactly as an unknown tool name does. The channel
         restriction, the membership check, the body allow-list (a send's arguments are
@@ -19876,13 +19881,25 @@ components:
         carries `q`, `limit`, `cursor` and `channel` only (anything else is 400
         `dev_field_not_allowed`); and each token has its own search budget (429 with
         `Retry-After`) beside the member's.
-        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Four of
-        the amendment's new scopes (`dev:reactions:write`, `dev:dms:open`,
-        `dev:read-state:write`, `dev:members:read`) can be issued but open no route of
-        this table yet. Everything else is closed to a developer token: making, listing
-        or revoking developer tokens, passwords and sessions, approval decisions, work
-        spawns and permissions, structure changes, message edits, deletes, pins,
-        reactions and attachments, realtime subscriptions and every inbox write.
+        (L12) `POST …/dms` needs
+        `dev:dms:open` (amendment D22): the body is `memberId` alone (anything else is
+        400 `dev_field_not_allowed`, nothing stored); it spends the token's write budget;
+        a call that makes a room, restores an archived one or restores a left seat spends
+        the token's new-DM cap (10 an hour, 30 a day; over it, 429 with `Retry-After` and
+        nothing stored) and leaves one `dm.opened_via_dev` audit row naming the room and
+        the token; a call that finds an open room spends no cap and writes no row. (L19)
+        `GET …/roster` needs `dev:members:read` (amendment D28): the query is `kind` and
+        `limit` only; each row is `id`, `kind`, `displayName`, `handle`, `role`, and
+        for an agent `tagline`, `roleLabel`, `paused` — nothing else; suspended members
+        are never listed; each token has its own roster budget (10 a window). The alias
+        `…/members` stays closed.
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Two of
+        the amendment's new scopes (`dev:reactions:write`, `dev:read-state:write`) can be
+        issued but open no route of this table yet. Everything else is closed to a
+        developer token: making, listing or revoking developer tokens, passwords and
+        sessions, approval decisions, work spawns and permissions, structure changes,
+        message edits, deletes, pins, reactions and attachments, realtime subscriptions
+        and every inbox write.
 
 
         **The inbox (L7), decided field by field.** For a developer token
@@ -33282,7 +33299,7 @@ components:
     MessageRefStub:
       type: object
       additionalProperties: false
-      required: [id, role, kind]
+      required: [id, role, kind, ordinal]
       description: >
         Non-sensitive placeholder for a structured message reference (ADR-0226 D5, #6366). Carries
         no target id, name, excerpt, timestamp, or requester id.
@@ -33296,6 +33313,14 @@ components:
         kind:
           type: string
           enum: [message, channel]
+        ordinal:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: >
+            ADR-0226 증보 E3 (#7206). 0 is the origin row; 1 ~ 5 is the picked reference that a
+            `{{ref:N}}` marker outside code in an agent's body answers. A number with no meaning
+            outside its message.
 
     ResolvedMessageRef:
       type: object

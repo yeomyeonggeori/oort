@@ -52,6 +52,7 @@
 //! window on the route (429 + `Retry-After`) and a per-link cache that reuses the
 //! last report for [`PROBE_CACHE_TTL`] instead of dialling again.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -67,16 +68,17 @@ use momo_provider_probe::{
     SealClientError,
 };
 use momo_settings::{
-    attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry_for_vault,
-    decrypt_link_for_vault, delete_all_chain_entries, delete_link, masked_tail, read_chain,
-    read_link, redacted_endpoint_label, requires_strict_external_provider, resolve_link,
-    validated_base_url, CascadeHop, CascadeSource, ChainEntryInput, DecryptedChainEntry,
-    DecryptedProviderLink, LinkCredential, ModelCredentialPurpose, ModelOpenError,
-    ModelVaultConfig, ModelVaultSealRequest, ModelVaultSealResponse, ProviderConfig,
-    ProviderFormat, ProviderMode, ProviderSource, ResolvedProvider, SealAuditContext, SealPayload,
-    SealPlaintext, SealedTeamChainResult, SealedTeamPrimaryResult, StoredChainEntry,
+    cascade_plan, classify_probe_reason, delete_all_chain_entries, delete_link,
+    known_envelope_format, masked_tail, read_chain, read_chain_masks, read_link, read_link_mask,
+    redacted_endpoint_label, requires_strict_external_provider, resolve_link, validated_base_url,
+    CascadeHop, CascadeSource, ChainEntryInput, DecryptedProviderLink, LinkCredential,
+    ModelCredentialPurpose, ModelEnvelopeColumns, ModelOpenError, ModelVaultConfig,
+    ModelVaultSealRequest, ModelVaultSealResponse, ProviderConfig, ProviderFormat, ProviderMode,
+    ProviderSource, ResolvedProvider, SealAuditContext, SealPayload, SealPlaintext,
+    SealedCredentialRef, SealedTeamChainEntryProjection, SealedTeamChainResult,
+    SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredChainEntry, StoredKeyMask,
     StoredProviderLink, TeamFallbackSealEntry, ATTRIBUTION_NOTICE_KO, MAX_CHAIN_ENTRIES,
-    PROVIDER_PRESETS,
+    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, PROVIDER_PRESETS,
 };
 use uuid::Uuid;
 
@@ -134,6 +136,9 @@ pub const MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE: &str = "model_vault_install
 /// seal door is unconfigured, unreachable, or fails mutual authentication
 /// (ADR-0228 D4 금1 ②-1, #6665: fail closed, 0 API-side fallback sealing).
 pub const MODEL_VAULT_SEALER_UNAVAILABLE_CODE: &str = "model_vault_sealer_unavailable";
+/// Diagnostic for a team key row sealed before its masked state was recorded (#7235): the read
+/// surface opens nothing, so it cannot say more than "check this key" — saving it again records it.
+pub const MODEL_VAULT_MASK_MISSING: &str = "model vault masked state not recorded";
 
 pub(crate) fn require_model_vault_sealer(
     state: &AppState,
@@ -247,9 +252,10 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
     }
 }
 
-/// Every route in this module needs the AES-GCM master key: without it the
-/// stored ciphertext cannot be opened and a new one cannot be sealed. Answering
-/// 503 is the only honest option — a 200 would have to invent a bearer state.
+/// The master key, for the two routes that still need it: the connection check
+/// (which still opens the stored envelopes until it moves to the worker) and the
+/// DELETE gate. The reads answer from recorded masked state and the writes go
+/// through the worker's seal door, so neither touches it (#6665, #7235).
 fn master_key(state: &AppState) -> Result<&str, ApiError> {
     state
         .settings
@@ -436,7 +442,6 @@ struct ResolvedCascade {
     head_vault_closed: bool,
     enabled_chain_vault_closed: bool,
     hops: Vec<CascadeHop>,
-    decrypted_chain: Vec<DecryptedChainEntry>,
 }
 
 fn resolve_cascade(
@@ -464,7 +469,7 @@ fn resolve_cascade_with_vault(
     let reader = vault_cfg.reader(master_key);
     let mut head_vault_closed = false;
     let head_decrypted = stored_link.and_then(|row| match &reader {
-        Ok(reader) => match decrypt_link_for_vault(row, reader) {
+        Ok(reader) => match momo_settings::decrypt_link_for_vault(row, reader) {
             Ok(link) => Some(link),
             Err(ModelOpenError::LegacyUnreadable(error)) => {
                 // Never silently erase a configured legacy row from the operator's view.
@@ -507,7 +512,7 @@ fn resolve_cascade_with_vault(
     let mut decrypted_chain = Vec::with_capacity(stored_chain.len());
     for row in stored_chain {
         match &reader {
-            Ok(reader) => match decrypt_chain_entry_for_vault(row, reader) {
+            Ok(reader) => match momo_settings::decrypt_chain_entry_for_vault(row, reader) {
                 Ok(entry) => decrypted_chain.push(entry),
                 Err(ModelOpenError::LegacyUnreadable(_)) => {
                     tracing::error!(
@@ -550,76 +555,123 @@ fn resolve_cascade_with_vault(
         head_vault_closed,
         enabled_chain_vault_closed,
         hops,
-        decrypted_chain,
     }
 }
 
-/// The chain response (Swift `chainResponse` :185-236).
-fn chain_response(
-    state: &AppState,
-    master_key: &str,
-    stored_link: Option<&StoredProviderLink>,
-    stored_chain: &[StoredChainEntry],
-) -> ProviderChainResponse {
-    let resolved = resolve_cascade(state, master_key, stored_link, stored_chain);
-    let head_from_database = resolved.head.source == ProviderSource::Database;
-    let head_entry = ProviderChainEntryDto {
-        position: 0,
-        source: match resolved.head.source {
-            ProviderSource::Database => CascadeSource::ProviderLink,
-            ProviderSource::Environment => CascadeSource::Environment,
-        }
-        .as_str()
-        .to_string(),
-        mode: resolved.head.config.mode.as_str().to_string(),
-        base_url: resolved.head.config.base_url.clone(),
-        endpoint_label: redacted_endpoint_label(&resolved.head.config.base_url),
-        enabled: true,
-        bearer_configured: resolved.head.config.key_configured(),
-        bearer_unavailable: head_from_database && resolved.head_decrypted.is_none(),
-        bearer_last4: if head_from_database {
-            resolved
-                .head_decrypted
-                .as_ref()
-                .and_then(|link| masked_tail(&link.bearer))
-        } else {
-            None
-        },
-        updated_at_ms: head_from_database
-            .then(|| stored_link.map(|row| row.updated_at_ms))
-            .flatten(),
-        updated_by: head_from_database
-            .then(|| stored_link.and_then(|row| row.updated_by_member_id.map(|id| id.to_string())))
-            .flatten(),
-    };
+/// A row's vault reference for a masked projection (the API never reads the envelope bytes).
+fn stored_ref(id: Uuid, columns: &ModelEnvelopeColumns) -> SealedCredentialRef {
+    SealedCredentialRef {
+        credential_row_id: id,
+        envelope_format: columns.envelope_format,
+        body_generation: columns.body_generation,
+        wrap_generation: columns.wrap_generation,
+        master_key_ref: columns.master_key_ref.clone(),
+    }
+}
 
-    let mut entries = vec![head_entry];
-    for row in stored_chain {
-        let decrypted = resolved
-            .decrypted_chain
-            .iter()
-            .find(|entry| entry.position == row.position);
-        entries.push(ProviderChainEntryDto {
-            position: row.position,
-            source: CascadeSource::Chain.as_str().to_string(),
+/// #7235: the singleton answer from the stored row and the masked state recorded when it was
+/// sealed — **no envelope is opened**. An unknown envelope format is reported closed; a row with
+/// no recorded state (sealed before migration 238) is reported as needing a check.
+fn link_response_from_stored(
+    state: &AppState,
+    stored: Option<&StoredProviderLink>,
+    mask: Option<&StoredKeyMask>,
+) -> ProviderLinkResponse {
+    let Some(row) = stored else {
+        return link_response(state, None, None, false);
+    };
+    if !known_envelope_format(row) {
+        return link_response(state, Some(row), None, true);
+    }
+    let Some(mask) = mask else {
+        let mut response = link_response(state, Some(row), None, true);
+        response.diagnostics = vec![MODEL_VAULT_MASK_MISSING.to_string()];
+        return response;
+    };
+    let provider_format = if mask.kind == "anthropic-key" {
+        ProviderFormat::Anthropic
+    } else {
+        ProviderFormat::Openai
+    };
+    link_response_from_sealed(
+        state,
+        &SealedTeamPrimaryResult {
+            reference: stored_ref(row.credential_id, &row.envelope),
+            base_url: row.base_url.clone(),
+            endpoint_label: redacted_endpoint_label(&row.base_url),
+            mode: row.mode.clone(),
+            provider_format: provider_format.as_str().to_string(),
+            credential_kind: mask.kind.clone(),
+            bearer_configured: true,
+            bearer_last4: mask.last4.clone(),
+            bearer_unsafe: mask.unsafe_secret.unwrap_or(false),
+            updated_at_ms: row.updated_at_ms,
+            updated_by: row.updated_by_member_id,
+        },
+    )
+}
+
+/// #7235: the chain answer from stored rows and their recorded masked state, opening nothing.
+/// A head with an unknown format or no recorded state is kept as the database head but reported
+/// closed (bearer unavailable, nothing attemptable); a hop without recorded state is unavailable.
+fn chain_response_from_stored(
+    state: &AppState,
+    stored_link: Option<&StoredProviderLink>,
+    link_mask: Option<&StoredKeyMask>,
+    stored_chain: &[StoredChainEntry],
+    chain_masks: &HashMap<Uuid, StoredKeyMask>,
+) -> ProviderChainResponse {
+    let head = stored_link.map(|row| {
+        let mask = link_mask.filter(|_| known_envelope_format(row));
+        SealedTeamHeadProjection {
+            reference: stored_ref(row.credential_id, &row.envelope),
             mode: row.mode.clone(),
             base_url: row.base_url.clone(),
             endpoint_label: redacted_endpoint_label(&row.base_url),
-            enabled: row.enabled,
-            bearer_configured: decrypted.is_some(),
-            bearer_unavailable: decrypted.is_none(),
-            bearer_last4: decrypted.and_then(|entry| masked_tail(&entry.bearer)),
-            updated_at_ms: Some(row.updated_at_ms),
-            updated_by: row.updated_by_member_id.map(|id| id.to_string()),
-        });
-    }
-
-    ProviderChainResponse {
-        schema: CHAIN_SCHEMA,
-        fallback_count: entries.len() - 1,
-        attemptable_count: attemptable_hops(&resolved.hops).len(),
-        entries,
-    }
+            bearer_configured: mask.is_some_and(|mask| mask.unsafe_secret != Some(true)),
+            bearer_unavailable: mask.is_none(),
+            bearer_last4: mask.and_then(|mask| mask.last4.clone()),
+            usable: mask.is_some() && !row.base_url.trim().is_empty(),
+            vault_closed: mask.is_none(),
+            updated_at_ms: row.updated_at_ms,
+            updated_by: row.updated_by_member_id,
+        }
+    });
+    let mut enabled_chain_vault_closed = false;
+    let entries = stored_chain
+        .iter()
+        .map(|row| {
+            let closed = !matches!(
+                row.envelope.envelope_format,
+                MODEL_ENVELOPE_FORMAT_LEGACY | MODEL_ENVELOPE_FORMAT_V2
+            );
+            enabled_chain_vault_closed |= closed && row.enabled;
+            let mask = chain_masks.get(&row.id).filter(|_| !closed);
+            SealedTeamChainEntryProjection {
+                reference: stored_ref(row.id, &row.envelope),
+                position: row.position,
+                mode: row.mode.clone(),
+                base_url: row.base_url.clone(),
+                endpoint_label: redacted_endpoint_label(&row.base_url),
+                enabled: row.enabled,
+                bearer_configured: mask.is_some(),
+                bearer_unavailable: mask.is_none(),
+                bearer_last4: mask.and_then(|mask| mask.last4.clone()),
+                usable: mask.is_some() && !row.base_url.trim().is_empty(),
+                vault_closed: closed,
+                updated_at_ms: row.updated_at_ms,
+                updated_by: row.updated_by_member_id,
+            }
+        })
+        .collect();
+    chain_response_from_sealed(
+        state,
+        &SealedTeamChainResult {
+            head,
+            entries,
+            enabled_chain_vault_closed,
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -631,35 +683,23 @@ pub async fn get(
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<ProviderLinkResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    let key = master_key(&state)?.to_string();
 
-    let stored = with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
-        Box::pin(async move { read_link(conn).await })
-    })
-    .await
-    .map_err(|error| ApiError::internal("provider_link.get", error))?;
+    // #7235: answer from the masked state recorded at seal time; no master, no opening.
+    let (stored, mask) =
+        with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
+            Box::pin(async move {
+                let link = read_link(conn).await?;
+                let mask = read_link_mask(conn).await?;
+                Ok((link, mask))
+            })
+        })
+        .await
+        .map_err(|error| ApiError::internal("provider_link.get", error))?;
 
-    let reader = state
-        .model_vault
-        .reader(&key)
-        .map_err(|error| ApiError::internal("provider_link.vault_reader", error))?;
-    let mut vault_closed = false;
-    let decrypted = stored
-        .as_ref()
-        .and_then(|row| match decrypt_link_for_vault(row, &reader) {
-            Ok(link) => Some(link),
-            Err(ModelOpenError::LegacyUnreadable(_)) => None,
-            Err(ModelOpenError::VaultClosed(error)) => {
-                tracing::error!(%error, "provider_link.get model vault envelope closed");
-                vault_closed = true;
-                None
-            }
-        });
-    Ok(Json(link_response(
+    Ok(Json(link_response_from_stored(
         &state,
         stored.as_ref(),
-        decrypted.as_ref(),
-        vault_closed,
+        mask.as_ref(),
     )))
 }
 
@@ -1136,24 +1176,27 @@ pub async fn get_chain(
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<ProviderChainResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    let key = master_key(&state)?.to_string();
 
-    let (stored_link, stored_chain) =
+    // #7235: answer from the masked state recorded at seal time; no master, no opening.
+    let (stored_link, link_mask, stored_chain, chain_masks) =
         with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
             Box::pin(async move {
                 let link = read_link(conn).await?;
+                let link_mask = read_link_mask(conn).await?;
                 let chain = read_chain(conn).await?;
-                Ok((link, chain))
+                let chain_masks = read_chain_masks(conn).await?;
+                Ok((link, link_mask, chain, chain_masks))
             })
         })
         .await
         .map_err(|error| ApiError::internal("provider_chain.get", error))?;
 
-    Ok(Json(chain_response(
+    Ok(Json(chain_response_from_stored(
         &state,
-        &key,
         stored_link.as_ref(),
+        link_mask.as_ref(),
         &stored_chain,
+        &chain_masks,
     )))
 }
 
@@ -1218,40 +1261,43 @@ pub async fn delete_chain(
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<ProviderChainResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    let key = master_key(&state)?.to_string();
 
     let workspace_id = principal.workspace_id;
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
 
-    let stored_link = with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            let removed = delete_all_chain_entries(conn).await?;
-            if removed > 0 {
-                write_audit(
-                    conn,
-                    &AuditEntry::new(workspace_id, "provider_link_chain.cleared")
-                        .by(member_id)
-                        .via_token(via_token)
-                        .with_schema(
-                            "momo.provider_link_chain.audit.v1",
-                            serde_json::json!({"positions": [], "endpoint_labels": []}),
-                        ),
-                )
-                .await?;
-            }
-            read_link(conn).await
+    let (stored_link, link_mask) =
+        with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let removed = delete_all_chain_entries(conn).await?;
+                if removed > 0 {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, "provider_link_chain.cleared")
+                            .by(member_id)
+                            .via_token(via_token)
+                            .with_schema(
+                                "momo.provider_link_chain.audit.v1",
+                                serde_json::json!({"positions": [], "endpoint_labels": []}),
+                            ),
+                    )
+                    .await?;
+                }
+                let link = read_link(conn).await?;
+                let mask = read_link_mask(conn).await?;
+                Ok((link, mask))
+            })
         })
-    })
-    .await
-    .map_err(|error| ApiError::internal("provider_chain.delete", error))?;
+        .await
+        .map_err(|error| ApiError::internal("provider_chain.delete", error))?;
 
-    // After the clear the cascade is position 0 alone.
-    Ok(Json(chain_response(
+    // After the clear the cascade is position 0 alone (#7235: from masked state, opening nothing).
+    Ok(Json(chain_response_from_stored(
         &state,
-        &key,
         stored_link.as_ref(),
+        link_mask.as_ref(),
         &[],
+        &HashMap::new(),
     )))
 }
 
