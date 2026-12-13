@@ -4837,16 +4837,68 @@ paths:
       summary: List the work items the caller can see, highest number first.
       description: >
         Only items whose home channel the caller is an active member of. No total;
-        `nextCursor` appears only when more rows follow. A query parameter other
-        than `cursor` and `limit` is a 400.
+        `nextCursor` appears only when more rows follow. An unknown query parameter
+        or an unknown value is a 400 (#7266, ADR-0222 증보 2026-12-14 H6 · H9). Every
+        filter is applied inside the visibility predicate, so the page size, the
+        cursor and `counts` never count a filtered-out row. `group=open` (default)
+        lists the open items; the done group (done and cancelled) is read apart.
+        Each row carries `activity`, decided by the server for this caller from
+        runs and approval cards in channels the caller is a member of. `counts`
+        are by state only, in the same scope; when the team view is filtered to
+        another person's assignee the done count is left out and `group=done` is
+        a 400. On a list row the caller is neither assigned to nor registered,
+        `closedAtMs` and `closedByMemberId` are left out unless the caller is a
+        workspace admin.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
+        - name: view
+          in: query
+          required: false
+          description: "`mine` (assigned to the caller) or `team` (default)."
+          schema:
+            type: string
+            enum: [mine, team]
+        - name: assignee
+          in: query
+          required: false
+          description: A member id. The team view only; with `view=mine` it is a 400.
+          schema:
+            type: string
+            format: uuid
+        - name: channel
+          in: query
+          required: false
+          description: A home channel id.
+          schema:
+            type: string
+            format: uuid
+        - name: doer
+          in: query
+          required: false
+          description: "`agent` when a run the caller can see is bound to the item, else `person`."
+          schema:
+            type: string
+            enum: [person, agent]
+        - name: dot
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [none, working, approval]
+        - name: group
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, done]
         - name: cursor
           in: query
           required: false
-          description: The `nextCursor` of the previous page (the last number it held).
+          description: >
+            The `nextCursor` of the previous page of the same query. A cursor from
+            another view or filter is a 400.
           schema:
             type: string
         - name: limit
@@ -24547,6 +24599,15 @@ components:
           format: uuid
         pendingHandoff:
           $ref: "#/components/schemas/WorkItemPendingHandoff"
+        activity:
+          type: string
+          enum: [none, working, approval]
+          description: >
+            List rows only (#7266, ADR-0222 증보 H6). `approval` while a pending card of a
+            run bound to the item waits in a channel the caller is in, on a run in a
+            channel the caller is in; else `working` while an unfinished run bound to
+            the item is in a channel the caller is in; else `none`. A closed item is
+            `none`.
     WorkItemPendingHandoff:
       type: object
       description: >
@@ -24715,15 +24776,26 @@ components:
           $ref: "#/components/schemas/WorkItem"
     WorkItemList:
       type: object
-      required: [workItems]
+      required: [workItems, counts]
       properties:
         workItems:
           type: array
           items:
             $ref: "#/components/schemas/WorkItem"
+        counts:
+          type: object
+          additionalProperties: false
+          required: [open]
+          description: Counts by state in the list's own scope; never by person.
+          properties:
+            open:
+              type: integer
+            done:
+              type: integer
+              description: Absent when the team view is filtered to another person's assignee.
         nextCursor:
           type: string
-          description: Present only when more rows follow.
+          description: Present only when more rows follow; bound to the query that produced it.
     WorkItemEventKind:
       type: string
       description: Linear-aligned closed activity vocabulary (ADR-0222 D3).

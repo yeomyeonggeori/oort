@@ -46,8 +46,8 @@
 //! * **No realtime frame yet.** The progress log and its thin frame are 원장-2 (ADR-0222 D3); no
 //!   outbox row is written here.
 
-use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::Principal;
@@ -60,7 +60,7 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, WorkItemDto,
-    WorkItemListQuery, WorkItemListResponse, WorkItemPendingHandoffDto, WorkItemResponse,
+    WorkItemPendingHandoffDto, WorkItemResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -73,6 +73,9 @@ use crate::routes::work_item_handoffs::{
     may_reassign_work_item, resolve_handoff_and_release_questions_in_tx, settle_work_item_db,
 };
 use crate::AppState;
+
+/// `GET …/work-items` lives with its filters (#7266); the route table and the gate tests keep this path.
+pub use crate::routes::work_item_list::list;
 
 pub(crate) const HUMAN_ONLY: &str = "work items require a signed-in person";
 pub(crate) const NOT_FOUND: &str = "work item not found";
@@ -91,7 +94,7 @@ pub const MAX_PAGE: i64 = 100;
 /// The visibility predicate every route here starts from. `$1` is the workspace, `$2` the
 /// viewer. Same shape as the team board's (`momo_t3::work_board`): the home channel is not
 /// archived, the viewer sits in it, and the viewer is an active member.
-const VISIBLE_ITEM: &str = "FROM work_item w \
+pub(crate) const VISIBLE_ITEM: &str = "FROM work_item w \
     JOIN channel c \
       ON c.workspace_id = w.workspace_id AND c.id = w.home_channel_id AND c.archived_at IS NULL \
     JOIN membership ms \
@@ -102,7 +105,7 @@ const VISIBLE_ITEM: &str = "FROM work_item w \
      AND v.status = 'active' AND v.deleted_at IS NULL \
    WHERE w.workspace_id = $1";
 
-const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_id, w.state, \
+pub(crate) const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_id, w.state, \
     w.assignee_member_id, w.doer_member_id, w.requested_by_member_id, \
     w.on_behalf_of_member_id, w.created_by_member_id, w.created_at, w.closed_at, \
     w.closed_by_member_id";
@@ -123,7 +126,7 @@ pub(crate) type ItemRow = (
     Option<Uuid>,
 );
 
-fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
+pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
     let (
         id,
         number,
@@ -406,70 +409,6 @@ pub async fn get_one(
         })
     })
     .ok_or_else(|| ApiError::not_found(NOT_FOUND))
-}
-
-/// `GET /v1/workspaces/{ws}/work-items?cursor=&limit=` — the items the caller can see, highest
-/// number first. `cursor` is the last number of the previous page; there is no total.
-pub async fn list(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    full: Option<Extension<FullPersonSession>>,
-    Path(workspace): Path<String>,
-    query: Result<Query<WorkItemListQuery>, QueryRejection>,
-) -> Result<Json<WorkItemListResponse>, ApiError> {
-    person_session(&principal, full)?;
-    let workspace_id = workspace_scope(&workspace, &principal)?;
-    let Query(query) = query.map_err(|_| ApiError::bad_request("invalid query"))?;
-    let before = query.cursor.as_deref().map(parse_number).transpose()?;
-    let limit = match query.limit.as_deref() {
-        None => DEFAULT_PAGE,
-        Some(raw) => raw
-            .parse::<i64>()
-            .ok()
-            .filter(|n| (1..=MAX_PAGE).contains(n))
-            .ok_or_else(|| ApiError::bad_request("limit must be 1...100"))?,
-    };
-    let viewer = principal.member_id;
-    let (rows, mut pending_handoffs) = settle_work_item_db(
-        "work_items.list",
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
-            Box::pin(async move {
-                let sql = format!(
-                    "SELECT {ITEM_COLUMNS} {VISIBLE_ITEM} \
-                       AND ($3::bigint IS NULL OR w.number < $3) \
-                     ORDER BY w.number DESC LIMIT $4"
-                );
-                let rows = sqlx::query_as::<_, ItemRow>(&sql)
-                    .bind(workspace_id)
-                    .bind(viewer)
-                    .bind(before)
-                    .bind(limit + 1)
-                    .fetch_all(&mut *conn)
-                    .await?;
-                let page_ids: Vec<Uuid> = rows.iter().take(limit as usize).map(|r| r.0).collect();
-                let pending =
-                    load_pending_handoffs_for_items_in_tx(conn, workspace_id, &page_ids).await?;
-                Ok(Ok((rows, pending)))
-            })
-        })
-        .await,
-    )?;
-    let more = rows.len() as i64 > limit;
-    let items: Vec<WorkItemDto> = rows
-        .into_iter()
-        .take(limit as usize)
-        .map(|row| {
-            let pending = pending_handoffs.remove(&row.0);
-            dto(row, pending)
-        })
-        .collect();
-    let next_cursor = more
-        .then(|| items.last().map(|item| item.number.to_string()))
-        .flatten();
-    Ok(Json(WorkItemListResponse {
-        work_items: items,
-        next_cursor,
-    }))
 }
 
 /// `POST /v1/workspaces/{ws}/work-items/{number}/close` — 완료 or 취소, by the assignee or an admin.
