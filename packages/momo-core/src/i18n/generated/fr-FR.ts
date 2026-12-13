@@ -9421,7 +9421,7 @@ export const catalog: MessageCatalog = {
   "workItems.create.failed": [
     {
       "type": 0,
-      "value": "Impossible de créer le travail. Réessayez."
+      "value": "Impossible de créer le travail."
     }
   ],
   "workItems.create.submit": [
@@ -9434,6 +9434,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nouveau travail"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "Titre"
     }
   ],
   "workItems.create.titleLabel": [
@@ -9468,6 +9474,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vous n'avez aucun travail."
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "Votre équipe n'a aucun travail."
     }
   ],
   "workItems.error.load": [
@@ -9946,6 +9958,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Afficher les étapes intermédiaires"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "Voir le travail prévu, en cours et terminé."
     }
   ],
   "workItems.nav.title": [

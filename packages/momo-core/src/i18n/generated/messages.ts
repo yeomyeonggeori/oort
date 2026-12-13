@@ -6615,11 +6615,13 @@ export const messageKeys = [
   "workItems.create.failed",
   "workItems.create.submit",
   "workItems.create.title",
+  "workItems.create.titleField",
   "workItems.create.titleLabel",
   "workItems.detail.crumbLabel",
   "workItems.dot.approvalRequested",
   "workItems.dot.inProgress",
   "workItems.empty.mine",
+  "workItems.empty.team",
   "workItems.error.load",
   "workItems.error.loadPull",
   "workItems.error.retry",
@@ -6676,6 +6678,7 @@ export const messageKeys = [
   "workItems.log.planRevised",
   "workItems.log.runFinished",
   "workItems.log.showIntermediate",
+  "workItems.nav.menuHint",
   "workItems.nav.title",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
@@ -15955,6 +15958,7 @@ export const argumentSpecs = {
   "workItems.create.failed": {},
   "workItems.create.submit": {},
   "workItems.create.title": {},
+  "workItems.create.titleField": {},
   "workItems.create.titleLabel": {},
   "workItems.detail.crumbLabel": {
     "number": "string"
@@ -15962,6 +15966,7 @@ export const argumentSpecs = {
   "workItems.dot.approvalRequested": {},
   "workItems.dot.inProgress": {},
   "workItems.empty.mine": {},
+  "workItems.empty.team": {},
   "workItems.error.load": {},
   "workItems.error.loadPull": {},
   "workItems.error.retry": {},
@@ -16052,6 +16057,7 @@ export const argumentSpecs = {
     "result": "string"
   },
   "workItems.log.showIntermediate": {},
+  "workItems.nav.menuHint": {},
   "workItems.nav.title": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
@@ -22961,11 +22967,13 @@ export interface MessageArgs {
   "workItems.create.failed": Record<string, never>;
   "workItems.create.submit": Record<string, never>;
   "workItems.create.title": Record<string, never>;
+  "workItems.create.titleField": Record<string, never>;
   "workItems.create.titleLabel": Record<string, never>;
   "workItems.detail.crumbLabel": { number: string };
   "workItems.dot.approvalRequested": Record<string, never>;
   "workItems.dot.inProgress": Record<string, never>;
   "workItems.empty.mine": Record<string, never>;
+  "workItems.empty.team": Record<string, never>;
   "workItems.error.load": Record<string, never>;
   "workItems.error.loadPull": Record<string, never>;
   "workItems.error.retry": Record<string, never>;
@@ -23022,6 +23030,7 @@ export interface MessageArgs {
   "workItems.log.planRevised": { agent: string; josa: string };
   "workItems.log.runFinished": { agent: string; result: string };
   "workItems.log.showIntermediate": Record<string, never>;
+  "workItems.nav.menuHint": Record<string, never>;
   "workItems.nav.title": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;

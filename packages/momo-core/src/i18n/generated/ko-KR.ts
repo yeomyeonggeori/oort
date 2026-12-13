@@ -50268,7 +50268,7 @@ export const catalog: MessageCatalog = {
   "workItems.create.failed": [
     {
       "type": 0,
-      "value": "업무를 만들지 못했어요. 다시 시도해 주세요."
+      "value": "업무를 만들지 못했어요."
     }
   ],
   "workItems.create.submit": [
@@ -50281,6 +50281,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "새 업무"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "제목"
     }
   ],
   "workItems.create.titleLabel": [
@@ -50315,6 +50321,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "맡은 업무가 없어요."
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "팀 업무가 없어요."
     }
   ],
   "workItems.error.load": [
@@ -50829,6 +50841,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "중간 과정 보이기"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "예정 · 진행 중 · 완료로 업무를 봐요."
     }
   ],
   "workItems.nav.title": [

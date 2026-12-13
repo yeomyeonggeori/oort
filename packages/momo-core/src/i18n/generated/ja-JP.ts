@@ -8772,7 +8772,7 @@ export const catalog: MessageCatalog = {
   "workItems.create.failed": [
     {
       "type": 0,
-      "value": "業務を作成できませんでした。もう一度お試しください。"
+      "value": "業務を作成できませんでした。"
     }
   ],
   "workItems.create.submit": [
@@ -8785,6 +8785,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新しい業務"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "タイトル"
     }
   ],
   "workItems.create.titleLabel": [
@@ -8819,6 +8825,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "担当の業務はありません。"
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "チームの業務はありません。"
     }
   ],
   "workItems.error.load": [
@@ -9293,6 +9305,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "途中経過を表示"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "予定・進行中・完了で業務を見ます。"
     }
   ],
   "workItems.nav.title": [
