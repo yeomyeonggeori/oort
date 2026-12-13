@@ -2326,12 +2326,6 @@ END $$;
 -- default privileges give it: this block only revokes. Every other runtime role and PUBLIC hold nothing.
 -- A cascade from workspace, message, member or work_item runs as the table owner and is not affected.
 -- Idempotent and order-proof, and it fails loudly if a revoked role still holds a privilege.
-
--- BEGIN installation-alert-audit-lockdown (#7118; ADR-0234 D4 · H5). Identical in the
--- installation_alert_audit migration, infra/rust/sql/bootstrap_roles.sql and bootstrap_runtime_roles.sql.
--- momo_relay (the BYPASSRLS sender) holds column INSERT on (event, result) alone; momo_app holds SELECT,
--- opened by the FORCEd policy only under app.installation_alert_admin; PUBLIC and every other runtime
--- role hold zero. Idempotent and order-proof.
 DO $$
 DECLARE
   r text;
@@ -2347,31 +2341,6 @@ BEGIN
     FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
       IF has_table_privilege(r, 'public.signal_state', p) THEN
         RAISE EXCEPTION 'role % must not hold % on signal_state', r, p;
-
-  c text;
-BEGIN
-  IF to_regclass('public.installation_alert_audit') IS NULL THEN
-    RETURN;
-  END IF;
-  REVOKE ALL ON TABLE public.installation_alert_audit FROM PUBLIC;
-  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
-    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
-    EXECUTE format('REVOKE ALL ON TABLE public.installation_alert_audit FROM %I', r);
-    IF r = 'momo_app' THEN
-      EXECUTE format('GRANT SELECT ON TABLE public.installation_alert_audit TO %I', r);
-    ELSIF r = 'momo_relay' THEN
-      EXECUTE format('GRANT INSERT (event, result) ON TABLE public.installation_alert_audit TO %I', r);
-    END IF;
-    FOR c, p IN SELECT a.attname::text, v.p FROM pg_attribute a, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS v(p)
-                 WHERE a.attrelid = 'public.installation_alert_audit'::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
-      IF has_column_privilege(r, 'public.installation_alert_audit', c, p) IS DISTINCT FROM
-         ((r = 'momo_app' AND p = 'SELECT') OR (r = 'momo_relay' AND p = 'INSERT' AND c IN ('event', 'result'))) THEN
-        RAISE EXCEPTION 'role % holds the wrong % on installation_alert_audit.%', r, p, c;
-      END IF;
-    END LOOP;
-    FOREACH p IN ARRAY ARRAY['DELETE', 'TRUNCATE', 'TRIGGER'] LOOP
-      IF has_table_privilege(r, 'public.installation_alert_audit', p) THEN
-        RAISE EXCEPTION 'role % must not hold % on installation_alert_audit', r, p;
       END IF;
     END LOOP;
   END LOOP;
@@ -2430,6 +2399,43 @@ BEGIN
 END $$;
 -- END model-key-ledger-unknown-lockdown
 
+-- BEGIN installation-alert-audit-lockdown (#7118; ADR-0234 D4 · H5). Identical in the
+-- installation_alert_audit migration, infra/rust/sql/bootstrap_roles.sql and bootstrap_runtime_roles.sql.
+-- momo_relay (the BYPASSRLS sender) holds column INSERT on (event, result) alone; momo_app holds SELECT,
+-- opened by the FORCEd policy only under app.installation_alert_admin; PUBLIC and every other runtime
+-- role hold zero. Idempotent and order-proof.
+DO $$
+DECLARE
+  r text;
+  p text;
+  c text;
+BEGIN
+  IF to_regclass('public.installation_alert_audit') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.installation_alert_audit FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON TABLE public.installation_alert_audit FROM %I', r);
+    IF r = 'momo_app' THEN
+      EXECUTE format('GRANT SELECT ON TABLE public.installation_alert_audit TO %I', r);
+    ELSIF r = 'momo_relay' THEN
+      EXECUTE format('GRANT INSERT (event, result) ON TABLE public.installation_alert_audit TO %I', r);
+    END IF;
+    FOR c, p IN SELECT a.attname::text, v.p FROM pg_attribute a, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS v(p)
+                 WHERE a.attrelid = 'public.installation_alert_audit'::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
+      IF has_column_privilege(r, 'public.installation_alert_audit', c, p) IS DISTINCT FROM
+         ((r = 'momo_app' AND p = 'SELECT') OR (r = 'momo_relay' AND p = 'INSERT' AND c IN ('event', 'result'))) THEN
+        RAISE EXCEPTION 'role % holds the wrong % on installation_alert_audit.%', r, p, c;
+      END IF;
+    END LOOP;
+    FOREACH p IN ARRAY ARRAY['DELETE', 'TRUNCATE', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.installation_alert_audit', p) THEN
+        RAISE EXCEPTION 'role % must not hold % on installation_alert_audit', r, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
 -- END installation-alert-audit-lockdown
 
 COMMIT;
