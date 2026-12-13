@@ -258,7 +258,23 @@ pub(crate) async fn route_agent_mentions_in_tx(
         }
     };
 
-    let addressed = addressed_agents(&candidates, send.body, dm_target);
+    let mut addressed = addressed_agents(&candidates, send.body, dm_target);
+    // ADR-0229 D1-6 · R12 (#7168): a name typed in a message addresses only an agent its author
+    // may see — the roster's own verdict, asked before any refusal sentence or audit row could
+    // confirm that a hidden agent exists. Addressing nobody visible is addressing nobody, so a hidden
+    // name and a name nobody has are indistinguishable. A person is the reader here; an agent's own
+    // mention keeps its audited A2A skip below.
+    if send.author_is_human && !send.author_is_agent && !addressed.is_empty() {
+        let named: Vec<Uuid> = addressed.iter().map(|(agent, _)| agent.member_id).collect();
+        let visible = momo_messaging::members_visible_to_viewer_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            send.author_member_id,
+            &named,
+        )
+        .await?;
+        addressed.retain(|(agent, _)| visible.contains(&agent.member_id));
+    }
     if addressed.is_empty() {
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by
         // the DM rule — so this is the only exit where a plain thread reply may
