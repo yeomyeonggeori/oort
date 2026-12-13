@@ -34,12 +34,14 @@ const item = (number: number, o: Partial<WorkItem> = {}): WorkItem => ({
   pendingHandoff: false, participants: [], dots: { inProgress: false, approvalRequested: false }, ...o,
 });
 const agent = (memberId: string) => ({ memberId, kind: "agent" as const });
-const seen = { search: "" };
+const seen = { search: "", path: "" };
 function Probe() {
-  seen.search = useLocation().search;
+  const loc = useLocation();
+  seen.search = loc.search;
+  seen.path = loc.pathname;
   return null;
 }
-function mount(entry: string, items: WorkItem[] | "pending" | "error", done: WorkItem[] = [], doneNext: string | null = null) {
+function mount(entry: string | { pathname: string; state: unknown }, items: WorkItem[] | "pending" | "error", done: WorkItem[] = [], doneNext: string | null = null) {
   list.mockReset();
   rail.handlers = [];
   if (items === "pending") list.mockReturnValue(new Promise(() => {}));
@@ -70,13 +72,14 @@ describe("업무 목록 (#7271)", () => {
     expect(row(145)!.firstElementChild!.textContent).toBe("145");
     expect(row(145)!.querySelector("svg")).toBeNull();
     const fold = screen.getByTestId("work-items-fold");
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    const group = screen.getByTestId("work-items-fold-group") as HTMLDetailsElement;
+    expect(group.open).toBe(false);
     expect(fold.textContent).toContain("2");
     expect(row(120)).toBeNull();
     fireEvent.click(fold);
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
-    expect(fold.querySelector(".lucide-chevron-up")).not.toBeNull();
+    await waitFor(() => expect(group.open).toBe(true));
     await screen.findByTestId("work-item-row-120");
+    expect(fold.querySelector(".lucide-chevron-up")).not.toBeNull();
     expect(list.mock.calls.at(-1)![1]).toMatchObject({ view: "mine", group: "done" });
     expect(row(119)!.textContent).toContain("Cancelled");
   });
@@ -137,7 +140,7 @@ describe("업무 목록 (#7271)", () => {
     expect(empty.querySelector('[data-testid="work-items-new"]')).not.toBeNull();
   });
 
-  it("키보드: 줄에서 j/k로 옮기고 Enter는 상세 주소, Esc는 돌아오며 C는 새 업무(연결이 없으면 열지 않음)", async () => {
+  it("키보드: 줄에서 j/k로 옮기고 Enter는 상세 주소(/work/{n})로 간다", async () => {
     mount("/work", [item(3), item(2), item(1)]);
     await screen.findByTestId("work-item-row-3");
     row(3)!.focus();
@@ -146,10 +149,22 @@ describe("업무 목록 (#7271)", () => {
     expect(document.activeElement).toBe(row(1));
     fireEvent.keyDown(document.activeElement!, { key: "k" });
     expect(document.activeElement).toBe(row(2));
+    expect(row(2)!.getAttribute("href")).toBe("/work/2");
     fireEvent.keyDown(document.activeElement!, { key: "Enter" });
-    expect(param("item")).toBe("2");
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(param("item")).toBeNull();
+    expect(seen.path).toBe("/work/2");
+  });
+
+  it("상세에서 돌아오면(state.workItemFocus) 그 줄에 초점이 서고 Tab 정차도 그 줄이다", async () => {
+    mount({ pathname: "/work", state: { workItemFocus: 2 } }, [item(3), item(2), item(1)]);
+    await screen.findByTestId("work-item-row-2");
+    await waitFor(() => expect(document.activeElement).toBe(row(2)));
+    expect(row(2)!.tabIndex).toBe(0);
+    expect(row(3)!.tabIndex).toBe(-1);
+  });
+
+  it("C는 새 업무를 연다(연결이 없으면 열지 않음)", async () => {
+    mount("/work", [item(3)]);
+    await screen.findByTestId("work-item-row-3");
     fireEvent.keyDown(window, { key: "c" });
     expect(param("compose")).toBe("1");
     cleanup();
@@ -168,7 +183,7 @@ describe("업무 목록 (#7271)", () => {
     const fold = screen.getByTestId("work-items-fold");
     fold.focus();
     expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);
-    expect(param("item")).toBeNull();
+    expect(seen.path).toBe("/work");
     row(2)!.focus();
     expect(fireEvent.keyDown(row(2)!, { key: "k", ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(row(2)!, { key: "k", metaKey: true })).toBe(true);
@@ -184,7 +199,7 @@ describe("업무 목록 (#7271)", () => {
     list.mockResolvedValue({ items: [item(5), item(4)], nextCursor: null, doneCount: 0 });
     fireEvent.click(screen.getByTestId("work-items-tab-mine"));
     await screen.findByTestId("work-item-row-5");
-    const stops = screen.getAllByRole("button").filter((b) => b.dataset.workItemRow !== undefined && b.tabIndex === 0);
+    const stops = screen.getAllByRole("link").filter((b) => b.dataset.workItemRow !== undefined && b.tabIndex === 0);
     expect(stops).toEqual([row(5)]);
   });
 

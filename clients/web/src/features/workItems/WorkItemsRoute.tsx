@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Bot, ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { uuidEq } from "@momo/core/lib/api";
 import { listWorkItems, workItemFrameInvalidation, workItemQueryKeys } from "@momo/core/features/workItems/api";
 import { rowAgents } from "@momo/core/features/workItems/cards";
@@ -9,6 +9,7 @@ import { dotLabelKeys, groupByStatus, WORK_ITEM_STATUS_KEY, type WorkItem } from
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useSession } from "@/app/session";
+import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { cn } from "@/design/lib/cn";
@@ -28,6 +29,16 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 주소: `?tab=team`(탭), `?item=N`(Enter, 상세 칸이 읽음), `?compose=1`(C · 「새 업무」, 쓰기 칸이 읽음).
 
 const PAGE = 50;
+/** 새 업무 단축키(C). 키캡 상자는 공용 `Keycaps`가 그린다. */
+const NEW_ITEM_KEYCAPS = ["C"] as const;
+/** 두 탭과 그 낱말. 탭 값은 주소(`?tab=team`)에 남는다. */
+const TAB_LABEL = { mine: "workItems.tab.mine", team: "workItems.tab.team" } as const satisfies Record<string, PlainMessageKey>;
+const TABS = Object.keys(TAB_LABEL) as (keyof typeof TAB_LABEL)[];
+
+/** 상세 주소(#7270). 돌아올 때 상세가 `location.state.workItemFocus`(번호)를 실어 그 줄로 초점을 돌린다. */
+function workItemDetailPath(number: number): string {
+  return `/work/${number}`;
+}
 
 /**
  * 한 묶음의 읽기(#7266 계약): 보기는 `view`, 완료 묶음은 `group=done`으로 따로. 열린 묶음은 셋으로 나눠 그리므로 끝까지 잇고,
@@ -105,9 +116,11 @@ export function WorkItemsRoute() {
   const offline = useOffline();
   const still = usePrefersReducedMotion() || offline;
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const returnFocus = (useLocation().state as { workItemFocus?: unknown } | null)?.workItemFocus;
   const team = params.get("tab") === "team";
   const [doneOpen, setDoneOpen] = useState(false);
-  const rowRefs = useRef(new Map<number, HTMLButtonElement>());
+  const rowRefs = useRef(new Map<number, HTMLAnchorElement>());
   const [focused, setFocused] = useState<number | null>(null);
 
   const view = team ? "team" : "mine";
@@ -119,6 +132,14 @@ export function WorkItemsRoute() {
   const order = groups.flatMap((g) => (g.collapsed && !doneOpen ? [] : g.items.map((w) => w.number)));
   // 기억한 줄이 사라지면(탭 바꿈 · 완료 접음 · 다시 읽음) 첫 줄이 Tab 정차다 — 목록에 들어갈 길이 늘 하나 있다.
   const current = focused !== null && order.includes(focused) ? focused : order[0];
+  // 상세에서 돌아오면 그 줄에 초점을 한 번 둔다(줄이 도착한 뒤).
+  const returned = useRef(false);
+  useEffect(() => {
+    if (returned.current || typeof returnFocus !== "number" || !order.includes(returnFocus)) return;
+    returned.current = true;
+    setFocused(returnFocus);
+    rowRefs.current.get(returnFocus)?.focus();
+  }, [returnFocus, order]);
 
   const update = (edit: (next: URLSearchParams) => void) =>
     setParams((prev) => {
@@ -149,12 +170,6 @@ export function WorkItemsRoute() {
     // 줄 단추에서 온 키만, 수정 키가 없을 때만(접힘 단추의 Enter · ⌘K 같은 조합은 제 갈 길로).
     const onRow = e.target instanceof HTMLElement ? e.target.dataset.workItemRow : undefined;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    if (e.key === "Escape" && params.has("item")) {
-      e.preventDefault();
-      update((p) => p.delete("item"));
-      if (current !== undefined) rowRefs.current.get(current)?.focus();
-      return;
-    }
     if (onRow === undefined) return;
     const here = Number(onRow);
     const at = order.indexOf(here);
@@ -164,7 +179,7 @@ export function WorkItemsRoute() {
       move(order[Math.min(order.length - 1, Math.max(0, at + (down ? 1 : -1)))]!);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      update((p) => p.set("item", String(here)));
+      navigate(workItemDetailPath(here));
     }
   };
 
@@ -173,10 +188,10 @@ export function WorkItemsRoute() {
   const newButton = offline ? (
     <span className="text-meta text-ink-muted" data-testid="work-items-write-blocked">{formatMessage("workItems.offline.writeBlocked")}</span>
   ) : (
-    <Button type="button" size="sm" onClick={compose} data-testid="work-items-new">
+    <Button type="button" size="sm" onClick={compose} aria-keyshortcuts="C" data-testid="work-items-new">
       <Plus aria-hidden className="size-4" />
       {formatMessage("workItems.list.new")}
-      <kbd className="font-mono text-meta opacity-70">C</kbd>
+      <Keycaps keycaps={NEW_ITEM_KEYCAPS} variant="inline" />
     </Button>
   );
 
@@ -184,13 +199,12 @@ export function WorkItemsRoute() {
     const agents = rowAgents(w.participants);
     return (
       <li key={w.id}>
-        <button
-          type="button"
+        <Link
+          to={workItemDetailPath(w.number)}
           ref={(el) => void (el ? rowRefs.current.set(w.number, el) : rowRefs.current.delete(w.number))}
           tabIndex={current === w.number ? 0 : -1}
           onFocus={() => setFocused(w.number)}
-          onClick={() => update((p) => p.set("item", String(w.number)))}
-          className="flex min-h-10 w-full min-w-0 items-center gap-2.5 border-b border-line px-5 text-start text-body hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:focus-ring"
+          className="flex min-h-10 w-full min-w-0 items-center gap-2.5 border-b border-line px-5 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover focus-visible:focus-ring"
           data-testid={`work-item-row-${w.number}`}
           data-work-item-row={w.number}
         >
@@ -216,7 +230,7 @@ export function WorkItemsRoute() {
             </span>
           )}
           <WorkItemDots dots={w.dots} still={still} />
-        </button>
+        </Link>
       </li>
     );
   };
@@ -253,14 +267,20 @@ export function WorkItemsRoute() {
           return (
             <section key={g.group}>
               {g.collapsed ? (
-                <button type="button" aria-expanded={open} onClick={() => setDoneOpen(!doneOpen)} className="flex h-9 w-full items-center gap-2 bg-surface-muted px-5 text-meta font-semibold text-ink-muted focus-visible:focus-ring" data-testid="work-items-fold">
-                  {label}
-                  {open ? <ChevronUp aria-hidden className="ms-auto size-4 text-icon" /> : <ChevronDown aria-hidden className="ms-auto size-4 text-icon" />}
-                </button>
+                // 접힌 완료는 브라우저의 펼침(`details`)이다: 펼침 상태 낭독 · Enter/Space가 그대로 선다.
+                <details open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)} data-testid="work-items-fold-group">
+                  <summary className="flex h-9 w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-5 text-meta font-semibold text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-fold">
+                    {label}
+                    {open ? <ChevronUp aria-hidden className="ms-auto size-4 text-icon" /> : <ChevronDown aria-hidden className="ms-auto size-4 text-icon" />}
+                  </summary>
+                  {open && <ul>{g.items.map(row)}</ul>}
+                </details>
               ) : (
-                <h2 className="flex h-9 items-center gap-2 bg-surface-muted px-5 text-meta font-semibold text-ink">{label}</h2>
+                <>
+                  <h2 className="flex h-9 items-center gap-2 bg-surface-muted px-5 text-meta font-semibold text-ink">{label}</h2>
+                  <ul>{g.items.map(row)}</ul>
+                </>
               )}
-              {open && <ul>{g.items.map(row)}</ul>}
               {g.group === "done" && open && doneList.query.hasNextPage && (
                 <Button type="button" variant="ghost" size="sm" className="mx-5 my-2" disabled={doneList.query.isFetchingNextPage} onClick={() => void doneList.query.fetchNextPage()} data-testid="work-items-done-more">
                   {formatMessage("inbox.action.loadMore")}
@@ -281,17 +301,19 @@ export function WorkItemsRoute() {
         {newButton}
       </header>
       <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-5 py-2.5">
-        {(["mine", "team"] as const).map((tab) => (
-          <button
+        {TABS.map((tab) => (
+          <Button
             key={tab}
             type="button"
+            variant="ghost"
+            size="sm"
             aria-pressed={team === (tab === "team")}
             onClick={() => update((p) => (tab === "team" ? p.set("tab", "team") : p.delete("tab")))}
-            className="h-7 rounded-full px-3 text-meta font-semibold text-ink-muted aria-pressed:bg-surface-hover aria-pressed:text-ink focus-visible:focus-ring"
+            className="rounded-full font-semibold text-ink-muted aria-pressed:bg-surface-hover aria-pressed:text-ink"
             data-testid={`work-items-tab-${tab}`}
           >
-            {formatMessage(tab === "team" ? "workItems.tab.team" : "workItems.tab.mine")}
-          </button>
+            {formatMessage(TAB_LABEL[tab])}
+          </Button>
         ))}
       </div>
       {offline && hasData && <InlineBanner variant="band" tone="neutral" message={formatMessage("workItems.offline.lastList")} testId="work-items-offline" />}
