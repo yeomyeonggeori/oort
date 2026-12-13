@@ -1,9 +1,12 @@
 import {
   getHostedConnection,
   getMyPersonalExternalRegistration,
+  hostedSeatRequestsQueryKey,
   listHostedConnections,
+  listOwnHostedAgentSeatRequests,
   personalExternalRegistrationQueryKey,
 } from '@momo/core/features/hostedAgents/api';
+import type {HostedSeatRequestRow} from '@momo/core/features/hostedAgents/seatRequest';
 import {parseHostedConnections} from '@momo/core/features/hostedAgents/model';
 import {
   parseHostedConnectionDetail,
@@ -49,7 +52,9 @@ const hostedKeys = {
 };
 
 /**
- * 비밀값 없는 목록. owner/admin 이 아니면 403 이고, 그것은 화면이 문장으로 답한다.
+ * 비밀값 없는 목록. 공간의 사람 멤버(게스트 제외)라면 읽고, 남의 개인 연결은 빠진다 — 멤버는 자기 개인 연결만
+ * 받는다(#6651 · ADR-0229 R04, 엔진 `hosted_agent_connections.rs` `list`). 게스트 · 에이전트는 403 이고, 그것은
+ * 화면이 문장으로 답한다.
  */
 export function useHostedConnections(workspaceId: string) {
   return useQuery<HostedAgentConnection[]>({
@@ -85,4 +90,24 @@ export function useRegistrationEnabled(viewer?: {workspaceId: string; id: string
   }, client ?? noProviderClient);
   // 다시 읽기가 실패하면 캐시에 남은 이전 허용 값도 쓰지 않는다.
   return query.isSuccess ? query.data : undefined;
+}
+
+/**
+ * 내 앉히기 요청 읽기(ADR-0229 R97) — 답이 부르는 사람마다 다르다(자기 요청만). key 는 코어
+ * `hostedSeatRequestsQueryKey` 그대로라 웹과 같은 줄이다. viewer · connectionId 가 없으면 읽지 않고(요청한 사람이
+ * 아닌 사람은 넘기지 않는다), 못 읽었으면 undefined 다(이전 캐시 값도 쓰지 않는다).
+ */
+export function useOwnHostedSeatRequests(
+  viewer: {workspaceId: string; id: string} | undefined,
+  connectionId: string | undefined,
+): readonly HostedSeatRequestRow[] | undefined {
+  const client = useContext(QueryClientContext);
+  const query = useQuery({
+    queryKey: hostedSeatRequestsQueryKey(viewer?.workspaceId ?? '', viewer?.id ?? '', connectionId ?? ''),
+    queryFn: client && viewer?.workspaceId && viewer.id && connectionId
+      ? () => listOwnHostedAgentSeatRequests(viewer.workspaceId, connectionId)
+      : skipToken,
+    retry: false,
+  }, client ?? noProviderClient);
+  return query.isSuccess && query.data.kind === 'ok' ? query.data.requests : undefined;
 }
