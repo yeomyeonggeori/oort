@@ -12,6 +12,7 @@ import { WORK_NAV, WORK_PATH } from "@momo/core/features/workbench/workTab";
 import { AGENTS_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
 import type { DestinationMark, DestinationMarks } from "./sidebarBadge";
+import type { IdleCheckState } from "@momo/core/features/workspace/idleAccountCheck";
 import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
 import { avatarFillClass } from "@/features/common/avatarTone";
 import { takePendingRailFocusSlot } from "@/app/workspaceSwitch";
@@ -57,6 +58,7 @@ export function WorkspaceRail({
   marks,
   footer,
   tileMenu,
+  idleStateOf,
 }: {
   // The tile draws the WORKSPACE (검수 피드백 #4a-1). It is a name-query object,
   // NOT a bare string, on purpose: a bare string is exactly what let the shell
@@ -92,6 +94,8 @@ export function WorkspaceRail({
   footer?: ReactNode;
   /** 타일 메뉴의 실행(#7173). 없으면 메뉴가 없다(전환 뼈대 화면). */
   tileMenu?: WorkspaceTileMenuActions;
+  /** 쉬는 칸의 확인 상태(ADR-0227 D10 · #7200). 없으면 쉬는 타일에 표지 · 상태 문장이 없다(예전 그대로). */
+  idleStateOf?: (slot: number) => IdleCheckState;
 }) {
   const formatMessage = useFormatMessage();
   const tile = workspaceRailTile(formatMessage, workspace, workspaceId);
@@ -99,6 +103,7 @@ export function WorkspaceRail({
   const openAddWorkspace = useOpenAddWorkspace();
   const addWorkspaceRef = useRef<HTMLButtonElement>(null);
   const tileListRef = useRef<HTMLUListElement>(null);
+  const singleTileRef = useRef<HTMLSpanElement>(null);
 
   const tiles =
     accounts && accounts.length > 1
@@ -108,6 +113,7 @@ export function WorkspaceRail({
           currentWorkspace: workspace,
           currentWorkspaceId: workspaceId,
           switchingSlot,
+          idleStateOf,
         })
       : [];
   const isMultiTile = tiles.length > 1;
@@ -238,6 +244,20 @@ export function WorkspaceRail({
                     ) : (
                       item.initial
                     )}
+                    {/* 쉬는 타일의 표지(#7200, 시안 5 K1): 표시 문법의 부품 그대로, 타일 모서리에 떠서(absolute) 서고 질 때
+                        타일과 이웃이 움직이지 않는다. 56px 레일 안 44px 타일의 인셋이 6px이라 −4px는 레일 안쪽이다.
+                        뜻은 단추의 낭독 이름이 말하므로 표지는 읽지 않는다. */}
+                    {item.mark?.pill ? (
+                      <span aria-hidden="true" className="absolute -right-1 -top-1 z-10">
+                        <AttentionPill spec={item.mark.pill} testId={`workspace-tile-${item.slot}-badge`} max={99} />
+                      </span>
+                    ) : item.mark?.dot ? (
+                      <AttentionDot
+                        tone={item.mark.dot}
+                        testId={`workspace-tile-${item.slot}-dot`}
+                        className="absolute -right-1 -top-1 z-10 ring-2 ring-surface"
+                      />
+                    ) : null}
                   </button>
             );
             return (
@@ -247,7 +267,6 @@ export function WorkspaceRail({
                     <WorkspaceTileMenu
                       slot={item.slot}
                       name={item.name}
-                      current={isCurrent && !item.switching}
                       reauth={item.state === "reauth"}
                       actions={tileMenu}
                       onAnnounce={setMenuNotice}
@@ -276,18 +295,27 @@ export function WorkspaceRail({
         <WorkspaceTileMenu
           slot={currentSlot}
           name={workspace.name?.trim() || tile.label}
-          current
           reauth={false}
           actions={tileMenu}
           onAnnounce={setMenuNotice}
+          focusTile={() => singleTileRef.current?.focus({ preventScroll: true })}
         >
         <span
+          ref={singleTileRef}
+          data-workspace-slot={tileMenu ? currentSlot : undefined}
+          // 메뉴가 있을 때만 Tab · 메뉴 키 · Shift+F10(#7188). 초점을 못 받는 타일엔 고리가 안 그려져 픽셀째 같다(I-6).
+          tabIndex={tileMenu ? 0 : undefined}
+          onKeyDown={(event) => {
+            if (!tileMenu || !isTileMenuSummonKey(event)) return;
+            event.preventDefault();
+            summonTileMenu(event.currentTarget);
+          }}
           aria-current="true"
           aria-busy={tile.loading || undefined}
           // 현재 타일은 흰 면 + rest 그림자로 뜬다(DS2-6, 사이드바 선택 행과 같은
           // 문법 — owner 결정 2026-09-26: 선택을 호박색으로 칠하지 않는다). 띠
           // 위에서도 흰 면이라 원래 글자 역할을 쓴다.
-          className="band-surface relative isolate flex size-rail-tile items-center justify-center rounded-md bg-surface text-title font-semibold text-ink rail-tile-current"
+          className="band-surface relative isolate flex size-rail-tile items-center justify-center rounded-md bg-surface text-title font-semibold text-ink rail-tile-current focus-visible:focus-ring"
           aria-label={tile.label}
           data-testid="workspace-current"
         >

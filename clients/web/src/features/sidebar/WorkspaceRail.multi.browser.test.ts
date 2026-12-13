@@ -128,6 +128,8 @@ async function openSeededApp(
     delaySlot2ChannelsMs?: number;
     reauthSlots?: number[];
     rememberedEmail?: string;
+    /** #7200: 쉬는 칸마다 확인기의 GET 둘이 받을 답 — 나를 부른 글 3 · 안 읽은 글만 · 없음 · 서버 오류. */
+    idleReads?: Partial<Record<number, "mentions" | "unread" | "none" | "error">>;
   }
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await rig.browser.newContext({
@@ -257,6 +259,25 @@ async function openSeededApp(
       }
       if (path.endsWith("/reactions")) return json(route, {});
       if (path.endsWith("/pins")) return json(route, { pins: [] });
+      const idle = options.idleReads?.[seed.slot];
+      if (idle && path === `/v1/workspaces/${seed.workspaceId}/inbox`) {
+        return idle === "error" ? json(route, {}, 500) : json(route, { items: [], unreadCount: 0 });
+      }
+      if (idle && path === `/v1/workspaces/${seed.workspaceId}/read-state`) {
+        if (idle === "error") return json(route, {}, 500);
+        if (idle === "none") return json(route, { read_states: [] });
+        return json(route, {
+          read_states: [
+            {
+              channel_id: seed.channelId,
+              last_read_seq: 1,
+              latest_seq: 4,
+              unread_count: 3,
+              mention_count: idle === "mentions" ? 3 : 0,
+            },
+          ],
+        });
+      }
     }
     if (path.endsWith("/expressions")) return json(route, { expressions: [] });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
@@ -477,6 +498,158 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
       }
     }
   }, 240_000);
+
+  it("쉬는 타일 표지(#7200): 서고 질 때 타일 · 「+」 자리 이동 0px, 밝게 · 어둡게 · 좁은 폭에서 레일 밖으로 잘리지 않는다", async () => {
+    if (rigs.length === 0) return;
+    const geometry = (page: Page) =>
+      page.evaluate(() => {
+        const box = (el: Element | null) => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { x: r.left, y: r.top, w: r.width, h: r.height };
+        };
+        return {
+          rail: box(document.querySelector('[data-testid="workspace-rail"]')),
+          tiles: Array.from(document.querySelectorAll("[data-workspace-tile]")).map(box),
+          add: box(document.querySelector('[data-testid="add-workspace"]')),
+          pill: box(document.querySelector('[data-testid="workspace-tile-2-badge"]')),
+          dot: box(document.querySelector('[data-testid="workspace-tile-3-dot"]')),
+          labels: Array.from(document.querySelectorAll("[data-workspace-tile]")).map((t) => t.getAttribute("aria-label")),
+        };
+      });
+    const showRail = async (page: Page) => {
+      const list = page.getByTestId("workspace-tile-list");
+      if (!(await list.isVisible())) await page.getByTestId("sidebar-toggle").click();
+      await list.waitFor({ state: "visible", timeout: 30_000 });
+    };
+    const measured: string[] = [];
+    for (const rig of rigs) {
+      for (const [width, colorScheme] of [[1280, "light"], [1280, "dark"], [390, "light"], [320, "dark"]] as const) {
+        const tag = `${rig.engine} ${width}px ${colorScheme}`;
+        const open = (idleReads: boolean) =>
+          openSeededApp(rig, {
+            count: 3,
+            viewport: { width, height: 844 },
+            colorScheme,
+            idleReads: idleReads ? { 2: "mentions", 3: "unread" } : undefined,
+          });
+        const plain = await open(false);
+        let before: Awaited<ReturnType<typeof geometry>>;
+        try {
+          await showRail(plain.page);
+          before = await geometry(plain.page);
+        } finally {
+          await plain.context.close();
+        }
+        const lit = await open(true);
+        try {
+          await showRail(lit.page);
+          await lit.page.getByTestId("workspace-tile-2-badge").waitFor({ state: "visible", timeout: 30_000 });
+          await lit.page.getByTestId("workspace-tile-3-dot").waitFor({ state: "visible", timeout: 30_000 });
+          const after = await geometry(lit.page);
+          expect(before.pill, tag).toBeNull();
+          expect(before.dot, tag).toBeNull();
+          expect(after.tiles, `${tag}: 타일 자리`).toEqual(before.tiles);
+          expect(after.add, `${tag}: 「+」 자리`).toEqual(before.add);
+          const rail = after.rail!;
+          for (const mark of [after.pill!, after.dot!]) {
+            expect(mark.x, `${tag}: 왼쪽`).toBeGreaterThanOrEqual(rail.x);
+            expect(mark.x + mark.w, `${tag}: 오른쪽`).toBeLessThanOrEqual(rail.x + rail.w);
+            expect(mark.y, `${tag}: 위`).toBeGreaterThanOrEqual(rail.y);
+          }
+          expect(await lit.page.getByTestId("workspace-tile-2-badge").textContent(), tag).toBe("3");
+          expect(after.labels[1], tag).toContain("3");
+          const rightGap = rail.x + rail.w - (after.pill!.x + after.pill!.w);
+          measured.push(`${tag}: 이동 0px · 알약 오른쪽 여유 ${rightGap}px · 위 여유 ${after.pill!.y - rail.y}px`);
+          const captureDir = process.env.RAIL_IDLE_CAPTURE_DIR;
+          if (captureDir) {
+            await lit.page.getByTestId("workspace-rail").screenshot({ path: join(captureDir, `rail-idle-${rig.engine}-${width}-${colorScheme}.png`) });
+          }
+        } finally {
+          await lit.context.close();
+        }
+      }
+    }
+    console.info(measured.join("\n"));
+  }, 600_000);
+
+  it("쉬는 타일 네 상태(#7200): 모름 · 불러오는 중 · 준비됨(필요 · 안 읽음 · 없음) · 오류의 낭독 이름과 표지, 밝게 · 어둡게 · 접힌 레일", async () => {
+    if (rigs.length === 0) return;
+    const read = (page: Page) =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll("[data-workspace-tile]")).map((t) => ({
+          label: t.getAttribute("aria-label") ?? "",
+          pill: t.querySelector(".sidebar-badge")?.textContent ?? null,
+          dot: t.querySelector(".sidebar-dot")?.getAttribute("data-tone") ?? null,
+        }))
+      );
+    const captureDir = process.env.RAIL_IDLE_CAPTURE_DIR;
+    for (const rig of rigs) {
+      for (const colorScheme of ["light", "dark"] as const) {
+        // 확인기는 쉬는 칸 전체의 갱신을 60초에 둘까지만 하므로, 넷째 칸부터는 첫 1분 동안 「모름」이다.
+        let releaseHold = () => {};
+        const hold = new Promise<void>((resolve) => {
+          releaseHold = resolve;
+        });
+        const variants = [
+          { name: "ready", idleReads: { 2: "mentions", 3: "unread" } as const, holdSlot2Refresh: undefined, want: [null, "3", "amber", null] },
+          { name: "none-error", idleReads: { 2: "none", 3: "error" } as const, holdSlot2Refresh: undefined, want: [null, null, null, null] },
+          { name: "loading", idleReads: { 3: "none" } as const, holdSlot2Refresh: hold, want: [null, null, null, null] },
+        ];
+        const labels: Record<string, string[]> = {};
+        for (const variant of variants) {
+          const tag = `${rig.engine} ${colorScheme} ${variant.name}`;
+          const { context, page } = await openSeededApp(rig, {
+            count: 4,
+            viewport: { width: 1280, height: 800 },
+            colorScheme,
+            idleReads: variant.idleReads,
+            holdSlot2Refresh: variant.holdSlot2Refresh,
+          });
+          try {
+            await page.getByTestId("workspace-tile-list").waitFor({ state: "visible", timeout: 30_000 });
+            // 칸 3의 확인이 끝날 때까지(준비됨 · 오류 · 없음 모두 「확인 중」이 아니게 된다).
+            await expect
+              .poll(async () => (await read(page))[2]?.label ?? "", { timeout: 30_000, message: `${tag}: 칸 3 확인 끝` })
+              .not.toMatch(/확인 (?:전|중)$/);
+            const tiles = await read(page);
+            labels[variant.name] = tiles.map((t) => t.label);
+            expect(tiles.map((t) => t.pill ?? t.dot), tag).toEqual(variant.want);
+            // 넷째 칸은 갱신 차례를 기다리는 「모름」: 표지 0, 이름이 그 상태를 말한다.
+            expect(tiles[3]!.label, tag).toBe("보안팀, 안 읽은 글 확인 전");
+            if (captureDir) {
+              await page.getByTestId("workspace-rail").screenshot({ path: join(captureDir, `rail-states-${rig.engine}-${colorScheme}-${variant.name}.png`) });
+            }
+            if (variant.name === "ready") {
+              // 접힌 레일(⌘B): 타일 칸은 같은 노드라 표지가 그대로 서고 레일 밖으로 나가지 않는다.
+              await page.getByTestId("sidebar-toggle").click();
+              await page.getByTestId("rail-destinations").waitFor({ state: "visible", timeout: 10_000 });
+              const inside = await page.evaluate(() => {
+                const rail = document.querySelector('[data-testid="workspace-rail"]')!.getBoundingClientRect();
+                return ["workspace-tile-2-badge", "workspace-tile-3-dot"].map((id) => {
+                  const r = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+                  return !!r && r.left >= rail.left && r.right <= rail.right && r.top >= rail.top;
+                });
+              });
+              expect(inside, `${tag} 접힘`).toEqual([true, true]);
+              if (captureDir) {
+                await page.getByTestId("workspace-rail").screenshot({ path: join(captureDir, `rail-states-${rig.engine}-${colorScheme}-collapsed.png`) });
+              }
+            }
+          } finally {
+            if (variant.holdSlot2Refresh) releaseHold();
+            await context.close();
+          }
+        }
+        expect(labels.ready![1], rig.engine).toBe("제품본부, 나를 부른 글 3개");
+        expect(labels.ready![2], rig.engine).toBe("플랫폼실, 안 읽은 글 있음");
+        expect(labels["none-error"]![1], rig.engine).toBe("제품본부, 안 읽은 글 없음");
+        expect(labels["none-error"]![2], rig.engine).toBe("플랫폼실, 안 읽은 글을 확인하지 못함");
+        expect(labels.loading![1], rig.engine).toBe("제품본부, 안 읽은 글 확인 중");
+        expect(labels.loading![2], rig.engine).toBe("플랫폼실, 안 읽은 글 없음");
+      }
+    }
+  }, 600_000);
 
   it("좁은 폭(390 · 320)에서 타일이 1개일 때와 9개일 때 대화 머리와 카드 글 칸 폭 차이가 0px이다", async () => {
     if (rigs.length === 0) return;

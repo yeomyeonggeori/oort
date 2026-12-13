@@ -3200,8 +3200,33 @@ export const messageKeys = [
   "memory.settings.unconfigured",
   "memory.settings.unsupported",
   "memory.settings.workspace",
+  "memory.timeline.cleanupNote",
+  "memory.timeline.emptyDetail",
+  "memory.timeline.emptyHeadline",
+  "memory.timeline.from",
+  "memory.timeline.fromTo",
+  "memory.timeline.fromUntilNow",
   "memory.timeline.group",
   "memory.timeline.interval",
+  "memory.timeline.lead",
+  "memory.timeline.linksCapped",
+  "memory.timeline.linksError",
+  "memory.timeline.loadError",
+  "memory.timeline.loadMore",
+  "memory.timeline.loadMoreNote",
+  "memory.timeline.merged",
+  "memory.timeline.noSubject",
+  "memory.timeline.openMergeWinner",
+  "memory.timeline.openReplaced",
+  "memory.timeline.openReplacement",
+  "memory.timeline.orderNote",
+  "memory.timeline.replacedBy",
+  "memory.timeline.replacedByOn",
+  "memory.timeline.replaces",
+  "memory.timeline.stateClosed",
+  "memory.timeline.stateCurrent",
+  "memory.timeline.stateDecayed",
+  "memory.timeline.stateMerged",
   "mobile.addMember.addHint",
   "mobile.addMember.adding",
   "mobile.addMember.close",
@@ -11029,6 +11054,19 @@ export const argumentSpecs = {
   "memory.settings.unconfigured": {},
   "memory.settings.unsupported": {},
   "memory.settings.workspace": {},
+  "memory.timeline.cleanupNote": {},
+  "memory.timeline.emptyDetail": {},
+  "memory.timeline.emptyHeadline": {},
+  "memory.timeline.from": {
+    "from": "string"
+  },
+  "memory.timeline.fromTo": {
+    "from": "string",
+    "to": "string"
+  },
+  "memory.timeline.fromUntilNow": {
+    "from": "string"
+  },
   "memory.timeline.group": {
     "channel": "string",
     "subject": "string"
@@ -11037,6 +11075,29 @@ export const argumentSpecs = {
     "count": "number",
     "interval": "string"
   },
+  "memory.timeline.lead": {},
+  "memory.timeline.linksCapped": {},
+  "memory.timeline.linksError": {},
+  "memory.timeline.loadError": {},
+  "memory.timeline.loadMore": {},
+  "memory.timeline.loadMoreNote": {},
+  "memory.timeline.merged": {},
+  "memory.timeline.noSubject": {},
+  "memory.timeline.openMergeWinner": {},
+  "memory.timeline.openReplaced": {},
+  "memory.timeline.openReplacement": {},
+  "memory.timeline.orderNote": {},
+  "memory.timeline.replacedBy": {},
+  "memory.timeline.replacedByOn": {
+    "date": "string"
+  },
+  "memory.timeline.replaces": {
+    "count": "number"
+  },
+  "memory.timeline.stateClosed": {},
+  "memory.timeline.stateCurrent": {},
+  "memory.timeline.stateDecayed": {},
+  "memory.timeline.stateMerged": {},
   "mobile.addMember.addHint": {},
   "mobile.addMember.adding": {},
   "mobile.addMember.close": {},
@@ -19087,8 +19148,33 @@ export interface MessageArgs {
   "memory.settings.unconfigured": Record<string, never>;
   "memory.settings.unsupported": Record<string, never>;
   "memory.settings.workspace": Record<string, never>;
+  "memory.timeline.cleanupNote": Record<string, never>;
+  "memory.timeline.emptyDetail": Record<string, never>;
+  "memory.timeline.emptyHeadline": Record<string, never>;
+  "memory.timeline.from": { from: string };
+  "memory.timeline.fromTo": { from: string; to: string };
+  "memory.timeline.fromUntilNow": { from: string };
   "memory.timeline.group": { channel: string; subject: string };
   "memory.timeline.interval": { count: number; interval: string };
+  "memory.timeline.lead": Record<string, never>;
+  "memory.timeline.linksCapped": Record<string, never>;
+  "memory.timeline.linksError": Record<string, never>;
+  "memory.timeline.loadError": Record<string, never>;
+  "memory.timeline.loadMore": Record<string, never>;
+  "memory.timeline.loadMoreNote": Record<string, never>;
+  "memory.timeline.merged": Record<string, never>;
+  "memory.timeline.noSubject": Record<string, never>;
+  "memory.timeline.openMergeWinner": Record<string, never>;
+  "memory.timeline.openReplaced": Record<string, never>;
+  "memory.timeline.openReplacement": Record<string, never>;
+  "memory.timeline.orderNote": Record<string, never>;
+  "memory.timeline.replacedBy": Record<string, never>;
+  "memory.timeline.replacedByOn": { date: string };
+  "memory.timeline.replaces": { count: number };
+  "memory.timeline.stateClosed": Record<string, never>;
+  "memory.timeline.stateCurrent": Record<string, never>;
+  "memory.timeline.stateDecayed": Record<string, never>;
+  "memory.timeline.stateMerged": Record<string, never>;
   "mobile.addMember.addHint": Record<string, never>;
   "mobile.addMember.adding": Record<string, never>;
   "mobile.addMember.close": Record<string, never>;

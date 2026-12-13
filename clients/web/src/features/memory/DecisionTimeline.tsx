@@ -6,38 +6,37 @@ import type {
   MemoryItem,
   MemoryItemEvent,
 } from "@momo/core/features/memory/model";
+import { itemReadError } from "@momo/core/features/memory/browser";
 import {
-  BROWSER_PERSONAL_SPACE,
-  itemReadError,
-} from "@momo/core/features/memory/browser";
-import {
-  CLEANUP_NOTE,
-  MERGED_INTO_LINE,
-  OPEN_MERGE_WINNER,
-  OPEN_REPLACED,
-  OPEN_REPLACEMENT,
-  TIMELINE_EMPTY_DETAIL,
-  TIMELINE_EMPTY_HEADLINE,
-  TIMELINE_LABEL,
-  TIMELINE_LEAD,
-  TIMELINE_LINKS_CAPPED,
-  TIMELINE_LINKS_ERROR,
-  TIMELINE_LOAD_ERROR,
-  TIMELINE_LOAD_MORE,
-  TIMELINE_LOAD_MORE_NOTE,
-  TIMELINE_NO_SUBJECT,
-  TIMELINE_ORDER_NOTE,
-  decisionIntervalLabel,
-  decisionStateLabel,
+  CLEANUP_NOTE_KEY,
+  MERGED_INTO_LINE_KEY,
+  OPEN_MERGE_WINNER_KEY,
+  OPEN_REPLACED_KEY,
+  OPEN_REPLACEMENT_KEY,
+  TIMELINE_EMPTY_DETAIL_KEY,
+  TIMELINE_EMPTY_HEADLINE_KEY,
+  TIMELINE_LABEL_KEY,
+  TIMELINE_LEAD_KEY,
+  TIMELINE_LINKS_CAPPED_KEY,
+  TIMELINE_LINKS_ERROR_KEY,
+  TIMELINE_LOAD_ERROR_KEY,
+  TIMELINE_LOAD_MORE_KEY,
+  TIMELINE_LOAD_MORE_NOTE_KEY,
+  TIMELINE_NO_SUBJECT_KEY,
+  TIMELINE_ORDER_NOTE_KEY,
+  decisionIntervalRef,
+  decisionStateLabelKey,
   deriveDecisionTimeline,
   needsEventsForLinks,
-  replacedByLine,
-  replacesLine,
+  replacedByRef,
+  replacesRef,
   type DecisionState,
   type TimelineEntry,
 } from "@momo/core/features/memory/timeline";
+import type { MessageRef } from "@momo/core/i18n/keys";
 import { useDecisionTimelineItems, useTimelineEvents } from "./useMemory";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 // =============================================================================
 // 결정 타임라인 (ADR-0196 D12 V5, #3174).
@@ -53,20 +52,9 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 /** 링크를 위해 이력을 읽는 결정의 상한(닫힌·합쳐진 것 중 앞에서부터). */
 const LINK_READ_CAP = 60;
 
-const SAME_YEAR = new Intl.DateTimeFormat("ko-KR", {
-  month: "long",
-  day: "numeric",
-});
-const OTHER_YEAR = new Intl.DateTimeFormat("ko-KR", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-});
+const SAME_YEAR = { month: "long", day: "numeric" } as const;
+const OTHER_YEAR = { year: "numeric", month: "long", day: "numeric" } as const;
 
-function dayLabel(ms: number): string {
-  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
-  return (sameYear ? SAME_YEAR : OTHER_YEAR).format(ms);
-}
 
 const DOT_CLASS: Readonly<Record<DecisionState, string>> = {
   current: "bg-signal",
@@ -134,7 +122,7 @@ export function DecisionTimeline({
     return (
       <InlineBanner
         tone={view.kind === "absent" ? "neutral" : "error"}
-        message={view.kind === "failed" ? TIMELINE_LOAD_ERROR : view.message}
+        message={formatMessage(view.kind === "absent" ? "memory.browser.absent" : TIMELINE_LOAD_ERROR_KEY)}
         {...(view.kind === "absent"
           ? {}
           : { actionLabel: formatMessage("common.action.retry"), onAction: () => void list.refetch() })}
@@ -145,22 +133,22 @@ export function DecisionTimeline({
 
   return (
     <section
-      aria-label={TIMELINE_LABEL}
+      aria-label={formatMessage(TIMELINE_LABEL_KEY)}
       className="flex flex-col gap-4 px-4 py-3"
       data-testid="memory-timeline"
     >
       <div className="flex flex-col gap-1">
-        <p className="break-keep text-meta text-ink-muted">{TIMELINE_LEAD}</p>
+        <p className="break-keep text-meta text-ink-muted">{formatMessage(TIMELINE_LEAD_KEY)}</p>
         <p
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-timeline-cleanup"
         >
-          {CLEANUP_NOTE}
+          {formatMessage(CLEANUP_NOTE_KEY)}
         </p>
       </div>
       {linksCapped && (
         <p className="break-keep text-meta text-ink-muted" data-testid="memory-timeline-links-capped">
-          {TIMELINE_LINKS_CAPPED}
+          {formatMessage(TIMELINE_LINKS_CAPPED_KEY)}
         </p>
       )}
       {linksFailed && (
@@ -168,18 +156,18 @@ export function DecisionTimeline({
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-timeline-links-error"
         >
-          {TIMELINE_LINKS_ERROR}
+          {formatMessage(TIMELINE_LINKS_ERROR_KEY)}
         </p>
       )}
       {groups.length === 0 ? (
         <EmptyInvite
-          headline={TIMELINE_EMPTY_HEADLINE}
-          detail={TIMELINE_EMPTY_DETAIL}
+          headline={formatMessage(TIMELINE_EMPTY_HEADLINE_KEY)}
+          detail={formatMessage(TIMELINE_EMPTY_DETAIL_KEY)}
           testId="memory-timeline-empty"
         />
       ) : (
         <>
-          <p className="text-meta text-ink-muted">{TIMELINE_ORDER_NOTE}</p>
+          <p className="text-meta text-ink-muted">{formatMessage(TIMELINE_ORDER_NOTE_KEY)}</p>
           {groups.map((group) => {
             const channelName = channelNames.get(group.channelId.toLowerCase());
             return (
@@ -187,7 +175,7 @@ export function DecisionTimeline({
                 key={group.key}
                 aria-label={formatMessage("memory.timeline.group", {
                   channel: channelName ?? formatMessage("memory.browser.channel"),
-                  subject: group.subjectKey ?? TIMELINE_NO_SUBJECT,
+                  subject: group.subjectKey ?? formatMessage(TIMELINE_NO_SUBJECT_KEY),
                 })}
                 className="flex flex-col gap-2"
                 data-testid="memory-timeline-group"
@@ -195,9 +183,9 @@ export function DecisionTimeline({
                 <h3 className="break-keep text-meta font-medium text-ink-muted">
                   {channelName !== undefined && channelName !== ""
                     ? `# ${channelName}`
-                    : BROWSER_PERSONAL_SPACE}
+                    : formatMessage("memory.browser.personal")}
                   {" · "}
-                  {group.subjectKey ?? TIMELINE_NO_SUBJECT}
+                  {group.subjectKey ?? formatMessage(TIMELINE_NO_SUBJECT_KEY)}
                 </h3>
                 <ol
                   className="flex flex-col"
@@ -228,7 +216,7 @@ export function DecisionTimeline({
       {list.hasNextPage && (
         <div className="flex flex-col gap-1">
           <p className="break-keep text-meta text-ink-muted">
-            {TIMELINE_LOAD_MORE_NOTE}
+            {formatMessage(TIMELINE_LOAD_MORE_NOTE_KEY)}
           </p>
           <div>
             <Button
@@ -241,7 +229,7 @@ export function DecisionTimeline({
               }}
               data-testid="memory-timeline-more"
             >
-              {TIMELINE_LOAD_MORE}
+              {formatMessage(TIMELINE_LOAD_MORE_KEY)}
             </Button>
           </div>
         </div>
@@ -262,7 +250,11 @@ function TimelineRow({
   replacement: MemoryItem | undefined;
   onOpenItem: (itemId: string) => void;
 }) {
-  const formatMessage = useFormatMessage();
+  const { formatMessage, formatDate } = useLocaleService();
+  // 날짜는 지금 언어 · 시간대로(한국어는 예전 그대로 「9월 3일」). 키의 인자는 코어가 키를 만든 자리에서 맞춰 봤다.
+  const dayLabel = (ms: number) =>
+    formatDate(ms, new Date(ms).getFullYear() === new Date().getFullYear() ? SAME_YEAR : OTHER_YEAR);
+  const formatRef = (ref: MessageRef) => formatMessage(ref.key, ref.values as never);
   const { item, state } = entry;
   const to =
     state === "closed" && item.validToMs !== undefined
@@ -296,7 +288,7 @@ function TimelineRow({
           className="text-meta text-ink-muted"
           data-testid="memory-timeline-state"
         >
-          {decisionStateLabel(state)}
+          {formatMessage(decisionStateLabelKey(state))}
         </span>
         <span
           className={cn(
@@ -312,7 +304,7 @@ function TimelineRow({
           data-testid="memory-timeline-interval"
         >
           {formatMessage("memory.timeline.interval", {
-            interval: decisionIntervalLabel(state, dayLabel(item.validFromMs), to),
+            interval: formatRef(decisionIntervalRef(state, dayLabel(item.validFromMs), to)),
             count: item.sourceCount,
           })}
         </span>
@@ -324,10 +316,8 @@ function TimelineRow({
           {entry.replacedById !== undefined && (
             <>
               <span data-testid="memory-timeline-replaced">
-                {replacedByLine(
-                  replacement !== undefined
-                    ? dayLabel(replacement.validFromMs)
-                    : null
+                {formatRef(
+                  replacedByRef(replacement !== undefined ? dayLabel(replacement.validFromMs) : null)
                 )}
               </span>
               <Button
@@ -337,14 +327,14 @@ function TimelineRow({
                 onClick={() => onOpenItem(entry.replacedById ?? "")}
                 data-testid="memory-timeline-open-replacement"
               >
-                {OPEN_REPLACEMENT}
+                {formatMessage(OPEN_REPLACEMENT_KEY)}
               </Button>
             </>
           )}
           {entry.mergedIntoId !== undefined && (
             <>
               <span data-testid="memory-timeline-merged">
-                {MERGED_INTO_LINE}
+                {formatMessage(MERGED_INTO_LINE_KEY)}
               </span>
               <Button
                 variant="secondary"
@@ -353,14 +343,14 @@ function TimelineRow({
                 onClick={() => onOpenItem(entry.mergedIntoId ?? "")}
                 data-testid="memory-timeline-open-winner"
               >
-                {OPEN_MERGE_WINNER}
+                {formatMessage(OPEN_MERGE_WINNER_KEY)}
               </Button>
             </>
           )}
           {entry.replacesIds.length > 0 && (
             <>
               <span data-testid="memory-timeline-replaces">
-                {replacesLine(entry.replacesIds.length)}
+                {formatRef(replacesRef(entry.replacesIds.length))}
               </span>
               <Button
                 variant="secondary"
@@ -369,7 +359,7 @@ function TimelineRow({
                 onClick={() => onOpenItem(entry.replacesIds[0] ?? "")}
                 data-testid="memory-timeline-open-replaced"
               >
-                {OPEN_REPLACED}
+                {formatMessage(OPEN_REPLACED_KEY)}
               </Button>
             </>
           )}

@@ -4921,10 +4921,43 @@ export async function leaveWorkspace(
       { method: "DELETE" }
     )
   );
+  return leftFromWire(source);
+}
+
+function leftFromWire(source: unknown): { memberId: string; status: string } {
   const memberId = str(source, "memberId");
   const status = str(source, "status");
   if (memberId === undefined || status === undefined) throw new WireShapeError();
   return { memberId, status };
+}
+
+/**
+ * 「워크스페이스 나가기」 as an account this context is NOT showing (ADR-0227 D7 · I-1 · I-2, #7188): its own token,
+ * server and pin only. No access token in memory → rotate its refresh token first (`rotateSession(account)`); nothing
+ * goes without a bearer. One 401 gets one more rotation. Non-2xx throws the server's `ApiError` (409 = last owner).
+ */
+export async function leaveWorkspaceAs(
+  account: AccountPort,
+  workspaceId: string
+): Promise<{ memberId: string; status: string }> {
+  const { base, pin } = bindingOfAccount(account);
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me`;
+  const tokenNow = (): string | null => account.getAccessToken();
+  const rotated = async (): Promise<string | null> => {
+    const { outcome } = await rotateSession(account);
+    if (outcome === "unreachable") throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+    return outcome === "rotated" ? tokenNow() : null;
+  };
+  const send = (token: string) => rawRequest(path, { method: "DELETE" }, token, base, pin);
+  const first = tokenNow() ?? (await rotated());
+  if (!first) throw new ApiError(401, "Session expired");
+  let res = await send(first);
+  if (res.status === 401) {
+    const again = await rotated();
+    if (again) res = await send(again);
+  }
+  if (!res.ok) throw parseError(res);
+  return leftFromWire(responseRecord(res.json<unknown>()));
 }
 
 // ---- 워크스페이스 멤버 역할 (#1848 / ADR-0128 D2) ---------------------------
