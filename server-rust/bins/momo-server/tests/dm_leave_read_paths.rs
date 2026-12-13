@@ -93,6 +93,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-agent/src/team_ai_task.rs", "delegation_counts_in_tx", "message", 1, Machine, "team AI limits"),
     ("crates/momo-agent/src/team_ai_task.rs", "running_counts_in_tx", "message", 1, Machine, "team AI limits"),
     ("crates/momo-agent/src/teammate_call.rs", "create_forward_request_in_tx", "message", 1, Machine, "confirm-first request: a hash of the called message's body pinned on the request row, never sent (#6760)"),
+    ("bins/momo-server/src/routes/agent_mentions.rs", "attach_app_tool_grants_in_tx", "message", 1, Write, "ADR-0216 증보 R33: inside the agent job write, whether the trigger message was a person's own (sent_via NULL) — answers no one; a row it cannot see grants nothing"),
     ("bins/momo-server/src/routes/agent_mentions.rs", "forward_end_notice_in_tx", "message", 1, Write, "the end line's target check: the called message still there, before the line is written (#6760)"),
     ("crates/momo-agent/src/teammate_call.rs", "run_invokers_in_tx", "message", 1, Floor, "run progress reads: the trigger author of a run already listed to a channel reader, joined in the reader's tenant transaction (#6760)"),
     ("crates/momo-agent/src/teammate_call.rs", "run_trigger_author_in_tx", "message", 1, Machine, "Agent Port teammate-job guard: the run's trigger author id only, never sent (#6760)"),

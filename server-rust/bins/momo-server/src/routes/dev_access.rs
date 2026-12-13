@@ -1481,6 +1481,7 @@ mod tests {
     fn developer_marker() -> Option<Extension<DevCredential>> {
         Some(Extension(DevCredential {
             token_id: DEV_TOKEN,
+            connection_id: DEV_TOKEN,
             form: DevForm::Card,
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
             capped_scopes: Vec::new(),
