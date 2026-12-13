@@ -133,5 +133,14 @@
   "workItems.picker.meBadge": "Vous",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.detail.notFound": "Travail introuvable.",
+  "workItems.status.closeRule": "Seul le responsable ou un admin du canal peut terminer ou annuler.",
+  "workItems.detail.saveFailed": "Impossible d'enregistrer la modification. Réessayez.",
+  "workItems.event.prompt": "Note",
+  "workItems.event.thought": "Réflexion",
+  "workItems.event.action": "Action",
+  "workItems.event.elicitation": "Question",
+  "workItems.event.response": "Réponse",
+  "workItems.event.error": "Erreur"
 }

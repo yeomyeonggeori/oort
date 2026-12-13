@@ -133,5 +133,14 @@
   "workItems.picker.meBadge": "自分",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.detail.notFound": "業務が見つかりません。",
+  "workItems.status.closeRule": "完了・取り消しは担当者かホームチャンネル内の管理者だけができます。",
+  "workItems.detail.saveFailed": "変更できませんでした。もう一度お試しください。",
+  "workItems.event.prompt": "メモ",
+  "workItems.event.thought": "考え",
+  "workItems.event.action": "操作",
+  "workItems.event.elicitation": "質問",
+  "workItems.event.response": "回答",
+  "workItems.event.error": "エラー"
 }

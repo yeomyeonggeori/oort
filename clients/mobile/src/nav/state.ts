@@ -160,6 +160,10 @@ export interface OpenAgent {
 }
 
 /** One read-only work-session detail pushed over the 작업 tab. */
+export interface OpenWorkItem {
+  number: number;
+}
+
 export interface OpenWorkSession {
   sessionId: string;
   /**
@@ -244,6 +248,11 @@ export interface NavState {
   /** 작업 콘솔 위, 그리고 그 상세가 여는 대화 아래. */
   workSession: OpenWorkSession | null;
   /**
+   * 업무 하나(#7267) — 업무 목록 위, 또는 알림 · 링크가 새 입구로 여는 층. 번호만 싣는다: 제목 · 볼 수 있는지는 상세가
+   * 서버에서 읽고, 볼 수 없는 번호는 없는 번호와 같은 한 줄이다(ADR-0222 D2).
+   */
+  workItem: OpenWorkItem | null;
+  /**
    * 호스티드 연결 관전 — 에이전트 목록 위에 뜨는 목록/상세 (goal HAP-UX3).
    *
    * agent·workSession 과 **배타적**이다: 하나가 열리면 나머지는 닫힌다. 에이전트
@@ -296,6 +305,7 @@ const NO_LAYERS = {
   agent: null,
   workList: false,
   workSession: null,
+  workItem: null,
   hosted: null,
   apps: null,
   settings: false,
@@ -320,6 +330,8 @@ export type NavAction =
   | {type: 'openAgent'; agent: OpenAgent}
   | {type: 'openWorkList'}
   | {type: 'openWorkSession'; workSession: OpenWorkSession}
+  | {type: 'openWorkItem'; workItem: OpenWorkItem}
+  | {type: 'openWorkItemFromNotification'; workItem: OpenWorkItem}
   | {type: 'openHostedList'}
   | {type: 'openHostedConnection'; connection: OpenHostedConnection}
   | {type: 'openAppsList'}
@@ -340,6 +352,7 @@ function hasLayers(state: NavState): boolean {
     state.agent !== null ||
     state.workList ||
     state.workSession !== null ||
+    state.workItem !== null ||
     state.hosted !== null ||
     state.apps !== null ||
     state.settings ||
@@ -449,6 +462,12 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         hosted: null,
         apps: null,
       };
+    case 'openWorkItem':
+      // 업무 목록(또는 그 위의 층)에서 연다. 열린 대화는 걷는다 — 상세가 대화 밑에 깔려 안 보이지 않게(`openWorkList` 와 같은 이유).
+      return {...state, conversation: null, workItem: action.workItem};
+    case 'openWorkItemFromNotification':
+      // 알림 · 링크는 **새 입구**다(`openFromNotification` 과 같은 이유): 층을 모두 걷고 홈 탭 위에 상세 하나를 연다.
+      return {...state, tab: 'home', ...NO_LAYERS, workItem: action.workItem};
     case 'openWorkSession':
       return {
         ...state,
@@ -536,6 +555,7 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       if (state.apps?.kind === 'list') return {...state, apps: null};
       if (state.agent !== null) return {...state, agent: null};
       if (state.workSession !== null) return {...state, workSession: null};
+      if (state.workItem !== null) return {...state, workItem: null};
       if (state.agentList) return {...state, agentList: false};
       if (state.workList) return {...state, workList: false};
       if (state.channelPreview !== null) return {...state, channelPreview: null};

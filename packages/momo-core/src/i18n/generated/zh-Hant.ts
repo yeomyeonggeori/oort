@@ -8871,6 +8871,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "找不到該工作項。"
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能儲存變更，請再試一次。"
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -8905,6 +8917,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重試"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "操作"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "提問"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "錯誤"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "留言"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "思考"
     }
   ],
   "workItems.field.assignee": [
@@ -9781,6 +9829,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "變更狀態"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "只有負責人或所屬頻道內的管理員可以完成或取消。"
     }
   ],
   "workItems.tab.mine": [

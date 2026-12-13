@@ -71,6 +71,9 @@ import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet
 import SidebarScreen from '../screens/SidebarScreen';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
+import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
+import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
+import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
 import {AiSheet} from './AiSheet';
 import {AskMacSheet} from './AskMacSheet';
@@ -433,6 +436,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
     nav.settings ||
@@ -446,6 +450,7 @@ export function Shell({
     nav.agent === null &&
     !nav.workList &&
     nav.workSession === null &&
+    nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
     nav.channelBrowse === null &&
@@ -458,6 +463,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
     nav.settings ||
@@ -677,6 +683,19 @@ export function Shell({
               onBack={onBack}
               onOpenConversation={onOpenConversation}
             />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {/* 업무 상세(#7267). 원장 표시가 켜질 때만 선다 — 꺼져 있으면 이 층을 여는 길도 없다. */}
+      {workItemLayerShown(nav, WORK_ITEMS_LEDGER_ENABLED) && nav.workItem ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.conversation === null}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="work-item-pane">
+          <TopBandSurfaceScope surfaceId="layer:workItem">
+            <WorkItemDetailScreen active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
@@ -921,6 +940,7 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.apps !== null) return nav.apps.kind === 'detail' ? 'layer:appsDetail' : 'layer:appsList';
   if (nav.hosted !== null) return nav.hosted.kind === 'detail' ? 'layer:hostedDetail' : 'layer:hostedList';
   if (nav.workSession !== null) return 'layer:workSession';
+  if (nav.workItem !== null) return 'layer:workItem';
   if (nav.agent !== null) return 'layer:agent';
   if (nav.agentList) return 'layer:agentList';
   if (nav.workList) return 'layer:workList';

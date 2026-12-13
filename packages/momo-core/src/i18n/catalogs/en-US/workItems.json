@@ -133,5 +133,14 @@
   "workItems.picker.meBadge": "You",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.detail.notFound": "Work item not found.",
+  "workItems.status.closeRule": "Only the assignee or an admin in the home channel can complete or cancel.",
+  "workItems.detail.saveFailed": "Couldn't save the change. Try again.",
+  "workItems.event.prompt": "Note",
+  "workItems.event.thought": "Thought",
+  "workItems.event.action": "Action",
+  "workItems.event.elicitation": "Question",
+  "workItems.event.response": "Answer",
+  "workItems.event.error": "Error"
 }

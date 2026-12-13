@@ -133,5 +133,14 @@
   "workItems.picker.meBadge": "Tú",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.detail.notFound": "No se encontró el trabajo.",
+  "workItems.status.closeRule": "Solo la persona responsable o un admin del canal puede completar o cancelar.",
+  "workItems.detail.saveFailed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+  "workItems.event.prompt": "Nota",
+  "workItems.event.thought": "Pensamiento",
+  "workItems.event.action": "Acción",
+  "workItems.event.elicitation": "Pregunta",
+  "workItems.event.response": "Respuesta",
+  "workItems.event.error": "Error"
 }

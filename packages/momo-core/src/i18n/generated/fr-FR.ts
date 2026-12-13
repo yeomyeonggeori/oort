@@ -9416,6 +9416,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Travail introuvable."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer la modification. Réessayez."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -9450,6 +9462,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Réessayer"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Action"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Question"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Erreur"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Note"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Réponse"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Réflexion"
     }
   ],
   "workItems.field.assignee": [
@@ -10314,6 +10362,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Changer le statut"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Seul le responsable ou un admin du canal peut terminer ou annuler."
     }
   ],
   "workItems.tab.mine": [
