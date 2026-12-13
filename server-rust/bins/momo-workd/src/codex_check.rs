@@ -96,7 +96,15 @@ async fn read_feature_table(
     timeout: Duration,
 ) -> Result<String, CodexConfigError> {
     // The environment a session of this entry gets, nothing more.
-    let spec = policy::launch_spec(entry, &codex.tmp, parent_env.iter().cloned(), codex, None);
+    let spec = policy::launch_spec(
+        entry,
+        &codex.tmp,
+        parent_env.iter().cloned(),
+        codex,
+        None,
+        None,
+    )
+    .map_err(|refusal| CodexConfigError::Launch(refusal.label().to_string()))?;
     let mut command = Command::new(&spec.program);
     command
         .args(policy::CODEX_FEATURES_PROBE)

@@ -305,6 +305,9 @@ pub struct MeasuredPin {
     pub fixed_mode: &'static str,
 }
 
+/// Grok Build's host-only home, beside the host state ([`CodexHome::grok_home`]).
+pub const GROK_HOME_DIR: &str = "grok-home";
+
 /// Grok Build's pin: empty until ADR-0188 §8.14 X3 carries its measured
 /// values. While it is empty the `grok` kind is closed.
 pub const GROK_PIN: Option<MeasuredPin> = None;
@@ -490,6 +493,8 @@ pub const CLAUDE_HOME_CREDENTIALS: &[&str] = &[
     "~/.kube",
     "~/.codex",
     "~/.claude",
+    // ADR-0188 §8.14 C8 (r2 M4): the other way round — Grok Build's own.
+    "~/.grok",
 ];
 
 /// The permission deny rules: every sandbox pattern as a `Read(…)` rule, and
@@ -560,18 +565,30 @@ pub fn is_passed_env(key: &str) -> bool {
     AGENT_ENV_ALLOWLIST.contains(&key) || key.starts_with(AGENT_ENV_ALLOWED_PREFIX)
 }
 
+/// Proof that a [`LaunchSpec`] came through [`launch_spec`]: only this
+/// module can make one, so every ACP process passes the same gate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchGate(());
+
 /// Build the launch for one allowlisted tool. The only inputs are the owner's
 /// allowlist entry, the resolved folder, and the host's own environment — no
 /// server-provided value reaches the command line. Of that environment only
 /// [`AGENT_ENV_ALLOWLIST`] passes; the adapter's isolation environment is set
 /// over it.
+///
+/// ADR-0188 §8.14 X7 3 (r2 M1): the one gate before any ACP process — a
+/// session, a sign-in check, a re-sync. A kind without its measured pin is
+/// never launched, and a pinned kind only on its pinned line.
 pub fn launch_spec(
     entry: &ToolEntry,
     cwd: &Path,
     parent_env: impl IntoIterator<Item = (String, String)>,
     codex: &CodexHome,
     claude_config_dir: Option<&Path>,
-) -> LaunchSpec {
+    grok: Option<MeasuredPin>,
+) -> Result<LaunchSpec, Refusal> {
+    entry.adapter.expect(grok)?;
+    check_pinned_args(entry.adapter, &entry.args, grok)?;
     let mut env: Vec<(String, String)> = parent_env
         .into_iter()
         .filter(|(key, _)| is_passed_env(key))
@@ -587,12 +604,13 @@ pub fn launch_spec(
     if let (AdapterKind::Claude, Some(dir)) = (entry.adapter, claude_config_dir) {
         env.push(("CLAUDE_CONFIG_DIR".to_string(), dir.display().to_string()));
     }
-    LaunchSpec {
+    Ok(LaunchSpec {
         program: entry.executable.clone(),
         args: entry.args.clone(),
         env,
         cwd: cwd.to_path_buf(),
-    }
+        gate: LaunchGate(()),
+    })
 }
 
 /// ADR-0188 D6 for Codex: refuse a folder with a project `.codex` anywhere from
@@ -871,7 +889,7 @@ impl CodexHome {
             tmp: folder.join("codex-tmp"),
             user_home: folder.join("codex-user-home"),
             owner_home: None,
-            grok_home: folder.join("grok-home"),
+            grok_home: folder.join(GROK_HOME_DIR),
             grok_tmp: folder.join("grok-tmp"),
         }
     }
@@ -1098,12 +1116,18 @@ const TOOL_FLAGS: &str = "--always-approve --plugin-dir --leader --agent-profile
 
 /// X1 · X2: the one-shot, relay, server and remote verbs and the never-asking
 /// modes, as whole words — refused on a Grok line (`auto` stays a Claude word).
-const GROK_WORDS: &str = "headless serve leader trace remote-control mic-serve auto accept-edits";
+/// R2 M2: so are the path flags of `grok agent stdio` — the host's own place
+/// is set by [`launch_spec`] (`HOME` · `TMPDIR`), never by the config.
+const GROK_WORDS: &str = "headless serve leader trace remote-control mic-serve auto accept-edits \
+    --debug-file --leader-socket";
 
 /// [`is_forbidden_launch_argument`], and for a Grok line its words too.
 pub fn is_forbidden_for(adapter: AdapterKind, argument: &str) -> bool {
     let word = argument.to_ascii_lowercase();
-    let grok_word = adapter == AdapterKind::Grok && GROK_WORDS.split(' ').any(|w| w == word);
+    let grok_word = adapter == AdapterKind::Grok
+        && GROK_WORDS
+            .split(' ')
+            .any(|w| word.split('=').next() == Some(w));
     grok_word || is_forbidden_launch_argument(argument)
 }
 
@@ -1634,7 +1658,9 @@ mod tests {
             host_environment(),
             &codex_fixture(),
             None,
-        );
+            None,
+        )
+        .unwrap();
         assert_eq!(spec.program, PathBuf::from("/opt/agents/bin/adapter"));
         assert_eq!(spec.args.first().map(String::as_str), Some("--owner-flag"));
         assert_eq!(spec.cwd, PathBuf::from("/work/repo"));
@@ -1819,7 +1845,9 @@ mod tests {
             with_account_redirects(),
             &codex_fixture(),
             None,
-        );
+            None,
+        )
+        .unwrap();
         for key in HOST_ACCOUNT_REDIRECTS {
             assert!(
                 !spec.env.iter().any(|(name, _)| name == key),
@@ -1835,7 +1863,9 @@ mod tests {
             with_account_redirects(),
             &codex_fixture(),
             Some(profile),
-        );
+            None,
+        )
+        .unwrap();
         let dirs: Vec<&String> = spec
             .env
             .iter()
@@ -1853,7 +1883,9 @@ mod tests {
             with_account_redirects(),
             &codex_fixture(),
             Some(profile),
-        );
+            None,
+        )
+        .unwrap();
         assert!(!spec.env.iter().any(|(name, _)| name == "CLAUDE_CONFIG_DIR"));
     }
 
@@ -1912,7 +1944,9 @@ mod tests {
             host_environment(),
             &moved,
             None,
-        );
+            None,
+        )
+        .unwrap();
         let home: Vec<&String> = spec
             .env
             .iter()
@@ -2054,7 +2088,9 @@ mod tests {
             host,
             &codex_fixture(),
             None,
-        );
+            None,
+        )
+        .unwrap();
         let value = |name: &str| {
             let matches: Vec<&String> = spec
                 .env
@@ -2424,7 +2460,8 @@ mod tests {
             Ok(())
         );
         let refused = "--always-approve --leader --plugin-dir=/x --grok-ws-url --remote-control \
-            --single --print --mode=auto -p serve headless leader AUTO accept-edits";
+            --single --print --mode=auto -p serve headless leader AUTO accept-edits \
+            --debug-file --debug-file=/x --leader-socket=/tmp/s";
         for argument in refused.split(' ') {
             assert!(is_forbidden_for(AdapterKind::Grok, argument), "{argument}");
         }
@@ -2444,13 +2481,21 @@ mod tests {
         for key in ["XAI_API_KEY", "GROK_API_KEY", "GROK_SANDBOX"] {
             env.push((key.to_string(), "zz-fake".to_string()));
         }
-        let spec = launch_spec(
-            &entry(AdapterKind::Grok),
+        let mut grok = entry(AdapterKind::Grok);
+        // R2 M1: the one gate — an empty pin launches nothing, whoever asks.
+        let gate = launch_spec(&grok, Path::new("/w"), env.clone(), &codex, None, GROK_PIN);
+        assert_eq!(gate, Err(Refusal::ToolNotMeasured));
+        let off_pin = launch_spec(
+            &grok,
             Path::new("/w"),
-            env,
+            env.clone(),
             &codex,
             None,
+            Some(TEST_PIN),
         );
+        assert_eq!(off_pin, Err(Refusal::ToolNotAllowlisted));
+        grok.args = TEST_PIN.args.iter().map(|arg| arg.to_string()).collect();
+        let spec = launch_spec(&grok, Path::new("/w"), env, &codex, None, Some(TEST_PIN)).unwrap();
         let home = ("HOME".to_string(), codex.grok_home.display().to_string());
         let tmp = ("TMPDIR".to_string(), codex.grok_tmp.display().to_string());
         assert!(spec.env.contains(&home) && spec.env.contains(&tmp));
@@ -2474,6 +2519,16 @@ mod tests {
             prepare_grok_home(&inside, &repo),
             Err(Refusal::ToolHomeRefused)
         );
+        // C8 (r2 M4): a Claude session may read neither `~/.grok` nor the
+        // host's Grok home.
+        assert!(claude_read_deny().contains(&"Read(~/.grok/**)".to_string()));
+        let roots = crate::profile::protected_roots(&state);
+        assert!(roots.contains(&state.join(GROK_HOME_DIR)));
+        let meta = AdapterKind::Claude
+            .session_new_meta_protecting(&roots)
+            .unwrap();
+        let rule = format!("Read(/{}/**)", state.join(GROK_HOME_DIR).display());
+        assert!(meta.to_string().contains(&rule), "{rule}");
         let _ = std::fs::remove_dir_all(&repo);
         let _ = std::fs::remove_dir_all(&state);
     }

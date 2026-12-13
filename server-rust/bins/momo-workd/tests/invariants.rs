@@ -1046,6 +1046,8 @@ async fn inv_4_round_trip_events_idle_input_kill() {
         .unwrap();
     assert_eq!(new_session["received"]["params"]["mcpServers"], json!([]));
     let profiles = momo_workd::profile::profile_root(&state_dir(&h));
+    // ADR-0188 §8.14 C8: Grok Build's host-only home is out of reach as well.
+    let grok_home = state_dir(&h).join(momo_workd::policy::GROK_HOME_DIR);
     // ADR-0188 D6: no filesystem settings (hooks, allow rules, plugins), no MCP
     // configuration but the host's (none), no bypass mode in the catalog — and
     // (#2602 M-1) reads fenced to the folder, credential files denied.
@@ -1066,6 +1068,8 @@ async fn inv_4_round_trip_events_idle_input_kill() {
                         .chain([
                             format!("Read(/{}/**)", profiles.display()),
                             format!("Edit(/{}/**)", profiles.display()),
+                            format!("Read(/{}/**)", grok_home.display()),
+                            format!("Edit(/{}/**)", grok_home.display()),
                         ])
                         .collect::<Vec<_>>(),
                 },
@@ -1079,7 +1083,10 @@ async fn inv_4_round_trip_events_idle_input_kill() {
                     "credentials": {"files": momo_workd::policy::CLAUDE_HOME_CREDENTIALS
                         .iter()
                         .map(|path| json!({"path": path, "mode": "deny"}))
-                        .chain([json!({"path": profiles.display().to_string(), "mode": "deny"})])
+                        .chain([
+                            json!({"path": profiles.display().to_string(), "mode": "deny"}),
+                            json!({"path": grok_home.display().to_string(), "mode": "deny"}),
+                        ])
                         .collect::<Vec<_>>()},
                 },
             },
@@ -1517,12 +1524,20 @@ async fn grok_ack(h: &mut Harness) -> (WorkControl, ControlAck) {
 #[tokio::test]
 async fn inv_57_a_grok_session_opens_only_on_its_measured_pin() {
     // The pin is empty: refused, nothing launched, no server session.
-    let mut h = harness_with(&[("grok", AdapterKind::Grok, GROK)]);
+    let mut h = harness_with(&[
+        ("grok", AdapterKind::Grok, GROK),
+        ("claude", AdapterKind::Claude, &[]),
+    ]);
     assert_eq!(
         grok_ack(&mut h).await.1,
         ControlAck::refused("tool_not_measured")
     );
     assert!(!h.record.exists() && h.server.creates().is_empty());
+    // … and the Claude line in the same file still opens (r2 M1).
+    let claude = spawn(&h, "claude", "work");
+    h.server.push(claude.clone());
+    h.controls.poll_once().await.unwrap();
+    assert!(ack_for(&h, claude.id).session_id.is_some());
     // The pinned line opens (positive control); one argument off it never starts.
     let mut h = grok_harness(GROK, GROK);
     assert!(grok_ack(&mut h).await.1.session_id.is_some());

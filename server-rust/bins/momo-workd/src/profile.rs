@@ -307,11 +307,15 @@ pub fn profile_dir(state_folder: &Path, harness: &str, label: &str) -> PathBuf {
 /// configured, and resolved when the OS resolves it differently (`/var` →
 /// `/private/var`), since a rule matches the path the tool asks for.
 pub fn protected_roots(state_folder: &Path) -> Vec<PathBuf> {
-    let root = profile_root(state_folder);
-    let mut roots = vec![root.clone()];
-    if let Ok(canonical) = root.canonicalize() {
-        if canonical != root {
-            roots.push(canonical);
+    let mut roots = Vec::new();
+    // ADR-0188 §8.14 C8 (r2 M4): Grok Build's host-only home holds its sign-in.
+    let grok_home = state_folder.join(crate::policy::GROK_HOME_DIR);
+    for root in [profile_root(state_folder), grok_home] {
+        roots.push(root.clone());
+        if let Ok(canonical) = root.canonicalize() {
+            if canonical != root {
+                roots.push(canonical);
+            }
         }
     }
     roots

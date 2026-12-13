@@ -46,6 +46,8 @@ pub struct LaunchSpec {
     /// The complete child environment (the parent's is cleared first).
     pub env: Vec<(String, String)>,
     pub cwd: PathBuf,
+    /// Made only by `policy::launch_spec` (ADR-0188 §8.14 X7 3).
+    pub gate: crate::policy::LaunchGate,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

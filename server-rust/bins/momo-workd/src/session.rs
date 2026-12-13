@@ -470,7 +470,8 @@ impl SessionManager {
             self.settings.parent_env.clone(),
             &codex,
             claude_config_dir,
-        );
+            self.settings.grok_pin,
+        )?;
         let mut conn = AcpConnection::spawn(&spec).map_err(|error| {
             tracing::warn!(tool, error = %error, "agent launch failed");
             Refusal::AgentStartFailed

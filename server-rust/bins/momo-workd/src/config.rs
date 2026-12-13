@@ -259,6 +259,9 @@ pub struct ToolEntry {
     pub args: Vec<String>,
 }
 
+const BOX_REFUSES_GROK: &str =
+    "Grok Build is not allowed in a personal-cloud box (ADR-0188 §8.14 X4)";
+
 impl WorkdConfig {
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let env = std::env::var(crate::keystore::box_store::ENV_BOX_MARKER).ok();
@@ -287,15 +290,18 @@ impl WorkdConfig {
     /// the PTY). The server also refuses such a spawn; this is the host half,
     /// so a config that allowlists it does not load at all.
     pub fn validate_box_profile(&self) -> Result<(), ConfigError> {
-        if let Some((key, _)) = self
-            .tools
-            .iter()
-            .find(|(_, entry)| entry.adapter == AdapterKind::Claude)
-        {
-            return Err(ConfigError::Invalid(format!(
-                "tools.{key}: the Claude ACP adapter is not allowed in a personal-cloud box \
-                 (ADR-0197 D6); the person runs `claude` in the terminal"
-            )));
+        for (key, entry) in &self.tools {
+            let why = match entry.adapter {
+                AdapterKind::Claude => {
+                    "the Claude ACP adapter is not allowed in a personal-cloud box \
+                     (ADR-0197 D6); the person runs `claude` in the terminal"
+                }
+                // ADR-0188 §8.14 X4 (r2 M3): its sandbox, sign-in and socket
+                // checks were measured on macOS only.
+                AdapterKind::Grok => BOX_REFUSES_GROK,
+                AdapterKind::Codex => continue,
+            };
+            return Err(ConfigError::Invalid(format!("tools.{key}: {why}")));
         }
         Ok(())
     }
@@ -551,6 +557,18 @@ mod tests {
                 other => panic!("a box must refuse a Claude adapter, got {other:?}"),
             }
         }
+        // ADR-0188 §8.14 X4 (r2 M3): nor Grok Build, beside an allowed Codex.
+        let mut value = codex_only_json();
+        value["tools"]["grok"] =
+            serde_json::json!({"adapter": "grok", "executable": "/opt/tools/grok"});
+        let grok = write("grok.json", &value);
+        WorkdConfig::load_with_profile(&grok, false).expect("a Mac reads the line");
+        match WorkdConfig::load_with_profile(&grok, true) {
+            Err(ConfigError::Invalid(message)) => {
+                assert!(message.contains("Grok Build"), "{message}")
+            }
+            other => panic!("a box must refuse Grok Build, got {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -641,7 +659,8 @@ mod tests {
         let mut other = value.clone();
         other["tools"]["grok"]["adapter"] = "antigravity".into();
         assert!(parse(other).is_err());
-        for argument in "--always-approve serve leader -p auto --plugin-dir=/x".split(' ') {
+        let refused = "--always-approve serve leader -p auto --plugin-dir=/x --leader-socket=/x";
+        for argument in refused.split(' ') {
             value["tools"]["grok"]["args"] = serde_json::json!(["agent", argument, "stdio"]);
             assert!(parse(value.clone()).is_err(), "{argument}");
         }
