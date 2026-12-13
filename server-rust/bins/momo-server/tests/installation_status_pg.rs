@@ -8,6 +8,7 @@
 //! | `status_token_is_read_only_isolated_from_user_jwt_rate_limited_and_switch_off_returns_404` | #6 · #10 · #11 / H2 · H8 | 틀린 토큰을 공개 200으로 내리거나 관리자 JWT로 자세한 답을 열거나 상태 토큰으로 일반 API가 열리거나 스위치 꺼짐 가드를 뺌 |
 //! | `worker_heartbeat_table_role_lockdown_enforces_least_privilege_and_zero_new_bypassrls_roles` | #7 / H5 | `worker-heartbeat-lockdown`을 빼거나 `momo_app`에 쓰기 또는 워커에 `DELETE`/`TRUNCATE` 또는 새 `BYPASSRLS` 역할을 줌 |
 //! | `queue_stats_queries_use_the_pending_partial_index` | 보안 검수 M1 | 통계 SQL에서 `status = 'pending'` 조건을 빼거나 끝난 줄(`failed` · `processed_at`)을 다시 셈(부분 인덱스를 못 타 표 전체 훑기) |
+//! | `metrics_need_the_operator_token_and_carry_no_tenant_marker_after_tenant_requests` | #6857 / H2 · H3 · H6 · H8 | `/metrics` 토큰 검사를 빼거나 사용자 세션 · bearer로 열리게 하거나 딱지에 요청 주소 · id를 싣거나 스위치 꺼짐 가드를 뺌 |
 //! | `relay_drain_mark_round_trips_on_the_db_clock_and_a_stale_mark_answers_down` | 보안 검수 M3 / H4 | 박동 줄에 드레인 표지를 싣지 않거나 api가 드레인 진행 판정을 뺌(박동만 새것이면 `ok`로 남음) |
 //!
 //! `#[ignore]` — 격리 PostgreSQL 18 (`DATABASE_URL`)에 신규 `worker_heartbeat` migration과
@@ -1236,4 +1237,332 @@ async fn relay_drain_mark_round_trips_on_the_db_clock_and_a_stale_mark_answers_d
     assert_eq!(recovered.status(), StatusCode::OK);
     let body: Value = recovered.json().await.expect("detailed json");
     assert_eq!(body["components"]["relay"]["status"], "ok");
+}
+
+/// #6857 (ADR-0234 D3 · H6): `GET /metrics` opens only with the operator status token (no token,
+/// a bearer header, or a user session → 401; switch off → 404), reads worker numbers from the
+/// heartbeat table, and after requests that carried a canary workspace's ids through the server
+/// the whole body holds none of them — while the request counter proves those requests were
+/// counted (so the zero is not vacuous). Every label name is one of the closed nine.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn metrics_need_the_operator_token_and_carry_no_tenant_marker_after_tenant_requests() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+
+    let su = superuser_pool().await;
+    let app_pool = role_pool(
+        "momo_app",
+        &role_password("MOMO_APP_PASSWORD", "momo_app_dev_pw"),
+    )
+    .await;
+    let relay_pool = role_pool(
+        "momo_relay",
+        &role_password("RELAY_POSTGRES_PASSWORD", "momo_relay_dev_pw"),
+    )
+    .await;
+    let worker_pool = role_pool(
+        "momo_worker",
+        &role_password("WORKER_POSTGRES_PASSWORD", "momo_worker_dev_pw"),
+    )
+    .await;
+    let notifier_pool = role_pool(
+        "momo_notifier",
+        &role_password("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw"),
+    )
+    .await;
+
+    let ws = Uuid::new_v4();
+    let channel_id = Uuid::new_v4();
+    let canary_ws_name = "CANARY_METRICS_WORKSPACE_6857";
+    let canary_slug = format!("canary-metrics-{}", &ws.simple().to_string()[..8]);
+    let canary_query = "CANARY_METRICS_TYPED_TEXT_6857";
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $3)")
+        .bind(ws)
+        .bind(&canary_slug)
+        .bind(canary_ws_name)
+        .execute(&su)
+        .await
+        .expect("seed canary workspace");
+    // A real owner of the canary workspace, so a handled 2xx request and a real session JWT exist.
+    let owner_id = Uuid::new_v4();
+    let owner_email = format!(
+        "metrics-owner-{}@example.test",
+        &owner_id.simple().to_string()[..8]
+    );
+    let owner_handle = format!("mo{}", &owner_id.simple().to_string()[..10]);
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'human', 'CANARY_METRICS_OWNER_6857', $3)",
+    )
+    .bind(owner_id)
+    .bind(ws)
+    .bind(&owner_handle)
+    .execute(&su)
+    .await
+    .expect("seed canary owner member");
+    sqlx::query(
+        "INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) \
+         VALUES ($1, $2, $3, true, momo_password_hash($4))",
+    )
+    .bind(owner_id)
+    .bind(ws)
+    .bind(&owner_email)
+    .bind(TEST_PASSWORD)
+    .execute(&su)
+    .await
+    .expect("seed canary owner human");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'owner')",
+    )
+    .bind(ws)
+    .bind(owner_id)
+    .execute(&su)
+    .await
+    .expect("seed canary owner role");
+    seed_all_four_fresh_heartbeats(&relay_pool, &worker_pool, &notifier_pool).await;
+
+    let settings = StatusSettings {
+        enabled: true,
+        metrics_enabled: true,
+        token: Some(TEST_STATUS_TOKEN.to_string()),
+        failed_token_per_ip_limit: 50,
+        version: "0.1.48-metrics-pg".to_string(),
+        ..StatusSettings::default()
+    };
+    let (base, _cache) = spawn_server(app_pool.clone(), settings).await;
+    let client = reqwest::Client::new();
+
+    // Requests that carry the canary ids and typed text through tenant routes (no session → 401).
+    for path in [
+        format!("/v1/workspaces/{ws}/channels"),
+        format!("/v1/workspaces/{ws}/channels/{channel_id}/messages?q={canary_query}"),
+        format!("/v1/workspaces/{canary_slug}/members"),
+    ] {
+        let response = client
+            .get(format!("{base}{path}"))
+            .send()
+            .await
+            .expect("tenant request");
+        assert!(
+            response.status().is_client_error(),
+            "{path}: {}",
+            response.status()
+        );
+    }
+
+    // A real session: log in, then one handled 2xx read inside the canary workspace.
+    let login = client
+        .post(format!("{base}/v1/auth/login"))
+        .json(&json!({
+            "email": owner_email,
+            "password": TEST_PASSWORD,
+            "workspace": ws.to_string(),
+        }))
+        .send()
+        .await
+        .expect("login");
+    assert_eq!(login.status(), StatusCode::OK);
+    let login_json: Value = login.json().await.expect("login json");
+    let session_jwt = login_json["accessToken"]
+        .as_str()
+        .expect("accessToken")
+        .to_string();
+    let read = client
+        .get(format!(
+            "{base}/v1/workspaces/{ws}/channels?q={canary_query}"
+        ))
+        .bearer_auth(&session_jwt)
+        .send()
+        .await
+        .expect("session read");
+    assert_eq!(
+        read.status(),
+        StatusCode::OK,
+        "positive control: the session works"
+    );
+
+    // The real session never opens metrics, alone or riding along with the operator token.
+    let session_only = client
+        .get(format!("{base}/metrics"))
+        .bearer_auth(&session_jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(session_only.status(), StatusCode::UNAUTHORIZED);
+    let real_session_and_token = client
+        .get(format!("{base}/metrics"))
+        .bearer_auth(&session_jwt)
+        .header(STATUS_TOKEN_HEADER, TEST_STATUS_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(real_session_and_token.status(), StatusCode::UNAUTHORIZED);
+
+    // Refusals: no token, the token as a bearer, a user-session-shaped bearer, a wrong token.
+    let no_token = client.get(format!("{base}/metrics")).send().await.unwrap();
+    assert_eq!(no_token.status(), StatusCode::UNAUTHORIZED);
+    let as_bearer = client
+        .get(format!("{base}/metrics"))
+        .bearer_auth(TEST_STATUS_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(as_bearer.status(), StatusCode::UNAUTHORIZED);
+    let session_and_token = client
+        .get(format!("{base}/metrics"))
+        .bearer_auth("eyJhbGciOiJIUzI1NiJ9.e30.not-a-real-session")
+        .header(STATUS_TOKEN_HEADER, TEST_STATUS_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(session_and_token.status(), StatusCode::UNAUTHORIZED);
+    let wrong = client
+        .get(format!("{base}/metrics"))
+        .header(
+            STATUS_TOKEN_HEADER,
+            "oortStatTok9xP2mQ7wL4vR8nB3cF6hJ1kD5zY0aE9uX",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    for refused in [
+        session_only,
+        real_session_and_token,
+        no_token,
+        as_bearer,
+        session_and_token,
+        wrong,
+    ] {
+        let text = refused.text().await.unwrap();
+        assert!(
+            !text.contains("oort_"),
+            "a refused scrape carries no metric: {text}"
+        );
+    }
+
+    // The operator token opens it.
+    let response = client
+        .get(format!("{base}/metrics"))
+        .header(STATUS_TOKEN_HEADER, TEST_STATUS_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/plain; version=0.0.4")));
+    let body = response.text().await.unwrap();
+
+    // Positive controls: worker numbers from the heartbeat table, and the tenant requests counted.
+    for line in [
+        "oort_service_up{service=\"database\"} 1",
+        "oort_service_up{service=\"relay\"} 1",
+        "oort_service_up{service=\"webhook-sender\"} 1",
+        "oort_outbox_pending{kind=\"broadcast\"} 0",
+        "oort_build_info{version=\"0.1.48-metrics-pg\"} 1",
+    ] {
+        assert!(body.lines().any(|l| l == line), "missing `{line}`\n{body}");
+    }
+    let counted = |group: &str| {
+        body.lines()
+            .filter(|l| {
+                l.starts_with(&format!(
+                    "oort_http_requests_total{{route_group=\"{group}\",status_class=\"4xx\"}} "
+                ))
+            })
+            .filter_map(|l| l.rsplit(' ').next()?.parse::<u64>().ok())
+            .sum::<u64>()
+    };
+    assert!(
+        counted("channels") >= 1,
+        "channel request not counted\n{body}"
+    );
+    assert!(
+        body.lines().any(|l| l.starts_with(
+            "oort_http_requests_total{route_group=\"channels\",status_class=\"2xx\"} "
+        )),
+        "the handled session read is counted\n{body}"
+    );
+    assert!(
+        counted("messages") >= 1,
+        "message request not counted\n{body}"
+    );
+    assert!(
+        counted("workspace") >= 1,
+        "member request not counted\n{body}"
+    );
+
+    // The canary ids and typed text appear nowhere in the body.
+    for marker in [
+        ws.to_string(),
+        ws.simple().to_string(),
+        channel_id.to_string(),
+        canary_slug.clone(),
+        canary_ws_name.to_string(),
+        canary_query.to_string(),
+        TEST_STATUS_TOKEN.to_string(),
+        owner_id.to_string(),
+        owner_email.clone(),
+        owner_handle.clone(),
+        "CANARY_METRICS_OWNER_6857".to_string(),
+        session_jwt.clone(),
+    ] {
+        assert_eq!(
+            body.matches(marker.as_str()).count(),
+            0,
+            "`{marker}` leaked\n{body}"
+        );
+    }
+
+    // Every label name is one of the closed nine.
+    let allowed = [
+        "service",
+        "kind",
+        "format",
+        "result",
+        "reason",
+        "stage",
+        "route_group",
+        "status_class",
+        "version",
+    ];
+    for line in body
+        .lines()
+        .filter(|l| !l.starts_with('#') && l.contains('{'))
+    {
+        let inner = &line[line.find('{').unwrap() + 1..line.rfind('}').unwrap()];
+        for pair in inner.split(",") {
+            let name = pair.split('=').next().unwrap();
+            assert!(
+                allowed.contains(&name),
+                "label `{name}` outside the nine: {line}"
+            );
+        }
+    }
+
+    // Switch off (token still set) → the same 404 as an unknown path.
+    let off = StatusSettings {
+        enabled: true,
+        token: Some(TEST_STATUS_TOKEN.to_string()),
+        ..StatusSettings::default()
+    };
+    let (off_base, _) = spawn_server(app_pool, off).await;
+    let off_response = client
+        .get(format!("{off_base}/metrics"))
+        .header(STATUS_TOKEN_HEADER, TEST_STATUS_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(off_response.status(), StatusCode::NOT_FOUND);
+
+    sqlx::query("DELETE FROM workspace WHERE id = $1")
+        .bind(ws)
+        .execute(&su)
+        .await
+        .ok();
 }
