@@ -643,6 +643,8 @@ G4의 미검증 목록(모델이 `MEDIA:`를 실제로 쓰는지, 5 MiB·시간 
 
 **구현**(migration 없음, 새 ADR 번호 없음, 정책 파일 변경 없음): 새 crate `server-rust/crates/momo-image-model`(reqwest는 여기에만, 서버 매니페스트에는 없다: 불변식 #2; `server-rust/Dockerfile`의 매니페스트 COPY 한 줄), `momo-expressions`(`cutout.rs`, 디코더 자식의 `--prepare`·`--cutout` 모드, `Origin::photo`·`PHOTO_PROMPTS`, `create_draft_with`), `momo-server`(`routes/expression_photo.rs`, `AppState::image_model`·`image_models`·`with_image_model`, 운영 `main.rs`에 연결), 코어 `features/expressions/photo.ts`(웹·폰 공용 계약)와 사전 `catalogs/*/expressions.json`, 웹 `ExpressionPhotoForm`·`ExpressionMakeEntry`. 화면 확인용 **개발 가짜 서버**: 코어 `fixtureServer.ts`가 두 경로를 켜면(`photoModel`·`photoFailure` 옵션) 답하고, 웹 개발 빌드는 `?expressions=fixture&photoModel=none|openai|gemini&photoFailure=<닫힌 코드>`로 켠다(스위치가 없으면 이 길이 없는 예전 가짜 서버 그대로). 선택 환경 변수 `OORT_EXPRESSION_IMAGE_MODEL_OPENAI`·`OORT_EXPRESSION_IMAGE_MODEL_GEMINI`는 모델 id만 바꾼다(호스트는 못 바꾼다).
 
+> 2026-12-13 포인터(ADR-0228 D4 금1 ②-2b, #7223): 위의 「`momo-server`가 이미지 모델을 연결」은 바뀌었어요. 이제 `momo-server`는 묻기만 하고, 팀 키 열기 · 동의한 회사 재확인 · 실제 호출은 `agent-worker`의 안쪽 모델 금고 문이 해요. 모델 이름 변수(`OORT_EXPRESSION_IMAGE_MODEL_*`)도 `agent-worker`가 읽어요. 운영 영향은 `infra/rust/README.md`의 해당 줄에 있어요.
+
 **배경 지우기 알고리즘**(`cutout.rs`, 정수 연산·명시적 큐·재귀 없음·같은 입력 같은 바이트, 2048×2048 이하만): 이미 알파가 있고 완전 투명이 2 % 이상이면 모델의 것으로 보고 자르기만(`model`). 아니면 가장자리 3픽셀 띠의 채널별 중앙값 색 `c`, 띠의 98 % 이상이 `c`와 모든 채널 차이 16 이하일 때만, 가장자리에서 4방향으로 이어진 `c` 근처 픽셀을 투명으로, 경계 한 겹은 차이 16→48에서 부분 알파와 색 되돌리기, 지운 비율이 20 % 미만이거나 95 % 초과이면 아무것도 지우지 않음(`unchanged`), 마지막으로 남은 사각형 + 4 % 여백으로 자른다. 수치는 §8 H5 초안과 같고 합성 그림 표로 확정했다.
 
 **증거**(숫자는 이 PR의 최종 실행): 시험 목록은 PR 본문이 정본이다. 요지: crate는 가짜 공급자(127.0.0.1)를 진짜 가드 클라이언트로 두드린다(두 공급자의 요청 모양·키 위치·거절·크기·시간·리다이렉트·이그레스·키를 되풀이하는 공급자), 합성 그림 표(단색 3종·가장자리에 닿는 피사체·안쪽 구멍 보존·그라데이션·잡음·바둑판·거의 평평한 가장자리·너무 크거나 작은 그림은 **바이트 동일**), 격리 자식(EXIF 방향·GPS/주석/꼬리 바이트 제거·움직이는 그림 거절·바쁜 디코더), 실 PG 두 테넌트(비우회 역할)로 두 갈래 성공·모델 없음·바깥 실패 아홉 가지·시간 초과·크기 초과·남의 사진 거절·권한 선행·동의·슬롯. **사보타주**(지키는 줄마다 깨서 RED 확인, 복구해 GREEN): 응답 크기 상한·그림 5 MiB 상한·시간 상한·`Debug` 키 가림·공급자 본문 로그·균일도 문턱·지운 비율 문턱·가장자리 연결 규칙·소유 검사(앞뒤 두 곳 모두)·모델 없음 분기·동의 확인·사진 준비 건너뛰기(원본 전송)·멤버 슬롯·인스턴스 상한·권한 선행. (앞쪽 한 곳의 소유 검사만 지우면 뒤쪽 재검사가 막아 GREEN으로 남는다: 겹침이 의도다.) 보안 검수 1회차 수리분: 자리를 일이 끝날 때까지 쥠(작업을 떼지 않으면 RED)·시작 수 면(층을 빼거나 다른 한도를 읽으면 RED)·`photo-model`의 추가 권한·키를 여는 순서(권한 앞·사진 준비 앞·요청 확인 앞으로 옮기면 RED)·요청 확인이 첨부 조회보다 앞.
@@ -2534,3 +2536,7 @@ D1의 「격자·동작 줄이기·오프스크린은 thumb만 쓴다」를 다�
 
 - **owner가 정할 값** — 2026-11-23 Accepted로 ①②④는 추천대로 굳었다(따로 답이 없어 planner가 추천대로 읽고 같은 날 owner에게 알렸다): ① 표의 숫자(256 · 512 KiB / 768 · 2 MiB / 캔버스 768) — 이슈의 값 그대로다 ② 768 캔버스에서 54프레임까지인 것을 받아들인다(디코더 한도 불변) ③ 움직이는 `large`의 2 MiB를 올릴지는 **실측 뒤** 정한다 ④ 켜는 때: 읽는 쪽 앱이 팀 기기에 깔린 뒤, 서버 설정 한 값으로 켠다(Z2-7).
 - **열려 있는 것**: 768에서의 실제 바이트·인코딩 시간(추정만 있다) · 기기 캐시 예산 · 조립·세트 길의 크기(다른 칸) · 폰의 큰 칸이 `still`을 쓰는 때 · 고르개 격자 칸의 실제 폭(256이 2배 화면에서 충분한지는 화면 칸이 잰다).
+
+## 증보 2026-12-14 — 게이트 표본의 사진 길 (#7274)
+
+- H9.5의 「게이트 표본은 `available:false`와 409를 잰다」를 고쳐요: 금고 ②-2b(#7227, ADR-0228) 뒤 문(agent-worker 금고 문)이 없는 게이트 배포에서 `GET …/expressions/photo-model` · `POST …/photo-drafts`는 503 `model_vault_sealer_unavailable`로 닫혀요. 게이트 표본은 이 503과 오류 코드를 재고, 문이 있을 때의 200 모양은 `expressions_photo_pg`가 실제 문으로 재요.

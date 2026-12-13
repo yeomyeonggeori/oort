@@ -7,6 +7,11 @@
 //!   `PUT /v1/provider/link/chain`, `POST /v1/workspaces/{ws}/personal-keys`)
 //!   to direct sealing or post-save decryption turns this test RED.
 //!
+//! - #7235 (ADR-0228 D4 금1 ②-2a): `momo-server` production source opens **no model-key
+//!   envelope** outside an explicit exception list — direct open calls, the vault reader, and
+//!   wrappers that open inside (`team_key_opens`) all count. Emptying the list means a real 0.
+//!   The team-key read handlers (`get`, `get_chain`, `delete_chain`) also never touch the master.
+//!
 //! Note: Acceptance #9 (0 public ports in self-host compose, host-network
 //! compose, Railway catalog, and Caddy public edges) is enforced in
 //! `scripts/tests/check_railway_catalog.py` so Rust tests never read outside
@@ -399,4 +404,243 @@ fn api_source_has_zero_direct_model_key_sealing_calls() {
             );
         }
     }
+}
+
+/// Envelope-opening functions the API must not call anywhere (#7223, ADR-0228 D4 금1 ②-2b): the
+/// worker's model vault door opens model keys; the API checks and asks.
+const FORBIDDEN_DIRECT_OPEN_CALLS: &[&str] = &[
+    "decrypt_link",
+    "decrypt_link_for_vault",
+    "decrypt_chain_entry",
+    "decrypt_chain_entry_for_vault",
+    "decrypt_personal_link",
+    "decrypt_personal_link_for_vault",
+    "open_bearer",
+    "open_v2",
+    "open_stored_model_secret",
+];
+
+/// #7235: calls that open a model-key envelope in-process, directly or wrapped. `team_key_opens`
+/// opens the singleton inside; the vault reader (`.reader(`) is how every opener starts.
+const FORBIDDEN_API_OPEN_CALLS: &[&str] = &[
+    "decrypt_link",
+    "decrypt_link_for_vault",
+    "decrypt_chain_entry",
+    "decrypt_chain_entry_for_vault",
+    "decrypt_personal_link",
+    "decrypt_personal_link_for_vault",
+    "open_bearer",
+    "open_v2",
+    "open_stored_model_secret",
+    "team_key_opens",
+];
+
+/// The places that may still open (or hand the master to an opener), each closed by a named later
+/// piece. `None` exempts the whole file. A `true` flag makes the function's own name forbidden
+/// outside the listed spans, so a new caller of an exempt opener is caught too. Remove an entry when
+/// its piece lands — the stale check below fails until you do.
+const API_OPEN_EXCEPTIONS: &[(&str, Option<&str>, &str, bool)] = &[
+    (
+        "config.rs",
+        None,
+        "loads and separation-checks the master (vault ②-3)",
+        false,
+    ),
+    (
+        "routes/provider_link.rs",
+        Some("master_key"),
+        "connection check + DELETE gate (split from ②-2a / ②-3)",
+        false,
+    ),
+    (
+        "routes/provider_link.rs",
+        Some("resolve_cascade_with_vault"),
+        "connection check, split from ②-2a",
+        true,
+    ),
+    (
+        "routes/provider_link.rs",
+        Some("resolve_cascade"),
+        "connection check, split from ②-2a",
+        true,
+    ),
+    (
+        "routes/provider_link.rs",
+        Some("test"),
+        "connection check, split from ②-2a",
+        false,
+    ),
+];
+
+/// Byte span of `fn <name>(…) { … }` (any visibility / asyncness) in stripped code.
+fn fn_span(code: &str, fn_name: &str) -> Option<(usize, usize)> {
+    let sig = format!("fn {fn_name}(");
+    let start = code.find(&sig)?;
+    let open = start + code[start..].find('{')?;
+    let bytes = code.as_bytes();
+    let mut depth = 0usize;
+    for (offset, byte) in bytes[open..].iter().enumerate() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((start, open + offset + 1));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Openers found in `code`: open calls, the vault reader, the master's value (anything but
+/// `.is_some()`), and the names of exempt openers called from outside their own spans.
+fn opens_in(code: &str) -> Vec<String> {
+    let mut found: Vec<String> = FORBIDDEN_API_OPEN_CALLS
+        .iter()
+        .chain(
+            API_OPEN_EXCEPTIONS
+                .iter()
+                .filter(|exception| exception.3)
+                .filter_map(|exception| exception.1.as_ref()),
+        )
+        .filter(|ident| contains_identifier(code, ident))
+        .map(|ident| ident.to_string())
+        .collect();
+    if code.contains(".reader(") {
+        found.push(".reader(".to_string());
+    }
+    let master = "provider_link_master_key";
+    let mut start = 0;
+    while let Some(pos) = code[start..].find(master) {
+        let after = start + pos + master.len();
+        if !code[after..].trim_start().starts_with(".is_some()") {
+            found.push(format!("{master} (value)"));
+            break;
+        }
+        start = after;
+    }
+    found
+}
+
+/// #7235: the API opens no model-key envelope outside [`API_OPEN_EXCEPTIONS`], and every
+/// exception still opens (so the list only shrinks).
+#[test]
+fn api_source_opens_no_model_key_envelope_outside_listed_exceptions() {
+    let server_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    collect_rs_files(&server_src, &mut files);
+    let mut violations = Vec::new();
+    for file in &files {
+        let rel = file
+            .strip_prefix(&server_src)
+            .unwrap_or(file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let mut prod = strip_cfg_test_items(&strip_comments_and_strings(
+            &fs::read_to_string(file).unwrap_or_else(|e| panic!("read {rel}: {e}")),
+        ));
+        for &(path, function, piece, _) in API_OPEN_EXCEPTIONS {
+            if path != rel {
+                continue;
+            }
+            let span = match function {
+                None => Some((0, prod.len())),
+                Some(name) => fn_span(&prod, name),
+            };
+            let (from, to) = span.unwrap_or_else(|| {
+                panic!("exception {path}::{function:?} ({piece}) names nothing — remove it")
+            });
+            assert!(
+                !opens_in(&prod[from..to]).is_empty(),
+                "exception {path}::{function:?} ({piece}) no longer opens — remove it from API_OPEN_EXCEPTIONS"
+            );
+            prod.replace_range(from..to, "");
+        }
+        for found in opens_in(&prod) {
+            violations.push(format!("{rel}: opens a model-key envelope via `{found}`"));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "API production source must not open model-key envelopes (ADR-0228 D4 #7235):\n{}",
+        violations.join("\n")
+    );
+
+    // The team-key read handlers answer from recorded masked state: no master, no opening.
+    let provider_link_prod = strip_cfg_test_items(&strip_comments_and_strings(
+        &fs::read_to_string(server_src.join("routes/provider_link.rs")).unwrap(),
+    ));
+    for handler in ["get", "get_chain", "delete_chain"] {
+        let body = extract_pub_async_fn_body(&provider_link_prod, handler);
+        assert!(
+            contains_identifier(&body, "read_link_mask"),
+            "routes/provider_link.rs::{handler} must answer from the recorded masked state"
+        );
+        for &forbidden in FORBIDDEN_POST_SAVE_OPEN_CALLS {
+            assert!(
+                !contains_identifier(&body, forbidden),
+                "routes/provider_link.rs::{handler} must not call `{forbidden}`"
+            );
+        }
+    }
+}
+
+/// Files that still open a model envelope directly, each waiting for its own slice. Only the
+/// connection test remains (split from ②-2a, #7235); when it moves, this list is empty. A new file
+/// here, or the photo route coming back, turns the scan red.
+const STILL_OPENING_DIRECTLY: &[&str] = &["routes/provider_link.rs"];
+
+/// #7223 Acceptance: the API's production source opens model envelopes in no file but the ones
+/// still listed above, and the photo route reaches the team key and the image model only through
+/// the worker's door.
+#[test]
+fn api_source_opens_model_envelopes_only_where_a_slice_is_still_open() {
+    let server_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    collect_rs_files(&server_src, &mut files);
+    let mut opening = Vec::new();
+    for file in &files {
+        let raw =
+            fs::read_to_string(file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
+        let prod = strip_cfg_test_items(&strip_comments_and_strings(&raw));
+        let found: Vec<&str> = FORBIDDEN_DIRECT_OPEN_CALLS
+            .iter()
+            .copied()
+            .filter(|name| contains_identifier(&prod, name))
+            .collect();
+        if !found.is_empty() {
+            let rel = file.strip_prefix(&server_src).unwrap_or(file);
+            opening.push((rel.display().to_string(), found));
+        }
+    }
+    let files_opening: Vec<&str> = opening.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files_opening, STILL_OPENING_DIRECTLY,
+        "API files that open a model envelope directly (ADR-0228 D4, #7223): {opening:?}"
+    );
+
+    let photo = strip_cfg_test_items(&strip_comments_and_strings(
+        &fs::read_to_string(server_src.join("routes/expression_photo.rs")).unwrap(),
+    ));
+    for forbidden in [
+        "provider_link_master_key",
+        "with_provider_link_admin_tx",
+        "read_link",
+        "read_chain",
+        "check_absent_master_key",
+        "image_model",
+        "generate",
+    ] {
+        assert!(
+            !contains_identifier(&photo, forbidden),
+            "routes/expression_photo.rs must not use `{forbidden}`: the worker's door opens the \
+             team key and calls the image model (#7223)"
+        );
+    }
+    assert!(
+        photo.contains(".photo("),
+        "the photo route asks the worker's door"
+    );
 }

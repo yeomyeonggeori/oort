@@ -313,6 +313,9 @@ services:
       # = on (the default); any other value = off (hides stubs and resolved refs; recording keeps
       # writing). Read at start-up.
       MOMO_MESSAGE_REFS_ENABLED: ${MOMO_MESSAGE_REFS_ENABLED:-}
+      # #7206 (ADR-0226 증보 E2): agent-picked reference write switch (`oort_message_post.refs`).
+      # Blank/unset or `true` = on (the default); any other value = off (`refs` refused). Read at start-up.
+      MOMO_MESSAGE_REF_PICKS_ENABLED: ${MOMO_MESSAGE_REF_PICKS_ENABLED:-}
       # #6366 (ADR-0226 D10): per-member budget of batch message-ref resolve (requests per window).
       # Blank/unset = default (60); `0` = no budget. In-process limiter. Read at start-up.
       RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER: ${RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER:-}

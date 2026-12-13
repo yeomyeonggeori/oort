@@ -104,6 +104,7 @@ pub mod oauth;
 pub mod partial;
 pub mod payload;
 mod personal;
+mod photo_keys;
 pub mod provider;
 pub mod read_floor;
 pub mod responses;
@@ -757,6 +758,14 @@ impl AgentWorker {
             self.config.model_vault_seal.internal_auth_key.clone(),
         )
         .with_on_primary_updated(self.link_cache.invalidator())
+        .with_photo(vault_seal_door::PhotoDoorDeps {
+            client: Arc::new(momo_image_model::GuardedImageModel::new(
+                self.config.egress.clone(),
+                momo_image_model::DEFAULT_DEADLINE,
+            )),
+            images: Arc::new(momo_image_model::ImageModelConfig::from_env()),
+            env_provider: self.config.provider.clone(),
+        })
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
@@ -4629,7 +4638,7 @@ impl AgentWorker {
         }
 
         // ADR-0228 D4 / #6476: when `PROVIDER_LINK_MASTER_KEY` is absent, match
-        // `expression_photo::open_photo_team_keys` — confirmed unmigrated legacy
+        // `photo_keys::open_photo_team_keys` — confirmed unmigrated legacy
         // v1 rows fall back to env, while any non-legacy / v2 / unknown-format
         // row closes with `VAULT_CLOSED_SOURCE` and 0 env fallback.
         let open_result = match self.config.provider_link_master_key.as_deref() {
@@ -4875,7 +4884,21 @@ impl AgentWorker {
             "oauth access token refreshed"
         );
 
-        self.reseal_link(transport).await
+        let resealed = self.reseal_link(transport).await;
+        // #7248: a re-seal clears the masked state in the same statement; fill it again so the
+        // legacy OAuth link keeps reading as its own kind.
+        if let Some(master_key) = self.config.provider_link_master_key.as_deref() {
+            let filled = vault_seal_door::fill_missing_key_masks(
+                &self.pool,
+                master_key,
+                &self.config.model_vault,
+            )
+            .await;
+            if filled.is_err() {
+                tracing::warn!("provider_link masked state not filled after oauth re-seal");
+            }
+        }
+        resealed
     }
 
     /// Write the refreshed credential back into `provider_link`.
@@ -5118,8 +5141,40 @@ impl AgentWorker {
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),
+            self.run_key_mask_fill(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    /// #7248: once after start, fill the masked state of team keys sealed before migration 238,
+    /// so an unused old key also reads with its tail. Retries with backoff (60 s ceiling) until a
+    /// pass succeeds or the worker stops — migration 238 may land after this worker starts. It
+    /// never holds up turns, and without a master key there is nothing to open.
+    async fn run_key_mask_fill(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let Some(master_key) = self.config.provider_link_master_key.as_deref() else {
+            return;
+        };
+        let mut delay = Duration::from_secs(1);
+        loop {
+            let filled = vault_seal_door::fill_missing_key_masks(
+                &self.pool,
+                master_key,
+                &self.config.model_vault,
+            )
+            .await;
+            match filled {
+                Ok(filled) => {
+                    tracing::info!(filled, "team key masked state fill pass done");
+                    return;
+                }
+                Err(_) => tracing::warn!("team key masked state fill pass failed; retrying"),
+            }
+            tokio::select! {
+                _ = stop_rx.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(delay) => {}
+            }
+            delay = (delay * 2).min(Duration::from_secs(60));
+        }
     }
 
     async fn run_vault_seal_door(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
@@ -6229,7 +6284,7 @@ mod tests {
     /// #6476 Acceptance #1: when `PROVIDER_LINK_MASTER_KEY` is absent,
     /// `resolve_transport` MUST read `provider_link` before checking the master
     /// key and close via `check_absent_master_key` on any non-legacy row
-    /// (same rule as `expression_photo::open_photo_team_keys`), never short-circuiting
+    /// (same rule as `photo_keys::open_photo_team_keys`), never short-circuiting
     /// to `env_transport()` ahead of `read_link`.
     #[test]
     fn resolve_transport_checks_provider_link_before_absent_master_key_fallback() {
