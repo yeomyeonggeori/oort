@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-08-02 성재 — "앤트로픽 키 안 쓰고 gpt oauth 사용" 지시 + 제안 승인 "ㄱㄱ". 기안 Fable)
 - 증보: 2026-12-02 [실제 모델 호출 — 사람별 발급 키·사용 장부·답의 비용 표시](#model-key-accounting) (#6182, **Accepted** 2026-12-03)
+- 증보: 2026-12-13 [응답을 잃은 예약을 불명 예약으로 옮기는 장부 함수 — 장부 워커 역할의 함수 넷 → 다섯](#model-key-ledger-unknown) (#7119, **Accepted** 2026-12-13 owner 승인)
 - 관련: ADR-0004(+증보 1 — provider_link 봉인 계약이 이 결정의 그릇), ADR-0144(코딩 에이전트=sandbox-internal login — **무변경 유지**), ADR-0113(커넥터 경계 — 참조), ADR-0146(provenance), B5.1(agent-worker)·B4.2(provider link REST)
 - 증보: 2026-09-26 온보딩 2.0(ADR-0193 Q2) — 구독 OAuth 서버 금고를 확장하지 않는다. 팀 에이전트는 API 키가 기본이다. 파일 끝 「증보 2026-09-26 — 온보딩 2.0」 절
 - 증보: 2026-10-19 Hermes가 보관하는 구독 OAuth 허용(#4071, owner 결정) — 2026-09-26 증보의 「구독 OAuth 서버 금고를 넓히지 않는다」는 **oort 금고 한정**으로 좁혀진다. 파일 끝 「증보 2026-10-19 — Hermes가 보관하는 구독 OAuth」 절
@@ -469,3 +470,52 @@ migration **157**은 `usage_ledger.source`에 nullable text와 `measured`/`self_
 | 구독 사용 | 같은 로그인에 붙은 팀 에이전트는 사람별 요청 수·동시 실행 수를 합쳐 센다. 주인이 팀원 호출을 켠 개인 구독에는 사람별 제한을 따로 두지 않는다. |
 
 **되돌리기.** 발급 키 사용·새 개인 키 사슬·실제 전환을 끄고 전송 직전 다시 확인한다. 발급을 끄면 새 발급·공간 팀 키 전송은 0건이다. 공간에 팀 키를 따로 등록하지 않았다면 [D1](#team-key-defaults)대로 서버 설정에서 온 팀 키로 기존 호출을 계속한다. 공간 팀 키에서 막힌 요청은 설치 키로 넘기지 않는다. 종전 전용·고정은 원래 참조 하나로만 동작한다. 발급을 켜기 전에 지금 쓰는 팀 모델의 단가가 단가표에 있는지 확인한다. 단가 부족으로 막힌 팀 호출은 단가와 최대액을 확인한 뒤 재개한다. 모델 사용 전체를 끈 동안에도 회수·공간 중지·미결 정산을 계속한다. 새 쓰기 전에는 옛 행을 대조한 뒤 이전 읽기로 돌아간다. 새 쓰기가 생긴 뒤에는 종전 배정과 새 발급·최신 회수·예약·확인 정지를 모두 읽는 판까지만 되돌린다. 복원 장부가 실제 시도와 맞을 때까지 새 전송은 닫는다.
+
+---
+
+<a id="model-key-ledger-unknown"></a>
+
+## 증보 2026-12-13 — 응답을 잃은 예약을 불명 예약으로 옮기는 장부 함수 (#7119)
+
+- Status: **Accepted** (owner 승인 2026-12-13 09:53 — 보안 경계 물음 Q5 「전부 추천대로 진행해줘」). 장부 전용 DB 역할이 부를 수 있는 함수가 하나 늘어 보안 경계가 바뀌므로, [ADR-0100](0100-decision-governance.md)에 따라 이 Accepted가 구현 PR(#7124)의 머지 조건이다.
+- 관계: 2026-12-02 증보 [D1](#model-key-accounting)의 장부 쓰기 경계, D2 4번(답이 오지 않은 시도) · 6번(불명 금액은 확인할 때까지 묶어 둔다), 구현 칸 로18 ②.
+
+### 무엇이 달라지나
+
+D1은 「기존 워커의 RLS 예외에 장부 직접 쓰기 권한을 더하지 않는다. 작업·시도에 묶인 예약·정산만 허용」한다고 정했다. 그 허용은 장부 전용 워커 역할 `momo_key_ledger_worker`가 실행 권한을 가진, 작업·시도에 묶인 SECURITY DEFINER 함수 넷(`model_key_ledger_reserve` · `model_key_ledger_settle` · `model_key_ledger_release` · `model_key_ledger_period_state`, `server/Migrations/232_model_key_ledger.sql`의 `model-key-ledger-lockdown` 블록)으로 구현돼 있다. 이 증보는 그 집합에 **다섯째 함수 `model_key_ledger_mark_unknown(uuid, uuid, uuid)` 하나**를 더한다. 기간 경계만 계산하는 `model_key_ledger_period_bounds`(`momo_app`도 실행한다)는 그대로다.
+
+| 무엇 | 전 | 후 |
+|---|---|---|
+| 장부 워커 역할이 부르는 작업·시도에 묶인 정의자 함수 | 넷(예약 · 정산 · 해제 · 기간 상태) | 다섯(+ 진행 중 예약을 불명 예약으로 옮기기) |
+| 보낸 뒤 처리 여부나 사용액을 모르게 된 시도 | D2 4·6이 정한 「불명 예약」 칸으로 옮기는 장부 길이 없다 | 그 시도가 예약한 기간의 잔액 안에서 진행 중 예약(`active_reserved`)을 불명 예약(`unknown_reserved`)으로 한 번만 옮긴다 |
+
+### 왜
+
+D2 4·6은 응답을 잃은 시도의 예약 최대액을 원래 기간의 그 키·예산에 묶어 두고, 시간 경과나 달 바뀜으로 풀거나 새 기간에 넘기지 않는다고 정했다. 이 옮김을 워커 코드의 표 직접 쓰기로 하면 D1의 「실제 워커의 장부 직접 쓰기 차단」이 깨진다. 그래서 예약·정산과 같은 꼴의 좁은 정의자 함수 하나로 연다. 이 길이 없으면 응답을 잃은 시도를 D2 4·6이 정한 불명 예약으로 세고 원래 기간에 묶어 둘 장부 길이 없다.
+
+### 함수가 지키는 것
+
+1. **공간 · 작업 · 시도가 모두 맞을 때만 움직인다.** 거래의 `app.workspace_id`와 인자의 공간이 다르면 `42501`, 작업이 그 공간 것이 아니거나 시도가 그 공간·그 작업 것이 아니면 거절하고 아무것도 바꾸지 않는다. 함수 소유자 `momo_key_ledger_definer`는 NOLOGIN · NOSUPERUSER · NOBYPASSRLS라 함수 안에서도 FORCE RLS가 걸린다.
+2. **한 번만 옮긴다.** 잠금 순서는 예약·정산과 같다(키 참조 advisory 잠금 → 기간 잔액 `FOR UPDATE` → 시도 `FOR UPDATE`). 같은 시도를 동시에 두 번 불러도 옮기는 것은 한 번이고 둘째는 `already_unknown`을 돌려준다.
+3. **예약한 기간 안에서만 옮긴다.** 시도의 `period_start` 잔액에서만 진행 중 예약을 빼고 불명 예약에 더한다. 호출 시각(`now()`)의 기간이 아니다. 달이 바뀐 뒤 불려도 금액은 원래 기간에 묶이고 새 기간의 잔액에서는 빼지 않는다.
+4. **금액을 예약한 진행 중 시도만 옮긴다.** `reserved`이고 단가로 예약한(`priced`) 시도만 받는다. 정산·해제된 시도와 단가 없는 시도는 `55000`으로 거절하고 아무것도 바꾸지 않는다.
+5. **불명이 된 시도는 그 상태에 고정된다.** 같은 migration의 트리거(`model_key_attempt_unknown_hold_trg`)가 `unknown`에서 다른 상태로 가는 모든 변경을 막는다. 그래서 기존 정산·해제 함수가 불명 금액을 진행 중 예약에서 잘못 빼거나 풀지 못한다.
+6. **실행 권한은 장부 워커 역할 하나다.** 표식 블록 `model-key-ledger-unknown-lockdown`이 새 migration · `infra/rust/sql/bootstrap_roles.sql` · `infra/rust/sql/bootstrap_runtime_roles.sql` 세 곳에 같은 글로 있다. PUBLIC과 다른 실행 역할(`momo_app` · `momo_relay` · `momo_worker` · `momo_notifier` · `momo_platform_admin` · `momo_helper_read` · `momo_memory`)의 실행 권한은 0이고, 배포 워커(`momo_worker`)는 거래 안 `SET LOCAL ROLE momo_key_ledger_worker`로만 닿는다. 블록은 함수가 SECURITY DEFINER · `search_path` 고정 · NOLOGIN NOSUPERUSER NOBYPASSRLS 소유자인지 확인하고, 어긋나면 적용이 실패한다.
+
+### 바뀌지 않는 것
+
+- 새 표 · 새 역할 · 새 BYPASSRLS 역할은 0이다. 워커 역할들의 장부 세 표(`model_key_limit` · `model_key_period_balance` · `model_key_attempt`) 직접 권한 0은 `model-key-ledger-lockdown` 그대로다. `schema_v0.sql`과 기존 migration은 고치지 않는다. 그래서 `232_model_key_ledger.sql` 머리의 「함수 넷만 호출」 주석은 이 증보 뒤로 낡으며, 정본은 이 절이다.
+- **확인 뒤 닫는 길은 이 증보 밖이다.** D2 6의 「확인 안 된 요청」 목록과 손으로 닫기(실제 사용액을 원래 기간에 적고 예약 해제 · 미결 감소를 한 거래로)는 별도 칸이다. 위 5의 고정 트리거가 `unknown`에서 나가는 모든 전이를 막으므로, 그 칸은 확인 함수 한 길만 통과시키도록 트리거를 좁히는 변경을 함께 가져오고, 그때 이 절을 다시 증보한다.
+- **워커가 이 함수를 부르는 연결도 이 증보 밖이다.** #7124는 장부 함수와 역할 잠금뿐이다. 응답을 잃었다고 판단한 순간 이 함수를 부르는 워커 코드, 불명 건수 · 15분 쉼 · 4건 정지(D2 4·5)는 후속 칸이다.
+
+### 되돌리면 빨개지는 시험
+
+`server-rust/bins/momo-server/tests/model_key_ledger_conformance_pg.rs`의 셋은 격리 PostgreSQL 18이 필요한 `#[ignore]` 시험이라 PR CI의 기본 묶음에서는 돌지 않는다. 통합자의 격리 PG 실행이나 야간 묶음(무시된 PG 시험 전부)에서 확인한다.
+
+| 시험 | 지키는 것 |
+|---|---|
+| `u1_concurrent_double_mark_moves_two_from_active_to_unknown_exactly_once` | 20번 동시 두 번 호출에서 `marked_unknown` 1 · `already_unknown` 1, 잔액은 한 번만 옮겨진다. 불명 시도에 기존 정산 · 해제를 부르면 거절된다(고정 트리거). |
+| `u2_bound_two_holds_across_24h_and_is_not_charged_to_the_next_month` | 24시간 직전 · 정각 · 직후 모두 묶인 2가 남고 새 요청은 `StopBlockedByUnknownReservation` · 다음 후보 열림 없음. 지난달에 묶인 2는 새 달 한도에서 빼지 않는다. |
+| `u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failure` | 실행 권한은 `momo_key_ledger_worker`만(`momo_app` · `momo_worker` · `momo_relay` · `momo_notifier`는 0). 다른 공간 · 다른 작업 · 남의 시도 · 정산/해제된 시도 · `momo_app` 호출 · SET ROLE 없는 워커 · 표 직접 UPDATE · 옮긴 뒤 같은 거래의 실패(롤백)까지 11건이 모두 거절되고 두 공간의 잔액 변화는 0이다. 같은 워커의 맞는 호출은 옮긴다(양성 대조). |
+
+세 표식 블록의 글자가 어긋나면 `server-rust/bins/momo-notifier/tests/prod_role_conformance_pg.rs`의 `all_lockdown_blocks_match_between_role_files_and_latest_migration`(데이터베이스 없이 PR CI에서 돈다)이 빨개진다. 이 시험은 모든 `-- BEGIN` / `-- END` 표식 블록을 대조한다. 함수의 줄마다 되돌렸을 때의 빨강(잠금 · 중복 반환 · 고정 트리거 · 공간 대조 · 작업 일치 · 기간 · 실행 권한)은 PR #7124 본문의 「검증」이 정본이다.

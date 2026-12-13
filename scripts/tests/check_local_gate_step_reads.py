@@ -81,6 +81,8 @@ UNTRACEABLE_STEP_BASELINE: frozenset[str] = frozenset(
     {
         "PR CI track/contract wiring regression",
         "Rust image publication contract",
+        # #7148: scripts/migration_number.sh resolves "$TOP/$DIR" (a sandbox repo in the test)
+        "migration number allocator next/check/move regression (#6827)",
         "goal claim base resolution isolated regression",
         "hermes adapter contracts",
         "huddle media server installer contract (#2799 · ADR-0122 D-H10..D-H17)",
@@ -823,6 +825,47 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "PR CI track/contract wiring regression",
         "scripts/tests/test_security_claims.sh",
     ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (guard_security_claims) and security-nightly.yml (guard-red-proofs), plus synthetic classifier fixture; script itself is not opened or executed",
+    # #7148: newly wired tool tests and the workflow lines that run them
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/check_migration_numbers.sh",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (alignment job, merged-tree --base check); script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/tests/test_verify_rls_catalog.sh",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (security_pack_2); script itself is not opened or executed",
+    (
+        "migration number --base/--contiguous red proofs (#6810 · #6835)",
+        "scripts/migration_number.sh",
+    ): "Named only in check_migration_numbers.sh comment and the --contiguous failure hint; never opened or executed",
+    (
+        "migration number --base/--contiguous red proofs (#6810 · #6835)",
+        "server/Migrations",
+    ): "Default DIR of check_migration_numbers.sh; the test always passes directories of throwaway git repos under its sandbox",
+    (
+        "migration number allocator next/check/move regression (#6827)",
+        "README.md",
+    ): "Path inside a fake gh pulls/files JSON fixture; the live README.md is never opened",
+    (
+        "migration number allocator next/check/move regression (#6827)",
+        "server/Migrations",
+    ): "Migrations directory of throwaway git repos built under the test sandbox; the live directory is never read",
+    (
+        "migration number allocator next/check/move regression (#6827)",
+        "server/Migrations/001_init.sql",
+    ): "Fixture file written into a throwaway git repo under the test sandbox; the live file is never read",
+    (
+        "merge-tree light lanes red/green (#6808)",
+        "clients/web",
+    ): "Tree name inside a synthetic fixture repository the test builds; verify_merge_tree.sh never sees the live clients/web here",
+    (
+        "merge-tree light lanes red/green (#6808)",
+        "clients/mobile",
+    ): "Tree name inside a synthetic fixture repository the test builds; verify_merge_tree.sh never sees the live clients/mobile here",
+    (
+        "merge-tree light lanes red/green (#6808)",
+        "packages/momo-core",
+    ): "Tree name inside the synthetic fixture repository; the live package.json it reads for the i18n:check drift guard is matched explicitly",
     (
         "PR CI track/contract wiring regression",
         "scripts/tests/test_security_pack.sh",

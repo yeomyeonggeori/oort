@@ -75,7 +75,7 @@ scripts/migration_number.sh move <옛 번호> <새 번호>
 - `move`는 파일 이름과, 그 이름을 글자로 적은 이 가지의 새 파일(그 migration의 머리 줄·자기 시험)만 바꾼다. 트랙이나 main에 이미 있는 파일이 그 이름을 적었으면 목록만 내고 아무것도 바꾸지 않는다. 트랙·main에 이미 있는 migration은 어느 명령으로도 이름이 바뀌지 않는다. `move`는 로컬의 `origin/track/engine`·`origin/main`을 읽으니 먼저 가져온다.
 - `next`는 PR이 열린 번호만 본다. 칸 여럿을 한 번에 띄우면 첫 칸에 `next`의 번호를, 다음 칸부터 하나씩 더한 번호를 준다.
 - 가지의 번호 아래에 트랙에 아직 없는 번호가 있으면 `check`가 `note` 줄로 알린다. 그래도 PR CI는 초록이다(#6835).
-- **PR에서는 빈 번호가 괜찮다.** 바닥(`PUBLISHED_MIGRATION_FLOOR`) 위의 번호는 PR에서 겹침 없음 · 세 자리 · base의 가장 큰 번호보다 큼만 본다(`scripts/check_migration_numbers.sh --base origin/track/engine`).
+- **PR에서는 빈 번호가 괜찮다.** 바닥(`PUBLISHED_MIGRATION_FLOOR`) 위의 번호는 PR에서 겹침 없음 · 세 자리 · base의 가장 큰 번호보다 큼만 본다(`scripts/check_migration_numbers.sh --base origin/track/engine`). PR CI의 `canonical track alignment` 잡이 GitHub의 병합 커밋에서 첫 부모(병합에 쓴 기준 끝)를 기준으로 매번 돌리고, 트랙 push 확인에서는 `--contiguous`도 붙인다(#7148).
 - **착륙 때 통합자가 빈 곳을 메운다.** 트랙을 합친 나무에서 `scripts/check_migration_numbers.sh --base origin/track/engine --contiguous`가 빨가면 `scripts/migration_number.sh move <옛 번호> <빈 번호>`로 옮긴 뒤 착륙한다.
 
 ## 완료·증거
