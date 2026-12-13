@@ -55,14 +55,18 @@
 //! "message_search"`). All sessions/devices of the same `member_id` share one
 //! bucket; other members and other surfaces are unaffected.
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_messaging::{
     active_workspace_role, clamp_search_limit, decode_search_cursor, encode_search_cursor,
-    is_channel_member, normalize_query, search_messages, SearchHit, SearchPage, SearchScope,
+    is_channel_member, normalize_query, search_messages_within, ChannelRestriction, SearchHit,
+    SearchPage, SearchScope,
 };
+use uuid::Uuid;
 
+use crate::dev_credential::DevCredential;
 use crate::dto::{SearchQuery, WorkspaceMessageSearchHitDto, WorkspaceMessageSearchResponse};
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, settle_db, workspace_scope, DbRejectable};
@@ -81,14 +85,47 @@ fn hit_dto(hit: &SearchHit) -> WorkspaceMessageSearchHitDto {
     }
 }
 
+/// The only query keys a developer token's search carries (ADR-0216 증보 D18 5 · D20).
+const DEV_SEARCH_QUERY_KEYS: [&str; 4] = ["q", "limit", "cursor", "channel"];
+
+/// 400 `dev_field_not_allowed` for a developer token's query naming any other key (spelled
+/// as sent: an encoded key is not decoded into an allowed one).
+fn dev_query_gate(raw: Option<&str>) -> Result<(), ApiError> {
+    let outside = raw
+        .unwrap_or("")
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .any(|pair| !DEV_SEARCH_QUERY_KEYS.contains(&pair.split('=').next().unwrap_or(pair)));
+    if outside {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "dev_field_not_allowed",
+            "a developer token may search only with q, limit, cursor and channel",
+        ));
+    }
+    Ok(())
+}
+
 /// `GET /v1/workspaces/{ws}/search/messages?q=&limit=&cursor=&channel=`
+///
+/// **A developer token (ADR-0216 증보 D17 L9 · D20)**: only the four keys above; a channel
+/// restriction narrows the searched range (an argument of the statement, sealed into the
+/// cursor), and a `channel=` outside it is the 404 a channel that does not exist gets.
 pub async fn messages(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     Path(workspace): Path<String>,
     Query(query): Query<SearchQuery>,
+    // ADR-0216 증보 D20: present only for a developer token, and only able to narrow.
+    dev_credential: Option<Extension<DevCredential>>,
+    RawQuery(raw_query): RawQuery,
 ) -> Result<Json<WorkspaceMessageSearchResponse>, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
+    if dev_credential.is_some() {
+        dev_query_gate(raw_query.as_deref())?;
+    }
+    let restricted_to: Option<Vec<Uuid>> =
+        dev_credential.and_then(|Extension(credential)| credential.channel_ids);
     let scope = query
         .scope()
         .map_err(|_| ApiError::bad_request("invalid channel id"))?;
@@ -99,7 +136,11 @@ pub async fn messages(
         None => None,
         Some(raw) => Some(
             decode_search_cursor(raw)
-                .and_then(|cursor| scope.accept_cursor(cursor))
+                .and_then(|cursor| {
+                    let restriction =
+                        ChannelRestriction::from_channel_ids(restricted_to.as_deref());
+                    scope.accept_cursor_within(restriction, cursor)
+                })
                 .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?,
         ),
     };
@@ -107,6 +148,7 @@ pub async fn messages(
     let outcome: DbRejectable<SearchPage> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                let restriction = ChannelRestriction::from_channel_ids(restricted_to.as_deref());
                 if active_workspace_role(conn, workspace_id, principal.member_id)
                     .await?
                     .is_none()
@@ -116,16 +158,19 @@ pub async fn messages(
                 // Layered over RLS and over the membership JOIN, not instead of
                 // them: those two decide what comes back, this one decides that
                 // an unreadable channel is a 404 rather than an empty page.
+                // A restricted token's channel outside its list is that same 404.
                 if let SearchScope::Channel(channel_id) = scope {
-                    if !is_channel_member(conn, channel_id, principal.member_id).await? {
+                    let member = is_channel_member(conn, channel_id, principal.member_id).await?;
+                    if !restriction.reaches(channel_id, member) {
                         return Ok(Err(ApiError::not_found("channel not found")));
                     }
                 }
-                Ok(Ok(search_messages(
+                Ok(Ok(search_messages_within(
                     conn,
                     workspace_id,
                     principal.member_id,
                     scope,
+                    restriction,
                     &needle,
                     cursor,
                     limit,
@@ -281,6 +326,23 @@ mod tests {
     }
 
     #[test]
+    fn a_developer_tokens_query_carries_the_four_keys_and_nothing_else() {
+        for allowed in [None, Some(""), Some("q=ab&limit=2&cursor=x&channel=")] {
+            assert!(dev_query_gate(allowed).is_ok(), "{allowed:?}");
+        }
+        for outside in [
+            "q=ab&muted=show",
+            "q=ab&Q=ab",
+            "%71=ab",
+            "q=ab&channel_ids=x",
+        ] {
+            let refused = dev_query_gate(Some(outside)).expect_err(outside);
+            assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+            assert_eq!(refused.code, Some("dev_field_not_allowed"), "{outside}");
+        }
+    }
+
+    #[test]
     fn search_route_mounts_rate_limit_and_stays_closed_to_narrow_credentials() {
         let ws = Uuid::new_v4();
         let path = format!("/v1/workspaces/{ws}/search/messages");
@@ -291,8 +353,8 @@ mod tests {
         );
         assert_eq!(
             momo_auth::dev_token::required_dev_scope("GET", "/v1/workspaces/{ws}/search/messages"),
-            None,
-            "developer tokens must not reach message search while dev:search is reserved"
+            Some("dev:search"),
+            "a developer token reaches message search with dev:search alone (증보 D17 L9)"
         );
         assert!(
             !momo_auth::push_fetch_route_allowed("GET", &path, ws),
