@@ -50305,6 +50305,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "업무를 찾을 수 없어요."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -50345,6 +50357,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 시도"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "행동"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "질문"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "오류"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "사람의 말"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "답"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "생각"
     }
   ],
   "workItems.field.assignee": [
@@ -51265,6 +51313,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "상태 바꾸기"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "완료 · 취소는 담당자나 홈 채널 안의 관리자만 할 수 있어요."
     }
   ],
   "workItems.tab.mine": [

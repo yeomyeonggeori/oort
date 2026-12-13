@@ -6618,6 +6618,8 @@ export const messageKeys = [
   "workItems.create.titleField",
   "workItems.create.titleLabel",
   "workItems.detail.crumbLabel",
+  "workItems.detail.notFound",
+  "workItems.detail.saveFailed",
   "workItems.dot.approvalRequested",
   "workItems.dot.inProgress",
   "workItems.empty.mine",
@@ -6625,6 +6627,12 @@ export const messageKeys = [
   "workItems.error.load",
   "workItems.error.loadPull",
   "workItems.error.retry",
+  "workItems.event.action",
+  "workItems.event.elicitation",
+  "workItems.event.error",
+  "workItems.event.prompt",
+  "workItems.event.response",
+  "workItems.event.thought",
   "workItems.field.assignee",
   "workItems.field.assigneeNone",
   "workItems.field.channel",
@@ -6732,6 +6740,7 @@ export const messageKeys = [
   "workItems.state.cancelled",
   "workItems.status.cancel",
   "workItems.status.change",
+  "workItems.status.closeRule",
   "workItems.tab.mine",
   "workItems.tab.team",
   "workItems.write.closed",
@@ -15963,6 +15972,8 @@ export const argumentSpecs = {
   "workItems.detail.crumbLabel": {
     "number": "string"
   },
+  "workItems.detail.notFound": {},
+  "workItems.detail.saveFailed": {},
   "workItems.dot.approvalRequested": {},
   "workItems.dot.inProgress": {},
   "workItems.empty.mine": {},
@@ -15970,6 +15981,12 @@ export const argumentSpecs = {
   "workItems.error.load": {},
   "workItems.error.loadPull": {},
   "workItems.error.retry": {},
+  "workItems.event.action": {},
+  "workItems.event.elicitation": {},
+  "workItems.event.error": {},
+  "workItems.event.prompt": {},
+  "workItems.event.response": {},
+  "workItems.event.thought": {},
   "workItems.field.assignee": {},
   "workItems.field.assigneeNone": {},
   "workItems.field.channel": {},
@@ -16148,6 +16165,7 @@ export const argumentSpecs = {
   "workItems.state.cancelled": {},
   "workItems.status.cancel": {},
   "workItems.status.change": {},
+  "workItems.status.closeRule": {},
   "workItems.tab.mine": {},
   "workItems.tab.team": {},
   "workItems.write.closed": {},
@@ -22970,6 +22988,8 @@ export interface MessageArgs {
   "workItems.create.titleField": Record<string, never>;
   "workItems.create.titleLabel": Record<string, never>;
   "workItems.detail.crumbLabel": { number: string };
+  "workItems.detail.notFound": Record<string, never>;
+  "workItems.detail.saveFailed": Record<string, never>;
   "workItems.dot.approvalRequested": Record<string, never>;
   "workItems.dot.inProgress": Record<string, never>;
   "workItems.empty.mine": Record<string, never>;
@@ -22977,6 +22997,12 @@ export interface MessageArgs {
   "workItems.error.load": Record<string, never>;
   "workItems.error.loadPull": Record<string, never>;
   "workItems.error.retry": Record<string, never>;
+  "workItems.event.action": Record<string, never>;
+  "workItems.event.elicitation": Record<string, never>;
+  "workItems.event.error": Record<string, never>;
+  "workItems.event.prompt": Record<string, never>;
+  "workItems.event.response": Record<string, never>;
+  "workItems.event.thought": Record<string, never>;
   "workItems.field.assignee": Record<string, never>;
   "workItems.field.assigneeNone": Record<string, never>;
   "workItems.field.channel": Record<string, never>;
@@ -23084,6 +23110,7 @@ export interface MessageArgs {
   "workItems.state.cancelled": Record<string, never>;
   "workItems.status.cancel": Record<string, never>;
   "workItems.status.change": Record<string, never>;
+  "workItems.status.closeRule": Record<string, never>;
   "workItems.tab.mine": Record<string, never>;
   "workItems.tab.team": Record<string, never>;
   "workItems.write.closed": Record<string, never>;

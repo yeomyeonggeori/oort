@@ -8913,6 +8913,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "找不到该工作项。"
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能保存更改，请重试。"
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -8953,6 +8965,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重试"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "操作"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "提问"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "错误"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "留言"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "思考"
     }
   ],
   "workItems.field.assignee": [
@@ -9841,6 +9889,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "更改状态"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "只有负责人或所属频道内的管理员可以完成或取消。"
     }
   ],
   "workItems.tab.mine": [

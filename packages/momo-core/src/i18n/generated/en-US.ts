@@ -54382,6 +54382,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Work item not found."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't save the change. Try again."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -54422,6 +54434,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Try again"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Action"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Question"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Error"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Note"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Answer"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Thought"
     }
   ],
   "workItems.field.assignee": [
@@ -55323,6 +55371,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Change status"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Only the assignee or an admin in the home channel can complete or cancel."
     }
   ],
   "workItems.tab.mine": [

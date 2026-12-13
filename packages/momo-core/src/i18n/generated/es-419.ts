@@ -9510,6 +9510,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "No se encontró el trabajo."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar el cambio. Inténtalo de nuevo."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -9550,6 +9562,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reintentar"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Acción"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Pregunta"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Error"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Nota"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Respuesta"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Pensamiento"
     }
   ],
   "workItems.field.assignee": [
@@ -10426,6 +10474,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar estado"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Solo la persona responsable o un admin del canal puede completar o cancelar."
     }
   ],
   "workItems.tab.mine": [
