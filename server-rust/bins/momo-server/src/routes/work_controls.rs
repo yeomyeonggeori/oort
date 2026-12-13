@@ -423,6 +423,37 @@ async fn create_in_tx(conn: &mut PgConnection, input: CreateInput) -> Rejectable
         }
     }
 
+    // #7238 (ADR-0188 §8.14 X4) — Grok Build and Antigravity run only on their
+    // owner's own member host: a shared host refuses a spawn of one (or an
+    // `input` to its session) whatever the Claude opt-in says. Before the
+    // auto-approval question and the first write, like the Claude gate below.
+    if input.kind == KIND_SPAWN || input.kind == KIND_INPUT {
+        let asked_tool = match (input.kind, tool, input.session_id) {
+            (KIND_SPAWN, Some(tool), _) => Some(tool.to_string()),
+            (_, _, Some(session_id)) => {
+                work_session_tool_in_tx(conn, input.workspace_id, session_id).await?
+            }
+            _ => None,
+        };
+        if let Some(asked_tool) = asked_tool {
+            if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+                conn,
+                input.workspace_id,
+                input.target_host_id,
+                input.agent_member_id,
+                &asked_tool,
+            )
+            .await?
+            {
+                return Ok(Err(ApiError::coded(
+                    StatusCode::FORBIDDEN,
+                    momo_t3::work_control::REFUSAL_PERSONAL_HOST_ONLY_TOOL,
+                    momo_t3::work_control::PERSONAL_HOST_ONLY_TOOL_MESSAGE,
+                )));
+            }
+        }
+    }
+
     // #3431 (ADR-0193 D18) — a shared host (workspace-scoped or cloud) never
     // runs Claude Code for an agent's request while the Claude opt-in is off:
     // the Claude login on that machine may be somebody else's, and any channel
