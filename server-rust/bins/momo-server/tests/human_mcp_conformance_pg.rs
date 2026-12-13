@@ -704,6 +704,8 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_read",
         "oort_me_post",
         "oort_me_inbox",
+        "oort_me_dm_open",
+        "oort_me_members",
     ];
     let read_only_tools = [
         "oort_me_whoami",
@@ -740,7 +742,7 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
                 }
                 assert_eq!(
                     hints["readOnlyHint"],
-                    json!(name != "oort_me_post"),
+                    json!(!["oort_me_post", "oort_me_dm_open"].contains(&name)),
                     "{name}"
                 );
                 assert_eq!(hints["destructiveHint"], json!(false), "{name}");
@@ -2070,5 +2072,328 @@ async fn claude_codes_own_handshake_is_admitted_directly_and_its_extra_client_in
     assert!(
         !everything.contains(CANARY),
         "the audit holds the extras: {everything}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0216 증보 D22 · D28 — open a DM, the narrowed roster (L12 · L19)
+// ---------------------------------------------------------------------------
+
+/// How many 1:1 DM rooms hold both `a` and `b`.
+async fn dm_rooms_between(w: &World, a: Uuid, b: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM channel c WHERE c.workspace_id = $1 AND c.kind = 'dm' \
+           AND EXISTS (SELECT 1 FROM membership m WHERE m.channel_id = c.id AND m.member_id = $2) \
+           AND EXISTS (SELECT 1 FROM membership m WHERE m.channel_id = c.id AND m.member_id = $3)",
+    )
+    .bind(w.ws)
+    .bind(a)
+    .bind(b)
+    .fetch_one(&w.su)
+    .await
+    .expect("count DM rooms")
+}
+
+/// 증보 D22 · D25 · R27 · R33 (the audit half): the tool and the REST row open the same room and
+/// answer the same body; a second call finds it (200, `created: false`), spends no cap and writes
+/// no audit row; a person and an agent are both reachable; a self-DM is 400 and a stranger 404
+/// exactly as REST says; a key beside `memberId` is 400 with nothing stored (the app session's
+/// same body is served — the gate is the token's alone); the eleventh state change in an hour is a
+/// 429 with nothing stored and no row, a find still works then, and the app session is not capped;
+/// every state change leaves exactly one `dm.opened_via_dev` row naming the room and the token.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R27 · R33)"]
+async fn a_connection_opens_one_room_per_person_caps_new_rooms_and_audits_only_changes() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let (card_id, card) = s.w.card_row(s.holder.id, &DEV_SCOPES, None).await;
+    let audit = "dm.opened_via_dev";
+
+    // A new room through the tool, then the REST row finds it, then the tool finds it again.
+    let made =
+        s.w.tool(&card, "oort_me_dm_open", json!({"memberId": s.third.id}))
+            .await;
+    assert!(!made.is_error, "{made:?}");
+    assert_eq!(made.structured["created"], json!(true));
+    let room = made.structured["channel"]["id"].clone();
+    let rest =
+        s.w.rest(
+            Method::POST,
+            "dms",
+            &card,
+            Some(&json!({"memberId": s.third.id})),
+        )
+        .await;
+    assert_eq!(rest.status, 200, "{rest:?}");
+    assert_eq!(
+        rest.json()["channel"]["id"],
+        room,
+        "the same room comes back"
+    );
+    let found =
+        s.w.tool(&card, "oort_me_dm_open", json!({"memberId": s.third.id}))
+            .await;
+    assert_eq!(
+        found.structured,
+        rest.json(),
+        "the tool's body is the REST row's"
+    );
+    assert_eq!(dm_rooms_between(&s.w, s.holder.id, s.third.id).await, 1);
+    assert_eq!(audit_rows_of(&s.w, audit).await, 1, "a find writes no row");
+    let row: (Option<Uuid>, Option<Uuid>, Option<Uuid>, Value) = sqlx::query_as(
+        "SELECT target_id, via_token_id, subject_member_id, detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = $2",
+    )
+    .bind(s.w.ws)
+    .bind(audit)
+    .fetch_one(&s.w.su)
+    .await
+    .expect("the audit row");
+    assert_eq!(
+        row.0.map(|id| id.to_string()),
+        room.as_str().map(str::to_string)
+    );
+    assert_eq!(row.1, Some(card_id));
+    assert_ne!(row.2, Some(s.third.id), "the counterpart is not recorded");
+    assert_eq!(row.3, json!({}));
+
+    // Refusals are the REST row's own.
+    for (target, status) in [(s.holder.id, 400), (Uuid::new_v4(), 404)] {
+        let refused =
+            s.w.tool(&card, "oort_me_dm_open", json!({"memberId": target}))
+                .await;
+        let rest =
+            s.w.rest(
+                Method::POST,
+                "dms",
+                &card,
+                Some(&json!({"memberId": target})),
+            )
+            .await;
+        assert_eq!(rest.status, status, "{rest:?}");
+        assert!(refused.is_error);
+        assert_eq!(refused.structured, refusal_of(&rest));
+    }
+
+    // A key beside memberId: refused for the token, nothing stored; the same body from the
+    // person's session is served.
+    let extra = json!({"memberId": s.colleague.id, "name": "x"});
+    let refused = s.w.rest(Method::POST, "dms", &card, Some(&extra)).await;
+    assert_eq!(refused.status, 400, "{refused:?}");
+    assert_eq!(refused.json()["error"]["code"], "dev_field_not_allowed");
+    assert_eq!(dm_rooms_between(&s.w, s.holder.id, s.colleague.id).await, 0);
+    let served =
+        s.w.rest(Method::POST, "dms", &s.holder.jwt, Some(&extra))
+            .await;
+    assert_eq!(served.status, 201, "{served:?}");
+
+    // The cap: an agent and eight more people make ten changes this hour (the first room above
+    // was one); the next new person is refused and nothing is stored.
+    let agent = seed_managed_agent(&s.w.su, s.w.ws, s.holder.id, "달무리봇").await;
+    let opened =
+        s.w.tool(&card, "oort_me_dm_open", json!({"memberId": agent.id}))
+            .await;
+    assert_eq!(opened.structured["created"], json!(true), "{opened:?}");
+    for n in 0..8 {
+        let person = s.w.person("member", &format!("동료{n:02}")).await;
+        let reply =
+            s.w.rest(
+                Method::POST,
+                "dms",
+                &card,
+                Some(&json!({"memberId": person.id})),
+            )
+            .await;
+        assert_eq!(reply.status, 201, "{n}: {reply:?}");
+    }
+    assert_eq!(audit_rows_of(&s.w, audit).await, 10);
+    let late = s.w.person("member", "늦은동료").await;
+    let capped =
+        s.w.rest(
+            Method::POST,
+            "dms",
+            &card,
+            Some(&json!({"memberId": late.id})),
+        )
+        .await;
+    assert_eq!(capped.status, 429, "{capped:?}");
+    assert!(capped.retry_after() >= 1);
+    let capped_tool =
+        s.w.call(&card, "oort_me_dm_open", json!({"memberId": late.id}))
+            .await;
+    assert_eq!(capped_tool.status, 429, "{capped_tool:?}");
+    assert_eq!(dm_rooms_between(&s.w, s.holder.id, late.id).await, 0);
+    assert_eq!(
+        audit_rows_of(&s.w, audit).await,
+        10,
+        "a refusal writes no row"
+    );
+    // Restoring a seat the holder left is a change too: refused now, and the seat stays left.
+    sqlx::query(
+        "UPDATE membership SET left_at = now() WHERE channel_id = $1::uuid AND member_id = $2",
+    )
+    .bind(room.as_str().expect("room id"))
+    .bind(s.holder.id)
+    .execute(&s.w.su)
+    .await
+    .expect("leave the room");
+    let restore =
+        s.w.rest(
+            Method::POST,
+            "dms",
+            &card,
+            Some(&json!({"memberId": s.third.id})),
+        )
+        .await;
+    assert_eq!(restore.status, 429, "{restore:?}");
+    let still_left: bool = sqlx::query_scalar(
+        "SELECT left_at IS NOT NULL FROM membership WHERE channel_id = $1::uuid AND member_id = $2",
+    )
+    .bind(room.as_str().expect("room id"))
+    .bind(s.holder.id)
+    .fetch_one(&s.w.su)
+    .await
+    .expect("the seat");
+    assert!(still_left, "a refused restore wrote nothing");
+    sqlx::query(
+        "UPDATE membership SET left_at = NULL WHERE channel_id = $1::uuid AND member_id = $2",
+    )
+    .bind(room.as_str().expect("room id"))
+    .bind(s.holder.id)
+    .execute(&s.w.su)
+    .await
+    .expect("rejoin the room");
+    // A find is not a change, so it is still served; the person's own session is not capped.
+    let again =
+        s.w.tool(&card, "oort_me_dm_open", json!({"memberId": s.third.id}))
+            .await;
+    assert!(!again.is_error, "{again:?}");
+    let session =
+        s.w.rest(
+            Method::POST,
+            "dms",
+            &s.holder.jwt,
+            Some(&json!({"memberId": late.id})),
+        )
+        .await;
+    assert_eq!(session.status, 201, "{session:?}");
+    assert_eq!(audit_rows_of(&s.w, audit).await, 10);
+}
+
+/// 증보 D28 · R31: the roster a connection reads holds exactly the allowed keys per kind and no
+/// suspended person — through REST and the tool alike (same body) — while the person's own session
+/// still gets the app's full rows (`channelIds`, `workspaceId`, `status`: the control that the
+/// narrowing, not the data, removes them). A query key beyond `kind` · `limit` is 400, the
+/// `…/members` alias is closed, the roster budget is one counter for REST and MCP, and once the
+/// holder is a guest neither tool is listed and both rows are refused.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R31)"]
+async fn the_roster_a_connection_reads_is_narrowed_to_the_allowed_keys_and_is_the_rest_body() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let card = s.full_card().await;
+    let agent = seed_managed_agent(&s.w.su, s.w.ws, s.holder.id, "명부봇").await;
+    let gone = s.w.person("member", "쉬는동료").await;
+    sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
+        .bind(gone.id)
+        .execute(&s.w.su)
+        .await
+        .expect("suspend");
+
+    let human_keys = names(&["id", "kind", "displayName", "handle", "role"]);
+    let agent_extra = names(&["tagline", "roleLabel", "paused"]);
+    let rest = s.w.get(&card, "roster").await;
+    assert_eq!(rest.status, 200, "{rest:?}");
+    let body = rest.json();
+    let members = body["members"].as_array().expect("members");
+    let ids: BTreeSet<String> = members
+        .iter()
+        .map(|m| m["id"].as_str().unwrap().to_string())
+        .collect();
+    assert!(ids.contains(&agent.id.to_string()) && ids.contains(&s.third.id.to_string()));
+    assert!(!ids.contains(&gone.id.to_string()), "no suspended person");
+    for member in members {
+        let keys: BTreeSet<String> = member.as_object().expect("row").keys().cloned().collect();
+        if member["kind"] == "agent" {
+            assert!(
+                keys.is_superset(&human_keys) && keys.contains("paused"),
+                "{member}"
+            );
+            assert!(
+                keys.difference(&human_keys)
+                    .all(|k| agent_extra.contains(k)),
+                "{member}"
+            );
+        } else {
+            assert_eq!(keys, human_keys, "{member}");
+        }
+    }
+    let tool = s.w.tool(&card, "oort_me_members", json!({})).await;
+    assert_eq!(tool.structured, body, "the tool's body is the REST row's");
+    let agents_rest = s.w.get(&card, "roster?kind=agent").await.json();
+    let agents_tool =
+        s.w.tool(&card, "oort_me_members", json!({"kind": "agent"}))
+            .await;
+    assert_eq!(agents_tool.structured, agents_rest);
+    assert!(agents_rest["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|m| m["kind"] == "agent"));
+
+    // The control: the person's session reads the app's full rows from the same data.
+    let app = s.w.get(&s.holder.jwt, "roster").await.json();
+    let app_row = &app["members"].as_array().expect("members")[0];
+    for key in ["channelIds", "workspaceId", "status", "channelCount"] {
+        assert!(app_row.get(key).is_some(), "app row lacks {key}: {app_row}");
+    }
+
+    // Asking for more is refused; the alias is closed. Calls so far on the budget: 4 + 1 here.
+    let asked = s.w.get(&card, "roster?include=suspended").await;
+    assert_eq!(asked.status, 400, "{asked:?}");
+    assert_eq!(asked.json()["error"]["code"], "dev_field_not_allowed");
+    assert_eq!(s.w.get(&card, "members").await.status, 403);
+    for _ in 0..5 {
+        assert_eq!(s.w.get(&card, "roster").await.status, 200);
+    }
+    let over = s.w.get(&card, "roster").await;
+    assert_eq!(over.status, 429, "the eleventh read: {over:?}");
+    assert_eq!(
+        s.w.call(&card, "oort_me_members", json!({})).await.status,
+        429
+    );
+
+    // A guest's connection: neither tool, both rows refused.
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.w.ws)
+    .bind(s.holder.id)
+    .execute(&s.w.su)
+    .await
+    .expect("demote");
+    let listed = tool_names(&s.w.list(&card, Era::Legacy).await.json());
+    assert!(
+        !listed.contains("oort_me_members") && !listed.contains("oort_me_dm_open"),
+        "{listed:?}"
+    );
+    assert!(
+        listed.contains("oort_me_read"),
+        "the guest still reads: {listed:?}"
+    );
+    assert_eq!(s.w.get(&card, "roster?limit=1").await.status, 403);
+    let dm =
+        s.w.rest(
+            Method::POST,
+            "dms",
+            &card,
+            Some(&json!({"memberId": s.third.id})),
+        )
+        .await;
+    assert_eq!(dm.status, 403, "{dm:?}");
+    assert_eq!(
+        s.w.get(&card, "channels").await.status,
+        200,
+        "reading is still served"
     );
 }

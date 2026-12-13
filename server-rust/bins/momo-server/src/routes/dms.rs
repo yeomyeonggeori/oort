@@ -30,14 +30,16 @@ use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{
-    active_workspace_role, commit_group_dm_in_tx, list_direct_messages, normalize_group_dm_name,
-    open_direct_message_in_tx, prepare_group_dm_in_tx, rename_group_dm_in_tx,
-    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
-    DirectMessage, GroupDmCapExceeded, OpenedDirectMessage, PreparedGroupDm, RenamedGroupDm,
+    active_workspace_role, commit_group_dm_in_tx, direct_message_open_changes_state_in_tx,
+    list_direct_messages, normalize_group_dm_name, open_direct_message_in_tx,
+    prepare_group_dm_in_tx, rename_group_dm_in_tx, validate_client_request_id,
+    validate_direct_message_target, validate_group_dm_recipient_count, DirectMessage,
+    GroupDmCapExceeded, OpenedDirectMessage, PreparedGroupDm, RenamedGroupDm,
 };
 use serde_json::{json, Value};
 
 use crate::auth::FullPersonSession;
+use crate::dev_credential::DevCredential;
 use crate::dto::{
     ChannelDto, CreateGroupDirectMessageRequest, CreateGroupDirectMessageResponse,
     GroupDmAgentRequestDto, OpenDirectMessageRequest, OpenDirectMessageResponse,
@@ -56,6 +58,9 @@ const CREATE_HUMAN_ONLY: &str = "creating a group DM requires a human bearer";
 const RENAME_HUMAN_ONLY: &str = "renaming a group DM requires a human bearer";
 const AUDIT_GROUP_DM_CREATED: &str = "dm.group.created";
 const AUDIT_GROUP_DM_RENAMED: &str = "dm.group.renamed";
+/// ADR-0216 증보 D22 · D25: a developer token changed DM state (a new room, an archived room
+/// restored, a left seat restored). The room and the token only — no counterpart, no text.
+const AUDIT_DM_OPENED_VIA_DEV: &str = "dm.opened_via_dev";
 const GROUP_DM_AGENT_NOT_CALLABLE_CODE: &str = "group_dm_agent_not_callable";
 const GROUP_DM_AGENT_NOT_CALLABLE_MESSAGE: &str =
     "one or more selected agents cannot be invited to this conversation";
@@ -208,16 +213,39 @@ pub async fn list(
 }
 
 /// `POST /v1/workspaces/{ws}/dms` — open (or find) the 1:1 DM with `memberId`.
+///
+/// **A developer token (ADR-0216 증보 D17 L12 · D22)**: the body is `memberId` alone (any other
+/// key is 400 `dev_field_not_allowed`, nothing stored); a token limited to chosen channels is
+/// refused; a call that changes state spends the per-token new-DM cap first (429, nothing
+/// written) and leaves one audit row; a call that only finds an open room spends and writes
+/// neither.
 pub async fn open(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     Path(workspace): Path<String>,
+    dev_credential: Option<Extension<DevCredential>>,
     Json(request): Json<OpenDirectMessageRequest>,
-) -> Result<impl IntoResponse, ApiError> {
+) -> Result<(StatusCode, Json<OpenDirectMessageResponse>), ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
+    let dev = dev_credential.map(|Extension(credential)| credential);
+    if let Some(credential) = dev.as_ref() {
+        if !request.other_keys.is_empty() {
+            return Err(ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "dev_field_not_allowed",
+                "a developer token may open a direct message only with memberId",
+            ));
+        }
+        if credential.is_channel_restricted() {
+            return Err(ApiError::forbidden(
+                "a connection limited to chosen channels cannot open a direct message",
+            ));
+        }
+    }
     let target_id = request.member_id;
     validate_direct_message_target(principal.member_id, target_id)
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    let dev_token_id = dev.as_ref().map(|credential| credential.token_id);
 
     // Authorization and the write share one transaction, like Swift's
     // `withTenantTransaction` block: a caller removed from the workspace
@@ -231,13 +259,45 @@ pub async fn open(
                 {
                     return Ok(Err(not_a_workspace_member()));
                 }
+                // 증보 D22: judged before any write, so a refusal stores nothing.
+                let mut changes_state = false;
+                if let Some(token_id) = dev_token_id {
+                    changes_state = direct_message_open_changes_state_in_tx(
+                        conn,
+                        workspace_id,
+                        principal.member_id,
+                        target_id,
+                    )
+                    .await?;
+                    if changes_state {
+                        if let Err(retry) = crate::dev_access::spend_new_dm_budget(token_id) {
+                            return Ok(Err(ApiError::new(
+                                StatusCode::TOO_MANY_REQUESTS,
+                                "rate limit exceeded",
+                            )
+                            .with_retry_after(retry)));
+                        }
+                    }
+                }
                 match open_direct_message_in_tx(conn, workspace_id, principal.member_id, target_id)
                     .await?
                 {
                     OpenedDirectMessage::TargetNotFound => Ok(Err(ApiError::not_found(
                         "active workspace member not found",
                     ))),
-                    OpenedDirectMessage::Opened { channel, created } => Ok(Ok((channel, created))),
+                    OpenedDirectMessage::Opened { channel, created } => {
+                        if changes_state {
+                            write_audit(
+                                conn,
+                                &AuditEntry::new(workspace_id, AUDIT_DM_OPENED_VIA_DEV)
+                                    .by(principal.member_id)
+                                    .target("channel", channel.id)
+                                    .via_token(dev_token_id),
+                            )
+                            .await?;
+                        }
+                        Ok(Ok((channel, created)))
+                    }
                 }
             })
         })

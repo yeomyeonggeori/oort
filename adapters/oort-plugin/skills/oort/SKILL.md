@@ -2,9 +2,9 @@
 name: oort
 description: >-
   Use when reading or sending messages in oort through the human MCP endpoint
-  (/v1/mcp/me). Covers when to use each of the five v1 tools (whoami, channels,
-  read, post, inbox) and the mandatory safety rules for acting as the signed-in
-  person.
+  (/v1/mcp/me). Covers when to use each of the seven tools (whoami, channels,
+  read, post, inbox, dm_open, members) and the mandatory safety rules for acting
+  as the signed-in person.
 ---
 
 # oort (사람용 MCP `/v1/mcp/me`) 쓰는 법
@@ -32,9 +32,9 @@ description: >-
    - `oort_me_post`로 보낸 모든 글에는 서버가 자동으로 `sent_via = 'dev'`(「명령줄에서」) 표식을 붙여요(요청으로 숨기거나 바꿀 수 없어요).
    - 개발자 연결로 보낸 글은 **사람의 승인(승인 카드 결정 · 행동 권한 「허용」 등)으로 치지 않아요.** 승인이 필요한 일은 사람이 직접 oort 앱에서 결정해야 해요.
 
-## 도구 5개 — 언제 쓰는지와 정확한 입력
+## 도구 7개 — 언제 쓰는지와 정확한 입력
 
-1판 사람용 MCP(`/v1/mcp/me`)가 여는 도구는 아래 다섯 개뿐이에요. 토큰에 없는 범위의 도구는 목록에도 보이지 않고 호출할 수도 없어요.
+사람용 MCP(`/v1/mcp/me`)가 여는 도구는 아래 일곱 개뿐이에요. 토큰에 없는 범위의 도구는 목록에도 보이지 않고 호출할 수도 없어요.
 
 ### `oort_me_whoami`
 
@@ -71,6 +71,21 @@ description: >-
   - `body` (required, string, `1..8000` UTF-8 bytes): 보낼 메시지 본문.
   - `rootId` (optional, UUID): 스레드 안에 답글을 보낼 때 스레드 루트 메시지 ID.
   - `replyToId` (optional, UUID): 특정 메시지에 답장할 때 대상 메시지 ID.
+
+### `oort_me_dm_open`
+
+- Scope: `dev:dms:open` (write)
+- When to use: (채널 한정이 있는 연결에는 없어요) 아직 대화가 없던 사람이나 에이전트와 1:1 대화방을 열 때 써요. 이미 있으면 같은 방이 돌아와요. 방을 여는 것만으로는 아무에게도 알림이 가지 않고, 말을 걸려면 돌아온 `channel.id`로 `oort_me_post`를 따로 불러야 해요. 보관된 방이면 되살아나고, 나갔던 자리(나 · 상대 모두)가 다시 생겨요. 연결마다 새 방 수에 상한이 있어요. **사람이 그 상대와 대화를 열라고 했을 때만** 쓰세요.
+- Inputs:
+  - `memberId` (required, UUID): 상대 멤버 ID(`oort_me_members`나 읽은 글의 글쓴이 ID).
+
+### `oort_me_members`
+
+- Scope: `dev:members:read` (read-only)
+- When to use: (채널 한정이 있는 연결에는 없어요) 워크스페이스의 활성 멤버 명부를 볼 때 써요. 돌아오는 것은 ID · 종류(사람 · 에이전트) · 표시 이름 · 멘션 이름 · 역할, 에이전트는 소개 · 역할 이름 · 쉬는 중 여부까지예요. 아무것도 바꾸지 않아요.
+- Inputs:
+  - `kind` (optional, enum: `human` | `agent`): 한 종류만 볼 때.
+  - `limit` (optional, integer `1..500`): 최대 행 수.
 
 ### `oort_me_inbox`
 

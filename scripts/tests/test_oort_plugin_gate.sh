@@ -142,12 +142,12 @@ text = text.replace(
     "pub const TOOL_INBOX: &str = \"oort_me_inbox\";\npub const TOOL_SEARCH: &str = \"oort_me_search\";",
 )
 text = text.replace(
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 5] = [",
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 6] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 7] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 8] = [",
 )
 text = text.replace(
-    "        inbox_schema,\n    ),\n];",
-    "        inbox_schema,\n    ),\n    ToolDescriptor::for_human(\n        TOOL_SEARCH,\n        \"Search\",\n        \"Search\",\n        SCOPE_IDENTITY,\n        whoami_schema,\n    ),\n];",
+    "        members_schema,\n    ),\n];",
+    "        members_schema,\n    ),\n    ToolDescriptor::for_human(\n        TOOL_SEARCH,\n        \"Search\",\n        \"Search\",\n        SCOPE_IDENTITY,\n        whoami_schema,\n    ),\n];",
 )
 p.write_text(text, encoding="utf-8")
 ' "$d/human.rs"
