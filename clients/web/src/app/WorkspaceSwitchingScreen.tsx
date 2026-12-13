@@ -9,6 +9,7 @@ import {
 import { Button } from "@/design/ui/button";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { WorkspaceRail } from "@/features/sidebar/WorkspaceRail";
+import { useIdleWorkspaceStates } from "@/features/sidebar/useIdleWorkspaceStates";
 import { AddWorkspaceOpenContext } from "@/features/workspace/useAddWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { IS_TAURI } from "@/lib/env";
@@ -35,6 +36,8 @@ export function WorkspaceSwitchingScreen({
   onReturnPrevious: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  // 전환 중에도 다른 쉬는 타일의 표지는 이어 선다(사이드바와 같은 확인기 하나, #7200). 목적지 타일은 지금 타일이라 표지가 없다.
+  const idleStateOf = useIdleWorkspaceStates();
   const railAccounts = useSyncExternalStore(
     subscribeSession,
     getRailAccountsSnapshot,
@@ -92,6 +95,7 @@ export function WorkspaceSwitchingScreen({
               });
             }}
             active={null}
+            idleStateOf={idleStateOf}
           />
         </AddWorkspaceOpenContext.Provider>
         <div
@@ -100,6 +104,18 @@ export function WorkspaceSwitchingScreen({
           className="sidebar-list flex h-full w-full min-w-0 flex-col"
         >
           <Skeleton ready={false} rows={5} className="p-2" />
+          {/* 사용자 줄 자리(#7188): 셸의 프로필 줄과 같은 그릇 · 높이(아바타 32 + 두 줄)로 비워 둔다. 이름 · 글자 0. */}
+          <div className="safe-area-bottom mt-auto">
+            <div className="flex items-center gap-1 pt-2" data-testid="workspace-switching-profile-slot">
+              <span className="sidebar-row tap-target min-w-0 flex-1 py-2">
+                <span className="size-8 shrink-0 rounded-full bg-surface-hover" />
+                <span className="invisible flex min-w-0 flex-1 flex-col">
+                  <span className="font-semibold">{"\u00a0"}</span>
+                  <span className="text-meta">{"\u00a0"}</span>
+                </span>
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 

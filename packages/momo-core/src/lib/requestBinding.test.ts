@@ -12,6 +12,7 @@ import {
   fetchMemberAvatar,
   fetchRealtimeToken,
   leaveHuddleOnPageExit,
+  leaveWorkspaceAs,
   refreshSessionOutcome,
 } from "./api";
 import { AccountOriginRefused } from "./accountSet";
@@ -85,6 +86,7 @@ const readSites: Array<[string, () => Promise<unknown>]> = [
   ["첨부 내용 받기", () => fetchAttachmentContent(WS, "c1", "f1")],
   ["아바타 받기", () => fetchMemberAvatar(`/v1/workspaces/${WS}/members/m1/avatar/content`)],
   ["실시간 토큰 콜백", () => fetchRealtimeToken()],
+  ["칸의 나가기(leaveWorkspaceAs)", () => leaveWorkspaceAs(session(), WS)],
 ];
 
 describe("I-1 — a token never leaves for another origin", () => {
