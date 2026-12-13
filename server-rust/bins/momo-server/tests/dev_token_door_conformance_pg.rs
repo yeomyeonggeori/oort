@@ -80,11 +80,11 @@ use uuid::Uuid;
 // the oracles — written here, independently of the code under test
 // ---------------------------------------------------------------------------
 
-/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L12 · L19, as the ADRs state them. The tests compare the code's
+/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L9 · L12 · L19, as the ADRs state them. The tests compare the code's
 /// `DEV_ROUTE_TABLE` to THIS list, and classify every pair of the sweeps by THIS list — never
 /// by asking `required_dev_scope` — so a pair added to (or dropped from) the table is a red
 /// test, not a moved expectation.
-const TABLE: [(&str, &str, &str); 10] = [
+const TABLE: [(&str, &str, &str); 11] = [
     ("GET", "/v1/workspaces/{ws}/dev-access/self", "dev:identity"),
     (
         "DELETE",
@@ -109,7 +109,8 @@ const TABLE: [(&str, &str, &str); 10] = [
     ),
     ("GET", "/v1/workspaces/{ws}/inbox", "dev:inbox:read"),
     ("POST", "/v1/mcp/me", "dev:identity"),
-    // 증보 D17 L12 · L19
+    // 증보 D17 L9 · L12 · L19
+    ("GET", "/v1/workspaces/{ws}/search/messages", "dev:search"),
     ("POST", "/v1/workspaces/{ws}/dms", "dev:dms:open"),
     ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
 ];
@@ -663,7 +664,7 @@ fn the_closed_table_is_exactly_the_eight_pairs_the_adr_names() {
         .collect();
     assert_eq!(
         in_code, in_adr,
-        "DEV_ROUTE_TABLE must be exactly ADR-0216 D4's L1–L8 and 증보 D17's L12 · L19"
+        "DEV_ROUTE_TABLE must be exactly ADR-0216 D4's L1–L8 and 증보 D17's L9 · L12 · L19"
     );
     assert_eq!(DEV_ROUTE_TABLE.len(), TABLE.len(), "no duplicated row");
 }
@@ -2262,6 +2263,7 @@ async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
                 "oort_me_read".to_string(),
                 "oort_me_post".to_string(),
                 "oort_me_inbox".to_string(),
+                "oort_me_search".to_string(),
                 "oort_me_dm_open".to_string(),
                 "oort_me_members".to_string(),
             ]),
@@ -2700,11 +2702,11 @@ async fn a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is
         0,
         "a refusal writes nothing under the token"
     );
-    // L1–L7, L12 and L19 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me` (and brings its own tests).
+    // L1–L7, L9, L12 and L19 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me` (and brings its own tests).
     let l8_mounted = mounted.iter().any(|route| route.template == L8_TEMPLATE);
     assert_eq!(
         sweep.table_pairs.len(),
-        9 + usize::from(l8_mounted),
+        10 + usize::from(l8_mounted),
         "the table's pairs that the router mounts"
     );
 
@@ -2762,6 +2764,11 @@ async fn a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is
         200,
         "L7"
     );
+    let search = w
+        .http
+        .get(&ws_path(ws, "/search/messages?q=달무리"), bearer)
+        .await;
+    assert_eq!(search.status, 200, "L9: {}", search.text());
     let roster = w.http.get(&ws_path(ws, "/roster"), bearer).await;
     assert_eq!(roster.status, 200, "L19: {}", roster.text());
     assert!(

@@ -18,7 +18,7 @@
 //!
 //! | test | proves | goes red if |
 //! |---|---|---|
-//! | `tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_and_annotates_them` | R14 (a)(b): the 「읽기만」 token lists four tools and `oort_me_post` answers like an unknown name; every entry carries the four hints and only the send is not read-only; both eras; `serverInfo` is `oort-me`; no structure/decide/propose/search tool exists | the view stops filtering by scope, an annotation flips, a structure tool appears |
+//! | `tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_and_annotates_them` | R14 (a)(b): the 「읽기만」 token lists four tools and `oort_me_post` answers like an unknown name; every entry carries the four hints and only the send is not read-only; both eras; `serverInfo` is `oort-me`; no structure/decide/propose tool exists | the view stops filtering by scope, an annotation flips, a structure tool appears |
 //! | `each_tool_answers_with_the_body_of_the_rest_row_it_wraps` | R14 (d): whoami, channels, read (history + thread, with paging arguments), inbox (with filter and cursor) and post equal the REST row's body for the same token; the inbox carries no approval card though one is pending | a tool computes its own answer, drops the marker (the card appears), or maps an argument differently |
 //! | `a_restricted_token_reaches_the_same_channels_through_every_tool_as_through_the_rest_rows` | R14 (d) · R11: outside the token's list (unlisted, not a member, no such channel) read, thread and post are the REST row's one refusal and a send stores nothing; the list and the inbox count only the listed channel; a channel the person left is refused | a tool skips the channel restriction or the membership check |
 //! | `a_post_is_sent_as_the_person_marked_dev_stored_once_and_carries_nothing_else` | R12 via MCP: `sent_via = 'dev'`, `sentVia` in the echo, a retry lands once, a thread reply works, the session's copy is unmarked, and every key outside the five (`props`, `runId`, … `sentVia`) is refused with nothing stored | the mark is read from the call, a field leaks into the send, a retry doubles |
@@ -27,6 +27,9 @@
 //! | `the_transport_is_bounded_stateless_and_private` | the wire discipline: no query, one `Content-Type`, 64 KiB, an object (no batch), JSON `Accept`; `Cache-Control: private, no-store`; no `Mcp-Session-Id` echoed; a token outside `Authorization` is no credential | the route drifts from the Agent Port's transport rules |
 //! | `an_admitted_call_leaves_one_used_row_for_the_template_and_no_tool_content` | R15 via MCP: one `auth.dev_token.used` row per admitted POST, `detail` the closed vocabulary with the template `/v1/mcp/me`; no row of the workspace's audit holds the message text, a channel id or the token | a tool writes its arguments or results into an audit row |
 //! | `the_door_judges_revocation_and_the_role_policy_on_every_mcp_call` | D3 · D7 through the MCP route: a revoked card is the unknown-token 401, a demoted holder gets 403 `dev_access_denied` on the next call | the route caches an admission |
+//! | `every_closed_table_row_is_paired_with_a_restriction_test` | ADR-0216 증보 R24 (d): every closed-table row names its restriction test (or addresses no channel), and the named test exists | a row is added without a restriction test |
+//! | `a_search_is_the_rest_rows_answer_and_a_restriction_narrows_the_range_itself` | 증보 L9 · D20 · R24 (b) · R30: tool body = REST body; a restricted page is full inside its channels and pages on there; unlisted, non-member and missing channels are one 404; a cursor from another range is 400 both ways; an extra query key is 400 for a token only; a read floor holds through the tool | the restriction becomes a filter or is dropped, the 404 differs, the cursor seal is skipped, the query gate is dropped |
+//! | `the_search_budget_is_one_counter_for_both_doors_and_a_guest_connection_cannot_search` | 증보 D25 · R27 · D29: 20 searches over REST and MCP together, the 21st is 429 + `Retry-After` on both; a guest cannot be issued search, does not list it, and REST answers 403 `dev_scope_denied` | either door stops spending the shared counter, or a guest connection reaches search |
 //! | `claude_codes_own_handshake_is_admitted_directly_and_its_extra_client_info_is_kept_nowhere` | #5787 · ADR-0216 증보 2026-11-14: Claude Code's direct handshake (modern `server/discover`, legacy `initialize` with no version header, `notifications/initialized`, `tools/list`, `tools/call` in both eras) with `description`·`websiteUrl`·`icons`·a vendor key in `clientInfo` is admitted with the bytes the three-key `clientInfo` gets; a bad known key beside them is still -32602; no answer and no audit row of the workspace holds an unknown key's value | the door refuses an unknown `clientInfo` key again, or an unknown key's value reaches an answer or an audit row |
 
 #[path = "common/apps_pg.rs"]
@@ -41,7 +44,8 @@ use apps_pg::{
     superuser_pool, TEST_JWT_SECRET,
 };
 use momo_auth::{
-    issue_dev_card_in_tx, DevTool, NewDevCard, DEV_FIXED_POLICY, DEV_READ_ONLY_SCOPES, DEV_SCOPES,
+    issue_dev_card_in_tx, DevIssueError, DevTool, NewDevCard, DEV_FIXED_POLICY,
+    DEV_READ_ONLY_SCOPES, DEV_ROUTE_TABLE, DEV_SCOPES,
 };
 
 /// Every scope a channel-restricted connection may carry: `DEV_SCOPES` but the two a channel
@@ -692,7 +696,7 @@ fn message_body(client_msg_id: Uuid, body: &str) -> Value {
 /// R14 (a)(b), over the wire in both eras: a token lists exactly the tools whose scope it carries;
 /// every entry has the four hints and only `oort_me_post` is not read-only; a tool the token lacks
 /// is answered like a name that does not exist; the server is `oort-me`; and no tool exists that
-/// structures the workspace, decides an approval, proposes an action or searches.
+/// structures the workspace, decides an approval or proposes an action.
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 R14)"]
 async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_and_annotates_them() {
@@ -704,6 +708,7 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_read",
         "oort_me_post",
         "oort_me_inbox",
+        "oort_me_search",
         "oort_me_dm_open",
         "oort_me_members",
     ];
@@ -1378,6 +1383,7 @@ fn budgets(per_token: u32, per_member: u32, write: u32) -> DevAccessConfig {
         per_token_limit: per_token,
         per_member_limit: per_member,
         write_per_token_limit: write,
+        search_per_token_limit: 20,
     }
 }
 
@@ -2073,6 +2079,403 @@ async fn claude_codes_own_handshake_is_admitted_directly_and_its_extra_client_in
         !everything.contains(CANARY),
         "the audit holds the extras: {everything}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0216 증보 D17 L9 · D20 — search
+// ---------------------------------------------------------------------------
+
+const NOT_CHANNEL_ADDRESSED: &str = "-";
+
+/// 증보 R24 (d): every row of the closed table names the test that proves its channel
+/// restriction, or says it addresses no channel. Checked by `every_closed_table_row_is_paired…`.
+const RESTRICTION_PROOFS: [(&str, &str, &str); 11] = [
+    ("GET", "/v1/workspaces/{ws}/dev-access/self", NOT_CHANNEL_ADDRESSED),
+    ("DELETE", "/v1/workspaces/{ws}/dev-access/self", NOT_CHANNEL_ADDRESSED),
+    ("GET", "/v1/workspaces/{ws}/channels", "the_channel_list_of_a_restricted_token_omits_every_other_channel_and_the_limit_counts_only_what_it_may_see"),
+    ("GET", "/v1/workspaces/{ws}/channels/{ch}/messages", "a_restricted_token_cannot_read_a_channel_outside_its_list_and_is_told_what_a_missing_channel_is_told"),
+    ("GET", "/v1/workspaces/{ws}/channels/{ch}/messages/{root}/replies", "a_restricted_token_cannot_read_a_thread_outside_its_list_and_is_told_what_a_missing_channel_is_told"),
+    ("POST", "/v1/workspaces/{ws}/channels/{ch}/messages", "a_restricted_token_cannot_send_outside_its_list_and_is_told_what_a_missing_channel_is_told"),
+    ("GET", "/v1/workspaces/{ws}/inbox", "the_inbox_of_a_restricted_token_lists_and_counts_only_its_channels_and_never_carries_an_approval_card"),
+    ("POST", "/v1/mcp/me", "a_restricted_token_reaches_the_same_channels_through_every_tool_as_through_the_rest_rows"),
+    ("GET", "/v1/workspaces/{ws}/search/messages", "a_search_is_the_rest_rows_answer_and_a_restriction_narrows_the_range_itself"),
+    // 증보 D22 · D28: L12 and L19 cannot be narrowed by a channel list, so a restricted
+    // connection cannot carry their scopes at all — the proof is the issuance refusal.
+    ("POST", "/v1/workspaces/{ws}/dms", "scope_combinations_are_judged_at_issuance"),
+    ("GET", "/v1/workspaces/{ws}/roster", "scope_combinations_are_judged_at_issuance"),
+];
+
+/// 증보 R24 (d): the closed table and the pairing list name the same rows, and every named
+/// restriction test exists — a row added to the table without its restriction test is red.
+#[test]
+fn every_closed_table_row_is_paired_with_a_restriction_test() {
+    let table: BTreeSet<(&str, &str)> = DEV_ROUTE_TABLE
+        .iter()
+        .map(|row| (row.method, row.template))
+        .collect();
+    let paired: BTreeSet<(&str, &str)> = RESTRICTION_PROOFS
+        .iter()
+        .map(|(method, template, _)| (*method, *template))
+        .collect();
+    assert_eq!(table, paired);
+    let sources = [
+        include_str!("human_mcp_conformance_pg.rs"),
+        include_str!("dev_token_restrictions_conformance_pg.rs"),
+        include_str!("dev_access_policy_conformance_pg.rs"),
+    ];
+    for (_, template, test) in RESTRICTION_PROOFS {
+        if test != NOT_CHANNEL_ADDRESSED {
+            let needle = format!("async fn {test}(");
+            assert!(
+                sources.iter().any(|source| source.contains(&needle)),
+                "{template}: {test}"
+            );
+        }
+    }
+}
+
+fn search_tail(query: &str) -> String {
+    format!("search/messages?{query}")
+}
+
+fn hit_channels(page: &Value) -> BTreeSet<String> {
+    let hits = page["hits"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no hits: {page}"));
+    hits.iter()
+        .map(|hit| hit["channelId"].as_str().expect("channelId").to_string())
+        .collect()
+}
+
+/// L9 · 증보 D20 · R24 (b) · R30: the tool is the REST row's body for the same token; a
+/// restricted {A} token finds A's messages only, and its page of 2 is full and pages on inside A
+/// (the range is narrowed, not the result); B, C and a channel nobody has are the one 404; a
+/// cursor from another range is 400 both ways; an extra query key is 400 for the token and not for
+/// the session; and nothing below a read floor comes back through the tool.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R24)"]
+async fn a_search_is_the_rest_rows_answer_and_a_restriction_narrows_the_range_itself() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    for minutes_ago in [12, 11, 10] {
+        let how = Say {
+            minutes_ago,
+            ..Say::default()
+        };
+        s.w.say(s.a, s.colleague.id, "needle7164 in A", how).await;
+    }
+    for minutes_ago in [3, 2, 1] {
+        let how = Say {
+            minutes_ago,
+            ..Say::default()
+        };
+        s.w.say(s.b, s.colleague.id, "needle7164 in B", how).await;
+    }
+    s.w.say(s.c, s.colleague.id, "needle7164 in C", Say::default())
+        .await;
+    let full = s.full_card().await;
+    let token =
+        s.w.card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+            .await;
+    let (a, b) = (s.a.to_string(), s.b.to_string());
+
+    // unrestricted: the tool is the REST row, which is the session's own answer (A and B, not C)
+    let rest =
+        s.w.get(&full, &search_tail("q=needle7164"))
+            .await
+            .expect(200)
+            .json();
+    let tool =
+        s.w.tool(&full, "oort_me_search", json!({"query": "needle7164"}))
+            .await;
+    assert!(!tool.is_error, "{tool:?}");
+    assert_eq!(tool.structured, rest);
+    assert_eq!(hit_channels(&rest), BTreeSet::from([a.clone(), b.clone()]));
+    let session =
+        s.w.get(&s.holder.jwt, &search_tail("q=needle7164"))
+            .await
+            .expect(200)
+            .json();
+    assert_eq!(session, rest);
+
+    // restricted {A}: B's newer hits are outside the range, so a page of 2 is A's and full
+    let page =
+        s.w.get(&token, &search_tail("q=needle7164&limit=2"))
+            .await
+            .expect(200)
+            .json();
+    let tool =
+        s.w.tool(
+            &token,
+            "oort_me_search",
+            json!({"query": "needle7164", "limit": 2}),
+        )
+        .await;
+    assert_eq!(tool.structured, page);
+    assert_eq!(page["hits"].as_array().map(Vec::len), Some(2), "{page}");
+    assert_eq!(hit_channels(&page), BTreeSet::from([a.clone()]));
+    let cursor = page["nextCursor"]
+        .as_str()
+        .expect("A has a third hit")
+        .to_string();
+    let next =
+        s.w.get(
+            &token,
+            &search_tail(&format!("q=needle7164&limit=2&cursor={cursor}")),
+        )
+        .await;
+    let next = next.expect(200).json();
+    let tool =
+        s.w.tool(
+            &token,
+            "oort_me_search",
+            json!({"query": "needle7164", "limit": 2, "cursor": cursor}),
+        )
+        .await;
+    assert_eq!(tool.structured, next);
+    assert_eq!(next["hits"].as_array().map(Vec::len), Some(1), "{next}");
+    assert_eq!(hit_channels(&next), BTreeSet::from([a.clone()]));
+    assert!(
+        next.get("nextCursor").is_none(),
+        "the walk ends where A ends: {next}"
+    );
+
+    // B (listed nowhere), C (not a member) and a channel that does not exist: one 404
+    let missing =
+        s.w.get(
+            &token,
+            &search_tail(&format!("q=needle7164&channel={}", Uuid::new_v4())),
+        )
+        .await;
+    assert_eq!(missing.status, 404, "{missing:?}");
+    for outside in [s.b, s.c] {
+        let rest =
+            s.w.get(
+                &token,
+                &search_tail(&format!("q=needle7164&channel={outside}")),
+            )
+            .await;
+        assert_eq!(
+            (rest.status, rest.json()),
+            (404, missing.json()),
+            "{outside}"
+        );
+        let tool =
+            s.w.tool(
+                &token,
+                "oort_me_search",
+                json!({"query": "needle7164", "channelId": outside}),
+            )
+            .await;
+        assert!(tool.is_error);
+        assert_eq!(tool.structured, refusal_of(&missing), "{outside}");
+    }
+    // the control: the unrestricted token searches B
+    let in_b =
+        s.w.get(&full, &search_tail(&format!("q=needle7164&channel={b}")))
+            .await;
+    assert_eq!(
+        hit_channels(&in_b.expect(200).json()),
+        BTreeSet::from([b.clone()])
+    );
+
+    // the control with the same token: its own channel A, two pages, REST and tool alike
+    let in_a = format!("q=needle7164&limit=2&channel={a}");
+    let first =
+        s.w.get(&token, &search_tail(&in_a))
+            .await
+            .expect(200)
+            .json();
+    let args = json!({"query": "needle7164", "limit": 2, "channelId": s.a});
+    assert_eq!(
+        s.w.tool(&token, "oort_me_search", args.clone())
+            .await
+            .structured,
+        first
+    );
+    assert_eq!(first["hits"].as_array().map(Vec::len), Some(2), "{first}");
+    let more = first["nextCursor"].as_str().expect("a second page in A");
+    let second =
+        s.w.get(&token, &search_tail(&format!("{in_a}&cursor={more}")))
+            .await;
+    let second = second.expect(200).json();
+    let mut args = args;
+    args["cursor"] = json!(more);
+    assert_eq!(
+        s.w.tool(&token, "oort_me_search", args).await.structured,
+        second
+    );
+    assert_eq!(second["hits"].as_array().map(Vec::len), Some(1), "{second}");
+    assert_eq!(hit_channels(&second), BTreeSet::from([a.clone()]));
+
+    // a cursor from another range is a 400, both ways
+    let wide =
+        s.w.get(&full, &search_tail("q=needle7164&limit=2"))
+            .await
+            .expect(200)
+            .json();
+    let wide_cursor = wide["nextCursor"]
+        .as_str()
+        .expect("a wide next page")
+        .to_string();
+    for (bearer, foreign) in [
+        (&token, &wide_cursor),
+        (&full, &cursor),
+        (&s.holder.jwt, &cursor),
+    ] {
+        let swapped =
+            s.w.get(
+                bearer,
+                &search_tail(&format!("q=needle7164&limit=2&cursor={foreign}")),
+            )
+            .await;
+        assert_eq!(swapped.status, 400, "{swapped:?}");
+    }
+
+    // only the four keys from a token; the session's request is unchanged
+    let extra =
+        s.w.get(&token, &search_tail("q=needle7164&muted=show"))
+            .await;
+    assert_eq!(extra.status, 400, "{extra:?}");
+    assert_eq!(extra.json()["error"]["code"], "dev_field_not_allowed");
+    s.w.get(&s.holder.jwt, &search_tail("q=needle7164&muted=show"))
+        .await
+        .expect(200);
+
+    // R30: a read floor (what leaving a conversation writes) holds through the tool
+    sqlx::query(
+        "UPDATE membership SET history_from_seq = 3 WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(s.a)
+    .bind(s.holder.id)
+    .execute(&s.w.su)
+    .await
+    .expect("raise the holder's floor in A");
+    let floored =
+        s.w.tool(&token, "oort_me_search", json!({"query": "needle7164"}))
+            .await;
+    assert_eq!(
+        floored.structured["hits"].as_array().map(Vec::len),
+        Some(1),
+        "{floored:?}"
+    );
+    assert_eq!(floored.structured["hits"][0]["seq"], 3);
+    assert_eq!(
+        floored.structured,
+        s.w.get(&token, &search_tail("q=needle7164")).await.json()
+    );
+}
+
+/// 증보 D25 · R27: the token's search budget is one counter for REST and the tool — the 21st
+/// search, by either door, is a 429 with `Retry-After` while a read still passes; and a guest's
+/// connection never carries search (not issued, not listed, refused on REST).
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R27)"]
+async fn the_search_budget_is_one_counter_for_both_doors_and_a_guest_connection_cannot_search() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let token = s.full_card().await;
+    for turn in 0..20 {
+        if turn % 2 == 0 {
+            s.w.get(&token, &search_tail("q=needle7164"))
+                .await
+                .expect(200);
+        } else {
+            let ok =
+                s.w.tool(&token, "oort_me_search", json!({"query": "needle7164"}))
+                    .await;
+            assert!(!ok.is_error, "{turn}: {ok:?}");
+        }
+    }
+    let rest = s.w.get(&token, &search_tail("q=needle7164")).await;
+    let tool =
+        s.w.call(&token, "oort_me_search", json!({"query": "needle7164"}))
+            .await;
+    for over in [&rest, &tool] {
+        assert_eq!(over.status, 429, "{over:?}");
+        assert!(over.retry_after() >= 1);
+    }
+    s.w.get(&token, "channels").await.expect(200);
+
+    // the member's search budget (#6677) is the REST route layer's counter, spent by the tool too
+    let m = studio_with(|state| {
+        state.with_rate_limit(RateLimitConfig {
+            message_search_per_member_limit: 2,
+            ..RateLimitConfig::default()
+        })
+    })
+    .await;
+    let token = m.full_card().await;
+    m.w.get(&m.holder.jwt, &search_tail("q=needle7164"))
+        .await
+        .expect(200);
+    let ok =
+        m.w.tool(&token, "oort_me_search", json!({"query": "needle7164"}))
+            .await;
+    assert!(!ok.is_error, "{ok:?}");
+    let over =
+        m.w.call(&token, "oort_me_search", json!({"query": "needle7164"}))
+            .await;
+    assert_eq!(over.status, 429, "{over:?}");
+    let session_over = m.w.get(&m.holder.jwt, &search_tail("q=needle7164")).await;
+    assert_eq!(session_over.status, 429, "{session_over:?}");
+
+    let guest = s.w.person("guest", "게스트").await;
+    let (ws, guest_id) = (s.w.ws, guest.id);
+    let refused = with_tenant_tx(&s.w.app, ws, move |conn| {
+        Box::pin(async move {
+            let card = NewDevCard {
+                label: "게스트 도구".to_string(),
+                tool: DevTool::Cli,
+                scopes: [&DEV_READ_ONLY_SCOPES[..], &["dev:search"][..]]
+                    .concat()
+                    .iter()
+                    .map(|scope| scope.to_string())
+                    .collect(),
+                channel_ids: None,
+                expires_in_days: 30,
+            };
+            Ok::<_, DbError>(
+                issue_dev_card_in_tx(conn, ws, guest_id, &card, DEV_FIXED_POLICY).await?,
+            )
+        })
+    })
+    .await
+    .expect("the card transaction");
+    assert_eq!(refused.err(), Some(DevIssueError::RoleScopeDenied));
+    // a member's full card, then the member becomes a guest by a path that revokes nothing: the
+    // role ceiling closes search on the next request (and the tool leaves the list), reads stay
+    let member = s.w.person("member", "전환될 멤버").await;
+    let card = s.w.card(member.id, &DEV_SCOPES, None).await;
+    s.w.get(&card, &search_tail("q=needle7164"))
+        .await
+        .expect(200);
+    sqlx::query("UPDATE workspace_membership SET role = 'guest' WHERE member_id = $1")
+        .bind(member.id)
+        .execute(&s.w.su)
+        .await
+        .expect("the member becomes a guest");
+    let rest = s.w.get(&card, &search_tail("q=needle7164")).await;
+    assert_eq!(
+        (rest.status, rest.json()["error"]["code"].clone()),
+        (403, json!("dev_scope_denied"))
+    );
+    let listed = tool_names(&s.w.list(&card, Era::Legacy).await.expect(200).json());
+    assert!(
+        listed.contains("oort_me_read") && !listed.contains("oort_me_search"),
+        "{listed:?}"
+    );
+    let call =
+        s.w.call(&card, "oort_me_search", json!({"query": "needle7164"}))
+            .await;
+    let unknown =
+        s.w.call(&card, "oort_me_nothing", json!({"query": "needle7164"}))
+            .await;
+    assert_eq!(
+        call, unknown,
+        "an outside tool answers like an unknown tool"
+    );
+    s.w.get(&card, "channels").await.expect(200);
 }
 
 // ---------------------------------------------------------------------------

@@ -1804,6 +1804,9 @@ pub struct DevAccessConfig {
     /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send
     /// row only. Counted on top of the per-token budget, never instead of it.
     pub write_per_token_limit: u32,
+    /// `MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN` (default 20 per window, ADR-0216 증보 D25):
+    /// L9 and the human MCP's search tool, one counter. On top of the per-token budget.
+    pub search_per_token_limit: u32,
 }
 
 impl Default for DevAccessConfig {
@@ -1813,6 +1816,7 @@ impl Default for DevAccessConfig {
             per_token_limit: 240,
             per_member_limit: 480,
             write_per_token_limit: 30,
+            search_per_token_limit: 20,
         }
     }
 }
@@ -1843,6 +1847,10 @@ impl DevAccessConfig {
                 lookup("MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN"),
                 defaults.write_per_token_limit,
             ),
+            search_per_token_limit: Self::positive_or(
+                lookup("MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN"),
+                defaults.search_per_token_limit,
+            ),
         }
     }
 
@@ -1860,6 +1868,10 @@ impl DevAccessConfig {
             per_token_limit: keep(self.per_token_limit, defaults.per_token_limit),
             per_member_limit: keep(self.per_member_limit, defaults.per_member_limit),
             write_per_token_limit: keep(self.write_per_token_limit, defaults.write_per_token_limit),
+            search_per_token_limit: keep(
+                self.search_per_token_limit,
+                defaults.search_per_token_limit,
+            ),
         }
     }
 
@@ -1926,6 +1938,7 @@ mod dev_access_config_tests {
                     "MOMO_DEV_ACCESS_RATE_LIMIT_PER_TOKEN" => " 3\n",
                     "MOMO_DEV_ACCESS_RATE_LIMIT_PER_MEMBER" => "7",
                     "MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN" => "2",
+                    "MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN" => "4",
                     _ => return None,
                 }
                 .to_string(),
@@ -1938,6 +1951,7 @@ mod dev_access_config_tests {
                 per_token_limit: 3,
                 per_member_limit: 7,
                 write_per_token_limit: 2,
+                search_per_token_limit: 4,
             }
         );
     }
@@ -1951,6 +1965,7 @@ mod dev_access_config_tests {
             per_token_limit: 0,
             per_member_limit: 9,
             write_per_token_limit: 0,
+            search_per_token_limit: 0,
         };
         assert_eq!(
             hand_built.normalized(),
@@ -1959,6 +1974,7 @@ mod dev_access_config_tests {
                 per_token_limit: 240,
                 per_member_limit: 9,
                 write_per_token_limit: 30,
+                search_per_token_limit: 20,
             }
         );
     }
@@ -7023,7 +7039,7 @@ mod tests {
     ];
 
     /// Names that only look like secrets: an alias, a path, a switch, a number.
-    const NOT_SECRETS_6942: [&str; 9] = [
+    const NOT_SECRETS_6942: [&str; 10] = [
         "MOMO_JWT_SECRET",
         "MOMO_DRIVE_SA_KEY_PATH",
         "MOMO_LIVEKIT_API_KEY",
@@ -7032,6 +7048,7 @@ mod tests {
         "MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN",
         "MOMO_DEV_ACCESS_RATE_LIMIT_PER_TOKEN",
         "MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN",
+        "MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN",
         "TEAM_AI_DAILY_TOKEN_CAP",
     ];
 

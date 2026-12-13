@@ -1,10 +1,10 @@
 //! ADR-0216 D5 / #4661 — the **human MCP**: `POST /v1/mcp/me`.
 //!
 //! A developer token's (`momo_dev_v1…`) MCP door. The Agent Port (`/v1/mcp/agent-port`) is
-//! an agent member's; this is a *person's own credential*, narrowed to seven tools —
+//! an agent member's; this is a *person's own credential*, narrowed to eight tools —
 //! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`,
-//! `oort_me_dm_open`, `oort_me_members` (`momo_mcp::human`) — that are thin shells over the
-//! REST rows L1, L3–L7 (D4) and L12, L19 (ADR-0216 증보 D17). The two
+//! `oort_me_search`, `oort_me_dm_open`, `oort_me_members` (`momo_mcp::human`) — that are thin
+//! shells over the REST rows L1, L3–L7 (D4) and L9, L12, L19 (ADR-0216 증보 D17). The two
 //! servers share the JSON-RPC wire core and nothing else: not the credential class, not the
 //! catalog, not the `serverInfo`.
 //!
@@ -58,7 +58,7 @@
 //!
 //! No `GET`/SSE/`DELETE` (stateless POST only, D5), no sessions, no RFC 9728 metadata (it is
 //! advertised only once an OAuth server exists for this door — D5; none is advertised now), no
-//! call trace (a later, separate record: ADR-0216 checklist), no search, and no tool that
+//! call trace (a later, separate record: ADR-0216 checklist), and no tool that
 //! structures the workspace, decides an approval or proposes an action (D4 closes those to a
 //! developer token, so there is nothing to call).
 
@@ -72,7 +72,7 @@ use momo_auth::dev_token::DevIdentity;
 use momo_auth::Principal;
 use momo_mcp::human::{
     human_view, TOOL_CHANNELS, TOOL_DM_OPEN, TOOL_INBOX, TOOL_MEMBERS, TOOL_POST, TOOL_READ,
-    TOOL_WHOAMI,
+    TOOL_SEARCH, TOOL_WHOAMI,
 };
 use momo_mcp::{HttpRequest, Outcome, ToolCall, ToolFailure};
 use serde_json::{json, Value};
@@ -81,7 +81,8 @@ use uuid::Uuid;
 use crate::dev_access;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    HistoryQuery, OpenDirectMessageRequest, RepliesQuery, RosterQuery, SendMessageRequest,
+    HistoryQuery, OpenDirectMessageRequest, RepliesQuery, RosterQuery, SearchQuery,
+    SendMessageRequest,
 };
 use crate::error::ApiError;
 use crate::rate_limit::{spend_member_write, MemberWrite};
@@ -491,6 +492,45 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&page)
         }
 
+        // L9 — `GET …/search/messages` (증보 D20). The door's L8 scope cannot tell a search, so
+        // the tool spends, from the same counters, the two budgets beside a REST search: the
+        // token's search budget (the door's `dev:search` key) and the member's search budget
+        // (the route layer `GET …/search/messages` wears).
+        TOOL_SEARCH => {
+            dev_access::spend_search_budget(state, caller.credential.token_id).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            spend_member_write(state, MemberWrite::MessageSearch, principal)
+                .await
+                .map_err(|retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                })?;
+            let text = |key: &str| {
+                arguments
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            };
+            let query = SearchQuery {
+                q: text("query"),
+                limit: argument_i64(arguments, "limit").map(|limit| limit.to_string()),
+                cursor: text("cursor"),
+                channel: argument_uuid(arguments, "channelId")?.map(|id| id.to_string()),
+            };
+            let Json(page) = crate::routes::search::messages(
+                State(state.clone()),
+                Extension(principal.clone()),
+                Path(workspace),
+                Query(query),
+                marker(),
+                axum::extract::RawQuery(None),
+            )
+            .await?;
+            encode(&page)
+        }
+
         // L12 — `POST …/dms` (증보 D22). The door's row here is L8 (`dev:identity`), so the tool
         // spends the write budget the door spends for L12 itself; the new-DM cap and its audit
         // row are the handler's own.
@@ -630,6 +670,7 @@ mod tests {
                 "/v1/workspaces/{ws}/channels/{ch}/messages",
             ),
             (TOOL_INBOX, "GET", "/v1/workspaces/{ws}/inbox"),
+            (TOOL_SEARCH, "GET", "/v1/workspaces/{ws}/search/messages"),
             (TOOL_DM_OPEN, "POST", "/v1/workspaces/{ws}/dms"),
             (TOOL_MEMBERS, "GET", "/v1/workspaces/{ws}/roster"),
         ];
