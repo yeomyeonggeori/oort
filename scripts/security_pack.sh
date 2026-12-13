@@ -15,6 +15,8 @@
 #             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패, #6389).
 #   nightly   선택 밖 PG 시험까지 전부(`--workspace --ignored`) — 야간 잡용. 시험 실행 파일마다 새 DB(템플릿 복제,
 #             infra/security-pack/nightly-target-db.sh)에서 돌아 타깃 간 오염이 없다. 끝에 요약(report)을 낸다.
+#             SECURITY_PACK_SHARD=<번호>/<전체> 이면 실행 파일을 이름으로 조각에 나눠 제 몫만 돈다(#7245, 트랙 야간).
+#             prod_role 따로 실행 · 격리 실행은 조각 1 만 하고, 통과 하한은 MIN_PASSED/(2×전체) 로 낮춘다.
 #   report    야간 로그를 읽어 요약(markdown)·실패 시험 상세·격리 현황을 낸다.
 #             `report <전량 로그> <prod_role 로그> <격리 로그>` — DB·cargo 없이 돌아서 시험할 수 있다.
 #
@@ -30,7 +32,8 @@
 #       SECURITY_PACK_TODAY(YYYY-MM-DD, 기한 판정용 오늘 — 시험 편의),
 #       SECURITY_PACK_TARGET_DB(0 이면 야간도 한 DB 에서 전부, `run` 도 동시에 못 돌고 차례로 — 진단·시험 편의, 기본 1),
 #       SECURITY_PACK_JOBS(`run` 이 동시에 돌 타깃 수, 기본 4. 1 이면 한 DB 에서 차례로),
-#       SECURITY_PACK_SHARD(`list`·`run` 분할 조각 `<번호>/<전체>`, 예: `1/2`, 기본 미설정=전량),
+#       SECURITY_PACK_SHARD(`list`·`run`·`nightly` 분할 조각 `<번호>/<전체>`, 예: `1/2`, 기본 미설정=전량),
+#       SECURITY_PACK_REF·SECURITY_PACK_SHA(야간 요약에 적을 참조·커밋 — 다른 가지를 꺼내 돌 때, 기본 GITHUB_REF_NAME·GITHUB_SHA),
 #       SECURITY_PACK_RAN_FILE(`run` 성공 시 통과 확인된 `<패키지>/<타깃>` 정렬 목록을 쓸 파일 경로),
 #       SECURITY_PACK_MIN_PASSED(전량 실행 통과 하한, 기본 1200 — 빈 초록 방지. 2026-10-28 실측 1,855개),
 #       DATABASE_URL, PSQL_BIN. 시크릿은 출력하지 않는다(DB URL은 로그에 안 찍는다).
@@ -394,6 +397,14 @@ failure_digest() {
   ' "$1"
 }
 
+# failure_digest 출력을 `<패키지>/<타깃>::<시험>` 줄로(`-p 패키지 --test 타깃` 이 아닌 이름표는 그대로 앞에 둔다).
+failed_names() {
+  [ -n "${1:-}" ] || return 0
+  printf '%s\n' "$1" | awk -F'`' '
+    /^- `/ { cur = $2; n = split($2, w, " "); if (n >= 3 && w[1] == "-p") { t = w[n]; sub(/^--/, "", t); cur = w[2] "/" t }; next }
+    /^  - `/ { print cur "::" $2 }'
+}
+
 # failure_digest 출력에서 `- `<타깃>` — 실패 N개` 줄을 읽어 `<타깃>\t<N>` 으로 낸다.
 digest_target_counts() {
   [ -n "${1:-}" ] || return 0
@@ -429,13 +440,15 @@ cmd_report() {
   else verdict="초록"; fi
 
   md="## 야간 PG 시험 전량 (security-nightly)"$'\n\n'
-  md="${md}- 브랜치/참조: \`${GITHUB_REF_NAME:-로컬}\`"$'\n'
-  md="${md}- 기준 커밋: \`${GITHUB_SHA:-로컬}\`"$'\n'
+  md="${md}- 브랜치/참조: \`${SECURITY_PACK_REF:-${GITHUB_REF_NAME:-로컬}}\`"$'\n'
+  md="${md}- 기준 커밋: \`${SECURITY_PACK_SHA:-${GITHUB_SHA:-로컬}}\`"$'\n'
+  if [ -n "$SHARD_INDEX" ]; then md="${md}- 조각: ${SHARD_INDEX}/${SHARD_TOTAL}(실행 파일 이름으로 나눔, 통과 하한 ${MIN_PASSED})"$'\n'; fi
   if [ -n "${GITHUB_RUN_ID:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
     md="${md}- 실행 기록: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"$'\n'
   fi
   md="${md}- 전량 실행(\`--workspace --ignored\`): **${verdict}** — 통과 ${p} · 실패 ${f}"$'\n'
-  if [ ! -s "$role_log" ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강 — 로그가 없어요**"$'\n'; rc=1
+  if [ -n "$SHARD_INDEX" ] && [ "$SHARD_INDEX" != 1 ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: 조각 1 몫이에요"$'\n'
+  elif [ ! -s "$role_log" ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강 — 로그가 없어요**"$'\n'; rc=1
   elif [ "$rf" -gt 0 ] || [ "$rp" -eq 0 ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강** — 통과 ${rp} · 실패 ${rf}"$'\n'; rc=1
   else md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **초록** — 통과 ${rp}"$'\n'; fi
 
@@ -480,7 +493,11 @@ cmd_report() {
 
   printf '%s\n' "$md"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '%s\n' "$md" >>"$GITHUB_STEP_SUMMARY"; fi
-  if [ -d "$OUT" ]; then printf '%s\n' "$md" >"$OUT/nightly-summary.md"; fi
+  if [ -d "$OUT" ]; then
+    printf '%s\n' "$md" >"$OUT/nightly-summary.md"
+    # 실패한 시험 이름(`<패키지>/<타깃>::<시험>`) 한 줄에 하나 — 트랙 야간 알림(#7245)이 읽는다.
+    { failed_names "$digest"; failed_names "$role_digest"; } | awk 'NF' | LC_ALL=C sort -u >"$OUT/nightly-failed.txt"
+  fi
   if [ "$nq" -gt 0 ]; then
     echo "::warning title=야간 격리 시험 ${nq}건::이름·소유 이슈·기한이 있는 격리예요. 목록: infra/security-pack/nightly-quarantine.txt (기한 지남 ${nexp}건)"
   fi
@@ -634,6 +651,15 @@ cmd_run_one() {
 
 cmd_nightly() {
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
+  parse_shard
+  unset NIGHTLY_SHARD
+  local own_extra=1
+  if [ -n "$SHARD_INDEX" ]; then
+    [ "${SECURITY_PACK_TARGET_DB:-1}" != 0 ] || die "조각으로 나눈 nightly 는 타깃마다 새 DB 실행기가 있어야 해요(SECURITY_PACK_TARGET_DB=0 과 함께 못 써요)"
+    MIN_PASSED=$((MIN_PASSED / (2 * SHARD_TOTAL)))
+    [ "$SHARD_INDEX" = 1 ] || own_extra=0
+    echo "[security-pack] 조각 ${SHARD_INDEX}/${SHARD_TOTAL}: 실행 파일 이름으로 나눈 제 몫만 돌아요(prod_role · 격리는 조각 1 몫)"
+  fi
   cmd_quarantine_lint
   mkdir -p "$OUT"
   build_expression_children
@@ -660,11 +686,15 @@ cmd_nightly() {
   done
   [ -z "$quarantined" ] || echo "[security-pack] 격리 시험은 전량 실행에서 빼고 따로 돌려요:$quarantined"
   # shellcheck disable=SC2086
-  cargo test --locked --manifest-path "$MANIFEST" --workspace --no-fail-fast -- --ignored --test-threads=1 $skips \
+  NIGHTLY_SHARD="${SHARD_INDEX:+$SHARD_INDEX/$SHARD_TOTAL}" \
+    cargo test --locked --manifest-path "$MANIFEST" --workspace --no-fail-fast -- --ignored --test-threads=1 $skips \
     >"$OUT/nightly.log" 2>&1 || rc=1
-  cargo test --locked --manifest-path "$MANIFEST" -p momo-notifier --test prod_role_conformance_pg -- --ignored --test-threads=1 \
-    >"$OUT/nightly-prod-role.log" 2>&1 || rc=1
-  nightly_quarantine_pass
+  : >"$OUT/nightly-prod-role.log"; : >"$OUT/nightly-quarantine.log"
+  if [ "$own_extra" = 1 ]; then
+    cargo test --locked --manifest-path "$MANIFEST" -p momo-notifier --test prod_role_conformance_pg -- --ignored --test-threads=1 \
+      >"$OUT/nightly-prod-role.log" 2>&1 || rc=1
+    nightly_quarantine_pass
+  fi
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     # 원문은 접어서 남긴다(요약이 놓친 것을 사람이 볼 수 있게). 시험은 가짜 자격증명만 쓰고 비밀을 찍지 않는다.
     for t in nightly.log nightly-prod-role.log nightly-quarantine.log; do

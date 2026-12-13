@@ -141,8 +141,9 @@ pub async fn enable(
 ) -> Result<Response, ApiError> {
     require_human(&principal, "human workspace member required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    let harness = SubscriptionHarness::parse(&request.harness)
-        .ok_or_else(|| ApiError::bad_request("harness must be claude_code or codex"))?;
+    let harness = SubscriptionHarness::parse(&request.harness).ok_or_else(|| {
+        ApiError::bad_request("harness must be claude_code, codex, grok_build or antigravity")
+    })?;
     let alias = normalized_requested_handle(request.alias.as_deref())
         .map_err(|error| ApiError::bad_request(error.to_string()))?;
     let display_name = request
