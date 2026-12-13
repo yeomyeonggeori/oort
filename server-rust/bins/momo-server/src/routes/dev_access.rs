@@ -8,6 +8,7 @@
 //! GET    /v1/workspaces/{ws}/dev-access/credentials        person  mine; ?scope=all → everyone's (owner/admin)
 //! POST   /v1/workspaces/{ws}/dev-access/credentials        person  + current password → a card, secret once
 //! DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}   person  mine, or down the ladder; idempotent
+//! POST   /v1/workspaces/{ws}/dev-access/credentials/revoke-member  admin  one member's all (증보 D25)
 //! GET    /v1/workspaces/{ws}/dev-access/self               dev     L1 whoami (granted + capped scopes)
 //! DELETE /v1/workspaces/{ws}/dev-access/self               dev     L2 logout: this token (lineage) only
 //! ```
@@ -83,7 +84,8 @@ use momo_auth::{
     list_dev_credentials_in_tx, load_workspace_dev_access_policy_in_tx,
     normalized_current_password, normalized_dev_channel_ids, normalized_dev_label,
     normalized_dev_scope_cap, normalized_dev_scopes, revoke_dev_credential_in_tx,
-    revoke_dev_self_in_tx, update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
+    revoke_dev_self_in_tx, revoke_member_dev_access_in_tx,
+    update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
     verify_current_password_in_tx, DevAccessPolicy, DevCredentialRecord, DevForm, DevIdentity,
     DevIssueError, DevListScope, DevScopeCapError, DevTool, IssuedDevCard, NewDevCard,
     PasswordCheck, Principal, WorkspaceDevAccessPolicy, WorkspaceRole, DEV_CREDENTIAL_KIND_CARD,
@@ -102,7 +104,8 @@ use crate::dev_credential::DevCredential;
 use crate::dto::{
     CreateDevCredentialRequest, CreateDevCredentialResponse, DevAccessPolicyResponse,
     DevAccessSelfResponse, DevCredentialDto, DevCredentialListQuery, DevCredentialListResponse,
-    OptionalPatch, RevokeDevCredentialResponse, UpdateDevAccessPolicyRequest,
+    OptionalPatch, RevokeDevCredentialResponse, RevokeMemberDevCredentialsRequest,
+    RevokeMemberDevCredentialsResponse, UpdateDevAccessPolicyRequest,
     UpdateDevAccessPolicyResponse,
 };
 use crate::error::ApiError;
@@ -139,12 +142,15 @@ pub(crate) const CODE_PASSWORD_UNAVAILABLE: &str = "current_password_unavailable
 const AUDIT_ISSUED: &str = "dev_token.issued";
 const AUDIT_ISSUE_DENIED: &str = "dev_token.issue_denied";
 pub(crate) const AUDIT_REVOKED: &str = "dev_token.revoked";
+/// One member's connections ended at once (증보 D25): who, whose, how many — no name, no id.
+const AUDIT_MEMBER_REVOKED: &str = "dev_token.member_revoked";
 pub const AUDIT_POLICY_UPDATED: &str = "dev_token.policy_updated";
 pub const AUDIT_SCOPE_CAP_UPDATED: &str = "dev_token.scope_cap_updated";
 pub const AUDIT_GUESTS_ALLOWED_UPDATED: &str = "dev_token.guests_allowed_updated";
 const SCHEMA_ISSUED: &str = "momo.dev_token.issued.v1";
 const SCHEMA_ISSUE_DENIED: &str = "momo.dev_token.issue_denied.v1";
 pub(crate) const SCHEMA_REVOKED: &str = "momo.dev_token.revoked.v1";
+const SCHEMA_MEMBER_REVOKED: &str = "momo.dev_token.member_revoked.v1";
 const SCHEMA_POLICY_UPDATED: &str = "momo.dev_token.policy_updated.v1";
 const SCHEMA_SCOPE_CAP_UPDATED: &str = "momo.dev_token.scope_cap_updated.v1";
 const SCHEMA_GUESTS_ALLOWED_UPDATED: &str = "momo.dev_token.guests_allowed_updated.v1";
@@ -636,6 +642,18 @@ fn revoke_ladder(
             _ => Ladder::Forbidden,
         },
     }
+}
+
+/// 증보 D25 「끊기」: the ladder's manager arm only — never one's own (that is the per-credential
+/// revoke), an owner anyone else, an admin a member or a guest.
+fn revoke_member_allowed(
+    caller: Uuid,
+    target: Uuid,
+    caller_role: WorkspaceRole,
+    target_role: Option<WorkspaceRole>,
+) -> bool {
+    caller != target
+        && revoke_ladder(false, caller_role, target_role) == Ladder::Revoke(RevokeVia::Admin)
 }
 
 // ---------------------------------------------------------------------------
@@ -1196,6 +1214,89 @@ pub async fn revoke(
         })
         .await;
     settle_db("dev_access.revoke", outcome).map(Json)
+}
+
+/// `POST /v1/workspaces/{ws}/dev-access/credentials/revoke-member` (증보 D25): every developer
+/// connection of one member — cards, login lineages, browser-login codes not yet exchanged —
+/// ended in one transaction. Owners and admins down the ladder, never their own; idempotent
+/// (a repeat ends 0 and writes no audit row).
+pub async fn revoke_member(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Result<Json<RevokeMemberDevCredentialsRequest>, JsonRejection>,
+) -> Result<Json<RevokeMemberDevCredentialsResponse>, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(&principal, "only a person can revoke developer tokens")?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "developer connections can only be revoked from a person's app session",
+        ));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Json(request) = body.map_err(issue_body_error)?;
+    let target = path_uuid(&request.member_id, "invalid memberId")?;
+    let caller = principal.member_id;
+    let session_token_id = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+    let via_token = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<RevokeMemberDevCredentialsResponse> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                // (1) Unlocked pre-check (#4636): a member or guest never takes the lock.
+                match active_workspace_role(conn, workspace_id, caller).await? {
+                    Some(role) if role.is_admin() => {}
+                    _ => return Ok(Err(ApiError::forbidden("workspace admin required"))),
+                }
+                // (2) The membership lock, as a role change takes it, so neither role can
+                //     change between the ladder and the sweep; then the #3109 sweep lock.
+                lock_membership_mutation(conn, workspace_id).await?;
+                if !has_active_realtime_credential(conn, session_token_id, caller, workspace_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+                }
+                let Some(caller_role) = active_workspace_role(conn, workspace_id, caller).await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                let target_role = active_workspace_role(conn, workspace_id, target).await?;
+                if !revoke_member_allowed(caller, target, caller_role, target_role) {
+                    return Ok(Err(ApiError::forbidden(
+                        "not permitted to revoke this member's developer credentials",
+                    )));
+                }
+                let revoked = revoke_member_dev_access_in_tx(conn, workspace_id, target).await?;
+                if revoked.tokens + revoked.pending_logins > 0 {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, AUDIT_MEMBER_REVOKED)
+                            .by(caller)
+                            .about(target)
+                            .via_token(via_token)
+                            .with_schema(
+                                SCHEMA_MEMBER_REVOKED,
+                                json!({
+                                    "tokens": revoked.tokens,
+                                    "pending_logins": revoked.pending_logins,
+                                }),
+                            ),
+                    )
+                    .await?;
+                }
+                Ok(Ok(RevokeMemberDevCredentialsResponse {
+                    member_id: target.to_string(),
+                    revoked_tokens: revoked.tokens,
+                    revoked_pending_logins: revoked.pending_logins,
+                }))
+            })
+        })
+        .await;
+    settle_db("dev_access.revoke_member", outcome).map(Json)
 }
 
 // ---------------------------------------------------------------------------
@@ -2027,6 +2128,64 @@ mod tests {
             assert_eq!(error.status, StatusCode::FORBIDDEN);
             assert_eq!(error.code, Some("dev_route_not_allowed"));
         }
+    }
+
+    #[test]
+    fn revoke_member_is_the_manager_arm_of_the_ladder_and_never_ones_own() {
+        use WorkspaceRole::{Admin, Guest, Member, Owner};
+        let (me, them) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        for target in [Some(Owner), Some(Admin), Some(Member), Some(Guest), None] {
+            assert!(
+                revoke_member_allowed(me, them, Owner, target),
+                "owner → {target:?}"
+            );
+            assert!(!revoke_member_allowed(me, them, Member, target));
+            assert!(!revoke_member_allowed(me, them, Guest, target));
+        }
+        assert!(revoke_member_allowed(me, them, Admin, Some(Member)));
+        assert!(revoke_member_allowed(me, them, Admin, Some(Guest)));
+        for target in [Some(Owner), Some(Admin), None] {
+            assert!(
+                !revoke_member_allowed(me, them, Admin, target),
+                "admin → {target:?}"
+            );
+        }
+        for role in [Owner, Admin] {
+            assert!(
+                !revoke_member_allowed(me, me, role, Some(role)),
+                "{role:?} → self"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn revoke_member_refuses_a_developer_token_and_a_narrow_or_non_human_session_first() {
+        let call = |principal: Principal, marker, full: bool| {
+            revoke_member(
+                State(lazy_state()),
+                Extension(principal),
+                marker,
+                full.then_some(Extension(FullPersonSession)),
+                Path(WORKSPACE.to_string()),
+                Ok(Json(RevokeMemberDevCredentialsRequest {
+                    member_id: Uuid::from_u128(0xbe).to_string(),
+                })),
+            )
+        };
+        let by_card = refusal(call(person(), developer_marker(), true).await);
+        assert_eq!(by_card.code, Some("dev_route_not_allowed"));
+        let mut agent = person();
+        agent.kind = PrincipalKind::Agent;
+        for error in [
+            by_card,
+            refusal(call(person(), None, false).await),
+            refusal(call(agent, None, true).await),
+        ] {
+            assert_eq!(error.status, StatusCode::FORBIDDEN);
+        }
+        // Control: a full person session passes the walls and reaches the (lazy) database.
+        let control = refusal(call(person(), None, true).await);
+        assert_eq!(control.status, StatusCode::INTERNAL_SERVER_ERROR);
     }
 
     #[tokio::test]

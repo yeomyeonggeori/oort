@@ -45,6 +45,7 @@ pub mod outbound;
 pub mod payload;
 pub mod raw_json;
 pub mod raw_payload;
+pub mod signal_dispatch;
 pub mod signal_limits;
 pub mod signal_run_counts;
 pub mod subscriptions;
@@ -124,6 +125,10 @@ pub use raw_payload::{
     insert_raw_payload_in_tx, load_readable_raw_payload_in_tx,
     workspaces_with_expired_raw_payloads, NewRawPayload, StoredRawPayload,
     RAW_PAYLOAD_RETENTION_DAYS,
+};
+pub use signal_dispatch::{
+    decide_signal_job_in_tx, post_only_reason, PostOnlyReason, RemainingChecks, SignalAddress,
+    SignalCheck, SignalDispatch,
 };
 pub use signal_limits::{
     signal_run_limit, SignalLimitDecision, SignalLimitHit, SignalRunCounts,

@@ -1665,3 +1665,185 @@ async fn roster_online_is_absent_not_false_when_the_broker_cannot_answer() {
         );
     }
 }
+
+/// #7168 (ADR-0229 D1-6 · R12): the four agent-identity doors judge the same sample the same way.
+/// A guest shares two rooms with one agent (its owner is in neither) and no room with a teammate's
+/// owner-only personal agent; a plain teammate (not its owner) sees both; another workspace sees
+/// neither. Sabotage:
+/// drop the guest predicate from the roster query, the verdict from `list_by_agent`, or the
+/// `addressed.retain` filter in `route_agent_mentions_in_tx` — the matching block goes red.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn agent_identity_doors_share_one_reader_verdict() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let ws = seed_workspace(&su, "doors-7168-a").await;
+    let owner = seed_person(&su, ws, Some("owner"), "이도현", "dohyeon", OWNER_PASSWORD).await;
+    let mate = seed_person(
+        &su,
+        ws,
+        Some("member"),
+        "박서연",
+        "seoyeon",
+        MEMBER_PASSWORD,
+    )
+    .await;
+    let guest = seed_person(&su, ws, Some("guest"), "정하윤", "hayun", MEMBER_PASSWORD).await;
+    let shared = seed_agent(&su, ws, owner.id, "doors-shared").await;
+    let hidden = seed_agent(&su, ws, owner.id, "doors-hidden").await;
+    sqlx::query(
+        "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = 'claude_code', \
+                classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(hidden)
+    .execute(&su)
+    .await
+    .expect("owner-only personal agent");
+    let mut rooms = Vec::new();
+    for (name, people) in [
+        ("lobby", vec![guest.id, shared]),
+        ("lobby-2", vec![guest.id, shared]),
+        ("guest-alone", vec![guest.id]),
+        ("team", vec![owner.id, mate.id, hidden]),
+    ] {
+        let room = seed_channel(&su, ws, "public", name, None, owner.id, false).await;
+        for who in people {
+            seed_channel_member(&su, ws, room, who, "member", false).await;
+        }
+        rooms.push(room);
+    }
+    let other = seed_workspace(&su, "doors-7168-b").await;
+    let outsider = seed_person(&su, other, Some("owner"), "최민수", "minsu", OWNER_PASSWORD).await;
+
+    let base = start_server(momo_app_pool().await).await;
+    let http = reqwest::Client::new();
+    let mate_t = login(&http, &base, ws, &mate.email, MEMBER_PASSWORD).await;
+    let guest_t = login(&http, &base, ws, &guest.email, MEMBER_PASSWORD).await;
+    let outsider_t = login(&http, &base, other, &outsider.email, OWNER_PASSWORD).await;
+    let agent_ids = |body: &Value| -> Vec<String> {
+        let rows = members(body).iter().filter(|row| row["kind"] == "agent");
+        rows.map(|row| row["id"].as_str().unwrap_or("").to_string())
+            .collect()
+    };
+
+    // Doors 1 · 2 — the roster (the list) and its `kind=agent` search: verdict first, then count.
+    for query in ["", "?kind=agent"] {
+        let path = format!("/v1/workspaces/{ws}/roster{query}");
+        let seen = get(&http, &base, &mate_t, &path).await;
+        assert_eq!(seen.status, 200, "{}", seen.body);
+        let ids = agent_ids(&seen.body);
+        assert!(
+            ids.contains(&hidden.to_string()),
+            "a teammate's owner-only agent is on the roster"
+        );
+        assert_eq!(seen.body["agentCount"].as_u64(), Some(ids.len() as u64));
+        let by_guest = get(&http, &base, &guest_t, &path).await;
+        assert_eq!(
+            agent_ids(&by_guest.body),
+            vec![shared.to_string()],
+            "two rooms, one row"
+        );
+        assert_eq!(by_guest.body["agentCount"], json!(1), "{}", by_guest.body);
+        let text = by_guest.body.to_string();
+        for leak in [
+            owner.id.to_string(),
+            owner.display.clone(),
+            hidden.to_string(),
+        ] {
+            assert!(!text.contains(&leak), "guest roster carries {leak}: {text}");
+        }
+        let row = row_by_id(&by_guest.body, shared);
+        let mut keys: Vec<&str> = row
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(keys, GUEST_AGENT_ROW_KEYS, "guest agent row fields");
+        let foreign = get(
+            &http,
+            &base,
+            &outsider_t,
+            &format!("/v1/workspaces/{other}/roster{query}"),
+        )
+        .await;
+        assert!(
+            !foreign.body.to_string().contains(&hidden.to_string()),
+            "another workspace: 0"
+        );
+    }
+
+    // Door 3 — direct id lookup: a hidden agent is the same 404 as an id that does not exist.
+    let runs = |token: &str, workspace: Uuid, agent: Uuid| {
+        let path = format!("/v1/workspaces/{workspace}/agents/{agent}/runs");
+        let token = token.to_string();
+        let (http, base) = (http.clone(), base.clone());
+        async move { get(&http, &base, &token, &path).await }
+    };
+    assert_eq!(runs(&guest_t, ws, shared).await.status, 200);
+    assert_eq!(runs(&mate_t, ws, hidden).await.status, 200);
+    let probe = runs(&guest_t, ws, hidden).await;
+    let nothing = runs(&guest_t, ws, Uuid::new_v4()).await;
+    assert_eq!((probe.status, &probe.body), (404, &nothing.body));
+    assert_eq!(
+        runs(&outsider_t, other, hidden).await.status,
+        404,
+        "another workspace: 0"
+    );
+
+    // Door 4 — a mention typed by the guest addresses only an agent the guest may see.
+    let send_url = format!("{base}/v1/workspaces/{ws}/channels/{}/messages", rooms[2]);
+    for handle in ["doors-shared", "doors-hidden"] {
+        let body = json!({ "clientMsgId": Uuid::new_v4(), "body": format!("@{handle} 안녕") });
+        let sent = send(http.post(&send_url).bearer_auth(&guest_t).json(&body)).await;
+        assert_eq!(sent.status, 201, "{}", sent.body);
+    }
+    let skipped = |agent: Uuid| {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_log WHERE workspace_id = $1 \
+               AND action = 'agent.mention.skipped' AND subject_member_id = $2",
+        )
+        .bind(ws)
+        .bind(agent)
+        .fetch_one(&su)
+    };
+    assert_eq!(
+        skipped(shared).await.unwrap(),
+        1,
+        "a visible agent is addressed"
+    );
+    assert_eq!(
+        skipped(hidden).await.unwrap(),
+        0,
+        "a hidden agent is not addressed"
+    );
+}
+
+/// The agent row a guest reads (owner not on the guest's roster), pinned so a PR that adds a
+/// field to it shows up here (#7168 · ADR-0229 R12).
+const GUEST_AGENT_ROW_KEYS: [&str; 20] = [
+    "agentModel",
+    "brain",
+    "callableBy",
+    "capabilities",
+    "channelCount",
+    "channelIds",
+    "classificationStatus",
+    "createdAtMs",
+    "displayName",
+    "handle",
+    "id",
+    "kind",
+    "maxConcurrentRuns",
+    "maxRunSteps",
+    "origin",
+    "paused",
+    "role",
+    "status",
+    "updatedAtMs",
+    "workspaceId",
+];

@@ -732,7 +732,19 @@ pub async fn list_by_agent(
         "agent_runs.list_by_agent",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if !is_active_agent_in_tx(conn, workspace_id, agent_member_id).await? {
+                // ADR-0229 D1-6 · R12 (#7168): the reader verdict comes first. An agent this
+                // person may not see is the same 404 as one that does not exist, so an id
+                // probe learns nothing.
+                if !is_active_agent_in_tx(conn, workspace_id, agent_member_id).await?
+                    || !momo_messaging::members_visible_to_viewer_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        &[agent_member_id],
+                    )
+                    .await?
+                    .contains(&agent_member_id)
+                {
                     return Ok(Err(ApiError::not_found("active agent not found")));
                 }
                 if let Some(cursor) = cursor {

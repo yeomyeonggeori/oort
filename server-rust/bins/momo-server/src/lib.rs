@@ -1609,6 +1609,10 @@ pub fn build_app(state: AppState) -> Router {
             delete(routes::dev_access::revoke),
         )
         .route(
+            "/v1/workspaces/{ws}/dev-access/credentials/revoke-member",
+            post(routes::dev_access::revoke_member),
+        )
+        .route(
             "/v1/workspaces/{ws}/dev-access/self",
             get(routes::dev_access::whoami).delete(routes::dev_access::revoke_self),
         )
