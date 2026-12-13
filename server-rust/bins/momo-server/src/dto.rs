@@ -578,14 +578,16 @@ pub struct QuotedMessageDto {
 }
 
 /// The non-sensitive placeholder of one structured reference attached to a message
-/// (ADR-0226 D5, #6366). Carries only `id`, `role`, and `kind` — never a target id,
-/// display name, channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
+/// (ADR-0226 D5, #6366). Carries only `id`, `role`, `kind` and `ordinal` (증보 E3: 0 is the
+/// origin row, 1 ~ 5 the `{{ref:N}}` a picked row answers) — never a target id, display name,
+/// channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRefStubDto {
     pub id: String,
     pub role: &'static str,
     pub kind: &'static str,
+    pub ordinal: i16,
 }
 
 /// One viewer-resolved structured message reference (ADR-0226 D5, #6366).
@@ -636,6 +638,43 @@ pub struct ResolveMessageRefsRequest {
 #[serde(rename_all = "camelCase")]
 pub struct ResolveMessageRefsResponse {
     pub refs: std::collections::BTreeMap<String, Vec<ResolvedMessageRefDto>>,
+}
+
+/// One 「보낸 곳」 card (ADR-0226 증보 E5, #7207): the resolve answer's target fields, keyed by
+/// `state` alone — `hidden` is exactly `{"state":"hidden"}` (no row, message or channel id, no time).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentPlaceDto {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
+}
+
+/// The sent places of one asked message: first three cards and how many more (시안 R3 「+n」).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SentPlacesDto {
+    pub places: Vec<SentPlaceDto>,
+    pub more: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/sent-places` response body (ADR-0226 증보 E5, #7207).
+#[derive(Debug, Serialize)]
+pub struct SentPlacesResponse {
+    pub sent: std::collections::BTreeMap<String, SentPlacesDto>,
 }
 
 /// A message on the wire (Swift `MessageDTO` / openapi `Message`).
@@ -4186,6 +4225,36 @@ pub struct WorkspaceRosterResponse {
     pub agent_count: usize,
 }
 
+/// ADR-0216 증보 D28 · I-13: one row of the roster a **developer token** reads — an
+/// allow-list, not a redaction of [`RosterMemberDto`]. A person: id, kind, display name,
+/// mention handle, workspace role. An agent adds its one-line 소개, role label and `paused`.
+/// No e-mail, channels or their count, time zone, presence, avatar, owner, model or run facts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterMemberDto {
+    pub id: String,
+    pub kind: String,
+    pub display_name: String,
+    pub handle: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+}
+
+/// `GET …/roster` for a developer token (증보 D28): the narrowed rows and their two counts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterResponse {
+    pub members: Vec<DevRosterMemberDto>,
+    pub human_count: usize,
+    pub agent_count: usize,
+}
+
 /// `GET …/roster` query string. Swift reads `kind` and falls back to
 /// `member_kind` (`RosterRoutes.swift:27-28`), and parses `limit` leniently.
 #[derive(Debug, Default, Deserialize)]
@@ -4703,6 +4772,10 @@ pub struct AvailabilitySignalResponse {
 pub struct OpenDirectMessageRequest {
     #[serde(alias = "member_id")]
     pub member_id: Uuid,
+    /// Every other top-level key, kept only so a developer token's request can be refused
+    /// for carrying one (ADR-0216 증보 D18 5). A person's session ignores it, as before.
+    #[serde(flatten)]
+    pub other_keys: serde_json::Map<String, serde_json::Value>,
 }
 
 /// `POST …/dms` response (Swift `OpenDirectMessageResponse`, :500-503).
@@ -9514,6 +9587,8 @@ pub struct SetWorkItemAssigneeRequest {
     pub member_id: String,
 }
 
+/// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
+/// an unknown value (checked in `routes::work_item_list::parse_list_query`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkItemListQuery {
@@ -9521,6 +9596,24 @@ pub struct WorkItemListQuery {
     pub cursor: Option<String>,
     #[serde(default)]
     pub limit: Option<String>,
+    /// `mine` (내 작업) | `team` (팀 작업, default).
+    #[serde(default)]
+    pub view: Option<String>,
+    /// A member id; the team view only.
+    #[serde(default)]
+    pub assignee: Option<String>,
+    /// A home channel id.
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// 하는 쪽: `person` | `agent`.
+    #[serde(default)]
+    pub doer: Option<String>,
+    /// 점: `none` | `working` | `approval`.
+    #[serde(default)]
+    pub dot: Option<String>,
+    /// `open` (default) | `done` (완료 · 취소, read when the folded group is opened).
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 /// Pending departure handoff summary embedded on [`WorkItemDto`] (#6499, ADR-0222 F1).
@@ -9665,10 +9758,31 @@ pub struct WorkItemResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItemListResponse {
-    pub work_items: Vec<WorkItemDto>,
-    /// Present only when more rows follow: the last number of this page.
+    pub work_items: Vec<WorkItemListRowDto>,
+    pub counts: WorkItemCountsDto,
+    /// Present only when more rows follow; bound to the query that produced it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+}
+
+/// One list row: the work item and its dot (#7266, ADR-0222 증보 H6), decided by the server per viewer.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListRowDto {
+    #[serde(flatten)]
+    pub item: WorkItemDto,
+    /// `none` | `working` | `approval`.
+    pub activity: String,
+}
+
+/// Counts by state in the list's own scope — never by person (ADR-0222 증보 H9).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemCountsDto {
+    pub open: i64,
+    /// Absent when the team view is filtered to someone else's assignee (H8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
 }
 
 // ---- #6070 작업 원장 2 (ADR-0222 D3 · R1) --------------------------------------------------------

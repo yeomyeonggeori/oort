@@ -21,9 +21,10 @@
 //!    so where it was taken, any comment and any trailing byte stay behind.
 //! 4. **Consent is to a named company**: the request carries the provider the member agreed to
 //!    (`acknowledgedProvider`), and it must be the one the team key reaches *now*; if the
-//!    operator changed the key in between, nothing is sent (`image_model_changed`).
-//! 5. **One call, bounded**: at most [`IN_FLIGHT`] on the instance and one per member, a 120 s
-//!    deadline, a 12 MiB answer, a 5 MiB picture. The places are held by the task that does the
+//!    operator changed the key in between, nothing is sent (`image_model_changed`). The worker's
+//!    door checks the same agreement again right before it connects (ADR-0228 D4 금1 ②-2b, #7223).
+//! 5. **One call, bounded, made by the worker's door**: at most [`IN_FLIGHT`] on the instance and
+//!    one per member, a 120 s deadline, a 12 MiB answer, a 5 MiB picture. The places are held by the task that does the
 //!    work, until the call has ended ([`hold_until_done`]); the request only waits for its answer.
 //!    The call is made once: a decoder that is busy when the picture comes back is waited for
 //!    ([`DECODE_PATIENCE`]), never answered with a second call.
@@ -35,17 +36,18 @@
 //!    fixed sentence for what was made: the branch and, for a cut-out, what the step did to the
 //!    background. The member sees exactly the picture that would be saved.
 //!
-//! ## The one boundary this route widens
+//! ## The team key stays in the worker
 //!
-//! `provider_link` is readable only inside the operator transaction (`app.provider_link_admin`,
-//! migration 039), and the doc of that transaction says it is bound only after the route's
-//! instance-operator gate. This route binds it for a *member's* request, in one function
-//! ([`read_team_key`]), after rule 1 — for `photo-model` as well as for the photo request, so only
-//! someone who may send a photo is told which company it would go to — to hand the opened key to
-//! the image client and to nobody else: the key is never a field of a response, a log line, an
-//! audit row or an error. The order is a tested property: the key is opened through
-//! [`TeamKeySource`], which a test wraps to count the openings. ADR-0218 §8 H9 records this as the
-//! decision and as the first thing the security review looks at.
+//! This process never opens the team key and never calls the image model (ADR-0228 D4 금1 ②-2b,
+//! #7223). After rule 1 it asks the agent-worker's internal model vault door, in one function
+//! ([`ask_door`]): `Which` names the company a photo would go to — for `photo-model` as well as
+//! for the photo request, so only someone who may send a photo is told — and `Draw` hands the
+//! prepared photo over for the one call. The door opens the key, checks the agreed company again,
+//! calls through the egress-guarded client and answers with the company, the model name and the
+//! picture: never a key. A door that is down or unconfigured is one closed code
+//! (`model_vault_sealer_unavailable`) and nothing is sent. The order is a tested property: the
+//! route asks through [`TeamKeySource`], which a test wraps to count the askings. ADR-0218 §8 H9
+//! records the decision and ADR-0228 D4 the split of checking and calling.
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -57,27 +59,23 @@ use axum::extract::{FromRequest, Multipart, Path, Request, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use base64::prelude::{Engine as _, BASE64_STANDARD};
 use futures::future::BoxFuture;
 use futures::StreamExt;
 use momo_auth::Principal;
-use momo_db::with_provider_link_admin_tx;
 use momo_expressions::{self as expressions, cutout, media, Actor, Error, Metadata, Origin};
-use momo_image_model::{
-    Branch, GenerateRequest, ImageModelConfig, ImageModelError, ImageModelTarget, ImageProvider,
-    Photo,
-};
-use momo_settings::{
-    check_absent_master_key, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
-    is_unsafe_secret, read_chain, read_link, resolve_link, DecryptedChainEntry,
-    DecryptedProviderLink, LinkCredential, ModelOpenError, ModelVaultConfig, ProviderConfig,
-    ProviderMode, ProviderSource, StoredChainEntry, StoredProviderLink,
-};
+use momo_image_model::{Branch, ImageModelError, ImageProvider};
+use momo_provider_probe::SealClientError;
+use momo_settings::{ModelVaultPhotoRequest, ModelVaultPhotoResponse, PhotoDoorOp};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::expressions::{actor, failure, human, invalid, media_error};
+use super::provider_link::{
+    require_seal_installation_id, MODEL_VAULT_CLOSED_CODE, MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+};
 use super::shared::require_instance_operator;
 use crate::{error::ApiError, AppState};
 
@@ -155,93 +153,27 @@ where
 
 // ---- the team key ----------------------------------------------------------------------------
 
-/// One opened team key that might reach an image model. `Debug` is by hand, like the target's: the
-/// key is a live credential.
-#[derive(Clone, PartialEq, Eq)]
-struct KeyCandidate {
-    base_url: String,
-    key: String,
-    mode: ProviderMode,
+/// Which company a photo would go to and the model the worker's door named. Never a key: the API
+/// does not open the team key (ADR-0228 D4 금1 ②-2b, #7223).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoModel {
+    pub provider: ImageProvider,
+    pub model: String,
 }
 
-impl std::fmt::Debug for KeyCandidate {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("KeyCandidate")
-            .field(
-                "base_url",
-                &momo_settings::redacted_endpoint_label(&self.base_url),
-            )
-            .field("key", &"<redacted>")
-            .field("mode", &self.mode)
-            .finish()
-    }
-}
-
-/// The team's keys in cascade order — the head (the operator's database link, or the environment
-/// trio when there is none) and then every enabled fallback — keeping only what is a plain API key:
-/// an OAuth grant or an Anthropic key never draws pictures, and a placeholder is not a key.
-fn key_candidates(
-    env: &ProviderConfig,
-    link: Option<&DecryptedProviderLink>,
-    chain: &[momo_settings::chain::DecryptedChainEntry],
-) -> Vec<KeyCandidate> {
-    let mut out = Vec::new();
-    let mut push = |base_url: &str, key: &str, mode: ProviderMode| {
-        if !key.trim().is_empty() && !is_unsafe_secret(key) {
-            out.push(KeyCandidate {
-                base_url: base_url.to_string(),
-                key: key.to_string(),
-                mode,
-            });
-        }
-    };
-    let head = resolve_link(env, link);
-    match (head.source, link) {
-        (ProviderSource::Database, Some(link)) => {
-            if let LinkCredential::Bearer(key) = &link.credential {
-                push(&link.base_url, key, link.mode);
-            }
-        }
-        _ => push(&head.config.base_url, &head.config.bearer, head.config.mode),
-    }
-    for entry in chain.iter().filter(|entry| entry.enabled) {
-        if let LinkCredential::Bearer(key) = LinkCredential::parse(&entry.bearer) {
-            push(&entry.base_url, &key, entry.mode);
-        }
-    }
-    out
-}
-
-/// The first key that reaches a real provider this crate can draw with. A hop in a mock mode is
-/// not a provider.
-fn pick_target(config: &ImageModelConfig, keys: Vec<KeyCandidate>) -> Option<ImageModelTarget> {
-    keys.into_iter()
-        .filter(|candidate| candidate.mode == ProviderMode::ExternalHermes)
-        .find_map(|candidate| {
-            let (provider, base) = config.provider_for(&candidate.base_url)?;
-            Some(ImageModelTarget {
-                provider,
-                base_url: base,
-                api_key: candidate.key,
-                model: config.model_for(provider).to_string(),
-            })
-        })
-}
-
-/// Where the route opens the team's image key from. The only production source is
-/// [`SealedLink`]; a test wraps it to count how often, and after which refusals, the key is opened.
+/// Where the route learns which company the team key reaches. The only production source is
+/// [`SealedLink`]; a test wraps it to count how often, and after which refusals, it is asked.
 pub trait TeamKeySource: Send + Sync {
     /// `Ok(None)` is 「no image model is connected」.
     fn open<'a>(
         &'a self,
         state: &'a AppState,
         workspace: Uuid,
-    ) -> BoxFuture<'a, Result<Option<ImageModelTarget>, ApiError>>;
+    ) -> BoxFuture<'a, Result<Option<PhotoModel>, ApiError>>;
 }
 
-/// The team key as the operator stored it: `provider_link` and its fallback hops opened with the
-/// master key, or the environment trio when there is no link.
+/// The team key as the worker's internal model vault door sees it: the door opens it and names
+/// the company; the API only asks.
 pub struct SealedLink;
 
 impl TeamKeySource for SealedLink {
@@ -249,106 +181,78 @@ impl TeamKeySource for SealedLink {
         &'a self,
         state: &'a AppState,
         workspace: Uuid,
-    ) -> BoxFuture<'a, Result<Option<ImageModelTarget>, ApiError>> {
-        Box::pin(read_sealed_link(state, workspace))
+    ) -> BoxFuture<'a, Result<Option<PhotoModel>, ApiError>> {
+        Box::pin(ask_which(state, workspace))
     }
 }
 
-/// Open the team key, and choose the one the image model is asked with. This is the one door the
-/// route reaches the sealed credential through (module docs, 「the one boundary this route
-/// widens」).
-async fn read_team_key(
-    state: &AppState,
-    workspace: Uuid,
-) -> Result<Option<ImageModelTarget>, ApiError> {
+/// Which company the key reaches. This is the one door the route learns it through (module docs,
+/// 「the one boundary this route widens」).
+async fn read_team_key(state: &AppState, workspace: Uuid) -> Result<Option<PhotoModel>, ApiError> {
     state.team_keys.open(state, workspace).await
 }
 
-fn open_photo_team_keys(
-    master: Option<&str>,
-    vault_cfg: &ModelVaultConfig,
-    stored: Option<&StoredProviderLink>,
-    chain: &[StoredChainEntry],
-) -> Result<(Option<DecryptedProviderLink>, Vec<DecryptedChainEntry>), ApiError> {
-    let closed_err = || {
-        ApiError::coded(
-            StatusCode::SERVICE_UNAVAILABLE,
-            crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE,
-            "모델 금고 봉투를 열 수 없어 사진 생성을 진행할 수 없어요.",
-        )
-    };
-    let Some(master) = master else {
-        if stored.is_some_and(|row| {
-            check_absent_master_key(&row.envelope, &row.bearer_ciphertext).is_err()
-        }) || chain.iter().any(|entry| {
-            entry.enabled
-                && check_absent_master_key(&entry.envelope, &entry.bearer_ciphertext).is_err()
-        }) {
-            return Err(closed_err());
-        }
-        return Ok((None, Vec::new()));
-    };
-    let reader = vault_cfg
-        .reader(master)
-        .map_err(|error| ApiError::internal("expression_photo.vault_reader", error))?;
-
-    let link = match stored {
-        Some(stored) => match decrypt_link_for_vault(stored, &reader) {
-            Ok(link) => Some(link),
-            Err(ModelOpenError::LegacyUnreadable(_)) => None,
-            Err(ModelOpenError::VaultClosed(error)) => {
-                tracing::error!(%error, "expression_photo: primary model vault envelope closed");
-                return Err(closed_err());
-            }
-        },
-        None => None,
-    };
-
-    let mut decrypted_chain = Vec::new();
-    for entry in chain.iter().filter(|entry| entry.enabled) {
-        match decrypt_chain_entry_for_vault(entry, &reader) {
-            Ok(hop) => decrypted_chain.push(hop),
-            Err(ModelOpenError::LegacyUnreadable(_)) => {}
-            Err(ModelOpenError::VaultClosed(error)) => {
-                tracing::error!(
-                    position = entry.position,
-                    %error,
-                    "expression_photo: backup hop model vault envelope closed"
-                );
-                return Err(closed_err());
-            }
-        }
-    }
-    Ok((link, decrypted_chain))
+fn door_unavailable() -> ApiError {
+    ApiError::coded(
+        StatusCode::SERVICE_UNAVAILABLE,
+        MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+        "모델 호출 담당에 연결할 수 없어 사진 생성을 진행할 수 없어요.",
+    )
 }
 
-/// Read and open the team keys, and choose the one the image model is asked with. `Ok(None)` is
-/// 「no image model is connected」: no master key to open anything with, no key, or no key that
-/// reaches OpenAI or Gemini.
-async fn read_sealed_link(
+/// The door's closed codes back into the ones a member meets. A door that is down, unconfigured
+/// or not who it says it is, is closed: nothing is opened or sent here instead.
+fn door_failure(error: SealClientError) -> ApiError {
+    let SealClientError::WorkerRefused { code, .. } = error else {
+        tracing::warn!(error = %error, "expression photo: the model vault door did not answer");
+        return door_unavailable();
+    };
+    match code.as_str() {
+        "model_vault_closed" => ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_CLOSED_CODE,
+            "모델 금고 봉투를 열 수 없어 사진 생성을 진행할 수 없어요.",
+        ),
+        "image_model_unavailable" => unavailable(),
+        "image_model_changed" => changed(),
+        "image_model_denied" => model_failure(ImageModelError::Denied),
+        "image_model_refused" => model_failure(ImageModelError::Refused),
+        "image_model_timeout" => model_failure(ImageModelError::TimedOut),
+        "image_model_too_large" => model_failure(ImageModelError::TooLarge),
+        "image_model_egress" => model_failure(ImageModelError::Egress),
+        "image_model_failed" => model_failure(ImageModelError::Failed),
+        _ => door_unavailable(),
+    }
+}
+
+async fn ask_door(
     state: &AppState,
     workspace: Uuid,
-) -> Result<Option<ImageModelTarget>, ApiError> {
-    let master = state.settings.provider_link_master_key.clone();
-    let (stored, chain) = with_provider_link_admin_tx(&state.pool, workspace, move |conn| {
-        Box::pin(async move {
-            let stored = read_link(conn).await?;
-            let chain = read_chain(conn).await?;
-            Ok((stored, chain))
-        })
+    op: PhotoDoorOp,
+) -> Result<ModelVaultPhotoResponse, ApiError> {
+    let door = state
+        .model_vault_sealer
+        .as_ref()
+        .ok_or_else(door_unavailable)?;
+    let installation_id = require_seal_installation_id(state)?.to_string();
+    door.photo(&ModelVaultPhotoRequest {
+        installation_id,
+        workspace_id: workspace,
+        op,
     })
     .await
-    .map_err(|error| ApiError::internal("expression_photo.read_key", error))?;
-    let (link, chain) = open_photo_team_keys(
-        master.as_deref(),
-        state.model_vault.as_ref(),
-        stored.as_ref(),
-        &chain,
-    )?;
-    Ok(pick_target(
-        &state.image_models,
-        key_candidates(&state.settings.env_provider, link.as_ref(), &chain),
-    ))
+    .map_err(door_failure)
+}
+
+async fn ask_which(state: &AppState, workspace: Uuid) -> Result<Option<PhotoModel>, ApiError> {
+    let answer = ask_door(state, workspace, PhotoDoorOp::Which).await?;
+    let provider = answer
+        .provider
+        .as_deref()
+        .and_then(ImageProvider::from_label);
+    Ok(provider
+        .zip(answer.model)
+        .map(|(provider, model)| PhotoModel { provider, model }))
 }
 
 // ---- GET photo-model -------------------------------------------------------------------------
@@ -568,6 +472,14 @@ fn model_failure(error: ImageModelError) -> ApiError {
     }
 }
 
+fn changed() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        "image_model_changed",
+        "the connected image model changed; ask again",
+    )
+}
+
 fn unavailable() -> ApiError {
     ApiError::coded(
         StatusCode::CONFLICT,
@@ -648,38 +560,39 @@ async fn finish(
             media::Rejected::Busy => ApiError::busy(2),
             other => media_error(other),
         })?;
-    // 4. Consent is to the company the key reaches right now.
+    // 4. Consent is to the company the key reaches right now. The worker's door checks it again
+    //    right before it connects, and makes the one call: this process never holds the key.
     let target = read_team_key(&state, actor.workspace)
         .await?
         .ok_or_else(unavailable)?;
     if target.provider != asked.provider {
-        return Err(ApiError::coded(
-            StatusCode::CONFLICT,
-            "image_model_changed",
-            "the connected image model changed; ask again",
-        ));
+        return Err(changed());
     }
     let mime: &'static str = if prepared.mime == "image/png" {
         "image/png"
     } else {
         "image/jpeg"
     };
-    let safety = safety_id(actor);
     let started = Instant::now();
-    let generated = state
-        .image_model
-        .generate(GenerateRequest {
-            target: &target,
-            photo: Photo {
-                bytes: &prepared.data,
-                mime,
-            },
-            branch: asked.branch,
-            safety_id: Some(&safety),
-        })
-        .await
-        .map_err(model_failure)?;
+    let drawn = ask_door(
+        &state,
+        actor.workspace,
+        PhotoDoorOp::Draw {
+            acknowledged_provider: asked.provider.as_str().to_string(),
+            branch: asked.branch.as_str().to_string(),
+            safety_id: safety_id(actor),
+            photo_mime: mime.to_string(),
+            photo_base64: BASE64_STANDARD.encode(&prepared.data),
+        },
+    )
+    .await?;
     let model_ms = started.elapsed().as_millis() as u64;
+    let picture = drawn
+        .picture_base64
+        .as_deref()
+        .and_then(|picture| BASE64_STANDARD.decode(picture).ok())
+        .ok_or_else(|| model_failure(ImageModelError::Failed))?;
+    let model = drawn.model.unwrap_or(target.model);
     // 6. What came back, decoded in the isolated child, and the draft it becomes. The picture is
     //    paid for: if both decoder slots are taken it waits for one, asking again for
     //    `DECODE_PATIENCE` and holding the bytes it has, and only then is it given up. The provider
@@ -699,7 +612,7 @@ async fn finish(
     let (processed, outcome) = match asked.branch {
         Branch::Cutout => {
             let cut = media::process_cutout_patiently(
-                generated.bytes,
+                picture,
                 DECODE_PATIENCE,
                 state.expression_rendition_table,
             )
@@ -709,7 +622,7 @@ async fn finish(
         }
         Branch::Caricature => (
             media::process_waiting_patiently(
-                generated.bytes,
+                picture,
                 DECODE_PATIENCE,
                 state.expression_rendition_table,
             )
@@ -730,7 +643,7 @@ async fn finish(
         None,
         json!({
             "provider": target.provider.as_str(),
-            "model": target.model,
+            "model": model,
             "branch": asked.branch.as_str(),
             "cutout": outcome.map(cutout::Outcome::as_str),
             "model_ms": model_ms,
@@ -752,159 +665,7 @@ async fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use momo_settings::chain::DecryptedChainEntry;
     use std::sync::atomic::{AtomicBool, Ordering};
-
-    fn env(base: &str, bearer: &str, mode: ProviderMode) -> ProviderConfig {
-        ProviderConfig {
-            mode,
-            base_url: base.into(),
-            bearer: bearer.into(),
-            allow_local_loopback: false,
-        }
-    }
-
-    fn link(base: &str, credential: LinkCredential, mode: ProviderMode) -> DecryptedProviderLink {
-        DecryptedProviderLink {
-            base_url: base.into(),
-            bearer: credential.presentable_bearer().to_string(),
-            credential,
-            mode,
-            updated_by_member_id: None,
-            updated_at_ms: 0,
-        }
-    }
-
-    fn hop(base: &str, bearer: &str, mode: ProviderMode, enabled: bool) -> DecryptedChainEntry {
-        DecryptedChainEntry {
-            id: Uuid::new_v4(),
-            position: 1,
-            base_url: base.into(),
-            bearer: bearer.into(),
-            mode,
-            enabled,
-        }
-    }
-
-    const REAL: &str = "sk-live-real-looking-key-0001";
-
-    fn picked(
-        env: &ProviderConfig,
-        link: Option<&DecryptedProviderLink>,
-        chain: &[DecryptedChainEntry],
-    ) -> Option<ImageModelTarget> {
-        pick_target(
-            &ImageModelConfig::default(),
-            key_candidates(env, link, chain),
-        )
-    }
-
-    #[test]
-    fn the_database_link_is_the_head_and_the_environment_is_only_what_there_is_without_one() {
-        let nothing = env(
-            "http://localhost:8088/v1",
-            "dev-insecure-hermes-bearer",
-            ProviderMode::LocalMock,
-        );
-        // No link, a placeholder in the environment: no model.
-        assert!(picked(&nothing, None, &[]).is_none());
-        // The environment trio is a real OpenAI key: that is the team key.
-        let from_env = env(
-            "https://api.openai.com/v1",
-            REAL,
-            ProviderMode::ExternalHermes,
-        );
-        let target = picked(&from_env, None, &[]).expect("an environment key counts");
-        assert_eq!(target.provider, ImageProvider::OpenAi);
-        assert_eq!(target.api_key, REAL);
-        assert_eq!(target.base_url, momo_image_model::OPENAI_BASE);
-        assert_eq!(target.model, momo_image_model::DEFAULT_OPENAI_MODEL);
-        // A usable database link beats it: Gemini now, and the environment key is not used.
-        let gemini = link(
-            "https://generativelanguage.googleapis.com/v1beta/openai",
-            LinkCredential::Bearer("AIza-team-gemini-key-0002".into()),
-            ProviderMode::ExternalHermes,
-        );
-        let target = picked(&from_env, Some(&gemini), &[]).unwrap();
-        assert_eq!(target.provider, ImageProvider::Gemini);
-        assert_eq!(target.api_key, "AIza-team-gemini-key-0002");
-        assert_eq!(target.base_url, momo_image_model::GEMINI_BASE);
-    }
-
-    #[test]
-    fn only_a_plain_api_key_for_one_of_the_two_providers_in_a_real_mode_draws() {
-        let none = env(
-            "http://localhost:8088/v1",
-            "dev-insecure-hermes-bearer",
-            ProviderMode::LocalMock,
-        );
-        let openai = "https://api.openai.com/v1";
-        // An OAuth subscription and an Anthropic key never draw, even on OpenAI's own host.
-        let anthropic = link(
-            openai,
-            LinkCredential::AnthropicKey(REAL.into()),
-            ProviderMode::ExternalHermes,
-        );
-        assert!(picked(&none, Some(&anthropic), &[]).is_none());
-        // A mock mode is not a provider.
-        let mock = link(
-            openai,
-            LinkCredential::Bearer(REAL.into()),
-            ProviderMode::InternalHostMock,
-        );
-        assert!(picked(&none, Some(&mock), &[]).is_none());
-        // A host that merely speaks the same chat wire is not an image provider.
-        let gateway = link(
-            "https://openrouter.ai/api/v1",
-            LinkCredential::Bearer(REAL.into()),
-            ProviderMode::ExternalHermes,
-        );
-        assert!(picked(&none, Some(&gateway), &[]).is_none());
-        // A placeholder secret is not a key.
-        let placeholder = link(
-            openai,
-            LinkCredential::Bearer("dev-insecure-hermes-bearer".into()),
-            ProviderMode::ExternalHermes,
-        );
-        assert!(picked(&none, Some(&placeholder), &[]).is_none());
-    }
-
-    #[test]
-    fn a_fallback_hop_is_used_when_the_head_is_not_an_image_provider_and_a_disabled_one_never() {
-        let none = env(
-            "http://localhost:8088/v1",
-            "dev-insecure-hermes-bearer",
-            ProviderMode::LocalMock,
-        );
-        let head = link(
-            "https://api.anthropic.com/v1",
-            LinkCredential::AnthropicKey(REAL.into()),
-            ProviderMode::ExternalHermes,
-        );
-        let on = hop(
-            "https://api.openai.com/v1",
-            REAL,
-            ProviderMode::ExternalHermes,
-            true,
-        );
-        let off = hop(
-            "https://api.openai.com/v1",
-            REAL,
-            ProviderMode::ExternalHermes,
-            false,
-        );
-        let target = picked(&none, Some(&head), std::slice::from_ref(&on)).expect("hop 1 draws");
-        assert_eq!(target.provider, ImageProvider::OpenAi);
-        assert!(picked(&none, Some(&head), std::slice::from_ref(&off)).is_none());
-        // An Anthropic envelope sitting in a hop is not a plain key either.
-        let sealed = hop(
-            "https://api.openai.com/v1",
-            r#"{"kind":"anthropic-key","api_key":"sk-ant-0003"}"#,
-            ProviderMode::ExternalHermes,
-            true,
-        );
-        assert!(picked(&none, Some(&head), &[sealed]).is_none());
-    }
 
     #[test]
     fn a_member_has_one_place_and_it_comes_back_with_its_holder() {
@@ -1004,23 +765,6 @@ mod tests {
     }
 
     #[test]
-    fn a_candidate_prints_without_its_key() {
-        let candidate = KeyCandidate {
-            base_url: "https://user:hunter2@api.openai.com/v1?token=abc".into(),
-            key: REAL.into(),
-            mode: ProviderMode::ExternalHermes,
-        };
-        let shown = format!("{candidate:?} {candidate:#?} {:?}", vec![candidate.clone()]);
-        assert!(!shown.contains(REAL), "the key is printed: {shown}");
-        assert!(
-            !shown.contains("hunter2") && !shown.contains("token=abc"),
-            "the address keeps no secret: {shown}"
-        );
-        assert!(shown.contains("<redacted>"));
-        assert!(shown.contains("api.openai.com"), "it still says where");
-    }
-
-    #[test]
     fn the_safety_id_is_stable_pseudonymous_and_safe_to_send() {
         let a = Actor {
             workspace: Uuid::new_v4(),
@@ -1067,17 +811,22 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         let count = |needle: &str| code.matches(needle).count();
-        let rule = "a new way to open the team key needs the review of ADR-0218 §8 H11 (a): \
-                    change the one door, `read_sealed_link`, and not beside it";
+        let rule = "a new way to reach the team key needs the review of ADR-0218 §8 H11 (a) and \
+                    ADR-0228 D4: change the one door, `ask_door`, and not beside it";
         assert_eq!(
             count("with_provider_link_admin_tx("),
-            1,
-            "the operator transaction is bound in one place; {rule}"
+            0,
+            "the API never binds the operator transaction to read the team key (#7223); {rule}"
         );
         assert_eq!(
-            count("read_sealed_link("),
-            2,
-            "the sealed link is read by its definition and by `SealedLink::open` and nobody else; {rule}"
+            count(".photo("),
+            1,
+            "the worker's door is asked in one function, `ask_door`; {rule}"
+        );
+        assert_eq!(
+            count("ask_door("),
+            3,
+            "`ask_door` is its definition, `ask_which` and the one call in `finish`; {rule}"
         );
         assert_eq!(
             count("team_keys.open("),
@@ -1089,154 +838,6 @@ mod tests {
             3,
             "`read_team_key` is its definition and the two requests that may open the key \
              (`availability` and `finish`); {rule}"
-        );
-    }
-
-    /// ADR-0228 D4 / #6456 Acceptance #3: a v2 auth failure, unknown format, or
-    /// unknown generation on the primary or enabled backup key MUST fail closed
-    /// with 503 `model_vault_closed` instead of falling back to legacy, env, or backup.
-    #[test]
-    fn photo_team_key_closes_on_v2_error_without_falling_back_to_env_or_backup() {
-        let master = "photo-vault-6456-master";
-        let vault_cfg = ModelVaultConfig {
-            new_envelope_write_enabled: true,
-            installation_id: Some("inst-photo-6456".to_string()),
-            master_key_ref: "master-v1".to_string(),
-            wrap_generation: 1,
-        };
-        let mk = vault_cfg.active_master_key(master).unwrap();
-        let valid_legacy = momo_settings::seal_bearer("sk-legacy-bait", master).unwrap();
-
-        let head_id = Uuid::from_u128(0x8100);
-        let head_binding = momo_settings::ModelVaultBinding {
-            installation_id: "inst-photo-6456".to_string(),
-            purpose: momo_settings::ModelCredentialPurpose::InstanceTeamPrimary,
-            credential_row_id: head_id,
-            provider: "openai".to_string(),
-            allowed_destination: "https://api.openai.com/v1".to_string(),
-            envelope_format: momo_settings::MODEL_ENVELOPE_VERSION_V2,
-            body_generation: 1,
-            scope: momo_settings::ModelCredentialScope::Installation,
-        };
-        let sealed_head = momo_settings::seal_v2("sk-photo-v2-head", &head_binding, &mk).unwrap();
-        let valid_backup = StoredChainEntry {
-            id: Uuid::from_u128(0x8101),
-            position: 1,
-            base_url: "https://api.openai.com/v1".to_string(),
-            bearer_ciphertext: valid_legacy.clone(),
-            mode: "external-hermes".to_string(),
-            enabled: true,
-            provider_format: None,
-            envelope: momo_settings::ModelEnvelopeColumns::legacy_unmigrated(),
-            updated_by_member_id: None,
-            updated_at_ms: 1,
-        };
-
-        // Positive control: valid v2 head opens cleanly.
-        let good_head = StoredProviderLink {
-            credential_id: head_id,
-            base_url: "https://api.openai.com/v1".to_string(),
-            bearer_ciphertext: valid_legacy.clone(),
-            mode: "external-hermes".to_string(),
-            provider_format: Some("openai".to_string()),
-            envelope: sealed_head.clone().into_columns(),
-            updated_by_member_id: None,
-            updated_at_ms: 1,
-        };
-        let (opened_link, _) = open_photo_team_keys(
-            Some(master),
-            &vault_cfg,
-            Some(&good_head),
-            std::slice::from_ref(&valid_backup),
-        )
-        .expect("valid v2 head opens");
-        assert_eq!(opened_link.unwrap().bearer, "sk-photo-v2-head");
-
-        // Tampered v2 head beside valid legacy column + valid backup hop -> 503 model_vault_closed.
-        let mut tampered_bytes = sealed_head.bytes.clone();
-        let last = tampered_bytes.len() - 1;
-        tampered_bytes[last] ^= 0x01;
-        let bad_head = StoredProviderLink {
-            envelope: momo_settings::ModelEnvelopeColumns {
-                envelope_format: momo_settings::MODEL_ENVELOPE_FORMAT_V2,
-                body_generation: Some(1),
-                wrap_generation: Some(1),
-                master_key_ref: Some("master-v1".to_string()),
-                sealed_envelope: Some(tampered_bytes),
-            },
-            ..good_head.clone()
-        };
-        let err = open_photo_team_keys(
-            Some(master),
-            &vault_cfg,
-            Some(&bad_head),
-            std::slice::from_ref(&valid_backup),
-        )
-        .unwrap_err();
-        assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(
-            err.code,
-            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
-        );
-
-        // Unknown format (99) on an enabled backup hop also closes instead of skipping.
-        let bad_hop = StoredChainEntry {
-            envelope: momo_settings::ModelEnvelopeColumns {
-                envelope_format: 99,
-                body_generation: Some(1),
-                wrap_generation: Some(1),
-                master_key_ref: Some("master-v1".to_string()),
-                sealed_envelope: Some(vec![99u8; 120]),
-            },
-            ..valid_backup.clone()
-        };
-        let err = open_photo_team_keys(Some(master), &vault_cfg, Some(&good_head), &[bad_hop])
-            .unwrap_err();
-        assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(
-            err.code,
-            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
-        );
-
-        // #6476 Acceptance #1: absent master key allows confirmed legacy v1
-        // fallback, but closes with 503 model_vault_closed on any v2 / unknown
-        // format / corrupt leading-byte primary or enabled backup row.
-        let legacy_head = StoredProviderLink {
-            envelope: momo_settings::ModelEnvelopeColumns::legacy_unmigrated(),
-            provider_format: None,
-            ..good_head.clone()
-        };
-        let (no_master_legacy_link, no_master_legacy_chain) = open_photo_team_keys(
-            None,
-            &vault_cfg,
-            Some(&legacy_head),
-            std::slice::from_ref(&valid_backup),
-        )
-        .expect("absent master + confirmed legacy v1 preserves env fallback");
-        assert!(no_master_legacy_link.is_none());
-        assert!(no_master_legacy_chain.is_empty());
-
-        let err_no_master_v2 =
-            open_photo_team_keys(None, &vault_cfg, Some(&good_head), &[]).unwrap_err();
-        assert_eq!(err_no_master_v2.status, StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(
-            err_no_master_v2.code,
-            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
-        );
-
-        let corrupt_legacy_head = StoredProviderLink {
-            bearer_ciphertext: vec![0x99u8; 40],
-            ..legacy_head
-        };
-        let err_no_master_corrupt =
-            open_photo_team_keys(None, &vault_cfg, Some(&corrupt_legacy_head), &[]).unwrap_err();
-        assert_eq!(
-            err_no_master_corrupt.status,
-            StatusCode::SERVICE_UNAVAILABLE
-        );
-        assert_eq!(
-            err_no_master_corrupt.code,
-            Some(crate::routes::provider_link::MODEL_VAULT_CLOSED_CODE)
         );
     }
 }

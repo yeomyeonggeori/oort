@@ -847,7 +847,6 @@ pub async fn run(
             codex,
             state_folder: state_folder(&config),
             folders: Some(folder_book.clone()),
-            measured: crate::policy::MeasuredTables::BUILT_IN,
         },
     );
     let health = Arc::new(HostHealth::default());

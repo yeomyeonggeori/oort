@@ -190,14 +190,15 @@ pub enum Refusal {
     DeviceNonceReplayed,
     /// The host's trust state could not be read or written; refused closed.
     DeviceTrustUnavailable,
-    /// ADR-0188 §8.14 X7 3: this build carries no measured pins for the tool.
+    /// ADR-0188 §8.14 X7 3: this host build carries no measured pin for the
+    /// tool's kind, so the kind is closed (default off). No process starts.
     ToolNotMeasured,
-    /// §8.14 C11: an unmeasured version — 「다시 확인이 필요해요」.
+    /// ADR-0188 §8.14 C11: the tool reports a version its measurement did not
+    /// cover — it needs measuring again before it opens.
     ToolVersionUnverified,
-    /// §8.14 C5: the tool's host place is not private or not apart from the folder.
+    /// ADR-0188 §8.14 C5: the tool's host-only home or temp folder is not the
+    /// owner's alone, or lies inside (or around) the allowed folder.
     ToolHomeRefused,
-    /// §8.14 X6 (D24 8번 걸음 「로그인 필요」): ACP `auth_required`.
-    ToolLoginRequired,
 }
 
 impl Refusal {
@@ -259,7 +260,6 @@ impl Refusal {
             Self::ToolNotMeasured => "tool_not_measured",
             Self::ToolVersionUnverified => "tool_version_unverified",
             Self::ToolHomeRefused => "tool_home_refused",
-            Self::ToolLoginRequired => "tool_login_required",
         }
     }
 }
@@ -279,8 +279,140 @@ pub enum AdapterKind {
     Claude,
     /// Codex through its ACP adapter.
     Codex,
-    /// Antigravity (`agy acp`, ADR-0188 §8.14): closed without [`MeasuredTables`] pins.
+    /// Grok Build, which speaks ACP itself (ADR-0188 §8.14 X1). Opens only
+    /// on a measured pin ([`GROK_PIN`]); until then every spawn is refused.
+    Grok,
+    /// Antigravity, which speaks ACP itself (`agy acp`, ADR-0188 §8.14 X1).
+    /// Opens only on a measured pin ([`ANTIGRAVITY_PIN`]); until then every
+    /// spawn is refused.
     Antigravity,
+}
+
+/// What a session of one kind must show before it runs: its `initialize`
+/// name (C1), the versions it may report (C11; `None`: not pinned) and the
+/// one permission mode it may be in (C3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Expect {
+    pub agent_name: &'static str,
+    pub versions: Option<&'static [&'static str]>,
+    pub fixed_mode: &'static str,
+}
+
+/// ADR-0188 §8.14 X7 3 — a tool kind's measured pin (칸 실-1): C1 name, C11
+/// versions, X2 fixed argument line and C3 fixed mode. Only the host build
+/// carries it ([`GROK_PIN`] · [`ANTIGRAVITY_PIN`]); no configuration or server value fills it, and
+/// its fields are this module's alone:
+///
+/// ```text
+/// let pin = momo_workd::policy::MeasuredPin {
+///     agent_name: "x", versions: &[], args: &[], fixed_mode: "x",
+/// };
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeasuredPin {
+    agent_name: &'static str,
+    versions: &'static [&'static str],
+    args: &'static [&'static str],
+    fixed_mode: &'static str,
+}
+
+impl MeasuredPin {
+    /// A pin for tests only — compiled only with `cfg(test)` or the
+    /// `test-measured-pin` feature, which no release build turns on.
+    #[cfg(any(test, feature = "test-measured-pin"))]
+    pub const fn for_tests(
+        agent_name: &'static str,
+        versions: &'static [&'static str],
+        args: &'static [&'static str],
+        fixed_mode: &'static str,
+    ) -> Self {
+        Self {
+            agent_name,
+            versions,
+            args,
+            fixed_mode,
+        }
+    }
+
+    /// A pin with an empty name, version list or mode is no pin: the kind
+    /// stays closed (the placeholder never matches what a tool reports).
+    fn is_complete(&self) -> bool {
+        !self.agent_name.is_empty() && !self.fixed_mode.is_empty() && !self.versions.is_empty()
+    }
+}
+
+/// Grok Build's host-only home, beside the host state ([`CodexHome::grok_home`]).
+pub const GROK_HOME_DIR: &str = "grok-home";
+
+/// Grok Build's pin: empty until ADR-0188 §8.14 X3 carries its measured
+/// values. While it is empty the `grok` kind is closed.
+pub const GROK_PIN: Option<MeasuredPin> = None;
+
+/// The Grok pin every check and the launch gate read: this build's
+/// [`GROK_PIN`] (security review r2 M1). No caller hands a pin in. Only a test
+/// build can put another one in its place, for the calling thread
+/// ([`set_test_grok_pin`]).
+pub fn grok_pin() -> Option<MeasuredPin> {
+    #[cfg(any(test, feature = "test-measured-pin"))]
+    if let Some(pin) = TEST_GROK_PIN.with(std::cell::Cell::get) {
+        return Some(pin);
+    }
+    GROK_PIN
+}
+
+#[cfg(any(test, feature = "test-measured-pin"))]
+thread_local! {
+    static TEST_GROK_PIN: std::cell::Cell<Option<MeasuredPin>> = const { std::cell::Cell::new(None) };
+}
+
+/// Test builds only: the pin [`grok_pin`] returns on this thread (`None`:
+/// back to [`GROK_PIN`]).
+#[cfg(any(test, feature = "test-measured-pin"))]
+pub fn set_test_grok_pin(pin: Option<MeasuredPin>) {
+    TEST_GROK_PIN.with(|cell| cell.set(pin));
+}
+
+/// Antigravity's host-only home, beside the host state
+/// ([`CodexHome::antigravity_home`]). The owner's `~/.gemini` is never read.
+pub const ANTIGRAVITY_HOME_DIR: &str = "antigravity-home";
+
+/// Antigravity's whole argument line (§8.14 X2's proposed line), compared byte
+/// for byte, count and order included. The measured pin carries the same line
+/// ([`ANTIGRAVITY_PIN`]); a path flag (`--gemini-dir` · `--app-data-dir`) is
+/// never in it, since the host's own place is set by [`launch_spec`].
+pub const ANTIGRAVITY_ARGS: [&str; 4] = [
+    "acp",
+    "--process-per-session",
+    "--sandbox",
+    "--disable-telemetry",
+];
+
+/// Antigravity's pin: empty until ADR-0188 §8.14 X3 carries its measured
+/// values (#7212). While it is empty the `antigravity` kind is closed.
+pub const ANTIGRAVITY_PIN: Option<MeasuredPin> = None;
+
+/// The Antigravity pin every check and the launch gate read: this build's
+/// [`ANTIGRAVITY_PIN`] (security review r2 M1). No caller hands a pin in; only
+/// a test build can put another one in its place, for the calling thread
+/// ([`set_test_antigravity_pin`]).
+pub fn antigravity_pin() -> Option<MeasuredPin> {
+    #[cfg(any(test, feature = "test-measured-pin"))]
+    if let Some(pin) = TEST_ANTIGRAVITY_PIN.with(std::cell::Cell::get) {
+        return Some(pin);
+    }
+    ANTIGRAVITY_PIN
+}
+
+#[cfg(any(test, feature = "test-measured-pin"))]
+thread_local! {
+    static TEST_ANTIGRAVITY_PIN: std::cell::Cell<Option<MeasuredPin>> = const { std::cell::Cell::new(None) };
+}
+
+/// Test builds only: the pin [`antigravity_pin`] returns on this thread
+/// (`None`: back to [`ANTIGRAVITY_PIN`]).
+#[cfg(any(test, feature = "test-measured-pin"))]
+pub fn set_test_antigravity_pin(pin: Option<MeasuredPin>) {
+    TEST_ANTIGRAVITY_PIN.with(|cell| cell.set(pin));
 }
 
 /// Codex's session preset the host fixes (`codex-acp` `AgentMode.ReadOnly`,
@@ -288,30 +420,52 @@ pub enum AdapterKind {
 pub const CODEX_FIXED_MODE: &str = "read-only";
 
 impl AdapterKind {
-    /// The name the adapter gives in its `initialize` answer
-    /// (`agentInfo.name`, measured). The host checks it before `session/new`,
-    /// so an allowlist entry labelled `claude` that starts codex-acp is
-    /// stopped before codex-acp trusts the folder (#2607 N-9).
-    pub fn agent_name(self) -> &'static str {
+    /// [`Expect`] for this kind. The name is the one the adapter gives in its
+    /// `initialize` answer (`agentInfo.name`, measured), checked before
+    /// `session/new`, so an allowlist entry labelled `claude` that starts
+    /// codex-acp is stopped before codex-acp trusts the folder (#2607 N-9).
+    /// The mode is the only one a remote session may be in: another mode at
+    /// start is corrected before the first prompt (and confirmed) or the
+    /// session is refused; leaving it later closes the session. A kind
+    /// without its pin is refused (ADR-0188 §8.14 X7 3).
+    pub fn expect(self) -> Result<Expect, Refusal> {
+        self.expect_with(self.pin())
+    }
+
+    /// This build's measured pin for the kind (`None` for Claude and Codex,
+    /// which are not pinned, and for a pinned kind whose pin is still empty).
+    pub fn pin(self) -> Option<MeasuredPin> {
         match self {
-            Self::Claude => "@agentclientprotocol/claude-agent-acp",
-            Self::Codex => "@agentclientprotocol/codex-acp",
-            Self::Antigravity => UNMEASURED,
+            Self::Claude | Self::Codex => None,
+            Self::Grok => grok_pin(),
+            Self::Antigravity => antigravity_pin(),
         }
     }
 
-    /// The one permission mode a remote session may be in: another mode at
-    /// start is corrected before the first prompt (and confirmed) or the
-    /// session is refused; leaving it later closes the session.
-    pub fn fixed_mode(self) -> &'static str {
-        match self {
+    /// [`Self::expect`] for the pin of this kind (tests hand one in).
+    fn expect_with(self, pin: Option<MeasuredPin>) -> Result<Expect, Refusal> {
+        let (agent_name, fixed_mode) = match self {
             // Claude Code's `default` ("Manual"): every edit and every command
             // outside its built-in read-only set asks (ADR-0188 §8.3).
-            Self::Claude => "default",
+            Self::Claude => ("@agentclientprotocol/claude-agent-acp", "default"),
             // Not `agent` (auto-review) and not `agent-full-access` (never asks).
-            Self::Codex => CODEX_FIXED_MODE,
-            Self::Antigravity => UNMEASURED,
-        }
+            Self::Codex => ("@agentclientprotocol/codex-acp", CODEX_FIXED_MODE),
+            Self::Grok | Self::Antigravity => {
+                let pin = pin
+                    .filter(MeasuredPin::is_complete)
+                    .ok_or(Refusal::ToolNotMeasured)?;
+                return Ok(Expect {
+                    agent_name: pin.agent_name,
+                    versions: Some(pin.versions),
+                    fixed_mode: pin.fixed_mode,
+                });
+            }
+        };
+        Ok(Expect {
+            agent_name,
+            versions: None,
+            fixed_mode,
+        })
     }
 
     /// Environment the host sets on the adapter so project hooks, MCP servers
@@ -320,7 +474,27 @@ impl AdapterKind {
     /// host's own home, temp folder and `HOME` ([`CodexHome`], ADR-0188 §8).
     pub fn isolation_env(self, codex: &CodexHome) -> Vec<(String, String)> {
         match self {
-            Self::Claude | Self::Antigravity => Vec::new(),
+            Self::Claude => Vec::new(),
+            // ADR-0188 §8.14 C5 · C13: a host-only HOME, so neither the owner's
+            // `~/.grok` nor their shell startup files are read. Not yet measured
+            // (#7212): the measurement confirms it with the pin.
+            Self::Grok => vec![
+                ("HOME".to_string(), codex.grok_home.display().to_string()),
+                ("TMPDIR".to_string(), codex.grok_tmp.display().to_string()),
+            ],
+            // The same for Antigravity: its own `HOME` · `TMPDIR`, so the
+            // owner's `~/.gemini` (settings, MCP servers) is never read. Not
+            // yet measured (#7212); its sign-in is made once in this home.
+            Self::Antigravity => vec![
+                (
+                    "HOME".to_string(),
+                    codex.antigravity_home.display().to_string(),
+                ),
+                (
+                    "TMPDIR".to_string(),
+                    codex.antigravity_tmp.display().to_string(),
+                ),
+            ],
             Self::Codex => vec![
                 // The host's own Codex home: the owner's `~/.codex` (its MCP
                 // servers, rules, hooks, plugins, instructions) is never read.
@@ -408,148 +582,9 @@ impl AdapterKind {
                     }
                 }
             })),
-            Self::Codex | Self::Antigravity => None,
+            Self::Codex | Self::Grok | Self::Antigravity => None,
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// tools admitted by measurement (ADR-0188 §8.14)
-// ---------------------------------------------------------------------------
-
-/// An unmeasured kind's name and mode: never what a tool reports.
-pub const UNMEASURED: &str = "";
-
-/// What a tool must say before a session opens (ADR-0188 §8.14 X3): its
-/// `agentInfo.name` (C1) and `agentInfo.version` (C11), and its fixed mode (C3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MeasuredTool {
-    pub agent_name: &'static str,
-    pub versions: Option<&'static [&'static str]>,
-    pub fixed_mode: &'static str,
-}
-
-/// This build's measured pins — the switch inside the host (§8.14 X7 3). An
-/// empty row: the configuration loads, no session opens, nothing is started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MeasuredTables {
-    pub antigravity: Option<MeasuredTool>,
-}
-
-impl MeasuredTables {
-    /// Antigravity: 실측 대기 (#7212).
-    pub const BUILT_IN: Self = Self { antigravity: None };
-}
-
-/// Antigravity's whole argument line (§8.14 X2), compared byte for byte.
-pub const ANTIGRAVITY_ARGS: [&str; 4] = [
-    "acp",
-    "--process-per-session",
-    "--sandbox",
-    "--disable-telemetry",
-];
-
-/// §8.14 X1 · X2, the sieve under the byte comparison: forbidden flags (with or
-/// without `=value`; `--permission-mode` · `--mode` whatever the value),
-/// one-shot runs, and relay · server · remote-control commands.
-pub const X2_FORBIDDEN_ARGS: &str = "\
-    --always-approve --plugin-dir --leader --agent-profile --xai-api-base-url \
-    --cli-chat-proxy-base-url --grok-ws-url --grok-ws-origin \
-    --dangerously-skip-permissions --ide-mcp-port --cloud_code_endpoint \
-    --use_stubby_auth --is_google3_workspace --remote-control --remote-agent \
-    --permission-mode --mode bypassPermissions auto dontAsk acceptEdits accept-edits \
-    -p --print --single \
-    remote-control mic-serve headless serve leader trace";
-
-pub fn is_x2_forbidden_argument(argument: &str) -> bool {
-    let flag = argument.split('=').next().unwrap_or(argument);
-    X2_FORBIDDEN_ARGS
-        .split_whitespace()
-        .any(|forbidden| forbidden == flag)
-}
-
-/// The one permission mode a session may be in.
-pub trait FixedMode: Copy {
-    fn fixed_mode(self) -> &'static str;
-}
-
-impl FixedMode for AdapterKind {
-    fn fixed_mode(self) -> &'static str {
-        AdapterKind::fixed_mode(self)
-    }
-}
-
-impl FixedMode for MeasuredTool {
-    fn fixed_mode(self) -> &'static str {
-        self.fixed_mode
-    }
-}
-
-impl AdapterKind {
-    /// A measured kind's fixed argument line (Claude · Codex: none).
-    pub fn fixed_args(self) -> Option<&'static [&'static str]> {
-        match self {
-            Self::Claude | Self::Codex => None,
-            Self::Antigravity => Some(&ANTIGRAVITY_ARGS),
-        }
-    }
-
-    /// What a session of this kind must meet; an empty or incomplete row refuses.
-    pub fn measured(self, tables: &MeasuredTables) -> Result<MeasuredTool, Refusal> {
-        let row = match self {
-            Self::Claude | Self::Codex => {
-                return Ok(MeasuredTool {
-                    agent_name: self.agent_name(),
-                    versions: None,
-                    fixed_mode: AdapterKind::fixed_mode(self),
-                })
-            }
-            Self::Antigravity => tables.antigravity,
-        };
-        row.filter(|row| {
-            !row.agent_name.is_empty()
-                && !row.fixed_mode.is_empty()
-                && row.versions.is_some_and(|versions| !versions.is_empty())
-        })
-        .ok_or(Refusal::ToolNotMeasured)
-    }
-}
-
-/// §8.14 C5: a measured tool's `HOME` · `TMPDIR` (host-only, `0700`, apart from
-/// the folder), so `~/.gemini` is never read. The owner signs in there once.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToolPlace {
-    pub home: PathBuf,
-    pub tmp: PathBuf,
-}
-
-impl ToolPlace {
-    pub fn beside(state_folder: &Path, harness: &str) -> Self {
-        Self {
-            home: state_folder.join(format!("{harness}-home")),
-            tmp: state_folder.join(format!("{harness}-tmp")),
-        }
-    }
-
-    pub fn apply(&self, env: &mut Vec<(String, String)>) {
-        for (key, folder) in [("HOME", &self.home), ("TMPDIR", &self.tmp)] {
-            env.retain(|(existing, _)| existing != key);
-            env.push((key.to_string(), folder.display().to_string()));
-        }
-    }
-}
-
-/// Before every session: both folders private, neither inside nor holding `cwd`.
-pub fn prepare_tool_place(place: &ToolPlace, cwd: &Path) -> Result<(), Refusal> {
-    for folder in [&place.home, &place.tmp] {
-        private_dir(folder).map_err(|_| Refusal::ToolHomeRefused)?;
-        let folder = std::fs::canonicalize(folder).map_err(|_| Refusal::ToolHomeRefused)?;
-        let apart = !folder.starts_with(cwd) && !cwd.starts_with(&folder);
-        if !apart {
-            return Err(Refusal::ToolHomeRefused);
-        }
-    }
-    Ok(())
 }
 
 /// Credential files a remote Claude session may not read even inside the
@@ -591,6 +626,10 @@ pub const CLAUDE_HOME_CREDENTIALS: &[&str] = &[
     "~/.kube",
     "~/.codex",
     "~/.claude",
+    // ADR-0188 §8.14 C8 (r2 M4): the other way round — Grok Build's and
+    // Antigravity's own.
+    "~/.grok",
+    "~/.gemini",
 ];
 
 /// The permission deny rules: every sandbox pattern as a `Read(…)` rule, and
@@ -661,18 +700,44 @@ pub fn is_passed_env(key: &str) -> bool {
     AGENT_ENV_ALLOWLIST.contains(&key) || key.starts_with(AGENT_ENV_ALLOWED_PREFIX)
 }
 
+/// Proof that a [`LaunchSpec`] came through [`launch_spec`]: only this
+/// module can make one, and it cannot be copied onto another launch.
+///
+/// ```text
+/// let gate = momo_workd::policy::LaunchGate(());
+/// ```
+/// ```text
+/// fn twice(gate: momo_workd::policy::LaunchGate) { let _ = gate.clone(); }
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+pub struct LaunchGate(());
+
 /// Build the launch for one allowlisted tool. The only inputs are the owner's
 /// allowlist entry, the resolved folder, and the host's own environment — no
 /// server-provided value reaches the command line. Of that environment only
 /// [`AGENT_ENV_ALLOWLIST`] passes; the adapter's isolation environment is set
 /// over it.
+///
+/// ADR-0188 §8.14 X7 3 (r2 M1): the one gate before any ACP process — a
+/// session, a sign-in check, a re-sync. A kind without its measured pin is
+/// never launched, and a pinned kind only on its pinned line. The pin is this
+/// build's own ([`grok_pin`]); a caller cannot hand one in:
+///
+/// ```text
+/// # use momo_workd::{config::ToolEntry, policy::*};
+/// # fn f(entry: &ToolEntry, codex: &CodexHome) {
+/// let _ = launch_spec(entry, std::path::Path::new("/w"), Vec::new(), codex, None, GROK_PIN);
+/// # }
+/// ```
 pub fn launch_spec(
     entry: &ToolEntry,
     cwd: &Path,
     parent_env: impl IntoIterator<Item = (String, String)>,
     codex: &CodexHome,
     claude_config_dir: Option<&Path>,
-) -> LaunchSpec {
+) -> Result<LaunchSpec, Refusal> {
+    entry.adapter.expect()?;
+    check_pinned_args(entry.adapter, &entry.args)?;
     let mut env: Vec<(String, String)> = parent_env
         .into_iter()
         .filter(|(key, _)| is_passed_env(key))
@@ -688,12 +753,13 @@ pub fn launch_spec(
     if let (AdapterKind::Claude, Some(dir)) = (entry.adapter, claude_config_dir) {
         env.push(("CLAUDE_CONFIG_DIR".to_string(), dir.display().to_string()));
     }
-    LaunchSpec {
-        program: entry.executable.clone(),
-        args: entry.args.clone(),
+    Ok(LaunchSpec::new(
+        entry.executable.clone(),
+        entry.args.clone(),
         env,
-        cwd: cwd.to_path_buf(),
-    }
+        cwd.to_path_buf(),
+        LaunchGate(()),
+    ))
 }
 
 /// ADR-0188 D6 for Codex: refuse a folder with a project `.codex` anywhere from
@@ -706,11 +772,14 @@ pub fn launch_spec(
 /// Claude's project settings are switched off by `settingSources: []`, so
 /// nothing is refused for it here.
 pub fn check_project_config(adapter: AdapterKind, cwd: &Path) -> Result<(), Refusal> {
-    // ADR-0188 §8.14 C4: Antigravity reads `<작업 공간>/.agents/mcp_config.json`.
-    let marker = match adapter {
+    let names: &[&str] = match adapter {
         AdapterKind::Claude => return Ok(()),
-        AdapterKind::Codex => ".codex",
-        AdapterKind::Antigravity => ".agents/mcp_config.json",
+        AdapterKind::Codex => &[".codex"],
+        // ADR-0188 §8.14 C4: the project files Grok Build reads MCP servers from.
+        AdapterKind::Grok => &[".grok", ".mcp.json", ".cursor/mcp.json"],
+        // ADR-0188 §8.14 C4: the project file Antigravity reads MCP servers
+        // from (a `.agents/skills` folder alone is not refused).
+        AdapterKind::Antigravity => &[".agents/mcp_config.json"],
     };
     // The directories codex reads project layers from: `cwd` and its parents up
     // to the repository root (only `cwd` when there is no repository).
@@ -727,7 +796,7 @@ pub fn check_project_config(adapter: AdapterKind, cwd: &Path) -> Result<(), Refu
         chain.truncate(1);
     }
     for directory in chain {
-        if directory.join(marker).exists() {
+        if names.iter().any(|name| directory.join(name).exists()) {
             return Err(Refusal::ProjectConfigRefused);
         }
     }
@@ -958,6 +1027,14 @@ pub struct CodexHome {
     /// ([`codex_home_config`]). `None` when the host was started without an
     /// absolute `HOME`: its commands then keep `user_home`.
     pub owner_home: Option<PathBuf>,
+    /// ADR-0188 §8.14 C5: Grok Build's host-only `HOME` (its sign-in lives
+    /// there, made once by the owner) and `TMPDIR`.
+    pub grok_home: PathBuf,
+    pub grok_tmp: PathBuf,
+    /// ADR-0188 §8.14 C5: Antigravity's host-only `HOME` (its sign-in lives
+    /// there, made once by the owner) and `TMPDIR`.
+    pub antigravity_home: PathBuf,
+    pub antigravity_tmp: PathBuf,
 }
 
 impl CodexHome {
@@ -968,6 +1045,10 @@ impl CodexHome {
             tmp: folder.join("codex-tmp"),
             user_home: folder.join("codex-user-home"),
             owner_home: None,
+            grok_home: folder.join(GROK_HOME_DIR),
+            grok_tmp: folder.join("grok-tmp"),
+            antigravity_home: folder.join(ANTIGRAVITY_HOME_DIR),
+            antigravity_tmp: folder.join("antigravity-tmp"),
         }
     }
 
@@ -1094,6 +1175,30 @@ pub fn prepare_codex_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> 
     }
 }
 
+/// ADR-0188 §8.14 C5, before every Grok Build session: its host-only `HOME`
+/// and temp folder exist, are the owner's alone (`0700`) and neither lies
+/// inside the allowed folder nor holds it. The host never copies a sign-in.
+pub fn prepare_grok_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> {
+    prepare_tool_place([&codex.grok_home, &codex.grok_tmp], cwd)
+}
+
+/// ADR-0188 §8.14 C5, before every Antigravity session: the same two checks
+/// for its host-only `HOME` and temp folder, so `~/.gemini` is never read.
+pub fn prepare_antigravity_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> {
+    prepare_tool_place([&codex.antigravity_home, &codex.antigravity_tmp], cwd)
+}
+
+fn prepare_tool_place(folders: [&PathBuf; 2], cwd: &Path) -> Result<(), Refusal> {
+    for folder in folders {
+        private_dir(folder).map_err(|_| Refusal::ToolHomeRefused)?;
+        let folder = std::fs::canonicalize(folder).map_err(|_| Refusal::ToolHomeRefused)?;
+        if folder.starts_with(cwd) || cwd.starts_with(&folder) {
+            return Err(Refusal::ToolHomeRefused);
+        }
+    }
+    Ok(())
+}
+
 /// `session/new` params: the resolved folder, **no** MCP servers, and the
 /// adapter's isolation `_meta` when it has one.
 pub fn session_new_params(adapter: AdapterKind, cwd: &Path) -> Value {
@@ -1157,13 +1262,102 @@ pub fn is_forbidden_launch_argument(argument: &str) -> bool {
     const SHORT_FLAGS: &[&str] = &["-a", "-c", "-s", "-p"];
     let lowered = argument.to_ascii_lowercase();
     NEEDLES.iter().any(|needle| lowered.contains(needle))
-        || FLAGS.iter().any(|flag| {
-            lowered == *flag
-                || lowered
-                    .strip_prefix(flag)
-                    .is_some_and(|rest| rest.starts_with('='))
-        })
+        || FLAGS
+            .iter()
+            .copied()
+            .chain(TOOL_FLAGS.split(' '))
+            .any(|flag| {
+                lowered == *flag
+                    || lowered
+                        .strip_prefix(flag)
+                        .is_some_and(|rest| rest.starts_with('='))
+            })
         || SHORT_FLAGS.iter().any(|flag| lowered.starts_with(flag))
+}
+
+/// ADR-0188 §8.14 X2's flags, matched whole (or `--flag=…`) by
+/// [`is_forbidden_launch_argument`], so `--no-leader` is not `--leader`.
+const TOOL_FLAGS: &str = "--always-approve --plugin-dir --leader --agent-profile \
+    --xai-api-base-url --cli-chat-proxy-base-url --grok-ws-url --grok-ws-origin --ide-mcp-port \
+    --cloud_code_endpoint --use_stubby_auth --is_google3_workspace --remote-control \
+    --remote-agent --print --single --mode=auto --mode=accept-edits";
+
+/// X1 · X2: the one-shot, relay, server and remote verbs and the never-asking
+/// modes, as whole words — refused on a Grok line (`auto` stays a Claude word).
+/// R2 M2: so are the path flags of `grok agent stdio` — the host's own place
+/// is set by [`launch_spec`] (`HOME` · `TMPDIR`), never by the config.
+const GROK_WORDS: &str = "headless serve leader trace remote-control mic-serve auto accept-edits \
+    --debug-file --leader-socket";
+
+/// §8.14 X1 · X2 for Antigravity, matched whole (or `--flag=…`): the forbidden
+/// flags (`--permission-mode` · `--mode` whatever the value), one-shot runs, and
+/// the relay · server · remote-control words. It sits beside the shared deny
+/// list, which stays as it is.
+const ANTIGRAVITY_FORBIDDEN: &str = "\
+    --dangerously-skip-permissions --ide-mcp-port --cloud_code_endpoint \
+    --use_stubby_auth --is_google3_workspace --remote-control --remote-agent \
+    --permission-mode --mode --always-approve --plugin-dir --leader \
+    bypassPermissions auto dontAsk acceptEdits accept-edits \
+    -p --print --single remote-control mic-serve headless serve leader trace";
+
+/// [`is_forbidden_launch_argument`], and for a Grok line its words too. For an
+/// Antigravity line the shared list still applies, except to the words of its
+/// own fixed line ([`ANTIGRAVITY_ARGS`] has `--sandbox`, which the shared list
+/// keeps refusing everywhere else — the list is not weakened); a second
+/// sieve of its own X1 · X2 words applies first.
+pub fn is_forbidden_for(adapter: AdapterKind, argument: &str) -> bool {
+    let word = argument.to_ascii_lowercase();
+    let grok_word = adapter == AdapterKind::Grok
+        && GROK_WORDS
+            .split(' ')
+            .any(|w| word.split('=').next() == Some(w));
+    if adapter == AdapterKind::Antigravity {
+        let flag = argument.split('=').next().unwrap_or(argument);
+        return ANTIGRAVITY_FORBIDDEN
+            .split_whitespace()
+            .any(|forbidden| forbidden == flag)
+            || (!ANTIGRAVITY_ARGS.contains(&argument) && is_forbidden_launch_argument(argument));
+    }
+    grok_word || is_forbidden_launch_argument(argument)
+}
+
+/// ADR-0188 §8.14 X2: a pinned kind's argument line is its pin's line byte for
+/// byte, count and order included — so an argument on neither the pin nor
+/// the deny list is refused too. Claude and Codex keep the owner's arguments
+/// under the deny list; a kind with an empty pin is refused at spawn.
+pub fn check_pinned_args(adapter: AdapterKind, args: &[String]) -> Result<(), Refusal> {
+    pinned_args_with(adapter, args, adapter.pin())
+}
+
+/// [`check_pinned_args`] against `pin`, the pin of `adapter`. An Antigravity
+/// line is held to [`ANTIGRAVITY_ARGS`] even while its pin is empty (the entry
+/// loads, as its fixed line only).
+fn pinned_args_with(
+    adapter: AdapterKind,
+    args: &[String],
+    pin: Option<MeasuredPin>,
+) -> Result<(), Refusal> {
+    let line: &[&str] = match (adapter, pin) {
+        (AdapterKind::Grok | AdapterKind::Antigravity, Some(pin)) => pin.args,
+        (AdapterKind::Antigravity, None) => &ANTIGRAVITY_ARGS,
+        _ => return Ok(()),
+    };
+    let same = args.iter().map(String::as_str).eq(line.iter().copied());
+    if same {
+        Ok(())
+    } else {
+        Err(Refusal::ToolNotAllowlisted)
+    }
+}
+
+/// ADR-0188 §8.14 C11: a pinned version list admits only what it names
+/// (`agentInfo.version`, exact). Read with the name, before `session/new`.
+pub fn check_version(expect: &Expect, reported: Option<&str>) -> Result<(), Refusal> {
+    match (expect.versions, reported) {
+        (None, _) => Ok(()),
+        (Some(versions), Some(version)) if versions.contains(&version) => Ok(()),
+        _ => Err(Refusal::ToolVersionUnverified),
+    }
 }
 
 /// `^[a-z0-9][a-z0-9._-]{1,63}$` — the server's work tool key.
@@ -1240,11 +1434,8 @@ pub enum ModeAtOpen {
 /// is the `session/new` result's `modes` object. An adapter that does not
 /// report a mode cannot prove which one it is in, so it is refused — the host
 /// does not guess.
-pub fn check_session_modes(
-    adapter: impl FixedMode,
-    modes: Option<&Value>,
-) -> Result<ModeAtOpen, Refusal> {
-    if adapter.fixed_mode().is_empty() {
+pub fn check_session_modes(fixed: &str, modes: Option<&Value>) -> Result<ModeAtOpen, Refusal> {
+    if fixed.is_empty() {
         return Err(Refusal::PermissionModeRefused);
     }
     let modes = modes.ok_or(Refusal::PermissionModeRefused)?;
@@ -1252,7 +1443,7 @@ pub fn check_session_modes(
         .get("currentModeId")
         .and_then(Value::as_str)
         .ok_or(Refusal::PermissionModeRefused)?;
-    if current == adapter.fixed_mode() {
+    if current == fixed {
         return Ok(ModeAtOpen::Fixed);
     }
     let offered = modes
@@ -1261,7 +1452,7 @@ pub fn check_session_modes(
         .is_some_and(|available| {
             available
                 .iter()
-                .any(|mode| mode.get("id").and_then(Value::as_str) == Some(adapter.fixed_mode()))
+                .any(|mode| mode.get("id").and_then(Value::as_str) == Some(fixed))
         });
     if offered {
         Ok(ModeAtOpen::Correct)
@@ -1274,20 +1465,17 @@ pub fn check_session_modes(
 /// after accepting `session/set_mode` (`current_mode_update`, or the `mode`
 /// config option): its answer alone is not a report of the mode it is in.
 /// `reported` is the last mode the agent reported.
-pub fn check_mode_confirmed(
-    adapter: impl FixedMode,
-    reported: Option<&str>,
-) -> Result<(), Refusal> {
+pub fn check_mode_confirmed(fixed: &str, reported: Option<&str>) -> Result<(), Refusal> {
     match reported {
-        Some(mode) if !mode.is_empty() && mode == adapter.fixed_mode() => Ok(()),
+        Some(mode) if !mode.is_empty() && mode == fixed => Ok(()),
         _ => Err(Refusal::PermissionModeRefused),
     }
 }
 
 /// ADR-0188 D6: a mid-session mode change away from the fixed mode closes the
 /// remote path.
-pub fn check_mode_update(adapter: impl FixedMode, mode: &str) -> Result<(), Refusal> {
-    if !mode.is_empty() && mode == adapter.fixed_mode() {
+pub fn check_mode_update(fixed: &str, mode: &str) -> Result<(), Refusal> {
+    if !mode.is_empty() && mode == fixed {
         Ok(())
     } else {
         Err(Refusal::PermissionModeRefused)
@@ -1461,7 +1649,7 @@ mod tests {
         };
         let claude = ["default", "acceptEdits", "plan", "auto"];
         assert_eq!(
-            check_session_modes(AdapterKind::Claude, Some(&offering("default", &claude))),
+            check_session_modes("default", Some(&offering("default", &claude))),
             Ok(ModeAtOpen::Fixed)
         );
         for mode in [
@@ -1472,47 +1660,44 @@ mod tests {
             "auto",
         ] {
             assert_eq!(
-                check_session_modes(AdapterKind::Claude, Some(&offering(mode, &claude))),
+                check_session_modes("default", Some(&offering(mode, &claude))),
                 Ok(ModeAtOpen::Correct),
                 "{mode} is corrected before the first prompt"
             );
             assert_eq!(
-                check_session_modes(AdapterKind::Claude, Some(&offering(mode, &["plan", mode]))),
+                check_session_modes("default", Some(&offering(mode, &["plan", mode]))),
                 Err(Refusal::PermissionModeRefused),
                 "{mode}: the fixed mode is not on offer, so nothing to correct to"
             );
         }
         assert_eq!(
             check_session_modes(
-                AdapterKind::Codex,
+                CODEX_FIXED_MODE,
                 Some(&offering("agent", &["read-only", "agent"]))
             ),
             Ok(ModeAtOpen::Correct)
         );
         assert_eq!(
-            check_session_modes(AdapterKind::Claude, None),
+            check_session_modes("default", None),
             Err(Refusal::PermissionModeRefused),
             "no reported mode is not proof of a safe mode"
         );
         assert_eq!(
-            check_session_modes(AdapterKind::Claude, Some(&json!({"availableModes": []}))),
+            check_session_modes("default", Some(&json!({"availableModes": []}))),
             Err(Refusal::PermissionModeRefused)
         );
         // The correction counts only on the agent's own report.
-        assert_eq!(
-            check_mode_confirmed(AdapterKind::Claude, Some("default")),
-            Ok(())
-        );
+        assert_eq!(check_mode_confirmed("default", Some("default")), Ok(()));
         for reported in [None, Some("auto"), Some("acceptEdits"), Some("")] {
             assert_eq!(
-                check_mode_confirmed(AdapterKind::Claude, reported),
+                check_mode_confirmed("default", reported),
                 Err(Refusal::PermissionModeRefused),
                 "{reported:?}"
             );
         }
-        assert_eq!(check_mode_update(AdapterKind::Claude, "default"), Ok(()));
+        assert_eq!(check_mode_update("default", "default"), Ok(()));
         assert_eq!(
-            check_mode_update(AdapterKind::Claude, "bypassPermissions"),
+            check_mode_update("default", "bypassPermissions"),
             Err(Refusal::PermissionModeRefused)
         );
     }
@@ -1674,18 +1859,22 @@ mod tests {
             host_environment(),
             &codex_fixture(),
             None,
+        )
+        .unwrap();
+        assert_eq!(spec.program(), PathBuf::from("/opt/agents/bin/adapter"));
+        assert_eq!(
+            spec.args().first().map(String::as_str),
+            Some("--owner-flag")
         );
-        assert_eq!(spec.program, PathBuf::from("/opt/agents/bin/adapter"));
-        assert_eq!(spec.args.first().map(String::as_str), Some("--owner-flag"));
-        assert_eq!(spec.cwd, PathBuf::from("/work/repo"));
-        assert!(spec.env.iter().any(|(key, _)| key == "HOME"));
+        assert_eq!(spec.cwd(), PathBuf::from("/work/repo"));
+        assert!(spec.env().iter().any(|(key, _)| key == "HOME"));
         assert!(
-            !spec.env.iter().any(|(key, _)| key.starts_with("MOMO_")),
+            !spec.env().iter().any(|(key, _)| key.starts_with("MOMO_")),
             "the registration token must not reach an agent"
         );
         // #2630 F1: only the allowlist reaches an agent — no credential, no
         // host or adapter configuration.
-        let mut passed: Vec<&str> = spec.env.iter().map(|(key, _)| key.as_str()).collect();
+        let mut passed: Vec<&str> = spec.env().iter().map(|(key, _)| key.as_str()).collect();
         passed.sort_unstable();
         assert_eq!(
             passed,
@@ -1859,10 +2048,11 @@ mod tests {
             with_account_redirects(),
             &codex_fixture(),
             None,
-        );
+        )
+        .unwrap();
         for key in HOST_ACCOUNT_REDIRECTS {
             assert!(
-                !spec.env.iter().any(|(name, _)| name == key),
+                !spec.env().iter().any(|(name, _)| name == key),
                 "{key} was inherited"
             );
         }
@@ -1875,16 +2065,17 @@ mod tests {
             with_account_redirects(),
             &codex_fixture(),
             Some(profile),
-        );
+        )
+        .unwrap();
         let dirs: Vec<&String> = spec
-            .env
+            .env()
             .iter()
             .filter(|(name, _)| name == "CLAUDE_CONFIG_DIR")
             .map(|(_, value)| value)
             .collect();
         assert_eq!(dirs, [&profile.display().to_string()]);
         for key in &HOST_ACCOUNT_REDIRECTS[1..] {
-            assert!(!spec.env.iter().any(|(name, _)| name == key), "{key}");
+            assert!(!spec.env().iter().any(|(name, _)| name == key), "{key}");
         }
         // Codex never gets Claude's variable, profile or not.
         let spec = launch_spec(
@@ -1893,8 +2084,12 @@ mod tests {
             with_account_redirects(),
             &codex_fixture(),
             Some(profile),
-        );
-        assert!(!spec.env.iter().any(|(name, _)| name == "CLAUDE_CONFIG_DIR"));
+        )
+        .unwrap();
+        assert!(!spec
+            .env()
+            .iter()
+            .any(|(name, _)| name == "CLAUDE_CONFIG_DIR"));
     }
 
     #[test]
@@ -1952,9 +2147,10 @@ mod tests {
             host_environment(),
             &moved,
             None,
-        );
+        )
+        .unwrap();
         let home: Vec<&String> = spec
-            .env
+            .env()
             .iter()
             .filter(|(name, _)| name == "CODEX_HOME")
             .map(|(_, value)| value)
@@ -2094,10 +2290,11 @@ mod tests {
             host,
             &codex_fixture(),
             None,
-        );
+        )
+        .unwrap();
         let value = |name: &str| {
             let matches: Vec<&String> = spec
-                .env
+                .env()
                 .iter()
                 .filter(|(key, _)| key == name)
                 .map(|(_, value)| value)
@@ -2111,7 +2308,7 @@ mod tests {
         // #2630 F5: Codex's HOME is the host's empty folder, not the owner's.
         assert_eq!(value("HOME"), "/state/workd/codex-user-home");
         // #2630 F1: of the host's environment, the allowlist only.
-        let mut passed: Vec<&str> = spec.env.iter().map(|(key, _)| key.as_str()).collect();
+        let mut passed: Vec<&str> = spec.env().iter().map(|(key, _)| key.as_str()).collect();
         passed.sort_unstable();
         assert_eq!(
             passed,
@@ -2419,6 +2616,299 @@ mod tests {
         }
     }
 
+    /// A test pin (X2's proposed line); the product pin is empty.
+    const TEST_PIN: MeasuredPin = MeasuredPin::for_tests(
+        "grok-test",
+        &["1.0.13"],
+        &["agent", "--no-leader", "stdio"],
+        "ask",
+    );
+
+    #[test]
+    fn a_grok_line_is_its_measured_pin_byte_for_byte() {
+        let refused = Err(Refusal::ToolNotMeasured);
+        assert_eq!(AdapterKind::Grok.expect(), refused, "nothing measured yet");
+        let pinned = AdapterKind::Grok.expect_with(Some(TEST_PIN)).unwrap();
+        assert_eq!((pinned.agent_name, pinned.fixed_mode), ("grok-test", "ask"));
+        assert_eq!(check_version(&pinned, Some("1.0.13")), Ok(()));
+        for reported in [Some("1.0.14"), Some("1.0.13 "), None] {
+            let refused = Err(Refusal::ToolVersionUnverified);
+            assert_eq!(check_version(&pinned, reported), refused, "{reported:?}");
+        }
+        let line = |text: &str| text.split(' ').map(str::to_string).collect::<Vec<_>>();
+        let pin = Some(TEST_PIN);
+        let fixed = line("agent --no-leader stdio");
+        assert_eq!(pinned_args_with(AdapterKind::Grok, &fixed, pin), Ok(()));
+        for other in [
+            "agent --no-leader stdio --leader-socket=/s",
+            "agent stdio --no-leader",
+            "agent --no-leader",
+        ] {
+            let refused = Err(Refusal::ToolNotAllowlisted);
+            assert_eq!(
+                pinned_args_with(AdapterKind::Grok, &line(other), pin),
+                refused,
+                "{other}"
+            );
+        }
+        // The owner's own line stays the Claude and Codex shape.
+        assert_eq!(
+            pinned_args_with(AdapterKind::Codex, &line("--x"), pin),
+            Ok(())
+        );
+        let refused = "--always-approve --leader --plugin-dir=/x --grok-ws-url --remote-control \
+            --single --print --mode=auto -p serve headless leader AUTO accept-edits \
+            --debug-file --debug-file=/x --leader-socket=/tmp/s";
+        for argument in refused.split(' ') {
+            assert!(is_forbidden_for(AdapterKind::Grok, argument), "{argument}");
+        }
+        for argument in fixed {
+            assert!(
+                !is_forbidden_for(AdapterKind::Grok, &argument),
+                "{argument}"
+            );
+        }
+        assert!(!is_forbidden_for(AdapterKind::Claude, "auto"));
+    }
+
+    #[test]
+    fn a_grok_session_gets_a_host_home_and_no_key_from_the_host() {
+        let codex = codex_fixture();
+        let mut env = host_environment();
+        for key in ["XAI_API_KEY", "GROK_API_KEY", "GROK_SANDBOX"] {
+            env.push((key.to_string(), "zz-fake".to_string()));
+        }
+        let mut grok = entry(AdapterKind::Grok);
+        // R2 M1: the one gate — an empty pin launches nothing, whoever asks.
+        // The gate reads this build's pin itself (security review r2 M1).
+        assert_eq!(
+            grok_pin(),
+            GROK_PIN,
+            "the product pin unless a test sets one"
+        );
+        let gate = launch_spec(&grok, Path::new("/w"), env.clone(), &codex, None);
+        assert_eq!(gate, Err(Refusal::ToolNotMeasured));
+        set_test_grok_pin(Some(TEST_PIN));
+        let off_pin = launch_spec(&grok, Path::new("/w"), env.clone(), &codex, None);
+        assert_eq!(off_pin, Err(Refusal::ToolNotAllowlisted));
+        grok.args = TEST_PIN.args.iter().map(|arg| arg.to_string()).collect();
+        let spec = launch_spec(&grok, Path::new("/w"), env, &codex, None).unwrap();
+        set_test_grok_pin(None);
+        let home = ("HOME".to_string(), codex.grok_home.display().to_string());
+        let tmp = ("TMPDIR".to_string(), codex.grok_tmp.display().to_string());
+        assert!(spec.env().contains(&home) && spec.env().contains(&tmp));
+        let mut passed: Vec<&str> = spec.env().iter().map(|(key, _)| key.as_str()).collect();
+        passed.sort_unstable();
+        let allowlist = [
+            "HOME", "LANG", "LC_CTYPE", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "USER",
+        ];
+        assert_eq!(passed, allowlist);
+
+        let repo = scratch("grok-repo");
+        assert_eq!(check_project_config(AdapterKind::Grok, &repo), Ok(()));
+        std::fs::write(repo.join(".mcp.json"), "{}").unwrap();
+        let refused = Err(Refusal::ProjectConfigRefused);
+        assert_eq!(check_project_config(AdapterKind::Grok, &repo), refused);
+        let state = scratch("grok-state");
+        let outside = CodexHome::beside(&state.join("host.json"));
+        assert_eq!(prepare_grok_home(&outside, &repo), Ok(()));
+        let inside = CodexHome::beside(&repo.join("host.json"));
+        assert_eq!(
+            prepare_grok_home(&inside, &repo),
+            Err(Refusal::ToolHomeRefused)
+        );
+        // C8 (r2 M4): a Claude session may read neither `~/.grok` nor the
+        // host's Grok home.
+        assert!(claude_read_deny().contains(&"Read(~/.grok/**)".to_string()));
+        let roots = crate::profile::protected_roots(&state);
+        assert!(roots.contains(&state.join(GROK_HOME_DIR)));
+        let meta = AdapterKind::Claude
+            .session_new_meta_protecting(&roots)
+            .unwrap();
+        let rule = format!("Read(/{}/**)", state.join(GROK_HOME_DIR).display());
+        assert!(meta.to_string().contains(&rule), "{rule}");
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(&state);
+    }
+
+    /// An Antigravity test pin: the product pin is empty. Its line is the
+    /// fixed line the config reads even without a pin.
+    const TEST_AGY_PIN: MeasuredPin =
+        MeasuredPin::for_tests("agy-test", &["1.5.30"], &ANTIGRAVITY_ARGS, "plan");
+
+    #[test]
+    fn the_adapter_table_is_claude_codex_and_two_unmeasured_tools() {
+        // ADR-0188 §8.14 X7 3: a new row, a filled row or a changed pin is red.
+        let table: Vec<String> = [
+            AdapterKind::Claude,
+            AdapterKind::Codex,
+            AdapterKind::Grok,
+            AdapterKind::Antigravity,
+        ]
+        .iter()
+        .map(|kind| format!("{:?}", kind.expect()))
+        .collect();
+        assert_eq!(
+            table,
+            [
+                r#"Ok(Expect { agent_name: "@agentclientprotocol/claude-agent-acp", versions: None, fixed_mode: "default" })"#,
+                r#"Ok(Expect { agent_name: "@agentclientprotocol/codex-acp", versions: None, fixed_mode: "read-only" })"#,
+                "Err(ToolNotMeasured)",
+                "Err(ToolNotMeasured)",
+            ]
+        );
+        assert_eq!(ANTIGRAVITY_PIN, None, "nothing measured yet (#7212)");
+        for raw in ["agy", "gemini"] {
+            assert!(
+                serde_json::from_value::<AdapterKind>(json!(raw)).is_err(),
+                "{raw}"
+            );
+        }
+        // An incomplete pin is no pin; the unmeasured placeholder never matches.
+        let agy = AdapterKind::Antigravity;
+        let v: &'static [&'static str] = &["1"];
+        for broken in [
+            MeasuredPin::for_tests("", v, &[], "m"),
+            MeasuredPin::for_tests("n", &[], &[], "m"),
+            MeasuredPin::for_tests("n", v, &[], ""),
+        ] {
+            assert_eq!(agy.expect_with(Some(broken)), Err(Refusal::ToolNotMeasured));
+        }
+        assert!(agy
+            .expect_with(Some(MeasuredPin::for_tests("n", v, &[], "m")))
+            .is_ok());
+        // An empty fixed mode holds no session at all.
+        let refused = Refusal::PermissionModeRefused;
+        let empty = json!({"currentModeId": "", "availableModes": [{"id": ""}]});
+        assert_eq!(check_session_modes("", Some(&empty)), Err(refused));
+        assert_eq!(check_mode_confirmed("", Some("")), Err(refused));
+        assert_eq!(check_mode_update("", ""), Err(refused));
+    }
+
+    #[test]
+    fn an_antigravity_line_is_its_fixed_line_byte_for_byte() {
+        let line = |text: &str| text.split(' ').map(str::to_string).collect::<Vec<_>>();
+        let fixed = line("acp --process-per-session --sandbox --disable-telemetry");
+        // With no pin the entry still loads, as its fixed line only.
+        let none = None;
+        assert_eq!(
+            pinned_args_with(AdapterKind::Antigravity, &fixed, none),
+            Ok(())
+        );
+        let pin = Some(TEST_AGY_PIN);
+        assert_eq!(
+            pinned_args_with(AdapterKind::Antigravity, &fixed, pin),
+            Ok(())
+        );
+        for other in [
+            "acp --process-per-session --sandbox --disable-telemetry --gemini-dir=/tmp/x",
+            "acp --sandbox --process-per-session --disable-telemetry",
+            "acp --process-per-session --sandbox",
+            "--owner-flag",
+        ] {
+            let refused = Err(Refusal::ToolNotAllowlisted);
+            for pin in [none, pin] {
+                let line = line(other);
+                assert_eq!(
+                    pinned_args_with(AdapterKind::Antigravity, &line, pin),
+                    refused,
+                    "{other}"
+                );
+            }
+        }
+        let refused = "--dangerously-skip-permissions --ide-mcp-port --ide-mcp-port=7777 \
+            --cloud_code_endpoint --use_stubby_auth --is_google3_workspace --remote-control \
+            --remote-agent --mode=auto --mode --permission-mode=bypassPermissions -p --print \
+            --single remote-control mic-serve --always-approve --plugin-dir --leader headless \
+            serve trace --approval-policy=never";
+        for argument in refused.split(' ') {
+            assert!(
+                is_forbidden_for(AdapterKind::Antigravity, argument),
+                "{argument}"
+            );
+        }
+        for argument in &fixed {
+            assert!(
+                !is_forbidden_for(AdapterKind::Antigravity, argument),
+                "{argument}"
+            );
+        }
+        // The shared list is not weakened: `--sandbox` stays refused elsewhere.
+        for adapter in [AdapterKind::Claude, AdapterKind::Codex, AdapterKind::Grok] {
+            assert!(is_forbidden_for(adapter, "--sandbox"), "{adapter:?}");
+        }
+        // Only the pin of its own kind is read.
+        assert_eq!(
+            pinned_args_with(AdapterKind::Claude, &line("--x"), pin),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn an_antigravity_session_gets_a_host_home_and_no_key_from_the_host() {
+        let codex = codex_fixture();
+        let mut env = host_environment();
+        for key in ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY"] {
+            env.push((key.to_string(), "zz-fake".to_string()));
+        }
+        let mut agy = entry(AdapterKind::Antigravity);
+        // R2 M1: the one gate reads this build's own pin; an empty pin
+        // launches nothing, whoever asks.
+        assert_eq!(antigravity_pin(), ANTIGRAVITY_PIN);
+        let gate = launch_spec(&agy, Path::new("/w"), env.clone(), &codex, None);
+        assert_eq!(gate, Err(Refusal::ToolNotMeasured));
+        set_test_antigravity_pin(Some(TEST_AGY_PIN));
+        let off_pin = launch_spec(&agy, Path::new("/w"), env.clone(), &codex, None);
+        assert_eq!(off_pin, Err(Refusal::ToolNotAllowlisted));
+        agy.args = ANTIGRAVITY_ARGS.iter().map(|arg| arg.to_string()).collect();
+        let spec = launch_spec(&agy, Path::new("/w"), env, &codex, None).unwrap();
+        set_test_antigravity_pin(None);
+        let home = (
+            "HOME".to_string(),
+            codex.antigravity_home.display().to_string(),
+        );
+        let tmp = (
+            "TMPDIR".to_string(),
+            codex.antigravity_tmp.display().to_string(),
+        );
+        assert!(spec.env().contains(&home) && spec.env().contains(&tmp));
+        let mut passed: Vec<&str> = spec.env().iter().map(|(key, _)| key.as_str()).collect();
+        passed.sort_unstable();
+        let allowlist = [
+            "HOME", "LANG", "LC_CTYPE", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "USER",
+        ];
+        assert_eq!(passed, allowlist, "no model key variable");
+
+        // C4: a skill folder is fine, a project MCP file is not.
+        let repo = scratch("agy-repo");
+        std::fs::create_dir_all(repo.join(".agents/skills")).unwrap();
+        let agy_kind = AdapterKind::Antigravity;
+        assert_eq!(check_project_config(agy_kind, &repo), Ok(()));
+        std::fs::write(repo.join(".agents/mcp_config.json"), "{}").unwrap();
+        let refused = Err(Refusal::ProjectConfigRefused);
+        assert_eq!(check_project_config(agy_kind, &repo), refused);
+        // C5: private, and neither inside the folder nor holding it.
+        let state = scratch("agy-state");
+        let outside = CodexHome::beside(&state.join("host.json"));
+        assert_eq!(prepare_antigravity_home(&outside, &repo), Ok(()));
+        let inside = CodexHome::beside(&repo.join("host.json"));
+        let refused = Err(Refusal::ToolHomeRefused);
+        assert_eq!(prepare_antigravity_home(&inside, &repo), refused);
+        assert_eq!(prepare_antigravity_home(&outside, &state), refused);
+        // C8 (r2 M4): a Claude session may read neither `~/.gemini` nor the
+        // host's Antigravity home.
+        assert!(claude_read_deny().contains(&"Read(~/.gemini/**)".to_string()));
+        let roots = crate::profile::protected_roots(&state);
+        assert!(roots.contains(&state.join(ANTIGRAVITY_HOME_DIR)));
+        let meta = AdapterKind::Claude
+            .session_new_meta_protecting(&roots)
+            .unwrap();
+        let rule = format!("Read(/{}/**)", state.join(ANTIGRAVITY_HOME_DIR).display());
+        assert!(meta.to_string().contains(&rule), "{rule}");
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(&state);
+    }
+
     #[test]
     fn remote_text_never_starts_an_adapter_command() {
         for text in ["/logout", "  /compact", "\n/rename x", "/"] {
@@ -2440,120 +2930,5 @@ mod tests {
         assert!(!is_valid_tool_key("c"));
         assert!(!is_valid_tool_key("Claude"));
         assert!(!is_valid_tool_key("-x"));
-    }
-
-    #[test]
-    fn the_adapter_table_is_claude_codex_and_an_unmeasured_antigravity() {
-        // ADR-0188 §8.14 X7 3: a new row, a filled row or a changed pin is red.
-        let built_in = MeasuredTables::BUILT_IN;
-        let kinds = [
-            AdapterKind::Claude,
-            AdapterKind::Codex,
-            AdapterKind::Antigravity,
-        ];
-        let table: Vec<String> = kinds
-            .iter()
-            .map(|kind| format!("{:?} {:?}", kind.measured(&built_in), kind.fixed_args()))
-            .collect();
-        assert_eq!(
-            table,
-            [
-                r#"Ok(MeasuredTool { agent_name: "@agentclientprotocol/claude-agent-acp", versions: None, fixed_mode: "default" }) None"#,
-                r#"Ok(MeasuredTool { agent_name: "@agentclientprotocol/codex-acp", versions: None, fixed_mode: "read-only" }) None"#,
-                r#"Err(ToolNotMeasured) Some(["acp", "--process-per-session", "--sandbox", "--disable-telemetry"])"#,
-            ]
-        );
-        for raw in ["agy", "grok", "gemini"] {
-            assert!(
-                serde_json::from_value::<AdapterKind>(json!(raw)).is_err(),
-                "{raw}"
-            );
-        }
-        // An incomplete row is no row; the unmeasured placeholder never matches.
-        let pin = |agent_name, versions, fixed_mode| MeasuredTables {
-            antigravity: Some(MeasuredTool {
-                agent_name,
-                versions,
-                fixed_mode,
-            }),
-        };
-        let v: Option<&'static [&'static str]> = Some(&["1"]);
-        for broken in [
-            pin("", v, "m"),
-            pin("n", None, "m"),
-            pin("n", Some(&[]), "m"),
-            pin("n", v, ""),
-        ] {
-            assert_eq!(
-                AdapterKind::Antigravity.measured(&broken),
-                Err(Refusal::ToolNotMeasured)
-            );
-        }
-        assert!(AdapterKind::Antigravity.measured(&pin("n", v, "m")).is_ok());
-        let agy = AdapterKind::Antigravity;
-        let refused = Refusal::PermissionModeRefused;
-        let empty = json!({"currentModeId": "", "availableModes": [{"id": ""}]});
-        assert_eq!(check_session_modes(agy, Some(&empty)), Err(refused));
-        assert_eq!(check_mode_confirmed(agy, Some("")), Err(refused));
-        assert_eq!(check_mode_update(agy, ""), Err(refused));
-    }
-
-    #[test]
-    fn x2_forbidden_arguments_are_caught_and_the_fixed_line_holds_none() {
-        let caught = "--dangerously-skip-permissions --ide-mcp-port --ide-mcp-port=7777 \
-            --cloud_code_endpoint --use_stubby_auth --is_google3_workspace --remote-control \
-            --remote-agent --mode=auto --mode accept-edits --permission-mode=bypassPermissions \
-            -p --print --single remote-control mic-serve --always-approve --plugin-dir --leader";
-        for argument in caught.split_whitespace() {
-            assert!(is_x2_forbidden_argument(argument), "{argument}");
-        }
-        assert!(!ANTIGRAVITY_ARGS
-            .iter()
-            .any(|argument| is_x2_forbidden_argument(argument)));
-    }
-
-    #[test]
-    fn a_measured_tool_runs_from_its_own_place_with_no_model_key() {
-        use std::os::unix::fs::MetadataExt as _;
-        let root = std::env::temp_dir().join(format!("momo-workd-place-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("repo/.agents")).unwrap();
-        let root = std::fs::canonicalize(&root).unwrap();
-        let cwd = root.join("repo");
-        let place = ToolPlace::beside(&root.join("state"), "antigravity");
-        let parent = [
-            "HOME",
-            "PATH",
-            "GEMINI_API_KEY",
-            "GOOGLE_API_KEY",
-            "GOOGLE_GENAI_API_KEY",
-        ]
-        .map(|key| (key.to_string(), "/zz-owner".to_string()));
-        let entry = entry(AdapterKind::Antigravity);
-        let mut spec = launch_spec(&entry, &cwd, parent, &codex_fixture(), None);
-        place.apply(&mut spec.env);
-        let mut keys: Vec<&str> = spec.env.iter().map(|(key, _)| key.as_str()).collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["HOME", "PATH", "TMPDIR"], "no model key variable");
-        assert!(spec
-            .env
-            .contains(&("HOME".into(), place.home.display().to_string())));
-        assert_eq!(prepare_tool_place(&place, &cwd), Ok(()));
-        assert_eq!(
-            std::fs::metadata(&place.home).unwrap().mode() & 0o777,
-            0o700
-        );
-        // Inside the allowed folder, or holding it: refused.
-        let refused = Err(Refusal::ToolHomeRefused);
-        assert_eq!(
-            prepare_tool_place(&ToolPlace::beside(&cwd, "agy"), &cwd),
-            refused
-        );
-        assert_eq!(prepare_tool_place(&place, &root), refused);
-        // C4: a skill folder is fine, a project MCP file is not.
-        assert_eq!(check_project_config(AdapterKind::Antigravity, &cwd), Ok(()));
-        std::fs::write(cwd.join(".agents/mcp_config.json"), "{}").unwrap();
-        let project = check_project_config(AdapterKind::Antigravity, &cwd);
-        assert_eq!(project, Err(Refusal::ProjectConfigRefused));
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -230,7 +230,7 @@ fn requested_owner_only(
     ) {
         (None | Some(momo_agent::INVOCATION_SCOPE_WORKSPACE), None) => Ok(None),
         (Some(momo_agent::INVOCATION_SCOPE_OWNER_ONLY), Some(harness)) => {
-            momo_agent::SubscriptionHarness::parse(harness)
+            momo_agent::SubscriptionHarness::parse_hosted(harness)
                 .map(Some)
                 .ok_or_else(|| {
                     ApiError::bad_request("subscriptionHarness must be claude_code or codex")
@@ -1389,11 +1389,16 @@ pub async fn get_channel_teammate_calls(
 /// `GET /v1/workspaces/{ws}/members/me/personal-external-registration` (#7092, ADR-0162 증보 14
 /// EN5 · ADR-0229 R87 · R88).
 ///
-/// One boolean for the caller: may I register an external connection of my own here now. It is
+/// One boolean for the caller (may I register an external connection of my own here now) and one
+/// optional cell after it (#7247, below). The boolean is
 /// the same two checks the personal create runs, in the same order — an active non-guest member,
 /// then the workspace switch read through the same fail-closed reader — so the entry the screen
 /// locks and the create the server refuses cannot disagree. A guest, an agent bearer and another
 /// workspace are refused (403). The switch itself, who set it and when are not part of it.
+///
+/// #7247: it also carries the one fact the conversation's connect door needs, so the door is not
+/// judged from the admin list (which a member reads without `oauthAvailable`) — see
+/// [`personal_registration_body`].
 pub async fn personal_registration(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1402,6 +1407,7 @@ pub async fn personal_registration(
     require_human(&principal, "a person reads their own registration")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
+    let oauth_switch_on = state.agent_port.config.oauth.is_enabled();
     let can_register = settle_db(
         "hosted_agent_connections.personal_registration",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -1420,7 +1426,34 @@ pub async fn personal_registration(
         })
         .await,
     )?;
-    Ok(Json(json!({ "canRegister": can_register })))
+    Ok(Json(personal_registration_body(
+        can_register,
+        oauth_switch_on,
+        PERSONAL_OAUTH_CREATE_OPEN,
+    )))
+}
+
+/// #7247 (ADR-0162 증보 14 EN3): does the personal create take `authMode: oauth`? Not yet — the
+/// personal arm of [`create`] is static bearer only. The server slot that opens a member's own OAuth
+/// registration sets this to `true` in the same change. Until then the member read never says the
+/// OAuth arm is usable, so a door it opens is not one the create then refuses.
+pub const PERSONAL_OAUTH_CREATE_OPEN: bool = false;
+
+/// The member read's body. `oauthAvailable` (ADR-0162 증보 11 P2: once personal registration is
+/// open, a non-guest who may register reads it too) is attached only when this caller may register
+/// here now, the server's OAuth switch is on and the personal create takes OAuth. Absent — not
+/// `false` — otherwise, so a disabled server's answer is byte for byte what it was. It is this
+/// caller's value, not a server listing: the admin list keeps its own cell for an admin only.
+fn personal_registration_body(
+    can_register: bool,
+    oauth_switch_on: bool,
+    personal_oauth_open: bool,
+) -> serde_json::Value {
+    let mut body = json!({ "canRegister": can_register });
+    if can_register && oauth_switch_on && personal_oauth_open {
+        body["oauthAvailable"] = json!(true);
+    }
+    body
 }
 
 /// `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/teammate-calls` (#6976,
@@ -2969,6 +3002,28 @@ pub async fn confirm(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #7247: the member read names OAuth only when all three hold; drop any one and the cell is
+    /// gone while `canRegister` stays the plain value.
+    #[test]
+    fn the_member_read_names_oauth_only_for_a_registrant_on_an_open_oauth_server() {
+        assert_eq!(
+            personal_registration_body(true, true, true),
+            json!({ "canRegister": true, "oauthAvailable": true })
+        );
+        for (can, on, open) in [
+            (false, true, true),
+            (true, false, true),
+            (true, true, false),
+            (false, false, false),
+        ] {
+            assert_eq!(
+                personal_registration_body(can, on, open),
+                json!({ "canRegister": can }),
+                "can={can} switch={on} personal_oauth={open}"
+            );
+        }
+    }
 
     #[test]
     fn secret_responses_are_forced_no_store() {

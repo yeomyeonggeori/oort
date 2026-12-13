@@ -67,11 +67,13 @@ pub mod github_ingress;
 pub mod invite;
 pub mod join;
 pub mod key_budget;
+pub mod key_mask;
 pub mod link;
 pub mod membership_lifecycle;
 pub mod model_key_ledger;
 pub mod model_key_policy;
 pub mod model_vault;
+pub mod model_vault_photo;
 pub mod model_vault_seal;
 pub mod oauth;
 pub mod personal_link;
@@ -134,6 +136,10 @@ pub use key_budget::{
     delete_key_budget, is_budget_company, list_key_budgets, upsert_key_budget, KeyBudget,
     BUDGET_COMPANIES, MAX_BUDGET_MICRO_USD,
 };
+pub use key_mask::{
+    known_envelope_format, read_chain_masks, read_link_mask, record_chain_mask_in_tx,
+    record_link_mask_in_tx, team_key_opens_from_mask, StoredKeyMask,
+};
 pub use link::{
     decrypt_link, decrypt_link_for_vault, delete_link, read_link, reseal_link_credential,
     reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope, upsert_link_with_id,
@@ -191,6 +197,10 @@ pub use model_vault::{
     DEFAULT_MODEL_VAULT_WRAP_GENERATION, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
     MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE, MODEL_VAULT_MASTER_KEY_REF_ENV,
     MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV, MODEL_VAULT_WRAP_GENERATION_ENV, MOMO_INSTANCE_ID_ENV,
+};
+pub use model_vault_photo::{
+    ModelVaultPhotoRequest, ModelVaultPhotoResponse, PhotoDoorOp, MODEL_VAULT_PHOTO_MAX_BODY_BYTES,
+    MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
 };
 pub use model_vault_seal::{
     check_internal_auth_key_separation, generate_seal_nonce, parse_internal_auth_key,

@@ -25,7 +25,7 @@
 //!    becomes `CLAUDE_CONFIG_DIR` / `CODEX_HOME`, or the spawn is refused
 //!    ([`crate::profile`], ADR-0191 D1, #3033);
 //! 5. ACP `initialize` — the process must be the adapter its entry names
-//!    ([`policy::AdapterKind::agent_name`]) — then `session/new` with no MCP
+//!    ([`policy::AdapterKind::expect`]) — then `session/new` with no MCP
 //!    servers and the adapter's isolation switches;
 //! 6. the agent must be in the adapter's fixed permission mode, or be
 //!    corrected to it and confirm ([`policy::check_session_modes`],
@@ -177,9 +177,6 @@ pub struct SessionSettings {
     /// How long a bridged permission request waits for its owner
     /// ([`DEFAULT_PERMISSION_WAIT`]).
     pub permission_wait: Duration,
-    /// The measured pins of this build ([`policy::MeasuredTables::BUILT_IN`];
-    /// ADR-0188 §8.14 X7 3). Never from configuration.
-    pub measured: policy::MeasuredTables,
 }
 
 /// Most instructions one session keeps queued behind its running turn
@@ -389,9 +386,10 @@ impl SessionManager {
             .get(tool)
             .cloned()
             .ok_or(Refusal::ToolNotAllowlisted)?;
-        // ADR-0188 §8.14 X7 3: a measured kind opens only with this build's
-        // pins; without them nothing is started.
-        let pins = entry.adapter.measured(&self.settings.measured)?;
+        // ADR-0188 §8.14 X7 3: a kind without its measured pin opens no
+        // session, and a pinned kind runs its pinned line only (X2).
+        let expect = entry.adapter.expect()?;
+        policy::check_pinned_args(entry.adapter, &entry.args)?;
         // (3) The allowed folder, resolved at every spawn. A new task names
         // the folder the owner signed, by the opaque id this host issued; it
         // is resolved here and nowhere else, and never falls back to the
@@ -420,6 +418,11 @@ impl SessionManager {
             (Some(dir), AdapterKind::Codex) => self.settings.codex.with_profile_home(dir.clone()),
             _ => self.settings.codex.clone(),
         };
+        match entry.adapter {
+            AdapterKind::Grok => policy::prepare_grok_home(&codex, &cwd)?,
+            AdapterKind::Antigravity => policy::prepare_antigravity_home(&codex, &cwd)?,
+            AdapterKind::Claude | AdapterKind::Codex => {}
+        }
         if entry.adapter == AdapterKind::Codex {
             if let Err(refusal) = policy::prepare_codex_home(&codex, &cwd) {
                 if refusal == Refusal::CodexLoginRequired {
@@ -456,30 +459,17 @@ impl SessionManager {
                 return Err(Refusal::CodexConfigUnverified);
             }
         }
-        // ADR-0188 §8.14 C5: a measured tool runs from its own host place.
-        let place = entry.adapter.fixed_args().map(|_| {
-            policy::ToolPlace::beside(
-                &self.settings.state_folder,
-                profile::harness_of(entry.adapter),
-            )
-        });
-        if let Some(place) = &place {
-            policy::prepare_tool_place(place, &cwd)?;
-        }
         let claude_config_dir = match entry.adapter {
             AdapterKind::Claude => profile.as_deref(),
-            AdapterKind::Codex | AdapterKind::Antigravity => None,
+            AdapterKind::Codex | AdapterKind::Grok | AdapterKind::Antigravity => None,
         };
-        let mut spec = policy::launch_spec(
+        let spec = policy::launch_spec(
             &entry,
             &cwd,
             self.settings.parent_env.clone(),
             &codex,
             claude_config_dir,
-        );
-        if let Some(place) = &place {
-            place.apply(&mut spec.env);
-        }
+        )?;
         let mut conn = AcpConnection::spawn(&spec).map_err(|error| {
             tracing::warn!(tool, error = %error, "agent launch failed");
             Refusal::AgentStartFailed
@@ -489,7 +479,7 @@ impl SessionManager {
         let acp_session_id = match handshake(
             &mut conn,
             entry.adapter,
-            pins,
+            expect,
             &cwd,
             self.settings.acp_start_timeout,
             profile.is_some(),
@@ -536,7 +526,7 @@ impl SessionManager {
         let task = SessionTask {
             session_id,
             acp_session_id,
-            pins,
+            fixed_mode: expect.fixed_mode,
             conn,
             relay: EventRelay::new(self.api.clone(), session_id, control.channel_id),
             api: self.api.clone(),
@@ -677,7 +667,7 @@ impl SessionManager {
 async fn handshake(
     conn: &mut AcpConnection,
     adapter: AdapterKind,
-    pins: policy::MeasuredTool,
+    expect: policy::Expect,
     cwd: &std::path::Path,
     timeout: Duration,
     profiled: bool,
@@ -718,23 +708,22 @@ async fn handshake(
         .pointer("/agentInfo/name")
         .and_then(Value::as_str)
         .unwrap_or("<none>");
-    if name != pins.agent_name {
+    if name != expect.agent_name {
         tracing::warn!(
             reported = name,
-            expected = pins.agent_name,
+            expected = expect.agent_name,
             "the allowlisted executable is not the adapter its entry names; session refused"
         );
         return Err(Refusal::AdapterMismatch);
     }
-    // ADR-0188 §8.14 C11: only a measured version, before `session/new`.
-    if let Some(versions) = pins.versions {
-        let version = initialized
-            .pointer("/agentInfo/version")
-            .and_then(Value::as_str);
-        if !version.is_some_and(|version| versions.contains(&version)) {
-            tracing::warn!("the tool's version was not measured; it needs a recheck");
-            return Err(Refusal::ToolVersionUnverified);
-        }
+    // ADR-0188 §8.14 C11: a pinned tool only in a version its measurement
+    // covered (the version itself is not logged).
+    let version = initialized
+        .pointer("/agentInfo/version")
+        .and_then(Value::as_str);
+    if let Err(refusal) = policy::check_version(&expect, version) {
+        tracing::warn!("the tool's version needs measuring again; session refused");
+        return Err(refusal);
     }
     let created = conn
         .request(
@@ -745,17 +734,14 @@ async fn handshake(
         .await
         .map_err(|failure| {
             tracing::warn!(error = %failure, "ACP session/new failed");
-            // ACP `auth_required` (-32000): a chosen account that is not
-            // signed in says so, and is not "the agent failed to start".
+            // ACP `auth_required` (-32000): a chosen account, or the host-only
+            // home (§8.14 C5) of Grok Build or Antigravity, that is not signed
+            // in says so, and is not "the agent failed to start".
+            let signs_in =
+                profiled || matches!(adapter, AdapterKind::Grok | AdapterKind::Antigravity);
             match failure {
-                RpcFailure::Error { code, .. } if profiled && code == ACP_AUTH_REQUIRED => {
+                RpcFailure::Error { code, .. } if signs_in && code == ACP_AUTH_REQUIRED => {
                     Refusal::ProfileLoginRequired
-                }
-                // D24 8번 걸음: 「로그인 필요」, nothing of the account or output.
-                RpcFailure::Error { code, .. }
-                    if pins.versions.is_some() && code == ACP_AUTH_REQUIRED =>
-                {
-                    Refusal::ToolLoginRequired
                 }
                 _ => Refusal::AgentStartFailed,
             }
@@ -773,27 +759,29 @@ async fn handshake(
         .and_then(|mode| mode.as_str())
         .unwrap_or("<none>")
         .to_string();
-    match policy::check_session_modes(pins, created.get("modes")) {
+    match policy::check_session_modes(expect.fixed_mode, created.get("modes")) {
         Ok(ModeAtOpen::Fixed) => {}
         Ok(ModeAtOpen::Correct) => {
-            if let Err(refusal) = correct_mode(conn, pins, &acp_session_id, timeout).await {
+            if let Err(refusal) =
+                correct_mode(conn, expect.fixed_mode, &acp_session_id, timeout).await
+            {
                 tracing::warn!(
                     opened = %opened,
-                    required = pins.fixed_mode,
+                    required = expect.fixed_mode,
                     "the agent's mode could not be corrected and confirmed; session refused"
                 );
                 return Err(refusal);
             }
             tracing::info!(
                 opened = %opened,
-                now = pins.fixed_mode,
+                now = expect.fixed_mode,
                 "agent opened outside the fixed mode; corrected before the first prompt"
             );
         }
         Err(refusal) => {
             tracing::warn!(
                 opened = %opened,
-                required = pins.fixed_mode,
+                required = expect.fixed_mode,
                 "agent does not offer the host's fixed permission mode; session refused"
             );
             return Err(refusal);
@@ -809,11 +797,10 @@ async fn handshake(
 /// handed back to the connection for the session task.
 async fn correct_mode(
     conn: &mut AcpConnection,
-    pins: policy::MeasuredTool,
+    fixed: &str,
     acp_session_id: &str,
     timeout: Duration,
 ) -> Result<(), Refusal> {
-    let fixed = pins.fixed_mode;
     conn.request(
         "session/set_mode",
         json!({"sessionId": acp_session_id, "modeId": fixed}),
@@ -846,7 +833,7 @@ async fn correct_mode(
         }
     }
     conn.unread(others);
-    policy::check_mode_confirmed(pins, reported.as_deref())
+    policy::check_mode_confirmed(fixed, reported.as_deref())
 }
 
 /// The mode an agent message reports, if it is a mode report.
@@ -891,7 +878,8 @@ enum Event {
 struct SessionTask {
     session_id: Uuid,
     acp_session_id: String,
-    pins: policy::MeasuredTool,
+    /// The one mode this session may be in ([`policy::Expect::fixed_mode`]).
+    fixed_mode: &'static str,
     conn: AcpConnection,
     relay: EventRelay,
     api: Arc<dyn HostApi>,
@@ -1048,7 +1036,7 @@ impl SessionTask {
                         // ADR-0188 D6: leaving the fixed mode closes the remote
                         // path — in this slice every path into the session is
                         // remote, so the session ends.
-                        if policy::check_mode_update(self.pins, &mode).is_err() {
+                        if policy::check_mode_update(self.fixed_mode, &mode).is_err() {
                             tracing::warn!(session_id = %self.session_id, "agent left the fixed permission mode");
                             return Some(End::ModeEscaped);
                         }
