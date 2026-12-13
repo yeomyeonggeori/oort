@@ -48,7 +48,8 @@ pub struct WokenVerdictInput {
     /// This run's ledger `doorbell_rung` rows whose code is `<edge>_ok` — their times.
     /// `_failed` rows are never passed in (E1-5, acceptance 5).
     pub ring_ok_times: Vec<DateTime<Utc>>,
-    /// The latest human "wake again" request on this connection, if any (E1-5).
+    /// The latest human "wake again" request on this connection, if any (E1-5) — or, for a
+    /// member's own connection, the latest change of the registration switch (#7144).
     pub manual_ring_latest: Option<DateTime<Utc>>,
 }
 
@@ -190,9 +191,22 @@ pub async fn load_woken_agent_facts_in_tx(
     .bind(run_id)
     .fetch_all(&mut *conn)
     .await?;
+    // #7144: a member's own connection was held while the registration switch was off
+    // (ADR-0162 증보 13); turning it back on is a person's act that moves T like a "wake
+    // again" request — the latest settings audit row naming the key (keys only, never a value;
+    // while the switch is off the job is not claimable and E1-3 already keeps the run).
     let manual_ring_latest: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT max(g.requested_at) FROM hosted_agent_doorbell_ring g \
-          WHERE g.workspace_id = $1 AND g.connection_id = $2",
+        "SELECT GREATEST( \
+           (SELECT max(g.requested_at) FROM hosted_agent_doorbell_ring g \
+             WHERE g.workspace_id = $1 AND g.connection_id = $2), \
+           (SELECT max(l.created_at) FROM audit_log l \
+             WHERE l.workspace_id = $1 AND l.action = 'workspace_setting.updated' \
+               AND l.detail -> 'keys' ? 'member_personal_hosted_connections' \
+               AND EXISTS (SELECT 1 FROM hosted_agent_connection hc \
+                             JOIN agent a ON a.workspace_id = hc.workspace_id \
+                                         AND a.member_id = hc.agent_member_id \
+                            WHERE hc.workspace_id = $1 AND hc.id = $2 \
+                              AND a.personal_external_owner_id IS NOT NULL)))",
     )
     .bind(workspace_id)
     .bind(connection_id)
