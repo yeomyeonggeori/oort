@@ -838,6 +838,13 @@ async fn b54_2_an_expired_token_refreshes_reseals_and_the_next_turn_reuses_it() 
         oauth.expires_at_ms.unwrap_or(0) > now_ms(),
         "the re-sealed deadline is in the future"
     );
+    // #7248: the re-seal clears the masked state; the worker fills it again right after, so the
+    // legacy OAuth link keeps reading as its own kind (ADR-0147 증보).
+    let kind: Option<String> = sqlx::query_scalar("SELECT bearer_kind FROM provider_link")
+        .fetch_one(&worker_pool)
+        .await
+        .expect("masked kind");
+    assert_eq!(kind.as_deref(), Some("oauth-openai"));
 
     // --- turn 2: the vault's own credential answers, with no second refresh ---
     settle_residual_worker_jobs(&su).await;

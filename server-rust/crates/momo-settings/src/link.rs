@@ -343,6 +343,7 @@ pub async fn upsert_link_with_id(
                envelope_wrap_generation = NULL, \
                envelope_master_key_ref = NULL, \
                sealed_envelope = NULL, \
+               bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL, \
                updated_by = EXCLUDED.updated_by, \
                updated_at = greatest( \
                  clock_timestamp(), \
@@ -384,6 +385,7 @@ pub async fn upsert_link_envelope(
                envelope_wrap_generation = EXCLUDED.envelope_wrap_generation, \
                envelope_master_key_ref = EXCLUDED.envelope_master_key_ref, \
                sealed_envelope = EXCLUDED.sealed_envelope, \
+               bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL, \
                updated_by = EXCLUDED.updated_by, \
                updated_at = greatest( \
                  clock_timestamp(), \
@@ -420,6 +422,7 @@ pub async fn reseal_link_credential(
     let row: Option<ProviderLinkRow> = sqlx::query_as(&format!(
         "UPDATE provider_link \
             SET bearer_ciphertext = $1, \
+                bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL, \
                 updated_at = greatest( \
                   clock_timestamp(), \
                   provider_link.updated_at + interval '1 millisecond' \
@@ -459,6 +462,7 @@ pub async fn reseal_link_envelope(
                 envelope_wrap_generation = $3, \
                 envelope_master_key_ref = $4, \
                 sealed_envelope = $5, \
+                bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL, \
                 updated_at = greatest( \
                   clock_timestamp(), \
                   provider_link.updated_at + interval '1 millisecond' \

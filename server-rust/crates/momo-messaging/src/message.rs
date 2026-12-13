@@ -3438,11 +3438,12 @@ mod tests {
             id: ref_id,
             role: MessageRefRole::Origin,
             kind: MessageRefKind::Message,
+            ordinal: 0,
         };
         let with = stored_broadcast_payload(message.workspace_id, &message, &[], &[stub]);
         assert_eq!(
             with["data"]["payload"][REFS_PAYLOAD_KEY],
-            json!([{"id": ref_id, "role": "origin", "kind": "message"}])
+            json!([{"id": ref_id, "role": "origin", "kind": "message", "ordinal": 0}])
         );
     }
 

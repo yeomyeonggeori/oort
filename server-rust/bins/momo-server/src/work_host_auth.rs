@@ -461,15 +461,18 @@ mod tests {
     #[test]
     fn a_signed_host_cannot_resolve_message_refs() {
         let ws = Uuid::from_u128(1);
-        let path = format!("/v1/workspaces/{ws}/message-refs/resolve");
-        for method in [
-            Method::POST,
-            Method::GET,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-        ] {
-            assert!(!is_allowed_signed_path(&method, &path), "{method}");
+        // ADR-0226 증보 E5 (#7207): nor read 「보낸 곳」.
+        for read in ["resolve", "sent-places"] {
+            let path = format!("/v1/workspaces/{ws}/message-refs/{read}");
+            for method in [
+                Method::POST,
+                Method::GET,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+            ] {
+                assert!(!is_allowed_signed_path(&method, &path), "{method} {path}");
+            }
         }
     }
 

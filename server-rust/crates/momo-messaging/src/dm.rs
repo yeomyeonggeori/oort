@@ -378,6 +378,58 @@ pub async fn open_direct_message_in_tx(
     })
 }
 
+/// ADR-0216 증보 D22: whether [`open_direct_message_in_tx`] for this pair would **change
+/// state** — make a room, restore an archived one, or put back a seat either side had left.
+/// `false` when an open room with both seats present already exists (a pure find), or when the
+/// target is not an active member (the open refuses, nothing changes).
+///
+/// Takes the pair's advisory lock first (re-entrant within the transaction), so the answer still
+/// holds when the open runs later in the same transaction.
+pub async fn direct_message_open_changes_state_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    target_member_id: Uuid,
+) -> Result<bool, DbError> {
+    // A target that is not an active member changes nothing: the open answers 404.
+    let target_active: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member m WHERE m.id = $1 AND m.workspace_id = $2 \
+           AND m.status = 'active' AND m.deleted_at IS NULL)",
+    )
+    .bind(target_member_id)
+    .bind(workspace_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !target_active {
+        return Ok(false);
+    }
+    let participants = canonical_participants(actor_member_id, target_member_id);
+    let participant_key = dm_participant_key(participants);
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+        .bind(dm_lock_key(workspace_id, &participant_key))
+        .execute(&mut *conn)
+        .await?;
+    let found_open: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM channel c \
+            WHERE c.workspace_id = $1 \
+              AND c.kind = 'dm' \
+              AND c.dm_key = encode(digest($2::text, 'sha256'), 'hex') \
+              AND c.archived_at IS NULL \
+              AND ( SELECT count(*) FROM membership ms \
+                     WHERE ms.channel_id = c.id \
+                       AND ms.member_id = ANY(ARRAY[$3, $4]::uuid[]) \
+                       AND ms.left_at IS NULL ) = 2)",
+    )
+    .bind(workspace_id)
+    .bind(&participant_key)
+    .bind(participants[0])
+    .bind(participants[1])
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(!found_open)
+}
+
 /// The pair's DM as [`lock_direct_message_seq_in_tx`] found it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LockedDirectMessage {
