@@ -52,5 +52,9 @@
   "directory.agentLifecycle.paused": "已暂停",
   "directory.agentLifecycle.disabled": "已停用",
   "directory.agentLifecycle.checking": "检查状态中",
-  "directory.agentLifecycle.checkFailed": "状态检查失败"
+  "directory.agentLifecycle.checkFailed": "状态检查失败",
+  "directory.agentLifecycle.unreadable": "无法查看状态",
+  "directory.hubDetail.status": "状态",
+  "directory.hubDetail.started": "开始",
+  "directory.hubDetail.model": "模型"
 }

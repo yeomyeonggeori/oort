@@ -854,16 +854,16 @@ function AgentProfileSection({
             없는 칸은 비워 두지 않고 왜 없는지 말한다(model.ts의 세 함수). */}
         <dl className="flex flex-col gap-2 text-body" data-testid="agent-hub-profile-card">
           <div className="grid grid-cols-3 gap-2">
-            <dt className="min-w-0 text-ink-muted">상태</dt>
+            <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.status")}</dt>
             <dd
               className="col-span-2 min-w-0 text-ink"
               data-testid="agent-hub-lifecycle"
             >
-              {lifecycleLabel(agent, handle.profile, false, false)}
+              {lifecycleLabel(agent, handle.profile, false, false, formatMessage)}
             </dd>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <dt className="min-w-0 text-ink-muted">모델</dt>
+            <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.model")}</dt>
             <dd
               className="col-span-2 min-w-0 break-words text-ink"
               data-testid="agent-hub-model-summary"
@@ -1433,10 +1433,10 @@ function RunDetail({ run }: { run: AgentRun }) {
         {brief && <p className="mt-1 whitespace-pre-wrap text-body text-ink-muted">{brief}</p>}
       </div>
       <dl className="flex flex-col gap-2 text-body">
-        <RunDetailField label="상태">
+        <RunDetailField label={formatMessage("directory.hubDetail.status")}>
           {runStatusLabel(run.status, formatMessage)}
         </RunDetailField>
-        <RunDetailField label="시작">
+        <RunDetailField label={formatMessage("directory.hubDetail.started")}>
           {DATE_TIME.format(run.startedAtMs ?? run.createdAtMs)}
         </RunDetailField>
         <RunDetailField label="단계" numeric>

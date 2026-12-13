@@ -166,5 +166,9 @@
   "directory.agentLifecycle.paused": "Paused",
   "directory.agentLifecycle.disabled": "Disabled",
   "directory.agentLifecycle.checking": "Checking status",
-  "directory.agentLifecycle.checkFailed": "Status check failed"
+  "directory.agentLifecycle.checkFailed": "Status check failed",
+  "directory.agentLifecycle.unreadable": "Status unavailable",
+  "directory.hubDetail.status": "Status",
+  "directory.hubDetail.started": "Started",
+  "directory.hubDetail.model": "Model"
 }

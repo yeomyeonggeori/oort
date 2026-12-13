@@ -9,10 +9,13 @@ import { catalog as zhHansMessages } from "../../i18n/generated/zh-Hans";
 import { catalog as zhHantMessages } from "../../i18n/generated/zh-Hant";
 import type { AgentRunStatus, RosterMember } from "../../lib/api";
 import { oauthRequestExpiry } from "../hostedAgents/oauthConsent";
+import { activityRail } from "./activityRail";
+import { agentStateLabel } from "./agentOps";
 import { lifecycleLabel, runStatusLabel } from "./hubModel";
 import { livenessView } from "./liveness";
 import { REQUEST_WORD, requestWord, runPhaseLabel, type RequestWordKey } from "./runPhase";
-import { runStateWord, uncollectedWord } from "./runWaiting";
+import { queuedWaitCopy, runStateWord, uncollectedWord } from "./runWaiting";
+import { workLogStateLabel, workPhaseLabel } from "./workLog";
 import { agentTurnBadgeCopy, turnHubSentence, turnSummary, turnWord } from "./turnCopy";
 import type { AgentWorkingSignal, ServerRunFacts } from "./workingSignal";
 
@@ -209,4 +212,50 @@ describe("영어 사전 전달 (#6524): 코어 상태 낱말·만료 문장에 �
     expect(oauthRequestExpiry(9 * 60_000, 0, en)).toEqual({ expired: false, label: "Expires in about 9 minutes" });
     expect(oauthRequestExpiry(60_000, 0, en)).toEqual({ expired: false, label: "Expires in about 1 minute" });
   });
+});
+
+describe("영어 로케일에서 상태 낱말 함수를 부르는 호출처는 한글 0자 (#6524 r1)", () => {
+  const NO_HANGUL = /[가-힣]/;
+  const PHASES = [
+    "queued", "claimed", "running", "awaiting_approval", "paused",
+    "succeeded", "failed", "timed_out", "cancelled",
+  ] as const;
+  const agent = { id: "a1", kind: "agent", status: "active", displayName: "Atlas", handle: "atlas" } as unknown as RosterMember;
+
+  for (const { code, catalog } of LOCALES) {
+    if (code === "ko-KR") continue;
+    it(`${code}: 화면 호출처가 부르는 모든 낱말 함수에 사전을 넘기면 한글이 없다`, () => {
+      const fm = createMessageCopy({ messageLocale: code, catalog });
+      const out: string[] = [];
+      for (const phase of PHASES) {
+        const f = facts({ phase, queuePosition: 1 });
+        out.push(runPhaseLabel(f, fm), runStateWord(f, NOW, undefined, fm), runStateWord(f, NOW + 60 * 60_000, undefined, fm));
+        const wait = queuedWaitCopy(fm, { facts: f, nowMs: NOW });
+        if (wait) out.push(wait.word);
+        out.push(workLogStateLabel({} as never, "live", f, NOW, fm));
+      }
+      out.push(workPhaseLabel({ terminal: false, runStatus: "awaiting_approval", phase: "queued" } as never, fm));
+      out.push(workLogStateLabel({ state: "awaiting_approval" } as never, "live", null, undefined, fm));
+      out.push(
+        lifecycleLabel(agent, null, false, false, fm),
+        lifecycleLabel({ ...agent, paused: true }, null, false, false, fm),
+        agentStateLabel(agent, { kind: "unread" }, fm),
+        agentStateLabel(agent, { kind: "forbidden" }, fm),
+        agentStateLabel(agent, { kind: "pending" }, fm),
+        agentStateLabel({ ...agent, status: "suspended" } as RosterMember, { kind: "unread" }, fm),
+        fm("directory.hubDetail.status"),
+        fm("directory.hubDetail.started"),
+        fm("directory.hubDetail.model")
+      );
+      const rail = activityRail(
+        [signal({ state: "awaiting_approval" }), signal({ memberId: "agent-2", state: "queued", server: facts({ phase: "claimed" }) })],
+        nameFor,
+        NOW,
+        { formatMessage: fm }
+      );
+      expect(rail?.label).toBeDefined();
+      out.push(rail?.label ?? "");
+      expect(out.filter((s) => NO_HANGUL.test(s)), code).toEqual([]);
+    });
+  }
 });

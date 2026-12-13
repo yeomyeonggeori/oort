@@ -2625,10 +2625,34 @@ export const catalog: MessageCatalog = {
       "value": "En pause"
     }
   ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "Statut indisponible"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "Réponses prédéfinies uniquement · Connectez une IA pour le réveiller"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "Modèle"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "Début"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "Statut"
     }
   ],
   "directory.lifecycle.suspendHint": [

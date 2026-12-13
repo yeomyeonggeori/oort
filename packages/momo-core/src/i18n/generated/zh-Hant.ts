@@ -2465,10 +2465,34 @@ export const catalog: MessageCatalog = {
       "value": "已暫停"
     }
   ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "無法查看狀態"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "只說預設的話 · 接上 AI 後就會醒來"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "模型"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "開始"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "狀態"
     }
   ],
   "directory.lifecycle.suspendHint": [

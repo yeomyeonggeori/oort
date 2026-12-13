@@ -14234,6 +14234,12 @@ export const catalog: MessageCatalog = {
       "value": "일시정지"
     }
   ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "상태를 볼 수 없음"
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 0,
@@ -14258,6 +14264,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "정해진 말만 해요 · AI를 붙이면 깨어나요"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "시작"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "상태"
     }
   ],
   "directory.lifecycle.cancel": [

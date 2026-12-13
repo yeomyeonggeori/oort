@@ -52,5 +52,9 @@
   "directory.agentLifecycle.paused": "En pausa",
   "directory.agentLifecycle.disabled": "Desactivado",
   "directory.agentLifecycle.checking": "Comprobando estado",
-  "directory.agentLifecycle.checkFailed": "Error al comprobar"
+  "directory.agentLifecycle.checkFailed": "Error al comprobar",
+  "directory.agentLifecycle.unreadable": "Estado no disponible",
+  "directory.hubDetail.status": "Estado",
+  "directory.hubDetail.started": "Inicio",
+  "directory.hubDetail.model": "Modelo"
 }

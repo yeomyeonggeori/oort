@@ -1906,8 +1906,12 @@ export const messageKeys = [
   "directory.agentLifecycle.checking",
   "directory.agentLifecycle.disabled",
   "directory.agentLifecycle.paused",
+  "directory.agentLifecycle.unreadable",
   "directory.count.summary",
   "directory.defaultIdentity.asleep",
+  "directory.hubDetail.model",
+  "directory.hubDetail.started",
+  "directory.hubDetail.status",
   "directory.lifecycle.cancel",
   "directory.lifecycle.errorForbidden",
   "directory.lifecycle.errorLastOwner",
@@ -9490,11 +9494,15 @@ export const argumentSpecs = {
   "directory.agentLifecycle.checking": {},
   "directory.agentLifecycle.disabled": {},
   "directory.agentLifecycle.paused": {},
+  "directory.agentLifecycle.unreadable": {},
   "directory.count.summary": {
     "agents": "number",
     "people": "number"
   },
   "directory.defaultIdentity.asleep": {},
+  "directory.hubDetail.model": {},
+  "directory.hubDetail.started": {},
+  "directory.hubDetail.status": {},
   "directory.lifecycle.cancel": {},
   "directory.lifecycle.errorForbidden": {},
   "directory.lifecycle.errorLastOwner": {
@@ -18366,8 +18374,12 @@ export interface MessageArgs {
   "directory.agentLifecycle.checking": Record<string, never>;
   "directory.agentLifecycle.disabled": Record<string, never>;
   "directory.agentLifecycle.paused": Record<string, never>;
+  "directory.agentLifecycle.unreadable": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
   "directory.defaultIdentity.asleep": Record<string, never>;
+  "directory.hubDetail.model": Record<string, never>;
+  "directory.hubDetail.started": Record<string, never>;
+  "directory.hubDetail.status": Record<string, never>;
   "directory.lifecycle.cancel": Record<string, never>;
   "directory.lifecycle.errorForbidden": Record<string, never>;
   "directory.lifecycle.errorLastOwner": { owner: string };

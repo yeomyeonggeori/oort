@@ -15826,6 +15826,12 @@ export const catalog: MessageCatalog = {
       "value": "Paused"
     }
   ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "Status unavailable"
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 6,
@@ -15896,6 +15902,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Scripted replies only · Connect AI to wake it up"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "Started"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "Status"
     }
   ],
   "directory.lifecycle.cancel": [

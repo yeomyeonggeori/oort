@@ -2461,10 +2461,34 @@ export const catalog: MessageCatalog = {
       "value": "一時停止"
     }
   ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "状態を確認できません"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "決まった言葉だけ話します · AIをつなぐと目覚めます"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "モデル"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "開始"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "状態"
     }
   ],
   "directory.lifecycle.suspendHint": [

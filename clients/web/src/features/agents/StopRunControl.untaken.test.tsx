@@ -229,7 +229,7 @@ describe("낱말을 고르는 규칙", () => {
     // 코어 `workLogStateLabel`이 고르고(시험은 `runWaiting.test.ts`), 패널이 시계를 넘기지 않으면 코어는
     // 서버의 낱말 그대로 말한다 — 그 한 줄의 배선을 소스에서 잠근다.
     const panel = readFileSync(resolve(__dirname, "AgentWorkPanel.tsx"), "utf8");
-    expect(panel).toMatch(/workLogStateLabel\(log, liveness, server, nowMs\)/);
+    expect(panel).toMatch(/workLogStateLabel\(log, liveness, server, nowMs, formatMessage\)/);
   });
 
   it("작업 패널이 서버의 run 사실로 낱말을 고른다 (배선)", () => {

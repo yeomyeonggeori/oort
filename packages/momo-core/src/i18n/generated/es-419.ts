@@ -2633,10 +2633,34 @@ export const catalog: MessageCatalog = {
       "value": "En pausa"
     }
   ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "Estado no disponible"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "Solo respuestas predefinidas · Conecta una IA para despertarlo"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "Modelo"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "Inicio"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "Estado"
     }
   ],
   "directory.lifecycle.suspendHint": [

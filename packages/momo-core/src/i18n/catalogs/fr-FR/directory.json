@@ -52,5 +52,9 @@
   "directory.agentLifecycle.paused": "En pause",
   "directory.agentLifecycle.disabled": "Désactivé",
   "directory.agentLifecycle.checking": "Vérification",
-  "directory.agentLifecycle.checkFailed": "Échec vérification"
+  "directory.agentLifecycle.checkFailed": "Échec vérification",
+  "directory.agentLifecycle.unreadable": "Statut indisponible",
+  "directory.hubDetail.status": "Statut",
+  "directory.hubDetail.started": "Début",
+  "directory.hubDetail.model": "Modèle"
 }

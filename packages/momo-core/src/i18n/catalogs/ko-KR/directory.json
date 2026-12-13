@@ -166,5 +166,9 @@
   "directory.agentLifecycle.paused": "일시정지",
   "directory.agentLifecycle.disabled": "사용 중지",
   "directory.agentLifecycle.checking": "상태 확인 중",
-  "directory.agentLifecycle.checkFailed": "상태 확인 실패"
+  "directory.agentLifecycle.checkFailed": "상태 확인 실패",
+  "directory.agentLifecycle.unreadable": "상태를 볼 수 없음",
+  "directory.hubDetail.status": "상태",
+  "directory.hubDetail.started": "시작",
+  "directory.hubDetail.model": "모델"
 }

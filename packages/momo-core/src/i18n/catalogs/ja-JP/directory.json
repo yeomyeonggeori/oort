@@ -52,5 +52,9 @@
   "directory.agentLifecycle.paused": "一時停止",
   "directory.agentLifecycle.disabled": "無効",
   "directory.agentLifecycle.checking": "状態確認中",
-  "directory.agentLifecycle.checkFailed": "状態確認失敗"
+  "directory.agentLifecycle.checkFailed": "状態確認失敗",
+  "directory.agentLifecycle.unreadable": "状態を確認できません",
+  "directory.hubDetail.status": "状態",
+  "directory.hubDetail.started": "開始",
+  "directory.hubDetail.model": "モデル"
 }

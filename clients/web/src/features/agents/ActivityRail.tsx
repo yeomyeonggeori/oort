@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRef, useState, type RefObject } from "react";
 import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
 import {
@@ -312,6 +313,7 @@ export function ComposerActivityRail({
   reserved: boolean;
   live: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const signals = useAgentWorkingSignals();
   const nowMs = useTickingNow(hasChannelTurn(signals, channelId) && live);
   const approvalWaits = useApprovalWaits();
@@ -326,7 +328,8 @@ export function ComposerActivityRail({
   const rail = activityRail(
     turns.filter((turn) => turn.runId === undefined || !visibleThoughtRuns.has(turn.runId.toLowerCase())),
     (memberId) => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
-    nowMs
+    nowMs,
+    { formatMessage }
   );
   if (!reserved && rail === null) return null;
   return <ActivityRailView rail={rail} live={live} directory={directory} channelId={channelId} />;
