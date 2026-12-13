@@ -2548,6 +2548,7 @@ dependencies = [
  "momo-server",
  "momo-test-support",
  "momo-wire",
+ "momo-workd",
  "p256",
  "reqwest",
  "security-framework",
