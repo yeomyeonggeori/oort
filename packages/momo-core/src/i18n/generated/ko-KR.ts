@@ -18591,6 +18591,12 @@ export const catalog: MessageCatalog = {
       "value": "채널에 추가 요청"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -18607,6 +18613,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요."
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "게스트가 있는 채널이에요."
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -18647,6 +18659,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요. 연결한 뒤 이 채널에 추가를 요청해요."
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "채널"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -18923,6 +18941,12 @@ export const catalog: MessageCatalog = {
       "value": "바깥에서 도는 내 에이전트"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "요청할 수 있는 채널이 없어요."
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -18983,6 +19007,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "여는 중"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "공간 관리자가 결정해요."
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " 님이 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이 채널에 추가하려고 해요"
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -19237,10 +19307,22 @@ export const catalog: MessageCatalog = {
       "value": "요청 보내기"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "지금은 보낼 수 없어요."
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "요청을 보내지 못했어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "요청할 수 없어요."
     }
   ],
   "hostedAgents.entry.sent": [
@@ -19291,6 +19373,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 에이전트 연결 · 메시지로 보내지 않아요"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "승인됨"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "취소됨"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "거부됨"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "거둠"
     }
   ],
   "hostedAgents.entry.teamAi": [
@@ -25968,16 +26074,16 @@ export const catalog: MessageCatalog = {
       "value": "AI 허브"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 설치 여부만 확인해요. Gemini CLI는 API 키로 쓰는 공식 안내를 참고해 주세요."
+      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "API 키 공식 안내 보기"
+      "value": "공식 안내 보기"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -26610,16 +26716,16 @@ export const catalog: MessageCatalog = {
       "value": "다시 인증"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [

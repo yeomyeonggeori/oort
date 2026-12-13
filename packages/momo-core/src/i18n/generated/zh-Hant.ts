@@ -2861,6 +2861,12 @@ export const catalog: MessageCatalog = {
       "value": "申請加入頻道"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "代理程式"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -2877,6 +2883,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "連接你在其他服務使用的代理程式。"
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "此頻道有訪客。"
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -2913,6 +2925,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "連接你在其他服務使用的代理程式，再申請加入此頻道。"
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "頻道"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -3163,6 +3181,12 @@ export const catalog: MessageCatalog = {
       "value": "我的外部代理程式"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "沒有可申請的頻道。"
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -3214,6 +3238,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在開啟"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "由工作區管理員決定。"
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " 想將 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入此頻道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -3449,10 +3506,22 @@ export const catalog: MessageCatalog = {
       "value": "送出申請"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "現在無法傳送。"
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "申請傳送失敗。請檢查網路後重試。"
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "無法申請。"
     }
   ],
   "hostedAgents.entry.sent": [
@@ -3494,6 +3563,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "連接我的代理程式 · 不會傳送訊息"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "已核准"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "已取消"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "已拒絕"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "已撤回"
     }
   ],
   "hostedAgents.entry.teamAi": [
@@ -5011,16 +5104,16 @@ export const catalog: MessageCatalog = {
       "value": "AI 中心"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "僅檢查這台電腦是否已安裝。請查看使用 API 金鑰執行 Gemini CLI 的官方指南。"
+      "value": "僅檢查這台電腦是否已安裝，不檢查登入狀態。"
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "開啟 API 金鑰官方指南"
+      "value": "開啟官方指南"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -5657,16 +5750,16 @@ export const catalog: MessageCatalog = {
       "value": "重新驗證"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [

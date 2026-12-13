@@ -4,6 +4,7 @@ import { echoAtMs, type TimelineItem } from "@momo/core/features/timeline/model"
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
 import type { AuthorKind } from "@momo/core/features/timeline/serverResultAuthor";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
+import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { uuidEq, type Message } from "@momo/core/lib/api";
 import { isSystemLineMessage } from "./systemLineRows";
 
@@ -66,7 +67,9 @@ function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
   }
   if (item.kind !== "message") return { kind: item.kind };
   const { message } = item;
-  if (isSystemLineMessage(message) || huddleRecordOf(message) !== null) return { kind: "system" };
+  if (isSystemLineMessage(message) || huddleRecordOf(message) !== null || hostedSeatRequestCard(message) !== null) {
+    return { kind: "system" };
+  }
   return {
     kind: "message",
     authorMemberId: message.authorMemberId,
