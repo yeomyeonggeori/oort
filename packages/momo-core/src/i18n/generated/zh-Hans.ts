@@ -1850,6 +1850,33 @@ export const catalog: MessageCatalog = {
       "value": " 正在输入"
     }
   ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "已过期"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 0,
+      "value": "约 "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分钟后过期"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "1分钟内过期"
+    }
+  ],
   "common.calendar.dateLabel": [
     {
       "type": 0,
@@ -2408,6 +2435,36 @@ export const catalog: MessageCatalog = {
       "value": "缩窄面板"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "活跃"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "状态检查失败"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "检查状态中"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "已停用"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
@@ -2561,7 +2618,7 @@ export const catalog: MessageCatalog = {
   "directory.liveness.shortWokenNotCollected": [
     {
       "type": 0,
-      "value": "未领取"
+      "value": "已唤醒未领取"
     }
   ],
   "directory.liveness.shortWorkWaiting": [
@@ -8193,7 +8250,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.claimed": [
     {
       "type": 0,
-      "value": "已接取"
+      "value": "已领取"
     }
   ],
   "sidebar.now.connectionMaybeOff": [
@@ -8232,7 +8289,166 @@ export const catalog: MessageCatalog = {
   "sidebar.now.uncollected": [
     {
       "type": 0,
-      "value": "尚未接取"
+      "value": "尚未领取"
+    }
+  ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "处理中"
+    }
+  ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 智能体正在等待批准。"
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 智能体已领取任务，尚无进展报告。"
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 智能体尚未领取任务。"
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 智能体正在处理。"
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个智能体正在等待批准。"
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "正在等待批准。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个智能体正在排队。"
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "正在排队。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个智能体正在处理。"
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "正在处理。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [
@@ -8479,6 +8695,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "处理中"
+    }
+  ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "已取消"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "已拒绝"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "完成"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "执行中"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "已过期"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "思考中"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "已取消"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "信号丢失"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "已超时"
     }
   ],
   "timeline.send.cancel": [

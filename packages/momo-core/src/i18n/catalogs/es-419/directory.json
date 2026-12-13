@@ -22,7 +22,7 @@
   "directory.liveness.shortResponsive": "Respondió",
   "directory.liveness.shortAliveIdle": "Activo",
   "directory.liveness.shortWorkWaiting": "Pendiente",
-  "directory.liveness.shortWokenNotCollected": "Sin tomar",
+  "directory.liveness.shortWokenNotCollected": "Activado, sin tomar",
   "directory.liveness.shortUnresponsive": "Sin respuesta",
   "directory.liveness.shortQuiet": "Silencioso",
   "directory.liveness.shortError": "Rechazado",
@@ -47,5 +47,10 @@
   "directory.wake.failureNotFound": "No se pudo despertar. Es posible que este servidor no use timbre o que no tengas permiso para despertarlo.",
   "directory.wake.failureConflict": "No se puede despertar. La conexión está desactivada o no hay ningún timbre registrado.",
   "directory.wake.failureForbidden": "No tienes permiso para despertar a este agente.",
-  "directory.wake.failureUnknown": "No se pudo volver a despertar. Inténtalo de nuevo en un momento."
+  "directory.wake.failureUnknown": "No se pudo volver a despertar. Inténtalo de nuevo en un momento.",
+  "directory.agentLifecycle.active": "Activo",
+  "directory.agentLifecycle.paused": "En pausa",
+  "directory.agentLifecycle.disabled": "Desactivado",
+  "directory.agentLifecycle.checking": "Comprobando estado",
+  "directory.agentLifecycle.checkFailed": "Error al comprobar"
 }

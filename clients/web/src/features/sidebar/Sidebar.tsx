@@ -38,7 +38,6 @@ import {
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
 import {
   agentTurnBadgeCopy,
-  UNKNOWN_AGENT_NAME,
 } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
@@ -211,8 +210,12 @@ function AgentTurnBadge({
   /** The realtime rail is connected, so this state is confirmed, not remembered. */
   live: boolean;
 }) {
-  const copy = agentTurnBadgeCopy(turns, (memberId) =>
-    memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME)
+  const formatMessage = useFormatMessage();
+  const fallbackName = formatMessage("directory.profile.kindAgent");
+  const copy = agentTurnBadgeCopy(
+    turns,
+    (memberId) => memberNameParts(directory, memberId, fallbackName),
+    formatMessage
   );
   if (!copy) return null;
   return (

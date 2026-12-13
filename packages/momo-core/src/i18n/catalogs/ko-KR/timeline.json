@@ -788,5 +788,17 @@
   "timeline.appearanceCard.guideEmpty": "지금은 대화에서 바꿀 수 있는 항목이 없어요.",
   "timeline.appearanceCard.resetTitle": "기본으로 되돌리기",
   "timeline.appearanceCard.resetEmpty": "되돌릴 것이 없어요.",
-  "timeline.send.cancel": "취소"
+  "timeline.send.cancel": "취소",
+  "timeline.requestWord.thinking": "생각 중",
+  "timeline.requestWord.executing": "실행 중",
+  "timeline.requestWord.done": "끝",
+  "timeline.requestWord.declined": "거부",
+  "timeline.requestWord.expired": "만료",
+  "timeline.requestWord.failed": "실패",
+  "timeline.requestWord.cancelled": "취소",
+  "timeline.runPhase.succeeded": "완료",
+  "timeline.runPhase.cancelled": "취소됨",
+  "timeline.runPhase.timedOut": "시간 초과",
+  "timeline.runPhase.signalLost": "신호 소실",
+  "timeline.runPhase.pausedCompact": "일시정지"
 }

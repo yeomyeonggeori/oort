@@ -22,7 +22,7 @@
   "directory.liveness.shortResponsive": "已回應",
   "directory.liveness.shortAliveIdle": "在線",
   "directory.liveness.shortWorkWaiting": "任務積壓",
-  "directory.liveness.shortWokenNotCollected": "未領取",
+  "directory.liveness.shortWokenNotCollected": "已喚醒未領取",
   "directory.liveness.shortUnresponsive": "無回應",
   "directory.liveness.shortQuiet": "靜默",
   "directory.liveness.shortError": "已拒絕",
@@ -47,5 +47,10 @@
   "directory.wake.failureNotFound": "未能喚醒。此伺服器可能未啟用門鈴，或者你沒有喚醒權限。",
   "directory.wake.failureConflict": "無法喚醒。連線已關閉或未註冊門鈴。",
   "directory.wake.failureForbidden": "你沒有權限喚醒此代理。",
-  "directory.wake.failureUnknown": "未能再次喚醒。請稍後再試。"
+  "directory.wake.failureUnknown": "未能再次喚醒。請稍後再試。",
+  "directory.agentLifecycle.active": "啟用",
+  "directory.agentLifecycle.paused": "已暫停",
+  "directory.agentLifecycle.disabled": "已停用",
+  "directory.agentLifecycle.checking": "檢查狀態中",
+  "directory.agentLifecycle.checkFailed": "狀態檢查失敗"
 }

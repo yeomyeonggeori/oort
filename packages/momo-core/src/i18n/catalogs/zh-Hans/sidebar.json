@@ -1,11 +1,23 @@
 {
   "sidebar.destinations.agents": "智能体",
-  "sidebar.now.uncollected": "尚未接取",
+  "sidebar.now.uncollected": "尚未领取",
   "sidebar.now.connectionMaybeOff": "连接可能已关闭",
   "sidebar.now.queuedPosition": "排队第 {position, number} 位",
   "sidebar.now.queued": "排队中",
-  "sidebar.now.claimed": "已接取",
+  "sidebar.now.claimed": "已领取",
   "sidebar.now.awaitingApproval": "需要批准",
   "sidebar.now.stale": "连接已断开，更新已暂停。当前显示的是最后确认的状态。",
-  "sidebar.action.openChannelList": "打开频道列表"
+  "sidebar.action.openChannelList": "打开频道列表",
+  "sidebar.now.working": "处理中",
+  "sidebar.turn.summaryWorkingOne": "{agent}正在处理。{josa, select, final {} other {}}",
+  "sidebar.turn.summaryQueuedOne": "{agent}正在排队。{josa, select, final {} other {}}",
+  "sidebar.turn.summaryApprovalOne": "{agent}正在等待批准。{josa, select, final {} other {}}",
+  "sidebar.turn.summaryWorkingMany": "{count, number} 个智能体正在处理。",
+  "sidebar.turn.summaryQueuedMany": "{count, number} 个智能体正在排队。",
+  "sidebar.turn.summaryApprovalMany": "{count, number} 个智能体正在等待批准。",
+  "sidebar.turn.hubWorking": "{name} 智能体正在处理。",
+  "sidebar.turn.hubApproval": "{name} 智能体正在等待批准。",
+  "sidebar.turn.hubClaimed": "{name} 智能体已领取任务，尚无进展报告。",
+  "sidebar.turn.hubQueued": "{name} 智能体尚未领取任务。",
+  "sidebar.turn.staleAccessible": "{label} {stale}"
 }

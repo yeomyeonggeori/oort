@@ -1,1 +1,5 @@
-{}
+{
+  "cliLogin.expiry.expired": "Expiré",
+  "cliLogin.expiry.underMinute": "Expire dans moins d’1 min",
+  "cliLogin.expiry.inMinutes": "Expire dans env. {minutes, number} min"
+}

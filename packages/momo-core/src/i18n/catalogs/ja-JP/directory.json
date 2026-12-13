@@ -22,7 +22,7 @@
   "directory.liveness.shortResponsive": "応答",
   "directory.liveness.shortAliveIdle": "稼働中",
   "directory.liveness.shortWorkWaiting": "作業待ち",
-  "directory.liveness.shortWokenNotCollected": "未取得",
+  "directory.liveness.shortWokenNotCollected": "起動済み・未取得",
   "directory.liveness.shortUnresponsive": "応答なし",
   "directory.liveness.shortQuiet": "静か",
   "directory.liveness.shortError": "拒否",
@@ -47,5 +47,10 @@
   "directory.wake.failureNotFound": "起こせませんでした。このサーバーでドアベルが使われていないか、起こす権限がない可能性があります。",
   "directory.wake.failureConflict": "起こせません。接続がオフになっているか、ドアベルが登録されていません。",
   "directory.wake.failureForbidden": "このエージェントを起こす権限がありません。",
-  "directory.wake.failureUnknown": "もう一度起こせませんでした。しばらくしてからもう一度お試しください。"
+  "directory.wake.failureUnknown": "もう一度起こせませんでした。しばらくしてからもう一度お試しください。",
+  "directory.agentLifecycle.active": "有効",
+  "directory.agentLifecycle.paused": "一時停止",
+  "directory.agentLifecycle.disabled": "無効",
+  "directory.agentLifecycle.checking": "状態確認中",
+  "directory.agentLifecycle.checkFailed": "状態確認失敗"
 }

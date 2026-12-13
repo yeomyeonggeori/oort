@@ -161,5 +161,10 @@
   "directory.wake.failureNotFound": "깨우지 못했어요. 이 서버가 도어벨을 쓰지 않거나, 깨울 권한이 없을 수 있어요.",
   "directory.wake.failureConflict": "깨울 수 없어요. 연결이 꺼져 있거나 도어벨이 등록되어 있지 않아요.",
   "directory.wake.failureForbidden": "이 에이전트를 깨울 권한이 없어요.",
-  "directory.wake.failureUnknown": "다시 깨우지 못했어요. 잠시 뒤에 다시 해 주세요."
+  "directory.wake.failureUnknown": "다시 깨우지 못했어요. 잠시 뒤에 다시 해 주세요.",
+  "directory.agentLifecycle.active": "활성",
+  "directory.agentLifecycle.paused": "일시정지",
+  "directory.agentLifecycle.disabled": "사용 중지",
+  "directory.agentLifecycle.checking": "상태 확인 중",
+  "directory.agentLifecycle.checkFailed": "상태 확인 실패"
 }

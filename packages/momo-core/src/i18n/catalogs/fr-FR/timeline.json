@@ -57,5 +57,17 @@
   "timeline.appearanceCard.guideEmpty": "Rien ne peut être modifié depuis la conversation pour le moment.",
   "timeline.appearanceCard.resetTitle": "Rétablir les valeurs par défaut",
   "timeline.appearanceCard.resetEmpty": "Rien à rétablir.",
-  "timeline.send.reasonAndAction": "{reason} · {action}"
+  "timeline.send.reasonAndAction": "{reason} · {action}",
+  "timeline.requestWord.thinking": "Réflexion",
+  "timeline.requestWord.executing": "Exécution",
+  "timeline.requestWord.done": "Terminé",
+  "timeline.requestWord.declined": "Refusé",
+  "timeline.requestWord.expired": "Expiré",
+  "timeline.requestWord.failed": "Échec",
+  "timeline.requestWord.cancelled": "Annulé",
+  "timeline.runPhase.succeeded": "Terminé",
+  "timeline.runPhase.cancelled": "Annulé",
+  "timeline.runPhase.timedOut": "Délai dépassé",
+  "timeline.runPhase.signalLost": "Signal perdu",
+  "timeline.runPhase.pausedCompact": "En pause"
 }

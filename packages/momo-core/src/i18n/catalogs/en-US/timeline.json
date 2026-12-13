@@ -255,7 +255,7 @@
   "timeline.memberPanel.removeErrorGeneric": "Couldn't remove them. Try again in a moment.",
   "timeline.memberPanel.phaseReceived": "Received",
   "timeline.memberPanel.phaseWoken": "Woken",
-  "timeline.memberPanel.phaseClaimed": "Claimed",
+  "timeline.memberPanel.phaseClaimed": "Picked up",
   "timeline.memberPanel.phaseWorking": "Working",
   "timeline.memberPanel.phaseApproval": "Approval needed",
   "timeline.memberPanel.phasePaused": "Paused",
@@ -788,5 +788,17 @@
   "timeline.appearanceCard.guideEmpty": "Nothing can be changed from the conversation right now.",
   "timeline.appearanceCard.resetTitle": "Reset to default",
   "timeline.appearanceCard.resetEmpty": "Nothing to reset.",
-  "timeline.send.cancel": "Cancel"
+  "timeline.send.cancel": "Cancel",
+  "timeline.requestWord.thinking": "Thinking",
+  "timeline.requestWord.executing": "Running",
+  "timeline.requestWord.done": "Done",
+  "timeline.requestWord.declined": "Declined",
+  "timeline.requestWord.expired": "Expired",
+  "timeline.requestWord.failed": "Failed",
+  "timeline.requestWord.cancelled": "Cancelled",
+  "timeline.runPhase.succeeded": "Completed",
+  "timeline.runPhase.cancelled": "Cancelled",
+  "timeline.runPhase.timedOut": "Timed out",
+  "timeline.runPhase.signalLost": "Signal lost",
+  "timeline.runPhase.pausedCompact": "Paused"
 }
