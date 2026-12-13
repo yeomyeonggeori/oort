@@ -1065,7 +1065,15 @@ async fn a_new_oauth_link_is_refused_and_an_existing_one_stays_readable_and_dele
         .json()
         .await
         .expect("read body");
-    assert_eq!(read["credentialKind"], "oauth-openai", "{read}");
+    // #7235 (ADR-0228 D4 ②-2a): the read answers from masked state recorded at seal time and
+    // opens nothing; a grant sealed before that has none, so it reads as "needs check" — still
+    // configured, still deletable below.
+    assert_eq!(read["credentialKind"], Value::Null, "{read}");
+    assert_eq!(
+        read["diagnostics"],
+        json!([momo_server::routes::provider_link::MODEL_VAULT_MASK_MISSING]),
+        "{read}"
+    );
     assert_eq!(read["configured"], json!(true), "{read}");
     assert!(!read.to_string().contains("LEAKCANARY"), "{read}");
 

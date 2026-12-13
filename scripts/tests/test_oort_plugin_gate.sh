@@ -114,11 +114,11 @@ python3 -c '
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 text = p.read_text(encoding="utf-8")
-extra = "\n### `oort_me_search`\n\n- Scope: `dev:search` (read-only)\n- When to use: search.\n- Inputs: none\n\n"
+extra = "\n### `oort_me_unserved`\n\n- Scope: `dev:identity` (read-only)\n- When to use: never.\n- Inputs: none\n\n"
 text = text.replace("## 권장 작업 흐름", extra + "## 권장 작업 흐름")
 p.write_text(text, encoding="utf-8")
 ' "$d/plugin/skills/oort/SKILL.md"
-assert_red "unserved extra tool in SKILL.md" "$d" "lists tools not served by human.rs: ['oort_me_search']"
+assert_red "unserved extra tool in SKILL.md" "$d" "lists tools not served by human.rs: ['oort_me_unserved']"
 
 # 8. Input argument dropped from SKILL.md
 d="$(clone_case missing_input_arg)"
@@ -139,19 +139,19 @@ p = pathlib.Path(sys.argv[1])
 text = p.read_text(encoding="utf-8")
 text = text.replace(
     "pub const TOOL_INBOX: &str = \"oort_me_inbox\";",
-    "pub const TOOL_INBOX: &str = \"oort_me_inbox\";\npub const TOOL_SEARCH: &str = \"oort_me_search\";",
+    "pub const TOOL_INBOX: &str = \"oort_me_inbox\";\npub const TOOL_UNSERVED: &str = \"oort_me_unserved\";",
 )
 text = text.replace(
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 5] = [",
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 6] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 8] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 9] = [",
 )
 text = text.replace(
-    "        inbox_schema,\n    ),\n];",
-    "        inbox_schema,\n    ),\n    ToolDescriptor::for_human(\n        TOOL_SEARCH,\n        \"Search\",\n        \"Search\",\n        SCOPE_IDENTITY,\n        whoami_schema,\n    ),\n];",
+    "        members_schema,\n    ),\n];",
+    "        members_schema,\n    ),\n    ToolDescriptor::for_human(\n        TOOL_UNSERVED,\n        \"Unserved\",\n        \"Unserved\",\n        SCOPE_IDENTITY,\n        whoami_schema,\n    ),\n];",
 )
 p.write_text(text, encoding="utf-8")
 ' "$d/human.rs"
-assert_red "server catalog drift detected" "$d" "missing server tools: ['oort_me_search']"
+assert_red "server catalog drift detected" "$d" "missing server tools: ['oort_me_unserved']"
 
 # 10. Safety rule removed from SKILL.md
 d="$(clone_case missing_safety_rule)"

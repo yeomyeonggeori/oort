@@ -22,6 +22,10 @@
 //! | `only_the_api_reads_and_appends_the_ref_table` | D2 append-only | a grant beyond momo_app SELECT/INSERT |
 //! | `the_ref_lockdown_is_one_text_in_three_files` (no DB) | D2 | an edit to one copy of the block and not the others |
 //! | `parent_run_id_is_written_from_one_place` (no DB) | I9 | a new code site gives a run a parent |
+//! | `picked_refs_land_in_order_only_when_every_marker_pairs` | #7206 증보 E1 · E2 | the pairing check, the code rule, the cap, or the rows' order |
+//! | `an_unreadable_pick_refuses_the_whole_post_with_one_answer` | #7206 D4 · I4 | the readability check, or one case answering differently |
+//! | `the_write_switch_off_refuses_refs_as_the_closed_input` | #7206 증보 E2 스위치 | the switch is not read, or refuses a plain body |
+//! | `an_agent_edit_keeps_its_markers_and_a_persons_writes_no_row` | #7206 증보 E2 고치기 | the edit check, or a person's edit writing a row |
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -119,7 +123,7 @@ fn ensure_schema_and_roles() {
     *ready = true;
 }
 
-async fn start_server(pool: PgPool) -> String {
+async fn start_server(pool: PgPool, ref_picks: bool) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
@@ -136,7 +140,8 @@ async fn start_server(pool: PgPool) -> String {
         subscription_agents_enabled: true,
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
-    });
+    })
+    .with_message_ref_picks_enabled(ref_picks);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -421,7 +426,7 @@ async fn world() -> World {
     .execute(&su)
     .await
     .expect("session");
-    let base = start_server(app_pool().await).await;
+    let base = start_server(app_pool().await, true).await;
     World {
         su,
         base,
@@ -840,8 +845,8 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
     let (_trigger, run, handle) = mentioned_run(&w).await;
     let real = opened(&handle);
 
-    // Body fields that would choose the origin, and the agent-chosen references of the next step:
-    // the closed input refuses them.
+    // Body fields that would choose the origin (the closed input), and references the body has no
+    // marker for (the pairing check, #7206): both refuse with the closed input's code.
     for (name, extra) in [
         ("origin field", json!({"origin": {"channelId": w.channel}})),
         ("on-behalf field", json!({"onBehalfOf": w.second})),
@@ -1494,6 +1499,270 @@ async fn one_run_marks_at_most_five_posts_then_the_whole_post_is_refused() {
     // The same place and the unmarked door are not counted and still post.
     let (refused, answer) = post(&w, &w.agent.bearer, w.side, Uuid::new_v4(), None, None).await;
     assert!(!refused, "{answer}");
+}
+
+// ---------------------------------------------------------------------------
+// #7206 — agent-picked references (ADR-0226 D4 · 증보 E1 · E2)
+// ---------------------------------------------------------------------------
+
+/// `oort_message_post` with `refs` and an optional handle. (refused?, answer, clientMsgId)
+async fn post_refs(w: &World, channel: Uuid, body: &str, refs: Value) -> (bool, Value, Uuid) {
+    let id = Uuid::new_v4();
+    let arguments = json!({"channelId": channel, "clientMsgId": id, "body": body, "refs": refs});
+    let (refused, answer) = post_raw(w, &w.agent.bearer, arguments).await;
+    (refused, answer, id)
+}
+
+async fn ref_rows(su: &PgPool, ws: Uuid, client_msg_id: Uuid) -> Vec<(i16, String, Uuid)> {
+    sqlx::query_as(
+        "SELECT r.ordinal, r.role, r.target_id FROM message_ref r JOIN message m \
+           ON m.workspace_id = r.workspace_id AND m.id = r.message_id \
+          WHERE r.workspace_id=$1 AND m.client_msg_id=$2 ORDER BY r.ordinal",
+    )
+    .bind(ws)
+    .bind(client_msg_id)
+    .fetch_all(su)
+    .await
+    .expect("ref rows")
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn picked_refs_land_in_order_only_when_every_marker_pairs() {
+    let w = world().await;
+    let target = say(&w, w.channel, "가리킬 글", None).await;
+    let two = json!([{"kind": "message", "id": target}, {"kind": "channel", "id": w.side}]);
+    let (refused, answer, id) =
+        post_refs(&w, w.side, "{{ref:2}}에서 {{ref:1}}을 봐요", two.clone()).await;
+    assert!(!refused, "{answer}");
+    let rows = ref_rows(&w.su, w.ws, id).await;
+    let expected = vec![
+        (1, "mention".to_string(), target),
+        (2, "mention".to_string(), w.side),
+    ];
+    assert_eq!(rows, expected, "rows 1 ~ n in the order of refs");
+    let one = json!([{"kind": "message", "id": target}]);
+    let six = json!((0..6)
+        .map(|_| json!({"kind": "channel", "id": w.side}))
+        .collect::<Vec<_>>());
+    for (name, body, refs) in [
+        ("a marker with no ref", "{{ref:1}} {{ref:2}}", one.clone()),
+        ("a ref with no marker", "{{ref:1}}", two.clone()),
+        ("the same N twice", "{{ref:1}} {{ref:1}}", one.clone()),
+        ("a marker only inside code", "`{{ref:1}}`", one.clone()),
+        ("a marker without refs", "{{ref:1}}", Value::Null),
+        ("six refs", "{{ref:1}}", six),
+    ] {
+        let (refused, answer, id) = post_refs(&w, w.side, body, refs).await;
+        assert!(refused, "{name}: {answer}");
+        assert_eq!(refusal_code(&answer), -32602, "{name}: {answer}");
+        assert_eq!(
+            messages_with(&w.su, w.ws, id).await,
+            0,
+            "{name}: no message"
+        );
+    }
+    // With a handle, the origin row keeps ordinal 0 beside the picks.
+    let (_trigger, run, handle) = mentioned_run(&w).await;
+    let id = Uuid::new_v4();
+    let arguments = json!({"channelId": w.side, "clientMsgId": id, "body": "{{ref:1}}",
+        "refs": one, "leaseHandle": handle});
+    let (refused, answer) = post_raw(&w, &w.agent.bearer, arguments).await;
+    assert!(!refused, "{answer}");
+    let ordinals: Vec<i16> = ref_rows(&w.su, w.ws, id)
+        .await
+        .iter()
+        .map(|r| r.0)
+        .collect();
+    assert_eq!(ordinals, vec![0, 1]);
+    assert_eq!(refs_of_run(&w.su, w.ws, run).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn an_unreadable_pick_refuses_the_whole_post_with_one_answer() {
+    let w = world().await;
+    let foreign_ws = new_workspace(&w.su).await;
+    let foreign = new_channel(&w.su, foreign_ws, "public").await;
+    // A DM the agent is seated in after one message: what came before its seat is not its to read.
+    let before = say(&w, w.unseated_dm, "착석 전", None).await;
+    let trigger = say(&w, w.unseated_dm, "불러요", None).await;
+    let seat: i64 = sqlx::query_scalar("SELECT seq FROM message WHERE id=$1")
+        .bind(trigger)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    join(&w.su, w.ws, w.unseated_dm, w.agent.id).await;
+    sqlx::query(
+        "INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, \
+           trigger_message_id, required_human_ids, expires_at, admitted_at, admitted_after_seq) \
+         VALUES ($1, $2, $3, $4, $5, ARRAY[$4::uuid, $6::uuid], now() + interval '1 hour', now(), $7)",
+    )
+    .bind(w.ws)
+    .bind(w.unseated_dm)
+    .bind(w.agent.id)
+    .bind(w.human)
+    .bind(trigger)
+    .bind(w.second)
+    .bind(seat)
+    .execute(&w.su)
+    .await
+    .expect("seat the agent");
+    let after = say(&w, w.unseated_dm, "착석 뒤", None).await;
+    let (refused, answer, _) = post_refs(
+        &w,
+        w.side,
+        "{{ref:1}}",
+        json!([{"kind": "message", "id": after}]),
+    )
+    .await;
+    assert!(
+        !refused,
+        "a post-seat message is the agent's to read: {answer}"
+    );
+
+    let deleted = say(&w, w.channel, "지운 글", None).await;
+    exec(
+        &w.su,
+        "UPDATE message SET state='deleted', deleted_at=now() WHERE id=$1",
+        &[deleted],
+    )
+    .await;
+    let mut shapes = Vec::new();
+    for (name, kind, target) in [
+        ("a deleted message", "message", deleted),
+        ("an unapproved channel", "channel", w.unapproved),
+        ("a channel it is not in", "channel", w.not_member),
+        (
+            "an unapproved channel's message",
+            "message",
+            say(&w, w.unapproved, "x", None).await,
+        ),
+        (
+            "a channel it is not in",
+            "message",
+            say(&w, w.not_member, "x", None).await,
+        ),
+        ("a message that does not exist", "message", Uuid::new_v4()),
+        ("another workspace's channel", "channel", foreign),
+        ("a message before its seat", "message", before),
+    ] {
+        let (refused, answer, id) = post_refs(
+            &w,
+            w.side,
+            "{{ref:1}}",
+            json!([{"kind": kind, "id": target}]),
+        )
+        .await;
+        assert!(refused, "{name}: {answer}");
+        assert_eq!(
+            messages_with(&w.su, w.ws, id).await,
+            0,
+            "{name}: no message"
+        );
+        assert!(ref_rows(&w.su, w.ws, id).await.is_empty(), "{name}: no row");
+        shapes.push((name, refusal_shape(&answer)));
+    }
+    for (name, shape) in &shapes {
+        assert_eq!(shape, &shapes[0].1, "{name} answers like {}", shapes[0].0);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn the_write_switch_off_refuses_refs_as_the_closed_input() {
+    let on = world().await;
+    let target = say(&on, on.channel, "가리킬 글", None).await;
+    let off = World {
+        base: start_server(app_pool().await, false).await,
+        ..on
+    };
+    let refs = json!([{"kind": "message", "id": target}]);
+    let (refused, answer, id) = post_refs(&off, off.side, "{{ref:1}}", refs).await;
+    assert!(refused, "{answer}");
+    assert_eq!(refusal_code(&answer), -32602, "{answer}");
+    assert_eq!(messages_with(&off.su, off.ws, id).await, 0);
+    // Off, a body is taken as it always was, marker text and all, and no row is written.
+    let (refused, answer, id) = post_refs(&off, off.side, "{{ref:1}} 글자", Value::Null).await;
+    assert!(!refused, "{answer}");
+    assert_eq!(messages_with(&off.su, off.ws, id).await, 1);
+    assert!(ref_rows(&off.su, off.ws, id).await.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn an_agent_edit_keeps_its_markers_and_a_persons_writes_no_row() {
+    let w = world().await;
+    let target = say(&w, w.channel, "가리킬 글", None).await;
+    let (refused, answer, id) = post_refs(
+        &w,
+        w.side,
+        "{{ref:1}} 처음",
+        json!([{"kind": "message", "id": target}]),
+    )
+    .await;
+    assert!(!refused, "{answer}");
+    let message = message_id_of(&w.su, w.ws, id).await;
+    let bearer = format!(
+        "momo_agent_v1.{}.{}{}",
+        w.ws,
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), ARRAY['messages:write']::text[], 'ref-7206')",
+    )
+    .bind(w.ws)
+    .bind(w.agent.id)
+    .bind(&bearer)
+    .execute(&w.su)
+    .await
+    .expect("agent bearer");
+    let patch = |token: String, message: Uuid, request: Value| {
+        let url = format!("{}/v1/workspaces/{}/messages/{message}", w.base, w.ws);
+        let http = w.http.clone();
+        async move {
+            let response = http.patch(url).bearer_auth(token).json(&request).send();
+            response.await.expect("patch").status().as_u16()
+        }
+    };
+    for (name, request) in [
+        ("drop the marker", json!({"body": "고침"})),
+        ("add a marker", json!({"body": "{{ref:1}} {{ref:2}}"})),
+        (
+            "drop it in a streamed slice",
+            json!({"body": "흘려 고침", "stream": {"rev": 1, "final": true}}),
+        ),
+    ] {
+        assert_eq!(patch(bearer.clone(), message, request).await, 400, "{name}");
+    }
+    let kept: String = sqlx::query_scalar("SELECT body FROM message WHERE id=$1")
+        .bind(message)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(kept, "{{ref:1}} 처음", "a refused edit changes nothing");
+    let kept = json!({"body": "{{ref:1}} 고침"});
+    assert_eq!(patch(bearer.clone(), message, kept).await, 200);
+    // A person's message and edit: marker text is only text, and no row is written.
+    let own = say(&w, w.channel, "{{ref:1}}", None).await;
+    assert_eq!(
+        patch(
+            w.human_jwt.clone(),
+            own,
+            json!({"body": "{{ref:1}} {{ref:2}}"})
+        )
+        .await,
+        200
+    );
+    let rows = count(
+        &w.su,
+        "SELECT count(*) FROM message_ref WHERE message_id=$1",
+        &[own],
+    )
+    .await;
+    assert_eq!(rows, 0);
 }
 
 // ---------------------------------------------------------------------------

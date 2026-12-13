@@ -664,6 +664,11 @@ pub struct RateLimitConfig {
     /// credential kinds of a member share one `member_id` bucket (in-process sliding window:
     /// resets on restart and scales with replica count).
     pub message_search_per_member_limit: u32,
+    /// `RATE_LIMIT_PHOTO_MODEL_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `GET …/expressions/photo-model` (ADR-0228 D4 금1 ②-2b, #7223): each read asks the
+    /// agent-worker's internal model vault door, so a member cannot spend the door's replay table
+    /// or the worker's database pool without bound. Its own key space, apart from photo starts.
+    pub photo_model_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -701,6 +706,7 @@ impl Default for RateLimitConfig {
             group_dm_max_pending_admission_rooms:
                 momo_messaging::GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
             message_search_per_member_limit: 30,
+            photo_model_per_member_limit: 30,
         }
     }
 }
@@ -838,6 +844,9 @@ impl RateLimitConfig {
             message_search_per_member_limit: lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.message_search_per_member_limit),
+            photo_model_per_member_limit: lookup("RATE_LIMIT_PHOTO_MODEL_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.photo_model_per_member_limit),
         }
     }
 }
@@ -1327,6 +1336,13 @@ pub fn message_refs_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_MESSAGE_REFS_ENABLED").as_deref())
 }
 
+/// ADR-0226 증보 E2 (#7206) — read the agent-picked reference write switch
+/// (`MOMO_MESSAGE_REF_PICKS_ENABLED`), spelled like the display switch: unset or blank = on (the owner's
+/// default), an exact `true` = on, anything else = off. Read once at start-up.
+pub fn message_ref_picks_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_MESSAGE_REF_PICKS_ENABLED").as_deref())
+}
+
 /// Environment variable controlling work-item handoff notifications on workspace departure
 /// (#6499, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV: &str =
@@ -1804,6 +1820,9 @@ pub struct DevAccessConfig {
     /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send
     /// row only. Counted on top of the per-token budget, never instead of it.
     pub write_per_token_limit: u32,
+    /// `MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN` (default 20 per window, ADR-0216 증보 D25):
+    /// L9 and the human MCP's search tool, one counter. On top of the per-token budget.
+    pub search_per_token_limit: u32,
 }
 
 impl Default for DevAccessConfig {
@@ -1813,6 +1832,7 @@ impl Default for DevAccessConfig {
             per_token_limit: 240,
             per_member_limit: 480,
             write_per_token_limit: 30,
+            search_per_token_limit: 20,
         }
     }
 }
@@ -1843,6 +1863,10 @@ impl DevAccessConfig {
                 lookup("MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN"),
                 defaults.write_per_token_limit,
             ),
+            search_per_token_limit: Self::positive_or(
+                lookup("MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN"),
+                defaults.search_per_token_limit,
+            ),
         }
     }
 
@@ -1860,6 +1884,10 @@ impl DevAccessConfig {
             per_token_limit: keep(self.per_token_limit, defaults.per_token_limit),
             per_member_limit: keep(self.per_member_limit, defaults.per_member_limit),
             write_per_token_limit: keep(self.write_per_token_limit, defaults.write_per_token_limit),
+            search_per_token_limit: keep(
+                self.search_per_token_limit,
+                defaults.search_per_token_limit,
+            ),
         }
     }
 
@@ -1926,6 +1954,7 @@ mod dev_access_config_tests {
                     "MOMO_DEV_ACCESS_RATE_LIMIT_PER_TOKEN" => " 3\n",
                     "MOMO_DEV_ACCESS_RATE_LIMIT_PER_MEMBER" => "7",
                     "MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN" => "2",
+                    "MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN" => "4",
                     _ => return None,
                 }
                 .to_string(),
@@ -1938,6 +1967,7 @@ mod dev_access_config_tests {
                 per_token_limit: 3,
                 per_member_limit: 7,
                 write_per_token_limit: 2,
+                search_per_token_limit: 4,
             }
         );
     }
@@ -1951,6 +1981,7 @@ mod dev_access_config_tests {
             per_token_limit: 0,
             per_member_limit: 9,
             write_per_token_limit: 0,
+            search_per_token_limit: 0,
         };
         assert_eq!(
             hand_built.normalized(),
@@ -1959,6 +1990,7 @@ mod dev_access_config_tests {
                 per_token_limit: 240,
                 per_member_limit: 9,
                 write_per_token_limit: 30,
+                search_per_token_limit: 20,
             }
         );
     }
@@ -5424,6 +5456,10 @@ mod tests {
             defaults.message_search_per_member_limit, 30,
             "a default changed: update docs/api/openapi.yaml (#6677) and infra/.env.example with it"
         );
+        assert_eq!(
+            defaults.photo_model_per_member_limit, 30,
+            "a default changed: update docs/api/openapi.yaml and infra/rust/README.md (#7223) with it"
+        );
         for (name, limit) in [
             (
                 "message send, human",
@@ -5452,6 +5488,7 @@ mod tests {
             ("group dm create", defaults.group_dm_create_per_member_limit),
             ("group dm rename", defaults.group_dm_rename_per_member_limit),
             ("message search", defaults.message_search_per_member_limit),
+            ("photo model", defaults.photo_model_per_member_limit),
         ] {
             assert!(
                 limit > 0,
@@ -7023,7 +7060,7 @@ mod tests {
     ];
 
     /// Names that only look like secrets: an alias, a path, a switch, a number.
-    const NOT_SECRETS_6942: [&str; 9] = [
+    const NOT_SECRETS_6942: [&str; 10] = [
         "MOMO_JWT_SECRET",
         "MOMO_DRIVE_SA_KEY_PATH",
         "MOMO_LIVEKIT_API_KEY",
@@ -7032,6 +7069,7 @@ mod tests {
         "MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN",
         "MOMO_DEV_ACCESS_RATE_LIMIT_PER_TOKEN",
         "MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN",
+        "MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN",
         "TEAM_AI_DAILY_TOKEN_CAP",
     ];
 

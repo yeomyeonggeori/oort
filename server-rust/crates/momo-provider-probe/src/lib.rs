@@ -804,7 +804,8 @@ pub use cohosted::{
 
 mod vault_seal;
 pub use vault_seal::{
-    HttpModelVaultSealClient, ModelVaultSealClient, SealClientError, DEFAULT_VAULT_SEAL_TIMEOUT,
+    HttpModelVaultSealClient, ModelVaultSealClient, SealClientError, DEFAULT_VAULT_PHOTO_TIMEOUT,
+    DEFAULT_VAULT_SEAL_TIMEOUT,
 };
 
 #[cfg(test)]

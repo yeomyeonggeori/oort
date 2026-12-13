@@ -166,7 +166,8 @@ oort_doctor_skip_env_rest() {
   for id in \
     env.mode env.duplicate_keys env.scalars env.required_keys \
     env.bool.doorbell env.bool.hosted_delivery env.bool.work_item_handoff env.bool.unfurl \
-    env.platform_admin_emails env.provider_link_master_key env.github_app_master_key \
+    env.platform_admin_emails env.provider_link_master_key env.model_vault_internal_auth_key \
+    env.github_app_master_key \
     env.drive_archive_backend env.centrifugo_ws_url env.role_passwords \
     env.digest env.attestation \
     port.web port.api port.centrifugo
@@ -414,6 +415,23 @@ EOF
       oort_doctor_record env.provider_link_master_key blocker pass \
         "PROVIDER_LINK_MASTER_KEY present (${class}, ${verdict})" ""
     fi
+  fi
+
+  # ADR-0228 D4 금1 ②-1 · ②-2b / #6665 · #7223 — api 와 agent-worker 가 안쪽 모델 금고 문에서
+  # 서로를 확인하는 키. 없거나 비어도 나머지는 뜨지만 모델 키 등록 · 사진 이모티콘은 503 이다.
+  if ! oort_doctor_has MODEL_VAULT_INTERNAL_AUTH_KEY ||
+    [ -z "$(oort_doctor_get MODEL_VAULT_INTERNAL_AUTH_KEY)" ]; then
+    oort_doctor_record env.model_vault_internal_auth_key minor info \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY 없음 또는 빈 값 — 모델 키 등록 · 사진 이모티콘 503 (나머지는 정상)" \
+      "scripts/oort upgrade (또는 scripts/self_host_env.sh --ensure-managed-keys) 로 키를 넣고 api · agent-worker 를 재시작하라."
+  elif oort_doctor_has PROVIDER_LINK_MASTER_KEY &&
+    [ "$(oort_doctor_get MODEL_VAULT_INTERNAL_AUTH_KEY)" = "$(oort_doctor_get PROVIDER_LINK_MASTER_KEY)" ]; then
+    oort_doctor_record env.model_vault_internal_auth_key blocker fail \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY 가 PROVIDER_LINK_MASTER_KEY 를 재사용한다 — api · agent-worker 기동 거부" \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY 줄을 지우고 scripts/self_host_env.sh --ensure-managed-keys 로 새로 만든 뒤 api · agent-worker 를 재시작하라."
+  else
+    oort_doctor_record env.model_vault_internal_auth_key minor pass \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY present ($(oort_doctor_length_class "$(oort_doctor_get MODEL_VAULT_INTERNAL_AUTH_KEY)"))" ""
   fi
 
   # ADR-0004 증보 4 / #2066 — 웹훅 마스터키 2종.

@@ -34,9 +34,11 @@ use momo_messaging::{
 use momo_push::{DispatchTarget, PushCategory, PushDispatch, PushReason};
 use momo_server::auth::FullPersonSession;
 use momo_server::config::RateLimitConfig;
-use momo_server::dto::{MessageRefStubDto, ResolvedMessageRefDto, WorkspaceMessageSearchHitDto};
+use momo_server::dto::{
+    MessageRefStubDto, ResolvedMessageRefDto, SentPlaceDto, WorkspaceMessageSearchHitDto,
+};
 use momo_server::rate_limit::{member_write_limit, MemberWrite, SlidingWindowRateLimiter};
-use momo_server::routes::messages::{can_resolve_message_refs, resolve_refs};
+use momo_server::routes::messages::{can_resolve_message_refs, resolve_refs, sent_places};
 use momo_server::AppState;
 use serde_json::json;
 use uuid::Uuid;
@@ -159,7 +161,7 @@ fn openapi_message_ref_contract_has_no_url_or_name_fields() {
     let stub_block = yaml_block(&spec, "    MessageRefStub:");
     assert!(stub_block.contains("additionalProperties: false"));
     let stub_props = schema_property_names(stub_block);
-    let expected_stub: BTreeSet<String> = ["id", "kind", "role"]
+    let expected_stub: BTreeSet<String> = ["id", "kind", "ordinal", "role"]
         .into_iter()
         .map(String::from)
         .collect();
@@ -261,6 +263,7 @@ fn openapi_message_ref_contract_has_no_url_or_name_fields() {
         id: Uuid::from_u128(1).to_string(),
         role: "origin",
         kind: "message",
+        ordinal: 0,
     };
     let stub_dto_keys: BTreeSet<String> = serde_json::to_value(stub_dto)
         .expect("serialize stub dto")
@@ -299,6 +302,14 @@ fn narrow_credential_route_tables_all_refuse_message_ref_resolve() {
 
     // Push-action token route table (closed allow-list).
     assert_eq!(push_action_route("POST", &raw_path, WORKSPACE), None);
+
+    // ADR-0226 증보 E5 (#7207): the 「보낸 곳」 read is in none of those tables either.
+    let sent_path = format!("/v1/workspaces/{WORKSPACE}/message-refs/sent-places");
+    assert_eq!(required_agent_scope("POST", &sent_path), None);
+    let sent_template = "/v1/workspaces/{ws}/message-refs/sent-places";
+    assert_eq!(required_dev_scope("POST", sent_template), None);
+    assert!(!push_fetch_route_allowed("POST", &sent_path, WORKSPACE));
+    assert_eq!(push_action_route("POST", &sent_path, WORKSPACE), None);
 }
 
 #[test]
@@ -479,6 +490,7 @@ fn projections_push_and_search_carry_zero_resolved_target_or_on_behalf_fields() 
         id: ref_id,
         role: MessageRefRole::Origin,
         kind: MessageRefKind::Message,
+        ordinal: 0,
     };
 
     // Realtime `message.new` base payload + `message.edited` with stubs.
@@ -585,10 +597,10 @@ fn projections_push_and_search_carry_zero_resolved_target_or_on_behalf_fields() 
             assert!(!wire.contains(needle), "{label} leaked `{needle}`: {wire}");
         }
     }
-    // Positive control: `edited` DOES carry the non-sensitive stub (`id`, `role`, `kind`).
+    // Positive control: `edited` DOES carry the non-sensitive stub (`id`, `role`, `kind`, `ordinal`).
     assert_eq!(
         serde_json::to_value(stub).expect("stub"),
-        json!({"id": ref_id, "role": "origin", "kind": "message"})
+        json!({"id": ref_id, "role": "origin", "kind": "message", "ordinal": 0})
     );
 }
 
@@ -987,4 +999,127 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
             "{file}::{func} calling {callee} expected policy `{expected_policy}`, got args `{args}`"
         );
     }
+}
+
+/// ADR-0226 증보 E5 (#7207): 「보낸 곳」 shares resolve's door, closed body and cap, answers the empty
+/// value with the switch off without reading, and its OpenAPI card has no row id, name or URL.
+///
+/// Red when: the `FullPersonSession` / human check leaves `app_session_message_ids`, the switch-off
+/// branch is dropped, `SentPlaceDto` gains a field the spec lacks (or loses `skip_serializing_if`), or
+/// the spec's card gains an `id` / name / URL field.
+#[tokio::test]
+async fn sent_places_shares_the_app_session_door_and_its_card_has_no_row_id_or_name() {
+    let ws = WORKSPACE.to_string();
+    let asked = Uuid::from_u128(0x7207);
+    let call = |state: AppState, kind: PrincipalKind, full: bool, body: serde_json::Value| {
+        sent_places(
+            State(state),
+            Extension(principal(kind)),
+            full.then_some(Extension(FullPersonSession)),
+            Path(ws.clone()),
+            Bytes::from(body.to_string()),
+        )
+    };
+    let one = json!({ "messageIds": [asked] });
+    for (kind, full) in [
+        (PrincipalKind::Human, false),
+        (PrincipalKind::Agent, true),
+        (PrincipalKind::WorkHost, true),
+    ] {
+        let err = call(lazy_state(), kind, full, one.clone())
+            .await
+            .expect_err("refused");
+        assert_eq!(err.status, StatusCode::FORBIDDEN, "{kind:?} full={full}");
+    }
+    let over: Vec<Uuid> = (0..=MAX_RESOLVE_MESSAGE_IDS).map(|_| asked).collect();
+    for bad in [
+        json!({ "messageIds": [], "sentMessageIds": [asked] }),
+        json!({ "messageIds": [], "refIds": [asked] }),
+        json!({ "messageIds": over }),
+    ] {
+        let err = call(lazy_state(), PrincipalKind::Human, true, bad.clone()).await;
+        assert_eq!(
+            err.expect_err("400").status,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    let off = lazy_state().with_message_refs_enabled(false);
+    let axum::Json(answer) = call(off, PrincipalKind::Human, true, one.clone())
+        .await
+        .expect("200");
+    assert_eq!(
+        serde_json::to_value(answer).expect("serialize"),
+        json!({ "sent": { asked.to_string(): { "places": [], "more": 0 } } })
+    );
+    // Positive control: a full app session with the switch on gets past the door to the database.
+    let err = call(lazy_state(), PrincipalKind::Human, true, one)
+        .await
+        .expect_err("no db");
+    assert_ne!(err.status, StatusCode::FORBIDDEN);
+
+    let spec = openapi_text();
+    let route = yaml_block(
+        &spec,
+        "  /v1/workspaces/{workspaceId}/message-refs/sent-places:",
+    );
+    assert!(route.contains("operationId: listSentPlaces"));
+    assert!(route.contains("$ref: \"#/components/schemas/ResolveMessageRefsRequest\""));
+    assert!(route.contains("$ref: \"#/components/schemas/SentPlacesResponse\""));
+    let card = yaml_block(&spec, "    SentPlace:");
+    assert!(card.contains("additionalProperties: false") && card.contains("maxLength: 80"));
+    let (_, card_fields) = card.split_once("      properties:\n").expect("properties");
+    let card_props: BTreeSet<String> = card_fields
+        .lines()
+        .filter(|line| line.len() - line.trim_start().len() == 8)
+        .filter_map(|line| line.trim().split(':').next().map(String::from))
+        .collect();
+    let some = |n: u128| Some(Uuid::from_u128(n).to_string());
+    let full_card = SentPlaceDto {
+        state: "ready",
+        channel_id: some(1),
+        message_id: some(2),
+        seq: Some(3),
+        root_id: some(4),
+        author_member_id: some(5),
+        message_type: Some("text"),
+        excerpt: Some("보낸 글".to_string()),
+        created_at_ms: Some(6),
+    };
+    let dto_keys = serde_json::to_value(full_card).expect("serialize");
+    let dto_keys: BTreeSet<String> = dto_keys
+        .as_object()
+        .expect("object")
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(card_props, dto_keys);
+    for forbidden in [
+        "id",
+        "onBehalfOfMemberId",
+        "url",
+        "name",
+        "channelName",
+        "handle",
+    ] {
+        assert!(
+            !card_props.contains(forbidden),
+            "SentPlace carries {forbidden}"
+        );
+    }
+    let hidden = SentPlaceDto {
+        state: "hidden",
+        channel_id: None,
+        message_id: None,
+        seq: None,
+        root_id: None,
+        author_member_id: None,
+        message_type: None,
+        excerpt: None,
+        created_at_ms: None,
+    };
+    assert_eq!(
+        serde_json::to_value(hidden).expect("hidden"),
+        json!({ "state": "hidden" })
+    );
 }

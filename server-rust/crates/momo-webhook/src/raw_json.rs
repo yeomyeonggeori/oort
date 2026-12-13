@@ -2472,6 +2472,23 @@ mod tests {
         assert_ne!(key(None, body, 5, Some((0, "T-100"))), "T-100");
     }
 
+    /// #7175 (#7093 review): the same-body key is scoped like the path key, and exactly ten
+    /// minutes after the previous receipt still joins (the window is inclusive).
+    #[test]
+    fn same_body_key_is_scoped_by_workspace_and_address_and_ten_minutes_joins() {
+        let body = r#"{"text":"printer on fire"}"#;
+        let in_scope = |s| try_key(s, None, body, None, 0, None).expect("key").key;
+        let here = in_scope(SCOPE);
+        let (other_ws, other_addr) = (in_scope((9, SCOPE.1)), in_scope((SCOPE.0, 9)));
+        assert_ne!(here, other_ws);
+        assert_ne!(here, other_addr);
+        assert_ne!(other_ws, other_addr);
+        let joined = SignalGroupBasis::SameBodyJoined(F::NoPath);
+        assert_eq!(key(None, body, 600, Some((0, &here))), here);
+        assert_eq!(basis(None, body, 600, Some((0, &here))), joined);
+        assert_ne!(key(None, body, 601, Some((0, &here))), here);
+    }
+
     #[test]
     fn masked_truncated_or_missing_path_values_never_merge_on_the_placeholder() {
         let (s1, s2) = ("canary7093AlphaSecretValue", "canary7093BravoSecretValue");

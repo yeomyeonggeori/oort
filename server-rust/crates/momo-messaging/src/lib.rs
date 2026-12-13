@@ -100,6 +100,7 @@ pub mod message;
 pub mod message_origin;
 /// ADR-0226 D1 · D5 · D6 · D10 (#6366, R2) — structured message reference stubs and viewer-scoped resolution.
 pub mod message_ref;
+pub mod message_ref_sent;
 pub mod name_guard;
 pub mod notification_prefs;
 pub mod notification_rule;
@@ -231,22 +232,22 @@ pub use channel_preview::{
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
 pub use dm::{
-    canonical_participants, commit_group_dm_in_tx, dm_lock_key, dm_participant_key,
-    group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
-    normalize_group_dm_name, open_direct_message_in_tx, pick_stricter_group_dm_cap,
-    prepare_group_dm_in_tx, rename_group_dm_in_tx, validate_client_request_id,
-    validate_direct_message_target, validate_group_dm_recipient_count, CommittedGroupDm,
-    DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded, GroupDmCapKind,
-    GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage, OpenedDirectMessage,
-    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
-    DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
-    DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
-    DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,
-    GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
-    GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS, GROUP_DM_DEFAULT_MAX_PER_DAY,
-    GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS, GROUP_DM_MAX_MEMBERS,
-    GROUP_DM_MAX_RECIPIENTS, GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
-    GROUP_DM_SILENT_SYSTEM_KINDS,
+    canonical_participants, commit_group_dm_in_tx, direct_message_open_changes_state_in_tx,
+    dm_lock_key, dm_participant_key, group_dm_request_fingerprint, list_direct_messages,
+    lock_direct_message_seq_in_tx, normalize_group_dm_name, open_direct_message_in_tx,
+    pick_stricter_group_dm_cap, prepare_group_dm_in_tx, rename_group_dm_in_tx,
+    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
+    CommittedGroupDm, DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded,
+    GroupDmCapKind, GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage,
+    OpenedDirectMessage, PreparedGroupDm, ReadyGroupDm, RenamedGroupDm,
+    DM_AGENT_MEMBERSHIP_EVENT_JOINED, DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+    DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT, DM_SYSTEM_KIND_AGENT_INVITED,
+    DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED, DM_SYSTEM_KIND_MEMBER_LEFT,
+    DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_DAILY_WINDOW_SECS,
+    GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY, GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
+    GROUP_DM_DEFAULT_MAX_PER_DAY, GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS,
+    GROUP_DM_MAX_MEMBERS, GROUP_DM_MAX_RECIPIENTS, GROUP_DM_MIN_RECIPIENTS,
+    GROUP_DM_NAME_MAX_CHARS, GROUP_DM_SILENT_SYSTEM_KINDS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
 pub use dm_leave::{
@@ -285,10 +286,10 @@ pub use huddle::{
 pub use identity::{
     active_workspace_role, can_observe_agent, clamp_roster_limit, get_member, get_workspace,
     is_active_agent, is_active_human_member, is_channel_member, list_workspace_roster,
-    list_workspace_roster_with_status, parse_roster_kind_filter, read_workspace_for_active_member,
-    resolve_member_signing_key, verify_password_login, Member, MemberKind, PasswordLogin,
-    RosterKindFilterInvalid, RosterMember, RosterStatusScope, Workspace, WorkspaceIdentity,
-    WorkspaceRead, WorkspaceRole, ROSTER_LIMIT_DEFAULT, ROSTER_LIMIT_MAX,
+    list_workspace_roster_with_status, members_visible_to_viewer_in_tx, parse_roster_kind_filter,
+    read_workspace_for_active_member, resolve_member_signing_key, verify_password_login, Member,
+    MemberKind, PasswordLogin, RosterKindFilterInvalid, RosterMember, RosterStatusScope, Workspace,
+    WorkspaceIdentity, WorkspaceRead, WorkspaceRole, ROSTER_LIMIT_DEFAULT, ROSTER_LIMIT_MAX,
 };
 pub use inbox::{
     clamp_inbox_limit, delete_read_inbox_items_in_tx, inbox_event_payload,
@@ -388,10 +389,13 @@ pub use message_origin::{
     StoredMessageOriginFacts, MAX_WEBHOOK_LABEL_CHARS, MESSAGE_ORIGIN_SQL,
 };
 pub use message_ref::{
-    list_message_ref_stubs_in_tx, make_ref_excerpt, resolve_message_refs_in_tx, MessageRefKind,
-    MessageRefRole, MessageRefStub, RefViewer, ResolvedMessageRef, ResolvedMessageRefState,
-    MAX_RESOLVE_MESSAGE_IDS, MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
+    insert_picked_refs_in_tx, list_message_ref_stubs_in_tx, make_ref_excerpt,
+    picked_ref_ordinals_in_tx, picked_refs_readable_in_tx, ref_markers, ref_markers_pair,
+    resolve_message_refs_in_tx, MessageRefKind, MessageRefRole, MessageRefStub, RefViewer,
+    ResolvedMessageRef, ResolvedMessageRefState, MAX_PICKED_REFS, MAX_RESOLVE_MESSAGE_IDS,
+    MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
 };
+pub use message_ref_sent::{list_sent_places_in_tx, SentPlace, SentPlaces, SENT_PLACES_SHOWN};
 pub use notification_prefs::{
     get_prefs_in_tx, is_known_sound, kind_phone_switch_in_tx, parse_cells, parse_hhmm,
     patch_prefs_in_tx, phone_switch_on, window_state, CellPatch, Cells, CellsPatch, KindSwitch,
@@ -452,8 +456,9 @@ pub use scheduled::{
 };
 pub use search::{
     clamp_search_limit, decode_search_cursor, encode_search_cursor, literal_like_pattern,
-    normalize_query, search_messages, SearchCursor, SearchHit, SearchPage, SearchRequestInvalid,
-    SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MIN_CHARS,
+    normalize_query, search_messages, search_messages_within, SearchCursor, SearchHit, SearchPage,
+    SearchRequestInvalid, SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX,
+    SEARCH_QUERY_MIN_CHARS,
 };
 pub use self_media::{
     bytes_match_mime, canonical_origin, mint_for_attachment_in_tx,
