@@ -247,7 +247,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -261,7 +261,7 @@ jobs:
             '^(clients/web/|clients/mobile/|packages/|server/Fixtures/|clients/desktop/src-tauri/tests/fixtures/|clients/desktop/src-tauri/capabilities/|package\.json$|package-lock\.json$|scripts/check_npm_licenses\.mjs$|scripts/design_preflight_(web\.sh|web_strings\.mjs|core\.mjs|ast\.mjs|phone_strings\.mjs|names\.(mjs|digests))$|\.github/workflows/pr-ci\.yml$)' \
             && node=true
 
-          # 정책 레인(#4696 · #6314에서 Rust 레인과 분리) — `policy` 잡의 핵심 정책·계약 회귀 5개가 읽는
+          # 정책 레인(#4696 · #6314에서 Rust 레인과 분리) — `policy` 잡의 핵심 정책·계약 회귀 8개가 읽는
           # 입력의 합집합이다. Rust 소스만 바뀐 PR은 더 이상 이 잡을 켜지 않는다: Rust 소스에서 새 외부 파일
           # 참조(#4055)와 실행되는 doc 코드 펜스(#5495)를 찾는 경량 가드(`pr_ci_rust_external_inputs.py --check-pr-ci`)는
           # `rust` 잡 안에서 1~3초로 직접 돌린다.
@@ -274,9 +274,11 @@ jobs:
           #   · `REVIEW.md`: 위험 등급 경로표를 `policy_path()`에 묶는 시험의 입력이다.
           #   · `legal/generated/spdx-texts/`: `test_ghcr_notice_bundle.sh`가 복사해 쓰는 fixture다.
           #   · `infra/security-pack/`: 보안 팩 선택·격리·실행기 계약과 맞물린 fixture다.
+          #   · `packages/momo-core/package.json`: 병합 결과 확인의 가벼운 줄 시험(#7148)이 코어의 `i18n:check`
+          #     글자를 읽어 맞춘다.
           policy=false
           lane_hit \
-            '^(scripts/|\.github/|REVIEW\.md$|AGENTS\.md$|CONTRIBUTING\.md$|deny\.toml$|osv-scanner\.toml$|docs/security/claims\.yaml$|docs/GITHUB_OPS\.md$|docs/LOCAL_PR_GATE\.md$|docs/TRACKS\.md$|docs/adr/0153-ci-stack-selfhosted-runners\.md$|packages/momo-core/src/i18n/tooling/direct-copy\.mjs$|legal/generated/spdx-texts/|infra/security-pack/)' \
+            '^(scripts/|\.github/|REVIEW\.md$|AGENTS\.md$|CONTRIBUTING\.md$|deny\.toml$|osv-scanner\.toml$|docs/security/claims\.yaml$|docs/GITHUB_OPS\.md$|docs/LOCAL_PR_GATE\.md$|docs/TRACKS\.md$|docs/adr/0153-ci-stack-selfhosted-runners\.md$|packages/momo-core/src/i18n/tooling/direct-copy\.mjs$|packages/momo-core/package\.json$|legal/generated/spdx-texts/|infra/security-pack/)' \
             && policy=true
 
           # Maestro 흐름 문법 레인(#6314, #5081 분리) — `maestro_syntax` 잡이 읽는 입력이다.
@@ -438,8 +440,27 @@ jobs:
       - name: 코딩 도구 oort 플러그인 묶음 검사(상시)
         run: python3 scripts/check_oort_plugin.py
 
+      # 상시 검사(#7148): migration 번호를 병합 나무에서 기준과 견준다. PR 실행의 나무는 GitHub 이 만든 병합 커밋이고
+      # 그 첫 부모가 병합에 쓴 기준 끝이다 — 위에서 새로 가져온 `origin/<기준>` 은 그 뒤에 착륙한 migration 을 「지움」으로
+      # 읽으므로 쓰지 않는다. 있던 파일의 내용 바뀜 · 지움(바닥 위 끝 파일 포함) · 이름 바꿈, 기준보다 작은 새 번호가 빨강이다.
+      # PR 나무에는 빈 번호가 있을 수 있어(#6835) 연속은 트랙 push 확인(`track-push-ci.yml` 이 이 파일을 부름, 첫 부모 = 착륙
+      # 전 트랙 끝)에서만 본다. 로컬 실측 약 4초(migration 233개).
+      - name: migration 번호 기준 비교 — 병합 나무(상시)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          base_oid="$(git rev-parse --verify 'HEAD^1')"
+          if [ "$EVENT_NAME" = "push" ]; then
+            sh scripts/check_migration_numbers.sh --contiguous --base "$base_oid" server/Migrations
+          else
+            sh scripts/check_migration_numbers.sh --base "$base_oid" server/Migrations
+          fi
+
   # ── ①-b 정책 회귀 레인 (#4696 · #6314 Rust 분리·빨강 증명 경로 조건 분리) ─
-  # 게이트 스크립트·워크플로·정책 파일이 바뀐 PR에서만 도는 짧은 핵심 정책·계약 회귀 5개.
+  # 게이트 스크립트·워크플로·정책 파일이 바뀐 PR에서만 도는 짧은 핵심 정책·계약 회귀 8개.
+  # #7148: migration 번호 확인 · 번호 내주기 · 병합 결과 확인의 가벼운 줄 시험 셋을 더했다(합쳐 로컬 실측 약 14초).
+  # 셋째가 cargo · node · npm 을 부르므로 도구를 먼저 확인한다 — 없으면 건너뛰지 않고 빨강이다.
   # #6314에서 Rust 레인에서 분리했고(Rust 외부 입력·nextest doc 가드는 `rust` 잡이 1~3초로 직접 실행),
   # 긴 빨강 증명(`test_github_track_guardrails.sh`, 1,615줄)은 해당 가드 변경 PR 전용 잡
   # (`guard_track_guardrails`)과 매일 야간(`security-nightly.yml` `guard-red-proofs`)에서 돌린다.
@@ -456,6 +477,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: 시험이 부르는 도구 확인(없으면 빨강)
+        run: |
+          set -euo pipefail
+          for tool in git node npm cargo; do
+            command -v "$tool" >/dev/null 2>&1 || { echo "::error::policy lane needs $tool" >&2; exit 1; }
+          done
+          node --version
+          cargo --version
+
       - name: alignment/required-gate policy regression fixtures
         run: |
           scripts/tests/test_track_alignment_guard.sh
@@ -463,6 +498,9 @@ jobs:
           scripts/tests/test_policy_integrity_gate.sh
           scripts/tests/test_trusted_policy_runner.sh
           scripts/tests/test_ghcr_notice_bundle.sh
+          scripts/tests/test_check_migration_numbers.sh
+          scripts/tests/test_migration_number.sh
+          scripts/tests/test_verify_merge_tree_lanes.sh
 
   # ── ①-c 가드 빨강 증명 레인 (#6314) ──────────────────────────────────────
   # 평소 PR 비용은 0초로 두고, 각 가드(또는 그 설정·픽스처·시험·이 워크플로)를 바꾼 PR에서만
@@ -1010,6 +1048,12 @@ jobs:
       # 2/2 조각에서 이미 빌드한 momo-db/tenant_catalog_pg 를 그대로 재사용한다.
       - name: 음성 대조 — FORCE 없는 테넌트 테이블이면 tenant_catalog_pg 가 빨강
         run: scripts/security_pack.sh negative
+
+      # #7148: `verify_rls.sh` 의 카탈로그 FORCE 확인 빨강 증명(#6811, 초록 2 · 빨강 5). 자기 scratch DB 를 만들어 마이그레이션하고
+      # 끝에 지운다. 역할(클러스터 전역)을 dev 비밀번호로 다시 만들므로 보안 팩 시험 · 음성 대조 뒤에 둔다. 로컬 실측 약 16초.
+      # PG 가 있는 줄이 여기뿐이라 정책 레인이 아니라 이 조각에서 돈다(DATABASE_URL 없으면 이 시험은 exit 2 = 빨강).
+      - name: RLS FORCE 카탈로그 확인 빨강 증명(verify_rls.sh)
+        run: bash scripts/tests/test_verify_rls_catalog.sh
 
   # ── ③ Node 레인 — 트리별 3잡 (#4696) ─────────────────────────────────────
   # npm 라이선스 게이트 + 타입체크 3트리 + 단위 테스트 3트리를 트리마다 한 잡으로 나눴다

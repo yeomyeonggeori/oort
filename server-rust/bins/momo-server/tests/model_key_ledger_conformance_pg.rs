@@ -20,6 +20,9 @@
 //! | `ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspaces` | server-side key resolution, uniform 404 on missing/inaccessible refs, atomic limit+audit rollback, and operator session setting stays off during workspace limit writes |
 //! | `h1_db_limit_binding_guard_and_reserve_owner_check` | `model_key_limit_guard()` enforces real-key binding and `model_key_ledger_reserve()` enforces owner match |
 //! | `team_key_ref_definer_privileges_and_app_role_rls_limit_writes` | `momo_key_ref_definer` holds column-only SELECT (zero secret columns), `model_key_team_ref_exists` is `momo_app`-only (PUBLIC 0), and `momo_app` under FORCE RLS without operator session settings passes real-key writes while refusing invalid references |
+//! | `u1_concurrent_double_mark_moves_two_from_active_to_unknown_exactly_once` | (#7119) remove the advisory lock + `FOR UPDATE` or the `already_unknown` early return from `model_key_ledger_mark_unknown`, or drop `model_key_attempt_unknown_hold_trg` |
+//! | `u2_bound_two_holds_across_24h_and_is_not_charged_to_the_next_month` | (#7119) move the amount in `now()`'s period instead of the attempt's |
+//! | `u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failure` | (#7119) grant EXECUTE beyond `momo_key_ledger_worker` in the role block, or drop the `app.workspace_id` or run match in `model_key_ledger_mark_unknown` |
 
 mod common;
 
@@ -3064,4 +3067,416 @@ async fn team_key_ref_definer_privileges_and_app_role_rls_limit_writes() {
 
     cleanup_team_chain_keys(&su, &[team_chain_ref, team_disabled_ref]).await;
     cleanup_team_primary_key(&su, team_primary_ref, created_primary).await;
+}
+
+// ---------------------------------------------------------------------------
+// 로18 ② (#7119) — 응답을 잃은 진행 중 예약을 원래 기간의 불명 예약으로 한 번만 옮겨요
+// ---------------------------------------------------------------------------
+
+type Bal = (i64, i64, i64);
+type Span = (DateTime<Utc>, DateTime<Utc>);
+
+async fn utc_bounds_at(su: &PgPool, at: DateTime<Utc>) -> Span {
+    sqlx::query_as("SELECT period_start, period_end FROM model_key_ledger_period_bounds('UTC', $1)")
+        .bind(at)
+        .fetch_one(su)
+        .await
+        .expect("UTC month bounds")
+}
+
+/// One priced `reserved` attempt of 2 on `key` in `span`. The balance row starts at (8, 2, 0);
+/// when it already exists only its active reservation grows by 2.
+async fn seed_reserved(
+    su: &PgPool,
+    fx: &WorkspaceFixture,
+    seq: i32,
+    key: Uuid,
+    span: Span,
+    at: DateTime<Utc>,
+) -> Uuid {
+    sqlx::query(
+        "INSERT INTO model_key_period_balance (workspace_id, key_ref_id, period_tz, period_start, \
+           period_end, confirmed_spent_micro_usd, active_reserved_micro_usd) \
+         VALUES ($1, $2, 'UTC', $3, $4, $5, $6) ON CONFLICT (workspace_id, key_ref_id, period_start) \
+         DO UPDATE SET active_reserved_micro_usd = model_key_period_balance.active_reserved_micro_usd + $6",
+    )
+    .bind(fx.ws).bind(key).bind(span.0).bind(span.1).bind(8 * USD).bind(2 * USD)
+    .execute(su)
+    .await
+    .expect("seed balance");
+    sqlx::query_scalar(
+        "INSERT INTO model_key_attempt (workspace_id, run_id, call_seq, attempt_no, idempotency_key, \
+           key_ref_id, key_scope, model, pricing_version, input_pico_usd_per_token, \
+           output_pico_usd_per_token, cache_write_pico_usd_per_token, cache_read_pico_usd_per_token, \
+           period_tz, period_start, period_end, cost_state, max_reserved_micro_usd, status, reserved_at) \
+         VALUES ($1, $2, $3, 1, $1::text || $3::text || $4::text, $4, 'team', 'mkl-unknown', 'seed@1', \
+                 1000000, 1000000, 1000000, 100000, 'UTC', $5, $6, 'priced', $7, 'reserved', $8) \
+         RETURNING id",
+    )
+    .bind(fx.ws).bind(fx.run).bind(seq).bind(key).bind(span.0).bind(span.1).bind(2 * USD).bind(at)
+    .fetch_one(su)
+    .await
+    .expect("seed reserved attempt")
+}
+
+/// The worker-only definer, called as the deployed worker (`SET LOCAL ROLE momo_key_ledger_worker`,
+/// `app.workspace_id = bound`).
+async fn mark_unknown(
+    worker: &PgPool,
+    bound: Uuid,
+    ws: Uuid,
+    run: Uuid,
+    attempt: Uuid,
+) -> Result<(String, Bal), momo_db::DbError> {
+    with_worker_key_ledger_tx(worker, bound, move |conn| {
+        Box::pin(async move {
+            let row = sqlx::query(
+                "SELECT outcome, confirmed_spent_micro_usd, active_reserved_micro_usd, \
+                        unknown_reserved_micro_usd FROM model_key_ledger_mark_unknown($1, $2, $3)",
+            )
+            .bind(ws)
+            .bind(run)
+            .bind(attempt)
+            .fetch_one(&mut *conn)
+            .await?;
+            let bal = (row.try_get(1)?, row.try_get(2)?, row.try_get(3)?);
+            Ok((row.try_get(0)?, bal))
+        })
+    })
+    .await
+}
+
+async fn read_ledger(su: &PgPool, attempt: Uuid) -> (Bal, String) {
+    let row = sqlx::query(
+        "SELECT b.confirmed_spent_micro_usd, b.active_reserved_micro_usd, \
+                b.unknown_reserved_micro_usd, a.status \
+           FROM model_key_attempt a JOIN model_key_period_balance b USING (workspace_id, key_ref_id, period_start) \
+          WHERE a.id = $1",
+    )
+    .bind(attempt)
+    .fetch_one(su)
+    .await
+    .expect("read ledger");
+    ((row.get(0), row.get(1), row.get(2)), row.get(3))
+}
+
+async fn settle_one(worker: &PgPool, fx: &WorkspaceFixture, attempt: Uuid, idem: &str) -> bool {
+    let usage = ActualUsageInput {
+        prompt_tokens: USD as u32,
+        completion_tokens: 0,
+        cache_write_tokens: 0,
+        cached_tokens: 0,
+        reasoning_tokens: 0,
+        tool_cost_micro_usd: 0,
+    };
+    let req = SettleAttemptRequest {
+        workspace_id: fx.ws,
+        run_id: fx.run,
+        attempt_id: attempt,
+        settlement_idempotency_key: idem.into(),
+        usage,
+    };
+    run_settle(worker, req).await.is_ok()
+}
+
+async fn release_one(worker: &PgPool, fx: &WorkspaceFixture, attempt: Uuid) -> bool {
+    let (ws, run) = (fx.ws, fx.run);
+    with_worker_key_ledger_tx(worker, ws, move |conn| {
+        Box::pin(
+            async move { release_model_key_attempt_in_worker_tx(conn, ws, run, attempt).await },
+        )
+    })
+    .await
+    .is_ok()
+}
+
+fn bound_two() -> (Bal, String) {
+    ((8 * USD, 0, 2 * USD), "unknown".to_string())
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 ② #7119)"]
+async fn u1_concurrent_double_mark_moves_two_from_active_to_unknown_exactly_once() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = momo_worker_pool_with_max(4).await;
+    let fx = seed_workspace(&su, "u1").await;
+    let key = seed_team_chain_key(&su, 9711, true).await;
+    let now = Utc::now();
+    let span = utc_bounds_at(&su, now).await;
+    // A sibling in-flight 2 keeps active >= 4, so a double move cannot hide behind the >= 0 check.
+    seed_reserved(&su, &fx, 1, key, span, now).await;
+    let mut last = Uuid::nil();
+    for round in 0..20_i64 {
+        let attempt = seed_reserved(&su, &fx, 2 + round as i32, key, span, now).await;
+        last = attempt;
+        let barrier = Arc::new(Barrier::new(2));
+        let mut tasks = Vec::new();
+        for _ in 0..2 {
+            let (worker, barrier, ws, run) = (worker.clone(), barrier.clone(), fx.ws, fx.run);
+            tasks.push(tokio::spawn(async move {
+                barrier.wait().await;
+                mark_unknown(&worker, ws, ws, run, attempt)
+                    .await
+                    .expect("mark")
+                    .0
+            }));
+        }
+        let mut outcomes = Vec::new();
+        for task in tasks {
+            outcomes.push(task.await.expect("join"));
+        }
+        outcomes.sort();
+        assert_eq!(
+            outcomes,
+            ["already_unknown", "marked_unknown"],
+            "round {round}"
+        );
+        let bal = (8 * USD, 2 * USD, 2 * USD * (round + 1));
+        assert_eq!(
+            read_ledger(&su, attempt).await,
+            (bal, "unknown".into()),
+            "round {round}"
+        );
+    }
+    // With the sibling 2 still active, the worker's existing settle / release must not charge or
+    // free a bound 2 either: the hold trigger refuses them, not the >= 0 check.
+    assert!(!settle_one(&worker, &fx, last, "u1-settle").await);
+    assert!(!release_one(&worker, &fx, last).await);
+    let bal = (8 * USD, 2 * USD, 40 * USD);
+    assert_eq!(read_ledger(&su, last).await, (bal, "unknown".into()));
+    cleanup_team_chain_keys(&su, &[key]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 ② #7119)"]
+async fn u2_bound_two_holds_across_24h_and_is_not_charged_to_the_next_month() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = momo_worker_pool().await;
+    let fx = seed_workspace(&su, "u2").await;
+    let model = format!("mkl-u2-{}", fx.ws.simple());
+    seed_unit_pricing(&su, fx.ws, &model).await;
+    let now: DateTime<Utc> = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    let span = utc_bounds_at(&su, now).await;
+    let prior_at = span.0 - chrono::Duration::seconds(1);
+    let prior = utc_bounds_at(&su, prior_at).await;
+    let day = chrono::Duration::hours(24);
+    let sec = chrono::Duration::seconds(1);
+    let mut keys = Vec::new();
+    // Reserved 24 h minus 1 s, exactly 24 h, 24 h plus 1 s ago; then 1 s before this month began.
+    let cases = [
+        (now - day + sec, span),
+        (now - day, span),
+        (now - day - sec, span),
+        (prior_at, prior),
+    ];
+    for (i, (at, case_span)) in cases.into_iter().enumerate() {
+        let i = i as i32;
+        let key = seed_team_chain_key(&su, 9712 + i, true).await;
+        keys.push(key);
+        seed_key_limit(
+            &su,
+            fx.ws,
+            key,
+            "team",
+            None,
+            Some(10 * USD),
+            "UTC",
+            fx.owner.id,
+        )
+        .await;
+        let attempt = seed_reserved(&su, &fx, 1 + i, key, case_span, at).await;
+        let marked = mark_unknown(&worker, fx.ws, fx.ws, fx.run, attempt)
+            .await
+            .unwrap();
+        assert_eq!(marked, ("marked_unknown".into(), bound_two().0), "case {i}");
+        // The worker's existing settle / release can neither charge nor free the bound 2.
+        assert!(!settle_one(&worker, &fx, attempt, &format!("u2-settle-{i}")).await);
+        assert!(!release_one(&worker, &fx, attempt).await);
+
+        let want = if case_span == span { 2 * USD } else { 10 * USD };
+        let req = base_reserve_req(
+            fx.ws,
+            fx.run,
+            10 + i,
+            1,
+            &format!("u2-new-{i}"),
+            key,
+            KeyLimitScope::Team,
+            None,
+            &model,
+            want,
+        );
+        let next = run_reserve(&worker, req).await.unwrap();
+        if case_span == span {
+            assert_eq!(
+                next.outcome,
+                ReserveOutcome::StopBlockedByUnknownReservation,
+                "case {i}"
+            );
+            assert!(
+                !next.next_candidate_allowed,
+                "the bound 2 must not open the next key"
+            );
+        } else {
+            // A new month: the prior month's 2 is not subtracted, so the whole limit 10 fits.
+            assert_eq!(next.outcome, ReserveOutcome::Reserved);
+            let fresh = (
+                next.confirmed_spent_micro_usd,
+                next.active_reserved_micro_usd,
+                next.unknown_reserved_micro_usd,
+            );
+            assert_eq!((next.period_start, fresh), (span.0, (0, 10 * USD, 0)));
+        }
+        assert_eq!(read_ledger(&su, attempt).await, bound_two(), "case {i}");
+    }
+    cleanup_team_chain_keys(&su, &keys).await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 ② #7119)"]
+async fn u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failure() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = momo_worker_pool().await;
+    let app = momo_app_pool().await;
+    let (fx_a, fx_b) = (
+        seed_workspace(&su, "u3-a").await,
+        seed_workspace(&su, "u3-b").await,
+    );
+    let key_a = seed_team_chain_key(&su, 9716, true).await;
+    let key_b = seed_team_chain_key(&su, 9717, true).await;
+    let now = Utc::now();
+    let span = utc_bounds_at(&su, now).await;
+    let (agent, channel): (Uuid, Uuid) =
+        sqlx::query_as("SELECT agent_member_id, channel_id FROM agent_run WHERE id = $1")
+            .bind(fx_a.run)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let run_a2 = seed_run(&su, fx_a.ws, agent, channel).await;
+    let att_a = seed_reserved(&su, &fx_a, 1, key_a, span, now).await;
+    let att_b = seed_reserved(&su, &fx_b, 1, key_b, span, now).await;
+    let settled = seed_reserved(&su, &fx_a, 2, key_a, span, now).await;
+    let released = seed_reserved(&su, &fx_a, 3, key_a, span, now).await;
+    assert!(settle_one(&worker, &fx_a, settled, "u3-settled").await);
+    assert!(release_one(&worker, &fx_a, released).await);
+    let (before_a, before_b) = (read_ledger(&su, att_a).await, read_ledger(&su, att_b).await);
+    assert_eq!(before_a, ((9 * USD, 2 * USD, 0), "reserved".into()));
+
+    // Only the ledger SET ROLE target executes the function.
+    for role in [
+        "momo_app",
+        "momo_worker",
+        "momo_relay",
+        "momo_notifier",
+        "momo_key_ledger_worker",
+    ] {
+        let can: bool = sqlx::query_scalar(
+            "SELECT has_function_privilege($1, 'public.model_key_ledger_mark_unknown(uuid, uuid, uuid)', 'EXECUTE')",
+        )
+        .bind(role)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(can, role == "momo_key_ledger_worker", "{role} EXECUTE");
+    }
+    let (ws_a, run_a) = (fx_a.ws, fx_a.run);
+    let call = "SELECT * FROM model_key_ledger_mark_unknown($1, $2, $3)";
+    let refused = [
+        mark_unknown(&worker, ws_a, fx_b.ws, fx_b.run, att_b)
+            .await
+            .is_err(),
+        mark_unknown(&worker, ws_a, fx_b.ws, run_a, att_a)
+            .await
+            .is_err(),
+        mark_unknown(&worker, ws_a, ws_a, fx_b.run, att_b)
+            .await
+            .is_err(),
+        mark_unknown(&worker, ws_a, ws_a, run_a, att_b)
+            .await
+            .is_err(),
+        mark_unknown(&worker, ws_a, ws_a, run_a2, att_a)
+            .await
+            .is_err(),
+        mark_unknown(&worker, ws_a, ws_a, run_a, settled)
+            .await
+            .is_err(),
+        mark_unknown(&worker, ws_a, ws_a, run_a, released)
+            .await
+            .is_err(),
+        with_tenant_tx(&app, ws_a, move |conn| {
+            Box::pin(async move {
+                sqlx::query(call)
+                    .bind(ws_a)
+                    .bind(run_a)
+                    .bind(att_a)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .is_err(),
+        sqlx::query(call)
+            .bind(ws_a)
+            .bind(run_a)
+            .bind(att_a)
+            .fetch_one(&worker)
+            .await
+            .is_err(),
+        with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+            Box::pin(async move {
+                sqlx::query("UPDATE model_key_attempt SET status = 'unknown' WHERE id = $1")
+                    .bind(att_a)
+                    .execute(&mut *conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .is_err(),
+        // Mid-failure: the move succeeds inside the transaction, then a later statement fails.
+        with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+            Box::pin(async move {
+                sqlx::query(call)
+                    .bind(ws_a)
+                    .bind(run_a)
+                    .bind(att_a)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                sqlx::query("SELECT 1 / 0").execute(&mut *conn).await?;
+                Ok(())
+            })
+        })
+        .await
+        .is_err(),
+    ];
+    assert_eq!(refused, [true; 11], "every refusal above must fail");
+    assert_eq!(
+        read_ledger(&su, att_a).await,
+        before_a,
+        "0 change in workspace A"
+    );
+    assert_eq!(
+        read_ledger(&su, att_b).await,
+        before_b,
+        "0 change in workspace B"
+    );
+    assert_eq!(read_ledger(&su, settled).await.1, "settled");
+    assert_eq!(read_ledger(&su, released).await.1, "released");
+
+    // Positive control: the same worker with matching workspace, run and attempt.
+    let marked = mark_unknown(&worker, ws_a, ws_a, run_a, att_a)
+        .await
+        .unwrap();
+    assert_eq!(marked, ("marked_unknown".into(), (9 * USD, 0, 2 * USD)));
+    cleanup_team_chain_keys(&su, &[key_a, key_b]).await;
 }
