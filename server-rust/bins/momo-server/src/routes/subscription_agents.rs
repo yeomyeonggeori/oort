@@ -85,7 +85,7 @@ pub async fn register(
 ) -> Result<Response, ApiError> {
     require_human(&principal, "human workspace admin required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    let harness = SubscriptionHarness::parse(&request.harness)
+    let harness = SubscriptionHarness::parse_hosted(&request.harness)
         .ok_or_else(|| ApiError::bad_request("harness must be claude_code or codex"))?;
     if !momo_agent::valid_device_id(&request.device_id) {
         return Err(ApiError::bad_request(

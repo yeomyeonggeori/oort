@@ -80,10 +80,15 @@ pub const SKIP_SUBSCRIPTION_AGENTS_DISABLED: &str = "subscription_agents_disable
 pub const SKIP_PERSONAL_AGENT_CLIENT_SIGNS: &str = "personal_agent_client_signs";
 
 /// Which official CLI the owner runs (`agent.subscription_harness`).
+///
+/// ADR-0188 §8.14 X5 (#7213): `grok_build` · `antigravity` are personal-agent
+/// harnesses only. The hosted subscription lanes read [`Self::parse_hosted`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubscriptionHarness {
     ClaudeCode,
     Codex,
+    GrokBuild,
+    Antigravity,
 }
 
 impl SubscriptionHarness {
@@ -91,14 +96,35 @@ impl SubscriptionHarness {
         match value {
             "claude_code" => Some(Self::ClaudeCode),
             "codex" => Some(Self::Codex),
+            "grok_build" => Some(Self::GrokBuild),
+            "antigravity" => Some(Self::Antigravity),
             _ => None,
         }
+    }
+
+    /// The harnesses a hosted subscription agent may name (ADR-0193 D2): the two
+    /// the subscription lanes always had. A personal-agent-only harness is `None`.
+    pub fn parse_hosted(value: &str) -> Option<Self> {
+        Self::parse(value).filter(|harness| matches!(harness, Self::ClaudeCode | Self::Codex))
     }
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ClaudeCode => "claude_code",
             Self::Codex => "codex",
+            Self::GrokBuild => "grok_build",
+            Self::Antigravity => "antigravity",
+        }
+    }
+
+    /// The one work-tool key a personal agent of this harness may launch
+    /// (ADR-0188 §8.14 X5: exactly one tool per harness).
+    pub fn tool_key(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude",
+            Self::Codex => "codex",
+            Self::GrokBuild => "grok",
+            Self::Antigravity => "antigravity",
         }
     }
 
@@ -107,6 +133,8 @@ impl SubscriptionHarness {
         match self {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
+            Self::GrokBuild => "Grok Build",
+            Self::Antigravity => "Antigravity",
         }
     }
 }
@@ -995,6 +1023,8 @@ pub fn harness_name_suffix(harness: SubscriptionHarness) -> &'static str {
     match harness {
         SubscriptionHarness::ClaudeCode => "claude",
         SubscriptionHarness::Codex => "codex",
+        SubscriptionHarness::GrokBuild => "grok",
+        SubscriptionHarness::Antigravity => "antigravity",
     }
 }
 
@@ -1203,6 +1233,32 @@ mod tests {
             owner_member_id: owner,
             owner_display_name: "세은".into(),
             trial: None,
+        }
+    }
+
+    /// #7213 (ADR-0188 §8.14 X5): four harness words, one tool each; the hosted
+    /// lanes still read only the first two, and an unknown word is refused.
+    #[test]
+    fn four_harnesses_one_tool_each_and_the_hosted_lanes_keep_two() {
+        let all = [
+            ("claude_code", "claude", true),
+            ("codex", "codex", true),
+            ("grok_build", "grok", false),
+            ("antigravity", "antigravity", false),
+        ];
+        for (word, tool, hosted) in all {
+            let harness = SubscriptionHarness::parse(word).expect(word);
+            assert_eq!(harness.as_str(), word);
+            assert_eq!(harness.tool_key(), tool, "{word}");
+            assert_eq!(
+                SubscriptionHarness::parse_hosted(word).is_some(),
+                hosted,
+                "{word}"
+            );
+        }
+        for word in ["gemini", "grok", "agy", "Codex", ""] {
+            assert_eq!(SubscriptionHarness::parse(word), None, "{word}");
+            assert_eq!(SubscriptionHarness::parse_hosted(word), None, "{word}");
         }
     }
 
