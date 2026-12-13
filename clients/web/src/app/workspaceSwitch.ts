@@ -98,7 +98,17 @@ let adding: { fromSlot: number; fromSession: LoginResponse; targetLabel: string 
 let addSwitchRequestId: number | null = null;
 /** 더하기가 방금 받은 로그인. 그 전환의 복원이 회전을 한 번 더 하지 않고 이것을 쓴다. */
 let addedSession: { requestId: number; slot: number; session: LoginResponse } | null = null;
+/**
+ * 레일 메뉴의 「{name}에서 로그아웃」이 지금 칸을 빼는 중(ADR-0227 D7 · #7173): 남은 칸으로 전환한 바로 뒤 앞 칸을
+ * 지운다. 그 지움은 전환을 멈추지 않는다 — 돌아갈 곳만 없어진다(`revertToOrigin`이 지운 칸으로 돌아가지 않음).
+ */
+let retiringSlot: number | null = null;
 const listeners = new Set<() => void>();
+
+/** 다음 지움이 이 칸이면 진행 중인 전환을 이어 간다(레일 메뉴 전용). `null`이면 표시를 걷는다. */
+export function retireSwitchOrigin(slot: number | null): void {
+  retiringSlot = slot;
+}
 
 function notify(): void {
   for (const listener of [...listeners]) listener();
@@ -131,7 +141,8 @@ function revertToOrigin(
   } else {
     pendingRevert = null;
   }
-  state = { phase: "idle", error, revertSeq };
+  // 돌아갈 칸이 없으면(지워짐) 「이전 워크스페이스로 돌아왔어요」 배너도 거짓이라 싣지 않는다(#7173).
+  state = { phase: "idle", error: canRevert ? error : null, revertSeq };
   notify();
   if (canRevert && getCurrentSlot() !== fromSlot) {
     switchAccount(fromSlot);
@@ -432,6 +443,10 @@ subscribeAccountAdded(({ slot, session }) => {
 subscribeAccountErased(({ slot }) => {
   if (pendingRevert?.slot === slot) pendingRevert = null;
   if (pendingFocusSlot === slot) pendingFocusSlot = null;
+  if (retiringSlot === slot) {
+    retiringSlot = null;
+    if (state.phase === "switching" && state.fromSlot === slot) return;
+  }
   if ((state.phase === "switching" || state.phase === "reauth") && state.fromSlot === slot) {
     clearSlowTimer();
     nextRequestId += 1;
@@ -524,6 +539,7 @@ export function resetWorkspaceSwitchForTest(): void {
   adding = null;
   addSwitchRequestId = null;
   addedSession = null;
+  retiringSlot = null;
   state = { phase: "idle", error: null, revertSeq: 0 };
   nextRequestId = 0;
   revertSeq = 0;

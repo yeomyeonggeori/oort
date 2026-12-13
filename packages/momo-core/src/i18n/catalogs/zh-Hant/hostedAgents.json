@@ -160,5 +160,17 @@
   "hostedAgents.entry.lockedCard": "擁有者或管理員啟用後即可在此開始。",
   "hostedAgents.entry.offline": "目前離線，無法開始連接。",
   "hostedAgents.entry.teamAi": "團隊 AI",
-  "hostedAgents.entry.requestLabel": "申請將 {agent} 加入頻道{agentJosa, select, other {}}"
+  "hostedAgents.entry.requestLabel": "申請將 {agent} 加入頻道{agentJosa, select, other {}}",
+  "hostedAgents.entry.statusApproved": "已核准",
+  "hostedAgents.entry.statusDeclined": "已拒絕",
+  "hostedAgents.entry.statusWithdrawn": "已撤回",
+  "hostedAgents.entry.statusCancelled": "已取消",
+  "hostedAgents.entry.otherHead": "{requester} 想將 {agent} 加入此頻道{agentJosa, select, other {}}",
+  "hostedAgents.entry.otherDecision": "由工作區管理員決定。",
+  "hostedAgents.entry.agentLabel": "代理程式",
+  "hostedAgents.entry.cardGuests": "此頻道有訪客。",
+  "hostedAgents.entry.sendUnavailable": "無法申請。",
+  "hostedAgents.entry.sendConflict": "現在無法傳送。",
+  "hostedAgents.entry.noChannels": "沒有可申請的頻道。",
+  "hostedAgents.entry.channelGroup": "頻道"
 }

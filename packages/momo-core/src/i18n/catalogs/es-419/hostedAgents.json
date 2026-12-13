@@ -160,5 +160,17 @@
   "hostedAgents.entry.lockedCard": "Podrás empezar aquí cuando un propietario o administrador lo active.",
   "hostedAgents.entry.offline": "No tienes conexión y no puedes empezar ahora.",
   "hostedAgents.entry.teamAi": "IA del equipo",
-  "hostedAgents.entry.requestLabel": "Solicitar agregar a {agent} al canal{agentJosa, select, other {}}"
+  "hostedAgents.entry.requestLabel": "Solicitar agregar a {agent} al canal{agentJosa, select, other {}}",
+  "hostedAgents.entry.statusApproved": "Aprobada",
+  "hostedAgents.entry.statusDeclined": "Rechazada",
+  "hostedAgents.entry.statusWithdrawn": "Retirada",
+  "hostedAgents.entry.statusCancelled": "Cancelada",
+  "hostedAgents.entry.otherHead": "{requester} quiere agregar a {agent} a este canal{agentJosa, select, other {}}",
+  "hostedAgents.entry.otherDecision": "Decide un administrador del espacio.",
+  "hostedAgents.entry.agentLabel": "Agente",
+  "hostedAgents.entry.cardGuests": "Hay invitados en este canal.",
+  "hostedAgents.entry.sendUnavailable": "No puedes hacer esta solicitud.",
+  "hostedAgents.entry.sendConflict": "No se puede enviar ahora.",
+  "hostedAgents.entry.noChannels": "No hay canales en los que puedas solicitarlo.",
+  "hostedAgents.entry.channelGroup": "Canal"
 }

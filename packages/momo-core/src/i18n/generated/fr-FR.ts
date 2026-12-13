@@ -3063,6 +3063,12 @@ export const catalog: MessageCatalog = {
       "value": "Demander l’ajout au canal"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -3079,6 +3085,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connectez votre agent externe."
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "Ce canal compte des invités."
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -3115,6 +3127,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connectez votre agent externe, puis demandez son ajout à ce canal."
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "Canal"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -3365,6 +3383,12 @@ export const catalog: MessageCatalog = {
       "value": "Mon agent externe"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "Aucun canal où faire la demande."
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -3416,6 +3440,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ouverture en cours"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "Un administrateur de l’espace décidera."
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " veut ajouter "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " à ce canal"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -3651,10 +3708,22 @@ export const catalog: MessageCatalog = {
       "value": "Envoyer la demande"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "Envoi impossible pour le moment."
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "Impossible d’envoyer la demande. Vérifiez votre connexion et réessayez."
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas faire cette demande."
     }
   ],
   "hostedAgents.entry.sent": [
@@ -3696,6 +3765,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connecter mon agent · Aucun message envoyé"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "Approuvée"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "Annulée"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "Refusée"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "Retirée"
     }
   ],
   "hostedAgents.entry.teamAi": [
@@ -5327,16 +5420,16 @@ export const catalog: MessageCatalog = {
       "value": "Espace IA"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "Vérifie uniquement l'installation sur cet ordinateur. Consultez le guide officiel pour utiliser Gemini CLI avec une clé API."
+      "value": "Vérifie uniquement l'installation sur cet ordinateur. L'état de connexion n'est pas vérifié."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "Ouvrir le guide de clé API"
+      "value": "Ouvrir le guide officiel"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -6067,16 +6160,16 @@ export const catalog: MessageCatalog = {
       "value": "Se reconnecter"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [

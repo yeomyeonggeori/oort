@@ -160,5 +160,17 @@
   "hostedAgents.entry.lockedCard": "소유자·관리자가 켜면 여기서 시작할 수 있어요.",
   "hostedAgents.entry.offline": "오프라인이라 지금은 연결을 시작할 수 없어요.",
   "hostedAgents.entry.teamAi": "팀 AI",
-  "hostedAgents.entry.requestLabel": "{agent}{agentJosa, select, final {을} other {를}} 채널에 추가 요청"
+  "hostedAgents.entry.requestLabel": "{agent}{agentJosa, select, final {을} other {를}} 채널에 추가 요청",
+  "hostedAgents.entry.statusApproved": "승인됨",
+  "hostedAgents.entry.statusDeclined": "거부됨",
+  "hostedAgents.entry.statusWithdrawn": "거둠",
+  "hostedAgents.entry.statusCancelled": "취소됨",
+  "hostedAgents.entry.otherHead": "{requester} 님이 {agent}{agentJosa, select, final {을} other {를}} 이 채널에 추가하려고 해요",
+  "hostedAgents.entry.otherDecision": "공간 관리자가 결정해요.",
+  "hostedAgents.entry.agentLabel": "에이전트",
+  "hostedAgents.entry.cardGuests": "게스트가 있는 채널이에요.",
+  "hostedAgents.entry.sendUnavailable": "요청할 수 없어요.",
+  "hostedAgents.entry.sendConflict": "지금은 보낼 수 없어요.",
+  "hostedAgents.entry.noChannels": "요청할 수 있는 채널이 없어요.",
+  "hostedAgents.entry.channelGroup": "채널"
 }
