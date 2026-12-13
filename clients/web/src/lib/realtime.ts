@@ -517,6 +517,7 @@ export function createRealtime(
       onShareChanged?: (frame: WorkSessionShareChangedFrame) => void;
       /** 팀 보드(#3518): 호스팅 에이전트 작업 실행의 보드 상태 전환. 신호일 뿐이다. */
       onRunUpdated?: (frame: WorkRunUpdatedFrame) => void;
+      onWorkItem?: (frame: unknown) => void;
       onResync: () => void;
     }
   ): () => void {
@@ -576,6 +577,12 @@ export function createRealtime(
           const runUpdated = asWorkRunUpdatedFrame(ctx.data);
           if (runUpdated) {
             handlers.onRunUpdated?.(runUpdated);
+            return;
+          }
+          // 업무 얇은 프레임(#7271): 신호일 뿐이라 봉투째 넘긴다. ACP 파서는 이 봉투를 어차피 거절한다.
+          const type = (ctx.data as { type?: unknown } | null | undefined)?.type;
+          if (type === "work_item.event" || type === "work_item.changed") {
+            handlers.onWorkItem?.(ctx.data);
             return;
           }
           const acp = asWorkSessionACPFrame(ctx.data);
