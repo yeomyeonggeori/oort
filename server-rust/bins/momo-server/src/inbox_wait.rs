@@ -21,7 +21,7 @@
 //! re-read and answer.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -101,6 +101,9 @@ struct Slots {
     by_connection: HashMap<(Uuid, Uuid), Arc<Notify>>,
     per_workspace: HashMap<Uuid, usize>,
     total: usize,
+    /// Whether the LISTEN connection is registered. Lives under the same lock as the places so
+    /// that "the listener dropped" and "wake everybody" are one step no entry can slip between.
+    listening: bool,
 }
 
 /// How a parked read ended.
@@ -118,7 +121,6 @@ pub enum WaitEnd {
 pub struct InboxWaitHub {
     config: InboxWaitConfig,
     slots: Mutex<Slots>,
-    listening: AtomicBool,
     shutdown: watch::Sender<bool>,
     wakes: AtomicU64,
 }
@@ -139,7 +141,6 @@ impl InboxWaitHub {
         InboxWaitHub {
             config,
             slots: Mutex::new(Slots::default()),
-            listening: AtomicBool::new(false),
             shutdown: watch::channel(false).0,
             wakes: AtomicU64::new(0),
         }
@@ -151,12 +152,22 @@ impl InboxWaitHub {
 
     /// Whether the announcement listener is registered right now.
     pub fn is_listening(&self) -> bool {
-        self.listening.load(Ordering::SeqCst)
+        self.lock().listening
     }
 
     /// Set by [`listen`] (and by unit tests standing in for it).
     pub fn set_listening(&self, listening: bool) {
-        self.listening.store(listening, Ordering::SeqCst);
+        self.lock().listening = listening;
+    }
+
+    /// The listener dropped: mark "not listening" and wake every parked read in **one** lock, so a
+    /// read entering at the same moment either sees "not listening" or is already parked and woken.
+    pub fn listener_lost(&self) {
+        let mut slots = self.lock();
+        slots.listening = false;
+        for waiter in slots.by_connection.values() {
+            waiter.notify_one();
+        }
     }
 
     pub fn is_shutting_down(&self) -> bool {
@@ -190,11 +201,15 @@ impl InboxWaitHub {
         workspace_id: Uuid,
         connection_id: Uuid,
     ) -> Option<WaitSlot> {
-        if !self.config.enabled || !self.is_listening() || self.is_shutting_down() {
+        if !self.config.enabled || self.is_shutting_down() {
             return None;
         }
         let key = (workspace_id, connection_id);
         let mut slots = self.lock();
+        // Checked under the lock, the same one `listener_lost` holds (see there).
+        if !slots.listening {
+            return None;
+        }
         // One parked read per connection: a second concurrent one answers at once.
         if slots.by_connection.contains_key(&key) {
             return None;
@@ -231,13 +246,6 @@ impl InboxWaitHub {
             self.wakes.fetch_add(1, Ordering::SeqCst);
         }
         woke
-    }
-
-    /// The listener dropped: announcements may have been missed, so every parked read re-reads.
-    pub fn wake_all(&self) {
-        for waiter in self.lock().by_connection.values() {
-            waiter.notify_one();
-        }
     }
 
     fn leave(&self, key: (Uuid, Uuid), notify: &Arc<Notify>) {
@@ -294,9 +302,10 @@ impl Drop for WaitSlot {
 /// pool) and turn each announcement into [`InboxWaitHub::announce`]. A lost connection marks the
 /// room "not listening", wakes every parked read and reconnects.
 pub async fn listen(pool: PgPool, hub: Arc<InboxWaitHub>) {
+    let mut shutdown = hub.shutdown.subscribe();
     loop {
         if hub.is_shutting_down() {
-            hub.set_listening(false);
+            hub.listener_lost();
             return;
         }
         match PgListener::connect_with(&pool).await {
@@ -308,7 +317,14 @@ pub async fn listen(pool: PgPool, hub: Arc<InboxWaitHub>) {
                     Ok(()) => {
                         hub.set_listening(true);
                         loop {
-                            match listener.try_recv().await {
+                            let received = tokio::select! {
+                                _ = shutdown.wait_for(|down| *down) => {
+                                    hub.listener_lost();
+                                    return;
+                                }
+                                received = listener.try_recv() => received,
+                            };
+                            match received {
                                 Ok(Some(notification)) => {
                                     if let Some((workspace_id, connection_id)) =
                                         momo_messaging::parse_hosted_inbox_notify_payload(
@@ -330,8 +346,7 @@ pub async fn listen(pool: PgPool, hub: Arc<InboxWaitHub>) {
                                 }
                             }
                         }
-                        hub.set_listening(false);
-                        hub.wake_all();
+                        hub.listener_lost();
                     }
                     Err(error) => {
                         tracing::warn!(error = %error, "inbox wait LISTEN registration failed");
@@ -342,7 +357,10 @@ pub async fn listen(pool: PgPool, hub: Arc<InboxWaitHub>) {
                 tracing::warn!(error = %error, "inbox wait LISTEN connect failed");
             }
         }
-        tokio::time::sleep(RECONNECT_DELAY).await;
+        tokio::select! {
+            _ = shutdown.wait_for(|down| *down) => {}
+            () = tokio::time::sleep(RECONNECT_DELAY) => {}
+        }
     }
 }
 
@@ -463,6 +481,34 @@ mod tests {
         assert_eq!(hub.wake_count(), 1);
         let deadline = Instant::now() + Duration::from_secs(5);
         assert_eq!(slot.wait(deadline).await, WaitEnd::Woken);
+    }
+
+    #[tokio::test]
+    async fn a_read_entering_as_the_listener_drops_answers_at_once() {
+        // Either the read enters first and the drop wakes it (permit stored: its wait returns
+        // at once), or it enters after and is refused. Never parked on a dead listener.
+        for _ in 0..2000 {
+            let hub = hub(20, 200);
+            let barrier = Arc::new(std::sync::Barrier::new(2));
+            let enterer = {
+                let (hub, barrier) = (Arc::clone(&hub), Arc::clone(&barrier));
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    hub.try_enter(Uuid::new_v4(), Uuid::new_v4())
+                })
+            };
+            barrier.wait();
+            hub.listener_lost();
+            let slot = enterer.join().expect("enterer");
+            if let Some(slot) = slot {
+                let deadline = Instant::now() + Duration::from_secs(30);
+                let end = tokio::time::timeout(Duration::from_secs(1), slot.wait(deadline))
+                    .await
+                    .expect("parked on a dead listener");
+                assert_eq!(end, WaitEnd::Woken);
+            }
+            assert!(hub.try_enter(Uuid::new_v4(), Uuid::new_v4()).is_none());
+        }
     }
 
     #[tokio::test]
