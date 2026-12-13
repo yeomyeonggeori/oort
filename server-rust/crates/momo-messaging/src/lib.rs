@@ -100,6 +100,7 @@ pub mod message;
 pub mod message_origin;
 /// ADR-0226 D1 · D5 · D6 · D10 (#6366, R2) — structured message reference stubs and viewer-scoped resolution.
 pub mod message_ref;
+pub mod message_ref_sent;
 pub mod name_guard;
 pub mod notification_prefs;
 pub mod notification_rule;
@@ -392,6 +393,7 @@ pub use message_ref::{
     MessageRefRole, MessageRefStub, RefViewer, ResolvedMessageRef, ResolvedMessageRefState,
     MAX_RESOLVE_MESSAGE_IDS, MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
 };
+pub use message_ref_sent::{list_sent_places_in_tx, SentPlace, SentPlaces, SENT_PLACES_SHOWN};
 pub use notification_prefs::{
     get_prefs_in_tx, is_known_sound, kind_phone_switch_in_tx, parse_cells, parse_hhmm,
     patch_prefs_in_tx, phone_switch_on, window_state, CellPatch, Cells, CellsPatch, KindSwitch,
