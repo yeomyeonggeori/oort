@@ -498,9 +498,11 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           description: >
-            `model_vault_closed` - a stored model vault envelope could not be
-            opened; the call closes without falling back to legacy, env, or
-            backup keys.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model
+            vault door is not configured or does not answer; nothing is read out
+            or sent. `model_vault_closed` - a stored model vault envelope could
+            not be opened; the call closes without falling back to legacy, env,
+            or backup keys.
           content:
             application/json:
               schema:
@@ -644,6 +646,10 @@ paths:
             decoder slots stay taken for 15 seconds after the model has answered, the
             picture is given up (it was billed) and the call is not repeated: the server
             holds it and asks for a slot again meanwhile.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            door, which alone opens the team key and calls the model, is not configured
+            or does not answer; nothing is sent and nothing is stored.
+            `model_vault_closed` - a stored model vault envelope could not be opened.
           content:
             application/json:
               schema:
