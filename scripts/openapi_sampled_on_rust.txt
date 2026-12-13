@@ -173,6 +173,8 @@ POST /v1/mcp/agent-port
 # (routes/approvals.rs — Swift ApprovalDecisionRoutes.swift 의 포팅본)
 GET /v1/workspaces/{workspaceId}/approvals
 POST /v1/workspaces/{workspaceId}/approvals/{approvalId}/decision
+# 받은함 읽기(#7237) — 같은 승인 픽스처가 approvalsPending 에 실린다.
+GET /v1/workspaces/{workspaceId}/inbox
 
 # ── 가입 · 로스터 · 채널 (#1132/#1143 잔여 등재) ────────────────────────────
 # `/v1/join` 과 `/v1/claim` 이 미인증 쓰기다. 초대 admin 표면(#1769)은
