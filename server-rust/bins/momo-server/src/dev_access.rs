@@ -72,7 +72,7 @@ use momo_auth::dev_token::{
     finalize_dev_use_with_policy_in_tx, load_workspace_dev_access_policy_in_tx, required_dev_scope,
     resolve_dev_token_with_policy_in_tx, rotate_dev_refresh_with_policy_in_tx, DevIdentity,
     DevResolution, DevRotation, WorkspaceDevAccessPolicy, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
-    SCOPE_DEV_MESSAGES_WRITE,
+    SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -507,12 +507,16 @@ async fn decide(
             let token_key = format!("dev:token:{}", identity.token_id);
             let member_key = format!("dev:member:{}", identity.member_id);
             let write_key = write_budget_key(identity.token_id);
+            let search_key = search_budget_key(identity.token_id);
             let mut axes = vec![
                 ("token", token_key.as_str(), config.per_token_limit),
                 ("member", member_key.as_str(), config.per_member_limit),
             ];
             if required_scope == SCOPE_DEV_MESSAGES_WRITE {
                 axes.push(("write", write_key.as_str(), config.write_per_token_limit));
+            }
+            if required_scope == SCOPE_DEV_SEARCH {
+                axes.push(("search", search_key.as_str(), config.search_per_token_limit));
             }
             let verdicts = agent_port.limiter.check_many(
                 &axes
@@ -594,24 +598,56 @@ pub(crate) fn write_budget_key(token_id: Uuid) -> String {
     format!("dev:write:{token_id}")
 }
 
+/// The limiter key of a developer token's **search** budget (ADR-0216 증보 D20 · D25), spent
+/// by the door for L9 and by the human MCP's search tool — one counter, for the reason
+/// [`write_budget_key`] gives.
+pub(crate) fn search_budget_key(token_id: Uuid) -> String {
+    format!("dev:search:{token_id}")
+}
+
 /// Spend one unit of `token_id`'s send budget from the counter L6 spends: `Ok(())`
 /// admits, `Err(seconds)` is the refusal and its `Retry-After`. Reads the same
 /// [`crate::config::DevAccessConfig`] the door reads (normalised: a 0 is never "off"),
 /// over the same window, in the same limiter map (`agent_port.limiter`).
 pub(crate) fn spend_write_budget(state: &AppState, token_id: Uuid) -> Result<(), u64> {
     let config = state.dev_access.normalized();
-    let verdict = state.agent_port.limiter.check(
-        &write_budget_key(token_id),
-        config.write_per_token_limit,
-        Duration::from_secs(config.window_seconds),
-    );
+    let limit = config.write_per_token_limit;
+    spend_token_axis(state, "write", &write_budget_key(token_id), limit, token_id)
+}
+
+/// The same for L9's counter ([`search_budget_key`]).
+pub(crate) fn spend_search_budget(state: &AppState, token_id: Uuid) -> Result<(), u64> {
+    let config = state.dev_access.normalized();
+    let limit = config.search_per_token_limit;
+    spend_token_axis(
+        state,
+        "search",
+        &search_budget_key(token_id),
+        limit,
+        token_id,
+    )
+}
+
+fn spend_token_axis(
+    state: &AppState,
+    axis: &str,
+    key: &str,
+    limit: u32,
+    token_id: Uuid,
+) -> Result<(), u64> {
+    let config = state.dev_access.normalized();
+    let verdict =
+        state
+            .agent_port
+            .limiter
+            .check(key, limit, Duration::from_secs(config.window_seconds));
     if verdict.allowed {
         return Ok(());
     }
     if verdict.should_log {
         tracing::warn!(
-            axis = "write",
-            limit = config.write_per_token_limit,
+            axis,
+            limit,
             window_seconds = config.window_seconds,
             token_id = %token_id,
             "developer-token rate limit exceeded"
@@ -842,6 +878,12 @@ mod tests {
                 "/v1/workspaces/{ws}/inbox",
                 "/inbox",
                 SCOPE_DEV_INBOX_READ,
+            ),
+            (
+                "GET",
+                "/v1/workspaces/{ws}/search/messages",
+                "/search/messages",
+                SCOPE_DEV_SEARCH,
             ),
         ];
         for (method, template, rest, scope) in rows {

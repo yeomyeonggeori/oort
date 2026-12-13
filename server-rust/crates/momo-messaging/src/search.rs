@@ -44,8 +44,11 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use momo_db::DbError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
+
+use crate::channel_restriction::ChannelRestriction;
 
 /// Default page size (Swift `?? 20`).
 pub const SEARCH_LIMIT_DEFAULT: i64 = 20;
@@ -92,6 +95,39 @@ impl SearchScope {
             Err(SearchRequestInvalid::CursorScopeMismatch)
         }
     }
+
+    /// [`Self::accept_cursor`], and the cursor's restriction seal must be `restriction`'s
+    /// (ADR-0216 증보 D20): a cursor minted with no restriction, or under another list, is a
+    /// different walk in both directions. The seal is compared, never trusted — the rows are
+    /// always narrowed by the restriction the credential carries on this request.
+    pub fn accept_cursor_within(
+        self,
+        restriction: ChannelRestriction<'_>,
+        cursor: SearchCursor,
+    ) -> Result<SearchCursor, SearchRequestInvalid> {
+        if cursor.scope_within != restriction_seal(restriction) {
+            return Err(SearchRequestInvalid::CursorScopeMismatch);
+        }
+        self.accept_cursor(cursor)
+    }
+}
+
+/// The seal a restricted walk writes into its cursors: the first 16 bytes of SHA-256 over the
+/// sorted, de-duplicated channel list, or `None` without a restriction (so an unrestricted
+/// cursor stays byte-identical to the one this server has always emitted).
+fn restriction_seal(restriction: ChannelRestriction<'_>) -> Option<Uuid> {
+    let listed = restriction.listed()?;
+    let mut ids = listed.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    let mut hasher = Sha256::new();
+    for id in &ids {
+        hasher.update(id.as_bytes());
+    }
+    let digest = hasher.finalize();
+    let mut seal = [0u8; 16];
+    seal.copy_from_slice(&digest[..16]);
+    Some(Uuid::from_bytes(seal))
 }
 
 /// One search hit (Swift `WorkspaceMessageSearchHitDTO`).
@@ -124,6 +160,7 @@ impl SearchHit {
             seq: self.seq,
             message_id: self.message_id,
             scope_channel_id: scope.channel_id(),
+            scope_within: None,
         }
     }
 }
@@ -163,6 +200,14 @@ pub struct SearchCursor {
         deserialize_with = "deserialize_optional_uuid_any_case"
     )]
     pub scope_channel_id: Option<Uuid>,
+    /// The restriction seal of a developer token's restricted walk (ADR-0216 증보 D20), written
+    /// only by one; absent for every other cursor.
+    #[serde(
+        rename = "scopeWithin",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scope_within: Option<Uuid>,
 }
 
 fn serialize_uuid_uppercase<S: Serializer>(id: &Uuid, serializer: S) -> Result<S::Ok, S::Error> {
@@ -371,7 +416,7 @@ const SEARCH_FROM: &str = "FROM message m \
       AND m.body IS NOT NULL \
       AND effective.body ILIKE $4";
 
-fn build_search_sql(scope: SearchScope, has_cursor: bool) -> String {
+fn build_search_sql(scope: SearchScope, has_cursor: bool, restricted: bool) -> String {
     let order = "ORDER BY m.created_at DESC, m.seq DESC, m.id DESC LIMIT $5";
     // The channel predicate is *appended* to both the visible-channel CTE and
     // the message WHERE so the cursor keeps the parameter slots ($6-$8) it has
@@ -384,6 +429,14 @@ fn build_search_sql(scope: SearchScope, has_cursor: bool) -> String {
         (SearchScope::Channel(_), false) => (" AND ms.channel_id = $6", " AND m.channel_id = $6"),
         (SearchScope::Channel(_), true) => (" AND ms.channel_id = $9", " AND m.channel_id = $9"),
     };
+    // ADR-0216 증보 D20: a restriction is one more predicate on the visible channels — the
+    // range itself — in the next free bind after the cursor and the channel.
+    let within = if restricted {
+        let slot = if has_cursor { 9 } else { 6 } + usize::from(scope.channel_id().is_some());
+        format!(" AND ms.channel_id = ANY(${slot}::uuid[])")
+    } else {
+        String::new()
+    };
     let cursor_clause = if has_cursor {
         " AND (m.created_at, m.seq, m.id) < ( \
             to_timestamp($6::double precision / 1000000.0), $7, $8)"
@@ -391,7 +444,7 @@ fn build_search_sql(scope: SearchScope, has_cursor: bool) -> String {
         ""
     };
     format!(
-        "{SEARCH_VISIBLE_CHANNELS_HEAD}{cte_scope}) \
+        "{SEARCH_VISIBLE_CHANNELS_HEAD}{cte_scope}{within}) \
          SELECT {SEARCH_COLS} {SEARCH_FROM}{cursor_clause}{msg_scope} {order}"
     )
 }
@@ -424,8 +477,36 @@ pub async fn search_messages(
     cursor: Option<SearchCursor>,
     limit: i64,
 ) -> Result<SearchPage, DbError> {
+    search_messages_within(
+        conn,
+        workspace_id,
+        member_id,
+        scope,
+        ChannelRestriction::Unrestricted,
+        query,
+        cursor,
+        limit,
+    )
+    .await
+}
+
+/// [`search_messages`], narrowed by a developer token's channel restriction (ADR-0216 증보
+/// D20). The restriction is a predicate of the visible-channel CTE, so the page size, the next
+/// cursor and every hit are computed inside it; the next cursor carries its seal.
+#[allow(clippy::too_many_arguments)]
+pub async fn search_messages_within(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    scope: SearchScope,
+    restriction: ChannelRestriction<'_>,
+    query: &str,
+    cursor: Option<SearchCursor>,
+    limit: i64,
+) -> Result<SearchPage, DbError> {
     let pattern = literal_like_pattern(query);
-    let sql = build_search_sql(scope, cursor.is_some());
+    let listed = restriction.listed();
+    let sql = build_search_sql(scope, cursor.is_some(), listed.is_some());
 
     let rows = match cursor {
         None => {
@@ -437,6 +518,9 @@ pub async fn search_messages(
                 .bind(limit + 1);
             if let Some(channel_id) = scope.channel_id() {
                 statement = statement.bind(channel_id);
+            }
+            if let Some(ids) = listed {
+                statement = statement.bind(ids);
             }
             statement.fetch_all(&mut *conn).await?
         }
@@ -453,6 +537,9 @@ pub async fn search_messages(
             if let Some(channel_id) = scope.channel_id() {
                 statement = statement.bind(channel_id);
             }
+            if let Some(ids) = listed {
+                statement = statement.bind(ids);
+            }
             statement.fetch_all(&mut *conn).await?
         }
     };
@@ -465,7 +552,10 @@ pub async fn search_messages(
     let has_more = decoded.len() as i64 > limit;
     let hits: Vec<SearchHit> = decoded.into_iter().take(limit as usize).collect();
     let next_cursor = if has_more {
-        hits.last().map(|hit| hit.cursor(scope))
+        hits.last().map(|hit| SearchCursor {
+            scope_within: restriction_seal(restriction),
+            ..hit.cursor(scope)
+        })
     } else {
         None
     };
@@ -515,6 +605,7 @@ mod tests {
             seq: 42,
             message_id: Uuid::from_u128(0xfeed),
             scope_channel_id: None,
+            scope_within: None,
         };
         let encoded = encode_search_cursor(&cursor);
         assert_eq!(decode_search_cursor(&encoded), Ok(cursor));
@@ -545,6 +636,7 @@ mod tests {
             seq: 2,
             message_id: Uuid::from_u128(3),
             scope_channel_id: None,
+            scope_within: None,
         };
         let padded = format!("{}==", encode_search_cursor(&cursor));
         assert_eq!(decode_search_cursor(&padded), Ok(cursor));
@@ -666,7 +758,7 @@ mod tests {
     /// exist.
     #[test]
     fn empty_group_dm_guard_checks_readable_seq_before_dm_is_group() {
-        let sql = build_search_sql(SearchScope::Workspace, false);
+        let sql = build_search_sql(SearchScope::Workspace, false, false);
         let cte_pos = sql
             .find("WITH visible_channels AS MATERIALIZED")
             .expect("search SQL must isolate per-room visibility inside a MATERIALIZED CTE");
@@ -722,12 +814,65 @@ mod tests {
             "dm_is_group must stay inside visible_channels, never in the message join"
         );
 
-        let scoped = build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), false);
+        let scoped = build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), false, false);
         assert!(scoped.contains("AND ms.channel_id = $6)"));
         assert!(scoped.contains("AND m.channel_id = $6 ORDER BY"));
 
-        let scoped_cursored = build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), true);
+        let scoped_cursored =
+            build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), true, false);
         assert!(scoped_cursored.contains("AND ms.channel_id = $9)"));
         assert!(scoped_cursored.contains("AND m.channel_id = $9 ORDER BY"));
+    }
+
+    /// ADR-0216 증보 D20: a restriction is a predicate of the visible-channel CTE in the next
+    /// free bind, and its seal makes a cursor from another range a 400 in both directions.
+    #[test]
+    fn a_restriction_narrows_the_range_and_seals_the_cursor() {
+        let channel = SearchScope::Channel(Uuid::from_u128(1));
+        let in_cte = |sql: String, slot: &str| sql.contains(&format!("= ANY({slot}::uuid[]))"));
+        assert!(in_cte(
+            build_search_sql(SearchScope::Workspace, false, true),
+            "$6"
+        ));
+        assert!(in_cte(
+            build_search_sql(SearchScope::Workspace, true, true),
+            "$9"
+        ));
+        assert!(in_cte(build_search_sql(channel, true, true), "$10"));
+        assert!(!build_search_sql(channel, true, false).contains("ANY("));
+
+        let listed = [Uuid::from_u128(7), Uuid::from_u128(8)];
+        let within = ChannelRestriction::Within(&listed);
+        let other = [Uuid::from_u128(7)];
+        let sealed = SearchCursor {
+            created_at_micros: 1,
+            seq: 1,
+            message_id: Uuid::from_u128(3),
+            scope_channel_id: None,
+            scope_within: restriction_seal(within),
+        };
+        let open = SearchCursor {
+            scope_within: None,
+            ..sealed
+        };
+        let scope = SearchScope::Workspace;
+        assert_eq!(scope.accept_cursor_within(within, sealed), Ok(sealed));
+        let reordered = [listed[1], listed[0]];
+        let same = ChannelRestriction::Within(&reordered);
+        assert_eq!(scope.accept_cursor_within(same, sealed), Ok(sealed));
+        for (restriction, cursor) in [
+            (ChannelRestriction::Unrestricted, sealed),
+            (within, open),
+            (ChannelRestriction::Within(&other), sealed),
+        ] {
+            assert_eq!(
+                scope.accept_cursor_within(restriction, cursor),
+                Err(SearchRequestInvalid::CursorScopeMismatch)
+            );
+        }
+        let wire = encode_search_cursor(&open);
+        assert!(!String::from_utf8(URL_SAFE_NO_PAD.decode(wire).unwrap())
+            .unwrap()
+            .contains("scopeWithin"));
     }
 }
