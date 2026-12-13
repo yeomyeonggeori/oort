@@ -197,7 +197,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.localhost": [
     {
       "type": 0,
-      "value": "外部 AI 連線指向了這台電腦 (localhost)，只能在本機測試中使用。"
+      "value": "外部 AI 位址指向了伺服器本身 (localhost)，只能在本機測試中使用。"
     }
   ],
   "aiHub.linkDiagnostic.localHostsExact": [
@@ -709,7 +709,7 @@ export const catalog: MessageCatalog = {
   "aiHub.teamKeys.legacyKey": [
     {
       "type": 0,
-      "value": "內部用 · 無法新建"
+      "value": "僅限內部 · 無法新建"
     }
   ],
   "app.runtimeBadge.desktopTitle": [

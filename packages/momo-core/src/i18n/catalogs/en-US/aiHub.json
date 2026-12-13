@@ -368,7 +368,7 @@
   "aiHub.linkDiagnostic.localHostsExact": "The local address allow list takes exact host names only. Wildcards and suffixes don't work.",
   "aiHub.linkDiagnostic.schemeInvalid": "The AI address must start with http:// or https://.",
   "aiHub.linkDiagnostic.mockHost": "The external AI connection points at the mock reply server.",
-  "aiHub.linkDiagnostic.localhost": "The external AI connection points at this computer (localhost). That works only in local testing.",
+  "aiHub.linkDiagnostic.localhost": "The external AI address points at the server itself (localhost). That works only in local testing.",
   "aiHub.linkDiagnostic.keyMissing": "There's no API key.",
   "aiHub.linkDiagnostic.keyPlaceholder": "The API key is a test placeholder. Replace it with a real key.",
   "aiHub.linkDiagnostic.vaultUnreadable": "This server can't open the saved key. Save the key again.",

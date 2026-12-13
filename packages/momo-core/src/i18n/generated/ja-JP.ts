@@ -197,7 +197,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.localhost": [
     {
       "type": 0,
-      "value": "外部 AI 接続がこのコンピューター (localhost) を指しています。ローカルのテストでのみ使えます。"
+      "value": "外部 AI のアドレスがサーバー自身 (localhost) を指しています。ローカルのテストでのみ使えます。"
     }
   ],
   "aiHub.linkDiagnostic.localHostsExact": [

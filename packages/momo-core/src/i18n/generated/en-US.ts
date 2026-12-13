@@ -1545,7 +1545,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.localhost": [
     {
       "type": 0,
-      "value": "The external AI connection points at this computer (localhost). That works only in local testing."
+      "value": "The external AI address points at the server itself (localhost). That works only in local testing."
     }
   ],
   "aiHub.linkDiagnostic.localHostsExact": [

@@ -99,7 +99,7 @@
   "aiHub.linkDiagnostic.localHostsExact": "La liste des adresses locales autorisées n'accepte que des noms d'hôte exacts. Pas de caractères génériques ni de suffixes.",
   "aiHub.linkDiagnostic.schemeInvalid": "L'adresse de l'IA doit commencer par http:// ou https://.",
   "aiHub.linkDiagnostic.mockHost": "La connexion IA externe pointe vers le serveur de réponses simulées.",
-  "aiHub.linkDiagnostic.localhost": "La connexion IA externe pointe vers cet ordinateur (localhost). Cela ne fonctionne qu'en test local.",
+  "aiHub.linkDiagnostic.localhost": "L'adresse de l'IA externe pointe vers le serveur lui-même (localhost). Cela ne fonctionne qu'en test local.",
   "aiHub.linkDiagnostic.keyMissing": "Aucune clé d'API.",
   "aiHub.linkDiagnostic.keyPlaceholder": "La clé d'API est une valeur de test. Remplacez-la par une vraie clé.",
   "aiHub.linkDiagnostic.vaultUnreadable": "Ce serveur ne peut pas ouvrir la clé enregistrée. Enregistrez la clé à nouveau.",

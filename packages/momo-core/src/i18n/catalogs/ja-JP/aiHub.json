@@ -99,7 +99,7 @@
   "aiHub.linkDiagnostic.localHostsExact": "ローカルアドレスの許可リストには正確なホスト名だけを書けます。ワイルドカードや接尾辞は使えません。",
   "aiHub.linkDiagnostic.schemeInvalid": "AI のアドレスは http:// または https:// で始めてください。",
   "aiHub.linkDiagnostic.mockHost": "外部 AI 接続がモック応答サーバーを指しています。",
-  "aiHub.linkDiagnostic.localhost": "外部 AI 接続がこのコンピューター (localhost) を指しています。ローカルのテストでのみ使えます。",
+  "aiHub.linkDiagnostic.localhost": "外部 AI のアドレスがサーバー自身 (localhost) を指しています。ローカルのテストでのみ使えます。",
   "aiHub.linkDiagnostic.keyMissing": "API キーがありません。",
   "aiHub.linkDiagnostic.keyPlaceholder": "API キーがテスト用の仮の値です。実際のキーに置き換えてください。",
   "aiHub.linkDiagnostic.vaultUnreadable": "このサーバーは保存されたキーを開けません。キーをもう一度保存してください。",

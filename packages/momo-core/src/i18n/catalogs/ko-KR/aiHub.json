@@ -368,7 +368,7 @@
   "aiHub.linkDiagnostic.localHostsExact": "로컬 주소 허용 목록에는 정확한 호스트 이름만 적을 수 있어요. 와일드카드나 접미사는 안 돼요.",
   "aiHub.linkDiagnostic.schemeInvalid": "AI 주소는 http:// 또는 https://로 시작해야 해요.",
   "aiHub.linkDiagnostic.mockHost": "외부 AI 주소가 모의 응답 서버를 가리키고 있어요.",
-  "aiHub.linkDiagnostic.localhost": "외부 AI 주소가 이 컴퓨터(localhost)를 가리키고 있어요. 로컬 시험에서만 쓸 수 있어요.",
+  "aiHub.linkDiagnostic.localhost": "외부 AI 주소가 서버 자신(localhost)을 가리키고 있어요. 로컬 시험에서만 쓸 수 있어요.",
   "aiHub.linkDiagnostic.keyMissing": "API 키가 없어요.",
   "aiHub.linkDiagnostic.keyPlaceholder": "API 키가 시험용 자리 값이에요. 실제 키로 바꿔 주세요.",
   "aiHub.linkDiagnostic.vaultUnreadable": "이 서버가 저장된 키를 열지 못해요. 키를 다시 저장해 주세요.",

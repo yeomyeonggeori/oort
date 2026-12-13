@@ -1436,7 +1436,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.localhost": [
     {
       "type": 0,
-      "value": "외부 AI 주소가 이 컴퓨터(localhost)를 가리키고 있어요. 로컬 시험에서만 쓸 수 있어요."
+      "value": "외부 AI 주소가 서버 자신(localhost)을 가리키고 있어요. 로컬 시험에서만 쓸 수 있어요."
     }
   ],
   "aiHub.linkDiagnostic.localHostsExact": [

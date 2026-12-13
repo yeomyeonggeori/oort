@@ -1071,11 +1071,14 @@ function TeamSection({
           mark={hasRow ? markFor(link.endpointLabel) : "?"}
           name={hasRow ? (configured ? formatMessage("chat.aiCard.teamKeyNamed", { name: link.endpointLabel }) : link.endpointLabel) : formatMessage("chat.aiCard.teamKey")}
           source={formatMessage(legacy ? "chat.aiCard.internal" : "chat.aiCard.apiKey")}
-          mono={hasRow && configured}
+          mono={hasRow && configured && !legacy}
           sub={
             !hasRow
               ? formatMessage(TEAM_EMPTY_SUB_KEY)
-              : configured
+              : legacy
+                ? // 내부용 연결에는 끝자리가 없다: 모델과 키 탭과 같은 한 줄(#7281).
+                  formatMessage("aiHub.teamKeys.legacyKey")
+                : configured
                 ? `${maskedBearer(link.bearerLast4)}${
                     offline
                       ? formatMessage("chat.aiCard.lastReceived")

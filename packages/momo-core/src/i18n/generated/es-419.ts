@@ -201,7 +201,7 @@ export const catalog: MessageCatalog = {
   "aiHub.linkDiagnostic.localhost": [
     {
       "type": 0,
-      "value": "La conexión de IA externa apunta a esta computadora (localhost). Solo sirve en pruebas locales."
+      "value": "La dirección de la IA externa apunta al propio servidor (localhost). Solo sirve en pruebas locales."
     }
   ],
   "aiHub.linkDiagnostic.localHostsExact": [
