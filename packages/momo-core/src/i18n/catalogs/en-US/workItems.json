@@ -148,5 +148,9 @@
   "workItems.cancelConfirm.keep": "Keep it",
   "workItems.cancelConfirm.busy": "Cancelling…",
   "workItems.write.forbidden": "You don't have permission to change this work item.",
-  "workItems.write.closed": "This work item is already closed."
+  "workItems.write.closed": "This work item is already closed.",
+  "workItems.nav.menuHint": "See work items by planned, in progress and done.",
+  "workItems.empty.team": "Your team has no work items.",
+  "workItems.create.titleField": "Title",
+  "workItems.create.failed": "Couldn't create the work item."
 }

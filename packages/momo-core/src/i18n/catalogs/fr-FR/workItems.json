@@ -148,5 +148,9 @@
   "workItems.cancelConfirm.keep": "Conserver",
   "workItems.cancelConfirm.busy": "Annulation…",
   "workItems.write.forbidden": "Vous n'avez pas l'autorisation de modifier ce travail.",
-  "workItems.write.closed": "Ce travail est déjà fermé."
+  "workItems.write.closed": "Ce travail est déjà fermé.",
+  "workItems.nav.menuHint": "Voir le travail prévu, en cours et terminé.",
+  "workItems.empty.team": "Votre équipe n'a aucun travail.",
+  "workItems.create.titleField": "Titre",
+  "workItems.create.failed": "Impossible de créer le travail."
 }

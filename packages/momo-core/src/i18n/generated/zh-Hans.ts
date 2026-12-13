@@ -8873,6 +8873,12 @@ export const catalog: MessageCatalog = {
       "value": "描述(可选)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "无法创建工作项。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8883,6 +8889,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新建工作项"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "标题"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -8923,6 +8935,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "你没有负责的工作项。"
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "团队没有工作项。"
     }
   ],
   "workItems.error.load": [
@@ -9437,6 +9455,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "显示中间过程"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "按计划中、进行中、已完成查看工作项。"
     }
   ],
   "workItems.nav.title": [

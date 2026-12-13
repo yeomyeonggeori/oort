@@ -148,5 +148,9 @@
   "workItems.cancelConfirm.keep": "そのままにする",
   "workItems.cancelConfirm.busy": "取り消し中…",
   "workItems.write.forbidden": "この業務を変更する権限がありません。",
-  "workItems.write.closed": "この業務はすでに閉じています。"
+  "workItems.write.closed": "この業務はすでに閉じています。",
+  "workItems.nav.menuHint": "予定・進行中・完了で業務を見ます。",
+  "workItems.empty.team": "チームの業務はありません。",
+  "workItems.create.titleField": "タイトル",
+  "workItems.create.failed": "業務を作成できませんでした。"
 }

@@ -148,5 +148,9 @@
   "workItems.cancelConfirm.keep": "保留",
   "workItems.cancelConfirm.busy": "正在取消…",
   "workItems.write.forbidden": "你沒有權限變更此工作項。",
-  "workItems.write.closed": "此工作項已關閉。"
+  "workItems.write.closed": "此工作項已關閉。",
+  "workItems.nav.menuHint": "依計畫中、進行中、已完成查看工作項。",
+  "workItems.empty.team": "團隊沒有工作項。",
+  "workItems.create.titleField": "標題",
+  "workItems.create.failed": "無法建立工作項。"
 }
