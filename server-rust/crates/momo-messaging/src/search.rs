@@ -408,7 +408,8 @@ const SEARCH_FROM: &str = "FROM message m \
                  AND m.props->>'source' = 'server.subscription_agent.notice.v1' \
                  AND m.props->>'subscription_notice' = 'connector_non_owner' \
                 THEN '이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.' \
-                ELSE m.body \
+                WHEN strpos(m.body, '{{ref:') = 0 THEN m.body \
+                ELSE regexp_replace(m.body, '\\{\\{ref:[1-5]\\}\\}', '[참조]', 'g') \
               END AS body \
      ) effective \
     WHERE m.workspace_id = $1 \

@@ -3,6 +3,7 @@
 - Status: **Accepted** (2026-08-02 성재 — "앤트로픽 키 안 쓰고 gpt oauth 사용" 지시 + 제안 승인 "ㄱㄱ". 기안 Fable)
 - 증보: 2026-12-02 [실제 모델 호출 — 사람별 발급 키·사용 장부·답의 비용 표시](#model-key-accounting) (#6182, **Accepted** 2026-12-03)
 - 증보: 2026-12-13 [응답을 잃은 예약을 불명 예약으로 옮기는 장부 함수 — 장부 워커 역할의 함수 넷 → 다섯](#model-key-ledger-unknown) (#7119, **Accepted** 2026-12-13 owner 승인)
+- 증보: 2026-12-14 [청구 근거를 확인한 사람이 불명 시도를 한 번 닫는 장부 함수 — API 역할이 부르는 정의자 함수 하나](#model-key-ledger-unknown-close) (#7252, **Accepted** 2026-12-14 owner 승인)
 - 관련: ADR-0004(+증보 1 — provider_link 봉인 계약이 이 결정의 그릇), ADR-0144(코딩 에이전트=sandbox-internal login — **무변경 유지**), ADR-0113(커넥터 경계 — 참조), ADR-0146(provenance), B5.1(agent-worker)·B4.2(provider link REST)
 - 증보: 2026-09-26 온보딩 2.0(ADR-0193 Q2) — 구독 OAuth 서버 금고를 확장하지 않는다. 팀 에이전트는 API 키가 기본이다. 파일 끝 「증보 2026-09-26 — 온보딩 2.0」 절
 - 증보: 2026-10-19 Hermes가 보관하는 구독 OAuth 허용(#4071, owner 결정) — 2026-09-26 증보의 「구독 OAuth 서버 금고를 넓히지 않는다」는 **oort 금고 한정**으로 좁혀진다. 파일 끝 「증보 2026-10-19 — Hermes가 보관하는 구독 OAuth」 절
@@ -519,3 +520,41 @@ D2 4·6은 응답을 잃은 시도의 예약 최대액을 원래 기간의 그 �
 | `u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failure` | 실행 권한은 `momo_key_ledger_worker`만(`momo_app` · `momo_worker` · `momo_relay` · `momo_notifier`는 0). 다른 공간 · 다른 작업 · 남의 시도 · 정산/해제된 시도 · `momo_app` 호출 · SET ROLE 없는 워커 · 표 직접 UPDATE · 옮긴 뒤 같은 거래의 실패(롤백)까지 11건이 모두 거절되고 두 공간의 잔액 변화는 0이다. 같은 워커의 맞는 호출은 옮긴다(양성 대조). |
 
 세 표식 블록의 글자가 어긋나면 `server-rust/bins/momo-notifier/tests/prod_role_conformance_pg.rs`의 `all_lockdown_blocks_match_between_role_files_and_latest_migration`(데이터베이스 없이 PR CI에서 돈다)이 빨개진다. 이 시험은 모든 `-- BEGIN` / `-- END` 표식 블록을 대조한다. 함수의 줄마다 되돌렸을 때의 빨강(잠금 · 중복 반환 · 고정 트리거 · 공간 대조 · 작업 일치 · 기간 · 실행 권한)은 PR #7124 본문의 「검증」이 정본이다.
+
+---
+
+<a id="model-key-ledger-unknown-close"></a>
+
+## 증보 2026-12-14 — 청구 근거를 확인한 사람이 불명 시도를 한 번 닫는 장부 함수 (#7252)
+
+- Status: **Accepted** (owner 승인 2026-12-14 — 「나머지는 정해줄 것 … 작업 진행해도 좋을 거 같아」, 독립 보안 검수 r1 PASS). 장부 정의자 함수 하나를 API 역할이 처음으로 실행하고 정의자 역할의 읽기 · 감사 쓰기 범위가 늘어 보안 경계가 바뀌므로, [ADR-0100](0100-decision-governance.md)에 따라 이 Accepted가 구현 PR(#7259)의 머지 조건이다.
+- 관계: 2026-12-02 증보 [D2](#model-key-accounting) 5번(불명 4건이면 확인할 때까지 멈춘다) · 6번(불명 금액은 확인할 때까지 묶어 둔다)과 「로18 · 24시간 직전·직후」의 마지막 문장, 2026-12-13 증보 [「바뀌지 않는 것」](#model-key-ledger-unknown)의 둘째 항(확인 뒤 닫는 길은 별도 칸이며 고정 트리거를 좁히는 변경을 함께 가져온다), ADR-0228 D3. 구현 칸 로18 ④.
+
+### 결정
+
+- **D1. 좁은 함수 하나.** `model_key_ledger_close_unknown(공간, 작업, 시도, 근거 종류, 근거 참조, 실제액)`(`server/Migrations/240_model_key_ledger_unknown_close.sql`). 공간 값이 거래의 `app.workspace_id`와 같고, 시도가 그 공간 · 그 작업 것이며 `unknown`일 때만 움직인다. 근거가 `billed`이면 실제액을 확정액에 더하고 묶인 최대액을 불명 예약에서 뺀 뒤 시도를 `settled`로, `not_billed`이면 최대액만 빼고 `released`로 둔다. 금액은 **시도가 예약한 기간**의 잔액에서만 움직인다(호출 시각의 기간이 아니다). 잠금 순서는 예약 · 정산과 같고(키 참조 advisory 잠금 → 기간 잔액 `FOR UPDATE` → 시도 `FOR UPDATE`), 이미 닫힌 시도는 바꾸지 않고 `already_closed`를 돌려준다.
+- **D2. 누가 닫나.** 닫는 사람은 거래의 `app.member_id`이고, 서버가 인증된 요청에서 묶는 `app.requester_member_id`와 같아야 한다(다르거나 비어 있으면 권한 밖과 같은 거절). 팀 키는 같은 공간의 활동 중인 사람 주인 · 관리자, 개인 키는 그 키의 주인 본인만이다(공간 주인 · 관리자도 아니다). 정지 · 삭제된 멤버와 에이전트 멤버는 역할과 상관없이 닫지 못한다. 그 밖과 근거 없음(빈 참조 · 실제액 없는 `billed` · 실제액 있는 `not_billed` · 모르는 종류)은 거절하고 아무것도 바꾸지 않는다.
+- **D3. 감사는 같은 거래.** 시도 · 닫은 사람 · 근거(종류 · 참조) · 키 범위 · 기간 · 금액을 `audit_log` 한 줄(`model_key.unknown_attempt.closed`)에 남긴다. 감사가 실패하면 닫기 전체가 되돌아가 잔액 · 시도 변경은 0건이다. 키 원문 · 지문 · 공급사 응답은 0이다.
+- **D4. 금액 정산과 정지 확인은 다른 일.** 이 함수는 금액만 닫는다. 요청자 · 키의 확인 정지를 풀지 않고, 새 예약 · 재전송을 하지 않는다(D2 5 「미결 금액이 모두 닫혔어도 같은 권한자가 그 요청자 · 키의 정지를 따로 확인해 닫아야 한다」 그대로).
+- **D5. 고정 트리거를 좁힌다.** `model_key_attempt`에 닫은 사람 열(`unknown_closed_by`)을 더하고, 2026-12-13 증보의 고정 트리거(`model_key_attempt_unknown_hold_trg`)는 이 열을 함께 쓰는 변경만 `unknown`에서 나가게 한다. 열은 한 번만 쓰이고 `settled` · `released`에서만 값이 있다. 기존 정산 · 해제 함수는 이 열을 쓰지 않으므로 불명 시도를 계속 닫지 못한다. 세션 값이나 감사 줄처럼 다른 역할이 만들 수 있는 표식은 쓰지 않는다.
+- **D6. 실행 권한.** 소유자는 장부 정의자 역할 `momo_key_ledger_definer`(NOLOGIN · NOSUPERUSER · NOBYPASSRLS), EXECUTE는 API 역할 `momo_app` 하나다. 워커 역할들(`momo_key_ledger_worker` 포함)과 PUBLIC은 0이라 자동 경로는 불명 금액을 닫지 못한다. 정의자 역할은 닫을 수 있는 사람을 판정하는 열(`workspace_membership(workspace_id, member_id, role)` · `member(id, workspace_id, kind, status, deleted_at)` · `personal_provider_link(id, workspace_id, owner_member_id)`)만 읽고, `audit_log`에는 열 단위 INSERT만 갖는다. 표식 블록 `model-key-ledger-unknown-close-lockdown`이 새 migration · `infra/rust/sql/bootstrap_roles.sql` · `infra/rust/sql/bootstrap_runtime_roles.sql` 세 곳에 같은 글로 있고, 함수의 정의자 모양 · 실행 권한 · 개인 키 표의 비밀 열 읽기 0 · 감사 읽기 0이 어긋나면 적용이 실패한다. `momo_app`이 실행하는 정의자 함수 목록(`server-rust/crates/momo-db/tests/common/mod.rs`의 `APP_EXECUTABLE_DEFINERS`)에 이 함수 한 줄이 늘었다.
+
+### 바뀌지 않는 것
+
+- 새 표 · 새 역할 · 새 BYPASSRLS 역할은 0이다. 워커 역할들의 장부 세 표 직접 권한 0과 `momo_app`의 장부 표 쓰기 권한(`model_key_limit` 밖은 0)은 `model-key-ledger-lockdown` 그대로다. `schema_v0.sql`과 기존 migration은 고치지 않는다.
+- 공개 API · 관리자의 「확인 안 된 요청」 목록 · 정지 확인 저장은 이 증보 밖이다. 지금은 이 함수를 부르는 제품 코드가 없고, 붙일 API는 사람 주체 요청 범위 안에서 돌아야 `app.requester_member_id`가 채워진다(비면 늘 거절).
+
+### 되돌리기
+
+`momo_app`의 EXECUTE를 회수하면 새로 닫는 일은 0건이고, 이미 닫은 금액 · 감사는 그대로 남는다. 고정 트리거는 닫은 사람 열이 없는 변경을 계속 막으므로 불명 금액은 묶인 채 남는다.
+
+### 되돌리면 빨개지는 시험
+
+`server-rust/bins/momo-server/tests/model_key_ledger_conformance_pg.rs`의 둘은 격리 PostgreSQL 18이 필요한 `#[ignore]` 시험이라 통합자의 격리 PG 실행이나 야간 묶음에서 확인한다.
+
+| 시험 | 지키는 것 |
+|---|---|
+| `c1_concurrent_double_close_next_month_charges_the_original_month_once` | 확정 8 · 불명 2(지난달)를 이번 달에 관리자 둘이 동시에 실제액 1로 닫으면 `closed` 1 · `already_closed` 1, 원래 달 (9, 0, 0) · `settled` · 감사 1건(닫은 사람 · 근거 일치) · 그 키의 불명 시도 0 · 이번 달 잔액 행 0. 미청구로 닫으면 (8, 0, 0) · `released`. |
+| `c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothing` | 실행 권한은 `momo_app`만. 감사 실패 · 팀 키의 일반 멤버 · 게스트 · 다른 공간 관리자 · 공간 값 불일치 · 닫는 사람 없음 · 요청자 다름/없음 · 정지 · 삭제 · 에이전트 관리자 · 개인 키의 공간 주인 · 관리자 · 근거 없음 넷 · 장부 워커 역할 호출까지 21건이 모두 거절되고 두 시도의 잔액 · 상태 변화와 감사는 0이다. 공간 주인(팀 키)과 키 주인(개인 키)은 닫는다(양성 대조). |
+
+세 표식 블록의 글자가 어긋나면 `server-rust/bins/momo-notifier/tests/prod_role_conformance_pg.rs`의 `all_lockdown_blocks_match_between_role_files_and_latest_migration`이 빨개진다. 함수의 줄마다 되돌렸을 때의 빨강(닫는 사람 판정 · 요청자 대조 · 활동 중인 사람 · 이미 닫힘 반환 · 감사 · 공간 대조 · 고정 트리거 · 실행 권한)은 PR #7259 본문의 「검증」이 정본이다.
