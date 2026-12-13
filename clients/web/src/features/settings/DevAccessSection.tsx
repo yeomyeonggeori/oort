@@ -31,7 +31,7 @@ import { CardBody } from "./workTierPolicy";
 // =============================================================================
 
 const INTRO =
-  "터미널이나 Claude Code, Codex 같은 도구가 내 계정으로 oort를 읽고 쓸 수 있게 연결을 만들어요. 연결마다 값이 한 번만 보여요.";
+  "터미널이나 Claude Code, Codex CLI 같은 도구가 내 계정으로 oort를 읽고 쓸 수 있게 연결을 만들어요. 연결마다 값이 한 번만 보여요.";
 
 /** 안내 카드에 서는 코어의 사실들. `revokeWarning`은 지우기 확인 문장이라 목록 쪽에 선다. */
 const NOTICE_MESSAGES: readonly DevMessage[] = [

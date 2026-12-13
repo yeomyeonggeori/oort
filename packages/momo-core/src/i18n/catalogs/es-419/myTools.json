@@ -9,7 +9,7 @@
   "myTools.hub.agentsSubTabsLabel": "Secciones de agentes",
   "myTools.hub.overviewTab": "Resumen",
   "myTools.header.title": "Mis herramientas",
-  "myTools.header.cardMeaning": "Tus suscripciones de Claude Code y Codex en tu Mac y tus claves API personales. Solo para ti.",
+  "myTools.header.cardMeaning": "Tus suscripciones de Claude Code y Codex CLI en tu Mac y tus claves API personales. Solo para ti.",
   "myTools.header.desktopSubtitle": "Herramientas CLI en esta computadora solo para ti. En las que admiten inicio de sesión, cada CLI oficial se encarga de ello.",
   "myTools.header.webSubtitle": "Puedes ver el estado del host de tu Mac y tus agentes personales. Inicia sesión desde la app de escritorio.",
   "myTools.header.loginNotStored": "oort no ve tus datos de inicio de sesión.",

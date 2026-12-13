@@ -9,7 +9,7 @@
   "myTools.hub.agentsSubTabsLabel": "エージェントセクション",
   "myTools.hub.overviewTab": "概要",
   "myTools.header.title": "マイツール",
-  "myTools.header.cardMeaning": "このMacでログインしたClaude Code・Codexのサブスクリプションと個人APIキー。自分専用です。",
+  "myTools.header.cardMeaning": "このMacでログインしたClaude Code・Codex CLIのサブスクリプションと個人APIキー。自分専用です。",
   "myTools.header.desktopSubtitle": "このコンピューターで自分だけが使うCLIツールです。ログインに対応するツールは各社の公式CLIでサインインします。",
   "myTools.header.webSubtitle": "Macのホスト状態と個人エージェントを確認できます。ログインはデスクトップアプリで行います。",
   "myTools.header.loginNotStored": "oortはログイン情報を見ません。",

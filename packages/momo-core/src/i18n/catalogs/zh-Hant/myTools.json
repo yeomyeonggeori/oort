@@ -9,7 +9,7 @@
   "myTools.hub.agentsSubTabsLabel": "代理分區",
   "myTools.hub.overviewTab": "概覽",
   "myTools.header.title": "我的工具",
-  "myTools.header.cardMeaning": "你在 Mac 上登入的 Claude Code、Codex 訂閱與個人 API 金鑰。僅限你本人使用。",
+  "myTools.header.cardMeaning": "你在 Mac 上登入的 Claude Code、Codex CLI 訂閱與個人 API 金鑰。僅限你本人使用。",
   "myTools.header.desktopSubtitle": "這台電腦上僅供你個人使用的 CLI 工具。支援登入的工具由各家官方 CLI 完成登入。",
   "myTools.header.webSubtitle": "你可以在這裡查看 Mac 主機狀態與個人代理。登入請在桌面應用程式中完成。",
   "myTools.header.loginNotStored": "oort 不會查看你的登入資訊。",

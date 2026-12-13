@@ -551,7 +551,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "请先重新认证，才能使用 Claude Code 或 Codex 订阅。"
+      "value": "请先重新认证，才能使用 Claude Code 或 Codex CLI 订阅。"
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -4975,7 +4975,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "你在 Mac 上登录的 Claude Code、Codex 订阅以及个人 API 密钥。仅你自己使用。"
+      "value": "你在 Mac 上登录的 Claude Code、Codex CLI 订阅以及个人 API 密钥。仅你自己使用。"
     }
   ],
   "myTools.header.desktopSubtitle": [

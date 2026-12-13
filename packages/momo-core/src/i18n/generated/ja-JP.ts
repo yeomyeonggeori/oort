@@ -551,7 +551,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Claude CodeやCodexのサブスクリプションを使うには再認証してください。"
+      "value": "Claude CodeやCodex CLIのサブスクリプションを使うには再認証してください。"
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -4915,7 +4915,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "このMacでログインしたClaude Code・Codexのサブスクリプションと個人APIキー。自分専用です。"
+      "value": "このMacでログインしたClaude Code・Codex CLIのサブスクリプションと個人APIキー。自分専用です。"
     }
   ],
   "myTools.header.desktopSubtitle": [

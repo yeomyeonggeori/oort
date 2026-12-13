@@ -9,7 +9,7 @@
   "myTools.hub.agentsSubTabsLabel": "Sections des agents",
   "myTools.hub.overviewTab": "Vue d'ensemble",
   "myTools.header.title": "Mes outils",
-  "myTools.header.cardMeaning": "Vos abonnements Claude Code et Codex sur votre Mac, ainsi que vos clés API personnelles. Réservés à votre usage.",
+  "myTools.header.cardMeaning": "Vos abonnements Claude Code et Codex CLI sur votre Mac, ainsi que vos clés API personnelles. Réservés à votre usage.",
   "myTools.header.desktopSubtitle": "Outils CLI sur cet ordinateur réservés à votre usage. Pour ceux qui prennent en charge la connexion, chaque CLI officiel la gère.",
   "myTools.header.webSubtitle": "Consultez l'état de l'hôte de votre Mac et vos agents personnels ici. La connexion se fait dans l'application de bureau.",
   "myTools.header.loginNotStored": "oort ne voit pas vos identifiants de connexion.",
