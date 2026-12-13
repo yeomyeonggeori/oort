@@ -315,12 +315,12 @@ it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(
     }
   });
 
-  it("더하기 버튼: 칩과 같은 높이 토큰의 원, 흐린 바탕, 테두리 없음, tap-target", () => {
+  it("더하기 버튼: 칩과 같은 높이 토큰의 공용 단추 모서리(기본은 원), 흐린 바탕, 테두리 없음, tap-target", () => {
     const { add } = mountChipRow();
     const own = classesOf(add);
     expect(own).toEqual(
       expect.arrayContaining([
-        "rounded-full",
+        "rounded-button",
         "size-control-sm",
         "bg-surface-muted",
         "tap-target",
