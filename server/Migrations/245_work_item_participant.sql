@@ -1,3 +1,4 @@
+-- 업무에 함께하는 사람 · 에이전트 표, 서버 틀 글 표지(message.sent_via = 'server_template'), 역할 잠금 (#7263)
 -- =============================================================================
 -- 245_work_item_participant.sql — #7263 (ADR-0222 증보 2026-12-14 「업무」 H2 · H10, 칸 W9-A4 「함께 표 · 더하기」)
 --
@@ -23,9 +24,18 @@
 --   * 함께 표의 행은 권한을 주지 않는다 — 어떤 권한 판정도 이 표를 읽지 않는다(H2 「함께하는 사람은 권한을
 --     얻지 않는다」). 이 파일은 그런 판정을 더하지 않는다.
 --
--- LOCK NOTE: message 의 CHECK 를 바꾸는 동안 ALTER TABLE 이 ACCESS EXCLUSIVE 를 잠깐 쥔다. 새 CHECK 는
--- NOT VALID 로 걸어 옛 행을 훑지 않고, 따로 VALIDATE 한다(SHARE UPDATE EXCLUSIVE — 쓰기를 막지 않는다).
--- 넓히는 쪽이라 옛 행은 모두 통과한다.
+-- LOCK NOTE: 두 실행기(scripts/migrate.sh --single-transaction, momo-db migrate)는 이 파일 하나를 한 트랜잭션으로
+-- 돌린다. 그래서 아래에서 잡는 잠금은 모두 파일이 끝날(커밋할) 때까지 남는다. 그래서 큰 표를 훑는 문장을 이 파일에
+-- 두지 않는다.
+--   * message: CHECK 를 지우고 NOT VALID 로 다시 건다 — ACCESS EXCLUSIVE 지만 행을 훑지 않는다. VALIDATE 는 이
+--     파일에서 하지 않는다(하면 그 훑기 내내 message 읽기 · 쓰기가 멈춘다). 새 CHECK 는 새로 쓰는 행에 바로
+--     걸리고, 옛 행은 152 의 더 좁은 CHECK(sent_via IS NULL OR sent_via = 'dev')를 이미 지켰으므로 넓힌 CHECK 를
+--     어기는 옛 행은 없다. convalidated 를 참으로 만들 일이 생기면 다음 migration 에서 VALIDATE 한 문장만
+--     따로 둔다(SHARE UPDATE EXCLUSIVE — 그때는 쓰기를 막지 않는다).
+--   * work_item_participant: 새 빈 표다. FK 넷은 NOT VALID 로 더한 뒤 같은 파일 끝에서 VALIDATE 한다 — 훑을 행이
+--     0 이라 바로 끝난다. FK 를 더하는 동안 가리키는 표(workspace · work_item · member)에 SHARE ROW EXCLUSIVE 가
+--     걸려 그 표의 쓰기가 파일 끝까지 기다린다. 파일의 나머지는 새 표 · 함수 · 권한 블록뿐이라 짧다.
+--   * mem_serve_requester: CREATE OR REPLACE FUNCTION 은 표를 잠그지 않는다.
 -- schema_v0.sql 은 건드리지 않는다.
 -- =============================================================================
 
@@ -34,26 +44,31 @@ ALTER TABLE message DROP CONSTRAINT message_sent_via_ck;
 ALTER TABLE message
   ADD CONSTRAINT message_sent_via_ck
   CHECK (sent_via IS NULL OR sent_via IN ('dev', 'server_template')) NOT VALID;
-ALTER TABLE message VALIDATE CONSTRAINT message_sent_via_ck;
+-- VALIDATE 는 여기서 하지 않는다(LOCK NOTE).
 
 COMMENT ON COLUMN message.sent_via IS
   'ADR-0216 D8: dev = 개발자 토큰으로 보낸 글. #7263 ADR-0222 증보 H2: server_template = 서버가 사람 이름으로 쓴 틀 글(요청자 없음). NULL = 앱 · 에이전트 · 서버의 그 밖의 글. 서버만 쓴다.';
 
 -- ---- 함께하는 사람 · 에이전트 ---------------------------------------------------------
 CREATE TABLE work_item_participant (
-  workspace_id        uuid NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+  workspace_id        uuid NOT NULL,
   work_item_id        uuid NOT NULL,
   member_id           uuid NOT NULL,
   added_by_member_id  uuid NOT NULL,
   added_at            timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (workspace_id, work_item_id, member_id),
-  CONSTRAINT work_item_participant_item_fk FOREIGN KEY (workspace_id, work_item_id)
-    REFERENCES work_item (workspace_id, id),
-  CONSTRAINT work_item_participant_member_fk FOREIGN KEY (workspace_id, member_id)
-    REFERENCES member (workspace_id, id),
-  CONSTRAINT work_item_participant_added_by_fk FOREIGN KEY (workspace_id, added_by_member_id)
-    REFERENCES member (workspace_id, id)
+  PRIMARY KEY (workspace_id, work_item_id, member_id)
 );
+
+-- FK 는 NOT VALID 로 더하고 파일 끝에서 VALIDATE 한다(LOCK NOTE — 새 빈 표라 훑을 행이 0).
+ALTER TABLE work_item_participant
+  ADD CONSTRAINT work_item_participant_workspace_fk FOREIGN KEY (workspace_id)
+    REFERENCES workspace (id) ON DELETE CASCADE NOT VALID,
+  ADD CONSTRAINT work_item_participant_item_fk FOREIGN KEY (workspace_id, work_item_id)
+    REFERENCES work_item (workspace_id, id) NOT VALID,
+  ADD CONSTRAINT work_item_participant_member_fk FOREIGN KEY (workspace_id, member_id)
+    REFERENCES member (workspace_id, id) NOT VALID,
+  ADD CONSTRAINT work_item_participant_added_by_fk FOREIGN KEY (workspace_id, added_by_member_id)
+    REFERENCES member (workspace_id, id) NOT VALID;
 
 COMMENT ON TABLE work_item_participant IS
   '#7263 ADR-0222 증보 H2: 업무에 함께하는 사람 · 에이전트. 더한 사람은 사람만(트리거), 행은 고치지 않는다. 권한을 주지 않는다.';
@@ -130,6 +145,12 @@ AS $$
    ORDER BY c.depth
    LIMIT 1
 $$;
+
+-- ---- 새 빈 표의 FK 확인(훑을 행 0) ----------------------------------------------------
+ALTER TABLE work_item_participant VALIDATE CONSTRAINT work_item_participant_workspace_fk;
+ALTER TABLE work_item_participant VALIDATE CONSTRAINT work_item_participant_item_fk;
+ALTER TABLE work_item_participant VALIDATE CONSTRAINT work_item_participant_member_fk;
+ALTER TABLE work_item_participant VALIDATE CONSTRAINT work_item_participant_added_by_fk;
 
 -- BEGIN work-item-participant-lockdown (#7263; ADR-0222 증보 2026-12-14 H2 · H10). Identical in
 -- 245_work_item_participant.sql, infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql.
