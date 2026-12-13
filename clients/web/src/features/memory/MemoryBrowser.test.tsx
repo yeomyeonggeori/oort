@@ -534,3 +534,93 @@ it.each([
   expect(host.textContent).toContain(expected);
   expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
 });
+
+
+// #7174: the item detail in English carries no Hangul in any state it can stand in (text and attributes,
+// dialogs included). Server content is ASCII so the check sees only what the app writes. History rows are
+// plain ledger events; consolidation rows and their undo come from the core timeline model (a later pass).
+describe("English memory detail (#7174)", () => {
+  const MANY = Array.from({ length: 6 }, (_, index) => ({
+    messageId: `00000000-0000-7000-8000-00000000${String(900 + index)}`,
+    channelId: CH,
+    seq: index + 1,
+  }));
+  async function renderEn() {
+    listChannels.mockResolvedValue([{ id: CH, workspaceId: WS, kind: "public", name: "billing-dev", muted: false }]);
+    listMemoryItems.mockResolvedValue({ items: [item({ body: "Queue doubled" })] });
+    getMemoryItemEvents.mockResolvedValue([
+      { id: "e1", action: "created", detail: {}, createdAtMs: 1_800_000_000_000 },
+      { id: "e2", action: "edited", actorMemberId: "missing", detail: {}, createdAtMs: 1_800_000_050_000 },
+      { id: "e3", action: "served", detail: {}, createdAtMs: 1_800_000_060_000 },
+      { id: "e4", action: "mystery_action", detail: {}, createdAtMs: 1_800_000_100_000 },
+    ]);
+    const locale = await koreanLocale();
+    await locale.setPreference("en-US");
+    const view = mount(<LocaleProvider locale={locale}><MemoryBrowserRoute /></LocaleProvider>, {
+      route: `/memory?item=${ITEM}`,
+    });
+    for (let i = 0; i < 6; i += 1) await flush();
+    return view;
+  }
+  const noHangul = () => expect(document.body.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+
+  it("ready, edit form and its problems, forget dialog", async () => {
+    getMemoryItem.mockResolvedValue({
+      item: item({ body: "Queue doubled", origin: "curated", editedByMemberId: "missing", editedAtMs: 1_800_000_100_000, supersedesId: OLDER }),
+      evidence: MANY,
+    });
+    const { host } = await renderEn();
+    await waitUntil(has(host, "memory-detail-edit"), "detail loaded");
+    const detail = byTestId(host, "memory-detail");
+    expect(detail?.getAttribute("aria-label")).toBe("Memory details");
+    expect(byTestId(host, "memory-detail-origin")?.textContent).toBe("Rewritten by a person");
+    expect(byTestId(host, "memory-detail-edited-by")?.textContent).toMatch(/^Edited by Unknown member · /);
+    expect(detail?.textContent).toMatch(/Recorded .+ · 2 sources/);
+    expect(byTestId(host, "memory-detail-evidence-more")?.textContent).toBe("Show 2 more sources");
+    expect(byTestId(host, "memory-detail-open-older")?.textContent).toBe("View previous version");
+    await waitUntil(has(host, "memory-detail-events"), "history rows");
+    expect([...host.querySelectorAll('[data-testid="memory-detail-event"] > span:first-child')].map((el) => el.textContent))
+      .toEqual(["Created", "Rewritten", "Included in an agent’s answer", "Recorded"]);
+    noHangul();
+    click(byTestId(host, "memory-detail-edit"));
+    typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "   ");
+    click(byTestId(host, "memory-edit-save"));
+    await waitUntil(has(host, "memory-edit-problem"), "problem shown");
+    expect(byTestId(host, "memory-edit-problem")?.textContent).toBe("Enter some text.");
+    typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "Queue doubled");
+    click(byTestId(host, "memory-edit-save"));
+    expect(byTestId(host, "memory-edit-problem")?.textContent).toBe("Nothing has changed.");
+    noHangul();
+    click(byTestId(host, "memory-edit-cancel"));
+    click(byTestId(host, "memory-detail-forget"));
+    await waitUntil(() => document.body.querySelector('[data-testid="memory-forget-dialog"]') !== null, "forget dialog");
+    expect(document.body.querySelector('[data-testid="memory-forget-dialog"]')?.textContent).toContain("Forget this memory?");
+    noHangul();
+  });
+
+  it("write error", async () => {
+    getMemoryItem.mockResolvedValue({ item: item({ body: "Queue doubled" }), evidence: [] });
+    editMemoryItem.mockRejectedValueOnce(new ApiError(409, "stale"));
+    const { host } = await renderEn();
+    await waitUntil(has(host, "memory-detail-edit"), "detail loaded");
+    expect(byTestId(host, "memory-detail-evidence-empty")?.textContent).toBe("No source messages are linked.");
+    click(byTestId(host, "memory-detail-edit"));
+    typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "Queue tripled");
+    click(byTestId(host, "memory-edit-save"));
+    await waitUntil(has(host, "memory-detail-write-error"), "write error");
+    expect(byTestId(host, "memory-detail-write-error")?.textContent).toContain("A newer version was made");
+    noHangul();
+  });
+
+  it.each<[string, () => void, string]>([
+    ["memory-detail-gone", () => getMemoryItem.mockRejectedValue(new ApiError(404, "x")), "This memory doesn’t exist or you can’t access it."],
+    ["memory-detail-error", () => getMemoryItem.mockRejectedValue(new ApiError(500, "x")), "Couldn’t load memories."],
+    ["memory-detail-reason", () => getMemoryItem.mockResolvedValue({ item: item({ body: "Queue doubled", supersededById: NEWER }), evidence: [] }), "This is a previous version"],
+  ])("%s", async (testId, arrange, expected) => {
+    arrange();
+    const { host } = await renderEn();
+    await waitUntil(has(host, testId), testId);
+    expect(byTestId(host, testId)?.textContent).toContain(expected);
+    noHangul();
+  });
+});

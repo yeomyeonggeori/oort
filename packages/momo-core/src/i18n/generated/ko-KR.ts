@@ -22575,6 +22575,662 @@ export const catalog: MessageCatalog = {
       "value": "보기 방식"
     }
   ],
+  "memory.channel.adminOnly": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자나 채널 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "memory.channel.exclude": [
+    {
+      "type": 0,
+      "value": "이 채널은 요약에서 빼기"
+    }
+  ],
+  "memory.channel.excludeHint": [
+    {
+      "type": 0,
+      "value": "켜면 이 채널의 대화는 요약하지 않고 기억에도 쓰지 않아요."
+    }
+  ],
+  "memory.channel.lead": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 채널의 대화를 요약과 기억에 쓸지 정해요."
+    }
+  ],
+  "memory.channel.pause": [
+    {
+      "type": 0,
+      "value": "이 채널의 기억 잠시 멈추기"
+    }
+  ],
+  "memory.channel.pauseHint": [
+    {
+      "type": 0,
+      "value": "멈춰 두면 새 요약을 만들지 않아요. 저장된 요약은 그대로 남아요."
+    }
+  ],
+  "memory.channel.title": [
+    {
+      "type": 0,
+      "value": "기억 설정"
+    }
+  ],
+  "memory.detail.chooseKind": [
+    {
+      "type": 0,
+      "value": "종류 고르기"
+    }
+  ],
+  "memory.detail.draftEmpty": [
+    {
+      "type": 0,
+      "value": "내용을 적어 주세요."
+    }
+  ],
+  "memory.detail.draftTooLong": [
+    {
+      "type": 2,
+      "value": "max",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "자까지 적을 수 있어요."
+    }
+  ],
+  "memory.detail.draftUnchanged": [
+    {
+      "type": 0,
+      "value": "바뀐 내용이 없어요."
+    }
+  ],
+  "memory.detail.edit": [
+    {
+      "type": 0,
+      "value": "고치기"
+    }
+  ],
+  "memory.detail.editedBy": [
+    {
+      "type": 0,
+      "value": "고친 사람 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memory.detail.editedByAt": [
+    {
+      "type": 0,
+      "value": "고친 사람 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.detail.editNotice": [
+    {
+      "type": 0,
+      "value": "고치면 예전 글은 이력에 남아요. 내용을 아예 없애려면 「잊기」를 써요."
+    }
+  ],
+  "memory.detail.editRefused": [
+    {
+      "type": 0,
+      "value": "저장하지 못했어요. 바뀐 내용이 있는지, 저장할 수 있는 글인지 확인해 주세요."
+    }
+  ],
+  "memory.detail.evidenceEmpty": [
+    {
+      "type": 0,
+      "value": "연결된 근거 메시지가 없어요."
+    }
+  ],
+  "memory.detail.evidenceNote": [
+    {
+      "type": 0,
+      "value": "근거를 누르면 원본 메시지로 이동해요."
+    }
+  ],
+  "memory.detail.field": [
+    {
+      "type": 0,
+      "value": "기억 내용"
+    }
+  ],
+  "memory.detail.forget": [
+    {
+      "type": 0,
+      "value": "잊기"
+    }
+  ],
+  "memory.detail.forgetDescription": [
+    {
+      "type": 0,
+      "value": "이 기억을 지워요. 이미 만들어진 요약에는 다시 만들어질 때까지 남아 있을 수 있어요."
+    }
+  ],
+  "memory.detail.forgetIrreversible": [
+    {
+      "type": 0,
+      "value": "잊은 기억은 되돌릴 수 없어요."
+    }
+  ],
+  "memory.detail.forgetting": [
+    {
+      "type": 0,
+      "value": "잊는 중"
+    }
+  ],
+  "memory.detail.forgetTitle": [
+    {
+      "type": 0,
+      "value": "이 기억을 잊을까요?"
+    }
+  ],
+  "memory.detail.forgot": [
+    {
+      "type": 0,
+      "value": "잊었어요."
+    }
+  ],
+  "memory.detail.forgotMany": [
+    {
+      "type": 0,
+      "value": "잊었어요. 이전 버전까지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개를 지웠어요."
+    }
+  ],
+  "memory.detail.gone": [
+    {
+      "type": 0,
+      "value": "이미 잊었거나, 내가 볼 수 없는 기억일 수 있어요."
+    }
+  ],
+  "memory.detail.guestReadonly": [
+    {
+      "type": 0,
+      "value": "게스트는 기억을 읽을 수만 있어요. 고치거나 잊는 건 멤버만 할 수 있어요."
+    }
+  ],
+  "memory.detail.itemGone": [
+    {
+      "type": 0,
+      "value": "없는 기억이거나 볼 수 없는 기억이에요."
+    }
+  ],
+  "memory.detail.notCurrent": [
+    {
+      "type": 0,
+      "value": "지난 버전이라 고치거나 잊을 수 없어요. 최신 버전에서 해 주세요."
+    }
+  ],
+  "memory.detail.older": [
+    {
+      "type": 0,
+      "value": "이전 버전 보기"
+    }
+  ],
+  "memory.detail.openNewer": [
+    {
+      "type": 0,
+      "value": "최신 버전 보기"
+    }
+  ],
+  "memory.detail.recorded": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "에 기록했어요 · 근거 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "memory.detail.saved": [
+    {
+      "type": 0,
+      "value": "고쳤어요. 예전 글은 이력에 남았어요."
+    }
+  ],
+  "memory.detail.unknownMember": [
+    {
+      "type": 0,
+      "value": "알 수 없는 멤버"
+    }
+  ],
+  "memory.detail.writeConflict": [
+    {
+      "type": 0,
+      "value": "그 사이 새 버전이 생겼거나 내려간 기억이에요. 지금 상태를 다시 불러왔어요."
+    }
+  ],
+  "memory.detail.writeFailed": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "memory.detail.writeForbidden": [
+    {
+      "type": 0,
+      "value": "게스트는 기억을 고치거나 잊을 수 없어요."
+    }
+  ],
+  "memory.event.absorbed": [
+    {
+      "type": 0,
+      "value": "비슷한 기억을 합쳐 받았어요"
+    }
+  ],
+  "memory.event.confirmed": [
+    {
+      "type": 0,
+      "value": "사람이 확인했어요"
+    }
+  ],
+  "memory.event.contradicted": [
+    {
+      "type": 0,
+      "value": "새 결정이 나와서 유효 기간이 닫혔어요"
+    }
+  ],
+  "memory.event.created": [
+    {
+      "type": 0,
+      "value": "만들어졌어요"
+    }
+  ],
+  "memory.event.decayed": [
+    {
+      "type": 0,
+      "value": "오래 쓰지 않아서 정리됐어요"
+    }
+  ],
+  "memory.event.edited": [
+    {
+      "type": 0,
+      "value": "고쳐 썼어요"
+    }
+  ],
+  "memory.event.merged": [
+    {
+      "type": 0,
+      "value": "비슷한 기억과 합쳐졌어요"
+    }
+  ],
+  "memory.event.other": [
+    {
+      "type": 0,
+      "value": "기록이 남았어요"
+    }
+  ],
+  "memory.event.retired": [
+    {
+      "type": 0,
+      "value": "더 이상 쓰지 않아요"
+    }
+  ],
+  "memory.event.reverted": [
+    {
+      "type": 0,
+      "value": "정리를 되돌렸어요"
+    }
+  ],
+  "memory.event.revertedClose": [
+    {
+      "type": 0,
+      "value": "유효 기간 닫기를 되돌렸어요"
+    }
+  ],
+  "memory.event.revertedDecay": [
+    {
+      "type": 0,
+      "value": "정리를 되돌려 다시 살렸어요"
+    }
+  ],
+  "memory.event.revertedMerge": [
+    {
+      "type": 0,
+      "value": "합치기를 되돌렸어요"
+    }
+  ],
+  "memory.event.served": [
+    {
+      "type": 0,
+      "value": "에이전트 답에 실렸어요"
+    }
+  ],
+  "memory.event.sourceDeleted": [
+    {
+      "type": 0,
+      "value": "근거 메시지가 지워져서 내렸어요"
+    }
+  ],
+  "memory.event.sourceEdited": [
+    {
+      "type": 0,
+      "value": "근거 메시지가 고쳐져서 내렸어요"
+    }
+  ],
+  "memory.event.superseded": [
+    {
+      "type": 0,
+      "value": "새 버전으로 바뀌었어요"
+    }
+  ],
+  "memory.event.withheld": [
+    {
+      "type": 0,
+      "value": "이 채널이라 싣지 않았어요"
+    }
+  ],
+  "memory.evidence.fewer": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "memory.evidence.label": [
+    {
+      "type": 0,
+      "value": "근거 메시지"
+    }
+  ],
+  "memory.evidence.link": [
+    {
+      "type": 0,
+      "value": "근거 "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    }
+  ],
+  "memory.evidence.linkLabel": [
+    {
+      "type": 0,
+      "value": "근거 "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", 원본 메시지로 이동"
+    }
+  ],
+  "memory.evidence.more": [
+    {
+      "type": 0,
+      "value": "근거 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개 더 보기"
+    }
+  ],
+  "memory.history.empty": [
+    {
+      "type": 0,
+      "value": "남은 기록이 없어요."
+    }
+  ],
+  "memory.history.error": [
+    {
+      "type": 0,
+      "value": "이력을 불러오지 못했어요."
+    }
+  ],
+  "memory.history.heading": [
+    {
+      "type": 0,
+      "value": "이력"
+    }
+  ],
+  "memory.history.loading": [
+    {
+      "type": 0,
+      "value": "불러오고 있어요."
+    }
+  ],
+  "memory.missed.behind": [
+    {
+      "type": 0,
+      "value": "가장 최근 대화는 아직 요약하지 못했어요."
+    }
+  ],
+  "memory.missed.dismiss": [
+    {
+      "type": 0,
+      "value": "요약 닫기"
+    }
+  ],
+  "memory.missed.empty": [
+    {
+      "type": 0,
+      "value": "요약할 만큼 쌓인 대화가 아직 없어요."
+    }
+  ],
+  "memory.missed.error": [
+    {
+      "type": 0,
+      "value": "요약을 불러오지 못했어요."
+    }
+  ],
+  "memory.missed.hideOlder": [
+    {
+      "type": 0,
+      "value": "이전 요약 접기"
+    }
+  ],
+  "memory.missed.loading": [
+    {
+      "type": 0,
+      "value": "요약을 불러오고 있어요"
+    }
+  ],
+  "memory.missed.notYet": [
+    {
+      "type": 0,
+      "value": "아직 요약을 만들지 못했어요. 만들어지면 여기에 보여 줄게요."
+    }
+  ],
+  "memory.missed.showOlder": [
+    {
+      "type": 0,
+      "value": "이전 요약 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개 보기"
+    }
+  ],
+  "memory.missed.source": [
+    {
+      "type": 0,
+      "value": "대화 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개를 요약했어요"
+    }
+  ],
+  "memory.missed.title": [
+    {
+      "type": 0,
+      "value": "안 읽은 동안"
+    }
+  ],
+  "memory.missedOff.channelExcluded": [
+    {
+      "type": 0,
+      "value": "이 채널은 요약에서 빠져 있어요."
+    }
+  ],
+  "memory.missedOff.channelPaused": [
+    {
+      "type": 0,
+      "value": "이 채널의 요약이 잠시 멈춰 있어요."
+    }
+  ],
+  "memory.missedOff.mePaused": [
+    {
+      "type": 0,
+      "value": "내 기억 일시정지가 켜져 있어서 요약을 보여 주지 않아요."
+    }
+  ],
+  "memory.missedOff.workspaceOff": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스는 기억 기능을 꺼 두었어요."
+    }
+  ],
+  "memory.missedOff.workspacePaused": [
+    {
+      "type": 0,
+      "value": "팀 기억이 잠시 멈춰 있어서 요약을 만들지 않아요."
+    }
+  ],
   "memory.notice.absent": [
     {
       "type": 0,
@@ -22749,6 +23405,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "정해지지 않았어요"
+    }
+  ],
+  "memory.origin.confirmed": [
+    {
+      "type": 0,
+      "value": "사람이 확인했어요"
+    }
+  ],
+  "memory.origin.curated": [
+    {
+      "type": 0,
+      "value": "사람이 고쳐 썼어요"
+    }
+  ],
+  "memory.origin.extracted": [
+    {
+      "type": 0,
+      "value": "자동으로 찾았어요"
+    }
+  ],
+  "memory.origin.synthesized": [
+    {
+      "type": 0,
+      "value": "여러 기억을 합쳐 만들었어요"
+    }
+  ],
+  "memory.proposal.jump": [
+    {
+      "type": 0,
+      "value": "원본으로 이동"
+    }
+  ],
+  "memory.receipt.unavailable": [
+    {
+      "type": 0,
+      "value": "참고한 기억을 이 목록에서 열 수 없어요."
     }
   ],
   "memory.reset.absent": [
@@ -23189,6 +23881,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 기억"
+    }
+  ],
+  "memory.timeline.group": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    }
+  ],
+  "memory.timeline.interval": [
+    {
+      "type": 1,
+      "value": "interval"
+    },
+    {
+      "type": 0,
+      "value": " · 근거 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개"
     }
   ],
   "mobile.addMember.addHint": [

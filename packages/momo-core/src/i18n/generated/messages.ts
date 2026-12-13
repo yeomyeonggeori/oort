@@ -3003,6 +3003,86 @@ export const messageKeys = [
   "memory.browser.title",
   "memory.browser.unknownEditor",
   "memory.browser.view",
+  "memory.channel.adminOnly",
+  "memory.channel.exclude",
+  "memory.channel.excludeHint",
+  "memory.channel.lead",
+  "memory.channel.pause",
+  "memory.channel.pauseHint",
+  "memory.channel.title",
+  "memory.detail.chooseKind",
+  "memory.detail.draftEmpty",
+  "memory.detail.draftTooLong",
+  "memory.detail.draftUnchanged",
+  "memory.detail.edit",
+  "memory.detail.editedBy",
+  "memory.detail.editedByAt",
+  "memory.detail.editNotice",
+  "memory.detail.editRefused",
+  "memory.detail.evidenceEmpty",
+  "memory.detail.evidenceNote",
+  "memory.detail.field",
+  "memory.detail.forget",
+  "memory.detail.forgetDescription",
+  "memory.detail.forgetIrreversible",
+  "memory.detail.forgetting",
+  "memory.detail.forgetTitle",
+  "memory.detail.forgot",
+  "memory.detail.forgotMany",
+  "memory.detail.gone",
+  "memory.detail.guestReadonly",
+  "memory.detail.itemGone",
+  "memory.detail.notCurrent",
+  "memory.detail.older",
+  "memory.detail.openNewer",
+  "memory.detail.recorded",
+  "memory.detail.saved",
+  "memory.detail.unknownMember",
+  "memory.detail.writeConflict",
+  "memory.detail.writeFailed",
+  "memory.detail.writeForbidden",
+  "memory.event.absorbed",
+  "memory.event.confirmed",
+  "memory.event.contradicted",
+  "memory.event.created",
+  "memory.event.decayed",
+  "memory.event.edited",
+  "memory.event.merged",
+  "memory.event.other",
+  "memory.event.retired",
+  "memory.event.reverted",
+  "memory.event.revertedClose",
+  "memory.event.revertedDecay",
+  "memory.event.revertedMerge",
+  "memory.event.served",
+  "memory.event.sourceDeleted",
+  "memory.event.sourceEdited",
+  "memory.event.superseded",
+  "memory.event.withheld",
+  "memory.evidence.fewer",
+  "memory.evidence.label",
+  "memory.evidence.link",
+  "memory.evidence.linkLabel",
+  "memory.evidence.more",
+  "memory.history.empty",
+  "memory.history.error",
+  "memory.history.heading",
+  "memory.history.loading",
+  "memory.missed.behind",
+  "memory.missed.dismiss",
+  "memory.missed.empty",
+  "memory.missed.error",
+  "memory.missed.hideOlder",
+  "memory.missed.loading",
+  "memory.missed.notYet",
+  "memory.missed.showOlder",
+  "memory.missed.source",
+  "memory.missed.title",
+  "memory.missedOff.channelExcluded",
+  "memory.missedOff.channelPaused",
+  "memory.missedOff.mePaused",
+  "memory.missedOff.workspaceOff",
+  "memory.missedOff.workspacePaused",
   "memory.notice.absent",
   "memory.notice.agentDmMessageText",
   "memory.notice.attachments",
@@ -3031,6 +3111,12 @@ export const messageKeys = [
   "memory.notice.unconfigured",
   "memory.notice.unknown",
   "memory.notice.unset",
+  "memory.origin.confirmed",
+  "memory.origin.curated",
+  "memory.origin.extracted",
+  "memory.origin.synthesized",
+  "memory.proposal.jump",
+  "memory.receipt.unavailable",
   "memory.reset.absent",
   "memory.reset.audit",
   "memory.reset.busy",
@@ -3083,6 +3169,8 @@ export const messageKeys = [
   "memory.settings.unconfigured",
   "memory.settings.unsupported",
   "memory.settings.workspace",
+  "memory.timeline.group",
+  "memory.timeline.interval",
   "mobile.addMember.addHint",
   "mobile.addMember.adding",
   "mobile.addMember.close",
@@ -10671,6 +10759,110 @@ export const argumentSpecs = {
   "memory.browser.title": {},
   "memory.browser.unknownEditor": {},
   "memory.browser.view": {},
+  "memory.channel.adminOnly": {},
+  "memory.channel.exclude": {},
+  "memory.channel.excludeHint": {},
+  "memory.channel.lead": {
+    "channel": "string"
+  },
+  "memory.channel.pause": {},
+  "memory.channel.pauseHint": {},
+  "memory.channel.title": {},
+  "memory.detail.chooseKind": {},
+  "memory.detail.draftEmpty": {},
+  "memory.detail.draftTooLong": {
+    "max": "number"
+  },
+  "memory.detail.draftUnchanged": {},
+  "memory.detail.edit": {},
+  "memory.detail.editedBy": {
+    "name": "string"
+  },
+  "memory.detail.editedByAt": {
+    "at": "string",
+    "name": "string"
+  },
+  "memory.detail.editNotice": {},
+  "memory.detail.editRefused": {},
+  "memory.detail.evidenceEmpty": {},
+  "memory.detail.evidenceNote": {},
+  "memory.detail.field": {},
+  "memory.detail.forget": {},
+  "memory.detail.forgetDescription": {},
+  "memory.detail.forgetIrreversible": {},
+  "memory.detail.forgetting": {},
+  "memory.detail.forgetTitle": {},
+  "memory.detail.forgot": {},
+  "memory.detail.forgotMany": {
+    "count": "number"
+  },
+  "memory.detail.gone": {},
+  "memory.detail.guestReadonly": {},
+  "memory.detail.itemGone": {},
+  "memory.detail.notCurrent": {},
+  "memory.detail.older": {},
+  "memory.detail.openNewer": {},
+  "memory.detail.recorded": {
+    "count": "number",
+    "date": "string"
+  },
+  "memory.detail.saved": {},
+  "memory.detail.unknownMember": {},
+  "memory.detail.writeConflict": {},
+  "memory.detail.writeFailed": {},
+  "memory.detail.writeForbidden": {},
+  "memory.event.absorbed": {},
+  "memory.event.confirmed": {},
+  "memory.event.contradicted": {},
+  "memory.event.created": {},
+  "memory.event.decayed": {},
+  "memory.event.edited": {},
+  "memory.event.merged": {},
+  "memory.event.other": {},
+  "memory.event.retired": {},
+  "memory.event.reverted": {},
+  "memory.event.revertedClose": {},
+  "memory.event.revertedDecay": {},
+  "memory.event.revertedMerge": {},
+  "memory.event.served": {},
+  "memory.event.sourceDeleted": {},
+  "memory.event.sourceEdited": {},
+  "memory.event.superseded": {},
+  "memory.event.withheld": {},
+  "memory.evidence.fewer": {},
+  "memory.evidence.label": {},
+  "memory.evidence.link": {
+    "n": "number"
+  },
+  "memory.evidence.linkLabel": {
+    "n": "number"
+  },
+  "memory.evidence.more": {
+    "count": "number"
+  },
+  "memory.history.empty": {},
+  "memory.history.error": {},
+  "memory.history.heading": {},
+  "memory.history.loading": {},
+  "memory.missed.behind": {},
+  "memory.missed.dismiss": {},
+  "memory.missed.empty": {},
+  "memory.missed.error": {},
+  "memory.missed.hideOlder": {},
+  "memory.missed.loading": {},
+  "memory.missed.notYet": {},
+  "memory.missed.showOlder": {
+    "count": "number"
+  },
+  "memory.missed.source": {
+    "count": "number"
+  },
+  "memory.missed.title": {},
+  "memory.missedOff.channelExcluded": {},
+  "memory.missedOff.channelPaused": {},
+  "memory.missedOff.mePaused": {},
+  "memory.missedOff.workspaceOff": {},
+  "memory.missedOff.workspacePaused": {},
   "memory.notice.absent": {},
   "memory.notice.agentDmMessageText": {},
   "memory.notice.attachments": {},
@@ -10701,6 +10893,12 @@ export const argumentSpecs = {
   "memory.notice.unconfigured": {},
   "memory.notice.unknown": {},
   "memory.notice.unset": {},
+  "memory.origin.confirmed": {},
+  "memory.origin.curated": {},
+  "memory.origin.extracted": {},
+  "memory.origin.synthesized": {},
+  "memory.proposal.jump": {},
+  "memory.receipt.unavailable": {},
   "memory.reset.absent": {},
   "memory.reset.audit": {},
   "memory.reset.busy": {},
@@ -10763,6 +10961,14 @@ export const argumentSpecs = {
   "memory.settings.unconfigured": {},
   "memory.settings.unsupported": {},
   "memory.settings.workspace": {},
+  "memory.timeline.group": {
+    "channel": "string",
+    "subject": "string"
+  },
+  "memory.timeline.interval": {
+    "count": "number",
+    "interval": "string"
+  },
   "mobile.addMember.addHint": {},
   "mobile.addMember.adding": {},
   "mobile.addMember.close": {},
@@ -18610,6 +18816,86 @@ export interface MessageArgs {
   "memory.browser.title": Record<string, never>;
   "memory.browser.unknownEditor": Record<string, never>;
   "memory.browser.view": Record<string, never>;
+  "memory.channel.adminOnly": Record<string, never>;
+  "memory.channel.exclude": Record<string, never>;
+  "memory.channel.excludeHint": Record<string, never>;
+  "memory.channel.lead": { channel: string };
+  "memory.channel.pause": Record<string, never>;
+  "memory.channel.pauseHint": Record<string, never>;
+  "memory.channel.title": Record<string, never>;
+  "memory.detail.chooseKind": Record<string, never>;
+  "memory.detail.draftEmpty": Record<string, never>;
+  "memory.detail.draftTooLong": { max: number };
+  "memory.detail.draftUnchanged": Record<string, never>;
+  "memory.detail.edit": Record<string, never>;
+  "memory.detail.editedBy": { name: string };
+  "memory.detail.editedByAt": { at: string; name: string };
+  "memory.detail.editNotice": Record<string, never>;
+  "memory.detail.editRefused": Record<string, never>;
+  "memory.detail.evidenceEmpty": Record<string, never>;
+  "memory.detail.evidenceNote": Record<string, never>;
+  "memory.detail.field": Record<string, never>;
+  "memory.detail.forget": Record<string, never>;
+  "memory.detail.forgetDescription": Record<string, never>;
+  "memory.detail.forgetIrreversible": Record<string, never>;
+  "memory.detail.forgetting": Record<string, never>;
+  "memory.detail.forgetTitle": Record<string, never>;
+  "memory.detail.forgot": Record<string, never>;
+  "memory.detail.forgotMany": { count: number };
+  "memory.detail.gone": Record<string, never>;
+  "memory.detail.guestReadonly": Record<string, never>;
+  "memory.detail.itemGone": Record<string, never>;
+  "memory.detail.notCurrent": Record<string, never>;
+  "memory.detail.older": Record<string, never>;
+  "memory.detail.openNewer": Record<string, never>;
+  "memory.detail.recorded": { count: number; date: string };
+  "memory.detail.saved": Record<string, never>;
+  "memory.detail.unknownMember": Record<string, never>;
+  "memory.detail.writeConflict": Record<string, never>;
+  "memory.detail.writeFailed": Record<string, never>;
+  "memory.detail.writeForbidden": Record<string, never>;
+  "memory.event.absorbed": Record<string, never>;
+  "memory.event.confirmed": Record<string, never>;
+  "memory.event.contradicted": Record<string, never>;
+  "memory.event.created": Record<string, never>;
+  "memory.event.decayed": Record<string, never>;
+  "memory.event.edited": Record<string, never>;
+  "memory.event.merged": Record<string, never>;
+  "memory.event.other": Record<string, never>;
+  "memory.event.retired": Record<string, never>;
+  "memory.event.reverted": Record<string, never>;
+  "memory.event.revertedClose": Record<string, never>;
+  "memory.event.revertedDecay": Record<string, never>;
+  "memory.event.revertedMerge": Record<string, never>;
+  "memory.event.served": Record<string, never>;
+  "memory.event.sourceDeleted": Record<string, never>;
+  "memory.event.sourceEdited": Record<string, never>;
+  "memory.event.superseded": Record<string, never>;
+  "memory.event.withheld": Record<string, never>;
+  "memory.evidence.fewer": Record<string, never>;
+  "memory.evidence.label": Record<string, never>;
+  "memory.evidence.link": { n: number };
+  "memory.evidence.linkLabel": { n: number };
+  "memory.evidence.more": { count: number };
+  "memory.history.empty": Record<string, never>;
+  "memory.history.error": Record<string, never>;
+  "memory.history.heading": Record<string, never>;
+  "memory.history.loading": Record<string, never>;
+  "memory.missed.behind": Record<string, never>;
+  "memory.missed.dismiss": Record<string, never>;
+  "memory.missed.empty": Record<string, never>;
+  "memory.missed.error": Record<string, never>;
+  "memory.missed.hideOlder": Record<string, never>;
+  "memory.missed.loading": Record<string, never>;
+  "memory.missed.notYet": Record<string, never>;
+  "memory.missed.showOlder": { count: number };
+  "memory.missed.source": { count: number };
+  "memory.missed.title": Record<string, never>;
+  "memory.missedOff.channelExcluded": Record<string, never>;
+  "memory.missedOff.channelPaused": Record<string, never>;
+  "memory.missedOff.mePaused": Record<string, never>;
+  "memory.missedOff.workspaceOff": Record<string, never>;
+  "memory.missedOff.workspacePaused": Record<string, never>;
   "memory.notice.absent": Record<string, never>;
   "memory.notice.agentDmMessageText": Record<string, never>;
   "memory.notice.attachments": Record<string, never>;
@@ -18638,6 +18924,12 @@ export interface MessageArgs {
   "memory.notice.unconfigured": Record<string, never>;
   "memory.notice.unknown": Record<string, never>;
   "memory.notice.unset": Record<string, never>;
+  "memory.origin.confirmed": Record<string, never>;
+  "memory.origin.curated": Record<string, never>;
+  "memory.origin.extracted": Record<string, never>;
+  "memory.origin.synthesized": Record<string, never>;
+  "memory.proposal.jump": Record<string, never>;
+  "memory.receipt.unavailable": Record<string, never>;
   "memory.reset.absent": Record<string, never>;
   "memory.reset.audit": Record<string, never>;
   "memory.reset.busy": Record<string, never>;
@@ -18690,6 +18982,8 @@ export interface MessageArgs {
   "memory.settings.unconfigured": Record<string, never>;
   "memory.settings.unsupported": Record<string, never>;
   "memory.settings.workspace": Record<string, never>;
+  "memory.timeline.group": { channel: string; subject: string };
+  "memory.timeline.interval": { count: number; interval: string };
   "mobile.addMember.addHint": Record<string, never>;
   "mobile.addMember.adding": Record<string, never>;
   "mobile.addMember.close": Record<string, never>;

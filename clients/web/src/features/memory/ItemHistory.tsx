@@ -11,13 +11,7 @@ import { InlineBanner } from "@/features/common/States";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import type { MembershipRole } from "@momo/core/lib/api";
 import type { MemoryItemEvent } from "@momo/core/features/memory/model";
-import {
-  DETAIL_HISTORY_EMPTY,
-  DETAIL_HISTORY_ERROR,
-  DETAIL_HISTORY_HEADING,
-  memberMayWriteMemory,
-  memoryEventLabel,
-} from "@momo/core/features/memory/browser";
+import { memberMayWriteMemory } from "@momo/core/features/memory/browser";
 import {
   HISTORY_CLEANUP_NOTE,
   REVERT_ALREADY,
@@ -37,6 +31,8 @@ import {
   type ConsolidationEventView,
 } from "@momo/core/features/memory/timeline";
 import { useRevertConsolidation } from "./useMemory";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import { memoryEventLabelKey } from "./memoryEventLabelKey";
 
 // =============================================================================
 // 기억 하나의 이력 + 자동 정리 되돌리기 (ADR-0196 D4 · D12 V5, #3174).
@@ -46,12 +42,12 @@ import { useRevertConsolidation } from "./useMemory";
 // 403·404·409·422를 각각 한 문장으로 돌려준다. 게스트와 연결 끊김은 버튼 대신 이유를 말한다.
 // =============================================================================
 
-const DATE_TIME = new Intl.DateTimeFormat("ko-KR", {
+const DATE_TIME = {
   month: "long",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+} as const;
 
 export function ItemHistory({
   workspaceId,
@@ -74,6 +70,7 @@ export function ItemHistory({
   onReverted: (message: string) => void;
   onGone: (message: string) => void;
 }) {
+  const { formatMessage, formatDate } = useLocaleService();
   const directory = useDirectory(workspaceId).directory;
   const revert = useRevertConsolidation(workspaceId);
   const [target, setTarget] = useState<ConsolidationEventView | null>(null);
@@ -84,7 +81,7 @@ export function ItemHistory({
     consolidationEventView(
       event,
       events.data ?? [],
-      memoryEventLabel(event.action, event.detail)
+      formatMessage(memoryEventLabelKey(event.action, event.detail))
     )
   );
   const hasRevertable = rows.some(
@@ -117,12 +114,12 @@ export function ItemHistory({
 
   return (
     <section
-      aria-label={DETAIL_HISTORY_HEADING}
+      aria-label={formatMessage("memory.history.heading")}
       className="flex flex-col gap-2"
       data-testid="memory-history"
     >
       <h3 className="text-meta font-medium text-ink-muted">
-        {DETAIL_HISTORY_HEADING}
+        {formatMessage("memory.history.heading")}
       </h3>
       {hasCleanup && (
         <p
@@ -151,22 +148,22 @@ export function ItemHistory({
       {error !== null && (
         <InlineBanner
           message={error}
-          actionLabel="닫기"
+          actionLabel={formatMessage("common.action.close")}
           onAction={() => setError(null)}
           testId="memory-history-error"
         />
       )}
       {events.isPending ? (
-        <p className="text-meta text-ink-muted">불러오고 있어요.</p>
+        <p className="text-meta text-ink-muted">{formatMessage("memory.history.loading")}</p>
       ) : events.isError || !events.data ? (
         <p
           className="text-meta text-ink-muted"
           data-testid="memory-detail-events-error"
         >
-          {DETAIL_HISTORY_ERROR}
+          {formatMessage("memory.history.error")}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-meta text-ink-muted">{DETAIL_HISTORY_EMPTY}</p>
+        <p className="text-meta text-ink-muted">{formatMessage("memory.history.empty")}</p>
       ) : (
         <ol className="flex flex-col gap-3" data-testid="memory-detail-events">
           {rows.map((row) => {
@@ -190,7 +187,7 @@ export function ItemHistory({
                     : row.kind !== null || row.event.action === "reverted"
                       ? `${REVERT_AUTOMATIC} · `
                       : ""}
-                  {DATE_TIME.format(row.event.createdAtMs)}
+                  {formatDate(row.event.createdAtMs, DATE_TIME)}
                 </span>
                 {row.kind !== null && row.alreadyReverted && (
                   <span

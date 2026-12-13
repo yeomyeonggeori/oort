@@ -37,6 +37,7 @@ import {
   type TimelineEntry,
 } from "@momo/core/features/memory/timeline";
 import { useDecisionTimelineItems, useTimelineEvents } from "./useMemory";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 결정 타임라인 (ADR-0196 D12 V5, #3174).
@@ -87,6 +88,7 @@ export function DecisionTimeline({
   channelNames: ReadonlyMap<string, string>;
   onOpenItem: (itemId: string) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const list = useDecisionTimelineItems(workspaceId, channelId, true);
   const items: MemoryItem[] = useMemo(
     () => list.data?.pages.flatMap((page) => page.items) ?? [],
@@ -135,7 +137,7 @@ export function DecisionTimeline({
         message={view.kind === "failed" ? TIMELINE_LOAD_ERROR : view.message}
         {...(view.kind === "absent"
           ? {}
-          : { actionLabel: "다시 시도", onAction: () => void list.refetch() })}
+          : { actionLabel: formatMessage("common.action.retry"), onAction: () => void list.refetch() })}
         testId="memory-timeline-error"
       />
     );
@@ -183,7 +185,10 @@ export function DecisionTimeline({
             return (
               <section
                 key={group.key}
-                aria-label={`${channelName ?? "채널"} ${group.subjectKey ?? TIMELINE_NO_SUBJECT}`}
+                aria-label={formatMessage("memory.timeline.group", {
+                  channel: channelName ?? formatMessage("memory.browser.channel"),
+                  subject: group.subjectKey ?? TIMELINE_NO_SUBJECT,
+                })}
                 className="flex flex-col gap-2"
                 data-testid="memory-timeline-group"
               >
@@ -257,6 +262,7 @@ function TimelineRow({
   replacement: MemoryItem | undefined;
   onOpenItem: (itemId: string) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { item, state } = entry;
   const to =
     state === "closed" && item.validToMs !== undefined
@@ -305,8 +311,10 @@ function TimelineRow({
           data-numeric=""
           data-testid="memory-timeline-interval"
         >
-          {decisionIntervalLabel(state, dayLabel(item.validFromMs), to)} · 근거{" "}
-          {item.sourceCount}개
+          {formatMessage("memory.timeline.interval", {
+            interval: decisionIntervalLabel(state, dayLabel(item.validFromMs), to),
+            count: item.sourceCount,
+          })}
         </span>
       </button>
       {(entry.replacedById !== undefined ||

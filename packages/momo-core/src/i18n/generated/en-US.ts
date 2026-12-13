@@ -24907,6 +24907,728 @@ export const catalog: MessageCatalog = {
       "value": "View"
     }
   ],
+  "memory.channel.adminOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace admins or channel admins can change this."
+    }
+  ],
+  "memory.channel.exclude": [
+    {
+      "type": 0,
+      "value": "Leave this channel out of summaries"
+    }
+  ],
+  "memory.channel.excludeHint": [
+    {
+      "type": 0,
+      "value": "When on, conversations in this channel aren’t summarized or used for memory."
+    }
+  ],
+  "memory.channel.lead": [
+    {
+      "type": 0,
+      "value": "Choose whether conversations in "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " are used for summaries and memory."
+    }
+  ],
+  "memory.channel.pause": [
+    {
+      "type": 0,
+      "value": "Pause memory for this channel"
+    }
+  ],
+  "memory.channel.pauseHint": [
+    {
+      "type": 0,
+      "value": "While paused, no new summaries are made. Saved summaries stay as they are."
+    }
+  ],
+  "memory.channel.title": [
+    {
+      "type": 0,
+      "value": "Memory settings"
+    }
+  ],
+  "memory.detail.chooseKind": [
+    {
+      "type": 0,
+      "value": "Choose a type"
+    }
+  ],
+  "memory.detail.draftEmpty": [
+    {
+      "type": 0,
+      "value": "Enter some text."
+    }
+  ],
+  "memory.detail.draftTooLong": [
+    {
+      "type": 0,
+      "value": "You can enter up to "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " characters."
+    }
+  ],
+  "memory.detail.draftUnchanged": [
+    {
+      "type": 0,
+      "value": "Nothing has changed."
+    }
+  ],
+  "memory.detail.edit": [
+    {
+      "type": 0,
+      "value": "Edit"
+    }
+  ],
+  "memory.detail.editedBy": [
+    {
+      "type": 0,
+      "value": "Edited by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memory.detail.editedByAt": [
+    {
+      "type": 0,
+      "value": "Edited by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.detail.editNotice": [
+    {
+      "type": 0,
+      "value": "When you edit, the earlier text stays in the history. To remove the content entirely, use Forget."
+    }
+  ],
+  "memory.detail.editRefused": [
+    {
+      "type": 0,
+      "value": "Couldn’t save. Check that something changed and that the text can be saved."
+    }
+  ],
+  "memory.detail.evidenceEmpty": [
+    {
+      "type": 0,
+      "value": "No source messages are linked."
+    }
+  ],
+  "memory.detail.evidenceNote": [
+    {
+      "type": 0,
+      "value": "Select a source to go to the original message."
+    }
+  ],
+  "memory.detail.field": [
+    {
+      "type": 0,
+      "value": "Memory text"
+    }
+  ],
+  "memory.detail.forget": [
+    {
+      "type": 0,
+      "value": "Forget"
+    }
+  ],
+  "memory.detail.forgetDescription": [
+    {
+      "type": 0,
+      "value": "This deletes the memory. Summaries that already exist may still include it until they’re made again."
+    }
+  ],
+  "memory.detail.forgetIrreversible": [
+    {
+      "type": 0,
+      "value": "You can’t undo forgetting a memory."
+    }
+  ],
+  "memory.detail.forgetting": [
+    {
+      "type": 0,
+      "value": "Forgetting"
+    }
+  ],
+  "memory.detail.forgetTitle": [
+    {
+      "type": 0,
+      "value": "Forget this memory?"
+    }
+  ],
+  "memory.detail.forgot": [
+    {
+      "type": 0,
+      "value": "Forgotten."
+    }
+  ],
+  "memory.detail.forgotMany": [
+    {
+      "type": 0,
+      "value": "Forgotten. Deleted "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", including earlier versions."
+    }
+  ],
+  "memory.detail.gone": [
+    {
+      "type": 0,
+      "value": "You may have already forgotten this memory, or you may not have access to it."
+    }
+  ],
+  "memory.detail.guestReadonly": [
+    {
+      "type": 0,
+      "value": "Guests can only read memories. Only members can edit or forget them."
+    }
+  ],
+  "memory.detail.itemGone": [
+    {
+      "type": 0,
+      "value": "This memory doesn’t exist or you can’t access it."
+    }
+  ],
+  "memory.detail.notCurrent": [
+    {
+      "type": 0,
+      "value": "This is a previous version, so you can’t edit or forget it. Use the latest version."
+    }
+  ],
+  "memory.detail.older": [
+    {
+      "type": 0,
+      "value": "View previous version"
+    }
+  ],
+  "memory.detail.openNewer": [
+    {
+      "type": 0,
+      "value": "View latest version"
+    }
+  ],
+  "memory.detail.recorded": [
+    {
+      "type": 0,
+      "value": "Recorded "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " source"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sources"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.detail.saved": [
+    {
+      "type": 0,
+      "value": "Saved. The earlier text stays in the history."
+    }
+  ],
+  "memory.detail.unknownMember": [
+    {
+      "type": 0,
+      "value": "Unknown member"
+    }
+  ],
+  "memory.detail.writeConflict": [
+    {
+      "type": 0,
+      "value": "A newer version was made or this memory was retired in the meantime. The current state has been reloaded."
+    }
+  ],
+  "memory.detail.writeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t finish. Check your connection and try again."
+    }
+  ],
+  "memory.detail.writeForbidden": [
+    {
+      "type": 0,
+      "value": "Guests can’t edit or forget memories."
+    }
+  ],
+  "memory.event.absorbed": [
+    {
+      "type": 0,
+      "value": "Absorbed a similar memory"
+    }
+  ],
+  "memory.event.confirmed": [
+    {
+      "type": 0,
+      "value": "Confirmed by a person"
+    }
+  ],
+  "memory.event.contradicted": [
+    {
+      "type": 0,
+      "value": "Closed because a new decision was made"
+    }
+  ],
+  "memory.event.created": [
+    {
+      "type": 0,
+      "value": "Created"
+    }
+  ],
+  "memory.event.decayed": [
+    {
+      "type": 0,
+      "value": "Cleaned up after going unused"
+    }
+  ],
+  "memory.event.edited": [
+    {
+      "type": 0,
+      "value": "Rewritten"
+    }
+  ],
+  "memory.event.merged": [
+    {
+      "type": 0,
+      "value": "Merged into a similar memory"
+    }
+  ],
+  "memory.event.other": [
+    {
+      "type": 0,
+      "value": "Recorded"
+    }
+  ],
+  "memory.event.retired": [
+    {
+      "type": 0,
+      "value": "No longer used"
+    }
+  ],
+  "memory.event.reverted": [
+    {
+      "type": 0,
+      "value": "Cleanup undone"
+    }
+  ],
+  "memory.event.revertedClose": [
+    {
+      "type": 0,
+      "value": "Closing undone"
+    }
+  ],
+  "memory.event.revertedDecay": [
+    {
+      "type": 0,
+      "value": "Cleanup undone and restored"
+    }
+  ],
+  "memory.event.revertedMerge": [
+    {
+      "type": 0,
+      "value": "Merge undone"
+    }
+  ],
+  "memory.event.served": [
+    {
+      "type": 0,
+      "value": "Included in an agent’s answer"
+    }
+  ],
+  "memory.event.sourceDeleted": [
+    {
+      "type": 0,
+      "value": "Retired because a source message was deleted"
+    }
+  ],
+  "memory.event.sourceEdited": [
+    {
+      "type": 0,
+      "value": "Retired because a source message was edited"
+    }
+  ],
+  "memory.event.superseded": [
+    {
+      "type": 0,
+      "value": "Replaced by a new version"
+    }
+  ],
+  "memory.event.withheld": [
+    {
+      "type": 0,
+      "value": "Not included because of this channel"
+    }
+  ],
+  "memory.evidence.fewer": [
+    {
+      "type": 0,
+      "value": "Show fewer"
+    }
+  ],
+  "memory.evidence.label": [
+    {
+      "type": 0,
+      "value": "Source messages"
+    }
+  ],
+  "memory.evidence.link": [
+    {
+      "type": 0,
+      "value": "Source "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    }
+  ],
+  "memory.evidence.linkLabel": [
+    {
+      "type": 0,
+      "value": "Source "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", go to the original message"
+    }
+  ],
+  "memory.evidence.more": [
+    {
+      "type": 0,
+      "value": "Show "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more source"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more sources"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.history.empty": [
+    {
+      "type": 0,
+      "value": "No history yet."
+    }
+  ],
+  "memory.history.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the history."
+    }
+  ],
+  "memory.history.heading": [
+    {
+      "type": 0,
+      "value": "History"
+    }
+  ],
+  "memory.history.loading": [
+    {
+      "type": 0,
+      "value": "Loading."
+    }
+  ],
+  "memory.missed.behind": [
+    {
+      "type": 0,
+      "value": "The most recent messages aren’t summarized yet."
+    }
+  ],
+  "memory.missed.dismiss": [
+    {
+      "type": 0,
+      "value": "Close summary"
+    }
+  ],
+  "memory.missed.empty": [
+    {
+      "type": 0,
+      "value": "There isn’t enough conversation to summarize yet."
+    }
+  ],
+  "memory.missed.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the summary."
+    }
+  ],
+  "memory.missed.hideOlder": [
+    {
+      "type": 0,
+      "value": "Hide earlier summaries"
+    }
+  ],
+  "memory.missed.loading": [
+    {
+      "type": 0,
+      "value": "Loading the summary"
+    }
+  ],
+  "memory.missed.notYet": [
+    {
+      "type": 0,
+      "value": "The summary isn’t ready yet. It will appear here when it is."
+    }
+  ],
+  "memory.missed.showOlder": [
+    {
+      "type": 0,
+      "value": "Show "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier summary"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier summaries"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.missed.source": [
+    {
+      "type": 0,
+      "value": "Summarized "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.missed.title": [
+    {
+      "type": 0,
+      "value": "While you were away"
+    }
+  ],
+  "memory.missedOff.channelExcluded": [
+    {
+      "type": 0,
+      "value": "This channel is left out of summaries."
+    }
+  ],
+  "memory.missedOff.channelPaused": [
+    {
+      "type": 0,
+      "value": "Summaries for this channel are paused."
+    }
+  ],
+  "memory.missedOff.mePaused": [
+    {
+      "type": 0,
+      "value": "You paused memory, so summaries aren’t shown."
+    }
+  ],
+  "memory.missedOff.workspaceOff": [
+    {
+      "type": 0,
+      "value": "Memory is turned off for this workspace."
+    }
+  ],
+  "memory.missedOff.workspacePaused": [
+    {
+      "type": 0,
+      "value": "Team memory is paused, so no summaries are made."
+    }
+  ],
   "memory.notice.absent": [
     {
       "type": 0,
@@ -25081,6 +25803,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Not configured"
+    }
+  ],
+  "memory.origin.confirmed": [
+    {
+      "type": 0,
+      "value": "Confirmed by a person"
+    }
+  ],
+  "memory.origin.curated": [
+    {
+      "type": 0,
+      "value": "Rewritten by a person"
+    }
+  ],
+  "memory.origin.extracted": [
+    {
+      "type": 0,
+      "value": "Found automatically"
+    }
+  ],
+  "memory.origin.synthesized": [
+    {
+      "type": 0,
+      "value": "Combined from several memories"
+    }
+  ],
+  "memory.proposal.jump": [
+    {
+      "type": 0,
+      "value": "Go to original"
+    }
+  ],
+  "memory.receipt.unavailable": [
+    {
+      "type": 0,
+      "value": "The memories used can’t be opened from this list."
     }
   ],
   "memory.reset.absent": [
@@ -25605,6 +26363,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Workspace memory"
+    }
+  ],
+  "memory.timeline.group": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    }
+  ],
+  "memory.timeline.interval": [
+    {
+      "type": 1,
+      "value": "interval"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " source"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sources"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.addMember.addHint": [
