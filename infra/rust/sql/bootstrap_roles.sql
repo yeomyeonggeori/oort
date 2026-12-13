@@ -2318,50 +2318,54 @@ BEGIN
 END $$;
 -- END agent-channel-read-floor-worker-lockdown
 
--- #7144 (ADR-0200 증보 3 E7 증보 · ADR-0162 증보 13): the woken verdict knows the member registration hold
--- without a notifier read of `workspace`. momo_notifier executes ONE definer function returning ONE value
--- (the switch; JSON `true` only = on); its owner reads `workspace (id, settings)` under ws_isolation RLS
--- (the sweep's tenant tx sets app.workspace_id). Same text in both bootstrap files; pre-migrate: role only.
+-- BEGIN registration-switch-definer-lockdown (#7144; ADR-0200 증보 3 E7 증보 · ADR-0162 증보 13).
+-- Identical in the notifier_registration_switch migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. The woken verdict (momo_notifier, BYPASSRLS) reads a
+-- workspace's member registration switch only through public.notifier_personal_registration_on(uuid):
+-- one boolean, SECURITY DEFINER with search_path pinned, owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS
+-- role momo_registration_switch_definer, whose only reach is SELECT (id, settings) on workspace under
+-- ws_isolation. momo_notifier alone holds EXECUTE; PUBLIC and every other runtime role hold none, and
+-- none is a member of the owner. Idempotent and order-proof: a pass before the function or the roles
+-- exist finishes what it can.
 DO $$
 DECLARE
+  r text;
+  d constant text := 'momo_registration_switch_definer';
   f constant text := 'public.notifier_personal_registration_on(uuid)';
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_registration_switch_definer') THEN
-    CREATE ROLE momo_registration_switch_definer NOLOGIN;
-  END IF;
-  ALTER ROLE momo_registration_switch_definer
-    NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
-  IF to_regclass('public.workspace') IS NULL THEN
+  IF to_regprocedure(f) IS NULL THEN
     RETURN;
   END IF;
-  GRANT USAGE ON SCHEMA public TO momo_registration_switch_definer;
-  REVOKE ALL ON TABLE public.workspace FROM momo_registration_switch_definer;
-  GRANT SELECT (id, settings) ON public.workspace TO momo_registration_switch_definer;
-  IF to_regprocedure(f) IS NULL THEN
-    CREATE FUNCTION public.notifier_personal_registration_on(p_workspace_id uuid)
-    RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path = pg_catalog, pg_temp
-    AS $fn$
-      SELECT ws.settings -> 'member_personal_hosted_connections' = 'true'::jsonb
-        FROM public.workspace ws WHERE ws.id = p_workspace_id
-    $fn$;
-    GRANT CREATE ON SCHEMA public TO momo_registration_switch_definer;
-    ALTER FUNCTION public.notifier_personal_registration_on(uuid) OWNER TO momo_registration_switch_definer;
-    REVOKE CREATE ON SCHEMA public FROM momo_registration_switch_definer;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner
+     WHERE p.oid = to_regprocedure(f) AND p.prosecdef
+       AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+       AND o.rolname = d AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION '% must be SECURITY DEFINER (search_path pg_catalog, pg_temp) owned by NOLOGIN NOSUPERUSER NOBYPASSRLS role %', f, d;
+  END IF;
+  IF has_table_privilege(d, 'public.workspace', 'SELECT')
+     OR NOT has_column_privilege(d, 'public.workspace', 'settings', 'SELECT') THEN
+    RAISE EXCEPTION '% must read workspace (id, settings) by column, never the table', d;
   END IF;
   REVOKE ALL ON FUNCTION public.notifier_personal_registration_on(uuid) FROM PUBLIC;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_notifier') THEN
-    GRANT EXECUTE ON FUNCTION public.notifier_personal_registration_on(uuid) TO momo_notifier;
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not hold EXECUTE on %', f;
   END IF;
-  -- Fail closed: a function of that name that is not this definer is not adopted.
-  IF has_function_privilege('public', f, 'EXECUTE') OR NOT EXISTS (
-       SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner
-        WHERE p.oid = to_regprocedure(f) AND p.prosecdef
-          AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
-          AND o.rolname = 'momo_registration_switch_definer'
-          AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)) THEN
-    RAISE EXCEPTION '% must be a SECURITY DEFINER (fixed search_path, no PUBLIC EXECUTE) owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_registration_switch_definer', f;
-  END IF;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_notifier' THEN
+      GRANT EXECUTE ON FUNCTION public.notifier_personal_registration_on(uuid) TO momo_notifier;
+    END IF;
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_notifier') THEN
+      RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+    END IF;
+    IF pg_has_role(r, d, 'MEMBER') THEN
+      RAISE EXCEPTION 'runtime role % must not be a member of %', r, d;
+    END IF;
+  END LOOP;
 END $$;
+-- END registration-switch-definer-lockdown
 
 COMMIT;

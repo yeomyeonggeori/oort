@@ -501,7 +501,7 @@ last_tool_error_code text          -- 닫힌 코드(자유 서술 없음)
   - E1-3(oort가 넘길 수 있음)이 받는 쪽과 같은 「개인 연결 등록 멈춤」([ADR-0162](0162-external-agent-reception-agent-port.md) 증보 13)을 품어요. 같은 매크로(`personal_registration_hold_sql!`)를 쓰고, 스위치를 읽는 식만 넘겨요. 꺼진 동안 깨운 run은 끝나지 않아요(`queued`, 일감 `pending`).
   - 읽기 범위에 `workspace(id, settings)`가 더해지지만 notifier가 직접 읽지 않아요. 정의자 함수 `public.notifier_personal_registration_on(uuid)`가 그 공간의 허용 값(JSON `true`만 켜짐) **한 값**만 돌려줘요. SECURITY DEFINER · `search_path` 고정 · 소유자 `momo_registration_switch_definer`(NOLOGIN NOSUPERUSER NOBYPASSRLS, `workspace (id, settings)` 열 SELECT만, RLS를 그대로 타서 스위프의 테넌트 tx가 묶은 공간 행만 봐요) · 실행은 `momo_notifier`만(PUBLIC 회수). notifier의 `workspace` 열 권한은 `avatar_media_id` 그대로예요.
   - 다시 켜면 그 공간의 설정 감사 행(`workspace_setting.updated`, 키 이름만) 시각이 E1-5의 「다시 깨우기」처럼 T를 옮겨요(개인 연결만). 켠 직후 스위프가 먼저 돌아도 run은 끝나지 않고, 30분 창이 그때부터 새로 흘러요. `audit_log` SELECT는 이미 있는 권한이에요.
-  - 구현: 두 bootstrap 파일(같은 블록) · `momo-outbox` `gateway.rs` · `momo-agent` `woken.rs` · 시험 `woken_sweep_conformance_pg.rs` · `prod_role_conformance_pg.rs`.
+  - 구현: migration 237(역할 · 함수 · 소유자 넘김) · 표식 블록 `registration-switch-definer-lockdown`(migration과 두 bootstrap 파일에 같은 글) · `momo-outbox` `gateway.rs` · `momo-agent` `woken.rs` · 시험 `woken_sweep_conformance_pg.rs` · `prod_role_conformance_pg.rs`.
 
 **E8. 바뀌지 않는 것.**
 - D1-4의 `lease_abandoned`(2시간)·`unclaimed_expired`(24시간)와 그 값, 7일 유령 규칙
