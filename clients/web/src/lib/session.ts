@@ -914,6 +914,15 @@ export function currentAccount(): AccountPort {
   return portFor(currentSlot);
 }
 
+/**
+ * Any slot's own port (the same object `currentAccount` hands out for it). The
+ * idle-account checker (ADR-0227 D10) reads and rotates a slot this tab is not
+ * showing through it; the core pins every request to the slot's ledger origin.
+ */
+export function accountPortOf(slot: number): AccountPort {
+  return portFor(slot);
+}
+
 /** The tab's current slot (ADR-0227 D2). */
 export function getCurrentSlot(): number {
   return currentSlot;

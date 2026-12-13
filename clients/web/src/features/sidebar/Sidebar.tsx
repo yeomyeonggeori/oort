@@ -18,6 +18,7 @@ import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import type { WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
 import { copyTileServerAddress, leaveFromTile, signOutOfWorkspace, tileFocusTarget } from "./workspaceTileActions";
+import { useIdleWorkspaceStates } from "./useIdleWorkspaceStates";
 import {
   getCurrentSlot,
   getRailAccountsSnapshot,
@@ -314,6 +315,8 @@ export function Sidebar({
     getRailAccountsSnapshot,
     getRailAccountsSnapshot
   );
+  // 쉬는 워크스페이스의 안 읽은 표시(ADR-0227 D10 · #7200): 레일 타일의 배지와 낭독 이름이 읽는다.
+  const idleStateOf = useIdleWorkspaceStates();
   const resolvedWorkspaceName = workspaceQuery.data?.name;
   useEffect(() => {
     if (!resolvedWorkspaceName) return;
@@ -1018,6 +1021,7 @@ export function Sidebar({
           collapsed={railCollapsed}
           marks={railMarks}
           tileMenu={tileMenu}
+          idleStateOf={idleStateOf}
           footer={
             <div className="safe-area-bottom flex flex-col items-center gap-2">
               {/* 「업데이트」 알약의 작은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.

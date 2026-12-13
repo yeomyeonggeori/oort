@@ -1,6 +1,8 @@
 // =============================================================================
 import type { LocaleService } from "@momo/core/i18n";
 import { ACCOUNT_SLOT_MAX, type AccountState } from "@momo/core/lib/accountSet";
+import type { IdleCheckState } from "@momo/core/features/workspace/idleAccountCheck";
+import { idleWorkspaceMark, type DestinationMark } from "./sidebarBadge";
 // 워크스페이스 레일 타일의 표시 규칙 (검수 피드백 #4a-1 · 시안 5 K1 · #6657).
 //
 // The rail draws the WORKSPACE, not the person. The bug this repairs was a
@@ -114,6 +116,29 @@ export interface WorkspaceRailTileItem {
   readonly loading: boolean;
   readonly switching: boolean;
   readonly state: AccountState;
+  /**
+   * 쉬는 타일의 표지(ADR-0227 D10). 확인기의 상태를 넘긴 호출에서, 지금 · 전환 중이 아니고 정상인 타일에만 있다.
+   * 그 밖의 타일(지금 · 전환 중 · 다시 로그인 필요)과 상태를 넘기지 않은 호출에는 이 칸이 없다.
+   */
+  readonly mark?: DestinationMark;
+}
+
+/**
+ * 쉬는 타일의 낭독 이름: 「이름 + 상태」 한 문장(시안 5 K1 · #7166 키). 모름 · 불러오는 중 · 오류는 그 상태를
+ * 말하고, 「안 읽은 글 없음」은 확인이 끝나 수가 0일 때만이다(I-13). 문장의 뜻은 표지와 같은 판정에서 나온다.
+ */
+export function idleTileLabel(
+  formatMessage: LocaleService["formatMessage"],
+  name: string,
+  state: IdleCheckState
+): string {
+  if (state.kind === "unknown") return formatMessage("workspace.rail.idleUnknownLabel", { name });
+  if (state.kind === "loading") return formatMessage("workspace.rail.idleLoadingLabel", { name });
+  if (state.kind === "error") return formatMessage("workspace.rail.idleErrorLabel", { name });
+  const mark = idleWorkspaceMark(state);
+  if (mark.pill !== null) return formatMessage("workspace.rail.idleMentionsLabel", { name, count: mark.pill.count });
+  if (mark.dot !== null) return formatMessage("workspace.rail.idleUnreadLabel", { name });
+  return formatMessage("workspace.rail.idleClearLabel", { name });
 }
 
 /** 레일 표면의 네 상태 (범위 4: 빈 · 불러오는 중 · 오류 · 정상). */
@@ -147,6 +172,8 @@ export function buildWorkspaceRailTiles(
     readonly currentWorkspace: WorkspaceNameState;
     readonly currentWorkspaceId: string;
     readonly switchingSlot?: number | null;
+    /** 쉬는 칸의 확인 상태(확인기 `stateOf`). 없으면 타일은 예전 그대로다(표지 · 상태 문장 없음). */
+    readonly idleStateOf?: (slot: number) => IdleCheckState;
   }
 ): WorkspaceRailTileItem[] {
   const capped = input.accounts.slice(0, WORKSPACE_RAIL_MAX_TILES);
@@ -175,11 +202,18 @@ export function buildWorkspaceRailTiles(
       queryState,
       isLiveCurrent ? input.currentWorkspaceId : row.workspaceId
     );
+    // 쉬는 칸: 지금 · 전환 중 타일이 아니고 정상인 줄만. 지금이 된 칸은 같은 렌더에서 바로 빠진다(앞 수가 한 프레임도 서지 않게).
+    const idleState =
+      input.idleStateOf && !isCurrent && !isSwitching && row.slot !== input.currentSlot && row.state === "ok"
+        ? input.idleStateOf(row.slot)
+        : null;
     const label = isSwitching
       ? formatMessage("workspace.rail.switchingLabel", { name: base.label })
       : row.state === "reauth"
         ? formatMessage("workspace.rail.reauthLabel", { name: base.label })
-        : base.label;
+        : idleState !== null
+          ? idleTileLabel(formatMessage, base.label, idleState)
+          : base.label;
 
     return {
       slot: row.slot,
@@ -191,6 +225,7 @@ export function buildWorkspaceRailTiles(
       loading: base.loading || isSwitching,
       switching: isSwitching,
       state: row.state,
+      ...(idleState !== null ? { mark: idleWorkspaceMark(idleState) } : {}),
     };
   });
 }
