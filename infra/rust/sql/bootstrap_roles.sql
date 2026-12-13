@@ -2488,4 +2488,71 @@ BEGIN
 END $$;
 -- END registration-switch-definer-lockdown
 
+-- BEGIN model-key-ledger-unknown-close-lockdown (#7252; ADR-0147 증보 2026-12-02 D2 5 · 6 로18 ④).
+-- Identical in the model_key_ledger_unknown_close migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. A verified person closes one unknown attempt only through
+-- public.model_key_ledger_close_unknown(uuid, uuid, uuid, text, text, bigint): SECURITY DEFINER,
+-- search_path pinned, owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS role momo_key_ledger_definer, and
+-- executable only by momo_app (the worker roles, momo_key_ledger_worker included, hold no EXECUTE, so
+-- the automated path can never close an unknown amount). The definer gains column-only reads of who may
+-- close (workspace_membership, member, the owner of a personal key; zero secret columns) and column-only
+-- INSERT on audit_log. Idempotent and order-proof: a pass before the function exists does nothing.
+DO $$
+DECLARE
+  r text;
+  f text := 'public.model_key_ledger_close_unknown(uuid, uuid, uuid, text, text, bigint)';
+  runtime_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+    'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ];
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
+     WHERE pr.oid = to_regprocedure(f)
+       AND pr.prosecdef
+       AND pr.proconfig IS NOT NULL
+       AND 'search_path=pg_catalog, public, pg_temp' = ANY (pr.proconfig)
+       AND o.rolname = 'momo_key_ledger_definer'
+       AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION '% must be SECURITY DEFINER, search_path pinned, owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ledger_definer', f;
+  END IF;
+  REVOKE ALL ON TABLE public.workspace_membership, public.member, public.personal_provider_link,
+    public.audit_log FROM momo_key_ledger_definer;
+  GRANT SELECT (workspace_id, member_id, role) ON TABLE public.workspace_membership TO momo_key_ledger_definer;
+  GRANT SELECT (id, workspace_id, kind, status, deleted_at) ON TABLE public.member TO momo_key_ledger_definer;
+  GRANT SELECT (id, workspace_id, owner_member_id) ON TABLE public.personal_provider_link TO momo_key_ledger_definer;
+  GRANT INSERT (workspace_id, actor_member_id, action, target_type, target_id, run_id, detail)
+    ON TABLE public.audit_log TO momo_key_ledger_definer;
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute a
+     WHERE a.attrelid = 'public.personal_provider_link'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+       AND a.attname NOT IN ('id', 'workspace_id', 'owner_member_id')
+       AND has_column_privilege('momo_key_ledger_definer', a.attrelid, a.attnum, 'SELECT')
+  ) OR has_any_column_privilege('momo_key_ledger_definer', 'public.audit_log', 'SELECT') THEN
+    RAISE EXCEPTION 'momo_key_ledger_definer must read only id, workspace_id, owner_member_id of personal keys and no audit rows';
+  END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_app' THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+    END IF;
+  END LOOP;
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not execute %', f;
+  END IF;
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'role % EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END model-key-ledger-unknown-close-lockdown
+
 COMMIT;
