@@ -13,7 +13,11 @@ import { useQuery } from "@tanstack/react-query";
 import { uuidEq, type Channel } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
-import { requestWorkspaceSwitch } from "@/app/workspaceSwitch";
+import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwitch";
+import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
+import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
+import type { WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
+import { copyTileServerAddress, signOutOfWorkspace } from "./workspaceTileActions";
 import {
   getCurrentSlot,
   getRailAccountsSnapshot,
@@ -237,7 +241,9 @@ export function Sidebar({
    */
   listInRoute?: boolean;
 }) {
-  const { session, workspaceId, connStatus } = useSession();
+  const { session, workspaceId, connStatus, logout } = useSession();
+  // 레일 타일 메뉴의 「워크스페이스 나가기」 확인 창(#7173). 지금 타일에만 서는 항목이다.
+  const [leaveTile, setLeaveTile] = useState<{ slot: number; name: string } | null>(null);
   const navigate = useNavigate();
   const navRef = useRef<HTMLDivElement>(null);
   // 「작업」 한 줄(ADR-0202 D6). 선택은 `/work`의 어느 보기든 「작업」이다. 옛 팀 작업 탭은 목록
@@ -957,6 +963,21 @@ export function Sidebar({
     );
   }
 
+  const tileMenu: WorkspaceTileMenuActions = {
+    copyAddress: copyTileServerAddress,
+    openSettings: () => {
+      rememberSettingsOpener(document.querySelector<HTMLElement>('[data-testid="workspace-current"]'));
+      navigate("/settings?section=workspace");
+    },
+    signOut: (slot) => {
+      signOutOfWorkspace(slot, { session, logoutCurrent: () => logout() });
+    },
+    leave: (slot, name) => setLeaveTile({ slot, name }),
+    reauth: (slot, name) => {
+      beginWorkspaceReauth({ targetSlot: slot, targetLabel: name, fromSlot: railAccounts.currentSlot, fromSession: session });
+    },
+  };
+
   return (
     <>
       <div
@@ -990,6 +1011,7 @@ export function Sidebar({
           active={railActive}
           collapsed={railCollapsed}
           marks={railMarks}
+          tileMenu={tileMenu}
           footer={
             <div className="safe-area-bottom flex flex-col items-center gap-2">
               {/* 「업데이트」 알약의 작은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
@@ -1716,6 +1738,18 @@ export function Sidebar({
         />
       </div>
       <SidebarDrawerScrimLayer open={asDrawer && drawerOpen} onClose={closeDrawer} />
+      <LeaveWorkspaceDialog
+        open={leaveTile !== null}
+        onOpenChange={(next) => {
+          if (!next) setLeaveTile(null);
+        }}
+        workspaceId={workspaceId}
+        workspaceName={leaveTile?.name}
+        body={formatMessage("workspace.rail.leaveBody")}
+        onLeft={() => {
+          if (leaveTile) signOutOfWorkspace(leaveTile.slot, { session, logoutCurrent: () => logout() });
+        }}
+      />
     </>
   );
 }
