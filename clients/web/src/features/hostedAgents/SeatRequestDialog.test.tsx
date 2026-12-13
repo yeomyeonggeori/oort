@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { fireEvent, renderHook } from "@testing-library/react";
+import { fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -186,9 +186,9 @@ describe("채널에 추가 요청 창 (#7184)", () => {
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}><SessionProvider value={session}>{children}</SessionProvider></QueryClientProvider>);
     const { result } = renderHook(() => useOwnHostedSeatRequests(CONN), { wrapper });
-    await flush();
+    // 정해진 한 틱이 아니라 결과가 올 때까지 기다린다 — CI 부하에서는 한 틱 안에 쿼리가 끝나지 않는다(#7253).
+    await waitFor(() => expect(result.current.data).toEqual({ kind: "ok", requests: [] }));
     expect(api.own.mock.calls).toEqual([[WS, CONN]]);
-    expect(result.current.data).toEqual({ kind: "ok", requests: [] });
     expect(client.getQueryData(hostedSeatRequestsQueryKey(WS, ME, CONN))).toEqual({ kind: "ok", requests: [] });
   });
 });
