@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/api";
-import { fetchWithDeadline } from "../../lib/http";
+import { fetchWithDeadline, type HttpResponse } from "../../lib/http";
 import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
@@ -10,6 +10,12 @@ import {
   type SubscriptionHarnessWire,
 } from "./model";
 import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
+import {
+  parseHostedSeatList,
+  parseHostedSeatSend,
+  type HostedSeatListResult,
+  type HostedSeatSendResult,
+} from "./seatRequest";
 
 // =============================================================================
 // REST client for hosted agent connections (ADR-0162 HAP-E3, openapi `agents`).
@@ -27,6 +33,8 @@ import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
 //   DELETE …/{id}/doorbell                                                  unregister doorbell
 //   GET/PUT/DELETE …/{id}/dm-approvals[/{channel}]                          1:1 DM 승인 (#2915)
 //   GET  /v1/workspaces/{ws}/channels/{channel}/agent-dm-delivery           DM 전달 상태 (#2891)
+//   POST …/{id}/seat-requests                                               채널 앉히기 요청 (R91)
+//   GET  …/{id}/seat-requests                                               내 앉히기 요청 (R97)
 //
 // 아래 셋은 HAP-UX2(#1362)가 열었다. 앞선 다섯과 한 파일에 사는 이유는 자격증명
 // 경계가 같기 때문이다 — 다만 방향이 반대다: 앞의 셋이 원문을 **받아** 오는 반면
@@ -509,4 +517,49 @@ export async function ringHostedDoorbell(
     throw new WireShapeError();
   }
   return { requestedAtMs, nextAllowedAtMs };
+}
+
+// ---- 채널 앉히기 요청 (ADR-0162 증보 13 PX2 · ADR-0229 R91 · R97) ------------
+// 둘 다 던지지 않고 닫힌 결과(`./seatRequest`)를 돌려준다. 201 · 200 을 가르려고 응답을
+// 그대로 받는다. 비밀값은 없지만 이 파일의 규율대로 `no-store`, 로그 0.
+
+/** 웹 · 폰의 연결 목록 key 와 글자 그대로 같다. 훅은 각 클라이언트가 둔다(ADR-0137 D3). */
+export function hostedConnectionsQueryKey(workspaceId: string) {
+  return ["hosted-agents", "connections", workspaceId] as const;
+}
+
+/** 답이 부르는 사람마다 다르다(자기 요청만) — 그래서 멤버 id 도 key 에 든다. */
+export function hostedSeatRequestsQueryKey(workspaceId: string, memberId: string, connectionId: string) {
+  return ["hosted-agents", "seat-requests", workspaceId, memberId, connectionId] as const;
+}
+
+async function seatExchange(path: string, init: RequestInit): Promise<HttpResponse | null> {
+  const headers = new Headers({ "Content-Type": "application/json", Accept: "application/json" });
+  try {
+    const bound = bindCredential();
+    if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
+    return await fetchWithDeadline(credentialUrl(bound, path), { ...init, cache: "no-store", headers });
+  } catch {
+    return null;
+  }
+}
+
+/** POST …/seat-requests, 본문은 `{channelId}` 하나. */
+export async function requestHostedAgentSeat(
+  workspaceId: string,
+  connectionId: string,
+  channelId: string
+): Promise<HostedSeatSendResult> {
+  const path = `${connection(workspaceId, connectionId)}/seat-requests`;
+  const res = await seatExchange(path, { method: "POST", body: JSON.stringify({ channelId }) });
+  return res === null ? { kind: "failed" } : parseHostedSeatSend(res.status, res.jsonOrNull(), channelId);
+}
+
+/** GET …/seat-requests — 새것부터 최대 50줄. */
+export async function listOwnHostedAgentSeatRequests(
+  workspaceId: string,
+  connectionId: string
+): Promise<HostedSeatListResult> {
+  const res = await seatExchange(`${connection(workspaceId, connectionId)}/seat-requests`, { method: "GET" });
+  return res === null ? { kind: "failed" } : parseHostedSeatList(res.status, res.jsonOrNull(), connectionId);
 }
