@@ -87,7 +87,8 @@ pub const ALLOWED_TAG_FLAGS: &[&str] = &[
     "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}", // Wales (gbwls)
 ];
 
-/// Process-wide value-less counter incremented whenever
+/// Process-wide value-less counter (also emitted as the `momo_metric` tracing event
+/// `channel_icon_read_rejected`, #6633) incremented whenever
 /// [`decode_channel_icon_column`] drops a stored `channel.icon` value that
 /// fails closed-set validation (#6599, #6575 review Low). Carries no raw value
 /// or channel identifier.
@@ -657,6 +658,12 @@ pub fn parse_channel_icon_json(raw: &Value) -> Result<ChannelIcon, ChannelIconIn
     Ok(icon)
 }
 
+/// Reach (#6633): on a database that carries the `channel_icon_valid_ck` constraint
+/// (#6599) the `Err` branch below is **unreachable** through normal writes — the
+/// constraint already refuses the same lock/key/shield look-alikes and off-list tag
+/// flags. It stays as the read-side defence for rows written before the constraint
+/// existed or on a database that has not applied it yet, so it is the only guard there.
+///
 /// Decode and re-validate a stored `channel.icon` (`jsonb NULL`) column through
 /// the exact same closed-set parser used on writes ([`parse_channel_icon_json`]).
 ///
@@ -671,7 +678,16 @@ pub fn decode_channel_icon_column(raw: Option<Value>) -> Option<ChannelIcon> {
     match parse_channel_icon_json(&value) {
         Ok(icon) => Some(icon),
         Err(_) => {
-            CHANNEL_ICON_READ_REJECTED_COUNT.fetch_add(1, Ordering::Relaxed);
+            let total = CHANNEL_ICON_READ_REJECTED_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+            // The one operator-visible signal (#6633): a structured event with a stable
+            // `metric` field a log pipeline counts. Value-less on purpose — no raw icon,
+            // channel id or workspace id, so the line can never leak what it dropped.
+            tracing::warn!(
+                target: "momo_metric",
+                metric = "channel_icon_read_rejected",
+                process_total = total,
+                "a stored channel icon failed closed-set validation and was read as absent"
+            );
             None
         }
     }
