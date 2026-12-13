@@ -133,5 +133,9 @@
   "workItems.picker.meBadge": "Tú",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.nav.menuHint": "Ve el trabajo por planificado, en curso y hecho.",
+  "workItems.empty.team": "Tu equipo no tiene trabajos.",
+  "workItems.create.titleField": "Título",
+  "workItems.create.failed": "No se pudo crear el trabajo."
 }
