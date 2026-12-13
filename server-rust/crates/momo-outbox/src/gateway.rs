@@ -380,12 +380,33 @@ macro_rules! teammate_call_stop_sql {
 /// not handed over while it is off. Only the claim predicate embeds it, never the closing UPDATE
 /// ([`close_teammate_call_refused_jobs_in_tx`]): a held job stays `pending`, its run untouched,
 /// and is delivered once the switch is back on.
+///
+/// #7144: the one argument is the SQL that reads the switch (TRUE = on). The claim passes
+/// nothing and reads the row itself; the woken verdict ([`lock_woken_job_facts_in_tx`]) runs as
+/// `momo_notifier`, which may not read `workspace.settings`, so it passes
+/// `notifier_registration_switch_sql!()` — the same hold, one definer-function value.
 macro_rules! personal_registration_hold_sql {
     () => {
-        "(ca.personal_external_owner_id IS NOT NULL \
-          AND NOT COALESCE((SELECT ws.settings -> 'member_personal_hosted_connections' \
-                                   = 'true'::jsonb \
-                              FROM workspace ws WHERE ws.id = ca.workspace_id), false))"
+        personal_registration_hold_sql!(
+            "(SELECT ws.settings -> 'member_personal_hosted_connections' = 'true'::jsonb \
+                FROM workspace ws WHERE ws.id = ca.workspace_id)"
+        )
+    };
+    ($($switch_on:tt)+) => {
+        concat!(
+            "(ca.personal_external_owner_id IS NOT NULL AND NOT COALESCE(",
+            $($switch_on)+,
+            ", false))"
+        )
+    };
+}
+
+/// #7144 (ADR-0200 증보 3 E7 증보): the switch read the notifier's verdict passes to
+/// [`personal_registration_hold_sql`]. A SECURITY DEFINER function (`infra/rust/sql/`
+/// bootstrap files) that returns that one value; only `momo_notifier` may execute it.
+macro_rules! notifier_registration_switch_sql {
+    () => {
+        "public.notifier_personal_registration_on(ca.workspace_id)"
     };
 }
 
@@ -1292,7 +1313,8 @@ pub struct WokenJobFacts {
 /// [`WokenJobFacts`]. `$connection_id` is the agent's ACTIVE hosted connection.
 ///
 /// The "claimable by oort" arm is [`CLAIMABLE_JOB_PREDICATE`]'s clauses spelled out once
-/// more — same macro for the trial stop (`trial_members_stop_sql!`), same
+/// more — same macro for the trial stop (`trial_members_stop_sql!`) and the registration hold
+/// (`personal_registration_hold_sql!`, its switch read through the definer function, #7144), same
 /// `hosted_connection_channel_ids`, same scope — without the `token` join. The notifier
 /// role has no `token` grant (ADR-0200 증보 3 E7), which is the same decision.
 pub async fn lock_woken_job_facts_in_tx(
@@ -1329,7 +1351,8 @@ pub async fn lock_woken_job_facts_in_tx(
                    SELECT 1 FROM agent ca \
                     WHERE ca.workspace_id = o.workspace_id \
                       AND ca.member_id = o.partition_key \
-                      AND ", teammate_call_stop_sql!(), " \
+                      AND (", teammate_call_stop_sql!(), " \
+                           OR ", personal_registration_hold_sql!(notifier_registration_switch_sql!()), ") \
                  ) \
                  AND EXISTS ( \
                    SELECT 1 FROM member m \
