@@ -55,7 +55,9 @@ use momo_provider_probe::{
     HttpModelVaultSealClient, ModelVaultSealClient, DEFAULT_VAULT_SEAL_TIMEOUT,
 };
 use momo_server::config::SettingsConfig;
-use momo_server::routes::provider_link::MODEL_VAULT_SEALER_UNAVAILABLE_CODE;
+use momo_server::routes::provider_link::{
+    MODEL_VAULT_MASK_MISSING, MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+};
 use momo_server::AppState;
 use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, decrypt_personal_link_for_vault,
@@ -1414,4 +1416,225 @@ async fn switch_on_creates_v2_envelopes_for_all_three_paths_and_worker_opens_the
     assert_zero_canaries_in_db_audit_and_queues(&su, &v2_canaries).await;
 
     clear_tables(&su).await;
+}
+
+/// #7235 (ADR-0228 D4 금1 ②-2a): with **no master key in the API**, the team-key reads answer from
+/// the masked state the worker recorded at seal time; a row with no recorded state reads as
+/// "needs check" (still no master, so nothing can have been opened); saving again records it;
+/// and the new columns stay behind the `provider_link` operator RLS policy.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, "mask-7235").await;
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        installation_id: Some(INSTALLATION_ID.to_string()),
+        master_key_ref: MASTER_KEY_REF.to_string(),
+        wrap_generation: 1,
+    };
+    let worker = build_worker(
+        worker_pool,
+        Arc::new(MockChatProvider::echo()),
+        vault_cfg.clone(),
+    );
+    let (door_origin, _door_state) = spawn_door_from_worker(&worker).await;
+    let client = Arc::new(
+        HttpModelVaultSealClient::new(
+            &door_origin,
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .expect("seal client"),
+    );
+    let api_base =
+        boot_api_with_sealer(app_pool.clone(), &fx.email, None, vault_cfg, Some(client)).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &api_base, fx.workspace, &fx.email).await;
+
+    const PRIMARY_SECRET: &str = concat!("sk", "-", "CANARY_READ_7235_4321");
+    const FALLBACK_SECRET: &str = concat!("sk", "-", "CANARY_READ_7235_8765");
+    let put = |path: &'static str, body: Value| {
+        let (http, token, api_base) = (http.clone(), token.clone(), api_base.clone());
+        async move {
+            let r = http
+                .put(format!("{api_base}{path}"))
+                .bearer_auth(&token)
+                .json(&body)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(r.status().as_u16(), 200, "PUT {path}");
+        }
+    };
+    let get = |path: &'static str| {
+        let (http, token, api_base) = (http.clone(), token.clone(), api_base.clone());
+        async move {
+            let r = http
+                .get(format!("{api_base}{path}"))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(
+                r.status().as_u16(),
+                200,
+                "GET {path} answers without a master"
+            );
+            let text = r.text().await.unwrap();
+            for canary in [PRIMARY_SECRET, FALLBACK_SECRET, MASTER_KEY] {
+                assert!(!text.contains(canary), "GET {path} leaked a secret");
+            }
+            serde_json::from_str::<Value>(&text).unwrap()
+        }
+    };
+    let primary = json!({"baseUrl": "https://primary-7235.example.com/v1", "bearer": PRIMARY_SECRET, "format": "openai"});
+    put("/v1/provider/link", primary.clone()).await;
+    put(
+        "/v1/provider/link/chain",
+        json!({"entries": [{"position": 1, "baseUrl": "https://fallback-7235.example.com/v1",
+            "bearer": FALLBACK_SECRET, "mode": "external-hermes", "enabled": true}]}),
+    )
+    .await;
+
+    // Positive: both reads answer from the recorded masked state.
+    let link = get("/v1/provider/link").await;
+    assert_eq!(link["bearerConfigured"], json!(true), "{link}");
+    assert_eq!(link["bearerLast4"], json!("4321"), "{link}");
+    assert_eq!(link["availability"], json!("available"), "{link}");
+    let chain = get("/v1/provider/link/chain").await;
+    assert_eq!(chain["entries"][0]["bearerLast4"], json!("4321"), "{chain}");
+    assert_eq!(chain["entries"][1]["bearerLast4"], json!("8765"), "{chain}");
+    assert_eq!(
+        chain["entries"][1]["bearerUnavailable"],
+        json!(false),
+        "{chain}"
+    );
+    assert_eq!(chain["attemptableCount"], json!(2), "{chain}");
+    let stored: (Option<String>, Option<String>, Option<bool>) =
+        sqlx::query_as("SELECT bearer_kind, bearer_last4, bearer_unsafe FROM provider_link")
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(
+        stored,
+        (Some("bearer".into()), Some("4321".into()), Some(false))
+    );
+
+    // Re-saving the chain without a bearer (disable a hop) keeps its key and its recorded tail.
+    put(
+        "/v1/provider/link/chain",
+        json!({"entries": [{"position": 1, "baseUrl": "https://fallback-7235.example.com/v1",
+            "mode": "external-hermes", "enabled": false}]}),
+    )
+    .await;
+    let chain = get("/v1/provider/link/chain").await;
+    assert_eq!(chain["entries"][1]["enabled"], json!(false), "{chain}");
+    assert_eq!(chain["entries"][1]["bearerLast4"], json!("8765"), "{chain}");
+    assert_eq!(chain["attemptableCount"], json!(1), "{chain}");
+    put(
+        "/v1/provider/link/chain",
+        json!({"entries": [{"position": 1, "baseUrl": "https://fallback-7235.example.com/v1",
+            "mode": "external-hermes", "enabled": true}]}),
+    )
+    .await;
+
+    // The new columns sit behind the operator policy: another workspace's plain tenant session
+    // (and this one's) sees 0 rows; only the operator GUC shows them.
+    for workspace in [Uuid::new_v4(), fx.workspace] {
+        let mut tx = app_pool.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(workspace.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        for table in ["provider_link", "provider_link_chain"] {
+            let seen: i64 = sqlx::query_scalar(&format!(
+                "SELECT count(*) FROM {table} WHERE bearer_last4 IS NOT NULL"
+            ))
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            assert_eq!(seen, 0, "{table} masked state visible to a tenant session");
+        }
+        sqlx::query("SELECT set_config('app.provider_link_admin', 'on', true)")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let seen: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM provider_link WHERE bearer_last4 IS NOT NULL")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(seen, 1, "the operator GUC shows the recorded masked state");
+        tx.rollback().await.unwrap();
+    }
+
+    // A row sealed before migration 238 has no masked state: "needs check", nothing attemptable.
+    for table in ["provider_link", "provider_link_chain"] {
+        sqlx::query(&format!(
+            "UPDATE {table} SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL"
+        ))
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+    let link = get("/v1/provider/link").await;
+    assert_eq!(link["configured"], json!(true), "{link}");
+    assert_eq!(link["bearerConfigured"], json!(false), "{link}");
+    assert_eq!(link["bearerLast4"], Value::Null, "{link}");
+    assert_eq!(
+        link["diagnostics"],
+        json!([MODEL_VAULT_MASK_MISSING]),
+        "{link}"
+    );
+    let chain = get("/v1/provider/link/chain").await;
+    assert_eq!(
+        chain["entries"][0]["source"],
+        json!("provider_link"),
+        "{chain}"
+    );
+    assert_eq!(
+        chain["entries"][0]["bearerUnavailable"],
+        json!(true),
+        "{chain}"
+    );
+    assert_eq!(
+        chain["entries"][1]["bearerUnavailable"],
+        json!(true),
+        "{chain}"
+    );
+    assert_eq!(chain["attemptableCount"], json!(0), "{chain}");
+
+    // An envelope format this build does not know is closed on read even with a recorded masked
+    // state: no tail, nothing attemptable, never the env or a fallback hop instead.
+    for table in ["provider_link", "provider_link_chain"] {
+        sqlx::query(&format!(
+            "UPDATE {table} SET envelope_format = 9, bearer_ciphertext = NULL, \
+                    sealed_envelope = '\\x01'::bytea, \
+                    bearer_kind = 'bearer', bearer_last4 = '7235', bearer_unsafe = false"
+        ))
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+    let link = get("/v1/provider/link").await;
+    assert_eq!(link["source"], json!("database"), "{link}");
+    assert_eq!(link["bearerConfigured"], json!(false), "{link}");
+    assert_eq!(link["bearerLast4"], Value::Null, "{link}");
+    assert_eq!(link["availability"], json!("unavailable"), "{link}");
+    let chain = get("/v1/provider/link/chain").await;
+    assert_eq!(chain["entries"][0]["bearerLast4"], Value::Null, "{chain}");
+    assert_eq!(chain["entries"][1]["bearerLast4"], Value::Null, "{chain}");
+    assert_eq!(chain["attemptableCount"], json!(0), "{chain}");
+
+    // Saving the key again records its masked state.
+    put("/v1/provider/link", primary).await;
+    assert_eq!(get("/v1/provider/link").await["bearerLast4"], json!("4321"));
 }
