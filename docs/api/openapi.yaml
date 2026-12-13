@@ -8524,13 +8524,15 @@ paths:
         `member_personal_hosted_connections` (absent = off) — so an entry this answer opens is not
         refused by the create for either reason. The switch itself, who set it and when are not
         part of it. A guest, an agent credential and another workspace are refused (403).
+        #7247: `oauthAvailable` is the caller's own answer to "can the connect door offer the
+        address (OAuth) arm" — the door reads it here, not from the admin connection list.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       responses:
         "200":
-          description: The one value.
+          description: The caller's value, and the optional OAuth cell.
           content:
             application/json:
               schema:
@@ -8539,6 +8541,14 @@ paths:
                 required: [canRegister]
                 properties:
                   canRegister: {type: boolean}
+                  oauthAvailable:
+                    type: boolean
+                    enum: [true]
+                    description: >
+                      ADR-0162 증보 11 P2 · 증보 14 EN3. Present (true) only when canRegister is
+                      true, this server's OAuth arm is open and the personal create takes
+                      authMode oauth; omitted otherwise. The admin list's own oauthAvailable is
+                      unchanged (owner/admin only).
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
