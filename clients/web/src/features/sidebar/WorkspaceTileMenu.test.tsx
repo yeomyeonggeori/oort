@@ -23,7 +23,14 @@ const session = vi.hoisted(() => ({
 
 vi.mock("@/features/workspace/useAddWorkspace", () => ({ useOpenAddWorkspace: () => () => undefined }));
 vi.mock("./useWorkspaceAvatar", () => ({ useWorkspaceAvatar: () => undefined }));
+const leaveCurrent = vi.hoisted(() => vi.fn(async () => ({ memberId: "m", status: "left" })));
+const leaveInSlot = vi.hoisted(() => vi.fn(async () => ({ memberId: "m", status: "left" })));
+vi.mock("@momo/core/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
+  leaveWorkspace: leaveCurrent,
+}));
 vi.mock("@/lib/session", () => ({
+  leaveWorkspaceInSlot: leaveInSlot,
   getCurrentSlot: () => session.current,
   getAccountLedger: () => ({ version: 1, rows: session.rows, lastSlot: session.current }),
   forgetAccount: (slot: number) => {
@@ -42,7 +49,7 @@ vi.mock("@/app/workspaceSwitch", () => ({
   },
 }));
 
-const { signOutOfWorkspace, tileServerAddress } = await import("./workspaceTileActions");
+const { leaveFromTile, signOutOfWorkspace, tileServerAddress } = await import("./workspaceTileActions");
 
 const FROM = { member: { id: "m1" } } as unknown as LoginResponse;
 
@@ -111,10 +118,26 @@ describe("타일 메뉴의 항목 (시안 5 K2 · ADR-0227 D7)", () => {
     expect(menuItems(2)).toEqual(["Sign in again", "Sign out of 제품본부"]);
   });
 
-  it("보고 있지 않은 타일에는 설정 · 나가기가 서지 않는다(그 칸의 자격으로 보낼 길이 아직 없다)", () => {
-    const view = rail({ accounts: accounts(1), tileMenu: actions() });
+  it("보고 있지 않은 타일도 넷이고(#7188), 설정 · 나가기는 그 칸 번호로 넘긴다", () => {
+    const a = actions();
+    const view = rail({ accounts: accounts(1), tileMenu: a });
     fireEvent.contextMenu(view.getByTestId("workspace-tile-3"));
-    expect(menuItems(3)).toEqual(["Copy server address", "Sign out of 플랫폼실"]);
+    expect(menuItems(3)).toEqual(["Copy server address", "Workspace settings", "Sign out of 플랫폼실", "Leave workspace"]);
+    fireEvent.click(within(document.body).getByText("Workspace settings"));
+    fireEvent.contextMenu(view.getByTestId("workspace-tile-3"));
+    fireEvent.click(within(document.body).getByText("Leave workspace"));
+    expect(a.log).toEqual(["settings:3", "leave:3:플랫폼실"]);
+  });
+
+  it("나가기 쓰기: 쉬는 칸은 그 칸의 자격으로만(지금 칸의 leaveWorkspace 0), 지금 칸은 지금 자격으로만(대조)", async () => {
+    leaveCurrent.mockClear();
+    leaveInSlot.mockClear();
+    await leaveFromTile(3, "ws-current");
+    expect(leaveInSlot.mock.calls).toEqual([[3]]);
+    expect(leaveCurrent).not.toHaveBeenCalled();
+    await leaveFromTile(1, "ws-current");
+    expect(leaveCurrent.mock.calls).toEqual([["ws-current"]]);
+    expect(leaveInSlot).toHaveBeenCalledTimes(1);
   });
 
   it("로그아웃은 확인 창 없이 바로 그 칸을 넘기고, 나가기는 이름과 함께 확인으로 넘긴다", () => {
@@ -169,6 +192,25 @@ describe("부르는 길과 초점", () => {
     expect({ tag: tile.tagName, cls: tile.className, html: tile.innerHTML }).toEqual(plainShape);
     fireEvent.contextMenu(tile);
     expect(menuItems(1)).toEqual(["Copy server address", "Workspace settings", "Sign out of 디자인팀", "Leave workspace"]);
+  });
+
+  it("타일이 하나일 때도 Tab이 닿고 Shift+F10으로 열리며 Esc 뒤 초점이 돌아온다 — 더해지는 것은 초점뿐(#7188)", async () => {
+    const plain = rail({ accounts: [accounts(1)[0]!] });
+    // 대조: 메뉴가 없으면 초점을 받지 않는다(그리는 모양은 위 시험이 같다고 본다).
+    expect(plain.getByTestId("workspace-current").getAttribute("tabindex")).toBeNull();
+    plain.unmount();
+    const view = rail({ accounts: [accounts(1)[0]!], tileMenu: actions() });
+    const tile = view.getByTestId("workspace-current");
+    expect(tile.tabIndex).toBe(0);
+    expect(tile.className.split(" ")).toContain("focus-visible:focus-ring");
+    tile.focus();
+    fireEvent.keyDown(tile, { key: "F10", shiftKey: true });
+    const menu = document.querySelector('[data-testid="workspace-tile-menu-1"]') as HTMLElement | null;
+    expect(menu).not.toBeNull();
+    await act(async () => {
+      fireEvent.keyDown(menu!, { key: "Escape" });
+    });
+    await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workspace-current")));
   });
 });
 

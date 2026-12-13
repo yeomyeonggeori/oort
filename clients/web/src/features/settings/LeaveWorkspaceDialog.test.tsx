@@ -22,7 +22,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
 
 const logout = vi.fn();
 
-function Harness({ onLeft, withTile = false }: { onLeft?: () => void; withTile?: boolean }) {
+function Harness({ onLeft, withTile = false, send }: { onLeft?: () => void; withTile?: boolean; send?: () => Promise<unknown> }) {
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -39,12 +39,13 @@ function Harness({ onLeft, withTile = false }: { onLeft?: () => void; withTile?:
         opener={withTile ? tileFocusTarget(2) : null}
         body="Rail body sentence"
         onLeft={onLeft}
+        send={send}
       />
     </>
   );
 }
 
-function mount(props: { onLeft?: () => void; withTile?: boolean }) {
+function mount(props: { onLeft?: () => void; withTile?: boolean; send?: () => Promise<unknown> }) {
   const member: Member = { id: "u", workspaceId: "w", kind: "human", displayName: "Member", handle: "k" };
   const session: SessionContextValue = {
     session: { accessToken: "a", refreshToken: "r", member, realtimeWebSocketUrl: "wss://example.test/ws" },
@@ -94,6 +95,26 @@ describe("LeaveWorkspaceDialog — 레일 타일 메뉴의 갈래", () => {
     const view = mount({});
     fireEvent.click(view.getByTestId("workspace-leave-dialog-confirm"));
     await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+  });
+
+  it("쉬는 칸의 쓰기(send)를 넘기면 그것만 보낸다: 성공이면 onLeft 1 · 지금 칸 leaveWorkspace 0 (#7188)", async () => {
+    const onLeft = vi.fn();
+    const send = vi.fn(async () => ({ memberId: "u", status: "left" }));
+    const view = mount({ onLeft, send });
+    fireEvent.click(view.getByTestId("workspace-leave-dialog-confirm"));
+    await waitFor(() => expect(onLeft).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(leaveWorkspace).not.toHaveBeenCalled();
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it("쉬는 칸의 쓰기가 마지막 소유자 409면 onLeft 0 · 로그아웃 0이고 까닭을 말한다 (#7188)", async () => {
+    const onLeft = vi.fn();
+    const view = mount({ onLeft, send: () => Promise.reject(new ApiError(409, "last owner")) });
+    fireEvent.click(view.getByTestId("workspace-leave-dialog-confirm"));
+    await waitFor(() => expect(view.queryByTestId("workspace-leave-dialog-last-owner")).not.toBeNull());
+    expect(onLeft).not.toHaveBeenCalled();
+    expect(logout).not.toHaveBeenCalled();
   });
 
   it("취소로 닫으면 초점이 그 타일로 돌아온다", async () => {

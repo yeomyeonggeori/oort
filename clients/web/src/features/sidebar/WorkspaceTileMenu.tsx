@@ -23,7 +23,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // Radix의 충돌 처리(`collisionPadding`)가 좁은 창 안에 둔다.
 // =============================================================================
 
-/** 메뉴를 받는 쪽(셸). 지금 타일이 아닌 칸에는 설정 · 나가기가 오지 않는다(`current`). */
+/** 메뉴를 받는 쪽(셸). 설정 · 나가기는 쉬는 칸에도 선다 — 설정은 그 칸으로 전환한 뒤, 나가기는 그 칸의 자격으로(#7188). */
 export interface WorkspaceTileMenuActions {
   copyAddress(slot: number): Promise<boolean>;
   openSettings(slot: number): void;
@@ -36,7 +36,6 @@ export function WorkspaceTileMenu({
   children,
   slot,
   name,
-  current,
   reauth,
   actions,
   onAnnounce,
@@ -47,7 +46,6 @@ export function WorkspaceTileMenu({
   slot: number;
   /** 상태 꼬리 없는 워크스페이스 이름. */
   name: string;
-  current: boolean;
   reauth: boolean;
   /** 없으면 메뉴 없이 타일만 그린다. */
   actions?: WorkspaceTileMenuActions;
@@ -110,15 +108,13 @@ export function WorkspaceTileMenu({
               <Copy className="size-4" aria-hidden="true" />
               {formatMessage("workspace.serverAddress.copyName")}
             </ContextMenuItem>
-            {current && (
-              <ContextMenuItem
-                data-testid="workspace-tile-menu-settings"
-                onSelect={handOff(() => actions.openSettings(slot))}
-              >
-                <SlidersHorizontal className="size-4" aria-hidden="true" />
-                {formatMessage("workspace.menu.settings")}
-              </ContextMenuItem>
-            )}
+            <ContextMenuItem
+              data-testid="workspace-tile-menu-settings"
+              onSelect={handOff(() => actions.openSettings(slot))}
+            >
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              {formatMessage("workspace.menu.settings")}
+            </ContextMenuItem>
           </>
         )}
         <ContextMenuSeparator />
@@ -129,7 +125,7 @@ export function WorkspaceTileMenu({
           <LogOut className="size-4" aria-hidden="true" />
           {formatMessage("workspace.rail.signOutOf", { name })}
         </ContextMenuItem>
-        {!reauth && current && (
+        {!reauth && (
           <ContextMenuItem
             tone="danger"
             data-testid="workspace-tile-menu-leave"
