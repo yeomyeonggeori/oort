@@ -1,4 +1,5 @@
 import type { LoginResponse } from "@momo/core/lib/api";
+import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { requestWorkspaceSwitch, retireSwitchOrigin } from "@/app/workspaceSwitch";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { forgetAccount, getAccountLedger, getCurrentSlot } from "@/lib/session";
@@ -85,4 +86,20 @@ export function summonTileMenu(tile: HTMLElement): void {
       clientY: Math.round(rect.bottom),
     })
   );
+}
+
+/**
+ * 메뉴에서 연 확인 창(나가기)이 닫힐 때 초점이 돌아갈 자리: 그 칸의 타일(#7173 r1 M4). 닫히는 순간에 DOM을 다시 읽어
+ * 타일이 사라졌으면(나간 뒤) 돌려주지 않는다. 하나뿐인 타일(span)은 초점을 못 받아 `data-workspace-slot`이 없다.
+ */
+export function tileFocusTarget(slot: number): DialogFocusTarget {
+  const find = () => document.querySelector<HTMLElement>(`[data-workspace-slot="${slot}"]`);
+  return {
+    get isConnected() {
+      return find()?.isConnected ?? false;
+    },
+    focus(options?: FocusOptions) {
+      find()?.focus(options);
+    },
+  };
 }

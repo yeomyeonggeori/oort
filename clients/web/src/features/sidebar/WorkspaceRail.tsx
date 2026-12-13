@@ -200,9 +200,11 @@ export function WorkspaceRail({
                         : `workspace-tile-${item.slot}`
                     }
                     onFocus={() => setFocusedSlot(item.slot)}
-                    onClick={(event) =>
-                      onSelectSlot?.(item.slot, item.name, event.detail === 0)
-                    }
+                    onClick={(event) => {
+                      // 길게 눌러 메뉴를 연 손가락을 뗄 때의 클릭은 전환이 아니다(#7173 r1 M3): 그 순간 이 타일의 메뉴가 열려 있다.
+                      if (event.currentTarget.getAttribute("data-state") === "open") return;
+                      onSelectSlot?.(item.slot, item.name, event.detail === 0);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();

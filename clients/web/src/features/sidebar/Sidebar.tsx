@@ -17,7 +17,7 @@ import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwi
 import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import type { WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
-import { copyTileServerAddress, signOutOfWorkspace } from "./workspaceTileActions";
+import { copyTileServerAddress, signOutOfWorkspace, tileFocusTarget } from "./workspaceTileActions";
 import {
   getCurrentSlot,
   getRailAccountsSnapshot,
@@ -1745,6 +1745,7 @@ export function Sidebar({
         }}
         workspaceId={workspaceId}
         workspaceName={leaveTile?.name}
+        opener={leaveTile ? tileFocusTarget(leaveTile.slot) : null}
         body={formatMessage("workspace.rail.leaveBody")}
         onLeft={() => {
           if (leaveTile) signOutOfWorkspace(leaveTile.slot, { session, logoutCurrent: () => logout() });

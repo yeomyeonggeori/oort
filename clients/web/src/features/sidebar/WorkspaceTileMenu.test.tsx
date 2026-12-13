@@ -2,7 +2,7 @@
 
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { LoginResponse } from "@momo/core/lib/api";
 import { WorkspaceRail } from "./WorkspaceRail";
@@ -150,6 +150,11 @@ describe("부르는 길과 초점", () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
       expect(document.querySelector('[role="menu"]')).toBeNull();
+      // Radix가 닫힘 초점을 늦게(FocusScope 언마운트 뒤 타이머) 돌린다: 끝 상태를 기다리고, 그 뒤 빼앗기지 않는지 한 번 더 본다.
+      await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workspace-tile-2")));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
       expect(document.activeElement).toBe(view.getByTestId("workspace-tile-2"));
     }
   });
@@ -164,6 +169,47 @@ describe("부르는 길과 초점", () => {
     expect({ tag: tile.tagName, cls: tile.className, html: tile.innerHTML }).toEqual(plainShape);
     fireEvent.contextMenu(tile);
     expect(menuItems(1)).toEqual(["Copy server address", "Workspace settings", "Sign out of 디자인팀", "Leave workspace"]);
+  });
+});
+
+describe("길게 누르기 (#7173 r1 M3)", () => {
+  it("터치로 길게 누르면 메뉴가 열리고, 손을 뗄 때의 클릭은 전환을 부르지 않는다(대조: 짧게 누르면 전환)", async () => {
+    vi.useFakeTimers();
+    try {
+      const onSelectSlot = vi.fn();
+      const view = render(
+        <MemoryRouter>
+          <WorkspaceRail
+            workspace={{ name: "디자인팀", isPending: false, isError: false }}
+            workspaceId="00000000-0000-7000-8000-000000000001"
+            accounts={accounts(1)}
+            currentSlot={1}
+            active={null}
+            onSelectSlot={onSelectSlot}
+            tileMenu={actions()}
+          />
+        </MemoryRouter>
+      );
+      const tile = view.getByTestId("workspace-tile-2");
+      fireEvent.pointerDown(tile, { pointerType: "touch", button: 0, clientX: 10, clientY: 10 });
+      await act(async () => {
+        vi.advanceTimersByTime(800);
+      });
+      expect(document.querySelector('[data-testid="workspace-tile-menu-2"]')).not.toBeNull();
+      fireEvent.pointerUp(tile, { pointerType: "touch", button: 0 });
+      fireEvent.click(tile, { detail: 1 });
+      expect(onSelectSlot).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.keyDown(document.querySelector('[data-testid="workspace-tile-menu-2"]')!, { key: "Escape" });
+        vi.advanceTimersByTime(50);
+      });
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+      fireEvent.click(view.getByTestId("workspace-tile-3"), { detail: 1 });
+      expect(onSelectSlot).toHaveBeenCalledWith(3, "플랫폼실", false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
