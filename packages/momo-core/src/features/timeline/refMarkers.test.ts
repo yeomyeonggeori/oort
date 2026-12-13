@@ -46,10 +46,10 @@ describe("splitRefMarkers — E1 grammar", () => {
 });
 
 describe("refMarkerOrdinals — only outside code", () => {
-  it("counts prose, emphasis and list items, skips code spans, fences and link labels", () => {
+  it("counts prose, emphasis, list items and links like the server, skips code spans and fences", () => {
     const body = [
       "first {{ref:1}} and `{{ref:2}}` here",
-      "**{{ref:3}}**",
+      "**{{ref:3}}** *{{ref:4}}*",
       "```",
       "{{ref:4}}",
       "```",
@@ -57,9 +57,9 @@ describe("refMarkerOrdinals — only outside code", () => {
       "{{ref:4}}",
       "~~~",
       "- item {{ref:5}}",
-      "[{{ref:2}}](https://example.com)",
+      "[{{ref:2}}](https://example.com/{{ref:1}})",
     ].join("\n");
-    expect(refMarkerOrdinals(body)).toEqual([1, 3, 5]);
+    expect(refMarkerOrdinals(body)).toEqual([1, 3, 4, 5, 2, 1]);
   });
   it("finds a marker in a body with no markdown at all", () => {
     expect(refMarkerOrdinals("{{ref:1}}")).toEqual([1]);
@@ -73,12 +73,15 @@ describe("pairRefMarker — the one pair rule", () => {
   it("an agent marker with no mention stub of that ordinal is the muted word", () => {
     expect(pair({ ordinal: 3, raw: "{{ref:3}}" })).toEqual({ kind: "word" });
     expect(pair({ stubs: undefined })).toEqual({ kind: "word" });
-    // the origin row (ordinal 0) never answers a marker
+    // an origin row never answers a marker, even one carrying the same ordinal
     expect(pair({ stubs: [{ id: ORIGIN, role: "origin", kind: "message", ordinal: 1 }] })).toEqual({ kind: "word" });
   });
-  it("a paired stub without an answer yet is the fixed-width pending chip", () => {
+  it("a paired stub whose answers have not arrived is the fixed-width pending chip", () => {
     expect(pair({ resolved: undefined })).toEqual({ kind: "pending" });
-    expect(pair({ resolved: [readyB] })).toEqual({ kind: "pending" });
+  });
+  it("answers that arrived without this row close to hidden, so no empty chip stays", () => {
+    expect(pair({ resolved: [] })).toStrictEqual({ kind: "hidden" });
+    expect(pair({ resolved: [readyB] })).toStrictEqual({ kind: "hidden" });
   });
   it("joins stub to answer by row id, not by array position", () => {
     expect(pair({ resolved: [readyB, readyA] })).toEqual({
@@ -112,5 +115,12 @@ describe("refChipExcerpt", () => {
     expect(refChipExcerpt("deploy finished on staging")).toEqual({ text: "deploy finis", cut: true });
     expect(refChipExcerpt("  short  ")).toEqual({ text: "short", cut: false });
     expect(refChipExcerpt("가나다라마바사아자차카타파하")).toEqual({ text: "가나다라마바사아자차카타", cut: true });
+  });
+  it("cuts only past twelve, counting code points rather than UTF-16 units", () => {
+    expect(refChipExcerpt("abcdefghijkl")).toEqual({ text: "abcdefghijkl", cut: false });
+    expect(refChipExcerpt("abcdefghijklm")).toEqual({ text: "abcdefghijkl", cut: true });
+    const star = "\u{1F31F}";
+    expect(refChipExcerpt(star.repeat(12))).toEqual({ text: star.repeat(12), cut: false });
+    expect(refChipExcerpt(star.repeat(13))).toEqual({ text: star.repeat(12), cut: true });
   });
 });

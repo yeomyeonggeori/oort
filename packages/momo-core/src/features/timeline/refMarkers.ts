@@ -9,8 +9,9 @@
 //
 // 「코드 밖」은 `markdown.ts`의 트리가 정해요: 인라인 코드와 코드 블록은 `code` 노드라 그 안의
 // 글자는 여기까지 오지 않아요. 서버의 짝 검사(`ref_markers`)는 이 파서보다 넓게 코드로 보므로
-// (들여쓴 줄 · 인용 안 펜스) 서버가 받은 글의 표시는 여기서도 표시예요. 예외 하나: 링크 글자 안의
-// 표시는 눌리는 링크 안에 칩을 겹치지 않으려고 표시로 세지 않아요(글자 그대로).
+// (들여쓴 줄 · 인용 안 펜스) 서버가 받은 글의 표시는 여기서도 표시예요. 링크도 서버처럼 세요: 링크
+// 글자 안과 링크 주소 안의 표시가 모두 표시예요(서버는 백틱만 봐요). 그 표시를 링크 안에 칩으로
+// 겹쳐 세울지 · 링크 옆에 낱말로 둘지는 그리는 쪽이 정하고, 여기서는 조용히 빠지지 않게 세기만 해요.
 //
 // 타입은 서버 계약(OpenAPI `MessageRefStub` · `ResolvedMessageRef`)의 모양 그대로예요. 화면이
 // 쓰지 않는 칸(쓴 사람 · 시각 · 대신한 사람)은 결과에 옮기지 않아요.
@@ -81,6 +82,14 @@ export function splitRefMarkers(text: string): RefSegment[] {
   return out;
 }
 
+function decodedHref(href: string): string {
+  try {
+    return decodeURIComponent(href);
+  } catch {
+    return href;
+  }
+}
+
 function collect(nodes: Inline[], found: number[]): void {
   for (const node of nodes) {
     if (node.kind === "text") {
@@ -89,8 +98,12 @@ function collect(nodes: Inline[], found: number[]): void {
       }
     } else if (node.kind === "strong" || node.kind === "em") {
       collect(node.children, found);
+    } else if (node.kind === "link") {
+      // 서버와 같은 차례: 링크 글자 다음 주소. 주소는 파서가 퍼센트 부호로 바꿔 두므로 풀어서 읽어요.
+      collect(node.children, found);
+      collect([{ kind: "text", text: decodedHref(node.href) }], found);
     }
-    // code: 코드 안은 글자 그대로. link: 눌리는 링크 안에 눌리는 칩을 겹쳐 세우지 않아요.
+    // code: 코드 안은 글자 그대로.
   }
 }
 
@@ -109,7 +122,8 @@ export function refMarkerOrdinals(body: string): number[] {
  *
  * - 사람 글(또는 쓴 이가 에이전트인지 모를 때): 적은 글자 그대로.
  * - 에이전트 글인데 순서 N의 고른 참조 자리표가 없음: 흐린 낱말 「참조」(`word`).
- * - 자리표는 있는데 풀린 답이 아직 없음: 폭을 먼저 잡은 빈 칩(`pending`).
+ * - 자리표는 있는데 풀린 답이 아직 안 옴(`resolved`가 `undefined`): 폭을 먼저 잡은 빈 칩(`pending`).
+ * - 풀린 답 목록은 왔는데 그 줄이 없음(못 읽는 글 · 스위치 꺼짐의 `[]`): 볼 수 없음 — 빈 칩이 남지 않아요.
  * - 풀린 답: 보임(글 · 대화) · 지워짐 · 볼 수 없음. 답이 모자라거나 자리표와 어긋나면 볼 수 없음.
  */
 export function pairRefMarker(input: {
@@ -125,7 +139,7 @@ export function pairRefMarker(input: {
   );
   if (stub === undefined) return { kind: "word" };
   const answer = input.resolved?.find((row) => row.id === stub.id);
-  if (answer === undefined) return { kind: "pending" };
+  if (answer === undefined) return input.resolved === undefined ? { kind: "pending" } : { kind: "hidden" };
   if (answer.role !== "mention" || answer.kind !== stub.kind) return { kind: "hidden" };
   const channelId = answer.channelId;
   if (answer.state === "deleted" && channelId !== undefined) return { kind: "deleted", channelId };
