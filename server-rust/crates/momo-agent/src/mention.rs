@@ -267,9 +267,15 @@ pub async fn load_mention_candidates_in_tx(
                            AND pe.kind = 'human' AND pe.status = 'active' \
                            AND pe.deleted_at IS NULL AND pewm.role <> 'guest') \
                   AS personal_external_owner_standing, \
-                (SELECT p.value FROM hosted_channel_call_policy p \
+                COALESCE((SELECT p.value FROM hosted_channel_call_policy p \
                   WHERE p.workspace_id = m.workspace_id AND p.agent_member_id = m.id \
-                    AND p.channel_id = $2) AS teammate_call_value, \
+                    AND p.channel_id = $2), \
+                  CASE WHEN a.personal_external_owner_id IS NOT NULL AND EXISTS ( \
+                    SELECT 1 FROM hosted_agent_connection dhc \
+                     WHERE dhc.workspace_id = m.workspace_id AND dhc.agent_member_id = m.id \
+                       AND dhc.status = 'active' AND $2 = ANY(dhc.approved_dm_channel_ids) \
+                       AND $2 = ANY(hosted_connection_channel_ids(dhc.workspace_id, dhc.id))) \
+                  THEN 'teammates' END) AS teammate_call_value, \
                 (SELECT c.display_name FROM member c \
                   WHERE c.workspace_id = m.workspace_id AND c.id = a.connector_owner_human_id) \
                   AS connector_owner_display_name, \
@@ -412,6 +418,9 @@ pub async fn load_mention_candidates_in_tx(
 }
 
 /// The candidate's personal-external facts, or `None` for every other agent.
+///
+/// #7196: `teammate_call_value` is the stored channel value, else 「팀원도」 for a 1:1 the owner
+/// approved (B3, still covered), else none (= 「주인만」). The claim predicate reads the same.
 fn personal_external(
     row: &sqlx::postgres::PgRow,
 ) -> Result<Option<crate::teammate_call::PersonalExternal>, DbError> {

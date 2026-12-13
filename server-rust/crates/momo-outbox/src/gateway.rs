@@ -311,6 +311,10 @@ macro_rules! trial_members_stop_sql {
 /// who left the channel gets nothing delivered for them) and whose channel's value still lets it through — 「팀원도」, or
 /// 「확인 뒤 전달」 for a job the owner forwarded. So 「주인만」으로 돌리면 기다리던 요청의
 /// 전달은 0, and an owner who left stops everything — read live at every claim.
+/// #7196 (ADR-0162 증보 13 PX-T3 증보): a channel with no stored value that is a 1:1 the owner
+/// approved (B3 — in the active connection's `approved_dm_channel_ids` and still in
+/// `hosted_connection_channel_ids`) reads as 「팀원도」, the same reading as the mention loader
+/// (`momo_agent::mention` `teammate_call_value`). Taking the approval back refuses it again.
 macro_rules! teammate_call_stop_sql {
     () => {
         "(ca.personal_external_owner_id IS NOT NULL AND NOT ( \
@@ -345,13 +349,26 @@ macro_rules! teammate_call_stop_sql {
                                 AND lower(tms.channel_id::text) = lower(o.payload->>'channel_id') \
                                 AND lower(tms.member_id::text) = lower(o.payload->>'author_member_id') \
                                 AND tms.left_at IS NULL AND tms.role <> 'guest') \
-                 AND EXISTS (SELECT 1 FROM hosted_channel_call_policy p \
+                 AND (EXISTS (SELECT 1 FROM hosted_channel_call_policy p \
                               WHERE p.workspace_id = ca.workspace_id \
                                 AND p.agent_member_id = ca.member_id \
                                 AND lower(p.channel_id::text) = lower(o.payload->>'channel_id') \
                                 AND (p.value = 'teammates' \
                                      OR (p.value = 'confirm_first' \
-                                         AND o.payload->>'forwarded_by_owner' = 'true')))) \
+                                         AND o.payload->>'forwarded_by_owner' = 'true'))) \
+                      OR (NOT EXISTS (SELECT 1 FROM hosted_channel_call_policy p0 \
+                                       WHERE p0.workspace_id = ca.workspace_id \
+                                         AND p0.agent_member_id = ca.member_id \
+                                         AND lower(p0.channel_id::text) \
+                                             = lower(o.payload->>'channel_id')) \
+                          AND EXISTS (SELECT 1 FROM hosted_agent_connection dhc \
+                                        CROSS JOIN LATERAL unnest(dhc.approved_dm_channel_ids) AS dch(id) \
+                                       WHERE dhc.workspace_id = ca.workspace_id \
+                                         AND dhc.agent_member_id = ca.member_id \
+                                         AND dhc.status = 'active' \
+                                         AND lower(dch.id::text) = lower(o.payload->>'channel_id') \
+                                         AND dch.id = ANY(hosted_connection_channel_ids( \
+                                               dhc.workspace_id, dhc.id)))))) \
            )))"
     };
 }

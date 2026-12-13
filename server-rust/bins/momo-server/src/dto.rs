@@ -9336,6 +9336,24 @@ pub struct RevokeDevCredentialResponse {
     pub revoked_now: bool,
 }
 
+/// `POST …/dev-access/credentials/revoke-member` (증보 D25). Closed: an unknown key is a 400.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevokeMemberDevCredentialsRequest {
+    pub member_id: String,
+}
+
+/// The counts one member-wide revoke ended now (0 and 0 on a repeat).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokeMemberDevCredentialsResponse {
+    pub member_id: String,
+    /// Developer `token` rows (a card is one, a login lineage two).
+    pub revoked_tokens: u64,
+    /// Browser-login codes approved and not yet exchanged.
+    pub revoked_pending_logins: u64,
+}
+
 /// `GET …/dev-access/self` (L1, `oort whoami`): the calling developer token itself.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

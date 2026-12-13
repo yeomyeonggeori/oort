@@ -38,7 +38,11 @@ fn the_login_wire_constants_are_the_servers() {
     assert_eq!(RESOURCE_PATH, momo_server::config::DEV_LOGIN_RESOURCE_PATH);
     // The CLI asks for exactly the scopes the closed table routes today, in the server's
     // canonical order; the ADR-0216 증보 D15 scopes join when their commands do (a later cell).
-    let routed: BTreeSet<&str> = DEV_ROUTE_TABLE.iter().map(|route| route.scope).collect();
+    let routed: BTreeSet<&str> = DEV_ROUTE_TABLE
+        .iter()
+        .filter(|route| !NOT_YET_A_COMMAND.contains(&(route.method, route.template)))
+        .map(|route| route.scope)
+        .collect();
     assert_eq!(
         REQUESTED_SCOPES.iter().copied().collect::<BTreeSet<_>>(),
         routed
@@ -63,6 +67,11 @@ fn the_login_wire_constants_are_the_servers() {
     );
 }
 
+/// Closed-table rows the server serves (to the human MCP and REST) that no `oort` command calls
+/// yet (ADR-0216 증보 D27: their commands are a later cell). Spelled out, so the next row added to
+/// the table without a command is still red.
+const NOT_YET_A_COMMAND: [(&str, &str); 1] = [("GET", "/v1/workspaces/{ws}/search/messages")];
+
 #[test]
 fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
     let ours: BTreeSet<(&str, &str)> = Route::ALL
@@ -72,7 +81,11 @@ fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
     let theirs: BTreeSet<(&str, &str)> = DEV_ROUTE_TABLE
         .iter()
         .map(|route| (route.method, route.template))
+        .filter(|pair| !NOT_YET_A_COMMAND.contains(pair))
         .collect();
+    assert!(NOT_YET_A_COMMAND.iter().all(|pair| DEV_ROUTE_TABLE
+        .iter()
+        .any(|r| (r.method, r.template) == *pair)));
     assert_eq!(
         ours.len(),
         Route::ALL.len(),

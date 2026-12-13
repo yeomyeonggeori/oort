@@ -13,6 +13,8 @@
 //! (`001_init.sql:395`) therefore scopes each read to the caller's workspace
 //! (invariant #6) without this code passing `workspace_id` as a filter.
 
+use std::collections::HashSet;
+
 use momo_db::DbError;
 use serde_json::{json, Value};
 use sqlx::{PgConnection, Row};
@@ -649,6 +651,59 @@ fn decode_roster_member(row: &sqlx::postgres::PgRow) -> Result<RosterMember, sql
     })
 }
 
+/// ADR-0229 D1-6 · R12 (#7168): the one 「may this viewer see that member」 predicate. `$2` is
+/// the viewer, `$4` whether the viewer is a workspace guest, `m` the member asked about. A
+/// non-guest sees every member of the workspace; a guest sees itself and whoever shares a channel
+/// it is still in. The roster query and [`members_visible_to_viewer_in_tx`] splice the same text,
+/// so a list, a count and a by-id answer cannot disagree about who is visible.
+macro_rules! member_visibility_sql {
+    () => {
+        "(NOT $4 OR m.id = $2 OR EXISTS ( \
+              SELECT 1 \
+                FROM membership target_ms \
+                JOIN membership viewer_ms \
+                  ON viewer_ms.channel_id = target_ms.channel_id \
+                 AND viewer_ms.member_id = $2 \
+                 AND viewer_ms.left_at IS NULL \
+               WHERE target_ms.member_id = m.id \
+                 AND target_ms.left_at IS NULL))"
+    };
+}
+
+/// ADR-0229 D1-6 · R12 (#7168): which of `targets` the viewer may see, by the roster's own
+/// predicate ([`member_visibility_sql`]). A door that answers about one member by id, or picks
+/// members out of free text, asks this **before** it answers, counts or orders anything. A viewer
+/// who is not an active member of the workspace sees nobody; a target of another workspace, or a
+/// deleted one, is never returned. Lifecycle (`active`, suspended) stays each door's own check.
+pub async fn members_visible_to_viewer_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    targets: &[Uuid],
+) -> Result<HashSet<Uuid>, DbError> {
+    if targets.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let Some(role) = active_workspace_role(&mut *conn, workspace_id, viewer_member_id).await?
+    else {
+        return Ok(HashSet::new());
+    };
+    let visible: Vec<Uuid> = sqlx::query_scalar(concat!(
+        "SELECT m.id FROM member m \
+           JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.deleted_at IS NULL AND m.id = ANY($3) AND ",
+        member_visibility_sql!()
+    ))
+    .bind(workspace_id)
+    .bind(viewer_member_id)
+    .bind(targets)
+    .bind(role == WorkspaceRole::Guest)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(visible.into_iter().collect())
+}
+
 /// The workspace's active members, humans and agents alike (Swift
 /// `RosterRoutes.fetchRoster`).
 ///
@@ -735,7 +790,7 @@ pub async fn list_workspace_roster_with_status(
 ) -> Result<Vec<RosterMember>, DbError> {
     let carry_suspended_humans =
         status_scope == RosterStatusScope::ActiveAndSuspendedHumans && !viewer_is_guest;
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT m.id, \
                 m.workspace_id, \
                 m.kind::text AS kind, \
@@ -843,18 +898,11 @@ pub async fn list_workspace_roster_with_status(
             AND (m.status = 'active' \
                  OR ($6 AND m.kind = 'human' AND m.status = 'suspended')) \
             AND ($3::text IS NULL OR m.kind::text = $3::text) \
-            AND (NOT $4 OR m.id = $2 OR EXISTS ( \
-              SELECT 1 \
-                FROM membership target_ms \
-                JOIN membership viewer_ms \
-                  ON viewer_ms.channel_id = target_ms.channel_id \
-                 AND viewer_ms.member_id = $2 \
-                 AND viewer_ms.left_at IS NULL \
-               WHERE target_ms.member_id = m.id \
-                 AND target_ms.left_at IS NULL)) \
-          ORDER BY m.kind::text, m.handle, m.id \
-          LIMIT $5",
-    )
+            AND ",
+        member_visibility_sql!(),
+        " ORDER BY m.kind::text, m.handle, m.id \
+          LIMIT $5"
+    ))
     .bind(workspace_id)
     .bind(viewer_member_id)
     .bind(kind_filter.map(MemberKind::as_db_label))
