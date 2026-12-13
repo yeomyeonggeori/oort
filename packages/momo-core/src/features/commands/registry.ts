@@ -533,7 +533,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
         {
           value: "codex",
           aliases: ["코덱스"],
-          hint: "Codex 구독 줄만 펼쳐 열기",
+          hint: "Codex CLI 구독 줄만 펼쳐 열기",
           icon: "ai-connect",
           args: { line: "codex" },
         },

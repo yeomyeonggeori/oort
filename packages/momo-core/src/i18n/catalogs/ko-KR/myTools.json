@@ -9,7 +9,7 @@
   "myTools.hub.agentsSubTabsLabel": "에이전트 구획",
   "myTools.hub.overviewTab": "개요",
   "myTools.header.title": "내 도구",
-  "myTools.header.cardMeaning": "내 맥에 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+  "myTools.header.cardMeaning": "내 맥에 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요.",
   "myTools.header.desktopSubtitle": "이 컴퓨터에서 나만 쓰는 CLI 도구예요. 로그인은 지원하는 도구의 공식 CLI가 해요.",
   "myTools.header.webSubtitle": "내 맥의 호스트 상태와 개인 에이전트를 볼 수 있어요. 로그인은 데스크탑 앱에서 해요.",
   "myTools.header.loginNotStored": "oort는 로그인 정보를 보지 않아요.",

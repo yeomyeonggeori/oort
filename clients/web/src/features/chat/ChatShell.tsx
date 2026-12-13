@@ -157,13 +157,14 @@ import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import type { AiConnectLine } from "@momo/core/features/commands/registry";
 import { AiConnectCard } from "./AiConnectCard";
 import { CommandSuggestion } from "./SettingsOpenCard";
+import { ExternalConnectSuggestion } from "./ExternalConnectCard";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import {
   memoryEligibleRoom,
   wantsMissedSummary,
 } from "@momo/core/features/memory/presentation";
 import { MissedSummary } from "@/features/memory/MissedSummary";
-import { CommandSuggestSlot } from "@/features/timeline/commandSuggestSlot";
+import { CommandSuggestSlot, ExternalConnectSlot } from "@/features/timeline/commandSuggestSlot";
 import { registerLocalCardHost } from "./localCards";
 
 // =============================================================================
@@ -1688,6 +1689,7 @@ export function ChatShell() {
     >
     {/* 에이전트 제안 카드(#2948 GC-7)는 채널 표면에서만 선다: 타임라인과 스레드 둘 다. */}
     <CommandSuggestSlot.Provider value={CommandSuggestion}>
+    <ExternalConnectSlot.Provider value={ExternalConnectSuggestion}>
     {/* `relative` is the anchor the 작업 세션 pane needs on a narrow window,
         where it stops being a column beside the channel and becomes a drawer
         over it (tokens.css `work-pane`). */}
@@ -2065,6 +2067,7 @@ export function ChatShell() {
         />
       )}
     </div>
+    </ExternalConnectSlot.Provider>
     </CommandSuggestSlot.Provider>
     </CascadeProvider>
   );

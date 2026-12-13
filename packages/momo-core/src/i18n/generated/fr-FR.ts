@@ -593,7 +593,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Reconnectez-vous pour utiliser votre abonnement Claude Code ou Codex."
+      "value": "Reconnectez-vous pour utiliser votre abonnement Claude Code ou Codex CLI."
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -5325,7 +5325,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "Vos abonnements Claude Code et Codex sur votre Mac, ainsi que vos clés API personnelles. Réservés à votre usage."
+      "value": "Vos abonnements Claude Code et Codex CLI sur votre Mac, ainsi que vos clés API personnelles. Réservés à votre usage."
     }
   ],
   "myTools.header.desktopSubtitle": [

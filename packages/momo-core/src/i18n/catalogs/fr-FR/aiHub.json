@@ -31,7 +31,7 @@
   "aiHub.overview.countPeople": "{count, plural, one {# agent} other {# agents}}",
   "aiHub.overview.countItems": "{count, plural, one {# élément} other {# éléments}}",
   "aiHub.overview.nudgeTitle": "Connexion requise dans Mes outils.",
-  "aiHub.overview.nudgeDetail": "Reconnectez-vous pour utiliser votre abonnement Claude Code ou Codex.",
+  "aiHub.overview.nudgeDetail": "Reconnectez-vous pour utiliser votre abonnement Claude Code ou Codex CLI.",
   "aiHub.overview.nudgeAction": "Ouvrir Mes outils",
   "aiHub.attention.title": "À vérifier",
   "aiHub.attention.summaryUnsetTitle": "Aucune AI n'est choisie pour les résumés.",

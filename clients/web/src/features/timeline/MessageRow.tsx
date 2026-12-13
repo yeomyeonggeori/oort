@@ -158,8 +158,8 @@ import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";
 import { useConversationEntrance } from "./conversationEntrance";
 import { useSendArrive } from "./sendArrive";
-import { commandSuggestCard } from "@momo/core/features/timeline/commandSuggest";
-import { CommandSuggestSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
+import { commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
+import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
@@ -676,6 +676,12 @@ export function MessageRow({
   const suggestion = useMemo(
     () => (SuggestionCard ? commandSuggestCard(message, directory) : null),
     [SuggestionCard, message, directory]
+  );
+  // 코메토 카드 「바깥 에이전트 연결」(시안 E-4a). 위 판독기가 모르는 명령이라 전용 판독기가 따로 읽는다.
+  const ExternalConnectCard = useContext(ExternalConnectSlot);
+  const externalSuggestion = useMemo(
+    () => (ExternalConnectCard && suggestion === null ? externalConnectSuggestion(message, directory) : null),
+    [ExternalConnectCard, suggestion, message, directory]
   );
   // ADR-0148. 인용은 **받은 것으로** 그린다: 서버가 페이지에 동봉한 `replyTo`가
   // 있으면 그것, 없으면(라이브 프레임) 이미 로드된 같은 채널의 행. 어느 쪽도
@@ -1405,6 +1411,15 @@ export function MessageRow({
             directory={directory}
             channelId={message.channelId}
             rootId={message.rootId ?? threadSurfaceRoot ?? undefined}
+          />
+        )}
+        {!deleted && externalSuggestion && ExternalConnectCard && (
+          <ExternalConnectCard
+            suggestion={externalSuggestion}
+            viewerMemberId={actions?.myMemberId}
+            directory={directory}
+            channelId={message.channelId}
+            authorMemberId={message.authorMemberId}
           />
         )}
         {/* Provider cascade (ADR-0135 D1). Outside the card/artifact branch on
