@@ -315,6 +315,7 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 - 발제: 성재 2026-10-11 「에이전트 하나만 잘 초대하면 에이전트를 통해서 설정을 바꾸거나 테마를 바꾸거나, 팀원을 초대하거나 그런걸 가능하게 하는 AI native 메신저」, 「그록봇 하나만 초대하면 걔가 그룹을 꾸리고 이름을 바꾸거나 다른 그록봇을 만들어서 초대」
 - 기안: Opus 5.5 worker(#3699)
 - Consumes: ADR-0162(채널 승인 권한 주체 = 관리자의 confirm, 증보 2 DM 규칙) · ADR-0128(채널 생성·멤버 추가는 워크스페이스 owner/admin) · ADR-0131(에이전트 프로필 편집 = 소유자 또는 관리자) · ADR-0118(이름 변경 경계) · ADR-0101(에이전트=1급 멤버, 분기 금지) · ADR-0198(에이전트 vs 하네스) · ADR-0174(외양은 기기 localStorage)
+- 고침(**Accepted**, 2026-12-13, #7145 — owner 승인 2026-12-13 09:53 — 보안 경계 물음 Q2 「전부 추천대로 진행해줘」): `workspace_operator`의 뜻을 **이 공간의 활성 소유자 · 관리자**로 좁힌다. 설치 운영자 자격(`platform:read` 세션)은 승인 카드에서도 공간 권한이 아니다([ADR-0229](0229-who-can-do-what.md) D1-1, REST는 #7101 · #7114가 먼저 닫았다). 결정 · 승인 푸시 대상 · 카드의 「결정할 수 있음」이 한 판정(`require_admin` = `active_workspace_role`의 소유자 · 관리자)을 쓴다. 와이어 값 `workspace_operator`는 그대로다. 고친 줄은 V1 표의 `workspace.settings.update` 줄 · V1-c · V7이고, V9 결재 기록 3에는 고침 한 줄을 덧붙였다.
 - 이 증보는 D2(제안 → 승인 → 실행)·D3(위험 등급)·D4(1회 시크릿)·D7(새 테이블 0)을 **바꾸지 않는다.** D1의 레지스트리에 행동 다섯을 더하고, 그 다섯이 처음으로 부딪히는 문제(V2: 한 run은 한 번만 제안한다 / V3: 승인 채널이 사람의 경계다 / V4: 표시 이름이 신뢰 표면이다)에 답한다.
 
 ### V0. 코드로 확인한 사실(2026-10-11, main `8fba66541`)
@@ -334,13 +335,13 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 | `channel.member.add` | `approval` | `admin` | 승인자 명의로 membership 추가(역할은 `member` 고정) | 제안 에이전트가 **볼 수 있는** 채널 + 멤버 핸들 |
 | `agent.rename` | `approval` | **`agent_editor`**(신규: **대상** 에이전트의 소유자 또는 워크스페이스 admin — `require_profile_editor_in_tx`와 같은 판정) | 대상 에이전트의 표시 이름. 대상은 제안자 자신 또는 **같은 소유자의 다른 에이전트**(V4-M) | 새 이름 + (선택) 대상 핸들 |
 | `hosted.channels.grant` | `approval` | `admin`(ADR-0162: 채널 승인 권한 주체는 관리자) | **제안한 에이전트의 connection**의 승인 채널에 채널 추가 + membership | 채널 이름들 |
-| `workspace.settings.update` | `approval` | **`workspace_operator`**(신규: `require_workspace_operator`와 같은 판정 — owner/admin, 플랫폼 운영 스코프 포함) | 승인자 명의로 설정 bag의 **`welcome_prompt`·`role_labels` 두 키만** 병합 저장 | 두 키의 새 값(V7) |
+| `workspace.settings.update` | `approval` | **`workspace_operator`**(신규: 이 공간의 활성 owner/admin — `require_admin`과 같은 판정. 2026-12-13 고침: 플랫폼 운영 스코프는 들지 않는다) | 승인자 명의로 설정 bag의 **`welcome_prompt`·`role_labels` 두 키만** 병합 저장 | 두 키의 새 값(V7) |
 | `member.role.set` | — | — | 계속 `DECLARED_NOT_EXECUTABLE`(#3699 범위 밖) | — |
 
 공통 규칙(V1-a~e):
 - **a. 에이전트는 id를 모른다.** 인자는 채널 **이름**·멤버 **핸들**·새 **표시 이름**이다. uuid를 받지 않는다. 서버가 propose 때와 decide 때 두 번 해석하고, 카드 행에는 해석된 **서버 쪽 값**(현재 채널 이름·공개 범위·인원 수, 멤버 표시 이름)을 쓴다. 에이전트가 쓴 문자열이 곧 카드의 대상 표시가 되는 길은 없다.
 - **b. 대상은 제안자의 시야 안이다.** `channel.member.add`의 채널과 `hosted.channels.grant`의 채널은 (공개 채널) ∪ (제안 에이전트가 지금 live membership을 가진 채널)이어야 한다. 그 밖(남의 비공개 채널, 존재하지 않는 이름, DM, 보관됨)은 모두 같은 `InvalidArguments`다. 에이전트가 제안 실패로 비공개 채널의 존재를 더듬을 수 없다. v1처럼 어떤 규칙에 걸렸는지는 알려 주지 않는다.
-- **c. 승인자 판정은 레지스트리의 `required_role`이고 `match`는 계속 exhaustive다.** `RequiredRole::AgentEditor`·`WorkspaceOperator`를 더하면 `execute_workspace_action`의 게이트 `match`가 컴파일 오류로 새 갈래를 요구한다. `agent_editor`의 판정 대상은 `agent.rename`의 **대상 에이전트**(V4-M, 결정 때 다시 해석한 값)이고, `workspace_operator`는 `routes::shared::require_workspace_operator`의 판정을 호출한다(복사하지 않는다).
+- **c. 승인자 판정은 레지스트리의 `required_role`이고 `match`는 계속 exhaustive다.** `RequiredRole::AgentEditor`·`WorkspaceOperator`를 더하면 `execute_workspace_action`의 게이트 `match`가 컴파일 오류로 새 갈래를 요구한다. `agent_editor`의 판정 대상은 `agent.rename`의 **대상 에이전트**(V4-M, 결정 때 다시 해석한 값)이고, `workspace_operator`는 `routes::invites::require_admin`의 판정을 호출한다(복사하지 않는다. 2026-12-13 고침: 옛 `require_workspace_operator`와 운영 스코프 지름길은 없다).
 - **d. 결정 때 재증명한다**(D2의 「저장값을 신뢰하지 않는다」 그대로). 이름·핸들·채널을 다시 해석하고 규칙(V1-b, V4, V3의 상한)을 다시 건다. 어긋나면 새 영수증 어휘를 만들지 않고 기존 `action_args_invalid`(409, 승인 소모 없음)로 답한다. 클라이언트의 `receiptStatuses`·카드 문구를 늘리지 않으려는 선택이고, 카드는 「제안 내용이 더 이상 맞지 않아요. 거절하고 다시 요청해 주세요」로 남는다.
 - **e. 제안 폭주 상한.** 한 에이전트의 `pending` 상태 `workspace_action` 승인은 3개까지다. 넘으면 `Conflict`. run이 제안마다 park되므로 평상시에는 닿지 않는 상한이고, 재호출로 카드를 쌓는 오작동을 막는다.
 
@@ -422,7 +423,7 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 - **테마·외양**: 기기 localStorage(ADR-0174)라 서버가 못 바꾼다. D6의 `command_suggest`·`settings_preview`(#2511 AX-5)로 간다.
 - **다른 그록봇을 자동으로 만들어 초대**: 그록 쪽 API가 공개 문서에서 확인되지 않았고 약관 위험이 있다. 그리고 oort 쪽에서도 hosted 연결의 **confirm은 구조상 사람의 행동**이다(ADR-0162: 승인 없이 capability 0, 사람의 confirm + 별도 active proof + unpause). 이 증보가 에이전트에게 연결을 만들거나 confirm할 길을 주지 않는다. 사람이 새 에이전트를 연결하는 경로는 변하지 않는다.
 - **`workspace.settings.update`의 나머지 키**: 성재 결재로 **`welcome_prompt`·`role_labels` 두 키만** 연다(V9). `allowed_agent_models`(모델·비용 정책)와 `welcome_agent_member_id`(에이전트가 자기를 환영 에이전트로 지명)는 인자 스키마에 없고 `additionalProperties:false`와 도메인 허용목록 둘 다에서 거절한다. 앞으로 허용 키가 늘어날 때마다 이 증보를 개정한다 — 「설정 bag의 임의 키」를 여는 일반 행동은 없다.
-  - 승인자는 새 `workspace_operator`(owner/admin + 플랫폼 운영 스코프, `require_workspace_operator`와 같은 판정). `require_admin`보다 넓은 집합이 아니라 같은 집합 위에 운영 스코프를 얹은 판정이라 별도 변형으로 둔다.
+  - 승인자는 새 `workspace_operator`(이 공간의 활성 owner/admin, `require_admin`과 같은 판정). 2026-12-13 고침으로 운영 스코프를 얹던 부분을 뺐다. 와이어 값과 레지스트리 변형은 그대로 두고, `Admin`과 합치는 이름 정리는 따로 한다.
   - `welcome_prompt`는 환영 에이전트의 턴에 들어가는 문구다. 에이전트가 다른 에이전트의 지시문을 쓰는 길이므로 제안 상한을 REST(2000자)보다 낮은 500자로 두고, 카드가 **전문을 평문으로** 보인다(옛 값 → 새 값). `role_labels`는 역할 키(`ROLE_LABEL_KEYS`)별 ≤48바이트 평문이다.
 - **`member.role.set`·`webhook.create`**: 이번 범위가 아니다(각각 declared 그대로, `webhook.create`는 ADR-0004 증보 4 / AX-8 #2514).
 - **handle 변경, 사람 멤버 이름 변경, 소유자가 다른 에이전트의 이름 변경**: 이 증보에 없다. 관리 대상은 같은 소유자의 에이전트로 한정된다(V4-M).
@@ -444,6 +445,7 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 1. 채널 만들기: 「**한 승인에 묶기 (Recommended)**」 — `addProposer` 기본값 true, 채널 생성·membership·승인 채널 추가를 한 트랜잭션으로(V3).
 2. 이름 바꾸기: 「**다른 에이전트도**」(추천안 「자기 자신만」이 아님). 선택지 설명: 「관리하는 다른 에이전트의 이름도 바꿀 수 있게 해요. 에이전트가 에이전트를 관리하는 신뢰 모델을 새로 설계해야 해요.」 → V4-M. 신뢰 모델의 세부 기본값(같은 소유자·승인자 판정 기준·위임 불가·관계 변경은 사람 전용)은 **「owner 위임: 오케스트레이터가 보수적으로 확정」**.
 3. 설정 바꾸기: 「**문구 2개만 열기**」(추천안 「열지 않음」이 아님) — `welcome_prompt`·`role_labels` 두 키뿐, operator(`require_workspace_operator`) 게이트. `allowed_agent_models`·`welcome_agent_member_id` 같은 나머지 키는 계속 막는다(V7).
+   - 고침 2026-12-13(#7145, owner 승인 2026-12-13 09:53 — 보안 경계 물음 Q2 「전부 추천대로 진행해줘」): 이 게이트는 이제 이 공간의 소유자 · 관리자만이다. 플랫폼 운영 스코프는 들지 않는다(V1 · V7).
 4. 채널 권한 단독 제안: 「**제한해서 허용 (Recommended)**」 — `hosted.channels.grant`(V5).
 
 이의가 없으면 확정으로 둔 기본안(결재 대상이 아니었다): 초대 링크는 에이전트에게 돌려주지 않는다(V6), 무승인 위임은 미룬다(V7), 사람용 `PATCH …/agents/{agent}` 라우트를 범위에 넣는다(V4).

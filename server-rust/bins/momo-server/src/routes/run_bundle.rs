@@ -27,8 +27,7 @@
 //!   audience already asks, held equal to the route by
 //!   `approval_push_audience_conformance_pg`). Only a `pending` approval is ever asked
 //!   (a settled one cannot be decided, and the answer costs queries). A platform
-//!   operator who is not a workspace admin reads `false`: that scope is a property of a
-//!   token and no row records it, the same approximation the push audience makes.
+//!   operator who is not a workspace admin reads `false`, and the route refuses them too.
 //! * **`decisionMode`** is [`decision_mode`]: the existing `opens_in_app` judgment,
 //!   asked of the whole stored payload as the decision route asks it.
 

@@ -155,8 +155,8 @@ use crate::routes::actions::{
 use crate::routes::agents::require_profile_editor_in_tx;
 use crate::routes::invites::require_admin;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, emit_terminal_agent_status, epoch_ms,
-    has_platform_read_scope, path_uuid, require_human, settle_db, workspace_scope, DbRejectable,
+    agent_tenant_tx, audit_via_token_id, emit_terminal_agent_status, epoch_ms, path_uuid,
+    require_human, settle_db, workspace_scope, DbRejectable,
 };
 use crate::routes::webhooks::no_store;
 use crate::AppState;
@@ -668,7 +668,6 @@ async fn decide(
     let public_origin = invite_link_origin(&state.t3, headers);
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
-    let operator_scope = has_platform_read_scope(&principal);
     let deliver_secret_to_agent = request.deliver_secret_to_agent == Some(true);
     let keep_allowing = request.keep_allowing == Some(true);
     // `expressionChoice` is parsed strictly (closed keys) before anything is read: a malformed
@@ -759,7 +758,6 @@ async fn decide(
         selected_host_id,
         public_origin,
         claude_subscription_agents_enabled,
-        operator_scope,
         deliver_secret_to_agent,
         keep_allowing,
         context_max_messages,
@@ -875,7 +873,6 @@ struct DecisionParts {
     selected_host_id: Option<Uuid>,
     public_origin: Option<String>,
     claude_subscription_agents_enabled: bool,
-    operator_scope: bool,
     deliver_secret_to_agent: bool,
     keep_allowing: bool,
     context_max_messages: i64,
@@ -904,7 +901,6 @@ impl DecisionParts {
             selected_host_id: self.selected_host_id,
             public_origin: self.public_origin.as_deref(),
             claude_subscription_agents_enabled: self.claude_subscription_agents_enabled,
-            operator_scope: self.operator_scope,
             deliver_secret_to_agent: self.deliver_secret_to_agent,
             keep_allowing: self.keep_allowing,
             expression_choice,
@@ -1198,10 +1194,6 @@ struct DecisionInput<'a> {
     public_origin: Option<&'a str>,
     /// `MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED` (#3431, ADR-0193 D18).
     claude_subscription_agents_enabled: bool,
-    /// The decider's principal carries the platform operator scope — one of the
-    /// two ways to satisfy `RequiredRole::WorkspaceOperator`
-    /// (`routes::shared::has_platform_read_scope`).
-    operator_scope: bool,
     /// `deliverSecretToAgent` as sent. Only `Some(true)` matters.
     deliver_secret_to_agent: bool,
     /// `keepAllowing` as sent (#6137, ADR-0218 §19 Y2.1 ②). Only `Some(true)` matters.
@@ -2418,13 +2410,10 @@ async fn role_required_refusal(
             Some(RequiredRole::RequestingMember | RequiredRole::DmParticipant) => {
                 "this workspace action must be approved by the member it changes"
             }
-            Some(RequiredRole::WorkspaceOperator) => {
-                "this workspace action must be approved by a workspace operator"
-            }
             Some(RequiredRole::ExpressionAdder) => {
                 "this workspace action must be approved by a member who may add expressions (the person shown, if a face is)"
             }
-            Some(RequiredRole::Admin) | None => {
+            Some(RequiredRole::Admin | RequiredRole::WorkspaceOperator) | None => {
                 "this workspace action must be approved by a workspace admin"
             }
         },
@@ -2574,7 +2563,7 @@ async fn execute_workspace_action(
     // ---- 1. the gate is the existing surface's own -------------------------
     //
     // Each arm CALLS the function the REST route applies (`require_admin`,
-    // `has_platform_read_scope`, `require_profile_editor_in_tx`) rather than
+    // `require_profile_editor_in_tx`) rather than
     // copying it: ADR-0186 D2 says the judgement is 「기존 … 와 같은 판정」, and
     // two implementations of one rule drift the day either is widened.
     //
@@ -2604,11 +2593,9 @@ async fn execute_workspace_action(
         GatePlan::RequestingMember => None,
         // Judged against the card's face, which step 2 derives from the stored drafts.
         GatePlan::ExpressionAdder => None,
-        GatePlan::Operator => Some(if input.operator_scope {
-            Ok(())
-        } else {
-            require_admin(conn, input.workspace_id, input.member_id).await?
-        }),
+        // The workspace's active owners and admins, the same set as `Admin`: a platform
+        // operator session is no standing here (ADR-0186 증보 2026-10-11 고침, ADR-0229 D1-1).
+        GatePlan::Operator => Some(require_admin(conn, input.workspace_id, input.member_id).await?),
         GatePlan::Admin => Some(require_admin(conn, input.workspace_id, input.member_id).await?),
     };
     if subject_free_gate.is_some_and(|gate| gate.is_err()) {
@@ -4266,7 +4253,7 @@ fn via_agent_detail(approval: &LockedApproval, mut detail: Value) -> Value {
 /// `workspace.unfurl.update` (ADR-0201 증보 v2 H6-1): the write `PUT
 /// …/unfurl-settings` makes — `momo_unfurl::upsert_setting_in_tx`, with the
 /// **approver** as `updated_by` — and its audit row, plus `via_agent`. The gate
-/// (`WorkspaceOperator`, the operator set the route admitted before ADR-0229 D1-1) and the pin on
+/// (`WorkspaceOperator`: the workspace's owners and admins, ADR-0229 D1-1) and the pin on
 /// the switch the card showed ran before this.
 async fn execute_workspace_unfurl_update(
     conn: &mut PgConnection,
@@ -6733,7 +6720,6 @@ mod tests {
             selected_host_id: pick,
             public_origin: None,
             claude_subscription_agents_enabled: false,
-            operator_scope: false,
             deliver_secret_to_agent: false,
             keep_allowing: false,
             expression_choice: None,
@@ -6860,10 +6846,9 @@ mod tests {
 
     /// The lock screen's token is NARROWER than the access token it was minted
     /// beside, never wider: its only scope is the documentary `push:action`, so it
-    /// carries no `platform:read` and a platform operator who is not an admin gets
-    /// `role_required` for the operator-gated settings actions with it, where their
-    /// access token would pass. Pinned so nobody "fixes" it by copying the caller's
-    /// scopes into the token.
+    /// carries no `platform:read`. The decision route no longer reads that scope at all
+    /// (ADR-0186 증보 2026-10-11 고침); pinned anyway so nobody "fixes" it by copying the
+    /// caller's scopes into the token.
     #[test]
     fn the_token_carries_no_operator_standing() {
         let issued = momo_auth::sign_push_action(Uuid::from_u128(1), Uuid::from_u128(2), "s3cret")
@@ -6873,7 +6858,7 @@ mod tests {
             principal.scopes,
             vec![momo_auth::SCOPE_PUSH_ACTION.to_string()]
         );
-        assert!(!has_platform_read_scope(&principal));
+        assert!(!crate::routes::shared::has_platform_read_scope(&principal));
     }
 
     /// The backstop's truth table: only the lock screen's credential WITH a value to

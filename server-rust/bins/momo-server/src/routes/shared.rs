@@ -344,10 +344,9 @@ const PLATFORM_READ_SCOPE: &str = "platform:read";
 /// Whether this principal carries the platform operator scope.
 ///
 /// One function for every place that asks whether a session carries the operator
-/// scope, including the approval decision route (ADR-0186 증보 `workspace_operator`),
-/// so a second copy of the scope string never becomes a second answer to "who is an
-/// operator". The REST settings routes no longer take it as workspace authority
-/// (ADR-0229 D1-1: writes #7101, reads #7114).
+/// scope, so a second copy of the scope string never becomes a second answer to "who
+/// is an operator". Neither the REST settings routes nor the approval decision route
+/// take it as workspace authority (ADR-0229 D1-1: writes #7101, reads #7114, cards #7145).
 pub(crate) fn has_platform_read_scope(principal: &Principal) -> bool {
     principal
         .scopes
