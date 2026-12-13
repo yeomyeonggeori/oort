@@ -212,6 +212,8 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "public.mem_search_items(text, integer, uuid, text)",
     "public.mem_summary_provider()",
     "public.mem_topic_summary_ok(uuid)",
+    // #7252 (ADR-0147 증보 로18 ④): a verified owner/admin or key owner closes one unknown attempt.
+    "public.model_key_ledger_close_unknown(uuid, uuid, uuid, text, text, bigint)",
     "public.model_key_team_ref_exists(uuid, boolean)",
 ];
 
