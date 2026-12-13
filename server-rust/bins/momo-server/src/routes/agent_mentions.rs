@@ -3098,16 +3098,81 @@ mod tests {
         );
     }
 
-    /// The two `outbox.method` values are a contract with two different
-    /// consumers, and picking the wrong one makes every mention stall silently:
-    /// `momo_outbox::claim_agent_job_batch` (the in-process worker) matches
-    /// `method = 'publish'` **exactly**, and the gateway claim matches
-    /// `'gateway'`. Pinned here because the branch that chooses between them is
-    /// a one-line `if`.
+    /// The two `outbox.method` values a mention can emit are a contract with two
+    /// different consumers, and picking the wrong one makes every mention stall
+    /// silently. The sets are not the same on both sides: a mention emits exactly
+    /// one method — `publish` for the in-process worker, `gateway` for a
+    /// hosted turn or an instance with the gateway on — while
+    /// `momo_outbox::claim_agent_job_batch` (the in-process worker) claims every
+    /// method in `momo_outbox::WORKER_JOB_METHODS`, which is `publish` **and**
+    /// `resume_approval` (the job an approved approval enqueues). So an ordinary mention is `publish`, never the resume method,
+    /// and the worker's list holds both of its methods and never `gateway`,
+    /// whose rows belong to the gateway claim. Pinned here because the branch
+    /// that chooses a mention's method is a one-line `if`.
     #[test]
     fn the_job_method_matches_the_consumer_that_claims_it() {
         assert_eq!(MENTION_JOB_METHOD_WORKER, momo_outbox::WORKER_JOB_METHOD);
+        assert_eq!(MENTION_JOB_METHOD_WORKER, "publish");
         assert_ne!(MENTION_JOB_METHOD_WORKER, MENTION_JOB_METHOD_GATEWAY);
+        assert_ne!(
+            MENTION_JOB_METHOD_WORKER,
+            momo_outbox::RESUME_APPROVAL_JOB_METHOD,
+            "an ordinary mention is not an approval resume"
+        );
+        assert_ne!(
+            MENTION_JOB_METHOD_GATEWAY,
+            momo_outbox::RESUME_APPROVAL_JOB_METHOD
+        );
+
+        let claimed = momo_outbox::WORKER_JOB_METHODS;
+        assert_eq!(
+            worker_claim_gaps(&claimed),
+            Vec::<String>::new(),
+            "the worker's claim list as shipped: {claimed:?}"
+        );
+
+        // The judgement can fail: a copy of the list without the resume method
+        // (the worker as it was before approvals were consumed) is caught, and
+        // so is a copy that also takes the gateway's rows.
+        let without_resume: Vec<&str> = claimed
+            .iter()
+            .copied()
+            .filter(|method| *method != momo_outbox::RESUME_APPROVAL_JOB_METHOD)
+            .collect();
+        assert_eq!(
+            worker_claim_gaps(&without_resume),
+            vec![format!(
+                "missing {}",
+                momo_outbox::RESUME_APPROVAL_JOB_METHOD
+            )]
+        );
+        let with_gateway: Vec<&str> = claimed
+            .iter()
+            .copied()
+            .chain([MENTION_JOB_METHOD_GATEWAY])
+            .collect();
+        assert_eq!(
+            worker_claim_gaps(&with_gateway),
+            vec![format!("claims {MENTION_JOB_METHOD_GATEWAY}")]
+        );
+    }
+
+    /// What is wrong with a worker claim list, judged against the methods the
+    /// server emits for the in-process worker; empty when the list is right.
+    fn worker_claim_gaps(claimed: &[&str]) -> Vec<String> {
+        let mut gaps = Vec::new();
+        for needed in [
+            MENTION_JOB_METHOD_WORKER,
+            momo_outbox::RESUME_APPROVAL_JOB_METHOD,
+        ] {
+            if !claimed.contains(&needed) {
+                gaps.push(format!("missing {needed}"));
+            }
+        }
+        if claimed.contains(&MENTION_JOB_METHOD_GATEWAY) {
+            gaps.push(format!("claims {MENTION_JOB_METHOD_GATEWAY}"));
+        }
+        gaps
     }
 
     /// One audit schema across queued/skipped/paused, so a single query answers
