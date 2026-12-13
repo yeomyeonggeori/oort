@@ -771,6 +771,12 @@ export const catalog: MessageCatalog = {
       "value": "这台 Mac 已注册为其他账户或工作区的工作主机。"
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "此工具需要为工作主机登录。请在工作主机专用位置登录。"
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,
@@ -8741,6 +8747,30 @@ export const catalog: MessageCatalog = {
       "value": "昨天"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "正在取消…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "已取消的工作项无法重新打开。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "保留"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "要取消此工作项吗？"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -8843,6 +8873,12 @@ export const catalog: MessageCatalog = {
       "value": "描述(可选)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "无法创建工作项。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8853,6 +8889,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新建工作项"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "标题"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -8869,6 +8911,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "找不到该工作项。"
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能保存更改，请重试。"
     }
   ],
   "workItems.dot.approvalRequested": [
@@ -8889,6 +8937,12 @@ export const catalog: MessageCatalog = {
       "value": "你没有负责的工作项。"
     }
   ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "团队没有工作项。"
+    }
+  ],
   "workItems.error.load": [
     {
       "type": 0,
@@ -8905,6 +8959,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重试"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "操作"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "提问"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "错误"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "留言"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "思考"
     }
   ],
   "workItems.field.assignee": [
@@ -9379,6 +9469,12 @@ export const catalog: MessageCatalog = {
       "value": "显示中间过程"
     }
   ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "按计划中、进行中、已完成查看工作项。"
+    }
+  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -9801,6 +9897,12 @@ export const catalog: MessageCatalog = {
       "value": "更改状态"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "只有负责人或所属频道内的管理员可以完成或取消。"
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -9811,6 +9913,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "团队工作"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "此工作项已关闭。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "你没有权限更改此工作项。"
     }
   ],
   "workspace.add.accountBody": [

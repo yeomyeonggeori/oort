@@ -12,6 +12,8 @@ import { ConnectedTerminalDock } from "@/features/workbench/agent/ConnectedTermi
 import { WorkJobsRoute } from "@/features/workTab/jobs/WorkJobsRoute";
 import { MyWorkWebNotice } from "@/features/workTab/MyWorkWebNotice";
 import { isDesktop } from "@/lib/tauri";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
+import { WorkItemsRoute } from "@/features/workItems/WorkItemsRoute";
 
 // Reading this as: 작업 탭 라우트(`/work`) for internal team users on web+Tauri,
 // density 7/10, motion 0/10.
@@ -52,7 +54,12 @@ export function WorkRoute() {
     navigate({ pathname: location.pathname, search: `?${params.toString()}` }, { replace: true });
   }, [location.pathname, location.search, navigate]);
 
-  if (view === "jobs") return <WorkJobsRoute />;
+  if (view === "jobs") {
+    // 업무 원장(#7271, 기능 표시 뒤): `/work`는 업무 목록이다. 옛 주소(`view` · `who`)는 활동 보기 칸이 받기 전까지 옛 화면 그대로다.
+    const params = new URLSearchParams(location.search);
+    const legacy = params.has("view") || params.has("who");
+    return WORK_ITEMS_LEDGER_ENABLED && !legacy ? <WorkItemsRoute /> : <WorkJobsRoute />;
+  }
   // 셸과 **같은 함수**로 판정한다: 셸이 도크를 내리는 바로 그때만 격자를 그린다.
   if (isMyWorkTab(location.pathname, location.search, desktop)) {
     return (

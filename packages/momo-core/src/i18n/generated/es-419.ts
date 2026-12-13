@@ -838,6 +838,12 @@ export const catalog: MessageCatalog = {
       "value": "Esta Mac está registrada como host de trabajo de otra cuenta o espacio de trabajo."
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "Esta herramienta necesita iniciar sesión para tu host de trabajo. Inicia sesión desde el espacio propio del host de trabajo."
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,
@@ -9338,6 +9344,30 @@ export const catalog: MessageCatalog = {
       "value": "Ayer"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Cancelando…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "Un trabajo cancelado no se puede volver a abrir."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Mantener"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "¿Cancelar este trabajo?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -9440,6 +9470,12 @@ export const catalog: MessageCatalog = {
       "value": "Descripción (opcional)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo crear el trabajo."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -9450,6 +9486,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nuevo trabajo"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "Título"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -9466,6 +9508,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se encontró el trabajo."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar el cambio. Inténtalo de nuevo."
     }
   ],
   "workItems.dot.approvalRequested": [
@@ -9486,6 +9534,12 @@ export const catalog: MessageCatalog = {
       "value": "No tienes trabajos asignados."
     }
   ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "Tu equipo no tiene trabajos."
+    }
+  ],
   "workItems.error.load": [
     {
       "type": 0,
@@ -9502,6 +9556,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reintentar"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Acción"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Pregunta"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Error"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Nota"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Respuesta"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Pensamiento"
     }
   ],
   "workItems.field.assignee": [
@@ -9976,6 +10066,12 @@ export const catalog: MessageCatalog = {
       "value": "Mostrar pasos intermedios"
     }
   ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "Ve el trabajo por planificado, en curso y hecho."
+    }
+  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -10386,6 +10482,12 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar estado"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Solo la persona responsable o un admin del canal puede completar o cancelar."
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -10396,6 +10498,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajo del equipo"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "Este trabajo ya está cerrado."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para cambiar este trabajo."
     }
   ],
   "workspace.add.accountBody": [

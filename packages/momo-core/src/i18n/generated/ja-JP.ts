@@ -775,6 +775,12 @@ export const catalog: MessageCatalog = {
       "value": "このMacは別のアカウントまたはワークスペースの作業ホストとして登録されています。"
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "このツールには作業ホスト用のログインが必要です。作業ホスト専用の場所でログインしてください。"
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,
@@ -8637,6 +8643,30 @@ export const catalog: MessageCatalog = {
       "value": "昨日"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "取り消し中…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "取り消した業務は再び開けません。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "この業務を取り消しますか？"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -8739,6 +8769,12 @@ export const catalog: MessageCatalog = {
       "value": "説明(任意)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "業務を作成できませんでした。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8749,6 +8785,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新しい業務"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "タイトル"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -8765,6 +8807,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "業務が見つかりません。"
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
     }
   ],
   "workItems.dot.approvalRequested": [
@@ -8785,6 +8833,12 @@ export const catalog: MessageCatalog = {
       "value": "担当の業務はありません。"
     }
   ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "チームの業務はありません。"
+    }
+  ],
   "workItems.error.load": [
     {
       "type": 0,
@@ -8801,6 +8855,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "再試行"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "操作"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "質問"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "エラー"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "メモ"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "考え"
     }
   ],
   "workItems.field.assignee": [
@@ -9271,6 +9361,12 @@ export const catalog: MessageCatalog = {
       "value": "途中経過を表示"
     }
   ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "予定・進行中・完了で業務を見ます。"
+    }
+  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -9689,6 +9785,12 @@ export const catalog: MessageCatalog = {
       "value": "状態を変更"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "完了・取り消しは担当者かホームチャンネル内の管理者だけができます。"
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -9699,6 +9801,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チームの作業"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "この業務はすでに閉じています。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "この業務を変更する権限がありません。"
     }
   ],
   "workspace.add.accountBody": [
