@@ -9119,6 +9119,12 @@ export const catalog: MessageCatalog = {
       "value": "标题"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "标题"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -9715,6 +9721,12 @@ export const catalog: MessageCatalog = {
       "value": "当前离线,暂时无法更改。"
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "连接后即可操作"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -10141,6 +10153,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此工作项已关闭。"
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "无法更改。请重试。"
     }
   ],
   "workItems.write.forbidden": [
