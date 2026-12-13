@@ -11,13 +11,15 @@ import { useSession } from "@/app/session";
 //
 // `leave`는 mutation 그대로다: 부르는 쪽이 `leave.isPending`을 진행 낱말에, `leave.mutate()`를 확정에 쓴다.
 
-export function useLeaveWorkspace(workspaceId: string) {
+// `onLeft`: 레일 타일 메뉴(#7173)처럼 나간 뒤 남은 워크스페이스로 옮겨 가는 자리가 로그아웃 대신 준다(ADR-0227 D7 「남은 계정으로」).
+export function useLeaveWorkspace(workspaceId: string, onLeft?: () => void) {
   const session = useSession();
   const leave = useMutation({
     mutationFn: () => leaveWorkspace(workspaceId),
     onSuccess: () => {
       // 나가면 이 세션은 끝이다: 서버가 이미 토큰을 파기했고, 로컬도 정리한다.
-      session.logout();
+      if (onLeft) onLeft();
+      else session.logout();
     },
   });
   // 마지막 소유자는 서버가 409로 거절한다. 그때는 로그아웃하지 않고 그 자리에서 이유를 말한다.

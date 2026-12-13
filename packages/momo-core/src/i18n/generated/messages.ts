@@ -3150,6 +3150,25 @@ export const messageKeys = [
   "memory.reset.switches",
   "memory.reset.unauthorized",
   "memory.reset.word",
+  "memory.revert.action",
+  "memory.revert.automaticAt",
+  "memory.revert.busy",
+  "memory.revert.conflict",
+  "memory.revert.consequenceClosed",
+  "memory.revert.consequenceDecayed",
+  "memory.revert.consequenceMerged",
+  "memory.revert.done",
+  "memory.revert.doneClosed",
+  "memory.revert.doneDecayed",
+  "memory.revert.doneMerged",
+  "memory.revert.failed",
+  "memory.revert.forbidden",
+  "memory.revert.gone",
+  "memory.revert.guestReadonly",
+  "memory.revert.historyNote",
+  "memory.revert.offline",
+  "memory.revert.title",
+  "memory.revert.unsupported",
   "memory.settings.absent",
   "memory.settings.admin",
   "memory.settings.ask",
@@ -10958,6 +10977,27 @@ export const argumentSpecs = {
   "memory.reset.switches": {},
   "memory.reset.unauthorized": {},
   "memory.reset.word": {},
+  "memory.revert.action": {},
+  "memory.revert.automaticAt": {
+    "at": "string"
+  },
+  "memory.revert.busy": {},
+  "memory.revert.conflict": {},
+  "memory.revert.consequenceClosed": {},
+  "memory.revert.consequenceDecayed": {},
+  "memory.revert.consequenceMerged": {},
+  "memory.revert.done": {},
+  "memory.revert.doneClosed": {},
+  "memory.revert.doneDecayed": {},
+  "memory.revert.doneMerged": {},
+  "memory.revert.failed": {},
+  "memory.revert.forbidden": {},
+  "memory.revert.gone": {},
+  "memory.revert.guestReadonly": {},
+  "memory.revert.historyNote": {},
+  "memory.revert.offline": {},
+  "memory.revert.title": {},
+  "memory.revert.unsupported": {},
   "memory.settings.absent": {},
   "memory.settings.admin": {},
   "memory.settings.ask": {},
@@ -18991,6 +19031,25 @@ export interface MessageArgs {
   "memory.reset.switches": Record<string, never>;
   "memory.reset.unauthorized": Record<string, never>;
   "memory.reset.word": Record<string, never>;
+  "memory.revert.action": Record<string, never>;
+  "memory.revert.automaticAt": { at: string };
+  "memory.revert.busy": Record<string, never>;
+  "memory.revert.conflict": Record<string, never>;
+  "memory.revert.consequenceClosed": Record<string, never>;
+  "memory.revert.consequenceDecayed": Record<string, never>;
+  "memory.revert.consequenceMerged": Record<string, never>;
+  "memory.revert.done": Record<string, never>;
+  "memory.revert.doneClosed": Record<string, never>;
+  "memory.revert.doneDecayed": Record<string, never>;
+  "memory.revert.doneMerged": Record<string, never>;
+  "memory.revert.failed": Record<string, never>;
+  "memory.revert.forbidden": Record<string, never>;
+  "memory.revert.gone": Record<string, never>;
+  "memory.revert.guestReadonly": Record<string, never>;
+  "memory.revert.historyNote": Record<string, never>;
+  "memory.revert.offline": Record<string, never>;
+  "memory.revert.title": Record<string, never>;
+  "memory.revert.unsupported": Record<string, never>;
   "memory.settings.absent": Record<string, never>;
   "memory.settings.admin": Record<string, never>;
   "memory.settings.ask": Record<string, never>;
