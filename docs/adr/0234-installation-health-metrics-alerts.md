@@ -157,7 +157,7 @@
 1. 인증 없는 `GET /v1/status` 답에는 세 낱말(`ok` · `degraded` · `down`) 가운데 하나와 `checked_at`만 있어요. 판 번호 · 구성 요소 이름 · 숫자는 0이에요.
 2. 운영자 상태 토큰으로 여는 `GET /v1/status`와 `GET /metrics`에도 워크스페이스 이름과 수 · 멤버 수 · 채널 이름 · 주소 원문 · 키/토큰 · 오류 글 원문 · 워크스페이스별 숫자가 0이에요.
 3. 운영자 상태 토큰은 **읽기 전용**(`GET /v1/status` · `GET /metrics` 한정)이며 `S12` 경보 주소 쓰기나 일반 API를 열지 못해요. 기동 시 최소 32바이트 엔트로피 · 약한 값 · 기존 마스터 키 재사용을 거절하고, 잘못된 토큰은 `401` + IP별 호출 제한으로 거절해요.
-4. 심장 박동 표의 DB 권한은 `momo_relay`/`momo_worker`/`momo_notifier` = `SELECT, INSERT, UPDATE`(DELETE/TRUNCATE 0), `momo_app` = `SELECT`만(쓰기 0)으로 고정하고, 어떤 역할의 테넌트 표 권한이나 `scheduled-message-lockdown`도 넓히지 않아요. `S12` 경보 주소 · 설치 감사 표는 비테넌트 표(`tenant_catalog_pg` + RLS FORCE + 운영자 GUC)로 분리하고 쓰기는 `PLATFORM_ADMIN_EMAILS` 세션만 허용해요.
+4. 심장 박동 표의 DB 권한은 `momo_relay`/`momo_worker`/`momo_notifier` = `SELECT, INSERT, UPDATE`(DELETE/TRUNCATE 0), `momo_app` = `SELECT`만(쓰기 0)으로 고정하고, 어떤 역할의 테넌트 표 권한이나 `scheduled-message-lockdown`도 넓히지 않아요. `S12` 경보 주소 표와 설치 경보 발송 기록 표(`installation_alert_audit`)는 비테넌트 표(`tenant_catalog_pg` + RLS FORCE + 운영자 GUC)로 분리해요. 경보 주소 표의 쓰기는 `PLATFORM_ADMIN_EMAILS` 세션만 허용해요. 발송 기록 표의 쓰기는 sender가 붙는 DB 역할 `momo_relay`의 열 INSERT(`event` · `result`) 하나뿐이고, `momo_app`은 운영자 GUC(`app.installation_alert_admin`)가 켜졌을 때 SELECT만 해요. 발송 기록 표의 고치기 · 지우기 · 비우기는 어느 실행 역할에도 없어요(아래 「증보 — 설치 경보 발송 기록 표의 쓰는 역할」).
 5. `GET /metrics`의 모든 지표 딱지에 워크스페이스 · 채널 · 멤버 · 주소 id가 0이에요. 공개/로컬 엣지 Caddyfile 4종 모두에서 `/metrics*`는 명시적 `403`으로 차단돼요.
 6. 시스템 경보를 보내는 길은 지켜보이는 outbox 줄(`webhook_delivery`)에 기대지 않아요.
 7. 이상 상태가 2분 미만으로 잠깐 튀었다 돌아오면 경보 발송 0건이고, 지속 이상 중에는 풀릴 때까지 같은 경보가 1건을 넘지 않아요.
@@ -264,3 +264,48 @@ owner 결정 밖에서 planner가 제안 · 정리한 처음 값과 세부 규�
 
 - 감시 루프는 `relay` · `webhook-sender` · `notifier` · `agent-worker` 넷 모두 박동 행이 없거나 90초 넘게 낡으면 「이상」으로 세요. 단, 설치가 꺼 둔 워커(`OORT_STATUS_DISABLED_WORKERS`, 예: 푸시를 켜지 않아 `notifier`가 없는 설치)는 api 상태 응답과 같이 빼요. `relay`가 통째로 죽어도 `system.relay.lagging`이 나가요.
 - `system.database.migration_mismatch`도 2분 이어질 때만 보내고 풀리면 `.recovered`를 1회 보내요(판을 올릴 때 DB가 먼저 앞서는 동안 배포마다 경보가 나가지 않게). 실행판의 migration 수는 실행판 이미지의 migration 폴더(`/opt/momo/migrations`)에서 세요.
+
+## 증보 — 설치 경보 발송 기록 표의 쓰는 역할 (Accepted · owner 승인 2026-12-13 · #7118)
+
+- 상태: Accepted (owner 승인 2026-12-13 09:53 — 보안 경계 물음 Q6 「전부 추천대로 진행해줘」). 불변식 4를 고쳐 적는 보안 경계 · DB 계약 변경이라 [ADR-0100](0100-decision-governance.md)에 따라 승인을 받았어요. 이 Accepted가 구현 PR의 머지 조건이에요.
+
+**무엇을 고쳤나.** 불변식 4의 둘째 문장이에요.
+
+| | 전 | 후 |
+|---|---|---|
+| 경보 주소 표 쓰기 | `PLATFORM_ADMIN_EMAILS` 세션만 | 그대로 |
+| 설치 경보 감사 표(발송 기록 표) 쓰기 | `PLATFORM_ADMIN_EMAILS` 세션만 | sender가 붙는 `momo_relay` 역할의 열 INSERT(`event` · `result`)만. 사람 세션은 쓰지 않아요 |
+| 발송 기록 표 읽기 | 정하지 않음 | `momo_app`이 운영자 GUC(`app.installation_alert_admin` = `on`) 아래에서만 SELECT |
+
+**왜.** 발송 기록은 사람이 아니라 sender 안의 감시 루프(D4)가 경보를 보낼 때마다 남겨요. 그 자리에는 운영자 로그인 세션이 없어서, 옛 문장대로면 기록을 남길 수 없어요. 워크스페이스 감사 표(`audit_log`)는 `workspace_id`가 필수라(`server/Migrations/001_init.sql`) 설치 단위 기록을 담지 못해요. D4가 정한 「별도의 비테넌트 설치 표」가 이 표예요.
+
+**표의 꼴.** 칸은 넷이에요 — `id` · `event` · `result` · `recorded_at`.
+- `event`는 CHECK에 적힌 닫힌 이름만, `result`는 `sent` · `failed`만 받아요. 그 밖의 글은 거절해요. 경보 이름이 늘면 CHECK도 새 migration으로 함께 넓혀요.
+- 이름은 D4 경보 표의 11개에 풀림 셋을 더한 14개예요 — `system.scheduler.recovered` · `system.storage.recovered`(owner 2026-12-13 경보 증보 Q2 「예약 글 · 저장소에도 풀림」), `system.database.recovered`(DB 판 불일치의 풀림, Accepted). 풀림 이름은 표의 꼴(구성 요소 + `.recovered`)을 따라요. 이 셋을 보내는 루프는 경보 칸이 붙여요.
+- `id`와 `recorded_at`은 기본값이에요(DB 시계). 쓰는 쪽이 지정하지 못해요.
+- 워크스페이스 · 채널 · 멤버 id, 경보 주소, 보낸 내용, 비밀 · 토큰, 오류 원문을 담을 칸이 없어요.
+
+**권한.** 같은 글의 잠금 블록 `installation-alert-audit-lockdown`이 migration(`server/Migrations/*_installation_alert_audit.sql`) · `infra/rust/sql/bootstrap_roles.sql` · `infra/rust/sql/bootstrap_runtime_roles.sql` 세 곳에 있어요.
+- `momo_relay`: 열 INSERT(`event`, `result`)뿐이에요. 읽기 · 고치기 · 지우기 · 비우기는 없어요(그래서 `RETURNING`도 쓰지 않아요).
+- `momo_app`: SELECT뿐이에요. 표에 FORCE된 읽기 정책이 운영자 GUC가 켜진 거래에서만 줄을 보여 줘요. 쓰기 정책이 없어서 RLS를 받는 역할은 줄을 쓰지 못해요.
+- 그 밖의 실행 역할(`momo_worker` · `momo_notifier` · `momo_platform_admin` · `momo_helper_read` · `momo_memory`)과 PUBLIC: 0이에요. 블록이 적용 때 열마다 권한을 다시 재고, 어긋나거나 어느 역할이든 DELETE · TRUNCATE · TRIGGER를 가지면 적용이 실패해요.
+- 새 BYPASSRLS 역할 · 새 정의자 함수는 0이고, 이 migration은 다른 표 · 역할 · 기본 권한을 바꾸지 않아요.
+
+**정직한 한계.**
+- DB가 가르는 단위는 역할이에요. `momo_relay`는 relay 프로세스와 sender가 함께 붙는 역할이라(`infra/rust/README.md`의 `WEBHOOK_SENDER_DATABASE_URL` 폴백) relay도 이 두 칸을 넣을 수는 있어요. 기록 함수(`momo_db::alert_audit::record_installation_alert`)를 부르는 곳은 sender뿐이고, 넣을 수 있는 값은 닫힌 낱말뿐이에요.
+- 읽는 길(API · `S12` 화면)은 아직 없어요. 지금 있는 것은 GUC에 묶인 읽기 정책뿐이에요. 읽는 길을 여는 칸은 `PLATFORM_ADMIN_EMAILS` 세션 판정 뒤에서만 GUC를 켜야 해요(이 증보는 길을 열지 않아요).
+
+**보관 기간 — 정하지 않았어요.** 지우는 길이 없어요. 어느 실행 역할에도 DELETE · TRUNCATE가 없고 잠금 블록이 그것을 확인해요. 줄은 경보를 보낼 때마다 늘어서 시간이 지나면 표가 자라요. 보관 기간을 정하면 지우는 역할과 길을 새로 정하는 증보가 필요해요.
+
+**되돌리면 빨개지는 시험.**
+
+| 시험 | 지키는 것 | 도는 곳 |
+|---|---|---|
+| `server-rust/bins/momo-webhook-sender/tests/installation_alert_audit_pg.rs` `only_the_sender_records_a_send_and_only_the_operator_reads_it` | `momo_relay`만 두 칸을 넣고, 읽기 · 고치기 · 지우기 · 비우기 · `id`/`recorded_at` 지정은 `42501`. `momo_worker` · `momo_notifier`의 기록은 거절. `momo_app`은 어떤 GUC로도 쓰지 못하고, 운영자 GUC가 켜졌을 때만 줄을 봄 | 격리 PG(`#[ignore]`) |
+| 같은 파일 `a_send_is_told_apart_by_event_result_and_time_only` | 칸이 정확히 넷(`id` · `event` · `result` · `recorded_at`). 닫힌 이름 × 결과는 모두 기록되고, 주소 · 토큰 같은 글은 `23514`로 거절, 표 어디에도 그런 글 0 | 격리 PG(`#[ignore]`) |
+| 같은 파일 `the_migration_touches_no_other_table_or_role` | migration의 GRANT가 이 표 둘뿐이고 역할 · 정의자 · 기본 권한 낱말이 없음 | PR CI(DB 없음) |
+| `server-rust/bins/momo-notifier/tests/prod_role_conformance_pg.rs` `the_other_runtime_roles_reach_every_table_the_migrations_created` | `lockdown_tables.d/installation-alert-audit-lockdown.txt`의 권한 꼴(`momo_app` SELECT, `momo_relay` 열 INSERT)이 실제 DB와 같음 | 격리 PG(`#[ignore]`) |
+| 같은 파일 `all_lockdown_blocks_match_between_role_files_and_latest_migration` | 세 곳의 잠금 블록 글자가 같음 | PR CI(DB 없음) |
+| `server-rust/crates/momo-db/tests/tenant_catalog_pg.rs` `the_real_database_has_no_unclassified_non_tenant_table` · `the_real_database_non_tenant_policies_are_unchanged_since_review`(목록 `NON_TENANT_TABLES` · 핀 `NON_TENANT_POLICY_PINS`) | 표가 비테넌트로 분류되고 읽기 정책이 핀과 같음 | 격리 PG(`#[ignore]`) |
+
+격리 PG 시험은 PR CI의 기본 묶음에서 돌지 않아요. 착륙 전 통합자의 이 머리 실행 결과를 PR에 적거나, 착륙 뒤 야간 보안 묶음(무시된 PG 시험 전부)의 초록을 승격 전에 확인해요.
