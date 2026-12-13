@@ -164,6 +164,78 @@ export const catalog: MessageCatalog = {
       "value": "Voir l'agent"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA n'est pas une adresse http(s) valide."
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA est vide."
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA doit utiliser https://. http:// ne sert que pour les adresses de test locales."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "Aucune clé d'API."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "La clé d'API est une valeur de test. Remplacez-la par une vraie clé."
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "La connexion IA externe pointe vers cet ordinateur (localhost). Cela ne fonctionne qu'en test local."
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "La liste des adresses locales autorisées n'accepte que des noms d'hôte exacts. Pas de caractères génériques ni de suffixes."
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "L'état de cette clé n'a pas encore été vérifié. Revenez dans un instant ou enregistrez la clé à nouveau pour le voir."
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "La connexion IA externe pointe vers le serveur de réponses simulées."
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "L'adresse de l'IA doit commencer par http:// ou https://."
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "Un point de cette connexion est à vérifier. Consultez les journaux du serveur."
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas ouvrir la clé enregistrée. Enregistrez la clé à nouveau."
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -674,6 +746,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aperçu"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "Interne · ne peut plus être créée"
     }
   ],
   "app.runtimeBadge.desktopTitle": [

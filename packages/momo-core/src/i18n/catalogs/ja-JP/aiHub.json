@@ -91,5 +91,18 @@
   "aiHub.external.collapse": "閉じる",
   "aiHub.external.codeHostTitle": "コード実行ホスト",
   "aiHub.external.codeHostSummary": "「自分の作業」が動くMac・サーバーなので設定にあります。",
-  "aiHub.external.listLabel": "その他の接続"
+  "aiHub.external.listLabel": "その他の接続",
+  "aiHub.teamKeys.legacyKey": "内部用 · 新規作成不可",
+  "aiHub.linkDiagnostic.baseUrlMissing": "AI のアドレスが空です。",
+  "aiHub.linkDiagnostic.baseUrlInvalid": "AI のアドレスが正しい http(s) アドレスではありません。",
+  "aiHub.linkDiagnostic.httpsRequired": "AI のアドレスは https:// にしてください。http:// はローカルのテスト用アドレスでのみ使えます。",
+  "aiHub.linkDiagnostic.localHostsExact": "ローカルアドレスの許可リストには正確なホスト名だけを書けます。ワイルドカードや接尾辞は使えません。",
+  "aiHub.linkDiagnostic.schemeInvalid": "AI のアドレスは http:// または https:// で始めてください。",
+  "aiHub.linkDiagnostic.mockHost": "外部 AI 接続がモック応答サーバーを指しています。",
+  "aiHub.linkDiagnostic.localhost": "外部 AI 接続がこのコンピューター (localhost) を指しています。ローカルのテストでのみ使えます。",
+  "aiHub.linkDiagnostic.keyMissing": "API キーがありません。",
+  "aiHub.linkDiagnostic.keyPlaceholder": "API キーがテスト用の仮の値です。実際のキーに置き換えてください。",
+  "aiHub.linkDiagnostic.vaultUnreadable": "このサーバーは保存されたキーを開けません。キーをもう一度保存してください。",
+  "aiHub.linkDiagnostic.maskMissing": "このキーの状態はまだ確認できていません。少ししてからもう一度見るか、キーをもう一度保存すると表示されます。",
+  "aiHub.linkDiagnostic.unknown": "この接続に確認が必要な点があります。サーバーのログを確認してください。"
 }

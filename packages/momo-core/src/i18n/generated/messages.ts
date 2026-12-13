@@ -208,6 +208,18 @@ export const messageKeys = [
   "aiHub.labels.teamAiKey",
   "aiHub.labels.teamAiKeyProvider",
   "aiHub.labels.teamKey",
+  "aiHub.linkDiagnostic.baseUrlInvalid",
+  "aiHub.linkDiagnostic.baseUrlMissing",
+  "aiHub.linkDiagnostic.httpsRequired",
+  "aiHub.linkDiagnostic.keyMissing",
+  "aiHub.linkDiagnostic.keyPlaceholder",
+  "aiHub.linkDiagnostic.localhost",
+  "aiHub.linkDiagnostic.localHostsExact",
+  "aiHub.linkDiagnostic.maskMissing",
+  "aiHub.linkDiagnostic.mockHost",
+  "aiHub.linkDiagnostic.schemeInvalid",
+  "aiHub.linkDiagnostic.unknown",
+  "aiHub.linkDiagnostic.vaultUnreadable",
   "aiHub.memory.actionOpenSettings",
   "aiHub.memory.actionViewMemory",
   "aiHub.memory.bannerPickAi",
@@ -357,6 +369,7 @@ export const messageKeys = [
   "aiHub.teamKeys.keyNone",
   "aiHub.teamKeys.keysHeading",
   "aiHub.teamKeys.lastCheckUnknown",
+  "aiHub.teamKeys.legacyKey",
   "aiHub.teamKeys.mockLine",
   "aiHub.teamKeys.modelsClaude",
   "aiHub.teamKeys.modelsGpt",
@@ -6976,6 +6989,18 @@ export const argumentSpecs = {
     "provider": "string"
   },
   "aiHub.labels.teamKey": {},
+  "aiHub.linkDiagnostic.baseUrlInvalid": {},
+  "aiHub.linkDiagnostic.baseUrlMissing": {},
+  "aiHub.linkDiagnostic.httpsRequired": {},
+  "aiHub.linkDiagnostic.keyMissing": {},
+  "aiHub.linkDiagnostic.keyPlaceholder": {},
+  "aiHub.linkDiagnostic.localhost": {},
+  "aiHub.linkDiagnostic.localHostsExact": {},
+  "aiHub.linkDiagnostic.maskMissing": {},
+  "aiHub.linkDiagnostic.mockHost": {},
+  "aiHub.linkDiagnostic.schemeInvalid": {},
+  "aiHub.linkDiagnostic.unknown": {},
+  "aiHub.linkDiagnostic.vaultUnreadable": {},
   "aiHub.memory.actionOpenSettings": {},
   "aiHub.memory.actionViewMemory": {},
   "aiHub.memory.bannerPickAi": {},
@@ -7188,6 +7213,7 @@ export const argumentSpecs = {
   "aiHub.teamKeys.keyNone": {},
   "aiHub.teamKeys.keysHeading": {},
   "aiHub.teamKeys.lastCheckUnknown": {},
+  "aiHub.teamKeys.legacyKey": {},
   "aiHub.teamKeys.mockLine": {},
   "aiHub.teamKeys.modelsClaude": {},
   "aiHub.teamKeys.modelsGpt": {},
@@ -16179,6 +16205,18 @@ export interface MessageArgs {
   "aiHub.labels.teamAiKey": Record<string, never>;
   "aiHub.labels.teamAiKeyProvider": { provider: string };
   "aiHub.labels.teamKey": Record<string, never>;
+  "aiHub.linkDiagnostic.baseUrlInvalid": Record<string, never>;
+  "aiHub.linkDiagnostic.baseUrlMissing": Record<string, never>;
+  "aiHub.linkDiagnostic.httpsRequired": Record<string, never>;
+  "aiHub.linkDiagnostic.keyMissing": Record<string, never>;
+  "aiHub.linkDiagnostic.keyPlaceholder": Record<string, never>;
+  "aiHub.linkDiagnostic.localhost": Record<string, never>;
+  "aiHub.linkDiagnostic.localHostsExact": Record<string, never>;
+  "aiHub.linkDiagnostic.maskMissing": Record<string, never>;
+  "aiHub.linkDiagnostic.mockHost": Record<string, never>;
+  "aiHub.linkDiagnostic.schemeInvalid": Record<string, never>;
+  "aiHub.linkDiagnostic.unknown": Record<string, never>;
+  "aiHub.linkDiagnostic.vaultUnreadable": Record<string, never>;
   "aiHub.memory.actionOpenSettings": Record<string, never>;
   "aiHub.memory.actionViewMemory": Record<string, never>;
   "aiHub.memory.bannerPickAi": Record<string, never>;
@@ -16328,6 +16366,7 @@ export interface MessageArgs {
   "aiHub.teamKeys.keyNone": Record<string, never>;
   "aiHub.teamKeys.keysHeading": Record<string, never>;
   "aiHub.teamKeys.lastCheckUnknown": Record<string, never>;
+  "aiHub.teamKeys.legacyKey": Record<string, never>;
   "aiHub.teamKeys.mockLine": Record<string, never>;
   "aiHub.teamKeys.modelsClaude": Record<string, never>;
   "aiHub.teamKeys.modelsGpt": Record<string, never>;

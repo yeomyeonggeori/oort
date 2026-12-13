@@ -1512,6 +1512,78 @@ export const catalog: MessageCatalog = {
       "value": "Team key"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "The AI address isn't a valid http(s) address."
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "The AI address is empty."
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "The AI address must use https://. http:// works only for local test addresses."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "There's no API key."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "The API key is a test placeholder. Replace it with a real key."
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "The external AI connection points at this computer (localhost). That works only in local testing."
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "The local address allow list takes exact host names only. Wildcards and suffixes don't work."
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "This key's status hasn't been checked yet. Look again in a moment, or save the key again to see it."
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "The external AI connection points at the mock reply server."
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "The AI address must start with http:// or https://."
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "Something about this connection needs a look. Check the server logs."
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "This server can't open the saved key. Save the key again."
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -2920,6 +2992,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Not checked on this screen yet"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "Internal · can't be created again"
     }
   ],
   "aiHub.teamKeys.mockLine": [

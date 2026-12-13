@@ -1403,6 +1403,78 @@ export const catalog: MessageCatalog = {
       "value": "팀 키"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "AI 주소가 올바른 http(s) 주소가 아니에요."
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "AI 주소가 비어 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "AI 주소는 https://여야 해요. http://는 로컬 시험용 주소에만 쓸 수 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "API 키가 없어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "API 키가 시험용 자리 값이에요. 실제 키로 바꿔 주세요."
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "외부 AI 주소가 이 컴퓨터(localhost)를 가리키고 있어요. 로컬 시험에서만 쓸 수 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "로컬 주소 허용 목록에는 정확한 호스트 이름만 적을 수 있어요. 와일드카드나 접미사는 안 돼요."
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "이 키의 상태를 아직 확인하지 못했어요. 잠시 뒤 다시 보거나 키를 다시 저장하면 보여요."
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "외부 AI 주소가 모의 응답 서버를 가리키고 있어요."
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "AI 주소는 http:// 또는 https://로 시작해야 해요."
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "이 연결에 확인할 것이 있어요. 서버 기록을 확인해 주세요."
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "이 서버가 저장된 키를 열지 못해요. 키를 다시 저장해 주세요."
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -2876,6 +2948,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 화면에서는 아직 확인하지 않았어요"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "내부용 · 새로 만들 수 없음"
     }
   ],
   "aiHub.teamKeys.mockLine": [

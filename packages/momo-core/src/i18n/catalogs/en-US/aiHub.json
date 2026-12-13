@@ -360,5 +360,18 @@
   "aiHub.externalRow.externalAgentsSettingsLine": "Agent credentials moved to AI › External connections › External agent links.",
   "aiHub.externalRow.hostedBotInviteTitle": "Invite hosted bot",
   "aiHub.externalRow.hostedBotInviteSummary": "Invite a bot the server runs for you. It also opens from the Create agent list.",
-  "aiHub.externalRow.hostedBotInviteCount": "{count, plural, one {# bot} other {# bots}}"
+  "aiHub.externalRow.hostedBotInviteCount": "{count, plural, one {# bot} other {# bots}}",
+  "aiHub.teamKeys.legacyKey": "Internal · can't be created again",
+  "aiHub.linkDiagnostic.baseUrlMissing": "The AI address is empty.",
+  "aiHub.linkDiagnostic.baseUrlInvalid": "The AI address isn't a valid http(s) address.",
+  "aiHub.linkDiagnostic.httpsRequired": "The AI address must use https://. http:// works only for local test addresses.",
+  "aiHub.linkDiagnostic.localHostsExact": "The local address allow list takes exact host names only. Wildcards and suffixes don't work.",
+  "aiHub.linkDiagnostic.schemeInvalid": "The AI address must start with http:// or https://.",
+  "aiHub.linkDiagnostic.mockHost": "The external AI connection points at the mock reply server.",
+  "aiHub.linkDiagnostic.localhost": "The external AI connection points at this computer (localhost). That works only in local testing.",
+  "aiHub.linkDiagnostic.keyMissing": "There's no API key.",
+  "aiHub.linkDiagnostic.keyPlaceholder": "The API key is a test placeholder. Replace it with a real key.",
+  "aiHub.linkDiagnostic.vaultUnreadable": "This server can't open the saved key. Save the key again.",
+  "aiHub.linkDiagnostic.maskMissing": "This key's status hasn't been checked yet. Look again in a moment, or save the key again to see it.",
+  "aiHub.linkDiagnostic.unknown": "Something about this connection needs a look. Check the server logs."
 }

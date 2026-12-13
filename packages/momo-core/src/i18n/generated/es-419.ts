@@ -168,6 +168,78 @@ export const catalog: MessageCatalog = {
       "value": "Ver agente"
     }
   ],
+  "aiHub.linkDiagnostic.baseUrlInvalid": [
+    {
+      "type": 0,
+      "value": "La dirección de la IA no es una dirección http(s) válida."
+    }
+  ],
+  "aiHub.linkDiagnostic.baseUrlMissing": [
+    {
+      "type": 0,
+      "value": "La dirección de la IA está vacía."
+    }
+  ],
+  "aiHub.linkDiagnostic.httpsRequired": [
+    {
+      "type": 0,
+      "value": "La dirección de la IA debe usar https://. http:// solo sirve para direcciones de prueba locales."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyMissing": [
+    {
+      "type": 0,
+      "value": "No hay una clave de API."
+    }
+  ],
+  "aiHub.linkDiagnostic.keyPlaceholder": [
+    {
+      "type": 0,
+      "value": "La clave de API es un valor de prueba. Cámbiala por una clave real."
+    }
+  ],
+  "aiHub.linkDiagnostic.localhost": [
+    {
+      "type": 0,
+      "value": "La conexión de IA externa apunta a esta computadora (localhost). Solo sirve en pruebas locales."
+    }
+  ],
+  "aiHub.linkDiagnostic.localHostsExact": [
+    {
+      "type": 0,
+      "value": "La lista de direcciones locales permitidas solo acepta nombres de host exactos. No admite comodines ni sufijos."
+    }
+  ],
+  "aiHub.linkDiagnostic.maskMissing": [
+    {
+      "type": 0,
+      "value": "Aún no se revisó el estado de esta clave. Vuelve a mirar en un momento o guarda la clave otra vez para verlo."
+    }
+  ],
+  "aiHub.linkDiagnostic.mockHost": [
+    {
+      "type": 0,
+      "value": "La conexión de IA externa apunta al servidor de respuestas simuladas."
+    }
+  ],
+  "aiHub.linkDiagnostic.schemeInvalid": [
+    {
+      "type": 0,
+      "value": "La dirección de la IA debe empezar con http:// o https://."
+    }
+  ],
+  "aiHub.linkDiagnostic.unknown": [
+    {
+      "type": 0,
+      "value": "Hay algo que revisar en esta conexión. Consulta los registros del servidor."
+    }
+  ],
+  "aiHub.linkDiagnostic.vaultUnreadable": [
+    {
+      "type": 0,
+      "value": "Este servidor no puede abrir la clave guardada. Vuelve a guardar la clave."
+    }
+  ],
   "aiHub.memory.actionOpenSettings": [
     {
       "type": 0,
@@ -678,6 +750,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Resumen"
+    }
+  ],
+  "aiHub.teamKeys.legacyKey": [
+    {
+      "type": 0,
+      "value": "Interna · no se puede volver a crear"
     }
   ],
   "app.runtimeBadge.desktopTitle": [
