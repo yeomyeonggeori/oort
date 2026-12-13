@@ -2198,7 +2198,7 @@ async fn realtime_send_push_and_search_carry_zero_resolved_target_or_on_behalf()
     for frame in &frames {
         assert_eq!(
             frame["data"]["payload"]["refs"],
-            json!([{"id": ref_id, "role": "origin", "kind": "message"}]),
+            json!([{"id": ref_id, "role": "origin", "kind": "message", "ordinal": 0}]),
             "realtime frame carries stub only: {frame}"
         );
         assert_zero("realtime frame", &frame.to_string());
@@ -2208,7 +2208,7 @@ async fn realtime_send_push_and_search_carry_zero_resolved_target_or_on_behalf()
     assert_zero("oort_message_post response", &post_response.to_string());
     assert_eq!(
         edit_response["refs"],
-        json!([{"id": ref_id, "role": "origin", "kind": "message"}])
+        json!([{"id": ref_id, "role": "origin", "kind": "message", "ordinal": 0}])
     );
     assert_zero("edit response", &edit_response.to_string());
     // REST send echo authored by alice carries alice's own authorMemberId, so check target/excerpt/ref keys.
@@ -2613,8 +2613,8 @@ async fn non_rest_app_edit_path_carries_ref_stubs_and_respects_display_switch() 
     assert_eq!(
         frame_on["data"]["payload"]["refs"],
         json!([
-            {"id": ref_on_0, "role": "origin", "kind": "message"},
-            {"id": ref_on_1, "role": "mention", "kind": "channel"},
+            {"id": ref_on_0, "role": "origin", "kind": "message", "ordinal": 0},
+            {"id": ref_on_1, "role": "mention", "kind": "channel", "ordinal": 1},
         ]),
         "non-REST momo_app edit frame must carry all stubs in ordinal order: {frame_on}"
     );

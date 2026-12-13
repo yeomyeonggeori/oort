@@ -80,6 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_group_dm_create_per_member = config.rate_limit.group_dm_create_per_member_limit,
         rate_limit_group_dm_rename_per_member = config.rate_limit.group_dm_rename_per_member_limit,
         rate_limit_message_search_per_member = config.rate_limit.message_search_per_member_limit,
+        rate_limit_photo_model_per_member = config.rate_limit.photo_model_per_member_limit,
         rate_limit_group_dm_create_per_hour = config.rate_limit.group_dm_create_per_hour_limit,
         rate_limit_group_dm_create_per_day = config.rate_limit.group_dm_create_per_day_limit,
         rate_limit_group_dm_create_pair_per_day =
@@ -276,6 +277,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config.rate_limit.message_search_per_member_limit,
             "searching workspace or channel messages",
         ),
+        (
+            "RATE_LIMIT_PHOTO_MODEL_PER_MEMBER",
+            config.rate_limit.photo_model_per_member_limit,
+            "asking which image model a photo would go to (each one asks the agent-worker)",
+        ),
     ] {
         if limit == 0 {
             tracing::warn!("{name}=0 removes the per-member budget on {what}");
@@ -461,6 +467,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0226 D10 (#6366): structured message reference stubs and resolution are on unless an
         // operator sets MOMO_MESSAGE_REFS_ENABLED to anything but `true`; recording continues either way.
         .with_message_refs_enabled(momo_server::config::message_refs_enabled_from_env())
+        // ADR-0226 증보 E2 (#7206): agents may pick references unless an operator sets
+        // MOMO_MESSAGE_REF_PICKS_ENABLED to anything but `true`; off, `refs` is refused as before.
+        .with_message_ref_picks_enabled(momo_server::config::message_ref_picks_enabled_from_env())
         // ADR-0229 D3 (#6499): work-item departure handoff notifications ship off and open only
         // when MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true.
         .with_work_item_handoff_notifications_enabled(

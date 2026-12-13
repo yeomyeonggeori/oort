@@ -104,6 +104,7 @@ pub mod oauth;
 pub mod partial;
 pub mod payload;
 mod personal;
+mod photo_keys;
 pub mod provider;
 pub mod read_floor;
 pub mod responses;
@@ -757,6 +758,14 @@ impl AgentWorker {
             self.config.model_vault_seal.internal_auth_key.clone(),
         )
         .with_on_primary_updated(self.link_cache.invalidator())
+        .with_photo(vault_seal_door::PhotoDoorDeps {
+            client: Arc::new(momo_image_model::GuardedImageModel::new(
+                self.config.egress.clone(),
+                momo_image_model::DEFAULT_DEADLINE,
+            )),
+            images: Arc::new(momo_image_model::ImageModelConfig::from_env()),
+            env_provider: self.config.provider.clone(),
+        })
     }
 
     /// Override the `provider_link` cache poll TTL and decision max lifetime
@@ -4629,7 +4638,7 @@ impl AgentWorker {
         }
 
         // ADR-0228 D4 / #6476: when `PROVIDER_LINK_MASTER_KEY` is absent, match
-        // `expression_photo::open_photo_team_keys` — confirmed unmigrated legacy
+        // `photo_keys::open_photo_team_keys` — confirmed unmigrated legacy
         // v1 rows fall back to env, while any non-legacy / v2 / unknown-format
         // row closes with `VAULT_CLOSED_SOURCE` and 0 env fallback.
         let open_result = match self.config.provider_link_master_key.as_deref() {
@@ -6229,7 +6238,7 @@ mod tests {
     /// #6476 Acceptance #1: when `PROVIDER_LINK_MASTER_KEY` is absent,
     /// `resolve_transport` MUST read `provider_link` before checking the master
     /// key and close via `check_absent_master_key` on any non-legacy row
-    /// (same rule as `expression_photo::open_photo_team_keys`), never short-circuiting
+    /// (same rule as `photo_keys::open_photo_team_keys`), never short-circuiting
     /// to `env_transport()` ahead of `read_link`.
     #[test]
     fn resolve_transport_checks_provider_link_before_absent_master_key_fallback() {

@@ -286,10 +286,10 @@ pub use huddle::{
 pub use identity::{
     active_workspace_role, can_observe_agent, clamp_roster_limit, get_member, get_workspace,
     is_active_agent, is_active_human_member, is_channel_member, list_workspace_roster,
-    list_workspace_roster_with_status, parse_roster_kind_filter, read_workspace_for_active_member,
-    resolve_member_signing_key, verify_password_login, Member, MemberKind, PasswordLogin,
-    RosterKindFilterInvalid, RosterMember, RosterStatusScope, Workspace, WorkspaceIdentity,
-    WorkspaceRead, WorkspaceRole, ROSTER_LIMIT_DEFAULT, ROSTER_LIMIT_MAX,
+    list_workspace_roster_with_status, members_visible_to_viewer_in_tx, parse_roster_kind_filter,
+    read_workspace_for_active_member, resolve_member_signing_key, verify_password_login, Member,
+    MemberKind, PasswordLogin, RosterKindFilterInvalid, RosterMember, RosterStatusScope, Workspace,
+    WorkspaceIdentity, WorkspaceRead, WorkspaceRole, ROSTER_LIMIT_DEFAULT, ROSTER_LIMIT_MAX,
 };
 pub use inbox::{
     clamp_inbox_limit, delete_read_inbox_items_in_tx, inbox_event_payload,
@@ -389,9 +389,11 @@ pub use message_origin::{
     StoredMessageOriginFacts, MAX_WEBHOOK_LABEL_CHARS, MESSAGE_ORIGIN_SQL,
 };
 pub use message_ref::{
-    list_message_ref_stubs_in_tx, make_ref_excerpt, resolve_message_refs_in_tx, MessageRefKind,
-    MessageRefRole, MessageRefStub, RefViewer, ResolvedMessageRef, ResolvedMessageRefState,
-    MAX_RESOLVE_MESSAGE_IDS, MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
+    insert_picked_refs_in_tx, list_message_ref_stubs_in_tx, make_ref_excerpt,
+    picked_ref_ordinals_in_tx, picked_refs_readable_in_tx, ref_markers, ref_markers_pair,
+    resolve_message_refs_in_tx, MessageRefKind, MessageRefRole, MessageRefStub, RefViewer,
+    ResolvedMessageRef, ResolvedMessageRefState, MAX_PICKED_REFS, MAX_RESOLVE_MESSAGE_IDS,
+    MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
 };
 pub use message_ref_sent::{list_sent_places_in_tx, SentPlace, SentPlaces, SENT_PLACES_SHOWN};
 pub use notification_prefs::{
@@ -454,8 +456,9 @@ pub use scheduled::{
 };
 pub use search::{
     clamp_search_limit, decode_search_cursor, encode_search_cursor, literal_like_pattern,
-    normalize_query, search_messages, SearchCursor, SearchHit, SearchPage, SearchRequestInvalid,
-    SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MIN_CHARS,
+    normalize_query, search_messages, search_messages_within, SearchCursor, SearchHit, SearchPage,
+    SearchRequestInvalid, SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX,
+    SEARCH_QUERY_MIN_CHARS,
 };
 pub use self_media::{
     bytes_match_mime, canonical_origin, mint_for_attachment_in_tx,

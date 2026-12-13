@@ -383,6 +383,7 @@ fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
         id: stub.id.to_string(),
         role: stub.role.as_db_label(),
         kind: stub.kind.as_db_label(),
+        ordinal: stub.ordinal,
     }
 }
 
@@ -1814,6 +1815,7 @@ pub async fn edit(
     }
 
     let message_refs_enabled = state.message_refs_enabled;
+    let keep_ref_markers = agent_keeps_ref_markers(&state, &principal);
     let (edited, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let projection = match edit_message_in_tx(
@@ -1832,6 +1834,9 @@ pub async fn edit(
                 // edit refused as a value would still have taken its locks.
                 Err(refused) => return Err(SendFailure::Rejected(interaction_refusal(refused))),
             };
+            if keep_ref_markers {
+                refuse_unpaired_ref_markers(conn, workspace_id, message_id, &request.body).await?;
+            }
             let ref_stubs = if message_refs_enabled {
                 list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
                     .await?
@@ -1931,6 +1936,7 @@ async fn stream_edit(
     };
 
     let message_refs_enabled = state.message_refs_enabled;
+    let keep_ref_markers = agent_keeps_ref_markers(state, principal);
     let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
@@ -1950,6 +1956,9 @@ async fn stream_edit(
                 // returned as a value would still commit the locks it took.
                 Err(refused) => return Err(SendFailure::Rejected(interaction_refusal(refused))),
             };
+            if keep_ref_markers {
+                refuse_unpaired_ref_markers(conn, workspace_id, message_id, &body).await?;
+            }
             if edit.is_final && outcome.applied() {
                 record_stream_audit(
                     conn,
@@ -1982,6 +1991,30 @@ async fn stream_edit(
     let mut dto = stream_message_dto(outcome.message());
     dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
     Ok(Json(dto))
+}
+
+/// ADR-0226 증보 E2 (#7206): an agent's edit (plain or streamed) keeps exactly the markers of its
+/// message's picked rows, which never change (D2). A person's edit carries no such rule (E2).
+fn agent_keeps_ref_markers(state: &AppState, principal: &Principal) -> bool {
+    state.message_ref_picks_enabled && principal.kind == PrincipalKind::Agent
+}
+
+/// Refuse, after the domain edit proved authorship, an edit whose markers are not the picked rows'.
+/// The refusal leaves through the error side so the edit rolls back.
+async fn refuse_unpaired_ref_markers(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    body: &str,
+) -> Result<(), SendFailure> {
+    let ordinals =
+        momo_messaging::picked_ref_ordinals_in_tx(conn, workspace_id, message_id).await?;
+    if momo_messaging::ref_markers_pair(body, &ordinals) {
+        return Ok(());
+    }
+    Err(SendFailure::Rejected(ApiError::bad_request(
+        "the reference markers must stay exactly those of the message's references",
+    )))
 }
 
 /// The 200 body a streaming slice answers with — identical in shape to the plain

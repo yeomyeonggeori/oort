@@ -464,7 +464,11 @@ paths:
         subscription, an Anthropic key, a mock mode or any other host is not one.
         `canManage` is true for an instance operator, who can connect a model in the
         AI settings; anyone else is told to ask the operator. Registering a picture
-        by link or upload never needs a model.
+        by link or upload never needs a model. Each read asks the agent-worker's
+        internal model vault door and spends a per-member budget,
+        `RATE_LIMIT_PHOTO_MODEL_PER_MEMBER` reads per window, default 30 per 60
+        seconds (`429` with `Retry-After`, before the door is asked). Without a
+        configured door the answer is `503 model_vault_sealer_unavailable`.
       security: [{bearerAuth: []}]
       responses:
         '200':
@@ -490,6 +494,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           description: >
             `model_vault_closed` - a stored model vault envelope could not be
@@ -19087,15 +19093,18 @@ paths:
         with an empty body, before a bearer is read.
 
 
-        Five tools, one per `oort` command, each a thin shell over a REST row and
-        returning that row's body unchanged: `oort_me_whoami` (`GET
+        Six tools, each a thin shell over a REST row and returning that row's body
+        unchanged — one per `oort` command, and search: `oort_me_whoami` (`GET
         …/dev-access/self`, `dev:identity`), `oort_me_channels` (`GET …/channels`,
         `dev:channels:read`), `oort_me_read` (`GET …/channels/{channelId}/messages`, or
         with `threadRootId` `…/messages/{rootId}/replies`, `dev:messages:read`),
         `oort_me_post` (`POST …/channels/{channelId}/messages`, `dev:messages:write`; an
         immediate send as the person, marked `sentVia: dev`; `clientMsgId` makes a retry
-        land once) and `oort_me_inbox` (`GET …/inbox`, `dev:inbox:read`; reads, never
-        marks read; `approvalsPending` is always empty). There is no search, no
+        land once), `oort_me_inbox` (`GET …/inbox`, `dev:inbox:read`; reads, never
+        marks read; `approvalsPending` is always empty) and `oort_me_search` (`GET
+        …/search/messages`, `dev:search`; `query`, `channelId`, `limit`, `cursor`; a
+        channel-restricted token searches its chosen channels only, and the tool spends
+        the same per-token and per-member search budgets as the REST row). There is no
         structure change, no approval decision and no proposal: the closed table
         keeps those out of a developer token's reach, so there is nothing to call.
         `tools/list` carries `annotations` on every entry (`readOnlyHint` is false for
@@ -19909,15 +19918,21 @@ components:
         `dev:messages:write`. (L7) `GET …/inbox` needs `dev:inbox:read`; that route
         is served but not described in this document yet. (L8) `POST /v1/mcp/me`
         (the people's MCP, `humanMcp`, #4661) needs `dev:identity`, and each of its tools
-        needs the scope of the REST row it wraps.
-        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). The
-        amendment's five new scopes (`dev:search`, `dev:reactions:write`,
-        `dev:dms:open`, `dev:read-state:write`, `dev:members:read`) can be issued
-        but open no route of this table yet. Everything else is closed to a
-        developer token: making, listing or revoking developer tokens, passwords and
-        sessions, approval decisions, work spawns and permissions, structure changes,
-        message edits, deletes, pins, reactions and attachments, search, realtime
-        subscriptions and every inbox write.
+        needs the scope of the REST row it wraps. (L9) `GET …/search/messages` needs
+        `dev:search` (ADR-0216 amendment D17 · D20): a channel-restricted token searches
+        only its chosen channels — the restriction narrows the searched range itself and
+        is sealed into the cursor, so a cursor from another range is a 400 and a
+        `channel` outside the restriction is the 404 an unknown channel gets; the query
+        carries `q`, `limit`, `cursor` and `channel` only (anything else is 400
+        `dev_field_not_allowed`); and each token has its own search budget (429 with
+        `Retry-After`) beside the member's.
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Four of
+        the amendment's new scopes (`dev:reactions:write`, `dev:dms:open`,
+        `dev:read-state:write`, `dev:members:read`) can be issued but open no route of
+        this table yet. Everything else is closed to a developer token: making, listing
+        or revoking developer tokens, passwords and sessions, approval decisions, work
+        spawns and permissions, structure changes, message edits, deletes, pins,
+        reactions and attachments, realtime subscriptions and every inbox write.
 
 
         **The inbox (L7), decided field by field.** For a developer token
@@ -33317,7 +33332,7 @@ components:
     MessageRefStub:
       type: object
       additionalProperties: false
-      required: [id, role, kind]
+      required: [id, role, kind, ordinal]
       description: >
         Non-sensitive placeholder for a structured message reference (ADR-0226 D5, #6366). Carries
         no target id, name, excerpt, timestamp, or requester id.
@@ -33331,6 +33346,14 @@ components:
         kind:
           type: string
           enum: [message, channel]
+        ordinal:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: >
+            ADR-0226 증보 E3 (#7206). 0 is the origin row; 1 ~ 5 is the picked reference that a
+            `{{ref:N}}` marker outside code in an agent's body answers. A number with no meaning
+            outside its message.
 
     ResolvedMessageRef:
       type: object

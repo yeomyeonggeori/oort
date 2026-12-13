@@ -422,6 +422,17 @@ async fn native_consecutive_seq_and_outbox_row() {
     )
     .await;
     let creds = native_creds(fixture.workspace, &created);
+    // #7175 (review M-1): the address's author is made a full agent in the channel, so only the
+    // closed address state and the closed remaining checks stand between a delivery and a run.
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url) \
+         SELECT author_member_id, workspace_id, 'test-model', 'http://127.0.0.1:9/v1' \
+           FROM webhook_installation WHERE workspace_id = $1",
+    )
+    .bind(fixture.workspace)
+    .execute(&su)
+    .await
+    .expect("make the address author an agent");
 
     let first = post_native(
         &http,
@@ -457,6 +468,15 @@ async fn native_consecutive_seq_and_outbox_row() {
     assert_eq!(second_body["seq"], seq2);
     assert_eq!(broadcast_count(&su, fixture.channel, id1).await, 1);
     assert_eq!(broadcast_count(&su, fixture.channel, id2).await, 1);
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM agent_run WHERE workspace_id = $1")
+        .bind(fixture.workspace)
+        .fetch_one(&su)
+        .await
+        .expect("count runs");
+    assert_eq!(
+        runs, 0,
+        "a received signal makes no run while address settings are closed"
+    );
 }
 
 // ---------------------------------------------------------------------------

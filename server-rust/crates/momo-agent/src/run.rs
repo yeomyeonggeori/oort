@@ -206,6 +206,13 @@ pub enum RunTrigger {
         agent_member_id: Uuid,
         client_request_id: Uuid,
     },
+    /// ADR-0235 D4 (#7175): a signal an inbound address posted, taken by the address's assigned
+    /// agent. The signal message is `agent_run.trigger_message_id` — the row the signal ceilings
+    /// count (`momo_webhook::count_signal_runs`) — and the key makes one run per signal and agent.
+    Signal {
+        message_id: Uuid,
+        agent_member_id: Uuid,
+    },
 }
 
 impl RunTrigger {
@@ -260,6 +267,14 @@ impl RunTrigger {
                 agent_member_id.to_string().to_uppercase(),
                 client_request_id.to_string().to_uppercase()
             ),
+            RunTrigger::Signal {
+                message_id,
+                agent_member_id,
+            } => format!(
+                "signal:{}:{}",
+                message_id.to_string().to_uppercase(),
+                agent_member_id.to_string().to_uppercase()
+            ),
         }
     }
 
@@ -268,9 +283,9 @@ impl RunTrigger {
     /// the column NULL, `MessageRoutes.swift:2021` writes it).
     pub fn trigger_message_id(&self) -> Option<Uuid> {
         match self {
-            RunTrigger::Mention { message_id, .. } | RunTrigger::ThreadReply { message_id, .. } => {
-                Some(*message_id)
-            }
+            RunTrigger::Mention { message_id, .. }
+            | RunTrigger::ThreadReply { message_id, .. }
+            | RunTrigger::Signal { message_id, .. } => Some(*message_id),
             RunTrigger::Work { .. }
             | RunTrigger::Welcome { .. }
             | RunTrigger::AgentInitiated { .. } => None,
@@ -292,6 +307,9 @@ impl RunTrigger {
                 agent_member_id, ..
             }
             | RunTrigger::AgentInitiated {
+                agent_member_id, ..
+            }
+            | RunTrigger::Signal {
                 agent_member_id, ..
             } => *agent_member_id,
         }
@@ -386,7 +404,8 @@ fn decode_run(row: &sqlx::postgres::PgRow) -> Result<AgentRunRow, sqlx::Error> {
 ///   welcome, a proposal nobody asked for) acts for nobody;
 /// * a run woken by a plain reply in a thread the agent opened ([`RunTrigger::ThreadReply`]) acts
 ///   for nobody either: only someone who called the agent directly — a mention, or a 1:1 — is the
-///   one who asked (owner decision 2026-12-03, #6184).
+///   one who asked (owner decision 2026-12-03, #6184);
+/// * a signal run ([`RunTrigger::Signal`]) acts for nobody: no one asked (ADR-0235 D6).
 ///
 /// A trigger message this transaction cannot see answers `None`: closed, never guessed.
 async fn on_behalf_of_for_new_run_in_tx(
@@ -404,7 +423,10 @@ async fn on_behalf_of_for_new_run_in_tx(
         .await?;
         return Ok(inherited.flatten());
     }
-    if matches!(input.trigger, RunTrigger::ThreadReply { .. }) {
+    if matches!(
+        input.trigger,
+        RunTrigger::ThreadReply { .. } | RunTrigger::Signal { .. }
+    ) {
         return Ok(None);
     }
     let Some(message_id) = input.trigger.trigger_message_id() else {
@@ -2790,6 +2812,26 @@ mod tests {
             agent_member_id: agent,
         };
         assert_ne!(wake.idempotency_key(), mention.idempotency_key());
+    }
+
+    /// ADR-0235 D4 (#7175): a signal run binds the signal message as its trigger — the row the
+    /// signal ceilings count — under its own key, one run per (signal, agent).
+    #[test]
+    fn a_signal_trigger_binds_the_signal_message_under_its_own_key() {
+        let message = Uuid::from_u128(31);
+        let agent = Uuid::from_u128(32);
+        let signal = RunTrigger::Signal {
+            message_id: message,
+            agent_member_id: agent,
+        };
+        assert_eq!(signal.trigger_message_id(), Some(message));
+        assert_eq!(signal.agent_member_id(), agent);
+        assert!(signal.idempotency_key().starts_with("signal:"));
+        let mention = RunTrigger::Mention {
+            message_id: message,
+            agent_member_id: agent,
+        };
+        assert_ne!(signal.idempotency_key(), mention.idempotency_key());
     }
 
     #[test]

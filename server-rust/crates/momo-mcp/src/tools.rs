@@ -438,7 +438,22 @@ fn message_post_schema_without_pictures() -> Value {
             "replyToId": nullable(uuid_property()),
             // ADR-0226 D3 (#6184): the sealed handle of the run this post is for. Optional; the server
             // records where the request came from, never the caller.
-            "leaseHandle": nullable(required_text(512))
+            "leaseHandle": nullable(required_text(512)),
+            // ADR-0226 D4 · 증보 E1 · E2 (#7206): what the body's `{{ref:N}}` markers point at, N-th = N.
+            "refs": nullable(json!({
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 5,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "id"],
+                    "properties": {
+                        "kind": {"type": "string", "enum": ["message", "channel"]},
+                        "id": uuid_property()
+                    }
+                }
+            }))
         }
     })
 }
@@ -1811,7 +1826,11 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
                       asked (another channel, or another thread), pass that job's leaseHandle: the \
                       server then records who asked and from where. Post it before you report the \
                       work done (oort_run_complete); after that the handle is refused and so is \
-                      the whole message.",
+                      the whole message. To point at another message or conversation you can \
+                      read, pass refs (at most 5, each a kind message or channel and its id) and \
+                      write {{ref:N}} in the body, outside code, where the N-th one belongs: each \
+                      N exactly once, every ref with its marker and every marker with its ref, \
+                      or the whole message is refused. Never paste a link to it instead.",
         required_scope: SCOPE_MESSAGES_WRITE,
         schema: message_post_schema,
         annotations: None,
