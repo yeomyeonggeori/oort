@@ -23883,6 +23883,58 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스 기억"
     }
   ],
+  "memory.timeline.cleanupNote": [
+    {
+      "type": 0,
+      "value": "겹치거나 오래 쓰지 않은 기억은 밤사이 자동으로 정리해요. 정리한 기록은 남고, 멤버는 되돌릴 수 있어요. 이미 되돌렸거나 그 사이 상태가 바뀐 정리는 되돌릴 수 없어요."
+    }
+  ],
+  "memory.timeline.emptyDetail": [
+    {
+      "type": 0,
+      "value": "채널에서 결정이 기억으로 남으면 바뀐 순서대로 여기에 쌓여요."
+    }
+  ],
+  "memory.timeline.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 결정 기억이 없어요."
+    }
+  ],
+  "memory.timeline.from": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": "부터"
+    }
+  ],
+  "memory.timeline.fromTo": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " ~ "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    }
+  ],
+  "memory.timeline.fromUntilNow": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": "부터 지금까지"
+    }
+  ],
   "memory.timeline.group": [
     {
       "type": 1,
@@ -23925,6 +23977,148 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "memory.timeline.lead": [
+    {
+      "type": 0,
+      "value": "채널의 결정이 시간에 따라 어떻게 바뀌었는지 보여 줘요. 카드를 누르면 근거와 이력이 열려요."
+    }
+  ],
+  "memory.timeline.linksCapped": [
+    {
+      "type": 0,
+      "value": "결정이 많아서 일부는 바뀐 결정 링크를 그리지 않았어요."
+    }
+  ],
+  "memory.timeline.linksError": [
+    {
+      "type": 0,
+      "value": "일부 결정의 변경 기록을 불러오지 못했어요."
+    }
+  ],
+  "memory.timeline.loadError": [
+    {
+      "type": 0,
+      "value": "결정 타임라인을 불러오지 못했어요."
+    }
+  ],
+  "memory.timeline.loadMore": [
+    {
+      "type": 0,
+      "value": "결정 더 불러오기"
+    }
+  ],
+  "memory.timeline.loadMoreNote": [
+    {
+      "type": 0,
+      "value": "지금까지 불러온 결정만 그렸어요."
+    }
+  ],
+  "memory.timeline.merged": [
+    {
+      "type": 0,
+      "value": "비슷한 기억에 합쳐졌어요"
+    }
+  ],
+  "memory.timeline.noSubject": [
+    {
+      "type": 0,
+      "value": "주제 없음"
+    }
+  ],
+  "memory.timeline.openMergeWinner": [
+    {
+      "type": 0,
+      "value": "합쳐진 기억 보기"
+    }
+  ],
+  "memory.timeline.openReplaced": [
+    {
+      "type": 0,
+      "value": "이 결정이 바꾼 이전 결정 보기"
+    }
+  ],
+  "memory.timeline.openReplacement": [
+    {
+      "type": 0,
+      "value": "바뀐 결정 보기"
+    }
+  ],
+  "memory.timeline.orderNote": [
+    {
+      "type": 0,
+      "value": "오래된 결정이 위, 최근 결정이 아래예요."
+    }
+  ],
+  "memory.timeline.replacedBy": [
+    {
+      "type": 0,
+      "value": "다른 결정으로 바뀌었어요"
+    }
+  ],
+  "memory.timeline.replacedByOn": [
+    {
+      "type": 0,
+      "value": "다른 결정으로 바뀌었어요 ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "memory.timeline.replaces": [
+    {
+      "type": 0,
+      "value": "이전 결정 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개를 바꿨어요"
+    }
+  ],
+  "memory.timeline.stateClosed": [
+    {
+      "type": 0,
+      "value": "기간이 닫혔어요"
+    }
+  ],
+  "memory.timeline.stateCurrent": [
+    {
+      "type": 0,
+      "value": "지금 유효해요"
+    }
+  ],
+  "memory.timeline.stateDecayed": [
+    {
+      "type": 0,
+      "value": "오래 쓰지 않아 내려갔어요"
+    }
+  ],
+  "memory.timeline.stateMerged": [
+    {
+      "type": 0,
+      "value": "다른 기억에 합쳐졌어요"
     }
   ],
   "mobile.addMember.addHint": [

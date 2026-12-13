@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../lib/api";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import { memoryEventLabel } from "./browser";
 import type { MemoryItem, MemoryItemEvent } from "./model";
 import {
-  CLEANUP_NOTE,
+  CLEANUP_NOTE_KEY,
   REVERT_CONFLICT_MESSAGE,
   REVERT_FAILED_MESSAGE,
   REVERT_FORBIDDEN_MESSAGE,
@@ -12,7 +14,7 @@ import {
   canRevertEvent,
   closerFromEvents,
   consolidationEventView,
-  decisionIntervalLabel,
+  decisionIntervalRef,
   decisionStateOf,
   deriveDecisionTimeline,
   mergeWinnerFromEvents,
@@ -20,6 +22,10 @@ import {
   revertError,
   revertSuccessMessage,
 } from "./timeline";
+
+// 타임라인 문장은 사전(`memory.json`)에 있다(#7193). 제품과 같은 한국어 생성물로 키를 풀어 단정한다.
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const koRef = (ref: ReturnType<typeof decisionIntervalRef>) => ko(ref.key, ref.values as never);
 
 const CH = "00000000-0000-7000-8000-000000000201";
 const T0 = 1_800_000_000_000;
@@ -137,10 +143,11 @@ describe("deriveDecisionTimeline", () => {
   });
 });
 
-describe("decisionIntervalLabel", () => {
+describe("decisionIntervalRef", () => {
   it("names the interval by state", () => {
-    expect(decisionIntervalLabel("closed", "10월 3일", "10월 9일")).toBe("10월 3일 ~ 10월 9일");
-    expect(decisionIntervalLabel("current", "10월 3일", null)).toBe("10월 3일부터 지금까지");
+    expect(koRef(decisionIntervalRef("closed", "10월 3일", "10월 9일"))).toBe("10월 3일 ~ 10월 9일");
+    expect(koRef(decisionIntervalRef("current", "10월 3일", null))).toBe("10월 3일부터 지금까지");
+    expect(koRef(decisionIntervalRef("merged", "10월 3일", null))).toBe("10월 3일부터");
   });
 });
 
@@ -212,7 +219,7 @@ describe("revertError", () => {
 
 describe("copy", () => {
   it("says the cleanup is nightly and can be undone", () => {
-    expect(CLEANUP_NOTE).toContain("밤사이");
-    expect(CLEANUP_NOTE).toContain("되돌릴 수 있어요");
+    expect(ko(CLEANUP_NOTE_KEY)).toContain("밤사이");
+    expect(ko(CLEANUP_NOTE_KEY)).toContain("되돌릴 수 있어요");
   });
 });

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import type { MemoryItemEvent } from "@momo/core/features/memory/model";
 import {
-  CLEANUP_NOTE,
   HISTORY_CLEANUP_NOTE,
   REVERT_CONFLICT_MESSAGE,
   REVERT_FAILED_MESSAGE,
@@ -14,9 +13,6 @@ import {
   REVERT_GONE_MESSAGE,
   REVERT_GUEST_READONLY,
   REVERT_UNSUPPORTED_MESSAGE,
-  TIMELINE_EMPTY_HEADLINE,
-  TIMELINE_LINKS_ERROR,
-  TIMELINE_LOAD_ERROR,
 } from "@momo/core/features/memory/timeline";
 import { MemoryBrowserRoute } from "./MemoryBrowserRoute";
 import { CH, ME, WS, byTestId, click, item, mount, settings, unmount, waitUntil } from "./memoryTestKit";
@@ -145,9 +141,11 @@ afterEach(() => {
 });
 
 async function render(
-  options: { role?: "member" | "guest" | "admin"; route?: string; mobile?: boolean } = {}
+  options: { role?: "member" | "guest" | "admin"; route?: string; mobile?: boolean; en?: boolean } = {}
 ) {
-  const view = mount(<LocaleProvider locale={await koreanLocale()}><MemoryBrowserRoute /></LocaleProvider>, {
+  const locale = await koreanLocale();
+  if (options.en === true) await locale.setPreference("en-US");
+  const view = mount(<LocaleProvider locale={locale}><MemoryBrowserRoute /></LocaleProvider>, {
     role: options.role ?? "member",
     route: options.route ?? "/memory?view=timeline",
     mobile: options.mobile === true,
@@ -175,6 +173,12 @@ const dialogOpen = () => dialog()?.getAttribute("data-state") === "open";
 // The detail pane and its event history load after the list: wait for the revert control
 // (or the given history marker) instead of assuming how many ticks that takes.
 const historyReady = (host: HTMLElement, id = "memory-detail-event") => () => byTestId(host, id) !== null;
+
+// #7193: the timeline copy moved from core constants to keys; the Korean is the old constants' text.
+const CLEANUP_NOTE = "겹치거나 오래 쓰지 않은 기억은 밤사이 자동으로 정리해요. 정리한 기록은 남고, 멤버는 되돌릴 수 있어요. 이미 되돌렸거나 그 사이 상태가 바뀐 정리는 되돌릴 수 없어요.";
+const TIMELINE_EMPTY_HEADLINE = "아직 결정 기억이 없어요.";
+const TIMELINE_LINKS_ERROR = "일부 결정의 변경 기록을 불러오지 못했어요.";
+const TIMELINE_LOAD_ERROR = "결정 타임라인을 불러오지 못했어요.";
 
 describe("결정 타임라인", () => {
   it("결정만 시간순으로 묶어 그리고 종류·상태로 좁힌 질의를 보낸다", async () => {
@@ -300,6 +304,83 @@ describe("결정 타임라인", () => {
     click(byTestId(entries(host)[0] as HTMLElement, "memory-timeline-open"));
     await waitUntil(() => byTestId(host, "memory-detail") !== null, "detail opened on phone width");
     expect(byTestId(host, "memory-detail")).not.toBeNull();
+  });
+});
+
+// #7193: with English on, the timeline view writes no Hangul in any state (server content is ASCII).
+describe("English decision timeline (#7193)", () => {
+  const noHangul = () => expect(document.body.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+  const ASCII = [
+    { ...NEW_ITEM, subjectKey: "retry-queue", body: "Triple the queue" },
+    { ...DECAYED_ITEM, body: "Worker limit 512MB" },
+    { ...MERGED_ITEM, subjectKey: "deploy-day", body: "Deploy on Thursday" },
+    { ...OLD_ITEM, subjectKey: "retry-queue", body: "Double the queue" },
+  ];
+  const text = (root: HTMLElement | undefined, id: string) => (root ? byTestId(root, id)?.textContent : undefined);
+  beforeEach(() => {
+    listMemoryItems.mockResolvedValue({ items: ASCII });
+    listChannels.mockResolvedValue([{ id: CH, workspaceId: WS, kind: "public", name: "billing-dev", muted: false }]);
+  });
+
+  it("states, intervals, links and the busy load-more button", async () => {
+    listMemoryItems.mockResolvedValueOnce({ items: ASCII, nextCursor: "c2" }).mockReturnValue(new Promise(() => {}));
+    const { host } = await render({ en: true });
+    const row = (id: string) => entries(host).find((entry) => entry.dataset.itemId === id);
+    await waitUntil(
+      () => text(row(OLD), "memory-timeline-replaced") !== undefined && text(row(MERGED), "memory-timeline-merged") !== undefined,
+      "event links drawn"
+    );
+    expect(byTestId(host, "memory-timeline")?.getAttribute("aria-label")).toBe("Decision timeline");
+    expect(byTestId(host, "memory-timeline-cleanup")?.textContent).toMatch(/^Overlapping or long-unused memories/);
+    expect(text(row(NEW), "memory-timeline-state")).toBe("Currently valid");
+    expect(text(row(NEW), "memory-timeline-interval")).toMatch(/^September 9(, 2026)? to now · 2 sources$/);
+    expect(text(row(NEW), "memory-timeline-replaces")).toBe("Replaced 1 earlier decision");
+    expect(text(row(NEW), "memory-timeline-open-replaced")).toBe("View the earlier decision this replaced");
+    expect(text(row(OLD), "memory-timeline-state")).toBe("Period closed");
+    expect(text(row(OLD), "memory-timeline-interval")).toMatch(/^September 3(, 2026)? to September 9(, 2026)? · /);
+    expect(text(row(OLD), "memory-timeline-replaced")).toMatch(/^Replaced by another decision \(September 9(, 2026)?\)$/);
+    expect(text(row(OLD), "memory-timeline-open-replacement")).toBe("View the new decision");
+    expect(text(row(MERGED), "memory-timeline-state")).toBe("Merged into another memory");
+    expect(text(row(MERGED), "memory-timeline-interval")).toMatch(/^From September 4/);
+    expect(text(row(MERGED), "memory-timeline-merged")).toBe("Merged into a similar memory");
+    expect(text(row(MERGED), "memory-timeline-open-winner")).toBe("View merged memory");
+    expect(text(row(DECAYED), "memory-timeline-state")).toBe("Dropped from disuse");
+    noHangul();
+    click(byTestId(host, "memory-timeline-more"));
+    await waitUntil(() => byTestId(host, "memory-timeline-more")?.getAttribute("aria-busy") === "true", "load more busy");
+    expect(byTestId(host, "memory-timeline-more")?.textContent).toBe("Load more decisions");
+    noHangul();
+  });
+
+  it.each([
+    ["empty", () => listMemoryItems.mockResolvedValue({ items: [] }), "memory-timeline-empty", "No decision memories yet."],
+    ["failed", () => listMemoryItems.mockRejectedValue(new ApiError(500, "x")), "memory-timeline-error", "Couldn’t load the decision timeline."],
+    ["absent", () => listMemoryItems.mockRejectedValue(new ApiError(404, "x")), "memory-timeline-error", "This server doesn’t support team memory yet."],
+    ["links error", () => getMemoryItemEvents.mockRejectedValue(new ApiError(500, "x")), "memory-timeline-links-error", "Couldn’t load the change history for some decisions."],
+    ["closer not loaded", () => listMemoryItems.mockResolvedValue({ items: [ASCII[3]] }), "memory-timeline-replaced", "Replaced by another decision"],
+    ["links capped", () => {
+      listChannels.mockResolvedValue([]);
+      listMemoryItems.mockResolvedValue({
+        items: Array.from({ length: 61 }, (_, i) =>
+          item({ id: `00000000-0000-7000-8000-0000000${String(8000 + i)}`, subjectKey: `topic-${i}`, body: "Note", validFromMs: T0 + i * DAY, validToMs: T0 + (i + 1) * DAY })
+        ),
+      });
+    }, "memory-timeline-links-capped", "There are many decisions, so some links to changed decisions aren’t shown."],
+  ])("%s", async (name, arrange, id, message) => {
+    arrange();
+    const { host } = await render({ en: true });
+    await waitUntil(() => byTestId(host, id)?.textContent?.includes(message) === true, `${name} shown`);
+    if (name === "links capped") expect(host.textContent).toContain("Personal space · topic-0");
+    noHangul();
+  });
+
+  it("loading", async () => {
+    listMemoryItems.mockReturnValue(new Promise(() => {}));
+    const locale = await koreanLocale();
+    await locale.setPreference("en-US");
+    const { host } = mount(<LocaleProvider locale={locale}><MemoryBrowserRoute /></LocaleProvider>, { role: "member", route: "/memory?view=timeline" });
+    await waitUntil(() => byTestId(host, "memory-timeline-loading") !== null, "loading shown");
+    noHangul();
   });
 });
 

@@ -26365,6 +26365,58 @@ export const catalog: MessageCatalog = {
       "value": "Workspace memory"
     }
   ],
+  "memory.timeline.cleanupNote": [
+    {
+      "type": 0,
+      "value": "Overlapping or long-unused memories are cleaned up automatically overnight. Cleanups stay on record, and members can undo them. A cleanup that was already undone or has changed since can’t be undone."
+    }
+  ],
+  "memory.timeline.emptyDetail": [
+    {
+      "type": 0,
+      "value": "When a channel decision is saved as a memory, it shows up here in the order it changed."
+    }
+  ],
+  "memory.timeline.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No decision memories yet."
+    }
+  ],
+  "memory.timeline.from": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "from"
+    }
+  ],
+  "memory.timeline.fromTo": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " to "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    }
+  ],
+  "memory.timeline.fromUntilNow": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " to now"
+    }
+  ],
   "memory.timeline.group": [
     {
       "type": 1,
@@ -26417,6 +26469,162 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "memory.timeline.lead": [
+    {
+      "type": 0,
+      "value": "Shows how channel decisions changed over time. Select a card to see its sources and history."
+    }
+  ],
+  "memory.timeline.linksCapped": [
+    {
+      "type": 0,
+      "value": "There are many decisions, so some links to changed decisions aren’t shown."
+    }
+  ],
+  "memory.timeline.linksError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the change history for some decisions."
+    }
+  ],
+  "memory.timeline.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the decision timeline."
+    }
+  ],
+  "memory.timeline.loadMore": [
+    {
+      "type": 0,
+      "value": "Load more decisions"
+    }
+  ],
+  "memory.timeline.loadMoreNote": [
+    {
+      "type": 0,
+      "value": "Only the decisions loaded so far are shown."
+    }
+  ],
+  "memory.timeline.merged": [
+    {
+      "type": 0,
+      "value": "Merged into a similar memory"
+    }
+  ],
+  "memory.timeline.noSubject": [
+    {
+      "type": 0,
+      "value": "No subject"
+    }
+  ],
+  "memory.timeline.openMergeWinner": [
+    {
+      "type": 0,
+      "value": "View merged memory"
+    }
+  ],
+  "memory.timeline.openReplaced": [
+    {
+      "type": 0,
+      "value": "View the earlier decision this replaced"
+    }
+  ],
+  "memory.timeline.openReplacement": [
+    {
+      "type": 0,
+      "value": "View the new decision"
+    }
+  ],
+  "memory.timeline.orderNote": [
+    {
+      "type": 0,
+      "value": "Oldest decisions are at the top, newest at the bottom."
+    }
+  ],
+  "memory.timeline.replacedBy": [
+    {
+      "type": 0,
+      "value": "Replaced by another decision"
+    }
+  ],
+  "memory.timeline.replacedByOn": [
+    {
+      "type": 0,
+      "value": "Replaced by another decision ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "memory.timeline.replaces": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Replaced "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier decision"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Replaced "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier decisions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.timeline.stateClosed": [
+    {
+      "type": 0,
+      "value": "Period closed"
+    }
+  ],
+  "memory.timeline.stateCurrent": [
+    {
+      "type": 0,
+      "value": "Currently valid"
+    }
+  ],
+  "memory.timeline.stateDecayed": [
+    {
+      "type": 0,
+      "value": "Dropped from disuse"
+    }
+  ],
+  "memory.timeline.stateMerged": [
+    {
+      "type": 0,
+      "value": "Merged into another memory"
     }
   ],
   "mobile.addMember.addHint": [
