@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
-import { AlertCircle, Clock, X } from "lucide-react";
+import { AlertCircle, Clock, PanelLeft, X } from "lucide-react";
 import { desktopShellProps } from "@/app/sidebarPane";
+import { IconButton } from "@/design/ui/icon-button";
 import {
   requestWorkspaceSwitch,
   type WorkspaceSwitchError,
@@ -52,7 +53,22 @@ export function WorkspaceSwitchingScreen({
       className="app-shell"
       {...desktopShellProps(IS_TAURI, true)}
     >
-      <header className="app-titlebar" aria-hidden="true" />
+      {/* 접기 단추 자리(#7173 · #6657 화면 검수 「묶어서 나중에」 ③): 셸의 상단 줄(`AppTitlebar`)과 같은 부품 · 같은
+          크기로 세워 전환 앞뒤에 그 자리가 움직이지 않는다. 전환 중에는 누를 일이 없어 잠그고 줄째 낭독에서 뺀다. */}
+      <header className="app-titlebar" aria-hidden="true">
+        <IconButton
+          size="sm"
+          // 줄째 숨긴 자리라 읽히지 않는다. 이름은 지금 언어의 전환 문장을 빌린다(셸의 접기 이름은 아직 사전 밖이다).
+          label={statusText}
+          tooltip=""
+          disabled
+          tabIndex={-1}
+          data-testid="workspace-switching-sidebar-toggle"
+          className="rounded-md text-ink-muted"
+        >
+          <PanelLeft className="size-4" aria-hidden="true" />
+        </IconButton>
+      </header>
       <div
         className="sidebar-drawer flex h-full"
         data-testid="workspace-switching-sidebar"
@@ -158,7 +174,9 @@ export function WorkspaceSwitchErrorBanner({
             type="button"
             variant="secondary"
             size="sm"
-            className="band-surface bg-surface shadow-sm"
+            // 좁은 폭(손가락)에서 누르는 자리 44(#7173 · #6657 화면 검수 「묶어서 나중에」 ①). 낭독 이름은 어느 워크스페이스인지까지.
+            className="band-surface bg-surface shadow-sm tap-target"
+            aria-label={formatMessage("workspace.switch.retryLabel", { name: error.targetLabel })}
             data-testid="workspace-switch-retry"
             onClick={onRetry}
           >
@@ -170,7 +188,8 @@ export function WorkspaceSwitchErrorBanner({
             type="button"
             variant="secondary"
             size="sm"
-            className="band-surface bg-surface shadow-sm"
+            className="band-surface bg-surface shadow-sm tap-target"
+            aria-label={formatMessage("workspace.switch.reauthLabel", { name: error.targetLabel })}
             data-testid="workspace-switch-reauth"
             onClick={onReauth}
           >
@@ -181,7 +200,8 @@ export function WorkspaceSwitchErrorBanner({
           type="button"
           variant="ghost"
           size="icon"
-          aria-label={formatMessage("workspace.switch.dismiss")}
+          className="tap-target"
+          aria-label={formatMessage("workspace.switch.dismissLabel")}
           data-testid="workspace-switch-dismiss"
           onClick={onDismiss}
         >
