@@ -571,7 +571,7 @@ fn stored_ref(id: Uuid, columns: &ModelEnvelopeColumns) -> SealedCredentialRef {
 
 /// #7235: the singleton answer from the stored row and the masked state recorded when it was
 /// sealed — **no envelope is opened**. An unknown envelope format is reported closed; a row with
-/// no recorded state (sealed before migration 239) is reported as needing a check.
+/// no recorded state (sealed before migration 238) is reported as needing a check.
 fn link_response_from_stored(
     state: &AppState,
     stored: Option<&StoredProviderLink>,

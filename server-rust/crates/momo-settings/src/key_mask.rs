@@ -2,7 +2,7 @@
 //!
 //! The sealing worker already knows, at seal time, the three non-secret facts a read surface shows:
 //! the credential kind, the 4-character tail and whether the key is a placeholder. It stores them
-//! beside the envelope (`bearer_kind` · `bearer_last4` · `bearer_unsafe`, migration 239), and the
+//! beside the envelope (`bearer_kind` · `bearer_last4` · `bearer_unsafe`, migration 238), and the
 //! API's read surfaces answer from them **without opening the envelope**. A row sealed before that
 //! migration has no masked state (`bearer_kind IS NULL`); readers report it as "needs check" and
 //! still open nothing.

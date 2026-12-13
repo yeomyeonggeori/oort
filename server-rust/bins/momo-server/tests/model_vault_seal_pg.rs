@@ -1576,7 +1576,7 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
         tx.rollback().await.unwrap();
     }
 
-    // A row sealed before migration 239 has no masked state: "needs check", nothing attemptable.
+    // A row sealed before migration 238 has no masked state: "needs check", nothing attemptable.
     for table in ["provider_link", "provider_link_chain"] {
         sqlx::query(&format!(
             "UPDATE {table} SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL"
