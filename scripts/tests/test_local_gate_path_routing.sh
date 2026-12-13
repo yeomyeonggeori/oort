@@ -334,6 +334,17 @@ PATH_ROUTING_TABLE=(
   "self-host agent secret hand-off contract (#7062)|docs/SELF_HOST_AGENT.md|docs/SELF_HOST.md"
   "self-host agent secret hand-off contract (#7062)|docs/SELF_HOST_AGENT.ko.md|docs/SELF_HOST.ko.md"
   "self-host agent secret hand-off contract (#7062)|scripts/tests/test_self_host_agent_secret_handoff.sh|docs/planning/worker-adapters.md"
+  # 74-76. tool tests wired by #7148
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/tests/test_check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/migration_number.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/tests/test_migration_number.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/verify_merge_tree.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/check_track_alignment.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/tests/test_verify_merge_tree_lanes.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|packages/momo-core/package.json|$NEGATIVE_DOC"
 )
 
 # Create a minimal git repo with a base commit on main + origin/main,
