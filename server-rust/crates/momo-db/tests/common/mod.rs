@@ -35,6 +35,10 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
         "keyed by installation_id; policy joins github_app_installation.workspace_id to app.workspace_id (142)",
     ),
     (
+        "public.installation_alert_audit",
+        "installation alert send outcomes (ADR-0234 D4, #7118): event, result and time only; RLS FORCEd, read keyed on app.installation_alert_admin, writes held by grants (installation-alert-audit-lockdown)",
+    ),
+    (
         "public.plugin_registry",
         "physical plugin catalog shared by every workspace, no secrets (013); RLS is off, so writes are revoked from every runtime role instead (catalog-readonly-lockdown, #4372)",
     ),
@@ -156,6 +160,10 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
     (
         "public.github_installation_repository",
         "493d4f3cb9addbbab1bcbcb0cb6f1b52",
+    ),
+    (
+        "public.installation_alert_audit",
+        "be1cc46bf334b55043262d18b75cd425",
     ),
     (
         "public.provider_default_ai",

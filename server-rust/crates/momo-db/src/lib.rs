@@ -16,6 +16,7 @@
 //! discovery+runner, and an `audit_log` write stub. No domain queries (B1+),
 //! no new migrations.
 
+pub mod alert_audit;
 pub mod audit;
 pub mod error;
 pub mod heartbeat;
@@ -23,6 +24,10 @@ pub mod migrate;
 pub mod pool;
 pub mod tenant;
 
+pub use alert_audit::{
+    record_installation_alert, AlertSendResult, InstallationAlertEvent,
+    INSTALLATION_ALERT_ADMIN_GUC,
+};
 pub use error::DbError;
 pub use heartbeat::{
     default_heartbeat_interval, list_worker_heartbeats, upsert_worker_heartbeat, DrainProgress,
