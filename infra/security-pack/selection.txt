@@ -65,3 +65,6 @@ webhook momo-server webhook_admin_conformance_pg
 webhook momo-server webhook_inbound_conformance_pg
 webhook momo-webhook-sender webhook_delivery_conformance_pg
 tenant-isolation momo-workspace-actions agent_channel_open_pg
+# #7274: 표현 표본(scripts/sample_expression_contract.py)을 OpenAPI 런타임 게이트와 같은 판으로 끝까지 돌린다.
+# 사진 길 계약(문 없는 배포 = 503 model_vault_sealer_unavailable)이 바뀌면 PR 단계에서 빨강이 된다.
+attachment momo-server expressions_pg
