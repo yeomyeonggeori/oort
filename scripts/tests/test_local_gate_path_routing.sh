@@ -326,6 +326,25 @@ PATH_ROUTING_TABLE=(
   "ORT own-image digest pin contract (#6012)|server-rust/Dockerfile|$NEGATIVE_DOC"
   "ORT own-image digest pin contract (#6012)|scripts/check_ort_own_image.sh|$NEGATIVE_DOC"
   "ORT own-image digest pin contract (#6012)|scripts/tests/test_check_ort_own_image.sh|$NEGATIVE_DOC"
+  # 72-73. secret-path contracts (#7141): each input routes to its own step only;
+  # the neighbouring self-host / worker docs are the negatives.
+  "worker secret-path deny contract (#7053)|.claude/settings.json|docs/SELF_HOST_AGENT.md"
+  "worker secret-path deny contract (#7053)|docs/planning/worker-adapters.md|docs/planning/README.md"
+  "worker secret-path deny contract (#7053)|scripts/tests/test_worker_secret_deny.sh|scripts/tests/test_self_host_agent_secret_handoff.sh"
+  "self-host agent secret hand-off contract (#7062)|docs/SELF_HOST_AGENT.md|docs/SELF_HOST.md"
+  "self-host agent secret hand-off contract (#7062)|docs/SELF_HOST_AGENT.ko.md|docs/SELF_HOST.ko.md"
+  "self-host agent secret hand-off contract (#7062)|scripts/tests/test_self_host_agent_secret_handoff.sh|docs/planning/worker-adapters.md"
+  # 74-76. tool tests wired by #7148
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/tests/test_check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/migration_number.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/tests/test_migration_number.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/verify_merge_tree.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/check_track_alignment.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/tests/test_verify_merge_tree_lanes.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|packages/momo-core/package.json|$NEGATIVE_DOC"
 )
 
 # Create a minimal git repo with a base commit on main + origin/main,
@@ -557,6 +576,15 @@ do
   if printf '%s\n' "$FULL_OUT" | grep -E '^  [0-9]+\. python syntax:' | grep -Fq "$retired_py"; then
     fail "merged python syntax step still lists retired script $retired_py"
   fi
+done
+
+# #7141: docs-full runs each secret-path contract exactly once, with its own test.
+for once_row in \
+  "worker secret-path deny contract (#7053): bash scripts/tests/test_worker_secret_deny.sh" \
+  "self-host agent secret hand-off contract (#7062): bash scripts/tests/test_self_host_agent_secret_handoff.sh"
+do
+  once_n="$(printf '%s\n' "$FULL_PLANNED" | grep -Fxc -- "$once_row" || true)"
+  [ "$once_n" = "1" ] || fail "docs-full must plan '$once_row' exactly once (got $once_n)"
 done
 
 set +e
@@ -1050,9 +1078,17 @@ run_mutation_proof() {
   run_mutation_proof "narrow-public-edge-caddy" "infra/new-edge/Caddyfile.custom" \
     "public edge contract (#2124)" \
     '/"public edge contract \(#2124\)"\)/ { in_arm = 1 } in_arm && /^      ;;$/ { in_arm = 0 } in_arm && $0 == "        \"infra/*Caddyfile*\"" { print "        \"infra/rust/Caddyfile*\""; next } { print }'
+
+  run_mutation_proof "drop-worker-adapters-doc" "docs/planning/worker-adapters.md" \
+    "worker secret-path deny contract (#7053)" \
+    '/"worker secret-path deny contract \(#7053\)"\)/ { in_arm = 1 } in_arm && /^      ;;$/ { in_arm = 0 } in_arm && $0 == "        \"docs/planning/worker-adapters.md\"" { next } { print }'
+
+  run_mutation_proof "drop-self-host-agent-ko" "docs/SELF_HOST_AGENT.ko.md" \
+    "self-host agent secret hand-off contract (#7062)" \
+    '/"self-host agent secret hand-off contract \(#7062\)"\)/ { in_arm = 1 } in_arm && /^      ;;$/ { in_arm = 0 } in_arm && $0 == "        \"docs/SELF_HOST_AGENT.ko.md\"" { next } { print }'
 }
 
-pass "all 8 rule-removal mutation proofs failed RED as required (secret, unsafe, policy-integrity, PG floor, cargo fmt, PR CI, PITR, public edge)"
+pass "all 10 rule-removal mutation proofs failed RED as required (secret, unsafe, policy-integrity, PG floor, cargo fmt, PR CI, PITR, public edge, worker secret deny, self-host hand-off)"
 
 # =============================================================================
 # Case 8: Mechanical step-reads audit + its own self-test mutations

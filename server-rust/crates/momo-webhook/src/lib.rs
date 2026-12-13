@@ -45,6 +45,8 @@ pub mod outbound;
 pub mod payload;
 pub mod raw_json;
 pub mod raw_payload;
+pub mod signal_limits;
+pub mod signal_run_counts;
 pub mod subscriptions;
 
 pub use crypto::{
@@ -122,6 +124,13 @@ pub use raw_payload::{
     insert_raw_payload_in_tx, load_readable_raw_payload_in_tx,
     workspaces_with_expired_raw_payloads, NewRawPayload, StoredRawPayload,
     RAW_PAYLOAD_RETENTION_DAYS,
+};
+pub use signal_limits::{
+    signal_run_limit, SignalLimitDecision, SignalLimitHit, SignalRunCounts,
+    SIGNAL_RUNS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_HOURLY, SIGNAL_RUNS_PER_AGENT_DAILY,
+};
+pub use signal_run_counts::{
+    count_signal_runs, count_signal_runs_as_of, signal_job_step, SignalJobStep,
 };
 pub use subscriptions::{
     create_subscription, delete_subscription, extract_delivery_event_scope, is_delivery_eligible,

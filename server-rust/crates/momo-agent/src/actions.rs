@@ -213,9 +213,9 @@ pub enum RequiredRole {
     RequestingMember,
     /// ADR-0217: this card's named other human DM participant.
     DmParticipant,
-    /// A workspace owner/admin, or a principal carrying the platform operator scope —
-    /// the set the REST settings routes admitted before ADR-0229 D1-1 narrowed them to
-    /// owner/admin (#7101 writes, #7114 reads); this card path still keeps it.
+    /// The workspace's active owners and admins — the same set as [`Self::Admin`]. The
+    /// platform operator scope no longer counts (ADR-0186 증보 2026-10-11 고침, ADR-0229
+    /// D1-1: REST #7101 · #7114, cards #7145). The wire value stays.
     WorkspaceOperator,
     /// ADR-0186 v8 X8-3: a **dynamic** judgement, not a stored role. A live human member
     /// of the card's channel who is not a guest and satisfies the workspace's *current*
@@ -2236,8 +2236,8 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         args_schema: plugin_install_args_schema,
     },
     // ADR-0201 증보 v3 B3-T: 「파일 역할 꺼 줘」 in a chat becomes this card, and an admin approves.
-    // Admin and not `WorkspaceOperator`: the people who may switch the helper's reach are the
-    // workspace's own owners and admins, not a platform-operator credential.
+    // Admin: the people who may switch the helper's reach are the workspace's own owners and
+    // admins, not a platform-operator credential (`WorkspaceOperator` judges that same set).
     WorkspaceAction {
         id: ACTION_TEAM_AI_ROLES_SET,
         title: "도우미 역할 켜고 끄기",

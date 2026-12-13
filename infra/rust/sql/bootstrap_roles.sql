@@ -2318,6 +2318,126 @@ BEGIN
 END $$;
 -- END agent-channel-read-floor-worker-lockdown
 
+-- BEGIN signal-state-lockdown (#7082; ADR-0235 D1). Identical in the signal_state migration,
+-- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the
+-- text between the markers. signal_state is tenant data and the BYPASSRLS runtime roles skip RLS, so
+-- only their table privileges keep them from reading or writing it (no BYPASSRLS write path beyond the
+-- existing exceptions). momo_app (NOBYPASSRLS, FORCE RLS) keeps what the ALL TABLES grant and the
+-- default privileges give it: this block only revokes. Every other runtime role and PUBLIC hold nothing.
+-- A cascade from workspace, message, member or work_item runs as the table owner and is not affected.
+-- Idempotent and order-proof, and it fails loudly if a revoked role still holds a privilege.
+DO $$
+DECLARE
+  r text;
+  p text;
+BEGIN
+  IF to_regclass('public.signal_state') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.signal_state FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON TABLE public.signal_state FROM %I', r);
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.signal_state', p) THEN
+        RAISE EXCEPTION 'role % must not hold % on signal_state', r, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END signal-state-lockdown
+
+-- BEGIN model-key-ledger-unknown-lockdown (#7119; ADR-0147 증보 2026-12-02 D2 4 · 6 로18 ②).
+-- Identical in the model_key_ledger_unknown migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. The worker moves one in-flight reservation into the
+-- unknown balance only through public.model_key_ledger_mark_unknown(uuid, uuid, uuid): SECURITY
+-- DEFINER, search_path pinned, owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS role
+-- momo_key_ledger_definer, and executable only by momo_key_ledger_worker (momo_worker reaches it
+-- through SET LOCAL ROLE only). PUBLIC and every other runtime role hold no EXECUTE. The worker's
+-- zero table privileges on the ledger tables stay with model-key-ledger-lockdown. Idempotent and
+-- order-proof: a pass before the function or roles exist finishes what it can.
+DO $$
+DECLARE
+  r text;
+  f text := 'public.model_key_ledger_mark_unknown(uuid, uuid, uuid)';
+  runtime_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+    'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ];
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
+     WHERE pr.oid = to_regprocedure(f)
+       AND pr.prosecdef
+       AND pr.proconfig IS NOT NULL
+       AND 'search_path=pg_catalog, public, pg_temp' = ANY (pr.proconfig)
+       AND o.rolname = 'momo_key_ledger_definer'
+       AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION '% must be SECURITY DEFINER, search_path pinned, owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ledger_definer', f;
+  END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_key_ledger_worker' THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+    END IF;
+  END LOOP;
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not execute %', f;
+  END IF;
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_key_ledger_worker') THEN
+      RAISE EXCEPTION 'role % EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END model-key-ledger-unknown-lockdown
+
+-- BEGIN installation-alert-audit-lockdown (#7118; ADR-0234 D4 · H5). Identical in the
+-- installation_alert_audit migration, infra/rust/sql/bootstrap_roles.sql and bootstrap_runtime_roles.sql.
+-- momo_relay (the BYPASSRLS sender) holds column INSERT on (event, result) alone; momo_app holds SELECT,
+-- opened by the FORCEd policy only under app.installation_alert_admin; PUBLIC and every other runtime
+-- role hold zero. Idempotent and order-proof.
+DO $$
+DECLARE
+  r text;
+  p text;
+  c text;
+BEGIN
+  IF to_regclass('public.installation_alert_audit') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.installation_alert_audit FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON TABLE public.installation_alert_audit FROM %I', r);
+    IF r = 'momo_app' THEN
+      EXECUTE format('GRANT SELECT ON TABLE public.installation_alert_audit TO %I', r);
+    ELSIF r = 'momo_relay' THEN
+      EXECUTE format('GRANT INSERT (event, result) ON TABLE public.installation_alert_audit TO %I', r);
+    END IF;
+    FOR c, p IN SELECT a.attname::text, v.p FROM pg_attribute a, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS v(p)
+                 WHERE a.attrelid = 'public.installation_alert_audit'::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
+      IF has_column_privilege(r, 'public.installation_alert_audit', c, p) IS DISTINCT FROM
+         ((r = 'momo_app' AND p = 'SELECT') OR (r = 'momo_relay' AND p = 'INSERT' AND c IN ('event', 'result'))) THEN
+        RAISE EXCEPTION 'role % holds the wrong % on installation_alert_audit.%', r, p, c;
+      END IF;
+    END LOOP;
+    FOREACH p IN ARRAY ARRAY['DELETE', 'TRUNCATE', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.installation_alert_audit', p) THEN
+        RAISE EXCEPTION 'role % must not hold % on installation_alert_audit', r, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END installation-alert-audit-lockdown
+
 -- BEGIN registration-switch-definer-lockdown (#7144; ADR-0200 증보 3 E7 증보 · ADR-0162 증보 13).
 -- Identical in the notifier_registration_switch migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. The woken verdict (momo_notifier, BYPASSRLS) reads a
