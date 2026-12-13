@@ -18,6 +18,9 @@
 //! | `a_demoted_assignee_and_a_caller_without_a_role_are_refused` (#6101) | an assignee demoted to guest neither closes nor hands on (403, row unmoved), an admin in the channel still hands it on; a caller with no workspace role cannot create (403, nothing written) | the guest arm of `may_steer_in_tx`; the allow-list shape of the create check |
 //! | `a_developer_token_and_a_signed_host_are_refused_at_their_doors` (#6101) | a real developer token and a real signed host, each valid elsewhere, are refused creating and listing by their own door; nothing written | a work-item row in the developer-token table or the signed-path list |
 //! | `creating_spends_its_own_per_member_budget` (#6101) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not | the `WorkItemCreate` route layer |
+//! | `filtered_rows_never_leak_through_the_cursor` (#7266) | `dot=working` one row a page: only the working items, every page full, counts agree; another query's cursor is 400 | moving a filter out of the SQL; the cursor fingerprint |
+//! | `an_approval_the_viewer_cannot_see_lights_no_dot` (#7266) | a pending card in a channel the viewer is not in, or on a run in such a channel, lights nothing; the owner sees `approval` | either membership join in `ACTIVITY` |
+//! | `my_view_and_the_assignee_filter` (#7266) | mine = the caller's; assignee in mine is 400; done read apart; no done count for someone else's assignee | `parse_list_query`; the `NOT $3` leg; `done_countable` |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -2156,4 +2159,218 @@ async fn creating_spends_its_own_per_member_budget() {
         "다른 사람의 작업",
     )
     .await;
+}
+
+// ---------------------------------------------------------------------------
+// #7266 — views, filters, dots and counts (ADR-0222 증보 2026-12-14 H6 · H9)
+// ---------------------------------------------------------------------------
+
+/// A run of the stage's agent bound to `item` in `channel`; with `lease`, its job holds a live lease.
+async fn bind_run(s: &Stage, item: Uuid, channel: Uuid, lease: bool) -> Uuid {
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, work_item_id, status) \
+         VALUES ($1, $2, $3, $4, 'running') RETURNING id",
+    )
+    .bind(s.a.id)
+    .bind(s.a.agent)
+    .bind(channel)
+    .bind(item)
+    .fetch_one(&s.su)
+    .await
+    .expect("bound run");
+    if lease {
+        sqlx::query(
+            "INSERT INTO outbox (workspace_id, kind, status, method, payload, partition_key, \
+                                 lease_owner, lease_acquired_at, lease_expires_at) \
+             VALUES ($1, 'agent_job', 'processing', 'gateway', $2, $3, uuidv7(), now(), \
+                     now() + interval '10 minutes')",
+        )
+        .bind(s.a.id)
+        .bind(json!({ "run_id": run.to_string() }))
+        .bind(s.a.agent)
+        .execute(&s.su)
+        .await
+        .expect("leased job");
+    }
+    run
+}
+
+async fn pending_approval(s: &Stage, run: Uuid, channel: Uuid) {
+    sqlx::query(
+        "INSERT INTO approval (workspace_id, run_id, channel_id, requested_by, action_type) \
+         VALUES ($1, $2, $3, $4, 'tool_call')",
+    )
+    .bind(s.a.id)
+    .bind(run)
+    .bind(channel)
+    .bind(s.a.agent)
+    .execute(&s.su)
+    .await
+    .expect("pending approval");
+}
+
+async fn list_page(s: &Stage, jwt: &str, query: &str) -> (u16, Value) {
+    let url = format!("{}?{query}", items_url(&s.base, s.a.id));
+    let (status, body) = call(&s.http, Method::GET, &url, jwt, None).await;
+    (status.as_u16(), body)
+}
+
+fn rows(page: &Value) -> Vec<(i64, String)> {
+    page["workItems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["number"].as_i64().unwrap(),
+                r["activity"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// Acceptance 2 — the dot filter is SQL inside the visible scope: walking `dot=working` one row a
+/// page yields exactly the working items, every page full, the cursor never landing on a filtered
+/// row; the counts agree; another query's cursor (and the bare number) is a 400.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn filtered_rows_never_leak_through_the_cursor() {
+    let _guard = test_lock().await;
+    let s = stage("filter-pages").await;
+    for n in 1..=5 {
+        let item = create_item(
+            &s.http,
+            &s.base,
+            s.a.id,
+            &s.member_jwt,
+            s.room,
+            &format!("일 {n}"),
+        )
+        .await;
+        if n % 2 == 1 {
+            bind_run(
+                &s,
+                item["id"].as_str().unwrap().parse().unwrap(),
+                s.room,
+                true,
+            )
+            .await;
+        }
+    }
+    let mut seen = Vec::new();
+    let mut query = "dot=working&limit=1".to_string();
+    loop {
+        let (status, page) = list_page(&s, &s.member_jwt, &query).await;
+        assert_eq!(status, 200, "{page}");
+        let got = rows(&page);
+        assert_eq!(got.len(), 1, "every page is full: {page}");
+        assert_eq!(page["counts"]["open"], 3, "{page}");
+        seen.extend(got);
+        match page["nextCursor"].as_str() {
+            Some(cursor) => query = format!("dot=working&limit=1&cursor={cursor}"),
+            None => break,
+        }
+    }
+    let working = |n: i64| (n, "working".to_string());
+    assert_eq!(seen, vec![working(5), working(3), working(1)]);
+    let (_, first) = list_page(&s, &s.member_jwt, "dot=working&limit=1").await;
+    let cursor = first["nextCursor"].as_str().unwrap().to_string();
+    for other in [
+        format!("dot=approval&cursor={cursor}"),
+        format!("cursor={cursor}"),
+        "dot=working&cursor=5".into(),
+    ] {
+        let (status, body) = list_page(&s, &s.member_jwt, &other).await;
+        assert_eq!(status, 400, "{other}: {body}");
+    }
+    let (_, none) = list_page(&s, &s.member_jwt, "dot=none").await;
+    assert_eq!(
+        rows(&none).iter().map(|r| r.0).collect::<Vec<_>>(),
+        vec![4, 2]
+    );
+    let (_, agents) = list_page(&s, &s.member_jwt, "doer=agent").await;
+    assert_eq!(
+        rows(&agents).iter().map(|r| r.0).collect::<Vec<_>>(),
+        vec![5, 3, 1]
+    );
+}
+
+/// Acceptance 4 (H6 M4) — a pending card raised in a channel the viewer is not in, or on a run in
+/// such a channel, lights nothing for that viewer, and the `approval` filter and count leave the
+/// item out; the owner, who sits in that channel, sees `approval` (positive control).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn an_approval_the_viewer_cannot_see_lights_no_dot() {
+    let _guard = test_lock().await;
+    let s = stage("hidden-card").await;
+    let card_hidden =
+        create_item(&s.http, &s.base, s.a.id, &s.owner_jwt, s.room, "카드 숨김").await;
+    let run_hidden = create_item(&s.http, &s.base, s.a.id, &s.owner_jwt, s.room, "run 숨김").await;
+    let id = |v: &Value| -> Uuid { v["id"].as_str().unwrap().parse().unwrap() };
+    let run = bind_run(&s, id(&card_hidden), s.room, false).await;
+    pending_approval(&s, run, s.private_room).await;
+    let run = bind_run(&s, id(&run_hidden), s.private_room, true).await;
+    pending_approval(&s, run, s.room).await;
+    let (status, page) = list_page(&s, &s.member_jwt, "").await;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(rows(&page), vec![(2, "none".into()), (1, "none".into())]);
+    let (_, filtered) = list_page(&s, &s.member_jwt, "dot=approval").await;
+    assert!(rows(&filtered).is_empty(), "{filtered}");
+    assert_eq!(filtered["counts"]["open"], 0);
+    let (_, owner) = list_page(&s, &s.owner_jwt, "").await;
+    assert_eq!(
+        rows(&owner),
+        vec![(2, "approval".into()), (1, "approval".into())]
+    );
+}
+
+/// Acceptance 1 · 6 — 「내 작업」 is the caller's; the assignee filter is the team view's only (400
+/// in mine); the done group is read apart; someone else's assignee hides the done count (H8).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn my_view_and_the_assignee_filter() {
+    let _guard = test_lock().await;
+    let s = stage("views").await;
+    create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "내 것").await;
+    create_item(&s.http, &s.base, s.a.id, &s.other_jwt, s.room, "남의 것").await;
+    let (status, closed) = call(
+        &s.http,
+        Method::POST,
+        &format!("{}/close", item_url(&s.base, s.a.id, 1)),
+        &s.member_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{closed}");
+    let (_, mine) = list_page(&s, &s.member_jwt, "view=mine").await;
+    assert!(
+        rows(&mine).is_empty(),
+        "the closed one is in the done group: {mine}"
+    );
+    assert_eq!(mine["counts"], json!({"open": 0, "done": 1}));
+    let (_, done) = list_page(&s, &s.member_jwt, "view=mine&group=done").await;
+    assert_eq!(rows(&done).iter().map(|r| r.0).collect::<Vec<_>>(), vec![1]);
+    let (status, _) = list_page(
+        &s,
+        &s.member_jwt,
+        &format!("view=mine&assignee={}", s.other.id),
+    )
+    .await;
+    assert_eq!(status, 400, "no assignee filter in my view");
+    let (_, team) = list_page(
+        &s,
+        &s.member_jwt,
+        &format!("view=team&assignee={}", s.other.id),
+    )
+    .await;
+    assert_eq!(rows(&team).iter().map(|r| r.0).collect::<Vec<_>>(), vec![2]);
+    assert_eq!(
+        team["counts"],
+        json!({"open": 1}),
+        "no done count for someone else"
+    );
+    for bad in ["view=all", "dot=red", "due=overdue", "group=cancelled"] {
+        let (status, body) = list_page(&s, &s.member_jwt, bad).await;
+        assert_eq!(status, 400, "{bad}: {body}");
+    }
 }

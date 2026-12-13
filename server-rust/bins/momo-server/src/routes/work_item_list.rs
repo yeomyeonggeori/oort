@@ -1,0 +1,456 @@
+//! 업무 목록 거르기 (#7266, ADR-0222 증보 2026-12-14 H6 · H9 · D6) — `GET /v1/workspaces/{ws}/work-items`.
+//!
+//! ```text
+//! GET …/work-items?view=mine|team&assignee=&channel=&doer=person|agent&dot=none|working|approval
+//!                 &group=open|done&cursor=&limit=   → 200 {workItems: [{…, activity}], counts, nextCursor?}
+//! ```
+//!
+//! * **Every filter is SQL inside [`VISIBLE_ITEM`].** The page, the cursor and the counts are read by the
+//!   same predicate, so a filtered-out row never takes a page slot and never moves the cursor.
+//! * **A cursor belongs to its query.** A query other than the plain default carries a fingerprint of its
+//!   view and filters in the cursor (`<fp>.<number>`); the default query keeps the bare number. A cursor
+//!   minted by another query is a 400.
+//! * **`activity` is the server's, per viewer.** `approval` = a pending, unexpired approval card of a run
+//!   bound to the item, raised in a channel the viewer sits in, on a run in a channel the viewer sits in;
+//!   else `working` = a run bound to the item that the viewer can see holds a live job lease; else `none`.
+//!   A closed item is `none`. A run or card the viewer cannot see lights nothing (H6 M4).
+//! * **Counts by state, never by person.** `counts.open` · `counts.done` use the same filters; when the team
+//!   view is filtered to someone else's assignee the done count is left out and the done group is refused
+//!   (H8 M6 — who closed how many is not handed out).
+//! * One entry point, [`list_in_tx`], so a later developer-connection list (ADR-0216 L15) passes the same
+//!   predicate instead of a copy.
+
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Path, Query, State};
+use axum::{Extension, Json};
+use momo_auth::Principal;
+use momo_db::sqlx::{self, Row as _};
+use momo_db::PgConnection;
+use uuid::Uuid;
+
+use crate::auth::FullPersonSession;
+use crate::dto::{WorkItemCountsDto, WorkItemListQuery, WorkItemListResponse, WorkItemListRowDto};
+use crate::error::ApiError;
+use crate::routes::shared::{agent_tenant_tx, workspace_scope, DbRejectable};
+use crate::routes::work_item_handoffs::{
+    load_pending_handoffs_for_items_in_tx, settle_work_item_db,
+};
+use crate::routes::work_items::{
+    dto, parse_number, person_session, ItemRow, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE, VISIBLE_ITEM,
+};
+use crate::AppState;
+
+const MINE_WITH_ASSIGNEE: &str = "the assignee filter is only for the team view";
+const DONE_OF_OTHERS: &str = "the done group is not listed by another person's assignee";
+const BAD_CURSOR: &str = "invalid cursor";
+
+/// The dot (H6) of the item `w` for the viewer `$2`. Only runs and cards in channels the viewer sits in.
+const ACTIVITY: &str = "(CASE WHEN w.state <> 'open' THEN 'none' \
+    WHEN EXISTS (SELECT 1 FROM approval a \
+        JOIN agent_run r ON r.workspace_id = a.workspace_id AND r.id = a.run_id \
+        JOIN membership am ON am.workspace_id = a.workspace_id AND am.channel_id = a.channel_id \
+         AND am.member_id = $2 AND am.left_at IS NULL \
+        JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
+         AND rm.member_id = $2 AND rm.left_at IS NULL \
+       WHERE a.workspace_id = w.workspace_id AND r.work_item_id = w.id AND a.status = 'pending' \
+         AND (a.expires_at IS NULL OR a.expires_at > now())) THEN 'approval' \
+    WHEN EXISTS (SELECT 1 FROM agent_run r \
+        JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
+         AND rm.member_id = $2 AND rm.left_at IS NULL \
+        JOIN outbox o ON o.workspace_id = r.workspace_id AND o.kind = 'agent_job' \
+         AND o.status IN ('pending', 'processing') AND o.lease_owner IS NOT NULL \
+         AND o.lease_expires_at > now() AND lower(o.payload->>'run_id') = lower(r.id::text) \
+       WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id \
+         AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused')) THEN 'working' \
+    ELSE 'none' END)";
+
+/// 하는 쪽 (H9 · H8): an item is the agents' when a run bound to it is one the viewer can see.
+const BY_AGENT: &str = "EXISTS (SELECT 1 FROM agent_run r \
+    JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
+     AND rm.member_id = $2 AND rm.left_at IS NULL \
+   WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id)";
+
+/// The filters, shared by the page and the counts. `$3` mine, `$4` assignee, `$5` channel, `$6` doer,
+/// `$7` dot. 「내 작업」 is the assignee today; the participants join it with W9-A1's table.
+fn filters() -> String {
+    format!(
+        " AND (NOT $3 OR w.assignee_member_id = $2) \
+          AND ($4::uuid IS NULL OR w.assignee_member_id = $4) \
+          AND ($5::uuid IS NULL OR w.home_channel_id = $5) \
+          AND ($6::text IS NULL OR ({BY_AGENT}) = ($6 = 'agent')) \
+          AND ($7::text IS NULL OR {ACTIVITY} = $7)"
+    )
+}
+
+/// A checked list query. Built only by [`parse_list_query`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ListFilter {
+    pub mine: bool,
+    pub assignee: Option<Uuid>,
+    pub channel: Option<Uuid>,
+    pub doer: Option<&'static str>,
+    pub dot: Option<&'static str>,
+    pub done: bool,
+    /// The done count is handed out (not a filter on someone else's assignee).
+    pub done_countable: bool,
+}
+
+impl ListFilter {
+    fn is_default(&self) -> bool {
+        !self.mine
+            && self.assignee.is_none()
+            && self.channel.is_none()
+            && self.doer.is_none()
+            && self.dot.is_none()
+            && !self.done
+    }
+
+    /// FNV-1a over the canonical query; it only tells queries apart, it guards nothing.
+    fn fingerprint(&self) -> String {
+        let canonical = format!(
+            "v1|{}|{}|{}|{}|{}|{}",
+            if self.mine { "mine" } else { "team" },
+            self.assignee.map(|id| id.to_string()).unwrap_or_default(),
+            self.channel.map(|id| id.to_string()).unwrap_or_default(),
+            self.doer.unwrap_or(""),
+            self.dot.unwrap_or(""),
+            if self.done { "done" } else { "open" },
+        );
+        let hash = canonical.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+        format!("{hash:016x}")
+    }
+
+    fn cursor_for(&self, number: i64) -> String {
+        if self.is_default() {
+            number.to_string()
+        } else {
+            format!("{}.{number}", self.fingerprint())
+        }
+    }
+
+    fn parse_cursor(&self, raw: &str) -> Result<i64, ApiError> {
+        let number = if self.is_default() {
+            raw
+        } else {
+            let fingerprint = self.fingerprint();
+            raw.strip_prefix(fingerprint.as_str())
+                .and_then(|rest| rest.strip_prefix('.'))
+                .ok_or_else(|| ApiError::bad_request(BAD_CURSOR))?
+        };
+        parse_number(number).map_err(|_| ApiError::bad_request(BAD_CURSOR))
+    }
+}
+
+fn one_of(
+    raw: Option<&str>,
+    allowed: &[&'static str],
+    name: &str,
+) -> Result<Option<&'static str>, ApiError> {
+    raw.map(|value| {
+        allowed
+            .iter()
+            .find(|candidate| **candidate == value)
+            .copied()
+            .ok_or_else(|| {
+                ApiError::bad_request(format!("{name} must be one of {}", allowed.join("|")))
+            })
+    })
+    .transpose()
+}
+
+fn uuid_param(raw: Option<&str>, name: &str) -> Result<Option<Uuid>, ApiError> {
+    raw.map(|value| {
+        Uuid::parse_str(value).map_err(|_| ApiError::bad_request(format!("invalid {name}")))
+    })
+    .transpose()
+}
+
+/// Unknown keys are already refused by `deny_unknown_fields`; unknown values are refused here.
+pub(crate) fn parse_list_query(
+    query: &WorkItemListQuery,
+    viewer: Uuid,
+) -> Result<ListFilter, ApiError> {
+    let mine = one_of(query.view.as_deref(), &["mine", "team"], "view")? == Some("mine");
+    let assignee = uuid_param(query.assignee.as_deref(), "assignee")?;
+    if mine && assignee.is_some() {
+        return Err(ApiError::bad_request(MINE_WITH_ASSIGNEE));
+    }
+    let done = one_of(query.group.as_deref(), &["open", "done"], "group")? == Some("done");
+    let done_countable = assignee.is_none_or(|id| id == viewer);
+    if done && !done_countable {
+        return Err(ApiError::bad_request(DONE_OF_OTHERS));
+    }
+    Ok(ListFilter {
+        mine,
+        assignee,
+        channel: uuid_param(query.channel.as_deref(), "channel")?,
+        doer: one_of(query.doer.as_deref(), &["person", "agent"], "doer")?,
+        dot: one_of(
+            query.dot.as_deref(),
+            &["none", "working", "approval"],
+            "dot",
+        )?,
+        done,
+        done_countable,
+    })
+}
+
+/// One page of the visible, filtered items with their dots, and the counts of the same scope.
+pub(crate) async fn list_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    filter: &ListFilter,
+    before: Option<i64>,
+    limit: i64,
+) -> DbRejectable<(Vec<(ItemRow, String)>, WorkItemCountsDto)> {
+    let filters = filters();
+    let page_sql = format!(
+        "SELECT {ITEM_COLUMNS}, {ACTIVITY} AS activity {VISIBLE_ITEM}{filters} \
+           AND (CASE WHEN $8 THEN w.state <> 'open' ELSE w.state = 'open' END) \
+           AND ($9::bigint IS NULL OR w.number < $9) \
+         ORDER BY w.number DESC LIMIT $10"
+    );
+    let rows = sqlx::query(&page_sql)
+        .bind(workspace_id)
+        .bind(viewer)
+        .bind(filter.mine)
+        .bind(filter.assignee)
+        .bind(filter.channel)
+        .bind(filter.doer)
+        .bind(filter.dot)
+        .bind(filter.done)
+        .bind(before)
+        .bind(limit + 1)
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut page = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let item = <ItemRow as sqlx::FromRow<_>>::from_row(row)?;
+        page.push((item, row.try_get::<String, _>("activity")?));
+    }
+    let count_sql = format!(
+        "SELECT count(*) FILTER (WHERE w.state = 'open'), count(*) FILTER (WHERE w.state <> 'open') \
+         {VISIBLE_ITEM}{filters}"
+    );
+    let (open, done): (i64, i64) = sqlx::query_as(&count_sql)
+        .bind(workspace_id)
+        .bind(viewer)
+        .bind(filter.mine)
+        .bind(filter.assignee)
+        .bind(filter.channel)
+        .bind(filter.doer)
+        .bind(filter.dot)
+        .fetch_one(&mut *conn)
+        .await?;
+    let counts = WorkItemCountsDto {
+        open,
+        done: filter.done_countable.then_some(done),
+    };
+    Ok(Ok((page, counts)))
+}
+
+/// `GET /v1/workspaces/{ws}/work-items` — a person's app session only, like every work-item read.
+pub async fn list(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    query: Result<Query<WorkItemListQuery>, QueryRejection>,
+) -> Result<Json<WorkItemListResponse>, ApiError> {
+    person_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Query(query) = query.map_err(|_| ApiError::bad_request("invalid query"))?;
+    let viewer = principal.member_id;
+    let filter = parse_list_query(&query, viewer)?;
+    let before = query
+        .cursor
+        .as_deref()
+        .map(|raw| filter.parse_cursor(raw))
+        .transpose()?;
+    let limit = match query.limit.as_deref() {
+        None => DEFAULT_PAGE,
+        Some(raw) => raw
+            .parse::<i64>()
+            .ok()
+            .filter(|n| (1..=MAX_PAGE).contains(n))
+            .ok_or_else(|| ApiError::bad_request("limit must be 1...100"))?,
+    };
+    let task_filter = filter.clone();
+    let (rows, counts, mut pending) = settle_work_item_db(
+        "work_items.list",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let (rows, counts) =
+                    match list_in_tx(conn, workspace_id, viewer, &task_filter, before, limit)
+                        .await?
+                    {
+                        Ok(found) => found,
+                        Err(refusal) => return Ok(Err(refusal)),
+                    };
+                let ids: Vec<Uuid> = rows.iter().take(limit as usize).map(|(r, _)| r.0).collect();
+                let pending =
+                    load_pending_handoffs_for_items_in_tx(conn, workspace_id, &ids).await?;
+                Ok(Ok((rows, counts, pending)))
+            })
+        })
+        .await,
+    )?;
+    let more = rows.len() as i64 > limit;
+    let work_items: Vec<WorkItemListRowDto> = rows
+        .into_iter()
+        .take(limit as usize)
+        .map(|(row, activity)| {
+            let handoff = pending.remove(&row.0);
+            WorkItemListRowDto {
+                item: dto(row, handoff),
+                activity,
+            }
+        })
+        .collect();
+    let next_cursor = more
+        .then(|| {
+            work_items
+                .last()
+                .map(|row| filter.cursor_for(row.item.number))
+        })
+        .flatten();
+    Ok(Json(WorkItemListResponse {
+        work_items,
+        counts,
+        next_cursor,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dto::WorkItemDto;
+    use std::collections::BTreeSet;
+
+    fn parsed(raw: &str) -> Result<WorkItemListQuery, QueryRejection> {
+        let uri: axum::http::Uri = format!("/w?{raw}").parse().unwrap();
+        Query::<WorkItemListQuery>::try_from_uri(&uri).map(|Query(q)| q)
+    }
+
+    fn query(pairs: &[(&str, &str)]) -> WorkItemListQuery {
+        let raw: String = pairs.iter().map(|(k, v)| format!("{k}={v}&")).collect();
+        parsed(&raw).expect("a known key")
+    }
+
+    /// 담당 거르기는 「팀 작업」에서만: `mine` + `assignee` is a 400, `team` + `assignee` is not.
+    #[test]
+    fn the_assignee_filter_is_refused_in_my_view() {
+        let me = Uuid::new_v4();
+        let other = Uuid::new_v4().to_string();
+        let mine = parse_list_query(&query(&[("view", "mine"), ("assignee", &other)]), me);
+        assert_eq!(mine.unwrap_err().message, MINE_WITH_ASSIGNEE);
+        let team = parse_list_query(&query(&[("view", "team"), ("assignee", &other)]), me).unwrap();
+        assert_eq!(team.assignee, Some(other.parse().unwrap()));
+        assert!(
+            !team.done_countable,
+            "someone else's assignee hides the done count"
+        );
+        let done = parse_list_query(&query(&[("assignee", &other), ("group", "done")]), me);
+        assert_eq!(done.unwrap_err().message, DONE_OF_OTHERS);
+        let own = parse_list_query(
+            &query(&[("assignee", &me.to_string()), ("group", "done")]),
+            me,
+        );
+        assert!(own.unwrap().done_countable);
+        for (key, bad) in [
+            ("view", "all"),
+            ("doer", "bot"),
+            ("dot", "red"),
+            ("group", "x"),
+            ("channel", "1"),
+        ] {
+            assert!(
+                parse_list_query(&query(&[(key, bad)]), me).is_err(),
+                "{key}={bad}"
+            );
+        }
+        assert!(parsed("due=overdue").is_err(), "an unknown key is refused");
+    }
+
+    /// A cursor is bound to the query that minted it; the default query keeps the bare number.
+    #[test]
+    fn a_cursor_from_another_query_is_refused() {
+        let me = Uuid::new_v4();
+        let plain = parse_list_query(&query(&[]), me).unwrap();
+        let working = parse_list_query(&query(&[("dot", "working")]), me).unwrap();
+        let approval = parse_list_query(&query(&[("dot", "approval")]), me).unwrap();
+        assert_eq!(plain.cursor_for(7), "7");
+        let minted = working.cursor_for(7);
+        assert_eq!(working.parse_cursor(&minted).unwrap(), 7);
+        assert!(approval.parse_cursor(&minted).is_err());
+        assert!(plain.parse_cursor(&minted).is_err());
+        assert!(working.parse_cursor("7").is_err());
+        assert!(working
+            .parse_cursor(&format!("{}.0", working.fingerprint()))
+            .is_err());
+    }
+
+    fn keys(value: &serde_json::Value) -> BTreeSet<String> {
+        value.as_object().unwrap().keys().cloned().collect()
+    }
+
+    /// D6 · H9 · ADR-0220 P4: the list hands out these fields and no other — no elapsed time, no
+    /// handled count, no rank, no last-activity time, nothing counted per person.
+    #[test]
+    fn the_list_response_carries_no_time_count_or_rank_per_person() {
+        let id = Uuid::new_v4().to_string();
+        let item = WorkItemDto {
+            id: id.clone(),
+            number: 1,
+            title: "t".into(),
+            home_channel_id: id.clone(),
+            state: "done".into(),
+            assignee_member_id: id.clone(),
+            doer_member_id: Some(id.clone()),
+            requested_by_member_id: id.clone(),
+            on_behalf_of_member_id: id.clone(),
+            created_by_member_id: id.clone(),
+            created_at_ms: 1,
+            closed_at_ms: Some(2),
+            closed_by_member_id: Some(id.clone()),
+            pending_handoff: None,
+        };
+        let page = serde_json::to_value(WorkItemListResponse {
+            work_items: vec![WorkItemListRowDto {
+                item,
+                activity: "none".into(),
+            }],
+            counts: WorkItemCountsDto {
+                open: 1,
+                done: Some(1),
+            },
+            next_cursor: Some("1".into()),
+        })
+        .unwrap();
+        let expect = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
+        assert_eq!(keys(&page), expect(&["workItems", "counts", "nextCursor"]));
+        assert_eq!(keys(&page["counts"]), expect(&["open", "done"]));
+        assert_eq!(
+            keys(&page["workItems"][0]),
+            expect(&[
+                "id",
+                "number",
+                "title",
+                "homeChannelId",
+                "state",
+                "assigneeMemberId",
+                "doerMemberId",
+                "requestedByMemberId",
+                "onBehalfOfMemberId",
+                "createdByMemberId",
+                "createdAtMs",
+                "closedAtMs",
+                "closedByMemberId",
+                "activity",
+            ])
+        );
+    }
+}
