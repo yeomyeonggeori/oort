@@ -5216,6 +5216,173 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/participants:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemParticipants
+      summary: The people and agents added to one work item (함께).
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). Visibility is identical to `getWorkItem` (one 404 for a
+        hidden, unknown or other-workspace number). A participant gains no authority over the item.
+        Only a person's full app session.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      responses:
+        "200":
+          description: The participants, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [participants]
+                properties:
+                  participants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkItemParticipant"
+        "403":
+          description: Not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown, hidden or another workspace's work item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [work-item]
+      operationId: addWorkItemParticipant
+      summary: Add a person or an agent to a work item.
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). The caller is an active non-guest person of the item's
+        home channel on their full app session; an agent bearer, a developer token and a guest are
+        refused. The target is an active non-guest member of the home channel the caller's roster
+        shows — anyone else (another channel's member, a guest, a hidden agent, an unknown id)
+        answers the same 404. Adding an agent makes the server post one fixed call in the caller's
+        name in the home channel (`Message.sentVia: server_template`, `props.serverTemplate:
+        work_item_participant_call`); the root run that call wakes carries the item
+        (`runId`), and its requester is none. Adding a member who is already a participant
+        writes and sends nothing and answers 200 with `created: false`. Each add writes one
+        `origin: server` progress-log line (`code: participant_added`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [memberId]
+              properties:
+                memberId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddWorkItemParticipantResponse"
+        "200":
+          description: Already a participant; nothing written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddWorkItemParticipantResponse"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not a non-guest person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown work item, or a member who cannot be added (one body).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The work item is closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}:
+    delete:
+      tags: [work-item]
+      operationId: removeWorkItemParticipant
+      summary: Remove a person or an agent from a work item.
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263). Same caller rule as `addWorkItemParticipant`. Writes one
+        `origin: server` progress-log line (`code: participant_removed`). A member who is not a
+        participant answers 404.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed.
+        "403":
+          description: Not a non-guest person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Unknown work item, or not a participant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The work item is closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/work-item-handoffs:
     get:
       tags: [work-item]
@@ -24687,6 +24854,39 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkItemHandoffNotificationItem"
+    WorkItemParticipant:
+      type: object
+      description: >
+        ADR-0222 증보 2026-12-14 H2 (#7263) — one person or agent added to a work item. No time
+        spent, count, rank or last-activity field (H9 · H12-6).
+      required: [memberId, kind, addedByMemberId, addedAtMs]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [human, agent]
+        addedByMemberId:
+          type: string
+          format: uuid
+        addedAtMs:
+          type: integer
+          format: int64
+    AddWorkItemParticipantResponse:
+      type: object
+      required: [participant, created]
+      properties:
+        participant:
+          $ref: "#/components/schemas/WorkItemParticipant"
+        created:
+          type: boolean
+          description: "`false` when the member was already a participant: nothing was written or sent."
+        runId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The root run the server's call woke (an agent the caller could call), else null.
     WorkItemResponse:
       type: object
       required: [workItem]
@@ -33275,7 +33475,7 @@ components:
           $ref: "#/components/schemas/ThreadRollup"
         sentVia:
           type: string
-          enum: [dev]
+          enum: [dev, server_template]
           readOnly: true
           description: >
             ADR-0216 D8 (#4660) — how the message was sent, when the server has to
@@ -33292,7 +33492,11 @@ components:
             on every projection built from the stored row (send echo, history,
             thread replies, edits). The realtime `message.new` and
             `message.edited` payload carries the same marker under the snake_case
-            key `sent_via`, again only when there is one.
+            key `sent_via`, again only when there is one. `server_template`
+            (ADR-0222 증보 2026-12-14 H2, #7263) is a fixed text the server wrote in
+            the author's name — the call that brings an agent added to a work item
+            (`props.serverTemplate` names the template); a run it wakes has no
+            requester.
         runEnded:
           type: boolean
           enum: [true]

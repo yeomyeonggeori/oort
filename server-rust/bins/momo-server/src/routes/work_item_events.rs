@@ -1511,6 +1511,47 @@ pub async fn record_subwork_retry_in_tx(
     .await
 }
 
+/// #7263 (ADR-0222 증보 2026-12-14 H2): one server-written `action` row (`origin = 'server'`, no
+/// body) for a fact the server itself made — a participant added or removed. `actor_member_id`
+/// is the person who did it; `run_id` and `ref_message_id` point at the run and the call message
+/// an added agent was woken by. Goes through [`insert_work_item_event_in_tx`], so it takes the
+/// item lock, counts against the durable cap and emits the same thin `work_item.event` frame.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn record_server_action_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+    home_channel_id: Uuid,
+    actor_member_id: Uuid,
+    code: &'static str,
+    run_id: Option<Uuid>,
+    ref_message_id: Option<Uuid>,
+) -> DbRejectable<WorkItemEventDto> {
+    insert_work_item_event_in_tx(
+        conn,
+        InsertWorkItemEvent {
+            workspace_id,
+            work_item_id,
+            work_item_number,
+            home_channel_id,
+            run_id,
+            kind: WorkItemEventKind::Action,
+            origin: EventOrigin::Server,
+            is_intermediate: false,
+            actor_member_id: Some(actor_member_id),
+            body: None,
+            code: Some(code.to_string()),
+            ref_approval_id: None,
+            ref_link_id: None,
+            ref_message_id,
+            supersedes_seq: None,
+            retry_info: None,
+        },
+    )
+    .await
+}
+
 // ---------------------------------------------------------------------------
 // HTTP handlers
 // ---------------------------------------------------------------------------

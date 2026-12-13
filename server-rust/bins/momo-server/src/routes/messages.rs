@@ -1701,7 +1701,8 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         | InteractionRefused::NotAuthorForDelete
         // The caller authored it and may not rewrite it: the server owns the body.
         | InteractionRefused::ApprovalCardOwned
-        | InteractionRefused::HuddleRecordOwned => StatusCode::FORBIDDEN,
+        | InteractionRefused::HuddleRecordOwned
+        | InteractionRefused::ServerTemplateOwned => StatusCode::FORBIDDEN,
         InteractionRefused::EditDeleted
         | InteractionRefused::ReactDeleted
         | InteractionRefused::PinDeleted
