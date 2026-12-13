@@ -2360,7 +2360,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}",
-            get(routes::work_items::get_one),
+            get(routes::work_items::get_one).patch(routes::work_items::update),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/close",

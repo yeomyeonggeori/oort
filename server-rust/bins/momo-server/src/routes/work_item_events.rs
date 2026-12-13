@@ -1511,6 +1511,43 @@ pub async fn record_subwork_retry_in_tx(
     .await
 }
 
+/// One server line per field a person changed on `PATCH …/work-items/{number}` (#7264, ADR-0222
+/// 증보 H7): `kind = 'action'`, `origin = 'server'`, the caller as actor and a fixed code naming the
+/// field — never the new text (a description body is not copied into the log). Origin is this code
+/// path's, never the request's. Goes through [`insert_work_item_event_in_tx`] (cap, lock, thin frame).
+pub(crate) async fn record_work_item_field_change_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+    home_channel_id: Uuid,
+    actor_member_id: Uuid,
+    code: &'static str,
+) -> DbRejectable<WorkItemEventDto> {
+    insert_work_item_event_in_tx(
+        conn,
+        InsertWorkItemEvent {
+            workspace_id,
+            work_item_id,
+            work_item_number,
+            home_channel_id,
+            run_id: None,
+            kind: WorkItemEventKind::Action,
+            origin: EventOrigin::Server,
+            is_intermediate: false,
+            actor_member_id: Some(actor_member_id),
+            body: None,
+            code: Some(code.to_string()),
+            ref_approval_id: None,
+            ref_link_id: None,
+            ref_message_id: None,
+            supersedes_seq: None,
+            retry_info: None,
+        },
+    )
+    .await
+}
+
 // ---------------------------------------------------------------------------
 // HTTP handlers
 // ---------------------------------------------------------------------------
