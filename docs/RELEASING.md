@@ -116,6 +116,13 @@ RED 아님), 있으면 실행하고 실패는 RED. 릴리스 체크리스트는 
 
 migration이 든 릴리스면 PR 본문의 「되돌릴 때」 줄을 CHANGELOG 릴리스 머리 문단으로 옮기고, 배포 순서를 확인한다. API에 새 값이 더해져 옛 서버가 거절하는 경우(예: 첨부 요약 `kind: image`, ADR-0151 증보 9, #5469)는 **서버를 먼저** 배포하고 그 값을 보내는 앱은 그 뒤에 낸다. 되돌릴 때 정리 SQL이 필요한 판(같은 예: 서버를 증보 9 이전으로 되돌리기 전 `DELETE FROM attachment_media WHERE duration_ms IS NULL`)은 **슈퍼유저 연결로** 실행하고(FORCE RLS 표는 슈퍼유저가 아닌 소유자에게 오류 없이 0행), 실행 뒤 같은 조건의 `SELECT count(*)`가 0인지 확인한다.
 
+모델 금고 가린 값(migration 238, #7235 · #7248)이 든 판은 이렇게 한다. 가린 값 세 칸(`bearer_kind` · `bearer_last4` · `bearer_unsafe`)은 그것이 가리키는 키에 묶여 있지 않고, 238 이전 코드는 팀 키를 다시 저장해도 이 칸을 비우지 않는다. 그래서 되돌린 사이에 키를 바꾸면 새 키에 옛 끝자리가 보인다.
+
+- **배포 순서**: `agent-worker`를 먼저 모두 바꾸고 `api`는 그 뒤에 바꾼다. 굴려 배포하는 동안 옛 워커 복제본이 남아 있으면 같은 어긋남이 생긴다.
+- **되돌릴 때**: 옛 코드(`api` · `agent-worker` 모두)가 다 뜬 **뒤에** 슈퍼유저 연결로 `UPDATE provider_link SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL`과 `provider_link_chain`의 같은 문장을 실행한다. 두 표에서 `SELECT count(*) … WHERE bearer_kind IS NOT NULL`이 0인지 확인한다. 먼저 비우면 아직 도는 새 워커가 다시 채운다.
+- **다시 올릴 때**: 새 판을 올리기 **직전에** 같은 비우기를 한 번 더 한다. 채우기는 빈 칸만 채우므로, 비우지 않으면 되돌린 사이에 바꾼 키에 옛 끝자리가 남는다. 비운 칸은 새 `agent-worker`가 시작할 때(그리고 담당 문이 예비 키를 저장할 때) 다시 채운다. 그 사이 팀 키 화면은 잠깐 「확인 필요」로 보인다.
+- 종류 CHECK를 넓힌 migration(옛 OAuth 링크)은 넓히기만 했으므로 되돌릴 때 그대로 둔다.
+
 새 크레이트·빈이 들어간 릴리스면 `scripts/check_dockerfile_crates.sh` 도 통과시킨다 — `server-rust/Dockerfile` 의존성 캐시 COPY 목록이 워크스페이스 멤버와 어긋나면 이미지 빌드만 깨진다(v0.1.27 publish 실패, #3876). PR CI `alignment` 잡이 `scripts/check_ghcr_notice_bundle.sh` 경유로 같은 검사를 매 PR 돈다.
 
 서버 이미지의 `ort-payload` 단계는 ONNX Runtime 라이브러리를 두 길 중 **빌드 인자 `ORT_SOURCE`가 고른 한 길**로만 가져온다(#5995, #6012). 두 길 모두 같은 파일 해시 확인(라이브러리 · 라이선스 파일 둘)을 지난다.

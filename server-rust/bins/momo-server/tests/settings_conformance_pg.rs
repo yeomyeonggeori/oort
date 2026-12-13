@@ -1077,6 +1077,29 @@ async fn a_new_oauth_link_is_refused_and_an_existing_one_stays_readable_and_dele
     assert_eq!(read["configured"], json!(true), "{read}");
     assert!(!read.to_string().contains("LEAKCANARY"), "{read}");
 
+    // #7248: the worker's fill pass opens the grant and records its kind, so the read is the
+    // legacy read-only line again (ADR-0147 증보) — no tail, no wire format, nothing opened.
+    let filled = momo_agent_worker::vault_seal_door::fill_missing_key_masks(
+        &momo_test_support::momo_worker_pool().await,
+        TEST_PROVIDER_MASTER_KEY,
+        &momo_settings::ModelVaultConfig::default(),
+    )
+    .await
+    .expect("fill");
+    assert_eq!(filled, 1);
+    let read: Value = auth(http.get(format!("{base}/v1/provider/link")))
+        .send()
+        .await
+        .expect("read")
+        .json()
+        .await
+        .expect("read body");
+    assert_eq!(read["credentialKind"], json!("oauth-openai"), "{read}");
+    assert_eq!(read["bearerLast4"], Value::Null, "{read}");
+    assert_eq!(read["format"], Value::Null, "{read}");
+    assert_eq!(read["diagnostics"], json!([]), "{read}");
+    assert!(!read.to_string().contains("LEAKCANARY"), "{read}");
+
     let deleted = auth(http.delete(format!("{base}/v1/provider/link")))
         .send()
         .await
