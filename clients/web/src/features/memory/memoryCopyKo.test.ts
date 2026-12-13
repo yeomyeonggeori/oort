@@ -54,6 +54,8 @@ import * as revert from "@momo/core/features/memory/timeline";
 import { ApiError } from "@momo/core/lib/api";
 import { memoryEventLabelKey } from "./memoryEventLabelKey";
 import { koreanFormatMessage as t, koreanLocale } from "@/testing/koLocale";
+import * as timeline from "@momo/core/features/memory/timeline";
+import type { MessageRef } from "@momo/core/i18n/keys";
 
 // #7174: the memory screens' Korean is unchanged by the move to dictionary keys. Sentences the web
 // used to take from the core memory model must read exactly as the core (and the phone) still
@@ -274,5 +276,43 @@ describe("기억 화면 사전의 한국어 값 (#7174)", () => {
       "다시 시도",
       "닫기",
     ]);
+  });
+});
+
+// #7193: the timeline copy moved from core constants to keys; its Korean is the old constants' text.
+describe("결정 타임라인 사전의 한국어 값 (#7193)", () => {
+  const ref = (r: MessageRef) => t(r.key, r.values as never);
+  it("예전 코어 상수 · 함수와 글자째 같다", () => {
+    const pairs: Array<[string, string]> = [
+      [t(timeline.TIMELINE_LABEL_KEY), "결정 타임라인"],
+      [t(timeline.TIMELINE_LEAD_KEY), "채널의 결정이 시간에 따라 어떻게 바뀌었는지 보여 줘요. 카드를 누르면 근거와 이력이 열려요."],
+      [t(timeline.CLEANUP_NOTE_KEY), "겹치거나 오래 쓰지 않은 기억은 밤사이 자동으로 정리해요. 정리한 기록은 남고, 멤버는 되돌릴 수 있어요. 이미 되돌렸거나 그 사이 상태가 바뀐 정리는 되돌릴 수 없어요."],
+      [t(timeline.TIMELINE_EMPTY_HEADLINE_KEY), "아직 결정 기억이 없어요."],
+      [t(timeline.TIMELINE_EMPTY_DETAIL_KEY), "채널에서 결정이 기억으로 남으면 바뀐 순서대로 여기에 쌓여요."],
+      [t(timeline.TIMELINE_LOAD_ERROR_KEY), "결정 타임라인을 불러오지 못했어요."],
+      [t(timeline.TIMELINE_LINKS_CAPPED_KEY), "결정이 많아서 일부는 바뀐 결정 링크를 그리지 않았어요."],
+      [t(timeline.TIMELINE_LINKS_ERROR_KEY), "일부 결정의 변경 기록을 불러오지 못했어요."],
+      [t(timeline.TIMELINE_LOAD_MORE_KEY), "결정 더 불러오기"],
+      [t(timeline.TIMELINE_LOAD_MORE_NOTE_KEY), "지금까지 불러온 결정만 그렸어요."],
+      [t(timeline.TIMELINE_NO_SUBJECT_KEY), "주제 없음"],
+      [t(timeline.TIMELINE_ORDER_NOTE_KEY), "오래된 결정이 위, 최근 결정이 아래예요."],
+      [t(timeline.decisionStateLabelKey("current")), "지금 유효해요"],
+      [t(timeline.decisionStateLabelKey("closed")), "기간이 닫혔어요"],
+      [t(timeline.decisionStateLabelKey("merged")), "다른 기억에 합쳐졌어요"],
+      [t(timeline.decisionStateLabelKey("decayed")), "오래 쓰지 않아 내려갔어요"],
+      [ref(timeline.decisionIntervalRef("closed", "A", "B")), "A ~ B"],
+      [ref(timeline.decisionIntervalRef("current", "A", null)), "A부터 지금까지"],
+      [ref(timeline.decisionIntervalRef("decayed", "A", null)), "A부터"],
+      [ref(timeline.decisionIntervalRef("closed", "A", null)), "A부터"],
+      [ref(timeline.replacedByRef(null)), "다른 결정으로 바뀌었어요"],
+      [ref(timeline.replacedByRef("D")), "다른 결정으로 바뀌었어요 (D)"],
+      [t(timeline.OPEN_REPLACEMENT_KEY), "바뀐 결정 보기"],
+      [t(timeline.OPEN_REPLACED_KEY), "이 결정이 바꾼 이전 결정 보기"],
+      [ref(timeline.replacesRef(1)), "이전 결정 1개를 바꿨어요"],
+      [ref(timeline.replacesRef(1234)), "이전 결정 1234개를 바꿨어요"],
+      [t(timeline.MERGED_INTO_LINE_KEY), "비슷한 기억에 합쳐졌어요"],
+      [t(timeline.OPEN_MERGE_WINNER_KEY), "합쳐진 기억 보기"],
+    ];
+    expect(pairs.map(([actual]) => actual)).toEqual(pairs.map(([, expected]) => expected));
   });
 });
