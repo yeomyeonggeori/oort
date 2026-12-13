@@ -8042,6 +8042,12 @@ export const catalog: MessageCatalog = {
       "value": "なし"
     }
   ],
+  "settings.thisSetting.keptPhoto": [
+    {
+      "type": 0,
+      "value": "背景は今使っている自分の写真のままにしました。"
+    }
+  ],
   "sidebar.action.openChannelList": [
     {
       "type": 0,
@@ -8113,6 +8119,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " チャンネルを作成しました。ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
+    }
+  ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "今は会話から変更できる項目がありません。"
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "マイテーマのほかの色・サイドバーのアイコン・自分の写真の背景・フォントは設定で変更します。"
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "カスタマイズできる項目を見る"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "戻すものはありません。"
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "デフォルトに戻す"
     }
   ],
   "timeline.approval.channelAgentIn": [

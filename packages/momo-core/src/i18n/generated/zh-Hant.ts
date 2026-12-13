@@ -8122,6 +8122,12 @@ export const catalog: MessageCatalog = {
       "value": "無"
     }
   ],
+  "settings.thisSetting.keptPhoto": [
+    {
+      "type": 0,
+      "value": "背景仍保留你現在使用的照片。"
+    }
+  ],
   "sidebar.action.openChannelList": [
     {
       "type": 0,
@@ -8197,6 +8203,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 頻道。工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
+    }
+  ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "目前沒有可在對話中變更的項目。"
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "我的主題的其他顏色、側邊欄圖示、我的照片背景和字型請在設定中變更。"
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "查看可自訂的項目"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "沒有需要恢復的內容。"
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "恢復預設"
     }
   ],
   "timeline.approval.channelAgentIn": [

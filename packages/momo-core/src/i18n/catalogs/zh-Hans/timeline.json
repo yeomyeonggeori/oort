@@ -52,5 +52,10 @@
   "timeline.send.discardBlockedElsewhere": "正在其他窗口中发送，暂时无法删除",
   "timeline.send.discardAllSkipped": "正在其他窗口中发送的 {count, number} 条消息不会被删除",
   "timeline.send.cancel": "取消",
+  "timeline.appearanceCard.guideTitle": "查看可自定义的项目",
+  "timeline.appearanceCard.guideFooter": "我的主题的其他颜色、侧边栏图标、我的照片背景和字体请在设置中更改。",
+  "timeline.appearanceCard.guideEmpty": "目前没有可在对话中更改的项目。",
+  "timeline.appearanceCard.resetTitle": "恢复默认",
+  "timeline.appearanceCard.resetEmpty": "没有需要恢复的内容。",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

@@ -52,5 +52,10 @@
   "timeline.send.discardBlockedElsewhere": "Se está enviando desde otra ventana, así que no se puede eliminar ahora",
   "timeline.send.discardAllSkipped": "{count, plural, one {No se eliminará # mensaje que se está enviando desde otra ventana} other {No se eliminarán # mensajes que se están enviando desde otra ventana}}",
   "timeline.send.cancel": "Cancelar",
+  "timeline.appearanceCard.guideTitle": "Ver qué puedes personalizar",
+  "timeline.appearanceCard.guideFooter": "Cambia en Configuración los otros colores de tu tema, los íconos de la barra lateral, tu foto de fondo y las fuentes.",
+  "timeline.appearanceCard.guideEmpty": "Por ahora no hay nada que puedas cambiar desde la conversación.",
+  "timeline.appearanceCard.resetTitle": "Restablecer valores predeterminados",
+  "timeline.appearanceCard.resetEmpty": "No hay nada que restablecer.",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

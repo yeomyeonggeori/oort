@@ -44170,6 +44170,36 @@ export const catalog: MessageCatalog = {
       "value": "일하는 에이전트"
     }
   ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "지금은 대화에서 바꿀 수 있는 항목이 없어요."
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "내 테마의 다른 색 · 사이드바 아이콘 · 내 사진 배경 · 글꼴은 설정에서 바꿔요."
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "꾸밀 수 있는 것 보기"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "되돌릴 것이 없어요."
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "기본으로 되돌리기"
+    }
+  ],
   "timeline.appNotice.egressKnown": [
     {
       "type": 0,

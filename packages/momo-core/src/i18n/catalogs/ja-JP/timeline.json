@@ -52,5 +52,10 @@
   "timeline.send.discardBlockedElsewhere": "別のウィンドウで送信中のため、今は削除できません",
   "timeline.send.discardAllSkipped": "別のウィンドウで送信中の{count, number}件は削除されません",
   "timeline.send.cancel": "キャンセル",
+  "timeline.appearanceCard.guideTitle": "カスタマイズできる項目を見る",
+  "timeline.appearanceCard.guideFooter": "マイテーマのほかの色・サイドバーのアイコン・自分の写真の背景・フォントは設定で変更します。",
+  "timeline.appearanceCard.guideEmpty": "今は会話から変更できる項目がありません。",
+  "timeline.appearanceCard.resetTitle": "デフォルトに戻す",
+  "timeline.appearanceCard.resetEmpty": "戻すものはありません。",
   "timeline.send.reasonAndAction": "{reason} · {action}"
 }

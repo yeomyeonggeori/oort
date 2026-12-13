@@ -5880,6 +5880,11 @@ export const messageKeys = [
   "timeline.agentRail.openRecord",
   "timeline.agentRail.sheetClose",
   "timeline.agentRail.sheetTitle",
+  "timeline.appearanceCard.guideEmpty",
+  "timeline.appearanceCard.guideFooter",
+  "timeline.appearanceCard.guideTitle",
+  "timeline.appearanceCard.resetEmpty",
+  "timeline.appearanceCard.resetTitle",
   "timeline.appNotice.egressKnown",
   "timeline.appNotice.egressOutside",
   "timeline.appNotice.grantRevoked",
@@ -14618,6 +14623,11 @@ export const argumentSpecs = {
   },
   "timeline.agentRail.sheetClose": {},
   "timeline.agentRail.sheetTitle": {},
+  "timeline.appearanceCard.guideEmpty": {},
+  "timeline.appearanceCard.guideFooter": {},
+  "timeline.appearanceCard.guideTitle": {},
+  "timeline.appearanceCard.resetEmpty": {},
+  "timeline.appearanceCard.resetTitle": {},
   "timeline.appNotice.egressKnown": {
     "host": "string"
   },
@@ -21828,6 +21838,11 @@ export interface MessageArgs {
   "timeline.agentRail.openRecord": { name: string };
   "timeline.agentRail.sheetClose": Record<string, never>;
   "timeline.agentRail.sheetTitle": Record<string, never>;
+  "timeline.appearanceCard.guideEmpty": Record<string, never>;
+  "timeline.appearanceCard.guideFooter": Record<string, never>;
+  "timeline.appearanceCard.guideTitle": Record<string, never>;
+  "timeline.appearanceCard.resetEmpty": Record<string, never>;
+  "timeline.appearanceCard.resetTitle": Record<string, never>;
   "timeline.appNotice.egressKnown": { host: string };
   "timeline.appNotice.egressOutside": Record<string, never>;
   "timeline.appNotice.grantRevoked": Record<string, never>;
