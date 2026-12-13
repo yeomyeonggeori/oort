@@ -68,13 +68,25 @@ function Probe() {
   seen.search = useLocation().search;
   return null;
 }
-const jobs = { items: [] as { sessionId: string; label: string }[] };
+type JobFixture = { sessionId: string; label: string; source?: "run" | "session"; homeChannel?: { id: string }; state?: string; phase?: string | null };
+const jobs = { items: [] as JobFixture[], state: "ready" as "ready" | "loading" | "error" };
+const jobsRefetch = vi.fn();
+const doneRead = { mode: "ready" as "ready" | "loading" | "error" };
 function mount(entry: string, items: WorkItem[], done: WorkItem[] = []) {
   list.mockReset();
   rail.handlers = [];
   list.mockImplementation((_ws: string, opts: { group?: string }) =>
-    Promise.resolve(opts.group === "done" ? { items: done, nextCursor: null, doneCount: done.length } : { items, nextCursor: null, doneCount: done.length }));
-  jobsHook.mockImplementation((ws: string) => ({ items: ws === "" ? [] : jobs.items, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn() }));
+    opts.group === "done" && doneRead.mode === "loading" ? new Promise(() => undefined)
+    : opts.group === "done" && doneRead.mode === "error" ? Promise.reject(new Error("boom"))
+    : Promise.resolve(opts.group === "done" ? { items: done, nextCursor: null, doneCount: done.length } : { items, nextCursor: null, doneCount: done.length }));
+  jobsHook.mockImplementation((ws: string) => ({
+    items: ws === "" ? [] : jobs.items,
+    data: jobs.state === "ready" ? {} : undefined,
+    isPending: jobs.state === "loading",
+    isError: jobs.state === "error",
+    refetch: jobsRefetch,
+    hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn(),
+  }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrap = (c: ReactNode) => createElement(QueryClientProvider, { client }, createElement(MemoryRouter, { initialEntries: [entry] }, createElement(Probe), c));
   return render(wrap(createElement(WorkItemsRoute)));
@@ -83,12 +95,14 @@ const row = (n: number) => screen.queryByTestId(`work-item-row-${n}`);
 const param = (k: string) => new URLSearchParams(seen.search).get(k);
 const openCalls = () => list.mock.calls.filter((c) => (c[1] as { group?: string }).group !== "done").map((c) => c[1] as Record<string, unknown>);
 const doneCalls = () => list.mock.calls.filter((c) => (c[1] as { group?: string }).group === "done");
-const settle = () => new Promise((r) => setTimeout(r, 20));
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {
   cleanup();
   jobs.items = [];
+  jobs.state = "ready";
+  doneRead.mode = "ready";
+  jobsRefetch.mockReset();
 });
 
 describe("업무 목록 거르기 (#7292, 시안 W4)", () => {
@@ -134,12 +148,25 @@ describe("업무 목록 거르기 (#7292, 시안 W4)", () => {
     await waitFor(() => expect(param("assignee")).toBeNull());
   });
 
+  it("내 작업 주소에 링크로 들어온 담당은 주소에서 지운다(팀 탭을 눌러도 걸리지 않는다)", async () => {
+    mount(`/work?assignee=${OTHER}&doer=person`, [item(5)]);
+    await screen.findByTestId("work-item-row-5");
+    await waitFor(() => expect(param("assignee")).toBeNull());
+    expect(param("doer")).toBe("person");
+    fireEvent.click(screen.getByTestId("work-items-tab-team"));
+    await waitFor(() => expect(param("tab")).toBe("team"));
+    expect(param("assignee")).toBeNull();
+    expect(screen.queryByTestId("work-items-chip-assignee")).toBeNull();
+  });
+
   it("남을 담당으로 거른 팀 보기는 완료 묶음을 읽지 않고 접힘도 없다 · 나로 거르면 그대로 있다", async () => {
     mount(`/work?tab=team&assignee=${OTHER}`, [item(5, { assigneeMemberId: OTHER })], [item(1, { status: "done" })]);
     await screen.findByTestId("work-item-row-5");
     expect(screen.queryByTestId("work-items-fold")).toBeNull();
     fireEvent.click(screen.getByTestId("work-items-activity-toggle"));
-    await settle();
+    // 활동 보기가 켜져 읽기 열쇠가 바뀐 뒤(작업 읽기가 열쇠를 받은 뒤)에도 완료 묶음은 읽지 않는다 — 고정 대기 없이 켜진 증거를 기다린다.
+    await waitFor(() => expect(screen.getByTestId("work-items-activity-toggle").getAttribute("aria-pressed")).toBe("true"));
+    await waitFor(() => expect(jobsHook.mock.calls.at(-1)![0]).toBe("ws"));
     expect(doneCalls()).toHaveLength(0);
     cleanup();
     window.localStorage.clear();
@@ -263,5 +290,75 @@ describe("눈 단추 활동 보기 (#7292, 시안 W1b)", () => {
     expect(screen.getByTestId("work-items-run-r2").textContent).toContain("Run two");
     const last = screen.getByTestId("work-items-activity").lastElementChild;
     expect(last).toBe(group);
+  });
+
+  // #7292 M-1: 「업무 없는 작업」 줄에도 거르기가 닿는다(서버가 업무 번호를 실기 전까지 닫힌 사실로).
+  it("업무 없는 작업 묶음에도 거르기가 닿는다: 하는 쪽 · 채널 · 점 · 담당", async () => {
+    window.localStorage.setItem("oort.workItems.activityView", "on");
+    const OTHER_CH = "0b5a7c2e-0000-4000-8000-00000000c002";
+    jobs.items = [
+      { sessionId: "run-a", label: "Run A", source: "run", homeChannel: { id: CH }, state: "running", phase: "awaiting_approval" },
+      { sessionId: "run-b", label: "Run B", source: "run", homeChannel: { id: OTHER_CH }, state: "running" },
+      { sessionId: "sess-c", label: "Session C", source: "session", homeChannel: { id: CH }, state: "running" },
+    ];
+    const shown = async (entry: string) => {
+      mount(entry, items());
+      await screen.findByTestId("work-items-activity");
+      const fold = screen.queryByTestId("work-items-runs-fold");
+      if (fold === null) return [];
+      fireEvent.click(fold);
+      const rows = () => [...screen.getByTestId("work-items-runs-group").querySelectorAll("[data-testid^='work-items-run-']")].map((el) => el.getAttribute("data-testid"));
+      await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+      return rows();
+    };
+    expect(await shown("/work")).toEqual(["work-items-run-run-a", "work-items-run-run-b", "work-items-run-sess-c"]);
+    cleanup();
+    expect(await shown("/work?doer=agent")).toEqual(["work-items-run-run-a", "work-items-run-run-b"]);
+    cleanup();
+    expect(await shown("/work?doer=person")).toEqual(["work-items-run-sess-c"]);
+    cleanup();
+    expect(await shown(`/work?channel=${CH}`)).toEqual(["work-items-run-run-a", "work-items-run-sess-c"]);
+    cleanup();
+    expect(await shown("/work?dot=approval")).toEqual(["work-items-run-run-a"]);
+    cleanup();
+    expect(await shown(`/work?tab=team&assignee=${ME}`)).toEqual([]);
+  });
+
+  // #7292 M-4: 완료 · 작업 읽기가 오는 중이거나 실패하면 빈 화면 · 빠진 「끝남」으로 보이지 않는다.
+  it("완료 업무 읽기가 오는 중이면 자리 표시, 실패하면 오류 줄(다시 읽기), 그동안 「관련 작업이 없어요」는 서지 않는다", async () => {
+    window.localStorage.setItem("oort.workItems.activityView", "on");
+    doneRead.mode = "loading";
+    mount("/work", []);
+    await screen.findByTestId("work-items-finished-loading");
+    expect(screen.queryByTestId("work-items-activity-empty")).toBeNull();
+    cleanup();
+    doneRead.mode = "error";
+    mount("/work", []);
+    const banner = await screen.findByTestId("work-items-finished-error");
+    expect(screen.queryByTestId("work-items-activity-empty")).toBeNull();
+    const callsBefore = doneCalls().length;
+    fireEvent.click(banner.querySelector("button")!);
+    await waitFor(() => expect(doneCalls().length).toBeGreaterThan(callsBefore));
+  });
+
+  it("작업 읽기가 오는 중이면 자리 표시, 실패하면 오류 줄(다시 읽기)이 서고 빈 안내는 서지 않는다", async () => {
+    window.localStorage.setItem("oort.workItems.activityView", "on");
+    jobs.state = "loading";
+    mount("/work", []);
+    await screen.findByTestId("work-items-runs-loading");
+    expect(screen.queryByTestId("work-items-activity-empty")).toBeNull();
+    cleanup();
+    jobs.state = "error";
+    mount("/work", []);
+    const banner = await screen.findByTestId("work-items-runs-error");
+    expect(screen.queryByTestId("work-items-activity-empty")).toBeNull();
+    fireEvent.click(banner.querySelector("button")!);
+    expect(jobsRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("다 읽혔는데 아무것도 없으면 그때만 「관련 작업이 없어요」", async () => {
+    window.localStorage.setItem("oort.workItems.activityView", "on");
+    mount("/work", []);
+    await screen.findByTestId("work-items-activity-empty");
   });
 });

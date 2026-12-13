@@ -10,7 +10,7 @@ import {
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { Button } from "@/design/ui/button";
-import { EmptyInvite } from "@/features/common/States";
+import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: 업무 목록 눈 단추 활동 보기(#7292, 시안 W1b · 증보 H8) for internal team users on web+Tauri, density 7/10, motion 1/10.
@@ -21,6 +21,22 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 켬/끔의 기기 기억은 `useActivityViewPref`.
 
 export type ActivityRow = ActivityFacts & { item: WorkItem };
+
+/** 한 읽기의 상태. 활동 보기는 읽기 셋을 모으므로 읽기마다 따로 알린다. */
+export type LoadState = "ready" | "loading" | "error";
+
+function LoadingRows({ testId }: { testId: string }) {
+  return (
+    <ul aria-hidden data-testid={testId}>
+      {[0, 1].map((i) => (
+        <li key={i} className="flex min-h-control-lg items-center gap-3 border-b border-line px-4">
+          <span className="h-3 w-8 rounded-md bg-surface-muted" />
+          <span className="h-3 w-1/2 rounded-md bg-surface-muted" />
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export interface MoreControl { hasNext: boolean; busy: boolean; onMore: () => void }
 
@@ -37,6 +53,10 @@ function MoreButton({ more, testId }: { more: MoreControl; testId: string }) {
 export function WorkItemsActivity({
   groups,
   runs,
+  finishedState,
+  runsState,
+  onRetryFinished,
+  onRetryRuns,
   nowMs,
   renderRow,
   finishedMore,
@@ -45,6 +65,11 @@ export function WorkItemsActivity({
   /** 코어 `groupByActivity`의 결과에서 빈 구간을 뺀 것. */
   groups: readonly { bucket: ActivityBucket; rows: ActivityRow[] }[];
   runs: readonly RunWithoutWorkItemRow[];
+  /** 완료 업무 · 작업 줄의 읽기 상태: 오는 중이거나 실패하면 「관련 작업이 없어요」를 세우지 않고 그 자리에 알린다. */
+  finishedState: LoadState;
+  runsState: LoadState;
+  onRetryFinished: () => void;
+  onRetryRuns: () => void;
   nowMs: number;
   renderRow: (item: WorkItem, extra: { meta: string | null; sub: string | null }) => ReactNode;
   /** 닫힌 업무(완료 묶음)의 다음 쪽 — 「끝남」 아래에 선다. */
@@ -53,12 +78,14 @@ export function WorkItemsActivity({
 }) {
   const formatMessage = useFormatMessage();
   const [runsOpen, setRunsOpen] = useState(false);
-  if (groups.length === 0 && runs.length === 0) {
+  // 빈 날짜 구간은 머리도 그리지 않는다(서버가 run 시각을 실기 전까지 어제 · 이번 주 · 그 전은 늘 비어 있다, M-2).
+  const shown = groups.filter((g) => g.rows.length > 0);
+  if (shown.length === 0 && runs.length === 0 && finishedState === "ready" && runsState === "ready") {
     return <EmptyInvite headline={formatMessage("workItems.section.relatedRunsEmpty")} testId="work-items-activity-empty" />;
   }
   return (
     <div data-testid="work-items-activity">
-      {groups.map((g) => (
+      {shown.map((g) => (
         <section key={g.bucket} data-testid={`work-items-activity-${g.bucket}`}>
           <h2 className="flex h-control items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink">
             {formatMessage(ACTIVITY_BUCKET_KEY[g.bucket] as PlainMessageKey)}
@@ -76,6 +103,14 @@ export function WorkItemsActivity({
           {g.bucket === "finished" && <MoreButton more={finishedMore} testId="work-items-finished-more" />}
         </section>
       ))}
+      {finishedState === "loading" && <LoadingRows testId="work-items-finished-loading" />}
+      {finishedState === "error" && (
+        <InlineBanner variant="band" tone="error" message={formatMessage("workItems.error.load")} actionLabel={formatMessage("workItems.error.retry")} onAction={onRetryFinished} testId="work-items-finished-error" />
+      )}
+      {runsState === "loading" && <LoadingRows testId="work-items-runs-loading" />}
+      {runsState === "error" && (
+        <InlineBanner variant="band" tone="error" message={formatMessage("workItems.error.load")} actionLabel={formatMessage("workItems.error.retry")} onAction={onRetryRuns} testId="work-items-runs-error" />
+      )}
       {runs.length > 0 && (
         // 접힌 「업무 없는 작업」은 브라우저의 펼침(`details`)이다(완료 묶음과 같은 꼴).
         <details open={runsOpen} onToggle={(e) => setRunsOpen(e.currentTarget.open)} data-testid="work-items-runs-group">

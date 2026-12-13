@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { SharedWorkSession } from "../../lib/api";
 import { workItemListSearch } from "./api";
 import {
   legacyWorkItemsSearch,
   NO_WORK_ITEM_FILTER,
+  searchAfterCardClose,
+  workJobMatchesFilters,
   readWorkItemFilters,
   workItemDoneReadable,
   workItemFilterActive,
@@ -73,5 +76,41 @@ describe("legacyWorkItemsSearch (#7292)", () => {
   it("옛 열쇠가 없으면 옮기지 않는다", () => {
     expect(legacyWorkItemsSearch("")).toBeNull();
     expect(legacyWorkItemsSearch("?tab=team&doer=agent")).toBeNull();
+  });
+});
+
+const CH2 = "0b5a7c2e-0000-4000-8000-00000000c002";
+const job = (o: Partial<SharedWorkSession>) => ({ source: "run", homeChannel: { id: CH, name: null }, state: "running", phase: null, ...o }) as SharedWorkSession;
+const only = (o: Partial<typeof NO_WORK_ITEM_FILTER>) => ({ ...NO_WORK_ITEM_FILTER, ...o });
+
+describe("workJobMatchesFilters (#7292 M-1)", () => {
+  it("거르기가 없으면 모두 지나고, 하는 쪽은 run=에이전트 · 세션=사람", () => {
+    expect(workJobMatchesFilters(job({}), NO_WORK_ITEM_FILTER)).toBe(true);
+    expect(workJobMatchesFilters(job({}), only({ doer: "agent" }))).toBe(true);
+    expect(workJobMatchesFilters(job({}), only({ doer: "person" }))).toBe(false);
+    expect(workJobMatchesFilters(job({ source: "session" }), only({ doer: "person" }))).toBe(true);
+    expect(workJobMatchesFilters(job({ source: "session" }), only({ doer: "agent" }))).toBe(false);
+  });
+  it("채널은 집 채널(대소문자 무관), 점은 승인 대기 run · 도는 줄, 담당은 늘 거짓", () => {
+    expect(workJobMatchesFilters(job({ homeChannel: { id: CH.toUpperCase(), name: null } }), only({ channel: CH }))).toBe(true);
+    expect(workJobMatchesFilters(job({ homeChannel: { id: CH2, name: null } }), only({ channel: CH }))).toBe(false);
+    expect(workJobMatchesFilters(job({ phase: "awaiting_approval" }), only({ dot: "approval" }))).toBe(true);
+    expect(workJobMatchesFilters(job({}), only({ dot: "approval" }))).toBe(false);
+    expect(workJobMatchesFilters(job({ state: "done" }), only({ dot: "working" }))).toBe(false);
+    expect(workJobMatchesFilters(job({}), only({ dot: "working" }))).toBe(true);
+    expect(workJobMatchesFilters(job({}), only({ assignee: ME }))).toBe(false);
+  });
+});
+
+describe("searchAfterCardClose (#7292 M-3)", () => {
+  const close = (search: string, ledger: boolean) => searchAfterCardClose(new URLSearchParams(search), ledger).toString();
+  it("원장이 켜져 있으면 card와 함께 옛 view · who 열쇠를 업무 목록 탭으로 옮긴다", () => {
+    expect(close("view=team&card=s1", true)).toBe("tab=team");
+    expect(close("who=mine&card=s1", true)).toBe("");
+    expect(close("view=team&card=s1&doer=agent", true)).toBe("doer=agent&tab=team");
+    expect(close("card=s1", true)).toBe("");
+  });
+  it("꺼져 있으면 card만 지운다", () => {
+    expect(close("view=team&card=s1", false)).toBe("view=team");
   });
 });

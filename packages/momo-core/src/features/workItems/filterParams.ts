@@ -1,4 +1,5 @@
-import { uuidEq } from "../../lib/api";
+import { uuidEq, type SharedWorkSession } from "../../lib/api";
+import { isAwaitingApproval, isRunItem } from "../workbench/teamBoard";
 import type { WorkItemDoer, WorkItemDotFilter, WorkItemListFilter } from "./api";
 
 // =============================================================================
@@ -69,6 +70,34 @@ export function workItemFilterQuery(f: WorkItemFilterState): WorkItemListFilter 
  */
 export function workItemDoneReadable(f: WorkItemFilterState, meId: string): boolean {
   return f.assignee === null || uuidEq(f.assignee, meId);
+}
+
+/**
+ * 「업무 없는 작업」의 줄(= 지금 「작업」 화면이 읽는 run · 세션 줄)이 업무 목록의 거르기를 지나는가(#7292 M-1).
+ * 서버가 이 줄에 업무 번호 · 「붙지 않음」 거르기를 아직 싣지 않아 화면이 짐작해 거른다 — 닫힌 사실만 쓴다:
+ *  - 하는 쪽: run(호스팅 에이전트)은 에이전트, 세션(내 맥 하네스)은 사람.
+ *  - 채널: 줄의 집 채널. 점: 승인 대기 run은 승인 요청, 돌고 있는 줄은 진행 중.
+ *  - 담당: run · 세션에는 업무 담당이 없다 — 담당으로 거르면 이 줄은 서지 않는다.
+ */
+export function workJobMatchesFilters(item: SharedWorkSession, f: WorkItemFilterState): boolean {
+  if (f.assignee !== null) return false;
+  if (f.channel !== null && !uuidEq(item.homeChannel.id, f.channel)) return false;
+  if (f.doer !== null && (f.doer === "agent") !== isRunItem(item)) return false;
+  if (f.dot === "approval" && !isAwaitingApproval(item)) return false;
+  if (f.dot === "working" && item.state !== "running") return false;
+  return true;
+}
+
+/**
+ * 세션 카드 서랍(`?card=`)을 닫은 뒤의 주소. 업무 원장이 켜져 있으면 옛 주소 열쇠(`view` · `who`)를 업무 목록의 탭으로 옮겨
+ * `?view=team`이 남지 않게 한다(#7292 M-3). 꺼져 있으면 `card`만 지운다(옛 화면 그대로).
+ */
+export function searchAfterCardClose(current: URLSearchParams, ledgerEnabled: boolean): URLSearchParams {
+  const next = new URLSearchParams(current);
+  next.delete("card");
+  if (!ledgerEnabled) return next;
+  const moved = legacyWorkItemsSearch(next.toString());
+  return moved === null ? next : new URLSearchParams(moved);
 }
 
 /**

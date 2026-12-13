@@ -118,7 +118,7 @@ export function WorkItemsFilterMenu({
   );
 }
 
-/** 탭 줄 오른쪽 칩(「하는 쪽: 에이전트」 · 「채널: #고객-지원」)과 「모두 지우기」. 고른 것이 없으면 아무것도 서지 않는다. */
+/** 탭 줄 오른쪽 칩(「하는 쪽: 에이전트」 · 「채널: #채널」)과 「모두 지우기」. 고른 것이 없으면 아무것도 서지 않는다. */
 export function WorkItemsFilterChips({
   filters,
   choices,

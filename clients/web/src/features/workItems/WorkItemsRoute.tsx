@@ -12,6 +12,7 @@ import {
   workItemDoneReadable,
   workItemFilterActive,
   workItemFilterQuery,
+  workJobMatchesFilters,
   type WorkItemFilterKey,
 } from "@momo/core/features/workItems/filterParams";
 import { dotLabelKeys, groupByStatus, WORK_ITEM_ICON_LABEL, WORK_ITEM_STATUS_KEY, type WorkItem } from "@momo/core/features/workItems/model";
@@ -33,7 +34,7 @@ import { MAX_TEAM_BOARD_CHANNELS } from "@/features/workTab/teamBoard/useTeamBoa
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useActivityViewPref } from "./useActivityViewPref";
-import { WorkItemsActivity, type ActivityRow } from "./WorkItemsActivity";
+import { WorkItemsActivity, type ActivityRow, type LoadState } from "./WorkItemsActivity";
 import { WorkItemsFilterChips, WorkItemsFilterMenu, type FilterChoices } from "./WorkItemsFilterMenu";
 
 // Reading this as: 업무 원장 목록(`/work`, 기능 표시 뒤) for internal team users on web+Tauri, density 7/10, motion 1/10.
@@ -163,6 +164,9 @@ export function WorkItemsRoute() {
   const openList = useWorkItemPages(workspaceId, view, "open", !waiting, true, filterQuery);
   const doneList = useWorkItemPages(workspaceId, view, "done", !waiting && doneReadable && (doneOpen || activityOn), false, filterQuery);
   // 「업무 없는 작업」: 활동 보기를 켰을 때만 지금 「작업」 화면의 읽기를 그대로 쓴다(꺼져 있으면 빈 공간 열쇠라 읽지 않는다).
+  // 한계(#7292 M-1, 인계): 「작업」 줄(`SharedWorkSession`)에는 이 run이 어느 업무에 붙었는지(업무 번호)도, 서버의 「붙지 않음」
+  // 거르기도 아직 없다. 그래서 업무에 붙은 run까지 이 묶음에 설 수 있다 — 서버가 줄에 업무 번호(또는 거르기)를 실으면 여기서
+  // 붙은 줄을 뺀다. 그 전에는 화면이 짐작해 빼지 않고, 거르기만 줄의 닫힌 사실로 같이 건다(`workJobMatchesFilters`).
   const jobs = useWorkJobsList(activityOn ? workspaceId : "", view);
   useWorkItemsRail(workspaceId);
   const list = openList.query;
@@ -170,9 +174,12 @@ export function WorkItemsRoute() {
   const groups = groupByStatus([...openList.items, ...doneList.items]).filter((g) => g.group !== "done" || doneReadable);
   const activityGroups = activityOn
     ? groupByActivity<ActivityRow>([...openList.items, ...doneList.items].map((w) => ({ ...workItemActivityFacts(w), item: w })), localActivityCalendar(nowMs))
-      .filter((g) => g.rows.length > 0)
     : [];
-  const runs = activityOn ? jobs.items.map((item) => workJobRow(item, nowMs, formatMessage)) : [];
+  const runs = activityOn ? jobs.items.filter((item) => workJobMatchesFilters(item, filters)).map((item) => workJobRow(item, nowMs, formatMessage)) : [];
+  // 활동 보기는 업무 · 완료 · 작업 세 읽기를 한 화면에 모은다: 아직 오는 중이거나 실패한 읽기는 빈 줄로 보이지 않게 따로 알린다(M-4).
+  const doneEnabled = !waiting && doneReadable && (doneOpen || activityOn);
+  const finishedState: LoadState = !doneEnabled ? "ready" : doneList.query.data !== undefined ? "ready" : doneList.query.isError ? "error" : "loading";
+  const runsState: LoadState = jobs.data !== undefined ? "ready" : jobs.isError === true ? "error" : jobs.isPending === true ? "loading" : "ready";
   const order = activityOn
     ? activityGroups.flatMap((g) => g.rows.map((r) => r.number))
     : groups.flatMap((g) => (g.collapsed && !doneOpen ? [] : g.items.map((w) => w.number)));
@@ -187,6 +194,12 @@ export function WorkItemsRoute() {
     rowRefs.current.get(returnFocus)?.focus();
   }, [returnFocus, order]);
 
+  // 담당 거르기는 팀 작업에만 있다(내 작업에 실으면 서버 400). 링크로 들어온 `?assignee=`가 내 작업 주소에 남았다가 팀 탭에서
+  // 조용히 걸리지 않게, 내 작업에서는 주소에서 지운다(뒤로 가기에 남기지 않는다).
+  const strayAssignee = !team && params.has("assignee");
+  useEffect(() => {
+    if (strayAssignee) setParams((prev) => { const next = new URLSearchParams(prev); next.delete("assignee"); return next; }, { replace: true });
+  }, [strayAssignee, setParams]);
   const update = (edit: (next: URLSearchParams) => void) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -317,6 +330,10 @@ export function WorkItemsRoute() {
         <WorkItemsActivity
           groups={activityGroups}
           runs={runs}
+          finishedState={finishedState}
+          runsState={runsState}
+          onRetryFinished={() => void doneList.query.refetch()}
+          onRetryRuns={() => void jobs.refetch()}
           nowMs={nowMs}
           renderRow={row}
           finishedMore={{ hasNext: doneList.query.hasNextPage, busy: doneList.query.isFetchingNextPage, onMore: () => void doneList.query.fetchNextPage() }}
