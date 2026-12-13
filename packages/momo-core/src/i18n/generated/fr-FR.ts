@@ -10032,6 +10032,12 @@ export const catalog: MessageCatalog = {
       "value": " (vous)"
     }
   ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "Ancien membre"
+    }
+  ],
   "workItems.picker.channelAgents": [
     {
       "type": 0,

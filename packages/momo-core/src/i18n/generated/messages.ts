@@ -6686,6 +6686,7 @@ export const messageKeys = [
   "workItems.participants.teamAgent",
   "workItems.person.left",
   "workItems.person.me",
+  "workItems.person.unknown",
   "workItems.picker.channelAgents",
   "workItems.picker.channelPeople",
   "workItems.picker.meBadge",
@@ -16064,6 +16065,7 @@ export const argumentSpecs = {
   "workItems.person.me": {
     "name": "string"
   },
+  "workItems.person.unknown": {},
   "workItems.picker.channelAgents": {
     "channel": "string"
   },
@@ -23016,6 +23018,7 @@ export interface MessageArgs {
   "workItems.participants.teamAgent": Record<string, never>;
   "workItems.person.left": { name: string };
   "workItems.person.me": { name: string };
+  "workItems.person.unknown": Record<string, never>;
   "workItems.picker.channelAgents": { channel: string };
   "workItems.picker.channelPeople": { channel: string };
   "workItems.picker.meBadge": Record<string, never>;

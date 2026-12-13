@@ -21,7 +21,7 @@ export function WorkItemDetailRoute() {
   const { workspaceId, session } = useSession();
   const number = parseWorkItemNumber(useParams().number);
   const navigate = useNavigate();
-  const { directory } = useDirectory(workspaceId);
+  const roster = useDirectory(workspaceId);
   const channels = useChannels(workspaceId);
   const query = useQuery({
     queryKey: workItemQueryKeys.one(workspaceId, number ?? 0),
@@ -47,8 +47,11 @@ export function WorkItemDetailRoute() {
   if (number === null || isWorkItemNotFound(query.error) || item === null) {
     return frame(<EmptyInvite heading headline={formatMessage("workItems.detail.notFound")} className="px-6" testId="work-item-not-found" />);
   }
-  if (item === undefined) {
-    if (query.isError) {
+  // 명부가 오기 전에는 그리지 않는다: 모든 이름이 「떠난 멤버」로, 요청 표식이 사람 → 에이전트로 뒤집혀 보이지 않게.
+  // 명부를 받지 못했으면 기다리지 않고 그린다(못 찾은 이름은 사전 낱말).
+  const rosterSettled = roster.data !== undefined || roster.isError;
+  if (item === undefined || !rosterSettled) {
+    if (item === undefined && query.isError) {
       return frame(
         <InlineBanner className="m-4" message={formatMessage("workItems.error.load")} actionLabel={formatMessage("workItems.error.retry")}
           onAction={() => void query.refetch()} actionBusy={query.isFetching} testId="work-item-load-failed" />
@@ -58,7 +61,7 @@ export function WorkItemDetailRoute() {
   }
   const channel = (channels.data ?? []).find((c) => uuidEq(c.id, item.homeChannelId));
   return frame(
-    <WorkItemDetail item={item} extras={EMPTY_EXTRAS} directory={directory} selfMemberId={session.member.id}
+    <WorkItemDetail item={item} extras={EMPTY_EXTRAS} directory={roster.directory} selfMemberId={session.member.id}
       channelName={channel?.name ?? null} onClose={close} />
   );
 }

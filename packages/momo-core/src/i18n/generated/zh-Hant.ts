@@ -9487,6 +9487,12 @@ export const catalog: MessageCatalog = {
       "value": "(我)"
     }
   ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "已離開的成員"
+    }
+  ],
   "workItems.picker.channelAgents": [
     {
       "type": 0,

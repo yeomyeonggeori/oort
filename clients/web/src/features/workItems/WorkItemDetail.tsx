@@ -32,10 +32,12 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
 }) {
   const { formatMessage, formatDate } = useLocaleService();
   const day = (ms: number) => formatDate(ms, DAY);
-  const nameOf = (id: string) => memberFor(directory, id)?.displayName ?? "";
+  // 명부에 없는 멤버(공간을 떠난 사람 등)는 빈 이름 대신 사전 낱말 하나로 그린다.
+  const known = (id: string) => (memberFor(directory, id)?.displayName.trim() ?? "") !== "";
+  const nameOf = (id: string) => (known(id) ? memberFor(directory, id)!.displayName : formatMessage("workItems.person.unknown"));
   const person = (id: string, left = false) => {
     const name = nameOf(id);
-    const label = left ? formatMessage("workItems.person.left", { name })
+    const label = !known(id) ? name : left ? formatMessage("workItems.person.left", { name })
       : uuidEq(id, selfMemberId) ? formatMessage("workItems.person.me", { name }) : name;
     return (
       <span className="flex min-w-0 items-center gap-2">
@@ -85,7 +87,8 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
           </Section>
         </div>
         <aside className="w-work-item-props shrink-0 border-l border-line px-3 py-3">
-          <dl className="flex flex-col gap-1 text-label" data-testid="work-item-props">
+          <div className="flex flex-col gap-1 text-label" data-testid="work-item-props">
+          <dl className="flex flex-col gap-1">
             <Prop k={formatMessage("workItems.field.status")} testId="prop-status">
               <span>{formatMessage(plain(WORK_ITEM_STATUS_KEY[item.status]))}</span>
               {dotLabelKeys(item.dots).map((key) => (
@@ -113,7 +116,9 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
                 </>
               )}
             </Prop>
-            <hr className="my-2 border-line" />
+          </dl>
+          <div role="separator" className="my-2 h-px bg-line" />
+          <dl className="flex flex-col gap-1">
             <Prop k={formatMessage("workItems.field.request")} testId="prop-request">
               <span className="flex min-w-0 flex-col" data-marker={marker.kind}>
                 <span className="flex items-center gap-1">
@@ -134,6 +139,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
             </Prop>
             <Prop k={formatMessage("workItems.field.createdAt")} testId="prop-created">{day(item.createdAtMs)}</Prop>
           </dl>
+          </div>
         </aside>
       </div>
     </section>

@@ -14,21 +14,22 @@ import { koreanLocale } from "@/testing/koLocale";
 // #7270: `/work/{number}` — 네 상태(받는 중 · 실패 · 찾을 수 없음 · 받은 것)와 ← · Esc.
 
 const api = vi.hoisted(() => ({ getWorkItem: vi.fn() }));
+const roster = vi.hoisted(() => ({ state: {} as { directory: unknown; data?: unknown[]; isError: boolean } }));
 vi.mock("@momo/core/features/workItems/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/workItems/api")>()),
   getWorkItem: (...args: unknown[]) => api.getWorkItem(...args),
 }));
 vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/workspace/useWorkspace")>()),
-  useChannels: () => ({ data: [{ id: "ch-1", workspaceId: "w", kind: "public", name: "고객-지원", muted: false }] }),
-  useDirectory: () => ({ directory: makeDirectory([]) }),
+  useChannels: () => ({ data: [{ id: "ch-1", workspaceId: "w", kind: "public", name: "채널-하나", muted: false }] }),
+  useDirectory: () => roster.state,
 }));
 
 import { WorkItemDetailRoute } from "./WorkItemDetailRoute";
 
 const ME = "00000000-0000-7000-8000-000000000101";
 const item = {
-  id: "wi-1", number: 142, title: "로그인 재시도 문구 정리", homeChannelId: "ch-1", status: "planned",
+  id: "wi-1", number: 7, title: "업무 제목 하나", homeChannelId: "ch-1", status: "planned",
   assigneeMemberId: ME, doerMemberId: null, requestedByMemberId: ME, onBehalfOfMemberId: ME,
   createdAtMs: Date.UTC(2026, 11, 11), closedAtMs: null, pendingHandoff: false, participants: [],
   dots: { inProgress: false, approvalRequested: false },
@@ -50,6 +51,9 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   api.getWorkItem = vi.fn();
+  roster.state = { directory: makeDirectory([]), data: [], isError: false };
+  where.path = "";
+  where.state = null;
 });
 afterEach(() => {
   if (root) act(() => root?.unmount());
@@ -79,7 +83,7 @@ async function mount(path: string) {
 describe("찾을 수 없음", () => {
   it("서버 404(볼 수 없음 · 없음)는 같은 한 줄, 제목 · 번호를 그리지 않는다", async () => {
     api.getWorkItem.mockRejectedValue(new ApiError(404, "not found"));
-    const $ = await mount("/work/142");
+    const $ = await mount("/work/7");
     expect($("work-item-not-found")?.querySelector("h1")?.textContent).toBe("업무를 찾을 수 없어요.");
     expect($("work-item-detail")).toBeNull();
     expect($("work-item-load-failed")).toBeNull();
@@ -95,40 +99,57 @@ describe("찾을 수 없음", () => {
 describe("실패 · 받은 것", () => {
   it("500은 찾을 수 없음이 아니라 이유 + 다시 시도", async () => {
     api.getWorkItem.mockRejectedValue(new ApiError(500, "boom"));
-    const $ = await mount("/work/142");
+    const $ = await mount("/work/7");
     expect($("work-item-not-found")).toBeNull();
     expect($("work-item-load-failed")?.textContent).toContain("업무를 불러오지 못했어요.");
     expect($("work-item-load-failed")?.querySelector("button")?.textContent).toContain("다시 시도");
   });
   it("받는 동안은 높이 지키는 막대", async () => {
     api.getWorkItem.mockReturnValue(new Promise(() => undefined));
-    const $ = await mount("/work/142");
+    const $ = await mount("/work/7");
     expect($("work-item-loading")).not.toBeNull();
   });
   it("받은 업무는 상세로, 채널 이름까지", async () => {
     api.getWorkItem.mockResolvedValue(item);
-    const $ = await mount("/work/142");
-    expect($("work-item-detail")?.querySelector("h1")?.textContent).toBe("로그인 재시도 문구 정리");
-    expect($("prop-channel")?.textContent).toContain("고객-지원");
-    expect(api.getWorkItem).toHaveBeenCalledWith("w", 142);
+    const $ = await mount("/work/7");
+    expect($("work-item-detail")?.querySelector("h1")?.textContent).toBe("업무 제목 하나");
+    expect($("prop-channel")?.textContent).toContain("채널-하나");
+    expect(api.getWorkItem).toHaveBeenCalledWith("w", 7);
+  });
+});
+
+describe("명부", () => {
+  it("명부가 오기 전에는 막대만(이름 · 요청 표식을 미리 그리지 않는다)", async () => {
+    roster.state = { directory: makeDirectory([]), data: undefined, isError: false };
+    api.getWorkItem.mockResolvedValue(item);
+    const $ = await mount("/work/7");
+    expect($("work-item-loading")).not.toBeNull();
+    expect($("work-item-detail")).toBeNull();
+  });
+  it("명부를 받지 못해도 업무는 그리고, 못 찾은 이름은 사전 낱말", async () => {
+    roster.state = { directory: makeDirectory([]), data: undefined, isError: true };
+    api.getWorkItem.mockResolvedValue(item);
+    const $ = await mount("/work/7");
+    expect($("prop-assignee")?.textContent).toContain("떠난 멤버");
   });
 });
 
 describe("← · Esc", () => {
   it("Esc는 목록의 같은 줄로", async () => {
     api.getWorkItem.mockResolvedValue(item);
-    await mount("/work/142");
+    await mount("/work/7");
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(where.path).toBe("/work");
-    expect(where.state).toEqual({ workItemFocus: 142 });
+    expect(where.state).toEqual({ workItemFocus: 7 });
   });
   it("←도 같고, 입력 칸 안의 ←는 물러난다", async () => {
     api.getWorkItem.mockResolvedValue(item);
-    const $ = await mount("/work/142");
+    const $ = await mount("/work/7");
     const input = document.createElement("input");
     host!.append(input);
     await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })); });
     expect($("work-item-detail")).not.toBeNull();
+    expect(where.path).toBe("");
     await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })); });
     expect(where.path).toBe("/work");
   });

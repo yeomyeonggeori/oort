@@ -136,5 +136,6 @@
   "workItems.run.title": "{agent} · {title}",
   "workItems.field.doer": "进行",
   "workItems.field.doerNone": "等待中",
-  "workItems.detail.notFound": "找不到该工作项。"
+  "workItems.detail.notFound": "找不到该工作项。",
+  "workItems.person.unknown": "已离开的成员"
 }

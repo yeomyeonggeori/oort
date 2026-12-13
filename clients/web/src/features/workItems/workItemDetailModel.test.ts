@@ -7,7 +7,8 @@ import { isBackKey, isWorkItemNotFound, LINK_STATUS_TONE, listReturnState, parse
 
 describe("parseWorkItemNumber", () => {
   it("1 이상 정수 글자만 번호로 읽는다", () => {
-    expect(parseWorkItemNumber("142")).toBe(142);
+    expect(parseWorkItemNumber("7")).toBe(7);
+    expect(parseWorkItemNumber("3071")).toBe(3071);
     expect(parseWorkItemNumber("1")).toBe(1);
   });
   it("그 밖은 null(없는 번호와 같은 한 줄)", () => {
@@ -40,7 +41,7 @@ describe("칩 뜻 색(시안 W7)", () => {
 
 describe("주소와 돌아가기", () => {
   it("상세 주소와 목록의 같은 줄 표시", () => {
-    expect(listReturnState(142)).toEqual({ workItemFocus: 142 });
+    expect(listReturnState(7)).toEqual({ workItemFocus: 7 });
     expect(listReturnState(null)).toBeNull();
   });
 });

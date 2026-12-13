@@ -136,5 +136,6 @@
   "workItems.run.title": "{agent} · {title}",
   "workItems.field.doer": "진행",
   "workItems.field.doerNone": "대기 중",
-  "workItems.detail.notFound": "업무를 찾을 수 없어요."
+  "workItems.detail.notFound": "업무를 찾을 수 없어요.",
+  "workItems.person.unknown": "떠난 멤버"
 }

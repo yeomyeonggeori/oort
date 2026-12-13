@@ -50915,6 +50915,12 @@ export const catalog: MessageCatalog = {
       "value": " (나)"
     }
   ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "떠난 멤버"
+    }
+  ],
   "workItems.picker.channelAgents": [
     {
       "type": 0,

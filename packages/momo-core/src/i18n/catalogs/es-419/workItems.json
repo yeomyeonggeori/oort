@@ -136,5 +136,6 @@
   "workItems.run.title": "{agent} · {title}",
   "workItems.field.doer": "En curso",
   "workItems.field.doerNone": "En espera",
-  "workItems.detail.notFound": "No se encontró el trabajo."
+  "workItems.detail.notFound": "No se encontró el trabajo.",
+  "workItems.person.unknown": "Exmiembro"
 }

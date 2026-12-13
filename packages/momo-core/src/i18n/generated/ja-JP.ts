@@ -9379,6 +9379,12 @@ export const catalog: MessageCatalog = {
       "value": "(自分)"
     }
   ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "退出したメンバー"
+    }
+  ],
   "workItems.picker.channelAgents": [
     {
       "type": 0,
