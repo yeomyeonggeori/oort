@@ -8793,6 +8793,12 @@ export const catalog: MessageCatalog = {
       "value": "タイトル"
     }
   ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "タイトル"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -9385,6 +9391,12 @@ export const catalog: MessageCatalog = {
       "value": "オフラインのため、今は変更できません。"
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "接続されると使えます"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -9807,6 +9819,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "この業務はすでに閉じています。"
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
     }
   ],
   "workItems.write.forbidden": [

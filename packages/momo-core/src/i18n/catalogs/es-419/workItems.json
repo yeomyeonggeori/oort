@@ -155,5 +155,8 @@
   "workItems.nav.menuHint": "Ve el trabajo por planificado, en curso y hecho.",
   "workItems.empty.team": "Tu equipo no tiene trabajos.",
   "workItems.create.titleField": "Título",
-  "workItems.create.failed": "No se pudo crear el trabajo."
+  "workItems.create.failed": "No se pudo crear el trabajo.",
+  "workItems.offline.writeLater": "Disponible cuando haya conexión",
+  "workItems.create.titleLabel": "Título",
+  "workItems.write.failed": "No se pudo hacer el cambio. Inténtalo de nuevo."
 }

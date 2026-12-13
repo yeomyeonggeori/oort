@@ -6616,6 +6616,7 @@ export const messageKeys = [
   "workItems.create.submit",
   "workItems.create.title",
   "workItems.create.titleField",
+  "workItems.create.titleLabel",
   "workItems.detail.crumbLabel",
   "workItems.detail.notFound",
   "workItems.detail.saveFailed",
@@ -6691,6 +6692,7 @@ export const messageKeys = [
   "workItems.nav.title",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
+  "workItems.offline.writeLater",
   "workItems.origin.agentLink",
   "workItems.origin.agentReport",
   "workItems.origin.github",
@@ -6745,6 +6747,7 @@ export const messageKeys = [
   "workItems.tab.mine",
   "workItems.tab.team",
   "workItems.write.closed",
+  "workItems.write.failed",
   "workItems.write.forbidden",
   "workspace.add.accountBody",
   "workspace.add.back",
@@ -15968,6 +15971,7 @@ export const argumentSpecs = {
   "workItems.create.submit": {},
   "workItems.create.title": {},
   "workItems.create.titleField": {},
+  "workItems.create.titleLabel": {},
   "workItems.detail.crumbLabel": {
     "number": "string"
   },
@@ -16079,6 +16083,7 @@ export const argumentSpecs = {
   "workItems.nav.title": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
+  "workItems.offline.writeLater": {},
   "workItems.origin.agentLink": {},
   "workItems.origin.agentReport": {},
   "workItems.origin.github": {},
@@ -16170,6 +16175,7 @@ export const argumentSpecs = {
   "workItems.tab.mine": {},
   "workItems.tab.team": {},
   "workItems.write.closed": {},
+  "workItems.write.failed": {},
   "workItems.write.forbidden": {},
   "workspace.add.accountBody": {
     "server": "string"
@@ -22986,6 +22992,7 @@ export interface MessageArgs {
   "workItems.create.submit": Record<string, never>;
   "workItems.create.title": Record<string, never>;
   "workItems.create.titleField": Record<string, never>;
+  "workItems.create.titleLabel": Record<string, never>;
   "workItems.detail.crumbLabel": { number: string };
   "workItems.detail.notFound": Record<string, never>;
   "workItems.detail.saveFailed": Record<string, never>;
@@ -23061,6 +23068,7 @@ export interface MessageArgs {
   "workItems.nav.title": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;
+  "workItems.offline.writeLater": Record<string, never>;
   "workItems.origin.agentLink": Record<string, never>;
   "workItems.origin.agentReport": Record<string, never>;
   "workItems.origin.github": Record<string, never>;
@@ -23115,6 +23123,7 @@ export interface MessageArgs {
   "workItems.tab.mine": Record<string, never>;
   "workItems.tab.team": Record<string, never>;
   "workItems.write.closed": Record<string, never>;
+  "workItems.write.failed": Record<string, never>;
   "workItems.write.forbidden": Record<string, never>;
   "workspace.add.accountBody": { server: string };
   "workspace.add.back": Record<string, never>;
