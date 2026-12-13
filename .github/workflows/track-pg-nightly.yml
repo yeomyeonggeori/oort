@@ -1,0 +1,169 @@
+# oort — 트랙 끝의 PG 시험 전량 (#7245).
+#
+# `#[ignore]`만 붙은 PG 시험은 PR CI 에서 컴파일만 되고(보안 묶음 고르기 표에 든 것만 돈다), 전량을 도는
+# `security-nightly.yml`의 `pg-all`은 기본 가지(main) 커밋만 잰다. 그래서 트랙에 쌓인 빨강은 승격 전까지 보이지 않았다.
+# 이 워크플로는 하루 한 번 `track/engine`·`track/uxui` 끝 커밋에서 같은 전량(`scripts/security_pack.sh nightly`)을 돌린다.
+#
+# 언제: `schedule`은 기본 가지의 이 파일로만 돈다(그래서 승격으로 main 에 들어간 뒤부터 매일 돈다). 승격 직전에는
+# `workflow_dispatch`로 손으로 돌린다(`track` 입력: both · track/engine · track/uxui — 고정 목록뿐이다).
+#
+# 어떻게: `plan`이 두 트랙의 끝 커밋을 한 번 읽어 고정하고(조각마다 다른 커밋을 재지 않게), `pg`가 트랙 × 조각 4 로 나눠
+# 돈다. 조각은 시험 실행 파일 이름으로 나뉘어(infra/security-pack/nightly-target-db.sh) 넷을 합치면 전량이다 — 한 줄로
+# 돌면 60분 안팎이라 30분 안쪽으로 나눴다. cargo 캐시는 쓰지 않는다(저장하면 PR 캐시를 밀어내고, 복원할 같은 키가 없다).
+#
+# 알림: `notify`가 조각 결과 파일을 모아 트랙마다 이슈 하나(「[track-pg] <트랙> 빨강」)를 열고, 실패한 시험 묶음이 바뀔 때만
+# 댓글을 달며, 모든 조각이 초록이면 「복구됨」을 달고 닫는다(`scripts/nightly_failure_issue.sh`의 track-pg 모드). 결과 파일을
+# 남기지 못한 조각은 조각 잡이 실패한 실행에서 빨강으로 센다. 취소된 실행은 알리지 않는다.
+#
+# 권한과 비밀값: 워크플로 기본은 `contents: read`. 시험을 도는 `pg`(트랙 코드가 돈다)는 그대로 읽기뿐이고, 쓰기 권한은
+# 트랙 코드를 돌리지 않는 `notify`의 `issues: write` 하나뿐이다. `secrets.`를 쓰지 않는다. PR 이벤트로는 돌지 않는다.
+# 이 계약은 `scripts/tests/test_nightly_failure_issue.sh`가 지킨다.
+name: track-pg-nightly
+
+on:
+  schedule:
+    - cron: "47 20 * * *"
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 돌릴 트랙
+        type: choice
+        options:
+          - both
+          - track/engine
+          - track/uxui
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: track-pg-nightly
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: 트랙 끝 커밋 고정
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.heads.outputs.engine }}
+      uxui: ${{ steps.heads.outputs.uxui }}
+    steps:
+      - name: 두 트랙의 끝 커밋 읽기
+        id: heads
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          set -euo pipefail
+          for t in engine uxui; do
+            sha="$(git ls-remote "$REPO_URL" "refs/heads/track/$t" | awk '{print $1}')"
+            printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::track/$t 의 끝 커밋을 읽지 못했어요"; exit 1; }
+            echo "$t=$sha" >>"$GITHUB_OUTPUT"
+          done
+
+  pg:
+    name: 트랙 PG 시험 전량 (${{ matrix.track }} · 조각 ${{ matrix.shard }}/4)
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        track: ${{ fromJSON(inputs.track == 'track/engine' && '["track/engine"]' || inputs.track == 'track/uxui' && '["track/uxui"]' || '["track/engine","track/uxui"]') }}
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: momo
+          POSTGRES_PASSWORD: momo
+          POSTGRES_DB: momo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U momo -d momo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://momo:momo@localhost:5432/momo
+      # security-nightly `pg-all`과 같은 까닭(#5495): 전체 디버그 정보로는 러너 디스크를 넘긴다.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      SECURITY_PACK_SHARD: ${{ matrix.shard }}/4
+      SECURITY_PACK_REF: ${{ matrix.track }}
+      SECURITY_PACK_SHA: ${{ matrix.track == 'track/engine' && needs.plan.outputs.engine || needs.plan.outputs.uxui }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ matrix.track == 'track/engine' && needs.plan.outputs.engine || needs.plan.outputs.uxui }}
+          persist-credentials: false
+      - name: 선택·격리 목록 lint(DB 없이)
+        run: scripts/security_pack.sh lint
+      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
+        run: scripts/security_pack.sh setup
+      - name: 이 조각의 `#[ignore]` PG 시험
+        id: pg
+        run: scripts/security_pack.sh nightly
+      - name: 디스크 여유(시험 후)
+        if: always()
+        run: df -h /
+      # 알림 잡이 읽을 결과 파일. 취소된 실행은 남기지 않는다(알리지 않음). 앞 단계가 실패해 시험이 안 돌았으면 outcome 이
+      # success 가 아니라서 빨강으로 셈한다.
+      - name: 조각 결과 파일
+        if: ${{ !cancelled() }}
+        env:
+          TRACK: ${{ matrix.track }}
+          SHARD: ${{ matrix.shard }}
+          OUTCOME: ${{ steps.pg.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/track-pg"
+          f="$RUNNER_TEMP/track-pg/result-$SHARD-${TRACK#track/}.txt"
+          printf 'track=%s\nshard=%s\nsha=%s\noutcome=%s\n' "$TRACK" "$SHARD" "$(git rev-parse HEAD)" "$OUTCOME" >"$f"
+          failed="${SECURITY_PACK_OUT:-${TMPDIR:-/tmp}/security-pack}/nightly-failed.txt"
+          if [ -s "$failed" ]; then sed 's/^/failed=/' "$failed" >>"$f"; fi
+      - name: 조각 결과 올리기
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: track-pg-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/track-pg/
+          retention-days: 3
+
+  notify:
+    name: 트랙 PG 빨강 이슈 알림
+    needs: [plan, pg]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: track-pg-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/track-pg
+      - name: 트랙 PG 빨강 이슈 열기 · 댓글 · 복구 닫기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_MODE: track-pg
+          NIGHTLY_REPOSITORY: ${{ github.repository }}
+          NIGHTLY_WORKFLOW_NAME: ${{ github.workflow }}
+          NIGHTLY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NIGHTLY_COMMIT_SHA: ${{ github.sha }}
+          NIGHTLY_EVENT_NAME: ${{ github.event_name }}
+          NIGHTLY_RESULTS_DIR: ${{ runner.temp }}/track-pg
+          NIGHTLY_SHARD_TOTAL: "4"
+          # 조각 잡 전체의 결과 — failure 면 결과 파일을 남기지 못한 조각(러너 죽음 · 시간 초과)도 빨강으로 센다.
+          NIGHTLY_RUN_RESULT: ${{ needs.pg.result }}
+          NIGHTLY_TRACKS: ${{ inputs.track == 'track/engine' && 'track/engine' || inputs.track == 'track/uxui' && 'track/uxui' || 'track/engine track/uxui' }}
+          NIGHTLY_ENGINE_SHA: ${{ needs.plan.outputs.engine }}
+          NIGHTLY_UXUI_SHA: ${{ needs.plan.outputs.uxui }}
+        run: bash scripts/nightly_failure_issue.sh
