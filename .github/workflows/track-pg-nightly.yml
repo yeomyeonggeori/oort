@@ -9,8 +9,9 @@
 #
 # 어떻게: `plan`이 두 트랙의 끝 커밋을 한 번 읽어 고정하고(조각마다 다른 커밋을 재지 않게), `pg`가 트랙 × 조각 4 로 나눠
 # 돈다. 조각은 시험 실행 파일 이름으로 나뉘어(infra/security-pack/nightly-target-db.sh) 넷을 합치면 전량이다 — 한 줄로
-# 돌면 60분 안팎이라 30분 안쪽으로 나눴다. Actions 캐시(cargo · npm · gha)는 읽지도 쓰지도 않는다 — 예약 실행은 main 범위라
-# 승격 전 트랙 코드가 배포 빌드가 읽는 main 범위 캐시에 닿지 않게 한다(PR 캐시를 밀어내지도 않는다). 계약 시험이 지킨다.
+# 돌면 60분 안팎이라 30분 안쪽으로 나눴다. Actions 캐시(cargo · npm · gha)는 읽지도 쓰지도 않는다(PR 캐시를 밀어내지도 않는다).
+# 다만 예약 실행은 main 범위이고 트랙 코드는 sudo 가 되는 러너에서 돌아서, 악성 코드가 러너 메모리의 실행 토큰으로 main 범위
+# 캐시에 쓰는 길까지 이 파일만으로는 막지 못한다. 그래서 배포 이미지 빌드(`publish-images.yml`)가 Actions 캐시를 읽지 않는다.
 #
 # 알림: `notify`가 이 실행의 조각 잡 결론과 로그(actions: read)를 읽어 트랙마다 이슈 하나(「[track-pg] <트랙> 빨강」)를 열고, 실패한 시험 묶음이 바뀔 때만
 # 댓글을 달며, 모든 조각이 초록이면 「복구됨」을 달고 닫는다(`scripts/nightly_failure_issue.sh`의 track-pg 모드). 잡 목록에
@@ -18,7 +19,8 @@
 #
 # 권한과 비밀값: 워크플로 기본은 `contents: read`. 시험을 도는 `pg`(트랙 코드가 돈다)는 그대로 읽기뿐이고, 쓰기 권한은
 # 트랙 코드를 돌리지 않는 `notify`의 `issues: write` 하나뿐이다(같은 잡의 `actions: read`는 이 실행의 잡 결론 · 로그를 읽는 데만
-# 쓴다). `pg`는 트랙 코드를 돌린 뒤 어떤 액션도 쓰지 않는다. `secrets.`를 쓰지 않는다. PR 이벤트로는 돌지 않는다.
+# 쓴다). `pg`는 액션을 하나도 쓰지 않는다(체크아웃도 run 의 git — post 단계 0). `secrets.`를 쓰지 않는다. PR 이벤트로는
+# 돌지 않는다.
 # 이 계약은 `scripts/tests/test_nightly_failure_issue.sh`가 지킨다.
 name: track-pg-nightly
 
@@ -96,11 +98,20 @@ jobs:
       SECURITY_PACK_SHARD: ${{ matrix.shard }}/4
       SECURITY_PACK_REF: ${{ matrix.track }}
       SECURITY_PACK_SHA: ${{ matrix.track == 'track/engine' && needs.plan.outputs.engine || needs.plan.outputs.uxui }}
+    # 이 잡은 액션(uses)을 하나도 쓰지 않는다 — 체크아웃도 run 의 git 으로 한다. 액션은 러너의 실행 토큰을 받고 잡 끝에
+    # post 단계로 다시 도는데(actions/checkout 도 그렇다), 그때는 트랙 코드가 이미 돈 뒤라 디스크의 액션 파일을 고쳐 둘 수 있다.
+    # 공개 저장소라 토큰 없이 꺼낸다(자격 증명이 디스크에 남지 않는다).
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ matrix.track == 'track/engine' && needs.plan.outputs.engine || needs.plan.outputs.uxui }}
-          persist-credentials: false
+      - name: 고정한 트랙 커밋 꺼내기(액션 없이)
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          SHA: ${{ matrix.track == 'track/engine' && needs.plan.outputs.engine || needs.plan.outputs.uxui }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git fetch -q --depth 1 --no-tags "$REPO_URL" "$SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SHA"
       - name: 선택·격리 목록 lint(DB 없이)
         run: scripts/security_pack.sh lint
       - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
@@ -111,9 +122,8 @@ jobs:
       - name: 디스크 여유(시험 후)
         if: always()
         run: df -h /
-      # 알림 잡이 이 잡의 로그에서 읽는 실패 시험 이름(한 줄에 하나, 줄 끝이 `<표지>=<이름>`). 트랙 코드가 돈 뒤에는 어떤
-      # 액션(uses)도 쓰지 않는다 — 액션은 러너의 실행 토큰을 받아서, 트랙 코드가 디스크의 액션 파일을 고쳐 두면 그 토큰이
-      # 새어 나갈 수 있다. 판정은 알림 잡이 이 잡의 결론(conclusion)으로 한다. 표지는 스크립트 글에 그대로 나오지 않게 조립한다.
+      # 알림 잡이 이 잡의 로그에서 읽는 실패 시험 이름(한 줄에 하나, 줄 끝이 `<표지>=<이름>`). 결과는 파일 · 액션으로 넘기지
+      # 않는다. 판정은 알림 잡이 이 잡의 결론(conclusion)으로 한다. 표지는 스크립트 글에 그대로 나오지 않게 조립한다.
       - name: 실패한 시험 이름을 로그로
         if: ${{ !cancelled() }}
         run: |

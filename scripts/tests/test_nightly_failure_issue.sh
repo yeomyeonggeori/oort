@@ -1309,15 +1309,15 @@ want_tracks = %q(${{ fromJSON(inputs.track == 'track/engine' && '["track/engine"
 errs << 'matrix.track 은 고정 이름에서만' unless mx['track'] == want_tracks
 errs << '조각은 1..4' unless mx['shard'] == [1, 2, 3, 4] && (pg['env'] || {})['SECURITY_PACK_SHARD'] == '${{ matrix.shard }}/4'
 steps = pg['steps'].is_a?(Array) ? pg['steps'] : []
-co = steps.find { |s| s.is_a?(Hash) && s['uses'].to_s.start_with?('actions/checkout@') } || {}
+s0 = steps.first.is_a?(Hash) ? steps.first : {}
 want_ref = "${{ matrix.track == 'track/engine' && needs.plan.outputs.engine || needs.plan.outputs.uxui }}"
-errs << 'pg 체크아웃은 plan 이 고정한 트랙 커밋만' unless co['with'] == { 'ref' => want_ref, 'persist-credentials' => false }
+want_fetch_env = { 'REPO_URL' => '${{ github.server_url }}/${{ github.repository }}.git', 'SHA' => want_ref }
+errs << 'pg 첫 단계는 plan 이 고정한 트랙 커밋을 git 으로 꺼내기' unless s0.keys.sort == %w[env name run] && s0['env'] == want_fetch_env && s0['run'].to_s.include?('git fetch -q --depth 1 --no-tags "$REPO_URL" "$SHA"') && s0['run'].to_s.include?('test "$(git rev-parse HEAD)" = "$SHA"')
 errs << 'pg 는 security_pack.sh nightly 를 돌려야' unless steps.any? { |s| s.is_a?(Hash) && s['run'] == 'scripts/security_pack.sh nightly' }
 errs << 'pg 잡 이름은 알림이 읽는 꼴 그대로' unless pg['name'] == '트랙 PG 시험 전량 (${{ matrix.track }} · 조각 ${{ matrix.shard }}/4)'
-# 트랙 코드를 돌린 뒤 액션 0(#7245 planner 결정): 액션은 러너의 실행 토큰을 받아서, 트랙 코드가 디스크의 액션 파일을 고쳐 두면
-# 토큰이 새어 나갈 수 있다. pg 는 첫 단계(고정 커밋 체크아웃)만 액션이고 그 뒤는 run 뿐이다.
-errs << 'pg 첫 단계는 체크아웃' unless steps.first.is_a?(Hash) && steps.first['uses'].to_s.start_with?('actions/checkout@')
-steps.drop(1).each { |s| errs << "pg 는 트랙 코드를 돌린 뒤 액션(uses)을 쓰지 않아요: #{s['uses']}" if s.is_a?(Hash) && s.key?('uses') }
+# 액션 0(#7245 planner 결정): 액션은 러너의 실행 토큰을 받고 잡 끝에 post 단계로 다시 돌아서(체크아웃도), 트랙 코드가
+# 디스크의 액션 파일을 고쳐 둘 수 있다. pg 는 체크아웃까지 run 의 git 으로 하고 uses 가 하나도 없다.
+steps.each { |s| errs << "pg 는 액션(uses)을 쓰지 않아요: #{s['uses']}" if s.is_a?(Hash) && s.key?('uses') }
 errs << 'pg 에 continue-on-error' if pg.key?('continue-on-error') || steps.any? { |s| s.is_a?(Hash) && s.key?('continue-on-error') }
 # 캐시 0(#7245 검수 M1): 승격 전 트랙 코드가 도는 실행이 main 범위 Actions 캐시에 쓰지 않게 — 캐시 액션 · setup-* · 캐시 설정 · gha 캐시 백엔드 없음.
 jobs.each_value do |j|
@@ -1366,8 +1366,10 @@ pg_mut() { # <name> <expected text> <sed expression>
   pg_mut top-write '최상위' 's/^  contents: read$/  contents: write/'
   pg_mut pg-issues-write 'pg 에 permissions' 's/^    needs: plan$/    needs: plan\n    permissions:\n      issues: write/'
   pg_mut notify-extra-write 'notify 권한' 's/^      issues: write$/      issues: write\n      pull-requests: write/'
-  pg_mut checkout-head-ref 'PR 이벤트' 's/ref: [$]{{ matrix.track == .*/ref: ${{ github.head_ref }}/'
-  pg_mut checkout-input-ref '체크아웃은 plan' 's/ref: [$]{{ matrix.track == .*/ref: ${{ inputs.track }}/'
+  pg_mut checkout-head-ref 'PR 이벤트' 's/^          SHA: [$]{{ matrix.track == .*/          SHA: ${{ github.head_ref }}/'
+  pg_mut checkout-input-ref '고정한 트랙 커밋' 's/^          SHA: [$]{{ matrix.track == .*/          SHA: ${{ inputs.track }}/'
+  pg_mut checkout-unverified '고정한 트랙 커밋' '/test "[$](git rev-parse HEAD)" = "[$]SHA"/d'
+  pg_mut checkout-action-back 'pg 는 액션(uses)' 's#^      - name: 고정한 트랙 커밋 꺼내기(액션 없이)$#      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n&#'
   pg_mut free-input '고정 목록' 's/^          - track\/uxui$/          - track\/uxui\n          - main/'
   pg_mut matrix-main 'matrix.track' 's/"track\/engine","track\/uxui"/"track\/engine","main"/'
   pg_mut secrets 'secrets' 's/GH_TOKEN: [$]{{ github.token }}/GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}/'
@@ -1381,14 +1383,14 @@ pg_mut() { # <name> <expected text> <sed expression>
   pg_mut actions-cache '캐시를 쓰는 액션' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809\n        with:\n          path: server-rust/target\n          key: k\n&#'
   pg_mut setup-node-cache '캐시' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 \# v5\n        with:\n          cache: npm\n&#'
   pg_mut runtime-token '캐시 글자' 's#^        run: scripts/security_pack.sh setup$#        run: scripts/security_pack.sh setup \&\& echo "$ACTIONS_RUNTIME_TOKEN"#'
-  pg_mut upload-after-track-code '트랙 코드를 돌린 뒤 액션' 's#^        run: df -h /$#        run: df -h /\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: x\n          path: x#'
-  pg_mut action-between-steps '트랙 코드를 돌린 뒤 액션' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea\n        with:\n          script: x\n&#'
+  pg_mut upload-after-track-code 'pg 는 액션(uses)' 's#^        run: df -h /$#        run: df -h /\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: x\n          path: x#'
+  pg_mut action-between-steps 'pg 는 액션(uses)' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea\n        with:\n          script: x\n&#'
   pg_mut notify-contents-read 'notify 권한' 's/^      actions: read$/      actions: read\n      contents: read/'
   pg_mut notify-no-actions 'notify 권한' 's/^      actions: read$/      checks: read/'
   pg_mut notify-download-back 'notify 단계는 둘' 's#^      - name: 트랙 PG 빨강 이슈 열기 · 댓글 · 복구 닫기$#      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n        with:\n          path: x\n&#'
   pg_mut job-name 'pg 잡 이름' 's/· 조각 [$]{{ matrix.shard }}\/4)$/· shard ${{ matrix.shard }})/'
   pg_mut run-id-dropped '시도 번호' '/^          NIGHTLY_RUN_ATTEMPT:/d'
 }
-pass "track-pg-nightly.yml: 26 contract mutants rejected for the intended reason (cache 4 · actions after track code 2)"
+pass "track-pg-nightly.yml: 28 contract mutants rejected for the intended reason (cache 4 · actions in the test job 3 · unverified checkout 1)"
 
 echo "[nightly-failure-issue-test] ALL PASS ($CASES cases)"
