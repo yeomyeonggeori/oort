@@ -421,7 +421,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 .ok_or(ToolError::InvalidArguments)?
                 .to_string();
             // The two send budgets the door does not spend for this row (module docs).
-            dev_access::spend_write_budget(state, caller.credential.token_id).map_err(
+            dev_access::spend_write_budget(state, caller.credential.connection_id).map_err(
                 |retry_after_seconds| ToolError::OverBudget {
                     retry_after_seconds,
                 },
@@ -497,7 +497,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
         // token's search budget (the door's `dev:search` key) and the member's search budget
         // (the route layer `GET …/search/messages` wears).
         TOOL_SEARCH => {
-            dev_access::spend_search_budget(state, caller.credential.token_id).map_err(
+            dev_access::spend_search_budget(state, caller.credential.connection_id).map_err(
                 |retry_after_seconds| ToolError::OverBudget {
                     retry_after_seconds,
                 },
@@ -535,7 +535,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
         // …/channels/{ch}/read-state` and L14 `PUT …/inbox/{item}/read` (D23). Each spends the
         // token's one write budget (D25: the counter a send and the REST rows spend) first.
         TOOL_REACT | TOOL_MARK_READ | TOOL_INBOX_MARK_READ => {
-            dev_access::spend_write_budget(state, caller.credential.token_id).map_err(
+            dev_access::spend_write_budget(state, caller.credential.connection_id).map_err(
                 |retry_after_seconds| ToolError::OverBudget {
                     retry_after_seconds,
                 },

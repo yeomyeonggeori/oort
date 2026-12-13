@@ -31,6 +31,10 @@ pub struct DevCredential {
     /// The `token` row that authenticated this request (the card, or the session's
     /// access row). Never a refresh row: the data door does not accept one.
     pub token_id: Uuid,
+    /// The **connection** this request belongs to, stable for its whole life: the login
+    /// lineage (`session_id`) of an access token, which survives every refresh, or the card's
+    /// own `token_id`. Per-connection caps count this, never `token_id` (ADR-0216 증보 D22).
+    pub connection_id: Uuid,
     /// `card` or `access` (the door accepts nothing else).
     pub form: DevForm,
     /// Effective scopes for this request: the token's granted scopes intersected with the
@@ -62,6 +66,40 @@ impl DevCredential {
     }
 }
 
+/// `route_layer` for the closed-table rows whose handler reads the path and nothing else —
+/// L10 · L11 (a reaction) and L14 (one inbox item read), ADR-0216 증보 D18 5 · review r1: a
+/// developer token's request carrying any query or any body is 400 `dev_field_not_allowed` before
+/// the handler runs, so a field a handler starts reading tomorrow is not silently open to a
+/// connection. A request without the marker passes untouched, body unread.
+pub(crate) async fn dev_path_only_gate(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if request.extensions().get::<DevCredential>().is_none() {
+        return next.run(request).await;
+    }
+    let has_query = request.uri().query().is_some_and(|query| !query.is_empty());
+    let (parts, body) = request.into_parts();
+    let carries_body = match axum::body::to_bytes(body, 64 * 1024).await {
+        Ok(bytes) => !bytes.is_empty(),
+        Err(_) => true,
+    };
+    if has_query || carries_body {
+        return crate::error::ApiError::coded(
+            axum::http::StatusCode::BAD_REQUEST,
+            "dev_field_not_allowed",
+            "a developer token sends nothing but the path on this route",
+        )
+        .into_response();
+    }
+    next.run(axum::extract::Request::from_parts(
+        parts,
+        axum::body::Body::empty(),
+    ))
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,6 +107,7 @@ mod tests {
     fn credential(channel_ids: Option<Vec<Uuid>>) -> DevCredential {
         DevCredential {
             token_id: Uuid::from_u128(1),
+            connection_id: Uuid::from_u128(1),
             form: DevForm::Card,
             scopes: vec!["dev:identity".to_string()],
             capped_scopes: Vec::new(),

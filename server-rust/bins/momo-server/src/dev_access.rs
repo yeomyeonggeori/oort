@@ -402,6 +402,7 @@ pub(crate) async fn require_dev_principal(
             });
             request.extensions_mut().insert(DevCredential {
                 token_id: identity.token_id,
+                connection_id: connection_id(&identity),
                 form: identity.form,
                 scopes: effective_scopes,
                 capped_scopes,
@@ -507,8 +508,8 @@ async fn decide(
             // largest denied `Retry-After` is truthful (rate_limit.rs).
             let token_key = format!("dev:token:{}", identity.token_id);
             let member_key = format!("dev:member:{}", identity.member_id);
-            let write_key = write_budget_key(identity.token_id);
-            let search_key = search_budget_key(identity.token_id);
+            let write_key = write_budget_key(connection_id(&identity));
+            let search_key = search_budget_key(connection_id(&identity));
             let mut axes = vec![
                 ("token", token_key.as_str(), config.per_token_limit),
                 ("member", member_key.as_str(), config.per_member_limit),
@@ -587,7 +588,8 @@ async fn decide(
 // the send budget, shared with the human MCP
 // ---------------------------------------------------------------------------
 
-/// The limiter key of a developer token's **send** budget (D9: 30 per window by default).
+/// The limiter key of a developer **connection**'s write budget ([`connection_id`]; D9: 30 per
+/// window by default) — a login lineage keeps its count across refreshes.
 ///
 /// One function, because two doors spend this one counter: the door itself, for the rows of
 /// [`WRITE_BUDGET_SCOPES`] (L6, L10–L11, L13–L14, in [`decide`]'s `check_many`), and the human
@@ -595,8 +597,15 @@ async fn decide(
 /// `dev:identity`, so [`decide`] cannot know that one of its JSON-RPC calls is a write;
 /// the tool spends the same key itself. Two spellings of this key would be two
 /// budgets, and a token could send 30 a window over each.
-pub(crate) fn write_budget_key(token_id: Uuid) -> String {
-    format!("dev:write:{token_id}")
+pub(crate) fn write_budget_key(connection_id: Uuid) -> String {
+    format!("dev:write:{connection_id}")
+}
+
+/// The connection a developer token belongs to (ADR-0216 증보 D22 · review r1 H1): a login
+/// lineage's `session_id` — the same across every refresh, where each access token is a new
+/// row — or a card's own `token_id`. The per-connection caps count this.
+pub(crate) fn connection_id(identity: &DevIdentity) -> Uuid {
+    identity.session_id.unwrap_or(identity.token_id)
 }
 
 /// The scopes whose rows spend the token's one **write** budget (ADR-0216 증보 D25): a send, a
@@ -607,33 +616,39 @@ pub(crate) const WRITE_BUDGET_SCOPES: [&str; 3] = [
     SCOPE_DEV_READ_STATE_WRITE,
 ];
 
-/// The limiter key of a developer token's **search** budget (ADR-0216 증보 D20 · D25), spent
+/// The limiter key of a developer **connection**'s search budget (ADR-0216 증보 D20 · D25), spent
 /// by the door for L9 and by the human MCP's search tool — one counter, for the reason
 /// [`write_budget_key`] gives.
-pub(crate) fn search_budget_key(token_id: Uuid) -> String {
-    format!("dev:search:{token_id}")
+pub(crate) fn search_budget_key(connection_id: Uuid) -> String {
+    format!("dev:search:{connection_id}")
 }
 
-/// Spend one unit of `token_id`'s send budget from the counter L6 spends: `Ok(())`
+/// Spend one unit of a connection's write budget from the counter the write rows spend: `Ok(())`
 /// admits, `Err(seconds)` is the refusal and its `Retry-After`. Reads the same
 /// [`crate::config::DevAccessConfig`] the door reads (normalised: a 0 is never "off"),
 /// over the same window, in the same limiter map (`agent_port.limiter`).
-pub(crate) fn spend_write_budget(state: &AppState, token_id: Uuid) -> Result<(), u64> {
+pub(crate) fn spend_write_budget(state: &AppState, connection_id: Uuid) -> Result<(), u64> {
     let config = state.dev_access.normalized();
     let limit = config.write_per_token_limit;
-    spend_token_axis(state, "write", &write_budget_key(token_id), limit, token_id)
+    spend_token_axis(
+        state,
+        "write",
+        &write_budget_key(connection_id),
+        limit,
+        connection_id,
+    )
 }
 
 /// The same for L9's counter ([`search_budget_key`]).
-pub(crate) fn spend_search_budget(state: &AppState, token_id: Uuid) -> Result<(), u64> {
+pub(crate) fn spend_search_budget(state: &AppState, connection_id: Uuid) -> Result<(), u64> {
     let config = state.dev_access.normalized();
     let limit = config.search_per_token_limit;
     spend_token_axis(
         state,
         "search",
-        &search_budget_key(token_id),
+        &search_budget_key(connection_id),
         limit,
-        token_id,
+        connection_id,
     )
 }
 
@@ -926,6 +941,34 @@ mod tests {
                 "{method} {template}"
             );
         }
+    }
+
+    /// Review r1 H1: a login lineage is one connection whatever access row it presents; a card
+    /// is its own token.
+    #[test]
+    fn the_connection_is_the_lineage_or_the_card() {
+        let (token, session) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut identity = DevIdentity {
+            token_id: token,
+            member_id: Uuid::new_v4(),
+            workspace_id: WS,
+            form: momo_auth::dev_token::DevForm::Access,
+            scopes: Vec::new(),
+            channel_ids: None,
+            role: "member".to_string(),
+            session_id: Some(session),
+            label: String::new(),
+            tool: None,
+            client: None,
+            device_name: None,
+            created_at_ms: 0,
+            expires_at_ms: 0,
+            last_used_at_ms: None,
+            lineage_expires_at_ms: None,
+        };
+        assert_eq!(connection_id(&identity), session);
+        identity.session_id = None;
+        assert_eq!(connection_id(&identity), token);
     }
 
     /// L8 has no `{ws}`: the envelope alone names the workspace.

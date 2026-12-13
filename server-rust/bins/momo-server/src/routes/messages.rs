@@ -4114,6 +4114,7 @@ mod tests {
     fn dev_credential(channel_ids: Option<Vec<Uuid>>) -> DevCredential {
         DevCredential {
             token_id: Uuid::from_u128(0xd0),
+            connection_id: Uuid::from_u128(0xd0),
             form: momo_auth::dev_token::DevForm::Card,
             scopes: vec!["dev:identity".into(), "dev:messages:write".into()],
             capped_scopes: Vec::new(),

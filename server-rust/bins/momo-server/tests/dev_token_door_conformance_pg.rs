@@ -1086,6 +1086,7 @@ async fn a_request_the_router_has_not_matched_is_refused_not_guessed_at() {
 fn card_marker() -> DevCredential {
     DevCredential {
         token_id: Uuid::new_v4(),
+        connection_id: Uuid::new_v4(),
         form: DevForm::Card,
         scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
         capped_scopes: Vec::new(),

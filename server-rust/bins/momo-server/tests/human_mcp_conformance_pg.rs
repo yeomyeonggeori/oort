@@ -34,6 +34,8 @@
 //! | `a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restriction_is_a_non_member` | 증보 L13 · D23: tool = REST body; never backwards; a mark-unread survives the token's read; `read_intent` · `mark_unread_before_seq` are 400 for a token; outside the restriction = the non-member 403 | the body gate or the restriction check is dropped |
 //! | `an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed` | 증보 L14 · D18 3 · D23: B, someone else's item and a missing id are one 404; the count is the restriction's; a left channel's item is 404 for a token only; the read-alls stay off the table | the reach check or the narrowed count is dropped |
 //! | `the_write_budget_is_one_counter_for_send_reaction_and_marks_and_a_guest_cannot_write` | 증보 D25 · R27 · D29: send, reaction and marks share the token's write budget on both doors; a guest is never issued the scopes and a member turned guest loses them | a write row stops spending the shared counter, a guest reaches a write |
+//! | `a_connections_read_is_pinned_to_background_by_the_handler_itself` | 증보 D23 · review r1 H1: past the body gate, the handler still pins a connection's read to background and leaves the mark; the session's same bodies set and clear it | the handler stops pinning the intent or the mark for a connection |
+//! | `a_login_connection_keeps_its_write_budget_across_a_refresh` | 증보 D25 · review r1: a login lineage that spent its write budget is still 429 after a refresh (new access row, same connection) on REST and the tool; another lineage writes | the write key goes back to the access row |
 //! | `claude_codes_own_handshake_is_admitted_directly_and_its_extra_client_info_is_kept_nowhere` | #5787 · ADR-0216 증보 2026-11-14: Claude Code's direct handshake (modern `server/discover`, legacy `initialize` with no version header, `notifications/initialized`, `tools/list`, `tools/call` in both eras) with `description`·`websiteUrl`·`icons`·a vendor key in `clientInfo` is admitted with the bytes the three-key `clientInfo` gets; a bad known key beside them is still -32602; no answer and no audit row of the workspace holds an unknown key's value | the door refuses an unknown `clientInfo` key again, or an unknown key's value reaches an answer or an audit row |
 
 #[path = "common/apps_pg.rs"]
@@ -2613,6 +2615,25 @@ async fn a_reaction_is_the_rest_rows_answer_and_outside_the_restriction_is_a_mis
         1,
         "nothing below the floor was touched"
     );
+
+    // review r1 (Acceptance 4): the path and nothing else — a query or a body is 400 for a token
+    // and stores nothing; the session's same request is served as before
+    let with_query = format!("{}?emoji=x", reaction_tail(mb));
+    let body = json!({"emoji": "x"});
+    for (method, tail, body) in [
+        (Method::PUT, with_query.clone(), None),
+        (Method::PUT, reaction_tail(mb), Some(&body)),
+        (Method::DELETE, with_query.clone(), None),
+    ] {
+        let refused = s.w.rest(method, &tail, &full, body).await;
+        assert_eq!(refused.status, 400, "{tail}: {refused:?}");
+        assert_eq!(refused.json()["error"]["code"], "dev_field_not_allowed");
+    }
+    assert_eq!(reactions_on(&s.w, mb).await, 0);
+    s.w.rest(Method::PUT, &with_query, &s.holder.jwt, Some(&body))
+        .await
+        .expect(200);
+    assert_eq!(reactions_on(&s.w, mb).await, 1);
 }
 
 async fn read_position(w: &World, channel: Uuid, member: Uuid) -> (i64, Option<i64>) {
@@ -2680,6 +2701,9 @@ async fn a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restricti
         json!({"last_read_seq": 3, "read_intent": "explicit_open"}),
         json!({"last_read_seq": 3, "read_intent": null}),
         json!({"last_read_seq": 3, "mark_unread_before_seq": 1}),
+        // review r1 H1: the sequence form the derived decoder reads field by field
+        json!([3, null, "explicit_open"]),
+        json!([3, 1]),
     ] {
         let refused = put(&full, s.a, extra.clone()).await;
         assert_eq!(refused.status, 400, "{extra}: {refused:?}");
@@ -2687,7 +2711,8 @@ async fn a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restricti
         let position = read_position(&s.w, s.a, s.holder.id).await;
         assert_eq!(position, (3, Some(2)), "{extra}");
     }
-    let open = json!({"last_read_seq": 3, "read_intent": "explicit_open"});
+    // the control: the session's very same sequence body is decoded and clears the mark
+    let open = json!([3, null, "explicit_open"]);
     put(&s.holder.jwt, s.a, open).await.expect(200);
     assert_eq!(
         read_position(&s.w, s.a, s.holder.id).await,
@@ -2792,6 +2817,17 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
         assert_eq!(tool.structured, refusal_of(&missing), "{outside}");
     }
     assert_eq!(unread_items(&s.w, s.holder.id).await, 4, "nothing was read");
+    // review r1 (Acceptance 4): a query or a body is 400 for a token and reads nothing
+    let body = json!({"read": true});
+    for (tail, body) in [
+        (format!("inbox/{in_a}/read?muted=show"), None),
+        (format!("inbox/{in_a}/read"), Some(&body)),
+    ] {
+        let refused = s.w.rest(Method::PUT, &tail, &token, body).await;
+        assert_eq!(refused.status, 400, "{tail}: {refused:?}");
+        assert_eq!(refused.json()["error"]["code"], "dev_field_not_allowed");
+    }
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 4, "nothing was read");
 
     let rest = mark(&token, in_a).await.expect(200).json();
     let tool =
@@ -2815,7 +2851,11 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     let left = mark(&full, in_b).await;
     assert_eq!(status_and_body(&left), status_and_body(&missing));
     assert_eq!(unread_items(&s.w, s.holder.id).await, 3);
-    mark(&s.holder.jwt, in_b).await.expect(200);
+    // the control: the session's request, query and all, is served as before
+    let session_tail = format!("inbox/{in_b}/read?muted=show");
+    s.w.rest(Method::PUT, &session_tail, &s.holder.jwt, None)
+        .await
+        .expect(200);
     assert_eq!(unread_items(&s.w, s.holder.id).await, 2);
 
     // the read-alls: the door's refusal for a token, nothing changes; the session's works
@@ -2977,4 +3017,170 @@ async fn the_write_budget_is_one_counter_for_send_reaction_and_marks_and_a_guest
         1,
         "the guest's call removed nothing"
     );
+}
+
+/// Review r1 H1, the handler's own layer: whatever the body held, a connection's read reaches the
+/// cursor as background and leaves the mark as it was — called past the gate, so this holds
+/// without it. The session's same bodies still set and clear the mark.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R24)"]
+async fn a_connections_read_is_pinned_to_background_by_the_handler_itself() {
+    use axum::extract::{Path, State};
+    use axum::{Extension, Json};
+    use momo_server::dev_credential::DevCredential;
+    use momo_server::dto::UpdateReadStateRequestDto;
+
+    let _guard = test_lock().await;
+    let s = studio().await;
+    for body in ["하나", "둘", "셋"] {
+        s.w.say(s.a, s.colleague.id, body, Say::default()).await;
+    }
+    let tail = format!("channels/{}/read-state", s.a);
+    let marked = json!({"last_read_seq": 1, "mark_unread_before_seq": 2});
+    s.w.rest(Method::PUT, &tail, &s.holder.jwt, Some(&marked))
+        .await
+        .expect(200);
+    let state = AppState::new(
+        s.w.app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    );
+    let principal = momo_auth::Principal {
+        member_id: s.holder.id,
+        workspace_id: s.w.ws,
+        token_id: None,
+        scopes: Vec::new(),
+        kind: momo_auth::PrincipalKind::Human,
+    };
+    let card = Uuid::new_v4();
+    let marker = DevCredential {
+        token_id: card,
+        connection_id: card,
+        form: momo_auth::DevForm::Card,
+        scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        capped_scopes: Vec::new(),
+        channel_ids: None,
+    };
+    let call = |marker: Option<DevCredential>, body: Value| {
+        let (state, principal) = (state.clone(), principal.clone());
+        let path = (s.w.ws.to_string(), s.a.to_string());
+        async move {
+            let request: UpdateReadStateRequestDto =
+                serde_json::from_value(body).expect("a read-state body");
+            let _served = momo_server::routes::read_state::update(
+                State(state),
+                Extension(principal),
+                Path(path),
+                marker.map(Extension),
+                Ok(Json(request)),
+            )
+            .await
+            .expect("the read is served");
+        }
+    };
+    for body in [
+        json!({"last_read_seq": 3, "read_intent": "explicit_open"}),
+        json!({"last_read_seq": 3, "mark_unread_before_seq": 3}),
+    ] {
+        call(Some(marker.clone()), body.clone()).await;
+        let position = read_position(&s.w, s.a, s.holder.id).await;
+        assert_eq!(position, (3, Some(2)), "{body}");
+    }
+    // the control: the same bodies without the marker set and clear the mark
+    call(
+        None,
+        json!({"last_read_seq": 3, "mark_unread_before_seq": 3}),
+    )
+    .await;
+    assert_eq!(read_position(&s.w, s.a, s.holder.id).await, (3, Some(3)));
+    call(
+        None,
+        json!({"last_read_seq": 3, "read_intent": "explicit_open"}),
+    )
+    .await;
+    assert_eq!(read_position(&s.w, s.a, s.holder.id).await, (3, None));
+}
+
+/// Review r1 (승격 전 1): the write budget is the **connection**'s — a login lineage that spent its
+/// budget is still over it after a refresh hands it a new access row, while another lineage of
+/// the same person writes.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R27)"]
+async fn a_login_connection_keeps_its_write_budget_across_a_refresh() {
+    let _guard = test_lock().await;
+    let s = studio_with(|state| state.with_dev_access(budgets(1000, 1000, 3))).await;
+    let message =
+        s.w.say(s.a, s.colleague.id, "반응할 글", Say::default())
+            .await;
+    let login = || {
+        let (app, ws, holder) = (s.w.app.clone(), s.w.ws, s.holder.id);
+        async move {
+            with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(async move {
+                    let login = momo_auth::NewDevLogin {
+                        label: "oort CLI".to_string(),
+                        tool: DevTool::Cli,
+                        client: "oort-cli".to_string(),
+                        device_name: None,
+                        scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+                        channel_ids: None,
+                    };
+                    momo_auth::issue_dev_login_in_tx(conn, ws, holder, &login, DEV_FIXED_POLICY)
+                        .await
+                        .map_err(DbError::from)
+                })
+            })
+            .await
+            .expect("the issuing transaction")
+            .expect("a login is issuable to an admin")
+        }
+    };
+    let first = login().await;
+    let react = json!({"messageId": message, "emoji": "👍", "action": "add"});
+    s.w.rest(Method::PUT, &reaction_tail(message), &first.access, None)
+        .await
+        .expect(200);
+    let tool =
+        s.w.tool(&first.access, "oort_me_react", react.clone())
+            .await;
+    assert!(!tool.is_error, "{tool:?}");
+    let tail = format!("channels/{}/read-state", s.a);
+    let position = json!({"last_read_seq": 0});
+    s.w.rest(Method::PUT, &tail, &first.access, Some(&position))
+        .await
+        .expect(200);
+
+    let (ws, refresh) = (s.w.ws, first.refresh.clone());
+    let rotated = with_tenant_tx(&s.w.app, ws, move |conn| {
+        Box::pin(async move {
+            momo_auth::rotate_dev_refresh_in_tx(conn, ws, &refresh, DEV_FIXED_POLICY)
+                .await
+                .map_err(DbError::from)
+        })
+    })
+    .await
+    .expect("the rotating transaction");
+    let momo_auth::DevRotation::Rotated(next) = rotated else {
+        panic!("the refresh did not rotate");
+    };
+    assert_ne!(
+        next.access_token_id, first.access_token_id,
+        "a new access row"
+    );
+    assert_eq!(next.session_id, first.session_id, "the same connection");
+    let over = [
+        s.w.rest(Method::PUT, &reaction_tail(message), &next.access, None)
+            .await,
+        s.w.rest(Method::PUT, &tail, &next.access, Some(&position))
+            .await,
+        s.w.call(&next.access, "oort_me_react", react.clone()).await,
+    ];
+    for refused in &over {
+        assert_eq!(refused.status, 429, "{refused:?}");
+    }
+    // the control: another lineage of the same person is its own connection
+    let other = login().await;
+    s.w.rest(Method::PUT, &reaction_tail(message), &other.access, None)
+        .await
+        .expect(200);
 }

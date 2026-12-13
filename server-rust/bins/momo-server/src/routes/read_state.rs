@@ -81,22 +81,25 @@ fn read_state_body_error(rejection: JsonRejection) -> ApiError {
 /// set on purpose) and no `mark_unread_before_seq`.
 const DEV_READ_STATE_KEYS: [&str; 1] = ["last_read_seq"];
 
-/// 400 `dev_field_not_allowed` for a top-level key outside [`DEV_READ_STATE_KEYS`]. A body that is
-/// not one JSON object carries no key and is left to the handler's own decoder, which refuses it.
+/// 400 `dev_field_not_allowed` for anything but one JSON object whose keys are inside
+/// [`DEV_READ_STATE_KEYS`]. Fails closed (review r1 H1): a body that is not an object — an array
+/// the derived decoder would read field by field, or bytes that do not parse — is refused too, so
+/// the gate never depends on which shapes the handler's decoder accepts.
 fn judge_dev_read_state_body(bytes: &[u8]) -> Result<(), ApiError> {
-    let Ok(object) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(bytes)
-    else {
-        return Ok(());
+    let refused = || {
+        ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "dev_field_not_allowed",
+            "a developer token may mark read with one JSON object carrying last_read_seq only",
+        )
     };
+    let parsed = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(bytes);
+    let object = parsed.ok().ok_or_else(refused)?;
     if object
         .keys()
         .any(|key| !DEV_READ_STATE_KEYS.contains(&key.as_str()))
     {
-        return Err(ApiError::coded(
-            StatusCode::BAD_REQUEST,
-            "dev_field_not_allowed",
-            "a developer token may mark read with last_read_seq only",
-        ));
+        return Err(refused());
     }
     Ok(())
 }
@@ -184,6 +187,7 @@ pub async fn update(
     };
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let from_dev = dev_credential.is_some();
     if dev_credential.is_some_and(|Extension(credential)| !credential.allows_channel(channel_id)) {
         return Err(ApiError::forbidden("not a member of this channel"));
     }
@@ -191,13 +195,20 @@ pub async fn update(
         return Err(ApiError::bad_request("last_read_seq must be non-negative"));
     }
     let requested = request.last_read_seq;
-    let mark = match request.mark_unread_before_seq {
+    // ADR-0216 증보 D23 · review r1 H1: a connection's read is always background and never sets
+    // or clears a mark, whatever its body held — the gate is the second layer, not the only one.
+    let (mark_unread_before_seq, read_intent) = if from_dev {
+        (None, None)
+    } else {
+        (request.mark_unread_before_seq, request.read_intent)
+    };
+    let mark = match mark_unread_before_seq {
         Some(seq) => MarkUnreadWrite::Set(seq),
         None => MarkUnreadWrite::Leave,
     };
     // Absent is background — the safety default. Every client that predates
     // this field, plus the retiring Swift server, sends nothing.
-    let intent: ReadIntent = request.read_intent.map(Into::into).unwrap_or_default();
+    let intent: ReadIntent = read_intent.map(Into::into).unwrap_or_default();
 
     let outcome: DbRejectable<ReadState> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -299,6 +310,30 @@ mod tests {
             result.is_err(),
             "a typo'd intent must not silently become background: {result:?}"
         );
+    }
+
+    /// Review r1 H1: the developer gate admits one object with `last_read_seq` alone and refuses
+    /// every other shape — the array the derived decoder would read field by field included.
+    #[test]
+    fn the_developer_gate_admits_only_an_object_with_last_read_seq() {
+        assert!(judge_dev_read_state_body(br#"{"last_read_seq": 3}"#).is_ok());
+        let array: UpdateReadStateRequestDto =
+            serde_json::from_slice(br#"[3, null, "explicit_open"]"#)
+                .expect("decodes as a sequence");
+        assert!(array.read_intent.is_some(), "the hazard the gate closes");
+        for refused in [
+            &br#"[3, null, "explicit_open"]"#[..],
+            br#"[3, 1]"#,
+            br#"{"last_read_seq": 3, "read_intent": null}"#,
+            br#"{"last_read_seq": 3, "mark_unread_before_seq": 1}"#,
+            b"3",
+            b"not json",
+            b"",
+        ] {
+            let error = judge_dev_read_state_body(refused).expect_err("refused");
+            assert_eq!(error.status, StatusCode::BAD_REQUEST);
+            assert_eq!(error.code, Some("dev_field_not_allowed"));
+        }
     }
 
     #[test]

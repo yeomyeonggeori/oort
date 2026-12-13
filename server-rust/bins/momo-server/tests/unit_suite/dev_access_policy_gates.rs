@@ -80,6 +80,7 @@ fn full_session(full: bool) -> Option<Extension<FullPersonSession>> {
 fn dev_marker() -> Option<Extension<DevCredential>> {
     Some(Extension(DevCredential {
         token_id: DEV_TOKEN,
+        connection_id: DEV_TOKEN,
         form: DevForm::Card,
         scopes: DEV_SCOPES
             .iter()
@@ -533,3 +534,4 @@ fn openapi_documents_dev_access_policy_update_and_scope_cap() {
         })
     );
 }
+
