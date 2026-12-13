@@ -1124,6 +1124,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ),
     ("thread", "thread summary read beside its root message"),
     (
+        "signal_state",
+        "no body copy: signal id, state, agent, task and PR number only; signal addresses cannot be made in a DM, group DM or confidential channel (ADR-0235 D2); only the app role reads it (lockdown block)",
+    ),
+    (
         "thread_follow",
         "the leaver's rows below the floor are deleted (D16-1, row count)",
     ),
