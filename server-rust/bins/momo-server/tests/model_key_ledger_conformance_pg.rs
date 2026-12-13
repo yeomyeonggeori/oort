@@ -24,7 +24,7 @@
 //! | `u2_bound_two_holds_across_24h_and_is_not_charged_to_the_next_month` | (#7119) move the amount in `now()`'s period instead of the attempt's |
 //! | `u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failure` | (#7119) grant EXECUTE beyond `momo_key_ledger_worker` in the role block, or drop the `app.workspace_id` or run match in `model_key_ledger_mark_unknown` |
 //! | `c1_concurrent_double_close_next_month_charges_the_original_month_once` | (#7252) drop the advisory lock + `FOR UPDATE` or the `already_closed` return from `model_key_ledger_close_unknown`, close in `now()`'s period, or skip the closing audit |
-//! | `c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothing` | (#7252) drop the owner/admin or personal-owner check, the evidence check, or the `app.workspace_id` match; grant EXECUTE beyond `momo_app`; or write the audit outside the closing transaction |
+//! | `c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothing` | (#7252) drop the owner/admin or personal-owner check, the `app.requester_member_id` match, the evidence check, or the `app.workspace_id` match; grant EXECUTE beyond `momo_app`; or write the audit outside the closing transaction |
 
 mod common;
 
@@ -3503,19 +3503,34 @@ async fn u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failu
 type Evidence = (&'static str, &'static str, Option<i64>);
 const CLOSED_ACTION: &str = "model_key.unknown_attempt.closed";
 
-/// The verified close, called as the API role with `app.workspace_id = bound` and `app.member_id = actor`.
+/// The verified close as the authenticated requester: `app.member_id` = `app.requester_member_id` = `actor`.
 async fn close_unknown(
     app: &PgPool,
     (bound, actor): (Uuid, Option<Uuid>),
+    ids: (Uuid, Uuid, Uuid),
+    evidence: Evidence,
+) -> Result<(String, Bal), momo_db::DbError> {
+    close_unknown_as(app, (bound, actor, actor), ids, evidence).await
+}
+
+/// The close called as the API role with `app.workspace_id = bound`, `app.member_id = actor` and
+/// `app.requester_member_id = requester` (the server binds the latter from the authenticated request).
+async fn close_unknown_as(
+    app: &PgPool,
+    (bound, actor, requester): (Uuid, Option<Uuid>, Option<Uuid>),
     (ws, run, attempt): (Uuid, Uuid, Uuid),
     (evidence, reference, actual): Evidence,
 ) -> Result<(String, Bal), momo_db::DbError> {
     with_tenant_tx(app, bound, move |conn| {
         Box::pin(async move {
-            sqlx::query("SELECT set_config('app.member_id', $1, true)")
-                .bind(actor.map(|a| a.to_string()).unwrap_or_default())
-                .execute(&mut *conn)
-                .await?;
+            sqlx::query(
+                "SELECT set_config('app.member_id', $1, true), \
+                        set_config('app.requester_member_id', $2, true)",
+            )
+            .bind(actor.map(|a| a.to_string()).unwrap_or_default())
+            .bind(requester.map(|a| a.to_string()).unwrap_or_default())
+            .execute(&mut *conn)
+            .await?;
             let row = sqlx::query(
                 "SELECT outcome, confirmed_spent_micro_usd, active_reserved_micro_usd, \
                         unknown_reserved_micro_usd \
@@ -3696,6 +3711,30 @@ async fn c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothin
         .await
         .unwrap();
 
+    // Closers who are not the authenticated requester, or not an active undeleted human admin.
+    let suspended = seed_human(&su, fx.ws, "admin").await.id;
+    let deleted = seed_human(&su, fx.ws, "admin").await.id;
+    let agent: Uuid = sqlx::query_scalar("SELECT agent_member_id FROM agent_run WHERE id = $1")
+        .bind(fx.run)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    for (sql, id) in [
+        (
+            "UPDATE member SET status = 'suspended' WHERE id = $1",
+            suspended,
+        ),
+        (
+            "UPDATE member SET deleted_at = now() WHERE id = $1",
+            deleted,
+        ),
+        (
+            "UPDATE workspace_membership SET role = 'admin' WHERE member_id = $1",
+            agent,
+        ),
+    ] {
+        sqlx::query(sql).bind(id).execute(&su).await.expect(sql);
+    }
     let refused = [
         audit_failed,
         // Team key: a plain member, a guest, the other workspace's admin (bound to either workspace).
@@ -3729,6 +3768,36 @@ async fn c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothin
             .is_err(),
         // Bound to A as A's admin, but naming workspace B: only the app.workspace_id match refuses it.
         close_unknown(&app, (ws, Some(fx.admin.id)), (fx_b.ws, run, team), billed)
+            .await
+            .is_err(),
+        // app.member_id must be the authenticated requester: a different one, or none, is refused.
+        close_unknown_as(
+            &app,
+            (ws, Some(fx.admin.id), Some(fx.member.id)),
+            (ws, run, team),
+            billed,
+        )
+        .await
+        .is_err(),
+        close_unknown_as(&app, (ws, Some(fx.admin.id), None), (ws, run, team), billed)
+            .await
+            .is_err(),
+        close_unknown_as(
+            &app,
+            (ws, Some(fx.member.id), Some(fx.admin.id)),
+            (ws, run, own),
+            billed,
+        )
+        .await
+        .is_err(),
+        // A suspended admin, a deleted admin, an agent member holding the admin role.
+        close_unknown(&app, (ws, Some(suspended)), (ws, run, team), billed)
+            .await
+            .is_err(),
+        close_unknown(&app, (ws, Some(deleted)), (ws, run, team), billed)
+            .await
+            .is_err(),
+        close_unknown(&app, (ws, Some(agent)), (ws, run, team), billed)
             .await
             .is_err(),
         // Personal key: only its owner, not the workspace owner or admin.
@@ -3788,7 +3857,7 @@ async fn c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothin
         .await
         .is_err(),
     ];
-    assert_eq!(refused, [true; 15], "every refusal above must fail");
+    assert_eq!(refused, [true; 21], "every refusal above must fail");
     assert_eq!(
         (read_ledger(&su, team).await, read_ledger(&su, own).await),
         before,

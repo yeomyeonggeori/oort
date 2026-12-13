@@ -8,8 +8,8 @@
 --   * 미청구(not_billed): 묶인 최대액만 불명 예약에서 빼요. 시도는 released.
 --
 -- 불변식:
---   * 닫는 사람은 거래의 app.member_id예요. 팀 키는 같은 공간의 활동 중인 사람 주인·관리자,
---     개인 키는 그 키의 주인 본인만이에요. 그 밖(다른 공간 · 권한 밖 · 근거 없음)은 거절하고
+--   * 닫는 사람은 거래의 app.member_id이고, 인증된 요청자 app.requester_member_id와 같아야 해요.
+--     팀 키는 같은 공간의 활동 중인 사람 주인·관리자, 개인 키는 그 키의 주인 본인만이에요. 그 밖(다른 공간 · 권한 밖 · 근거 없음)은 거절하고
 --     아무것도 바꾸지 않아요.
 --   * 잠금 순서는 예약·정산과 같아요(키 참조 advisory → 기간 잔액 FOR UPDATE → 시도 FOR UPDATE).
 --     같은 시도를 동시에 두 번 닫아도 닫는 것은 한 번이고 둘째는 'already_closed'(감사 0건)예요.
@@ -52,6 +52,7 @@ AS $$
 DECLARE
   v_ws uuid := nullif(pg_catalog.current_setting('app.workspace_id', true), '')::uuid;
   v_actor uuid := nullif(pg_catalog.current_setting('app.member_id', true), '')::uuid;
+  v_requester uuid := nullif(pg_catalog.current_setting('app.requester_member_id', true), '')::uuid;
   v_now timestamptz := pg_catalog.now();
   v_billed boolean := p_evidence IS NOT DISTINCT FROM 'billed';
   v_attempt RECORD;
@@ -85,8 +86,9 @@ BEGIN
       USING ERRCODE = '23503';
   END IF;
 
+  -- 닫는 사람은 인증된 요청자(app.requester_member_id)와 같은 app.member_id여야 해요.
   -- 팀 키는 같은 공간의 사람 주인·관리자, 개인 키는 그 키의 주인 본인만 닫아요.
-  IF NOT EXISTS (
+  IF v_requester IS NULL OR v_requester IS DISTINCT FROM v_actor OR NOT EXISTS (
     SELECT 1
       FROM public.workspace_membership wm
       JOIN public.member m
