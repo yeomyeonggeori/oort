@@ -882,7 +882,8 @@ describe.skipIf(ENGINES.length === 0)("ListboxSelect 브라우저 계산값 · �
           expect(closedMetrics.height, `${engine}/${scheme} height`).toBe(36);
           expect(closedMetrics.chevronTransform, `${engine}/${scheme} closed rotate`).toBe("none");
 
-          // (2) 좁은(180) · 보통(290) · 넓은(480) · 줄 안(inline) 단추 각각 열었을 때 폭 240~360 & 화살표 회전 0
+          // (2) 좁은(180) · 보통(290) · 넓은(480) · 줄 안(inline) 단추 각각 열었을 때
+          //     폭 240~360 & 화살표 회전 0 & 열림 표식(aria-expanded · 목록 판 면/테두리/그림자/4px 간격 · 초점 이동, #6624)
           for (const testId of ["sel-narrow", "sel-medium", "sel-wide", "sel-inline"] as const) {
             await page.getByTestId(testId).click();
             await page.waitForSelector('[role="listbox"]');
@@ -890,14 +891,51 @@ describe.skipIf(ENGINES.length === 0)("ListboxSelect 브라우저 계산값 · �
               const btn = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
               const chevron = btn.querySelector<SVGElement>("[data-listbox-chevron]")!;
               const panel = document.querySelector<HTMLElement>("[data-radix-popper-content-wrapper] > *")!;
+              const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+              const probe = document.createElement("div");
+              probe.className = "bg-surface-raised";
+              document.body.appendChild(probe);
+              const expectedSurfaceRaised = getComputedStyle(probe).backgroundColor;
+              probe.className = "bg-transparent";
+              const expectedTransparent = getComputedStyle(probe).backgroundColor;
+              probe.remove();
+              const btnRect = btn.getBoundingClientRect();
+              const panelRect = panel.getBoundingClientRect();
+              const panelStyle = getComputedStyle(panel);
               return {
+                ariaExpanded: btn.getAttribute("aria-expanded"),
+                dataState: btn.getAttribute("data-state"),
+                btnBg: getComputedStyle(btn).backgroundColor,
+                expectedTransparent,
                 chevronTransform: getComputedStyle(chevron).transform,
-                panelWidth: panel.getBoundingClientRect().width,
+                panelWidth: panelRect.width,
+                panelBg: panelStyle.backgroundColor,
+                expectedSurfaceRaised,
+                panelBorderTop: panelStyle.borderTopWidth,
+                panelBoxShadow: panelStyle.boxShadow,
+                gapPx: Math.round(
+                  panelRect.top >= btnRect.bottom
+                    ? panelRect.top - btnRect.bottom
+                    : btnRect.top - panelRect.bottom
+                ),
+                focusInList: document.activeElement === list,
               };
             }, testId);
+            expect(openMetrics.ariaExpanded, `${engine}/${scheme} ${testId} aria-expanded`).toBe("true");
+            expect(openMetrics.dataState, `${engine}/${scheme} ${testId} data-state`).toBe("open");
+            expect(openMetrics.btnBg, `${engine}/${scheme} ${testId} trigger bg`).toBe(
+              openMetrics.expectedTransparent
+            );
             expect(openMetrics.chevronTransform, `${engine}/${scheme} ${testId} open rotate`).toBe("none");
             expect(openMetrics.panelWidth, `${engine}/${scheme} ${testId} min width`).toBeGreaterThanOrEqual(240);
             expect(openMetrics.panelWidth, `${engine}/${scheme} ${testId} max width`).toBeLessThanOrEqual(360);
+            expect(openMetrics.panelBg, `${engine}/${scheme} ${testId} panel surface`).toBe(
+              openMetrics.expectedSurfaceRaised
+            );
+            expect(openMetrics.panelBorderTop, `${engine}/${scheme} ${testId} panel border`).toBe("1px");
+            expect(openMetrics.panelBoxShadow, `${engine}/${scheme} ${testId} panel shadow`).not.toBe("none");
+            expect(openMetrics.gapPx, `${engine}/${scheme} ${testId} sideOffset`).toBe(4);
+            expect(openMetrics.focusInList, `${engine}/${scheme} ${testId} focus listbox`).toBe(true);
             await pressEscapeWhenReady(page);
             await page.waitForSelector('[role="listbox"]', { state: "detached" });
           }
@@ -938,10 +976,13 @@ describe.skipIf(ENGINES.length === 0)("ListboxSelect 브라우저 계산값 · �
           await page.waitForSelector('[role="listbox"]', { state: "detached" });
           expect(await page.getByTestId("sel-narrow").textContent()).toBe("GPT-5.5 · OpenAI Codex");
 
-          // (4) 읽기 전용 상태: 테두리 0px · 밑줄 없음 · 단추 0개
+          // (4) 읽기 전용 상태: 테두리 0px · 밑줄 없음 · 단추 0개 · 키보드 초점 & 낭독 이름/못 고침 상태 & 초점 공용 툴팁 (#6590 · #6624)
+          await page.getByTestId("sel-inline").focus();
+          await page.keyboard.press("Tab");
           const roMetrics = await page.evaluate(() => {
             const wrap = document.getElementById("wrap-readonly")!;
             const el = wrap.querySelector<HTMLElement>('[data-testid="sel-readonly"]')!;
+            const tip = document.querySelector<HTMLElement>('[data-testid="tooltip"]');
             const st = getComputedStyle(el);
             return {
               borderTop: st.borderTopWidth,
@@ -949,11 +990,27 @@ describe.skipIf(ENGINES.length === 0)("ListboxSelect 브라우저 계산값 · �
               borderBottom: st.borderBottomWidth,
               borderLeft: st.borderLeftWidth,
               textDecorationLine: st.textDecorationLine,
+              outlineWidth: st.outlineWidth,
               buttons: wrap.querySelectorAll("button").length,
               readonlyAttr: el.dataset.readonly,
+              role: el.getAttribute("role"),
+              ariaReadOnly: el.getAttribute("aria-readonly"),
+              ariaLabel: el.getAttribute("aria-label"),
+              tabIndex: el.tabIndex,
+              isFocused: document.activeElement === el,
+              tooltipText: tip?.textContent ?? null,
             };
           });
           expect(roMetrics.readonlyAttr).toBe("true");
+          expect(roMetrics.role, `${engine}/${scheme} ro role`).toBe("textbox");
+          expect(roMetrics.ariaReadOnly, `${engine}/${scheme} ro aria-readonly`).toBe("true");
+          expect(roMetrics.ariaLabel, `${engine}/${scheme} ro aria-label`).toBe("읽기 전용 모델");
+          expect(roMetrics.tabIndex, `${engine}/${scheme} ro tabIndex`).toBe(0);
+          expect(roMetrics.isFocused, `${engine}/${scheme} ro keyboard focus`).toBe(true);
+          expect(roMetrics.outlineWidth, `${engine}/${scheme} ro focus-ring`).toBe("2px");
+          expect(roMetrics.tooltipText, `${engine}/${scheme} ro focus tooltip`).toBe(
+            "Claude Sonnet 5.5 · Anthropic"
+          );
           expect(roMetrics.borderTop).toBe("0px");
           expect(roMetrics.borderRight).toBe("0px");
           expect(roMetrics.borderBottom).toBe("0px");
