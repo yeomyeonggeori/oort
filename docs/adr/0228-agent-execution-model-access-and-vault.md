@@ -7,7 +7,7 @@
 - 관련 결정: [ADR-0190](0190-local-terminal-lane.md) · [0191](0191-harness-account-profiles-quota.md)(기기와 계정) · [0198](0198-agents-vs-harnesses-work-request-routing.md) · [0203](0203-cohosted-agent-detection.md)(에이전트와 Hermes) · [0163](0163-managed-agent-catalog-bundled-hosting.md) · [0164](0164-managed-cloud-credit-billing.md)(전용 자리와 팀 비용) · [0135](0135-provider-cascade-quota-probe.md) · [0147](0147-chat-agent-oauth-provider.md)(모델 키) · [0211](0211-personal-app-token-vault.md)(개인 앱 연결).
 - [V]는 엔진 `3008c85de`와 UXUI `a97d13b91`의 코드에서 확인한 사실이에요. 정해진 값은 문서 끝에 모았어요. 아래 수용 기준은 구현 칸이 낼 증거예요. 실행·복원·화면 실측은 `runtime-unverified`예요.
 - 증보(**Accepted** 2026-12-11, `#6821` — 독립 보안 검수 Blocker 0 · High 0 뒤 채택. 채택됨 — 구현 칸의 머지 조건이 충족됨): 2026-12-10 내 도구의 넷째와 이름 꼴(#6723) — D1 「내 도구」 줄과 로1 · 로2의 「Gemini CLI」를 「Antigravity, 설치만」으로 바꿔 읽고, 도구 식별자와 화면 이름을 한 표로 맞춰요. 파일 끝 「증보 2026-12-10 — 내 도구 넷째를 Antigravity로 · 이름 꼴 하나」 절. 본문 글은 고치지 않았어요.
-- 증보 포인터: 2026-12-13 [ADR-0188](0188-phone-remote-work-host.md) §8.14(#7211, owner 승인 · 독립 보안 검수 r1 대기 · 실측 대기 — 그 절의 상태를 따라요) 실행 자리 도구: 2026-12-10 증보 머리 「무엇을 정하나」의 「이번 승격에서 Grok Build · Antigravity는 찾기 · 안내 · 복사까지」와 A6의 「넷째를 부를 수 있는 개인 에이전트로 받는 일 … 열리지 않아요」는, 그 절이 Accepted이고 그 도구가 여는 조건을 실측으로 넘은 경우에 한해 실행 자리 쪽이 열린다고 읽어요. 맥 셸 쪽(설치만 · 실행 0회)과 맥 앱이 연결(MCP)을 대신 설치하는 길이 닫혀 있는 것은 그대로예요. 본문 글은 고치지 않았어요.
+- 증보 포인터: 2026-12-13 [ADR-0188](0188-phone-remote-work-host.md) §8.14(#7211, Accepted 2026-12-14 · 실측 대기 — 그 절의 상태를 따라요) 실행 자리 도구: 2026-12-10 증보 머리 「무엇을 정하나」의 「이번 승격에서 Grok Build · Antigravity는 찾기 · 안내 · 복사까지」와 A6의 「넷째를 부를 수 있는 개인 에이전트로 받는 일 … 열리지 않아요」는, 그 절이 Accepted이고 그 도구가 여는 조건을 실측으로 넘은 경우에 한해 실행 자리 쪽이 열린다고 읽어요. 맥 셸 쪽(설치만 · 실행 0회)과 맥 앱이 연결(MCP)을 대신 설치하는 길이 닫혀 있는 것은 그대로예요. 본문 글은 고치지 않았어요.
 
 ## 무엇이 넓어지나
 
