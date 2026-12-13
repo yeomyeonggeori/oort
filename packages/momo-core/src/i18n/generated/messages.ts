@@ -2520,13 +2520,16 @@ export const messageKeys = [
   "hostedAgents.entry.absent",
   "hostedAgents.entry.absentGroup",
   "hostedAgents.entry.addToChannel",
+  "hostedAgents.entry.agentLabel",
   "hostedAgents.entry.callers",
   "hostedAgents.entry.callersDetail",
   "hostedAgents.entry.cardDetail",
+  "hostedAgents.entry.cardGuests",
   "hostedAgents.entry.changeOwner",
   "hostedAgents.entry.channelAction",
   "hostedAgents.entry.channelApproval",
   "hostedAgents.entry.channelDetail",
+  "hostedAgents.entry.channelGroup",
   "hostedAgents.entry.channelLead",
   "hostedAgents.entry.channelNext",
   "hostedAgents.entry.channelTitle",
@@ -2558,12 +2561,15 @@ export const messageKeys = [
   "hostedAgents.entry.lockedCard",
   "hostedAgents.entry.memberHint",
   "hostedAgents.entry.mine",
+  "hostedAgents.entry.noChannels",
   "hostedAgents.entry.none",
   "hostedAgents.entry.notice",
   "hostedAgents.entry.notMember",
   "hostedAgents.entry.offline",
   "hostedAgents.entry.openFailed",
   "hostedAgents.entry.opening",
+  "hostedAgents.entry.otherDecision",
+  "hostedAgents.entry.otherHead",
   "hostedAgents.entry.otherOwner",
   "hostedAgents.entry.otherSuggestion",
   "hostedAgents.entry.owner",
@@ -2585,11 +2591,17 @@ export const messageKeys = [
   "hostedAgents.entry.scopeDetail",
   "hostedAgents.entry.selfApproval",
   "hostedAgents.entry.send",
+  "hostedAgents.entry.sendConflict",
   "hostedAgents.entry.sendFailed",
+  "hostedAgents.entry.sendUnavailable",
   "hostedAgents.entry.sent",
   "hostedAgents.entry.settings",
   "hostedAgents.entry.slash",
   "hostedAgents.entry.slashHint",
+  "hostedAgents.entry.statusApproved",
+  "hostedAgents.entry.statusCancelled",
+  "hostedAgents.entry.statusDeclined",
+  "hostedAgents.entry.statusWithdrawn",
   "hostedAgents.entry.teamAi",
   "hostedAgents.entry.teamHint",
   "hostedAgents.entry.title",
@@ -10063,9 +10075,11 @@ export const argumentSpecs = {
   "hostedAgents.entry.absent": {},
   "hostedAgents.entry.absentGroup": {},
   "hostedAgents.entry.addToChannel": {},
+  "hostedAgents.entry.agentLabel": {},
   "hostedAgents.entry.callers": {},
   "hostedAgents.entry.callersDetail": {},
   "hostedAgents.entry.cardDetail": {},
+  "hostedAgents.entry.cardGuests": {},
   "hostedAgents.entry.changeOwner": {
     "owner": "string"
   },
@@ -10074,6 +10088,7 @@ export const argumentSpecs = {
   },
   "hostedAgents.entry.channelApproval": {},
   "hostedAgents.entry.channelDetail": {},
+  "hostedAgents.entry.channelGroup": {},
   "hostedAgents.entry.channelLead": {
     "channel": "string"
   },
@@ -10118,6 +10133,7 @@ export const argumentSpecs = {
   "hostedAgents.entry.lockedCard": {},
   "hostedAgents.entry.memberHint": {},
   "hostedAgents.entry.mine": {},
+  "hostedAgents.entry.noChannels": {},
   "hostedAgents.entry.none": {},
   "hostedAgents.entry.notice": {
     "agent": "string",
@@ -10127,6 +10143,12 @@ export const argumentSpecs = {
   "hostedAgents.entry.offline": {},
   "hostedAgents.entry.openFailed": {},
   "hostedAgents.entry.opening": {},
+  "hostedAgents.entry.otherDecision": {},
+  "hostedAgents.entry.otherHead": {
+    "agent": "string",
+    "agentJosa": "string",
+    "requester": "string"
+  },
   "hostedAgents.entry.otherOwner": {
     "owner": "string"
   },
@@ -10171,7 +10193,9 @@ export const argumentSpecs = {
   "hostedAgents.entry.scopeDetail": {},
   "hostedAgents.entry.selfApproval": {},
   "hostedAgents.entry.send": {},
+  "hostedAgents.entry.sendConflict": {},
   "hostedAgents.entry.sendFailed": {},
+  "hostedAgents.entry.sendUnavailable": {},
   "hostedAgents.entry.sent": {
     "agent": "string",
     "agentJosa": "string"
@@ -10179,6 +10203,10 @@ export const argumentSpecs = {
   "hostedAgents.entry.settings": {},
   "hostedAgents.entry.slash": {},
   "hostedAgents.entry.slashHint": {},
+  "hostedAgents.entry.statusApproved": {},
+  "hostedAgents.entry.statusCancelled": {},
+  "hostedAgents.entry.statusDeclined": {},
+  "hostedAgents.entry.statusWithdrawn": {},
   "hostedAgents.entry.teamAi": {},
   "hostedAgents.entry.teamHint": {},
   "hostedAgents.entry.title": {},
@@ -18333,13 +18361,16 @@ export interface MessageArgs {
   "hostedAgents.entry.absent": Record<string, never>;
   "hostedAgents.entry.absentGroup": Record<string, never>;
   "hostedAgents.entry.addToChannel": Record<string, never>;
+  "hostedAgents.entry.agentLabel": Record<string, never>;
   "hostedAgents.entry.callers": Record<string, never>;
   "hostedAgents.entry.callersDetail": Record<string, never>;
   "hostedAgents.entry.cardDetail": Record<string, never>;
+  "hostedAgents.entry.cardGuests": Record<string, never>;
   "hostedAgents.entry.changeOwner": { owner: string };
   "hostedAgents.entry.channelAction": { channel: string };
   "hostedAgents.entry.channelApproval": Record<string, never>;
   "hostedAgents.entry.channelDetail": Record<string, never>;
+  "hostedAgents.entry.channelGroup": Record<string, never>;
   "hostedAgents.entry.channelLead": { channel: string };
   "hostedAgents.entry.channelNext": { channel: string };
   "hostedAgents.entry.channelTitle": Record<string, never>;
@@ -18371,12 +18402,15 @@ export interface MessageArgs {
   "hostedAgents.entry.lockedCard": Record<string, never>;
   "hostedAgents.entry.memberHint": Record<string, never>;
   "hostedAgents.entry.mine": Record<string, never>;
+  "hostedAgents.entry.noChannels": Record<string, never>;
   "hostedAgents.entry.none": Record<string, never>;
   "hostedAgents.entry.notice": { agent: string; agentJosa: string };
   "hostedAgents.entry.notMember": Record<string, never>;
   "hostedAgents.entry.offline": Record<string, never>;
   "hostedAgents.entry.openFailed": Record<string, never>;
   "hostedAgents.entry.opening": Record<string, never>;
+  "hostedAgents.entry.otherDecision": Record<string, never>;
+  "hostedAgents.entry.otherHead": { agent: string; agentJosa: string; requester: string };
   "hostedAgents.entry.otherOwner": { owner: string };
   "hostedAgents.entry.otherSuggestion": { member: string };
   "hostedAgents.entry.owner": { owner: string };
@@ -18398,11 +18432,17 @@ export interface MessageArgs {
   "hostedAgents.entry.scopeDetail": Record<string, never>;
   "hostedAgents.entry.selfApproval": Record<string, never>;
   "hostedAgents.entry.send": Record<string, never>;
+  "hostedAgents.entry.sendConflict": Record<string, never>;
   "hostedAgents.entry.sendFailed": Record<string, never>;
+  "hostedAgents.entry.sendUnavailable": Record<string, never>;
   "hostedAgents.entry.sent": { agent: string; agentJosa: string };
   "hostedAgents.entry.settings": Record<string, never>;
   "hostedAgents.entry.slash": Record<string, never>;
   "hostedAgents.entry.slashHint": Record<string, never>;
+  "hostedAgents.entry.statusApproved": Record<string, never>;
+  "hostedAgents.entry.statusCancelled": Record<string, never>;
+  "hostedAgents.entry.statusDeclined": Record<string, never>;
+  "hostedAgents.entry.statusWithdrawn": Record<string, never>;
   "hostedAgents.entry.teamAi": Record<string, never>;
   "hostedAgents.entry.teamHint": Record<string, never>;
   "hostedAgents.entry.title": Record<string, never>;

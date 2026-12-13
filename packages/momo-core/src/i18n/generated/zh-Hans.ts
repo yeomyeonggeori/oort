@@ -2861,6 +2861,12 @@ export const catalog: MessageCatalog = {
       "value": "申请加入频道"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -2877,6 +2883,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "连接你在其他服务中使用的智能体。"
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "此频道有访客。"
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -2913,6 +2925,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "连接你在其他服务中使用的智能体，然后申请将其添加到此频道。"
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "频道"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -3163,6 +3181,12 @@ export const catalog: MessageCatalog = {
       "value": "我的外部智能体"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "没有可申请的频道。"
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -3214,6 +3238,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在打开"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "由工作区管理员决定。"
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " 想将 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 添加到此频道"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -3449,10 +3506,22 @@ export const catalog: MessageCatalog = {
       "value": "发送申请"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "现在无法发送。"
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "申请发送失败。请检查网络后重试。"
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "无法申请。"
     }
   ],
   "hostedAgents.entry.sent": [
@@ -3494,6 +3563,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "连接我的智能体 · 不会发送消息"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "已批准"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "已取消"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "已拒绝"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "已撤回"
     }
   ],
   "hostedAgents.entry.teamAi": [

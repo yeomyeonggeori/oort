@@ -3071,6 +3071,12 @@ export const catalog: MessageCatalog = {
       "value": "Solicitar incorporación al canal"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "Agente"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -3087,6 +3093,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Conecta tu agente de otro servicio."
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "Hay invitados en este canal."
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -3123,6 +3135,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Conecta tu agente de otro servicio y solicita agregarlo a este canal."
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "Canal"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -3369,6 +3387,12 @@ export const catalog: MessageCatalog = {
       "value": "Mi agente externo"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "No hay canales en los que puedas solicitarlo."
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -3420,6 +3444,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Abriendo"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "Decide un administrador del espacio."
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " quiere agregar a "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a este canal"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -3655,10 +3712,22 @@ export const catalog: MessageCatalog = {
       "value": "Enviar solicitud"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "No se puede enviar ahora."
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "No se pudo enviar la solicitud. Revisa tu conexión e inténtalo otra vez."
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "No puedes hacer esta solicitud."
     }
   ],
   "hostedAgents.entry.sent": [
@@ -3700,6 +3769,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Conectar mi agente · No se enviará un mensaje"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "Aprobada"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "Cancelada"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "Rechazada"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "Retirada"
     }
   ],
   "hostedAgents.entry.teamAi": [

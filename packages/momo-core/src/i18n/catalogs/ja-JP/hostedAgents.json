@@ -160,5 +160,17 @@
   "hostedAgents.entry.lockedCard": "所有者か管理者が有効にするとここから開始できます。",
   "hostedAgents.entry.offline": "オフラインのため今は接続を開始できません。",
   "hostedAgents.entry.teamAi": "チームAI",
-  "hostedAgents.entry.requestLabel": "{agent}をチャンネルに追加するよう申請{agentJosa, select, other {}}"
+  "hostedAgents.entry.requestLabel": "{agent}をチャンネルに追加するよう申請{agentJosa, select, other {}}",
+  "hostedAgents.entry.statusApproved": "承認済み",
+  "hostedAgents.entry.statusDeclined": "却下",
+  "hostedAgents.entry.statusWithdrawn": "取り下げ",
+  "hostedAgents.entry.statusCancelled": "キャンセル済み",
+  "hostedAgents.entry.otherHead": "{requester} さんが {agent} をこのチャンネルに追加しようとしています{agentJosa, select, other {}}",
+  "hostedAgents.entry.otherDecision": "ワークスペース管理者が決めます。",
+  "hostedAgents.entry.agentLabel": "エージェント",
+  "hostedAgents.entry.cardGuests": "ゲストがいるチャンネルです。",
+  "hostedAgents.entry.sendUnavailable": "申請できません。",
+  "hostedAgents.entry.sendConflict": "今は送信できません。",
+  "hostedAgents.entry.noChannels": "申請できるチャンネルがありません。",
+  "hostedAgents.entry.channelGroup": "チャンネル"
 }
