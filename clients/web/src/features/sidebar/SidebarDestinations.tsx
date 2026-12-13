@@ -10,6 +10,7 @@ import {
 import { SCHEDULED_COPY } from "@momo/core/features/scheduled/copy";
 import { isFailedMark } from "@momo/core/features/workbench/paneStatus";
 import { scheduledNavEntry } from "@momo/core/features/scheduled/model";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { DraftsNavItem } from "@/features/drafts/DraftsNavItem";
 import { useScheduled } from "@/features/scheduled/useScheduled";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -126,7 +127,7 @@ export function SidebarDestinations({
         <SidebarRow
           to={WORK_PATH}
           icon={<ListChecks className="size-4" />}
-          label={WORK_NAV.work}
+          label={WORK_ITEMS_LEDGER_ENABLED ? formatMessage("workItems.nav.title") : WORK_NAV.work}
           testId="nav-work"
           isActive={active.work}
           mentionCount={marks.mine.pill?.count ?? 0}

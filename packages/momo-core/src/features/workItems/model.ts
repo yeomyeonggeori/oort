@@ -42,6 +42,11 @@ export function parseOrigin(value: unknown): WorkItemOrigin | null {
   return ORIGINS.find((o) => o === value) ?? null;
 }
 
+/** H6 점: 서버가 이 사람에게 정해 준 한 값(`activity`). 승인 요청이 진행 중을 이긴다 — 둘이 함께 켜지지 않는다. */
+function dotsFromWire(activity: string | undefined): WorkItemDots {
+  return { inProgress: activity === "working", approvalRequested: activity === "approval" };
+}
+
 function statusFromWire(state: string | undefined): WorkItemStatus | null {
   // H5: 예정 · 진행 중은 `open` 안의 하위 값(H10)이고 그 칸은 아직 없다 — 열림은 예정으로 읽는다.
   if (state === "open") return "planned";
@@ -71,16 +76,17 @@ export function workItemFromWire(value: unknown): WorkItem | null {
     closedAtMs: num(value, "closedAtMs") ?? null,
     pendingHandoff: record(record(value)?.pendingHandoff) !== null,
     participants: [],
-    dots: { inProgress: false, approvalRequested: false },
+    dots: dotsFromWire(str(value, "activity")),
   };
 }
 
 /** 목록 응답. 배열이 아니면 모양 오류, 읽지 못한 줄은 그 줄만 빠진다. */
-export function workItemListFromWire(value: unknown): { items: WorkItem[]; nextCursor: string | null } {
+export function workItemListFromWire(value: unknown): { items: WorkItem[]; nextCursor: string | null; doneCount: number | null } {
   const rows = arrayField(value, "workItems");
   if (rows === null) throw new WireShapeError();
   const items = rows.map(workItemFromWire).filter((item): item is WorkItem => item !== null);
-  return { items, nextCursor: str(value, "nextCursor") ?? null };
+  // 완료 수는 남의 담당으로 거른 팀 보기에서 빠진다(H8) — 없으면 null(수를 그리지 않는다).
+  return { items, nextCursor: str(value, "nextCursor") ?? null, doneCount: num(record(value)?.counts, "done") ?? null };
 }
 
 export interface WorkItemEvent {
