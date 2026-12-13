@@ -22033,6 +22033,44 @@ export const catalog: MessageCatalog = {
       "value": "DM"
     }
   ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님 요청"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 떠난 멤버 요청"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 내 요청"
+    }
+  ],
   "inbox.source.task": [
     {
       "type": 0,

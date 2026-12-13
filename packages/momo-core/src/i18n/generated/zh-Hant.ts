@@ -4495,6 +4495,44 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的請求"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 已離開成員的請求"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 我的請求"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,

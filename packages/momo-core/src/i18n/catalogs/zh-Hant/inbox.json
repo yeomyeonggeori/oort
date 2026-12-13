@@ -1,1 +1,5 @@
-{}
+{
+  "inbox.source.requested": "{source} · {name} 的請求",
+  "inbox.source.requestedSelf": "{source} · 我的請求",
+  "inbox.source.requestedGone": "{source} · 已離開成員的請求"
+}
