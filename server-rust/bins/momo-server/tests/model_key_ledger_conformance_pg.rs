@@ -25,6 +25,7 @@
 //! | `u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failure` | (#7119) grant EXECUTE beyond `momo_key_ledger_worker` in the role block, or drop the `app.workspace_id` or run match in `model_key_ledger_mark_unknown` |
 //! | `c1_concurrent_double_close_next_month_charges_the_original_month_once` | (#7252) drop the advisory lock + `FOR UPDATE` or the `already_closed` return from `model_key_ledger_close_unknown`, close in `now()`'s period, or skip the closing audit |
 //! | `c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothing` | (#7252) drop the owner/admin or personal-owner check, the `app.requester_member_id` match, the evidence check, or the `app.workspace_id` match; grant EXECUTE beyond `momo_app`; or write the audit outside the closing transaction |
+//! | `w1_two_requesters_on_two_team_keys_race_for_the_workspace_ceiling_and_one_reserves` | (#7256) drop or narrow the workspace advisory lock in `model_key_ledger_reserve`, or sum only the requested key's balance under the workspace ceiling |
 
 mod common;
 
@@ -47,7 +48,8 @@ use momo_test_support::{
     superuser_pool, test_lock,
 };
 use serde_json::{json, Value};
-use tokio::sync::Barrier;
+use tokio::sync::{oneshot, Barrier};
+use tokio::time::{timeout, Duration};
 use uuid::Uuid;
 
 const USD: i64 = MICRO_USD_PER_USD;
@@ -3881,4 +3883,283 @@ async fn c2_only_verified_closers_with_evidence_and_audit_failure_changes_nothin
     assert_eq!(own_closed, ("closed".into(), (8 * USD, 0, 0)));
     assert_eq!(close_audits(&su, own).await[0].0, Some(fx.member.id));
     cleanup_team_chain_keys(&su, &[team_key]).await;
+}
+
+// ---------------------------------------------------------------------------
+// W1 (#7256) — Workspace monthly ceiling: two requesters on two team keys, each key with
+//              plenty of room, race for the workspace's last 2; the first commits late
+// ---------------------------------------------------------------------------
+
+/// Another agent (owned by another member) with its own run, so the two racing requests share
+/// nothing but the workspace.
+async fn seed_other_requester_run(su: &PgPool, fx: &WorkspaceFixture) -> Uuid {
+    let channel: Uuid = sqlx::query_scalar("SELECT channel_id FROM agent_run WHERE id = $1")
+        .bind(fx.run)
+        .fetch_one(su)
+        .await
+        .expect("fixture channel");
+    let agent = Uuid::new_v4();
+    let handle = format!("mkl-{}", &agent.simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', $3, $3)",
+    )
+    .bind(agent)
+    .bind(fx.ws)
+    .bind(&handle)
+    .execute(su)
+    .await
+    .expect("seed second agent member");
+    sqlx::query(
+        "INSERT INTO agent \
+           (member_id, workspace_id, model, base_url, max_concurrent_runs, max_run_steps, owner_human_id) \
+         VALUES ($1, $2, 'ledger-priced-model', 'https://gateway.invalid/v1', 2, 50, $3)",
+    )
+    .bind(agent)
+    .bind(fx.ws)
+    .bind(fx.admin.id)
+    .execute(su)
+    .await
+    .expect("seed second agent");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, 'member')",
+    )
+    .bind(fx.ws)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("seed second agent membership");
+    seed_run(su, fx.ws, agent, channel).await
+}
+
+/// A team-key request of `usd` under a workspace ceiling of 10 (the prior sums stay 0, so the
+/// ceiling is judged from the ledger alone).
+fn wsc_req(
+    ws: Uuid,
+    run: Uuid,
+    seq: i32,
+    key: Uuid,
+    model: &str,
+    usd: i64,
+) -> ReserveAttemptRequest {
+    let idem = format!("wsc-{run}-{seq}");
+    let mut req = base_reserve_req(
+        ws,
+        run,
+        seq,
+        1,
+        &idem,
+        key,
+        KeyLimitScope::Team,
+        None,
+        model,
+        usd * USD,
+    );
+    req.workspace_limit_micro_usd = Some(10 * USD);
+    req
+}
+
+async fn wsc_settle(worker: &PgPool, ws: Uuid, run: Uuid, attempt: Uuid, usd: i64) {
+    let usage = ActualUsageInput {
+        prompt_tokens: u32::try_from(usd * USD).expect("fits u32"),
+        completion_tokens: 0,
+        cache_write_tokens: 0,
+        cached_tokens: 0,
+        reasoning_tokens: 0,
+        tool_cost_micro_usd: 0,
+    };
+    let req = SettleAttemptRequest {
+        workspace_id: ws,
+        run_id: run,
+        attempt_id: attempt,
+        settlement_idempotency_key: format!("wsc-settle-{attempt}"),
+        usage,
+    };
+    let settled = run_settle(worker, req).await.expect("settle");
+    assert_eq!(settled.outcome, SettleOutcome::Settled);
+}
+
+/// (confirmed, active reserved, reserved attempts, all attempts) across the whole workspace.
+async fn wsc_sums(su: &PgPool, ws: Uuid) -> (i64, i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT COALESCE(SUM(confirmed_spent_micro_usd), 0)::bigint \
+                   FROM model_key_period_balance WHERE workspace_id = $1), \
+                (SELECT COALESCE(SUM(active_reserved_micro_usd), 0)::bigint \
+                   FROM model_key_period_balance WHERE workspace_id = $1), \
+                (SELECT count(*) FROM model_key_attempt WHERE workspace_id = $1 AND status = 'reserved'), \
+                (SELECT count(*) FROM model_key_attempt WHERE workspace_id = $1)",
+    )
+    .bind(ws)
+    .fetch_one(su)
+    .await
+    .expect("workspace sums")
+}
+
+/// A workspace with two team keys capped at 100 each and 8 confirmed (4 per key, one per
+/// requester). Returns the fixture, the second requester's run and the priced model.
+async fn wsc_workspace(
+    su: &PgPool,
+    worker: &PgPool,
+    hint: &str,
+    keys: [Uuid; 2],
+) -> (WorkspaceFixture, Uuid, String) {
+    let fx = seed_workspace(su, hint).await;
+    let model = format!("mkl-wsc-{}", fx.ws.simple());
+    seed_unit_pricing(su, fx.ws, &model).await;
+    let run_b = seed_other_requester_run(su, &fx).await;
+    for (run, key) in [(fx.run, keys[0]), (run_b, keys[1])] {
+        seed_key_limit(
+            su,
+            fx.ws,
+            key,
+            "team",
+            None,
+            Some(100 * USD),
+            "UTC",
+            fx.owner.id,
+        )
+        .await;
+        let r = run_reserve(worker, wsc_req(fx.ws, run, 1, key, &model, 4))
+            .await
+            .unwrap();
+        assert_eq!(r.outcome, ReserveOutcome::Reserved);
+        wsc_settle(worker, fx.ws, run, r.attempt_id.unwrap(), 4).await;
+    }
+    assert_eq!(wsc_sums(su, fx.ws).await, (8 * USD, 0, 0, 2));
+    (fx, run_b, model)
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 #7256)"]
+async fn w1_two_requesters_on_two_team_keys_race_for_the_workspace_ceiling_and_one_reserves() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = momo_worker_pool_with_max(8).await;
+    let keys = [
+        seed_team_chain_key(&su, 9731, true).await,
+        seed_team_chain_key(&su, 9732, true).await,
+    ];
+    let (fx, run_b, model) = wsc_workspace(&su, &worker, "wsc", keys).await;
+    let ws = fx.ws;
+    let sides = [(fx.run, keys[0]), (run_b, keys[1])];
+
+    for round in 1..=100_i32 {
+        let (first, second) = if round % 2 == 1 {
+            (sides[0], sides[1])
+        } else {
+            (sides[1], sides[0])
+        };
+        let req_first = wsc_req(ws, first.0, round + 1, first.1, &model, 2);
+        let req_second = wsc_req(ws, second.0, round + 1, second.1, &model, 2);
+        let (reserved_tx, reserved_rx) = oneshot::channel::<()>();
+        let (done_tx, done_rx) = oneshot::channel::<()>();
+
+        // The first reserves inside its own transaction and holds the commit; the second may not
+        // finish before that commit (both only share the workspace ceiling).
+        let w1 = worker.clone();
+        let first_task = tokio::spawn(async move {
+            with_worker_key_ledger_tx(&w1, ws, move |conn| {
+                Box::pin(async move {
+                    let r = reserve_model_key_attempt_in_worker_tx(conn, &req_first).await?;
+                    let _ = reserved_tx.send(());
+                    let early = timeout(Duration::from_millis(250), done_rx).await.is_ok();
+                    Ok((r, early))
+                })
+            })
+            .await
+            .expect("first reserve")
+        });
+        reserved_rx.await.expect("first reserved before its commit");
+        let w2 = worker.clone();
+        let second_task = tokio::spawn(async move {
+            let r = run_reserve(&w2, req_second).await.expect("second reserve");
+            let _ = done_tx.send(());
+            r
+        });
+        let (first_res, second_res) = timeout(Duration::from_secs(20), async {
+            (first_task.await, second_task.await)
+        })
+        .await
+        .expect("round must not hang");
+        let ((ra, early), rb) = (
+            first_res.expect("join first"),
+            second_res.expect("join second"),
+        );
+
+        assert!(
+            !early,
+            "round {round}: second finished while the first was uncommitted"
+        );
+        assert_eq!(ra.outcome, ReserveOutcome::Reserved, "round {round}");
+        assert_eq!(
+            rb.outcome,
+            ReserveOutcome::StopWorkspaceCapExceeded,
+            "round {round}"
+        );
+        assert!(
+            rb.attempt_id.is_none() && !rb.next_candidate_allowed,
+            "round {round}"
+        );
+        let attempts = 2 + i64::from(round);
+        assert_eq!(
+            wsc_sums(&su, ws).await,
+            (8 * USD, 2 * USD, 1, attempts),
+            "round {round}"
+        );
+
+        let winner = ra.attempt_id.expect("winner attempt");
+        if round < 100 {
+            let run = first.0;
+            let rel = with_worker_key_ledger_tx(&worker, ws, move |conn| {
+                Box::pin(async move {
+                    release_model_key_attempt_in_worker_tx(conn, ws, run, winner).await
+                })
+            })
+            .await
+            .expect("release winner");
+            assert_eq!(rel.outcome, ReleaseOutcome::Released);
+        } else {
+            wsc_settle(&worker, ws, first.0, winner, 2).await;
+        }
+    }
+
+    // Settled at 2: the workspace is full, so neither key reserves nor hands off to a candidate.
+    let full = wsc_sums(&su, ws).await;
+    assert_eq!(full, (10 * USD, 0, 0, 102));
+    for (i, (run, key)) in sides.into_iter().enumerate() {
+        let seq = 200 + i32::try_from(i).unwrap();
+        let r = run_reserve(&worker, wsc_req(ws, run, seq, key, &model, 2))
+            .await
+            .unwrap();
+        assert_eq!(
+            r.outcome,
+            ReserveOutcome::StopWorkspaceCapExceeded,
+            "key {i}"
+        );
+        assert!(
+            r.attempt_id.is_none() && !r.next_candidate_allowed,
+            "key {i}"
+        );
+    }
+    assert_eq!(
+        wsc_sums(&su, ws).await,
+        full,
+        "0 new reservations on either key"
+    );
+
+    // Positive control: another workspace under the same conditions reserves one.
+    let (fx2, _, model2) = wsc_workspace(&su, &worker, "wsc-other", keys).await;
+    let r = run_reserve(&worker, wsc_req(fx2.ws, fx2.run, 2, keys[0], &model2, 2))
+        .await
+        .unwrap();
+    assert_eq!(r.outcome, ReserveOutcome::Reserved);
+    assert_eq!(wsc_sums(&su, fx2.ws).await, (8 * USD, 2 * USD, 1, 3));
+    assert_eq!(
+        wsc_sums(&su, ws).await,
+        full,
+        "the other workspace leaves this one untouched"
+    );
+
+    cleanup_team_chain_keys(&su, &keys).await;
 }

@@ -5,6 +5,7 @@ POST /v1/workspaces/{ws}/expressions
 POST /v1/workspaces/{ws}/expressions/uploads
 POST /v1/workspaces/{ws}/expressions/from-attachment
 POST /v1/workspaces/{ws}/expressions/import
+# 사진 길 두 줄은 문(agent-worker 금고 문) 없는 게이트에서 503 model_vault_sealer_unavailable 을 재요 — 문이 있을 때의 200 모양은 expressions_photo_pg (#7274)
 GET /v1/workspaces/{ws}/expressions/photo-model
 POST /v1/workspaces/{ws}/expressions/photo-drafts
 GET /v1/workspaces/{ws}/expressions/photo-drafts

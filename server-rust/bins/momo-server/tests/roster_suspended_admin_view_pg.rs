@@ -1247,8 +1247,11 @@ async fn no_narrow_credential_gets_suspended_people_even_when_it_asks() {
                 "{label} → /{path}{INCLUDE_SUSPENDED}: HTTP {status}, rows {}, suspended {suspended_rows}",
                 rows.len()
             ));
+            // A developer token's roster query may carry `kind` and `limit` only (ADR-0216
+            // 증보 D28): asking for `include` is its own refusal, not a failure.
             assert!(
-                matches!(status, 200 | 401 | 403),
+                matches!(status, 200 | 401 | 403)
+                    || (status == 400 && body["error"]["code"] == "dev_field_not_allowed"),
                 "{label} /{path}: a door answers or refuses, never fails: {status} {body}"
             );
             assert_eq!(

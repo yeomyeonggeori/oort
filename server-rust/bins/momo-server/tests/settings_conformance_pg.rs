@@ -1065,9 +1065,85 @@ async fn a_new_oauth_link_is_refused_and_an_existing_one_stays_readable_and_dele
         .json()
         .await
         .expect("read body");
-    assert_eq!(read["credentialKind"], "oauth-openai", "{read}");
+    // #7235 (ADR-0228 D4 ②-2a): the read answers from masked state recorded at seal time and
+    // opens nothing; a grant sealed before that has none, so it reads as "needs check" — still
+    // configured, still deletable below.
+    assert_eq!(read["credentialKind"], Value::Null, "{read}");
+    assert_eq!(
+        read["diagnostics"],
+        json!([momo_server::routes::provider_link::MODEL_VAULT_MASK_MISSING]),
+        "{read}"
+    );
     assert_eq!(read["configured"], json!(true), "{read}");
     assert!(!read.to_string().contains("LEAKCANARY"), "{read}");
+
+    // #7248: the worker's fill pass opens the grant and records its kind, so the read is the
+    // legacy read-only line again (ADR-0147 증보) — no tail, no wire format, nothing opened.
+    let filled = momo_agent_worker::vault_seal_door::fill_missing_key_masks(
+        &momo_test_support::momo_worker_pool().await,
+        TEST_PROVIDER_MASTER_KEY,
+        &momo_settings::ModelVaultConfig::default(),
+    )
+    .await
+    .expect("fill");
+    assert_eq!(filled, 1);
+    let read: Value = auth(http.get(format!("{base}/v1/provider/link")))
+        .send()
+        .await
+        .expect("read")
+        .json()
+        .await
+        .expect("read body");
+    assert_eq!(read["credentialKind"], json!("oauth-openai"), "{read}");
+    assert_eq!(read["bearerLast4"], Value::Null, "{read}");
+    assert_eq!(read["format"], Value::Null, "{read}");
+    assert_eq!(read["diagnostics"], json!([]), "{read}");
+    assert!(!read.to_string().contains("LEAKCANARY"), "{read}");
+    // The placeholder verdict decides the seat-time check: a grant holding a refresh token is a
+    // real key; one whose refresh token is gone is a placeholder, so that check stays closed.
+    let worker_pool = momo_test_support::momo_worker_pool().await;
+    let vault = momo_settings::ModelVaultConfig::default();
+    let fill = || {
+        momo_agent_worker::vault_seal_door::fill_missing_key_masks(
+            &worker_pool,
+            TEST_PROVIDER_MASTER_KEY,
+            &vault,
+        )
+    };
+    let placeholder = || async {
+        sqlx::query_scalar::<_, Option<bool>>("SELECT bearer_unsafe FROM provider_link")
+            .fetch_one(&su)
+            .await
+            .expect("bearer_unsafe")
+    };
+    assert_eq!(
+        placeholder().await,
+        Some(false),
+        "a live grant is not a placeholder"
+    );
+    let spent = momo_settings::seal_bearer(
+        &momo_settings::LinkCredential::OpenAiOAuth(Box::new(
+            momo_settings::OpenAiOAuthCredential::from_refresh_token(""),
+        ))
+        .to_sealed_plaintext(),
+        TEST_PROVIDER_MASTER_KEY,
+    )
+    .expect("seal");
+    momo_settings::upsert_link(
+        &mut su.acquire().await.expect("acquire"),
+        "https://chatgpt.com/backend-api/codex",
+        &spent,
+        "external-hermes",
+        fixture.member,
+    )
+    .await
+    .expect("seed a grant without a refresh token");
+    assert_eq!(fill().await.expect("fill"), 1);
+    assert_eq!(
+        placeholder().await,
+        Some(true),
+        "a spent grant is a placeholder"
+    );
 
     let deleted = auth(http.delete(format!("{base}/v1/provider/link")))
         .send()

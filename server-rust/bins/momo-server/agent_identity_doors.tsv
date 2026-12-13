@@ -32,6 +32,7 @@ call	-	bins/momo-server/src/routes/hosted_dm_approvals.rs::dm_delivery	deferred:
 call	-	bins/momo-server/src/routes/hosted_agent_connections.rs::attach_invocation_scopes	deferred:not judged here (connection list rows)
 call	-	crates/momo-messaging/src/identity.rs::list_workspace_roster	internal:the roster query's active-only wrapper
 call	-	bins/momo-server/src/routes/roster.rs::roster	reader:list_workspace_roster_with_status
+call	-	bins/momo-server/src/routes/roster.rs::dev_roster	reader:list_workspace_roster_with_status
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_granted_mention_job_in_tx	internal:job after an approval
 call	-	bins/momo-server/src/routes/agent_mentions.rs::reprove_dm_admission_in_tx	internal:approval re-proof
 call	-	bins/momo-server/src/routes/agent_mentions.rs::prove_group_dm_agents_in_tx	internal:approval re-proof

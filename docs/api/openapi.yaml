@@ -498,9 +498,11 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           description: >
-            `model_vault_closed` - a stored model vault envelope could not be
-            opened; the call closes without falling back to legacy, env, or
-            backup keys.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model
+            vault door is not configured or does not answer; nothing is read out
+            or sent. `model_vault_closed` - a stored model vault envelope could
+            not be opened; the call closes without falling back to legacy, env,
+            or backup keys.
           content:
             application/json:
               schema:
@@ -644,6 +646,10 @@ paths:
             decoder slots stay taken for 15 seconds after the model has answered, the
             picture is given up (it was billed) and the call is not repeated: the server
             holds it and asks for a slot again meanwhile.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            door, which alone opens the team key and calls the model, is not configured
+            or does not answer; nothing is sent and nothing is stored.
+            `model_vault_closed` - a stored model vault envelope could not be opened.
           content:
             application/json:
               schema:
@@ -4145,7 +4151,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          description: The server has no `PROVIDER_LINK_MASTER_KEY`.
+          description: >
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            seal door, which alone seals and stores the key, is not configured or does
+            not answer; nothing is stored. `model_vault_installation_id_required` -
+            new envelope writes are on but `MOMO_INSTANCE_ID` is not set.
           content:
             application/json:
               schema:
@@ -8524,13 +8534,15 @@ paths:
         `member_personal_hosted_connections` (absent = off) — so an entry this answer opens is not
         refused by the create for either reason. The switch itself, who set it and when are not
         part of it. A guest, an agent credential and another workspace are refused (403).
+        #7247: `oauthAvailable` is the caller's own answer to "can the connect door offer the
+        address (OAuth) arm" — the door reads it here, not from the admin connection list.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       responses:
         "200":
-          description: The one value.
+          description: The caller's value, and the optional OAuth cell.
           content:
             application/json:
               schema:
@@ -8539,6 +8551,14 @@ paths:
                 required: [canRegister]
                 properties:
                   canRegister: {type: boolean}
+                  oauthAvailable:
+                    type: boolean
+                    enum: [true]
+                    description: >
+                      ADR-0162 증보 11 P2 · 증보 14 EN3. Present (true) only when canRegister is
+                      true, this server's OAuth arm is open and the personal create takes
+                      authMode oauth; omitted otherwise. The admin list's own oauthAvailable is
+                      unchanged (owner/admin only).
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -15688,6 +15708,56 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "429": {$ref: "#/components/responses/RateLimited"}
 
+  /v1/workspaces/{workspaceId}/message-refs/sent-places:
+    post:
+      tags: [messages]
+      operationId: listSentPlaces
+      summary: Where an agent posted on the signed-in person's request (「보낸 곳」, ADR-0226 증보 E5, #7207).
+      description: >
+        Reverse read of origin references. Accepts only `messageIds` — ids of messages someone asked
+        in (never sent message ids or reference row ids; unknown fields are 400), at most 50 (over
+        the cap is 400). For each, the messages whose origin reference points at it, in the order
+        they were sent, places the viewer cannot see after the ones they can; the first three are
+        resolved for the viewer and `more` counts the rest. The asked message is judged by the same
+        visibility predicates as `resolveMessageRefs`: unreadable, absent, foreign-workspace,
+        deleted, below-floor and never-sent-from asked messages all answer the identical
+        `{"places": [], "more": 0}`. Only a person's full app session (`FullPersonSession`): agent
+        bearers, developer tokens, push-fetch tokens, push-action tokens and signed work hosts are
+        refused. Spends the same per-member budget as `resolveMessageRefs`. Operator display switch
+        `MOMO_MESSAGE_REFS_ENABLED` off: every requested id answers the empty value. Nothing here is
+        carried on realtime frames.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveMessageRefsRequest"
+      responses:
+        "200":
+          description: Sent places keyed by each requested message id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SentPlacesResponse"
+        "400":
+          description: Unknown request field, malformed JSON or UUID, or more than 50 message ids.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a person's full app session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429": {$ref: "#/components/responses/RateLimited"}
+
   /v1/workspaces/{workspaceId}/messages/{messageId}:
     patch:
       tags: [messages]
@@ -19054,11 +19124,16 @@ paths:
         marks read; `approvalsPending` is always empty) and `oort_me_search` (`GET
         …/search/messages`, `dev:search`; `query`, `channelId`, `limit`, `cursor`; a
         channel-restricted token searches its chosen channels only, and the tool spends
-        the same per-token and per-member search budgets as the REST row). There is no
+        the same per-token and per-member search budgets as the REST row) — and two with
+        no `oort` command yet (ADR-0216 amendment D17): `oort_me_dm_open` (`POST …/dms`,
+        `dev:dms:open`; `memberId`; finds or opens the 1:1 room, spends the token's write
+        budget and, when it changes state, the new-DM cap) and `oort_me_members` (`GET
+        …/roster`, `dev:members:read`; `kind`, `limit`; the narrowed roster, with its own
+        per-token budget). There is no
         structure change, no approval decision and no proposal: the closed table
         keeps those out of a developer token's reach, so there is nothing to call.
         `tools/list` carries `annotations` on every entry (`readOnlyHint` is false for
-        `oort_me_post` alone, and the annotation is derived from the tool's scope), and
+        `oort_me_post` and `oort_me_dm_open`, and the annotation is derived from the tool's scope), and
         lists only the tools whose scope the token carries; a tool outside the token's
         scopes answers a call exactly as an unknown tool name does. The channel
         restriction, the membership check, the body allow-list (a send's arguments are
@@ -19876,13 +19951,25 @@ components:
         carries `q`, `limit`, `cursor` and `channel` only (anything else is 400
         `dev_field_not_allowed`); and each token has its own search budget (429 with
         `Retry-After`) beside the member's.
-        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Four of
-        the amendment's new scopes (`dev:reactions:write`, `dev:dms:open`,
-        `dev:read-state:write`, `dev:members:read`) can be issued but open no route of
-        this table yet. Everything else is closed to a developer token: making, listing
-        or revoking developer tokens, passwords and sessions, approval decisions, work
-        spawns and permissions, structure changes, message edits, deletes, pins,
-        reactions and attachments, realtime subscriptions and every inbox write.
+        (L12) `POST …/dms` needs
+        `dev:dms:open` (amendment D22): the body is `memberId` alone (anything else is
+        400 `dev_field_not_allowed`, nothing stored); it spends the token's write budget;
+        a call that makes a room, restores an archived one or restores a left seat spends
+        the token's new-DM cap (10 an hour, 30 a day; over it, 429 with `Retry-After` and
+        nothing stored) and leaves one `dm.opened_via_dev` audit row naming the room and
+        the token; a call that finds an open room spends no cap and writes no row. (L19)
+        `GET …/roster` needs `dev:members:read` (amendment D28): the query is `kind` and
+        `limit` only; each row is `id`, `kind`, `displayName`, `handle`, `role`, and
+        for an agent `tagline`, `roleLabel`, `paused` — nothing else; suspended members
+        are never listed; each token has its own roster budget (10 a window). The alias
+        `…/members` stays closed.
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Two of
+        the amendment's new scopes (`dev:reactions:write`, `dev:read-state:write`) can be
+        issued but open no route of this table yet. Everything else is closed to a
+        developer token: making, listing or revoking developer tokens, passwords and
+        sessions, approval decisions, work spawns and permissions, structure changes,
+        message edits, deletes, pins, reactions and attachments, realtime subscriptions
+        and every inbox write.
 
 
         **The inbox (L7), decided field by field.** For a developer token
@@ -33282,7 +33369,7 @@ components:
     MessageRefStub:
       type: object
       additionalProperties: false
-      required: [id, role, kind]
+      required: [id, role, kind, ordinal]
       description: >
         Non-sensitive placeholder for a structured message reference (ADR-0226 D5, #6366). Carries
         no target id, name, excerpt, timestamp, or requester id.
@@ -33296,6 +33383,14 @@ components:
         kind:
           type: string
           enum: [message, channel]
+        ordinal:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: >
+            ADR-0226 증보 E3 (#7206). 0 is the origin row; 1 ~ 5 is the picked reference that a
+            `{{ref:N}}` marker outside code in an agent's body answers. A number with no meaning
+            outside its message.
 
     ResolvedMessageRef:
       type: object
@@ -33387,6 +33482,51 @@ components:
             items:
               $ref: "#/components/schemas/ResolvedMessageRef"
           description: Map from each requested message id to its viewer-resolved reference list (`[]` when unreadable, absent, deleted, below floor, ref-less, or switch off).
+
+    SentPlace:
+      type: object
+      additionalProperties: false
+      required: [state]
+      description: >
+        One 「보낸 곳」 card resolved for the viewer (ADR-0226 증보 E5, #7207) — the target fields of
+        `ResolvedMessageRef`, about the sent message. `hidden` carries `state` alone; `deleted`
+        adds `channelId`; `ready` carries the rest. Never a reference row id, a name or a URL.
+      properties:
+        state:
+          type: string
+          enum: [ready, deleted, hidden]
+        channelId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        rootId: {type: string, format: uuid}
+        authorMemberId: {type: string, format: uuid}
+        messageType:
+          type: string
+          enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
+        excerpt: {type: string, maxLength: 80}
+        createdAtMs: {type: integer, format: int64}
+
+    SentPlacesResponse:
+      type: object
+      additionalProperties: false
+      required: [sent]
+      properties:
+        sent:
+          type: object
+          description: Map from each requested message id to its sent places.
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [places, more]
+            properties:
+              places:
+                type: array
+                maxItems: 3
+                items: {$ref: "#/components/schemas/SentPlace"}
+              more:
+                type: integer
+                minimum: 0
+                description: Sent places beyond `places`, the ones the viewer cannot see included.
 
     QuotedMessage:
       type: object

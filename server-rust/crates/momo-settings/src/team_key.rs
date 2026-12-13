@@ -1,5 +1,5 @@
-//! Does the team AI key open? — one verdict for the api's seat-time record and the worker's turn
-//! gate (#6772).
+//! Does the team AI key open? — the worker's turn-gate verdict (#6772). The api's seat-time record
+//! no longer calls this (it would open the row); it uses `key_mask::team_key_opens_from_mask` (#7235).
 //!
 //! The worker decides a turn in three steps: open the stored `provider_link` singleton, resolve it
 //! against the env trio (`resolve_link`), and ask whether the resolved transport is configured. A

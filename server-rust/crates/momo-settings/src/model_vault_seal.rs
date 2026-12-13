@@ -1080,9 +1080,8 @@ pub fn verify_seal_request(
     {
         return Err(SealAuthError::Expired);
     }
-    if headers.installation_id != expected_installation_id {
-        return Err(SealAuthError::InstallationMismatch);
-    }
+    // #7235 (security review of #6665): compare the signature before the installation id, so an
+    // unauthenticated caller cannot learn which installation id this door expects.
     let provided = decode_hex_32(&headers.signature_hex).ok_or(SealAuthError::MalformedHeader)?;
     let mut req_key = hmac_sha256(auth_key.as_bytes(), REQ_SUBKEY_DOMAIN);
     let msg = request_signing_bytes(
@@ -1098,6 +1097,9 @@ pub fn verify_seal_request(
     scrub_bytes(&mut req_key);
     if !ct_eq_32(&expected, &provided) {
         return Err(SealAuthError::InvalidSignature);
+    }
+    if headers.installation_id != expected_installation_id {
+        return Err(SealAuthError::InstallationMismatch);
     }
     Ok(())
 }
@@ -1277,6 +1279,30 @@ mod tests {
                 now + 5,
             ),
             Err(SealAuthError::InstallationMismatch)
+        );
+        // #7235: a wrong key naming another installation is refused on its signature first, so
+        // the reply never tells an unauthenticated caller which installation id is expected.
+        let wrong_key_other_inst = sign_seal_request(
+            "a-different-internal-auth-key-of-32+chars",
+            "POST",
+            MODEL_VAULT_SEAL_PATH,
+            now,
+            now + 30,
+            &nonce,
+            INST_B,
+            body,
+        );
+        assert_eq!(
+            verify_seal_request(
+                AUTH_KEY,
+                INST_A,
+                "POST",
+                MODEL_VAULT_SEAL_PATH,
+                &wrong_key_other_inst,
+                body,
+                now + 5,
+            ),
+            Err(SealAuthError::InvalidSignature)
         );
 
         // Tampered body.
