@@ -42,6 +42,10 @@ use momo_webhook::{
     ParsedRawJson, PayloadError, RawJsonError, RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES,
     RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
+use momo_webhook::{
+    decide_signal_job_in_tx, ingress_gate, AddressGateState, AutomationStage, IngressGate,
+    IngressStatus, RemainingChecks, SignalAddress, SignalDispatch,
+};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
@@ -56,6 +60,8 @@ pub(crate) const UNKNOWN_INSTALLATION: &str = "webhook installation not found";
 const INVALID_AUTH: &str = "invalid webhook authentication";
 const TIMESTAMP_WINDOW: &str = "webhook timestamp is outside the replay window";
 const BODY_TOO_LARGE: &str = "webhook body exceeds 262144 bytes";
+/// A receive stop (`paused` / `revoked`) seen after authentication (ADR-0235 D2, #7175).
+const ADDRESS_NOT_RECEIVING: &str = "webhook address is not receiving";
 
 /// `audit_log.action` for a per-installation budget denial (ADR-0004 증보 4 D3).
 /// One row per burst; the conformance suite counts them.
@@ -349,6 +355,67 @@ fn release_rate_reservation_on_failure<T>(
     }
 }
 
+/// The address settings the receive gate reads (ADR-0235 D2). Nothing stores them yet (the address
+/// settings and the signal state land with #7082 / IN2), so every address answers the closed state:
+/// receiving, notify-only, no assigned agent — the post stands and no run is made, as before.
+fn address_gate_state(_target: &IngressTarget) -> AddressGateState {
+    AddressGateState {
+        ingress_status: IngressStatus::Active,
+        automation_paused: false,
+        assigned_agent_id: None,
+        automation_stage: AutomationStage::NotifyOnly,
+    }
+}
+
+/// The D4 checks nothing can answer yet. Closed, never assumed open: being under every ceiling
+/// is not a permission to run.
+const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
+    assignee_person_valid: false,
+    execution_site_confirmed: false,
+    switches_on: false,
+    group_idle: false,
+};
+
+/// ADR-0235 D4 (#7175): gate → address / agent lock → ceilings → remaining checks → one run, in the
+/// receive transaction, bound to the signal message (`agent_run.trigger_message_id`, the row the
+/// ceilings count). The run's `agent_job` (the mention path's payload, `wake_reason = signal`) is
+/// the next slice; while [`address_gate_state`] is closed this branch is never reached.
+async fn signal_run_in_tx(
+    conn: &mut momo_db::PgConnection,
+    at: SignalAddress,
+    signal_message_id: Uuid,
+    state: &AddressGateState,
+    remaining: RemainingChecks,
+) -> Result<SignalDispatch, momo_db::DbError> {
+    let dispatch = decide_signal_job_in_tx(conn, at, state, remaining).await?;
+    if let SignalDispatch::CreateRun {
+        agent_member_id,
+        max_steps,
+    } = dispatch
+    {
+        momo_agent::create_agent_run_in_tx(
+            conn,
+            at.workspace_id,
+            momo_agent::NewAgentRun {
+                channel_id: at.channel_id,
+                trigger: momo_agent::RunTrigger::Signal {
+                    message_id: signal_message_id,
+                    agent_member_id,
+                },
+                parent_run_id: None,
+                max_steps,
+                depth: 0,
+                input: json!({
+                    "wake_reason": "signal",
+                    "signal": { "address_id": at.address_id.to_string() },
+                }),
+            },
+        )
+        .await?;
+    }
+    Ok(dispatch)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn commit_ingress(
     conn: &mut momo_db::PgConnection,
@@ -377,6 +444,14 @@ async fn commit_ingress(
     {
         return Ok(Err(ApiError::not_found(
             "webhook channel is not provisioned",
+        )));
+    }
+    // ADR-0235 D2 · D4 (#7175): a receive stop writes nothing — no receipt, no post, no signal.
+    let gate_state = address_gate_state(target);
+    if ingress_gate(&gate_state) == IngressGate::Reject {
+        return Ok(Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            ADDRESS_NOT_RECEIVING,
         )));
     }
     // ADR-0229 R22 (#6971): the receipt and the message land together or not at all. The
@@ -513,6 +588,21 @@ async fn commit_ingress(
         )
         .await?;
     }
+
+    // The ground (post-only reason · held ceiling · closed check) goes to the signal state row
+    // once it exists (#7082); a failure here is an `Err`, so the post rolls back with it.
+    let _ground = signal_run_in_tx(
+        conn,
+        SignalAddress {
+            workspace_id,
+            address_id: target.installation_id,
+            channel_id: target.channel_id,
+        },
+        sent.message.id,
+        &gate_state,
+        UNANSWERED_CHECKS,
+    )
+    .await?;
 
     Ok(Ok(IngressOutcome::Fresh {
         receipt_id,
