@@ -156,6 +156,8 @@ export function useRestoredSession(): SessionLifecycle {
   // signed in (the boot budget opened the login screen meanwhile) leaves the
   // newer sign-in's screen alone (ADR-0227 I-2, #6176).
   const signIns = useRef(0);
+  // 전환의 복원(⑥ · ⑦)을 시작했고 아직 끝을 보지 않았다(#7173 착지 효과가 읽는다).
+  const switchRestoring = useRef(false);
 
   // 워크스페이스 전환 중(ADR-0227 D4 · #6657): 부팅 2.5초 예산 대신 새 칸의 접근 토큰
   // 복원(⑥)과 첫 내용(⑦ 레일 아래 채널 목록) 응답까지 기다린다. ⑥이 실패하면 앞 워크스페이스로
@@ -171,6 +173,7 @@ export function useRestoredSession(): SessionLifecycle {
     attempted.current = true;
     setSession(null);
     setStatus("restoring");
+    switchRestoring.current = true;
     void (async () => {
       // 「워크스페이스 추가」가 방금 받은 로그인으로 시작한 전환(#6849): 그 토큰이 이미 이 칸에 들어 있어
       // 회전을 한 번 더 하지 않는다. 첫 내용(⑦)은 다른 전환과 같이 기다린다.
@@ -223,6 +226,16 @@ export function useRestoredSession(): SessionLifecycle {
       cancelled = true;
     };
   }, [switchRequestId, switchTargetSlot]);
+
+  // 전환이 세션 없이 끝났는데 돌아갈 칸도 없으면(레일 메뉴의 로그아웃이 앞 칸을 지운 뒤 실패 · 느림 취소, #7173) 「복원 중」에
+  // 머물지 않고 로그인 화면으로 간다. 저장된 로그인이 남았으면 부팅과 같은 「서버에 닿지 못했어요 · 다시 시도」를 말한다.
+  useEffect(() => {
+    if (switchState.phase !== "idle" || !switchRestoring.current) return;
+    switchRestoring.current = false;
+    if (session !== null || peekRevertSession(getCurrentSlot()) !== null) return;
+    if (hasPersistedSession()) markBootUnreachableNotice();
+    setStatus("anonymous");
+  }, [switchState.phase, switchState.revertSeq, session]);
 
   // 실패 · 취소 복귀로 돌아온 앞 세션을 한 번 적용하고 소비한다.
   useEffect(() => {

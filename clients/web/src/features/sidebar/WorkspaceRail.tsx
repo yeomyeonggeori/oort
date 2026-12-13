@@ -25,6 +25,8 @@ import {
 } from "./workspaceRailModel";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { WorkspaceTileMenu, type WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
+import { isTileMenuSummonKey, summonTileMenu } from "./workspaceTileActions";
 
 // 앱 레일 (#3280 → #3334). 이 파일의 컴포넌트가 하나의 레일(56px)이다: 워크스페이스 타일과
 // 「+」, 아래 프로필. 펼친 동안 레일은 **워크스페이스 전용**이다(owner 2026-10-02): 목적지
@@ -54,6 +56,7 @@ export function WorkspaceRail({
   collapsed = false,
   marks,
   footer,
+  tileMenu,
 }: {
   // The tile draws the WORKSPACE (검수 피드백 #4a-1). It is a name-query object,
   // NOT a bare string, on purpose: a bare string is exactly what let the shell
@@ -87,6 +90,8 @@ export function WorkspaceRail({
   marks?: DestinationMarks;
   /** 아래 칸: 연결 상태 막대, 그리고 ⌘B 접힘일 때만 프로필 아바타(#3574). 펼친 동안 프로필은 목록 끝 줄이다. */
   footer?: ReactNode;
+  /** 타일 메뉴의 실행(#7173). 없으면 메뉴가 없다(전환 뼈대 화면). */
+  tileMenu?: WorkspaceTileMenuActions;
 }) {
   const formatMessage = useFormatMessage();
   const tile = workspaceRailTile(formatMessage, workspace, workspaceId);
@@ -135,6 +140,23 @@ export function WorkspaceRail({
     if (movedSlot !== null) setFocusedSlot(movedSlot);
   };
 
+  // 메뉴가 말하는 결과(「…의 서버 주소를 복사했어요」). 화면 밖 한 줄이라 레일의 자리를 바꾸지 않는다.
+  const [menuNotice, setMenuNotice] = useState("");
+  // 메뉴가 닫힌 뒤 초점: 그 타일, 로그아웃으로 사라졌으면 남은 로빙 타일(#7173).
+  const focusTileAfterMenu = (slot: number) => () => {
+    const pick = (late: boolean) => {
+      const list = tileListRef.current;
+      if (!list?.isConnected) return;
+      if (late && document.activeElement && document.activeElement !== document.body) return;
+      const target =
+        list.querySelector<HTMLElement>(`[data-workspace-slot="${slot}"]`) ??
+        list.querySelector<HTMLElement>('[data-workspace-tile][tabindex="0"]');
+      target?.focus({ preventScroll: true });
+    };
+    pick(false);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => pick(true));
+  };
+
   return (
     // 56px 레일 열 (`--spacing-rail`). 안쪽 nav 는 44px 타일만 감싸므로
     // 셸 게이트는 이 래퍼(`workspace-rail`)를 잰다 — nav 를 재면 44가 나온다.
@@ -162,9 +184,7 @@ export function WorkspaceRail({
             const isCurrent = item.current;
             const showAvatar = isCurrent && !item.switching && avatarDataUrl;
             const toneClass = avatarFillClass(item.workspaceId);
-            return (
-              <li key={item.slot}>
-                <Tooltip label={item.label} side="right">
+            const tileButton = (
                   <button
                     type="button"
                     tabIndex={item.slot === roveSlot ? 0 : -1}
@@ -180,13 +200,18 @@ export function WorkspaceRail({
                         : `workspace-tile-${item.slot}`
                     }
                     onFocus={() => setFocusedSlot(item.slot)}
-                    onClick={(event) =>
-                      onSelectSlot?.(item.slot, item.name, event.detail === 0)
-                    }
+                    onClick={(event) => {
+                      // 길게 눌러 메뉴를 연 손가락을 뗄 때의 클릭은 전환이 아니다(#7173 r1 M3): 그 순간 이 타일의 메뉴가 열려 있다.
+                      if (event.currentTarget.getAttribute("data-state") === "open") return;
+                      onSelectSlot?.(item.slot, item.name, event.detail === 0);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();
                         onSelectSlot?.(item.slot, item.name, true);
+                      } else if (tileMenu && isTileMenuSummonKey(event)) {
+                        event.preventDefault();
+                        summonTileMenu(event.currentTarget);
                       }
                     }}
                     className={cn(
@@ -214,6 +239,25 @@ export function WorkspaceRail({
                       item.initial
                     )}
                   </button>
+            );
+            return (
+              <li key={item.slot}>
+                <Tooltip label={item.label} side="right">
+                  {tileMenu ? (
+                    <WorkspaceTileMenu
+                      slot={item.slot}
+                      name={item.name}
+                      current={isCurrent && !item.switching}
+                      reauth={item.state === "reauth"}
+                      actions={tileMenu}
+                      onAnnounce={setMenuNotice}
+                      focusTile={focusTileAfterMenu(item.slot)}
+                    >
+                      {tileButton}
+                    </WorkspaceTileMenu>
+                  ) : (
+                    tileButton
+                  )}
                 </Tooltip>
               </li>
             );
@@ -229,6 +273,14 @@ export function WorkspaceRail({
           amber), and it carries `aria-current` so a screen reader knows which one
           is current without seeing the bar. */
       <Tooltip label={tile.label} side="right">
+        <WorkspaceTileMenu
+          slot={currentSlot}
+          name={workspace.name?.trim() || tile.label}
+          current
+          reauth={false}
+          actions={tileMenu}
+          onAnnounce={setMenuNotice}
+        >
         <span
           aria-current="true"
           aria-busy={tile.loading || undefined}
@@ -274,6 +326,7 @@ export function WorkspaceRail({
             tile.initial
           )}
         </span>
+        </WorkspaceTileMenu>
       </Tooltip>
       )}
 
@@ -302,6 +355,11 @@ export function WorkspaceRail({
           끊김이라는 무거운 상태는 사이드바 아래 연결 카드(접히면 셸의 위쪽 띠)가 별도로 덮는다.
           이 점은 사용자 프레즌스(가용성/away/dnd, ADR-0160 6b)가 아니다. */}
     </nav>
+      {tileMenu && (
+        <span role="status" aria-live="polite" className="sr-only" data-testid="workspace-tile-menu-notice">
+          {menuNotice}
+        </span>
+      )}
 
       {/* 접힘(⌘B)에서만: 위는 「어느 워크스페이스」, 아래는 「어디로」. 펼친 동안 목적지는
           목록 열에 있어 레일에는 구분선도 목적지도 없다(같은 줄을 두 곳에 두면 한 목적지가 두
