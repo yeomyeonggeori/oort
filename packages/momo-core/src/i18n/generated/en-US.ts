@@ -4961,6 +4961,12 @@ export const catalog: MessageCatalog = {
       "value": "This Mac is registered as a work host for another account or workspace."
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "This tool needs a sign-in for your work host. Sign in from the work host's own place."
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,

@@ -4620,6 +4620,12 @@ export const catalog: MessageCatalog = {
       "value": "이 맥은 다른 계정이나 워크스페이스의 작업 호스트로 등록돼 있어요."
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "이 도구는 실행 자리용 로그인이 필요해요. 실행 자리 전용 자리에서 로그인해 주세요."
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,

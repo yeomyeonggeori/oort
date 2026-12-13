@@ -775,6 +775,12 @@ export const catalog: MessageCatalog = {
       "value": "このMacは別のアカウントまたはワークスペースの作業ホストとして登録されています。"
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "このツールには作業ホスト用のログインが必要です。作業ホスト専用の場所でログインしてください。"
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,
