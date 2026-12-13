@@ -285,10 +285,10 @@ pub use huddle::{
 pub use identity::{
     active_workspace_role, can_observe_agent, clamp_roster_limit, get_member, get_workspace,
     is_active_agent, is_active_human_member, is_channel_member, list_workspace_roster,
-    list_workspace_roster_with_status, parse_roster_kind_filter, read_workspace_for_active_member,
-    resolve_member_signing_key, verify_password_login, Member, MemberKind, PasswordLogin,
-    RosterKindFilterInvalid, RosterMember, RosterStatusScope, Workspace, WorkspaceIdentity,
-    WorkspaceRead, WorkspaceRole, ROSTER_LIMIT_DEFAULT, ROSTER_LIMIT_MAX,
+    list_workspace_roster_with_status, members_visible_to_viewer_in_tx, parse_roster_kind_filter,
+    read_workspace_for_active_member, resolve_member_signing_key, verify_password_login, Member,
+    MemberKind, PasswordLogin, RosterKindFilterInvalid, RosterMember, RosterStatusScope, Workspace,
+    WorkspaceIdentity, WorkspaceRead, WorkspaceRole, ROSTER_LIMIT_DEFAULT, ROSTER_LIMIT_MAX,
 };
 pub use inbox::{
     clamp_inbox_limit, delete_read_inbox_items_in_tx, inbox_event_payload,
@@ -454,8 +454,9 @@ pub use scheduled::{
 };
 pub use search::{
     clamp_search_limit, decode_search_cursor, encode_search_cursor, literal_like_pattern,
-    normalize_query, search_messages, SearchCursor, SearchHit, SearchPage, SearchRequestInvalid,
-    SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MIN_CHARS,
+    normalize_query, search_messages, search_messages_within, SearchCursor, SearchHit, SearchPage,
+    SearchRequestInvalid, SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX,
+    SEARCH_QUERY_MIN_CHARS,
 };
 pub use self_media::{
     bytes_match_mime, canonical_origin, mint_for_attachment_in_tx,

@@ -13,6 +13,7 @@
 //! | `every_human_role_may_issue_by_default_and_only_owners_and_admins_under_admins` | R8(a): owner and admin → 201 and the card works; member and guest → 403 `dev_access_denied`, no row, a `policy_denied` denial row, and the same 403 for a wrong password (no password oracle for a refused role); the domain function refuses them too (`PolicyDenied`) when called directly; `GET dev-access` says who can create and who can manage all | the switch is not judged at issuance (route: the wrong-password case turns into `current_password_incorrect`; function: the direct call issues), member is admitted, the password is compared before the role |
 //! | `an_admin_demoted_to_member_is_refused_on_the_next_request_without_any_sweep` | R8(b): the demotion goes through the real role route, the card's row is **not** revoked, and its next request is 403 `dev_access_denied`; another admin's card still opens | the door stops judging the role on use |
 //! | `the_ladder_decides_who_may_revoke_whose_and_a_hidden_card_is_the_same_404_as_no_card` | R21(a): a member or guest asking about someone else's card (a card, a login lineage) gets the same status, body bytes and headers as for an id that does not exist, and the card stays live; admin → owner's card 403; admin → member's/guest's 200; owner → anyone's 200 and a repeat 200 with one audit row; another workspace's id 404 and untouched | the ladder check is dropped from `revoke`, "hidden" becomes a distinguishable answer, the owner/workspace predicate is lost |
+//! | `a_manager_ends_every_connection_of_one_member_at_once_and_only_down_the_ladder` | 증보 D25: `POST …/credentials/revoke-member` ends the member's cards, whole lineage and waiting code in one call (each opened before, each 401 after); member, guest, a card, admin → owner, self and another workspace's session are refused and end nothing; a repeat is 200 with zeros and one audit row of counts only | the ladder or the self check is dropped, the sweep misses a form, the audit row is per call or carries a name |
 //! | `only_owners_and_admins_may_list_everyones_credentials` | R21(b): `?scope=all` → 403 for member and guest, 200 with everyone's cards for owner and admin; the default list is the caller's own; a revoked card leaves the list | the role check of `list` is dropped, the default list widens |
 //! | `a_developer_token_logs_out_only_itself` | R21(c): `DELETE …/dev-access/self` ends the calling card (or the calling access token's whole lineage) and nothing else of the member — not their other cards or lineages, not their app session, not another member's — even when it is handed another id; a person's session gets 403 `dev_credential_required` | the logout takes an id, sweeps the member, or stops at one half of the lineage |
 //! | `an_agent_member_never_holds_a_developer_token_the_function_and_the_trigger_each_refuse` | R21(d), R8(a): `issue_dev_card_in_tx` answers `NotHuman` for an agent member under both policies; a direct INSERT of a `dev` row for an agent is refused by the trigger (and the same INSERT for a human goes in); an agent's REST bearer cannot use the issuing route | the function accepts an agent member (alone: the function assertion is red), the trigger is dropped (alone: the INSERT assertion is red) |
@@ -1665,6 +1666,188 @@ async fn the_ladder_decides_who_may_revoke_whose_and_a_hidden_card_is_the_same_4
         .await;
     expect_status(&real, 200, "the other workspace's owner revokes it");
     assert_eq!(real.json()["revokedNow"], true);
+}
+
+// ---------------------------------------------------------------------------
+// 증보 D25 — 「이 멤버의 연결 모두 끊기」
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#7165)"]
+async fn a_manager_ends_every_connection_of_one_member_at_once_and_only_down_the_ladder() {
+    let _guard = test_lock().await;
+    let world = World::boot().await;
+    let w = &world;
+    let owner = w.person("owner", "이도현").await;
+    let admin = w.person("admin", "박서연").await;
+    let target = w.person("admin", "최민수").await;
+    let guest = w.person("admin", "정하윤").await;
+    let bystander = w.person("member", "한지우").await;
+    let c_owner = w.card_by_function(owner.id, "이도현의 카드").await;
+    let c_admin = w.card_by_function(admin.id, "박서연의 카드").await;
+    let cards = [
+        w.card_by_function(target.id, "최민수 카드 1").await,
+        w.card_by_function(target.id, "최민수 카드 2").await,
+    ];
+    let lineage = w.login_by_function(target.id, "최민수의 oort CLI").await;
+    let c_guest = w.card_by_function(guest.id, "정하윤의 카드").await;
+    w.set_role(target.id, "member").await;
+    w.set_role(guest.id, "guest").await;
+    sqlx::query(
+        "INSERT INTO dev_login_authorization (workspace_id, member_id, request_nonce, client_id, \
+            redirect_uri, resource, requested_scopes, approved_scopes, code_challenge, \
+            code_challenge_method, status, code_hash, code_expires_at) \
+         VALUES ($1, $2, gen_random_uuid(), 'oort-cli', 'http://127.0.0.1:24680/callback', \
+            'https://example.test/v1/mcp/me', ARRAY['dev:identity']::text[], \
+            ARRAY['dev:identity']::text[], 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', \
+            'S256', 'approved', digest('pending-code', 'sha256'), now() + interval '60 seconds')",
+    )
+    .bind(w.workspace)
+    .bind(target.id)
+    .execute(&w.su)
+    .await
+    .expect("seed a code not yet exchanged");
+    let pending_status = || async {
+        sqlx::query_scalar::<_, String>(
+            "SELECT status FROM dev_login_authorization WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(w.workspace)
+        .bind(target.id)
+        .fetch_one(&w.su)
+        .await
+        .expect("read the code")
+    };
+    let sweep = |bearer: String, workspace: Uuid, member: Uuid| async move {
+        let path = dev_path(workspace, "/credentials/revoke-member");
+        w.send(
+            Method::POST,
+            &path,
+            &bearer,
+            Some(json!({"memberId": member})),
+        )
+        .await
+    };
+    let opens = |secrets: Vec<String>, status: u16, what: &'static str| async move {
+        for secret in secrets {
+            expect_status(&w.whoami(&secret).await, status, what);
+        }
+    };
+    let target_secrets = vec![
+        cards[0].secret.clone(),
+        cards[1].secret.clone(),
+        lineage.access.clone(),
+    ];
+    opens(
+        target_secrets.clone(),
+        200,
+        "before: every connection opens (the control)",
+    )
+    .await;
+
+    // Refused: a member or guest caller, a developer card, an admin reaching up, anyone on self,
+    // and another workspace's session on this workspace's path. Nothing ends.
+    let other_ws = seed_workspace(&w.su).await;
+    let other_owner = w
+        .person_in(other_ws, "owner", "이도현", Some(PASSWORD))
+        .await;
+    for (bearer, member, what) in [
+        (&bystander.jwt, target.id, "member → member"),
+        (&guest.jwt, target.id, "guest → member"),
+        (&admin.jwt, owner.id, "admin → owner"),
+        (&owner.jwt, owner.id, "owner → self"),
+        (&admin.jwt, admin.id, "admin → self"),
+        (
+            &other_owner.jwt,
+            target.id,
+            "another workspace's owner on this path",
+        ),
+    ] {
+        expect_status(&sweep(bearer.clone(), w.workspace, member).await, 403, what);
+    }
+    let by_card = sweep(c_owner.secret.clone(), w.workspace, target.id).await;
+    expect_code(&by_card, 403, "dev_route_not_allowed", "a developer card");
+    // … on its own path, another workspace's owner naming this member ends nothing here.
+    let foreign = sweep(other_owner.jwt.clone(), other_ws, target.id).await;
+    expect_status(&foreign, 200, "another workspace's owner, own path");
+    assert_eq!(foreign.json()["revokedTokens"], 0);
+    opens(
+        target_secrets.clone(),
+        200,
+        "a refused call ended a connection",
+    )
+    .await;
+    opens(
+        vec![c_owner.secret.clone()],
+        200,
+        "the owner's card after admin → owner",
+    )
+    .await;
+    assert_eq!(pending_status().await, "approved");
+
+    // Down the ladder: every card, the whole lineage and the waiting code, in one call.
+    let swept = sweep(admin.jwt.clone(), w.workspace, target.id).await;
+    expect_status(&swept, 200, "admin → member");
+    let counts =
+        json!({"memberId": target.id.to_string(), "revokedTokens": 4, "revokedPendingLogins": 1});
+    assert_eq!(swept.json(), counts);
+    opens(target_secrets.clone(), 401, "a connection after the sweep").await;
+    assert_eq!(
+        w.live_lineage_rows(w.workspace, lineage.session_id).await,
+        0
+    );
+    assert_eq!(pending_status().await, "revoked");
+    opens(
+        vec![c_admin.secret.clone(), c_guest.secret.clone()],
+        200,
+        "someone else's card",
+    )
+    .await;
+    expect_status(
+        &w.policy(&target.jwt).await,
+        200,
+        "the member's app session is not a connection",
+    );
+
+    // A repeat ends nothing, says so, and writes no second row.
+    let again = sweep(owner.jwt.clone(), w.workspace, target.id).await;
+    expect_status(&again, 200, "the same sweep again");
+    assert_eq!(again.json()["revokedTokens"], 0);
+    assert_eq!(again.json()["revokedPendingLogins"], 0);
+    let rows = w.audit("dev_token.member_revoked").await;
+    assert_eq!(rows.len(), 1, "one row, not one per call");
+    assert_eq!(
+        (rows[0].actor, rows[0].subject),
+        (Some(admin.id), Some(target.id))
+    );
+    assert_eq!(
+        rows[0].detail,
+        json!({"schema": "momo.dev_token.member_revoked.v1", "tokens": 4, "pending_logins": 1}),
+        "counts only: no name, no credential id"
+    );
+    let log = w.audit_text().await;
+    for secret in &target_secrets {
+        assert_eq!(
+            leaked_piece(&log, secret),
+            None,
+            "a secret in the audit log"
+        );
+    }
+    assert!(
+        !log.contains("최민수 카드"),
+        "a connection's name in the audit log"
+    );
+
+    // The rest of the ladder: admin → guest, owner → admin.
+    let to_guest = sweep(admin.jwt.clone(), w.workspace, guest.id).await;
+    assert_eq!(to_guest.json()["revokedTokens"], 1, "admin → guest");
+    let to_admin = sweep(owner.jwt.clone(), w.workspace, admin.id).await;
+    assert_eq!(to_admin.json()["revokedTokens"], 1, "owner → admin");
+    opens(
+        vec![c_guest.secret.clone(), c_admin.secret.clone()],
+        401,
+        "after the sweep",
+    )
+    .await;
 }
 
 // ---------------------------------------------------------------------------
