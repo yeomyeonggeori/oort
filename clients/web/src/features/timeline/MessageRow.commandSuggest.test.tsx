@@ -30,7 +30,7 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { detectLocalHarnesses } from "@/lib/tauri";
 import { MemoryRouter } from "react-router-dom";
 import { AiConnectCard, AiConnectSuggestion } from "@/features/chat/AiConnectCard";
-import { CommandSuggestSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
+import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot, type ExternalConnectSlotProps } from "./commandSuggestSlot";
 import { readDraft, writeDraft } from "@/features/chat/draftStore";
 import { MessageRow, type MessageRowActions } from "./MessageRow";
 import { ThreadComposer } from "./ThreadComposer";
@@ -442,6 +442,31 @@ describe("본문 폴백 — 카드를 세울 근거가 없다", () => {
     await until(host, "ai-suggest");
     expect(host.querySelector("img[src='x']")).toBeNull();
     expect(host.textContent).not.toContain("onerror");
+  });
+});
+
+describe("코메토 카드 「바깥 에이전트 연결」의 자리 (#7240, 시안 E-4a · E-4d)", () => {
+  const EXTERNAL = { v: 1, command_id: "agent.external.connect", args: {}, for_member_id: REQUESTER };
+  const Stub = (props: ExternalConnectSlotProps) =>
+    createElement("p", { "data-testid": "external-slot" }, props.suggestion.forMemberId);
+  const withSlot = (message: Message) =>
+    mount(
+      createElement(ExternalConnectSlot.Provider, { value: Stub },
+        createElement(CommandSuggestSlot.Provider, { value: AiConnectSuggestion }, rowElement(message, REQUESTER))),
+      REQUESTER
+    );
+
+  it("자리를 건넨 표면에서 바깥 연결 제안은 그 자리로 가고, AI 연결 카드는 서지 않는다", async () => {
+    const host = withSlot(suggestion(EXTERNAL));
+    expect((await until(host, "external-slot")).textContent).toBe(REQUESTER);
+    expect(q(host, "ai-suggest")).toBeNull();
+    expect(host.textContent).toContain(BODY);
+  });
+
+  it("AI 연결 제안은 바깥 연결 자리로 가지 않는다", async () => {
+    const host = withSlot(suggestion(G3));
+    await until(host, "ai-suggest");
+    expect(q(host, "external-slot")).toBeNull();
   });
 });
 
