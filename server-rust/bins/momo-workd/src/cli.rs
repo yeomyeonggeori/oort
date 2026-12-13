@@ -845,6 +845,7 @@ pub async fn run(
             max_sessions: config.max_sessions,
             permission_wait: crate::session::DEFAULT_PERMISSION_WAIT,
             codex,
+            grok_pin: crate::policy::GROK_PIN,
             state_folder: state_folder(&config),
             folders: Some(folder_book.clone()),
         },

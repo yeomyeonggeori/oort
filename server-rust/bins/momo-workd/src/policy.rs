@@ -190,6 +190,15 @@ pub enum Refusal {
     DeviceNonceReplayed,
     /// The host's trust state could not be read or written; refused closed.
     DeviceTrustUnavailable,
+    /// ADR-0188 §8.14 X7 3: this host build carries no measured pin for the
+    /// tool's kind, so the kind is closed (default off). No process starts.
+    ToolNotMeasured,
+    /// ADR-0188 §8.14 C11: the tool reports a version its measurement did not
+    /// cover — it needs measuring again before it opens.
+    ToolVersionUnverified,
+    /// ADR-0188 §8.14 C5: the tool's host-only home or temp folder is not the
+    /// owner's alone, or lies inside (or around) the allowed folder.
+    ToolHomeRefused,
 }
 
 impl Refusal {
@@ -248,6 +257,9 @@ impl Refusal {
             Self::DeviceSignatureExpired => "device_signature_expired",
             Self::DeviceNonceReplayed => "device_nonce_replayed",
             Self::DeviceTrustUnavailable => "device_trust_unavailable",
+            Self::ToolNotMeasured => "tool_not_measured",
+            Self::ToolVersionUnverified => "tool_version_unverified",
+            Self::ToolHomeRefused => "tool_home_refused",
         }
     }
 }
@@ -267,35 +279,70 @@ pub enum AdapterKind {
     Claude,
     /// Codex through its ACP adapter.
     Codex,
+    /// Grok Build, which speaks ACP itself (ADR-0188 §8.14 X1). Opens only
+    /// on a measured pin ([`GROK_PIN`]); until then every spawn is refused.
+    Grok,
 }
+
+/// What a session of one kind must show before it runs: its `initialize`
+/// name (C1), the versions it may report (C11; `None`: not pinned) and the
+/// one permission mode it may be in (C3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Expect {
+    pub agent_name: &'static str,
+    pub versions: Option<&'static [&'static str]>,
+    pub fixed_mode: &'static str,
+}
+
+/// ADR-0188 §8.14 X7 3 — a tool kind's measured pin (칸 실-1): C1 name, C11
+/// versions, X2 fixed argument line and C3 fixed mode. Only the host build
+/// carries it; no configuration or server value fills it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeasuredPin {
+    pub agent_name: &'static str,
+    pub versions: &'static [&'static str],
+    pub args: &'static [&'static str],
+    pub fixed_mode: &'static str,
+}
+
+/// Grok Build's pin: empty until ADR-0188 §8.14 X3 carries its measured
+/// values. While it is empty the `grok` kind is closed.
+pub const GROK_PIN: Option<MeasuredPin> = None;
 
 /// Codex's session preset the host fixes (`codex-acp` `AgentMode.ReadOnly`,
 /// "Ask for approval": approvals on request, reviewed by the user).
 pub const CODEX_FIXED_MODE: &str = "read-only";
 
 impl AdapterKind {
-    /// The name the adapter gives in its `initialize` answer
-    /// (`agentInfo.name`, measured). The host checks it before `session/new`,
-    /// so an allowlist entry labelled `claude` that starts codex-acp is
-    /// stopped before codex-acp trusts the folder (#2607 N-9).
-    pub fn agent_name(self) -> &'static str {
-        match self {
-            Self::Claude => "@agentclientprotocol/claude-agent-acp",
-            Self::Codex => "@agentclientprotocol/codex-acp",
-        }
-    }
-
-    /// The one permission mode a remote session may be in: another mode at
+    /// [`Expect`] for this kind. The name is the one the adapter gives in its
+    /// `initialize` answer (`agentInfo.name`, measured), checked before
+    /// `session/new`, so an allowlist entry labelled `claude` that starts
+    /// codex-acp is stopped before codex-acp trusts the folder (#2607 N-9).
+    /// The mode is the only one a remote session may be in: another mode at
     /// start is corrected before the first prompt (and confirmed) or the
-    /// session is refused; leaving it later closes the session.
-    pub fn fixed_mode(self) -> &'static str {
-        match self {
+    /// session is refused; leaving it later closes the session. A kind
+    /// without its pin is refused (ADR-0188 §8.14 X7 3).
+    pub fn expect(self, grok: Option<MeasuredPin>) -> Result<Expect, Refusal> {
+        let (agent_name, fixed_mode) = match self {
             // Claude Code's `default` ("Manual"): every edit and every command
             // outside its built-in read-only set asks (ADR-0188 §8.3).
-            Self::Claude => "default",
+            Self::Claude => ("@agentclientprotocol/claude-agent-acp", "default"),
             // Not `agent` (auto-review) and not `agent-full-access` (never asks).
-            Self::Codex => CODEX_FIXED_MODE,
-        }
+            Self::Codex => ("@agentclientprotocol/codex-acp", CODEX_FIXED_MODE),
+            Self::Grok => {
+                let pin = grok.ok_or(Refusal::ToolNotMeasured)?;
+                return Ok(Expect {
+                    agent_name: pin.agent_name,
+                    versions: Some(pin.versions),
+                    fixed_mode: pin.fixed_mode,
+                });
+            }
+        };
+        Ok(Expect {
+            agent_name,
+            versions: None,
+            fixed_mode,
+        })
     }
 
     /// Environment the host sets on the adapter so project hooks, MCP servers
@@ -305,6 +352,13 @@ impl AdapterKind {
     pub fn isolation_env(self, codex: &CodexHome) -> Vec<(String, String)> {
         match self {
             Self::Claude => Vec::new(),
+            // ADR-0188 §8.14 C5 · C13: a host-only HOME, so neither the owner's
+            // `~/.grok` nor their shell startup files are read. Not yet measured
+            // (#7212): the measurement confirms it with the pin.
+            Self::Grok => vec![
+                ("HOME".to_string(), codex.grok_home.display().to_string()),
+                ("TMPDIR".to_string(), codex.grok_tmp.display().to_string()),
+            ],
             Self::Codex => vec![
                 // The host's own Codex home: the owner's `~/.codex` (its MCP
                 // servers, rules, hooks, plugins, instructions) is never read.
@@ -392,7 +446,7 @@ impl AdapterKind {
                     }
                 }
             })),
-            Self::Codex => None,
+            Self::Codex | Self::Grok => None,
         }
     }
 }
@@ -551,9 +605,12 @@ pub fn launch_spec(
 /// Claude's project settings are switched off by `settingSources: []`, so
 /// nothing is refused for it here.
 pub fn check_project_config(adapter: AdapterKind, cwd: &Path) -> Result<(), Refusal> {
-    if adapter != AdapterKind::Codex {
-        return Ok(());
-    }
+    let names: &[&str] = match adapter {
+        AdapterKind::Claude => return Ok(()),
+        AdapterKind::Codex => &[".codex"],
+        // ADR-0188 §8.14 C4: the project files Grok Build reads MCP servers from.
+        AdapterKind::Grok => &[".grok", ".mcp.json", ".cursor/mcp.json"],
+    };
     // The directories codex reads project layers from: `cwd` and its parents up
     // to the repository root (only `cwd` when there is no repository).
     let mut chain: Vec<PathBuf> = Vec::new();
@@ -569,7 +626,7 @@ pub fn check_project_config(adapter: AdapterKind, cwd: &Path) -> Result<(), Refu
         chain.truncate(1);
     }
     for directory in chain {
-        if directory.join(".codex").exists() {
+        if names.iter().any(|name| directory.join(name).exists()) {
             return Err(Refusal::ProjectConfigRefused);
         }
     }
@@ -800,6 +857,10 @@ pub struct CodexHome {
     /// ([`codex_home_config`]). `None` when the host was started without an
     /// absolute `HOME`: its commands then keep `user_home`.
     pub owner_home: Option<PathBuf>,
+    /// ADR-0188 §8.14 C5: Grok Build's host-only `HOME` (its sign-in lives
+    /// there, made once by the owner) and `TMPDIR`.
+    pub grok_home: PathBuf,
+    pub grok_tmp: PathBuf,
 }
 
 impl CodexHome {
@@ -810,6 +871,8 @@ impl CodexHome {
             tmp: folder.join("codex-tmp"),
             user_home: folder.join("codex-user-home"),
             owner_home: None,
+            grok_home: folder.join("grok-home"),
+            grok_tmp: folder.join("grok-tmp"),
         }
     }
 
@@ -936,6 +999,20 @@ pub fn prepare_codex_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> 
     }
 }
 
+/// ADR-0188 §8.14 C5, before every Grok Build session: its host-only `HOME`
+/// and temp folder exist, are the owner's alone (`0700`) and neither lies
+/// inside the allowed folder nor holds it. The host never copies a sign-in.
+pub fn prepare_grok_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> {
+    for folder in [&codex.grok_home, &codex.grok_tmp] {
+        private_dir(folder).map_err(|_| Refusal::ToolHomeRefused)?;
+        let folder = std::fs::canonicalize(folder).map_err(|_| Refusal::ToolHomeRefused)?;
+        if folder.starts_with(cwd) || cwd.starts_with(&folder) {
+            return Err(Refusal::ToolHomeRefused);
+        }
+    }
+    Ok(())
+}
+
 /// `session/new` params: the resolved folder, **no** MCP servers, and the
 /// adapter's isolation `_meta` when it has one.
 pub fn session_new_params(adapter: AdapterKind, cwd: &Path) -> Value {
@@ -999,13 +1076,66 @@ pub fn is_forbidden_launch_argument(argument: &str) -> bool {
     const SHORT_FLAGS: &[&str] = &["-a", "-c", "-s", "-p"];
     let lowered = argument.to_ascii_lowercase();
     NEEDLES.iter().any(|needle| lowered.contains(needle))
-        || FLAGS.iter().any(|flag| {
-            lowered == *flag
-                || lowered
-                    .strip_prefix(flag)
-                    .is_some_and(|rest| rest.starts_with('='))
-        })
+        || FLAGS
+            .iter()
+            .copied()
+            .chain(TOOL_FLAGS.split(' '))
+            .any(|flag| {
+                lowered == *flag
+                    || lowered
+                        .strip_prefix(flag)
+                        .is_some_and(|rest| rest.starts_with('='))
+            })
         || SHORT_FLAGS.iter().any(|flag| lowered.starts_with(flag))
+}
+
+/// ADR-0188 §8.14 X2's flags, matched whole (or `--flag=…`) by
+/// [`is_forbidden_launch_argument`], so `--no-leader` is not `--leader`.
+const TOOL_FLAGS: &str = "--always-approve --plugin-dir --leader --agent-profile \
+    --xai-api-base-url --cli-chat-proxy-base-url --grok-ws-url --grok-ws-origin --ide-mcp-port \
+    --cloud_code_endpoint --use_stubby_auth --is_google3_workspace --remote-control \
+    --remote-agent --print --single --mode=auto --mode=accept-edits";
+
+/// X1 · X2: the one-shot, relay, server and remote verbs and the never-asking
+/// modes, as whole words — refused on a Grok line (`auto` stays a Claude word).
+const GROK_WORDS: &str = "headless serve leader trace remote-control mic-serve auto accept-edits";
+
+/// [`is_forbidden_launch_argument`], and for a Grok line its words too.
+pub fn is_forbidden_for(adapter: AdapterKind, argument: &str) -> bool {
+    let word = argument.to_ascii_lowercase();
+    let grok_word = adapter == AdapterKind::Grok && GROK_WORDS.split(' ').any(|w| w == word);
+    grok_word || is_forbidden_launch_argument(argument)
+}
+
+/// ADR-0188 §8.14 X2: a pinned kind's argument line is its pin's line byte for
+/// byte, count and order included — so an argument on neither the pin nor
+/// the deny list is refused too. Claude and Codex keep the owner's arguments
+/// under the deny list; a kind with an empty pin is refused at spawn.
+pub fn check_pinned_args(
+    adapter: AdapterKind,
+    args: &[String],
+    grok: Option<MeasuredPin>,
+) -> Result<(), Refusal> {
+    let pin = match (adapter, grok) {
+        (AdapterKind::Grok, Some(pin)) => pin,
+        _ => return Ok(()),
+    };
+    let same = args.iter().map(String::as_str).eq(pin.args.iter().copied());
+    if same {
+        Ok(())
+    } else {
+        Err(Refusal::ToolNotAllowlisted)
+    }
+}
+
+/// ADR-0188 §8.14 C11: a pinned version list admits only what it names
+/// (`agentInfo.version`, exact). Read with the name, before `session/new`.
+pub fn check_version(expect: &Expect, reported: Option<&str>) -> Result<(), Refusal> {
+    match (expect.versions, reported) {
+        (None, _) => Ok(()),
+        (Some(versions), Some(version)) if versions.contains(&version) => Ok(()),
+        _ => Err(Refusal::ToolVersionUnverified),
+    }
 }
 
 /// `^[a-z0-9][a-z0-9._-]{1,63}$` — the server's work tool key.
@@ -1082,16 +1212,13 @@ pub enum ModeAtOpen {
 /// is the `session/new` result's `modes` object. An adapter that does not
 /// report a mode cannot prove which one it is in, so it is refused — the host
 /// does not guess.
-pub fn check_session_modes(
-    adapter: AdapterKind,
-    modes: Option<&Value>,
-) -> Result<ModeAtOpen, Refusal> {
+pub fn check_session_modes(fixed: &str, modes: Option<&Value>) -> Result<ModeAtOpen, Refusal> {
     let modes = modes.ok_or(Refusal::PermissionModeRefused)?;
     let current = modes
         .get("currentModeId")
         .and_then(Value::as_str)
         .ok_or(Refusal::PermissionModeRefused)?;
-    if current == adapter.fixed_mode() {
+    if current == fixed {
         return Ok(ModeAtOpen::Fixed);
     }
     let offered = modes
@@ -1100,7 +1227,7 @@ pub fn check_session_modes(
         .is_some_and(|available| {
             available
                 .iter()
-                .any(|mode| mode.get("id").and_then(Value::as_str) == Some(adapter.fixed_mode()))
+                .any(|mode| mode.get("id").and_then(Value::as_str) == Some(fixed))
         });
     if offered {
         Ok(ModeAtOpen::Correct)
@@ -1113,17 +1240,17 @@ pub fn check_session_modes(
 /// after accepting `session/set_mode` (`current_mode_update`, or the `mode`
 /// config option): its answer alone is not a report of the mode it is in.
 /// `reported` is the last mode the agent reported.
-pub fn check_mode_confirmed(adapter: AdapterKind, reported: Option<&str>) -> Result<(), Refusal> {
+pub fn check_mode_confirmed(fixed: &str, reported: Option<&str>) -> Result<(), Refusal> {
     match reported {
-        Some(mode) if mode == adapter.fixed_mode() => Ok(()),
+        Some(mode) if mode == fixed => Ok(()),
         _ => Err(Refusal::PermissionModeRefused),
     }
 }
 
 /// ADR-0188 D6: a mid-session mode change away from the fixed mode closes the
 /// remote path.
-pub fn check_mode_update(adapter: AdapterKind, mode: &str) -> Result<(), Refusal> {
-    if mode == adapter.fixed_mode() {
+pub fn check_mode_update(fixed: &str, mode: &str) -> Result<(), Refusal> {
+    if mode == fixed {
         Ok(())
     } else {
         Err(Refusal::PermissionModeRefused)
@@ -1297,7 +1424,7 @@ mod tests {
         };
         let claude = ["default", "acceptEdits", "plan", "auto"];
         assert_eq!(
-            check_session_modes(AdapterKind::Claude, Some(&offering("default", &claude))),
+            check_session_modes("default", Some(&offering("default", &claude))),
             Ok(ModeAtOpen::Fixed)
         );
         for mode in [
@@ -1308,47 +1435,44 @@ mod tests {
             "auto",
         ] {
             assert_eq!(
-                check_session_modes(AdapterKind::Claude, Some(&offering(mode, &claude))),
+                check_session_modes("default", Some(&offering(mode, &claude))),
                 Ok(ModeAtOpen::Correct),
                 "{mode} is corrected before the first prompt"
             );
             assert_eq!(
-                check_session_modes(AdapterKind::Claude, Some(&offering(mode, &["plan", mode]))),
+                check_session_modes("default", Some(&offering(mode, &["plan", mode]))),
                 Err(Refusal::PermissionModeRefused),
                 "{mode}: the fixed mode is not on offer, so nothing to correct to"
             );
         }
         assert_eq!(
             check_session_modes(
-                AdapterKind::Codex,
+                CODEX_FIXED_MODE,
                 Some(&offering("agent", &["read-only", "agent"]))
             ),
             Ok(ModeAtOpen::Correct)
         );
         assert_eq!(
-            check_session_modes(AdapterKind::Claude, None),
+            check_session_modes("default", None),
             Err(Refusal::PermissionModeRefused),
             "no reported mode is not proof of a safe mode"
         );
         assert_eq!(
-            check_session_modes(AdapterKind::Claude, Some(&json!({"availableModes": []}))),
+            check_session_modes("default", Some(&json!({"availableModes": []}))),
             Err(Refusal::PermissionModeRefused)
         );
         // The correction counts only on the agent's own report.
-        assert_eq!(
-            check_mode_confirmed(AdapterKind::Claude, Some("default")),
-            Ok(())
-        );
+        assert_eq!(check_mode_confirmed("default", Some("default")), Ok(()));
         for reported in [None, Some("auto"), Some("acceptEdits"), Some("")] {
             assert_eq!(
-                check_mode_confirmed(AdapterKind::Claude, reported),
+                check_mode_confirmed("default", reported),
                 Err(Refusal::PermissionModeRefused),
                 "{reported:?}"
             );
         }
-        assert_eq!(check_mode_update(AdapterKind::Claude, "default"), Ok(()));
+        assert_eq!(check_mode_update("default", "default"), Ok(()));
         assert_eq!(
-            check_mode_update(AdapterKind::Claude, "bypassPermissions"),
+            check_mode_update("default", "bypassPermissions"),
             Err(Refusal::PermissionModeRefused)
         );
     }
@@ -2253,6 +2377,105 @@ mod tests {
         ] {
             assert!(!is_forbidden_launch_argument(argument), "{argument}");
         }
+    }
+
+    /// A test pin (X2's proposed line); the product pin is empty.
+    const TEST_PIN: MeasuredPin = MeasuredPin {
+        agent_name: "grok-test",
+        versions: &["1.0.13"],
+        args: &["agent", "--no-leader", "stdio"],
+        fixed_mode: "ask",
+    };
+
+    #[test]
+    fn a_grok_line_is_its_measured_pin_byte_for_byte() {
+        let refused = Err(Refusal::ToolNotMeasured);
+        assert_eq!(
+            AdapterKind::Grok.expect(GROK_PIN),
+            refused,
+            "nothing measured yet"
+        );
+        let pinned = AdapterKind::Grok.expect(Some(TEST_PIN)).unwrap();
+        assert_eq!((pinned.agent_name, pinned.fixed_mode), ("grok-test", "ask"));
+        assert_eq!(check_version(&pinned, Some("1.0.13")), Ok(()));
+        for reported in [Some("1.0.14"), Some("1.0.13 "), None] {
+            let refused = Err(Refusal::ToolVersionUnverified);
+            assert_eq!(check_version(&pinned, reported), refused, "{reported:?}");
+        }
+        let line = |text: &str| text.split(' ').map(str::to_string).collect::<Vec<_>>();
+        let pin = Some(TEST_PIN);
+        let fixed = line("agent --no-leader stdio");
+        assert_eq!(check_pinned_args(AdapterKind::Grok, &fixed, pin), Ok(()));
+        for other in [
+            "agent --no-leader stdio --leader-socket=/s",
+            "agent stdio --no-leader",
+            "agent --no-leader",
+        ] {
+            let refused = Err(Refusal::ToolNotAllowlisted);
+            assert_eq!(
+                check_pinned_args(AdapterKind::Grok, &line(other), pin),
+                refused,
+                "{other}"
+            );
+        }
+        // The owner's own line stays the Claude and Codex shape.
+        assert_eq!(
+            check_pinned_args(AdapterKind::Codex, &line("--x"), pin),
+            Ok(())
+        );
+        let refused = "--always-approve --leader --plugin-dir=/x --grok-ws-url --remote-control \
+            --single --print --mode=auto -p serve headless leader AUTO accept-edits";
+        for argument in refused.split(' ') {
+            assert!(is_forbidden_for(AdapterKind::Grok, argument), "{argument}");
+        }
+        for argument in fixed {
+            assert!(
+                !is_forbidden_for(AdapterKind::Grok, &argument),
+                "{argument}"
+            );
+        }
+        assert!(!is_forbidden_for(AdapterKind::Claude, "auto"));
+    }
+
+    #[test]
+    fn a_grok_session_gets_a_host_home_and_no_key_from_the_host() {
+        let codex = codex_fixture();
+        let mut env = host_environment();
+        for key in ["XAI_API_KEY", "GROK_API_KEY", "GROK_SANDBOX"] {
+            env.push((key.to_string(), "zz-fake".to_string()));
+        }
+        let spec = launch_spec(
+            &entry(AdapterKind::Grok),
+            Path::new("/w"),
+            env,
+            &codex,
+            None,
+        );
+        let home = ("HOME".to_string(), codex.grok_home.display().to_string());
+        let tmp = ("TMPDIR".to_string(), codex.grok_tmp.display().to_string());
+        assert!(spec.env.contains(&home) && spec.env.contains(&tmp));
+        let mut passed: Vec<&str> = spec.env.iter().map(|(key, _)| key.as_str()).collect();
+        passed.sort_unstable();
+        let allowlist = [
+            "HOME", "LANG", "LC_CTYPE", "LOGNAME", "PATH", "SHELL", "TERM", "TMPDIR", "USER",
+        ];
+        assert_eq!(passed, allowlist);
+
+        let repo = scratch("grok-repo");
+        assert_eq!(check_project_config(AdapterKind::Grok, &repo), Ok(()));
+        std::fs::write(repo.join(".mcp.json"), "{}").unwrap();
+        let refused = Err(Refusal::ProjectConfigRefused);
+        assert_eq!(check_project_config(AdapterKind::Grok, &repo), refused);
+        let state = scratch("grok-state");
+        let outside = CodexHome::beside(&state.join("host.json"));
+        assert_eq!(prepare_grok_home(&outside, &repo), Ok(()));
+        let inside = CodexHome::beside(&repo.join("host.json"));
+        assert_eq!(
+            prepare_grok_home(&inside, &repo),
+            Err(Refusal::ToolHomeRefused)
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(&state);
     }
 
     #[test]

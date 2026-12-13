@@ -116,6 +116,7 @@ pub fn harness_of(adapter: AdapterKind) -> &'static str {
     match adapter {
         AdapterKind::Claude => "claude",
         AdapterKind::Codex => "codex",
+        AdapterKind::Grok => "grok",
     }
 }
 
@@ -208,6 +209,8 @@ impl RemoteProfiles {
         match adapter {
             AdapterKind::Claude => self.claude.as_deref(),
             AdapterKind::Codex => self.codex.as_deref(),
+            // No account profiles for Grok Build: its host-only home (§8.14 C5).
+            AdapterKind::Grok => None,
         }
     }
 
@@ -242,6 +245,7 @@ impl RemoteProfiles {
         let slot = match adapter {
             AdapterKind::Claude => &mut current.claude,
             AdapterKind::Codex => &mut current.codex,
+            AdapterKind::Grok => return Err(SetError::UnknownHarness),
         };
         match label {
             Some(label) => {

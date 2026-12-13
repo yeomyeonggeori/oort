@@ -301,6 +301,12 @@ impl WorkdConfig {
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
+        self.validate_with(policy::GROK_PIN)
+    }
+
+    /// [`Self::validate`] against a given Grok pin (the product's is
+    /// [`policy::GROK_PIN`]; tests fill one).
+    pub fn validate_with(&self, grok: Option<policy::MeasuredPin>) -> Result<(), ConfigError> {
         let invalid = |message: String| Err(ConfigError::Invalid(message));
         validate_server_url(&self.server_url).map_err(ConfigError::Invalid)?;
         let name_length = self.display_name.trim().chars().count();
@@ -342,7 +348,7 @@ impl WorkdConfig {
             if let Some(argument) = entry
                 .args
                 .iter()
-                .find(|argument| policy::is_forbidden_launch_argument(argument))
+                .find(|argument| policy::is_forbidden_for(entry.adapter, argument))
             {
                 // ADR-0188 D6: a configuration that asks for bypass/auto is not
                 // one this host will launch. Refusing the whole file here is the
@@ -350,6 +356,12 @@ impl WorkdConfig {
                 return invalid(format!(
                     "tools.{key}.args contains {argument:?}, which would bypass the \
                      host's fixed permission mode"
+                ));
+            }
+            // ADR-0188 §8.14 X2: a pinned kind's line is its pin, byte for byte.
+            if policy::check_pinned_args(entry.adapter, &entry.args, grok).is_err() {
+                return invalid(format!(
+                    "tools.{key}.args is not the measured line of its tool (ADR-0188 §8.14 X2)"
                 ));
             }
         }
@@ -596,6 +608,43 @@ mod tests {
         });
         let config = parse(value).expect("a codex entry is accepted");
         assert_eq!(config.tools["codex"].adapter, AdapterKind::Codex);
+    }
+
+    /// ADR-0188 §8.14: a `grok` entry loads with the pin still empty (its
+    /// sessions are refused at spawn), but never with a forbidden word or flag.
+    #[test]
+    fn a_grok_entry_loads_but_never_with_a_forbidden_argument() {
+        let mut value = base_json();
+        value["tools"]["grok"] = serde_json::json!({
+            "adapter": "grok", "executable": "/usr/local/bin/grok",
+            "args": ["agent", "--no-leader", "stdio"]
+        });
+        let mut config = parse(value.clone()).expect("a grok entry is read");
+        assert_eq!(config.tools["grok"].adapter, AdapterKind::Grok);
+        // With a pin: only its line, byte for byte.
+        let pin = Some(policy::MeasuredPin {
+            agent_name: "grok-test",
+            versions: &["1"],
+            args: &["agent", "--no-leader", "stdio"],
+            fixed_mode: "ask",
+        });
+        assert!(config.validate_with(pin).is_ok());
+        for line in [
+            "agent --debug-file /x --no-leader stdio",
+            "agent stdio --no-leader",
+        ] {
+            config.tools.get_mut("grok").unwrap().args =
+                line.split(' ').map(String::from).collect();
+            assert!(config.validate_with(pin).is_err(), "{line}");
+        }
+        // The kinds are closed: one not admitted yet does not parse.
+        let mut other = value.clone();
+        other["tools"]["grok"]["adapter"] = "antigravity".into();
+        assert!(parse(other).is_err());
+        for argument in "--always-approve serve leader -p auto --plugin-dir=/x".split(' ') {
+            value["tools"]["grok"]["args"] = serde_json::json!(["agent", argument, "stdio"]);
+            assert!(parse(value.clone()).is_err(), "{argument}");
+        }
     }
 
     #[test]
