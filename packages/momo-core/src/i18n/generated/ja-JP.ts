@@ -551,7 +551,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Claude CodeやCodexのサブスクリプションを使うには再認証してください。"
+      "value": "Claude CodeやCodex CLIのサブスクリプションを使うには再認証してください。"
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -4443,6 +4443,44 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの依頼"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 元メンバーの依頼"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 自分の依頼"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,
@@ -4915,7 +4953,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "このMacでログインしたClaude Code・Codexのサブスクリプションと個人APIキー。自分専用です。"
+      "value": "このMacでログインしたClaude Code・Codex CLIのサブスクリプションと個人APIキー。自分専用です。"
     }
   ],
   "myTools.header.desktopSubtitle": [

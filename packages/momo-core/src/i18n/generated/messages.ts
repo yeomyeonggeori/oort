@@ -2920,6 +2920,9 @@ export const messageKeys = [
   "inbox.source.dm",
   "inbox.source.dmGroup",
   "inbox.source.dmUnknown",
+  "inbox.source.requested",
+  "inbox.source.requestedGone",
+  "inbox.source.requestedSelf",
   "inbox.source.task",
   "inbox.source.thread",
   "inbox.source.threadUnknown",
@@ -10719,6 +10722,16 @@ export const argumentSpecs = {
     "names": "string"
   },
   "inbox.source.dmUnknown": {},
+  "inbox.source.requested": {
+    "name": "string",
+    "source": "string"
+  },
+  "inbox.source.requestedGone": {
+    "source": "string"
+  },
+  "inbox.source.requestedSelf": {
+    "source": "string"
+  },
   "inbox.source.task": {},
   "inbox.source.thread": {
     "channel": "string"
@@ -18878,6 +18891,9 @@ export interface MessageArgs {
   "inbox.source.dm": { name: string };
   "inbox.source.dmGroup": { count: number; names: string };
   "inbox.source.dmUnknown": Record<string, never>;
+  "inbox.source.requested": { name: string; source: string };
+  "inbox.source.requestedGone": { source: string };
+  "inbox.source.requestedSelf": { source: string };
   "inbox.source.task": Record<string, never>;
   "inbox.source.thread": { channel: string };
   "inbox.source.threadUnknown": Record<string, never>;

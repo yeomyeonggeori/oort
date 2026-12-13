@@ -597,7 +597,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Vuelve a iniciar sesión para usar tu suscripción de Claude Code o Codex."
+      "value": "Vuelve a iniciar sesión para usar tu suscripción de Claude Code o Codex CLI."
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -4815,6 +4815,40 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · Solicitud de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · Solicitud de un exmiembro"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · Tu solicitud"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,
@@ -5295,7 +5329,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "Tus suscripciones de Claude Code y Codex en tu Mac y tus claves API personales. Solo para ti."
+      "value": "Tus suscripciones de Claude Code y Codex CLI en tu Mac y tus claves API personales. Solo para ti."
     }
   ],
   "myTools.header.desktopSubtitle": [

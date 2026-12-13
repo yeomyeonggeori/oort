@@ -488,7 +488,7 @@ function MyAccountRows({ onAddApiKey }: { onAddApiKey?: () => void }) {
       )}
       {noCli && (
         <p className="break-keep pt-2 text-meta text-ink-muted" role="status" data-testid="my-account-no-cli">
-          이 맥에서 Claude Code나 Codex 설치를 찾지 못했어요. 설치한 뒤 다시 열어 주세요.
+          이 맥에서 Claude Code나 Codex CLI 설치를 찾지 못했어요. 설치한 뒤 다시 열어 주세요.
         </p>
       )}
       <AiFoot>{OWN_ACCOUNT_FOOT}</AiFoot>

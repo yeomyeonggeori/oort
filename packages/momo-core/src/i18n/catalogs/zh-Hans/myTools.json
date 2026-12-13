@@ -9,7 +9,7 @@
   "myTools.hub.agentsSubTabsLabel": "智能体分区",
   "myTools.hub.overviewTab": "概览",
   "myTools.header.title": "我的工具",
-  "myTools.header.cardMeaning": "你在 Mac 上登录的 Claude Code、Codex 订阅以及个人 API 密钥。仅你自己使用。",
+  "myTools.header.cardMeaning": "你在 Mac 上登录的 Claude Code、Codex CLI 订阅以及个人 API 密钥。仅你自己使用。",
   "myTools.header.desktopSubtitle": "这台电脑上仅供你个人使用的 CLI 工具。支持登录的工具由各家官方 CLI 完成登录。",
   "myTools.header.webSubtitle": "你可以在这里查看 Mac 主机状态和个人智能体。登录请在桌面应用中完成。",
   "myTools.header.loginNotStored": "oort 不会查看你的登录信息。",

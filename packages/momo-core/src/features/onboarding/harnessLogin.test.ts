@@ -24,7 +24,7 @@ describe("로그인 버튼 이름 (ADR-0193 D2 개정)", () => {
   it("is exactly the two names the ADR allows", () => {
     expect({ claude: ko(LOGIN_ACTION_KEYS.claude), codex: ko(LOGIN_ACTION_KEYS.codex) }).toEqual({
       claude: "Claude Code로 로그인",
-      codex: "Codex로 로그인",
+      codex: "Codex CLI로 로그인",
     });
     expect(ko(loginActionKey("claude"))).toBe("Claude Code로 로그인");
   });

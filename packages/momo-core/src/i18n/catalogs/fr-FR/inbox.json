@@ -1,1 +1,5 @@
-{}
+{
+  "inbox.source.requested": "{source} · Demandé par {name}",
+  "inbox.source.requestedSelf": "{source} · Votre demande",
+  "inbox.source.requestedGone": "{source} · Demandé par un ancien membre"
+}

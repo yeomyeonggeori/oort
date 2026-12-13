@@ -551,7 +551,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "請先重新認證，才能使用 Claude Code 或 Codex 訂閱。"
+      "value": "請先重新認證，才能使用 Claude Code 或 Codex CLI 訂閱。"
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -4495,6 +4495,44 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的請求"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 前成員的請求"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 我的請求"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,
@@ -4975,7 +5013,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "你在 Mac 上登入的 Claude Code、Codex 訂閱與個人 API 金鑰。僅限你本人使用。"
+      "value": "你在 Mac 上登入的 Claude Code、Codex CLI 訂閱與個人 API 金鑰。僅限你本人使用。"
     }
   ],
   "myTools.header.desktopSubtitle": [
