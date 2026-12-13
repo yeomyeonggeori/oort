@@ -4562,6 +4562,49 @@ async fn closing_a_stream_enqueues_its_candidate_as_every_role_that_writes_a_str
     );
 }
 
+/// A queued chat run raised an hour ago on the seeded hosted agent, its delivery job and ONE
+/// `_ok` ring row — the woken-not-collected candidate (#4284; twice in #7144).
+async fn queue_woken_run(su: &PgPool, seeded: &HostedRun) -> Uuid {
+    let run = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run (id, workspace_id, agent_member_id, channel_id, status, input, \
+                                idempotency_key, created_at, updated_at) \
+         VALUES ($1,$2,$3,$4,'queued', jsonb_build_object('type','chat'), $5, \
+                 now() - interval '1 hour', now() - interval '1 hour')",
+    )
+    .bind(run)
+    .bind(seeded.workspace)
+    .bind(seeded.agent)
+    .bind(seeded.channel)
+    .bind(format!("t:{run}"))
+    .execute(su)
+    .await
+    .expect("queued run");
+    sqlx::query(
+        "INSERT INTO outbox (workspace_id, kind, status, method, payload, partition_key) \
+         VALUES ($1,'agent_job','pending','gateway', \
+                 jsonb_build_object('run_id',$2::text,'agent_member_id',$3::text, \
+                                    'channel_id',$4::text,'author_member_id',$5::text), $3)",
+    )
+    .bind(seeded.workspace)
+    .bind(run.to_string())
+    .bind(seeded.agent)
+    .bind(seeded.channel)
+    .bind(seeded.requester)
+    .execute(su)
+    .await
+    .expect("delivery job");
+    sqlx::query(
+        "SELECT agent_run_event_append($1, $2, 'doorbell_rung', NULL, 'leading_ok', NULL, NULL)",
+    )
+    .bind(seeded.workspace)
+    .bind(run)
+    .execute(su)
+    .await
+    .expect("an ok ring row");
+    run
+}
+
 /// ADR-0200 증보 3 E7 (#4284, acceptance 10): the `woken_not_collected` rule runs as the
 /// REAL production notifier role. The dev bootstrap would hand the notifier every table and
 /// pass anyway; this provisions the table-scoped production grants, ends a real woken run
@@ -4643,43 +4686,7 @@ async fn a_woken_uncollected_run_is_ended_by_the_production_notifier_role_with_c
     .expect("activate");
 
     // a queued chat run raised an hour ago, its delivery job, and ONE `_ok` ring row
-    let run = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO agent_run (id, workspace_id, agent_member_id, channel_id, status, input, \
-                                idempotency_key, created_at, updated_at) \
-         VALUES ($1,$2,$3,$4,'queued', jsonb_build_object('type','chat'), $5, \
-                 now() - interval '1 hour', now() - interval '1 hour')",
-    )
-    .bind(run)
-    .bind(seeded.workspace)
-    .bind(seeded.agent)
-    .bind(seeded.channel)
-    .bind(format!("t:{run}"))
-    .execute(&db.su)
-    .await
-    .expect("queued run");
-    sqlx::query(
-        "INSERT INTO outbox (workspace_id, kind, status, method, payload, partition_key) \
-         VALUES ($1,'agent_job','pending','gateway', \
-                 jsonb_build_object('run_id',$2::text,'agent_member_id',$3::text, \
-                                    'channel_id',$4::text,'author_member_id',$5::text), $3)",
-    )
-    .bind(seeded.workspace)
-    .bind(run.to_string())
-    .bind(seeded.agent)
-    .bind(seeded.channel)
-    .bind(seeded.requester)
-    .execute(&db.su)
-    .await
-    .expect("delivery job");
-    sqlx::query(
-        "SELECT agent_run_event_append($1, $2, 'doorbell_rung', NULL, 'leading_ok', NULL, NULL)",
-    )
-    .bind(seeded.workspace)
-    .bind(run)
-    .execute(&db.su)
-    .await
-    .expect("an ok ring row");
+    let run = queue_woken_run(&db.su, &seeded).await;
     // the fixture wrote a message row by hand; bring the channel's counter up to it
     sqlx::query(
         "UPDATE channel_seq SET last_seq = COALESCE((SELECT max(seq) FROM message WHERE channel_id = $1), 0) \
@@ -4691,26 +4698,141 @@ async fn a_woken_uncollected_run_is_ended_by_the_production_notifier_role_with_c
     .expect("channel_seq catch-up");
     tokio::time::sleep(std::time::Duration::from_millis(2200)).await;
 
-    let stats = momo_notifier::run_stall_sweep::sweep_stalled_runs(
-        &notifier,
-        momo_outbox::StallPolicy {
-            woken_expire_seconds: 1,
-            ..momo_outbox::StallPolicy::default()
-        },
-        32,
-    )
-    .await
-    .expect("the sweep runs as the production notifier role without a permission error");
+    let policy = momo_outbox::StallPolicy {
+        woken_expire_seconds: 1,
+        ..momo_outbox::StallPolicy::default()
+    };
+    let stats = momo_notifier::run_stall_sweep::sweep_stalled_runs(&notifier, policy, 32)
+        .await
+        .expect("the sweep runs as the production notifier role without a permission error");
     assert!(stats.woken_not_collected >= 1, "{stats:?}");
-    let (status, code): (String, Option<String>) =
-        sqlx::query_as("SELECT status::text, error->>'code' FROM agent_run WHERE id = $1")
-            .bind(run)
-            .fetch_one(&db.su)
-            .await
-            .unwrap();
+    let ended = |run: Uuid| {
+        let su = db.su.clone();
+        async move {
+            let (status, code): (String, Option<String>) =
+                sqlx::query_as("SELECT status::text, error->>'code' FROM agent_run WHERE id = $1")
+                    .bind(run)
+                    .fetch_one(&su)
+                    .await
+                    .unwrap();
+            (status, code)
+        }
+    };
+    let woken_end = (
+        "timed_out".to_string(),
+        Some("woken_not_collected".to_string()),
+    );
     assert_eq!(
-        (status.as_str(), code.as_deref()),
-        ("timed_out", Some("woken_not_collected"))
+        ended(run).await,
+        woken_end,
+        "the team connection's run ends"
+    );
+
+    // #7144: the registration hold, judged by the REAL role on a second run. The agent becomes
+    // its owner's own connection (the owner an active non-guest member, PX1) and the workspace
+    // switch is off: the facts read without a permission error, the job is not claimable, and the
+    // sweep leaves the run queued. Switched back on, it is claimable and the sweep ends it.
+    for sql in [
+        "UPDATE agent SET classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classified_at = now(), \
+                invocation_scope = 'workspace', personal_external_owner_id = $2 \
+          WHERE workspace_id = $1 AND owner_human_id = $2",
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, 'owner') \
+         ON CONFLICT DO NOTHING",
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', 'false'::jsonb) WHERE id = $1 AND $2 = $2",
+    ] {
+        let query = sqlx::query(sql).bind(seeded.workspace).bind(seeded.requester);
+        query.execute(&db.su).await.expect(sql);
+    }
+    let held = queue_woken_run(&db.su, &seeded).await;
+    tokio::time::sleep(std::time::Duration::from_millis(2200)).await;
+    let claimable = || {
+        let (pool, workspace, agent) = (notifier.clone(), seeded.workspace, seeded.agent);
+        async move {
+            momo_db::with_tenant_tx(&pool, workspace, move |conn| {
+                Box::pin(async move {
+                    momo_outbox::lock_woken_job_facts_in_tx(
+                        conn, workspace, held, agent, connection,
+                    )
+                    .await
+                    .map_err(momo_db::DbError::from)
+                })
+            })
+            .await
+            .expect("RED: the verdict's facts read as momo_notifier without a permission error")
+            .claimable_by_oort
+        }
+    };
+    assert!(!claimable().await, "RED: the switch is off: not claimable");
+    momo_notifier::run_stall_sweep::sweep_stalled_runs(&notifier, policy, 32)
+        .await
+        .expect("the sweep runs as the production notifier role");
+    assert_eq!(
+        ended(held).await,
+        ("queued".to_string(), None),
+        "RED: the hold keeps the run"
+    );
+
+    // M1: inside workspace A's tenant tx the function answers A's value and NULL for another
+    // workspace B whose switch is ON (RLS on the definer) — NULL is a hold, never a leak.
+    let other = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO workspace (id, slug, name, settings) \
+         VALUES ($1, $1::text, $1::text, '{\"member_personal_hosted_connections\": true}')",
+    )
+    .bind(other)
+    .execute(&db.su)
+    .await
+    .expect("another workspace, switch on");
+    let read = |id: Uuid| {
+        let (pool, workspace) = (notifier.clone(), seeded.workspace);
+        async move {
+            momo_db::with_tenant_tx(&pool, workspace, move |conn| {
+                Box::pin(async move {
+                    sqlx::query_scalar::<_, Option<bool>>(
+                        "SELECT public.notifier_personal_registration_on($1)",
+                    )
+                    .bind(id)
+                    .fetch_one(&mut *conn)
+                    .await
+                    .map_err(momo_db::DbError::from)
+                })
+            })
+            .await
+            .expect("the notifier executes the switch function")
+        }
+    };
+    assert_eq!(
+        read(seeded.workspace).await,
+        Some(false),
+        "own workspace: its value"
+    );
+    assert_eq!(
+        read(other).await,
+        None,
+        "RED: another workspace's switch must read NULL"
+    );
+
+    sqlx::query(
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', 'true'::jsonb) WHERE id = $1",
+    )
+    .bind(seeded.workspace)
+    .execute(&db.su)
+    .await
+    .expect("switch on");
+    assert!(
+        claimable().await,
+        "the switch is on: claimable (positive control)"
+    );
+    momo_notifier::run_stall_sweep::sweep_stalled_runs(&notifier, policy, 32)
+        .await
+        .expect("the sweep runs as the production notifier role");
+    assert_eq!(
+        ended(held).await,
+        woken_end,
+        "switched back on: the personal run ends"
     );
 
     // What the role must hold, and must not. `has_*_privilege` answers for the role itself.
@@ -4776,9 +4898,18 @@ async fn a_woken_uncollected_run_is_ended_by_the_production_notifier_role_with_c
             "hosted_agent_connection.pairing_challenge_hash",
             "SELECT has_column_privilege('momo_notifier','hosted_agent_connection','pairing_challenge_hash','SELECT')",
         ),
+        (
+            "workspace.settings (#7144: one value through the definer function only)",
+            "SELECT has_column_privilege('momo_notifier','workspace','settings','SELECT')",
+        ),
+        (
+            "the registration-switch function as momo_app (#7144: momo_notifier only)",
+            "SELECT has_function_privilege('momo_app','public.notifier_personal_registration_on(uuid)','EXECUTE')",
+        ),
     ] {
         assert!(!privilege(sql).await, "RED: the notifier must NOT hold {what}");
     }
+
     db.finish().await;
 }
 
