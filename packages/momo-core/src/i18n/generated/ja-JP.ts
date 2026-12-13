@@ -2853,6 +2853,12 @@ export const catalog: MessageCatalog = {
       "value": "チャンネルへの追加を申請"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -2869,6 +2875,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "他のサービスで使う自分のエージェントを接続します。"
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "ゲストがいるチャンネルです。"
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -2909,6 +2921,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "他のサービスで使う自分のエージェントを接続し、このチャンネルへの追加を申請します。"
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "チャンネル"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -3155,6 +3173,12 @@ export const catalog: MessageCatalog = {
       "value": "外部で動く自分のエージェント"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "申請できるチャンネルがありません。"
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -3202,6 +3226,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "開いています"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者が決めます。"
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " さんが "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " をこのチャンネルに追加しようとしています"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -3417,10 +3474,22 @@ export const catalog: MessageCatalog = {
       "value": "申請を送信"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "今は送信できません。"
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "申請を送信できませんでした。ネットワークを確認して再試行してください。"
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "申請できません。"
     }
   ],
   "hostedAgents.entry.sent": [
@@ -3458,6 +3527,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "自分のエージェントを接続 · メッセージは送信しません"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "承認済み"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル済み"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "却下"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "取り下げ"
     }
   ],
   "hostedAgents.entry.teamAi": [

@@ -160,5 +160,17 @@
   "hostedAgents.entry.lockedCard": "所有者或管理员启用后即可在此开始。",
   "hostedAgents.entry.offline": "当前离线，无法开始连接。",
   "hostedAgents.entry.teamAi": "团队 AI",
-  "hostedAgents.entry.requestLabel": "申请将 {agent} 添加到频道{agentJosa, select, other {}}"
+  "hostedAgents.entry.requestLabel": "申请将 {agent} 添加到频道{agentJosa, select, other {}}",
+  "hostedAgents.entry.statusApproved": "已批准",
+  "hostedAgents.entry.statusDeclined": "已拒绝",
+  "hostedAgents.entry.statusWithdrawn": "已撤回",
+  "hostedAgents.entry.statusCancelled": "已取消",
+  "hostedAgents.entry.otherHead": "{requester} 想将 {agent} 添加到此频道{agentJosa, select, other {}}",
+  "hostedAgents.entry.otherDecision": "由工作区管理员决定。",
+  "hostedAgents.entry.agentLabel": "智能体",
+  "hostedAgents.entry.cardGuests": "此频道有访客。",
+  "hostedAgents.entry.sendUnavailable": "无法申请。",
+  "hostedAgents.entry.sendConflict": "现在无法发送。",
+  "hostedAgents.entry.noChannels": "没有可申请的频道。",
+  "hostedAgents.entry.channelGroup": "频道"
 }

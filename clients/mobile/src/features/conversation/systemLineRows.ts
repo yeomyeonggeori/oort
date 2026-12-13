@@ -1,6 +1,7 @@
 import type {TimelineItem} from '@momo/core/features/timeline/model';
 import {isRunCancelledNotice} from '@momo/core/features/timeline/runCancelNotice';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
+import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
 import type {Message} from '@momo/core/lib/api';
 
 // =============================================================================
@@ -19,7 +20,9 @@ export function isSystemLineMessage(
 ): boolean {
   return (
     (isRunCancelledNotice(message) && (message.body ?? '').trim() !== '') ||
-    isHuddleRecordMessage(message)
+    isHuddleRecordMessage(message) ||
+    // 「추가 요청」 카드(`SeatRequestCard`)도 요청한 사람의 말이 아니라 묶음을 끊는다.
+    hostedSeatRequestCard(message) !== null
   );
 }
 
