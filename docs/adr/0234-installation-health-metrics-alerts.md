@@ -130,7 +130,7 @@
 | `system.agent_worker.stalled` / `.recovered` | 에이전트 일감이 정한 시간 넘게 기다려 2분 이어질 때 / 풀릴 때 |
 | `system.scheduler.overdue` | 예약 글이 제때 못 나가는 상태가 2분 이어질 때 |
 | `system.storage.failing` | 파일 저장소에 못 닿는 상태가 2분 이어질 때 |
-| `system.database.migration_mismatch` | 실행 중인 판과 DB 마이그레이션 수가 안 맞을 때 |
+| `system.database.migration_mismatch` / `.recovered` | 실행 중인 판과 DB 마이그레이션 수가 안 맞는 상태가 2분 이어질 때 / 풀릴 때(아래 증보) |
 
   - 참고: `system.signal.paused`는 설치 전체가 아니라 특정 워크스페이스의 신호 주소가 멈춘 사건이므로 이 경보 주소가 아니라 **그 워크스페이스의 구독과 담당 사람**에게 가요([ADR-0235](0235-signals-inbound-triage-auto-pr.md) D9).
 - **흔들림 막기(anti-flap)**:
@@ -256,6 +256,14 @@ owner 결정 밖에서 planner가 제안 · 정리한 처음 값과 세부 규�
 | D2 꺼 둔 워커 설정 | `OORT_STATUS_DISABLED_WORKERS`, `relay` · 모르는 이름은 기동 거부 | `server-rust/bins/momo-server/src/config.rs:3218-3250` · `infra/rust/README.md`의 같은 이름 줄 |
 | D1 HTTP 상태 코드(`#6833`에서 더함) | 전체 `down` → `503`, `ok` · `degraded` → `200`, 인증 없는 답과 자세한 답이 같은 규칙 | `server-rust/bins/momo-server/src/routes/status.rs:65-70,741,756` |
 | 남는 위험 4 | `relay` 여럿이면 한 행을 나눠 씀 | 박동 행이 `service`마다 하나(`heartbeat.rs`의 upsert) |
+
+## 증보 — 경보 관측 범위 (Accepted · owner 승인 2026-12-13 · #7068)
+
+- 상태: Accepted (owner 승인 2026-12-13 09:53 — 경보 증보 물음 Q1 「전부 추천대로 진행해줘」). 새 공개 이벤트(`system.database.recovered` — 표의 다른 줄과 같이 마지막 마디를 `recovered`로 바꾼 이름)가 늘어나서 [ADR-0100](0100-decision-governance.md)에 따라 승인을 받았다.
+- 같은 날 owner 결정(경보 증보 물음 Q2): `system.scheduler.overdue` · `system.storage.failing`에도 풀림 1회(`system.scheduler.recovered` · `system.storage.recovered`)를 둬서 모든 경보가 열림/풀림 짝이 되게 한다. 위 표의 두 줄과 보내는 코드는 후속 칸에서 함께 고친다.
+
+- 감시 루프는 `relay` · `webhook-sender` · `notifier` · `agent-worker` 넷 모두 박동 행이 없거나 90초 넘게 낡으면 「이상」으로 세요. 단, 설치가 꺼 둔 워커(`OORT_STATUS_DISABLED_WORKERS`, 예: 푸시를 켜지 않아 `notifier`가 없는 설치)는 api 상태 응답과 같이 빼요. `relay`가 통째로 죽어도 `system.relay.lagging`이 나가요.
+- `system.database.migration_mismatch`도 2분 이어질 때만 보내고 풀리면 `.recovered`를 1회 보내요(판을 올릴 때 DB가 먼저 앞서는 동안 배포마다 경보가 나가지 않게). 실행판의 migration 수는 실행판 이미지의 migration 폴더(`/opt/momo/migrations`)에서 세요.
 
 ## 증보 — 설치 경보 발송 기록 표의 쓰는 역할 (Accepted · owner 승인 2026-12-13 · #7118)
 

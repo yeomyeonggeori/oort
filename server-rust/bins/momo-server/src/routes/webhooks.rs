@@ -179,8 +179,15 @@ pub async fn create(
                     // R79: the role gate above (403), then the target channel in
                     // the same transaction. A DM, an archived or foreign channel
                     // and a private channel the caller is not in share one 404.
-                    if !channel_accepts_installation_by(conn, workspace_id, channel_id, member_id)
-                        .await?
+                    // #7134: the channel row stays shared-locked until commit, so
+                    // an archive lands wholly before this check or after the write.
+                    if !momo_webhook::installations::channel_accepts_new_installation_by(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        member_id,
+                    )
+                    .await?
                     {
                         return Ok(Err(ApiError::not_found("active channel not found")));
                     }

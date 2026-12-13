@@ -278,6 +278,29 @@ pub async fn channel_accepts_installation_by(
     Ok(found.is_some())
 }
 
+/// [`channel_accepts_installation_by`] for the **create** door only (#7134):
+/// take the channel row `FOR SHARE` first, then ask the one predicate in a new
+/// statement. An archive already holding the row is waited for, and the
+/// predicate reads its committed result — the same 404 as a missing channel. An
+/// archive arriving later waits until this create's transaction ends. `FOR
+/// SHARE`, not `FOR KEY SHARE`: archiving is a non-key `UPDATE` (a bare one
+/// takes only `FOR NO KEY UPDATE`), which only `FOR SHARE` conflicts with.
+/// Taken before [`create_installation`]'s install lock. List, rotate, revoke and
+/// ingress keep the unlocked read.
+pub async fn channel_accepts_new_installation_by(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    sqlx::query("SELECT 1 FROM channel WHERE id = $1 AND workspace_id = $2 FOR SHARE")
+        .bind(channel_id)
+        .bind(workspace_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    channel_accepts_installation_by(conn, workspace_id, channel_id, actor_member_id).await
+}
+
 /// The full ADR-0115 create, inside the caller's tenant transaction.
 ///
 /// The advisory lock is Swift's and serializes concurrent installs *per
