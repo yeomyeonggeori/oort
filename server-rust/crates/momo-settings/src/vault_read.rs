@@ -45,10 +45,32 @@ pub struct InstallationBackupKeyMeta {
 }
 
 /// Installation-level server-configured team keys (DB primary + all backups).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+///
+/// Sealed (#6562): does NOT implement `Default` and keeps all fields private so
+/// production callers can only construct it from PostgreSQL via
+/// [`read_installation_vault_team_keys_in_tx`] — never as an unmeasured empty default.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallationVaultTeamKeys {
-    pub primary: Option<InstallationPrimaryKeyMeta>,
-    pub backups: Vec<InstallationBackupKeyMeta>,
+    primary: Option<InstallationPrimaryKeyMeta>,
+    backups: Vec<InstallationBackupKeyMeta>,
+}
+
+impl InstallationVaultTeamKeys {
+    pub fn primary(&self) -> Option<&InstallationPrimaryKeyMeta> {
+        self.primary.as_ref()
+    }
+
+    pub fn backups(&self) -> &[InstallationBackupKeyMeta] {
+        &self.backups
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn from_parts_for_test(
+        primary: Option<InstallationPrimaryKeyMeta>,
+        backups: Vec<InstallationBackupKeyMeta>,
+    ) -> Self {
+        Self { primary, backups }
+    }
 }
 
 /// Workspace-admin-visible metadata for the server-configured primary team key.
@@ -71,13 +93,26 @@ pub struct WorkspaceServerBackupMeta {
 ///
 /// Deliberately excludes installation-only fields (`mode`, envelope format,
 /// disabled backup hops, `updated_by`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+///
+/// Sealed (#6562): does NOT implement `Default` and keeps all fields private so
+/// production callers can only construct it from PostgreSQL via
+/// [`read_workspace_visible_server_team_keys_in_tx`] or derive it from a
+/// DB-backed [`InstallationVaultTeamKeys`] via [`Self::from_installation`].
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceServerTeamKeys {
-    pub primary: Option<WorkspaceServerPrimaryMeta>,
-    pub enabled_backups: Vec<WorkspaceServerBackupMeta>,
+    primary: Option<WorkspaceServerPrimaryMeta>,
+    enabled_backups: Vec<WorkspaceServerBackupMeta>,
 }
 
 impl WorkspaceServerTeamKeys {
+    pub fn primary(&self) -> Option<&WorkspaceServerPrimaryMeta> {
+        self.primary.as_ref()
+    }
+
+    pub fn enabled_backups(&self) -> &[WorkspaceServerBackupMeta] {
+        &self.enabled_backups
+    }
+
     /// Derive the workspace-admin projection from an already-read installation
     /// snapshot so an overlapping caller (installation operator + workspace admin)
     /// reads one snapshot with identical semantics to the workspace-only query.
@@ -103,6 +138,17 @@ impl WorkspaceServerTeamKeys {
                 .collect(),
         }
     }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn from_parts_for_test(
+        primary: Option<WorkspaceServerPrimaryMeta>,
+        enabled_backups: Vec<WorkspaceServerBackupMeta>,
+    ) -> Self {
+        Self {
+            primary,
+            enabled_backups,
+        }
+    }
 }
 
 /// Workspace-admin metadata for a legacy assigned personal key (`personal_provider_link`).
@@ -118,6 +164,27 @@ pub struct WorkspaceLegacyAssignedKeyMeta {
     pub revoked_at_ms: Option<i64>,
 }
 
+/// DB-backed snapshot of legacy assigned personal keys visible to workspace admins.
+///
+/// Sealed (#6562): does NOT implement `Default` and keeps its vector private so
+/// production callers can only produce it via [`read_workspace_legacy_assigned_keys_in_tx`]
+/// rather than passing an unmeasured `&[]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceLegacyAssignedKeys {
+    items: Vec<WorkspaceLegacyAssignedKeyMeta>,
+}
+
+impl WorkspaceLegacyAssignedKeys {
+    pub fn items(&self) -> &[WorkspaceLegacyAssignedKeyMeta] {
+        &self.items
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn from_rows_for_test(items: Vec<WorkspaceLegacyAssignedKeyMeta>) -> Self {
+        Self { items }
+    }
+}
+
 /// Self-only metadata for the caller's own legacy assigned personal key.
 ///
 /// Includes the caller's own `alias` (`label`) while omitting `bearer_ciphertext`
@@ -130,6 +197,27 @@ pub struct SelfLegacyAssignedKeyMeta {
     pub alias: Option<String>,
     pub issued_at_ms: i64,
     pub revoked_at_ms: Option<i64>,
+}
+
+/// DB-backed snapshot of the caller's own legacy assigned personal keys.
+///
+/// Sealed (#6562): does NOT implement `Default` and keeps its vector private so
+/// production callers can only produce it via [`read_self_legacy_assigned_keys_in_tx`]
+/// rather than passing an unmeasured `&[]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelfLegacyAssignedKeys {
+    items: Vec<SelfLegacyAssignedKeyMeta>,
+}
+
+impl SelfLegacyAssignedKeys {
+    pub fn items(&self) -> &[SelfLegacyAssignedKeyMeta] {
+        &self.items
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn from_rows_for_test(items: Vec<SelfLegacyAssignedKeyMeta>) -> Self {
+        Self { items }
+    }
 }
 
 fn classify_sql_header(version_byte: Option<i32>, byte_len: i64) -> EnvelopeFormatKind {
@@ -295,7 +383,7 @@ type WorkspaceLegacyKeyRow = (Uuid, Uuid, String, String, i64, Option<i64>);
 pub async fn read_workspace_legacy_assigned_keys_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-) -> Result<Vec<WorkspaceLegacyAssignedKeyMeta>, DbError> {
+) -> Result<WorkspaceLegacyAssignedKeys, DbError> {
     let rows: Vec<WorkspaceLegacyKeyRow> = sqlx::query_as(
         "SELECT id, \
                 owner_member_id, \
@@ -311,7 +399,7 @@ pub async fn read_workspace_legacy_assigned_keys_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    Ok(rows
+    let items = rows
         .into_iter()
         .map(
             |(id, owner_member_id, format, base_url, issued_at_ms, revoked_at_ms)| {
@@ -325,7 +413,9 @@ pub async fn read_workspace_legacy_assigned_keys_in_tx(
                 }
             },
         )
-        .collect())
+        .collect();
+
+    Ok(WorkspaceLegacyAssignedKeys { items })
 }
 
 type SelfLegacyKeyRow = (Uuid, String, String, Option<String>, i64, Option<i64>);
@@ -336,7 +426,7 @@ pub async fn read_self_legacy_assigned_keys_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     owner_member_id: Uuid,
-) -> Result<Vec<SelfLegacyAssignedKeyMeta>, DbError> {
+) -> Result<SelfLegacyAssignedKeys, DbError> {
     let rows: Vec<SelfLegacyKeyRow> = sqlx::query_as(
         "SELECT id, \
                 format, \
@@ -354,7 +444,7 @@ pub async fn read_self_legacy_assigned_keys_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    Ok(rows
+    let items = rows
         .into_iter()
         .map(
             |(id, format, base_url, alias, issued_at_ms, revoked_at_ms)| {
@@ -368,7 +458,9 @@ pub async fn read_self_legacy_assigned_keys_in_tx(
                 }
             },
         )
-        .collect())
+        .collect();
+
+    Ok(SelfLegacyAssignedKeys { items })
 }
 
 #[cfg(test)]
@@ -493,10 +585,30 @@ mod tests {
             "INSERT INTO",
             "UPDATE ",
             "DELETE FROM",
+            // #6562 AC3: never toggle operator session GUC directly inside read helpers.
+            "app.provider_link_admin",
+            "set_config(",
+            "SET LOCAL ",
+            "SET SESSION ",
         ] {
             assert!(
                 !src.contains(forbidden),
                 "vault_read.rs must not contain `{forbidden}`"
+            );
+        }
+
+        // #6562 AC1: DB-backed vault snapshot types must not derive/implement `Default`
+        // or expose `pub` struct fields that let external callers fabricate an unmeasured 0.
+        for forbidden_unsealed in [
+            "Default",
+            "pub primary:",
+            "pub backups:",
+            "pub enabled_backups:",
+            "pub items:",
+        ] {
+            assert!(
+                !src.contains(forbidden_unsealed),
+                "vault_read.rs must keep DB-backed vault snapshots sealed (`{forbidden_unsealed}` forbidden)"
             );
         }
         // Workspace-admin server-key reader must call the narrowed SECURITY DEFINER
