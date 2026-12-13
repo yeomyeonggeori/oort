@@ -1227,12 +1227,13 @@ docs_pr_step_rule() {
       ;;
     "nightly failure issue contract (#6382)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/nightly_failure_issue.sh | scripts/tests/test_nightly_failure_issue.sh | .github/workflows/security-nightly.yml | .github/workflows/perf-nightly.yml"
+      DOCS_STEP_RULE="scripts/nightly_failure_issue.sh | scripts/tests/test_nightly_failure_issue.sh | .github/workflows/security-nightly.yml | .github/workflows/perf-nightly.yml | .github/workflows/track-pg-nightly.yml"
       DOCS_STEP_PATTERNS=(
         "scripts/nightly_failure_issue.sh"
         "scripts/tests/test_nightly_failure_issue.sh"
         ".github/workflows/security-nightly.yml"
         ".github/workflows/perf-nightly.yml"
+        ".github/workflows/track-pg-nightly.yml"
       )
       ;;
     "security pack contract & red proofs (#4241)")
