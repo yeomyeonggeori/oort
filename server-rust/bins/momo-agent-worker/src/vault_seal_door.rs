@@ -27,33 +27,51 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
+use base64::prelude::{Engine as _, BASE64_STANDARD};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::PgPool;
+use momo_image_model::{
+    Branch, GenerateRequest, GuardedImageModel, ImageModelClient, ImageModelConfig,
+    ImageModelError, ImageProvider, Photo,
+};
 use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
     issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
     last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, record_chain_mask_in_tx,
     record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries, same_origin,
     seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope, upsert_link_with_id,
-    verify_seal_request, ChainWriteEntry, IssueOutcome, LinkCredential, ModelCredentialPurpose,
-    ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding,
-    ModelVaultConfig, ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink,
-    NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo, ProviderFormat,
+    verify_seal_request, ChainWriteEntry, EgressPolicy, IssueOutcome, LinkCredential,
+    ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope,
+    NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp, ProviderConfig, ProviderFormat,
     ProviderMode, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
     SealValidationError, SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
     SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
     SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_VERSION_V2,
-    MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH,
-    PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER,
-    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER,
-    VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER,
-    VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+    MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
+    MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA,
+    PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
+    VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER,
+    VAULT_SEAL_TS_HEADER,
 };
 use serde_json::json;
 use tokio::net::TcpListener;
+
+use crate::photo_keys::{read_photo_target, PhotoKeyError};
 use uuid::Uuid;
 
 const MAX_REPLAY_ENTRIES: usize = 4096;
+
+/// What the replay table says about a nonce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NonceVerdict {
+    Fresh,
+    Replayed,
+    /// Every remembered nonce is still valid: refuse rather than forget one.
+    Full,
+}
 
 /// Shared state for the worker's internal model vault seal HTTP door.
 #[derive(Clone)]
@@ -63,9 +81,37 @@ pub struct VaultSealDoorState {
     model_vault: ModelVaultConfig,
     internal_auth_key: Option<String>,
     replay_nonces: Arc<Mutex<HashMap<String, i64>>>,
+    /// The photo path's own replay table (#7223 review r1), so asking which company can never
+    /// crowd out the seal path's remembered nonces.
+    photo_nonces: Arc<Mutex<HashMap<String, i64>>>,
     on_primary_updated: Option<Arc<dyn Fn() + Send + Sync>>,
     seal_count: Arc<AtomicUsize>,
     now_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
+    photo: PhotoDoorDeps,
+}
+
+/// What the photo operation needs besides the vault (#7223): the guarded image client, which
+/// companies and models it may draw with, and the environment trio the head falls back to.
+#[derive(Clone)]
+pub struct PhotoDoorDeps {
+    pub client: Arc<dyn ImageModelClient>,
+    pub images: Arc<ImageModelConfig>,
+    pub env_provider: ProviderConfig,
+}
+
+impl Default for PhotoDoorDeps {
+    /// The strict egress policy and the default models: a door nobody configured still never
+    /// reaches an internal address.
+    fn default() -> Self {
+        PhotoDoorDeps {
+            client: Arc::new(GuardedImageModel::new(
+                EgressPolicy::default(),
+                momo_image_model::DEFAULT_DEADLINE,
+            )),
+            images: Arc::new(ImageModelConfig::default()),
+            env_provider: ProviderConfig::default(),
+        }
+    }
 }
 
 impl fmt::Debug for VaultSealDoorState {
@@ -98,10 +144,18 @@ impl VaultSealDoorState {
             model_vault,
             internal_auth_key,
             replay_nonces: Arc::new(Mutex::new(HashMap::new())),
+            photo_nonces: Arc::new(Mutex::new(HashMap::new())),
             on_primary_updated: None,
             seal_count: Arc::new(AtomicUsize::new(0)),
             now_fn: Arc::new(|| chrono::Utc::now().timestamp()),
+            photo: PhotoDoorDeps::default(),
         }
+    }
+
+    /// The image client, models and environment trio the photo operation uses (#7223).
+    pub fn with_photo(mut self, photo: PhotoDoorDeps) -> Self {
+        self.photo = photo;
+        self
     }
 
     pub fn with_on_primary_updated(mut self, callback: Arc<dyn Fn() + Send + Sync>) -> Self {
@@ -125,35 +179,48 @@ impl VaultSealDoorState {
         Arc::clone(&self.seal_count)
     }
 
-    fn record_nonce(&self, nonce: &str, expires_at_secs: i64, now_secs: i64) -> bool {
-        let mut guard = self
-            .replay_nonces
+    /// Remember `nonce` in the replay table of `path`. A table still full of nonces that have not
+    /// expired refuses the new one instead of forgetting a valid one (#7223 review r1): forgetting
+    /// would let that nonce's request be replayed.
+    fn record_nonce(
+        &self,
+        path: &str,
+        nonce: &str,
+        expires_at_secs: i64,
+        now_secs: i64,
+    ) -> NonceVerdict {
+        let table = if path == MODEL_VAULT_PHOTO_PATH {
+            &self.photo_nonces
+        } else {
+            &self.replay_nonces
+        };
+        let mut guard = table
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let cutoff = now_secs.saturating_sub(MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS);
         guard.retain(|_, exp| *exp >= cutoff);
         if guard.contains_key(nonce) {
-            return false;
+            return NonceVerdict::Replayed;
         }
         if guard.len() >= MAX_REPLAY_ENTRIES {
-            if let Some(oldest_key) = guard
-                .iter()
-                .min_by_key(|(_, exp)| **exp)
-                .map(|(k, _)| k.clone())
-            {
-                guard.remove(&oldest_key);
-            }
+            return NonceVerdict::Full;
         }
         guard.insert(nonce.to_string(), expires_at_secs);
-        true
+        NonceVerdict::Fresh
     }
 }
 
 /// Build the internal-only Axum router for model vault sealing.
 pub fn build_vault_seal_router(state: VaultSealDoorState) -> Router {
     Router::new()
-        .route(MODEL_VAULT_SEAL_PATH, post(handle_seal))
-        .layer(DefaultBodyLimit::max(MODEL_VAULT_SEAL_MAX_BODY_BYTES))
+        .route(
+            MODEL_VAULT_SEAL_PATH,
+            post(handle_seal).layer(DefaultBodyLimit::max(MODEL_VAULT_SEAL_MAX_BODY_BYTES)),
+        )
+        .route(
+            MODEL_VAULT_PHOTO_PATH,
+            post(handle_photo).layer(DefaultBodyLimit::max(MODEL_VAULT_PHOTO_MAX_BODY_BYTES)),
+        )
         .with_state(state)
 }
 
@@ -289,39 +356,52 @@ fn extract_request_auth(headers: &HeaderMap) -> Result<SealRequestAuthHeaders, S
     })
 }
 
-async fn handle_seal(
-    State(state): State<VaultSealDoorState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
+/// A request the door has authenticated: its key, installation, nonce and the time it was read.
+struct Authenticated<'a> {
+    auth_key: &'a str,
+    installation_id: &'a str,
+    nonce: String,
+    now_secs: i64,
+}
+
+/// Internal authentication, freshness, nonce replay and installation for `path`, before a byte of
+/// the body is decoded. Shared by the seal and the photo operations. The refusal is the response
+/// itself, sent as is.
+#[allow(clippy::result_large_err)]
+fn authenticate<'a>(
+    state: &'a VaultSealDoorState,
+    headers: &HeaderMap,
+    body: &[u8],
+    path: &str,
+) -> Result<Authenticated<'a>, Response> {
     let Some(auth_key) = state.internal_auth_key.as_deref() else {
-        return unsigned_error(
+        return Err(unsigned_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "model_vault_sealer_unavailable",
             "internal model vault seal authentication key is not configured",
-        );
+        ));
     };
     let Some(expected_inst) = state.model_vault.installation_id.as_deref() else {
-        return unsigned_error(
+        return Err(unsigned_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "model_vault_installation_id_required",
             "MOMO_INSTANCE_ID is required for model vault sealing",
-        );
+        ));
     };
 
     let now_secs = (state.now_fn)();
-    let auth_headers = match extract_request_auth(&headers) {
+    let auth_headers = match extract_request_auth(headers) {
         Ok(parsed) => parsed,
         Err(err) => {
             tracing::warn!(
                 reason = err.code(),
                 "rejected unauthenticated internal seal request"
             );
-            return unsigned_error(
+            return Err(unsigned_error(
                 StatusCode::UNAUTHORIZED,
                 err.code(),
                 "internal authentication required",
-            );
+            ));
         }
     };
 
@@ -329,9 +409,9 @@ async fn handle_seal(
         auth_key,
         expected_inst,
         "POST",
-        MODEL_VAULT_SEAL_PATH,
+        path,
         &auth_headers,
-        &body,
+        body,
         now_secs,
     ) {
         let status = match err {
@@ -342,22 +422,65 @@ async fn handle_seal(
             reason = err.code(),
             "rejected internal seal request authentication"
         );
-        return unsigned_error(status, err.code(), "internal authentication rejected");
+        return Err(unsigned_error(
+            status,
+            err.code(),
+            "internal authentication rejected",
+        ));
     }
 
-    if !state.record_nonce(&auth_headers.nonce, auth_headers.expires_at_secs, now_secs) {
-        tracing::warn!(
-            reason = "replayed_internal_auth",
-            "rejected replayed internal seal nonce"
-        );
-        return unsigned_error(
-            StatusCode::UNAUTHORIZED,
-            SealAuthError::ReplayedNonce.code(),
-            "internal seal request nonce already used",
-        );
+    match state.record_nonce(
+        path,
+        &auth_headers.nonce,
+        auth_headers.expires_at_secs,
+        now_secs,
+    ) {
+        NonceVerdict::Fresh => {}
+        NonceVerdict::Replayed => {
+            tracing::warn!(
+                reason = "replayed_internal_auth",
+                "rejected replayed internal seal nonce"
+            );
+            return Err(unsigned_error(
+                StatusCode::UNAUTHORIZED,
+                SealAuthError::ReplayedNonce.code(),
+                "internal seal request nonce already used",
+            ));
+        }
+        NonceVerdict::Full => {
+            tracing::warn!(
+                reason = "replay_table_full",
+                "refused internal door request: replay table full of unexpired nonces"
+            );
+            return Err(unsigned_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "internal_door_busy",
+                "internal door is busy; try again",
+            ));
+        }
     }
 
-    let req_nonce = auth_headers.nonce.as_str();
+    Ok(Authenticated {
+        auth_key,
+        installation_id: expected_inst,
+        nonce: auth_headers.nonce,
+        now_secs,
+    })
+}
+
+async fn handle_seal(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_SEAL_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let auth_key = authenticated.auth_key;
+    let expected_inst = authenticated.installation_id;
+    let now_secs = authenticated.now_secs;
+    let req_nonce = authenticated.nonce.as_str();
 
     // Closed JSON decode: never reflect serde error details (could echo secret fragments).
     let request: ModelVaultSealRequest = match serde_json::from_slice(&body) {
@@ -513,6 +636,174 @@ async fn handle_seal(
             reply_now,
             err_body,
         ),
+    }
+}
+
+/// The photo-emoji operation (#7223). The API has already checked who may ask and that the member
+/// agreed to the company the key reaches; this door opens the team key itself, checks that
+/// agreement again right before it connects, and makes the one call through the guarded client,
+/// whose egress check runs on the address it actually connects to. What goes back is the company,
+/// the model name and the picture: never a key, a photo or a word the provider wrote.
+async fn handle_photo(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_PHOTO_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let refuse = |status: StatusCode, code: &str, message: &str| {
+        signed_error(
+            status,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            SealErrorBody {
+                code: code.to_string(),
+                message: message.to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        )
+    };
+    let answer = |answer: ModelVaultPhotoResponse| match serde_json::to_vec(&answer) {
+        Ok(bytes) => signed_json_response(
+            StatusCode::OK,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            bytes,
+        ),
+        Err(_) => refuse(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_photo_error",
+            "failed to encode photo response",
+        ),
+    };
+    let invalid = || {
+        refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_photo_request",
+            "invalid internal photo request payload",
+        )
+    };
+    // Closed decode: never reflect serde error details.
+    let Ok(request) = serde_json::from_slice::<ModelVaultPhotoRequest>(&body) else {
+        return invalid();
+    };
+    if request.installation_id != authenticated.installation_id {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "installation_id_mismatch",
+            "installation identifier does not match",
+        );
+    }
+    if request.workspace_id.is_nil() {
+        return invalid();
+    }
+    let target = match read_photo_target(
+        &state.pool,
+        state.provider_link_master_key.as_deref(),
+        &state.model_vault,
+        &state.photo.env_provider,
+        &state.photo.images,
+    )
+    .await
+    {
+        Ok(target) => target,
+        Err(PhotoKeyError::Closed) => {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_closed",
+                "model vault envelope is closed",
+            )
+        }
+        Err(PhotoKeyError::Read) => {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            )
+        }
+    };
+    let PhotoDoorOp::Draw {
+        acknowledged_provider,
+        branch,
+        safety_id,
+        photo_mime,
+        photo_base64,
+    } = request.op
+    else {
+        return answer(ModelVaultPhotoResponse {
+            provider: target.as_ref().map(|t| t.provider.as_str().to_string()),
+            model: target.map(|t| t.model),
+            picture_base64: None,
+            asked_transparent: false,
+        });
+    };
+    let Some(target) = target else {
+        return refuse(
+            StatusCode::CONFLICT,
+            "image_model_unavailable",
+            "no image model is connected",
+        );
+    };
+    // The agreement is to a named company, checked again here, right before the one connection.
+    if ImageProvider::from_label(&acknowledged_provider) != Some(target.provider) {
+        return refuse(
+            StatusCode::CONFLICT,
+            "image_model_changed",
+            "the connected image model changed",
+        );
+    }
+    let (Some(branch), Some(mime), Ok(photo)) = (
+        Branch::from_label(&branch),
+        ["image/png", "image/jpeg"]
+            .into_iter()
+            .find(|known| *known == photo_mime),
+        BASE64_STANDARD.decode(photo_base64.as_bytes()),
+    ) else {
+        return invalid();
+    };
+    let drawn = state
+        .photo
+        .client
+        .generate(GenerateRequest {
+            target: &target,
+            photo: Photo {
+                bytes: &photo,
+                mime,
+            },
+            branch,
+            safety_id: Some(&safety_id),
+        })
+        .await;
+    match drawn {
+        Ok(generated) => answer(ModelVaultPhotoResponse {
+            provider: Some(target.provider.as_str().to_string()),
+            model: Some(target.model.clone()),
+            picture_base64: Some(BASE64_STANDARD.encode(&generated.bytes)),
+            asked_transparent: generated.asked_transparent,
+        }),
+        Err(error) => {
+            let code = match error {
+                ImageModelError::Denied => "image_model_denied",
+                ImageModelError::Refused => "image_model_refused",
+                ImageModelError::TimedOut => "image_model_timeout",
+                ImageModelError::TooLarge => "image_model_too_large",
+                ImageModelError::Egress => "image_model_egress",
+                ImageModelError::Failed => "image_model_failed",
+            };
+            refuse(
+                StatusCode::BAD_GATEWAY,
+                code,
+                "the image model did not produce a picture",
+            )
+        }
     }
 }
 
@@ -1809,5 +2100,41 @@ mod tests {
                 "worker seal door log leaked secret `{secret}`: {logs}"
             );
         }
+    }
+
+    /// #7223 review r1: a replay table still full of unexpired nonces refuses a new one instead of
+    /// forgetting a valid one (whose request could then be replayed), and the photo path has a
+    /// table of its own, so asking which company never crowds out the seal path.
+    #[tokio::test]
+    async fn a_full_replay_table_refuses_and_never_forgets_a_valid_nonce() {
+        let state = door_state();
+        let now = FIXED_NOW;
+        for i in 0..MAX_REPLAY_ENTRIES {
+            assert_eq!(
+                state.record_nonce(MODEL_VAULT_SEAL_PATH, &format!("seal-{i}"), now + 30, now),
+                NonceVerdict::Fresh
+            );
+        }
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-new", now + 30, now),
+            NonceVerdict::Full,
+            "a full table of valid nonces refuses"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-0", now + 30, now),
+            NonceVerdict::Replayed,
+            "the earliest valid nonce is still remembered"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_PHOTO_PATH, "photo-0", now + 30, now),
+            NonceVerdict::Fresh,
+            "the photo path has its own table"
+        );
+        let later = now + 30 + MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS + 1;
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-new", later + 30, later),
+            NonceVerdict::Fresh,
+            "room comes back once the remembered nonces expire"
+        );
     }
 }

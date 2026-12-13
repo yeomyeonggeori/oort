@@ -464,7 +464,11 @@ paths:
         subscription, an Anthropic key, a mock mode or any other host is not one.
         `canManage` is true for an instance operator, who can connect a model in the
         AI settings; anyone else is told to ask the operator. Registering a picture
-        by link or upload never needs a model.
+        by link or upload never needs a model. Each read asks the agent-worker's
+        internal model vault door and spends a per-member budget,
+        `RATE_LIMIT_PHOTO_MODEL_PER_MEMBER` reads per window, default 30 per 60
+        seconds (`429` with `Retry-After`, before the door is asked). Without a
+        configured door the answer is `503 model_vault_sealer_unavailable`.
       security: [{bearerAuth: []}]
       responses:
         '200':
@@ -490,6 +494,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           description: >
             `model_vault_closed` - a stored model vault envelope could not be
