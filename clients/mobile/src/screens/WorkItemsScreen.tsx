@@ -24,16 +24,15 @@ import {useOnline} from '../features/inbox/useOnline';
 import {useWorkJobsList} from '../features/work/jobs/useWorkJobs';
 import {
   activityRowOf,
-  applyWorkItemFilter,
   deviceCalendar,
   filterActive,
-  itemsForTab,
   NO_FILTER,
+  workItemListParams,
   type ActivityRow,
   type WorkItemsTab,
 } from '../features/workItems/model';
 import {NewWorkItemSheet} from '../features/workItems/NewWorkItemSheet';
-import {useActivityViewPref, useWorkItemsList} from '../features/workItems/useWorkItems';
+import {useActivityViewPref, useWorkItemsGroup} from '../features/workItems/useWorkItems';
 import {WorkItemFilterSheet} from '../features/workItems/WorkItemFilterSheet';
 import {WorkItemsActivity} from '../features/workItems/WorkItemsActivity';
 import {DOCK_CLEARANCE, RoundIconButton, WorkItemsDock} from '../features/workItems/WorkItemsDock';
@@ -48,7 +47,8 @@ import {queryFailureDetail} from './SidebarScreen';
 //
 // 두 탭 칩(내 작업 · 팀 작업) 아래에 예정 · 진행 중 · 완료(완료는 접힘) 세 묶음, 아래에 떠 있는 단추 줄(검색 · 거르기 ·
 // 눈). 눈을 켜면 같은 업무를 활동 순서로 읽고, 지금 「작업」 화면의 몫(업무에 붙지 않은 에이전트 작업)은 그 맨 아래
-// 「업무 없는 작업」으로 온다. 원장 표시(`WORK_ITEMS_LEDGER_ENABLED`)는 셸이 읽는다 — 이 화면은 표시를 모른다.
+// 「업무 없는 작업」으로 온다. 보기 · 거르기는 서버가 하고(#7266), 완료 묶음은 따로 읽어 수는 서버 `counts`를 쓴다.
+// 원장 표시(`WORK_ITEMS_LEDGER_ENABLED`)는 셸이 읽는다 — 이 화면은 표시를 모른다.
 // =============================================================================
 
 const MINUTE_MS = 60_000;
@@ -86,7 +86,10 @@ export default function WorkItemsScreen({
   const [activityOn, setActivityOn] = useActivityViewPref(initialActivity);
   const [filter, setFilter] = useState(NO_FILTER);
   const [sheet, setSheet] = useState<'new' | 'filter' | null>(null);
-  const list = useWorkItemsList(workspaceId, active);
+  const openQuery = useMemo(() => workItemListParams(tab, 'open', filter), [tab, filter]);
+  const doneQuery = useMemo(() => workItemListParams(tab, 'done', filter), [tab, filter]);
+  const open = useWorkItemsGroup(workspaceId, openQuery, active);
+  const done = useWorkItemsGroup(workspaceId, doneQuery, active);
   const {directory} = useDirectory(workspaceId);
   const channels = useChannels(workspaceId).groups.channels;
   const jobs = useWorkJobsList(workspaceId, tab, active && activityOn);
@@ -101,26 +104,15 @@ export default function WorkItemsScreen({
     },
     [directory, member.id, formatMessage],
   );
-  const kindOf = useCallback(
-    (memberId: string) => {
-      const known = directory.byId.get(idKey(memberId));
-      return known === undefined ? null : known.kind === 'agent' ? 'agent' : 'human';
-    },
-    [directory],
-  );
-  const shown = useMemo(
-    () => applyWorkItemFilter(itemsForTab(list.items, tab, member.id), filter, kindOf),
-    [list.items, tab, member.id, filter, kindOf],
-  );
-  const filterChannels = useMemo(() => {
-    const homes = new Set(list.items.map(item => idKey(item.homeChannelId)));
-    return channels.filter(c => homes.has(idKey(c.id))).map(c => ({id: c.id, name: c.name ?? ''}));
-  }, [list.items, channels]);
+  const shown = useMemo(() => [...open.items, ...done.items], [open.items, done.items]);
+  const filterChannels = useMemo(() => channels.map(c => ({id: c.id, name: c.name ?? ''})), [channels]);
   const calendar = useMemo(() => deviceCalendar(nowMs), [nowMs]);
   const activityRows = useMemo(() => shown.map(activityRowOf), [shown]);
-  const hasData = list.data !== undefined;
+  const hasData = open.data !== undefined;
 
-  const refetch = list.refetch;
+  const refetchOpen = open.refetch;
+  const refetchDone = done.refetch;
+  const refetch = useCallback(() => Promise.all([refetchOpen(), refetchDone()]), [refetchOpen, refetchDone]);
   const {refreshControl, scrollProps, notice} = usePullRefresh(
     useCallback(() => refetch(), [refetch]),
     'work-items-refresh',
@@ -133,6 +125,7 @@ export default function WorkItemsScreen({
         tab={tab}
         onTab={setTab}
         items={shown}
+        doneCount={open.doneCount ?? done.doneCount}
         activityRows={activityRows}
         runs={runs}
         calendar={calendar}
@@ -148,9 +141,9 @@ export default function WorkItemsScreen({
         onBack={onBack}
         online={online}
         hasData={hasData}
-        pending={list.isPending}
-        failed={list.isError}
-        failureDetail={queryFailureDetail(formatMessage, list.error)}
+        pending={open.isPending}
+        failed={open.isError || done.isError}
+        failureDetail={queryFailureDetail(formatMessage, open.error ?? done.error)}
         onRetry={() => void refetch()}
         assigneeOf={assigneeOf}
         onOpenRun={run => onOpenConversation(run.channelId, run.channel)}
@@ -170,6 +163,8 @@ export interface WorkItemsViewProps {
   tab: WorkItemsTab;
   onTab: (tab: WorkItemsTab) => void;
   items: readonly WorkItem[];
+  /** 완료 묶음의 수 — 서버 `counts.done`. 없으면(남의 담당으로 거른 보기) 받은 줄 수. */
+  doneCount?: number | null;
   activityRows: readonly ActivityRow[];
   runs: readonly WorkJobRow[];
   calendar: ActivityCalendar;
@@ -218,7 +213,7 @@ export function WorkItemsView(view: WorkItemsViewProps): React.JSX.Element {
     body = <ErrorState headline={formatMessage('workItems.error.load')} detail={view.failureDetail} onRetry={view.onRetry} testID="work-items-error" />;
   } else if (!hasData) {
     body = <LoadingState label={formatMessage('common.state.loading')} testID="work-items-loading" />;
-  } else if (!activityOn && items.length === 0) {
+  } else if (!activityOn && items.length === 0 && !(view.doneCount ?? 0)) {
     body = (
       <View style={styles.empty}>
         <EmptyState
@@ -262,7 +257,8 @@ export function WorkItemsView(view: WorkItemsViewProps): React.JSX.Element {
             />
           ) : (
             groupByStatus(items)
-              .filter(group => group.items.length > 0)
+              .map(group => ({...group, count: group.group === 'done' ? (view.doneCount ?? group.items.length) : group.items.length}))
+              .filter(group => group.count > 0)
               .map(group => {
                 const expanded = group.group === 'done' ? doneOpen : !closed[group.group];
                 const toggle = () =>
@@ -271,7 +267,7 @@ export function WorkItemsView(view: WorkItemsViewProps): React.JSX.Element {
                   <View key={group.group} style={styles.group}>
                     <GroupHeader
                       label={formatMessage(WORK_ITEM_STATUS_KEY[group.group] as PlainMessageKey)}
-                      count={group.items.length}
+                      count={group.count}
                       expanded={expanded}
                       onToggle={toggle}
                       testID={`work-items-head-${group.group}`}

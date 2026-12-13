@@ -26,7 +26,7 @@ const STEP_MS = 200;
 const LOW = 0.3;
 const STILL = 0.75;
 
-export function WorkDots({dots, still}: {dots: WorkItemDots; still: boolean}): React.JSX.Element | null {
+export function WorkDots({dots, still}: {dots: WorkItemDots; still: boolean}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const reduceMotion = useReduceMotion();
@@ -53,7 +53,8 @@ export function WorkDots({dots, still}: {dots: WorkItemDots; still: boolean}): R
     return () => loops.forEach(loop => loop.stop());
   }, [moving, values]);
   const labels = dotLabelKeys(dots).map(key => formatMessage(key as PlainMessageKey));
-  if (labels.length === 0) return null;
+  // 점이 없는 줄도 같은 폭의 자리를 비워 둔다 — 함께하는 에이전트의 원이 줄마다 같은 자리에 선다(시안 `.d3`).
+  if (labels.length === 0) return <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="work-dots-none" />;
   return (
     <View
       accessible
@@ -62,7 +63,7 @@ export function WorkDots({dots, still}: {dots: WorkItemDots; still: boolean}): R
       style={styles.dots}
       testID={`work-dots-${ask ? 'ask' : 'run'}-${moving ? 'moving' : 'still'}`}>
       {values.map((opacity, index) => (
-        <Animated.View key={DOTS[index]} style={[styles.dot, ask && styles.dotAsk, {opacity}]} />
+        <Animated.View key={DOTS[index]} style={[styles.dot, ask ? styles.dotAsk : {opacity}]} />
       ))}
     </View>
   );

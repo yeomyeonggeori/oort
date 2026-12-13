@@ -5,23 +5,21 @@ import {AccessibilityInfo} from 'react-native';
 
 import {
   activityRowOf,
-  applyWorkItemFilter,
   canCreateWorkItem,
   deviceCalendar,
-  itemsForTab,
   NO_FILTER,
+  workItemListParams,
   workMenuEntry,
   type ActivityRow,
 } from '../src/features/workItems/model';
 import {CONV_ICONS, HOME_ICONS} from '../src/design/icons';
 import {WorkItemsView, type WorkItemsViewProps} from '../src/screens/WorkItemsScreen';
 
-// 폰 업무 목록(#7268, ADR-0222 증보 H5 · H6 · H8 · H9). 서버가 아직 싣지 않는 칸(점 · 함께 · 관련 작업 사실)은
-// wire 픽스처에 지어 넣지 않고, 화면 부품에 값을 직접 넘겨 그리는 몫만 잰다.
+// 폰 업무 목록(#7268, ADR-0222 증보 H5 · H6 · H8 · H9). 보기 · 묶음 · 거르기는 서버 질의로 보내고(#7266), 화면 부품은
+// 값을 직접 넘겨 그리는 몫을 잰다. 이름 · 제목은 중립 값이다.
 
 const ME = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const OTHER = 'bbbbbbbb-0000-4000-8000-00000000000b';
-const AGENT = 'cccccccc-0000-4000-8000-00000000000c';
 const CH_A = 'dddddddd-0000-4000-8000-00000000000d';
 const CH_B = 'eeeeeeee-0000-4000-8000-00000000000e';
 const NOW = Date.UTC(2026, 11, 14, 3, 0, 0);
@@ -45,7 +43,7 @@ function item(over: Partial<WorkItem> & {number: number}): WorkItem {
   };
 }
 
-const NAMES: Record<string, string> = {[ME]: '서연 (나)', [OTHER]: '지호'};
+const NAMES: Record<string, string> = {[ME]: '사람 A (나)', [OTHER]: '사람 B'};
 
 function props(over: Partial<WorkItemsViewProps> = {}): WorkItemsViewProps {
   const items = over.items ?? [];
@@ -86,24 +84,16 @@ async function show(p: WorkItemsViewProps) {
 }
 
 describe('규칙(받은 줄 위)', () => {
-  test('「내 작업」은 담당이 나인 업무만, 「팀 작업」은 받은 업무 전부', () => {
-    const rows = [item({number: 1}), item({number: 2, assigneeMemberId: OTHER}), item({number: 3, assigneeMemberId: null})];
-    expect(itemsForTab(rows, 'mine', ME.toUpperCase()).map(r => r.number)).toEqual([1]);
-    expect(itemsForTab(rows, 'team', ME).map(r => r.number)).toEqual([1, 2, 3]);
-  });
-
-  test('거르기 셋: 하는 쪽(종류) · 채널 · 점', () => {
-    const rows = [
-      item({number: 1, doerMemberId: AGENT, dots: {inProgress: true, approvalRequested: false}}),
-      item({number: 2, doerMemberId: OTHER, homeChannelId: CH_B, dots: {inProgress: false, approvalRequested: true}}),
-      item({number: 3}),
-    ];
-    const kindOf = (id: string) => (id === AGENT ? 'agent' : id === OTHER ? 'human' : null);
-    expect(applyWorkItemFilter(rows, NO_FILTER, kindOf)).toHaveLength(3);
-    expect(applyWorkItemFilter(rows, {...NO_FILTER, doer: 'agent'}, kindOf).map(r => r.number)).toEqual([1]);
-    expect(applyWorkItemFilter(rows, {...NO_FILTER, doer: 'human'}, kindOf).map(r => r.number)).toEqual([2]);
-    expect(applyWorkItemFilter(rows, {...NO_FILTER, channelId: CH_B}, kindOf).map(r => r.number)).toEqual([2]);
-    expect(applyWorkItemFilter(rows, {...NO_FILTER, dot: 'approvalRequested'}, kindOf).map(r => r.number)).toEqual([2]);
+  test('탭 · 묶음 · 거르기 → 서버 질의(값 이름은 서버와 같다, 열린 묶음은 group을 보내지 않는다)', () => {
+    expect(workItemListParams('mine', 'open', NO_FILTER)).toEqual({view: 'mine'});
+    expect(workItemListParams('team', 'done', {doer: 'agent', channelId: CH_B, dot: 'approval'})).toEqual({
+      view: 'team',
+      group: 'done',
+      channel: CH_B,
+      doer: 'agent',
+      dot: 'approval',
+    });
+    expect(workItemListParams('team', 'open', {...NO_FILTER, doer: 'person', dot: 'working'})).toEqual({view: 'team', doer: 'person', dot: 'working'});
   });
 
   test('+ 메뉴 줄: 표시가 꺼지면 지금의 「작업」, 켜지면 「업무」', () => {
@@ -112,7 +102,7 @@ describe('규칙(받은 줄 위)', () => {
   });
 
   test('만들기: 제목 · 채널 · 연결이 있고 가는 중이 아닐 때만', () => {
-    const ok = {title: '공지 쓰기', channelId: CH_A, online: true, pending: false};
+    const ok = {title: '제목', channelId: CH_A, online: true, pending: false};
     expect(canCreateWorkItem(ok)).toBe(true);
     expect(canCreateWorkItem({...ok, title: '   '})).toBe(false);
     expect(canCreateWorkItem({...ok, channelId: null})).toBe(false);
@@ -120,9 +110,11 @@ describe('규칙(받은 줄 위)', () => {
     expect(canCreateWorkItem({...ok, pending: true})).toBe(false);
   });
 
-  test('활동 사실: 하는 중은 진행 중 점, 관련 작업 칸이 없으면 시간 없음', () => {
+  test('활동 사실: 하는 중은 서버 activity(working · approval), 관련 작업 칸이 없으면 시간 없음', () => {
     const row = activityRowOf(item({number: 7, status: 'done', dots: {inProgress: true, approvalRequested: false}}));
     expect(row).toMatchObject({live: true, closed: true, hasRun: null, runStartedAtMs: null, runEndedAtMs: null, nowLine: null});
+    expect(activityRowOf(item({number: 8, dots: {inProgress: false, approvalRequested: true}})).live).toBe(true);
+    expect(activityRowOf(item({number: 9})).live).toBe(false);
   });
 });
 
@@ -138,6 +130,17 @@ describe('목록', () => {
     fireEvent.press(screen.getByTestId('work-items-head-done'));
     expect(screen.getByTestId('work-item-row-1')).toBeTruthy();
     expect(screen.getByTestId('work-items-head-done-up')).toBeTruthy();
+  });
+
+  test('완료 묶음의 수는 서버 counts.done — 받은 완료 줄이 없어도 접힌 머리가 선다', async () => {
+    await show(props({items: [item({number: 3})], doneCount: 12}));
+    expect(screen.getByTestId('work-items-head-done').props.accessibilityLabel).toBe('완료 12');
+    expect(screen.getByTestId('work-items-head-done-down')).toBeTruthy();
+  });
+
+  test('점이 없는 줄도 점 자리를 비워 둔다', async () => {
+    await show(props({items: [item({number: 3})]}));
+    expect(within(screen.getByTestId('work-item-row-3')).getByTestId('work-dots-none', {includeHiddenElements: true})).toBeTruthy();
   });
 
   test('점 셋: 승인 요청은 멈춘 앰버, 진행 중은 움직이고 낭독 이름이 있다', async () => {
@@ -169,7 +172,7 @@ describe('목록', () => {
       item({number: 8, assigneeMemberId: null}),
     ];
     await show(props({items, tab: 'team'}));
-    expect(within(screen.getByTestId('work-item-row-9')).getByText('· 지호')).toBeTruthy();
+    expect(within(screen.getByTestId('work-item-row-9')).getByText('· 사람 B')).toBeTruthy();
     const stack = screen.getByTestId('work-item-agents-9', {includeHiddenElements: true});
     expect(within(stack).getByText('+1', {includeHiddenElements: true})).toBeTruthy();
     expect(screen.getByTestId('work-item-unassigned-8').props.children).toBe('담당 없음 · 에이전트가 물어봄');
@@ -177,7 +180,7 @@ describe('목록', () => {
 
   test('「내 작업」 카드에는 담당 이름이 서지 않는다', async () => {
     await show(props({items: [item({number: 9})]}));
-    expect(within(screen.getByTestId('work-item-row-9')).queryByText('· 서연 (나)')).toBeNull();
+    expect(within(screen.getByTestId('work-item-row-9')).queryByText('· 사람 A (나)')).toBeNull();
   });
 
   test('아래 단추 줄: 검색 · 거르기 낭독 이름, 눈은 켬 상태와 새 소식 점', async () => {
@@ -208,7 +211,7 @@ describe('목록', () => {
   });
 
   test('눈 끔: 업무가 없으면 업무 없는 작업이 캐시에 남아 있어도 빈 문장이 선다', async () => {
-    const run = {id: 'run-1', title: '온보딩', agentName: '그록봇', statusLabel: '완료', durationText: null, channel: 'agent-lab', channelId: CH_A};
+    const run = {id: 'run-1', title: '작업 A', agentName: '에이전트 A', statusLabel: '완료', durationText: null, channel: 'ch-a', channelId: CH_A};
     await show(props({runs: [run as unknown as WorkItemsViewProps['runs'][number]]}));
     expect(screen.getByText('맡은 업무가 없어요.')).toBeTruthy();
   });
@@ -233,14 +236,14 @@ describe('활동 보기(눈 켬)', () => {
     const agentRun = item({number: 12, status: 'inProgress', dots: {inProgress: true, approvalRequested: false}});
     const human = item({number: 11, status: 'inProgress', dots: {inProgress: true, approvalRequested: false}});
     const rows: ActivityRow[] = [
-      {...activityRowOf(agentRun), hasRun: true, runStartedAtMs: NOW - 2 * 60_000, nowLine: '실패한 요청을 모으는 중'},
+      {...activityRowOf(agentRun), hasRun: true, runStartedAtMs: NOW - 2 * 60_000, nowLine: '지금 하는 일'},
       activityRowOf(human),
     ];
     await show(props({items: [agentRun, human], activityRows: rows, activityOn: true}));
     expect(screen.getByTestId('work-activity-head-doing-up')).toBeTruthy();
     const agentRow = within(screen.getByTestId('work-item-row-12'));
     expect(agentRow.getByText('· 2분')).toBeTruthy();
-    expect(agentRow.getByText('실패한 요청을 모으는 중')).toBeTruthy();
+    expect(agentRow.getByText('지금 하는 일')).toBeTruthy();
     expect(agentRow.getByText('에이전트 보고')).toBeTruthy();
     expect(within(screen.getByTestId('work-item-row-11')).queryByText(/분$/)).toBeNull();
     expect(screen.queryByTestId('work-item-now-11')).toBeNull();
@@ -254,7 +257,7 @@ describe('활동 보기(눈 켬)', () => {
 
   test('끝남은 펼치고, 업무 없는 작업은 접힌 머리로 선다', async () => {
     const done = item({number: 3, status: 'done'});
-    const run = {id: 'run-1', title: '온보딩 문구 다듬기', agentName: '그록봇', statusLabel: '완료', durationText: null, channel: 'agent-lab', channelId: CH_A};
+    const run = {id: 'run-1', title: '작업 A', agentName: '에이전트 A', statusLabel: '완료', durationText: null, channel: 'ch-a', channelId: CH_A};
     const p = props({items: [done], activityOn: true, runs: [run as unknown as WorkItemsViewProps['runs'][number]]});
     await show(p);
     expect(screen.getByTestId('work-activity-head-finished-up')).toBeTruthy();

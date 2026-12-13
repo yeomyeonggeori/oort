@@ -29,8 +29,13 @@ function items(workspaceId: string): string {
 function item(workspaceId: string, number: number): string {
   return `${items(workspaceId)}/${encodeURIComponent(String(number))}`;
 }
-function page(cursor?: string | null, limit?: number): string {
+/** 목록 보기 · 묶음(#7266 계약: `view=mine|team`, `group=open|done` — 기본은 팀 · 열린 업무). */
+export interface WorkItemListQuery { view?: "mine" | "team"; group?: "open" | "done" }
+
+function page(cursor?: string | null, limit?: number, query: WorkItemListQuery = {}): string {
   const q = new URLSearchParams();
+  if (query.view) q.set("view", query.view);
+  if (query.group) q.set("group", query.group);
   if (cursor) q.set("cursor", cursor);
   if (limit !== undefined) q.set("limit", String(limit));
   const s = q.toString();
@@ -59,8 +64,8 @@ async function itemResponse(res: { json<T>(): T }): Promise<WorkItem | null> {
   return workItemFromWire(record(res.json<unknown>())?.workItem);
 }
 
-export async function listWorkItems(workspaceId: string, opts: { cursor?: string | null; limit?: number } = {}) {
-  const res = await authedRequest(`${items(workspaceId)}${page(opts.cursor, opts.limit)}`);
+export async function listWorkItems(workspaceId: string, opts: { cursor?: string | null; limit?: number } & WorkItemListQuery = {}) {
+  const res = await authedRequest(`${items(workspaceId)}${page(opts.cursor, opts.limit, opts)}`);
   return workItemListFromWire(res.json<unknown>());
 }
 

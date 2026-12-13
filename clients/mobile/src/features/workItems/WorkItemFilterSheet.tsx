@@ -13,7 +13,7 @@ import {filterActive, NO_FILTER, type WorkItemFilter} from './model';
 
 // =============================================================================
 // 거르기 시트(#7268, 시안 W4의 폰 몫 · ADR-0222 증보 H9): 하는 쪽(사람 · 에이전트 — 종류만, 특정 사람을 고르지 않는다) ·
-// 채널 · 점(진행 중 · 승인 요청) 셋으로 시작한다. 담당 · 기한은 다음 칸이다. 묶음마다 하나를 고르고, 고른 줄을 다시
+// 채널 · 점(진행 중 · 승인 요청) 셋으로 시작한다. 값 이름은 서버 거르기(#7266)와 같다(person · agent, working · approval). 담당 · 기한은 다음 칸이다. 묶음마다 하나를 고르고, 고른 줄을 다시
 // 누르면 풀린다. 고르면 바로 목록에 걸린다(확정 단추가 없다).
 // =============================================================================
 
@@ -59,12 +59,12 @@ function Body({
   const pick = <K extends keyof WorkItemFilter>(key: K, value: WorkItemFilter[K]) =>
     onChange({...filter, [key]: filter[key] === value ? null : value});
   const doers = [
-    {value: 'human' as const, key: 'workItems.filter.doerPerson' as const},
+    {value: 'person' as const, key: 'workItems.filter.doerPerson' as const},
     {value: 'agent' as const, key: 'workItems.filter.doerAgent' as const},
   ];
   const dots = [
-    {value: 'inProgress' as const, key: 'workItems.dot.inProgress' as const},
-    {value: 'approvalRequested' as const, key: 'workItems.dot.approvalRequested' as const},
+    {value: 'working' as const, key: 'workItems.dot.inProgress' as const},
+    {value: 'approval' as const, key: 'workItems.dot.approvalRequested' as const},
   ];
   return (
     <>
