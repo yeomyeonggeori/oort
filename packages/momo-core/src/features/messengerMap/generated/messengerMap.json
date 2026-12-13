@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
+  "revision": "85bf0e528ac083b7dab10f6404aef4c4c672b0de8e22706fa66616302a68fe8f",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
+    "revision": "85bf0e528ac083b7dab10f6404aef4c4c672b0de8e22706fa66616302a68fe8f",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
+    "revision": "85bf0e528ac083b7dab10f6404aef4c4c672b0de8e22706fa66616302a68fe8f",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -762,11 +762,11 @@
         "available": true,
         "keywords": [
           "/ai-connect?from=agents",
+          "antigravity",
           "claude",
           "cli",
           "codex",
           "commands",
-          "gemini",
           "grok",
           "local",
           "nav.localAgent",
@@ -1174,10 +1174,10 @@
         "available": true,
         "keywords": [
           "/ai-connect?from=agents",
+          "antigravity",
           "claude",
           "cli",
           "codex",
-          "gemini",
           "grok",
           "local",
           "localAgent",
@@ -3043,7 +3043,7 @@
           "claude",
           "codex",
           "grok",
-          "gemini",
+          "antigravity",
           "local",
           "cli"
         ],

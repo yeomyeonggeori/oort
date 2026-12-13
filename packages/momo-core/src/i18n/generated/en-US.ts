@@ -28152,16 +28152,16 @@ export const catalog: MessageCatalog = {
       "value": "AI hub"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "Checks installation on this computer only. See the official guide for using Gemini CLI with an API key."
+      "value": "Checks installation on this computer only. Login status is not checked."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "Open API key guide"
+      "value": "Open official guide"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -28794,16 +28794,16 @@ export const catalog: MessageCatalog = {
       "value": "Sign in again"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [

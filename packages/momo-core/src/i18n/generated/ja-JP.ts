@@ -4951,16 +4951,16 @@ export const catalog: MessageCatalog = {
       "value": "AI ハブ"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "このコンピューターへのインストール有無のみを確認します。Gemini CLIはAPIキーで使う公式ガイドを参照してください。"
+      "value": "このコンピューターへのインストール有無のみを確認します。ログイン状態は確認しません。"
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "APIキー公式ガイドを開く"
+      "value": "公式ガイドを開く"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -5593,16 +5593,16 @@ export const catalog: MessageCatalog = {
       "value": "再認証"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [

@@ -5331,16 +5331,16 @@ export const catalog: MessageCatalog = {
       "value": "Centro de IA"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "Solo comprueba si está instalado en esta computadora. Consulta la guía oficial para usar Gemini CLI con una clave API."
+      "value": "Solo comprueba si está instalado en esta computadora. No comprueba el inicio de sesión."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "Abrir guía de clave API"
+      "value": "Abrir guía oficial"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -5977,16 +5977,16 @@ export const catalog: MessageCatalog = {
       "value": "Iniciar sesión de nuevo"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [

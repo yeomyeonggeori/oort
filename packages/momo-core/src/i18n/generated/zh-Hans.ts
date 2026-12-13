@@ -5011,16 +5011,16 @@ export const catalog: MessageCatalog = {
       "value": "AI 中心"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "仅检查这台电脑是否已安装。请查看使用 API 密钥运行 Gemini CLI 的官方指南。"
+      "value": "仅检查这台电脑是否已安装，不检查登录状态。"
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "打开 API 密钥官方指南"
+      "value": "打开官方指南"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -5657,16 +5657,16 @@ export const catalog: MessageCatalog = {
       "value": "重新验证"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [
