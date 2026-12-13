@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # Behavioral contract for #1266's mutually exclusive self-host image modes.
-set -euo pipefail
+set -Eeuo pipefail
+# #7242: a bare `test`/`jq -e` failure used to end the run with no message
+# (-E: also when it fails inside a helper function or subshell).
+trap 'echo "test_self_host_env_modes.sh: FAIL at line $LINENO: $BASH_COMMAND" >&2' ERR
+# xtrace lines carry the env assignments of the very commands whose captured
+# stderr/2>&1 output is asserted on (the ambient-marker check, the --compose
+# image lists), so a `bash -x` run goes red for reasons unrelated to the product.
+case $- in *x*)
+  echo "test_self_host_env_modes.sh: refuse to run under xtrace (bash -x); captured stderr would hold the trace (#7242)" >&2
+  exit 2 ;;
+esac
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)"
 HUDDLE_ONLY=0
@@ -928,6 +938,10 @@ grep -Fq 'scripts/self_host_env.sh --compose' "$override_fixture/output"
 # collision. COMPOSE_FILE/PROFILE/ENV_FILES controls must not add another
 # config source. Docker daemon/context variables remain available by design.
 real_config="$published_fixture/real-compose.json"
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  echo "local prerequisite missing: the docker CLI with the compose v2 plugin (only \`docker compose config\` renders here; no container starts)" >&2
+  exit 1
+fi
 real_docker_dir="$(dirname -- "$(command -v docker)")"
 ambient_marker="review-ambient-secret-marker"
 (
@@ -1550,13 +1564,25 @@ fi
 grep -Fq '다른 체크아웃의 살아있는 스택' "$collision_same_project/up-output"
 grep -Fq '/foreign/oort-checkout' "$collision_same_project/up-output"
 # config is not a start path — the guard must not fire.
-SELF_HOST_FAKE_PROJECT=oort \
-SELF_HOST_FAKE_CONTAINER_ID=ctr-foreign-checkout \
-SELF_HOST_FAKE_WORKING_DIR=/foreign/oort-checkout \
-SELF_HOST_FAKE_INSPECT_PROJECT=oort \
-SELF_HOST_FAKE_VOLUME_NAME=oort-pgdata \
-  run_compose_with_fake "$collision_same_project" "$collision_same_project/config-output" config --images
+# stdout is the machine-parsed image list; diagnostics (for example the fake
+# openssl fixture's same-key warning, #7242) belong on stderr, so the two are
+# read separately instead of through run_compose_with_fake's 2>&1.
+(
+  cd "$collision_same_project"
+  SELF_HOST_FAKE_PROJECT=oort \
+  SELF_HOST_FAKE_CONTAINER_ID=ctr-foreign-checkout \
+  SELF_HOST_FAKE_WORKING_DIR=/foreign/oort-checkout \
+  SELF_HOST_FAKE_INSPECT_PROJECT=oort \
+  SELF_HOST_FAKE_VOLUME_NAME=oort-pgdata \
+  PATH="$collision_same_project/fake-bin:/usr/bin:/bin" \
+    bash scripts/self_host_env.sh --compose config --images
+) >"$collision_same_project/config-output" 2>"$collision_same_project/config-stderr"
 test "$(sort -u "$collision_same_project/config-output")" = "oort:local"
+config_stderr_rest="$(grep -Fv 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$collision_same_project/config-stderr" || true)"
+if [ -n "$config_stderr_rest" ]; then
+  echo "--compose config --images wrote unexpected diagnostics: $config_stderr_rest" >&2
+  exit 1
+fi
 
 # #1613 scenario 2: project names differ, pgdata volume is shared.
 collision_shared_volume="$(make_fixture collision-shared-volume)"
@@ -2160,6 +2186,28 @@ if run_generator "$whk" "$whk/mv-stuck-rng-output" 49770 --ensure-managed-keys; 
   echo "backfill with stuck RNG equal to PROVIDER_LINK_MASTER_KEY unexpectedly succeeded" >&2
   exit 1
 fi
+# 경고(#7223): env 파일에 이미 적힌 값이 PROVIDER_LINK_MASTER_KEY와 같으면 업그레이드 단계에서
+# 먼저 말한다. 실패는 아니고(가짜 openssl 픽스처는 모든 키가 같다), env는 고치지 않고 값은 찍지 않는다.
+grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk/pre6665.env" >"$whk_env"
+printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$pl_pre" >>"$whk_env"
+mv_same_hash="$(hash_file "$whk_env")"
+run_generator "$whk" "$whk/mv-same-file-output" 49770 --ensure-managed-keys || {
+  echo "backfill with an existing MODEL_VAULT_INTERNAL_AUTH_KEY == PROVIDER_LINK_MASTER_KEY failed instead of warning" >&2
+  exit 1
+}
+grep -Fq '경고: ' "$whk/mv-same-file-output" &&
+  grep -Fq 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$whk/mv-same-file-output" || {
+  echo "same-as-master warning did not name the two keys" >&2
+  exit 1
+}
+if grep -F -- "$pl_pre" "$whk/mv-same-file-output" >/dev/null; then
+  echo "same-as-master warning printed the key value" >&2
+  exit 1
+fi
+test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
+  echo "same-as-master warning rewrote the env" >&2
+  exit 1
+}
 echo "model vault internal auth key backfill: 독립 난수·add-only·멱등·값 비유입·동일키 거절"
 
 # Existing password env + --claim must refuse (never silently convert).

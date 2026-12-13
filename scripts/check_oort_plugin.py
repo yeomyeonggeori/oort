@@ -424,7 +424,10 @@ def validate_bundle(plugin_dir: Path, human_rs: Path) -> list[str]:
                 errors.append(
                     f"skills/oort/SKILL.md tool {name} scope mismatch: skill={sk['scope']} server={srv['scope']}"
                 )
-            expected_mode = "write" if srv["scope"] == "dev:messages:write" else "read-only"
+            # The two writing scopes a tool needs (human.rs HUMAN_SCOPE_TABLE read_only=false).
+            expected_mode = (
+                "write" if srv["scope"] in ("dev:messages:write", "dev:dms:open") else "read-only"
+            )
             if sk["mode"] != expected_mode:
                 errors.append(
                     f"skills/oort/SKILL.md tool {name} mode mismatch: skill={sk['mode']} expected={expected_mode}"

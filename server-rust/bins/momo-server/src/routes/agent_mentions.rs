@@ -1001,11 +1001,23 @@ async fn attach_app_tool_grants_in_tx(
     if agent.connector_owner.is_none() {
         return Ok(());
     }
+    // ADR-0216 증보 D22 · I-8 (R33): a message a developer token sent is not the person's
+    // consent — its job carries no app grants, in a new DM or an old one. Read from the stored
+    // row, so the granted-card path (which rebuilds its trigger) is held the same way. Fails
+    // closed: a trigger row this transaction cannot see grants nothing.
+    let sent_by_person: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message \
+          WHERE id = $1 AND workspace_id = $2 AND sent_via IS NULL)",
+    )
+    .bind(trigger.message_id)
+    .bind(workspace_id)
+    .fetch_one(&mut *conn)
+    .await?;
     let grants = match delegated_app_user(agent, trigger.author_member_id) {
-        Some(member) => {
+        Some(member) if sent_by_person => {
             momo_agent::load_app_tool_grants_in_tx(&mut *conn, workspace_id, member).await?
         }
-        None => Vec::new(),
+        _ => Vec::new(),
     };
     momo_agent::attach_tool_grants(payload, &grants);
     Ok(())

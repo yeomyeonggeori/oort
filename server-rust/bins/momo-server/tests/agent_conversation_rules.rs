@@ -246,6 +246,17 @@ const MESSAGE_POST_RULES: &[Rule] = &[
             &["before you report the work done"],
         ],
     },
+    Rule {
+        name: "a-picked-reference-is-a-paired-marker-at-most-five",
+        groups: &[
+            &["{{ref:N}}"],
+            &["refs"],
+            &["at most 5"],
+            &["outside code"],
+            &["exactly once"],
+            &["whole message is refused"],
+        ],
+    },
 ];
 
 const RUN_COMPLETE_RULES: &[Rule] = &[
