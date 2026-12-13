@@ -838,6 +838,12 @@ export const catalog: MessageCatalog = {
       "value": "Esta Mac está registrada como host de trabajo de otra cuenta o espacio de trabajo."
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "Esta herramienta necesita iniciar sesión para tu host de trabajo. Inicia sesión desde el espacio propio del host de trabajo."
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,

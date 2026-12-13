@@ -569,6 +569,7 @@ export const messageKeys = [
   "auth.callReady.notDesktopApp",
   "auth.callReady.notSigningDevice",
   "auth.callReady.registeredElsewhere",
+  "auth.callReady.toolLogin",
   "auth.callReady.toolNotAllowed",
   "auth.claim.expired",
   "auth.claim.invalidLink",
@@ -7541,6 +7542,7 @@ export const argumentSpecs = {
   "auth.callReady.notDesktopApp": {},
   "auth.callReady.notSigningDevice": {},
   "auth.callReady.registeredElsewhere": {},
+  "auth.callReady.toolLogin": {},
   "auth.callReady.toolNotAllowed": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
@@ -16540,6 +16542,7 @@ export interface MessageArgs {
   "auth.callReady.notDesktopApp": Record<string, never>;
   "auth.callReady.notSigningDevice": Record<string, never>;
   "auth.callReady.registeredElsewhere": Record<string, never>;
+  "auth.callReady.toolLogin": Record<string, never>;
   "auth.callReady.toolNotAllowed": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;

@@ -132,14 +132,34 @@ const ONE_MISSING: ReadonlyArray<[CallReadinessStep, Partial<CallReadinessInput>
     },
   ],
   ["no_question_folder", { hosts: [host({ defaultFolderId: undefined })] }],
+  ["tool_login", { ...grokReady(), hostToolLogin: "login_required" }],
 ];
+
+/** Grok Build on a host that allows it — everything stands but step 8, which only the host can tell. */
+function grokReady(): Partial<CallReadinessInput> {
+  return {
+    harness: "grok",
+    localHost: {
+      kind: "value",
+      value: {
+        status: macStatus({ adapters: [{ key: "grok", executable: "grok", found: true }] }),
+        ownership: { kind: "mine" },
+        allowedTools: ["grok"],
+      },
+    },
+  };
+}
 
 describe("callReadiness — the sample table", () => {
   it("the all-ready sample has no step left, nothing unknown, nothing waiting", () => {
     const result = callReadiness(ready());
     expect(result).toMatchObject({ remaining: [], unknown: [], waiting: [], first: null, ready: true });
-    expect(result.checks.map((check) => check.step)).toEqual([...CALL_READINESS_STEPS]);
+    // Claude Code: step 8 is not judged here (the Mac shell's login check is its own card).
+    expect(result.checks.map((check) => check.step)).toEqual(CALL_READINESS_STEPS.filter((step) => step !== "tool_login"));
     expect(result.checks.every((check) => check.status === "done")).toBe(true);
+    const grok = callReadiness(ready({ ...grokReady(), hostToolLogin: "logged_in" }));
+    expect(grok.checks.map((check) => check.step)).toEqual([...CALL_READINESS_STEPS]);
+    expect(grok.ready).toBe(true);
   });
 
   it("covers every step of the closed list exactly once", () => {
@@ -258,6 +278,36 @@ describe("callReadiness — other clients and other Macs", () => {
 
   it("every step has its own sentence", () => {
     expect(Object.keys(CALL_READINESS_MESSAGE).sort()).toEqual([...CALL_READINESS_STEPS].sort());
+  });
+});
+
+// D24 8번 걸음 (ADR-0188 §8.14 X6, #7216): Grok Build · Antigravity의 로그인은 실행 자리가 알린 값만 읽는다.
+describe("callReadiness — step 8 reads the host's report only", () => {
+  it("no report (absent, null, unknown) is 「확인하지 못했어요」, never ready — even with the tool installed on this Mac", () => {
+    for (const hostToolLogin of [undefined, null, "unknown"] as const) {
+      const result = callReadiness(ready({ ...grokReady(), hostToolLogin }));
+      expect(result.unknown, String(hostToolLogin)).toEqual(["tool_login"]);
+      expect(result.remaining).toEqual([]);
+      expect(result.ready).toBe(false);
+    }
+  });
+
+  it("Antigravity and the server's harness name for Grok Build take the same rule", () => {
+    for (const harness of ["antigravity", "grok_build"]) {
+      expect(callReadiness(ready({ ...grokReady(), harness })).unknown, harness).toContain("tool_login");
+    }
+  });
+
+  it("waits while none of my Macs is a host", () => {
+    const result = callReadiness(ready({ ...grokReady(), ...unregisteredMac(), hostToolLogin: "logged_in" }));
+    expect(result.checks.find((check) => check.step === "tool_login")?.status).toBe("waiting");
+  });
+
+  it("Claude Code and Codex never get the step, whatever is passed", () => {
+    for (const harness of ["claude_code", "codex"]) {
+      const result = callReadiness(ready({ harness, hostToolLogin: "login_required" }));
+      expect(result.checks.some((check) => check.step === "tool_login"), harness).toBe(false);
+    }
   });
 });
 

@@ -28,6 +28,7 @@ import type { WorkHost } from "../../lib/api";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { DeviceKey } from "./deviceKeys";
 import { toolKeyForHarness } from "./personalAgentCall";
+import { INSTALL_ONLY_TOOL_IDS } from "../hostedAgents/detect";
 import {
   thisMacState,
   type LocalWorkHostStatus,
@@ -54,6 +55,12 @@ export const CALL_READINESS_STEPS = [
   "host_offline",
   /** The host has not told the server its question folder yet. */
   "no_question_folder",
+  /**
+   * D24 step 8 for a tool whose login only the work host can tell (Grok Build ·
+   * Antigravity, ADR-0188 §8.14 X6): the host's report is not "logged in".
+   * Judged for those tools only; other tools' checks leave it out.
+   */
+  "tool_login",
 ] as const;
 
 export type CallReadinessStep = (typeof CALL_READINESS_STEPS)[number];
@@ -141,6 +148,12 @@ export interface LocalHostReading {
   allowedTools?: readonly string[] | null;
 }
 
+/** The login the work host reported for the place it runs a tool from (three words only). */
+export type HostToolLogin = "logged_in" | "login_required" | "unknown";
+
+/** Tools the Mac shell never checks a login for; their step 8 is the host's report alone. */
+const HOST_REPORTED_LOGIN_TOOLS: ReadonlySet<string> = new Set([...INSTALL_ONLY_TOOL_IDS, "grok_build"]);
+
 export interface CallReadinessInput {
   /** The client calling: the Mac app, the phone, or a browser tab. */
   client: "desktop" | "phone" | "browser";
@@ -158,6 +171,12 @@ export interface CallReadinessInput {
   serverOrigin: string;
   /** The agent's harness (`claude_code`, `codex`) or tool key. */
   harness: string;
+  /**
+   * Step 8 for Grok Build · Antigravity: what the work host reported, through
+   * the server. Absent or null = not reported: `unknown`, never `done`. The
+   * desktop shell's install probe is not a material for it.
+   */
+  hostToolLogin?: HostToolLogin | null;
 }
 
 function sameId(a: string, b: string): boolean {
@@ -273,7 +292,24 @@ export function callReadiness(input: CallReadinessInput): CallReadiness {
     }
   }
 
-  const checks = CALL_READINESS_STEPS.map((step) => ({ step, status: status.get(step) ?? "unknown" }));
+  // 10. Step 8, the tool's login at the host — only the host's report counts.
+  const hostReportsLogin = HOST_REPORTED_LOGIN_TOOLS.has(toolKeyForHarness(input.harness));
+  if (hostReportsLogin) {
+    const login = input.hostToolLogin;
+    set(
+      "tool_login",
+      status.get("host_offline") === "waiting"
+        ? "waiting"
+        : login === "logged_in"
+          ? "done"
+          : login === "login_required"
+            ? "missing"
+            : "unknown"
+    );
+  }
+
+  const steps = CALL_READINESS_STEPS.filter((step) => hostReportsLogin || step !== "tool_login");
+  const checks = steps.map((step) => ({ step, status: status.get(step) ?? "unknown" }));
   const of = (value: CallReadinessStatus) => checks.filter((check) => check.status === value).map((check) => check.step);
   const remaining = of("missing");
   const unknown = of("unknown");
@@ -299,6 +335,7 @@ export const CALL_READINESS_MESSAGE = {
   tool_not_allowed: "auth.callReady.toolNotAllowed",
   host_offline: "auth.callReady.hostOffline",
   no_question_folder: "auth.callReady.noQuestionFolder",
+  tool_login: "auth.callReady.toolLogin",
 } as const satisfies Record<CallReadinessStep, PlainMessageKey>;
 
 /** Steps a person finishes in 설정 › 기기 (the settings cards there). */
