@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, AtSign, Info, Link2, Lock, RefreshCw } from "lucide-react";
 import { useSession } from "@/app/session";
@@ -10,11 +11,13 @@ import { channelPath } from "@/features/inbox/anchor";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
+import { upsertChannel } from "@momo/core/features/directory/model";
 import { hostedOauthChecker } from "@momo/core/features/hostedAgents/api";
+import type { externalAgentEntry } from "@momo/core/features/hostedAgents/entry";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { hostedOauthPollDelay, hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
 import { memberFor } from "@momo/core/features/workspace/directory";
-import { uuidEq } from "@momo/core/lib/api";
+import { openDirectMessage, uuidEq, type Channel } from "@momo/core/lib/api";
 import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 
 // =============================================================================
@@ -247,24 +250,26 @@ function Remaining({ view, connection, holding }: {
   );
 }
 
-function ConnectedNext({ channelId, channel, handle, onClose }: { channelId: string; channel: string; handle: string; onClose: () => void }) {
-  const formatMessage = useFormatMessage();
-  const navigate = useNavigate();
+/** 「연결됨」 장의 다음 한 걸음. 문장 둘 + 단추 하나이고, 좁으면 단추가 문장 아래로 내려간다(시안 E-7a2). */
+function ConnectedNext({ title, detail, action, busy = false, onAction, testId }: {
+  title: string; detail: string; action: string; busy?: boolean; onAction: () => void; testId: string;
+}) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-sheet p-4" data-testid="oauth-connected-next">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="break-keep text-body font-semibold">{formatMessage("hostedAgents.oauthConnected.tryTitle", { channel })}</span>
-        <span className="break-keep text-meta text-ink-muted">
-          {formatMessage("hostedAgents.oauthConnected.tryDetail", { handle, handleJosa: josa(handle) })}
-        </span>
+        <span className="break-keep text-body font-semibold">{title}</span>
+        <span className="break-keep text-meta text-ink-muted">{detail}</span>
       </div>
-      <Button type="button" onClick={() => { onClose(); navigate(channelPath(channelId)); }} data-testid="oauth-try">
-        {formatMessage("hostedAgents.oauthConnected.tryAction", { channel })}
-        <ArrowRight aria-hidden="true" />
+      <Button type="button" busy={busy} onClick={onAction} data-testid={testId}>
+        {action}
+        {!busy && <ArrowRight aria-hidden="true" />}
       </Button>
     </div>
   );
 }
+
+/** 대화 위의 문(`ExternalAgentDoor`)이 건네는 「연결됨」 뒤의 갈래 — 코어 `externalAgentEntry`의 `next` 그대로다. */
+export type OauthDoorNext = Extract<ReturnType<typeof externalAgentEntry>, { kind: "open" }>["next"];
 
 type PageProps = {
   watch: OauthWatch;
@@ -274,6 +279,8 @@ type PageProps = {
   titleRef: RefObject<HTMLHeadingElement>;
   onClose: () => void;
   onRestart: () => void;
+  /** 대화 위의 문에서 연 창. 있으면 「연결됨」 장은 개인 연결의 다음 걸음(시안 E-1a3 · E-3a2)이다. */
+  next?: OauthDoorNext | null;
 };
 
 function Frame({ titleRef, title, lead, children, footer }: {
@@ -343,11 +350,12 @@ export function OauthWaitPage(props: PageProps) {
 }
 
 /** X-4 · X-5. 이름 · 채널은 이 두 장에서만 읽는다(기다리는 동안 명부 · 채널 요청 0). */
-function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, close }: PageProps & { close: ReactNode }) {
+function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, close, next = null }: PageProps & { close: ReactNode }) {
   const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
   const channels = useChannels(workspaceId).groups.channels;
+  const navigate = useNavigate();
   const member = memberFor(directory, connection.agentMemberId);
   const name = member?.displayName ?? names.displayName;
   const handle = member?.handle ?? names.handle;
@@ -369,6 +377,10 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
       </Frame>
     );
   }
+  // 문 갈래는 서버가 승인한 채널을 주지 않은 연결에만 선다. 채널이 실려 오면 X-4(그 채널에서 불러 보기)가 그대로다.
+  if (next !== null && connection.approvedChannelIds.length === 0) {
+    return <DoorConnectedPage next={next} connection={connection} name={name} handle={handle} titleRef={titleRef} onClose={onClose} close={close} />;
+  }
   const channelNames = connection.approvedChannelIds.map((id) => {
     const found = channels.find((channel) => uuidEq(channel.id, id));
     return `#${found?.name ?? formatMessage("workspace.directory.unnamedChannel")}`;
@@ -387,10 +399,105 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
         <InlineBanner variant="band" tone="neutral" message={formatMessage("hostedAgents.oauthConnected.noChannelNote")} testId="oauth-no-channel" />
       ) : (
         <>
-          <ConnectedNext channelId={first} channel={channelNames[0] ?? ""} handle={handle} onClose={onClose} />
+          <ConnectedNext
+            title={formatMessage("hostedAgents.oauthConnected.tryTitle", { channel: channelNames[0] ?? "" })}
+            detail={formatMessage("hostedAgents.oauthConnected.tryDetail", { handle, handleJosa: josa(handle) })}
+            action={formatMessage("hostedAgents.oauthConnected.tryAction", { channel: channelNames[0] ?? "" })}
+            onAction={() => { onClose(); navigate(channelPath(first)); }}
+            testId="oauth-try"
+          />
           <Line icon={Info}>{formatMessage("hostedAgents.oauthConnected.disconnectNote")}</Line>
         </>
       )}
+    </Frame>
+  );
+}
+
+/**
+ * 대화 위의 문에서 만든 연결의 「연결됨」 장(ADR-0162 증보 14 EN3, 시안 E-1a3 · E-3a2 · E-3b · E-3d).
+ * 대화에서 만든 연결은 내 것이라 승인 화면에서 채널을 고르지 않는다. 그래서 「승인한 채널」 문장 대신
+ * 「지금 1:1에서 부를 수 있고, 채널은 승인 뒤」를 말한다. 1:1에서 시작했으면 다음 걸음은 그 에이전트와의 1:1이고
+ * (승인 없음), 실패하면 이 장에 남아 까닭과 「다시 시도」만 보인다(시안 E-3d). 채널에서 시작한 갈래의 「추가 요청」 단추는
+ * 팀원 호출 묶음의 요청 창이 들어온 뒤에 선다 — 갈 곳이 없는 단추를 세우지 않는다.
+ */
+function DoorConnectedPage({ next, connection, name, handle, titleRef, onClose, close }: {
+  next: OauthDoorNext;
+  connection: HostedAgentConnection;
+  name: string;
+  handle: string;
+  titleRef: RefObject<HTMLHeadingElement>;
+  onClose: () => void;
+  close: ReactNode;
+}) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // 같은 틱에 두 번 눌러도 요청은 하나다(busy 단추는 다시 그린 뒤에야 누름을 막는다).
+  const inFlight = useRef(false);
+  // 실패 띠가 서거나 걷히면 누른 단추가 사라진다. 초점이 창 밖으로 빠지지 않게 제목으로 옮긴다(#7131과 같은 규칙).
+  const seen = useRef(failed);
+  useEffect(() => {
+    if (seen.current === failed) return;
+    seen.current = failed;
+    titleRef.current?.focus();
+  }, [failed, titleRef]);
+
+  async function openDm() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setOpening(true);
+    setFailed(false);
+    try {
+      // 서버가 이 짝의 DM을 정한다(멱등). 명부가 아직 새 에이전트를 모르더라도 연결의 멤버 id로 연다.
+      const opened = await openDirectMessage(workspaceId, connection.agentMemberId);
+      client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
+        current ? upsertChannel(current, opened.channel) : [opened.channel]
+      );
+      void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
+      onClose();
+      navigate(channelPath(opened.channel.id));
+    } catch {
+      setFailed(true);
+    } finally {
+      inFlight.current = false;
+      setOpening(false);
+    }
+  }
+
+  const dm = next.kind === "openDm";
+  return (
+    <Frame
+      titleRef={titleRef}
+      title={formatMessage("hostedAgents.oauthConnected.title")}
+      lead={formatMessage("hostedAgents.entry.connected", { agent: name, handle, agentJosa: josa(name) })}
+      footer={<>
+        {dm && !failed && <span className="mr-auto min-w-0 grow basis-40 break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span>}
+        {close}
+      </>}
+    >
+      {dm && failed && (
+        <InlineBanner
+          variant="band"
+          message={formatMessage("hostedAgents.entry.openFailed")}
+          actionLabel={formatMessage("common.action.retry")}
+          onAction={() => void openDm()}
+          testId="oauth-open-dm-failed"
+        />
+      )}
+      {dm && !failed && (
+        <ConnectedNext
+          title={formatMessage("hostedAgents.entry.dmNext")}
+          detail={formatMessage("hostedAgents.entry.dmDetail")}
+          action={opening ? formatMessage("hostedAgents.entry.opening") : formatMessage("hostedAgents.entry.dmAction", { agent: name, agentJosa: josa(name) })}
+          busy={opening}
+          onAction={() => void openDm()}
+          testId="oauth-open-dm"
+        />
+      )}
+      {!failed && <Line icon={Info}>{formatMessage("hostedAgents.oauthConnected.disconnectNote")}</Line>}
     </Frame>
   );
 }
