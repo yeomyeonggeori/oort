@@ -168,6 +168,7 @@ pub mod work_instructions;
 pub mod work_item_events;
 /// #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — departure handoff queue, home-channel manager notifications, and held question cards.
 pub mod work_item_handoffs;
+pub mod work_item_links;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
 pub mod work_items;
 pub mod work_kill;

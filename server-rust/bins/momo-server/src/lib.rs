@@ -2375,6 +2375,20 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/events",
             get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
         )
+        // #7265 (ADR-0222 데이터 계약 「링크」) — 업무 링크: 읽기 · 확인은 사람 앱 세션만, 붙이기 · 떼기는 사람 앱
+        // 세션 또는 그 업무의 진행 에이전트. 상태 출처 external 은 서명된 GitHub 수신만 쓴다(테이블 트리거).
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links",
+            get(routes::work_item_links::list).post(routes::work_item_links::attach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}",
+            delete(routes::work_item_links::detach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm",
+            post(routes::work_item_links::confirm),
+        )
         // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
         // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).
         .route(

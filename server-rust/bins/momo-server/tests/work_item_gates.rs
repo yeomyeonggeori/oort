@@ -15,7 +15,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
 use momo_auth::{Principal, PrincipalKind};
 use momo_server::auth::FullPersonSession;
@@ -81,6 +81,18 @@ async fn handlers_only(principal: Principal, app_session: bool) -> String {
         .route(
             "/v1/workspaces/{ws}/work-item-handoffs/notifications",
             get(routes::work_item_handoffs::list_notifications),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links",
+            get(routes::work_item_links::list).post(routes::work_item_links::attach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}",
+            delete(routes::work_item_links::detach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm",
+            post(routes::work_item_links::confirm),
         )
         .layer(Extension(principal));
     let app = if app_session {
@@ -378,5 +390,105 @@ async fn agent_cannot_choose_origin_actor_or_prompt_before_any_connection() {
             status, 500,
             "valid human GET must reach DB ({ok_url}): {message}"
         );
+    }
+}
+
+/// #7265: every link handler refuses a person without the app session marker, a signed work host, and
+/// (on read and confirm) an agent — before any connection.
+#[tokio::test]
+async fn every_link_handler_refuses_the_wrong_door_before_any_connection() {
+    let http = Client::new();
+    let link = Uuid::from_u128(0x7265);
+    let valid = json!({"url": "https://github.com/acme/app/pull/1"});
+    for (kind, session, cases) in [
+        (
+            PrincipalKind::Human,
+            false,
+            vec!["list", "attach", "confirm", "detach"],
+        ),
+        (
+            PrincipalKind::WorkHost,
+            true,
+            vec!["list", "attach", "confirm", "detach"],
+        ),
+        (PrincipalKind::Agent, false, vec!["list", "confirm"]),
+    ] {
+        let base = handlers_only(principal(kind), session).await;
+        for case in cases {
+            let request = match case {
+                "list" => http.get(format!("{base}/1/links")),
+                "attach" => http.post(format!("{base}/1/links")).json(&valid),
+                "confirm" => http.post(format!("{base}/1/links/{link}/confirm")),
+                _ => http.delete(format!("{base}/1/links/{link}")),
+            };
+            let (status, message) = answer(request).await;
+            assert_eq!(status, 403, "{kind:?} {case}: {message}");
+            assert_eq!(
+                message, "work items require a signed-in person",
+                "{kind:?} {case}"
+            );
+        }
+    }
+}
+
+/// #7265 (ADR-0222 데이터 계약 「링크」, DB-free): the confirm handler itself refuses an agent principal
+/// with 403 before any connection (no middleware in front), and a link on any host but `github.com` /
+/// `linear.app` is 400 before any connection. Positive controls: a person's confirm, a person's valid
+/// attach and an agent's valid attach all reach the dead pool (500).
+#[tokio::test]
+async fn an_agent_cannot_confirm_a_link_and_other_hosts_are_400_before_any_connection() {
+    let http = Client::new();
+    let link = Uuid::from_u128(0x7265);
+    let agent_base = handlers_only(principal(PrincipalKind::Agent), false).await;
+    let (status, message) = answer(http.post(format!("{agent_base}/1/links/{link}/confirm"))).await;
+    assert_eq!(status, 403, "agent bearer confirm: {message}");
+    assert_eq!(message, "work items require a signed-in person");
+
+    let human_base = handlers_only(principal(PrincipalKind::Human), true).await;
+    for url in [
+        "https://github.com.evil.test/acme/app/pull/1",
+        "https://evil.test/acme/app/pull/1",
+        "http://github.com/acme/app/pull/1",
+        "https://user@github.com/acme/app/pull/1",
+        "https://github.com:8443/acme/app/pull/1",
+    ] {
+        for base in [&human_base, &agent_base] {
+            let (status, message) = answer(
+                http.post(format!("{base}/1/links"))
+                    .json(&json!({ "url": url })),
+            )
+            .await;
+            assert_eq!(status, 400, "{url}: {message}");
+            assert_eq!(
+                message,
+                momo_server::routes::work_item_links::BAD_LINK_URL,
+                "{url}"
+            );
+        }
+    }
+    let (status, message) = answer(
+        http.post(format!("{human_base}/1/links"))
+            .json(&json!({"url": "https://github.com/acme/app/pull/1", "state": "merged"})),
+    )
+    .await;
+    assert_eq!(status, 400, "a person never sets a status: {message}");
+
+    let valid = json!({"url": "https://github.com/acme/app/pull/1"});
+    for (request, what) in [
+        (
+            http.post(format!("{human_base}/1/links/{link}/confirm")),
+            "human confirm",
+        ),
+        (
+            http.post(format!("{human_base}/1/links")).json(&valid),
+            "human attach",
+        ),
+        (
+            http.post(format!("{agent_base}/1/links")).json(&valid),
+            "agent attach",
+        ),
+    ] {
+        let (status, message) = answer(request).await;
+        assert_eq!(status, 500, "{what} must reach the DB: {message}");
     }
 }
