@@ -78,8 +78,10 @@ function targetItems(target: string, device: AppearanceV2<string>, map: Customiz
   if (target === "all") return items;
   if (target === "agentChanges") return marked.filter((m) => m.source === "agent-card").map((m) => m.item);
   if (target === "last") {
-    const timed = marked.filter((m) => m.changedAtMs !== null).sort((a, b) => b.changedAtMs! - a.changedAtMs!);
-    return timed.slice(0, 1).map((m) => m.item);
+    // 한 번의 변경은 같은 시각을 받은 칸 전부다(`changeAppearance`): 가장 늦은 시각의 칸을 모두 되돌린다.
+    const latest = Math.max(-1, ...marked.map((m) => m.changedAtMs ?? -1));
+    const lastOnes = marked.filter((m) => m.changedAtMs === latest);
+    return lastOnes.map((m) => m.item);
   }
   if ((items as string[]).includes(target)) return [target as CustomizeItemId];
   return resetGroups(map).get(target) ?? null;

@@ -72,6 +72,11 @@ describe("appearance.reset", () => {
     expect(reset("scheme", deviceA)).toMatchObject({ changes: [{ from: "dark" }] });
     expect(reset("scheme", deviceB)).toMatchObject({ changes: [{ from: "light" }] });
     expect(changed(reset("last", deviceB))).toEqual(["scheme"]);
+    // 한 번의 변경(같은 시각)이 바꾼 칸 셋은 `last`로 함께 돌아가고, 더 이른 칸은 남는다.
+    const oneChange = { source: "agent-card", changedAtMs: 500 };
+    const three = device({ scheme: "dark", theme: "catalog:nord", density: "compact", signal: { preset: PRESET },
+      marks: { scheme: oneChange, theme: oneChange, density: oneChange, signal: { source: "self", changedAtMs: 100 } } });
+    expect(changed(reset("last", three))).toEqual(["scheme", "theme", "density"]);
     const fontOnly = device({ fontSans: "Inter", marks: { fontSans: { source: "self", changedAtMs: 9 } } });
     for (const target of ["all", "font", "last"]) expect(reset(target, fontOnly), target).toMatchObject({ canApply: true, changes: [{ item: "fontSans" }] });
   });
