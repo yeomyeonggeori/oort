@@ -2253,7 +2253,9 @@ paths:
       operationId: getWorkspaceSettings
       summary: Read the workspace.settings bag.
       description: >
-        Owner/admin only (`require_workspace_operator`). Returns the stored
+        Owner/admin of this workspace only (`require_workspace_admin_read`); an
+        installation operator's `platform:read` session alone is refused like a
+        plain member (ADR-0229 D1-1, #7114). Returns the stored
         jsonb object, or `{}` when the workspace has never written a key.
         This is deliberately a sibling of `GET /v1/workspaces/{workspaceId}`,
         which must not grow a `settings` field — the bag is an extensible
@@ -2301,7 +2303,9 @@ paths:
       operationId: patchWorkspaceSettings
       summary: Merge top-level keys into workspace.settings.
       description: >
-        Owner/admin only. RFC 7396-shaped top-level merge: specified keys
+        Owner/admin only — an active owner or admin of this workspace; a
+        `platform:read` session alone is refused (ADR-0229 D1-1, #7101).
+        RFC 7396-shaped top-level merge: specified keys
         replace, omitted keys stay, `null` deletes the key. Unknown top-level
         keys are 400. Allowlist is `allowed_agent_models` (string array, max
         32 entries, each ≤ 64 bytes), `role_labels` (object whose keys
@@ -6201,6 +6205,48 @@ paths:
         "409": {description: Not seated in this channel, the owner is not in the channel (confirm_first), or the teammate-job guard is off, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/seat-requests:
+    get:
+      tags: [agents]
+      operationId: listOwnHostedAgentSeatRequests
+      summary: The requester reads their own seat requests on their own external connection (ADR-0229 R97).
+      description: >
+        Pending and decided requests, newest first (at most 50): channel, status, when it was
+        made and when it was decided. A seat request has no deadline; it ends only when decided
+        (or withdrawn / cancelled). Only the connection's active non-guest owner gets an answer,
+        and only rows they requested in channels they are an active member of now. Anyone else,
+        an admin included, gets the not-found answer a missing connection gets. No decider and no
+        channel name are sent.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The caller's own requests on this connection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [connectionId, seatRequests]
+                properties:
+                  connectionId: {type: string, format: uuid}
+                  seatRequests:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [seatRequestId, channelId, status, requestedAt, decidedAt]
+                      properties:
+                        seatRequestId: {type: string, format: uuid}
+                        channelId: {type: string, format: uuid}
+                        status: {type: string, enum: [pending, approved, declined, withdrawn, cancelled]}
+                        requestedAt: {type: string, format: date-time}
+                        decidedAt: {type: string, format: date-time, nullable: true}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Not a human member, or not this workspace, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "404": {description: Not this connection's active owner, or no such connection, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
     post:
       tags: [agents]
       operationId: requestHostedAgentSeat
@@ -15976,7 +16022,8 @@ paths:
       operationId: getWorkspaceUnfurlSettings
       summary: Read the workspace link-unfurl fetch switch.
       description: >
-        Owner/admin. Missing row means enabled. Off skips fetch itself, not just
+        Owner/admin (`platform:read` alone is refused, ADR-0229 D1-1, #7114).
+        Missing row means enabled. Off skips fetch itself, not just
         client render (ADR-0170 D4). Instance-level `MOMO_UNFURL_ENABLED` (default
         0) is a separate opt-in that must also be on before any GET leaves the
         process.
@@ -16023,7 +16070,7 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Workspace owner/admin required.
+          description: "Workspace owner/admin required (a `platform:read` session alone is refused, #7101)."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}

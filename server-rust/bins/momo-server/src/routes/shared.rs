@@ -343,10 +343,11 @@ const PLATFORM_READ_SCOPE: &str = "platform:read";
 
 /// Whether this principal carries the platform operator scope.
 ///
-/// One function for [`require_workspace_operator`] and for the approval decision
-/// route (ADR-0186 증보 `workspace_operator`): the executor judges an approver
-/// with the same set of operators the REST settings route admits, and a second
-/// copy of the scope string would be a second answer to "who is an operator".
+/// One function for every place that asks whether a session carries the operator
+/// scope, including the approval decision route (ADR-0186 증보 `workspace_operator`),
+/// so a second copy of the scope string never becomes a second answer to "who is an
+/// operator". The REST settings routes no longer take it as workspace authority
+/// (ADR-0229 D1-1: writes #7101, reads #7114).
 pub(crate) fn has_platform_read_scope(principal: &Principal) -> bool {
     principal
         .scopes
@@ -438,24 +439,22 @@ pub(crate) async fn require_instance_operator_write(
     }
 }
 
-/// Per-workspace gate (Swift `ProviderLinkRoutes.isOperatorAuthorized` :281-289
-/// as used by `WorkTierPolicyRoutes`): a human that
-/// carries `platform:read` **or** is an owner/admin of its own workspace.
-///
-/// The platform path needs no DB lookup, so only the role fallback opens a
-/// tenant read.
-pub(crate) async fn require_workspace_operator(
+/// The **read** gate for the workspace's own settings bag and link-preview switch
+/// (ADR-0229 D1-1, #7114): an installation operator's `platform:read` scope gives no
+/// authority over a workspace, so it does not open these reads either. Only a human who is
+/// an active owner/admin of THIS workspace passes, judged from the membership row on every
+/// call — the same answer a plain member gets (403) is what a member or guest holding
+/// `platform:read` gets. Installation-level reads (vault status, the instance operator
+/// routes) have their own gates and are untouched.
+pub(crate) async fn require_workspace_admin_read(
     state: &crate::AppState,
     principal: &Principal,
     workspace_id: Uuid,
 ) -> Result<(), ApiError> {
-    require_human(principal, "human operator required")?;
-    if has_platform_read_scope(principal) {
-        return Ok(());
-    }
+    require_human(principal, "human workspace owner/admin required to read")?;
     let member_id = principal.member_id;
     let role = settle_db(
-        "settings.authorize_workspace_operator",
+        "settings.authorize_workspace_admin_read",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 Ok(Ok(momo_auth::active_workspace_role(
@@ -472,7 +471,43 @@ pub(crate) async fn require_workspace_operator(
         Ok(())
     } else {
         Err(ApiError::forbidden(
-            "platform:read scope or workspace owner/admin required",
+            "workspace owner/admin required to read settings; platform:read is not enough",
+        ))
+    }
+}
+
+/// The **write** variant of [`require_workspace_admin_read`] (ADR-0229 D1-1, #7101): an
+/// installation operator's `platform:read` scope is a read scope and gives no authority over a
+/// workspace, so it is NOT enough here. Only a human who is an active owner/admin of THIS
+/// workspace passes, judged from the membership row on every call. Every route that changes the
+/// workspace's own settings uses it: the settings PATCH, the unfurl switch PUT and both halves of
+/// the workspace avatar write.
+pub(crate) async fn require_workspace_admin_write(
+    state: &crate::AppState,
+    principal: &Principal,
+    workspace_id: Uuid,
+) -> Result<(), ApiError> {
+    require_human(principal, "a human workspace owner/admin is required")?;
+    let member_id = principal.member_id;
+    let role = settle_db(
+        "settings.authorize_workspace_admin_write",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                Ok(Ok(momo_auth::active_workspace_role(
+                    conn,
+                    workspace_id,
+                    member_id,
+                )
+                .await?))
+            })
+        })
+        .await,
+    )?;
+    if role.is_some_and(|role| role.is_admin()) {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(
+            "workspace owner/admin required; platform:read is not enough",
         ))
     }
 }

@@ -96,10 +96,10 @@ pub use ingress::{
 };
 pub use installations::{
     channel_accepts_installation_by, create_installation, list_installations,
-    load_installation_for_update, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, validated_overlap_seconds, CreatedInstallation, InstallationRow,
-    NewInstallation, WebhookMode, DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS,
-    MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
+    list_installations_visible_to, load_installation_for_update, normalized_label, receive_url,
+    revoke_installation, rotate_installation_secret, validated_overlap_seconds,
+    CreatedInstallation, InstallationRow, NewInstallation, WebhookMode,
+    DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
 };
 pub use outbound::{
     is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,

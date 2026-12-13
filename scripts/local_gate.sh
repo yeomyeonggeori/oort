@@ -1459,6 +1459,24 @@ docs_pr_step_rule() {
         "scripts/tests/test_check_ort_own_image.sh"
       )
       ;;
+    "worker secret-path deny contract (#7053)")
+      DOCS_STEP_MODE="paths"
+      DOCS_STEP_RULE=".claude/settings.json | docs/planning/worker-adapters.md | scripts/tests/test_worker_secret_deny.sh"
+      DOCS_STEP_PATTERNS=(
+        ".claude/settings.json"
+        "docs/planning/worker-adapters.md"
+        "scripts/tests/test_worker_secret_deny.sh"
+      )
+      ;;
+    "self-host agent secret hand-off contract (#7062)")
+      DOCS_STEP_MODE="paths"
+      DOCS_STEP_RULE="docs/SELF_HOST_AGENT.md | docs/SELF_HOST_AGENT.ko.md | scripts/tests/test_self_host_agent_secret_handoff.sh"
+      DOCS_STEP_PATTERNS=(
+        "docs/SELF_HOST_AGENT.md"
+        "docs/SELF_HOST_AGENT.ko.md"
+        "scripts/tests/test_self_host_agent_secret_handoff.sh"
+      )
+      ;;
 
     # ---- Full-tier-only unique contract/unit tests (#6339) ----
     # Skipped on `--profile docs` (PR tier); executed unconditionally on `--profile docs-full`.
@@ -2059,6 +2077,9 @@ add_docs_extra_commands() {
   add_cmd_once "release manifest drift (#1984)" 'scripts/check_release_manifest.sh'
   add_cmd_once "release manifest contract" 'scripts/tests/test_release_manifest.sh'
   add_cmd_once "ORT own-image digest pin contract (#6012)" 'bash scripts/tests/test_check_ort_own_image.sh'
+  # #7141: secret-path contracts run on the PR tier when their inputs change.
+  add_cmd_once "worker secret-path deny contract (#7053)" 'bash scripts/tests/test_worker_secret_deny.sh'
+  add_cmd_once "self-host agent secret hand-off contract (#7062)" 'bash scripts/tests/test_self_host_agent_secret_handoff.sh'
   # #6339: previously unwired unique contract/unit tests (full tier only; skipped on PR tier).
   add_cmd_once "notifier role SQL grants contract (#2448)" 'bash scripts/tests/test_notifier_role_grants.sh'
   add_cmd_once "self-host local-build upgrade contract (#2260)" 'bash scripts/tests/test_oort_upgrade_localbuild.sh'
