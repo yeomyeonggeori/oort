@@ -160,5 +160,17 @@
   "hostedAgents.entry.lockedCard": "Vous pourrez commencer ici après activation par un propriétaire ou administrateur.",
   "hostedAgents.entry.offline": "Vous êtes hors ligne et ne pouvez pas lancer la connexion.",
   "hostedAgents.entry.teamAi": "IA d’équipe",
-  "hostedAgents.entry.requestLabel": "Demander l’ajout de {agent} au canal{agentJosa, select, other {}}"
+  "hostedAgents.entry.requestLabel": "Demander l’ajout de {agent} au canal{agentJosa, select, other {}}",
+  "hostedAgents.entry.statusApproved": "Approuvée",
+  "hostedAgents.entry.statusDeclined": "Refusée",
+  "hostedAgents.entry.statusWithdrawn": "Retirée",
+  "hostedAgents.entry.statusCancelled": "Annulée",
+  "hostedAgents.entry.otherHead": "{requester} veut ajouter {agent} à ce canal{agentJosa, select, other {}}",
+  "hostedAgents.entry.otherDecision": "Un administrateur de l’espace décidera.",
+  "hostedAgents.entry.agentLabel": "Agent",
+  "hostedAgents.entry.cardGuests": "Ce canal compte des invités.",
+  "hostedAgents.entry.sendUnavailable": "Vous ne pouvez pas faire cette demande.",
+  "hostedAgents.entry.sendConflict": "Envoi impossible pour le moment.",
+  "hostedAgents.entry.noChannels": "Aucun canal où faire la demande.",
+  "hostedAgents.entry.channelGroup": "Canal"
 }

@@ -1,8 +1,8 @@
-import type { LoginResponse } from "@momo/core/lib/api";
+import { leaveWorkspace, type LoginResponse } from "@momo/core/lib/api";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { requestWorkspaceSwitch, retireSwitchOrigin } from "@/app/workspaceSwitch";
 import { absoluteApiBase } from "@/lib/serverBase";
-import { forgetAccount, getAccountLedger, getCurrentSlot } from "@/lib/session";
+import { forgetAccount, getAccountLedger, getCurrentSlot, leaveWorkspaceInSlot } from "@/lib/session";
 
 // =============================================================================
 // 레일 타일 메뉴의 실행 (ADR-0227 D7 · #7173). 그리는 쪽(`WorkspaceTileMenu`)과 나눈 순수한 손잡이다.
@@ -52,6 +52,11 @@ export function signOutOfWorkspace(
   return "switched";
 }
 
+/** 타일 메뉴의 나가기 쓰기(#7188): 보내는 순간 보고 있는 칸이면 지금 자격, 아니면 그 칸의 자격 · 그 칸의 워크스페이스로만. */
+export function leaveFromTile(slot: number, currentWorkspaceId: string): Promise<unknown> {
+  return slot === getCurrentSlot() ? leaveWorkspace(currentWorkspaceId) : leaveWorkspaceInSlot(slot);
+}
+
 /** 그 칸의 토큰이 가는 서버(장부의 `base`, 없으면 고정된 origin). 지금 칸은 설정의 「서버 주소」와 같은 값이다. */
 export function tileServerAddress(slot: number): string | null {
   if (slot === getCurrentSlot()) return absoluteApiBase();
@@ -90,7 +95,7 @@ export function summonTileMenu(tile: HTMLElement): void {
 
 /**
  * 메뉴에서 연 확인 창(나가기)이 닫힐 때 초점이 돌아갈 자리: 그 칸의 타일(#7173 r1 M4). 닫히는 순간에 DOM을 다시 읽어
- * 타일이 사라졌으면(나간 뒤) 돌려주지 않는다. 하나뿐인 타일(span)은 초점을 못 받아 `data-workspace-slot`이 없다.
+ * 타일이 사라졌으면(나간 뒤) 돌려주지 않는다. 하나뿐인 타일(span)은 메뉴가 있을 때만 초점을 받고 `data-workspace-slot`을 단다(#7188).
  */
 export function tileFocusTarget(slot: number): DialogFocusTarget {
   const find = () => document.querySelector<HTMLElement>(`[data-workspace-slot="${slot}"]`);

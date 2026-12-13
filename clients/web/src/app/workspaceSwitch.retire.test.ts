@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginResponse } from "@momo/core/lib/api";
 
@@ -66,5 +67,33 @@ describe("retireSwitchOrigin", () => {
     expect(sw.requestWorkspaceSwitch({ targetSlot: 2, targetLabel: "", fromSlot: 1, fromSession: FROM })).toBe("switching");
     erase(1);
     expect(sw.getWorkspaceSwitchState().phase).toBe("idle");
+  });
+});
+
+// #7188 — 쉬는 타일의 「워크스페이스 설정」: 그 칸으로 전환이 끝났을 때만 설정을 연다. 실패 · 다른 타일로 바뀜이면 열지 않는다.
+describe("thenRoute", () => {
+  const SETTINGS = "/settings?section=workspace";
+  const switching = () => sw.getWorkspaceSwitchState() as { requestId: number };
+  beforeEach(() => void (window.location.hash = "#/"));
+
+  it("전환이 끝나면 그 화면을 연다", () => {
+    sw.requestWorkspaceSwitch({ targetSlot: 2, targetLabel: "B", fromSlot: 1, fromSession: FROM, thenRoute: SETTINGS });
+    expect(window.location.hash).toBe("#/");
+    sw.completeWorkspaceSwitch(switching().requestId);
+    expect(window.location.hash).toBe(`#${SETTINGS}`);
+  });
+  it("전환이 실패하면 열지 않고 실패 배너만 남는다", () => {
+    sw.requestWorkspaceSwitch({ targetSlot: 2, targetLabel: "B", fromSlot: 1, fromSession: FROM, thenRoute: SETTINGS });
+    sw.failWorkspaceSwitch(switching().requestId, "unreachable");
+    const state = sw.getWorkspaceSwitchState();
+    expect(state.phase === "idle" ? state.error?.reason : "not idle").toBe("unreachable");
+    expect(window.location.hash).toBe("#/");
+  });
+  it("전환 중 다른 타일로 바뀌면 그 전환이 끝나도 열지 않는다", () => {
+    env.rows.push({ slot: 3, state: "ok", workspaceId: "w3", origin: "https://chat.example.test" });
+    sw.requestWorkspaceSwitch({ targetSlot: 2, targetLabel: "B", fromSlot: 1, fromSession: FROM, thenRoute: SETTINGS });
+    sw.requestWorkspaceSwitch({ targetSlot: 3, targetLabel: "C" });
+    sw.completeWorkspaceSwitch(switching().requestId);
+    expect(window.location.hash).toBe("#/");
   });
 });

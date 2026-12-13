@@ -703,8 +703,15 @@ fn the_dialog_shows_what_is_signed_and_nothing_that_can_spoof_it() {
         summary.body.starts_with(&format!("지문: {fp}\n")),
         "{summary:?}"
     );
-    let expected_label = case["fields"]["label"].as_str().unwrap();
-    assert!(summary.body.contains(&format!("「{expected_label}」")));
+    // The endorse vector carries an NFD label (to pin NFC normalization in
+    // `endorse_bytes`), while `summary()` displays NFC via `first_line`.
+    let raw_label = case["fields"]["label"].as_str().unwrap();
+    let expected_label = nfc(raw_label);
+    assert_ne!(raw_label, expected_label, "endorse vector label stays NFD");
+    assert!(
+        summary.body.contains(&format!("「{expected_label}」")),
+        "{summary:?}"
+    );
 
     // Revoke: the fingerprint of the key the host will drop (the one the
     // v2 letter signs), first.

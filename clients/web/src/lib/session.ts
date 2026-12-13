@@ -28,6 +28,7 @@ import {
 import {
   adoptAuthenticated,
   authenticate,
+  leaveWorkspaceAs,
   logout,
   logoutAccount,
   revokeIssuedPair,
@@ -1871,6 +1872,21 @@ export function forgetAccount(slot: number): Promise<SignOutOutcome> {
   const outcome = signOutSlot(slot);
   notify();
   return outcome;
+}
+
+/**
+ * 「워크스페이스 나가기」 for a usable slot this tab is NOT showing (ADR-0227 D7, #7188): that slot's own port, to
+ * the workspace its ledger line names. The current slot leaves through the core's `leaveWorkspace`.
+ */
+export async function leaveWorkspaceInSlot(slot: number): Promise<{ memberId: string; status: string }> {
+  const usable = () => {
+    const row = rowOf(readLedger(), slot);
+    if (!isAccountSlot(slot) || slot === currentSlot || !row || row.removing || row.state !== "ok") throw new Error("slot_not_idle");
+    return row;
+  };
+  usable();
+  await ensureSlotStoreReady(slot);
+  return leaveWorkspaceAs(portFor(slot), usable().workspaceId);
 }
 
 /** One slot not on screen: server revocation for a usable line, device erase for every case. */

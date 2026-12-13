@@ -7,6 +7,7 @@ import {
   INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
   LOCAL_TOOL_IDS,
+  LOCAL_TOOL_NAME,
   hostedAgentDetected,
   hostedAgentSignature,
   hostedPresetIdForMember,
@@ -287,17 +288,43 @@ describe("로컬 하네스 감지 (#2813)", () => {
 describe("내 도구 4종 감지 (#6494)", () => {
   it("로그인 검사 2종 + 설치 전용 2종 = 정확히 4종 순서다", () => {
     expect(LOCAL_HARNESS_IDS).toEqual(["claude", "codex"]);
-    expect(INSTALL_ONLY_TOOL_IDS).toEqual(["grok", "gemini"]);
-    expect(LOCAL_TOOL_IDS).toEqual(["claude", "codex", "grok", "gemini"]);
+    expect(INSTALL_ONLY_TOOL_IDS).toEqual(["grok", "antigravity"]);
+    expect(LOCAL_TOOL_IDS).toEqual(["claude", "codex", "grok", "antigravity"]);
     expect(isAuthCheckedToolId("claude")).toBe(true);
     expect(isAuthCheckedToolId("codex")).toBe(true);
     expect(isAuthCheckedToolId("grok")).toBe(false);
-    expect(isAuthCheckedToolId("gemini")).toBe(false);
+    expect(isAuthCheckedToolId("antigravity")).toBe(false);
+  });
+
+  it("도구 이름 한 표는 식별자 넷과 같은 순서 · 같은 글자다(ADR-0228 증보 A4)", () => {
+    expect(Object.entries(LOCAL_TOOL_NAME)).toEqual([
+      ["claude", "Claude Code"],
+      ["codex", "Codex CLI"],
+      ["grok", "Grok Build"],
+      ["antigravity", "Antigravity"],
+    ]);
+    expect(Object.keys(LOCAL_TOOL_NAME)).toEqual([...LOCAL_TOOL_IDS]);
+  });
+
+  it("옛 식별자 gemini 줄이 와도 받지 않고 Antigravity는 설치 안 됨이다(증보 A3 · A7 옛 값)", () => {
+    const out = normalizeLocalToolProbes([
+      { id: "gemini", installed: true, auth: "logged_in" },
+      { id: "claude", installed: true, auth: "logged_in" },
+    ]);
+    expect(out.map((row) => row.id)).toEqual(["claude", "codex", "grok", "antigravity"]);
+    expect(out[3]).toEqual({ id: "antigravity", installed: false, auth: "unknown" });
+    expect(JSON.stringify(out)).not.toContain("gemini");
+    // 양성 대조: 새 식별자는 받는다.
+    expect(normalizeLocalToolProbes([{ id: "antigravity", installed: true, auth: "logged_in" }])[3]).toEqual({
+      id: "antigravity",
+      installed: true,
+      auth: "unknown",
+    });
   });
 
   it("셸 응답을 허용목록 순서 네 줄로 고치고 설치 전용 둘은 auth를 무조건 unknown으로 고정한다", () => {
     const out = normalizeLocalToolProbes([
-      { id: "gemini", installed: true, auth: "logged_in", version: "0.9.1" },
+      { id: "antigravity", installed: true, auth: "logged_in", version: "0.9.1" },
       { id: "grok", installed: true, auth: "needs_login", path: "/opt/homebrew/bin/grok" },
       { id: "codex", installed: true, auth: "needs_login", email: "user@example.test" },
       { id: "claude", installed: true, auth: "logged_in", output: "sk-ant-FAKE" },
@@ -307,7 +334,7 @@ describe("내 도구 4종 감지 (#6494)", () => {
       { id: "claude", installed: true, auth: "logged_in" },
       { id: "codex", installed: true, auth: "needs_login" },
       { id: "grok", installed: true, auth: "unknown" },
-      { id: "gemini", installed: true, auth: "unknown" },
+      { id: "antigravity", installed: true, auth: "unknown" },
     ]);
     for (const row of out) {
       expect(Object.keys(row).sort()).toEqual(["auth", "id", "installed"]);
@@ -325,7 +352,7 @@ describe("내 도구 4종 감지 (#6494)", () => {
       { id: "claude", installed: false, auth: "unknown" },
       { id: "codex", installed: false, auth: "unknown" },
       { id: "grok", installed: false, auth: "unknown" },
-      { id: "gemini", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
     ];
     expect(normalizeLocalToolProbes([])).toEqual(none);
     expect(normalizeLocalToolProbes(null)).toEqual(none);

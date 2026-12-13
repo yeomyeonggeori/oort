@@ -103,6 +103,7 @@ export function WorkspaceRail({
   const openAddWorkspace = useOpenAddWorkspace();
   const addWorkspaceRef = useRef<HTMLButtonElement>(null);
   const tileListRef = useRef<HTMLUListElement>(null);
+  const singleTileRef = useRef<HTMLSpanElement>(null);
 
   const tiles =
     accounts && accounts.length > 1
@@ -266,7 +267,6 @@ export function WorkspaceRail({
                     <WorkspaceTileMenu
                       slot={item.slot}
                       name={item.name}
-                      current={isCurrent && !item.switching}
                       reauth={item.state === "reauth"}
                       actions={tileMenu}
                       onAnnounce={setMenuNotice}
@@ -295,18 +295,27 @@ export function WorkspaceRail({
         <WorkspaceTileMenu
           slot={currentSlot}
           name={workspace.name?.trim() || tile.label}
-          current
           reauth={false}
           actions={tileMenu}
           onAnnounce={setMenuNotice}
+          focusTile={() => singleTileRef.current?.focus({ preventScroll: true })}
         >
         <span
+          ref={singleTileRef}
+          data-workspace-slot={tileMenu ? currentSlot : undefined}
+          // 메뉴가 있을 때만 Tab · 메뉴 키 · Shift+F10(#7188). 초점을 못 받는 타일엔 고리가 안 그려져 픽셀째 같다(I-6).
+          tabIndex={tileMenu ? 0 : undefined}
+          onKeyDown={(event) => {
+            if (!tileMenu || !isTileMenuSummonKey(event)) return;
+            event.preventDefault();
+            summonTileMenu(event.currentTarget);
+          }}
           aria-current="true"
           aria-busy={tile.loading || undefined}
           // 현재 타일은 흰 면 + rest 그림자로 뜬다(DS2-6, 사이드바 선택 행과 같은
           // 문법 — owner 결정 2026-09-26: 선택을 호박색으로 칠하지 않는다). 띠
           // 위에서도 흰 면이라 원래 글자 역할을 쓴다.
-          className="band-surface relative isolate flex size-rail-tile items-center justify-center rounded-md bg-surface text-title font-semibold text-ink rail-tile-current"
+          className="band-surface relative isolate flex size-rail-tile items-center justify-center rounded-md bg-surface text-title font-semibold text-ink rail-tile-current focus-visible:focus-ring"
           aria-label={tile.label}
           data-testid="workspace-current"
         >

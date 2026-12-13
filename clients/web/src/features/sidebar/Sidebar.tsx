@@ -17,7 +17,7 @@ import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwi
 import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import type { WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
-import { copyTileServerAddress, signOutOfWorkspace, tileFocusTarget } from "./workspaceTileActions";
+import { copyTileServerAddress, leaveFromTile, signOutOfWorkspace, tileFocusTarget } from "./workspaceTileActions";
 import { useIdleWorkspaceStates } from "./useIdleWorkspaceStates";
 import {
   getCurrentSlot,
@@ -968,7 +968,13 @@ export function Sidebar({
 
   const tileMenu: WorkspaceTileMenuActions = {
     copyAddress: copyTileServerAddress,
-    openSettings: () => {
+    openSettings: (slot) => {
+      if (slot !== railAccounts.currentSlot) {
+        // 쉬는 타일(#7188): 그 칸으로 전환하고, 전환이 끝났을 때만 설정을 연다(실패면 전환 배너 그대로).
+        const name = railAccounts.accounts.find((account) => account.slot === slot)?.workspaceName ?? "";
+        requestWorkspaceSwitch({ targetSlot: slot, targetLabel: name, fromSlot: railAccounts.currentSlot, fromSession: session, thenRoute: "/settings?section=workspace" });
+        return;
+      }
       rememberSettingsOpener(document.querySelector<HTMLElement>('[data-testid="workspace-current"]'));
       navigate("/settings?section=workspace");
     },
@@ -1751,6 +1757,7 @@ export function Sidebar({
         workspaceName={leaveTile?.name}
         opener={leaveTile ? tileFocusTarget(leaveTile.slot) : null}
         body={formatMessage("workspace.rail.leaveBody")}
+        send={leaveTile ? () => leaveFromTile(leaveTile.slot, workspaceId) : undefined}
         onLeft={() => {
           if (leaveTile) signOutOfWorkspace(leaveTile.slot, { session, logoutCurrent: () => logout() });
         }}

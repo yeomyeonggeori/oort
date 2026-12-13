@@ -18591,6 +18591,12 @@ export const catalog: MessageCatalog = {
       "value": "채널에 추가 요청"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -18607,6 +18613,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요."
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "게스트가 있는 채널이에요."
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -18647,6 +18659,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요. 연결한 뒤 이 채널에 추가를 요청해요."
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "채널"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -18923,6 +18941,12 @@ export const catalog: MessageCatalog = {
       "value": "바깥에서 도는 내 에이전트"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "요청할 수 있는 채널이 없어요."
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -18983,6 +19007,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "여는 중"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "공간 관리자가 결정해요."
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " 님이 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이 채널에 추가하려고 해요"
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -19237,10 +19307,22 @@ export const catalog: MessageCatalog = {
       "value": "요청 보내기"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "지금은 보낼 수 없어요."
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "요청을 보내지 못했어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "요청할 수 없어요."
     }
   ],
   "hostedAgents.entry.sent": [
@@ -19291,6 +19373,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 에이전트 연결 · 메시지로 보내지 않아요"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "승인됨"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "취소됨"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "거부됨"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "거둠"
     }
   ],
   "hostedAgents.entry.teamAi": [
@@ -23697,6 +23803,124 @@ export const catalog: MessageCatalog = {
       "value": "초기화"
     }
   ],
+  "memory.revert.action": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "memory.revert.automaticAt": [
+    {
+      "type": 0,
+      "value": "자동 정리 · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.revert.busy": [
+    {
+      "type": 0,
+      "value": "되돌리는 중"
+    }
+  ],
+  "memory.revert.conflict": [
+    {
+      "type": 0,
+      "value": "이미 되돌렸거나 그 사이 상태가 바뀌어서 지금은 되돌릴 수 없어요. 지금 상태를 다시 불러왔어요."
+    }
+  ],
+  "memory.revert.consequenceClosed": [
+    {
+      "type": 0,
+      "value": "닫힌 결정을 다시 지금 유효한 결정으로 열어요. 되돌린 뒤에는 이 둘을 자동으로 다시 정리하지 않아요."
+    }
+  ],
+  "memory.revert.consequenceDecayed": [
+    {
+      "type": 0,
+      "value": "오래 쓰지 않아 내려간 기억을 다시 살려요. 살아난 기억은 14일을 새로 얻고, 그 뒤에도 쓰이지 않으면 다시 정리될 수 있어요."
+    }
+  ],
+  "memory.revert.consequenceMerged": [
+    {
+      "type": 0,
+      "value": "합쳐진 기억을 다시 따로 보이게 해요. 이긴 쪽에 옮겨 둔 근거도 원래대로 돌려요. 되돌린 뒤에는 이 둘을 자동으로 다시 합치지 않아요."
+    }
+  ],
+  "memory.revert.done": [
+    {
+      "type": 0,
+      "value": "되돌렸어요"
+    }
+  ],
+  "memory.revert.doneClosed": [
+    {
+      "type": 0,
+      "value": "닫힌 기간을 되돌렸어요. 이 결정이 다시 지금 유효해요."
+    }
+  ],
+  "memory.revert.doneDecayed": [
+    {
+      "type": 0,
+      "value": "내려간 기억을 다시 살렸어요."
+    }
+  ],
+  "memory.revert.doneMerged": [
+    {
+      "type": 0,
+      "value": "합치기를 되돌렸어요. 두 기억이 다시 따로 보여요."
+    }
+  ],
+  "memory.revert.failed": [
+    {
+      "type": 0,
+      "value": "되돌리지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "memory.revert.forbidden": [
+    {
+      "type": 0,
+      "value": "게스트는 정리를 되돌릴 수 없어요."
+    }
+  ],
+  "memory.revert.gone": [
+    {
+      "type": 0,
+      "value": "없는 기록이거나 볼 수 없는 기록이에요."
+    }
+  ],
+  "memory.revert.guestReadonly": [
+    {
+      "type": 0,
+      "value": "게스트는 정리 이력을 볼 수만 있어요. 되돌리는 건 멤버만 할 수 있어요."
+    }
+  ],
+  "memory.revert.historyNote": [
+    {
+      "type": 0,
+      "value": "정리한 기록은 남고, 멤버는 되돌릴 수 있어요."
+    }
+  ],
+  "memory.revert.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어서 지금은 되돌릴 수 없어요."
+    }
+  ],
+  "memory.revert.title": [
+    {
+      "type": 0,
+      "value": "이 정리를 되돌릴까요?"
+    }
+  ],
+  "memory.revert.unsupported": [
+    {
+      "type": 0,
+      "value": "이 기록은 되돌릴 수 없는 종류예요."
+    }
+  ],
   "memory.settings.absent": [
     {
       "type": 0,
@@ -25656,16 +25880,16 @@ export const catalog: MessageCatalog = {
       "value": "AI 허브"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 설치 여부만 확인해요. Gemini CLI는 API 키로 쓰는 공식 안내를 참고해 주세요."
+      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "API 키 공식 안내 보기"
+      "value": "공식 안내 보기"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -26298,16 +26522,16 @@ export const catalog: MessageCatalog = {
       "value": "다시 인증"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [

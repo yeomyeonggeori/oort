@@ -73,6 +73,8 @@ export interface RequestWorkspaceSwitchInput {
   readonly fromSession?: LoginResponse;
   /** 키보드 Enter로 전환했을 때 전환 완료 뒤 해당 타일에 초점을 돌려준다. */
   readonly focusTarget?: boolean;
+  /** 이 전환이 끝나면(성공만) 열 화면(해시 경로). 레일 메뉴의 쉬는 타일 「워크스페이스 설정」(#7188). 실패 · 취소 · 다른 타일로 바뀜이면 버린다. */
+  readonly thenRoute?: string;
 }
 
 export type RequestWorkspaceSwitchOutcome =
@@ -88,6 +90,7 @@ let revertSeq = 0;
 let slowTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingRevert: { slot: number; session: LoginResponse } | null = null;
 let pendingFocusSlot: number | null = null;
+let pendingRoute: { requestId: number; route: string } | null = null;
 /**
  * 로그인한 채 「워크스페이스 추가」가 계정을 더하는 중(ADR-0227 D8 · I-8, #6849). 더하기가 이 탭의 칸을
  * 바꾸는 바로 그 순간(`subscribeAccountSwitch`) 전환 상태로 올라가, 앞 워크스페이스의 화면이 새 칸의
@@ -134,6 +137,7 @@ function revertToOrigin(
   clearSlowTimer();
   addSwitchRequestId = null;
   addedSession = null;
+  pendingRoute = null;
   const canRevert = slotUsableInLedger(fromSlot);
   if (canRevert) {
     pendingRevert = { slot: fromSlot, session: fromSession };
@@ -275,6 +279,7 @@ export function requestWorkspaceSwitch(
   const requestId = ++nextRequestId;
   pendingRevert = null;
   pendingFocusSlot = input.focusTarget ? targetSlot : null;
+  pendingRoute = input.thenRoute ? { requestId, route: input.thenRoute } : null;
   // ADR-0227 D4 ②: 앞 화면을 즉시 비우고 뼈대를 보이게 전환 상태로 올린다.
   state = {
     phase: "switching",
@@ -322,6 +327,10 @@ export function completeWorkspaceSwitch(requestId: number): void {
   addSwitchRequestId = null;
   addedSession = null;
   resetWorkspaceScopedHash();
+  if (pendingRoute?.requestId === requestId && typeof window !== "undefined") {
+    window.location.hash = `#${pendingRoute.route}`;
+  }
+  pendingRoute = null;
   state = { phase: "idle", error: null, revertSeq };
   notify();
 }
@@ -450,6 +459,7 @@ subscribeAccountErased(({ slot }) => {
   if ((state.phase === "switching" || state.phase === "reauth") && state.fromSlot === slot) {
     clearSlowTimer();
     nextRequestId += 1;
+    pendingRoute = null;
     state = { phase: "idle", error: null, revertSeq };
     notify();
   }
@@ -540,6 +550,7 @@ export function resetWorkspaceSwitchForTest(): void {
   addSwitchRequestId = null;
   addedSession = null;
   retiringSlot = null;
+  pendingRoute = null;
   state = { phase: "idle", error: null, revertSeq: 0 };
   nextRequestId = 0;
   revertSeq = 0;

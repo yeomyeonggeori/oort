@@ -148,13 +148,13 @@ export function normalizeLocalHarnessProbes(raw: unknown): LocalHarnessProbe[] {
 // 내 도구 4종 감지 (#6494, ADR-0228 D1 · 상한 · 로1)
 //
 // `LOCAL_HARNESS_IDS`(앞 둘: claude · codex)는 설치와 공식 로그인 상태를 보고,
-// `INSTALL_ONLY_TOOL_IDS`(뒤 둘: grok · gemini)는 설치 여부만 본다(로그인 검사 0회).
+// `INSTALL_ONLY_TOOL_IDS`(뒤 둘: grok · antigravity)는 설치 여부만 본다(로그인 검사 0회).
 // 첫 실행 · 구독 추가 창 · 로그인 창 등은 `LOCAL_HARNESS_IDS`와
 // `normalizeLocalHarnessProbes`만 읽어 새 두 도구의 로그인 UI가 0개로 남는다.
 // -----------------------------------------------------------------------------
 
 /** 설치 여부만 확인하는 도구. 셸 `INSTALL_ONLY_TOOLS`의 id와 같은 순서. */
-export const INSTALL_ONLY_TOOL_IDS = ["grok", "gemini"] as const;
+export const INSTALL_ONLY_TOOL_IDS = ["grok", "antigravity"] as const;
 
 export type InstallOnlyToolId = (typeof INSTALL_ONLY_TOOL_IDS)[number];
 
@@ -165,6 +165,17 @@ export const LOCAL_TOOL_IDS = [
 ] as const;
 
 export type LocalToolId = (typeof LOCAL_TOOL_IDS)[number];
+
+/**
+ * 도구 이름 한 표(ADR-0228 증보 2026-12-10 A4). 제품 이름이라 일곱 언어 모두 같은 글자다.
+ * 화면에 보이는 도구 이름의 정본이다. 모델을 부르는 말(「{이름}의 Claude」)은 표 밖이다.
+ */
+export const LOCAL_TOOL_NAME: Readonly<Record<LocalToolId, string>> = {
+  claude: "Claude Code",
+  codex: "Codex CLI",
+  grok: "Grok Build",
+  antigravity: "Antigravity",
+};
 
 /** 셸 `detect_local_harnesses` 한 줄(네 도구). 경로 · 버전 · 계정 · 출력은 0글자. */
 export interface LocalToolProbe {
@@ -179,7 +190,7 @@ export function isAuthCheckedToolId(id: LocalToolId): id is LocalHarnessId {
 
 /**
  * 셸 응답(또는 브라우저의 빈 응답)을 허용목록 순서의 네 줄로 고친다.
- * 모르는 id · 추가 필드는 버리고, 설치 여부만 보는 뒤 둘(`grok` · `gemini`)은
+ * 모르는 id · 추가 필드는 버리고, 설치 여부만 보는 뒤 둘(`grok` · `antigravity`)은
  * 입력에 어떤 `auth` 값이 와도 항상 `unknown`으로 고정한다.
  */
 export function normalizeLocalToolProbes(raw: unknown): LocalToolProbe[] {

@@ -99,6 +99,8 @@ import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBo
 import { SystemLine } from "./SystemLine";
 import { HuddleRecordRow } from "@/features/huddles/HuddleRecordRow";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
+import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
+import { SeatRequestCard } from "@/features/hostedAgents/SeatRequestCard";
 import { isSystemLineMessage, startGroupAfterSystemLine } from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
@@ -1213,6 +1215,11 @@ export function Timeline({
           const huddleRecord = huddleRecordOf(item.message);
           if (huddleRecord !== null) {
             return inLane(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
+          }
+          // 「채널에 추가 요청」 카드 글(#7204): 판정이 맞으면 카드, 아니면 아래 길 그대로.
+          const seatCard = hostedSeatRequestCard(item.message);
+          if (seatCard !== null) {
+            return inLane(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
           }
           if (isSystemLineMessage(item.message)) {
             return inLane(<SystemLine message={item.message} clearsToolbarBand />);

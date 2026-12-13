@@ -13,21 +13,21 @@ import type { MembershipRole } from "@momo/core/lib/api";
 import type { MemoryItemEvent } from "@momo/core/features/memory/model";
 import { memberMayWriteMemory } from "@momo/core/features/memory/browser";
 import {
-  HISTORY_CLEANUP_NOTE,
-  REVERT_ALREADY,
-  REVERT_AUTOMATIC,
-  REVERT_BUSY,
-  REVERT_CANCEL_LABEL,
-  REVERT_CONFIRM_LABEL,
-  REVERT_CONSEQUENCE,
-  REVERT_GUEST_READONLY,
-  REVERT_LABEL,
-  REVERT_OFFLINE,
-  REVERT_TITLE,
+  HISTORY_CLEANUP_NOTE_KEY,
+  REVERT_ALREADY_KEY,
+  REVERT_AUTOMATIC_AT_KEY,
+  REVERT_BUSY_KEY,
+  REVERT_CANCEL_LABEL_KEY,
+  REVERT_CONFIRM_LABEL_KEY,
+  REVERT_CONSEQUENCE_KEY,
+  REVERT_GUEST_READONLY_KEY,
+  REVERT_LABEL_KEY,
+  REVERT_OFFLINE_KEY,
+  REVERT_TITLE_KEY,
   canRevertEvent,
   consolidationEventView,
   revertError,
-  revertedSuccessFrom,
+  revertedSuccessKeyFrom,
   type ConsolidationEventView,
 } from "@momo/core/features/memory/timeline";
 import { useRevertConsolidation } from "./useMemory";
@@ -100,13 +100,14 @@ export function ItemHistory({
       {
         onSuccess: (result) => {
           setTarget(null);
-          onReverted(revertedSuccessFrom(result));
+          onReverted(formatMessage(revertedSuccessKeyFrom(result)));
         },
         onError: (failure) => {
           setTarget(null);
           const view = revertError(failure);
-          setError(view.message);
-          if (view.gone) onGone(view.message);
+          const message = formatMessage(view.messageKey);
+          setError(message);
+          if (view.gone) onGone(message);
         },
       }
     );
@@ -126,7 +127,7 @@ export function ItemHistory({
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-history-cleanup-note"
         >
-          {HISTORY_CLEANUP_NOTE}
+          {formatMessage(HISTORY_CLEANUP_NOTE_KEY)}
         </p>
       )}
       {hasRevertable && !mayWrite && (
@@ -134,7 +135,7 @@ export function ItemHistory({
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-history-guest"
         >
-          {REVERT_GUEST_READONLY}
+          {formatMessage(REVERT_GUEST_READONLY_KEY)}
         </p>
       )}
       {hasRevertable && mayWrite && offline && (
@@ -142,7 +143,7 @@ export function ItemHistory({
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-history-offline"
         >
-          {REVERT_OFFLINE}
+          {formatMessage(REVERT_OFFLINE_KEY)}
         </p>
       )}
       {error !== null && (
@@ -173,6 +174,8 @@ export function ItemHistory({
                   null)
                 : null;
             const revertable = canRevertEvent(row, role);
+            const at = formatDate(row.event.createdAtMs, DATE_TIME);
+            const automatic = actor === null && (row.kind !== null || row.event.action === "reverted");
             return (
               <li
                 key={row.event.id}
@@ -182,19 +185,18 @@ export function ItemHistory({
               >
                 <span className="text-ink">{row.label}</span>
                 <span className="text-ink-muted">
-                  {actor !== null
-                    ? `${actor} · `
-                    : row.kind !== null || row.event.action === "reverted"
-                      ? `${REVERT_AUTOMATIC} · `
-                      : ""}
-                  {formatDate(row.event.createdAtMs, DATE_TIME)}
+                  {automatic
+                    ? formatMessage(REVERT_AUTOMATIC_AT_KEY, { at })
+                    : actor !== null
+                      ? `${actor} · ${at}`
+                      : at}
                 </span>
                 {row.kind !== null && row.alreadyReverted && (
                   <span
                     className="text-ink-muted"
                     data-testid="memory-event-reverted"
                   >
-                    {REVERT_ALREADY}
+                    {formatMessage(REVERT_ALREADY_KEY)}
                   </span>
                 )}
                 {revertable && (
@@ -210,7 +212,7 @@ export function ItemHistory({
                       }}
                       data-testid="memory-event-revert"
                     >
-                      {REVERT_LABEL}
+                      {formatMessage(REVERT_LABEL_KEY)}
                     </Button>
                   </div>
                 )}
@@ -238,9 +240,9 @@ export function ItemHistory({
           data-testid="memory-revert-dialog"
         >
           <div className="flex flex-col gap-3 p-4">
-            <DialogTitle>{REVERT_TITLE}</DialogTitle>
+            <DialogTitle>{formatMessage(REVERT_TITLE_KEY)}</DialogTitle>
             <DialogDescription data-testid="memory-revert-description">
-              {target?.kind != null ? REVERT_CONSEQUENCE[target.kind] : ""}
+              {target?.kind != null ? formatMessage(REVERT_CONSEQUENCE_KEY[target.kind]) : ""}
             </DialogDescription>
             {target !== null && (
               <p className="break-keep text-body text-ink">{target.label}</p>
@@ -255,7 +257,7 @@ export function ItemHistory({
                 onClick={() => setTarget(null)}
                 data-testid="memory-revert-cancel"
               >
-                {REVERT_CANCEL_LABEL}
+                {formatMessage(REVERT_CANCEL_LABEL_KEY)}
               </Button>
               <Button
                 type="button"
@@ -268,7 +270,7 @@ export function ItemHistory({
                 {revert.isPending && (
                   <Loader2 aria-hidden="true" className="spinner-busy" />
                 )}
-                {revert.isPending ? REVERT_BUSY : REVERT_CONFIRM_LABEL}
+                {formatMessage(revert.isPending ? REVERT_BUSY_KEY : REVERT_CONFIRM_LABEL_KEY)}
               </Button>
             </div>
           </div>
