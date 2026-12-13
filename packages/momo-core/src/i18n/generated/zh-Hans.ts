@@ -8624,6 +8624,115 @@ export const catalog: MessageCatalog = {
       "value": "创建时设定的英文名称。也可以填写工作区 ID。"
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 0,
+      "value": "已复制"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的服务器地址"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，没有未读消息"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，无法检查未读"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在检查未读"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "条提及我的消息"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，尚未检查未读"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，有未读消息"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "离开后你将不再是这个工作区的成员，它也会从此设备移除。你发送的消息会保留。要回来需要邀请。"
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "菜单"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -8632,6 +8741,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "，需要重新登录"
+    }
+  ],
+  "workspace.rail.removeBody": [
+    {
+      "type": 0,
+      "value": "将删除此设备上保存的登录信息、会话和未发送的草稿。你的成员身份不变，重新登录即可回来。"
+    }
+  ],
+  "workspace.rail.removeBusy": [
+    {
+      "type": 0,
+      "value": "正在移除"
+    }
+  ],
+  "workspace.rail.removeConfirm": [
+    {
+      "type": 0,
+      "value": "移除"
+    }
+  ],
+  "workspace.rail.removeLocal": [
+    {
+      "type": 0,
+      "value": "从此设备移除"
+    }
+  ],
+  "workspace.rail.removeTitle": [
+    {
+      "type": 0,
+      "value": "要从此设备移除"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "吗？"
+    }
+  ],
+  "workspace.rail.removeTitleUnnamed": [
+    {
+      "type": 0,
+      "value": "要从此设备移除这个工作区吗？"
+    }
+  ],
+  "workspace.rail.removingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在从此设备移除"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -8648,6 +8811,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "关闭"
+    }
+  ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "关闭切换错误提示"
     }
   ],
   "workspace.switch.failedReauth": [
@@ -8696,6 +8865,16 @@ export const catalog: MessageCatalog = {
       "value": "重新登录"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 0,
+      "value": "重新登录"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -8712,6 +8891,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重试"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 0,
+      "value": "重试切换到"
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.switch.returnPrevious": [

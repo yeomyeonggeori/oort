@@ -8524,6 +8524,111 @@ export const catalog: MessageCatalog = {
       "value": "作成時に決めた英字名です。ワークスペースIDも使えます。"
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のサーバーアドレスをコピーしました"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読なし"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読を確認できませんでした"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読を確認中"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、自分宛て"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読はまだ確認していません"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読あり"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "退出するとこのワークスペースのメンバーではなくなり、この端末からも外れます。送信したメッセージは残ります。戻るには招待が必要です。"
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のメニュー"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -8532,6 +8637,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "、再ログインが必要"
+    }
+  ],
+  "workspace.rail.removeBody": [
+    {
+      "type": 0,
+      "value": "この端末に保存したログイン、会話、書きかけのメッセージを削除します。メンバーのままなので、再ログインすれば戻れます。"
+    }
+  ],
+  "workspace.rail.removeBusy": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "workspace.rail.removeConfirm": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "workspace.rail.removeLocal": [
+    {
+      "type": 0,
+      "value": "この端末から削除"
+    }
+  ],
+  "workspace.rail.removeTitle": [
+    {
+      "type": 0,
+      "value": "この端末から"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除しますか？"
+    }
+  ],
+  "workspace.rail.removeTitleUnnamed": [
+    {
+      "type": 0,
+      "value": "この端末からこのワークスペースを削除しますか？"
+    }
+  ],
+  "workspace.rail.removingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、この端末から削除中"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -8548,6 +8707,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "閉じる"
+    }
+  ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "切り替えエラーを閉じる"
     }
   ],
   "workspace.switch.failedReauth": [
@@ -8592,6 +8757,16 @@ export const catalog: MessageCatalog = {
       "value": "再ログイン"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に再ログイン"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -8608,6 +8783,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "もう一度試す"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "への切り替えをもう一度試す"
     }
   ],
   "workspace.switch.returnPrevious": [

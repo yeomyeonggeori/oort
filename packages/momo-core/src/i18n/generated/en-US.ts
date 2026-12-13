@@ -53421,6 +53421,122 @@ export const catalog: MessageCatalog = {
       "value": "changed."
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 0,
+      "value": "Copied the server address for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", no unread messages"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", couldn't check for unread messages"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", checking for unread messages"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mention"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mentions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", unread not checked yet"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", unread messages"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "You'll no longer be a member of this workspace, and it's removed from this device. Messages you sent stay. You'll need an invite to come back."
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 0,
+      "value": "Menu for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -53429,6 +53545,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ", sign-in required"
+    }
+  ],
+  "workspace.rail.removeBody": [
+    {
+      "type": 0,
+      "value": "This removes the sign-in, saved conversations and unsent drafts on this device. Your membership stays, so you can sign in again to come back."
+    }
+  ],
+  "workspace.rail.removeBusy": [
+    {
+      "type": 0,
+      "value": "Removing"
+    }
+  ],
+  "workspace.rail.removeConfirm": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "workspace.rail.removeLocal": [
+    {
+      "type": 0,
+      "value": "Remove from this device"
+    }
+  ],
+  "workspace.rail.removeTitle": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " from this device?"
+    }
+  ],
+  "workspace.rail.removeTitleUnnamed": [
+    {
+      "type": 0,
+      "value": "Remove this workspace from this device?"
+    }
+  ],
+  "workspace.rail.removingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", removing from this device"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -53489,6 +53659,12 @@ export const catalog: MessageCatalog = {
       "value": "Dismiss"
     }
   ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "Dismiss the switch error"
+    }
+  ],
   "workspace.switch.failedReauth": [
     {
       "type": 1,
@@ -53535,6 +53711,20 @@ export const catalog: MessageCatalog = {
       "value": "Sign in again"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 0,
+      "value": "Sign in to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " again"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -53551,6 +53741,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Try again"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 0,
+      "value": "Try switching to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " again"
     }
   ],
   "workspace.switch.returnPrevious": [

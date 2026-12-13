@@ -9114,6 +9114,126 @@ export const catalog: MessageCatalog = {
       "value": "Le nom en anglais choisi à la création. L'ID de l'espace de travail fonctionne aussi."
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresse du serveur de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " copiée"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", aucun message non lu"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", impossible de vérifier les non-lus"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", vérification des non-lus"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mention"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mentions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", non-lus pas encore vérifiés"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", messages non lus"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "Vous ne serez plus membre de cet espace de travail et il sera retiré de cet appareil. Les messages envoyés restent. Il vous faudra une invitation pour revenir."
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 0,
+      "value": "Menu de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -9122,6 +9242,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ", reconnexion requise"
+    }
+  ],
+  "workspace.rail.removeBody": [
+    {
+      "type": 0,
+      "value": "La connexion, les conversations enregistrées et les brouillons non envoyés sur cet appareil sont supprimés. Vous restez membre : reconnectez-vous pour revenir."
+    }
+  ],
+  "workspace.rail.removeBusy": [
+    {
+      "type": 0,
+      "value": "Retrait en cours"
+    }
+  ],
+  "workspace.rail.removeConfirm": [
+    {
+      "type": 0,
+      "value": "Retirer"
+    }
+  ],
+  "workspace.rail.removeLocal": [
+    {
+      "type": 0,
+      "value": "Retirer de cet appareil"
+    }
+  ],
+  "workspace.rail.removeTitle": [
+    {
+      "type": 0,
+      "value": "Retirer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " de cet appareil ?"
+    }
+  ],
+  "workspace.rail.removeTitleUnnamed": [
+    {
+      "type": 0,
+      "value": "Retirer cet espace de travail de cet appareil ?"
+    }
+  ],
+  "workspace.rail.removingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", retrait de cet appareil en cours"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -9138,6 +9312,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Fermer"
+    }
+  ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "Fermer l'erreur de changement"
     }
   ],
   "workspace.switch.failedReauth": [
@@ -9186,6 +9366,16 @@ export const catalog: MessageCatalog = {
       "value": "Se reconnecter"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 0,
+      "value": "Se reconnecter à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -9202,6 +9392,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Réessayer"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 0,
+      "value": "Réessayer de passer à "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.switch.returnPrevious": [
