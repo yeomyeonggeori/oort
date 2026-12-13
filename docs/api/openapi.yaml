@@ -498,9 +498,11 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           description: >
-            `model_vault_closed` - a stored model vault envelope could not be
-            opened; the call closes without falling back to legacy, env, or
-            backup keys.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model
+            vault door is not configured or does not answer; nothing is read out
+            or sent. `model_vault_closed` - a stored model vault envelope could
+            not be opened; the call closes without falling back to legacy, env,
+            or backup keys.
           content:
             application/json:
               schema:
@@ -644,6 +646,10 @@ paths:
             decoder slots stay taken for 15 seconds after the model has answered, the
             picture is given up (it was billed) and the call is not repeated: the server
             holds it and asks for a slot again meanwhile.
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            door, which alone opens the team key and calls the model, is not configured
+            or does not answer; nothing is sent and nothing is stored.
+            `model_vault_closed` - a stored model vault envelope could not be opened.
           content:
             application/json:
               schema:
@@ -4145,7 +4151,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          description: The server has no `PROVIDER_LINK_MASTER_KEY`.
+          description: >
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            seal door, which alone seals and stores the key, is not configured or does
+            not answer; nothing is stored. `model_vault_installation_id_required` -
+            new envelope writes are on but `MOMO_INSTANCE_ID` is not set.
           content:
             application/json:
               schema:
@@ -8576,13 +8586,15 @@ paths:
         `member_personal_hosted_connections` (absent = off) — so an entry this answer opens is not
         refused by the create for either reason. The switch itself, who set it and when are not
         part of it. A guest, an agent credential and another workspace are refused (403).
+        #7247: `oauthAvailable` is the caller's own answer to "can the connect door offer the
+        address (OAuth) arm" — the door reads it here, not from the admin connection list.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
       responses:
         "200":
-          description: The one value.
+          description: The caller's value, and the optional OAuth cell.
           content:
             application/json:
               schema:
@@ -8591,6 +8603,14 @@ paths:
                 required: [canRegister]
                 properties:
                   canRegister: {type: boolean}
+                  oauthAvailable:
+                    type: boolean
+                    enum: [true]
+                    description: >
+                      ADR-0162 증보 11 P2 · 증보 14 EN3. Present (true) only when canRegister is
+                      true, this server's OAuth arm is open and the personal create takes
+                      authMode oauth; omitted otherwise. The admin list's own oauthAvailable is
+                      unchanged (owner/admin only).
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

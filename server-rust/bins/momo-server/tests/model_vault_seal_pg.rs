@@ -45,7 +45,9 @@ use common::{
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::config::ModelVaultSealServerConfig;
 use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
-use momo_agent_worker::vault_seal_door::{build_vault_seal_router, VaultSealDoorState};
+use momo_agent_worker::vault_seal_door::{
+    build_vault_seal_router, fill_missing_key_masks, VaultSealDoorState,
+};
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, PgPool};
@@ -1453,8 +1455,14 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
         )
         .expect("seal client"),
     );
-    let api_base =
-        boot_api_with_sealer(app_pool.clone(), &fx.email, None, vault_cfg, Some(client)).await;
+    let api_base = boot_api_with_sealer(
+        app_pool.clone(),
+        &fx.email,
+        None,
+        vault_cfg.clone(),
+        Some(client),
+    )
+    .await;
     let http = reqwest::Client::new();
     let token = login(&http, &api_base, fx.workspace, &fx.email).await;
 
@@ -1612,6 +1620,51 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
     );
     assert_eq!(chain["attemptableCount"], json!(0), "{chain}");
 
+    // #7248: the worker's fill pass (its own pool, the master only it holds) opens each row left
+    // empty and records its state; a row that already has one is never overwritten.
+    let fill_pool = momo_worker_pool().await;
+    let fill = || fill_missing_key_masks(&fill_pool, MASTER_KEY, &vault_cfg);
+    sqlx::query("UPDATE provider_link_chain SET bearer_kind = 'bearer', bearer_last4 = '9999'")
+        .execute(&su)
+        .await
+        .unwrap();
+    assert_eq!(fill().await.unwrap(), 1, "only the empty head is filled");
+    let link = get("/v1/provider/link").await;
+    assert_eq!(link["bearerConfigured"], json!(true), "{link}");
+    assert_eq!(link["bearerLast4"], json!("4321"), "{link}");
+    let chain = get("/v1/provider/link/chain").await;
+    assert_eq!(chain["entries"][1]["bearerLast4"], json!("9999"), "{chain}");
+    sqlx::query("UPDATE provider_link_chain SET bearer_kind = NULL, bearer_last4 = NULL")
+        .execute(&su)
+        .await
+        .unwrap();
+    assert_eq!(fill().await.unwrap(), 1, "the empty hop is filled");
+    let chain = get("/v1/provider/link/chain").await;
+    assert_eq!(chain["entries"][1]["bearerLast4"], json!("8765"), "{chain}");
+    assert_eq!(chain["attemptableCount"], json!(2), "{chain}");
+    assert_eq!(
+        fill().await.unwrap(),
+        0,
+        "a second pass finds nothing empty"
+    );
+    // What the fill wrote stays behind the operator policy for every tenant session.
+    for workspace in [Uuid::new_v4(), fx.workspace] {
+        let mut tx = app_pool.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(workspace.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let seen: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM provider_link) + (SELECT count(*) FROM provider_link_chain)",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(seen, 0, "a tenant session sees a filled row");
+        tx.rollback().await.unwrap();
+    }
+
     // An envelope format this build does not know is closed on read even with a recorded masked
     // state: no tail, nothing attemptable, never the env or a fallback hop instead.
     for table in ["provider_link", "provider_link_chain"] {
@@ -1633,8 +1686,43 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
     assert_eq!(chain["entries"][0]["bearerLast4"], Value::Null, "{chain}");
     assert_eq!(chain["entries"][1]["bearerLast4"], Value::Null, "{chain}");
     assert_eq!(chain["attemptableCount"], json!(0), "{chain}");
+    // #7248: a row that does not open stays empty; the fill writes nothing for it.
+    for table in ["provider_link", "provider_link_chain"] {
+        sqlx::query(&format!(
+            "UPDATE {table} SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL"
+        ))
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+    assert_eq!(fill().await.unwrap(), 0, "an unknown format is not filled");
 
     // Saving the key again records its masked state.
     put("/v1/provider/link", primary).await;
     assert_eq!(get("/v1/provider/link").await["bearerLast4"], json!("4321"));
+
+    // #7248: the worker's own start-up pass fills an old row nobody uses, without being asked.
+    sqlx::query(
+        "UPDATE provider_link SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let watch = async {
+        for _ in 0..100 {
+            let kind: Option<String> = sqlx::query_scalar("SELECT bearer_kind FROM provider_link")
+                .fetch_one(&su)
+                .await
+                .unwrap();
+            if kind.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let _ = stop_tx.send(());
+    };
+    tokio::join!(worker.run(async { drop(stop_rx.await) }), watch);
+    let link = get("/v1/provider/link").await;
+    assert_eq!(link["bearerLast4"], json!("4321"), "start-up pass: {link}");
 }
