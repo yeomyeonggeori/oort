@@ -38,8 +38,11 @@ closed_words!(
         AgentWorkerStalled => "system.agent_worker.stalled",
         AgentWorkerRecovered => "system.agent_worker.recovered",
         SchedulerOverdue => "system.scheduler.overdue",
+        SchedulerRecovered => "system.scheduler.recovered",
         StorageFailing => "system.storage.failing",
+        StorageRecovered => "system.storage.recovered",
         MigrationMismatch => "system.database.migration_mismatch",
+        DatabaseRecovered => "system.database.recovered",
     }
 );
 

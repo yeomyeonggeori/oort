@@ -10,7 +10,7 @@ use momo_test_support::{ensure_schema_and_roles, momo_app_pool, momo_notifier_po
 use momo_test_support::{momo_relay_pool, momo_worker_pool, superuser_pool};
 
 const MIGRATION: &str =
-    include_str!("../../../../server/Migrations/235_installation_alert_audit.sql");
+    include_str!("../../../../server/Migrations/236_installation_alert_audit.sql");
 const T: &str = "public.installation_alert_audit";
 const WS: (&str, &str) = ("app.workspace_id", "00000000-0000-4000-8000-000000007118");
 const BANNED: [&str; 5] = [

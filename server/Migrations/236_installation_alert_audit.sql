@@ -12,8 +12,9 @@ CREATE TABLE public.installation_alert_audit (
       'system.webhook_sender.stalled', 'system.webhook_sender.recovered',
       'system.push.failing', 'system.push.recovered',
       'system.agent_worker.stalled', 'system.agent_worker.recovered',
-      'system.scheduler.overdue', 'system.storage.failing',
-      'system.database.migration_mismatch'
+      'system.scheduler.overdue', 'system.scheduler.recovered',
+      'system.storage.failing', 'system.storage.recovered',
+      'system.database.migration_mismatch', 'system.database.recovered'
     )),
   result      text        NOT NULL
     CONSTRAINT installation_alert_audit_result_ck CHECK (result IN ('sent', 'failed')),
