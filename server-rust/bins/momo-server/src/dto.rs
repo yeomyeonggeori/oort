@@ -640,6 +640,43 @@ pub struct ResolveMessageRefsResponse {
     pub refs: std::collections::BTreeMap<String, Vec<ResolvedMessageRefDto>>,
 }
 
+/// One 「보낸 곳」 card (ADR-0226 증보 E5, #7207): the resolve answer's target fields, keyed by
+/// `state` alone — `hidden` is exactly `{"state":"hidden"}` (no row, message or channel id, no time).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentPlaceDto {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
+}
+
+/// The sent places of one asked message: first three cards and how many more (시안 R3 「+n」).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SentPlacesDto {
+    pub places: Vec<SentPlaceDto>,
+    pub more: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/sent-places` response body (ADR-0226 증보 E5, #7207).
+#[derive(Debug, Serialize)]
+pub struct SentPlacesResponse {
+    pub sent: std::collections::BTreeMap<String, SentPlacesDto>,
+}
+
 /// A message on the wire (Swift `MessageDTO` / openapi `Message`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
