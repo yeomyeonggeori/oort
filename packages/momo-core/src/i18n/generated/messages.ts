@@ -6597,6 +6597,10 @@ export const messageKeys = [
   "workItems.activity.thisWeek",
   "workItems.activity.withoutWorkItem",
   "workItems.activity.yesterday",
+  "workItems.cancelConfirm.busy",
+  "workItems.cancelConfirm.description",
+  "workItems.cancelConfirm.keep",
+  "workItems.cancelConfirm.title",
   "workItems.card.approvalAsk",
   "workItems.card.approve",
   "workItems.card.reject",
@@ -6608,19 +6612,32 @@ export const messageKeys = [
   "workItems.claim.title",
   "workItems.create.cancel",
   "workItems.create.descriptionPlaceholder",
+  "workItems.create.failed",
   "workItems.create.submit",
   "workItems.create.title",
+  "workItems.create.titleField",
   "workItems.detail.crumbLabel",
+  "workItems.detail.notFound",
+  "workItems.detail.saveFailed",
   "workItems.dot.approvalRequested",
   "workItems.dot.inProgress",
   "workItems.empty.mine",
+  "workItems.empty.team",
   "workItems.error.load",
   "workItems.error.loadPull",
   "workItems.error.retry",
+  "workItems.event.action",
+  "workItems.event.elicitation",
+  "workItems.event.error",
+  "workItems.event.prompt",
+  "workItems.event.response",
+  "workItems.event.thought",
   "workItems.field.assignee",
   "workItems.field.assigneeNone",
   "workItems.field.channel",
   "workItems.field.createdAt",
+  "workItems.field.doer",
+  "workItems.field.doerNone",
   "workItems.field.due",
   "workItems.field.dueNone",
   "workItems.field.participants",
@@ -6670,6 +6687,7 @@ export const messageKeys = [
   "workItems.log.planRevised",
   "workItems.log.runFinished",
   "workItems.log.showIntermediate",
+  "workItems.nav.menuHint",
   "workItems.nav.title",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
@@ -6684,6 +6702,7 @@ export const messageKeys = [
   "workItems.participants.teamAgent",
   "workItems.person.left",
   "workItems.person.me",
+  "workItems.person.unknown",
   "workItems.picker.channelAgents",
   "workItems.picker.channelPeople",
   "workItems.picker.meBadge",
@@ -6722,8 +6741,11 @@ export const messageKeys = [
   "workItems.state.cancelled",
   "workItems.status.cancel",
   "workItems.status.change",
+  "workItems.status.closeRule",
   "workItems.tab.mine",
   "workItems.tab.team",
+  "workItems.write.closed",
+  "workItems.write.forbidden",
   "workspace.add.accountBody",
   "workspace.add.back",
   "workspace.add.cancel",
@@ -15919,6 +15941,10 @@ export const argumentSpecs = {
   "workItems.activity.thisWeek": {},
   "workItems.activity.withoutWorkItem": {},
   "workItems.activity.yesterday": {},
+  "workItems.cancelConfirm.busy": {},
+  "workItems.cancelConfirm.description": {},
+  "workItems.cancelConfirm.keep": {},
+  "workItems.cancelConfirm.title": {},
   "workItems.card.approvalAsk": {
     "agent": "string",
     "josa": "string"
@@ -15938,21 +15964,34 @@ export const argumentSpecs = {
   },
   "workItems.create.cancel": {},
   "workItems.create.descriptionPlaceholder": {},
+  "workItems.create.failed": {},
   "workItems.create.submit": {},
   "workItems.create.title": {},
+  "workItems.create.titleField": {},
   "workItems.detail.crumbLabel": {
     "number": "string"
   },
+  "workItems.detail.notFound": {},
+  "workItems.detail.saveFailed": {},
   "workItems.dot.approvalRequested": {},
   "workItems.dot.inProgress": {},
   "workItems.empty.mine": {},
+  "workItems.empty.team": {},
   "workItems.error.load": {},
   "workItems.error.loadPull": {},
   "workItems.error.retry": {},
+  "workItems.event.action": {},
+  "workItems.event.elicitation": {},
+  "workItems.event.error": {},
+  "workItems.event.prompt": {},
+  "workItems.event.response": {},
+  "workItems.event.thought": {},
   "workItems.field.assignee": {},
   "workItems.field.assigneeNone": {},
   "workItems.field.channel": {},
   "workItems.field.createdAt": {},
+  "workItems.field.doer": {},
+  "workItems.field.doerNone": {},
   "workItems.field.due": {},
   "workItems.field.dueNone": {},
   "workItems.field.participants": {},
@@ -16036,6 +16075,7 @@ export const argumentSpecs = {
     "result": "string"
   },
   "workItems.log.showIntermediate": {},
+  "workItems.nav.menuHint": {},
   "workItems.nav.title": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
@@ -16060,6 +16100,7 @@ export const argumentSpecs = {
   "workItems.person.me": {
     "name": "string"
   },
+  "workItems.person.unknown": {},
   "workItems.picker.channelAgents": {
     "channel": "string"
   },
@@ -16125,8 +16166,11 @@ export const argumentSpecs = {
   "workItems.state.cancelled": {},
   "workItems.status.cancel": {},
   "workItems.status.change": {},
+  "workItems.status.closeRule": {},
   "workItems.tab.mine": {},
   "workItems.tab.team": {},
+  "workItems.write.closed": {},
+  "workItems.write.forbidden": {},
   "workspace.add.accountBody": {
     "server": "string"
   },
@@ -22923,6 +22967,10 @@ export interface MessageArgs {
   "workItems.activity.thisWeek": Record<string, never>;
   "workItems.activity.withoutWorkItem": Record<string, never>;
   "workItems.activity.yesterday": Record<string, never>;
+  "workItems.cancelConfirm.busy": Record<string, never>;
+  "workItems.cancelConfirm.description": Record<string, never>;
+  "workItems.cancelConfirm.keep": Record<string, never>;
+  "workItems.cancelConfirm.title": Record<string, never>;
   "workItems.card.approvalAsk": { agent: string; josa: string };
   "workItems.card.approve": Record<string, never>;
   "workItems.card.reject": Record<string, never>;
@@ -22934,19 +22982,32 @@ export interface MessageArgs {
   "workItems.claim.title": { agent: string; josa: string };
   "workItems.create.cancel": Record<string, never>;
   "workItems.create.descriptionPlaceholder": Record<string, never>;
+  "workItems.create.failed": Record<string, never>;
   "workItems.create.submit": Record<string, never>;
   "workItems.create.title": Record<string, never>;
+  "workItems.create.titleField": Record<string, never>;
   "workItems.detail.crumbLabel": { number: string };
+  "workItems.detail.notFound": Record<string, never>;
+  "workItems.detail.saveFailed": Record<string, never>;
   "workItems.dot.approvalRequested": Record<string, never>;
   "workItems.dot.inProgress": Record<string, never>;
   "workItems.empty.mine": Record<string, never>;
+  "workItems.empty.team": Record<string, never>;
   "workItems.error.load": Record<string, never>;
   "workItems.error.loadPull": Record<string, never>;
   "workItems.error.retry": Record<string, never>;
+  "workItems.event.action": Record<string, never>;
+  "workItems.event.elicitation": Record<string, never>;
+  "workItems.event.error": Record<string, never>;
+  "workItems.event.prompt": Record<string, never>;
+  "workItems.event.response": Record<string, never>;
+  "workItems.event.thought": Record<string, never>;
   "workItems.field.assignee": Record<string, never>;
   "workItems.field.assigneeNone": Record<string, never>;
   "workItems.field.channel": Record<string, never>;
   "workItems.field.createdAt": Record<string, never>;
+  "workItems.field.doer": Record<string, never>;
+  "workItems.field.doerNone": Record<string, never>;
   "workItems.field.due": Record<string, never>;
   "workItems.field.dueNone": Record<string, never>;
   "workItems.field.participants": Record<string, never>;
@@ -22996,6 +23057,7 @@ export interface MessageArgs {
   "workItems.log.planRevised": { agent: string; josa: string };
   "workItems.log.runFinished": { agent: string; result: string };
   "workItems.log.showIntermediate": Record<string, never>;
+  "workItems.nav.menuHint": Record<string, never>;
   "workItems.nav.title": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;
@@ -23010,6 +23072,7 @@ export interface MessageArgs {
   "workItems.participants.teamAgent": Record<string, never>;
   "workItems.person.left": { name: string };
   "workItems.person.me": { name: string };
+  "workItems.person.unknown": Record<string, never>;
   "workItems.picker.channelAgents": { channel: string };
   "workItems.picker.channelPeople": { channel: string };
   "workItems.picker.meBadge": Record<string, never>;
@@ -23048,8 +23111,11 @@ export interface MessageArgs {
   "workItems.state.cancelled": Record<string, never>;
   "workItems.status.cancel": Record<string, never>;
   "workItems.status.change": Record<string, never>;
+  "workItems.status.closeRule": Record<string, never>;
   "workItems.tab.mine": Record<string, never>;
   "workItems.tab.team": Record<string, never>;
+  "workItems.write.closed": Record<string, never>;
+  "workItems.write.forbidden": Record<string, never>;
   "workspace.add.accountBody": { server: string };
   "workspace.add.back": Record<string, never>;
   "workspace.add.cancel": Record<string, never>;

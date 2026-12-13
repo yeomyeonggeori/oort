@@ -50119,6 +50119,30 @@ export const catalog: MessageCatalog = {
       "value": "어제"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "취소 중…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "취소한 업무는 다시 열 수 없어요."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "그대로 두기"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "이 업무를 취소할까요?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -50241,6 +50265,12 @@ export const catalog: MessageCatalog = {
       "value": "설명 (안 써도 돼요)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "업무를 만들지 못했어요."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -50253,6 +50283,12 @@ export const catalog: MessageCatalog = {
       "value": "새 업무"
     }
   ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -50261,6 +50297,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "number"
+    }
+  ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "업무를 찾을 수 없어요."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
     }
   ],
   "workItems.dot.approvalRequested": [
@@ -50281,6 +50329,12 @@ export const catalog: MessageCatalog = {
       "value": "맡은 업무가 없어요."
     }
   ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "팀 업무가 없어요."
+    }
+  ],
   "workItems.error.load": [
     {
       "type": 0,
@@ -50297,6 +50351,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 시도"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "행동"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "질문"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "오류"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "사람의 말"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "답"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "생각"
     }
   ],
   "workItems.field.assignee": [
@@ -50321,6 +50411,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "만든 때"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "진행"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "대기 중"
     }
   ],
   "workItems.field.due": [
@@ -50795,6 +50897,12 @@ export const catalog: MessageCatalog = {
       "value": "중간 과정 보이기"
     }
   ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "예정 · 진행 중 · 완료로 업무를 봐요."
+    }
+  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -50901,6 +51009,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " (나)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "떠난 멤버"
     }
   ],
   "workItems.picker.channelAgents": [
@@ -51207,6 +51321,12 @@ export const catalog: MessageCatalog = {
       "value": "상태 바꾸기"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "완료 · 취소는 담당자나 홈 채널 안의 관리자만 할 수 있어요."
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -51217,6 +51337,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 작업"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "이미 닫힌 업무예요."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "이 업무를 바꿀 권한이 없어요."
     }
   ],
   "workspace.add.accountBody": [

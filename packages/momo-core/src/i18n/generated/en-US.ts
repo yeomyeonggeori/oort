@@ -54216,6 +54216,30 @@ export const catalog: MessageCatalog = {
       "value": "Yesterday"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Cancelling…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "A cancelled work item can't be reopened."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Keep it"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "Cancel this work item?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -54318,6 +54342,12 @@ export const catalog: MessageCatalog = {
       "value": "Description (optional)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't create the work item."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -54330,6 +54360,12 @@ export const catalog: MessageCatalog = {
       "value": "New work item"
     }
   ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "Title"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -54338,6 +54374,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "number"
+    }
+  ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Work item not found."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't save the change. Try again."
     }
   ],
   "workItems.dot.approvalRequested": [
@@ -54358,6 +54406,12 @@ export const catalog: MessageCatalog = {
       "value": "You have no work items."
     }
   ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "Your team has no work items."
+    }
+  ],
   "workItems.error.load": [
     {
       "type": 0,
@@ -54374,6 +54428,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Try again"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Action"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Question"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Error"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Note"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Answer"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Thought"
     }
   ],
   "workItems.field.assignee": [
@@ -54398,6 +54488,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Created"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "Doing"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "Waiting"
     }
   ],
   "workItems.field.due": [
@@ -54861,6 +54963,12 @@ export const catalog: MessageCatalog = {
       "value": "Show intermediate steps"
     }
   ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "See work items by planned, in progress and done."
+    }
+  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -54967,6 +55075,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " (you)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "Former member"
     }
   ],
   "workItems.picker.channelAgents": [
@@ -55265,6 +55379,12 @@ export const catalog: MessageCatalog = {
       "value": "Change status"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Only the assignee or an admin in the home channel can complete or cancel."
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -55275,6 +55395,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Team work"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "This work item is already closed."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to change this work item."
     }
   ],
   "workspace.add.accountBody": [

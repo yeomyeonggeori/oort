@@ -29,8 +29,24 @@ function items(workspaceId: string): string {
 function item(workspaceId: string, number: number): string {
   return `${items(workspaceId)}/${encodeURIComponent(String(number))}`;
 }
-function page(cursor?: string | null, limit?: number): string {
+/** 목록 보기 · 묶음(#7266 계약: `view=mine|team`, `group=open|done` — 기본은 팀 · 열린 업무). */
+export interface WorkItemListQuery { view?: "mine" | "team"; group?: "open" | "done" }
+export type WorkItemDoer = "person" | "agent";
+export type WorkItemDotFilter = "none" | "working" | "approval";
+/**
+ * 목록 거르기(#7266 openapi 이름 그대로). 거르기는 서버가 가시성 안에서 하므로 쪽 크기 · 커서 · `counts`가
+ * 걸러진 줄을 세지 않고, 커서는 같은 질의에만 쓴다. `assignee`는 팀 보기에서만(내 작업이면 서버가 400).
+ */
+export interface WorkItemListFilter { assignee?: string | null; channel?: string | null; doer?: WorkItemDoer | null; dot?: WorkItemDotFilter | null }
+
+function page(cursor?: string | null, limit?: number, query: WorkItemListQuery & WorkItemListFilter = {}): string {
   const q = new URLSearchParams();
+  if (query.view) q.set("view", query.view);
+  if (query.assignee) q.set("assignee", query.assignee);
+  if (query.channel) q.set("channel", query.channel);
+  if (query.doer) q.set("doer", query.doer);
+  if (query.dot) q.set("dot", query.dot);
+  if (query.group) q.set("group", query.group);
   if (cursor) q.set("cursor", cursor);
   if (limit !== undefined) q.set("limit", String(limit));
   const s = q.toString();
@@ -59,8 +75,14 @@ async function itemResponse(res: { json<T>(): T }): Promise<WorkItem | null> {
   return workItemFromWire(record(res.json<unknown>())?.workItem);
 }
 
-export async function listWorkItems(workspaceId: string, opts: { cursor?: string | null; limit?: number } = {}) {
-  const res = await authedRequest(`${items(workspaceId)}${page(opts.cursor, opts.limit)}`);
+/** 목록 쿼리 문자열(보기 · 거르기 · 묶음 · 커서). 빈 값은 보내지 않는다(모르는 값 · 칸은 서버가 400). */
+export function workItemListSearch(opts: { cursor?: string | null; limit?: number } & WorkItemListQuery & WorkItemListFilter): string {
+  return page(opts.cursor, opts.limit, opts);
+}
+
+/** 목록 하나의 길(보기 · 묶음 · 거르기 · 커서) — 웹 · 폰이 같이 부른다. */
+export async function listWorkItems(workspaceId: string, opts: { cursor?: string | null; limit?: number } & WorkItemListQuery & WorkItemListFilter = {}) {
+  const res = await authedRequest(`${items(workspaceId)}${workItemListSearch(opts)}`);
   return workItemListFromWire(res.json<unknown>());
 }
 

@@ -8747,6 +8747,30 @@ export const catalog: MessageCatalog = {
       "value": "昨天"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "正在取消…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "已取消的工作項無法重新開啟。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "保留"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "要取消此工作項嗎？"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -8849,6 +8873,12 @@ export const catalog: MessageCatalog = {
       "value": "描述(選填)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "無法建立工作項。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8861,6 +8891,12 @@ export const catalog: MessageCatalog = {
       "value": "新增工作項"
     }
   ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "標題"
+    }
+  ],
   "workItems.detail.crumbLabel": [
     {
       "type": 0,
@@ -8869,6 +8905,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "number"
+    }
+  ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "找不到該工作項。"
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能儲存變更，請再試一次。"
     }
   ],
   "workItems.dot.approvalRequested": [
@@ -8889,6 +8937,12 @@ export const catalog: MessageCatalog = {
       "value": "你沒有負責的工作項。"
     }
   ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "團隊沒有工作項。"
+    }
+  ],
   "workItems.error.load": [
     {
       "type": 0,
@@ -8905,6 +8959,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重試"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "操作"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "提問"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "錯誤"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "留言"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "思考"
     }
   ],
   "workItems.field.assignee": [
@@ -8929,6 +9019,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "建立時間"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "進行"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "等待中"
     }
   ],
   "workItems.field.due": [
@@ -9367,6 +9469,12 @@ export const catalog: MessageCatalog = {
       "value": "顯示中間過程"
     }
   ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "依計畫中、進行中、已完成查看工作項。"
+    }
+  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -9473,6 +9581,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "(我)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "已離開的成員"
     }
   ],
   "workItems.picker.channelAgents": [
@@ -9783,6 +9897,12 @@ export const catalog: MessageCatalog = {
       "value": "變更狀態"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "只有負責人或所屬頻道內的管理員可以完成或取消。"
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -9793,6 +9913,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "團隊工作"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "此工作項已關閉。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "你沒有權限變更此工作項。"
     }
   ],
   "workspace.add.accountBody": [
