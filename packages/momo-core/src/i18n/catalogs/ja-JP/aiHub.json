@@ -31,7 +31,7 @@
   "aiHub.overview.countPeople": "{count, number}体",
   "aiHub.overview.countItems": "{count, number}件",
   "aiHub.overview.nudgeTitle": "マイツールでのログインが必要です。",
-  "aiHub.overview.nudgeDetail": "Claude CodeやCodexのサブスクリプションを使うには再認証してください。",
+  "aiHub.overview.nudgeDetail": "Claude CodeやCodex CLIのサブスクリプションを使うには再認証してください。",
   "aiHub.overview.nudgeAction": "マイツールを開く",
   "aiHub.attention.title": "確認が必要",
   "aiHub.attention.summaryUnsetTitle": "要約に使う AI が未設定です。",

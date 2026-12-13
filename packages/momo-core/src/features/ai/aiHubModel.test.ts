@@ -588,7 +588,7 @@ describe("허브 구획과 옛 입구 (AIH-3)", () => {
       ko(AI_HUB_OVERVIEW_KEYS.webNote),
     ];
     expect(texts).toContain("AI 화면으로 옮겼어요");
-    expect(texts).toContain("Claude Code나 Codex 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요.");
+    expect(texts).toContain("Claude Code나 Codex CLI 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요.");
     for (const text of texts) expect(findLegacyTerms(text), text).toEqual([]);
   });
 });

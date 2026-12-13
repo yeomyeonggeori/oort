@@ -78,7 +78,7 @@ export const AI_GLOSSARY: readonly AiGlossaryEntry[] = [
   {
     id: "myAiAccount",
     term: "내 AI 계정",
-    meaning: "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+    meaning: "내가 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요.",
     termKey: "aiHub.glossary.myAiAccountTerm",
     meaningKey: "aiHub.glossary.myAiAccountMeaning",
   },

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "85bf0e528ac083b7dab10f6404aef4c4c672b0de8e22706fa66616302a68fe8f",
+  "revision": "bbc379b712a09fc4bd469525150b1e719e8eec76ac7fd655e2ce7350a2f1e994",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "85bf0e528ac083b7dab10f6404aef4c4c672b0de8e22706fa66616302a68fe8f",
+    "revision": "bbc379b712a09fc4bd469525150b1e719e8eec76ac7fd655e2ce7350a2f1e994",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "85bf0e528ac083b7dab10f6404aef4c4c672b0de8e22706fa66616302a68fe8f",
+    "revision": "bbc379b712a09fc4bd469525150b1e719e8eec76ac7fd655e2ce7350a2f1e994",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -929,7 +929,7 @@
         "path": "screens/ai/accounts",
         "category": "screens",
         "title": "내 AI 계정",
-        "summary": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+        "summary": "내가 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -2621,7 +2621,7 @@
               "aliases": [
                 "코덱스"
               ],
-              "hint": "Codex 구독 줄만 펼쳐 열기"
+              "hint": "Codex CLI 구독 줄만 펼쳐 열기"
             },
             {
               "value": "팀키",
@@ -3328,7 +3328,7 @@
       "category": "screens",
       "id": "accounts",
       "title": "내 AI 계정",
-      "summary": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+      "summary": "내가 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요.",
       "status": "live",
       "available": true,
       "sources": [

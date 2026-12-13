@@ -964,7 +964,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.myAiAccountMeaning": [
     {
       "type": 0,
-      "value": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요."
+      "value": "내가 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요."
     }
   ],
   "aiHub.glossary.myAiAccountTerm": [
@@ -1134,7 +1134,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.webAccountsNotice": [
     {
       "type": 0,
-      "value": "Claude Code·Codex 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요."
+      "value": "Claude Code·Codex CLI 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요."
     }
   ],
   "aiHub.labels.anyone": [
@@ -2447,7 +2447,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nextLoginNeeded": [
     {
       "type": 0,
-      "value": "Claude Code나 Codex 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요."
+      "value": "Claude Code나 Codex CLI 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요."
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -2459,7 +2459,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Claude Code나 Codex 구독을 쓰려면 먼저 다시 인증해 주세요."
+      "value": "Claude Code나 Codex CLI 구독을 쓰려면 먼저 다시 인증해 주세요."
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -4801,7 +4801,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessCommand.envCodexRun": [
     {
       "type": 0,
-      "value": "값을 넣은 같은 터미널에서 Codex를 실행해요."
+      "value": "값을 넣은 같은 터미널에서 Codex CLI를 실행해요."
     }
   ],
   "auth.devAccessCommand.environmentCaveat": [
@@ -5519,7 +5519,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessTool.codex": [
     {
       "type": 0,
-      "value": "Codex"
+      "value": "Codex CLI"
     }
   ],
   "auth.devAccessTool.other": [
@@ -25751,7 +25751,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "내 맥에 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요."
+      "value": "내 맥에 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요."
     }
   ],
   "myTools.header.desktopSubtitle": [
@@ -26846,7 +26846,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectCopy.loginAriaCodex": [
     {
       "type": 0,
-      "value": "Codex 로그인 명령"
+      "value": "Codex CLI 로그인 명령"
     }
   ],
   "onboarding.aiConnectCopy.loginOpenedStatus": [
@@ -26890,7 +26890,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectEntry.detail": [
     {
       "type": 0,
-      "value": "이 맥의 Claude Code·Codex 로그인으로 생각하는 개인 에이전트예요. 나만 부를 수 있어요."
+      "value": "이 맥의 Claude Code·Codex CLI 로그인으로 생각하는 개인 에이전트예요. 나만 부를 수 있어요."
     }
   ],
   "onboarding.aiConnectEntry.title": [
@@ -26938,7 +26938,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.claudePaused": [
     {
       "type": 0,
-      "value": "이 서버에서는 Claude Code로 에이전트를 만들 수 없어요. Codex나 API 키로는 이어갈 수 있어요."
+      "value": "이 서버에서는 Claude Code로 에이전트를 만들 수 없어요. Codex CLI나 API 키로는 이어갈 수 있어요."
     }
   ],
   "onboarding.aiConnectJoin.claudePausedDetail": [
@@ -26962,7 +26962,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectCodex": [
     {
       "type": 0,
-      "value": "Codex의 MCP 서버에 이 주소와 연결 값을 넣어 주세요."
+      "value": "Codex CLI의 MCP 서버에 이 주소와 연결 값을 넣어 주세요."
     }
   ],
   "onboarding.aiConnectJoin.connectDetailClaude": [
@@ -26974,7 +26974,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectDetailCodex": [
     {
       "type": 0,
-      "value": "Codex가 이 연결로 oort에 들어와요. 연결 값은 지금 한 번만 보여요."
+      "value": "Codex CLI가 이 연결로 oort에 들어와요. 연결 값은 지금 한 번만 보여요."
     }
   ],
   "onboarding.aiConnectJoin.creating": [
@@ -27048,7 +27048,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.waitingCodex": [
     {
       "type": 0,
-      "value": "Codex가 oort에 들어오기를 기다리고 있어요."
+      "value": "Codex CLI가 oort에 들어오기를 기다리고 있어요."
     }
   ],
   "onboarding.aiConnectJoin.waitingGrok": [
@@ -27180,7 +27180,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectRow.codexTitle": [
     {
       "type": 0,
-      "value": "Codex · 내 도구"
+      "value": "Codex CLI · 내 도구"
     }
   ],
   "onboarding.aiConnectRow.grokDetail": [
@@ -27228,7 +27228,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.desktopOnlyNote": [
     {
       "type": 0,
-      "value": "데스크탑 앱에서 이 맥의 Claude Code·Codex를 붙일 수 있어요."
+      "value": "데스크탑 앱에서 이 맥의 Claude Code·Codex CLI를 붙일 수 있어요."
     }
   ],
   "onboarding.aiConnectStage.foundClaude": [
@@ -27240,7 +27240,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.foundCodex": [
     {
       "type": 0,
-      "value": "이 맥에서 Codex를 찾았어요."
+      "value": "이 맥에서 Codex CLI를 찾았어요."
     }
   ],
   "onboarding.aiConnectStage.grokNotInstalledPill": [
@@ -27276,7 +27276,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.primaryCodex": [
     {
       "type": 0,
-      "value": "Codex를 개인 에이전트로"
+      "value": "Codex CLI를 개인 에이전트로"
     }
   ],
   "onboarding.aiConnectStage.primaryGrok": [
@@ -27766,7 +27766,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.actionCodex": [
     {
       "type": 0,
-      "value": "Codex로 로그인"
+      "value": "Codex CLI로 로그인"
     }
   ],
   "onboarding.harnessLogin.checking": [
@@ -29535,7 +29535,7 @@ export const catalog: MessageCatalog = {
   "onboarding.subscriptionRegisterStart.detail": [
     {
       "type": 0,
-      "value": "이 맥에서 로그인한 Claude Code나 Codex를 채널에서 @로 부를 수 있게 해요. 나만 부를 수 있어요."
+      "value": "이 맥에서 로그인한 Claude Code나 Codex CLI를 채널에서 @로 부를 수 있게 해요. 나만 부를 수 있어요."
     }
   ],
   "onboarding.subscriptionRegisterStart.install": [
@@ -49510,7 +49510,7 @@ export const catalog: MessageCatalog = {
   "timeline.workRequest.noPersonalAgent": [
     {
       "type": 0,
-      "value": "내 맥에 연결한 Claude Code·Codex가 아직 없어요. AI의 내 도구에서 먼저 연결해 주세요."
+      "value": "내 맥에 연결한 Claude Code·Codex CLI가 아직 없어요. AI의 내 도구에서 먼저 연결해 주세요."
     }
   ],
   "timeline.workRequest.openSheet": [

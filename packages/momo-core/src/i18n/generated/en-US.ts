@@ -1069,7 +1069,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.myAiAccountMeaning": [
     {
       "type": 0,
-      "value": "The Claude Code and Codex subscriptions you signed in to, plus your API keys. Only you use them."
+      "value": "The Claude Code and Codex CLI subscriptions you signed in to, plus your API keys. Only you use them."
     }
   ],
   "aiHub.glossary.myAiAccountTerm": [
@@ -1239,7 +1239,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.webAccountsNotice": [
     {
       "type": 0,
-      "value": "Sign in to Claude Code and Codex in the desktop app. To keep login details out of the browser, you sign in only with the official CLI installed on your Mac."
+      "value": "Sign in to Claude Code and Codex CLI in the desktop app. To keep login details out of the browser, you sign in only with the official CLI installed on your Mac."
     }
   ],
   "aiHub.labels.anyone": [
@@ -2491,7 +2491,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nextLoginNeeded": [
     {
       "type": 0,
-      "value": "To use a Claude Code or Codex subscription, sign in from My tools first."
+      "value": "To use a Claude Code or Codex CLI subscription, sign in from My tools first."
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -2503,7 +2503,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Sign in again to use your Claude Code or Codex subscription."
+      "value": "Sign in again to use your Claude Code or Codex CLI subscription."
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -5150,7 +5150,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessCommand.envCodexRun": [
     {
       "type": 0,
-      "value": "Run Codex from the same terminal where you entered the value."
+      "value": "Run Codex CLI from the same terminal where you entered the value."
     }
   ],
   "auth.devAccessCommand.environmentCaveat": [
@@ -6072,7 +6072,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessTool.codex": [
     {
       "type": 0,
-      "value": "Codex"
+      "value": "Codex CLI"
     }
   ],
   "auth.devAccessTool.other": [
@@ -28234,7 +28234,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "Your Claude Code and Codex subscriptions on your Mac, plus your personal API keys. Only for you."
+      "value": "Your Claude Code and Codex CLI subscriptions on your Mac, plus your personal API keys. Only for you."
     }
   ],
   "myTools.header.desktopSubtitle": [
@@ -29446,7 +29446,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectCopy.loginAriaCodex": [
     {
       "type": 0,
-      "value": "Codex login command"
+      "value": "Codex CLI login command"
     }
   ],
   "onboarding.aiConnectCopy.loginOpenedStatus": [
@@ -29490,7 +29490,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectEntry.detail": [
     {
       "type": 0,
-      "value": "A personal agent that thinks with your Claude Code or Codex login on this Mac. Only you can call it."
+      "value": "A personal agent that thinks with your Claude Code or Codex CLI login on this Mac. Only you can call it."
     }
   ],
   "onboarding.aiConnectEntry.title": [
@@ -29538,7 +29538,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.claudePaused": [
     {
       "type": 0,
-      "value": "Agents can't be created with Claude Code on this server. You can continue with Codex or an API key."
+      "value": "Agents can't be created with Claude Code on this server. You can continue with Codex CLI or an API key."
     }
   ],
   "onboarding.aiConnectJoin.claudePausedDetail": [
@@ -29562,7 +29562,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectCodex": [
     {
       "type": 0,
-      "value": "Enter this address and connection value into Codex's MCP servers."
+      "value": "Enter this address and connection value into Codex CLI's MCP servers."
     }
   ],
   "onboarding.aiConnectJoin.connectDetailClaude": [
@@ -29574,7 +29574,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectDetailCodex": [
     {
       "type": 0,
-      "value": "Codex joins oort through this connection. The connection value is shown only once, now."
+      "value": "Codex CLI joins oort through this connection. The connection value is shown only once, now."
     }
   ],
   "onboarding.aiConnectJoin.creating": [
@@ -29638,7 +29638,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.waitingCodex": [
     {
       "type": 0,
-      "value": "Waiting for Codex to join oort."
+      "value": "Waiting for Codex CLI to join oort."
     }
   ],
   "onboarding.aiConnectJoin.waitingGrok": [
@@ -29770,7 +29770,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectRow.codexTitle": [
     {
       "type": 0,
-      "value": "Codex · My tool"
+      "value": "Codex CLI · My tool"
     }
   ],
   "onboarding.aiConnectRow.grokDetail": [
@@ -29818,7 +29818,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.desktopOnlyNote": [
     {
       "type": 0,
-      "value": "Connect Claude Code and Codex from this Mac in the desktop app."
+      "value": "Connect Claude Code and Codex CLI from this Mac in the desktop app."
     }
   ],
   "onboarding.aiConnectStage.foundClaude": [
@@ -29830,7 +29830,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.foundCodex": [
     {
       "type": 0,
-      "value": "Found Codex on this Mac."
+      "value": "Found Codex CLI on this Mac."
     }
   ],
   "onboarding.aiConnectStage.grokNotInstalledPill": [
@@ -29866,7 +29866,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.primaryCodex": [
     {
       "type": 0,
-      "value": "Use Codex as my personal agent"
+      "value": "Use Codex CLI as my personal agent"
     }
   ],
   "onboarding.aiConnectStage.primaryGrok": [
@@ -30364,7 +30364,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.actionCodex": [
     {
       "type": 0,
-      "value": "Sign in with Codex"
+      "value": "Sign in with Codex CLI"
     }
   ],
   "onboarding.harnessLogin.checking": [
@@ -32044,7 +32044,7 @@ export const catalog: MessageCatalog = {
   "onboarding.subscriptionRegisterStart.detail": [
     {
       "type": 0,
-      "value": "Lets you call the Claude Code or Codex you're logged into on this Mac with @ in a channel. Only you can call it."
+      "value": "Lets you call the Claude Code or Codex CLI you're logged into on this Mac with @ in a channel. Only you can call it."
     }
   ],
   "onboarding.subscriptionRegisterStart.install": [
@@ -53555,7 +53555,7 @@ export const catalog: MessageCatalog = {
   "timeline.workRequest.noPersonalAgent": [
     {
       "type": 0,
-      "value": "No Claude Code or Codex is connected on your Mac yet. Connect one under My tools in AI first."
+      "value": "No Claude Code or Codex CLI is connected on your Mac yet. Connect one under My tools in AI first."
     }
   ],
   "timeline.workRequest.openSheet": [

@@ -217,7 +217,7 @@ describe("WorkRequestOpenSuggestion (웹)", () => {
     fireEvent.click(screen.getByTestId("work-request-suggest-fill"));
     expect(readDraft("w", "c1")).toBe("");
     expect(screen.getByTestId("work-request-suggest-notice").textContent).toContain(
-      "연결한 Claude Code·Codex가 아직 없어요"
+      "연결한 Claude Code·Codex CLI가 아직 없어요"
     );
     fireEvent.click(screen.getByTestId("work-request-suggest-tools"));
     expect(screen.getByTestId("where").textContent).toBe("/ai/accounts");

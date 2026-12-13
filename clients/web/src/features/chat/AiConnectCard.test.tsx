@@ -307,6 +307,8 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
     expect(card.textContent).toContain("팀 AI 키 · 이 서버");
     expect(card.textContent).not.toMatch(/hermes|에이전트가 제안/);
     expect(pillOf(q(host, "ai-connect-card-grok")).text).toBe("준비 중");
+    // 줄 이름은 코어 도구 이름 표의 글자다(ADR-0228 A4, #7224).
+    expect(q(host, "ai-connect-card-grok")?.querySelector(".truncate")?.textContent).toBe("Grok Build");
     // 알약 하나에 버튼 하나.
     expect(q(host, "ai-connect-card-claude-login")?.textContent).toBe("Claude Code로 로그인");
     expect(q(host, "ai-connect-card-team-check")?.textContent).toContain("연결 확인");
