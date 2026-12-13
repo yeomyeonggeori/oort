@@ -143,6 +143,12 @@ case "${cmd}:${sub}" in
       esac
     done
     ;;
+  issue:close)
+    count=0
+    [ -f "$FAKE_GH_STATE_DIR/close.count" ] && count="$(cat "$FAKE_GH_STATE_DIR/close.count")"
+    printf '%s\n' "$((count + 1))" >"$FAKE_GH_STATE_DIR/close.count"
+    printf '%s' "${1:-}" >"$FAKE_GH_STATE_DIR/close.number"
+    ;;
   api:*)
     # Track-push mode (#6809): gh api --paginate --slurp <endpoint>.
     endpoint=""
@@ -173,6 +179,23 @@ case "${cmd}:${sub}" in
           cat "$FAKE_GH_STATE_DIR/comments.json"
         else
           printf '[[]]\n'
+        fi
+        ;;
+      repos/*/actions/jobs/*/logs)
+        # Track-pg mode (#7245): one shard job's log.
+        job_id="${endpoint#*/actions/jobs/}"; job_id="${job_id%%/*}"
+        if [ "${FAKE_GH_LOGS_FAIL:-0}" = "1" ]; then
+          echo "simulated logs api failure" >&2
+          exit 1
+        fi
+        [ ! -f "$FAKE_GH_STATE_DIR/log-$job_id.txt" ] || cat "$FAKE_GH_STATE_DIR/log-$job_id.txt"
+        ;;
+      repos/*/issues/[0-9]*)
+        # Track-pg mode (#7245): the open issue itself (its body carries the first fingerprint).
+        if [ -f "$FAKE_GH_STATE_DIR/issue.json" ]; then
+          cat "$FAKE_GH_STATE_DIR/issue.json"
+        else
+          printf '{"body":""}\n'
         fi
         ;;
       *)
@@ -1083,5 +1106,291 @@ run_track "$cdir" track/engine failure >/dev/null
 [ "$(wc -l <"$cdir/comment.body" | tr -d '[:space:]')" = "1" ] || fail "T11: comment must stay a single line"
 grep -Fq "\$(touch $pwn_track)" "$cdir/comment.body" || fail "T11: job name must be kept literally"
 pass "track red: hostile job name stays literal and single-line"
+
+# ══ Track PG nightly mode (#7245, track-pg-nightly.yml) ══════════════════════════
+# The shard jobs hand nothing over by file: the script reads this run's jobs (name → track · shard, conclusion)
+# and the failed jobs' logs (lines ending in TRACK_PG_FAILED=<name>). The fake gh serves both.
+PG_WF="$REPO_ROOT/.github/workflows/track-pg-nightly.yml"
+PG_SHA="fedcba9876543210fedcba9876543210fedcba98"
+PG_UX_SHA="0011223344556677889900112233445566778899"
+pg_job() { # <dir> <job name> <conclusion> <job id> [failed names…] — one job record + its log
+  local d="$1" name="$2" c="$3" id="$4" n
+  shift 4
+  mkdir -p "$d"
+  jq -n --arg n "$name" --arg c "$c" --argjson id "$id" '{name: $n, conclusion: $c, id: $id}' >"$d/job-$id.json"
+  : >"$d/../log-$id.txt"
+  printf '2026-12-13T20:47:00.0000000Z ##[group]Run printf %s\n' "'%s_FAILED=%s\n' \"\$mark\" \"\$name\"" >>"$d/../log-$id.txt"
+  for n in "$@"; do printf '2026-12-13T21:00:00.0000000Z TRACK_PG_FAILED=%s\n' "$n" >>"$d/../log-$id.txt"; done
+}
+pg_res() { # <dir> <track> <shard> <conclusion> [failed names…]
+  local d="$1" t="$2" s="$3" c="$4" base=100
+  shift 4
+  [ "$t" = track/uxui ] && base=200
+  pg_job "$d" "트랙 PG 시험 전량 ($t · 조각 $s/4)" "$c" "$((base + s))" "$@"
+}
+pg_green() { local s; for s in 1 2 3 4; do pg_res "$1" "$2" "$s" success; done; }
+run_pg() { # <case_dir> <run result> <tracks> [extra env]
+  local cdir="$1" res="$2" tracks="$3"
+  shift 3
+  mkdir -p "$cdir/res"
+  { cat "$cdir"/res/job-*.json 2>/dev/null || true; printf '{"name":"트랙 끝 커밋 고정","conclusion":"success","id":1}\n'; } \
+    | jq -s '[{total_count: length, jobs: .}]' >"$cdir/jobs.json"
+  run_script_in_case "$cdir" NIGHTLY_MODE=track-pg NIGHTLY_REPOSITORY="$BASE_REPO" NIGHTLY_WORKFLOW_NAME=track-pg-nightly \
+    NIGHTLY_RUN_URL="$BASE_URL" NIGHTLY_COMMIT_SHA="$BASE_SHA" NIGHTLY_EVENT_NAME=schedule NIGHTLY_RUN_ID=987654321 NIGHTLY_RUN_ATTEMPT=1 \
+    NIGHTLY_SHARD_TOTAL=4 NIGHTLY_RUN_RESULT="$res" NIGHTLY_TRACKS="$tracks" \
+    NIGHTLY_ENGINE_SHA="$PG_SHA" NIGHTLY_UXUI_SHA="$PG_UX_SHA" "$@"
+}
+pg_open_issue() { # <case_dir> <track> <number>
+  printf '[{"number": %s, "title": "[track-pg] %s 빨강", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}}]\n' \
+    "$3" "$2" >"$1/list-label.json"
+}
+assert_no_issue_write() { # <case_dir> <label>
+  if grep -q '^issue \(create\|comment\|close\)' "$1/calls.log" 2>/dev/null; then fail "$2: wrote to an issue: $(cat "$1/calls.log")"; fi
+}
+PG_N0="momo-server/approval_pg::a_red_test"
+PG_N1="momo-db/tenant_catalog_pg::b_red_test"
+
+# P0: other events skip with 0 gh calls; cancelled / skipped runs too; malformed inputs or jobs fail closed without writing.
+for ev in push pull_request pull_request_target; do
+  cdir="$TMP_DIR/case-pg-skip-$ev"; pg_res "$cdir/res" track/engine 1 failure x::y
+  run_pg "$cdir" failure track/engine NIGHTLY_EVENT_NAME="$ev" >/dev/null
+  assert_no_gh "$cdir" "track-pg skip $ev"
+done
+for res in cancelled skipped ""; do
+  cdir="$TMP_DIR/case-pg-skip-res-${res:-empty}"; pg_res "$cdir/res" track/engine 1 failure x::y
+  run_pg "$cdir" "$res" track/engine >/dev/null
+  assert_no_gh "$cdir" "track-pg skip result ${res:-empty}"
+done
+pass "track-pg mode: 0 gh calls on push / pull_request events and on cancelled / skipped runs"
+for spec in "shard-5|shard5" "shard-0|shard0" "other-total|total3" "dup-shard|dup" "jobs-api-fail|apifail" \
+  "total-0|total" "tracks-main|tracks" "pinned-sha-bad|pin" "run-id-text|runid"; do
+  name="${spec%%|*}"; kind="${spec#*|}"; cdir="$TMP_DIR/case-pg-reject-$name"; extra="NIGHTLY_SHARD_TOTAL=4"
+  pg_green "$cdir/res" track/engine
+  case "$kind" in
+    shard5) pg_job "$cdir/res" "트랙 PG 시험 전량 (track/engine · 조각 5/4)" success 150 ;;
+    shard0) pg_job "$cdir/res" "트랙 PG 시험 전량 (track/engine · 조각 0/4)" success 150 ;;
+    total3) pg_job "$cdir/res" "트랙 PG 시험 전량 (track/engine · 조각 4/5)" success 104 ;;
+    dup) pg_job "$cdir/res" "트랙 PG 시험 전량 (track/engine · 조각 2/4)" success 150 ;;
+    apifail) extra="FAKE_GH_JOBS_FAIL=1" ;;
+    total) extra="NIGHTLY_SHARD_TOTAL=0" ;;
+    tracks) extra="NIGHTLY_TRACKS=main" ;;
+    pin) extra="NIGHTLY_ENGINE_SHA=fedcba98" ;;
+    runid) extra="NIGHTLY_RUN_ID=abc" ;;
+  esac
+  if run_pg "$cdir" failure track/engine "$extra" >/dev/null 2>&1; then fail "track-pg reject $name: expected non-zero exit"; fi
+  assert_no_issue_write "$cdir" "track-pg reject $name"
+done
+pass "track-pg mode fails closed (no issue write) on bad / duplicate / mis-split shard jobs, unreadable jobs, bad total · tracks · pinned commit · run id"
+
+# P1: new red -> 1 issue with track · commit · failed test names · fingerprint; the other track is untouched.
+cdir="$TMP_DIR/case-pg-create"; mkdir -p "$cdir"; printf '[{"name":"area:ci"}]\n' >"$cdir/labels.json"
+pg_res "$cdir/res" track/engine 1 success; pg_res "$cdir/res" track/engine 2 failure "$PG_N0" "$PG_N1"
+pg_res "$cdir/res" track/engine 3 success; pg_res "$cdir/res" track/engine 4 success
+run_pg "$cdir" failure track/engine >/dev/null
+[ "$(read_count "$cdir/create.count")" = 1 ] || fail "P1: expected 1 create"
+[ "$(cat "$cdir/create.title")" = "[track-pg] track/engine 빨강" ] || fail "P1: unexpected title: $(cat "$cdir/create.title")"
+grep -Fxq -- "- 커밋: $PG_SHA" "$cdir/create.body" || fail "P1: commit missing: $(cat "$cdir/create.body")"
+grep -Fxq -- "- 실패한 시험(2): \`$PG_N1\`, \`$PG_N0\`" "$cdir/create.body" \
+  || fail "P1: failed test names missing: $(cat "$cdir/create.body")"
+grep -Eq -- '^- 지문: [0-9]+-[0-9]+$' "$cdir/create.body" || fail "P1: fingerprint line missing"
+if grep -Fq "uxui" "$cdir/calls.log"; then fail "P1: uxui had no results but was touched"; fi
+pass "track-pg red: 1 issue per track with commit, failed test names and fingerprint"
+PG_BODY="$(cat "$cdir/create.body")"
+
+# P2: same red again (fingerprint in the issue body, no bot comment) -> 0 writes.
+cdir="$TMP_DIR/case-pg-same"; mkdir -p "$cdir"; pg_open_issue "$cdir" track/engine 850
+jq -n --arg b "$PG_BODY" '{body: $b}' >"$cdir/issue.json"
+pg_green "$cdir/res" track/engine; pg_res "$cdir/res" track/engine 3 failure "$PG_N1" "$PG_N0"
+run_pg "$cdir" failure track/engine >/dev/null
+[ "$(read_count "$cdir/comment.count")$(read_count "$cdir/create.count")" = 00 ] || fail "P2: same red must not be written again"
+pass "track-pg red: the same failing set is not announced twice"
+
+# P3: changed red -> 1 single-line comment with the new fingerprint; then that comment is the newest note.
+cdir="$TMP_DIR/case-pg-changed"; mkdir -p "$cdir"; pg_open_issue "$cdir" track/engine 851
+jq -n --arg b "$PG_BODY" '{body: $b}' >"$cdir/issue.json"
+pg_green "$cdir/res" track/engine; pg_res "$cdir/res" track/engine 2 failure "$PG_N0"
+run_pg "$cdir" failure track/engine >/dev/null
+{ [ "$(read_count "$cdir/comment.count")" = 1 ] && [ "$(cat "$cdir/comment.number")" = 851 ]; } || fail "P3: expected 1 comment on #851"
+[ "$(wc -l <"$cdir/comment.body" | tr -d ' ')" = 1 ] || fail "P3: comment must be one line"
+grep -Fq "실패한 시험(1): \`$PG_N0\`" "$cdir/comment.body" || fail "P3: new failing set missing: $(cat "$cdir/comment.body")"
+jq -n --arg b "$(cat "$cdir/comment.body")" '[[{"user":{"login":"github-actions[bot]"},"body":$b},{"user":{"login":"someone"},"body":"지문: 1-1"}]]' \
+  >"$TMP_DIR/pg-comments.json"
+cdir="$TMP_DIR/case-pg-same-comment"; mkdir -p "$cdir"; pg_open_issue "$cdir" track/engine 852
+jq -n --arg b "$PG_BODY" '{body: $b}' >"$cdir/issue.json"; cp "$TMP_DIR/pg-comments.json" "$cdir/comments.json"
+pg_green "$cdir/res" track/engine; pg_res "$cdir/res" track/engine 4 failure "$PG_N0"
+run_pg "$cdir" failure track/engine >/dev/null
+[ "$(read_count "$cdir/comment.count")" = 0 ] || fail "P3b: the newest bot comment already carries this red"
+pass "track-pg red: a changed failing set comments once; the newest bot note decides (human notes ignored)"
+
+# P4: all four shards green -> 「복구됨」 once + close; P5: a missing shard and no red -> nothing.
+cdir="$TMP_DIR/case-pg-green"; mkdir -p "$cdir"; pg_open_issue "$cdir" track/engine 860; pg_green "$cdir/res" track/engine
+run_pg "$cdir" success track/engine >/dev/null
+[ "$(cat "$cdir/comment.body")" = "복구됨 · 커밋: ${PG_SHA} · 실행: ${BASE_URL}" ] || fail "P4: recovery comment: $(cat "$cdir/comment.body" 2>/dev/null)"
+{ [ "$(read_count "$cdir/close.count")" = 1 ] && [ "$(cat "$cdir/close.number")" = 860 ]; } || fail "P4: expected #860 closed once"
+cdir="$TMP_DIR/case-pg-partial"; mkdir -p "$cdir"; pg_open_issue "$cdir" track/engine 861; pg_green "$cdir/res" track/engine
+rm "$cdir/res/job-103.json"
+run_pg "$cdir" success track/engine >/dev/null
+[ "$(read_count "$cdir/comment.count")$(read_count "$cdir/close.count")" = 00 ] || fail "P5: partial green must not close"
+pass "track-pg green: every shard green closes with 「복구됨」; a missing shard closes nothing"
+
+# P5b: the shard jobs failed and two shards have no job at all (never started) -> red, listed, still deduped; a cancelled shard job is red.
+cdir="$TMP_DIR/case-pg-missing"; mkdir -p "$cdir"
+pg_res "$cdir/res" track/engine 1 success; pg_res "$cdir/res" track/engine 2 success
+run_pg "$cdir" failure track/engine >/dev/null
+[ "$(read_count "$cdir/create.count")" = 1 ] || fail "P5b: a failed run with missing shards must alarm"
+grep -Fq -- "결과가 없는 조각: 3, 4" "$cdir/create.body" || fail "P5b: missing shards not listed: $(cat "$cdir/create.body")"
+if grep -Fxq -- "- 지문: none" "$cdir/create.body"; then fail "P5b: missing shards must be part of the fingerprint"; fi
+grep -Fxq -- "- 커밋: $PG_SHA" "$cdir/create.body" || fail "P5b: the pinned commit must be named"
+cdir2="$TMP_DIR/case-pg-missing-again"; mkdir -p "$cdir2"; pg_open_issue "$cdir2" track/engine 862
+jq -n --arg b "$(cat "$cdir/create.body")" '{body: $b}' >"$cdir2/issue.json"
+pg_res "$cdir2/res" track/engine 1 success; pg_res "$cdir2/res" track/engine 2 success
+run_pg "$cdir2" failure track/engine >/dev/null
+[ "$(read_count "$cdir2/comment.count")" = 0 ] || fail "P5b: the same missing shards must not be announced twice"
+cdir="$TMP_DIR/case-pg-all-missing"; mkdir -p "$cdir/res"
+run_pg "$cdir" failure "track/engine track/uxui" >/dev/null
+[ "$(read_count "$cdir/create.count")" = 2 ] || fail "P5b: every shard of both tracks died -> one issue per track"
+cdir="$TMP_DIR/case-pg-cancelled-job"; mkdir -p "$cdir"
+pg_green "$cdir/res" track/engine; pg_res "$cdir/res" track/engine 4 cancelled
+run_pg "$cdir" failure track/engine >/dev/null
+[ "$(read_count "$cdir/create.count")" = 1 ] || fail "P5b: a cancelled shard job (timeout) in a failed run must alarm"
+cdir="$TMP_DIR/case-pg-logs-fail"; mkdir -p "$cdir"; pg_green "$cdir/res" track/engine; pg_res "$cdir/res" track/engine 2 failure "$PG_N0"
+FAKE_GH_LOGS_FAIL=1 run_pg "$cdir" failure track/engine >/dev/null
+grep -Fq "시험 이름을 읽지 못했어요" "$cdir/create.body" || fail "P5b: an unreadable job log must still alarm with the fallback"
+pass "track-pg red: missing or cancelled shard jobs in a failed run alarm once; an unreadable log still alarms"
+
+# P6: engine red + uxui green with its own open issue -> engine issue created, uxui closed, no cross-talk.
+cdir="$TMP_DIR/case-pg-both"; mkdir -p "$cdir"; pg_open_issue "$cdir" track/uxui 870; cp "$cdir/list-label.json" "$cdir/list-search.json"
+pg_green "$cdir/res" track/engine; pg_res "$cdir/res" track/engine 1 failure; pg_green "$cdir/res" track/uxui
+run_pg "$cdir" failure "track/engine track/uxui" >/dev/null
+{ [ "$(read_count "$cdir/create.count")" = 1 ] && [ "$(cat "$cdir/create.title")" = "[track-pg] track/engine 빨강" ]; } || fail "P6: engine issue"
+{ grep -Fq "시험 이름을 읽지 못했어요" "$cdir/create.body" && grep -Fxq -- "- 지문: none" "$cdir/create.body"; } || fail "P6: no-name fallback: $(cat "$cdir/create.body")"
+{ [ "$(cat "$cdir/close.number")" = 870 ] && grep -Fq "$PG_UX_SHA" "$cdir/comment.body"; } || fail "P6: uxui recovery must use the uxui commit"
+pass "track-pg: tracks are judged apart; a red without names still alarms with a fixed fallback"
+
+# P7: hostile names from a job log are dropped, nothing executes, no mention reaches the issue.
+pwn_pg="$TMP_DIR/pwned-by-track-pg-name"; cdir="$TMP_DIR/case-pg-inject"; mkdir -p "$cdir"
+pg_green "$cdir/res" track/engine; pg_res "$cdir/res" track/engine 1 failure "ok_pkg/t::fine" "\$(touch $pwn_pg)" "@someone" "a b"
+run_pg "$cdir" failure track/engine >/dev/null
+[ ! -e "$pwn_pg" ] || fail "P7: command inside a test name was executed!"
+grep -Fq -- "- 실패한 시험(1): \`ok_pkg/t::fine\`" "$cdir/create.body" || fail "P7: only the safe name may stay: $(cat "$cdir/create.body")"
+if grep -Fq "@someone" "$cdir/create.body"; then fail "P7: a mention reached the issue"; fi
+pass "track-pg: unsafe test names are dropped before the issue is written"
+
+# ── Static contract of track-pg-nightly.yml: least privilege, fixed refs, no PR code, pinned actions.
+read -r -d '' PG_CONTRACT_RB <<'RUBY' || true
+require 'yaml'
+text = File.read(ARGV[0])
+errs = []
+docs = begin
+  YAML.load_stream(text)
+rescue Psych::SyntaxError
+  errs << 'YAML 을 읽지 못해요'
+  []
+end
+errs << 'YAML 문서는 하나' unless docs.length == 1
+d = docs.first.is_a?(Hash) ? docs.first : {}
+on = d.key?('on') ? d['on'] : d[true]
+errs << 'on 은 schedule · workflow_dispatch 뿐' unless on.is_a?(Hash) && on.keys.sort == %w[schedule workflow_dispatch]
+inputs = (on.is_a?(Hash) && on['workflow_dispatch'].is_a?(Hash) && on['workflow_dispatch']['inputs']) || {}
+opts = inputs.is_a?(Hash) && inputs['track'].is_a?(Hash) ? inputs['track']['options'] : nil
+errs << 'dispatch 입력은 고정 목록 하나' unless inputs.is_a?(Hash) && inputs.keys == ['track'] && opts == ['both', 'track/engine', 'track/uxui']
+errs << '최상위 permissions 는 contents: read 뿐' unless d['permissions'] == { 'contents' => 'read' }
+text.lines.reject { |l| l.strip.start_with?('#') }.each do |l|
+  errs << "secrets 사용: #{l.strip}" if l.include?('secrets.')
+  errs << "PR 이벤트·PR 참조: #{l.strip}" if l =~ /pull_request|head_ref|github\.event\.pull/
+  errs << "고정 안 된 uses: #{l.strip}" if l =~ /^\s*(- )?uses:\s*(\S+)/ && Regexp.last_match(2) !~ /@[0-9a-f]{40}\z/
+end
+jobs = d['jobs'].is_a?(Hash) ? d['jobs'] : {}
+errs << '잡은 plan · pg · notify 뿐' unless jobs.keys == %w[plan pg notify]
+%w[plan pg].each { |j| errs << "#{j} 에 permissions · container" if jobs[j].is_a?(Hash) && (jobs[j].key?('permissions') || jobs[j].key?('container')) }
+pg = jobs['pg'].is_a?(Hash) ? jobs['pg'] : {}
+mx = (pg['strategy'].is_a?(Hash) && pg['strategy']['matrix'].is_a?(Hash)) ? pg['strategy']['matrix'] : {}
+want_tracks = %q(${{ fromJSON(inputs.track == 'track/engine' && '["track/engine"]' || inputs.track == 'track/uxui' && '["track/uxui"]' || '["track/engine","track/uxui"]') }})
+errs << 'matrix.track 은 고정 이름에서만' unless mx['track'] == want_tracks
+errs << '조각은 1..4' unless mx['shard'] == [1, 2, 3, 4] && (pg['env'] || {})['SECURITY_PACK_SHARD'] == '${{ matrix.shard }}/4'
+steps = pg['steps'].is_a?(Array) ? pg['steps'] : []
+s0 = steps.first.is_a?(Hash) ? steps.first : {}
+want_ref = "${{ matrix.track == 'track/engine' && needs.plan.outputs.engine || needs.plan.outputs.uxui }}"
+want_fetch_env = { 'REPO_URL' => '${{ github.server_url }}/${{ github.repository }}.git', 'SHA' => want_ref }
+errs << 'pg 첫 단계는 plan 이 고정한 트랙 커밋을 git 으로 꺼내기' unless s0.keys.sort == %w[env name run] && s0['env'] == want_fetch_env && s0['run'].to_s.include?('git fetch -q --depth 1 --no-tags "$REPO_URL" "$SHA"') && s0['run'].to_s.include?('test "$(git rev-parse HEAD)" = "$SHA"')
+errs << 'pg 는 security_pack.sh nightly 를 돌려야' unless steps.any? { |s| s.is_a?(Hash) && s['run'] == 'scripts/security_pack.sh nightly' }
+errs << 'pg 잡 이름은 알림이 읽는 꼴 그대로' unless pg['name'] == '트랙 PG 시험 전량 (${{ matrix.track }} · 조각 ${{ matrix.shard }}/4)'
+# 액션 0(#7245 planner 결정): 액션은 러너의 실행 토큰을 받고 잡 끝에 post 단계로 다시 돌아서(체크아웃도), 트랙 코드가
+# 디스크의 액션 파일을 고쳐 둘 수 있다. pg 는 체크아웃까지 run 의 git 으로 하고 uses 가 하나도 없다.
+steps.each { |s| errs << "pg 는 액션(uses)을 쓰지 않아요: #{s['uses']}" if s.is_a?(Hash) && s.key?('uses') }
+errs << 'pg 에 continue-on-error' if pg.key?('continue-on-error') || steps.any? { |s| s.is_a?(Hash) && s.key?('continue-on-error') }
+# 캐시 0(#7245 검수 M1): 승격 전 트랙 코드가 도는 실행이 main 범위 Actions 캐시에 쓰지 않게 — 캐시 액션 · setup-* · 캐시 설정 · gha 캐시 백엔드 없음.
+jobs.each_value do |j|
+  next unless j.is_a?(Hash) && j['steps'].is_a?(Array)
+  j['steps'].each do |s|
+    next unless s.is_a?(Hash)
+    u = s['uses'].to_s
+    errs << "캐시를 쓰는 액션: #{u}" if u =~ %r{\A(actions/cache|Swatinem/rust-cache|[^@]*/setup-[^@]*|[^@]*cache[^@]*)@}i
+    w = s['with'].is_a?(Hash) ? s['with'].keys.map(&:to_s) : []
+    errs << "캐시 설정: #{w.inspect}" unless (w & %w[cache cache-dependency-path save-if save-always cache-on-failure lookup-only]).empty?
+  end
+end
+text.lines.reject { |l| l.strip.start_with?('#') }.each do |l|
+  errs << "캐시 글자: #{l.strip}" if l =~ /actions\/cache|rust-cache|type=gha|ACTIONS_CACHE|ACTIONS_RUNTIME/i
+end
+n = jobs['notify'].is_a?(Hash) ? jobs['notify'] : {}
+errs << 'notify 권한은 actions: read · issues: write 뿐' unless n['permissions'] == { 'actions' => 'read', 'issues' => 'write' }
+errs << 'notify.if/needs' unless n['if'] == '${{ !cancelled() }}' && n['needs'] == %w[plan pg]
+errs << 'notify 잡 키' unless (n.keys - %w[name needs if runs-on timeout-minutes permissions steps]).empty?
+ns = n['steps'].is_a?(Array) ? n['steps'] : []
+errs << 'notify 단계는 둘(체크아웃 · 알림)' unless ns.length == 2 && ns.all? { |s| s.is_a?(Hash) }
+s0 = ns[0].is_a?(Hash) ? ns[0] : {}
+s2 = ns[1].is_a?(Hash) ? ns[1] : {}
+errs << 'notify 체크아웃은 기본 커밋 + persist-credentials: false' unless s0.keys.sort == %w[uses with] && s0['uses'].to_s.start_with?('actions/checkout@') && s0['with'] == { 'persist-credentials' => false }
+errs << 'notify 는 알림 스크립트 한 줄만' unless s2['run'] == 'bash scripts/nightly_failure_issue.sh' && s2.keys.sort == %w[env name run]
+env = s2['env'].is_a?(Hash) ? s2['env'] : {}
+errs << 'notify 모드 · 토큰' unless env['NIGHTLY_MODE'] == 'track-pg' && env['GH_TOKEN'] == '${{ github.token }}' && env['NIGHTLY_SHARD_TOTAL'].to_s == '4'
+errs << 'notify 가 이 실행 · 시도 번호를 받아야' unless env['NIGHTLY_RUN_ID'] == '${{ github.run_id }}' && env['NIGHTLY_RUN_ATTEMPT'] == '${{ github.run_attempt }}'
+errs << 'notify 가 조각 잡 결과 · 고정 커밋을 받아야' unless env['NIGHTLY_RUN_RESULT'] == '${{ needs.pg.result }}' && env['NIGHTLY_ENGINE_SHA'] == '${{ needs.plan.outputs.engine }}' && env['NIGHTLY_UXUI_SHA'] == '${{ needs.plan.outputs.uxui }}'
+puts errs
+exit(errs.empty? ? 0 : 1)
+RUBY
+pg_contract() { ruby -e "$PG_CONTRACT_RB" -- "$1"; }
+out="$(pg_contract "$PG_WF" 2>&1)" || fail "track-pg-nightly.yml contract: $out"
+pass "track-pg-nightly.yml static contract"
+pg_mut() { # <name> <expected text> <sed expression>
+  local o="$TMP_DIR/pg-mut-$1.yml" res
+  sed "$3" "$PG_WF" >"$o"
+  if cmp -s "$PG_WF" "$o"; then fail "track-pg mutation $1 did not apply"; fi
+  if res="$(pg_contract "$o" 2>&1)"; then fail "track-pg mutation $1 was accepted"; fi
+  grep -Fq -- "$2" <<<"$res" || fail "track-pg mutation $1 red for another reason: $res"
+}
+# shellcheck disable=SC2016 # Literal GitHub Actions expressions in mutation text.
+{
+  pg_mut pr-trigger 'on 은' 's/^  workflow_dispatch:$/  pull_request:\n  workflow_dispatch:/'
+  pg_mut top-write '최상위' 's/^  contents: read$/  contents: write/'
+  pg_mut pg-issues-write 'pg 에 permissions' 's/^    needs: plan$/    needs: plan\n    permissions:\n      issues: write/'
+  pg_mut notify-extra-write 'notify 권한' 's/^      issues: write$/      issues: write\n      pull-requests: write/'
+  pg_mut checkout-head-ref 'PR 이벤트' 's/^          SHA: [$]{{ matrix.track == .*/          SHA: ${{ github.head_ref }}/'
+  pg_mut checkout-input-ref '고정한 트랙 커밋' 's/^          SHA: [$]{{ matrix.track == .*/          SHA: ${{ inputs.track }}/'
+  pg_mut checkout-unverified '고정한 트랙 커밋' '/test "[$](git rev-parse HEAD)" = "[$]SHA"/d'
+  pg_mut checkout-action-back 'pg 는 액션(uses)' 's#^      - name: 고정한 트랙 커밋 꺼내기(액션 없이)$#      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n&#'
+  pg_mut free-input '고정 목록' 's/^          - track\/uxui$/          - track\/uxui\n          - main/'
+  pg_mut matrix-main 'matrix.track' 's/"track\/engine","track\/uxui"/"track\/engine","main"/'
+  pg_mut secrets 'secrets' 's/GH_TOKEN: [$]{{ github.token }}/GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}/'
+  pg_mut unpinned '고정 안 된' 's#actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1#actions/checkout@v7#'
+  pg_mut notify-always 'notify.if' 's/^    if: [$]{{ !cancelled() }}$/    if: always()/'
+  pg_mut run-interp '한 줄만' 's#run: bash scripts/nightly_failure_issue.sh#run: bash scripts/nightly_failure_issue.sh ${{ inputs.track }}#'
+  pg_mut shard-dropped '조각은' 's/shard: \[1, 2, 3, 4\]/shard: [1, 2, 3]/'
+  pg_mut soft-pg 'continue-on-error' 's/^        id: pg$/        id: pg\n        continue-on-error: true/'
+  pg_mut result-dropped '조각 잡 결과' '/^          NIGHTLY_RUN_RESULT:/d'
+  pg_mut rust-cache '캐시를 쓰는 액션' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 \# v2\n        with:\n          workspaces: server-rust\n&#'
+  pg_mut actions-cache '캐시를 쓰는 액션' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809\n        with:\n          path: server-rust/target\n          key: k\n&#'
+  pg_mut setup-node-cache '캐시' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 \# v5\n        with:\n          cache: npm\n&#'
+  pg_mut runtime-token '캐시 글자' 's#^        run: scripts/security_pack.sh setup$#        run: scripts/security_pack.sh setup \&\& echo "$ACTIONS_RUNTIME_TOKEN"#'
+  pg_mut upload-after-track-code 'pg 는 액션(uses)' 's#^        run: df -h /$#        run: df -h /\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        with:\n          name: x\n          path: x#'
+  pg_mut action-between-steps 'pg 는 액션(uses)' 's#^      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)$#      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea\n        with:\n          script: x\n&#'
+  pg_mut notify-contents-read 'notify 권한' 's/^      actions: read$/      actions: read\n      contents: read/'
+  pg_mut notify-no-actions 'notify 권한' 's/^      actions: read$/      checks: read/'
+  pg_mut notify-download-back 'notify 단계는 둘' 's#^      - name: 트랙 PG 빨강 이슈 열기 · 댓글 · 복구 닫기$#      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n        with:\n          path: x\n&#'
+  pg_mut job-name 'pg 잡 이름' 's/· 조각 [$]{{ matrix.shard }}\/4)$/· shard ${{ matrix.shard }})/'
+  pg_mut run-id-dropped '시도 번호' '/^          NIGHTLY_RUN_ATTEMPT:/d'
+}
+pass "track-pg-nightly.yml: 28 contract mutants rejected for the intended reason (cache 4 · actions in the test job 3 · unverified checkout 1)"
 
 echo "[nightly-failure-issue-test] ALL PASS ($CASES cases)"

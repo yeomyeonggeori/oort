@@ -9604,6 +9604,8 @@ pub struct UpdateWorkItemRequest {
     pub due_date: Option<Option<String>>,
 }
 
+/// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
+/// an unknown value (checked in `routes::work_item_list::parse_list_query`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkItemListQuery {
@@ -9611,6 +9613,24 @@ pub struct WorkItemListQuery {
     pub cursor: Option<String>,
     #[serde(default)]
     pub limit: Option<String>,
+    /// `mine` (내 작업) | `team` (팀 작업, default).
+    #[serde(default)]
+    pub view: Option<String>,
+    /// A member id; the team view only.
+    #[serde(default)]
+    pub assignee: Option<String>,
+    /// A home channel id.
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// 하는 쪽: `person` | `agent`.
+    #[serde(default)]
+    pub doer: Option<String>,
+    /// 점: `none` | `working` | `approval`.
+    #[serde(default)]
+    pub dot: Option<String>,
+    /// `open` (default) | `done` (완료 · 취소, read when the folded group is opened).
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 /// Pending departure handoff summary embedded on [`WorkItemDto`] (#6499, ADR-0222 F1).
@@ -9764,10 +9784,31 @@ pub struct WorkItemResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItemListResponse {
-    pub work_items: Vec<WorkItemDto>,
-    /// Present only when more rows follow: the last number of this page.
+    pub work_items: Vec<WorkItemListRowDto>,
+    pub counts: WorkItemCountsDto,
+    /// Present only when more rows follow; bound to the query that produced it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+}
+
+/// One list row: the work item and its dot (#7266, ADR-0222 증보 H6), decided by the server per viewer.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListRowDto {
+    #[serde(flatten)]
+    pub item: WorkItemDto,
+    /// `none` | `working` | `approval`.
+    pub activity: String,
+}
+
+/// Counts by state in the list's own scope — never by person (ADR-0222 증보 H9).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemCountsDto {
+    pub open: i64,
+    /// Absent when the team view is filtered to someone else's assignee (H8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
 }
 
 // ---- #6070 작업 원장 2 (ADR-0222 D3 · R1) --------------------------------------------------------

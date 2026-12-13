@@ -593,7 +593,7 @@ fn link_response_from_stored(
     } else {
         ProviderFormat::Openai
     };
-    link_response_from_sealed(
+    let mut response = link_response_from_sealed(
         state,
         &SealedTeamPrimaryResult {
             reference: stored_ref(row.credential_id, &row.envelope),
@@ -608,7 +608,12 @@ fn link_response_from_stored(
             updated_at_ms: row.updated_at_ms,
             updated_by: row.updated_by_member_id,
         },
-    )
+    );
+    // #7248: a legacy OAuth grant (ADR-0147) has no wire format, as before 238.
+    if mask.kind == momo_settings::OAUTH_OPENAI_KIND {
+        response.format = None;
+    }
+    response
 }
 
 /// #7235: the chain answer from stored rows and their recorded masked state, opening nothing.
