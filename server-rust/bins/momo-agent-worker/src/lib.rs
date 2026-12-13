@@ -5,9 +5,14 @@
 //! One turn is:
 //!
 //! 1. **claim** — [`momo_outbox::claim_agent_job_batch`] takes pending
-//!    `kind='agent_job' AND method='publish'` rows `FOR UPDATE SKIP LOCKED`,
-//!    at most one per `partition_key` (= `agent_member_id`), and flips them to
-//!    `processing` in the same statement. Loss-free (it depends only on commit
+//!    `kind='agent_job'` rows whose `method` is in
+//!    [`momo_outbox::WORKER_JOB_METHODS`] — `publish` (a first-turn job)
+//!    and `resume_approval` (the job an approved approval enqueues) —
+//!    `FOR UPDATE SKIP LOCKED`, at most one per `partition_key`
+//!    (= `agent_member_id`), and flips them to `processing` in the same
+//!    statement. A mention emits `publish` for this worker or `gateway` for a
+//!    gateway turn; `gateway` rows are never in this list (they belong to the
+//!    gateway claim). Loss-free (it depends only on commit
 //!    visibility); a high-water-mark cursor is forbidden (L4 §3.5).
 //! 2. **resolve the provider** — the operator's `provider_link` row when it is
 //!    present, decryptable and usable, else the env transport (ADR-0004 증보 1
