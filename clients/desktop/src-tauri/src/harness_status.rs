@@ -7,7 +7,7 @@
 // else crosses: no path, no version, no account, no command output.
 //
 //   detect_local_harnesses  (no arguments)  -> LocalHarnessProbe[]
-//       { id: "claude" | "codex" | "grok" | "gemini",
+//       { id: "claude" | "codex" | "grok" | "antigravity",
 //         installed: bool,
 //         auth: "logged_in" | "needs_login" | "unknown" }
 //
@@ -15,7 +15,7 @@
 //
 // 1. **Exactly two status commands + two install-only tools.**
 //    `STATUS_COMMANDS` is the whole executable allowlist: `claude auth status`
-//    and `codex login status`. `INSTALL_ONLY_TOOLS` (`grok`, `gemini`) are
+//    and `codex login status`. `INSTALL_ONLY_TOOLS` (`grok`, `antigravity`) are
 //    checked for PATH presence only and never executed (zero status commands).
 //    Program names and arguments are literals here; the webview sends nothing
 //    (the command has no parameters), and no event listener, deep link or
@@ -76,7 +76,9 @@ pub const STATUS_COMMANDS: &[StatusCommand] = &[
 /// Executable names are collected as literals in this single table so an
 /// integrator can audit them in one place:
 /// - `grok`: Grok Build CLI (matches `pty.rs` `HARNESSES`)
-/// - `gemini`: Google Gemini CLI (`@google/gemini-cli`)
+/// - `antigravity` -> `agy`: the Antigravity command-line launcher (Homebrew
+///   cask `antigravity-cli`). The first row whose id and executable differ;
+///   `probe_install_only` looks up `program`, the wire carries `id`.
 ///
 /// Keep ids in lockstep with `INSTALL_ONLY_TOOL_IDS` in momo-core `detect.ts`.
 pub const INSTALL_ONLY_TOOLS: &[InstallOnlyTool] = &[
@@ -85,8 +87,8 @@ pub const INSTALL_ONLY_TOOLS: &[InstallOnlyTool] = &[
         program: "grok",
     },
     InstallOnlyTool {
-        id: "gemini",
-        program: "gemini",
+        id: "antigravity",
+        program: "agy",
     },
 ];
 
@@ -244,7 +246,7 @@ pub fn probe_install_only(
 
 /// Probe every allowlisted tool in allowlist order:
 /// - `STATUS_COMMANDS` (`claude`, `codex`): install check + login status in parallel
-/// - `INSTALL_ONLY_TOOLS` (`grok`, `gemini`): install check only (0 commands run)
+/// - `INSTALL_ONLY_TOOLS` (`grok`, `antigravity`): install check only (0 commands run)
 pub fn probe_all(
     search_path: &std::ffi::OsString,
     home: Option<&Path>,
@@ -346,9 +348,10 @@ mod tests {
         );
     }
 
-    // ① Install-only allowlist is exactly grok + gemini, and combined order is 4 tools.
+    // ① Install-only allowlist is exactly grok + antigravity (executable `agy`),
+    // and combined order is 4 tools (ADR-0228 증보 2026-12-10 A2 · A7).
     #[test]
-    fn install_only_allowlist_is_exactly_grok_and_gemini_without_status_commands() {
+    fn install_only_allowlist_is_exactly_grok_and_antigravity_without_status_commands() {
         assert_eq!(
             INSTALL_ONLY_TOOLS,
             &[
@@ -357,8 +360,8 @@ mod tests {
                     program: "grok",
                 },
                 InstallOnlyTool {
-                    id: "gemini",
-                    program: "gemini",
+                    id: "antigravity",
+                    program: "agy",
                 },
             ]
         );
@@ -367,7 +370,7 @@ mod tests {
             .map(|c| c.id)
             .chain(INSTALL_ONLY_TOOLS.iter().map(|t| t.id))
             .collect();
-        assert_eq!(all_ids, vec!["claude", "codex", "grok", "gemini"]);
+        assert_eq!(all_ids, vec!["claude", "codex", "grok", "antigravity"]);
         for tool in INSTALL_ONLY_TOOLS {
             assert!(
                 !STATUS_COMMANDS
@@ -455,7 +458,7 @@ mod tests {
     /// `PATH=/usr/bin:/bin:/usr/sbin:/sbin cargo test live_probe -- --ignored --nocapture`
     /// (the launchd PATH a Finder-launched app gets).
     #[test]
-    #[ignore = "runs the real claude/codex status commands and checks grok/gemini presence"]
+    #[ignore = "runs the real claude/codex status commands and checks grok/agy presence"]
     fn live_probe_on_this_mac() {
         let started = Instant::now();
         let probes = probe_live();
@@ -498,8 +501,9 @@ mod tests {
         }
 
         /// ② The shell never names a harness's credential store: its config folder,
-        /// its token file, or a credentials file (including Grok Build & Gemini CLI,
-        /// ADR-0190 D3-b · ADR-0228 로1).
+        /// its token file, or a credentials file (including Grok Build & Antigravity,
+        /// whose config folder sits under the Gemini one; ADR-0190 D3-b · ADR-0228
+        /// 로1 · 증보 2026-12-10 A7).
         #[test]
         fn the_shell_source_names_no_harness_credential_file() {
             let needles = [
@@ -511,6 +515,7 @@ mod tests {
                 format!("{}{}", ".gemini", "/"),
                 format!("{}{}", "oauth_creds", ".json"),
                 format!("{}{}", "google_accounts", ".json"),
+                format!("{}{}", "mcp_config", ".json"),
             ];
             for (name, src) in production_sources() {
                 for needle in &needles {
@@ -551,6 +556,7 @@ mod tests {
                 "GROK_",
                 "GEMINI_",
                 "GOOGLE_",
+                "AGY_",
             ] {
                 assert!(
                     !code.contains(forbidden),
@@ -640,7 +646,8 @@ mod tests {
 
         // ③ A CLI that prints a token and exits 0 is "logged in" — and the
         // token is nowhere in what the webview receives. Install-only tools
-        // (`grok`, `gemini`) are never executed even when present on PATH.
+        // (`grok`, `agy`) are never executed even when present on PATH, and the
+        // retired `gemini` executable is neither run nor reported (A3 · A7 옛 값).
         #[test]
         fn token_on_stdout_and_stderr_never_reaches_the_webview_value() {
             let bin = Bin::new("token");
@@ -651,10 +658,15 @@ mod tests {
             bin.script("claude", &body);
             bin.script("codex", &body);
             let grok_marker = bin.0.join("grok-ran");
+            let agy_marker = bin.0.join("agy-ran");
             let gemini_marker = bin.0.join("gemini-ran");
             bin.script(
                 "grok",
                 &format!(": > '{}' && echo '{TOKEN}'", grok_marker.display()),
+            );
+            bin.script(
+                "agy",
+                &format!(": > '{}' && echo '{TOKEN}'", agy_marker.display()),
             );
             bin.script(
                 "gemini",
@@ -673,16 +685,21 @@ mod tests {
                 "grok must never be executed during detection"
             );
             assert!(
-                !gemini_marker.exists(),
-                "gemini must never be executed during detection"
+                !agy_marker.exists(),
+                "agy must never be executed during detection"
             );
+            assert!(
+                !gemini_marker.exists(),
+                "the retired gemini executable must never be executed"
+            );
+            assert!(!wire.contains("gemini"), "wire = {wire}");
             assert_eq!(
                 serde_json::from_str::<serde_json::Value>(&wire).unwrap(),
                 serde_json::json!([
                     { "id": "claude", "installed": true, "auth": "logged_in" },
                     { "id": "codex", "installed": true, "auth": "logged_in" },
                     { "id": "grok", "installed": true, "auth": "unknown" },
-                    { "id": "gemini", "installed": true, "auth": "unknown" },
+                    { "id": "antigravity", "installed": true, "auth": "unknown" },
                 ])
             );
         }
@@ -746,7 +763,7 @@ mod tests {
                         auth: HarnessAuth::Unknown,
                     },
                     LocalHarnessProbe {
-                        id: "gemini",
+                        id: "antigravity",
                         installed: false,
                         auth: HarnessAuth::Unknown,
                     },
@@ -812,16 +829,13 @@ mod tests {
             let bin = Bin::new("install-only");
             let claude_marker = bin.0.join("claude-ran");
             let grok_marker = bin.0.join("grok-ran");
-            let gemini_marker = bin.0.join("gemini-ran");
+            let agy_marker = bin.0.join("agy-ran");
             bin.script(
                 "claude",
                 &format!(": > '{}'\nexit 0", claude_marker.display()),
             );
             bin.script("grok", &format!(": > '{}'\nexit 0", grok_marker.display()));
-            bin.script(
-                "gemini",
-                &format!(": > '{}'\nexit 0", gemini_marker.display()),
-            );
+            bin.script("agy", &format!(": > '{}'\nexit 0", agy_marker.display()));
             let probes = probe_all(&bin.path(), None, Duration::from_secs(10));
             assert_eq!(
                 probes,
@@ -842,7 +856,7 @@ mod tests {
                         auth: HarnessAuth::Unknown,
                     },
                     LocalHarnessProbe {
-                        id: "gemini",
+                        id: "antigravity",
                         installed: true,
                         auth: HarnessAuth::Unknown,
                     },
@@ -850,12 +864,12 @@ mod tests {
             );
             // Positive control: claude status command actually ran.
             assert!(claude_marker.exists(), "claude status command should run");
-            // Negative control: grok & gemini status commands ran 0 times.
+            // Negative control: grok & agy status commands ran 0 times.
             assert!(!grok_marker.exists(), "grok must run 0 status commands");
-            assert!(!gemini_marker.exists(), "gemini must run 0 status commands");
+            assert!(!agy_marker.exists(), "agy must run 0 status commands");
 
-            // Removing gemini flips only its installed flag; grok remains installed.
-            std::fs::remove_file(bin.0.join("gemini")).unwrap();
+            // Removing agy flips only its installed flag; grok remains installed.
+            std::fs::remove_file(bin.0.join("agy")).unwrap();
             let after = probe_all(&bin.path(), None, Duration::from_secs(10));
             assert!(after[2].installed);
             assert_eq!(after[2].auth, HarnessAuth::Unknown);
@@ -912,7 +926,7 @@ mod tests {
                         auth: HarnessAuth::Unknown,
                     },
                     LocalHarnessProbe {
-                        id: "gemini",
+                        id: "antigravity",
                         installed: false,
                         auth: HarnessAuth::Unknown,
                     },
@@ -990,7 +1004,8 @@ mod tests {
                 assert_eq!(plain.auth, HarnessAuth::NeedsLogin, "{env} plain");
             }
             assert!(probe_profile("grok", "X", &dir, &bin.0).is_err());
-            assert!(probe_profile("gemini", "X", &dir, &bin.0).is_err());
+            assert!(probe_profile("antigravity", "X", &dir, &bin.0).is_err());
+            assert!(probe_profile("agy", "X", &dir, &bin.0).is_err());
         }
     }
 }

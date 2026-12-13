@@ -16,7 +16,7 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // Acceptance 7 (#6494): 같은 도구 목록(셸 `detect_local_harnesses` 4종)을 읽는 다른 화면
-// (첫 실행 · 구독 추가 창 · 로그인 창)에는 새 두 도구(`grok` · `gemini`)의 로그인 단추 ·
+// (첫 실행 · 구독 추가 창 · 로그인 창)에는 새 두 도구(`grok` · `antigravity`)의 로그인 단추 ·
 // 로그인 상태가 0개여야 한다.
 
 const act_ = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -51,7 +51,7 @@ describe("다른 화면의 로그인 경계 — 새 두 도구 로그인 단추 
     { id: "claude", installed: true, auth: "logged_in" },
     { id: "codex", installed: true, auth: "needs_login" },
     { id: "grok", installed: true, auth: "logged_in" },
-    { id: "gemini", installed: true, auth: "needs_login" },
+    { id: "antigravity", installed: true, auth: "needs_login" },
   ];
 
   it("4종 원시 프로브가 들어와도 기존 2종 정규화(첫 실행 · 설정 내 계정 · 개요)는 claude · codex 둘만 받는다", () => {
@@ -61,9 +61,9 @@ describe("다른 화면의 로그인 경계 — 새 두 도구 로그인 단추 
 
     // 대조: 4종 정규화는 네 줄 모두를 받되 뒤 둘의 auth는 무조건 unknown이다.
     const four = normalizeLocalToolProbes(FOUR_RAW_PROBES);
-    expect(four.map((r) => r.id)).toEqual(["claude", "codex", "grok", "gemini"]);
+    expect(four.map((r) => r.id)).toEqual(["claude", "codex", "grok", "antigravity"]);
     expect(four[2]).toEqual({ id: "grok", installed: true, auth: "unknown" });
-    expect(four[3]).toEqual({ id: "gemini", installed: true, auth: "unknown" });
+    expect(four[3]).toEqual({ id: "antigravity", installed: true, auth: "unknown" });
   });
 
   it("첫 실행 화면(aiConnectRows)의 구독 로그인 줄은 claude · codex 둘뿐이다", () => {
@@ -71,11 +71,11 @@ describe("다른 화면의 로그인 경계 — 새 두 도구 로그인 단추 
     const rows = aiConnectRows("rows");
     const loginRows = rows.filter(isSubscriptionRow);
     expect(loginRows).toEqual(["claude", "codex"]);
-    expect(rows).not.toContain("gemini");
-    expect(Object.keys(AI_CONNECT_ROW_COPY)).not.toContain("gemini");
+    expect(rows).not.toContain("antigravity");
+    expect(Object.keys(AI_CONNECT_ROW_COPY)).not.toContain("antigravity");
   });
 
-  it("구독 추가 창(AddSubscriptionDialog)에는 claude · codex 라디오만 있고 gemini 로그인이나 grok 로그인 단추는 0개다", () => {
+  it("구독 추가 창(AddSubscriptionDialog)에는 claude · codex 라디오만 있고 antigravity 로그인이나 grok 로그인 단추는 0개다", () => {
     mount(
       <AddSubscriptionDialog
         open
@@ -91,12 +91,12 @@ describe("다른 화면의 로그인 경계 — 새 두 도구 로그인 단추 
     );
     const radios = document.querySelectorAll<HTMLButtonElement>('[data-testid^="add-subscription-cli-"][role="radio"]');
     expect(Array.from(radios).map((b) => b.getAttribute("data-harness"))).toEqual(["claude", "codex"]);
-    expect(document.querySelector('[data-testid="add-subscription-cli-gemini"]')).toBeNull();
+    expect(document.querySelector('[data-testid="add-subscription-cli-antigravity"]')).toBeNull();
     // 기존 Grok 준비 중 표시는 클릭 불가한 비활성 span(로그인 단추 0개).
     const grokChip = document.querySelector('[data-testid="add-subscription-cli-grok"]');
     expect(grokChip?.tagName).toBe("SPAN");
     expect(grokChip?.getAttribute("aria-disabled")).toBe("true");
-    expect(document.body.textContent).not.toContain("Gemini CLI");
+    expect(document.body.textContent).not.toContain("Antigravity");
     expect(document.body.textContent).not.toContain("Grok Build");
   });
 
@@ -115,7 +115,7 @@ describe("다른 화면의 로그인 경계 — 새 두 도구 로그인 단추 
     const dialog = document.querySelector('[data-testid="harness-login-dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).not.toContain("Grok Build");
-    expect(dialog?.textContent).not.toContain("Gemini CLI");
+    expect(dialog?.textContent).not.toContain("Antigravity");
   });
 });
 

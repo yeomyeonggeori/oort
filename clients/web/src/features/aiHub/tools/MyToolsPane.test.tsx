@@ -29,7 +29,7 @@ import {
 
 // ADR-0198 D3 (#3568) · ADR-0228 D1 · 로1 (#6494): 내 도구 4종 카드.
 // 앞 둘(Claude Code · Codex)은 로그인(공식 CLI 종료 코드) × 호스트(서버 online) + 개인 에이전트,
-// 뒤 둘(Grok Build · Gemini CLI)은 설치 여부만 + 공식 안내(Gemini CLI는 API 키 안내).
+// 뒤 둘(Grok Build · Antigravity)은 설치 여부만 + 도구마다 공식 안내 하나(ADR-0228 증보 A1).
 // 전체 「다시 찾기」, 모달을 닫아도 남는 로그인, 확인 전에는 말하지 않는 「연결 안 됨」,
 // 「문의 중」 부재를 가짜 PTY·가짜 서버로 잰다.
 
@@ -183,12 +183,12 @@ function fakePort(
 const probes = (
   claude: LocalHarnessProbe["auth"],
   codex: LocalHarnessProbe["auth"] = "needs_login",
-  extra: { grok?: boolean; gemini?: boolean } = {}
+  extra: { grok?: boolean; antigravity?: boolean } = {}
 ): LocalToolProbe[] => [
   { id: "claude", installed: true, auth: claude },
   { id: "codex", installed: true, auth: codex },
   { id: "grok", installed: extra.grok ?? false, auth: "unknown" },
-  { id: "gemini", installed: extra.gemini ?? false, auth: "unknown" },
+  { id: "antigravity", installed: extra.antigravity ?? false, auth: "unknown" },
 ];
 
 const act_ = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -220,7 +220,7 @@ function mount(options: { store: HarnessSessionStore; port: PersonalAgentPort; l
   });
 }
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const card = (h: "claude" | "codex" | "grok" | "gemini") => q(`tool-card-${h}`);
+const card = (h: "claude" | "codex" | "grok" | "antigravity") => q(`tool-card-${h}`);
 async function until<T>(read: () => T | null | undefined | false): Promise<T> {
   return waitFor(() => {
     const value = read();
@@ -713,11 +713,11 @@ describe("웹(데스크탑 아님)", () => {
     expect(q("my-tools-scan-status")).toBeNull();
     expect(q("tool-cards")?.querySelectorAll(":scope > li")).toHaveLength(4);
     expect(card("grok")?.getAttribute("data-install")).toBe("remote");
-    expect(card("gemini")?.getAttribute("data-install")).toBe("remote");
+    expect(card("antigravity")?.getAttribute("data-install")).toBe("remote");
     expect(q("tool-card-grok-install-pill")).toBeNull();
-    expect(q("tool-card-gemini-install-pill")).toBeNull();
+    expect(q("tool-card-antigravity-install-pill")).toBeNull();
     expect(q("tool-card-grok-detail")?.textContent).toContain("데스크탑 앱에서 확인해요");
-    expect(q("tool-card-gemini-guide")?.getAttribute("href")).toBe(INSTALL_ONLY_TOOL_GUIDE_URL.gemini);
+    expect(q("tool-card-antigravity-guide")?.getAttribute("href")).toBe(INSTALL_ONLY_TOOL_GUIDE_URL.antigravity);
   });
 });
 
@@ -727,7 +727,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
       { id: "claude", installed: true, auth: "logged_in" },
       { id: "codex", installed: false, auth: "unknown" },
       { id: "grok", installed: true, auth: "unknown" },
-      { id: "gemini", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
     ];
     const { store, server } = setup();
     mount({ store, port: server.port });
@@ -739,28 +739,30 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     expect(card("codex")?.getAttribute("data-login")).toBe("not-installed");
     expect(card("codex")?.textContent).toContain("설치한 뒤 다시 찾아 주세요");
     expect(card("grok")?.getAttribute("data-install")).toBe("installed");
-    expect(card("gemini")?.getAttribute("data-install")).toBe("not-installed");
+    expect(card("antigravity")?.getAttribute("data-install")).toBe("not-installed");
     expect(q("tool-card-grok-install-pill")?.textContent).toBe("설치됨");
-    expect(q("tool-card-gemini-install-pill")?.textContent).toBe("설치 안 됨");
+    expect(q("tool-card-antigravity-install-pill")?.textContent).toBe("설치 안 됨");
 
     // 뒤 둘에는 로그인 단추 · 로그인 알약 · 개인 에이전트 스위치가 0개.
-    for (const id of ["grok", "gemini"] as const) {
+    for (const id of ["grok", "antigravity"] as const) {
       expect(q(`tool-card-${id}-login`)).toBeNull();
       expect(q(`tool-card-${id}-login-pill`)).toBeNull();
       expect(q(`tool-card-${id}-personal-switch`)).toBeNull();
       expect(q(`tool-card-${id}-version`)).toBeNull();
     }
-    // Gemini CLI에는 API 키로 쓰는 공식 안내 문구와 링크가 있다.
-    expect(q("tool-card-gemini-detail")?.textContent).toContain("API 키");
-    expect(q("tool-card-gemini-guide")?.textContent).toContain("API 키");
+    // 증보 A1: 넷째 줄은 Grok Build 줄과 같은 뜻이다 — API 키 안내 · 로그인 글 0.
+    expect(q("tool-card-antigravity-detail")?.textContent).not.toContain("API 키");
+    expect(q("tool-card-antigravity-guide")?.textContent).toBe("공식 안내 보기");
+    expect(card("antigravity")?.textContent).toContain("Antigravity");
+    expect(card("antigravity")?.textContent).not.toContain("Gemini");
 
     click(q("tool-card-grok-guide"));
     await waitFor(() =>
       expect(vi.mocked(openExternalUrl)).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_GUIDE_URL.grok)
     );
-    click(q("tool-card-gemini-guide"));
+    click(q("tool-card-antigravity-guide"));
     await waitFor(() =>
-      expect(vi.mocked(openExternalUrl)).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_GUIDE_URL.gemini)
+      expect(vi.mocked(openExternalUrl)).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_GUIDE_URL.antigravity)
     );
   });
 
@@ -769,14 +771,14 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     const { store, server } = setup();
     mount({ store, port: server.port });
     await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
-    click(q("tool-card-gemini-guide"));
-    const alert = await until(() => q("tool-card-gemini-open-failed"));
+    click(q("tool-card-antigravity-guide"));
+    const alert = await until(() => q("tool-card-antigravity-open-failed"));
     expect(alert.getAttribute("role")).toBe("alert");
     expect(alert.textContent).toContain("열지 못했어요");
   });
 
   it("전체 「다시 찾기」 한 번으로 넷의 상태를 새로 읽고 읽는 동안과 끝난 뒤 상태를 보인다 (서버 요청 · 멤버 생성 · 자동 설치 0건)", async () => {
-    shell.probes = probes("logged_in", "needs_login", { grok: false, gemini: false });
+    shell.probes = probes("logged_in", "needs_login", { grok: false, antigravity: false });
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const { cli, store, server } = setup();
     mount({ store, port: server.port });
@@ -790,7 +792,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
       { id: "claude", installed: true, auth: "unknown" },
       { id: "codex", installed: true, auth: "logged_in" },
       { id: "grok", installed: true, auth: "unknown" },
-      { id: "gemini", installed: true, auth: "unknown" },
+      { id: "antigravity", installed: true, auth: "unknown" },
     ];
 
     const rescan = q("my-tools-rescan") as HTMLButtonElement | null;
@@ -805,7 +807,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     expect(q("my-tools-rescan")?.textContent).toContain("찾는 중");
     expect(card("claude")?.getAttribute("data-login")).toBe("checking");
     expect(card("grok")?.getAttribute("data-install")).toBe("checking");
-    expect(card("gemini")?.getAttribute("data-install")).toBe("checking");
+    expect(card("antigravity")?.getAttribute("data-install")).toBe("checking");
 
     // 중복 클릭은 추가 스캔을 발생시키지 않는다.
     click(q("my-tools-rescan"));
@@ -821,7 +823,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     expect(q("tool-card-claude-login-pill")?.textContent).toBe("확인 필요");
     expect(q("tool-card-codex-login-pill")?.textContent).toBe("연결됨");
     expect(q("tool-card-grok-install-pill")?.textContent).toBe("설치됨");
-    expect(q("tool-card-gemini-install-pill")?.textContent).toBe("설치됨");
+    expect(q("tool-card-antigravity-install-pill")?.textContent).toBe("설치됨");
 
     // 감지 결과로 서버 요청 · 멤버 생성 · PTY 자동 설치는 0건.
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -833,7 +835,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
   });
 
   it("전체 다시 찾기 도중 앞 카드 로그인 완료(재확인)가 겹쳐도 바쁨이 풀리고 최신 값이 남으며 다시 누를 수 있다 (#6494 H1)", async () => {
-    shell.probes = probes("needs_login", "needs_login", { grok: false, gemini: false });
+    shell.probes = probes("needs_login", "needs_login", { grok: false, antigravity: false });
     const { cli, store, server } = setup();
     mount({ store, port: server.port });
     await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
@@ -869,14 +871,14 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     expect(vi.mocked(detectLocalTools)).toHaveBeenCalledTimes(2);
 
     // 다시 찾기가 도는 동안 로그인이 끝난다 → 카드가 onRecheck("claude")를 부른다.
-    const latestProbes = probes("logged_in", "logged_in", { grok: true, gemini: true });
+    const latestProbes = probes("logged_in", "logged_in", { grok: true, antigravity: true });
     shell.probes = latestProbes;
     act(() => cli.exit(0, 0));
     await until(() => vi.mocked(detectLocalTools).mock.calls.length === 3);
 
     // 더 늦게 시작한 재확인이 먼저 끝나고, 먼저 시작한 다시 찾기가 낡은 값으로 늦게 끝난다.
     await act(async () => releaseRecheck(latestProbes));
-    await act(async () => releaseRescan(probes("needs_login", "needs_login", { grok: false, gemini: false })));
+    await act(async () => releaseRescan(probes("needs_login", "needs_login", { grok: false, antigravity: false })));
 
     await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
     expect(q("my-tools-scan-status")?.getAttribute("data-scan-state")).toBe("rescanned");
@@ -885,7 +887,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     expect(q("tool-card-claude-login-pill")?.textContent).toBe("연결됨");
     expect(card("codex")?.getAttribute("data-login")).toBe("connected");
     expect(card("grok")?.getAttribute("data-install")).toBe("installed");
-    expect(card("gemini")?.getAttribute("data-install")).toBe("installed");
+    expect(card("antigravity")?.getAttribute("data-install")).toBe("installed");
 
     // 끝난 뒤 다시 「다시 찾기」를 누르면 새 스캔 호출이 늘어난다.
     click(q("my-tools-rescan"));
@@ -894,7 +896,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
   });
 
   it("연결 끊기를 끝낸 뒤 탭을 떠났다 돌아와도 카드 알약이 「확인 중」에 멈추지 않고 다시 찾기가 동작한다 (#6494 H1)", async () => {
-    shell.probes = probes("logged_in", "needs_login", { grok: true, gemini: false });
+    shell.probes = probes("logged_in", "needs_login", { grok: true, antigravity: false });
     const { cli, store, server } = setup();
     mount({ store, port: server.port });
     await until(() => card("claude")?.getAttribute("data-login") === "connected");
@@ -903,7 +905,7 @@ describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
     click(q("tool-card-claude-disconnect"));
     click(q("tool-card-claude-disconnect-go"));
     await until(() => cli.spawns.length === 1);
-    shell.probes = probes("needs_login", "needs_login", { grok: true, gemini: false });
+    shell.probes = probes("needs_login", "needs_login", { grok: true, antigravity: false });
     act(() => cli.exit(0, 0));
     await until(() => card("claude")?.getAttribute("data-login") === "disconnected");
 
@@ -950,7 +952,7 @@ describe("영어 화면 한글 0자 · 머리글 부제 다듬기 (#6519)", () =
   });
 
   it("영어 데스크탑 화면(혼합 · 미등록 · 개인 에이전트 · 끊기 확인 · 끊는 중 · 확인 중)에 한글 0자다", async () => {
-    shell.probes = probes("logged_in", "needs_login", { grok: true, gemini: false });
+    shell.probes = probes("logged_in", "needs_login", { grok: true, antigravity: false });
     vi.mocked(listWorkHosts).mockResolvedValue([]);
     const { cli, store, server } = setup([
       {
@@ -973,7 +975,7 @@ describe("영어 화면 한글 0자 · 머리글 부제 다듬기 (#6519)", () =
     expect(q("tool-card-claude-host-pill")?.textContent).toBe("Not registered");
     expect(q("tool-card-claude-personal-badge")?.textContent).toBe("Personal");
     expect(q("tool-card-grok-install-pill")?.textContent).toBe("Installed");
-    expect(q("tool-card-gemini-install-pill")?.textContent).toBe("Not installed");
+    expect(q("tool-card-antigravity-install-pill")?.textContent).toBe("Not installed");
     assertNoHangulInDom(q("ai-tools-pane")!);
 
     // 끊기 확인 상자 + 끊는 중 두 문장(signing-out · verifying)
@@ -989,7 +991,7 @@ describe("영어 화면 한글 0자 · 머리글 부제 다듬기 (#6519)", () =
     expect(q("tool-card-claude-disconnecting")?.textContent).toBe("Signing out.");
     assertNoHangulInDom(q("ai-tools-pane")!);
 
-    shell.probes = probes("needs_login", "needs_login", { grok: true, gemini: false });
+    shell.probes = probes("needs_login", "needs_login", { grok: true, antigravity: false });
     act(() => cli.exit(0, 0));
     await until(() => q("tool-card-claude-disconnecting")?.textContent === "Checking that you're signed out.");
     assertNoHangulInDom(q("ai-tools-pane")!);
@@ -1005,7 +1007,7 @@ describe("영어 화면 한글 0자 · 머리글 부제 다듬기 (#6519)", () =
       { id: "claude", installed: true, auth: "unknown" },
       { id: "codex", installed: false, auth: "unknown" },
       { id: "grok", installed: false, auth: "unknown" },
-      { id: "gemini", installed: false, auth: "unknown" },
+      { id: "antigravity", installed: false, auth: "unknown" },
     ];
     vi.mocked(listWorkHosts).mockRejectedValue(new Error("boom"));
     const { store, server } = setup();
@@ -1047,7 +1049,7 @@ describe("내 도구 카드 모양 (시안 10 H8)", () => {
     expect(pane.firstElementChild?.getAttribute("data-testid")).toBe("my-tools-only-me");
     expect(q("tool-cards")?.className).toContain("lg:grid-cols-2");
     expect(q("tool-cards")?.querySelectorAll(":scope > li")).toHaveLength(4);
-    for (const id of ["claude", "codex", "grok", "gemini"] as const) {
+    for (const id of ["claude", "codex", "grok", "antigravity"] as const) {
       expect(card(id)?.hasAttribute("data-ui-card")).toBe(true);
       expect(card(id)?.querySelector("[data-tool-mark]")).not.toBeNull();
     }
@@ -1075,7 +1077,7 @@ describe("내 도구 카드 모양 (시안 10 H8)", () => {
     expect(q("tool-card-codex-login")).not.toBeNull();
     // 뒤 두 도구에는 로그인 단추가 없다.
     expect(q("tool-card-grok-login")).toBeNull();
-    expect(q("tool-card-gemini-login")).toBeNull();
+    expect(q("tool-card-antigravity-login")).toBeNull();
   });
 
   it("브라우저: 주 단추는 「데스크탑 앱 받기」 하나이고 로그인 단추 0, 안내 띠가 선다", async () => {

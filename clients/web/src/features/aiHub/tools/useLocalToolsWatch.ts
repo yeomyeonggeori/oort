@@ -30,10 +30,10 @@ export interface LocalToolsWatchFixture {
  *
  * - 데스크탑(`enabled === true`)에서 마운트 시 `detectLocalTools()`를 1회 부른다.
  * - 웹(`enabled === false`)에서는 셸 호출 0회이고 상태를 지어내지 않는다.
- * - `rescanAll()` 한 번으로 네 도구(`claude` · `codex` · `grok` · `gemini`)를
+ * - `rescanAll()` 한 번으로 네 도구(`claude` · `codex` · `grok` · `antigravity`)를
  *   한꺼번에 새로 읽고, 읽는 동안과 끝난 뒤 상태를 알린다.
  * - `startLoginWatch(id)`는 PTY 폴백(터미널 복사) 뒤 완료 기준으로 2초마다 다시 물어
- *   로그인 완료를 감지한다. 뒤 두 도구(`grok` · `gemini`)는 로그인 상태를 묻지 않는다.
+ *   로그인 완료를 감지한다. 뒤 두 도구(`grok` · `antigravity`)는 로그인 상태를 묻지 않는다.
  * - `fixture`가 있으면(design 캡처) 셸을 부르지 않고 그 값을 쓴다.
  */
 export function useLocalToolsWatch({

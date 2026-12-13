@@ -25880,16 +25880,16 @@ export const catalog: MessageCatalog = {
       "value": "AI 허브"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 설치 여부만 확인해요. Gemini CLI는 API 키로 쓰는 공식 안내를 참고해 주세요."
+      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "API 키 공식 안내 보기"
+      "value": "공식 안내 보기"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -26522,16 +26522,16 @@ export const catalog: MessageCatalog = {
       "value": "다시 인증"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [
