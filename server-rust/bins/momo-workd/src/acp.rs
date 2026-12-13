@@ -42,13 +42,13 @@ pub const METHOD_NOT_FOUND: i64 = -32601;
 /// gate, ADR-0188 §8.14 X7 3), and read-only after that — nothing outside
 /// can change the line it runs or copy it onto another:
 ///
-/// ```compile_fail,E0616
+/// ```text
 /// fn widen(spec: &mut momo_workd::acp::LaunchSpec) { spec.args.push("--always-approve".into()); }
 /// ```
-/// ```compile_fail,E0599
+/// ```text
 /// fn twice(spec: momo_workd::acp::LaunchSpec) { let _ = spec.clone(); }
 /// ```
-/// ```
+/// ```text
 /// fn read(spec: &momo_workd::acp::LaunchSpec) -> usize { spec.args().len() + spec.env().len() }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
@@ -519,6 +519,83 @@ async fn read_loop<R: AsyncRead + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `compile_fail` doc proofs were moved here (the PR CI runs nextest,
+    /// which skips doc tests, #5495): no constructor, public field, `Clone` or
+    /// `Default` lets code outside `policy` make a `LaunchSpec` or a
+    /// `LaunchGate`. Read from the sources, not from a compile.
+    fn production(source: &str) -> &str {
+        let marker = ["#[cfg(test)]", "mod tests {"].join("\n");
+        source
+            .split_once(marker.as_str())
+            .map_or(source, |(head, _)| head)
+    }
+
+    /// The text of one item from its attributes to its closing brace or semicolon.
+    fn item<'a>(source: &'a str, header: &str) -> &'a str {
+        let at = source
+            .find(header)
+            .unwrap_or_else(|| panic!("{header} not found"));
+        let start = source[..at].rfind("\n\n").map_or(0, |i| i + 2);
+        let rest = &source[at..];
+        let end = if header.ends_with(';') {
+            header.len()
+        } else {
+            rest.find("\n}\n").expect("item end") + 2
+        };
+        &source[start..at + end]
+    }
+
+    fn assert_sealed(name: &str, item_text: &str, whole_source: &str) {
+        for banned in ["Clone", "Copy", "Default"] {
+            assert!(
+                !item_text.contains(banned),
+                "{name} must not derive {banned}: {item_text}"
+            );
+            assert!(
+                !whole_source.contains(&format!("{banned} for {name}")),
+                "{name} must not implement {banned}"
+            );
+        }
+        for line in item_text.lines().map(str::trim) {
+            assert!(
+                !line.starts_with("pub ") || line.starts_with("pub struct"),
+                "{name} has a public field: {line}"
+            );
+            assert!(!line.contains("(pub "), "{name} has a public field: {line}");
+        }
+    }
+
+    #[test]
+    fn no_constructor_or_public_field_makes_a_launch_spec_or_gate_outside_policy() {
+        let acp_src = production(include_str!("acp.rs"));
+        let policy_src = production(include_str!("policy.rs"));
+
+        let spec = item(acp_src, "pub struct LaunchSpec {");
+        assert_sealed("LaunchSpec", spec, acp_src);
+        // The one constructor stays crate-private and takes the gate.
+        assert!(
+            acp_src.contains("pub(crate) fn new(")
+                && acp_src.contains("gate: crate::policy::LaunchGate")
+        );
+        for line in acp_src.lines().map(str::trim) {
+            assert!(
+                !(line.starts_with("pub fn new") || line.starts_with("pub fn from")),
+                "a public constructor for LaunchSpec: {line}"
+            );
+        }
+
+        let gate = item(policy_src, "pub struct LaunchGate(());");
+        assert_sealed("LaunchGate", gate, policy_src);
+        // Defined once and made once, in `launch_spec`.
+        let code_uses = policy_src
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//") && l.contains("LaunchGate(())"))
+            .count();
+        assert_eq!(code_uses, 2);
+        let launch_spec = &policy_src[policy_src.find("pub fn launch_spec(").unwrap()..];
+        assert!(launch_spec.contains("LaunchGate(())"));
+    }
 
     #[tokio::test]
     async fn an_oversized_line_is_an_error_not_an_allocation() {

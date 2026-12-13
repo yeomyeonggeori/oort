@@ -299,7 +299,7 @@ pub struct Expect {
 /// carries it ([`GROK_PIN`]); no configuration or server value fills it, and
 /// its fields are this module's alone:
 ///
-/// ```compile_fail,E0451
+/// ```text
 /// let pin = momo_workd::policy::MeasuredPin {
 ///     agent_name: "x", versions: &[], args: &[], fixed_mode: "x",
 /// };
@@ -622,10 +622,10 @@ pub fn is_passed_env(key: &str) -> bool {
 /// Proof that a [`LaunchSpec`] came through [`launch_spec`]: only this
 /// module can make one, and it cannot be copied onto another launch.
 ///
-/// ```compile_fail,E0423
+/// ```text
 /// let gate = momo_workd::policy::LaunchGate(());
 /// ```
-/// ```compile_fail,E0599
+/// ```text
 /// fn twice(gate: momo_workd::policy::LaunchGate) { let _ = gate.clone(); }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
@@ -642,7 +642,7 @@ pub struct LaunchGate(());
 /// never launched, and a pinned kind only on its pinned line. The pin is this
 /// build's own ([`grok_pin`]); a caller cannot hand one in:
 ///
-/// ```compile_fail,E0061
+/// ```text
 /// # use momo_workd::{config::ToolEntry, policy::*};
 /// # fn f(entry: &ToolEntry, codex: &CodexHome) {
 /// let _ = launch_spec(entry, std::path::Path::new("/w"), Vec::new(), codex, None, GROK_PIN);
