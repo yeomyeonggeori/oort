@@ -25,29 +25,21 @@
 --     얻지 않는다」). 이 파일은 그런 판정을 더하지 않는다.
 --
 -- LOCK NOTE: 두 실행기(scripts/migrate.sh --single-transaction, momo-db migrate)는 이 파일 하나를 한 트랜잭션으로
--- 돌린다. 그래서 아래에서 잡는 잠금은 모두 파일이 끝날(커밋할) 때까지 남는다. 그래서 큰 표를 훑는 문장을 이 파일에
--- 두지 않는다.
---   * message: CHECK 를 지우고 NOT VALID 로 다시 건다 — ACCESS EXCLUSIVE 지만 행을 훑지 않는다. VALIDATE 는 이
---     파일에서 하지 않는다(하면 그 훑기 내내 message 읽기 · 쓰기가 멈춘다). 새 CHECK 는 새로 쓰는 행에 바로
---     걸리고, 옛 행은 152 의 더 좁은 CHECK(sent_via IS NULL OR sent_via = 'dev')를 이미 지켰으므로 넓힌 CHECK 를
---     어기는 옛 행은 없다. convalidated 를 참으로 만들 일이 생기면 다음 migration 에서 VALIDATE 한 문장만
---     따로 둔다(SHARE UPDATE EXCLUSIVE — 그때는 쓰기를 막지 않는다).
---   * work_item_participant: 새 빈 표다. FK 넷은 NOT VALID 로 더한 뒤 같은 파일 끝에서 VALIDATE 한다 — 훑을 행이
---     0 이라 바로 끝난다. FK 를 더하는 동안 가리키는 표(workspace · work_item · member)에 SHARE ROW EXCLUSIVE 가
---     걸려 그 표의 쓰기가 파일 끝까지 기다린다. 파일의 나머지는 새 표 · 함수 · 권한 블록뿐이라 짧다.
---   * mem_serve_requester: CREATE OR REPLACE FUNCTION 은 표를 잠그지 않는다.
+-- 돌린다. 그래서 아래에서 잡는 잠금은 모두 파일이 끝날(커밋할) 때까지 남는다. 큰 표를 훑는 문장은 두지 않고,
+-- 문장은 이 차례로 돈다(앱의 잠금 차례 member → work_item → 글 보내기와 엇갈리지 않게 message 를 맨 끝에 둔다):
+--   1. work_item_participant: 새 빈 표를 만들고 FK 넷을 NOT VALID 로 더한다. 이때 가리키는 표(workspace · work_item ·
+--      member)에 SHARE ROW EXCLUSIVE 가 걸려 그 표의 쓰기가 파일 끝까지 기다린다. 아직 message 는 잡지 않았으므로
+--      이 기다림 동안 message 읽기 · 쓰기는 멈추지 않는다.
+--   2. 트리거 함수 · RLS · mem_serve_requester(CREATE OR REPLACE FUNCTION — 표를 잠그지 않는다) · FK 넷 VALIDATE
+--      (새 빈 표라 훑을 행 0) · 권한 블록.
+--   3. 맨 끝에 message: CHECK 를 지우고 NOT VALID 로 다시 건다(152 6절과 같은 자리) — ACCESS EXCLUSIVE 지만 행을
+--      훑지 않고, 그 뒤로는 COMMENT 하나와 커밋뿐이라 message 잠금은 다른 표의 잠금을 기다리지 않고 바로 풀린다.
+--      VALIDATE 는 이 파일에서 하지 않는다(하면 그 훑기 내내 message 읽기 · 쓰기가 멈춘다). 새 CHECK 는 새로 쓰는
+--      행에 바로 걸리고, 옛 행은 152 의 더 좁은 CHECK(sent_via IS NULL OR sent_via = 'dev')를 이미 지켰으므로 넓힌
+--      CHECK 를 어기는 옛 행은 없다. convalidated 를 참으로 만들 일이 생기면 다음 migration 에서 VALIDATE 한
+--      문장만 따로 둔다(SHARE UPDATE EXCLUSIVE — 그때는 쓰기를 막지 않는다).
 -- schema_v0.sql 은 건드리지 않는다.
 -- =============================================================================
-
--- ---- message.sent_via: 서버 틀 글 표지 ---------------------------------------------
-ALTER TABLE message DROP CONSTRAINT message_sent_via_ck;
-ALTER TABLE message
-  ADD CONSTRAINT message_sent_via_ck
-  CHECK (sent_via IS NULL OR sent_via IN ('dev', 'server_template')) NOT VALID;
--- VALIDATE 는 여기서 하지 않는다(LOCK NOTE).
-
-COMMENT ON COLUMN message.sent_via IS
-  'ADR-0216 D8: dev = 개발자 토큰으로 보낸 글. #7263 ADR-0222 증보 H2: server_template = 서버가 사람 이름으로 쓴 틀 글(요청자 없음). NULL = 앱 · 에이전트 · 서버의 그 밖의 글. 서버만 쓴다.';
 
 -- ---- 함께하는 사람 · 에이전트 ---------------------------------------------------------
 CREATE TABLE work_item_participant (
@@ -185,3 +177,13 @@ BEGIN
   END LOOP;
 END $$;
 -- END work-item-participant-lockdown
+
+-- ---- message.sent_via: 서버 틀 글 표지 (파일 맨 끝 — LOCK NOTE) ------------------------
+ALTER TABLE message DROP CONSTRAINT message_sent_via_ck;
+ALTER TABLE message
+  ADD CONSTRAINT message_sent_via_ck
+  CHECK (sent_via IS NULL OR sent_via IN ('dev', 'server_template')) NOT VALID;
+-- VALIDATE 는 여기서 하지 않는다(LOCK NOTE).
+
+COMMENT ON COLUMN message.sent_via IS
+  'ADR-0216 D8: dev = 개발자 토큰으로 보낸 글. #7263 ADR-0222 증보 H2: server_template = 서버가 사람 이름으로 쓴 틀 글(요청자 없음). NULL = 앱 · 에이전트 · 서버의 그 밖의 글. 서버만 쓴다.';
