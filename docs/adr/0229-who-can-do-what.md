@@ -428,3 +428,9 @@
 - 깨우기 방송은 대화 스냅샷을 싣지 않아요. 어댑터는 REST로 다시 읽어요.
 - 배포 순서: migration이 워커보다 먼저예요. 접근 층 스위치를 켤 때는 서버와 워커에 같은 값을 함께 넣어요.
 - 상태: Accepted (owner 승인, 2026-12-13).
+
+## 증보 — 에이전트 간 부름과 ①의 트리거 글 (2026-12-13, #7104)
+
+- 관리형 워커의 에이전트 간 부름(`route_a2a_mentions_in_tx`)은 바깥 연결(팀 분류 포함 — `hosted_agent_connection` 행이 있는 에이전트)에 run · 일감을 만들지 않는다(감사 까닭 `hosted_delivery_not_enabled`). 개인 바깥 연결 · 주인 전용(`owner_only`) · 앱 연결 에이전트도 각자의 까닭으로 0이다. 그래서 지금 바깥 연결이 「다른 에이전트가 부른 일감」을 받는 길은 없고, ①에서 그 트리거 스레드를 열 일도 없다(`hosted_inplace_grant_conformance_pg`의 `read_tier_7104`).
+- 트리거 글은 두 길이 다르게 다루고, 좁은 쪽을 그대로 둔다. 게이트웨이 길은 일감 스냅샷(`payload.recent_messages`)에 그 일감의 트리거 글을 단계 밖이어도 남긴다(#7014 · #7023). **Agent Port의 스냅샷(`work.recentMessages`) · 받은함(`message` 참조)은 ①에서 단계 밖 트리거 글의 id를 남기지 않는다.** 트리거 글자는 `work.prompt`로만 닿는다(#7085, `read_tier_7085`).
+- 상태: Accepted (owner 승인 2026-12-13 09:53 — 보안 경계 물음 Q3 「전부 추천대로 진행해줘」).
