@@ -1316,6 +1316,7 @@ mod tests {
     fn developer_marker() -> Option<Extension<DevCredential>> {
         Some(Extension(DevCredential {
             token_id: DEV_TOKEN,
+            connection_id: DEV_TOKEN,
             form: DevForm::Card,
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
             capped_scopes: Vec::new(),
@@ -2013,6 +2014,7 @@ mod tests {
         let marker_again = marker.as_ref().map(|Extension(credential)| {
             Extension(DevCredential {
                 token_id: credential.token_id,
+                connection_id: credential.connection_id,
                 form: credential.form,
                 scopes: credential.scopes.clone(),
                 capped_scopes: credential.capped_scopes.clone(),
@@ -2027,6 +2029,7 @@ mod tests {
                 marker.as_ref().map(|Extension(credential)| {
                     Extension(DevCredential {
                         token_id: credential.token_id,
+                        connection_id: credential.connection_id,
                         form: credential.form,
                         scopes: credential.scopes.clone(),
                         capped_scopes: credential.capped_scopes.clone(),

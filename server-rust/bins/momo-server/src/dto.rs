@@ -578,14 +578,16 @@ pub struct QuotedMessageDto {
 }
 
 /// The non-sensitive placeholder of one structured reference attached to a message
-/// (ADR-0226 D5, #6366). Carries only `id`, `role`, and `kind` — never a target id,
-/// display name, channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
+/// (ADR-0226 D5, #6366). Carries only `id`, `role`, `kind` and `ordinal` (증보 E3: 0 is the
+/// origin row, 1 ~ 5 the `{{ref:N}}` a picked row answers) — never a target id, display name,
+/// channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRefStubDto {
     pub id: String,
     pub role: &'static str,
     pub kind: &'static str,
+    pub ordinal: i16,
 }
 
 /// One viewer-resolved structured message reference (ADR-0226 D5, #6366).
@@ -4186,6 +4188,36 @@ pub struct WorkspaceRosterResponse {
     pub agent_count: usize,
 }
 
+/// ADR-0216 증보 D28 · I-13: one row of the roster a **developer token** reads — an
+/// allow-list, not a redaction of [`RosterMemberDto`]. A person: id, kind, display name,
+/// mention handle, workspace role. An agent adds its one-line 소개, role label and `paused`.
+/// No e-mail, channels or their count, time zone, presence, avatar, owner, model or run facts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterMemberDto {
+    pub id: String,
+    pub kind: String,
+    pub display_name: String,
+    pub handle: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+}
+
+/// `GET …/roster` for a developer token (증보 D28): the narrowed rows and their two counts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterResponse {
+    pub members: Vec<DevRosterMemberDto>,
+    pub human_count: usize,
+    pub agent_count: usize,
+}
+
 /// `GET …/roster` query string. Swift reads `kind` and falls back to
 /// `member_kind` (`RosterRoutes.swift:27-28`), and parses `limit` leniently.
 #[derive(Debug, Default, Deserialize)]
@@ -4703,6 +4735,10 @@ pub struct AvailabilitySignalResponse {
 pub struct OpenDirectMessageRequest {
     #[serde(alias = "member_id")]
     pub member_id: Uuid,
+    /// Every other top-level key, kept only so a developer token's request can be refused
+    /// for carrying one (ADR-0216 증보 D18 5). A person's session ignores it, as before.
+    #[serde(flatten)]
+    pub other_keys: serde_json::Map<String, serde_json::Value>,
 }
 
 /// `POST …/dms` response (Swift `OpenDirectMessageResponse`, :500-503).
