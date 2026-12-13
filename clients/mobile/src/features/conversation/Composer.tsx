@@ -103,7 +103,7 @@ import {useReplyCopy} from './replyCopy';
 import type {ReplyTarget} from './replyTarget';
 import {ComposerLinkPreview} from './ComposerLinkPreview';
 import {useComposerLinkPreview} from './useComposerLinkPreview';
-import {MentionGuide, usePhoneEntry} from '../hostedAgents/PhoneEntry';
+import {AbsentAgentGroup, absentAgentsFor, MentionGuide, usePhoneEntry} from '../hostedAgents/PhoneEntry';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {AttachMenu, type AttachMenuPaste} from '../attachments/AttachMenu';
 import {
@@ -1171,6 +1171,7 @@ export function Composer({
   onSlashCommand,
   onKeyBlockedChange,
   expressionBundle = false,
+  onRequestChannelAddition,
 }: {
   channelLabel: string;
   channel?: Channel | null;
@@ -1294,6 +1295,8 @@ export function Composer({
    * 답글 머리말(밀어서 답장)이 걸려 있어도 같다 - 미리 보기와 머리말이 함께 서고, 호스트가 두 메시지를 같은 스레드에 단다. 켜지 않으면(하네스·시험) 고른 이모티콘은 `:이름:` 글로 입력칸에 들어간다.
    */
   expressionBundle?: boolean;
+  /** E-5a3: 「이 채널에 없는 내 에이전트」 줄의 「채널에 추가 요청」. 넘기지 않으면 단추 없이 덧말만 선다(처리는 #7152). */
+  onRequestChannelAddition?: (agent: RosterMember) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -1635,14 +1638,23 @@ export function Composer({
   const slashGlyph = Math.round(SLASH_GLYPH * glyphScale);
 
   const query = mentionOpen && !showSlash ? mentionQueryAt(text, caret) : null;
-  const candidates = useMemo(
-    () => query ? matchMembers(dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? ''), query.text) : [],
-    [query, directory.members, channel, viewerHumanId],
+  const entryChannelId = channel?.kind === 'dm' ? null : channel?.id ?? null;
+  // E-5a3: 이 채널에 없는 내 에이전트는 후보에서 빼고(멘션으로 넣지 않음) 따로 묶는다. 6줄 셈 밖이다.
+  const absent = useMemo(
+    () => absentAgentsFor(directory, viewerHumanId, entryChannelId),
+    [directory, viewerHumanId, entryChannelId],
   );
+  const candidates = useMemo(() => {
+    if (!query) return [];
+    const apart = new Set(absent.map(member => member.id));
+    const pool = dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? '');
+    return matchMembers(pool.filter(member => !apart.has(member.id)), query.text);
+  }, [query, directory.members, channel, viewerHumanId, absent]);
+  const absentMatches = useMemo(() => (query ? matchMembers(absent, query.text) : []), [query, absent]);
   const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
-  const showMentions = candidates.length > 0;
+  const showMentions = candidates.length > 0 || absentMatches.length > 0;
   const phoneEntry = usePhoneEntry(
-    {source: 'mention', channelId: channel?.kind === 'dm' ? null : channel?.id ?? null},
+    {source: 'mention', channelId: entryChannelId},
     directory, showMentions ? viewerHumanId ?? undefined : undefined,
   );
   // 후보의 AI 보조 줄 (AIH-9b). 문장은 전부 코어 `mentionAnnotation` 이 만든다 — 폰은
@@ -2704,6 +2716,8 @@ export function Composer({
                 </Pressable>
               );
             })}
+            <AbsentAgentGroup agents={absentMatches} directory={directory} query={query?.text ?? ''}
+              onRequest={onRequestChannelAddition} />
             {phoneEntry.row}
           </ScrollView>
           {sheetHasMore && !sheetAtEnd ? (
