@@ -133,5 +133,8 @@
   "workItems.picker.meBadge": "自分",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "進行",
+  "workItems.field.doerNone": "待機中",
+  "workItems.detail.notFound": "業務が見つかりません。"
 }

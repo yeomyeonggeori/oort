@@ -50257,6 +50257,12 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "업무를 찾을 수 없어요."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -50315,6 +50321,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "만든 때"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "진행"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "대기 중"
     }
   ],
   "workItems.field.due": [

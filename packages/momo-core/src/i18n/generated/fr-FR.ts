@@ -9410,6 +9410,12 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Travail introuvable."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -9468,6 +9474,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Créé"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "En attente"
     }
   ],
   "workItems.field.due": [

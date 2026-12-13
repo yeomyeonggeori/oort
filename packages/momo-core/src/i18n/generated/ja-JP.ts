@@ -8761,6 +8761,12 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "業務が見つかりません。"
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -8819,6 +8825,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作成日"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "進行"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "待機中"
     }
   ],
   "workItems.field.due": [

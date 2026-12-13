@@ -6610,6 +6610,7 @@ export const messageKeys = [
   "workItems.create.submit",
   "workItems.create.title",
   "workItems.detail.crumbLabel",
+  "workItems.detail.notFound",
   "workItems.dot.approvalRequested",
   "workItems.dot.inProgress",
   "workItems.empty.mine",
@@ -6620,6 +6621,8 @@ export const messageKeys = [
   "workItems.field.assigneeNone",
   "workItems.field.channel",
   "workItems.field.createdAt",
+  "workItems.field.doer",
+  "workItems.field.doerNone",
   "workItems.field.due",
   "workItems.field.dueNone",
   "workItems.field.participants",
@@ -15941,6 +15944,7 @@ export const argumentSpecs = {
   "workItems.detail.crumbLabel": {
     "number": "string"
   },
+  "workItems.detail.notFound": {},
   "workItems.dot.approvalRequested": {},
   "workItems.dot.inProgress": {},
   "workItems.empty.mine": {},
@@ -15951,6 +15955,8 @@ export const argumentSpecs = {
   "workItems.field.assigneeNone": {},
   "workItems.field.channel": {},
   "workItems.field.createdAt": {},
+  "workItems.field.doer": {},
+  "workItems.field.doerNone": {},
   "workItems.field.due": {},
   "workItems.field.dueNone": {},
   "workItems.field.participants": {},
@@ -22934,6 +22940,7 @@ export interface MessageArgs {
   "workItems.create.submit": Record<string, never>;
   "workItems.create.title": Record<string, never>;
   "workItems.detail.crumbLabel": { number: string };
+  "workItems.detail.notFound": Record<string, never>;
   "workItems.dot.approvalRequested": Record<string, never>;
   "workItems.dot.inProgress": Record<string, never>;
   "workItems.empty.mine": Record<string, never>;
@@ -22944,6 +22951,8 @@ export interface MessageArgs {
   "workItems.field.assigneeNone": Record<string, never>;
   "workItems.field.channel": Record<string, never>;
   "workItems.field.createdAt": Record<string, never>;
+  "workItems.field.doer": Record<string, never>;
+  "workItems.field.doerNone": Record<string, never>;
   "workItems.field.due": Record<string, never>;
   "workItems.field.dueNone": Record<string, never>;
   "workItems.field.participants": Record<string, never>;

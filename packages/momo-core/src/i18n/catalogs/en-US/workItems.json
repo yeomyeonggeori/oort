@@ -133,5 +133,8 @@
   "workItems.picker.meBadge": "You",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "Doing",
+  "workItems.field.doerNone": "Waiting",
+  "workItems.detail.notFound": "Work item not found."
 }

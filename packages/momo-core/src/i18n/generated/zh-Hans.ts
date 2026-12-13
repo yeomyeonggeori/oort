@@ -8865,6 +8865,12 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "找不到该工作项。"
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -8923,6 +8929,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "创建时间"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "进行"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "等待中"
     }
   ],
   "workItems.field.due": [

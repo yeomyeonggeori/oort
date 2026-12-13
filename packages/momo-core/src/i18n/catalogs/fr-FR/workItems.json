@@ -133,5 +133,8 @@
   "workItems.picker.meBadge": "Vous",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "En cours",
+  "workItems.field.doerNone": "En attente",
+  "workItems.detail.notFound": "Travail introuvable."
 }

@@ -133,5 +133,8 @@
   "workItems.picker.meBadge": "我",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.field.doer": "进行",
+  "workItems.field.doerNone": "等待中",
+  "workItems.detail.notFound": "找不到该工作项。"
 }

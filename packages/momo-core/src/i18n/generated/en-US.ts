@@ -54334,6 +54334,12 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Work item not found."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -54392,6 +54398,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Created"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "Doing"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "Waiting"
     }
   ],
   "workItems.field.due": [
