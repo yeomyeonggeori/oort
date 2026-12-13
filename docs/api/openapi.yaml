@@ -4151,7 +4151,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          description: The server has no `PROVIDER_LINK_MASTER_KEY`.
+          description: >
+            `model_vault_sealer_unavailable` - the agent-worker's internal model vault
+            seal door, which alone seals and stores the key, is not configured or does
+            not answer; nothing is stored. `model_vault_installation_id_required` -
+            new envelope writes are on but `MOMO_INSTANCE_ID` is not set.
           content:
             application/json:
               schema:
