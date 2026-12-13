@@ -44,7 +44,7 @@ interface MediaFlag {
 export type ConfirmAnimatedFrame = (
   dataUrl: string,
   onPainted: () => void,
-  onError: () => void
+  onError: (reason?: "timeout" | "error") => void
 ) => () => void;
 
 export interface WallpaperRuntimeDeps {
@@ -220,9 +220,12 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
               () => {
                 if (paintedKey === expectedKey) deps.crashGuard?.clear();
               },
-              () => {
+              (reason) => {
                 if (paintedKey !== expectedKey) return;
                 crashGuardTripped = true;
+                // 보이는 상태의 시간 초과는 이번 실행만 멈춘 첫 장으로 두고 표시는 지워 다음 시작에서 한 번 더 시도한다
+                // (느린 기기 · 큰 GIF가 굳지 않게). 디코드 거부는 진짜 실패라 표시를 남긴다.
+                if (reason === "timeout") deps.crashGuard?.clear();
                 sync();
               }
             );
@@ -405,7 +408,7 @@ export const ANIMATED_FRAME_CONFIRM_TIMEOUT_MS = 5000;
 export function browserConfirmAnimatedFrame(
   dataUrl: string,
   onPainted: () => void,
-  onError: () => void,
+  onError: (reason?: "timeout" | "error") => void,
   timeoutMs: number = ANIMATED_FRAME_CONFIRM_TIMEOUT_MS
 ): () => void {
   if (typeof Image === "undefined") {
@@ -417,6 +420,7 @@ export function browserConfirmAnimatedFrame(
   let raf2: number | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const clearHandles = () => {
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
@@ -436,11 +440,11 @@ export function browserConfirmAnimatedFrame(
     clearHandles();
     onPainted();
   };
-  const fail = () => {
+  const fail = (reason: "timeout" | "error" = "error") => {
     if (settled) return;
     settled = true;
     clearHandles();
-    onError();
+    onError(reason);
   };
   const finish = () => {
     if (settled) return;
@@ -455,18 +459,42 @@ export function browserConfirmAnimatedFrame(
       });
     });
   };
-  timer = setTimeout(fail, timeoutMs);
+  // 시간 초과는 문서가 보이는 동안만 센다: 숨은 탭은 requestAnimationFrame이 멈추므로, 숨으면 멈췄다가 보이면 남은 만큼 다시 센다.
+  const isVisible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+  let remaining = timeoutMs;
+  let startedAt = 0;
+  const failTimeout = () => {
+    timer = null;
+    fail("timeout");
+  };
+  const armTimer = () => {
+    if (settled || timer !== null || !isVisible()) return;
+    startedAt = Date.now();
+    timer = setTimeout(failTimeout, Math.max(0, remaining));
+  };
+  const onVisibility = () => {
+    if (settled) return;
+    if (isVisible()) {
+      armTimer();
+    } else if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+      remaining -= Date.now() - startedAt;
+    }
+  };
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+  armTimer();
   const img = new Image();
   img.decoding = "async";
   img.onload = () => {
     if (settled) return;
     if (typeof img.decode === "function") {
-      void img.decode().then(finish, fail);
+      void img.decode().then(finish, () => fail("error"));
     } else {
       finish();
     }
   };
-  img.onerror = fail;
+  img.onerror = () => fail("error");
   img.src = dataUrl;
   return () => {
     settled = true;

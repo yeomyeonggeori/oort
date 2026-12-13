@@ -469,7 +469,7 @@ function animatedWorld(options: { pendingGuard?: boolean; animatedOpen?: boolean
     windowHidden: false,
   };
   let finishFrame: (() => void) | null = null;
-  let failFrame: (() => void) | null = null;
+  let failFrame: ((reason?: "timeout" | "error") => void) | null = null;
   const guardSeenAtPaint: boolean[] = [];
 
   const runtime = createWallpaperRuntime({
@@ -516,7 +516,7 @@ function animatedWorld(options: { pendingGuard?: boolean; animatedOpen?: boolean
     runtime,
     attach: () => runtime.attach(layer as unknown as HTMLElement),
     completeFirstFrame: () => finishFrame?.(),
-    failFirstFrame: () => failFrame?.(),
+    failFirstFrame: (reason?: "timeout" | "error") => failFrame?.(reason),
     fire: {
       appearance: fire(listeners.appearance),
       reduceMotion: fire(listeners.reduceMotion),
@@ -607,6 +607,27 @@ describe("움직이는 배경 그리기 · 멈춤 · 빠져나갈 길 (#6628)", 
     expect(crashed.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
   });
 
+  it("시간 초과로 멈춘 첫 장은 표시를 남기지 않아 다음 시작에서 한 번 더 시도하고, 디코드 실패는 표시를 남긴다", () => {
+    const slow = animatedWorld();
+    slow.attach();
+    expect(slow.guard.hasPending()).toBe(true);
+    slow.failFirstFrame("timeout");
+    // 이번 실행은 멈춘 첫 장, 표시는 0 → 다음 시작은 굳지 않고 원본을 다시 시도한다.
+    expect(slow.runtime.getPlan().crashGuardTripped).toBe(true);
+    expect(slow.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("still");
+    expect(slow.guard.hasPending()).toBe(false);
+    const nextStart = animatedWorld();
+    nextStart.attach();
+    expect(nextStart.runtime.getPlan().crashGuardTripped).toBe(false);
+    expect(nextStart.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("animated");
+
+    const broken = animatedWorld();
+    broken.attach();
+    broken.failFirstFrame("error");
+    expect(broken.runtime.getPlan().crashGuardTripped).toBe(true);
+    expect(broken.guard.hasPending()).toBe(true);
+  });
+
   it("끄는 상수가 닫혀 있으면 움직이는 원본을 그리지 않고 멈춘 첫 장만 그린다", () => {
     const w = animatedWorld({ animatedOpen: false });
     w.attach();
@@ -657,6 +678,7 @@ describe("움직이는 배경 그리기 · 멈춤 · 빠져나갈 길 (#6628)", 
       expect(onErrorHang).not.toHaveBeenCalled();
       vi.advanceTimersByTime(500);
       expect(onErrorHang).toHaveBeenCalledTimes(1);
+      expect(onErrorHang).toHaveBeenCalledWith("timeout");
       expect(onPaintedHang).not.toHaveBeenCalled();
       cancelHang();
 
@@ -684,6 +706,47 @@ describe("움직이는 배경 그리기 · 멈춤 · 빠져나갈 길 (#6628)", 
       vi.advanceTimersByTime(1000);
       expect(onErrorOk).not.toHaveBeenCalled();
       cancelOk();
+
+      // 4) 숨은 탭 흉내: rAF가 멈추고 문서가 숨어 있으면 시간 초과를 세지 않고, 보이면 남은 만큼 다시 센다.
+      (globalThis as unknown as { requestAnimationFrame: (cb: () => void) => number }).requestAnimationFrame = () => 1;
+      const docListeners = new Set<() => void>();
+      const fakeDoc = {
+        visibilityState: "hidden" as "hidden" | "visible",
+        addEventListener: (_n: string, l: () => void) => { docListeners.add(l); },
+        removeEventListener: (_n: string, l: () => void) => { docListeners.delete(l); },
+      };
+      const setVisibility = (v: "hidden" | "visible") => {
+        fakeDoc.visibilityState = v;
+        for (const l of [...docListeners]) l();
+      };
+      vi.stubGlobal("document", fakeDoc);
+      try {
+        nextDecode = () => Promise.resolve();
+        const onPaintedHidden = vi.fn();
+        const onErrorHidden = vi.fn();
+        const cancelHidden = browserConfirmAnimatedFrame("data:image/gif;base64,HIDDEN", onPaintedHidden, onErrorHidden, 500);
+        createdImages.at(-1)?.onload?.();
+        await Promise.resolve();
+        await Promise.resolve();
+        vi.advanceTimersByTime(60_000); // 숨은 채로 한참
+        expect(onErrorHidden).not.toHaveBeenCalled();
+        expect(onPaintedHidden).not.toHaveBeenCalled();
+        setVisibility("visible");
+        vi.advanceTimersByTime(499);
+        expect(onErrorHidden).not.toHaveBeenCalled();
+        // 보이는 채 400ms 더 지나기 전에 다시 숨으면 멈췄다가 남은 만큼만 센다.
+        setVisibility("hidden");
+        vi.advanceTimersByTime(60_000);
+        expect(onErrorHidden).not.toHaveBeenCalled();
+        setVisibility("visible");
+        vi.advanceTimersByTime(1);
+        expect(onErrorHidden).toHaveBeenCalledTimes(1);
+        expect(onErrorHidden).toHaveBeenCalledWith("timeout");
+        cancelHidden();
+        expect(docListeners.size).toBe(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     } finally {
       vi.useRealTimers();
       (globalThis as unknown as { Image: typeof originalImage }).Image = originalImage;
