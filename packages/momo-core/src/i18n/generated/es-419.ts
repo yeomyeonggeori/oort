@@ -9440,6 +9440,12 @@ export const catalog: MessageCatalog = {
       "value": "Descripción (opcional)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo crear el trabajo. Inténtalo de nuevo."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -9450,6 +9456,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nuevo trabajo"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "Título"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -9976,6 +9988,12 @@ export const catalog: MessageCatalog = {
       "value": "Sin conexión, no se pueden hacer cambios ahora."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "Disponible cuando haya conexión"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -10372,6 +10390,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajo del equipo"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "Este trabajo ya está cerrado."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo hacer el cambio. Inténtalo de nuevo."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para cambiar este trabajo."
     }
   ],
   "workspace.add.accountBody": [

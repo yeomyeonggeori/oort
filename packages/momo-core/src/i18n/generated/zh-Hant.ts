@@ -8843,6 +8843,12 @@ export const catalog: MessageCatalog = {
       "value": "描述(選填)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "無法建立工作項。請再試一次。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8853,6 +8859,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新增工作項"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "標題"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -9379,6 +9391,12 @@ export const catalog: MessageCatalog = {
       "value": "目前離線,暫時無法變更。"
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "連線後即可操作"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -9787,6 +9805,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "團隊工作"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "此工作項已關閉。"
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "無法變更。請再試一次。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "你沒有權限變更此工作項。"
     }
   ],
   "workspace.add.accountBody": [

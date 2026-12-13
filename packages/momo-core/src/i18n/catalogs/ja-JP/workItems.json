@@ -133,5 +133,11 @@
   "workItems.picker.meBadge": "自分",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.offline.writeLater": "接続されると使えます",
+  "workItems.create.titleLabel": "タイトル",
+  "workItems.create.failed": "業務を作成できませんでした。もう一度お試しください。",
+  "workItems.write.forbidden": "この業務を変更する権限がありません。",
+  "workItems.write.closed": "この業務はすでに閉じています。",
+  "workItems.write.failed": "変更できませんでした。もう一度お試しください。"
 }

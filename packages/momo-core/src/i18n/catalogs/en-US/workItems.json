@@ -133,5 +133,11 @@
   "workItems.picker.meBadge": "You",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.offline.writeLater": "Available once you're connected",
+  "workItems.create.titleLabel": "Title",
+  "workItems.create.failed": "Couldn't create the work item. Try again.",
+  "workItems.write.forbidden": "You don't have permission to change this work item.",
+  "workItems.write.closed": "This work item is already closed.",
+  "workItems.write.failed": "Couldn't make the change. Try again."
 }

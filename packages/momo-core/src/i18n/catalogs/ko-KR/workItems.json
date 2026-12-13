@@ -133,5 +133,11 @@
   "workItems.picker.meBadge": "나",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.offline.writeLater": "연결되면 할 수 있어요",
+  "workItems.create.titleLabel": "제목",
+  "workItems.create.failed": "업무를 만들지 못했어요. 다시 시도해 주세요.",
+  "workItems.write.forbidden": "이 업무를 바꿀 권한이 없어요.",
+  "workItems.write.closed": "이미 닫힌 업무예요.",
+  "workItems.write.failed": "바꾸지 못했어요. 다시 시도해 주세요."
 }

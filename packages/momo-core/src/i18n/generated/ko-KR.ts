@@ -50235,6 +50235,12 @@ export const catalog: MessageCatalog = {
       "value": "설명 (안 써도 돼요)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "업무를 만들지 못했어요. 다시 시도해 주세요."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -50245,6 +50251,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "새 업무"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "제목"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -50807,6 +50819,12 @@ export const catalog: MessageCatalog = {
       "value": "연결이 없어 지금은 바꿀 수 없어요."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "연결되면 할 수 있어요"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -51211,6 +51229,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 작업"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "이미 닫힌 업무예요."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "이 업무를 바꿀 권한이 없어요."
     }
   ],
   "workspace.add.accountBody": [

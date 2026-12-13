@@ -6607,8 +6607,10 @@ export const messageKeys = [
   "workItems.claim.title",
   "workItems.create.cancel",
   "workItems.create.descriptionPlaceholder",
+  "workItems.create.failed",
   "workItems.create.submit",
   "workItems.create.title",
+  "workItems.create.titleLabel",
   "workItems.detail.crumbLabel",
   "workItems.dot.approvalRequested",
   "workItems.dot.inProgress",
@@ -6672,6 +6674,7 @@ export const messageKeys = [
   "workItems.nav.title",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
+  "workItems.offline.writeLater",
   "workItems.origin.agentLink",
   "workItems.origin.agentReport",
   "workItems.origin.github",
@@ -6723,6 +6726,9 @@ export const messageKeys = [
   "workItems.status.change",
   "workItems.tab.mine",
   "workItems.tab.team",
+  "workItems.write.closed",
+  "workItems.write.failed",
+  "workItems.write.forbidden",
   "workspace.add.accountBody",
   "workspace.add.back",
   "workspace.add.cancel",
@@ -15936,8 +15942,10 @@ export const argumentSpecs = {
   },
   "workItems.create.cancel": {},
   "workItems.create.descriptionPlaceholder": {},
+  "workItems.create.failed": {},
   "workItems.create.submit": {},
   "workItems.create.title": {},
+  "workItems.create.titleLabel": {},
   "workItems.detail.crumbLabel": {
     "number": "string"
   },
@@ -16037,6 +16045,7 @@ export const argumentSpecs = {
   "workItems.nav.title": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
+  "workItems.offline.writeLater": {},
   "workItems.origin.agentLink": {},
   "workItems.origin.agentReport": {},
   "workItems.origin.github": {},
@@ -16125,6 +16134,9 @@ export const argumentSpecs = {
   "workItems.status.change": {},
   "workItems.tab.mine": {},
   "workItems.tab.team": {},
+  "workItems.write.closed": {},
+  "workItems.write.failed": {},
+  "workItems.write.forbidden": {},
   "workspace.add.accountBody": {
     "server": "string"
   },
@@ -22931,8 +22943,10 @@ export interface MessageArgs {
   "workItems.claim.title": { agent: string; josa: string };
   "workItems.create.cancel": Record<string, never>;
   "workItems.create.descriptionPlaceholder": Record<string, never>;
+  "workItems.create.failed": Record<string, never>;
   "workItems.create.submit": Record<string, never>;
   "workItems.create.title": Record<string, never>;
+  "workItems.create.titleLabel": Record<string, never>;
   "workItems.detail.crumbLabel": { number: string };
   "workItems.dot.approvalRequested": Record<string, never>;
   "workItems.dot.inProgress": Record<string, never>;
@@ -22996,6 +23010,7 @@ export interface MessageArgs {
   "workItems.nav.title": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;
+  "workItems.offline.writeLater": Record<string, never>;
   "workItems.origin.agentLink": Record<string, never>;
   "workItems.origin.agentReport": Record<string, never>;
   "workItems.origin.github": Record<string, never>;
@@ -23047,6 +23062,9 @@ export interface MessageArgs {
   "workItems.status.change": Record<string, never>;
   "workItems.tab.mine": Record<string, never>;
   "workItems.tab.team": Record<string, never>;
+  "workItems.write.closed": Record<string, never>;
+  "workItems.write.failed": Record<string, never>;
+  "workItems.write.forbidden": Record<string, never>;
   "workspace.add.accountBody": { server: string };
   "workspace.add.back": Record<string, never>;
   "workspace.add.cancel": Record<string, never>;

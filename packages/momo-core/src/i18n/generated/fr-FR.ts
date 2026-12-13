@@ -9388,6 +9388,12 @@ export const catalog: MessageCatalog = {
       "value": "Description (facultative)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer le travail. Réessayez."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -9398,6 +9404,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nouveau travail"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "Titre"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -9924,6 +9936,12 @@ export const catalog: MessageCatalog = {
       "value": "Hors ligne, impossible de modifier pour le moment."
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "Disponible une fois connecté"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -10320,6 +10338,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Travail de l'équipe"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "Ce travail est déjà fermé."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "Impossible d'appliquer la modification. Réessayez."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "Vous n'avez pas l'autorisation de modifier ce travail."
     }
   ],
   "workspace.add.accountBody": [

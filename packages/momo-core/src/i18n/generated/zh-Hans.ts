@@ -8843,6 +8843,12 @@ export const catalog: MessageCatalog = {
       "value": "描述(可选)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "无法创建工作项。请重试。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8853,6 +8859,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新建工作项"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "标题"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -9379,6 +9391,12 @@ export const catalog: MessageCatalog = {
       "value": "当前离线,暂时无法更改。"
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "连接后即可操作"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -9787,6 +9805,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "团队工作"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "此工作项已关闭。"
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "无法更改。请重试。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "你没有权限更改此工作项。"
     }
   ],
   "workspace.add.accountBody": [

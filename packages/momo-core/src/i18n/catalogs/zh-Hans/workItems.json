@@ -133,5 +133,11 @@
   "workItems.picker.meBadge": "我",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.offline.writeLater": "连接后即可操作",
+  "workItems.create.titleLabel": "标题",
+  "workItems.create.failed": "无法创建工作项。请重试。",
+  "workItems.write.forbidden": "你没有权限更改此工作项。",
+  "workItems.write.closed": "此工作项已关闭。",
+  "workItems.write.failed": "无法更改。请重试。"
 }

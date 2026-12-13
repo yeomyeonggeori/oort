@@ -8739,6 +8739,12 @@ export const catalog: MessageCatalog = {
       "value": "説明(任意)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "業務を作成できませんでした。もう一度お試しください。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8749,6 +8755,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新しい業務"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "タイトル"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -9271,6 +9283,12 @@ export const catalog: MessageCatalog = {
       "value": "オフラインのため、今は変更できません。"
     }
   ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "接続されると使えます"
+    }
+  ],
   "workItems.origin.agentLink": [
     {
       "type": 0,
@@ -9675,6 +9693,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チームの作業"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "この業務はすでに閉じています。"
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "この業務を変更する権限がありません。"
     }
   ],
   "workspace.add.accountBody": [

@@ -133,5 +133,11 @@
   "workItems.picker.meBadge": "Vous",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.offline.writeLater": "Disponible une fois connecté",
+  "workItems.create.titleLabel": "Titre",
+  "workItems.create.failed": "Impossible de créer le travail. Réessayez.",
+  "workItems.write.forbidden": "Vous n'avez pas l'autorisation de modifier ce travail.",
+  "workItems.write.closed": "Ce travail est déjà fermé.",
+  "workItems.write.failed": "Impossible d'appliquer la modification. Réessayez."
 }
