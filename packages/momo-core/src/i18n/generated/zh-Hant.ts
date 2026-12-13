@@ -771,6 +771,12 @@ export const catalog: MessageCatalog = {
       "value": "這台 Mac 已註冊為其他帳號或工作區的工作主機。"
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "此工具需要為工作主機登入。請在工作主機專用位置登入。"
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,

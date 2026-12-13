@@ -58,12 +58,25 @@ pub const SIDECAR_NAME: &str = "momo-workd";
 /// (`scripts/desktop/build_workd_sidecar.sh` builds it).
 pub const HELPER_BUNDLE: &str = "Helpers/momo-workd.app";
 
+/// One allowlist row: tool key the server names, workd adapter kind,
+/// executable, fixed arguments (ADR-0188 §8.14 X2).
+pub type AdapterRow = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+);
+
 /// The ACP adapters workd can drive, by the executable name each installs.
 /// Resolved on this Mac's PATH; only the absolute path goes into the config.
-pub const ADAPTERS: &[(&str, &str, &str)] = &[
-    // (tool key the server names, workd adapter kind, executable)
-    ("claude", "claude", "claude-agent-acp"),
-    ("codex", "codex", "codex-acp"),
+/// A row's arguments come from this table alone: `build_config` takes none,
+/// so no webview request, server event or deep link can add any. A tool gets
+/// a row only after its host adapter has passed measurement (ADR-0188 §8.14
+/// X3) — Grok Build and Antigravity have none yet, and the shell still never
+/// runs either (`harness_status.rs` sees them installed only).
+pub const ADAPTERS: &[AdapterRow] = &[
+    ("claude", "claude", "claude-agent-acp", &[]),
+    ("codex", "codex", "codex-acp", &[]),
 ];
 
 /// The folder remote sessions may open until a folder picker lands: a project
@@ -353,7 +366,7 @@ pub fn helper_executable(exe: &Path) -> Option<PathBuf> {
 pub fn find_adapters(search_path: &std::ffi::OsString) -> Vec<AdapterFound> {
     ADAPTERS
         .iter()
-        .map(|(key, _, executable)| {
+        .map(|(key, _, executable, _)| {
             let found = crate::harness_path::find_on_path(executable, search_path);
             AdapterFound {
                 key: key.to_string(),
@@ -405,15 +418,7 @@ pub fn build_config(
     if !(1..=80).contains(&name.chars().count()) {
         return Err("display_name_invalid".to_string());
     }
-    let mut tools = serde_json::Map::new();
-    for (key, kind, _) in ADAPTERS {
-        if let Some(found) = adapters.iter().find(|a| a.key == *key && a.found) {
-            tools.insert(
-                key.to_string(),
-                json!({"adapter": kind, "executable": found.executable}),
-            );
-        }
-    }
+    let tools = allowed_tools(ADAPTERS, adapters);
     if tools.is_empty() {
         return Err("no_acp_adapter".to_string());
     }
@@ -425,6 +430,25 @@ pub fn build_config(
         "working_directory": layout.work_folder,
         "tools": tools,
     }))
+}
+
+/// The config's `tools`: each row of `table` whose adapter was found, with
+/// the row's own fixed arguments (none: no `args` key, as before).
+fn allowed_tools(
+    table: &[AdapterRow],
+    adapters: &[AdapterFound],
+) -> serde_json::Map<String, Value> {
+    let mut tools = serde_json::Map::new();
+    for (key, kind, _, fixed_args) in table {
+        if let Some(found) = adapters.iter().find(|a| a.key == *key && a.found) {
+            let mut line = json!({"adapter": kind, "executable": found.executable});
+            if !fixed_args.is_empty() {
+                line["args"] = json!(fixed_args);
+            }
+            tools.insert(key.to_string(), line);
+        }
+    }
+    tools
 }
 
 fn uuid_shape(raw: &str) -> Option<String> {
@@ -1874,6 +1898,106 @@ mod tests {
             executable: format!("/opt/bin/{key}-acp"),
             found: true,
         }
+    }
+
+    /// ADR-0188 §8.14 X2 · X3 (#7216): the allowlist is Claude and Codex with
+    /// no fixed arguments (workd takes no fixed line for them), and every kind
+    /// is one workd's `AdapterKind` reads. A row for a tool whose host adapter
+    /// has not passed measurement turns this red.
+    #[test]
+    fn the_allowlist_is_claude_and_codex_without_arguments_until_measured() {
+        let none: &[&str] = &[];
+        assert_eq!(
+            ADAPTERS,
+            [
+                ("claude", "claude", "claude-agent-acp", none),
+                ("codex", "codex", "codex-acp", none),
+            ]
+        );
+        let policy = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../server-rust/bins/momo-workd/src/policy.rs"),
+        )
+        .unwrap();
+        let body = policy.split("pub enum AdapterKind {").nth(1).unwrap();
+        let kinds: Vec<String> = body[..body.find('}').unwrap()]
+            .lines()
+            .map(|line| line.trim().trim_end_matches(','))
+            .filter(|line| !line.is_empty() && !line.starts_with("//"))
+            .map(str::to_lowercase)
+            .collect();
+        for (_, kind, _, _) in ADAPTERS {
+            assert!(kinds.contains(&kind.to_string()), "{kind} not in {kinds:?}");
+        }
+    }
+
+    /// The arguments come from the table only: a register request that carries
+    /// `args` or `tools` writes the same config as one that does not
+    /// (negative), and a row's own fixed arguments reach its line (positive).
+    #[test]
+    fn arguments_come_from_the_table_and_never_from_a_request() {
+        let layout = layout(Path::new("/x"));
+        let plain: RegisterRequest = serde_json::from_value(json!({
+            "serverUrl": "https://t.example",
+            "workspaceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+            "displayName": "m",
+            "accessToken": "t",
+        }))
+        .unwrap();
+        let smuggled: RegisterRequest = serde_json::from_value(json!({
+            "serverUrl": "https://t.example",
+            "workspaceId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+            "displayName": "m",
+            "accessToken": "t",
+            "args": ["--always-approve"],
+            "tools": {"claude": {"args": ["--dangerously-skip-permissions"]}},
+        }))
+        .unwrap();
+        let config = |r: &RegisterRequest| {
+            build_config(
+                &layout,
+                &r.server_url,
+                &r.workspace_id,
+                &r.display_name,
+                &[found("claude"), found("codex")],
+            )
+            .unwrap()
+        };
+        assert_eq!(config(&plain), config(&smuggled));
+        let text = config(&smuggled).to_string();
+        assert!(
+            !text.contains("always-approve") && !text.contains("dangerously"),
+            "{text}"
+        );
+        assert!(config(&plain)["tools"]["claude"].get("args").is_none());
+        // The request's shape is closed and only `allowed_tools` writes `args`,
+        // from `ADAPTERS`: a field or a second writer added later turns this red.
+        let src = include_str!("work_host.rs");
+        let code = &src[..src.find("#[cfg(test)]").unwrap()];
+        let body = code.split("pub struct RegisterRequest {").nth(1).unwrap();
+        let fields: Vec<&str> = body[..body.find("\n}").unwrap()]
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("pub "))
+            .map(|line| line.split(':').next().unwrap())
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                "server_url",
+                "workspace_id",
+                "display_name",
+                "access_token",
+                "owner"
+            ]
+        );
+        assert_eq!(code.matches("\"args\"").count(), 1, "one writer of args");
+        assert_eq!(code.matches("allowed_tools(").count(), 2);
+        assert!(code.contains("let tools = allowed_tools(ADAPTERS, adapters);"));
+        // Positive: a (test-only) row with fixed arguments writes exactly them.
+        let row: AdapterRow = ("codex", "codex", "codex-acp", &["--fixed-a", "--fixed-b"]);
+        let tools = allowed_tools(&[row], &[found("codex")]);
+        assert_eq!(tools["codex"]["args"], json!(["--fixed-a", "--fixed-b"]));
+        assert_eq!(tools["codex"]["executable"], "/opt/bin/codex-acp");
     }
 
     #[test]

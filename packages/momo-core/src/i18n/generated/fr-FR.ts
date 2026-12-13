@@ -834,6 +834,12 @@ export const catalog: MessageCatalog = {
       "value": "Ce Mac est enregistré comme hôte de travail d'un autre compte ou espace de travail."
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "Cet outil nécessite une connexion pour votre hôte de travail. Connectez-vous depuis l'emplacement propre à l'hôte de travail."
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,

@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { Bot, Inbox, ListChecks, MessageSquare, Plus } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { WORK_NAV, WORK_PATH } from "@momo/core/features/workbench/workTab";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { AGENTS_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
 import type { DestinationMark, DestinationMarks } from "./sidebarBadge";
@@ -413,13 +414,14 @@ export function WorkspaceRail({
               <RailLink
                 to={WORK_PATH}
                 icon={<ListChecks />}
-                label={WORK_NAV.work}
+                label={WORK_ITEMS_LEDGER_ENABLED ? formatMessage("workItems.nav.title") : WORK_NAV.work}
                 testId="rail-work"
                 current={active === "work"}
-                mark={marks?.mine}
+                // 업무 원장(#7271)이 켜지면 `/work`에 세션의 「응답 필요」 칸이 없어 표지를 달지 않는다(펼친 줄과 같은 판정).
+                mark={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks?.mine}
                 pillLabel={formatMessage("sidebar.rail.sessionsNeedResponse")}
                 // 펼친 줄과 같은 판정(`destinationMarks`)의 문장: 빨간 점(실패)은 실패 문장이다(#5584 r2 H1 (b)).
-                dotLabel={marks?.mine.dotLabel}
+                dotLabel={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks?.mine.dotLabel}
               />
             </ul>
           </nav>
