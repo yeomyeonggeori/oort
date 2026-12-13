@@ -1243,6 +1243,11 @@ ensure_model_vault_internal_auth_key() {
     existing="$(env_value_once MODEL_VAULT_INTERNAL_AUTH_KEY)"
     if [ -n "$existing" ]; then
       validate_model_vault_internal_auth_key "$existing"
+      # #7223: 이미 적힌 값이 마스터 키와 같으면 재시작에서 거절되기 전에 업그레이드 단계에서 먼저 말한다.
+      if [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ] &&
+        [ "$existing" = "$(env_value_once PROVIDER_LINK_MASTER_KEY)" ]; then
+        fail "${ENV_FILE}의 MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다. MODEL_VAULT_INTERNAL_AUTH_KEY 줄을 지우고 다시 실행하면 새 값을 만든다."
+      fi
     fi
     return 0
   fi

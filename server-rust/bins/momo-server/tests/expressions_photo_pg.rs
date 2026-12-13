@@ -3,9 +3,10 @@
 //!
 //! Real axum app, real PG18, the NOBYPASSRLS runtime role, two tenants. The image model is a fake
 //! OpenAI on 127.0.0.1 driven through the **production** guarded client (`GuardedImageModel`), so
-//! what is proved here is the whole path: the team key opened from `provider_link`, the photo
-//! prepared in the isolated decoder, the one outbound request, and the picture decoded again in
-//! the isolated decoder before it is a draft. No real provider, key or person's photo is used.
+//! what is proved here is the whole path: the API (given no master key) asking the worker's real
+//! internal model vault door (#7223), the door opening the team key from `provider_link` as the
+//! worker role, the photo prepared in the isolated decoder, the one outbound request made by the
+//! door, and the picture decoded again in the isolated decoder before it is a draft. No real provider, key or person's photo is used.
 //!
 //! DATABASE_URL=<dedicated DB> cargo test -p momo-server --test expressions_photo_pg \
 //!   -- --ignored --test-threads=1
@@ -15,18 +16,26 @@
 #[path = "common/expression_children.rs"]
 mod expression_children;
 
+use base64::prelude::{Engine as _, BASE64_STANDARD};
 use futures::future::BoxFuture;
+use momo_agent_worker::vault_seal_door::{
+    build_vault_seal_router, PhotoDoorDeps, VaultSealDoorState,
+};
 use momo_db::sqlx::{
     self,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use momo_db::PgPool;
 use momo_expressions::{self as e, Actor, PHOTO_PROMPTS};
-use momo_image_model::{GuardedImageModel, ImageModelConfig, ImageModelTarget, ImageProvider};
+use momo_image_model::{GuardedImageModel, ImageModelConfig, ImageProvider};
+use momo_provider_probe::{
+    HttpModelVaultSealClient, ModelVaultSealClient, SealClientError, DEFAULT_VAULT_PHOTO_TIMEOUT,
+};
 use momo_server::config::{RateLimitConfig, RealtimeSettings, SettingsConfig};
 use momo_server::error::ApiError;
-use momo_server::routes::expression_photo::{SealedLink, TeamKeySource};
+use momo_server::routes::expression_photo::{PhotoModel, SealedLink, TeamKeySource};
 use momo_server::{build_app, AppState};
+use momo_settings::{ModelVaultConfig, ModelVaultPhotoRequest, PhotoDoorOp, ProviderConfig};
 use serde_json::{json, Value};
 use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -37,6 +46,9 @@ use uuid::Uuid;
 
 const SECRET: &str = "expression-photo-conformance-only";
 const MASTER: &str = "photo-test-master-key-0001";
+/// The internal door's own key (#7223): the API holds this, never `MASTER`.
+const DOOR_KEY: &str = "photo-door-internal-auth-key-7223-0123456789";
+const INSTALLATION: &str = "inst-photo-door-7223";
 const KEY: &str = "sk-photo-team-key-0123456789";
 const ECHO: &str = "provider-said-something-private";
 const LOCATION: &[u8] = b"GPS-37.5665N-126.9780E-MEMBER-HOME";
@@ -294,7 +306,56 @@ struct World {
     fake: Fake,
     /// How many times the route opened the team key for a request (see [`CountingKeys`]).
     key_reads: Arc<AtomicUsize>,
+    /// The worker's internal model vault door, which alone holds `MASTER` (#7223).
+    door: Arc<HttpModelVaultSealClient>,
+    door_stop: Arc<tokio::sync::Notify>,
+    door_task: tokio::task::JoinHandle<()>,
+    images: Arc<ImageModelConfig>,
     _server: tokio::task::JoinHandle<()>,
+}
+
+/// The worker's door, holding the master key and the image client; the API is given only its
+/// address and its own internal key.
+async fn spawn_door(
+    client: Arc<GuardedImageModel>,
+    images: Arc<ImageModelConfig>,
+) -> (
+    Arc<HttpModelVaultSealClient>,
+    Arc<tokio::sync::Notify>,
+    tokio::task::JoinHandle<()>,
+) {
+    let state = VaultSealDoorState::new(
+        momo_test_support::momo_worker_pool().await,
+        Some(MASTER.into()),
+        vault_config(),
+        Some(DOOR_KEY.into()),
+    )
+    .with_photo(PhotoDoorDeps {
+        client,
+        images,
+        env_provider: ProviderConfig::default(),
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let router = build_vault_seal_router(state);
+    let stop = Arc::new(tokio::sync::Notify::new());
+    let stopped = stop.clone();
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(listener, router)
+            .with_graceful_shutdown(async move { stopped.notified().await })
+            .await;
+    });
+    let door =
+        HttpModelVaultSealClient::new(&origin, INSTALLATION, DOOR_KEY, DEFAULT_VAULT_PHOTO_TIMEOUT)
+            .unwrap();
+    (Arc::new(door), stop, task)
+}
+
+fn vault_config() -> ModelVaultConfig {
+    ModelVaultConfig {
+        installation_id: Some(INSTALLATION.into()),
+        ..ModelVaultConfig::default()
+    }
 }
 
 /// The production key source, with a count of its openings.
@@ -305,7 +366,7 @@ impl TeamKeySource for CountingKeys {
         &'a self,
         state: &'a AppState,
         workspace: Uuid,
-    ) -> BoxFuture<'a, Result<Option<ImageModelTarget>, ApiError>> {
+    ) -> BoxFuture<'a, Result<Option<PhotoModel>, ApiError>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         SealedLink.open(state, workspace)
     }
@@ -450,11 +511,12 @@ async fn boot_all(
             .unwrap();
     assert!(!superuser && !bypass, "momo_app must be a plain role");
     let fake = Fake::start().await;
-    let config = tune(ImageModelConfig::default().with_test_host(
+    let config = Arc::new(tune(ImageModelConfig::default().with_test_host(
         &fake.authority,
         ImageProvider::OpenAi,
         &format!("http://{}/v1", fake.authority),
-    ));
+    )));
+    let (door, door_stop, door_task) = spawn_door(quick_client(deadline), config.clone()).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let archive = Arc::new(momo_drive::StubDriveArchive::new(&base));
@@ -465,11 +527,13 @@ async fn boot_all(
         "ws://localhost:8000/connection/websocket".to_string(),
     )
     .with_drive(archive)
+    // #7223: the API is given no master key; only the door opens the team key.
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(MASTER.into()),
+        provider_link_master_key: None,
         ..SettingsConfig::default()
     })
-    .with_image_model(quick_client(deadline), config)
+    .with_model_vault(vault_config())
+    .with_model_vault_sealer(door.clone())
     .with_team_keys(Arc::new(CountingKeys(key_reads.clone())))
     .with_rate_limit(RateLimitConfig {
         photo_draft_per_member_limit: photo_starts_per_window,
@@ -538,6 +602,10 @@ async fn boot_all(
         base,
         fake,
         key_reads,
+        door,
+        door_stop,
+        door_task,
+        images: config,
         _server: server,
     };
     // `provider_link` is instance-global and this DB outlives the test: start from none.
@@ -2521,4 +2589,116 @@ async fn post_photo(
     .send()
     .await
     .unwrap()
+}
+
+/// #7223 (ADR-0228 D4 금1 ②-2b): the API holds no master key and never calls the provider. The
+/// worker's door opens the team key, checks the agreed company again right before it connects and
+/// makes the one call; a destination that is an inside address when the door connects gets
+/// nothing, and a door that is down is a closed answer that costs no call.
+#[tokio::test]
+#[ignore = "real PG; security-nightly workspace ignored pass"]
+async fn the_door_alone_opens_the_key_checks_the_company_again_and_a_downed_door_costs_no_call() {
+    let w = boot().await;
+    w.connect_fake().await;
+    let logs = Logs::default();
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .with_writer({
+                let logs = logs.clone();
+                move || logs.clone()
+            })
+            .finish(),
+    );
+    w.fake.say(Reply::Picture(drawn_caricature()));
+    let photo = photo_from_home();
+    let draw = |provider: &str| ModelVaultPhotoRequest {
+        installation_id: INSTALLATION.into(),
+        workspace_id: w.ws,
+        op: PhotoDoorOp::Draw {
+            acknowledged_provider: provider.into(),
+            branch: "caricature".into(),
+            safety_id: "oort-door-test-7223".into(),
+            photo_mime: "image/jpeg".into(),
+            photo_base64: BASE64_STANDARD.encode(&photo),
+        },
+    };
+    let code_of = |error: SealClientError| match error {
+        SealClientError::WorkerRefused { code, message, .. } => {
+            for secret in [KEY, MASTER] {
+                assert!(!message.contains(secret) && !code.contains(secret));
+            }
+            code
+        }
+        other => panic!("the door answered with a closed code, not {other:?}"),
+    };
+    // Asked for a company the member did not agree to, the door sends nothing.
+    let refused = w.door.photo(&draw("gemini")).await.unwrap_err();
+    assert_eq!(code_of(refused), "image_model_changed");
+    assert_eq!(w.fake.count(), 0, "an unagreed company costs no call");
+    // The agreed company: exactly one call, made by the door with the key it opened.
+    let drawn = w
+        .door
+        .photo(&draw("openai"))
+        .await
+        .expect("the agreed company draws");
+    assert_eq!(drawn.provider.as_deref(), Some("openai"));
+    assert!(drawn.picture_base64.is_some());
+    assert_eq!(w.fake.count(), 1, "one call");
+    let seen = w.fake.last();
+    let presented = seen.headers.get("authorization").unwrap().to_str().unwrap();
+    assert!(presented.ends_with(KEY), "the door presented the team key");
+
+    // The same company, but the door's guard sees an inside address when it connects: nothing.
+    let strict = Arc::new(GuardedImageModel::new(
+        momo_settings::EgressPolicy::default(),
+        Duration::from_secs(5),
+    ));
+    let (inside, inside_stop, _inside_task) = spawn_door(strict, w.images.clone()).await;
+    let blocked = inside.photo(&draw("openai")).await.unwrap_err();
+    assert_eq!(code_of(blocked), "image_model_egress");
+    assert_eq!(w.fake.count(), 0, "an inside address costs no call");
+    inside_stop.notify_one();
+
+    // Through the API, which was given no master key: the photo becomes a draft, one call.
+    let base = w.meta("caricature", &unique("door"));
+    let made = w.json(w.photo(&w.member, &base, &photo).await, 201).await;
+    assert!(made["draft"]["draftId"].is_string(), "{made}");
+    assert_eq!(w.fake.count(), 1);
+    w.fake.forget();
+
+    // The door goes down: both requests are closed, nothing is sent and nothing is stored.
+    w.door_stop.notify_one();
+    for _ in 0..200 {
+        if w.door_task.is_finished() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(w.door_task.is_finished(), "the door stopped");
+    let drafts_before = w.drafts_of(&w.member).await;
+    for response in [
+        w.model(&w.member).await,
+        w.photo(&w.member, &w.meta("caricature", &unique("down")), &photo)
+            .await,
+    ] {
+        assert_eq!(response.status().as_u16(), 503);
+        let text = response.text().await.unwrap();
+        assert!(text.contains("model_vault_sealer_unavailable"), "{text}");
+        for secret in [KEY, MASTER] {
+            assert!(!text.contains(secret), "a secret in the answer: {text}");
+        }
+    }
+    assert_eq!(w.fake.count(), 0, "a downed door costs no call");
+    assert_eq!(w.drafts_of(&w.member).await, drafts_before);
+    // The logs of the API and the door: the refusals are there, the key and the master are not.
+    let written = logs.text();
+    assert!(
+        written.contains("image model request did not produce a picture"),
+        "the capture sees the door's refusal"
+    );
+    for secret in [KEY, MASTER] {
+        assert!(!written.contains(secret), "a secret in the logs");
+    }
 }

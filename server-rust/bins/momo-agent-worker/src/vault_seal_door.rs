@@ -27,21 +27,28 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
+use base64::prelude::{Engine as _, BASE64_STANDARD};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::PgPool;
+use momo_image_model::{
+    Branch, GenerateRequest, GuardedImageModel, ImageModelClient, ImageModelConfig,
+    ImageModelError, ImageProvider, Photo,
+};
 use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
     issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
     last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, redacted_endpoint_label,
     replace_chain_entries, same_origin, seal_bearer, seal_v2, sign_seal_response,
-    upsert_link_envelope, upsert_link_with_id, verify_seal_request, ChainWriteEntry, IssueOutcome,
-    LinkCredential, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
-    ModelOpenError, ModelVaultBinding, ModelVaultConfig, ModelVaultSealRequest,
-    ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope,
-    PersonalLinkInfo, ProviderFormat, ProviderMode, SealAuthError, SealErrorBody, SealPayload,
-    SealRequestAuthHeaders, SealValidationError, SealedCredentialRef, SealedModelEnvelope,
-    SealedPersonalAssignedResult, SealedTeamChainEntryProjection, SealedTeamChainResult,
-    SealedTeamHeadProjection, SealedTeamPrimaryResult, MODEL_ENVELOPE_VERSION_V2,
+    upsert_link_envelope, upsert_link_with_id, verify_seal_request, ChainWriteEntry, EgressPolicy,
+    IssueOutcome, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
+    ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
+    ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultSealRequest, ModelVaultSealResponse,
+    NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo,
+    PhotoDoorOp, ProviderConfig, ProviderFormat, ProviderMode, SealAuthError, SealErrorBody,
+    SealPayload, SealRequestAuthHeaders, SealValidationError, SealedCredentialRef,
+    SealedModelEnvelope, SealedPersonalAssignedResult, SealedTeamChainEntryProjection,
+    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult,
+    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
     MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH,
     PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER,
     VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER,
@@ -50,6 +57,8 @@ use momo_settings::{
 };
 use serde_json::json;
 use tokio::net::TcpListener;
+
+use crate::photo_keys::{read_photo_target, PhotoKeyError};
 use uuid::Uuid;
 
 const MAX_REPLAY_ENTRIES: usize = 4096;
@@ -65,6 +74,31 @@ pub struct VaultSealDoorState {
     on_primary_updated: Option<Arc<dyn Fn() + Send + Sync>>,
     seal_count: Arc<AtomicUsize>,
     now_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
+    photo: PhotoDoorDeps,
+}
+
+/// What the photo operation needs besides the vault (#7223): the guarded image client, which
+/// companies and models it may draw with, and the environment trio the head falls back to.
+#[derive(Clone)]
+pub struct PhotoDoorDeps {
+    pub client: Arc<dyn ImageModelClient>,
+    pub images: Arc<ImageModelConfig>,
+    pub env_provider: ProviderConfig,
+}
+
+impl Default for PhotoDoorDeps {
+    /// The strict egress policy and the default models: a door nobody configured still never
+    /// reaches an internal address.
+    fn default() -> Self {
+        PhotoDoorDeps {
+            client: Arc::new(GuardedImageModel::new(
+                EgressPolicy::default(),
+                momo_image_model::DEFAULT_DEADLINE,
+            )),
+            images: Arc::new(ImageModelConfig::default()),
+            env_provider: ProviderConfig::default(),
+        }
+    }
 }
 
 impl fmt::Debug for VaultSealDoorState {
@@ -100,7 +134,14 @@ impl VaultSealDoorState {
             on_primary_updated: None,
             seal_count: Arc::new(AtomicUsize::new(0)),
             now_fn: Arc::new(|| chrono::Utc::now().timestamp()),
+            photo: PhotoDoorDeps::default(),
         }
+    }
+
+    /// The image client, models and environment trio the photo operation uses (#7223).
+    pub fn with_photo(mut self, photo: PhotoDoorDeps) -> Self {
+        self.photo = photo;
+        self
     }
 
     pub fn with_on_primary_updated(mut self, callback: Arc<dyn Fn() + Send + Sync>) -> Self {
@@ -151,8 +192,14 @@ impl VaultSealDoorState {
 /// Build the internal-only Axum router for model vault sealing.
 pub fn build_vault_seal_router(state: VaultSealDoorState) -> Router {
     Router::new()
-        .route(MODEL_VAULT_SEAL_PATH, post(handle_seal))
-        .layer(DefaultBodyLimit::max(MODEL_VAULT_SEAL_MAX_BODY_BYTES))
+        .route(
+            MODEL_VAULT_SEAL_PATH,
+            post(handle_seal).layer(DefaultBodyLimit::max(MODEL_VAULT_SEAL_MAX_BODY_BYTES)),
+        )
+        .route(
+            MODEL_VAULT_PHOTO_PATH,
+            post(handle_photo).layer(DefaultBodyLimit::max(MODEL_VAULT_PHOTO_MAX_BODY_BYTES)),
+        )
         .with_state(state)
 }
 
@@ -288,39 +335,52 @@ fn extract_request_auth(headers: &HeaderMap) -> Result<SealRequestAuthHeaders, S
     })
 }
 
-async fn handle_seal(
-    State(state): State<VaultSealDoorState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
+/// A request the door has authenticated: its key, installation, nonce and the time it was read.
+struct Authenticated<'a> {
+    auth_key: &'a str,
+    installation_id: &'a str,
+    nonce: String,
+    now_secs: i64,
+}
+
+/// Internal authentication, freshness, nonce replay and installation for `path`, before a byte of
+/// the body is decoded. Shared by the seal and the photo operations. The refusal is the response
+/// itself, sent as is.
+#[allow(clippy::result_large_err)]
+fn authenticate<'a>(
+    state: &'a VaultSealDoorState,
+    headers: &HeaderMap,
+    body: &[u8],
+    path: &str,
+) -> Result<Authenticated<'a>, Response> {
     let Some(auth_key) = state.internal_auth_key.as_deref() else {
-        return unsigned_error(
+        return Err(unsigned_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "model_vault_sealer_unavailable",
             "internal model vault seal authentication key is not configured",
-        );
+        ));
     };
     let Some(expected_inst) = state.model_vault.installation_id.as_deref() else {
-        return unsigned_error(
+        return Err(unsigned_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "model_vault_installation_id_required",
             "MOMO_INSTANCE_ID is required for model vault sealing",
-        );
+        ));
     };
 
     let now_secs = (state.now_fn)();
-    let auth_headers = match extract_request_auth(&headers) {
+    let auth_headers = match extract_request_auth(headers) {
         Ok(parsed) => parsed,
         Err(err) => {
             tracing::warn!(
                 reason = err.code(),
                 "rejected unauthenticated internal seal request"
             );
-            return unsigned_error(
+            return Err(unsigned_error(
                 StatusCode::UNAUTHORIZED,
                 err.code(),
                 "internal authentication required",
-            );
+            ));
         }
     };
 
@@ -328,9 +388,9 @@ async fn handle_seal(
         auth_key,
         expected_inst,
         "POST",
-        MODEL_VAULT_SEAL_PATH,
+        path,
         &auth_headers,
-        &body,
+        body,
         now_secs,
     ) {
         let status = match err {
@@ -341,7 +401,11 @@ async fn handle_seal(
             reason = err.code(),
             "rejected internal seal request authentication"
         );
-        return unsigned_error(status, err.code(), "internal authentication rejected");
+        return Err(unsigned_error(
+            status,
+            err.code(),
+            "internal authentication rejected",
+        ));
     }
 
     if !state.record_nonce(&auth_headers.nonce, auth_headers.expires_at_secs, now_secs) {
@@ -349,14 +413,34 @@ async fn handle_seal(
             reason = "replayed_internal_auth",
             "rejected replayed internal seal nonce"
         );
-        return unsigned_error(
+        return Err(unsigned_error(
             StatusCode::UNAUTHORIZED,
             SealAuthError::ReplayedNonce.code(),
             "internal seal request nonce already used",
-        );
+        ));
     }
 
-    let req_nonce = auth_headers.nonce.as_str();
+    Ok(Authenticated {
+        auth_key,
+        installation_id: expected_inst,
+        nonce: auth_headers.nonce,
+        now_secs,
+    })
+}
+
+async fn handle_seal(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_SEAL_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let auth_key = authenticated.auth_key;
+    let expected_inst = authenticated.installation_id;
+    let now_secs = authenticated.now_secs;
+    let req_nonce = authenticated.nonce.as_str();
 
     // Closed JSON decode: never reflect serde error details (could echo secret fragments).
     let request: ModelVaultSealRequest = match serde_json::from_slice(&body) {
@@ -512,6 +596,174 @@ async fn handle_seal(
             reply_now,
             err_body,
         ),
+    }
+}
+
+/// The photo-emoji operation (#7223). The API has already checked who may ask and that the member
+/// agreed to the company the key reaches; this door opens the team key itself, checks that
+/// agreement again right before it connects, and makes the one call through the guarded client,
+/// whose egress check runs on the address it actually connects to. What goes back is the company,
+/// the model name and the picture: never a key, a photo or a word the provider wrote.
+async fn handle_photo(
+    State(state): State<VaultSealDoorState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let authenticated = match authenticate(&state, &headers, &body, MODEL_VAULT_PHOTO_PATH) {
+        Ok(authenticated) => authenticated,
+        Err(refused) => return refused,
+    };
+    let refuse = |status: StatusCode, code: &str, message: &str| {
+        signed_error(
+            status,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            SealErrorBody {
+                code: code.to_string(),
+                message: message.to_string(),
+                position: None,
+                from: None,
+                to: None,
+            },
+        )
+    };
+    let answer = |answer: ModelVaultPhotoResponse| match serde_json::to_vec(&answer) {
+        Ok(bytes) => signed_json_response(
+            StatusCode::OK,
+            authenticated.auth_key,
+            authenticated.installation_id,
+            &authenticated.nonce,
+            (state.now_fn)(),
+            bytes,
+        ),
+        Err(_) => refuse(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_photo_error",
+            "failed to encode photo response",
+        ),
+    };
+    let invalid = || {
+        refuse(
+            StatusCode::BAD_REQUEST,
+            "invalid_photo_request",
+            "invalid internal photo request payload",
+        )
+    };
+    // Closed decode: never reflect serde error details.
+    let Ok(request) = serde_json::from_slice::<ModelVaultPhotoRequest>(&body) else {
+        return invalid();
+    };
+    if request.installation_id != authenticated.installation_id {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "installation_id_mismatch",
+            "installation identifier does not match",
+        );
+    }
+    if request.workspace_id.is_nil() {
+        return invalid();
+    }
+    let target = match read_photo_target(
+        &state.pool,
+        state.provider_link_master_key.as_deref(),
+        &state.model_vault,
+        &state.photo.env_provider,
+        &state.photo.images,
+    )
+    .await
+    {
+        Ok(target) => target,
+        Err(PhotoKeyError::Closed) => {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_closed",
+                "model vault envelope is closed",
+            )
+        }
+        Err(PhotoKeyError::Read) => {
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "model_vault_read_failed",
+                "model vault could not be read",
+            )
+        }
+    };
+    let PhotoDoorOp::Draw {
+        acknowledged_provider,
+        branch,
+        safety_id,
+        photo_mime,
+        photo_base64,
+    } = request.op
+    else {
+        return answer(ModelVaultPhotoResponse {
+            provider: target.as_ref().map(|t| t.provider.as_str().to_string()),
+            model: target.map(|t| t.model),
+            picture_base64: None,
+            asked_transparent: false,
+        });
+    };
+    let Some(target) = target else {
+        return refuse(
+            StatusCode::CONFLICT,
+            "image_model_unavailable",
+            "no image model is connected",
+        );
+    };
+    // The agreement is to a named company, checked again here, right before the one connection.
+    if ImageProvider::from_label(&acknowledged_provider) != Some(target.provider) {
+        return refuse(
+            StatusCode::CONFLICT,
+            "image_model_changed",
+            "the connected image model changed",
+        );
+    }
+    let (Some(branch), Some(mime), Ok(photo)) = (
+        Branch::from_label(&branch),
+        ["image/png", "image/jpeg"]
+            .into_iter()
+            .find(|known| *known == photo_mime),
+        BASE64_STANDARD.decode(photo_base64.as_bytes()),
+    ) else {
+        return invalid();
+    };
+    let drawn = state
+        .photo
+        .client
+        .generate(GenerateRequest {
+            target: &target,
+            photo: Photo {
+                bytes: &photo,
+                mime,
+            },
+            branch,
+            safety_id: Some(&safety_id),
+        })
+        .await;
+    match drawn {
+        Ok(generated) => answer(ModelVaultPhotoResponse {
+            provider: Some(target.provider.as_str().to_string()),
+            model: Some(target.model.clone()),
+            picture_base64: Some(BASE64_STANDARD.encode(&generated.bytes)),
+            asked_transparent: generated.asked_transparent,
+        }),
+        Err(error) => {
+            let code = match error {
+                ImageModelError::Denied => "image_model_denied",
+                ImageModelError::Refused => "image_model_refused",
+                ImageModelError::TimedOut => "image_model_timeout",
+                ImageModelError::TooLarge => "image_model_too_large",
+                ImageModelError::Egress => "image_model_egress",
+                ImageModelError::Failed => "image_model_failed",
+            };
+            refuse(
+                StatusCode::BAD_GATEWAY,
+                code,
+                "the image model did not produce a picture",
+            )
+        }
     }
 }
 

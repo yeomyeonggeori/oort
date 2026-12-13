@@ -22,12 +22,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use momo_settings::{
     generate_seal_nonce, parse_internal_auth_key, parse_seal_origin, sign_seal_request,
-    verify_seal_response, ModelVaultSealRequest, ModelVaultSealResponse, SealErrorBody,
-    SealResponseAuthHeaders, MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS,
-    MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES, MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER,
-    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER,
-    VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER,
-    VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+    verify_seal_response, ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultSealRequest,
+    ModelVaultSealResponse, SealErrorBody, SealResponseAuthHeaders,
+    MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
+    MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
+    MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
+    VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER,
+    VAULT_SEAL_TS_HEADER,
 };
 
 /// Default HTTP timeout for one internal seal RPC to `momo-agent-worker`.
@@ -120,7 +122,17 @@ pub trait ModelVaultSealClient: Send + Sync {
         &self,
         request: &ModelVaultSealRequest,
     ) -> Result<ModelVaultSealResponse, SealClientError>;
+
+    /// The photo-emoji operation (#7223): the worker opens the team key and makes the one call.
+    async fn photo(
+        &self,
+        request: &ModelVaultPhotoRequest,
+    ) -> Result<ModelVaultPhotoResponse, SealClientError>;
 }
+
+/// A photo call waits for the image model (`momo_image_model::DEFAULT_DEADLINE`, 120 s) and a
+/// little more; the seal client's own timeout is not used for it.
+pub const DEFAULT_VAULT_PHOTO_TIMEOUT: Duration = Duration::from_secs(135);
 
 /// Production HTTP client speaking the mutually-authenticated internal seal
 /// protocol to `momo-agent-worker`.
@@ -182,12 +194,13 @@ fn unix_now_secs() -> Result<i64, SealClientError> {
 
 async fn read_capped_response(
     response: &mut reqwest::Response,
+    cap: usize,
 ) -> Result<Vec<u8>, SealClientError> {
     let mut body = Vec::new();
     loop {
         match response.chunk().await {
             Ok(Some(chunk)) => {
-                if body.len() + chunk.len() > MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES {
+                if body.len() + chunk.len() > cap {
                     return Err(SealClientError::BadResponse);
                 }
                 body.extend_from_slice(&chunk);
@@ -230,7 +243,7 @@ fn extract_response_auth_headers(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn parse_and_verify_seal_response(
+fn parse_and_verify_seal_response<T: serde::de::DeserializeOwned>(
     auth_key: &str,
     expected_installation_id: &str,
     expected_nonce: &str,
@@ -239,7 +252,7 @@ fn parse_and_verify_seal_response(
     headers: &reqwest::header::HeaderMap,
     res_body: &[u8],
     verify_now: i64,
-) -> Result<ModelVaultSealResponse, SealClientError> {
+) -> Result<T, SealClientError> {
     let res_auth_valid = extract_response_auth_headers(headers).is_some_and(|res_headers| {
         verify_seal_response(
             auth_key,
@@ -261,8 +274,7 @@ fn parse_and_verify_seal_response(
             );
             return Err(SealClientError::ResponseAuthFailed);
         }
-        return serde_json::from_slice::<ModelVaultSealResponse>(res_body)
-            .map_err(|_| SealClientError::BadResponse);
+        return serde_json::from_slice::<T>(res_body).map_err(|_| SealClientError::BadResponse);
     }
 
     if res_auth_valid {
@@ -307,29 +319,31 @@ fn parse_and_verify_seal_response(
     Err(SealClientError::ResponseAuthFailed)
 }
 
-#[async_trait]
-impl ModelVaultSealClient for HttpModelVaultSealClient {
-    async fn seal(
+impl HttpModelVaultSealClient {
+    /// One signed exchange on `path`: sign the body, send it, read at most `cap` bytes back and
+    /// verify the worker's signature before anything in the answer is believed.
+    async fn exchange<T: serde::de::DeserializeOwned>(
         &self,
-        request: &ModelVaultSealRequest,
-    ) -> Result<ModelVaultSealResponse, SealClientError> {
-        let body_bytes =
-            serde_json::to_vec(request).map_err(|_| SealClientError::RequestPrepFailed)?;
+        path: &str,
+        body_bytes: Vec<u8>,
+        timeout: Option<Duration>,
+        cap: usize,
+    ) -> Result<T, SealClientError> {
         let nonce = generate_seal_nonce().map_err(|_| SealClientError::RequestPrepFailed)?;
         let now = unix_now_secs()?;
         let expires_at = now.saturating_add(MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS);
         let auth = sign_seal_request(
             self.auth_key.as_str(),
             "POST",
-            MODEL_VAULT_SEAL_PATH,
+            path,
             now,
             expires_at,
             &nonce,
             &self.installation_id,
             &body_bytes,
         );
-        let url = format!("{}{}", self.origin, MODEL_VAULT_SEAL_PATH);
-        let mut response = self
+        let url = format!("{}{}", self.origin, path);
+        let mut builder = self
             .http
             .post(&url)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
@@ -338,20 +352,21 @@ impl ModelVaultSealClient for HttpModelVaultSealClient {
             .header(VAULT_SEAL_NONCE_HEADER, &auth.nonce)
             .header(VAULT_SEAL_INSTANCE_HEADER, &auth.installation_id)
             .header(VAULT_SEAL_SIG_HEADER, &auth.signature_hex)
-            .body(body_bytes)
-            .send()
-            .await
-            .map_err(|_| {
-                tracing::error!(
-                    origin = %self.origin,
-                    "internal model vault seal request failed to reach worker"
-                );
-                SealClientError::Unreachable
-            })?;
+            .body(body_bytes);
+        if let Some(timeout) = timeout {
+            builder = builder.timeout(timeout);
+        }
+        let mut response = builder.send().await.map_err(|_| {
+            tracing::error!(
+                origin = %self.origin,
+                "internal model vault seal request failed to reach worker"
+            );
+            SealClientError::Unreachable
+        })?;
 
         let status = response.status().as_u16();
         let headers = response.headers().clone();
-        let res_body = read_capped_response(&mut response).await?;
+        let res_body = read_capped_response(&mut response, cap).await?;
         let verify_now = unix_now_secs()?;
 
         parse_and_verify_seal_response(
@@ -364,6 +379,39 @@ impl ModelVaultSealClient for HttpModelVaultSealClient {
             &res_body,
             verify_now,
         )
+    }
+}
+
+#[async_trait]
+impl ModelVaultSealClient for HttpModelVaultSealClient {
+    async fn seal(
+        &self,
+        request: &ModelVaultSealRequest,
+    ) -> Result<ModelVaultSealResponse, SealClientError> {
+        let body_bytes =
+            serde_json::to_vec(request).map_err(|_| SealClientError::RequestPrepFailed)?;
+        self.exchange(
+            MODEL_VAULT_SEAL_PATH,
+            body_bytes,
+            None,
+            MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
+        )
+        .await
+    }
+
+    async fn photo(
+        &self,
+        request: &ModelVaultPhotoRequest,
+    ) -> Result<ModelVaultPhotoResponse, SealClientError> {
+        let body_bytes =
+            serde_json::to_vec(request).map_err(|_| SealClientError::RequestPrepFailed)?;
+        self.exchange(
+            MODEL_VAULT_PHOTO_PATH,
+            body_bytes,
+            Some(DEFAULT_VAULT_PHOTO_TIMEOUT),
+            MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES,
+        )
+        .await
     }
 }
 
@@ -554,7 +602,7 @@ mod tests {
         let valid_headers = make_headers(sign_seal_response(
             AUTH_KEY, 200, now, nonce, INST_ID, &ok_body,
         ));
-        let parsed = parse_and_verify_seal_response(
+        let parsed = parse_and_verify_seal_response::<ModelVaultSealResponse>(
             AUTH_KEY,
             INST_ID,
             nonce,
@@ -590,7 +638,7 @@ mod tests {
                 &ok_body,
             )),
         ] {
-            let err = parse_and_verify_seal_response(
+            let err = parse_and_verify_seal_response::<ModelVaultSealResponse>(
                 AUTH_KEY,
                 INST_ID,
                 nonce,
@@ -616,7 +664,7 @@ mod tests {
         let signed_409 = make_headers(sign_seal_response(
             AUTH_KEY, 409, now, nonce, INST_ID, &err_body,
         ));
-        let err = parse_and_verify_seal_response(
+        let err = parse_and_verify_seal_response::<ModelVaultSealResponse>(
             AUTH_KEY,
             INST_ID,
             nonce,
@@ -641,7 +689,7 @@ mod tests {
 
         // 4. Unauthenticated 401 -> Unauthorized; 403 installation_id_mismatch -> InstallationMismatch.
         assert_eq!(
-            parse_and_verify_seal_response(
+            parse_and_verify_seal_response::<ModelVaultSealResponse>(
                 AUTH_KEY,
                 INST_ID,
                 nonce,
@@ -663,7 +711,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(
-            parse_and_verify_seal_response(
+            parse_and_verify_seal_response::<ModelVaultSealResponse>(
                 AUTH_KEY,
                 INST_ID,
                 nonce,
