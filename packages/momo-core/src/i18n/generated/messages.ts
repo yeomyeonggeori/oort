@@ -3429,8 +3429,8 @@ export const messageKeys = [
   "myTools.hub.overviewTab",
   "myTools.hub.toolsTab",
   "myTools.hub.topTabsLabel",
-  "myTools.installOnly.geminiDetail",
-  "myTools.installOnly.geminiGuide",
+  "myTools.installOnly.antigravityDetail",
+  "myTools.installOnly.antigravityGuide",
   "myTools.installOnly.grokDetail",
   "myTools.installOnly.grokGuide",
   "myTools.installOnly.openFailed",
@@ -3525,8 +3525,8 @@ export const messageKeys = [
   "myTools.status.needsCheck",
   "myTools.status.notInstalled",
   "myTools.status.reauth",
-  "myTools.tool.geminiMark",
-  "myTools.tool.geminiName",
+  "myTools.tool.antigravityMark",
+  "myTools.tool.antigravityName",
   "myTools.tool.grokMark",
   "myTools.tool.grokName",
   "myTools.web.getApp",
@@ -11370,8 +11370,8 @@ export const argumentSpecs = {
   "myTools.hub.overviewTab": {},
   "myTools.hub.toolsTab": {},
   "myTools.hub.topTabsLabel": {},
-  "myTools.installOnly.geminiDetail": {},
-  "myTools.installOnly.geminiGuide": {},
+  "myTools.installOnly.antigravityDetail": {},
+  "myTools.installOnly.antigravityGuide": {},
   "myTools.installOnly.grokDetail": {},
   "myTools.installOnly.grokGuide": {},
   "myTools.installOnly.openFailed": {},
@@ -11487,8 +11487,8 @@ export const argumentSpecs = {
   "myTools.status.needsCheck": {},
   "myTools.status.notInstalled": {},
   "myTools.status.reauth": {},
-  "myTools.tool.geminiMark": {},
-  "myTools.tool.geminiName": {},
+  "myTools.tool.antigravityMark": {},
+  "myTools.tool.antigravityName": {},
   "myTools.tool.grokMark": {},
   "myTools.tool.grokName": {},
   "myTools.web.getApp": {},
@@ -19310,8 +19310,8 @@ export interface MessageArgs {
   "myTools.hub.overviewTab": Record<string, never>;
   "myTools.hub.toolsTab": Record<string, never>;
   "myTools.hub.topTabsLabel": Record<string, never>;
-  "myTools.installOnly.geminiDetail": Record<string, never>;
-  "myTools.installOnly.geminiGuide": Record<string, never>;
+  "myTools.installOnly.antigravityDetail": Record<string, never>;
+  "myTools.installOnly.antigravityGuide": Record<string, never>;
   "myTools.installOnly.grokDetail": Record<string, never>;
   "myTools.installOnly.grokGuide": Record<string, never>;
   "myTools.installOnly.openFailed": Record<string, never>;
@@ -19406,8 +19406,8 @@ export interface MessageArgs {
   "myTools.status.needsCheck": Record<string, never>;
   "myTools.status.notInstalled": Record<string, never>;
   "myTools.status.reauth": Record<string, never>;
-  "myTools.tool.geminiMark": Record<string, never>;
-  "myTools.tool.geminiName": Record<string, never>;
+  "myTools.tool.antigravityMark": Record<string, never>;
+  "myTools.tool.antigravityName": Record<string, never>;
   "myTools.tool.grokMark": Record<string, never>;
   "myTools.tool.grokName": Record<string, never>;
   "myTools.web.getApp": Record<string, never>;

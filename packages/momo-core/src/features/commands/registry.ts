@@ -495,7 +495,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     titleKey: "onboarding.localAgent.title",
     group: "settings",
     kind: "navigate",
-    keywords: ["claude", "codex", "grok", "gemini", "local", "cli"],
+    keywords: ["claude", "codex", "grok", "antigravity", "local", "cli"],
     icon: "ai-connect",
     testId: "switcher-local-agent",
     available: always,
