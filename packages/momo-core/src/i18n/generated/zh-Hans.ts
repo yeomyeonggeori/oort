@@ -8160,6 +8160,12 @@ export const catalog: MessageCatalog = {
       "value": "无"
     }
   ],
+  "settings.thisSetting.keptPhoto": [
+    {
+      "type": 0,
+      "value": "背景仍保留你现在使用的照片。"
+    }
+  ],
   "sidebar.action.openChannelList": [
     {
       "type": 0,
@@ -8235,6 +8241,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 频道。工作区的任何正式成员都可以在浏览频道中找到并加入。"
+    }
+  ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "目前没有可在对话中更改的项目。"
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "我的主题的其他颜色、侧边栏图标、我的照片背景和字体请在设置中更改。"
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "查看可自定义的项目"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "没有需要恢复的内容。"
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "恢复默认"
     }
   ],
   "timeline.approval.channelAgentIn": [

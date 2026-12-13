@@ -8648,6 +8648,12 @@ export const catalog: MessageCatalog = {
       "value": "Ninguno"
     }
   ],
+  "settings.thisSetting.keptPhoto": [
+    {
+      "type": 0,
+      "value": "Tu foto de fondo se queda como está."
+    }
+  ],
   "sidebar.action.openChannelList": [
     {
       "type": 0,
@@ -8719,6 +8725,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ". Cualquier miembro completo del espacio de trabajo puede encontrarlo al explorar canales y unirse."
+    }
+  ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "Por ahora no hay nada que puedas cambiar desde la conversación."
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "Cambia en Configuración los otros colores de tu tema, los íconos de la barra lateral, tu foto de fondo y las fuentes."
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "Ver qué puedes personalizar"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "No hay nada que restablecer."
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "Restablecer valores predeterminados"
     }
   ],
   "timeline.approval.channelAgentIn": [

@@ -187,5 +187,6 @@
   "settings.memory.backToMemoryAria": "Volver a Memoria",
   "settings.memory.backToSettings": "Configuración",
   "settings.memory.backToSettingsAria": "Volver a Configuración",
+  "settings.thisSetting.keptPhoto": "Tu foto de fondo se queda como está.",
   "settings.memory.backToPrevious": "Volver"
 }

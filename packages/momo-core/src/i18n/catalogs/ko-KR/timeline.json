@@ -783,5 +783,10 @@
   "timeline.send.discardAllConfirm": "{count, number}개 지우기",
   "timeline.send.discardBlockedElsewhere": "다른 창에서 보내는 중이라 지금은 지울 수 없어요",
   "timeline.send.discardAllSkipped": "다른 창에서 보내는 중인 글 {count, number}개는 빼고 지워요",
+  "timeline.appearanceCard.guideTitle": "꾸밀 수 있는 것 보기",
+  "timeline.appearanceCard.guideFooter": "내 테마의 다른 색 · 사이드바 아이콘 · 내 사진 배경 · 글꼴은 설정에서 바꿔요.",
+  "timeline.appearanceCard.guideEmpty": "지금은 대화에서 바꿀 수 있는 항목이 없어요.",
+  "timeline.appearanceCard.resetTitle": "기본으로 되돌리기",
+  "timeline.appearanceCard.resetEmpty": "되돌릴 것이 없어요.",
   "timeline.send.cancel": "취소"
 }

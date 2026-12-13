@@ -783,5 +783,10 @@
   "timeline.send.discardAllConfirm": "{count, plural, one {Delete # message} other {Delete # messages}}",
   "timeline.send.discardBlockedElsewhere": "This message is being sent from another window, so you can't delete it right now",
   "timeline.send.discardAllSkipped": "{count, plural, one {# message being sent from another window won't be deleted} other {# messages being sent from another window won't be deleted}}",
+  "timeline.appearanceCard.guideTitle": "See what you can customize",
+  "timeline.appearanceCard.guideFooter": "Change your theme’s other colors, sidebar icons, your background photo and fonts in Settings.",
+  "timeline.appearanceCard.guideEmpty": "Nothing can be changed from the conversation right now.",
+  "timeline.appearanceCard.resetTitle": "Reset to default",
+  "timeline.appearanceCard.resetEmpty": "Nothing to reset.",
   "timeline.send.cancel": "Cancel"
 }
