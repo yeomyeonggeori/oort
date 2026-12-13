@@ -95,7 +95,7 @@ describe("에이전트 표 행: 서버 값 → core 라벨", () => {
       { agentMemberId: "o1", invocationScope: "owner_only", subscriptionHarness: "codex" },
     ] as never;
     const known = agentTableRows(koreanFormatMessage, old, conns, ME);
-    expect(by(known, "옛구독").labels.brain).toBe("내 구독 (Codex)");
+    expect(by(known, "옛구독").labels.brain).toBe("내 구독 (Codex CLI)");
     expect(by(known, "옛팀").labels.brain).toBe("팀 AI 키");
     const unknown = agentTableRows(koreanFormatMessage, old, null, ME);
     expect(by(unknown, "옛팀").labels.brain).toBeNull();

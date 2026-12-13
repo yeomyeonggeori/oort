@@ -166,6 +166,17 @@ export const LOCAL_TOOL_IDS = [
 
 export type LocalToolId = (typeof LOCAL_TOOL_IDS)[number];
 
+/**
+ * 도구 이름 한 표(ADR-0228 증보 2026-12-10 A4). 제품 이름이라 일곱 언어 모두 같은 글자다.
+ * 화면에 보이는 도구 이름의 정본이다. 모델을 부르는 말(「{이름}의 Claude」)은 표 밖이다.
+ */
+export const LOCAL_TOOL_NAME: Readonly<Record<LocalToolId, string>> = {
+  claude: "Claude Code",
+  codex: "Codex CLI",
+  grok: "Grok Build",
+  gemini: "Gemini CLI",
+};
+
 /** 셸 `detect_local_harnesses` 한 줄(네 도구). 경로 · 버전 · 계정 · 출력은 0글자. */
 export interface LocalToolProbe {
   id: LocalToolId;

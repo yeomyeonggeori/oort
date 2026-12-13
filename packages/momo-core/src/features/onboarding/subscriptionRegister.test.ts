@@ -161,7 +161,7 @@ describe("문장", () => {
     );
     // 라틴 글자는 받침 없음으로 읽는다(저장소 규칙, koreanParticle).
     expect(confirmTitle("codex", "team-bot")).toBe(
-      "이 맥의 Codex를 @team-bot로 부를 수 있게 할까요?"
+      "이 맥의 Codex CLI를 @team-bot로 부를 수 있게 할까요?"
     );
     expect(attachInstrument("영일")).toBe("영일로");
     expect(attachInstrument("민수")).toBe("민수로");

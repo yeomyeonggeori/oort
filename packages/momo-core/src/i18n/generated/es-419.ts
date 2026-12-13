@@ -5908,19 +5908,137 @@ export const catalog: MessageCatalog = {
   "myTools.rescan.statusDone": [
     {
       "type": 0,
-      "value": "Se volvieron a comprobar las cuatro herramientas."
+      "value": "Se "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "volvió a comprobar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " herramienta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "volvieron a comprobar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " herramientas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "Se comprobaron las cuatro herramientas en esta computadora."
+      "value": "Se "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "comprobó "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " herramienta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "comprobaron "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " herramientas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " en esta computadora."
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "Comprobando las cuatro herramientas en esta computadora."
+      "value": "Comprobando "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " herramienta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " herramientas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " en esta computadora."
     }
   ],
   "myTools.status.checking": [

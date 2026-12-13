@@ -5523,20 +5523,43 @@ export const catalog: MessageCatalog = {
   ],
   "myTools.rescan.statusDone": [
     {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
       "type": 0,
-      "value": "4つのツールを再確認しました。"
+      "value": "つのツールを再確認しました。"
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "このコンピューターの4つのツールを確認しました。"
+      "value": "このコンピューターの"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "つのツールを確認しました。"
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "このコンピューターの4つのツールを確認しています。"
+      "value": "このコンピューターの"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "つのツールを確認しています。"
     }
   ],
   "myTools.status.checking": [

@@ -11407,9 +11407,15 @@ export const argumentSpecs = {
   },
   "myTools.rescan.button": {},
   "myTools.rescan.scanning": {},
-  "myTools.rescan.statusDone": {},
-  "myTools.rescan.statusReady": {},
-  "myTools.rescan.statusScanning": {},
+  "myTools.rescan.statusDone": {
+    "count": "number"
+  },
+  "myTools.rescan.statusReady": {
+    "count": "number"
+  },
+  "myTools.rescan.statusScanning": {
+    "count": "number"
+  },
   "myTools.status.checking": {},
   "myTools.status.connected": {},
   "myTools.status.disconnected": {},
@@ -19295,9 +19301,9 @@ export interface MessageArgs {
   "myTools.personalKeyRevoke.title": { company: string; holder: string };
   "myTools.rescan.button": Record<string, never>;
   "myTools.rescan.scanning": Record<string, never>;
-  "myTools.rescan.statusDone": Record<string, never>;
-  "myTools.rescan.statusReady": Record<string, never>;
-  "myTools.rescan.statusScanning": Record<string, never>;
+  "myTools.rescan.statusDone": { count: number };
+  "myTools.rescan.statusReady": { count: number };
+  "myTools.rescan.statusScanning": { count: number };
   "myTools.status.checking": Record<string, never>;
   "myTools.status.connected": Record<string, never>;
   "myTools.status.disconnected": Record<string, never>;

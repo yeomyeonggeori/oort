@@ -7,6 +7,7 @@ import { MY_TOOLS_RESCAN_KEYS, myToolsScanStatusKey } from "@momo/core/features/
 import {
   INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
+  LOCAL_TOOL_IDS,
 } from "@momo/core/features/hostedAgents/detect";
 import { AI_HUB_DESKTOP_APP, aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import { useSession } from "@/app/session";
@@ -122,7 +123,8 @@ export function MyToolsPane({
                   scanning: watch.scanning,
                   hasProbes: watch.probes !== null,
                   rescanned: watch.rescanned,
-                })
+                }),
+                { count: LOCAL_TOOL_IDS.length }
               )}
             </p>
           )}

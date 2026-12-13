@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PROFILE_LABEL_MAX,
   destructiveActionLabel,
+  myAccountRowDetail,
   myAccountRowTitle,
   myAccountRows,
   normalizeProfileList,
@@ -80,6 +81,13 @@ describe("내 계정 줄", () => {
       "profile:codex/개인",
     ]);
     expect(rows.map(myAccountRowTitle)).toEqual(["Claude", "Claude · 개인", "Claude · 회사", "ChatGPT · 개인"]);
+  });
+
+  it("둘째 줄 CLI 이름에 「CLI CLI」가 겹치지 않는다 (#7198)", () => {
+    expect(myAccountRowDetail({ harness: "claude", profile: null })).toBe("이 맥의 기본 로그인 · Claude Code CLI");
+    expect(myAccountRowDetail({ harness: "codex", profile: null })).toBe("이 맥의 기본 로그인 · Codex CLI");
+    expect(myAccountRowDetail({ harness: "codex", profile: "회사" })).toBe("oort 계정 폴더 · Codex CLI");
+    expect(myAccountRowDetail({ harness: "codex", profile: null })).not.toContain("CLI CLI");
   });
 
   it("목록에서 뺀 기본 로그인은 서지 않고, 프로필에는 영향이 없다", () => {
