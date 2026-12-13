@@ -18,6 +18,7 @@
 //! | `resolve_batch_cap_closed_body_and_rate_limit_429` | D10 · I8 | batch cap > 50, `deny_unknown_fields`, or per-member 429 budget is removed |
 //! | `display_switch_off_hides_stubs_and_resolved_refs_while_recording_continues` | D10 | off switch stops recording `message_ref`/`audit_log`, or still projects stubs / resolves refs |
 //! | `non_rest_app_edit_path_carries_ref_stubs_and_respects_display_switch` | ADR-0226 addendum 2026-12-05 | a non-REST `momo_app` edit path drops `refs`, leaks resolved target/on-behalf fields, or ignores the display switch |
+//! | `inbox_items_carry_ref_stubs_and_never_the_requester` | 증보 E6 (#7237) | the inbox item drops its stubs, carries the requester id, or gives stubs to a guest reader, a deleted message or a switched-off server |
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -2675,4 +2676,127 @@ async fn non_rest_app_edit_path_carries_ref_stubs_and_respects_display_switch() 
         "switch off must omit refs on non-REST edit frame: {}",
         edited_off[0]
     );
+}
+
+async fn insert_text(w: &World, ws: Uuid, ch: Uuid, author: Uuid, root: Option<Uuid>) -> Uuid {
+    let seq: i64 = sqlx::query_scalar(
+        "UPDATE channel_seq SET last_seq = last_seq + 1 \
+          WHERE workspace_id = $1 AND channel_id = $2 RETURNING last_seq",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&w.su)
+    .await
+    .expect("bump seq");
+    sqlx::query_scalar(
+        "INSERT INTO message \
+           (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body, root_id) \
+         VALUES ($1, $2, $3, 1764900000000, 0, $4, 'text', 'thread words', $5) RETURNING id",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(seq)
+    .bind(author)
+    .bind(root)
+    .fetch_one(&w.su)
+    .await
+    .expect("insert text")
+}
+
+fn inbox_item_for(page: &Value, message: Uuid) -> &Value {
+    page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["message"]["id"] == message.to_string())
+        .expect("an inbox item for the message")
+}
+
+/// ADR-0226 증보 E6 (#7237): an inbox item carries its message's stubs (ordinal included) and never
+/// the person the run acted for — the resolve read is where that id lives. A guest reader, a deleted
+/// message and the display switch off carry none; a developer token reads the same stubs.
+#[tokio::test]
+#[ignore = "needs a dedicated real Postgres"]
+async fn inbox_items_carry_ref_stubs_and_never_the_requester() {
+    let w = World::new(RateLimitConfig::default(), true).await;
+    let ws = w.workspace("r7237").await;
+    let alice = w.human(ws, "person-a", "owner").await;
+    let guest = w.human(ws, "person-g", "guest").await;
+    let carol = w.human(ws, "person-c", "member").await;
+    let ch = w.channel(ws, "public", Some("inbox-refs"), true).await;
+    let agent = w.hosted_agent(ws, alice.id, &[ch], "bot-inbox").await;
+    for member in [alice.id, guest.id, carol.id, agent.id] {
+        w.join(ws, ch, member).await;
+    }
+    let run = w.seed_run(ws, ch, agent.id, carol.id).await;
+    // Real thread-reply items: the root's author and whoever already wrote in the thread.
+    let root = insert_text(&w, ws, ch, alice.id, None).await;
+    insert_text(&w, ws, ch, guest.id, Some(root)).await;
+    let live = insert_text(&w, ws, ch, agent.id, Some(root)).await;
+    let gone = insert_text(&w, ws, ch, agent.id, Some(root)).await;
+    let origin = w
+        .insert_origin_ref(ws, live, "channel", ch, run, carol.id)
+        .await;
+    let picked = w.insert_mention_ref(ws, live, 1, "channel", ch).await;
+    w.insert_origin_ref(ws, gone, "channel", ch, run, carol.id)
+        .await;
+    sqlx::query("UPDATE message SET state = 'deleted', deleted_at = now() WHERE id = $1")
+        .bind(gone)
+        .execute(&w.su)
+        .await
+        .expect("delete gone");
+    let read = |base: &str, bearer: &str| {
+        let request = w
+            .http
+            .get(format!("{base}/v1/workspaces/{ws}/inbox"))
+            .bearer_auth(bearer);
+        async move {
+            let response = request.send().await.expect("inbox");
+            assert_eq!(response.status(), 200, "inbox read");
+            response.text().await.expect("inbox text")
+        }
+    };
+    let stubs = json!([
+        {"id": origin.to_string(), "role": "origin", "kind": "channel", "ordinal": 0},
+        {"id": picked.to_string(), "role": "mention", "kind": "channel", "ordinal": 1},
+    ]);
+    let carol_id = carol.id.to_string();
+
+    // A person's app session and a developer token: stubs in order, exactly these keys, no requester.
+    let dev = w.issue_dev_token(ws, alice.id, None).await;
+    for (door, bearer) in [("app session", &alice.jwt), ("developer token", &dev)] {
+        let text = read(&w.base, bearer).await;
+        let page: Value = serde_json::from_str(&text).expect("inbox json");
+        assert_eq!(inbox_item_for(&page, live)["refs"], stubs, "{door}: {text}");
+        assert!(
+            inbox_item_for(&page, gone).get("refs").is_none(),
+            "{door}: a deleted message carries no stubs: {text}"
+        );
+        assert!(
+            !text.contains(&carol_id),
+            "{door} leaked the requester: {text}"
+        );
+        assert!(!text.contains("onBehalfOf"), "{door}: {text}");
+        assert!(!text.contains("resolvedRefs"), "{door}: {text}");
+    }
+    // Positive control: the resolve read of the same message does name the requester.
+    let (status, resolved) = w
+        .resolve_post(&alice.jwt, ws, json!({ "messageIds": [live] }))
+        .await;
+    assert_eq!(status, 200, "{resolved}");
+    assert!(
+        resolved.contains(&carol_id),
+        "resolve names the requester: {resolved}"
+    );
+
+    // A guest reader: the item is there, its stubs are not.
+    let guest_page: Value = serde_json::from_str(&read(&w.base, &guest.jwt).await).unwrap();
+    let guest_item = inbox_item_for(&guest_page, live);
+    assert!(guest_item.get("refs").is_none(), "guest: {guest_item}");
+
+    // The display switch off: the same database, no stubs.
+    let base_off = start_server(w.app.clone(), RateLimitConfig::default(), false).await;
+    let off_page: Value = serde_json::from_str(&read(&base_off, &alice.jwt).await).unwrap();
+    let off_item = inbox_item_for(&off_page, live);
+    assert!(off_item.get("refs").is_none(), "switch off: {off_item}");
 }

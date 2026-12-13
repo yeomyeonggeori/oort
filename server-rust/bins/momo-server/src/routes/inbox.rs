@@ -36,9 +36,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::dev_credential::DevCredential;
-use crate::dto::ApprovalDto;
+use crate::dto::{ApprovalDto, MessageRefStubDto};
 use crate::error::ApiError;
 use crate::routes::approvals::approval_dto;
+use crate::routes::messages::ref_stub_dto;
 use crate::routes::shared::{
     agent_tenant_tx, path_uuid, require_human, settle_db, workspace_scope, DbRejectable,
 };
@@ -112,6 +113,10 @@ pub struct InboxItemDto {
     pub actor_member_id: String,
     pub created_at: String,
     pub read_at: Option<String>,
+    /// ADR-0226 증보 E6 (#7237) — the message's reference stubs, omitted when empty like a message
+    /// projection's `refs`. Never `onBehalfOfMemberId`: the client asks the resolve read for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<MessageRefStubDto>,
 }
 
 #[derive(Debug, Serialize)]
@@ -167,6 +172,7 @@ fn item_dto(item: &InboxItemView) -> InboxItemDto {
         actor_member_id: item.actor_member_id.to_string(),
         created_at: iso(item.created_at),
         read_at: item.read_at.map(iso),
+        refs: item.refs.iter().map(ref_stub_dto).collect(),
     }
 }
 
@@ -234,6 +240,8 @@ pub async fn list(
     // ADR-0216 D4 — the token's channel restriction, owned so the transaction carries it.
     let restricted_to: Option<Vec<Uuid>> =
         dev_credential.and_then(|credential| credential.channel_ids);
+    // ADR-0226 D10 · 증보 E6 (#7237) — stubs only, for every door that reads this page.
+    let with_refs = state.message_refs_enabled;
 
     let outcome: DbRejectable<(momo_messaging::InboxPage, Vec<ApprovalDto>)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -252,6 +260,7 @@ pub async fn list(
                     limit,
                     show_muted,
                     ChannelRestriction::from_channel_ids(restricted_to.as_deref()),
+                    with_refs,
                 )
                 .await?;
                 let approvals = if with_approvals {
@@ -359,7 +368,9 @@ pub async fn read_all(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use momo_messaging::{InboxChannel, InboxMessage};
+    use momo_messaging::{
+        InboxChannel, InboxMessage, MessageRefKind, MessageRefRole, MessageRefStub,
+    };
     use uuid::Uuid;
 
     #[test]
@@ -385,6 +396,7 @@ mod tests {
             actor_member_id: Uuid::from_u128(4),
             created_at: Utc::now(),
             read_at: None,
+            refs: Vec::new(),
         };
         let json = serde_json::to_value(item_dto(&item)).unwrap();
         for key in [
@@ -409,6 +421,21 @@ mod tests {
             "an item never names its owner on the wire"
         );
         assert!(json["readAt"].is_null());
+        assert!(json.get("refs").is_none(), "no stubs: absent, not []");
+
+        // ADR-0226 증보 E6 (#7237): a stub is exactly id · role · kind · ordinal.
+        let mut with_refs = item;
+        with_refs.refs = vec![MessageRefStub {
+            id: Uuid::from_u128(5),
+            role: MessageRefRole::Origin,
+            kind: MessageRefKind::Message,
+            ordinal: 0,
+        }];
+        let json = serde_json::to_value(item_dto(&with_refs)).unwrap();
+        assert_eq!(
+            json["refs"],
+            serde_json::json!([{"id": Uuid::from_u128(5).to_string(), "role": "origin", "kind": "message", "ordinal": 0}])
+        );
     }
 
     #[test]
