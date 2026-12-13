@@ -1,6 +1,7 @@
 import type { TimelineItem } from "@momo/core/features/timeline/model";
 import { isRunCancelledNotice } from "@momo/core/features/timeline/runCancelNotice";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
+import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import type { Message } from "@momo/core/lib/api";
 
 // =============================================================================
@@ -36,7 +37,7 @@ export function isSystemLineMessage(
 
 /** 이 행은 말풍선이 아니라 줄 · 카드로 그려진다(작성자 묶음을 끊는 행). */
 export function isRowlessSystemMessage(message: Pick<Message, "type" | "props" | "body" | "state">): boolean {
-  return isSystemLineMessage(message) || huddleRecordOf(message) !== null;
+  return isSystemLineMessage(message) || huddleRecordOf(message) !== null || hostedSeatRequestCard(message) !== null;
 }
 
 /**
