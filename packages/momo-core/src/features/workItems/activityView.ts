@@ -1,5 +1,6 @@
 import type { MessageKey } from "../../i18n/generated/messages";
 import type { WorkJobRow } from "../workbench/workJobs";
+import type { WorkItem } from "./model";
 
 // =============================================================================
 // 눈 단추 — 활동 보기(증보 H8, 시안 W1b · W13b): 하는 중 → 끝남 → 어제 · 이번 주 · 그 전.
@@ -76,6 +77,35 @@ export function parseActivityViewPref(value: string | null | undefined): boolean
 }
 export function activityViewPrefValue(on: boolean): "on" | "off" {
   return on ? "on" : "off";
+}
+
+/**
+ * 업무 한 줄 → 활동 사실(#7292 웹 · #7268 폰과 같은 읽기). 「하는 중」은 서버 `activity`가 `working` · `approval`인
+ * 업무다 — 둘 다 그 업무에 묶인 끝나지 않은 run · 결정 대기 카드가 있다는 서버 사실이다(H6). 관련 작업 칸 · run 시각은
+ * 서버가 아직 싣지 않아 비워 둔다: 날짜 묶음 · 경과 시간이 서지 않고, 닫힌 업무는 「끝남」에 시각 없이 선다(H8).
+ * 업무를 닫은 시각(`closedAtMs`)으로 날짜를 짐작하지 않는다.
+ */
+export function workItemActivityFacts(item: WorkItem): ActivityFacts {
+  return {
+    number: item.number,
+    live: item.dots.inProgress || item.dots.approvalRequested,
+    hasRun: null,
+    closed: item.status === "done" || item.status === "cancelled",
+    runStartedAtMs: null,
+    runEndedAtMs: null,
+  };
+}
+
+const DAY_MS = 86_400_000;
+/**
+ * 이 기기 시간대의 달력. 날 번호는 그 시간대의 자정 기준, 주 시작은 `weekStartsOn`(ISO 1 = 월요일 ~ 7 = 일요일,
+ * 로캘 문맥의 값)이다.
+ */
+export function localActivityCalendar(nowMs: number, weekStartsOn = 1): ActivityCalendar {
+  const dayOf = (ms: number) => Math.floor((ms - new Date(ms).getTimezoneOffset() * 60_000) / DAY_MS);
+  const today = dayOf(nowMs);
+  const isoWeekday = new Date(nowMs).getDay() || 7; // 1 = 월요일 ~ 7 = 일요일
+  return { dayOf, today, weekStartDay: today - ((isoWeekday - weekStartsOn + 7) % 7) };
 }
 
 /** 맨 아래 「업무 없는 작업」은 지금 「작업」 화면의 줄(`WorkJobRow`)을 그대로 읽는다. */
