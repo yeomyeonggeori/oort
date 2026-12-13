@@ -388,9 +388,11 @@ pub use message_origin::{
     StoredMessageOriginFacts, MAX_WEBHOOK_LABEL_CHARS, MESSAGE_ORIGIN_SQL,
 };
 pub use message_ref::{
-    list_message_ref_stubs_in_tx, make_ref_excerpt, resolve_message_refs_in_tx, MessageRefKind,
-    MessageRefRole, MessageRefStub, RefViewer, ResolvedMessageRef, ResolvedMessageRefState,
-    MAX_RESOLVE_MESSAGE_IDS, MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
+    insert_picked_refs_in_tx, list_message_ref_stubs_in_tx, make_ref_excerpt,
+    picked_ref_ordinals_in_tx, picked_refs_readable_in_tx, ref_markers, ref_markers_pair,
+    resolve_message_refs_in_tx, MessageRefKind, MessageRefRole, MessageRefStub, RefViewer,
+    ResolvedMessageRef, ResolvedMessageRefState, MAX_PICKED_REFS, MAX_RESOLVE_MESSAGE_IDS,
+    MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
 };
 pub use notification_prefs::{
     get_prefs_in_tx, is_known_sound, kind_phone_switch_in_tx, parse_cells, parse_hhmm,
