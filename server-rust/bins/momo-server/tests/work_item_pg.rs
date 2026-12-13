@@ -19,7 +19,8 @@
 //! | `a_developer_token_and_a_signed_host_are_refused_at_their_doors` (#6101) | a real developer token and a real signed host, each valid elsewhere, are refused creating and listing by their own door; nothing written | a work-item row in the developer-token table or the signed-path list |
 //! | `editing_takes_four_fields_and_logs_each_change` (#7264) | PATCH: a person column or `state` beside a valid field is 400 with the row unmoved; 예정 ↔ 진행 중 by any non-guest who sees it, text fields by the assignee/creator/admin (else 403, guest 403); one `server` line per changed field (actor, code, no body); close clears the open status, a closed item is 409; the DB refuses an open status on a closed row and a `\r` in a description | `deny_unknown_fields` on `UpdateWorkItemRequest`; the text-field authority check; `open_status = NULL` in close; `work_item_open_status_ck` · `work_item_description_ck` |
 //! | `every_change_puts_one_thin_frame_without_the_title` (#7264) | create, edit, reassign and close each put exactly one `work_item.changed` frame on the home room, payload keys exactly id + number, no title or description, distinct idempotency keys | the frame call at any of the four sites; a widened payload |
-//! | `creating_spends_its_own_per_member_budget` (#6101) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not | the `WorkItemCreate` route layer |
+//! | `creating_spends_its_own_per_member_budget` (#6101, #7264) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not; the edit has its own key space with the same number | the `WorkItemCreate` / `WorkItemEdit` route layers |
+//! | `a_person_moving_an_item_does_not_use_up_the_agents_room` (#7264 M1) | four edit lines on top of 399 agent-side lines leave the 400th agent-side line open | the `HUMAN_EDIT_CODES` split in the cap count |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -2178,6 +2179,41 @@ async fn creating_spends_its_own_per_member_budget() {
         "다른 사람의 작업",
     )
     .await;
+
+    // #7264 M1: the edit has a budget of its own key space (the create budget is spent above).
+    let url = item_url(&base, s.a.id, 1);
+    for (i, title) in ["예산 안 고치기 1", "예산 안 고치기 2"]
+        .into_iter()
+        .enumerate()
+    {
+        let (status, body) = call(
+            &s.http,
+            Method::PATCH,
+            &url,
+            &s.member_jwt,
+            Some(&json!({"title": title})),
+        )
+        .await;
+        assert_eq!(status, 200, "edit {i}: {body}");
+    }
+    let response = s
+        .http
+        .patch(&url)
+        .bearer_auth(&s.member_jwt)
+        .json(&json!({"title": "예산 밖 고치기"}))
+        .send()
+        .await
+        .expect("third edit");
+    assert_eq!(response.status(), 429);
+    assert!(
+        response.headers().contains_key("retry-after"),
+        "429 carries Retry-After"
+    );
+    assert_eq!(
+        item_fields(&s.su, s.a.id, 1).await.0,
+        "예산 안 고치기 2",
+        "the refused edit wrote nothing"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -2557,6 +2593,29 @@ async fn editing_reads_back_and_a_full_log_takes_the_change_back() {
     .execute(&s.su)
     .await
     .expect("fill the non-human part of the log");
+    // #7264 M1: the agents' and server lines' share is full, and a person still edits.
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.other_jwt,
+        Some(&json!({"title": "에이전트 몫이 찬 뒤"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+
+    // Only a full log on the person's side too (500 in all, 100+ on the person's side) refuses the
+    // edit, and the savepoint takes the field change and the frame back with it.
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin, actor_member_id, code) \
+         SELECT $1, $2, 1, 'action', 'server', $3, 'work_item_status_planned' FROM generate_series(1, 100)",
+    )
+    .bind(s.a.id)
+    .bind(Uuid::parse_str(&id).unwrap())
+    .bind(s.other.id)
+    .execute(&s.su)
+    .await
+    .expect("fill the person's side of the log");
     let frames_before = changed_frames(&s.su, s.a.id, &id).await.len();
     let (status, answer) = call(
         &s.http,
@@ -2569,10 +2628,80 @@ async fn editing_reads_back_and_a_full_log_takes_the_change_back() {
     assert_eq!(status, 409, "{answer}");
     assert_eq!(
         item_fields(&s.su, s.a.id, number).await.0,
-        "등록한 사람이 고친 제목"
+        "에이전트 몫이 찬 뒤"
     );
     assert_eq!(
         changed_frames(&s.su, s.a.id, &id).await.len(),
         frames_before
     );
+}
+
+/// #7264 M1: a person moving an item back and forth writes lines on the person's side of the cap, so
+/// the agents' and server lines' share (400) is still open after it.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_person_moving_an_item_does_not_use_up_the_agents_room() {
+    let _guard = test_lock().await;
+    let s = stage("edit-room").await;
+    let item = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "왔다 갔다").await;
+    let id = Uuid::parse_str(item["id"].as_str().unwrap()).unwrap();
+    let url = item_url(&s.base, s.a.id, item["number"].as_i64().unwrap());
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         SELECT $1, $2, 1, 'action', 'server' FROM generate_series(1, 399)",
+    )
+    .bind(s.a.id)
+    .bind(id)
+    .execute(&s.su)
+    .await
+    .expect("399 agent-side lines");
+    for status_value in ["in_progress", "planned", "in_progress", "planned"] {
+        let (status, answer) = call(
+            &s.http,
+            Method::PATCH,
+            &url,
+            &s.other_jwt,
+            Some(&json!({"openStatus": status_value})),
+        )
+        .await;
+        assert_eq!(status, 200, "{answer}");
+    }
+    let mut tx = app_tx(&s.app, s.a.id).await;
+    momo_server::routes::work_item_events::enforce_durable_event_cap_in_tx(
+        &mut tx,
+        s.a.id,
+        id,
+        momo_server::dto::EventOrigin::Server,
+        false,
+    )
+    .await
+    .expect("cap sql")
+    .expect("the 400th agent-side line still fits after four edit lines");
+    tx.rollback().await.unwrap();
+
+    // Negative pair: a 400th agent-side line (a server line with no code) does fill the share.
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         VALUES ($1, $2, 1, 'action', 'server')",
+    )
+    .bind(s.a.id)
+    .bind(id)
+    .execute(&s.su)
+    .await
+    .expect("the 400th agent-side line");
+    let mut tx = app_tx(&s.app, s.a.id).await;
+    let refused = momo_server::routes::work_item_events::enforce_durable_event_cap_in_tx(
+        &mut tx,
+        s.a.id,
+        id,
+        momo_server::dto::EventOrigin::Server,
+        false,
+    )
+    .await
+    .expect("cap sql");
+    assert!(
+        refused.is_err(),
+        "400 agent-side lines fill the agents' share"
+    );
+    tx.rollback().await.unwrap();
 }
