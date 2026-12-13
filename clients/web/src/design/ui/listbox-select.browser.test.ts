@@ -887,6 +887,18 @@ describe.skipIf(ENGINES.length === 0)("ListboxSelect 브라우저 계산값 · �
           for (const testId of ["sel-narrow", "sel-medium", "sel-wide", "sel-inline"] as const) {
             await page.getByTestId(testId).click();
             await page.waitForSelector('[role="listbox"]');
+            // 클릭 뒤 마우스가 단추 위에 남으면 hover:bg-surface-hover 가 열림 배경을 덮는다(검수 r1) —
+            // 포인터를 판 · 단추 밖으로 옮기고 배경 전환이 끝난 뒤에 잰다.
+            await page.mouse.move(1, 1);
+            await page.waitForFunction((id) => {
+              const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+              const probe = document.createElement("div");
+              probe.className = "bg-transparent";
+              document.body.appendChild(probe);
+              const transparent = getComputedStyle(probe).backgroundColor;
+              probe.remove();
+              return getComputedStyle(el).backgroundColor === transparent;
+            }, testId, { timeout: 2000 });
             const openMetrics = await page.evaluate((id) => {
               const btn = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
               const chevron = btn.querySelector<SVGElement>("[data-listbox-chevron]")!;
@@ -977,8 +989,23 @@ describe.skipIf(ENGINES.length === 0)("ListboxSelect 브라우저 계산값 · �
           expect(await page.getByTestId("sel-narrow").textContent()).toBe("GPT-5.5 · OpenAI Codex");
 
           // (4) 읽기 전용 상태: 테두리 0px · 밑줄 없음 · 단추 0개 · 키보드 초점 & 낭독 이름/못 고침 상태 & 초점 공용 툴팁 (#6590 · #6624)
+          // 닫힘 뒤 초점 복원(여는 단추로)이 부하로 늦으면 곧바로 부른 focus() 를 덮어쓰므로,
+          // 복원이 끝난 것을 확인한 뒤에 옮기고 Tab 도착을 기다린다.
+          await page.waitForFunction(
+            () => document.activeElement === document.querySelector('[data-testid="sel-narrow"]'),
+            undefined,
+            { timeout: 2000 }
+          );
           await page.getByTestId("sel-inline").focus();
+          await page.waitForFunction(
+            () => document.activeElement === document.querySelector('[data-testid="sel-inline"]')
+          );
           await page.keyboard.press("Tab");
+          await page.waitForFunction(
+            () => document.activeElement === document.querySelector('[data-testid="sel-readonly"]'),
+            undefined,
+            { timeout: 2000 }
+          );
           const roMetrics = await page.evaluate(() => {
             const wrap = document.getElementById("wrap-readonly")!;
             const el = wrap.querySelector<HTMLElement>('[data-testid="sel-readonly"]')!;
