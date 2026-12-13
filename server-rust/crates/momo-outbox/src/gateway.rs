@@ -356,6 +356,22 @@ macro_rules! teammate_call_stop_sql {
     };
 }
 
+/// #7075 (ADR-0162 증보 13 「되돌리기」, ADR-0229 R87): TRUE (= hold) for the agent `ca` when it is
+/// a member's own external connection and the workspace's member registration switch is not a
+/// JSON `true` (the reading `momo_settings::member_personal_hosted_connections_enabled` makes).
+/// A job queued before the switch went off — a call, a forward, a resume after an approval — is
+/// not handed over while it is off. Only the claim predicate embeds it, never the closing UPDATE
+/// ([`close_teammate_call_refused_jobs_in_tx`]): a held job stays `pending`, its run untouched,
+/// and is delivered once the switch is back on.
+macro_rules! personal_registration_hold_sql {
+    () => {
+        "(ca.personal_external_owner_id IS NOT NULL \
+          AND NOT COALESCE((SELECT ws.settings -> 'member_personal_hosted_connections' \
+                                   = 'true'::jsonb \
+                              FROM workspace ws WHERE ws.id = ca.workspace_id), false))"
+    };
+}
+
 /// ADR-0229 R22 (#6666): TRUE when the job `o` belongs to an archived **public or private**
 /// channel — named by its payload, or by its run (`agent_run.channel_id`, so a payload without a
 /// usable `channel_id` is judged too). A macro, like [`trial_members_stop_sql`], so the claim
@@ -410,7 +426,8 @@ o.workspace_id = $1 \
                 SELECT 1 FROM agent ca \
                  WHERE ca.workspace_id = o.workspace_id \
                    AND ca.member_id = o.partition_key \
-                   AND ", teammate_call_stop_sql!(), " \
+                   AND (", teammate_call_stop_sql!(), " \
+                        OR ", personal_registration_hold_sql!(), ") \
               ) \
               AND NOT ", archived_channel_job_sql!(), " \
               AND EXISTS ( \

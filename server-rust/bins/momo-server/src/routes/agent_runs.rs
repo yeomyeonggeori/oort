@@ -257,6 +257,21 @@ pub async fn create(
                             "this agent is a member's own connection and takes work requests from its owner only",
                         )));
                     }
+                    // #7075 (ADR-0162 증보 13 「되돌리기」, R87): with the workspace's member
+                    // registration switch off, the owner's own work request makes no job either —
+                    // the switch read the registration route and the mention pass read. The rows
+                    // stay; turning the switch back on restores the request. A team connection
+                    // never reaches this block.
+                    let settings =
+                        momo_settings::read_workspace_settings(conn, workspace_id).await?;
+                    if !momo_settings::member_personal_hosted_connections_enabled(settings.as_ref())
+                    {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::FORBIDDEN,
+                            momo_agent::teammate_call::CODE_PERSONAL_EXTERNAL_DISABLED,
+                            "this workspace has paused members' own external connections",
+                        )));
+                    }
                 }
                 // ADR-0193 D4·D6 (#2815) — a work request is a call, and a
                 // subscription agent takes calls from its owner only (and from

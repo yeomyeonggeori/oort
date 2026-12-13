@@ -659,6 +659,357 @@ async fn an_ingress_address_binds_only_to_a_channel_its_installer_may_reach() {
 }
 
 // ---------------------------------------------------------------------------
+// 1b'. an archive racing a create (#7134 · R19 · R79)
+// ---------------------------------------------------------------------------
+
+/// The backend `holder` is making wait (`waiter`, when given, must be that
+/// one), read from the lock manager — the ordering below is a lock wait, never a
+/// timer. Panics if `racer` finishes first: it got through without waiting.
+async fn blocked_by<T>(
+    su: &PgPool,
+    holder: i32,
+    waiter: Option<i32>,
+    racer: &tokio::task::JoinHandle<T>,
+    what: &str,
+) -> i32 {
+    for _ in 0..500 {
+        assert!(!racer.is_finished(), "{what}: did not wait");
+        let found: Option<i32> = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity \
+              WHERE $1 = ANY(pg_blocking_pids(pid)) AND ($2::int IS NULL OR pid = $2) LIMIT 1",
+        )
+        .bind(holder)
+        .bind(waiter)
+        .fetch_optional(su)
+        .await
+        .expect("probe pg_blocking_pids");
+        if let Some(pid) = found {
+            return pid;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("{what}: never waited on the lock it should have");
+}
+
+const ARCHIVE: &str =
+    "UPDATE channel SET archived_at = COALESCE(archived_at, now()), updated_at = now() WHERE id = $1";
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_archive_and_a_create_on_one_channel_never_interleave() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-archive-race").await;
+    let base = start_server(momo_app_pool().await).await;
+    let http = reqwest::Client::new();
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let collection = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let create = |channel: Uuid| {
+        let request = http
+            .post(&collection)
+            .bearer_auth(&admin)
+            .json(&json!({ "channelId": channel.to_string(), "mode": "native", "label": "t" }));
+        tokio::spawn(async move {
+            let response = request.send().await.expect("create");
+            let status = response.status().as_u16();
+            (status, response.json::<Value>().await.expect("create body"))
+        })
+    };
+    let missing = create(Uuid::new_v4()).await.expect("missing channel");
+    assert_eq!(missing.0, 404);
+
+    // ① The archive holds the channel first (the weakest archiving write, a bare
+    // UPDATE, uncommitted): the create waits for it, then answers the missing
+    // channel's 404 and writes neither an address nor an author.
+    let target = seed_channel(&su, &f, "public", None).await;
+    let before = install_counts(&su, f.workspace).await;
+    let mut archive = su.begin().await.expect("archive tx");
+    let archiver: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *archive)
+        .await
+        .expect("archiver pid");
+    sqlx::query(ARCHIVE)
+        .bind(target)
+        .execute(&mut *archive)
+        .await
+        .expect("archive");
+    let racing = create(target);
+    blocked_by(&su, archiver, None, &racing, "① create").await;
+    archive.commit().await.expect("archive commit");
+    let (status, body) = racing.await.expect("create task");
+    assert_eq!((status, &body), (404, &missing.1), "① as if missing");
+    assert_eq!(install_counts(&su, f.workspace).await, before, "① wrote");
+
+    // ② The create's check comes first: park it between the check and the write
+    // on the install lock it takes next, then archive. The archive must wait for
+    // the create's transaction; the create lands its one address and author.
+    let target = seed_channel(&su, &f, "public", None).await;
+    let before = install_counts(&su, f.workspace).await;
+    let mut park = su.begin().await.expect("park tx");
+    let parker: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *park)
+        .await
+        .expect("parker pid");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("external-webhook-install:{}", f.workspace))
+        .execute(&mut *park)
+        .await
+        .expect("park the create");
+    let racing = create(target);
+    let creator = blocked_by(&su, parker, None, &racing, "② create").await;
+    let mut archive = su.acquire().await.expect("archive connection");
+    let archiver: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *archive)
+        .await
+        .expect("archiver pid");
+    let archiving = tokio::spawn(async move {
+        let done = sqlx::query(ARCHIVE)
+            .bind(target)
+            .execute(&mut *archive)
+            .await;
+        done.expect("archive").rows_affected()
+    });
+    blocked_by(&su, creator, Some(archiver), &archiving, "② archive").await;
+    assert!(!racing.is_finished(), "② the create is still parked");
+    park.commit().await.expect("release the create");
+    let (status, body) = racing.await.expect("create task");
+    assert_eq!(status, 201, "② checked first → created: {body}");
+    assert_eq!(
+        install_counts(&su, f.workspace).await,
+        (before.0 + 1, before.1 + 1),
+        "② checked first → exactly one address and one author"
+    );
+    assert_eq!(
+        archiving.await.expect("archive task"),
+        1,
+        "② …and then the archive completes"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 1c. list · rotate · revoke take the same channel gate (#7102 · R79 · R19)
+// ---------------------------------------------------------------------------
+
+/// (keys, keys with a deadline, revoked keys) under one installation — what a
+/// refused rotate or revoke must leave exactly as it found it.
+async fn key_state(su: &PgPool, installation: &str) -> (i64, i64, i64) {
+    let row = sqlx::query(
+        "SELECT count(*)::bigint, count(valid_until)::bigint, count(revoked_at)::bigint \
+           FROM webhook_secret_key WHERE installation_id = $1::uuid",
+    )
+    .bind(installation)
+    .fetch_one(su)
+    .await
+    .expect("key state");
+    (row.get(0), row.get(1), row.get(2))
+}
+
+async fn installation_revoked(su: &PgPool, installation: &str) -> bool {
+    sqlx::query("SELECT revoked_at IS NOT NULL FROM webhook_installation WHERE id = $1::uuid")
+        .bind(installation)
+        .fetch_one(su)
+        .await
+        .expect("installation row")
+        .get(0)
+}
+
+fn listed_ids(body: &Value) -> Vec<String> {
+    let mut ids: Vec<String> = body["installations"]
+        .as_array()
+        .expect("installations array")
+        .iter()
+        .map(|row| row["id"].as_str().expect("id").to_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn sorted(ids: &[&String]) -> Vec<String> {
+    let mut ids: Vec<String> = ids.iter().map(|id| (*id).clone()).collect();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_admin_outside_a_private_channel_can_neither_see_rotate_nor_revoke_its_address() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-manage").await;
+    let base = start_server(momo_app_pool().await).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, f.workspace, &f.owner_email).await;
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let collection = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+
+    let private = seed_channel(&su, &f, "private", None).await;
+    seat(&su, &f, private, f.owner, false).await;
+
+    let create = |channel: Uuid, label: &'static str| {
+        let request = http
+            .post(&collection)
+            .bearer_auth(&owner)
+            .json(&json!({ "channelId": channel.to_string(), "mode": "native", "label": label }));
+        async move {
+            let response = request.send().await.expect(label);
+            assert_eq!(response.status(), 201, "{label}");
+            let body: Value = response.json().await.expect("create body");
+            body["installation"]["id"].as_str().expect("id").to_string()
+        }
+    };
+    let public_id = create(f.channel, "public").await;
+    let private_id = create(private, "private").await;
+    let private_revoked_id = create(private, "private, revoked").await;
+
+    let list = |token: &str| {
+        let request = http.get(&collection).bearer_auth(token.to_string());
+        async move {
+            let response = request.send().await.expect("list");
+            assert_eq!(response.status(), 200);
+            response.json::<Value>().await.expect("list body")
+        }
+    };
+    let rotate = |token: &str, id: &str| {
+        let request = http
+            .post(format!("{collection}/{id}/rotate"))
+            .bearer_auth(token.to_string())
+            .json(&json!({ "overlapSeconds": 60 }));
+        async move {
+            let response = request.send().await.expect("rotate");
+            let status = response.status().as_u16();
+            (status, response.json::<Value>().await.expect("rotate body"))
+        }
+    };
+    let revoke = |token: &str, id: &str| {
+        let request = http
+            .delete(format!("{collection}/{id}"))
+            .bearer_auth(token.to_string());
+        async move {
+            let response = request.send().await.expect("revoke");
+            let status = response.status().as_u16();
+            (status, response.json::<Value>().await.expect("revoke body"))
+        }
+    };
+
+    let (status, _) = revoke(&owner, &private_revoked_id).await;
+    assert_eq!(status, 200, "the seated owner revokes one private address");
+
+    // The owner sits in the private channel and sees all three.
+    assert_eq!(
+        listed_ids(&list(&owner).await),
+        sorted(&[&public_id, &private_id, &private_revoked_id]),
+        "a seated owner's list"
+    );
+
+    // The answers an address that does not exist gets — every refusal must be them.
+    let missing = Uuid::new_v4().to_string();
+    let missing_rotate = rotate(&admin, &missing).await;
+    assert_eq!(missing_rotate.0, 404);
+    let missing_revoke = revoke(&admin, &missing).await;
+    assert_eq!(missing_revoke.0, 404);
+
+    let refused = |label: &'static str| {
+        let su = su.clone();
+        let admin = admin.clone();
+        let public_id = public_id.clone();
+        let private_id = private_id.clone();
+        let private_revoked_id = private_revoked_id.clone();
+        let private = private.to_string();
+        let missing_rotate = missing_rotate.clone();
+        let missing_revoke = missing_revoke.clone();
+        let list = &list;
+        let rotate = &rotate;
+        let revoke = &revoke;
+        async move {
+            let listed = list(&admin).await;
+            assert_eq!(
+                listed_ids(&listed),
+                vec![public_id.clone()],
+                "{label}: the list keeps the public address and nothing private"
+            );
+            assert!(
+                !listed.to_string().contains(&private),
+                "{label}: the private channel id is not in the list: {listed}"
+            );
+            let audits = (
+                audit_rows(&su, f.workspace, "webhook.rotated").await,
+                audit_rows(&su, f.workspace, "webhook.revoked").await,
+            );
+            for (which, id) in [("active", &private_id), ("revoked", &private_revoked_id)] {
+                let keys = key_state(&su, id).await;
+                let was_revoked = installation_revoked(&su, id).await;
+                assert_eq!(
+                    rotate(&admin, id).await,
+                    missing_rotate,
+                    "{label}: rotate {which} private address = a missing address"
+                );
+                assert_eq!(
+                    revoke(&admin, id).await,
+                    missing_revoke,
+                    "{label}: revoke {which} private address = a missing address"
+                );
+                assert_eq!(
+                    key_state(&su, id).await,
+                    keys,
+                    "{label}: {which} keys moved"
+                );
+                assert_eq!(
+                    installation_revoked(&su, id).await,
+                    was_revoked,
+                    "{label}: {which} installation state moved"
+                );
+            }
+            assert_eq!(
+                (
+                    audit_rows(&su, f.workspace, "webhook.rotated").await,
+                    audit_rows(&su, f.workspace, "webhook.revoked").await,
+                ),
+                audits,
+                "{label}: a refusal wrote an audit line"
+            );
+        }
+    };
+    refused("admin outside private").await;
+
+    // Positive controls: the gate is the channel, not the role or the route.
+    let keys = key_state(&su, &public_id).await;
+    let (status, _) = rotate(&admin, &public_id).await;
+    assert_eq!(
+        status, 200,
+        "an admin outside private still rotates a public address"
+    );
+    assert_eq!(key_state(&su, &public_id).await.0, keys.0 + 1);
+    let keys = key_state(&su, &private_id).await;
+    let (status, _) = rotate(&owner, &private_id).await;
+    assert_eq!(status, 200, "the seated owner rotates the private address");
+    assert_eq!(key_state(&su, &private_id).await.0, keys.0 + 1);
+    let (status, _) = rotate(&owner, &private_revoked_id).await;
+    assert_eq!(
+        status, 409,
+        "inside the channel a revoked address is still a 409"
+    );
+
+    // The admin joins: the private addresses appear and answer.
+    seat(&su, &f, private, f.admin, false).await;
+    assert_eq!(
+        listed_ids(&list(&admin).await),
+        sorted(&[&public_id, &private_id, &private_revoked_id]),
+        "a seated admin's list"
+    );
+    let (status, _) = rotate(&admin, &private_id).await;
+    assert_eq!(status, 200, "a seated admin rotates");
+
+    // …and leaves: hidden again.
+    seat(&su, &f, private, f.admin, true).await;
+    refused("admin who left private").await;
+
+    seat(&su, &f, private, f.admin, false).await;
+    let (status, body) = revoke(&admin, &private_id).await;
+    assert_eq!(status, 200, "a re-seated admin revokes");
+    assert_eq!(body["revoked"], true);
+}
+
+// ---------------------------------------------------------------------------
 // 2. the 이벤트 구독 panel's sequence
 // ---------------------------------------------------------------------------
 

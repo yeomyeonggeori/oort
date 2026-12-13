@@ -4266,7 +4266,7 @@ fn via_agent_detail(approval: &LockedApproval, mut detail: Value) -> Value {
 /// `workspace.unfurl.update` (ADR-0201 증보 v2 H6-1): the write `PUT
 /// …/unfurl-settings` makes — `momo_unfurl::upsert_setting_in_tx`, with the
 /// **approver** as `updated_by` — and its audit row, plus `via_agent`. The gate
-/// (`WorkspaceOperator`, the route's `require_workspace_operator`) and the pin on
+/// (`WorkspaceOperator`, the operator set the route admitted before ADR-0229 D1-1) and the pin on
 /// the switch the card showed ran before this.
 async fn execute_workspace_unfurl_update(
     conn: &mut PgConnection,

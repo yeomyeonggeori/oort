@@ -2614,3 +2614,217 @@ async fn r88_personal_external_registration_matrix() {
 
     assert_all_seven_roles_measured("R88", &tested);
 }
+
+// ===========================================================================
+// R87: 멤버의 개인 바깥 연결 등록 허용 켜기·끄기 (○ × × × × × ×) — #7092
+// ===========================================================================
+
+/// The stored R87 switch (`null` when the key is absent — the first value, off).
+async fn r87_switch(su: &PgPool, workspace: Uuid) -> Value {
+    sqlx::query_scalar(
+        "SELECT COALESCE(settings -> 'member_personal_hosted_connections', 'null'::jsonb) \
+           FROM workspace WHERE id = $1",
+    )
+    .bind(workspace)
+    .fetch_one(su)
+    .await
+    .expect("read the R87 switch")
+}
+
+/// Settings audit rows naming the R87 key — all of them, or one actor's.
+async fn r87_audit_rows(su: &PgPool, workspace: Uuid, actor: Option<Uuid>) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND ($2::uuid IS NULL OR actor_member_id = $2) \
+            AND action = 'workspace_setting.updated' \
+            AND detail -> 'keys' @> '[\"member_personal_hosted_connections\"]'::jsonb",
+    )
+    .bind(workspace)
+    .bind(actor)
+    .fetch_one(su)
+    .await
+    .expect("count R87 audit rows")
+}
+
+async fn r87_patch(rig: &Rig, token: &str, on: bool) -> (u16, Value) {
+    let url = format!(
+        "{}/v1/workspaces/{}/settings",
+        rig.base, rig.actors.workspace
+    );
+    let body = json!({ "member_personal_hosted_connections": on });
+    call_json(&rig.http, Method::PATCH, url, token, Some(body)).await
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r87_member_registration_switch_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R87", "r87_member_registration_switch_matrix");
+    let rig = boot_rig("r87").await;
+    let (ws, su) = (rig.actors.workspace, &rig.su);
+    let mut tested = BTreeSet::new();
+    let admin_id = rig.actors.workspace_admin.0.id;
+    let _ch =
+        seat_channel_admin_in_workspace(su, ws, admin_id, rig.actors.channel_admin.0.id, "r87-ch")
+            .await;
+    // Every × cell, plus a member and a guest of this workspace holding operator credentials.
+    let mut deny: Vec<(&str, String)> = [
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+        "operator",
+    ]
+    .into_iter()
+    .map(|role| (role, rig.actors.token(role).to_string()))
+    .collect();
+    deny.push(("member+operator", rig.actors.ws_member_operator.1.clone()));
+    deny.push(("guest+operator", rig.actors.ws_guest_operator.1.clone()));
+
+    // Off (the first value) → on → off: no × role moves it either way, and nothing is audited.
+    for (stored, attempt) in [(Value::Null, true), (json!(true), false)] {
+        if !attempt {
+            // ○ the workspace owner turns it on: stored literal true, one audit row by that person.
+            let (st, body) = r87_patch(&rig, rig.actors.token("workspace_admin"), true).await;
+            assert_eq!(st, 200, "R87 workspace owner turns it on: {body}");
+            assert_eq!(r87_audit_rows(su, ws, Some(admin_id)).await, 1);
+        }
+        assert_eq!(r87_switch(su, ws).await, stored);
+        for (deny_role, token) in &deny {
+            if let Some(role) = ALL_SEVEN_ROLES.iter().find(|role| **role == *deny_role) {
+                expect_verdict(&row, role, "×", &mut tested);
+            }
+            let (st, body) = r87_patch(&rig, token, attempt).await;
+            assert_eq!(
+                st, 403,
+                "R87 {deny_role} setting {attempt} must be 403: {body}"
+            );
+            assert_eq!(
+                r87_switch(su, ws).await,
+                stored,
+                "R87 {deny_role}: unchanged"
+            );
+        }
+        assert_eq!(r87_audit_rows(su, ws, None).await, i64::from(!attempt));
+    }
+    expect_verdict(&row, "workspace_admin", "○", &mut tested);
+
+    // ○ a workspace admin (role `admin`, not owner) is the same cell: turns it off, audited.
+    let admin = seed_human(su, ws, "admin", "r87-admin").await;
+    let admin_jwt = login(&rig.http, &rig.base, ws, &admin.email).await;
+    let (st, body) = r87_patch(&rig, &admin_jwt, false).await;
+    assert_eq!(st, 200, "R87 workspace admin turns it off: {body}");
+    assert_eq!(r87_switch(su, ws).await, json!(false));
+    assert_eq!(r87_audit_rows(su, ws, Some(admin.id)).await, 1);
+    assert_eq!(r87_audit_rows(su, ws, None).await, 2);
+
+    assert_all_seven_roles_measured("R87", &tested);
+}
+
+// ===========================================================================
+// #7092: 멤버가 「내가 등록할 수 있는가」 한 값만 읽기 (ADR-0162 증보 14 EN5)
+// ===========================================================================
+
+async fn registration_read(rig: &Rig, workspace: Uuid, token: &str) -> (u16, Value) {
+    let url = format!(
+        "{}/v1/workspaces/{workspace}/members/me/personal-external-registration",
+        rig.base
+    );
+    call_json(&rig.http, Method::GET, url, token, None).await
+}
+
+/// A personal connection's agent, member and connection rows as one text, to compare.
+async fn connection_rows(su: &PgPool, workspace: Uuid, agent: Uuid) -> String {
+    sqlx::query_scalar(
+        "SELECT row_to_json(a)::text || row_to_json(m)::text || row_to_json(h)::text \
+           FROM agent a JOIN member m ON m.id = a.member_id \
+           JOIN hosted_agent_connection h ON h.agent_member_id = a.member_id \
+          WHERE a.workspace_id = $1 AND a.member_id = $2",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .fetch_one(su)
+    .await
+    .expect("read the connection rows")
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn personal_registration_read_is_one_boolean_for_non_guests() {
+    let _guard = test_lock().await;
+    let rig = boot_rig("r87read").await;
+    let (ws, su) = (rig.actors.workspace, &rig.su);
+    let admin = rig.actors.token("workspace_admin");
+    // A guest, the agent's own bearer, a person of another workspace, a guest holding operator
+    // credentials: refused, no value.
+    let mut refused: Vec<(&str, String)> = ["guest", "self_agent", "operator"]
+        .into_iter()
+        .map(|role| (role, rig.actors.token(role).to_string()))
+        .collect();
+    refused.push(("guest+operator", rig.actors.ws_guest_operator.1.clone()));
+    let op_ws: Uuid = sqlx::query_scalar("SELECT workspace_id FROM member WHERE id = $1")
+        .bind(rig.actors.operator.0.id)
+        .fetch_one(su)
+        .await
+        .expect("the operator's own workspace");
+
+    for open in [false, true] {
+        if open {
+            assert_eq!(r87_patch(&rig, admin, true).await.0, 200);
+        }
+        for role in ["workspace_admin", "channel_admin", "member", "owner"] {
+            let (st, body) = registration_read(&rig, ws, rig.actors.token(role)).await;
+            assert_eq!(
+                (st, body),
+                (200, json!({ "canRegister": open })),
+                "{role} open={open}"
+            );
+        }
+        for (who, token) in &refused {
+            let (st, body) = registration_read(&rig, ws, token).await;
+            assert_eq!(st, 403, "{who} open={open} must be refused: {body}");
+            assert!(body.get("canRegister").is_none(), "{who}: {body}");
+        }
+        // Positive control for the scope refusal: that person's own workspace answers, and its
+        // switch was never turned on.
+        let (st, body) = registration_read(&rig, op_ws, rig.actors.token("operator")).await;
+        assert_eq!(
+            (st, body),
+            (200, json!({ "canRegister": false })),
+            "own workspace"
+        );
+    }
+
+    // Turning it off leaves a connection already made as it is (ADR-0162 증보 13 「되돌리기」:
+    // no new one; the owner disconnects it or an admin pauses it), and the read says false.
+    let member = rig.actors.token("member");
+    let url = format!("{}/v1/workspaces/{ws}/hosted-agent-connections", rig.base);
+    let keep = personal_connection_body(&fresh_personal_handle("r87keep"));
+    let (st, body) = call_json(&rig.http, Method::POST, url.clone(), member, Some(keep)).await;
+    assert_eq!(st, 201, "the member registers one while on: {body}");
+    let agent: Uuid = body["connection"]["agentMemberId"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+        .expect("agentMemberId");
+    let before = connection_rows(su, ws, agent).await;
+    assert_eq!(r87_patch(&rig, admin, false).await.0, 200);
+    assert_eq!(
+        connection_rows(su, ws, agent).await,
+        before,
+        "switching off changes no made connection"
+    );
+    let fresh = personal_connection_body(&fresh_personal_handle("r87new"));
+    let (st, body) = call_json(&rig.http, Method::POST, url, member, Some(fresh)).await;
+    assert_eq!(st, 403, "no new one while off: {body}");
+    assert_eq!(
+        body["error"]["code"],
+        "personal_external_connections_disabled"
+    );
+    assert_eq!(
+        personal_connections_owned_by(su, ws, rig.actors.member.0.id).await,
+        1
+    );
+    let (st, body) = registration_read(&rig, ws, member).await;
+    assert_eq!((st, body), (200, json!({ "canRegister": false })));
+}

@@ -17,6 +17,10 @@
 //! | `preadmission_card_wording_and_hosted_reproof_on_pause_or_connection_change` | `admission_card_rows` (`PreAdmission` + hosted row), `reprove_dm_admission_in_tx` in `dm_agents::vote_in_tx` |
 //! | `preadmission_seating_rechecks_10_member_cap_including_suspended_seats` | `dm_room_at_member_cap_in_tx` (`dm_active_member_count >= 10`) in `dm_agents::vote_in_tx` |
 //! | `preadmission_owner_only_agent_thread_reply_by_non_owner_delivers_zero_jobs` | `delivery_gate` inside `wake_thread_opener_in_tx` (`routes/agent_mentions.rs`) |
+//! | `preadmission_personal_connection_offer_by_owner_only_on_group_creation` | #7098 owner route (`teammate_route` = `Owner`) in `dm_admission_invocable` — creation proof and vote re-proof |
+//! | `preadmission_personal_connection_offer_by_owner_only_on_mention` | #7098 the same owner route on the @-mention proposal (`propose_in_tx`) |
+//! | `preadmission_old_non_owner_request_last_consent_refused` | #7128 the stored `requested_by` passed to `reprove_dm_admission_in_tx` in `dm_agents::vote_in_tx`, judged by the #7098 owner route in `dm_admission_invocable` |
+//! | `preadmission_old_owner_request_last_consent_seats_once` | #7128 positive control: the same old request raised by the owner seats once |
 
 mod common;
 
@@ -1877,4 +1881,378 @@ async fn preadmission_owner_only_agent_thread_reply_by_non_owner_delivers_zero_j
     .await
     .unwrap();
     assert_eq!(queued_count, 1);
+}
+
+// ---------------------------------------------------------------------------
+// 7. #7098: a member's own (personal external) connection is offered into a group DM
+//    only at its owner's request — never by another member, whether or not the owner is
+//    in the room. Both offer paths (group creation pre-admission and the @-mention
+//    proposal) and the vote-time re-proof read the same `dm_admission_invocable`.
+// ---------------------------------------------------------------------------
+
+/// Seed `owner`'s own external connection: active, confirmed by the owner, marked personal
+/// external, in a workspace whose member registration switch (R87) is on.
+async fn seed_personal_connection(w: &World, ws: Uuid, owner: Uuid) -> (Uuid, String) {
+    let (agent, handle) = w.seed_team_agent(ws, owner, "개인연결").await;
+    w.seed_hosted_connection(ws, agent, owner, true).await;
+    sqlx::query(
+        "UPDATE agent SET classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classified_at = now(), \
+                classification_pending_reason = NULL, invocation_scope = 'workspace', \
+                personal_external_owner_id = owner_human_id \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(&w.su)
+    .await
+    .expect("make the agent a personal external connection");
+    sqlx::query(
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', 'true'::jsonb) WHERE id = $1",
+    )
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .expect("allow personal connections");
+    (agent, handle)
+}
+
+/// (requests for `agent` [in `channel`], approval cards, `dm.agent.admission_requested` rows)
+async fn admission_rows(
+    w: &World,
+    ws: Uuid,
+    agent: Uuid,
+    channel: Option<Uuid>,
+) -> (i64, i64, i64) {
+    let requests: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND agent_member_id = $2 \
+            AND ($3::uuid IS NULL OR channel_id = $3)",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(channel)
+    .fetch_one(&w.su)
+    .await
+    .expect("count admissions");
+    let approvals: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM approval WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&w.su)
+            .await
+            .expect("count approvals");
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'dm.agent.admission_requested'",
+    )
+    .bind(ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("count admission audit rows");
+    (requests, approvals, audits)
+}
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB"]
+async fn preadmission_personal_connection_offer_by_owner_only_on_group_creation() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("gdm-preadmit-7098-create").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let (bobs_conn, _) = seed_personal_connection(&w, ws, bob.id).await;
+
+    // ① Owner absent: Alice picks Bob's connection → uniform refusal, 0 rooms.
+    let (st, body) = w
+        .create_group(ws, &alice, &[carol.id, bobs_conn], None, "7098-absent")
+        .await;
+    assert_eq!(
+        st, 400,
+        "non-owner pre-admitting another's connection: {body}"
+    );
+    assert_eq!(body["error"]["code"], json!("group_dm_agent_not_callable"));
+    // ② Owner present: still not Alice's to offer.
+    let (st, body) = w
+        .create_group(
+            ws,
+            &alice,
+            &[bob.id, carol.id, bobs_conn],
+            None,
+            "7098-present",
+        )
+        .await;
+    assert_eq!(
+        st, 400,
+        "owner in the room does not make it Alice's offer: {body}"
+    );
+    assert_eq!(body["error"]["code"], json!("group_dm_agent_not_callable"));
+    assert_eq!(w.dm_count(ws).await, 0);
+    assert_eq!(admission_rows(&w, ws, bobs_conn, None).await, (0, 0, 0));
+
+    // ③ Positive control, through the vote-time re-proof (requester = owner): Bob
+    // pre-admits his own connection, both others consent → seated.
+    let (st, body) = w
+        .create_group(
+            ws,
+            &bob,
+            &[alice.id, carol.id, bobs_conn],
+            None,
+            "7098-owner",
+        )
+        .await;
+    assert_eq!(st, 201, "owner pre-admitting own connection: {body}");
+    let ch = uuid_at(&body, "/channel/id");
+    let adm = uuid_at(&body, "/agentRequests/0/admissionId");
+    assert_eq!(admission_rows(&w, ws, bobs_conn, Some(ch)).await, (1, 2, 1));
+    let alice_card = w.card_for(ws, adm, alice.id).await;
+    let carol_card = w.card_for(ws, adm, carol.id).await;
+    assert_eq!(w.decide(ws, alice_card, &alice, true).await.0, 200);
+    assert_eq!(w.decide(ws, carol_card, &carol, true).await.0, 200);
+    assert_eq!(w.agent_seats(ws, ch, bobs_conn).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB"]
+async fn preadmission_personal_connection_offer_by_owner_only_on_mention() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("gdm-preadmit-7098-mention").await;
+
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let dave = w.human(ws, "member", "데이브").await;
+    let (bobs_conn, bobs_handle) = seed_personal_connection(&w, ws, bob.id).await;
+
+    // ① Owner absent: Alice @-mentions Bob's connection in a group DM without Bob.
+    let (st, body) = w
+        .create_group(
+            ws,
+            &alice,
+            &[carol.id, dave.id],
+            None,
+            "7098-mention-absent",
+        )
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let ch_absent = uuid_at(&body, "/channel/id");
+    let (st, _) = w
+        .send_msg(
+            ws,
+            ch_absent,
+            &alice,
+            &format!("@{bobs_handle} 여기 들어와"),
+            None,
+        )
+        .await;
+    assert_eq!(st, 201);
+    assert_eq!(admission_rows(&w, ws, bobs_conn, None).await, (0, 0, 0));
+    assert_eq!(w.agent_seats(ws, ch_absent, bobs_conn).await, 0);
+
+    // ② Owner present: Carol's mention is refused too.
+    let (st, body) = w
+        .create_group(
+            ws,
+            &alice,
+            &[bob.id, carol.id],
+            None,
+            "7098-mention-present",
+        )
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let ch_present = uuid_at(&body, "/channel/id");
+    let (st, _) = w
+        .send_msg(
+            ws,
+            ch_present,
+            &carol,
+            &format!("@{bobs_handle} 들어와"),
+            None,
+        )
+        .await;
+    assert_eq!(st, 201);
+    assert_eq!(admission_rows(&w, ws, bobs_conn, None).await, (0, 0, 0));
+    assert_eq!(w.agent_seats(ws, ch_present, bobs_conn).await, 0);
+
+    // ③ Positive control: the owner asks → one request, two cards, one audit row.
+    let (st, _) = w
+        .send_msg(
+            ws,
+            ch_present,
+            &bob,
+            &format!("@{bobs_handle} 들어와 줘"),
+            None,
+        )
+        .await;
+    assert_eq!(st, 201);
+    assert_eq!(
+        admission_rows(&w, ws, bobs_conn, Some(ch_present)).await,
+        (1, 2, 1)
+    );
+    assert_eq!(w.agent_seats(ws, ch_present, bobs_conn).await, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 8. #7128: an old pending request raised by a non-owner — while the connection was still
+//    offerable to them — never seats the owner's own connection on its last consent: the
+//    vote-time re-proof reads the stored requester, not the voter.
+// ---------------------------------------------------------------------------
+
+struct OldRequest {
+    w: World,
+    ws: Uuid,
+    bob: Person,
+    ch: Uuid,
+    conn: Uuid,
+    handle: String,
+    adm: Uuid,
+    last: Person,
+    last_card: Uuid,
+}
+
+/// A half-consented @-mention request in a group DM {Alice, Bob, Carol} for Bob's connection,
+/// raised by Bob (`by_owner`) or Alice while it was still a team agent. One participant has
+/// consented; then the connection becomes Bob's own (the same switch as
+/// `seed_personal_connection`), so the requester is the only condition that differs.
+async fn old_request(hint: &str, by_owner: bool) -> OldRequest {
+    let w = World::boot().await;
+    let ws = w.workspace(hint).await;
+    let alice = w.human(ws, "member", "앨리스").await;
+    let bob = w.human(ws, "member", "밥").await;
+    let carol = w.human(ws, "member", "캐롤").await;
+    let (conn, handle) = w.seed_team_agent(ws, bob.id, "개인연결").await;
+    w.seed_hosted_connection(ws, conn, bob.id, true).await;
+    let (st, body) = w
+        .create_group(ws, &alice, &[bob.id, carol.id], None, hint)
+        .await;
+    assert_eq!(st, 201, "{body}");
+    let ch = uuid_at(&body, "/channel/id");
+    let (requester, first, last) = if by_owner {
+        (bob.clone(), alice, carol)
+    } else {
+        (alice, carol, bob.clone())
+    };
+    let (st, _) = w
+        .send_msg(ws, ch, &requester, &format!("@{handle} 들어와"), None)
+        .await;
+    assert_eq!(st, 201);
+    let (adm, requested_by): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT id, requested_by FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(conn)
+    .fetch_one(&w.su)
+    .await
+    .expect("the old pending request");
+    assert_eq!(requested_by, requester.id);
+    let first_card = w.card_for(ws, adm, first.id).await;
+    assert_eq!(w.decide(ws, first_card, &first, true).await.0, 200);
+    sqlx::query(
+        "UPDATE agent SET classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classified_at = now(), \
+                classification_pending_reason = NULL, invocation_scope = 'workspace', \
+                personal_external_owner_id = owner_human_id \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(conn)
+    .execute(&w.su)
+    .await
+    .expect("the connection becomes Bob's own");
+    sqlx::query(
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', 'true'::jsonb) WHERE id = $1",
+    )
+    .bind(ws)
+    .execute(&w.su)
+    .await
+    .expect("allow personal connections");
+    let last_card = w.card_for(ws, adm, last.id).await;
+    OldRequest {
+        w,
+        ws,
+        bob,
+        ch,
+        conn,
+        handle,
+        adm,
+        last,
+        last_card,
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB"]
+async fn preadmission_old_non_owner_request_last_consent_refused() {
+    let _guard = test_lock().await;
+    let o = old_request("gdm-preadmit-7128-old", false).await;
+    let (w, ws) = (&o.w, o.ws);
+    let jobs = w.agent_job_count(ws).await;
+    assert_eq!(admission_rows(w, ws, o.conn, Some(o.ch)).await, (1, 2, 1));
+
+    // Bob's own consent is the last one; Alice asked, so it stays refused.
+    let (st, res) = w.decide(ws, o.last_card, &o.last, true).await;
+    assert_eq!(
+        st, 403,
+        "old non-owner request must fail the vote re-proof: {res}"
+    );
+    assert_eq!(res["status"], json!("args_invalid"));
+    assert_eq!(w.agent_seats(ws, o.ch, o.conn).await, 0);
+    assert_eq!(w.agent_job_count(ws).await - jobs, 0);
+    let card: String = sqlx::query_scalar("SELECT status::text FROM approval WHERE id = $1")
+        .bind(o.last_card)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+    assert_eq!(card, "pending", "a refused re-proof spends no consent");
+
+    // While the old request still waits, the owner's own mention adds no request.
+    let mention = format!("@{} 들어와 줘", o.handle);
+    assert_eq!(w.send_msg(ws, o.ch, &o.bob, &mention, None).await.0, 201);
+    assert_eq!(admission_rows(w, ws, o.conn, Some(o.ch)).await, (1, 2, 1));
+    // Once it has expired, the owner's mention raises one new request of his own.
+    sqlx::query(
+        "UPDATE dm_agent_admission SET expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(o.adm)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(w.send_msg(ws, o.ch, &o.bob, &mention, None).await.0, 201);
+    assert_eq!(admission_rows(w, ws, o.conn, Some(o.ch)).await, (2, 4, 2));
+    let newest: Uuid = sqlx::query_scalar(
+        "SELECT requested_by FROM dm_agent_admission \
+          WHERE workspace_id = $1 AND channel_id = $2 AND id <> $3",
+    )
+    .bind(ws)
+    .bind(o.ch)
+    .bind(o.adm)
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(newest, o.bob.id);
+    assert_eq!(w.agent_seats(ws, o.ch, o.conn).await, 0);
+    assert_eq!(w.agent_job_count(ws).await - jobs, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs isolated pgvector/pg18 DB"]
+async fn preadmission_old_owner_request_last_consent_seats_once() {
+    let _guard = test_lock().await;
+    let o = old_request("gdm-preadmit-7128-owner", true).await;
+    let (w, ws) = (&o.w, o.ws);
+    let jobs = w.agent_job_count(ws).await;
+    let (st, res) = w.decide(ws, o.last_card, &o.last, true).await;
+    assert_eq!(
+        st, 200,
+        "owner's own old request seats on the last consent: {res}"
+    );
+    assert_eq!(w.agent_seats(ws, o.ch, o.conn).await, 1);
+    // The mention request is not admission-only: seating queues its trigger job.
+    assert_eq!(w.agent_job_count(ws).await - jobs, 1);
 }

@@ -88,16 +88,17 @@ pub use github::{
     GITHUB_DEFAULT_FEATURES, GITHUB_FEATURES, GITHUB_MAXIMUM_BODY_BYTES,
 };
 pub use ingress::{
-    attach_receipt_message, insert_receipt, load_native_ingress, load_native_receipt,
+    attach_receipt_message, ingress_gate, insert_receipt, load_native_ingress, load_native_receipt,
     load_slack_ingress, load_slack_receipt, load_url_token_ingress, load_url_token_receipt,
-    native_hmac_secret, IngressReceipt, IngressTarget, NewReceipt,
+    native_hmac_secret, AddressGateState, AutomationStage, IngressGate, IngressReceipt,
+    IngressStatus, IngressTarget, NewReceipt,
 };
 pub use installations::{
     channel_accepts_installation_by, create_installation, list_installations,
-    load_installation_for_update, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, validated_overlap_seconds, CreatedInstallation, InstallationRow,
-    NewInstallation, WebhookMode, DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS,
-    MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
+    list_installations_visible_to, load_installation_for_update, normalized_label, receive_url,
+    revoke_installation, rotate_installation_secret, validated_overlap_seconds,
+    CreatedInstallation, InstallationRow, NewInstallation, WebhookMode,
+    DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
 };
 pub use outbound::{
     is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,

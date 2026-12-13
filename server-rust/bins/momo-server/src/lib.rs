@@ -1531,6 +1531,12 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/members/me/app-runtimes",
             get(routes::app_runtimes::list),
         )
+        // #7092 (ADR-0162 증보 14 EN5 · ADR-0229 R87 · R88) — may I register an external connection
+        // of my own here: one boolean. Human-only and `/me`-addressed like the read above.
+        .route(
+            "/v1/workspaces/{ws}/members/me/personal-external-registration",
+            get(routes::hosted_agent_connections::personal_registration),
+        )
         // ADR-0177 / #1932 — the caller's own sidebar organization (custom
         // sections + channel placement + stars). Human-only and member-owned:
         // `/me` is the entire addressing scheme, so no request can name another
