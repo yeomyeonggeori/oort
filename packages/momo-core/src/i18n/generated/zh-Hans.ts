@@ -1850,6 +1850,12 @@ export const catalog: MessageCatalog = {
       "value": " 正在输入"
     }
   ],
+  "common.action.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
   "common.calendar.dateLabel": [
     {
       "type": 0,
@@ -6556,6 +6562,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "仅自己"
+    }
+  ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "时长"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "请选择时长"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "正在保存…"
     }
   ],
   "scheduled.action.rowMenu": [

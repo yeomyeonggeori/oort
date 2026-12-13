@@ -70,10 +70,6 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 언제나 확인 때의 시계로 새로 센다.
 // =============================================================================
 
-const SELECT_PLACEHOLDER = "기한을 고르세요";
-const SAVING_LABEL = "저장 중…";
-const CANCEL_LABEL = "취소";
-
 export function PauseUntilDialog({
   kind,
   open,
@@ -178,7 +174,7 @@ export function PauseUntilDialog({
         opener={opener}
         data-testid="pause-until-dialog"
         className={cn(
-          "gap-3 overflow-hidden p-4",
+          "gap-3 overflow-hidden p-6",
           choice === "custom" && "max-w-pane-calendar"
         )}
       >
@@ -215,7 +211,7 @@ export function PauseUntilDialog({
 
             <div className="flex min-w-0 flex-col gap-1">
               <label id={selectLabelId} htmlFor={selectId} className="text-meta text-ink-muted">
-                기한
+                {formatMessage("presence.pauseUntil.durationLabel")}
               </label>
               <ListboxSelect
                 id={selectId}
@@ -223,7 +219,7 @@ export function PauseUntilDialog({
                 value={choice}
                 disabled={busy}
                 data-testid="pause-until-select"
-                placeholder={SELECT_PLACEHOLDER}
+                placeholder={formatMessage("presence.pauseUntil.durationPlaceholder")}
                 options={options.map((option) => ({
                   value: option.id,
                   label: formatMessage(option.labelKey),
@@ -307,14 +303,16 @@ export function PauseUntilDialog({
                   onOpenChange(false);
                 }}
               >
-                {CANCEL_LABEL}
+                {formatMessage("common.action.cancel")}
               </Button>
               <Button
                 type="submit"
                 disabled={busy || choice === ""}
                 data-testid="pause-until-confirm"
               >
-                {pending ? SAVING_LABEL : formatMessage(pauseUntilConfirmLabelKey(kind))}
+                {pending
+                  ? formatMessage("presence.pauseUntil.saving")
+                  : formatMessage(pauseUntilConfirmLabelKey(kind))}
               </Button>
             </div>
           </div>

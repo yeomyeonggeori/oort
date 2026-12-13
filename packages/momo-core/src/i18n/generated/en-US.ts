@@ -33156,6 +33156,18 @@ export const catalog: MessageCatalog = {
       "value": "Keep Do not disturb on until when?"
     }
   ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "Duration"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "Choose a duration"
+    }
+  ],
   "presence.pauseUntil.invalid": [
     {
       "type": 0,
@@ -33232,6 +33244,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Pause notifications until when?"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "Saving…"
     }
   ],
   "presence.pauseUntil.setAction": [

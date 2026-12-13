@@ -3999,6 +3999,8 @@ export const messageKeys = [
   "presence.pauseUntil.dndDescription",
   "presence.pauseUntil.dndPresetHint",
   "presence.pauseUntil.dndTitle",
+  "presence.pauseUntil.durationLabel",
+  "presence.pauseUntil.durationPlaceholder",
   "presence.pauseUntil.invalid",
   "presence.pauseUntil.labelWithChange",
   "presence.pauseUntil.none",
@@ -4010,6 +4012,7 @@ export const messageKeys = [
   "presence.pauseUntil.pauseDescription",
   "presence.pauseUntil.pausePresetHint",
   "presence.pauseUntil.pauseTitle",
+  "presence.pauseUntil.saving",
   "presence.pauseUntil.setAction",
   "presence.pauseUntil.untilDate",
   "presence.pauseUntil.untilToday",
@@ -12346,6 +12349,8 @@ export const argumentSpecs = {
   "presence.pauseUntil.dndDescription": {},
   "presence.pauseUntil.dndPresetHint": {},
   "presence.pauseUntil.dndTitle": {},
+  "presence.pauseUntil.durationLabel": {},
+  "presence.pauseUntil.durationPlaceholder": {},
   "presence.pauseUntil.invalid": {},
   "presence.pauseUntil.labelWithChange": {
     "label": "string"
@@ -12362,6 +12367,7 @@ export const argumentSpecs = {
   "presence.pauseUntil.pauseDescription": {},
   "presence.pauseUntil.pausePresetHint": {},
   "presence.pauseUntil.pauseTitle": {},
+  "presence.pauseUntil.saving": {},
   "presence.pauseUntil.setAction": {},
   "presence.pauseUntil.untilDate": {
     "date": "string",
@@ -20375,6 +20381,8 @@ export interface MessageArgs {
   "presence.pauseUntil.dndDescription": Record<string, never>;
   "presence.pauseUntil.dndPresetHint": Record<string, never>;
   "presence.pauseUntil.dndTitle": Record<string, never>;
+  "presence.pauseUntil.durationLabel": Record<string, never>;
+  "presence.pauseUntil.durationPlaceholder": Record<string, never>;
   "presence.pauseUntil.invalid": Record<string, never>;
   "presence.pauseUntil.labelWithChange": { label: string };
   "presence.pauseUntil.none": Record<string, never>;
@@ -20386,6 +20394,7 @@ export interface MessageArgs {
   "presence.pauseUntil.pauseDescription": Record<string, never>;
   "presence.pauseUntil.pausePresetHint": Record<string, never>;
   "presence.pauseUntil.pauseTitle": Record<string, never>;
+  "presence.pauseUntil.saving": Record<string, never>;
   "presence.pauseUntil.setAction": Record<string, never>;
   "presence.pauseUntil.untilDate": { date: string; time: string };
   "presence.pauseUntil.untilToday": { time: string };

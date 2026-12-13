@@ -127,7 +127,7 @@ export function RemindDialog({
       <DialogContent
         opener={opener}
         data-testid="remind-dialog"
-        className="max-w-pane-calendar gap-3 overflow-hidden p-4"
+        className="max-w-pane-calendar gap-3 overflow-hidden p-6"
       >
         <div className="flex shrink-0 flex-col gap-1">
           <DialogTitle>{title}</DialogTitle>

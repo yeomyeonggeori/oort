@@ -30654,6 +30654,18 @@ export const catalog: MessageCatalog = {
       "value": "방해 금지를 언제까지 켤까요?"
     }
   ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "기한"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "기한을 고르세요"
+    }
+  ],
   "presence.pauseUntil.invalid": [
     {
       "type": 0,
@@ -30730,6 +30742,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "알림을 언제까지 멈출까요?"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "저장 중…"
     }
   ],
   "presence.pauseUntil.setAction": [

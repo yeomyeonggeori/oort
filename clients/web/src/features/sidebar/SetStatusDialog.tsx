@@ -342,7 +342,7 @@ export function SetStatusDialog({
           opener={opener}
           data-testid="set-status-dialog"
           className={cn(
-            "gap-3 overflow-hidden p-4",
+            "gap-3 overflow-hidden p-6",
             expiry === "custom" && "max-w-pane-calendar"
           )}
         >
