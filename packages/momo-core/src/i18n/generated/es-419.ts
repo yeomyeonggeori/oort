@@ -9344,6 +9344,30 @@ export const catalog: MessageCatalog = {
       "value": "Ayer"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Cancelando…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "Un trabajo cancelado no se puede volver a abrir."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Mantener"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "¿Cancelar este trabajo?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -9480,6 +9504,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "No se encontró el trabajo."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar el cambio. Inténtalo de nuevo."
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -9520,6 +9556,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reintentar"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Acción"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Pregunta"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Error"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Nota"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Respuesta"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Pensamiento"
     }
   ],
   "workItems.field.assignee": [
@@ -10392,6 +10464,12 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar estado"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Solo la persona responsable o un admin del canal puede completar o cancelar."
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -10402,6 +10480,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajo del equipo"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "Este trabajo ya está cerrado."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para cambiar este trabajo."
     }
   ],
   "workspace.add.accountBody": [

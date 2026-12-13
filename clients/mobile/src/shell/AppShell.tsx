@@ -74,6 +74,8 @@ import WorkItemsScreen from '../screens/WorkItemsScreen';
 import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
 import {workMenuEntry} from '../features/workItems/model';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
+import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
+import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
 import {AiSheet} from './AiSheet';
 import {AskMacSheet} from './AskMacSheet';
@@ -126,7 +128,14 @@ import {
 // the sidebar and inbox would not have made, and neither can disagree with them.
 // =============================================================================
 
-export default function AppShell({member}: {member: Member}): React.JSX.Element {
+export default function AppShell({
+  member,
+  initialNav,
+}: {
+  member: Member;
+  /** 시험 · 캡처 하네스만 — 앱은 늘 기본값(홈)에서 시작한다. */
+  initialNav?: typeof INITIAL_NAV;
+}): React.JSX.Element {
   // `RealtimeProvider` sits INSIDE the session and ABOVE the screens: it needs a
   // session to know which websocket address login returned, and it must outlive
   // any one conversation — a socket rebuilt per screen would throw away the
@@ -144,7 +153,7 @@ export default function AppShell({member}: {member: Member}): React.JSX.Element 
           <ExpressionProvider>
             {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
             <HuddleRoot>
-              <Shell />
+              <Shell initialNav={initialNav} />
             </HuddleRoot>
           </ExpressionProvider>
           {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
@@ -436,6 +445,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
     nav.settings ||
@@ -449,6 +459,7 @@ export function Shell({
     nav.agent === null &&
     !nav.workList &&
     nav.workSession === null &&
+    nav.workItem === null &&
     nav.hosted === null &&
     nav.apps === null &&
     nav.channelBrowse === null &&
@@ -461,6 +472,7 @@ export function Shell({
     nav.agent !== null ||
     nav.workList ||
     nav.workSession !== null ||
+    nav.workItem !== null ||
     nav.hosted !== null ||
     nav.apps !== null ||
     nav.settings ||
@@ -600,12 +612,8 @@ export function Shell({
         <EdgeSwipeBack
           // 목록이 **맨 위**일 때만 모달 경계다. 시트의 「#채널에서 보기」는 세션 없이 대화를 이 목록 위에 열고, 그 대화의 작성자
           // 얼굴은 에이전트 상세를 연다 — 그때도 목록이 모달이면 iOS 는 형제인 위 층을 통째로 낭독에서 뺀다(#5546).
-          accessibilityViewIsModal={
-            nav.workList &&
-            nav.workSession === null &&
-            nav.agent === null &&
-            nav.conversation === null
-          }
+          // 업무 상세(#7267)가 목록 위에 서면 목록은 경계가 아니다 — 아니면 iOS 가 위의 상세를 낭독에서 뺀다.
+          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.workItem === null && nav.agent === null && nav.conversation === null}
           style={[styles.overlay, !nav.workList && styles.hidden]}
           onBack={onBack}
           testID="work-list-pane">
@@ -614,14 +622,14 @@ export function Shell({
                 (`TeamBoardScreen`)은 코드로 남는다. */}
             {WORK_ITEMS_LEDGER_ENABLED ? (
               <WorkItemsScreen
-                active={nav.workList && nav.workSession === null}
+                active={nav.workList && nav.workSession === null && nav.workItem === null}
                 onOpenConversation={onOpenConversation}
                 onSearch={() => dispatch({type: 'openSearch'})}
                 onBack={onBack}
               />
             ) : (
               <WorkJobsScreen
-                active={nav.workList && nav.workSession === null}
+                active={nav.workList && nav.workSession === null && nav.workItem === null}
                 onOpenConversation={onOpenConversation}
                 onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
                 onBack={onBack}
@@ -689,6 +697,19 @@ export function Shell({
               onBack={onBack}
               onOpenConversation={onOpenConversation}
             />
+          </TopBandSurfaceScope>
+        </EdgeSwipeBack>
+      ) : null}
+
+      {/* 업무 상세(#7267). 원장 표시가 켜질 때만 선다 — 꺼져 있으면 이 층을 여는 길도 없다. */}
+      {workItemLayerShown(nav, WORK_ITEMS_LEDGER_ENABLED) && nav.workItem ? (
+        <EdgeSwipeBack
+          accessibilityViewIsModal={nav.conversation === null}
+          style={styles.overlay}
+          onBack={onBack}
+          testID="work-item-pane">
+          <TopBandSurfaceScope surfaceId="layer:workItem">
+            <WorkItemDetailScreen active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
@@ -933,6 +954,7 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.apps !== null) return nav.apps.kind === 'detail' ? 'layer:appsDetail' : 'layer:appsList';
   if (nav.hosted !== null) return nav.hosted.kind === 'detail' ? 'layer:hostedDetail' : 'layer:hostedList';
   if (nav.workSession !== null) return 'layer:workSession';
+  if (nav.workItem !== null) return 'layer:workItem';
   if (nav.agent !== null) return 'layer:agent';
   if (nav.agentList) return 'layer:agentList';
   if (nav.workList) return 'layer:workList';

@@ -8747,6 +8747,30 @@ export const catalog: MessageCatalog = {
       "value": "昨天"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "正在取消…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "已取消的工作项无法重新打开。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "保留"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "要取消此工作项吗？"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -8883,6 +8907,18 @@ export const catalog: MessageCatalog = {
       "value": "number"
     }
   ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "找不到该工作项。"
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "未能保存更改，请重试。"
+    }
+  ],
   "workItems.dot.approvalRequested": [
     {
       "type": 0,
@@ -8923,6 +8959,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重试"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "操作"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "提问"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "错误"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "留言"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "思考"
     }
   ],
   "workItems.field.assignee": [
@@ -9807,6 +9879,12 @@ export const catalog: MessageCatalog = {
       "value": "更改状态"
     }
   ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "只有负责人或所属频道内的管理员可以完成或取消。"
+    }
+  ],
   "workItems.tab.mine": [
     {
       "type": 0,
@@ -9817,6 +9895,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "团队工作"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "此工作项已关闭。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "你没有权限更改此工作项。"
     }
   ],
   "workspace.add.accountBody": [
