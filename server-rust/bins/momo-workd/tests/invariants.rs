@@ -28,6 +28,8 @@
 //! | `inv_37_r2_an_allow_over_another_preview_is_refused_and_the_agent_waits` | #3118 (R2 H1): `SessionManager::permission_preview_sha256` looked up in `ControlLoop::check_signature` and `HumanTrust::check_control_with_preview` rebuilding the allow with the host's own hash; the preview relayed with the request is the tool call the agent asked about |
 //! | `inv_20_the_hosts_environment_never_reaches_an_agent_or_its_commands` | `policy::AGENT_ENV_ALLOWLIST` in `policy::launch_spec` (#2630 F1); `HOME` in Codex's isolation environment (#2630 F5) |
 //! | `inv_55_a_resume_never_hands_the_relayed_label_to_the_agent` | the resume arm of the first prompt in `SessionManager::spawn` and `policy::RESUME_FIRST_PROMPT` (#5338, ADR-0188 §8.12): a session the server pre-allocated starts with the host's sentence, not the label |
+//! | `inv_57_a_grok_session_opens_only_on_its_measured_pin` | the empty-pin refusal (`AdapterKind::expect`) and `policy::check_pinned_args` in `SessionManager::spawn`, the name and `policy::check_version` in `session::handshake` (ADR-0188 §8.14 X7 3 · X2 · C1 · C11) |
+//! | `inv_58_a_grok_session_is_held_to_its_pinned_mode_and_ends_whole` | the pinned mode in `session::handshake` and the session task (C3), the process-tree teardown for a Grok session (C9) |
 //! | `inv_56_r2_a_resume_runs_the_label_only_when_the_host_verified_the_owners_signature` | `ControlLoop::check_signature` reporting `Ok(true)` only after it verified the signature, handed on as `owner_confirmed_label` to `SessionManager::spawn` (#5338): a verified signature keeps the signed label, an unverified one gets the sentence |
 
 use std::collections::{BTreeMap, VecDeque};
@@ -44,7 +46,7 @@ use momo_workd::config::ToolEntry;
 use momo_workd::controls::ControlLoop;
 use momo_workd::folders::FolderBook;
 use momo_workd::human_trust::{HumanTrust, RevocationSource, TrustIdentity};
-use momo_workd::policy::{AdapterKind, CodexHome, RESUME_FIRST_PROMPT};
+use momo_workd::policy::{AdapterKind, CodexHome, MeasuredPin, RESUME_FIRST_PROMPT};
 use momo_workd::session::{
     SessionManager, SessionSettings, MODE_ESCAPED_DETAIL, PERMISSION_DENIED_DETAIL,
     PERMISSION_EXPIRED_DETAIL,
@@ -324,6 +326,40 @@ fn harness_full(
     permission_wait: Duration,
     r2: R2,
 ) -> Harness {
+    harness_pinned(tools, permission_wait, r2, None)
+}
+
+/// The Grok stub's own words, and the version on the test pin.
+const GROK: &[&str] = &[
+    "--agent-name",
+    "grok-test",
+    "--agent-version",
+    "1.0.13",
+    "--mode",
+    "plan",
+];
+
+/// A `grok` entry with `extra` on a test pin (ADR-0188 §8.14 X7 3) whose line
+/// is the stub's `--record` plus `pin_line`; the product pin stays empty.
+fn grok_harness(extra: &[&str], pin_line: &[&str]) -> Harness {
+    let line: Vec<&'static str> = pin_line
+        .iter()
+        .map(|a| &*Box::leak(a.to_string().into_boxed_str()))
+        .collect();
+    harness_pinned(
+        &[("grok", AdapterKind::Grok, extra)],
+        Duration::from_secs(60),
+        R2::Off,
+        Some(line),
+    )
+}
+
+fn harness_pinned(
+    tools: &[(&str, AdapterKind, &[&str])],
+    permission_wait: Duration,
+    r2: R2,
+    pin_line: Option<Vec<&'static str>>,
+) -> Harness {
     let dir = std::env::temp_dir().join(format!("momo-workd-inv-{}", Uuid::new_v4().simple()));
     std::fs::create_dir_all(dir.join("repo")).unwrap();
     let record = dir.join("stub.jsonl");
@@ -377,6 +413,14 @@ fn harness_full(
         state_folder: dir.join("state"),
         folders: Some(folders.clone()),
     };
+    // The launch gate reads the build's own pin; a test build can only set one
+    // for this thread (`#[tokio::test]` runs the whole session on it). Every
+    // harness sets it, so an earlier harness's pin never carries over.
+    momo_workd::policy::set_test_grok_pin(pin_line.map(|line| {
+        let record: &'static str = Box::leak(record.display().to_string().into_boxed_str());
+        let args: Vec<&'static str> = ["--record", record].into_iter().chain(line).collect();
+        MeasuredPin::for_tests("grok-test", &["1.0.13"], args.leak(), "plan")
+    }));
     let owner = Uuid::new_v4();
     let workspace = Uuid::new_v4();
     let codex = settings.codex.clone();
@@ -1000,6 +1044,8 @@ async fn inv_4_round_trip_events_idle_input_kill() {
         .unwrap();
     assert_eq!(new_session["received"]["params"]["mcpServers"], json!([]));
     let profiles = momo_workd::profile::profile_root(&state_dir(&h));
+    // ADR-0188 §8.14 C8: Grok Build's host-only home is out of reach as well.
+    let grok_home = state_dir(&h).join(momo_workd::policy::GROK_HOME_DIR);
     // ADR-0188 D6: no filesystem settings (hooks, allow rules, plugins), no MCP
     // configuration but the host's (none), no bypass mode in the catalog — and
     // (#2602 M-1) reads fenced to the folder, credential files denied.
@@ -1020,6 +1066,8 @@ async fn inv_4_round_trip_events_idle_input_kill() {
                         .chain([
                             format!("Read(/{}/**)", profiles.display()),
                             format!("Edit(/{}/**)", profiles.display()),
+                            format!("Read(/{}/**)", grok_home.display()),
+                            format!("Edit(/{}/**)", grok_home.display()),
                         ])
                         .collect::<Vec<_>>(),
                 },
@@ -1033,7 +1081,10 @@ async fn inv_4_round_trip_events_idle_input_kill() {
                     "credentials": {"files": momo_workd::policy::CLAUDE_HOME_CREDENTIALS
                         .iter()
                         .map(|path| json!({"path": path, "mode": "deny"}))
-                        .chain([json!({"path": profiles.display().to_string(), "mode": "deny"})])
+                        .chain([
+                            json!({"path": profiles.display().to_string(), "mode": "deny"}),
+                            json!({"path": grok_home.display().to_string(), "mode": "deny"}),
+                        ])
                         .collect::<Vec<_>>()},
                 },
             },
@@ -1458,6 +1509,110 @@ async fn inv_8_a_spawn_from_anyone_but_the_owner_is_refused() {
         h.server.statuses(live)
     );
     assert_eq!(h.controls.sessions().live_sessions(), vec![live]);
+}
+
+async fn grok_ack(h: &mut Harness) -> (WorkControl, ControlAck) {
+    let request = spawn(h, "grok", "work");
+    h.server.push(request.clone());
+    h.controls.poll_once().await.unwrap();
+    let ack = ack_for(h, request.id);
+    (request, ack)
+}
+
+#[tokio::test]
+async fn inv_57_a_grok_session_opens_only_on_its_measured_pin() {
+    // The pin is empty: refused, nothing launched, no server session.
+    let mut h = harness_with(&[
+        ("grok", AdapterKind::Grok, GROK),
+        ("claude", AdapterKind::Claude, &[]),
+    ]);
+    assert_eq!(
+        grok_ack(&mut h).await.1,
+        ControlAck::refused("tool_not_measured")
+    );
+    assert!(!h.record.exists() && h.server.creates().is_empty());
+    // … and the Claude line in the same file still opens (r2 M1).
+    let claude = spawn(&h, "claude", "work");
+    h.server.push(claude.clone());
+    h.controls.poll_once().await.unwrap();
+    assert!(ack_for(&h, claude.id).session_id.is_some());
+    // The pinned line opens (positive control); one argument off it never starts.
+    let mut h = grok_harness(GROK, GROK);
+    assert!(grok_ack(&mut h).await.1.session_id.is_some());
+    assert!(
+        !received_methods(&h).contains(&"session/set_mode".to_string()),
+        "opened in the pinned mode"
+    );
+    use std::os::unix::fs::PermissionsExt as _;
+    let home = std::fs::metadata(&h.codex.grok_home).expect("the host-only home");
+    assert_eq!(home.permissions().mode() & 0o777, 0o700);
+    let mut h = grok_harness(&[GROK, &["--debug-file", "/tmp/x"]].concat(), GROK);
+    assert_eq!(
+        grok_ack(&mut h).await.1,
+        ControlAck::refused("tool_not_allowlisted")
+    );
+    assert!(!h.record.exists());
+    // Not signed in to the host-only home: says so, no server session.
+    let mut h = grok_harness(
+        &[GROK, &["--auth-required"]].concat(),
+        &[GROK, &["--auth-required"]].concat(),
+    );
+    assert_eq!(
+        grok_ack(&mut h).await.1,
+        ControlAck::refused("profile_login_required")
+    );
+    // Another name or version stops at `initialize`.
+    for (words, label) in [
+        (
+            ["--agent-name", "grok-other", "--agent-version", "1.0.13"],
+            "adapter_mismatch",
+        ),
+        (
+            ["--agent-name", "grok-test", "--agent-version", "1.0.14"],
+            "tool_version_unverified",
+        ),
+    ] {
+        let mut h = grok_harness(&words, &words);
+        assert_eq!(grok_ack(&mut h).await.1, ControlAck::refused(label));
+        assert_eq!(received_methods(&h), ["initialize"], "{label}");
+    }
+}
+
+#[tokio::test]
+async fn inv_58_a_grok_session_is_held_to_its_pinned_mode_and_ends_whole() {
+    // Opened in another mode and not confirmed in the pinned one: no session.
+    let words = [GROK, &["--mode", "auto", "--set-mode-error"]].concat();
+    let mut h = grok_harness(&words, &words);
+    assert_eq!(
+        grok_ack(&mut h).await.1,
+        ControlAck::refused("permission_mode_refused")
+    );
+    // Leaving the pinned mode mid-session closes it.
+    let words = [GROK, &["--escape-mode", "bypassPermissions", "--hang"]].concat();
+    let mut h = grok_harness(&words, &words);
+    let session = grok_ack(&mut h).await.1.session_id.expect("opened");
+    wait_for("the escaped session to end", || {
+        matches!(
+            h.server.statuses(session).last(),
+            Some(SessionStatus::Ended { .. })
+        )
+    })
+    .await;
+    // Ending a session leaves nothing the tool started running (C9).
+    let pids = std::env::temp_dir().join(format!("momo-workd-tree-{}", Uuid::new_v4().simple()));
+    let path = pids.display().to_string();
+    let words = [GROK, &["--setsid-grandchild", path.as_str(), "--hang"]].concat();
+    let mut h = grok_harness(&words, &words);
+    let session = grok_ack(&mut h).await.1.session_id.expect("opened");
+    let (sleeper, helper, _reap) = detached_tree(&pids).await;
+    h.server
+        .push(control(&h, "kill", h.owner, Some(session), json!({})));
+    h.controls.poll_once().await.unwrap();
+    wait_for("the tree to be gone", || {
+        !is_running(sleeper) && !is_running(helper)
+    })
+    .await;
+    let _ = std::fs::remove_file(&pids);
 }
 
 #[tokio::test]

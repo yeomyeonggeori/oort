@@ -10,6 +10,7 @@
 //!   --codex-modes        report codex-acp's preset catalog instead of Claude's,
 //!                        and codex-acp's `agentInfo.name`
 //!   --agent-name NAME    `agentInfo.name` in the `initialize` answer
+//!   --agent-version V    `agentInfo.version` in it (default `0`)
 //!   `session/set_mode`   by default behaves like claude-agent-acp 0.81.0: an
 //!                        offered mode is taken, reported as a `mode`
 //!                        `config_option_update`, then answered `{}`; an
@@ -86,6 +87,7 @@ struct Options {
     set_mode_reports: Option<String>,
     set_mode_reports_late: bool,
     agent_name: Option<String>,
+    agent_version: String,
     auth_required: bool,
 }
 
@@ -112,6 +114,7 @@ fn parse() -> Options {
         set_mode_reports: None,
         set_mode_reports_late: false,
         agent_name: None,
+        agent_version: "0".to_string(),
         auth_required: false,
     };
     let mut args = std::env::args().skip(1);
@@ -137,6 +140,7 @@ fn parse() -> Options {
             "--set-mode-reports" => options.set_mode_reports = args.next(),
             "--set-mode-reports-late" => options.set_mode_reports_late = true,
             "--agent-name" => options.agent_name = args.next(),
+            "--agent-version" => options.agent_version = args.next().unwrap_or_default(),
             "--split-by-status" => options.split_by_status = true,
             "--pem-flood" => {
                 options.pem_flood = args.next().and_then(|n| n.parse().ok()).unwrap_or(0)
@@ -472,7 +476,7 @@ impl Stub {
                         &id,
                         json!({"protocolVersion": 1, "agentCapabilities": {"loadSession": false},
                                "authMethods": [],
-                               "agentInfo": {"name": name, "title": "stub", "version": "0"}}),
+                               "agentInfo": {"name": name, "title": "stub", "version": self.options.agent_version}}),
                     );
                 }
                 Some("session/new") if self.options.auth_required => self.send(json!({

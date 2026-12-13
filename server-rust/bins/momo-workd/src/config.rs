@@ -259,6 +259,9 @@ pub struct ToolEntry {
     pub args: Vec<String>,
 }
 
+const BOX_REFUSES_GROK: &str =
+    "Grok Build is not allowed in a personal-cloud box (ADR-0188 §8.14 X4)";
+
 impl WorkdConfig {
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let env = std::env::var(crate::keystore::box_store::ENV_BOX_MARKER).ok();
@@ -287,15 +290,18 @@ impl WorkdConfig {
     /// the PTY). The server also refuses such a spawn; this is the host half,
     /// so a config that allowlists it does not load at all.
     pub fn validate_box_profile(&self) -> Result<(), ConfigError> {
-        if let Some((key, _)) = self
-            .tools
-            .iter()
-            .find(|(_, entry)| entry.adapter == AdapterKind::Claude)
-        {
-            return Err(ConfigError::Invalid(format!(
-                "tools.{key}: the Claude ACP adapter is not allowed in a personal-cloud box \
-                 (ADR-0197 D6); the person runs `claude` in the terminal"
-            )));
+        for (key, entry) in &self.tools {
+            let why = match entry.adapter {
+                AdapterKind::Claude => {
+                    "the Claude ACP adapter is not allowed in a personal-cloud box \
+                     (ADR-0197 D6); the person runs `claude` in the terminal"
+                }
+                // ADR-0188 §8.14 X4 (r2 M3): its sandbox, sign-in and socket
+                // checks were measured on macOS only.
+                AdapterKind::Grok => BOX_REFUSES_GROK,
+                AdapterKind::Codex => continue,
+            };
+            return Err(ConfigError::Invalid(format!("tools.{key}: {why}")));
         }
         Ok(())
     }
@@ -342,7 +348,7 @@ impl WorkdConfig {
             if let Some(argument) = entry
                 .args
                 .iter()
-                .find(|argument| policy::is_forbidden_launch_argument(argument))
+                .find(|argument| policy::is_forbidden_for(entry.adapter, argument))
             {
                 // ADR-0188 D6: a configuration that asks for bypass/auto is not
                 // one this host will launch. Refusing the whole file here is the
@@ -350,6 +356,12 @@ impl WorkdConfig {
                 return invalid(format!(
                     "tools.{key}.args contains {argument:?}, which would bypass the \
                      host's fixed permission mode"
+                ));
+            }
+            // ADR-0188 §8.14 X2: a pinned kind's line is its pin, byte for byte.
+            if policy::check_pinned_args(entry.adapter, &entry.args).is_err() {
+                return invalid(format!(
+                    "tools.{key}.args is not the measured line of its tool (ADR-0188 §8.14 X2)"
                 ));
             }
         }
@@ -539,6 +551,18 @@ mod tests {
                 other => panic!("a box must refuse a Claude adapter, got {other:?}"),
             }
         }
+        // ADR-0188 §8.14 X4 (r2 M3): nor Grok Build, beside an allowed Codex.
+        let mut value = codex_only_json();
+        value["tools"]["grok"] =
+            serde_json::json!({"adapter": "grok", "executable": "/opt/tools/grok"});
+        let grok = write("grok.json", &value);
+        WorkdConfig::load_with_profile(&grok, false).expect("a Mac reads the line");
+        match WorkdConfig::load_with_profile(&grok, true) {
+            Err(ConfigError::Invalid(message)) => {
+                assert!(message.contains("Grok Build"), "{message}")
+            }
+            other => panic!("a box must refuse Grok Build, got {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -596,6 +620,43 @@ mod tests {
         });
         let config = parse(value).expect("a codex entry is accepted");
         assert_eq!(config.tools["codex"].adapter, AdapterKind::Codex);
+    }
+
+    /// ADR-0188 §8.14: a `grok` entry loads with the pin still empty (its
+    /// sessions are refused at spawn), but never with a forbidden word or flag.
+    #[test]
+    fn a_grok_entry_loads_but_never_with_a_forbidden_argument() {
+        let mut value = base_json();
+        value["tools"]["grok"] = serde_json::json!({
+            "adapter": "grok", "executable": "/usr/local/bin/grok",
+            "args": ["agent", "--no-leader", "stdio"]
+        });
+        let mut config = parse(value.clone()).expect("a grok entry is read");
+        assert_eq!(config.tools["grok"].adapter, AdapterKind::Grok);
+        // With a pin: only its line, byte for byte.
+        // A test pin for this thread; the product reads `policy::GROK_PIN`.
+        let line = &["agent", "--no-leader", "stdio"];
+        let pin = policy::MeasuredPin::for_tests("grok-test", &["1"], line, "ask");
+        policy::set_test_grok_pin(Some(pin));
+        assert!(config.validate().is_ok());
+        for line in [
+            "agent --debug-file /x --no-leader stdio",
+            "agent stdio --no-leader",
+        ] {
+            config.tools.get_mut("grok").unwrap().args =
+                line.split(' ').map(String::from).collect();
+            assert!(config.validate().is_err(), "{line}");
+        }
+        policy::set_test_grok_pin(None);
+        // The kinds are closed: one not admitted yet does not parse.
+        let mut other = value.clone();
+        other["tools"]["grok"]["adapter"] = "antigravity".into();
+        assert!(parse(other).is_err());
+        let refused = "--always-approve serve leader -p auto --plugin-dir=/x --leader-socket=/x";
+        for argument in refused.split(' ') {
+            value["tools"]["grok"]["args"] = serde_json::json!(["agent", argument, "stdio"]);
+            assert!(parse(value.clone()).is_err(), "{argument}");
+        }
     }
 
     #[test]
