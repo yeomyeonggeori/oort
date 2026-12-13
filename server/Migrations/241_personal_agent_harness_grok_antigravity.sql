@@ -1,6 +1,6 @@
 -- 개인 에이전트 하네스에 grok_build · antigravity, 두 도구 프로필(꺼진 채) (#7213)
 -- =============================================================================
--- server/Migrations/238_personal_agent_harness_grok_antigravity.sql — #7213 (ADR-0188 §8.14 X5)
+-- server/Migrations/241_personal_agent_harness_grok_antigravity.sql — #7213 (ADR-0188 §8.14 X5)
 --
 -- 개인 에이전트의 하네스 값에 `grok_build` · `antigravity`를 더하고, 두 도구의
 -- 작업 도구 프로필(029의 꼴)을 심는다.
