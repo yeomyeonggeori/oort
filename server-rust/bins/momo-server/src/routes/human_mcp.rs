@@ -567,7 +567,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
         // L19 — `GET …/roster`, the narrowed branch (증보 D28), with the budget the door spends
         // for L19.
         TOOL_MEMBERS => {
-            dev_access::spend_members_budget(state, caller.credential.token_id).map_err(
+            dev_access::spend_members_budget(state, caller.credential.connection_id).map_err(
                 |retry_after_seconds| ToolError::OverBudget {
                     retry_after_seconds,
                 },

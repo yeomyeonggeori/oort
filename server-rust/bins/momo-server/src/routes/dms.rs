@@ -246,6 +246,8 @@ pub async fn open(
     validate_direct_message_target(principal.member_id, target_id)
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
     let dev_token_id = dev.as_ref().map(|credential| credential.token_id);
+    // The cap counts the connection (a login lineage survives its refreshes), not this token.
+    let dev_connection_id = dev.as_ref().map(|credential| credential.connection_id);
 
     // Authorization and the write share one transaction, like Swift's
     // `withTenantTransaction` block: a caller removed from the workspace
@@ -261,7 +263,7 @@ pub async fn open(
                 }
                 // 증보 D22: judged before any write, so a refusal stores nothing.
                 let mut changes_state = false;
-                if let Some(token_id) = dev_token_id {
+                if let Some(connection_id) = dev_connection_id {
                     changes_state = direct_message_open_changes_state_in_tx(
                         conn,
                         workspace_id,
@@ -270,7 +272,7 @@ pub async fn open(
                     )
                     .await?;
                     if changes_state {
-                        if let Err(retry) = crate::dev_access::spend_new_dm_budget(token_id) {
+                        if let Err(retry) = crate::dev_access::spend_new_dm_budget(connection_id) {
                             return Ok(Err(ApiError::new(
                                 StatusCode::TOO_MANY_REQUESTS,
                                 "rate limit exceeded",

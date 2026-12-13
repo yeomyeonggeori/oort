@@ -29,6 +29,10 @@ pub struct DevCredential {
     /// The `token` row that authenticated this request (the card, or the session's
     /// access row). Never a refresh row: the data door does not accept one.
     pub token_id: Uuid,
+    /// The **connection** this request belongs to, stable for its whole life: the login
+    /// lineage (`session_id`) of an access token, which survives every refresh, or the card's
+    /// own `token_id`. Per-connection caps count this, never `token_id` (ADR-0216 증보 D22).
+    pub connection_id: Uuid,
     /// `card` or `access` (the door accepts nothing else).
     pub form: DevForm,
     /// Effective scopes for this request: the token's granted scopes intersected with the
@@ -67,6 +71,7 @@ mod tests {
     fn credential(channel_ids: Option<Vec<Uuid>>) -> DevCredential {
         DevCredential {
             token_id: Uuid::from_u128(1),
+            connection_id: Uuid::from_u128(1),
             form: DevForm::Card,
             scopes: vec!["dev:identity".to_string()],
             capped_scopes: Vec::new(),

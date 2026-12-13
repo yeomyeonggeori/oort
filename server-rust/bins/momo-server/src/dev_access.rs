@@ -403,6 +403,7 @@ pub(crate) async fn require_dev_principal(
             });
             request.extensions_mut().insert(DevCredential {
                 token_id: identity.token_id,
+                connection_id: connection_id(&identity),
                 form: identity.form,
                 scopes: effective_scopes,
                 capped_scopes,
@@ -509,7 +510,7 @@ async fn decide(
             let token_key = format!("dev:token:{}", identity.token_id);
             let member_key = format!("dev:member:{}", identity.member_id);
             let write_key = write_budget_key(identity.token_id);
-            let members_key = members_budget_key(identity.token_id);
+            let members_key = members_budget_key(connection_id(&identity));
             let search_key = search_budget_key(identity.token_id);
             let mut axes = vec![
                 ("token", token_key.as_str(), config.per_token_limit),
@@ -613,10 +614,18 @@ pub(crate) const MEMBERS_PER_TOKEN_LIMIT: u32 = 10;
 pub(crate) const NEW_DM_PER_HOUR_LIMIT: u32 = 10;
 pub(crate) const NEW_DM_PER_DAY_LIMIT: u32 = 30;
 
-/// The limiter key of a developer token's **roster** budget, spent by the door for L19 and by
-/// the human MCP's members tool — one counter, for the reason [`write_budget_key`] gives.
-pub(crate) fn members_budget_key(token_id: Uuid) -> String {
-    format!("dev:members:{token_id}")
+/// The connection a developer token belongs to (ADR-0216 증보 D22 · review r1 H1): a login
+/// lineage's `session_id` — the same across every refresh, where each access token is a new
+/// row — or a card's own `token_id`. The per-connection caps count this.
+pub(crate) fn connection_id(identity: &DevIdentity) -> Uuid {
+    identity.session_id.unwrap_or(identity.token_id)
+}
+
+/// The limiter key of a developer **connection**'s roster budget ([`connection_id`]), spent by
+/// the door for L19 and by the human MCP's members tool — one counter, for the reason
+/// [`write_budget_key`] gives.
+pub(crate) fn members_budget_key(connection_id: Uuid) -> String {
+    format!("dev:members:{connection_id}")
 }
 
 /// The limiter key of a developer token's **search** budget (ADR-0216 증보 D20 · D25), spent
@@ -659,17 +668,17 @@ pub(crate) fn spend_search_budget(state: &AppState, token_id: Uuid) -> Result<()
     )
 }
 
-/// The same for L19's counter ([`members_budget_key`]).
-pub(crate) fn spend_members_budget(state: &AppState, token_id: Uuid) -> Result<(), u64> {
+/// The same for L19's counter ([`members_budget_key`]), by connection.
+pub(crate) fn spend_members_budget(state: &AppState, connection_id: Uuid) -> Result<(), u64> {
     let window = Duration::from_secs(state.dev_access.normalized().window_seconds);
-    let key = members_budget_key(token_id);
+    let key = members_budget_key(connection_id);
     spend_token_axis(
         state,
         "members",
         &key,
         MEMBERS_PER_TOKEN_LIMIT,
         window,
-        token_id,
+        connection_id,
     )
 }
 
@@ -686,15 +695,22 @@ fn new_dm_limiters() -> &'static [SlidingWindowRateLimiter; 2] {
     })
 }
 
-/// 증보 D22: spend one unit of the new-DM cap — an hour and a day, both or neither. Called by
+/// 증보 D22: spend one unit of a **connection**'s new-DM cap ([`connection_id`] — a login
+/// lineage keeps its count across refreshes) — an hour and a day, both or neither. Called by
 /// L12's handler only when the open will change state, before it writes.
-pub(crate) fn spend_new_dm_budget(token_id: Uuid) -> Result<(), u64> {
-    spend_new_dm_budget_at(token_id, Instant::now())
+pub(crate) fn spend_new_dm_budget(connection_id: Uuid) -> Result<(), u64> {
+    spend_new_dm_budget_at(connection_id, Instant::now())
 }
 
-fn spend_new_dm_budget_at(token_id: Uuid, now: Instant) -> Result<(), u64> {
+fn spend_new_dm_budget_at(connection_id: Uuid, now: Instant) -> Result<(), u64> {
+    // Judge and record under one lock (review r1 M1): two maps each lock alone, so without this
+    // two concurrent opens could both see a free last slot and both be recorded.
+    static JUDGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _judging = JUDGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let [hourly, daily] = new_dm_limiters();
-    let key = format!("dev:dm-open:{token_id}");
+    let key = format!("dev:dm-open:{connection_id}");
     let axes = [
         (hourly, NEW_DM_PER_HOUR_LIMIT, Duration::from_secs(3_600)),
         (daily, NEW_DM_PER_DAY_LIMIT, Duration::from_secs(86_400)),
@@ -707,7 +723,10 @@ fn spend_new_dm_budget_at(token_id: Uuid, now: Instant) -> Result<(), u64> {
         return Err(retry_after_seconds.max(1));
     }
     for (limiter, limit, window) in axes {
-        limiter.check_at(&key, limit, window, now);
+        let verdict = limiter.check_at(&key, limit, window, now);
+        if !verdict.allowed {
+            return Err(verdict.retry_after_seconds.max(1));
+        }
     }
     Ok(())
 }
@@ -1022,6 +1041,66 @@ mod tests {
             spend_new_dm_budget_at(Uuid::new_v4(), hour(3)).is_ok(),
             "per token"
         );
+    }
+
+    /// Review r1 M1: judging and recording are one step. Nine of ten slots spent, then sixteen
+    /// threads at the same instant: exactly one is admitted and the hour is full after it —
+    /// over fifty rounds, so a lost race shows up rather than hiding in one lucky schedule.
+    #[test]
+    fn concurrent_opens_cannot_pass_the_last_slot_together() {
+        for round in 0..50 {
+            let connection = Uuid::new_v4();
+            let now = Instant::now();
+            for n in 0..9 {
+                assert!(
+                    spend_new_dm_budget_at(connection, now).is_ok(),
+                    "{round}:{n}"
+                );
+            }
+            let gate = std::sync::Arc::new(std::sync::Barrier::new(16));
+            let admitted: usize = (0..16)
+                .map(|_| {
+                    let gate = gate.clone();
+                    std::thread::spawn(move || {
+                        gate.wait();
+                        spend_new_dm_budget_at(connection, now).is_ok()
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|handle| usize::from(handle.join().expect("thread")))
+                .sum();
+            assert_eq!(admitted, 1, "round {round}: one slot was left");
+            assert!(spend_new_dm_budget_at(connection, now).is_err(), "{round}");
+        }
+    }
+
+    /// Review r1 H1: a login lineage is one connection whatever access row it presents; a card
+    /// is its own token.
+    #[test]
+    fn the_connection_is_the_lineage_or_the_card() {
+        let (token, session) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut identity = DevIdentity {
+            token_id: token,
+            member_id: Uuid::new_v4(),
+            workspace_id: WS,
+            form: momo_auth::dev_token::DevForm::Access,
+            scopes: Vec::new(),
+            channel_ids: None,
+            role: "member".to_string(),
+            session_id: Some(session),
+            label: String::new(),
+            tool: None,
+            client: None,
+            device_name: None,
+            created_at_ms: 0,
+            expires_at_ms: 0,
+            last_used_at_ms: None,
+            lineage_expires_at_ms: None,
+        };
+        assert_eq!(connection_id(&identity), session);
+        identity.session_id = None;
+        assert_eq!(connection_id(&identity), token);
     }
 
     /// L8 has no `{ws}`: the envelope alone names the workspace.

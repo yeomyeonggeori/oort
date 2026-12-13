@@ -2800,3 +2800,82 @@ async fn the_roster_a_connection_reads_is_narrowed_to_the_allowed_keys_and_is_th
         "reading is still served"
     );
 }
+
+/// ADR-0216 증보 D22 · 수용 기준 5 (security review r1 M2): leaving a DM raises the leaver's read
+/// floor, and a connection that later restores the seat (`left_at` back to NULL) does not lower
+/// it — through the tool and the REST row alike, the messages below the floor stay out and the
+/// one written after it comes back.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 수용 기준 5)"]
+async fn a_seat_a_connection_restores_keeps_the_read_floor_of_the_leave() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let card = s.full_card().await;
+    let made =
+        s.w.tool(&card, "oort_me_dm_open", json!({"memberId": s.third.id}))
+            .await;
+    assert!(!made.is_error, "{made:?}");
+    let room: Uuid = made.structured["channel"]["id"]
+        .as_str()
+        .and_then(|id| Uuid::parse_str(id).ok())
+        .expect("the room id");
+    for n in 0..3 {
+        s.w.say(
+            room,
+            s.third.id,
+            &format!("BEFORE-LEAVE-{n}"),
+            Say::default(),
+        )
+        .await;
+    }
+    let left =
+        s.w.rest(
+            Method::PUT,
+            &format!("channels/{room}/dm-leave"),
+            &s.holder.jwt,
+            Some(&json!({"seenSeq": 3})),
+        )
+        .await;
+    assert_eq!(left.status, 204, "{left:?}");
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(room)
+        .bind(s.holder.id)
+        .execute(&s.w.su)
+        .await
+        .expect("the seat is left");
+    s.w.say(room, s.third.id, "AFTER-LEAVE", Say::default())
+        .await;
+
+    let restored =
+        s.w.tool(&card, "oort_me_dm_open", json!({"memberId": s.third.id}))
+            .await;
+    assert!(!restored.is_error, "{restored:?}");
+    let seat: (bool, i64) = sqlx::query_as(
+        "SELECT left_at IS NULL, history_from_seq FROM membership \
+          WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(room)
+    .bind(s.holder.id)
+    .fetch_one(&s.w.su)
+    .await
+    .expect("the seat");
+    assert_eq!(
+        seat,
+        (true, 4),
+        "the seat is back and the floor is the leave's"
+    );
+
+    let rest = s.w.get(&card, &format!("channels/{room}/messages")).await;
+    assert_eq!(rest.status, 200, "{rest:?}");
+    let tool =
+        s.w.tool(&card, "oort_me_read", json!({"channelId": room}))
+            .await;
+    assert_eq!(
+        tool.structured,
+        rest.json(),
+        "the tool's body is the REST row's"
+    );
+    let text = rest.text();
+    assert!(text.contains("AFTER-LEAVE"), "{text}");
+    assert!(!text.contains("BEFORE-LEAVE"), "below the floor: {text}");
+}

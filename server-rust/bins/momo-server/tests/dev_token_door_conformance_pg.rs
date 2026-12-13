@@ -1066,6 +1066,7 @@ async fn a_request_the_router_has_not_matched_is_refused_not_guessed_at() {
 fn card_marker() -> DevCredential {
     DevCredential {
         token_id: Uuid::new_v4(),
+        connection_id: Uuid::new_v4(),
         form: DevForm::Card,
         scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
         capped_scopes: Vec::new(),
@@ -3506,4 +3507,90 @@ async fn the_database_keeps_dev_scopes_on_dev_rows_and_dev_columns_off_every_oth
                 panic!("a session row may carry the existing scope {scope}: {error:?}")
             });
     }
+}
+
+/// ADR-0216 증보 D22 · R27 (security review r1 H1): the new-DM cap counts the **connection**. A
+/// login lineage that refreshes — a new access row each time — keeps its count: ten rooms opened
+/// across a refresh, another refresh, and the eleventh is a 429 with no room made. The control:
+/// another lineage of the same person still opens that room.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R27)"]
+async fn the_new_dm_cap_counts_a_login_connection_across_its_refreshes() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let scopes = [
+        "dev:identity",
+        "dev:channels:read",
+        "dev:messages:read",
+        "dev:inbox:read",
+        "dev:dms:open",
+    ];
+    let login = w.issue_login(w.owner, &scopes).await;
+    let (mut access, mut refresh) = (login.access.clone(), login.refresh.clone());
+    let rotate = |refresh: String| {
+        let state = w.state.clone();
+        let ws = w.ws;
+        async move {
+            match rotate_dev_refresh(&state, ws, &refresh)
+                .await
+                .expect("the server wrapper answers")
+            {
+                DevRotation::Rotated(next) => next,
+                other => panic!("a live refresh rotates, got {other:?}"),
+            }
+        }
+    };
+    let mut people = Vec::new();
+    for n in 0..11 {
+        let (id, _) = seed_human(&w.su, w.ws, "member", &format!("상한동료{n:02}")).await;
+        people.push(id);
+    }
+    let open = |bearer: String, member: Uuid| {
+        let http = w.http.clone();
+        let path = ws_path(w.ws, "/dms");
+        async move {
+            http.send(
+                "POST",
+                &path,
+                Some(&bearer),
+                Some(&json!({"memberId": member})),
+            )
+            .await
+        }
+    };
+    for (n, member) in people.iter().take(10).enumerate() {
+        if n == 5 {
+            let next = rotate(refresh.clone()).await;
+            assert_eq!(next.session_id, login.session_id, "the same lineage");
+            (access, refresh) = (next.access, next.refresh);
+        }
+        let opened = open(access.clone(), *member).await;
+        assert_eq!(opened.status, 201, "{n}: {}", opened.text());
+    }
+    let next = rotate(refresh.clone()).await;
+    let capped = open(next.access.clone(), people[10]).await;
+    assert_eq!(
+        capped.status,
+        429,
+        "the eleventh, after a refresh: {}",
+        capped.text()
+    );
+    let rooms: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(people[10])
+    .fetch_one(&w.su)
+    .await
+    .expect("count the last person's rooms");
+    assert_eq!(rooms, 0, "a refused open made no room");
+
+    let other = w.issue_login(w.owner, &scopes).await;
+    let control = open(other.access.clone(), people[10]).await;
+    assert_eq!(
+        control.status,
+        201,
+        "another connection: {}",
+        control.text()
+    );
 }
