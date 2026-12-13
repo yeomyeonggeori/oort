@@ -9440,6 +9440,12 @@ export const catalog: MessageCatalog = {
       "value": "Descripción (opcional)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo crear el trabajo."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -9450,6 +9456,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nuevo trabajo"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "Título"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -9478,6 +9490,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No tienes trabajos asignados."
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "Tu equipo no tiene trabajos."
     }
   ],
   "workItems.error.load": [
@@ -9956,6 +9974,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Mostrar pasos intermedios"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "Ve el trabajo por planificado, en curso y hecho."
     }
   ],
   "workItems.nav.title": [

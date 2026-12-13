@@ -133,5 +133,9 @@
   "workItems.picker.meBadge": "我",
   "workItems.link.signalMeta": "#{channel} · {date}",
   "workItems.link.pr": "#{number} {title}",
-  "workItems.run.title": "{agent} · {title}"
+  "workItems.run.title": "{agent} · {title}",
+  "workItems.nav.menuHint": "依計畫中、進行中、已完成查看工作項。",
+  "workItems.empty.team": "團隊沒有工作項。",
+  "workItems.create.titleField": "標題",
+  "workItems.create.failed": "無法建立工作項。"
 }
