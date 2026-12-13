@@ -3246,6 +3246,55 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/dev-access/credentials/revoke-member:
+    post:
+      tags: [dev-access]
+      operationId: revokeMemberDevCredentials
+      summary: End every developer connection of one member (an owner or admin, down the ladder).
+      description: >
+        ADR-0216 증보 D25 (#7165). A person's full app session only. In one
+        transaction ends the member's cards, every login session (access and
+        refresh) and the browser-login codes approved but not yet exchanged; their
+        next request fails. An owner may name anyone but themselves, an admin a
+        member or a guest. Idempotent: a repeat answers 200 with zero counts and
+        writes no second `dev_token.member_revoked` audit row (actor, subject and
+        the two counts only).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokeMemberDevCredentialsRequest"
+      responses:
+        "200":
+          description: The counts ended by this call (zero on a repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeMemberDevCredentialsResponse"
+        "400":
+          description: Invalid workspace id, or a body that is not exactly `{memberId}`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            A developer token (`error.code` `dev_route_not_allowed`), a caller that
+            is not a person's full app session, a workspace scope mismatch, a member
+            or guest caller, the caller's own id, or an admin naming an owner, another
+            admin or someone who is not an active member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /v1/workspaces/{workspaceId}/dev-access/self:
     get:
       tags: [dev-access]
@@ -22865,6 +22914,34 @@ components:
           description: >
             `false` when it had already ended: a repeated call, or a sweep got there
             first. A repeat is still 200.
+
+    RevokeMemberDevCredentialsRequest:
+      type: object
+      additionalProperties: false
+      required: [memberId]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+
+    RevokeMemberDevCredentialsResponse:
+      type: object
+      additionalProperties: false
+      required: [memberId, revokedTokens, revokedPendingLogins]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        revokedTokens:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Developer token rows ended now (a card is one, a login session two).
+        revokedPendingLogins:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Approved browser-login codes burned before their exchange.
 
     DevAccessSelfResponse:
       type: object

@@ -2686,6 +2686,10 @@ mod tests {
             ("POST", "/v1/workspaces/{ws}/dev-access/credentials"),
             ("GET", "/v1/workspaces/{ws}/dev-access/credentials"),
             ("DELETE", "/v1/workspaces/{ws}/dev-access/credentials/{id}"),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/dev-access/credentials/revoke-member",
+            ),
             // approvals, the Agent Port, edits, reactions, search, read state
             ("POST", "/v1/agent-runs/{run}/approval-decisions"),
             ("POST", "/v1/mcp/agent-port"),
