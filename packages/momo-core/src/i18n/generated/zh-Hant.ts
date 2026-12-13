@@ -8624,6 +8624,115 @@ export const catalog: MessageCatalog = {
       "value": "建立時設定的英文名稱。也可以填寫工作區 ID。"
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 0,
+      "value": "已複製"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的伺服器位址"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，沒有未讀訊息"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，無法檢查未讀"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在檢查未讀"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "則提及我的訊息"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，尚未檢查未讀"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，有未讀訊息"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "離開後你將不再是這個工作區的成員，它也會從此裝置移除。你傳送的訊息會保留。要回來需要邀請。"
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "選單"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -8632,6 +8741,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "，需要重新登入"
+    }
+  ],
+  "workspace.rail.signingOutLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，正在登出"
+    }
+  ],
+  "workspace.rail.signOutOf": [
+    {
+      "type": 0,
+      "value": "從"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "登出"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -8648,6 +8781,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "關閉"
+    }
+  ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "關閉切換錯誤提示"
     }
   ],
   "workspace.switch.failedReauth": [
@@ -8696,6 +8835,16 @@ export const catalog: MessageCatalog = {
       "value": "重新登入"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 0,
+      "value": "重新登入"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -8712,6 +8861,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重試"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 0,
+      "value": "重試切換至"
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.switch.returnPrevious": [

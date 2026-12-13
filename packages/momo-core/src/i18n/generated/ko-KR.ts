@@ -49433,6 +49433,111 @@ export const catalog: MessageCatalog = {
       "value": "바뀌었어요."
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "의 서버 주소를 복사했어요"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 없음"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글을 확인하지 못함"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 확인 중"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나를 부른 글 "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 확인 전"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 있음"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "나가면 이 워크스페이스의 멤버가 아니게 되고, 이 기기에서도 빠져요. 보낸 메시지는 남아요. 다시 들어오려면 초대가 필요해요."
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 메뉴"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -49441,6 +49546,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ", 다시 로그인 필요"
+    }
+  ],
+  "workspace.rail.signingOutLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 로그아웃 중"
+    }
+  ],
+  "workspace.rail.signOutOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 로그아웃"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -49501,6 +49626,12 @@ export const catalog: MessageCatalog = {
       "value": "닫기"
     }
   ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "전환 실패 안내 닫기"
+    }
+  ],
   "workspace.switch.failedReauth": [
     {
       "type": 1,
@@ -49543,6 +49674,16 @@ export const catalog: MessageCatalog = {
       "value": "다시 로그인"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 다시 로그인"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -49559,6 +49700,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 시도"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 전환 다시 시도"
     }
   ],
   "workspace.switch.returnPrevious": [

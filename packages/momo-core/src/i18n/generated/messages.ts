@@ -6525,7 +6525,18 @@ export const messageKeys = [
   "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
   "workspace.name.staleSuffix",
+  "workspace.rail.addressCopied",
+  "workspace.rail.idleClearLabel",
+  "workspace.rail.idleErrorLabel",
+  "workspace.rail.idleLoadingLabel",
+  "workspace.rail.idleMentionsLabel",
+  "workspace.rail.idleUnknownLabel",
+  "workspace.rail.idleUnreadLabel",
+  "workspace.rail.leaveBody",
+  "workspace.rail.menuLabel",
   "workspace.rail.reauthLabel",
+  "workspace.rail.signingOutLabel",
+  "workspace.rail.signOutOf",
   "workspace.rail.switchingLabel",
   "workspace.serverAddress.copied",
   "workspace.serverAddress.copiedName",
@@ -6535,14 +6546,17 @@ export const messageKeys = [
   "workspace.serverAddress.label",
   "workspace.serverAddress.note",
   "workspace.switch.dismiss",
+  "workspace.switch.dismissLabel",
   "workspace.switch.failedReauth",
   "workspace.switch.failedUnreachable",
   "workspace.switch.loading",
   "workspace.switch.loadingNamed",
   "workspace.switch.reauthAction",
+  "workspace.switch.reauthLabel",
   "workspace.switch.reauthReplaceBlocked",
   "workspace.switch.reauthSlotsFull",
   "workspace.switch.retry",
+  "workspace.switch.retryLabel",
   "workspace.switch.returnPrevious",
   "workspace.switch.slow"
 ] as const;
@@ -15521,7 +15535,39 @@ export const argumentSpecs = {
   },
   "workspace.name.stalePrefix": {},
   "workspace.name.staleSuffix": {},
+  "workspace.rail.addressCopied": {
+    "name": "string"
+  },
+  "workspace.rail.idleClearLabel": {
+    "name": "string"
+  },
+  "workspace.rail.idleErrorLabel": {
+    "name": "string"
+  },
+  "workspace.rail.idleLoadingLabel": {
+    "name": "string"
+  },
+  "workspace.rail.idleMentionsLabel": {
+    "count": "number",
+    "name": "string"
+  },
+  "workspace.rail.idleUnknownLabel": {
+    "name": "string"
+  },
+  "workspace.rail.idleUnreadLabel": {
+    "name": "string"
+  },
+  "workspace.rail.leaveBody": {},
+  "workspace.rail.menuLabel": {
+    "name": "string"
+  },
   "workspace.rail.reauthLabel": {
+    "name": "string"
+  },
+  "workspace.rail.signingOutLabel": {
+    "name": "string"
+  },
+  "workspace.rail.signOutOf": {
     "name": "string"
   },
   "workspace.rail.switchingLabel": {
@@ -15535,6 +15581,7 @@ export const argumentSpecs = {
   "workspace.serverAddress.label": {},
   "workspace.serverAddress.note": {},
   "workspace.switch.dismiss": {},
+  "workspace.switch.dismissLabel": {},
   "workspace.switch.failedReauth": {
     "name": "string"
   },
@@ -15546,9 +15593,15 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workspace.switch.reauthAction": {},
+  "workspace.switch.reauthLabel": {
+    "name": "string"
+  },
   "workspace.switch.reauthReplaceBlocked": {},
   "workspace.switch.reauthSlotsFull": {},
   "workspace.switch.retry": {},
+  "workspace.switch.retryLabel": {
+    "name": "string"
+  },
   "workspace.switch.returnPrevious": {},
   "workspace.switch.slow": {}
 } as const;
@@ -22079,7 +22132,18 @@ export interface MessageArgs {
   "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;
   "workspace.name.staleSuffix": Record<string, never>;
+  "workspace.rail.addressCopied": { name: string };
+  "workspace.rail.idleClearLabel": { name: string };
+  "workspace.rail.idleErrorLabel": { name: string };
+  "workspace.rail.idleLoadingLabel": { name: string };
+  "workspace.rail.idleMentionsLabel": { count: number; name: string };
+  "workspace.rail.idleUnknownLabel": { name: string };
+  "workspace.rail.idleUnreadLabel": { name: string };
+  "workspace.rail.leaveBody": Record<string, never>;
+  "workspace.rail.menuLabel": { name: string };
   "workspace.rail.reauthLabel": { name: string };
+  "workspace.rail.signingOutLabel": { name: string };
+  "workspace.rail.signOutOf": { name: string };
   "workspace.rail.switchingLabel": { name: string };
   "workspace.serverAddress.copied": Record<string, never>;
   "workspace.serverAddress.copiedName": Record<string, never>;
@@ -22089,14 +22153,17 @@ export interface MessageArgs {
   "workspace.serverAddress.label": Record<string, never>;
   "workspace.serverAddress.note": Record<string, never>;
   "workspace.switch.dismiss": Record<string, never>;
+  "workspace.switch.dismissLabel": Record<string, never>;
   "workspace.switch.failedReauth": { name: string };
   "workspace.switch.failedUnreachable": { name: string };
   "workspace.switch.loading": Record<string, never>;
   "workspace.switch.loadingNamed": { name: string };
   "workspace.switch.reauthAction": Record<string, never>;
+  "workspace.switch.reauthLabel": { name: string };
   "workspace.switch.reauthReplaceBlocked": Record<string, never>;
   "workspace.switch.reauthSlotsFull": Record<string, never>;
   "workspace.switch.retry": Record<string, never>;
+  "workspace.switch.retryLabel": { name: string };
   "workspace.switch.returnPrevious": Record<string, never>;
   "workspace.switch.slow": Record<string, never>;
 }
