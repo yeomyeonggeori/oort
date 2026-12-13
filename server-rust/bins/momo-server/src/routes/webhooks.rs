@@ -33,10 +33,10 @@ use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_messaging::begin_preview_snapshot;
 use momo_webhook::{
-    active_channel_exists, create_installation, list_installations, load_installation_for_update,
-    load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, validated_overlap_seconds, InstallationRow, NewInstallation,
-    StoredRawPayload, WebhookMode,
+    channel_accepts_installation_by, create_installation, list_installations_visible_to,
+    load_installation_for_update, load_readable_raw_payload_in_tx, normalized_label, receive_url,
+    revoke_installation, rotate_installation_secret, validated_overlap_seconds, InstallationRow,
+    NewInstallation, StoredRawPayload, WebhookMode,
 };
 use uuid::Uuid;
 
@@ -118,7 +118,13 @@ pub async fn list(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                Ok(Ok(list_installations(conn, workspace_id).await?))
+                // R79 · R19: only addresses on channels this caller may manage.
+                Ok(Ok(list_installations_visible_to(
+                    conn,
+                    workspace_id,
+                    member_id,
+                )
+                .await?))
             })
         })
         .await;
@@ -170,7 +176,19 @@ pub async fn create(
                     if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                         return Ok(Err(rejection));
                     }
-                    if !active_channel_exists(conn, workspace_id, channel_id).await? {
+                    // R79: the role gate above (403), then the target channel in
+                    // the same transaction. A DM, an archived or foreign channel
+                    // and a private channel the caller is not in share one 404.
+                    // #7134: the channel row stays shared-locked until commit, so
+                    // an archive lands wholly before this check or after the write.
+                    if !momo_webhook::installations::channel_accepts_new_installation_by(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        member_id,
+                    )
+                    .await?
+                    {
                         return Ok(Err(ApiError::not_found("active channel not found")));
                     }
                     let created = create_installation(
@@ -243,6 +261,13 @@ pub async fn rotate(
                 else {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 };
+                // R79 · R19, before the revoked 409 so that answer cannot tell an
+                // outside admin the address exists: same 404 as a missing one.
+                if !channel_accepts_installation_by(conn, workspace_id, row.channel_id, member_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                }
                 let Some(mode) = WebhookMode::parse(&row.mode).filter(|_| row.is_active()) else {
                     // A revoked installation is a 409, not a 404: it exists, and
                     // saying so is what tells the panel to stop offering rotate.
@@ -310,6 +335,13 @@ pub async fn revoke(
                 else {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 };
+                // R79 · R19, before the already-revoked 200 (which echoes the row).
+                let reachable =
+                    channel_accepts_installation_by(conn, workspace_id, row.channel_id, member_id)
+                        .await?;
+                if !reachable {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                }
                 // Already revoked: answer the existing state rather than write a
                 // second audit line for an action nobody performed. Swift does
                 // the same, and it is what makes DELETE safely repeatable.

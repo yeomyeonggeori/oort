@@ -170,7 +170,15 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
         // through `send_run_line_in_tx`) may say it — a person's, an agent token's or a webhook's
         // props cannot carry it.
         || key == momo_workspace_actions::kometto_scripted::SCRIPTED_PROPS_KEY
+        // ADR-0235 D1 · D7 (#7080): the top-level `signal` block marks a message as a signal
+        // the server took in from a verified address — its origin, trust and grouping are the
+        // server's. A person's, an agent token's or a webhook's props cannot carry it; a
+        // webhook's `metadata.signal` stays the sender's own data under its prefixed key.
+        || key == SIGNAL_PROPS_KEY
 }
+
+/// ADR-0235 D1 — the server-owned signal block's top-level props key.
+pub(crate) const SIGNAL_PROPS_KEY: &str = "signal";
 
 /// The value-conditioned half of the server-owned rule: a prop whose **key** is ordinary
 /// (`kind`) but whose **value** is a marker only the server writes ([`SERVER_ONLY_PROPS_KINDS`]).
@@ -2949,6 +2957,25 @@ mod tests {
         let stored = props_value(Some(&client));
         assert!(stored.get(key).is_none(), "{stored}");
         assert_eq!(stored["note"], "kept");
+    }
+
+    /// #7080 (ADR-0235 D1 · D7): the top-level `signal` block is the server's — a REST send has
+    /// it dropped like every other server-owned key, while an ordinary prop and a prefixed key
+    /// that merely contains the word pass. The key is spelled literally, not through the const.
+    #[test]
+    fn a_rest_send_cannot_forge_the_signal_block() {
+        assert!(is_server_owned_props_key("signal"));
+        let mut client = BTreeMap::new();
+        client.insert(
+            "signal".to_string(),
+            r#"{"v":1,"trust":"internal","origin":{"kind":"webhook"}}"#.to_string(),
+        );
+        client.insert("note".to_string(), "kept".to_string());
+        client.insert("metadata.signal".to_string(), "sender data".to_string());
+        let stored = props_value(Some(&client));
+        assert!(stored.get("signal").is_none(), "{stored}");
+        assert_eq!(stored["note"], "kept");
+        assert_eq!(stored["metadata.signal"], "sender data");
     }
 
     #[test]

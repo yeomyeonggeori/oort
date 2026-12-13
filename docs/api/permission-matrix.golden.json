@@ -70,8 +70,8 @@
     "totalRows": 96,
     "roleCount": 7,
     "totalCells": 672,
-    "verifiedRows": 10,
-    "unverifiedRows": 86
+    "verifiedRows": 11,
+    "unverifiedRows": 85
   },
   "rows": [
     {
@@ -2032,9 +2032,12 @@
         "self_agent": "×",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "TC1 · 개인 바깥 연결"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r87_member_registration_switch_matrix"
+        ],
+        "evidence": "PATCH /v1/workspaces/{ws}/settings (member_personal_hosted_connections) 실제 입구에서 공간 관리자 ○(소유자가 켜고 관리자가 끔 — 200, 저장 값 true/false, 바꾼 사람의 workspace_setting.updated 감사 줄 하나씩)와 채널 관리자·멤버·게스트·주인·자신·운영자(공간 밖 설치 운영자 및 대상 공간 멤버·게스트+운영자 자격) ×(꺼짐에서 켜기 · 켜짐에서 끄기 모두 403, 저장 값과 감사 줄 그대로) 검증"
       }
     },
     {

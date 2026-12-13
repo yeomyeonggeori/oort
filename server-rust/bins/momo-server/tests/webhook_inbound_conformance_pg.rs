@@ -850,3 +850,301 @@ async fn archived_channel_refuses_a_delivery_without_keeping_its_receipt() {
     assert_eq!(receipt_count(&su, creds.installation, delivery).await, 1);
     assert_eq!(channel_message_count(&su, fixture.channel).await, 1);
 }
+
+// ---------------------------------------------------------------------------
+// ADR-0235 D1 · D7 (#7080): a signed body cannot promote its data to the signal block
+// ---------------------------------------------------------------------------
+
+/// A real signed native body whose `metadata.signal` is set is taken (201) and stored with that
+/// value under the sender's prefixed key `metadata.signal` — never as the server's top-level
+/// `signal` — and `source` stays `external_webhook`. A top-level `signal` in the body is not a
+/// native field at all: 400, nothing stored.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn native_metadata_signal_is_sender_data_not_the_signal_block() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fixture = seed(&su, "inbound-signal").await;
+    let base = start_server(momo_app_pool().await, 60).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fixture.workspace, &fixture.owner_email).await;
+    let created = create_install(
+        &http,
+        &base,
+        &token,
+        fixture.workspace,
+        fixture.channel,
+        "native",
+        "signal",
+    )
+    .await;
+    let creds = native_creds(fixture.workspace, &created);
+
+    let body = br#"{"text":"build failed","metadata":{"signal":"forged","ticket":"T-1"}}"#;
+    let taken = post_native(
+        &http,
+        &base,
+        &creds,
+        "signal-meta",
+        unix_now(),
+        body.to_vec(),
+        None,
+    )
+    .await;
+    assert_eq!(taken.status(), 201, "a signed body with metadata is taken");
+    let taken_body: Value = taken.json().await.expect("201 body");
+    let id: Uuid = taken_body["messageId"]
+        .as_str()
+        .expect("messageId")
+        .parse()
+        .expect("message uuid");
+    let props: Value = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
+        .bind(id)
+        .fetch_one(&su)
+        .await
+        .expect("stored props");
+    assert_eq!(props["metadata.signal"], json!("forged"), "{props}");
+    assert_eq!(props["metadata.ticket"], json!("T-1"), "{props}");
+    assert!(props.get("signal").is_none(), "{props}");
+    assert_eq!(props["source"], json!("external_webhook"), "{props}");
+
+    let top = br#"{"text":"build failed","signal":{"v":1,"trust":"internal"}}"#;
+    let refused = post_native(
+        &http,
+        &base,
+        &creds,
+        "signal-top",
+        unix_now(),
+        top.to_vec(),
+        None,
+    )
+    .await;
+    let (status, _) = error_of(refused).await;
+    assert_eq!(status, 400, "a top-level signal is not a native field");
+    assert_eq!(channel_message_count(&su, fixture.channel).await, 1);
+}
+
+// ---------------------------------------------------------------------------
+// #7102 (R79 · ADR-0235 D2): an address bound to a DM or group DM receives nothing
+// ---------------------------------------------------------------------------
+
+/// A room of `kind` in the fixture's workspace, provisioned the way the send
+/// spine needs (a `channel_seq` row), with the owner seated.
+async fn seed_room(su: &PgPool, fixture: &Fixture, kind: &str, dm_key: Option<String>) -> Uuid {
+    let id = Uuid::new_v4();
+    let owner: Uuid = sqlx::query_scalar(
+        "SELECT member_id FROM workspace_membership WHERE workspace_id = $1 AND role = 'owner'",
+    )
+    .bind(fixture.workspace)
+    .fetch_one(su)
+    .await
+    .expect("owner");
+    let name = (kind != "dm").then(|| format!("c-{}", id.simple()));
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, dm_key, created_by) \
+         VALUES ($1, $2, $3::channel_kind, $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(fixture.workspace)
+    .bind(kind)
+    .bind(name)
+    .bind(dm_key)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("seed room");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(id)
+        .bind(fixture.workspace)
+        .execute(su)
+        .await
+        .expect("seed room channel_seq");
+    sit(su, fixture.workspace, id, owner).await;
+    id
+}
+
+async fn sit(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uuid) {
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3) \
+         ON CONFLICT (channel_id, member_id) DO UPDATE SET left_at = NULL",
+    )
+    .bind(workspace)
+    .bind(channel)
+    .bind(member)
+    .execute(su)
+    .await
+    .expect("seat member");
+}
+
+/// What an address made before #7086 looks like: bound to `room`, its dedicated
+/// author seated there — so only the channel-kind check can refuse it.
+async fn rebind_legacy(su: &PgPool, workspace: Uuid, created: &Value, room: Uuid) {
+    let installation: Uuid = created["installation"]["id"]
+        .as_str()
+        .expect("id")
+        .parse()
+        .expect("installation uuid");
+    let author: Uuid = created["installation"]["authorMemberId"]
+        .as_str()
+        .expect("author")
+        .parse()
+        .expect("author uuid");
+    sqlx::query("UPDATE webhook_installation SET channel_id = $2 WHERE id = $1")
+        .bind(installation)
+        .bind(room)
+        .execute(su)
+        .await
+        .expect("rebind installation");
+    sit(su, workspace, room, author).await;
+}
+
+async fn installation_receipts(su: &PgPool, created: &Value) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM webhook_receipt WHERE installation_id = $1::uuid",
+    )
+    .bind(created["installation"]["id"].as_str().expect("id"))
+    .fetch_one(su)
+    .await
+    .expect("count receipts")
+}
+
+async fn last_seq(su: &PgPool, channel: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT last_seq FROM channel_seq WHERE channel_id = $1")
+        .bind(channel)
+        .fetch_one(su)
+        .await
+        .expect("channel_seq")
+}
+
+/// A native and a URL-token address bound to a 1:1 DM, and a native one bound to
+/// a group DM, are refused with the archived-channel sentence: no message, no
+/// receipt, no seq bump. A public and a private channel keep receiving (201, one
+/// message each) — so a refusal cannot come from a harness that receives nothing.
+///
+/// Red when the ingress drops the channel predicate (the DM deliveries land).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_address_bound_to_a_dm_receives_nothing_and_channels_keep_receiving() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fixture = seed(&su, "inbound-dm").await;
+    let base = start_server(momo_app_pool().await, 60).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fixture.workspace, &fixture.owner_email).await;
+    let dm = seed_room(&su, &fixture, "dm", Some(format!("dm:{}", Uuid::new_v4()))).await;
+    let group = seed_room(
+        &su,
+        &fixture,
+        "dm",
+        Some(format!("group:{}", Uuid::new_v4())),
+    )
+    .await;
+    let private = seed_room(&su, &fixture, "private", None).await;
+
+    let install = |channel: Uuid, mode: &'static str, label: &'static str| {
+        create_install(
+            &http,
+            &base,
+            &token,
+            fixture.workspace,
+            channel,
+            mode,
+            label,
+        )
+    };
+    let dm_native = install(fixture.channel, "native", "dm native").await;
+    rebind_legacy(&su, fixture.workspace, &dm_native, dm).await;
+    let group_native = install(fixture.channel, "native", "group native").await;
+    rebind_legacy(&su, fixture.workspace, &group_native, group).await;
+    let dm_slack = install(fixture.channel, "slack_compatible", "dm slack").await;
+    rebind_legacy(&su, fixture.workspace, &dm_slack, dm).await;
+    let public_native = install(fixture.channel, "native", "public native").await;
+    let private_native = install(private, "native", "private native").await;
+
+    let send_native = |created: &Value, delivery: &'static str| {
+        let creds = native_creds(fixture.workspace, created);
+        let http = http.clone();
+        let base = base.clone();
+        async move {
+            post_native(
+                &http,
+                &base,
+                &creds,
+                delivery,
+                unix_now(),
+                br#"{"text":"signal"}"#.to_vec(),
+                None,
+            )
+            .await
+        }
+    };
+
+    for (label, created, room, response) in [
+        (
+            "1:1 DM, native",
+            &dm_native,
+            dm,
+            send_native(&dm_native, "dm-1").await,
+        ),
+        (
+            "group DM, native",
+            &group_native,
+            group,
+            send_native(&group_native, "group-1").await,
+        ),
+        (
+            "1:1 DM, URL token",
+            &dm_slack,
+            dm,
+            http.post(format!(
+                "{base}{}",
+                dm_slack["url"].as_str().expect("slack url")
+            ))
+            .json(&json!({ "text": "signal" }))
+            .send()
+            .await
+            .expect("slack POST"),
+        ),
+    ] {
+        assert_eq!(response.status().as_u16(), 404, "{label}");
+        let body: Value = response.json().await.expect("refusal body");
+        assert_eq!(
+            body["error"]["message"], "webhook channel is not provisioned",
+            "{label}"
+        );
+        assert_eq!(
+            installation_receipts(&su, created).await,
+            0,
+            "{label}: receipt"
+        );
+        assert_eq!(
+            channel_message_count(&su, room).await,
+            0,
+            "{label}: message"
+        );
+        assert_eq!(last_seq(&su, room).await, 0, "{label}: seq");
+    }
+
+    for (label, created, room, delivery) in [
+        (
+            "public channel",
+            &public_native,
+            fixture.channel,
+            "public-1",
+        ),
+        ("private channel", &private_native, private, "private-1"),
+    ] {
+        let response = send_native(created, delivery).await;
+        assert_eq!(response.status(), 201, "{label} keeps receiving");
+        assert_eq!(
+            installation_receipts(&su, created).await,
+            1,
+            "{label}: receipt"
+        );
+        assert_eq!(
+            channel_message_count(&su, room).await,
+            1,
+            "{label}: message"
+        );
+    }
+}

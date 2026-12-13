@@ -2198,7 +2198,10 @@ impl ChannelPageReadFloor {
 /// ①'s thread opens only for a **valid call** (#6996 M-3): a message of this channel that names the
 /// agent in the server-written `props.mention_member_ids`, was written by a human, and is the
 /// trigger of a run of this agent. A mention that made no run (a quote, a call the mention pass
-/// refused) and another agent's call do not open a thread.
+/// refused) and another agent's call do not open a thread. A run still held for an in-place channel
+/// grant (`agent_run.input.hold = 'channel_grant'`, the marker momo-agent's `in_place_grant` clears
+/// when the grant is approved) is not a valid call either (#7085 D): waiting, rejected or expired,
+/// the call never reached the agent.
 fn agent_read_floor_predicate(
     floor: ChannelPageReadFloor,
     channel: &str,
@@ -2222,7 +2225,8 @@ fn agent_read_floor_predicate(
                             WHERE call_run.workspace_id = call_msg.workspace_id \
                               AND call_run.trigger_message_id = call_msg.id \
                               AND call_run.agent_member_id = {agent} \
-                              AND call_run.channel_id = call_msg.channel_id)) \
+                              AND call_run.channel_id = call_msg.channel_id \
+                              AND call_run.input->>'hold' IS DISTINCT FROM 'channel_grant')) \
          {since})"
     )
 }

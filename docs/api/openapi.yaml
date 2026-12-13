@@ -2253,7 +2253,9 @@ paths:
       operationId: getWorkspaceSettings
       summary: Read the workspace.settings bag.
       description: >
-        Owner/admin only (`require_workspace_operator`). Returns the stored
+        Owner/admin of this workspace only (`require_workspace_admin_read`); an
+        installation operator's `platform:read` session alone is refused like a
+        plain member (ADR-0229 D1-1, #7114). Returns the stored
         jsonb object, or `{}` when the workspace has never written a key.
         This is deliberately a sibling of `GET /v1/workspaces/{workspaceId}`,
         which must not grow a `settings` field — the bag is an extensible
@@ -2301,7 +2303,9 @@ paths:
       operationId: patchWorkspaceSettings
       summary: Merge top-level keys into workspace.settings.
       description: >
-        Owner/admin only. RFC 7396-shaped top-level merge: specified keys
+        Owner/admin only — an active owner or admin of this workspace; a
+        `platform:read` session alone is refused (ADR-0229 D1-1, #7101).
+        RFC 7396-shaped top-level merge: specified keys
         replace, omitted keys stay, `null` deletes the key. Unknown top-level
         keys are 400. Allowlist is `allowed_agent_models` (string array, max
         32 entries, each ≤ 64 bytes), `role_labels` (object whose keys
@@ -2328,7 +2332,15 @@ paths:
         ADR-0229 D3 / #6648: absent = off; literal `true` opens the channel
         file list and channel/workspace file collection read routes; written
         only from a workspace owner/admin's full app session, never an agent
-        proposal), and
+        proposal), `member_personal_hosted_connections` (boolean, ADR-0229 R87 ·
+        ADR-0162 증보 13 PX1 / #6760 · #7092: absent = off; literal `true` lets an
+        active non-guest member register an external connection of their own;
+        written only by a workspace owner/admin from their full app session — an
+        installation operator's `platform:read` session and an agent proposal are
+        403. Switching it off makes no new one; connections already made keep their
+        rows (the owner disconnects one, an admin pauses it) and calls to them are
+        closed while it is off (#6984); a member reads the effect through
+        `GET …/members/me/personal-external-registration`), and
         `team_ai_roles` (object of booleans, ADR-0201 증보 v3 B3 / #4964: which
         role bundles of the helper are on — `workspace_admin`, `invite_access`,
         `long_research`, `files`, `memory`, `code`, `hermes` (ADR-0201 증보 v4 /
@@ -8401,6 +8413,43 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/members/me/personal-external-registration:
+    get:
+      tags: [agents]
+      operationId: getMyPersonalExternalRegistration
+      summary: Whether the caller may register an external connection of their own here now (ADR-0162 증보 14 EN5, ADR-0229 R87 · R88).
+      description: >
+        #7092. One value for the entries that start a member's own external connection: they are
+        locked, with the reason shown, when it is false. It is the same two checks the personal
+        create (`POST …/hosted-agent-connections` with `invocationScope: owner_channels`) runs —
+        an active non-guest member of this workspace, then the workspace switch
+        `member_personal_hosted_connections` (absent = off) — so an entry this answer opens is not
+        refused by the create for either reason. The switch itself, who set it and when are not
+        part of it. A guest, an agent credential and another workspace are refused (403).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The one value.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [canRegister]
+                properties:
+                  canRegister: {type: boolean}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person (an agent or work-host credential), a guest or not an active member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/workspaces/{workspaceId}/members/me/sidebar-prefs:
     get:
@@ -15931,7 +15980,8 @@ paths:
       operationId: getWorkspaceUnfurlSettings
       summary: Read the workspace link-unfurl fetch switch.
       description: >
-        Owner/admin. Missing row means enabled. Off skips fetch itself, not just
+        Owner/admin (`platform:read` alone is refused, ADR-0229 D1-1, #7114).
+        Missing row means enabled. Off skips fetch itself, not just
         client render (ADR-0170 D4). Instance-level `MOMO_UNFURL_ENABLED` (default
         0) is a separate opt-in that must also be on before any GET leaves the
         process.
@@ -15978,7 +16028,7 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Workspace owner/admin required.
+          description: "Workspace owner/admin required (a `platform:read` session alone is refused, #7101)."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -31640,7 +31690,11 @@ components:
             webhook-ingress `props`; only the signed GitHub receiver writes them.
             ADR-0113 증보 3 F5 (#4313): `requestedApps` is server-owned too (the
             composer's app chips — send the `apps` field instead), stripped from
-            this map and from webhook-ingress `props`. Because the map is flat,
+            this map and from webhook-ingress `props`. ADR-0235 D1 (#7080): the
+            top-level `signal` key is server-owned as well (the signal block) and
+            is dropped, not refused, from this map and from webhook-ingress
+            `props`; a native webhook's `metadata.signal` stays the sender's data
+            under `metadata.signal`. Because the map is flat,
             a structured block cannot be sent through it at all.
         apps:
           type: array
