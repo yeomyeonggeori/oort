@@ -448,9 +448,40 @@ async fn a_woken_uncollected_run_ends_in_one_transaction_with_every_trace() {
     assert_eq!(job_status, "done", "the delivery job is retired");
 }
 
+/// #7144: the fixture's agent becomes its owner's own external connection (ADR-0162 증보 13
+/// PX1), and the workspace's member registration switch is set.
+async fn make_personal(su: &PgPool, h: &Hosted, switch_on: bool) {
+    sqlx::query(
+        "UPDATE agent SET classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classification_pending_reason = NULL, \
+                classified_at = now(), invocation_scope = 'workspace', \
+                personal_external_owner_id = owner_human_id \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(h.workspace)
+    .bind(h.agent)
+    .execute(su)
+    .await
+    .expect("personal connection");
+    set_registration(su, h.workspace, switch_on).await;
+}
+
+async fn set_registration(su: &PgPool, workspace: Uuid, on: bool) {
+    sqlx::query(
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', to_jsonb($2::boolean)) WHERE id = $1",
+    )
+    .bind(workspace)
+    .bind(on)
+    .execute(su)
+    .await
+    .expect("registration switch");
+}
+
 /// Arrange one protection AFTER the run and the ring exist.
 async fn arrange(su: &PgPool, h: &Hosted, name: &str) {
     match name {
+        "the member registration switch is off (#7144)" => make_personal(su, h, false).await,
         "the agent read its inbox after the ring" => {
             set_liveness(su, h, "last_inbox_read_at", "now() + interval '1 second'").await
         }
@@ -547,6 +578,7 @@ async fn each_protection_keeps_a_woken_run_alive_in_the_database() {
         "the connection no longer approves the channel",
         "the connection lost the jobs scope",
         "the agent holds a live lease on another run's job",
+        "the member registration switch is off (#7144)",
     ];
     for name in cases {
         let hosted = seed_hosted(&su).await;
@@ -1031,5 +1063,80 @@ async fn r22_a_stalled_run_in_an_archived_channel_ends_without_a_line() {
         count(&su, LINES, live_host.workspace, live.run).await,
         1,
         "a live channel still gets the line"
+    );
+}
+
+/// #7144 (ADR-0162 증보 13 · ADR-0200 증보 3 E1-3): while the workspace's member registration
+/// switch is off, a member's own connection is not handed its job (the claim's hold), so the
+/// woken verdict must not end the run either: run `queued`, job `pending`, no
+/// `woken_not_collected`. The same connection with the switch on IS ended (positive control).
+/// Turning it back on restarts the clock from that change (the settings audit row), so a sweep
+/// right after the reopen leaves the run for the agent; one window later it is ended again.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn the_registration_hold_keeps_a_woken_run_queued_and_reopening_restarts_the_clock() {
+    let _guard = serial().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let (on, off) = (seed_hosted(&su).await, seed_hosted(&su).await);
+    make_personal(&su, &on, true).await;
+    make_personal(&su, &off, false).await;
+    let control = queue_run(&su, &on, Kind::Chat).await;
+    let held = queue_run(&su, &off, Kind::Chat).await;
+    ring_ok(&su, &on).await;
+    ring_ok(&su, &off).await;
+    let_the_window_pass().await;
+    sweep(1).await;
+    let both = |q: &Queued| {
+        let (su, run, job) = (su.clone(), q.run, q.job);
+        async move {
+            let job: String = sqlx::query_scalar("SELECT status::text FROM outbox WHERE id = $1")
+                .bind(job)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+            (state(&su, run).await, job)
+        }
+    };
+    let ended = (
+        "timed_out".to_string(),
+        Some("woken_not_collected".to_string()),
+    );
+    let waiting = (("queued".to_string(), None), "pending".to_string());
+    assert_eq!(state(&su, control.run).await, ended, "the switch on: ended");
+    assert_eq!(
+        both(&held).await,
+        waiting,
+        "RED: the hold must keep the run and its job"
+    );
+
+    // reopen, the way the settings route does it: the value and its audit row (keys only)
+    set_registration(&su, off.workspace, true).await;
+    let (workspace, human) = (off.workspace, off.human);
+    with_tenant_tx(&su, workspace, move |conn| {
+        Box::pin(async move {
+            let entry = momo_db::audit::AuditEntry::new(workspace, "workspace_setting.updated")
+                .by(human)
+                .with_schema(
+                    "momo.workspace_setting.updated.v1",
+                    json!({ "keys": ["member_personal_hosted_connections"] }),
+                );
+            momo_db::audit::write_audit(conn, &entry).await
+        })
+    })
+    .await
+    .expect("settings audit row");
+    sweep(1).await;
+    assert_eq!(
+        both(&held).await,
+        waiting,
+        "RED: right after the reopen the run waits"
+    );
+    let_the_window_pass().await;
+    sweep(1).await;
+    assert_eq!(
+        state(&su, held.run).await,
+        ended,
+        "one window after the reopen: ended"
     );
 }

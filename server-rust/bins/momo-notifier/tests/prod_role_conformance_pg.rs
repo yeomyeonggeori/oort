@@ -4691,16 +4691,72 @@ async fn a_woken_uncollected_run_is_ended_by_the_production_notifier_role_with_c
     .expect("channel_seq catch-up");
     tokio::time::sleep(std::time::Duration::from_millis(2200)).await;
 
-    let stats = momo_notifier::run_stall_sweep::sweep_stalled_runs(
-        &notifier,
-        momo_outbox::StallPolicy {
-            woken_expire_seconds: 1,
-            ..momo_outbox::StallPolicy::default()
-        },
-        32,
+    // #7144: first the registration hold, judged by the REAL role on this same run. The agent
+    // becomes its owner's own connection (the owner an active non-guest member, PX1) and the
+    // workspace switch is off: the facts read without a permission error, the job is not
+    // claimable, and the sweep leaves the run queued. Switched back on, it is claimable and the
+    // sweep below ends it (the positive control on the same connection).
+    for sql in [
+        "UPDATE agent SET classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classified_at = now(), \
+                invocation_scope = 'workspace', personal_external_owner_id = $2 \
+          WHERE workspace_id = $1 AND owner_human_id = $2",
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, 'owner') \
+         ON CONFLICT DO NOTHING",
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', 'false'::jsonb) WHERE id = $1 AND $2 = $2",
+    ] {
+        let query = sqlx::query(sql).bind(seeded.workspace).bind(seeded.requester);
+        query.execute(&db.su).await.expect(sql);
+    }
+    let claimable = || {
+        let (pool, workspace, agent) = (notifier.clone(), seeded.workspace, seeded.agent);
+        async move {
+            momo_db::with_tenant_tx(&pool, workspace, move |conn| {
+                Box::pin(async move {
+                    momo_outbox::lock_woken_job_facts_in_tx(conn, workspace, run, agent, connection)
+                        .await
+                        .map_err(momo_db::DbError::from)
+                })
+            })
+            .await
+            .expect("RED: the verdict's facts read as momo_notifier without a permission error")
+            .claimable_by_oort
+        }
+    };
+    let policy = momo_outbox::StallPolicy {
+        woken_expire_seconds: 1,
+        ..momo_outbox::StallPolicy::default()
+    };
+    assert!(!claimable().await, "RED: the switch is off: not claimable");
+    let held = momo_notifier::run_stall_sweep::sweep_stalled_runs(&notifier, policy, 32)
+        .await
+        .expect("the sweep runs as the production notifier role");
+    let status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+        .bind(run)
+        .fetch_one(&db.su)
+        .await
+        .unwrap();
+    assert_eq!(
+        status, "queued",
+        "RED: the hold keeps the woken run ({held:?})"
+    );
+    sqlx::query(
+        "UPDATE workspace SET settings = jsonb_set(settings, \
+           '{member_personal_hosted_connections}', 'true'::jsonb) WHERE id = $1",
     )
+    .bind(seeded.workspace)
+    .execute(&db.su)
     .await
-    .expect("the sweep runs as the production notifier role without a permission error");
+    .expect("switch on");
+    assert!(
+        claimable().await,
+        "the switch is on: claimable (positive control)"
+    );
+
+    let stats = momo_notifier::run_stall_sweep::sweep_stalled_runs(&notifier, policy, 32)
+        .await
+        .expect("the sweep runs as the production notifier role without a permission error");
     assert!(stats.woken_not_collected >= 1, "{stats:?}");
     let (status, code): (String, Option<String>) =
         sqlx::query_as("SELECT status::text, error->>'code' FROM agent_run WHERE id = $1")
@@ -4776,9 +4832,18 @@ async fn a_woken_uncollected_run_is_ended_by_the_production_notifier_role_with_c
             "hosted_agent_connection.pairing_challenge_hash",
             "SELECT has_column_privilege('momo_notifier','hosted_agent_connection','pairing_challenge_hash','SELECT')",
         ),
+        (
+            "workspace.settings (#7144: one value through the definer function only)",
+            "SELECT has_column_privilege('momo_notifier','workspace','settings','SELECT')",
+        ),
+        (
+            "the registration-switch function as momo_app (#7144: momo_notifier only)",
+            "SELECT has_function_privilege('momo_app','public.notifier_personal_registration_on(uuid)','EXECUTE')",
+        ),
     ] {
         assert!(!privilege(sql).await, "RED: the notifier must NOT hold {what}");
     }
+
     db.finish().await;
 }
 
