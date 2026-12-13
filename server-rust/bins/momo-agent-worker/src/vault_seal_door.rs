@@ -37,23 +37,24 @@ use momo_image_model::{
 use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
     issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
-    last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, redacted_endpoint_label,
-    replace_chain_entries, same_origin, seal_bearer, seal_v2, sign_seal_response,
-    upsert_link_envelope, upsert_link_with_id, verify_seal_request, ChainWriteEntry, EgressPolicy,
-    IssueOutcome, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
-    ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
-    ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultSealRequest, ModelVaultSealResponse,
-    NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo,
-    PhotoDoorOp, ProviderConfig, ProviderFormat, ProviderMode, SealAuthError, SealErrorBody,
-    SealPayload, SealRequestAuthHeaders, SealValidationError, SealedCredentialRef,
-    SealedModelEnvelope, SealedPersonalAssignedResult, SealedTeamChainEntryProjection,
-    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult,
-    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
-    MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH,
-    PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER,
-    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER,
-    VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER,
-    VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+    last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, record_chain_mask_in_tx,
+    record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries, same_origin,
+    seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope, upsert_link_with_id,
+    verify_seal_request, ChainWriteEntry, EgressPolicy, IssueOutcome, LinkCredential,
+    ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope,
+    NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp, ProviderConfig, ProviderFormat,
+    ProviderMode, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
+    SealValidationError, SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
+    SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
+    SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_VERSION_V2,
+    MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
+    MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA,
+    PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
+    VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER,
+    VAULT_SEAL_TS_HEADER,
 };
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -996,6 +997,23 @@ async fn execute_team_primary(
         )
     })?;
 
+    // #7235: keep the masked state beside the envelope so read surfaces never open it.
+    let mask = StoredKeyMask {
+        kind: credential_kind.to_string(),
+        last4: bearer_last4.clone(),
+        unsafe_secret: Some(bearer_unsafe),
+    };
+    record_link_mask_in_tx(&mut tx, saved.credential_id, &mask)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to record provider_link masked state");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to store provider link",
+            )
+        })?;
+
     tx.commit().await.map_err(|_| {
         tracing::error!("model vault seal failed to commit provider_link transaction");
         err_response(
@@ -1504,6 +1522,48 @@ async fn execute_team_fallback_chain(
         projected_entries.push(proj);
     }
 
+    // #7235: record each opened hop's masked state so read surfaces never open it. A failure
+    // leaves the state absent, which readers report as "needs check" — never a stale tail.
+    let masks: Vec<(Uuid, StoredKeyMask)> = projected_entries
+        .iter()
+        .filter(|entry| entry.bearer_configured && !entry.bearer_unavailable)
+        .map(|entry| {
+            let anthropic = saved.iter().any(|row| {
+                row.id == entry.reference.credential_row_id
+                    && row.provider_format.as_deref() == Some(ProviderFormat::Anthropic.as_str())
+            });
+            let kind = if anthropic { "anthropic-key" } else { "bearer" };
+            let mask = StoredKeyMask {
+                kind: kind.to_string(),
+                last4: entry.bearer_last4.clone(),
+                unsafe_secret: None,
+            };
+            (entry.reference.credential_row_id, mask)
+        })
+        .collect();
+    if !masks.is_empty() {
+        let recorded = async {
+            let mut tx = state.pool.begin().await?;
+            for (id, mask) in &masks {
+                record_chain_mask_in_tx(&mut tx, *id, mask).await?;
+            }
+            tx.commit().await?;
+            Ok::<(), momo_db::DbError>(())
+        }
+        .await;
+        if recorded.is_err() {
+            tracing::error!("model vault seal could not record provider_link_chain masked state");
+        }
+    }
+
+    // #7248: the head was opened above; fill its masked state if an older save left it empty.
+    if fill_missing_key_masks(&state.pool, master_key, &state.model_vault)
+        .await
+        .is_err()
+    {
+        tracing::error!("model vault seal could not fill missing masked state");
+    }
+
     Ok(ModelVaultSealResponse::TeamFallbackChain(
         SealedTeamChainResult {
             head,
@@ -1511,6 +1571,104 @@ async fn execute_team_fallback_chain(
             enabled_chain_vault_closed,
         },
     ))
+}
+
+/// Fill-pass cap on fallback hops per run (the chain holds a handful of rows).
+const KEY_MASK_FILL_MAX_HOPS: i64 = 64;
+
+/// #7248: fill the masked state of team keys sealed before migration 238 (or cleared by a token
+/// refresh). Each table is read, opened and written in one transaction with its rows locked,
+/// and a row is written only while its state is still empty, so a newer save is never
+/// overwritten. A row that does not open (unknown format, wrong key) stays empty and keeps
+/// reading as "needs check". The two tables are filled independently; returns rows filled.
+pub async fn fill_missing_key_masks(
+    pool: &PgPool,
+    master_key: &str,
+    vault: &ModelVaultConfig,
+) -> Result<u64, momo_db::DbError> {
+    let Ok(reader) = vault.reader(master_key) else {
+        return Ok(0);
+    };
+    let link = async {
+        let mut tx = pool.begin().await?;
+        let mut filled = 0;
+        let missing: Option<Uuid> = momo_db::sqlx::query_scalar(
+            "SELECT credential_id FROM provider_link \
+              WHERE id = true AND bearer_kind IS NULL FOR UPDATE",
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let row = match missing {
+            Some(_) => read_link(&mut tx).await?,
+            None => None,
+        };
+        if let Some((row, Ok(link))) = row.map(|row| {
+            let opened = decrypt_link_for_vault(&row, &reader);
+            (row, opened)
+        }) {
+            // An OAuth access token rotates, so its tail is not a fact about the key.
+            let oauth = link.credential.as_openai_oauth().is_some();
+            filled += momo_db::sqlx::query(
+                "UPDATE provider_link \
+                    SET bearer_kind = $2, bearer_last4 = $3, bearer_unsafe = $4 \
+                  WHERE id = true AND credential_id = $1 AND bearer_kind IS NULL",
+            )
+            .bind(row.credential_id)
+            .bind(link.credential.kind_label())
+            .bind(if oauth {
+                None
+            } else {
+                masked_tail(&link.bearer)
+            })
+            .bind(if oauth {
+                !link.credential.is_present()
+            } else {
+                is_unsafe_secret(&link.bearer)
+            })
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+        tx.commit().await?;
+        Ok::<u64, momo_db::DbError>(filled)
+    }
+    .await;
+    let chain = async {
+        let mut tx = pool.begin().await?;
+        let mut filled = 0;
+        let missing: Vec<Uuid> = momo_db::sqlx::query_scalar(
+            "SELECT id FROM provider_link_chain WHERE bearer_kind IS NULL \
+              ORDER BY position LIMIT $1 FOR UPDATE",
+        )
+        .bind(KEY_MASK_FILL_MAX_HOPS)
+        .fetch_all(&mut *tx)
+        .await?;
+        let rows = match missing.is_empty() {
+            true => Vec::new(),
+            false => read_chain(&mut tx).await?,
+        };
+        for row in rows.iter().filter(|row| missing.contains(&row.id)) {
+            let Ok(entry) = decrypt_chain_entry_for_vault(row, &reader) else {
+                continue;
+            };
+            let anthropic =
+                row.provider_format.as_deref() == Some(ProviderFormat::Anthropic.as_str());
+            filled += momo_db::sqlx::query(
+                "UPDATE provider_link_chain SET bearer_kind = $2, bearer_last4 = $3 \
+                  WHERE id = $1 AND bearer_kind IS NULL",
+            )
+            .bind(row.id)
+            .bind(if anthropic { "anthropic-key" } else { "bearer" })
+            .bind(masked_tail(&entry.bearer))
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+        tx.commit().await?;
+        Ok::<u64, momo_db::DbError>(filled)
+    }
+    .await;
+    Ok(link? + chain?)
 }
 
 #[allow(clippy::too_many_arguments)]

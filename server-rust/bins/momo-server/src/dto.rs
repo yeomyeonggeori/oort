@@ -640,6 +640,43 @@ pub struct ResolveMessageRefsResponse {
     pub refs: std::collections::BTreeMap<String, Vec<ResolvedMessageRefDto>>,
 }
 
+/// One 「보낸 곳」 card (ADR-0226 증보 E5, #7207): the resolve answer's target fields, keyed by
+/// `state` alone — `hidden` is exactly `{"state":"hidden"}` (no row, message or channel id, no time).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentPlaceDto {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
+}
+
+/// The sent places of one asked message: first three cards and how many more (시안 R3 「+n」).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SentPlacesDto {
+    pub places: Vec<SentPlaceDto>,
+    pub more: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/sent-places` response body (ADR-0226 증보 E5, #7207).
+#[derive(Debug, Serialize)]
+pub struct SentPlacesResponse {
+    pub sent: std::collections::BTreeMap<String, SentPlacesDto>,
+}
+
 /// A message on the wire (Swift `MessageDTO` / openapi `Message`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -4188,6 +4225,36 @@ pub struct WorkspaceRosterResponse {
     pub agent_count: usize,
 }
 
+/// ADR-0216 증보 D28 · I-13: one row of the roster a **developer token** reads — an
+/// allow-list, not a redaction of [`RosterMemberDto`]. A person: id, kind, display name,
+/// mention handle, workspace role. An agent adds its one-line 소개, role label and `paused`.
+/// No e-mail, channels or their count, time zone, presence, avatar, owner, model or run facts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterMemberDto {
+    pub id: String,
+    pub kind: String,
+    pub display_name: String,
+    pub handle: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+}
+
+/// `GET …/roster` for a developer token (증보 D28): the narrowed rows and their two counts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevRosterResponse {
+    pub members: Vec<DevRosterMemberDto>,
+    pub human_count: usize,
+    pub agent_count: usize,
+}
+
 /// `GET …/roster` query string. Swift reads `kind` and falls back to
 /// `member_kind` (`RosterRoutes.swift:27-28`), and parses `limit` leniently.
 #[derive(Debug, Default, Deserialize)]
@@ -4705,6 +4772,10 @@ pub struct AvailabilitySignalResponse {
 pub struct OpenDirectMessageRequest {
     #[serde(alias = "member_id")]
     pub member_id: Uuid,
+    /// Every other top-level key, kept only so a developer token's request can be refused
+    /// for carrying one (ADR-0216 증보 D18 5). A person's session ignores it, as before.
+    #[serde(flatten)]
+    pub other_keys: serde_json::Map<String, serde_json::Value>,
 }
 
 /// `POST …/dms` response (Swift `OpenDirectMessageResponse`, :500-503).

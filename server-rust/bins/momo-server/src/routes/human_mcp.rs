@@ -1,10 +1,10 @@
 //! ADR-0216 D5 / #4661 — the **human MCP**: `POST /v1/mcp/me`.
 //!
 //! A developer token's (`momo_dev_v1…`) MCP door. The Agent Port (`/v1/mcp/agent-port`) is
-//! an agent member's; this is a *person's own credential*, narrowed to six tools —
+//! an agent member's; this is a *person's own credential*, narrowed to eight tools —
 //! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`,
-//! `oort_me_search` (`momo_mcp::human`) — that are thin shells over the REST rows L1, L3–L7
-//! and L9 (D4 · 증보 D17). The two
+//! `oort_me_search`, `oort_me_dm_open`, `oort_me_members` (`momo_mcp::human`) — that are thin
+//! shells over the REST rows L1, L3–L7 (D4) and L9, L12, L19 (ADR-0216 증보 D17). The two
 //! servers share the JSON-RPC wire core and nothing else: not the credential class, not the
 //! catalog, not the `serverInfo`.
 //!
@@ -71,7 +71,8 @@ use axum::{Extension, Json};
 use momo_auth::dev_token::DevIdentity;
 use momo_auth::Principal;
 use momo_mcp::human::{
-    human_view, TOOL_CHANNELS, TOOL_INBOX, TOOL_POST, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI,
+    human_view, TOOL_CHANNELS, TOOL_DM_OPEN, TOOL_INBOX, TOOL_MEMBERS, TOOL_POST, TOOL_READ,
+    TOOL_SEARCH, TOOL_WHOAMI,
 };
 use momo_mcp::{HttpRequest, Outcome, ToolCall, ToolFailure};
 use serde_json::{json, Value};
@@ -79,7 +80,10 @@ use uuid::Uuid;
 
 use crate::dev_access;
 use crate::dev_credential::DevCredential;
-use crate::dto::{HistoryQuery, RepliesQuery, SearchQuery, SendMessageRequest};
+use crate::dto::{
+    HistoryQuery, OpenDirectMessageRequest, RepliesQuery, RosterQuery, SearchQuery,
+    SendMessageRequest,
+};
 use crate::error::ApiError;
 use crate::rate_limit::{spend_member_write, MemberWrite};
 use crate::routes::agent_port::{
@@ -527,6 +531,68 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&page)
         }
 
+        // L12 — `POST …/dms` (증보 D22). The door's row here is L8 (`dev:identity`), so the tool
+        // spends the write budget the door spends for L12 itself; the new-DM cap and its audit
+        // row are the handler's own.
+        TOOL_DM_OPEN => {
+            let member_id = required_uuid(arguments, "memberId")?;
+            dev_access::spend_write_budget(state, caller.credential.token_id).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            let (_status, Json(opened)) = crate::routes::dms::open(
+                State(state.clone()),
+                Extension(principal.clone()),
+                Path(workspace),
+                marker(),
+                Json(OpenDirectMessageRequest {
+                    member_id,
+                    other_keys: serde_json::Map::new(),
+                }),
+            )
+            .await
+            // The handler's new-DM cap is a rate limit: HTTP 429 + `Retry-After` (증보 D18 10).
+            .map_err(|error| match error.retry_after_seconds {
+                Some(retry_after_seconds) if error.status == StatusCode::TOO_MANY_REQUESTS => {
+                    ToolError::OverBudget {
+                        retry_after_seconds,
+                    }
+                }
+                _ => ToolError::Rest(error),
+            })?;
+            encode(&opened)
+        }
+
+        // L19 — `GET …/roster`, the narrowed branch (증보 D28), with the budget the door spends
+        // for L19.
+        TOOL_MEMBERS => {
+            dev_access::spend_members_budget(state, caller.credential.connection_id).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            let query = RosterQuery {
+                kind: arguments
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                member_kind: None,
+                limit: argument_i64(arguments, "limit").map(|limit| limit.to_string()),
+                include: None,
+            };
+            let Json(page) = crate::routes::roster::dev_roster(
+                state,
+                principal,
+                principal.workspace_id,
+                &caller.credential,
+                None,
+                &query,
+            )
+            .await?;
+            encode(&page)
+        }
+
         // The view only lets a catalog tool through, and the match above names every one of
         // them; a name that reaches here is a catalog entry added without an executor. It fails
         // closed as the unknown tool it is.
@@ -605,6 +671,8 @@ mod tests {
             ),
             (TOOL_INBOX, "GET", "/v1/workspaces/{ws}/inbox"),
             (TOOL_SEARCH, "GET", "/v1/workspaces/{ws}/search/messages"),
+            (TOOL_DM_OPEN, "POST", "/v1/workspaces/{ws}/dms"),
+            (TOOL_MEMBERS, "GET", "/v1/workspaces/{ws}/roster"),
         ];
         let mut covered = std::collections::BTreeSet::new();
         for (tool, method, template) in rows {

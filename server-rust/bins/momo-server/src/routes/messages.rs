@@ -1527,24 +1527,8 @@ pub async fn resolve_refs(
     Path(workspace): Path<String>,
     body: Bytes,
 ) -> Result<Json<ResolveMessageRefsResponse>, ApiError> {
-    let workspace_id = workspace_scope(&workspace, &principal)?;
-    if principal.kind != PrincipalKind::Human || full_person_session.is_none() {
-        return Err(ApiError::forbidden(
-            "only a person's app session can resolve message references",
-        ));
-    }
-    let request: ResolveMessageRefsRequest = serde_json::from_slice(&body)
-        .map_err(|_| ApiError::bad_request("body must carry only messageIds"))?;
-    if request.message_ids.len() > MAX_RESOLVE_MESSAGE_IDS {
-        return Err(ApiError::bad_request(format!(
-            "messageIds may contain at most {MAX_RESOLVE_MESSAGE_IDS} ids"
-        )));
-    }
-    let mut message_ids = Vec::with_capacity(request.message_ids.len());
-    for raw in &request.message_ids {
-        let id = Uuid::parse_str(raw).map_err(|_| ApiError::bad_request("invalid message id"))?;
-        message_ids.push(id);
-    }
+    let (workspace_id, message_ids) =
+        app_session_message_ids(&principal, full_person_session.as_ref(), &workspace, &body)?;
 
     if !state.message_refs_enabled || message_ids.is_empty() {
         let mut refs = BTreeMap::new();
@@ -1581,6 +1565,98 @@ pub async fn resolve_refs(
         })
         .collect();
     Ok(Json(ResolveMessageRefsResponse { refs }))
+}
+
+/// The one door both reference reads share (ADR-0226 D5 · 증보 E5): a person's full app session
+/// (`FullPersonSession` + `PrincipalKind::Human`), the closed `messageIds` body, at most
+/// [`MAX_RESOLVE_MESSAGE_IDS`] ids — all decided before any database read.
+fn app_session_message_ids(
+    principal: &Principal,
+    full_person_session: Option<&Extension<FullPersonSession>>,
+    workspace: &str,
+    body: &Bytes,
+) -> Result<(Uuid, Vec<Uuid>), ApiError> {
+    let workspace_id = workspace_scope(workspace, principal)?;
+    if principal.kind != PrincipalKind::Human || full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "only a person's app session can resolve message references",
+        ));
+    }
+    let request: ResolveMessageRefsRequest = serde_json::from_slice(body)
+        .map_err(|_| ApiError::bad_request("body must carry only messageIds"))?;
+    if request.message_ids.len() > MAX_RESOLVE_MESSAGE_IDS {
+        return Err(ApiError::bad_request(format!(
+            "messageIds may contain at most {MAX_RESOLVE_MESSAGE_IDS} ids"
+        )));
+    }
+    let mut message_ids = Vec::with_capacity(request.message_ids.len());
+    for raw in &request.message_ids {
+        let id = Uuid::parse_str(raw).map_err(|_| ApiError::bad_request("invalid message id"))?;
+        message_ids.push(id);
+    }
+    Ok((workspace_id, message_ids))
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/sent-places` — 「보낸 곳」 (ADR-0226 증보 E5, #7207).
+///
+/// For each asked message id: the first [`momo_messaging::SENT_PLACES_SHOWN`] messages whose
+/// **origin** row points at it, each resolved for the viewer (`ready` · `deleted` · `hidden`), and
+/// how many more. Same door, body, cap and per-member budget as [`resolve_refs`]; unreadable,
+/// absent, foreign, below-floor and never-sent-from asked messages all answer the same empty value,
+/// and so does every id while `MOMO_MESSAGE_REFS_ENABLED` is off (no read at all).
+pub async fn sent_places(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Bytes,
+) -> Result<Json<crate::dto::SentPlacesResponse>, ApiError> {
+    let (workspace_id, asked_ids) =
+        app_session_message_ids(&principal, full_person_session.as_ref(), &workspace, &body)?;
+    let viewer = principal.member_id;
+    let listed = if state.message_refs_enabled && !asked_ids.is_empty() {
+        with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let viewer = RefViewer::Human { member_id: viewer };
+                momo_messaging::list_sent_places_in_tx(conn, workspace_id, viewer, &asked_ids).await
+            })
+        })
+        .await
+        .map_err(|error| db_error("messages.sent_places", error))?
+    } else {
+        asked_ids
+            .iter()
+            .map(|id| (*id, Default::default()))
+            .collect()
+    };
+    let sent = listed
+        .into_iter()
+        .map(|(asked, found)| {
+            let places = found.places.iter().map(sent_place_dto).collect();
+            (
+                asked.to_string(),
+                crate::dto::SentPlacesDto {
+                    places,
+                    more: found.more,
+                },
+            )
+        })
+        .collect();
+    Ok(Json(crate::dto::SentPlacesResponse { sent }))
+}
+
+fn sent_place_dto(place: &momo_messaging::SentPlace) -> crate::dto::SentPlaceDto {
+    crate::dto::SentPlaceDto {
+        state: place.state.as_wire_label(),
+        channel_id: place.channel_id.map(|id| id.to_string()),
+        message_id: place.message_id.map(|id| id.to_string()),
+        seq: place.seq,
+        root_id: place.root_id.map(|id| id.to_string()),
+        author_member_id: place.author_member_id.map(|id| id.to_string()),
+        message_type: place.message_type.map(MessageType::as_db_label),
+        excerpt: place.excerpt.clone(),
+        created_at_ms: place.created_at_ms,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -4124,6 +4200,7 @@ mod tests {
     fn dev_credential(channel_ids: Option<Vec<Uuid>>) -> DevCredential {
         DevCredential {
             token_id: Uuid::from_u128(0xd0),
+            connection_id: Uuid::from_u128(0xd0),
             form: momo_auth::dev_token::DevForm::Card,
             scopes: vec!["dev:identity".into(), "dev:messages:write".into()],
             capped_scopes: Vec::new(),

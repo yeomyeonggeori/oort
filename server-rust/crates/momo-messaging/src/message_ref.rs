@@ -198,20 +198,20 @@ pub enum RefViewer<'a> {
 }
 
 impl<'a> RefViewer<'a> {
-    fn member_id(self) -> Uuid {
+    pub(crate) fn member_id(self) -> Uuid {
         match self {
             RefViewer::Human { member_id } | RefViewer::Agent { member_id, .. } => member_id,
         }
     }
 
-    fn kind_label(self) -> &'static str {
+    pub(crate) fn kind_label(self) -> &'static str {
         match self {
             RefViewer::Human { .. } => "human",
             RefViewer::Agent { .. } => "agent",
         }
     }
 
-    fn approved_channel_ids(self) -> &'a [Uuid] {
+    pub(crate) fn approved_channel_ids(self) -> &'a [Uuid] {
         match self {
             RefViewer::Human { .. } => &[],
             RefViewer::Agent {
