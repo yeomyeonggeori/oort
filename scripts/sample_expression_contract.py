@@ -115,23 +115,27 @@ def main():
     if "token=gate" in json.dumps(value):
         raise SystemExit("expression sampler: the link's query reached the response")
     record("POST", "/expressions/import", 200, value)
-    # Photo route (#4941, ADR-0218 section 8 H9). The gate has no image model to call, so it samples
-    # the two answers a deployment without one gives on the real routes: the availability read says
-    # no model is connected, and a well-formed photo request is told so with the closed 409 code
-    # (nothing is sent anywhere, nothing is stored).
-    value, _ = request("GET", prefix + "/expressions/photo-model")
-    if value.get("available") is not False or value.get("provider") is not None:
-        raise SystemExit("expression sampler: the gate deployment must have no image model connected")
-    record("GET", "/expressions/photo-model", 200, value)
+    # Photo route (#4941, ADR-0218 section 8 H9; ADR-0228 D4 금1 ②-2b, #7223). The api never opens the
+    # team key: it asks the agent-worker's internal model vault door. The gate runs the api alone (no
+    # agent-worker, no shared door key, no installation id), so the answers sampled here are the ones a
+    # deployment without a door gives on the real routes: the availability read and a well-formed photo
+    # request are both closed with 503 model_vault_sealer_unavailable (nothing is sent, nothing is
+    # stored). The 200/409 answers behind a working door are measured by expressions_photo_pg.
+    sealer_unavailable = "model_vault_sealer_unavailable"
+    value, _ = request("GET", prefix + "/expressions/photo-model", expected=503)
+    if value.get("error", {}).get("code") != sealer_unavailable:
+        raise SystemExit("expression sampler: photo-model without a model vault door must be " + sealer_unavailable)
+    record("GET", "/expressions/photo-model", 503, value)
     photo_metadata = {"branch": "cutout", "acknowledgedProvider": "openai", "name": "photo_" + uuid.uuid4().hex[:20],
                       "displayName": "contract photo", "tags": [], "subjectMemberId": None}
     value, _ = request("POST", prefix + "/expressions/photo-drafts", multipart(photo_metadata),
-                       f"multipart/form-data; boundary={boundary}", expected=409)
-    if value.get("error", {}).get("code") != "image_model_unavailable":
-        raise SystemExit("expression sampler: a photo request without an image model must be image_model_unavailable")
-    record("POST", "/expressions/photo-drafts", 409, value)
-    # The list of the caller's own live photo drafts (#4992). The gate has no image model, so no photo
-    # draft was ever made: the answer is the empty list, and the route is the real one.
+                       f"multipart/form-data; boundary={boundary}", expected=503)
+    if value.get("error", {}).get("code") != sealer_unavailable:
+        raise SystemExit("expression sampler: a photo request without a model vault door must be " + sealer_unavailable)
+    record("POST", "/expressions/photo-drafts", 503, value)
+    # The list of the caller's own live photo drafts (#4992). It is a plain read that asks no door, so
+    # it still answers 200; the gate has no door, so no photo draft was ever made: the answer is the
+    # empty list, and the route is the real one.
     value, _ = request("GET", prefix + "/expressions/photo-drafts")
     if value != {"items": []}:
         raise SystemExit("expression sampler: the gate deployment has made no photo draft, the list must be empty")
