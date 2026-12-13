@@ -8688,6 +8688,1107 @@ export const catalog: MessageCatalog = {
       "value": "新消息"
     }
   ],
+  "workItems.activity.doing": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "workItems.activity.earlier": [
+    {
+      "type": 0,
+      "value": "更早"
+    }
+  ],
+  "workItems.activity.elapsedMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分钟"
+    }
+  ],
+  "workItems.activity.finished": [
+    {
+      "type": 0,
+      "value": "已结束"
+    }
+  ],
+  "workItems.activity.promote": [
+    {
+      "type": 0,
+      "value": "转为工作项"
+    }
+  ],
+  "workItems.activity.thisWeek": [
+    {
+      "type": 0,
+      "value": "本周"
+    }
+  ],
+  "workItems.activity.withoutWorkItem": [
+    {
+      "type": 0,
+      "value": "无工作项的运行"
+    }
+  ],
+  "workItems.activity.yesterday": [
+    {
+      "type": 0,
+      "value": "昨天"
+    }
+  ],
+  "workItems.card.approvalAsk": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 正在请求批准"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.card.approve": [
+    {
+      "type": 0,
+      "value": "批准"
+    }
+  ],
+  "workItems.card.reject": [
+    {
+      "type": 0,
+      "value": "拒绝"
+    }
+  ],
+  "workItems.card.until": [
+    {
+      "type": 0,
+      "value": "截至 "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.claim.allow": [
+    {
+      "type": 0,
+      "value": "允许"
+    }
+  ],
+  "workItems.claim.deny": [
+    {
+      "type": 0,
+      "value": "不用了"
+    }
+  ],
+  "workItems.claim.detail": [
+    {
+      "type": 0,
+      "value": "如果你允许,我会先阅读相关记忆 · 频道上下文 · 代码,并先给你看工作计划草稿。"
+    }
+  ],
+  "workItems.claim.question": [
+    {
+      "type": 0,
+      "value": "这个工作项没有负责人。我可以接手吗?"
+    }
+  ],
+  "workItems.claim.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 在询问"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.create.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "workItems.create.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "描述(可选)"
+    }
+  ],
+  "workItems.create.submit": [
+    {
+      "type": 0,
+      "value": "创建"
+    }
+  ],
+  "workItems.create.title": [
+    {
+      "type": 0,
+      "value": "新建工作项"
+    }
+  ],
+  "workItems.detail.crumbLabel": [
+    {
+      "type": 0,
+      "value": "工作项 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.dot.approvalRequested": [
+    {
+      "type": 0,
+      "value": "请求批准"
+    }
+  ],
+  "workItems.dot.inProgress": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "workItems.empty.mine": [
+    {
+      "type": 0,
+      "value": "你没有负责的工作项。"
+    }
+  ],
+  "workItems.error.load": [
+    {
+      "type": 0,
+      "value": "无法加载工作项。"
+    }
+  ],
+  "workItems.error.loadPull": [
+    {
+      "type": 0,
+      "value": "无法加载工作项。下拉重试。"
+    }
+  ],
+  "workItems.error.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "workItems.field.assignee": [
+    {
+      "type": 0,
+      "value": "负责人"
+    }
+  ],
+  "workItems.field.assigneeNone": [
+    {
+      "type": 0,
+      "value": "无负责人"
+    }
+  ],
+  "workItems.field.channel": [
+    {
+      "type": 0,
+      "value": "频道"
+    }
+  ],
+  "workItems.field.createdAt": [
+    {
+      "type": 0,
+      "value": "创建时间"
+    }
+  ],
+  "workItems.field.due": [
+    {
+      "type": 0,
+      "value": "截止日期"
+    }
+  ],
+  "workItems.field.dueNone": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "workItems.field.participants": [
+    {
+      "type": 0,
+      "value": "协作"
+    }
+  ],
+  "workItems.field.participantsMore": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 等 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 人"
+    }
+  ],
+  "workItems.field.participantsNone": [
+    {
+      "type": 0,
+      "value": "暂无"
+    }
+  ],
+  "workItems.field.request": [
+    {
+      "type": 0,
+      "value": "请求"
+    }
+  ],
+  "workItems.field.status": [
+    {
+      "type": 0,
+      "value": "状态"
+    }
+  ],
+  "workItems.filter.assignee": [
+    {
+      "type": 0,
+      "value": "负责人"
+    }
+  ],
+  "workItems.filter.assigneeTeamOnly": [
+    {
+      "type": 0,
+      "value": "仅团队工作"
+    }
+  ],
+  "workItems.filter.channel": [
+    {
+      "type": 0,
+      "value": "频道"
+    }
+  ],
+  "workItems.filter.chip": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "workItems.filter.chipChannel": [
+    {
+      "type": 0,
+      "value": "频道:#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.filter.clearAll": [
+    {
+      "type": 0,
+      "value": "全部清除"
+    }
+  ],
+  "workItems.filter.doer": [
+    {
+      "type": 0,
+      "value": "执行方"
+    }
+  ],
+  "workItems.filter.doerAgent": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "workItems.filter.doerPerson": [
+    {
+      "type": 0,
+      "value": "人员"
+    }
+  ],
+  "workItems.filter.dot": [
+    {
+      "type": 0,
+      "value": "指示点"
+    }
+  ],
+  "workItems.filter.due": [
+    {
+      "type": 0,
+      "value": "截止"
+    }
+  ],
+  "workItems.filter.dueOverdue": [
+    {
+      "type": 0,
+      "value": "已逾期"
+    }
+  ],
+  "workItems.filter.dueThisWeek": [
+    {
+      "type": 0,
+      "value": "本周"
+    }
+  ],
+  "workItems.group.done": [
+    {
+      "type": 0,
+      "value": "已完成"
+    }
+  ],
+  "workItems.group.inProgress": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "workItems.group.planned": [
+    {
+      "type": 0,
+      "value": "计划中"
+    }
+  ],
+  "workItems.handoff.assigneeLeft": [
+    {
+      "type": 0,
+      "value": "负责人已离开工作区。"
+    }
+  ],
+  "workItems.handoff.setAssignee": [
+    {
+      "type": 0,
+      "value": "指定负责人"
+    }
+  ],
+  "workItems.icon.activityView": [
+    {
+      "type": 0,
+      "value": "活动视图"
+    }
+  ],
+  "workItems.icon.close": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "workItems.icon.filter": [
+    {
+      "type": 0,
+      "value": "筛选"
+    }
+  ],
+  "workItems.icon.search": [
+    {
+      "type": 0,
+      "value": "搜索"
+    }
+  ],
+  "workItems.link.confirm": [
+    {
+      "type": 0,
+      "value": "确认"
+    }
+  ],
+  "workItems.link.pr": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signal": [
+    {
+      "type": 0,
+      "value": "信号 · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signalMeta": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.linkStatus.ciFailed": [
+    {
+      "type": 0,
+      "value": "CI 未通过"
+    }
+  ],
+  "workItems.linkStatus.ciPassed": [
+    {
+      "type": 0,
+      "value": "CI 通过"
+    }
+  ],
+  "workItems.linkStatus.closed": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "workItems.linkStatus.deployed": [
+    {
+      "type": 0,
+      "value": "已部署"
+    }
+  ],
+  "workItems.linkStatus.merged": [
+    {
+      "type": 0,
+      "value": "已合并"
+    }
+  ],
+  "workItems.linkStatus.open": [
+    {
+      "type": 0,
+      "value": "未关闭"
+    }
+  ],
+  "workItems.linkStatus.reviewWaiting": [
+    {
+      "type": 0,
+      "value": "等待审查"
+    }
+  ],
+  "workItems.list.new": [
+    {
+      "type": 0,
+      "value": "新建工作项"
+    }
+  ],
+  "workItems.log.agentTook": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 已接手。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.claimAllowed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 允许 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 接手。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.createdUnassigned": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 创建了无负责人的工作项。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.expandIntermediate": [
+    {
+      "type": 0,
+      "value": "展开 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个中间过程"
+    }
+  ],
+  "workItems.log.leaveNote": [
+    {
+      "type": 0,
+      "value": "给此工作项留言"
+    }
+  ],
+  "workItems.log.planRevised": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 修改了计划。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.runFinished": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 的运行已结束。结果:"
+    },
+    {
+      "type": 1,
+      "value": "result"
+    }
+  ],
+  "workItems.log.showIntermediate": [
+    {
+      "type": 0,
+      "value": "显示中间过程"
+    }
+  ],
+  "workItems.nav.title": [
+    {
+      "type": 0,
+      "value": "工作项"
+    }
+  ],
+  "workItems.offline.lastList": [
+    {
+      "type": 0,
+      "value": "当前离线。这是最后收到的列表。"
+    }
+  ],
+  "workItems.offline.writeBlocked": [
+    {
+      "type": 0,
+      "value": "当前离线,暂时无法更改。"
+    }
+  ],
+  "workItems.origin.agentLink": [
+    {
+      "type": 0,
+      "value": "智能体添加的链接"
+    }
+  ],
+  "workItems.origin.agentReport": [
+    {
+      "type": 0,
+      "value": "智能体报告"
+    }
+  ],
+  "workItems.origin.github": [
+    {
+      "type": 0,
+      "value": "以 GitHub 为准"
+    }
+  ],
+  "workItems.participants.addTitle": [
+    {
+      "type": 0,
+      "value": "添加协作的人员 · 智能体"
+    }
+  ],
+  "workItems.participants.callNotice": [
+    {
+      "type": 0,
+      "value": "将在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中发布召唤消息。"
+    }
+  ],
+  "workItems.participants.ownedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的智能体"
+    }
+  ],
+  "workItems.participants.ownedByShort": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的"
+    }
+  ],
+  "workItems.participants.sheetTitle": [
+    {
+      "type": 0,
+      "value": "协作的人员 · 智能体"
+    }
+  ],
+  "workItems.participants.teamAgent": [
+    {
+      "type": 0,
+      "value": "团队"
+    }
+  ],
+  "workItems.person.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(已离开)"
+    }
+  ],
+  "workItems.person.me": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(我)"
+    }
+  ],
+  "workItems.picker.channelAgents": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中的智能体"
+    }
+  ],
+  "workItems.picker.channelPeople": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中的人员"
+    }
+  ],
+  "workItems.picker.meBadge": [
+    {
+      "type": 0,
+      "value": "我"
+    }
+  ],
+  "workItems.picker.searchPeople": [
+    {
+      "type": 0,
+      "value": "查找人员"
+    }
+  ],
+  "workItems.plan.deliverables": [
+    {
+      "type": 0,
+      "value": "产出"
+    }
+  ],
+  "workItems.plan.goal": [
+    {
+      "type": 0,
+      "value": "目标"
+    }
+  ],
+  "workItems.plan.ifBlocked": [
+    {
+      "type": 0,
+      "value": "遇到阻碍时"
+    }
+  ],
+  "workItems.plan.oortToolsOnly": [
+    {
+      "type": 0,
+      "value": "计划阶段的限制只作用于 oort 工具。"
+    }
+  ],
+  "workItems.plan.proceed": [
+    {
+      "type": 0,
+      "value": "继续"
+    }
+  ],
+  "workItems.plan.revise": [
+    {
+      "type": 0,
+      "value": "修改"
+    }
+  ],
+  "workItems.plan.revision": [
+    {
+      "type": 0,
+      "value": "修订版 "
+    },
+    {
+      "type": 2,
+      "value": "revision",
+      "style": null
+    }
+  ],
+  "workItems.plan.sourceChannel": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceMemory": [
+    {
+      "type": 0,
+      "value": "记忆 · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceRepo": [
+    {
+      "type": 0,
+      "value": "仓库 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.plan.sources": [
+    {
+      "type": 0,
+      "value": "要查看的资料"
+    }
+  ],
+  "workItems.plan.steps": [
+    {
+      "type": 0,
+      "value": "步骤"
+    }
+  ],
+  "workItems.plan.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "workItems.plan.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · 工作计划草稿"
+    }
+  ],
+  "workItems.request.agentOpened": [
+    {
+      "type": 0,
+      "value": "智能体创建的工作项"
+    }
+  ],
+  "workItems.request.cli": [
+    {
+      "type": 0,
+      "value": "在命令行中创建"
+    }
+  ],
+  "workItems.request.onBehalf": [
+    {
+      "type": 0,
+      "value": "应 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的请求"
+    }
+  ],
+  "workItems.request.signal": [
+    {
+      "type": 0,
+      "value": "由信号开始"
+    }
+  ],
+  "workItems.request.signalAssignee": [
+    {
+      "type": 0,
+      "value": "负责人 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.row.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "等待批准"
+    }
+  ],
+  "workItems.row.moreAgents": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.row.unassignedAsking": [
+    {
+      "type": 0,
+      "value": "无负责人 · 智能体正在询问"
+    }
+  ],
+  "workItems.run.paused": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
+  "workItems.run.running": [
+    {
+      "type": 0,
+      "value": "进行中"
+    }
+  ],
+  "workItems.run.step": [
+    {
+      "type": 0,
+      "value": "步骤 "
+    },
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "workItems.run.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.section.activity": [
+    {
+      "type": 0,
+      "value": "活动"
+    }
+  ],
+  "workItems.section.activityAll": [
+    {
+      "type": 0,
+      "value": "查看全部活动"
+    }
+  ],
+  "workItems.section.links": [
+    {
+      "type": 0,
+      "value": "链接"
+    }
+  ],
+  "workItems.section.relatedRuns": [
+    {
+      "type": 0,
+      "value": "相关运行"
+    }
+  ],
+  "workItems.section.relatedRunsEmpty": [
+    {
+      "type": 0,
+      "value": "没有相关运行。"
+    }
+  ],
+  "workItems.state.cancelled": [
+    {
+      "type": 0,
+      "value": "已取消"
+    }
+  ],
+  "workItems.status.cancel": [
+    {
+      "type": 0,
+      "value": "取消工作项"
+    }
+  ],
+  "workItems.status.change": [
+    {
+      "type": 0,
+      "value": "更改状态"
+    }
+  ],
+  "workItems.tab.mine": [
+    {
+      "type": 0,
+      "value": "我的工作"
+    }
+  ],
+  "workItems.tab.team": [
+    {
+      "type": 0,
+      "value": "团队工作"
+    }
+  ],
   "workspace.add.accountBody": [
     {
       "type": 1,

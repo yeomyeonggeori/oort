@@ -8584,6 +8584,1099 @@ export const catalog: MessageCatalog = {
       "value": "新しいメッセージ"
     }
   ],
+  "workItems.activity.doing": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "workItems.activity.earlier": [
+    {
+      "type": 0,
+      "value": "それ以前"
+    }
+  ],
+  "workItems.activity.elapsedMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分"
+    }
+  ],
+  "workItems.activity.finished": [
+    {
+      "type": 0,
+      "value": "終了"
+    }
+  ],
+  "workItems.activity.promote": [
+    {
+      "type": 0,
+      "value": "業務にする"
+    }
+  ],
+  "workItems.activity.thisWeek": [
+    {
+      "type": 0,
+      "value": "今週"
+    }
+  ],
+  "workItems.activity.withoutWorkItem": [
+    {
+      "type": 0,
+      "value": "業務のない作業"
+    }
+  ],
+  "workItems.activity.yesterday": [
+    {
+      "type": 0,
+      "value": "昨日"
+    }
+  ],
+  "workItems.card.approvalAsk": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が承認を求めています"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.card.approve": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
+  "workItems.card.reject": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "workItems.card.until": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "まで"
+    }
+  ],
+  "workItems.claim.allow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "workItems.claim.deny": [
+    {
+      "type": 0,
+      "value": "いいえ"
+    }
+  ],
+  "workItems.claim.detail": [
+    {
+      "type": 0,
+      "value": "許可いただければ、関連する記憶 · チャンネルの文脈 · コードを読んで、まず作業計画の下書きをお見せします。"
+    }
+  ],
+  "workItems.claim.question": [
+    {
+      "type": 0,
+      "value": "担当のいない業務です。私が引き受けてもいいですか?"
+    }
+  ],
+  "workItems.claim.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が尋ねています"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.create.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "workItems.create.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "説明(任意)"
+    }
+  ],
+  "workItems.create.submit": [
+    {
+      "type": 0,
+      "value": "作成"
+    }
+  ],
+  "workItems.create.title": [
+    {
+      "type": 0,
+      "value": "新しい業務"
+    }
+  ],
+  "workItems.detail.crumbLabel": [
+    {
+      "type": 0,
+      "value": "業務 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.dot.approvalRequested": [
+    {
+      "type": 0,
+      "value": "承認リクエスト"
+    }
+  ],
+  "workItems.dot.inProgress": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.empty.mine": [
+    {
+      "type": 0,
+      "value": "担当の業務はありません。"
+    }
+  ],
+  "workItems.error.load": [
+    {
+      "type": 0,
+      "value": "業務を読み込めませんでした。"
+    }
+  ],
+  "workItems.error.loadPull": [
+    {
+      "type": 0,
+      "value": "業務を読み込めませんでした。引っ張って再読み込みしてください。"
+    }
+  ],
+  "workItems.error.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "workItems.field.assignee": [
+    {
+      "type": 0,
+      "value": "担当"
+    }
+  ],
+  "workItems.field.assigneeNone": [
+    {
+      "type": 0,
+      "value": "担当なし"
+    }
+  ],
+  "workItems.field.channel": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "workItems.field.createdAt": [
+    {
+      "type": 0,
+      "value": "作成日"
+    }
+  ],
+  "workItems.field.due": [
+    {
+      "type": 0,
+      "value": "期限"
+    }
+  ],
+  "workItems.field.dueNone": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "workItems.field.participants": [
+    {
+      "type": 0,
+      "value": "一緒に"
+    }
+  ],
+  "workItems.field.participantsMore": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ほか "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.field.participantsNone": [
+    {
+      "type": 0,
+      "value": "まだいません"
+    }
+  ],
+  "workItems.field.request": [
+    {
+      "type": 0,
+      "value": "依頼"
+    }
+  ],
+  "workItems.field.status": [
+    {
+      "type": 0,
+      "value": "状態"
+    }
+  ],
+  "workItems.filter.assignee": [
+    {
+      "type": 0,
+      "value": "担当"
+    }
+  ],
+  "workItems.filter.assigneeTeamOnly": [
+    {
+      "type": 0,
+      "value": "チームの作業のみ"
+    }
+  ],
+  "workItems.filter.channel": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "workItems.filter.chip": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "workItems.filter.chipChannel": [
+    {
+      "type": 0,
+      "value": "チャンネル: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.filter.clearAll": [
+    {
+      "type": 0,
+      "value": "すべてクリア"
+    }
+  ],
+  "workItems.filter.doer": [
+    {
+      "type": 0,
+      "value": "実行する側"
+    }
+  ],
+  "workItems.filter.doerAgent": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "workItems.filter.doerPerson": [
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "workItems.filter.dot": [
+    {
+      "type": 0,
+      "value": "インジケーター"
+    }
+  ],
+  "workItems.filter.due": [
+    {
+      "type": 0,
+      "value": "期限"
+    }
+  ],
+  "workItems.filter.dueOverdue": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "workItems.filter.dueThisWeek": [
+    {
+      "type": 0,
+      "value": "今週"
+    }
+  ],
+  "workItems.group.done": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "workItems.group.inProgress": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.group.planned": [
+    {
+      "type": 0,
+      "value": "予定"
+    }
+  ],
+  "workItems.handoff.assigneeLeft": [
+    {
+      "type": 0,
+      "value": "担当者がワークスペースを退出しました。"
+    }
+  ],
+  "workItems.handoff.setAssignee": [
+    {
+      "type": 0,
+      "value": "担当を決める"
+    }
+  ],
+  "workItems.icon.activityView": [
+    {
+      "type": 0,
+      "value": "アクティビティ表示"
+    }
+  ],
+  "workItems.icon.close": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "workItems.icon.filter": [
+    {
+      "type": 0,
+      "value": "絞り込み"
+    }
+  ],
+  "workItems.icon.search": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
+  ],
+  "workItems.link.confirm": [
+    {
+      "type": 0,
+      "value": "確認"
+    }
+  ],
+  "workItems.link.pr": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signal": [
+    {
+      "type": 0,
+      "value": "シグナル · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signalMeta": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.linkStatus.ciFailed": [
+    {
+      "type": 0,
+      "value": "CI 失敗"
+    }
+  ],
+  "workItems.linkStatus.ciPassed": [
+    {
+      "type": 0,
+      "value": "CI 成功"
+    }
+  ],
+  "workItems.linkStatus.closed": [
+    {
+      "type": 0,
+      "value": "クローズ"
+    }
+  ],
+  "workItems.linkStatus.deployed": [
+    {
+      "type": 0,
+      "value": "デプロイ済み"
+    }
+  ],
+  "workItems.linkStatus.merged": [
+    {
+      "type": 0,
+      "value": "マージ済み"
+    }
+  ],
+  "workItems.linkStatus.open": [
+    {
+      "type": 0,
+      "value": "オープン"
+    }
+  ],
+  "workItems.linkStatus.reviewWaiting": [
+    {
+      "type": 0,
+      "value": "レビュー待ち"
+    }
+  ],
+  "workItems.list.new": [
+    {
+      "type": 0,
+      "value": "新しい業務"
+    }
+  ],
+  "workItems.log.agentTook": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が引き受けました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.claimAllowed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " に任せることを許可しました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.createdUnassigned": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが担当なしで登録しました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.expandIntermediate": [
+    {
+      "type": 0,
+      "value": "途中経過 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件を展開"
+    }
+  ],
+  "workItems.log.leaveNote": [
+    {
+      "type": 0,
+      "value": "この業務にメモを残す"
+    }
+  ],
+  "workItems.log.planRevised": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が計画を修正しました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.runFinished": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " の作業が終わりました。結果: "
+    },
+    {
+      "type": 1,
+      "value": "result"
+    }
+  ],
+  "workItems.log.showIntermediate": [
+    {
+      "type": 0,
+      "value": "途中経過を表示"
+    }
+  ],
+  "workItems.nav.title": [
+    {
+      "type": 0,
+      "value": "業務"
+    }
+  ],
+  "workItems.offline.lastList": [
+    {
+      "type": 0,
+      "value": "オフラインです。最後に受け取った一覧です。"
+    }
+  ],
+  "workItems.offline.writeBlocked": [
+    {
+      "type": 0,
+      "value": "オフラインのため、今は変更できません。"
+    }
+  ],
+  "workItems.origin.agentLink": [
+    {
+      "type": 0,
+      "value": "エージェントが付けたリンク"
+    }
+  ],
+  "workItems.origin.agentReport": [
+    {
+      "type": 0,
+      "value": "エージェントの報告"
+    }
+  ],
+  "workItems.origin.github": [
+    {
+      "type": 0,
+      "value": "GitHub 基準"
+    }
+  ],
+  "workItems.participants.addTitle": [
+    {
+      "type": 0,
+      "value": "一緒に取り組む人 · エージェントを追加"
+    }
+  ],
+  "workItems.participants.callNotice": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " に呼び出しのメッセージが投稿されます。"
+    }
+  ],
+  "workItems.participants.ownedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんのエージェント"
+    }
+  ],
+  "workItems.participants.ownedByShort": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんのもの"
+    }
+  ],
+  "workItems.participants.sheetTitle": [
+    {
+      "type": 0,
+      "value": "一緒に取り組む人 · エージェント"
+    }
+  ],
+  "workItems.participants.teamAgent": [
+    {
+      "type": 0,
+      "value": "チーム"
+    }
+  ],
+  "workItems.person.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(退出)"
+    }
+  ],
+  "workItems.person.me": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(自分)"
+    }
+  ],
+  "workItems.picker.channelAgents": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " のエージェント"
+    }
+  ],
+  "workItems.picker.channelPeople": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " の人"
+    }
+  ],
+  "workItems.picker.meBadge": [
+    {
+      "type": 0,
+      "value": "自分"
+    }
+  ],
+  "workItems.picker.searchPeople": [
+    {
+      "type": 0,
+      "value": "人を探す"
+    }
+  ],
+  "workItems.plan.deliverables": [
+    {
+      "type": 0,
+      "value": "成果物"
+    }
+  ],
+  "workItems.plan.goal": [
+    {
+      "type": 0,
+      "value": "目標"
+    }
+  ],
+  "workItems.plan.ifBlocked": [
+    {
+      "type": 0,
+      "value": "行き詰まったら"
+    }
+  ],
+  "workItems.plan.oortToolsOnly": [
+    {
+      "type": 0,
+      "value": "計画段階の制限は oort のツールにのみ適用されます。"
+    }
+  ],
+  "workItems.plan.proceed": [
+    {
+      "type": 0,
+      "value": "進める"
+    }
+  ],
+  "workItems.plan.revise": [
+    {
+      "type": 0,
+      "value": "修正"
+    }
+  ],
+  "workItems.plan.revision": [
+    {
+      "type": 0,
+      "value": "修正版 "
+    },
+    {
+      "type": 2,
+      "value": "revision",
+      "style": null
+    }
+  ],
+  "workItems.plan.sourceChannel": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceMemory": [
+    {
+      "type": 0,
+      "value": "記憶 · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceRepo": [
+    {
+      "type": 0,
+      "value": "リポジトリ · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.plan.sources": [
+    {
+      "type": 0,
+      "value": "参照する資料"
+    }
+  ],
+  "workItems.plan.steps": [
+    {
+      "type": 0,
+      "value": "ステップ"
+    }
+  ],
+  "workItems.plan.stop": [
+    {
+      "type": 0,
+      "value": "やめる"
+    }
+  ],
+  "workItems.plan.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · 作業計画の下書き"
+    }
+  ],
+  "workItems.request.agentOpened": [
+    {
+      "type": 0,
+      "value": "エージェントが作成した業務"
+    }
+  ],
+  "workItems.request.cli": [
+    {
+      "type": 0,
+      "value": "コマンドラインで作成"
+    }
+  ],
+  "workItems.request.onBehalf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんの依頼で"
+    }
+  ],
+  "workItems.request.signal": [
+    {
+      "type": 0,
+      "value": "シグナルから開始"
+    }
+  ],
+  "workItems.request.signalAssignee": [
+    {
+      "type": 0,
+      "value": "担当 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.row.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "承認を待っています"
+    }
+  ],
+  "workItems.row.moreAgents": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.row.unassignedAsking": [
+    {
+      "type": 0,
+      "value": "担当なし · エージェントが確認中"
+    }
+  ],
+  "workItems.run.paused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "workItems.run.running": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.run.step": [
+    {
+      "type": 0,
+      "value": "ステップ "
+    },
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "workItems.run.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.section.activity": [
+    {
+      "type": 0,
+      "value": "アクティビティ"
+    }
+  ],
+  "workItems.section.activityAll": [
+    {
+      "type": 0,
+      "value": "すべてのアクティビティを見る"
+    }
+  ],
+  "workItems.section.links": [
+    {
+      "type": 0,
+      "value": "リンク"
+    }
+  ],
+  "workItems.section.relatedRuns": [
+    {
+      "type": 0,
+      "value": "関連する作業"
+    }
+  ],
+  "workItems.section.relatedRunsEmpty": [
+    {
+      "type": 0,
+      "value": "関連する作業はありません。"
+    }
+  ],
+  "workItems.state.cancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "workItems.status.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセルする"
+    }
+  ],
+  "workItems.status.change": [
+    {
+      "type": 0,
+      "value": "状態を変更"
+    }
+  ],
+  "workItems.tab.mine": [
+    {
+      "type": 0,
+      "value": "自分の作業"
+    }
+  ],
+  "workItems.tab.team": [
+    {
+      "type": 0,
+      "value": "チームの作業"
+    }
+  ],
   "workspace.add.accountBody": [
     {
       "type": 1,
