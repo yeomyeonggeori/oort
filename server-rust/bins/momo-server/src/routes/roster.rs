@@ -377,25 +377,35 @@ pub(crate) fn seat_outcome_is_seated(
 /// identity was **just seated** — the caller runs this after the seating transaction committed and
 /// only when the seat returned `Seated`, so it happens once per workspace, never on a read.
 ///
-/// Reads the `provider_link` singleton in a short **read-only** transaction and asks
-/// [`momo_settings::team_key_opens`] with this process's master key, vault configuration and env
-/// trio (the same branches as the worker's turn gate), then writes the boolean through
-/// `momo_workspace_actions::team_ai::record_team_key_opens_in_tx` in a plain tenant transaction.
-/// Only the boolean is kept; nothing opened is returned or logged, and no provider is called. Any
-/// failure leaves the value absent (the roster then says nothing about sleep) and does not fail
-/// the request that seated.
+/// Reads the `provider_link` singleton and its masked state (recorded by the sealing worker) in a
+/// short **read-only** transaction and asks [`momo_settings::team_key_opens_from_mask`] with this
+/// process's env trio — **no envelope is opened and no master key is used** (#7235, ADR-0228 D4) —
+/// then writes the boolean through `momo_workspace_actions::team_ai::record_team_key_opens_in_tx`
+/// in a plain tenant transaction. A row sealed before its masked state was recorded is undecided:
+/// nothing is written. Only the boolean is kept; nothing is returned or logged, and no provider is
+/// called. Any failure leaves the value absent (the roster then says nothing about sleep) and does
+/// not fail the request that seated.
 pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id: Uuid) {
     let stored = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
-        Box::pin(async move { momo_settings::read_link(conn).await })
+        Box::pin(async move {
+            let link = momo_settings::read_link(conn).await?;
+            let mask = momo_settings::read_link_mask(conn).await?;
+            Ok((link, mask))
+        })
     })
     .await;
     let opens = match stored {
-        Ok(stored) => momo_settings::team_key_opens(
-            stored.as_ref(),
-            state.settings.provider_link_master_key.as_deref(),
-            state.model_vault.as_ref(),
+        Ok((link, mask)) => match momo_settings::team_key_opens_from_mask(
+            link.as_ref(),
+            mask.as_ref(),
             &state.settings.env_provider,
-        ),
+        ) {
+            Some(opens) => opens,
+            None => {
+                tracing::info!("default identity: team key masked state not recorded; no verdict");
+                return;
+            }
+        },
         Err(error) => {
             tracing::warn!(error = %error, "default identity: team key read failed; no verdict recorded");
             return;

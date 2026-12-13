@@ -32,16 +32,17 @@ use momo_db::PgPool;
 use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
     issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
-    last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, redacted_endpoint_label,
-    replace_chain_entries, same_origin, seal_bearer, seal_v2, sign_seal_response,
-    upsert_link_envelope, upsert_link_with_id, verify_seal_request, ChainWriteEntry, IssueOutcome,
-    LinkCredential, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
-    ModelOpenError, ModelVaultBinding, ModelVaultConfig, ModelVaultSealRequest,
-    ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope,
-    PersonalLinkInfo, ProviderFormat, ProviderMode, SealAuthError, SealErrorBody, SealPayload,
-    SealRequestAuthHeaders, SealValidationError, SealedCredentialRef, SealedModelEnvelope,
-    SealedPersonalAssignedResult, SealedTeamChainEntryProjection, SealedTeamChainResult,
-    SealedTeamHeadProjection, SealedTeamPrimaryResult, MODEL_ENVELOPE_VERSION_V2,
+    last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, record_chain_mask_in_tx,
+    record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries, same_origin,
+    seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope, upsert_link_with_id,
+    verify_seal_request, ChainWriteEntry, IssueOutcome, LinkCredential, ModelCredentialPurpose,
+    ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding,
+    ModelVaultConfig, ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink,
+    NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo, ProviderFormat,
+    ProviderMode, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
+    SealValidationError, SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
+    SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
+    SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_VERSION_V2,
     MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH,
     PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER,
     VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER,
@@ -705,6 +706,23 @@ async fn execute_team_primary(
         )
     })?;
 
+    // #7235: keep the masked state beside the envelope so read surfaces never open it.
+    let mask = StoredKeyMask {
+        kind: credential_kind.to_string(),
+        last4: bearer_last4.clone(),
+        unsafe_secret: Some(bearer_unsafe),
+    };
+    record_link_mask_in_tx(&mut tx, saved.credential_id, &mask)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to record provider_link masked state");
+            err_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "db_error",
+                "failed to store provider link",
+            )
+        })?;
+
     tx.commit().await.map_err(|_| {
         tracing::error!("model vault seal failed to commit provider_link transaction");
         err_response(
@@ -1211,6 +1229,40 @@ async fn execute_team_fallback_chain(
             }
         };
         projected_entries.push(proj);
+    }
+
+    // #7235: record each opened hop's masked state so read surfaces never open it. A failure
+    // leaves the state absent, which readers report as "needs check" — never a stale tail.
+    let masks: Vec<(Uuid, StoredKeyMask)> = projected_entries
+        .iter()
+        .filter(|entry| entry.bearer_configured && !entry.bearer_unavailable)
+        .map(|entry| {
+            let anthropic = saved.iter().any(|row| {
+                row.id == entry.reference.credential_row_id
+                    && row.provider_format.as_deref() == Some(ProviderFormat::Anthropic.as_str())
+            });
+            let kind = if anthropic { "anthropic-key" } else { "bearer" };
+            let mask = StoredKeyMask {
+                kind: kind.to_string(),
+                last4: entry.bearer_last4.clone(),
+                unsafe_secret: None,
+            };
+            (entry.reference.credential_row_id, mask)
+        })
+        .collect();
+    if !masks.is_empty() {
+        let recorded = async {
+            let mut tx = state.pool.begin().await?;
+            for (id, mask) in &masks {
+                record_chain_mask_in_tx(&mut tx, *id, mask).await?;
+            }
+            tx.commit().await?;
+            Ok::<(), momo_db::DbError>(())
+        }
+        .await;
+        if recorded.is_err() {
+            tracing::error!("model vault seal could not record provider_link_chain masked state");
+        }
     }
 
     Ok(ModelVaultSealResponse::TeamFallbackChain(

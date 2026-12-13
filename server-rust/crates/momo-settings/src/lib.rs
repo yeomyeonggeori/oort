@@ -67,6 +67,7 @@ pub mod github_ingress;
 pub mod invite;
 pub mod join;
 pub mod key_budget;
+pub mod key_mask;
 pub mod link;
 pub mod membership_lifecycle;
 pub mod model_key_ledger;
@@ -133,6 +134,10 @@ pub use join::{
 pub use key_budget::{
     delete_key_budget, is_budget_company, list_key_budgets, upsert_key_budget, KeyBudget,
     BUDGET_COMPANIES, MAX_BUDGET_MICRO_USD,
+};
+pub use key_mask::{
+    known_envelope_format, read_chain_masks, read_link_mask, record_chain_mask_in_tx,
+    record_link_mask_in_tx, team_key_opens_from_mask, StoredKeyMask,
 };
 pub use link::{
     decrypt_link, decrypt_link_for_vault, delete_link, read_link, reseal_link_credential,
