@@ -21,11 +21,14 @@
 //! are disjoint from [`relay`]'s by `kind`, so the two consumers cannot drain
 //! each other's feed.
 
-//! B5.1 adds [`agent_job`], the **worker** half of that story: the
-//! `method='publish'` claim `momo-agent-worker` drains, with per-agent
-//! serialization (`partition_key`) enforced in the SQL rather than in the
-//! caller's loop. Its `WHERE` clause is disjoint from [`relay`]'s by `kind` and
-//! from [`gateway`]'s by `method`, so all three consumers keep their own feed.
+//! B5.1 adds [`agent_job`], the **worker** half of that story: the claim
+//! `momo-agent-worker` drains over the methods in
+//! [`agent_job::WORKER_JOB_METHODS`] — `publish` (a first-turn job) and,
+//! since goal SRV-T1, `resume_approval` (the job an approved approval
+//! enqueues) — with per-agent serialization (`partition_key`) enforced in the
+//! SQL rather than in the caller's loop. Its `WHERE` clause is disjoint from
+//! [`relay`]'s by `kind` and from [`gateway`]'s by `method` (`gateway` is never
+//! in the worker's list), so all three consumers keep their own feed.
 
 //! P2 adds [`push`], the `push_candidate` half (migration 011): the notifier's
 //! claim and its boot-time reclaim of rows a crashed run left `processing`. Its

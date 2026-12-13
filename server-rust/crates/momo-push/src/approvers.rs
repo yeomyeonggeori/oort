@@ -48,12 +48,11 @@
 //! room member looking at an admin-gated action) is not who it is for, so the
 //! gate is [`decider_gate`] with `approve = true`.
 //!
-//! ## Two honest approximations
+//! [`GatePlan::Operator`] is the workspace's owners and admins, exactly as the route
+//! judges it: no token scope counts (ADR-0186 증보 2026-10-11 고침).
 //!
-//! * [`GatePlan::Operator`] is "a workspace admin **or** a principal carrying the
-//!   platform operator scope". The scope is a property of the caller's token; no
-//!   row records it, so a judgment that reads rows can only see the admin half.
-//!   An operator who is not a workspace admin still sees the card in the channel.
+//! ## One honest approximation
+//!
 //! * The route judges a spawn against the host the *decider* picks. This module
 //!   judges it against the host the card pre-selected, the only one it can know:
 //!   when that host is somebody's own machine, its owner is who is asked — the
@@ -144,7 +143,7 @@ impl CardAudience {
         match self.plan {
             GatePlan::ChannelMember => Ok(true),
             // Admin: `require_admin`, which calls `momo_auth::active_workspace_role`.
-            // Operator: its admin half (see the module docs).
+            // Operator: the same owner/admin set (see the module docs).
             GatePlan::Admin | GatePlan::Operator => {
                 Ok(
                     momo_auth::active_workspace_role(conn, workspace_id, member_id)

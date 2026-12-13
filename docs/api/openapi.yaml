@@ -26035,7 +26035,8 @@ components:
         **target agent's** owner or a workspace admin — the same judgement as
         editing that agent's profile, made against the agent the proposal
         names rather than against the proposer. `workspace_operator` is a
-        workspace owner/admin or a platform operator. `requesting_member` is
+        workspace owner/admin, like `admin` (a platform operator session is
+        not enough). `requesting_member` is
         **the person the action changes and nobody else** (`member.avatar.set`:
         the human who called the agent, derived by the server from the run).
         `dm_participant` is the exact other human named on a DM admission card,
