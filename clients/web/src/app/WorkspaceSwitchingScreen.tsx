@@ -100,6 +100,18 @@ export function WorkspaceSwitchingScreen({
           className="sidebar-list flex h-full w-full min-w-0 flex-col"
         >
           <Skeleton ready={false} rows={5} className="p-2" />
+          {/* 사용자 줄 자리(#7188): 셸의 프로필 줄과 같은 그릇 · 높이(아바타 32 + 두 줄)로 비워 둔다. 이름 · 글자 0. */}
+          <div className="safe-area-bottom mt-auto">
+            <div className="flex items-center gap-1 pt-2" data-testid="workspace-switching-profile-slot">
+              <span className="sidebar-row tap-target min-w-0 flex-1 py-2">
+                <span className="size-8 shrink-0 rounded-full bg-surface-hover" />
+                <span className="invisible flex min-w-0 flex-1 flex-col">
+                  <span className="font-semibold">{"\u00a0"}</span>
+                  <span className="text-meta">{"\u00a0"}</span>
+                </span>
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 

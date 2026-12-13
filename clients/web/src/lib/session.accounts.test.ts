@@ -725,6 +725,20 @@ describe("signing out an account not on screen ends it on the server too", () =>
     expect(JSON.parse(localStorage.getItem(LEGACY_SESSION_KEY)!).refreshToken).toBe("rt-1");
   });
 
+  it("나가기(#7188): 쉬는 칸은 그 칸의 토큰 · 장부의 워크스페이스로만, 지금 칸 · 다시 로그인 줄은 보내기 전에 거절", async () => {
+    const { session } = await twoAccountsOnSlot1(() => new Response(JSON.stringify({ memberId: "m-2", status: "left" }), { status: 200 }));
+    const ledger = JSON.parse(localStorage.getItem(LEDGER_KEY)!);
+    ledger.rows.push({ slot: 3, generation: "g3", origin: SERVER, workspaceId: "00000000-0000-7000-8000-0000000000a3", memberId: "m-3", addedAtMs: 3, state: "reauth" });
+    localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger));
+    await expect(session.leaveWorkspaceInSlot(1)).rejects.toThrow("slot_not_idle");
+    await expect(session.leaveWorkspaceInSlot(3)).rejects.toThrow("slot_not_idle");
+    expect(sent).toEqual([]);
+    await expect(session.leaveWorkspaceInSlot(2)).resolves.toEqual({ memberId: "m-2", status: "left" });
+    expect(sent.map((request) => [new URL(request.url).origin + new URL(request.url).pathname, request.authorization])).toEqual([
+      [`${SERVER}/v1/workspaces/${WS2}/members/me`, "Bearer at-2"],
+    ]);
+  });
+
   it("a server that does not answer leaves nothing on the device and says the revocation is unconfirmed", async () => {
     const { session } = await twoAccountsOnSlot1(() => {
       throw new TypeError("offline");
