@@ -9,14 +9,16 @@
 #
 # 어떻게: `plan`이 두 트랙의 끝 커밋을 한 번 읽어 고정하고(조각마다 다른 커밋을 재지 않게), `pg`가 트랙 × 조각 4 로 나눠
 # 돈다. 조각은 시험 실행 파일 이름으로 나뉘어(infra/security-pack/nightly-target-db.sh) 넷을 합치면 전량이다 — 한 줄로
-# 돌면 60분 안팎이라 30분 안쪽으로 나눴다. cargo 캐시는 쓰지 않는다(저장하면 PR 캐시를 밀어내고, 복원할 같은 키가 없다).
+# 돌면 60분 안팎이라 30분 안쪽으로 나눴다. Actions 캐시(cargo · npm · gha)는 읽지도 쓰지도 않는다 — 예약 실행은 main 범위라
+# 승격 전 트랙 코드가 배포 빌드가 읽는 main 범위 캐시에 닿지 않게 한다(PR 캐시를 밀어내지도 않는다). 계약 시험이 지킨다.
 #
-# 알림: `notify`가 조각 결과 파일을 모아 트랙마다 이슈 하나(「[track-pg] <트랙> 빨강」)를 열고, 실패한 시험 묶음이 바뀔 때만
-# 댓글을 달며, 모든 조각이 초록이면 「복구됨」을 달고 닫는다(`scripts/nightly_failure_issue.sh`의 track-pg 모드). 결과 파일을
-# 남기지 못한 조각은 조각 잡이 실패한 실행에서 빨강으로 센다. 취소된 실행은 알리지 않는다.
+# 알림: `notify`가 이 실행의 조각 잡 결론과 로그(actions: read)를 읽어 트랙마다 이슈 하나(「[track-pg] <트랙> 빨강」)를 열고, 실패한 시험 묶음이 바뀔 때만
+# 댓글을 달며, 모든 조각이 초록이면 「복구됨」을 달고 닫는다(`scripts/nightly_failure_issue.sh`의 track-pg 모드). 잡 목록에
+# 없는 조각은 조각 잡이 실패한 실행에서 빨강으로 센다. 취소된 실행은 알리지 않는다.
 #
 # 권한과 비밀값: 워크플로 기본은 `contents: read`. 시험을 도는 `pg`(트랙 코드가 돈다)는 그대로 읽기뿐이고, 쓰기 권한은
-# 트랙 코드를 돌리지 않는 `notify`의 `issues: write` 하나뿐이다. `secrets.`를 쓰지 않는다. PR 이벤트로는 돌지 않는다.
+# 트랙 코드를 돌리지 않는 `notify`의 `issues: write` 하나뿐이다(같은 잡의 `actions: read`는 이 실행의 잡 결론 · 로그를 읽는 데만
+# 쓴다). `pg`는 트랙 코드를 돌린 뒤 어떤 액션도 쓰지 않는다. `secrets.`를 쓰지 않는다. PR 이벤트로는 돌지 않는다.
 # 이 계약은 `scripts/tests/test_nightly_failure_issue.sh`가 지킨다.
 name: track-pg-nightly
 
@@ -109,28 +111,18 @@ jobs:
       - name: 디스크 여유(시험 후)
         if: always()
         run: df -h /
-      # 알림 잡이 읽을 결과 파일. 취소된 실행은 남기지 않는다(알리지 않음). 앞 단계가 실패해 시험이 안 돌았으면 outcome 이
-      # success 가 아니라서 빨강으로 셈한다.
-      - name: 조각 결과 파일
+      # 알림 잡이 이 잡의 로그에서 읽는 실패 시험 이름(한 줄에 하나, 줄 끝이 `<표지>=<이름>`). 트랙 코드가 돈 뒤에는 어떤
+      # 액션(uses)도 쓰지 않는다 — 액션은 러너의 실행 토큰을 받아서, 트랙 코드가 디스크의 액션 파일을 고쳐 두면 그 토큰이
+      # 새어 나갈 수 있다. 판정은 알림 잡이 이 잡의 결론(conclusion)으로 한다. 표지는 스크립트 글에 그대로 나오지 않게 조립한다.
+      - name: 실패한 시험 이름을 로그로
         if: ${{ !cancelled() }}
-        env:
-          TRACK: ${{ matrix.track }}
-          SHARD: ${{ matrix.shard }}
-          OUTCOME: ${{ steps.pg.outcome }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/track-pg"
-          f="$RUNNER_TEMP/track-pg/result-$SHARD-${TRACK#track/}.txt"
-          printf 'track=%s\nshard=%s\nsha=%s\noutcome=%s\n' "$TRACK" "$SHARD" "$(git rev-parse HEAD)" "$OUTCOME" >"$f"
           failed="${SECURITY_PACK_OUT:-${TMPDIR:-/tmp}/security-pack}/nightly-failed.txt"
-          if [ -s "$failed" ]; then sed 's/^/failed=/' "$failed" >>"$f"; fi
-      - name: 조각 결과 올리기
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: track-pg-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/track-pg/
-          retention-days: 3
+          mark="TRACK_PG"
+          if [ -s "$failed" ]; then
+            while IFS= read -r name; do printf '%s_FAILED=%s\n' "$mark" "$name"; done <"$failed"
+          fi
 
   notify:
     name: 트랙 PG 빨강 이슈 알림
@@ -138,18 +130,15 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # 이 실행의 조각 잡 목록 · 결론 · 로그를 읽는 actions: read 와 이슈를 쓰는 issues: write 둘뿐이다(공개 저장소라 기본 커밋
+    # 체크아웃은 contents 권한 없이 된다).
     permissions:
-      contents: read
+      actions: read
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: track-pg-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/track-pg
       - name: 트랙 PG 빨강 이슈 열기 · 댓글 · 복구 닫기
         env:
           GH_TOKEN: ${{ github.token }}
@@ -159,9 +148,10 @@ jobs:
           NIGHTLY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NIGHTLY_COMMIT_SHA: ${{ github.sha }}
           NIGHTLY_EVENT_NAME: ${{ github.event_name }}
-          NIGHTLY_RESULTS_DIR: ${{ runner.temp }}/track-pg
+          NIGHTLY_RUN_ID: ${{ github.run_id }}
+          NIGHTLY_RUN_ATTEMPT: ${{ github.run_attempt }}
           NIGHTLY_SHARD_TOTAL: "4"
-          # 조각 잡 전체의 결과 — failure 면 결과 파일을 남기지 못한 조각(러너 죽음 · 시간 초과)도 빨강으로 센다.
+          # 조각 잡 전체의 결과 — failure 면 잡 목록에 없는 조각(시작도 못 함)도 빨강으로 센다.
           NIGHTLY_RUN_RESULT: ${{ needs.pg.result }}
           NIGHTLY_TRACKS: ${{ inputs.track == 'track/engine' && 'track/engine' || inputs.track == 'track/uxui' && 'track/uxui' || 'track/engine track/uxui' }}
           NIGHTLY_ENGINE_SHA: ${{ needs.plan.outputs.engine }}

@@ -168,7 +168,9 @@ cleanup() {
       "$TMP_DIR/jobs.json" \
       "$TMP_DIR/comments.json" \
       "$TMP_DIR/body.md" \
-      "$TMP_DIR/comment.md"
+      "$TMP_DIR/comment.md" \
+      "$TMP_DIR/jobs.tsv" \
+      "$TMP_DIR/log.txt"
     rmdir -- "$TMP_DIR" 2>/dev/null || true
   fi
 }
@@ -315,13 +317,15 @@ track_push_main() {
 }
 
 # ── Track PG nightly mode (#7245, `.github/workflows/track-pg-nightly.yml`) ─────────
-# Only when NIGHTLY_MODE=track-pg AND the event is schedule/workflow_dispatch. Reads one result file per
-# shard from NIGHTLY_RESULTS_DIR (lines: track= · shard= · sha= · outcome= · failed=<pkg/target::test>),
-# written by the test jobs. NIGHTLY_RUN_RESULT is the test jobs' aggregate result (cancelled/skipped ->
-# nothing), NIGHTLY_TRACKS the tracks this run tested, NIGHTLY_ENGINE_SHA/NIGHTLY_UXUI_SHA the commits the
-# run pinned. Per track: any shard not success -> red; when the run failed, a shard without a result file
-# (runner death, timeout, failed upload) is red too; every shard (1..NIGHTLY_SHARD_TOTAL) present and
-# success -> green; otherwise nothing. One issue
+# Only when NIGHTLY_MODE=track-pg AND the event is schedule/workflow_dispatch. The test jobs run track code
+# and then no action at all, so nothing is handed over by files: this reads the jobs of this run attempt
+# (actions: read) — track and shard come from the job name the workflow sets ("트랙 PG 시험 전량 (<track> ·
+# 조각 <n>/<total>)"), the verdict from the job conclusion, and failed test names from that job's own log
+# (lines ending in "TRACK_PG_FAILED=<pkg/target::test>"). NIGHTLY_RUN_RESULT is the test jobs' aggregate
+# result (cancelled/skipped -> nothing), NIGHTLY_TRACKS the tracks this run tested, NIGHTLY_ENGINE_SHA /
+# NIGHTLY_UXUI_SHA the commits the run pinned. Per track: any shard job not success -> red; when the run
+# failed, a shard with no job is red too; every shard (1..NIGHTLY_SHARD_TOTAL) success -> green; otherwise
+# nothing. One issue
 # per track ("[track-pg] <track> 빨강"). A red whose failing-test set matches the last bot note on the
 # open issue (fingerprint line) is not written again; a changed set comments once; green comments
 # "복구됨" and closes it. Test names are kept only when they match a fixed charset; at most 30 are listed.
@@ -348,26 +352,24 @@ track_pg_last_fingerprint() {
 }
 
 track_pg_one() {
-  local repo="$1" run_url="$2" dir="$3" total="$4" track="$5" fixed_label="$6" result="$7" sha="$8"
-  local f ftrack shard fsha outcome seen=0 red=0 names="" shards=" " missing="" k
-  for f in "$dir"/*.txt; do
-    [ -f "$f" ] || continue
-    ftrack="$(sed -n 's/^track=//p' "$f" | head -n 1)"
-    [ "$ftrack" = "$track" ] || continue
-    shard="$(sed -n 's/^shard=//p' "$f" | head -n 1)"
-    fsha="$(sed -n 's/^sha=//p' "$f" | head -n 1)"
-    outcome="$(sed -n 's/^outcome=//p' "$f" | head -n 1)"
-    is_positive_int "$shard" && [ "$shard" -le "$total" ] || fail "result file has a bad shard: $f"
+  local repo="$1" run_url="$2" jobs_tsv="$3" total="$4" track="$5" fixed_label="$6" result="$7" sha="$8"
+  local jtrack shard jtotal conclusion id seen=0 red=0 names="" shards=" " missing="" k
+  while IFS="$(printf '\t')" read -r jtrack shard jtotal conclusion id; do
+    [ "$jtrack" = "$track" ] || continue
+    [ "$jtotal" = "$total" ] || fail "a shard job of $track was split into $jtotal, not $total"
+    is_positive_int "$shard" && [ "$shard" -le "$total" ] || fail "a shard job of $track has a bad shard: $shard"
+    is_positive_int "$id" || fail "a shard job of $track has a bad job id"
     case "$shards" in *" $shard "*) fail "shard $shard of $track reported twice" ;; esac
     shards="${shards}${shard} "
-    printf '%s' "$fsha" | grep -Eq '^[0-9a-f]{40}$' || fail "result file has a bad sha: $f"
-    [ "$sha" = "$fsha" ] || fail "a shard of $track tested another commit than the pinned one"
     seen=$((seen + 1))
-    if [ "$outcome" != success ]; then
+    if [ "$conclusion" != success ]; then
       red=1
-      names="$(printf '%s\n%s\n' "$names" "$(sed -n 's/^failed=//p' "$f" | grep -E '^[A-Za-z0-9_:/.-]{1,200}$' || true)")"
+      if gh_call api "repos/${repo}/actions/jobs/${id}/logs" >"$TMP_DIR/log.txt" 2>/dev/null; then
+        names="$(printf '%s\n%s\n' "$names" "$(tr -d '\r' <"$TMP_DIR/log.txt" | sed -nE 's/^.*TRACK_PG_FAILED=([^ ]*)$/\1/p' \
+          | grep -E '^[A-Za-z0-9_:/.-]{1,200}$' || true)")"
+      fi
     fi
-  done
+  done <"$jobs_tsv"
   if [ "$result" = failure ]; then
     k=1
     while [ "$k" -le "$total" ]; do
@@ -428,8 +430,8 @@ track_pg_one() {
 
 track_pg_main() {
   local repo="$1" run_url="$2"
-  local dir="${NIGHTLY_RESULTS_DIR:-}" total="${NIGHTLY_SHARD_TOTAL:-}" fixed_label="${NIGHTLY_ISSUE_LABEL-area:ci}" track sha
-  local result="${NIGHTLY_RUN_RESULT:-}" tracks="${NIGHTLY_TRACKS:-}"
+  local total="${NIGHTLY_SHARD_TOTAL:-}" fixed_label="${NIGHTLY_ISSUE_LABEL-area:ci}" track sha
+  local result="${NIGHTLY_RUN_RESULT:-}" tracks="${NIGHTLY_TRACKS:-}" run_id="${NIGHTLY_RUN_ID:-}" attempt="${NIGHTLY_RUN_ATTEMPT:-}"
   case "$result" in
     success|failure) ;;
     *)
@@ -441,7 +443,8 @@ track_pg_main() {
     "track/engine"|"track/uxui"|"track/engine track/uxui") ;;
     *) fail "NIGHTLY_TRACKS must be track/engine, track/uxui or both" ;;
   esac
-  [ -n "$dir" ] && [ -d "$dir" ] || fail "NIGHTLY_RESULTS_DIR must be a directory"
+  is_positive_int "$run_id" || fail "NIGHTLY_RUN_ID must be a positive integer"
+  is_positive_int "$attempt" || fail "NIGHTLY_RUN_ATTEMPT must be a positive integer"
   is_positive_int "$total" || fail "NIGHTLY_SHARD_TOTAL must be a positive integer"
   for track in $tracks; do
     if [ "$track" = track/engine ]; then sha="${NIGHTLY_ENGINE_SHA:-}"; else sha="${NIGHTLY_UXUI_SHA:-}"; fi
@@ -451,9 +454,18 @@ track_pg_main() {
   command -v gh >/dev/null 2>&1 || fail "gh CLI is required"
   TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/oort-nightly-issue.XXXXXX")"
   trap cleanup EXIT INT TERM
+  # Shard jobs of this attempt: <track>\t<shard>\t<total>\t<conclusion>\t<job id>. Other jobs (plan, notify) are ignored.
+  gh_call api --paginate --slurp "repos/${repo}/actions/runs/${run_id}/attempts/${attempt}/jobs?per_page=100" \
+    >"$TMP_DIR/jobs.json" || fail "gh api run jobs failed"
+  jq -r '
+    [ .[]? | objects | (.jobs // [])[]? | select(type == "object" and (.name | type == "string")) ]
+    | .[] | (.name | capture("^트랙 PG 시험 전량 \\((?<t>track/(engine|uxui)) · 조각 (?<s>[0-9]+)/(?<n>[0-9]+)\\)$")?) as $m
+    | select($m != null)
+    | [$m.t, $m.s, $m.n, (.conclusion // "none" | tostring | if . == "" then "none" else . end), (.id | tostring)] | @tsv' "$TMP_DIR/jobs.json" >"$TMP_DIR/jobs.tsv" \
+    || fail "run jobs returned malformed JSON"
   for track in $tracks; do
     if [ "$track" = track/engine ]; then sha="$NIGHTLY_ENGINE_SHA"; else sha="$NIGHTLY_UXUI_SHA"; fi
-    track_pg_one "$repo" "$run_url" "$dir" "$total" "$track" "$fixed_label" "$result" "$sha"
+    track_pg_one "$repo" "$run_url" "$TMP_DIR/jobs.tsv" "$total" "$track" "$fixed_label" "$result" "$sha"
   done
 }
 
