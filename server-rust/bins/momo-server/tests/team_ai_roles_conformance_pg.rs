@@ -28,7 +28,7 @@
 //! | `s10_a_helper_only_card_runs_only_with_the_helpers_mark` | B13-I5 출처 | drop the unmarked-card arm of `card_provenance` |
 //! | `s11_a_decision_waits_for_a_settings_write_in_flight` | B13-I5 경쟁 | read the settings row in the gate without holding it |
 //! | `s12_the_decisions_read_holds_the_settings_row_in_the_mode_it_names` | B13-I5 경쟁 | swap the lock clauses of `read_roles_locked_in_tx`, or let an unreadable row read as all on |
-//! | `s13_a_platform_reader_who_is_not_an_admin_cannot_approve_the_roles_card` | B3-T | lower the roles card's `required_role` from `Admin` to `WorkspaceOperator` |
+//! | `s13_a_platform_reader_who_is_not_an_admin_cannot_approve_the_roles_card` | B3-T | let a `platform:read` session through the decision route's `Admin` / `Operator` gate (lowering the card to `WorkspaceOperator` is no longer red: that role judges the same owner/admin set, #7145) |
 //! | `s14_a_screen_that_shows_the_notice_leaves_one_record_with_the_wording_it_named` | B3 고지 (#5040) | drop `record_notice_in_tx` from the PATCH, or stop lifting `team_ai_roles_notice` out of the body (the allowlist 400s it) |
 //! | `s15_a_record_the_server_cannot_read_is_a_400_and_a_switch_that_did_not_move_leaves_none` | B3 고지 (#5040) | accept any wording or `via`, or write the record before the `team_memory_off` refusal |
 //! | `s16_another_workspace_neither_gets_nor_sees_the_record` | 두 테넌트 (#5040) | write the record under another workspace's id, or let a token reach another workspace's PATCH |

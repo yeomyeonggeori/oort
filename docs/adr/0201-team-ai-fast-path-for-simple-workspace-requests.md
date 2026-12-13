@@ -277,6 +277,7 @@ T1 워커 레인 제안 도구(레지스트리 재사용·드리프트 시험) �
 | `workspace.memory.update` | **신규** | `{enabled?: false, paused?: boolean}`, 한 키 이상. `enabled`는 **`false`만**(스키마 `const:false`) | Admin | 새 `execute_workspace_memory_update` — `PATCH …/memory/settings`와 같은 도메인 함수, 감사는 그 라우트의 이름 + `via_agent` |
 | `workspace.work_tier.update` | **신규** | `{mode: "t1_only"\|"ask"\|"auto", autoTarget?: string≤64}` | Admin | 새 `execute_workspace_work_tier_update` — `validated_tier_mode`·`validated_auto_target`·`tier_target_allowed`·`upsert_tier_policy(scope=workspace)`(= `PUT …/work-tier-policy`), 감사 `work.tier_policy.changed` + `via_agent` |
 
+- 위 표의 두 `WorkspaceOperator` 줄(`workspace.settings.update` · `workspace.unfurl.update`)의 뜻은 ADR-0186 증보 2026-10-11 고침(2026-12-13, #7145)을 따른다: 이 공간의 소유자 · 관리자만 승인한다.
 - 0186 V7의 「새 키 = 새 증보」 규칙대로 이 절이 그 증보다. `workspace.settings.update`의 키는 **늘리지 않는다**.
 - 팀 기억을 **켜는** 일은 카드로 열지 않는다. 켜면 채널 본문이 공급자에게 가므로 관리자가 설정 화면의 팀 고지(ADR-0196)를 읽고 켜야 한다. 도우미는 H6-4의 「설정 열기」 카드를 낸다.
 - 카드 행은 v1과 같다: 「도우미 제안 · 요청: ○○ · 승인하면 ○○ 권한으로 실행」, 옛 값 → 새 값 평문. 결정 때 재증명(0186 V1)·pending 상한(V1-e, D6-5)은 그대로다.

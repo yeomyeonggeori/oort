@@ -11627,22 +11627,12 @@ async fn an_approved_settings_update_changes_only_the_two_keys() {
     assert_eq!(approval_status_3708(&su, stale_approval).await, "pending");
 }
 
-/// The operator gate is `require_workspace_operator`'s set: a workspace admin OR a
-/// principal carrying the platform operator scope — and a plain member with
-/// neither is refused (covered above). Here: a non-admin member whose session
-/// carries `platform:read` may approve.
-#[tokio::test]
-#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
-async fn a_platform_operator_who_is_not_an_admin_may_approve_a_settings_update() {
-    ensure_schema_and_roles();
-    let su = superuser_pool().await;
-    let app = momo_app_pool().await;
-    let fixture = seed(&su).await;
-    let base = start_server(app, true).await;
-    let client = reqwest::Client::new();
-    let (operator, _plain_jwt) = seed_human_3708(&su, &fixture, "operator", "member").await;
+/// A member seeded with `role` whose session also carries `platform:read` — the
+/// installation operator credential (ADR-0229 D1-1). Returns that session's JWT.
+async fn platform_reader_7145(su: &PgPool, fixture: &Fixture, tag: &str, role: &str) -> String {
+    let (member, _jwt) = seed_human_3708(su, fixture, tag, role).await;
     let jwt = momo_auth::sign_access(
-        operator,
+        member,
         fixture.workspace,
         &["platform:read".to_string()],
         TEST_JWT_SECRET,
@@ -11654,36 +11644,106 @@ async fn a_platform_operator_who_is_not_an_admin_may_approve_a_settings_update()
          VALUES($1,'session',$2,digest($3::text,'sha256'),ARRAY['platform:read']::text[],'operator')",
     )
     .bind(fixture.workspace)
-    .bind(operator)
+    .bind(member)
     .bind(&jwt)
-    .execute(&su)
+    .execute(su)
     .await
     .unwrap();
-    let (status, proposed) = try_propose_action_3706(
-        &client,
-        &base,
-        &su,
-        &fixture,
-        "workspace.settings.update",
-        json!({"roleLabels": {"guest": "손님"}}),
-    )
-    .await;
-    assert_eq!(status, 200, "{proposed}");
-    let (status, _h, approved) = decide_as(
-        &client,
-        &base,
-        fixture.workspace,
-        &jwt,
-        proposed_approval_3706(&proposed),
-        true,
-        Uuid::new_v4(),
-    )
-    .await;
-    assert_eq!(status, 200, "{approved}");
-    assert_eq!(
-        settings_bag_3710(&su, fixture.workspace).await["role_labels"],
-        json!({"guest": "손님"})
-    );
+    jwt
+}
+
+/// ADR-0186 증보 2026-10-11 고침 (#7145, ADR-0229 D1-1): a `workspace_operator` card —
+/// `workspace.settings.update` and `workspace.unfurl.update` — is decided by the
+/// workspace's active owners and admins only. A member and a guest whose sessions carry
+/// `platform:read` are 403 `role_required`, and the settings bag, the unfurl switch and
+/// the card (`pending`) stay as they were. Controls: an admin who also carries the scope,
+/// a plain admin and the owner each approve one card of each kind.
+///
+/// Red when the decision route's `GatePlan::Operator` arm lets a `platform:read` session
+/// through again (or judges anything but `require_admin`).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_platform_operator_who_is_not_an_admin_cannot_approve_a_settings_card() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool_3900().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let workspace = fixture.workspace;
+    let helper = enable_helper_3900(&su, &fixture).await;
+    let refused = [
+        platform_reader_7145(&su, &fixture, "op-member", "member").await,
+        platform_reader_7145(&su, &fixture, "op-guest", "guest").await,
+    ];
+    let approvers = [
+        platform_reader_7145(&su, &fixture, "op-admin", "admin").await,
+        seed_human_3708(&su, &fixture, "admin", "admin").await.1,
+        fixture.human_jwt.clone(),
+    ];
+    for (round, approver) in approvers.iter().enumerate() {
+        // Every card changes something: unfurl starts on, so off → on → off.
+        let (label, enabled) = [("손님", false), ("방문자", true), ("게스트", false)][round];
+        for (action_id, args) in [
+            (
+                "workspace.settings.update",
+                json!({"roleLabels": {"guest": label}}),
+            ),
+            ("workspace.unfurl.update", json!({"enabled": enabled})),
+        ] {
+            let approval = helper_propose_3900(&su, &worker, &fixture, helper, action_id, args)
+                .await
+                .unwrap_or_else(|refusal| panic!("{action_id}: {refusal:?}"))
+                .approval_id;
+            let before = (
+                settings_bag_3710(&su, workspace).await,
+                helper_settings_state_3900(&su, workspace).await,
+            );
+            for jwt in &refused {
+                let (status, _h, body) = decide_as(
+                    &client,
+                    &base,
+                    workspace,
+                    jwt,
+                    approval,
+                    true,
+                    Uuid::new_v4(),
+                )
+                .await;
+                assert_eq!(status, 403, "{action_id}: {body}");
+                assert_eq!(body["status"], "role_required", "{action_id}: {body}");
+                let after = (
+                    settings_bag_3710(&su, workspace).await,
+                    helper_settings_state_3900(&su, workspace).await,
+                );
+                assert_eq!(after, before, "{action_id}: nothing moved");
+                assert_eq!(approval_status_3708(&su, approval).await, "pending");
+            }
+            let (status, _h, body) = decide_as(
+                &client,
+                &base,
+                workspace,
+                approver,
+                approval,
+                true,
+                Uuid::new_v4(),
+            )
+            .await;
+            assert_eq!(status, 200, "{action_id} round {round}: {body}");
+            if action_id == "workspace.unfurl.update" {
+                assert_eq!(
+                    helper_settings_state_3900(&su, workspace).await.0,
+                    Some(enabled)
+                );
+            } else {
+                assert_eq!(
+                    settings_bag_3710(&su, workspace).await["role_labels"],
+                    json!({"guest": label})
+                );
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
