@@ -5,7 +5,7 @@ const request = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/api", () => ({ authedRequest: request }));
 const {
   addWorkItemParticipant, attachWorkItemLink, confirmWorkItemLink, detachWorkItemLink, listWorkItemLinks, listWorkItemParticipants,
-  listWorkItems, postWorkItemNote, removeWorkItemParticipant, updateWorkItem, WorkItemNoteRejected,
+  listWorkItems, postWorkItemNote, removeWorkItemParticipant, updateWorkItem, WorkItemNoteRejected, workItemListSearch,
 } = await import("./api");
 
 const row = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -55,6 +55,19 @@ describe("filters, edit, participants, links, note (#7283)", () => {
     expect(request).toHaveBeenLastCalledWith("/v1/workspaces/ws/work-items?view=team&assignee=m1&channel=c1&doer=agent&dot=approval&group=done&limit=50");
     await listWorkItems("ws", { view: "mine", assignee: null, channel: null, doer: null, dot: null });
     expect(request).toHaveBeenLastCalledWith("/v1/workspaces/ws/work-items?view=mine");
+  });
+
+  // 폰 목록(#7268)이 쓰던 `listWorkItemsFiltered` · `workItemListSearch` 시험을 이 한 길로 옮겼다.
+  it("sends view, channel, doer, dot and group with the server's value names (#7268)", async () => {
+    request.mockResolvedValue({ json: () => ({ workItems: [], counts: { open: 0, done: 3 } }) });
+    const out = await listWorkItems("ws", { view: "team", channel: "c1", doer: "agent", dot: "approval", group: "done", limit: 50 });
+    expect(request).toHaveBeenLastCalledWith("/v1/workspaces/ws/work-items?view=team&channel=c1&doer=agent&dot=approval&group=done&limit=50");
+    expect(out.doneCount).toBe(3);
+  });
+
+  it("leaves empty filters out of the query string (#7268)", () => {
+    expect(workItemListSearch({ view: "mine", channel: null, doer: null, dot: null })).toBe("?view=mine");
+    expect(workItemListSearch({})).toBe("");
   });
 
   it("patches only the fields given, null clears, and reads in-progress back", async () => {

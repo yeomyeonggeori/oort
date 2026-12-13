@@ -96,9 +96,14 @@ async function itemResponse(res: { json<T>(): T }): Promise<WorkItem | null> {
   return workItemFromWire(record(res.json<unknown>())?.workItem);
 }
 
-/** 목록 하나의 길(보기 · 묶음 · 거르기 · 커서). 빈 값은 보내지 않는다. */
+/** 목록 쿼리 문자열(보기 · 거르기 · 묶음 · 커서). 빈 값은 보내지 않는다(모르는 값 · 칸은 서버가 400). */
+export function workItemListSearch(opts: { cursor?: string | null; limit?: number } & WorkItemListQuery & WorkItemListFilter): string {
+  return page(opts.cursor, opts.limit, opts);
+}
+
+/** 목록 하나의 길(보기 · 묶음 · 거르기 · 커서) — 웹 · 폰이 같이 부른다. */
 export async function listWorkItems(workspaceId: string, opts: { cursor?: string | null; limit?: number } & WorkItemListQuery & WorkItemListFilter = {}) {
-  const res = await authedRequest(`${items(workspaceId)}${page(opts.cursor, opts.limit, opts)}`);
+  const res = await authedRequest(`${items(workspaceId)}${workItemListSearch(opts)}`);
   return workItemListFromWire(res.json<unknown>());
 }
 
