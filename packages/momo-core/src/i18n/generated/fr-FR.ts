@@ -9244,58 +9244,24 @@ export const catalog: MessageCatalog = {
       "value": ", reconnexion requise"
     }
   ],
-  "workspace.rail.removeBody": [
-    {
-      "type": 0,
-      "value": "La connexion, les conversations enregistrées et les brouillons non envoyés sur cet appareil sont supprimés. Vous restez membre : reconnectez-vous pour revenir."
-    }
-  ],
-  "workspace.rail.removeBusy": [
-    {
-      "type": 0,
-      "value": "Retrait en cours"
-    }
-  ],
-  "workspace.rail.removeConfirm": [
-    {
-      "type": 0,
-      "value": "Retirer"
-    }
-  ],
-  "workspace.rail.removeLocal": [
-    {
-      "type": 0,
-      "value": "Retirer de cet appareil"
-    }
-  ],
-  "workspace.rail.removeTitle": [
-    {
-      "type": 0,
-      "value": "Retirer "
-    },
+  "workspace.rail.signingOutLabel": [
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": " de cet appareil ?"
+      "value": ", déconnexion en cours"
     }
   ],
-  "workspace.rail.removeTitleUnnamed": [
+  "workspace.rail.signOutOf": [
     {
       "type": 0,
-      "value": "Retirer cet espace de travail de cet appareil ?"
-    }
-  ],
-  "workspace.rail.removingLabel": [
+      "value": "Se déconnecter de "
+    },
     {
       "type": 1,
       "value": "name"
-    },
-    {
-      "type": 0,
-      "value": ", retrait de cet appareil en cours"
     }
   ],
   "workspace.rail.switchingLabel": [

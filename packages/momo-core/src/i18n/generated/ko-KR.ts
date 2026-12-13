@@ -49548,58 +49548,24 @@ export const catalog: MessageCatalog = {
       "value": ", 다시 로그인 필요"
     }
   ],
-  "workspace.rail.removeBody": [
-    {
-      "type": 0,
-      "value": "이 기기에 넣어 둔 로그인과 받아 둔 대화, 쓰다 만 글을 지워요. 멤버 자격은 그대로라 다시 로그인하면 돌아올 수 있어요."
-    }
-  ],
-  "workspace.rail.removeBusy": [
-    {
-      "type": 0,
-      "value": "지우는 중"
-    }
-  ],
-  "workspace.rail.removeConfirm": [
-    {
-      "type": 0,
-      "value": "지우기"
-    }
-  ],
-  "workspace.rail.removeLocal": [
-    {
-      "type": 0,
-      "value": "이 기기에서 지우기"
-    }
-  ],
-  "workspace.rail.removeTitle": [
-    {
-      "type": 0,
-      "value": "이 기기에서 "
-    },
+  "workspace.rail.signingOutLabel": [
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": " 워크스페이스를 지울까요?"
+      "value": ", 로그아웃 중"
     }
   ],
-  "workspace.rail.removeTitleUnnamed": [
-    {
-      "type": 0,
-      "value": "이 기기에서 이 워크스페이스를 지울까요?"
-    }
-  ],
-  "workspace.rail.removingLabel": [
+  "workspace.rail.signOutOf": [
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": ", 이 기기에서 지우는 중"
+      "value": "에서 로그아웃"
     }
   ],
   "workspace.rail.switchingLabel": [

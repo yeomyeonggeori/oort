@@ -8743,34 +8743,20 @@ export const catalog: MessageCatalog = {
       "value": "，需要重新登录"
     }
   ],
-  "workspace.rail.removeBody": [
+  "workspace.rail.signingOutLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
     {
       "type": 0,
-      "value": "将删除此设备上保存的登录信息、会话和未发送的草稿。你的成员身份不变，重新登录即可回来。"
+      "value": "，正在退出登录"
     }
   ],
-  "workspace.rail.removeBusy": [
+  "workspace.rail.signOutOf": [
     {
       "type": 0,
-      "value": "正在移除"
-    }
-  ],
-  "workspace.rail.removeConfirm": [
-    {
-      "type": 0,
-      "value": "移除"
-    }
-  ],
-  "workspace.rail.removeLocal": [
-    {
-      "type": 0,
-      "value": "从此设备移除"
-    }
-  ],
-  "workspace.rail.removeTitle": [
-    {
-      "type": 0,
-      "value": "要从此设备移除"
+      "value": "从"
     },
     {
       "type": 1,
@@ -8778,23 +8764,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "吗？"
-    }
-  ],
-  "workspace.rail.removeTitleUnnamed": [
-    {
-      "type": 0,
-      "value": "要从此设备移除这个工作区吗？"
-    }
-  ],
-  "workspace.rail.removingLabel": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "，正在从此设备移除"
+      "value": "退出登录"
     }
   ],
   "workspace.rail.switchingLabel": [

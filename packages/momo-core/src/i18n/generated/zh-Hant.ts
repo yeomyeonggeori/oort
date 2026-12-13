@@ -8743,34 +8743,20 @@ export const catalog: MessageCatalog = {
       "value": "，需要重新登入"
     }
   ],
-  "workspace.rail.removeBody": [
+  "workspace.rail.signingOutLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
     {
       "type": 0,
-      "value": "將刪除此裝置上儲存的登入資訊、對話和未送出的草稿。你的成員身分不變，重新登入即可回來。"
+      "value": "，正在登出"
     }
   ],
-  "workspace.rail.removeBusy": [
+  "workspace.rail.signOutOf": [
     {
       "type": 0,
-      "value": "正在移除"
-    }
-  ],
-  "workspace.rail.removeConfirm": [
-    {
-      "type": 0,
-      "value": "移除"
-    }
-  ],
-  "workspace.rail.removeLocal": [
-    {
-      "type": 0,
-      "value": "從此裝置移除"
-    }
-  ],
-  "workspace.rail.removeTitle": [
-    {
-      "type": 0,
-      "value": "要從此裝置移除"
+      "value": "從"
     },
     {
       "type": 1,
@@ -8778,23 +8764,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "嗎？"
-    }
-  ],
-  "workspace.rail.removeTitleUnnamed": [
-    {
-      "type": 0,
-      "value": "要從此裝置移除這個工作區嗎？"
-    }
-  ],
-  "workspace.rail.removingLabel": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "，正在從此裝置移除"
+      "value": "登出"
     }
   ],
   "workspace.rail.switchingLabel": [

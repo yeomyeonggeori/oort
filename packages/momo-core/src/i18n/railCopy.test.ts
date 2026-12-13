@@ -7,14 +7,9 @@ import { createMessageService, loadMessageCatalog } from './index';
 // 화면 칸이 사전을 고치지 않고 키만 읽게 하는 약속이라, 키 · 인자 · 한국어 값을 글자 그대로 못 박는다.
 const newKeys = [
   'workspace.rail.menuLabel',
-  'workspace.rail.removeLocal',
+  'workspace.rail.signOutOf',
   'workspace.rail.addressCopied',
-  'workspace.rail.removeTitle',
-  'workspace.rail.removeTitleUnnamed',
-  'workspace.rail.removeBody',
-  'workspace.rail.removeConfirm',
-  'workspace.rail.removeBusy',
-  'workspace.rail.removingLabel',
+  'workspace.rail.signingOutLabel',
   'workspace.rail.leaveBody',
   'workspace.switch.retryLabel',
   'workspace.switch.reauthLabel',
@@ -36,23 +31,18 @@ describe('workspace rail copy (#7166, K1 ~ K3)', () => {
     expect(ko.formatMessage('workspace.rail.menuLabel', { name }), 'K1 menu').toBe('디자인팀 메뉴');
     expect(ko.formatMessage('workspace.serverAddress.copyName'), 'K2 item 1').toBe('서버 주소 복사');
     expect(ko.formatMessage('workspace.menu.settings'), 'K2 item 2').toBe('워크스페이스 설정');
-    expect(ko.formatMessage('workspace.rail.removeLocal'), 'K2 item 3').toBe('이 기기에서 지우기');
+    // K2 · ADR-0227 D7: 이 기기에서 그 계정만 빼는 줄은 「{name}에서 로그아웃」이고 확인 창 없이 바로 한다.
+    expect(ko.formatMessage('workspace.rail.signOutOf', { name }), 'K2 item 3').toBe('디자인팀에서 로그아웃');
     expect(ko.formatMessage('workspace.menu.leave'), 'K2 item 4').toBe('워크스페이스 나가기');
     expect(ko.formatMessage('workspace.switch.reauthAction'), 'K1 reauth').toBe('다시 로그인');
     expect(ko.formatMessage('workspace.rail.addressCopied', { name }), 'K2 copied').toBe('디자인팀의 서버 주소를 복사했어요');
     expect(ko.formatMessage('workspace.serverAddress.copyFailed'), 'K2 copy failed').toBe('복사하지 못했어요');
-    expect(ko.formatMessage('workspace.rail.removeTitle', { name }), 'K2 remove').toBe('이 기기에서 디자인팀 워크스페이스를 지울까요?');
-    expect(ko.formatMessage('workspace.rail.removeTitleUnnamed'), 'K2 remove').toBe('이 기기에서 이 워크스페이스를 지울까요?');
-    expect(ko.formatMessage('workspace.rail.removeBody'), 'K2 remove')
-      .toBe('이 기기에 넣어 둔 로그인과 받아 둔 대화, 쓰다 만 글을 지워요. 멤버 자격은 그대로라 다시 로그인하면 돌아올 수 있어요.');
-    expect(ko.formatMessage('workspace.rail.removeConfirm'), 'K2 remove').toBe('지우기');
-    expect(ko.formatMessage('workspace.rail.removeBusy'), 'K2 remove').toBe('지우는 중');
-    expect(ko.formatMessage('workspace.rail.removingLabel', { name }), 'K1 removing').toBe('디자인팀, 이 기기에서 지우는 중');
-    expect(ko.formatMessage('common.action.cancel'), 'K2 cancel').toBe('취소');
+    expect(ko.formatMessage('workspace.rail.signingOutLabel', { name }), 'K1 signing out').toBe('디자인팀, 로그아웃 중');
     expect(ko.formatMessage('workspace.leave.title', { name }), 'K2 leave').toBe('디자인팀에서 나갈까요?');
     expect(ko.formatMessage('workspace.rail.leaveBody'), 'K2 leave')
       .toBe('나가면 이 워크스페이스의 멤버가 아니게 되고, 이 기기에서도 빠져요. 보낸 메시지는 남아요. 다시 들어오려면 초대가 필요해요.');
     expect(ko.formatMessage('workspace.leave.confirm'), 'K2 leave').toBe('나가기');
+    expect(ko.formatMessage('workspace.leave.cancel'), 'K2 leave').toBe('취소');
     expect(ko.formatMessage('workspace.leave.lastOwner'), 'K2 last owner').toBe('마지막 소유자는 나갈 수 없어요. 먼저 다른 사람에게 소유자를 넘기세요.');
     expect(ko.formatMessage('workspace.switch.retryLabel', { name }), 'K1 banner').toBe('디자인팀 전환 다시 시도');
     expect(ko.formatMessage('workspace.switch.reauthLabel', { name }), 'K1 banner').toBe('디자인팀에 다시 로그인');
@@ -89,11 +79,17 @@ describe('workspace rail copy (#7166, K1 ~ K3)', () => {
 
   it('keeps one argument contract and a draft value in every locale', async () => {
     for (const key of newKeys) expect(messageKeys).toContain(key);
+    // 확인 창이 붙는 「이 기기에서 지우기」 낱말은 두지 않는다(D7과 갈리는 낱말 0).
+    for (const key of ['removeLocal', 'removeTitle', 'removeTitleUnnamed', 'removeBody', 'removeConfirm', 'removeBusy', 'removingLabel']) {
+      expect(messageKeys).not.toContain(`workspace.rail.${key}`);
+    }
+    const en = createMessageService({ messageLocale: 'en-US' });
+    expect(en.formatMessage('workspace.rail.signOutOf', { name: 'Design' })).toBe('Sign out of Design');
     expect(argumentSpecs['workspace.rail.idleMentionsLabel']).toEqual({ count: 'number', name: 'string' });
-    for (const key of ['workspace.rail.menuLabel', 'workspace.rail.addressCopied', 'workspace.rail.removeTitle', 'workspace.rail.removingLabel', 'workspace.switch.retryLabel', 'workspace.switch.reauthLabel', 'workspace.rail.idleUnknownLabel', 'workspace.rail.idleLoadingLabel', 'workspace.rail.idleUnreadLabel', 'workspace.rail.idleClearLabel', 'workspace.rail.idleErrorLabel'] as const) {
+    for (const key of ['workspace.rail.menuLabel', 'workspace.rail.addressCopied', 'workspace.rail.signOutOf', 'workspace.rail.signingOutLabel', 'workspace.switch.retryLabel', 'workspace.switch.reauthLabel', 'workspace.rail.idleUnknownLabel', 'workspace.rail.idleLoadingLabel', 'workspace.rail.idleUnreadLabel', 'workspace.rail.idleClearLabel', 'workspace.rail.idleErrorLabel'] as const) {
       expect(argumentSpecs[key], key).toEqual({ name: 'string' });
     }
-    for (const key of ['workspace.rail.removeLocal', 'workspace.rail.removeTitleUnnamed', 'workspace.rail.removeBody', 'workspace.rail.removeConfirm', 'workspace.rail.removeBusy', 'workspace.rail.leaveBody', 'workspace.switch.dismissLabel'] as const) {
+    for (const key of ['workspace.rail.leaveBody', 'workspace.switch.dismissLabel'] as const) {
       expect(argumentSpecs[key], key).toEqual({});
     }
     for (const locale of draftLocales) {

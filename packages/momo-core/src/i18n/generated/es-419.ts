@@ -9268,58 +9268,24 @@ export const catalog: MessageCatalog = {
       "value": ", requiere iniciar sesión"
     }
   ],
-  "workspace.rail.removeBody": [
-    {
-      "type": 0,
-      "value": "Se borran el inicio de sesión, las conversaciones guardadas y los borradores sin enviar de este dispositivo. Sigues siendo miembro, así que puedes volver iniciando sesión otra vez."
-    }
-  ],
-  "workspace.rail.removeBusy": [
-    {
-      "type": 0,
-      "value": "Quitando"
-    }
-  ],
-  "workspace.rail.removeConfirm": [
-    {
-      "type": 0,
-      "value": "Quitar"
-    }
-  ],
-  "workspace.rail.removeLocal": [
-    {
-      "type": 0,
-      "value": "Quitar de este dispositivo"
-    }
-  ],
-  "workspace.rail.removeTitle": [
-    {
-      "type": 0,
-      "value": "¿Quitar "
-    },
+  "workspace.rail.signingOutLabel": [
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": " de este dispositivo?"
+      "value": ", cerrando sesión"
     }
   ],
-  "workspace.rail.removeTitleUnnamed": [
+  "workspace.rail.signOutOf": [
     {
       "type": 0,
-      "value": "¿Quitar este espacio de trabajo de este dispositivo?"
-    }
-  ],
-  "workspace.rail.removingLabel": [
+      "value": "Cerrar sesión en "
+    },
     {
       "type": 1,
       "value": "name"
-    },
-    {
-      "type": 0,
-      "value": ", quitando de este dispositivo"
     }
   ],
   "workspace.rail.switchingLabel": [

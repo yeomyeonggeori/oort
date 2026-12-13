@@ -53547,58 +53547,24 @@ export const catalog: MessageCatalog = {
       "value": ", sign-in required"
     }
   ],
-  "workspace.rail.removeBody": [
-    {
-      "type": 0,
-      "value": "This removes the sign-in, saved conversations and unsent drafts on this device. Your membership stays, so you can sign in again to come back."
-    }
-  ],
-  "workspace.rail.removeBusy": [
-    {
-      "type": 0,
-      "value": "Removing"
-    }
-  ],
-  "workspace.rail.removeConfirm": [
-    {
-      "type": 0,
-      "value": "Remove"
-    }
-  ],
-  "workspace.rail.removeLocal": [
-    {
-      "type": 0,
-      "value": "Remove from this device"
-    }
-  ],
-  "workspace.rail.removeTitle": [
-    {
-      "type": 0,
-      "value": "Remove "
-    },
+  "workspace.rail.signingOutLabel": [
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": " from this device?"
+      "value": ", signing out"
     }
   ],
-  "workspace.rail.removeTitleUnnamed": [
+  "workspace.rail.signOutOf": [
     {
       "type": 0,
-      "value": "Remove this workspace from this device?"
-    }
-  ],
-  "workspace.rail.removingLabel": [
+      "value": "Sign out of "
+    },
     {
       "type": 1,
       "value": "name"
-    },
-    {
-      "type": 0,
-      "value": ", removing from this device"
     }
   ],
   "workspace.rail.switchingLabel": [

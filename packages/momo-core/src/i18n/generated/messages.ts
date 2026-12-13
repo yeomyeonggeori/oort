@@ -6535,13 +6535,8 @@ export const messageKeys = [
   "workspace.rail.leaveBody",
   "workspace.rail.menuLabel",
   "workspace.rail.reauthLabel",
-  "workspace.rail.removeBody",
-  "workspace.rail.removeBusy",
-  "workspace.rail.removeConfirm",
-  "workspace.rail.removeLocal",
-  "workspace.rail.removeTitle",
-  "workspace.rail.removeTitleUnnamed",
-  "workspace.rail.removingLabel",
+  "workspace.rail.signingOutLabel",
+  "workspace.rail.signOutOf",
   "workspace.rail.switchingLabel",
   "workspace.serverAddress.copied",
   "workspace.serverAddress.copiedName",
@@ -15569,15 +15564,10 @@ export const argumentSpecs = {
   "workspace.rail.reauthLabel": {
     "name": "string"
   },
-  "workspace.rail.removeBody": {},
-  "workspace.rail.removeBusy": {},
-  "workspace.rail.removeConfirm": {},
-  "workspace.rail.removeLocal": {},
-  "workspace.rail.removeTitle": {
+  "workspace.rail.signingOutLabel": {
     "name": "string"
   },
-  "workspace.rail.removeTitleUnnamed": {},
-  "workspace.rail.removingLabel": {
+  "workspace.rail.signOutOf": {
     "name": "string"
   },
   "workspace.rail.switchingLabel": {
@@ -22152,13 +22142,8 @@ export interface MessageArgs {
   "workspace.rail.leaveBody": Record<string, never>;
   "workspace.rail.menuLabel": { name: string };
   "workspace.rail.reauthLabel": { name: string };
-  "workspace.rail.removeBody": Record<string, never>;
-  "workspace.rail.removeBusy": Record<string, never>;
-  "workspace.rail.removeConfirm": Record<string, never>;
-  "workspace.rail.removeLocal": Record<string, never>;
-  "workspace.rail.removeTitle": { name: string };
-  "workspace.rail.removeTitleUnnamed": Record<string, never>;
-  "workspace.rail.removingLabel": { name: string };
+  "workspace.rail.signingOutLabel": { name: string };
+  "workspace.rail.signOutOf": { name: string };
   "workspace.rail.switchingLabel": { name: string };
   "workspace.serverAddress.copied": Record<string, never>;
   "workspace.serverAddress.copiedName": Record<string, never>;

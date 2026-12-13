@@ -8639,58 +8639,24 @@ export const catalog: MessageCatalog = {
       "value": "、再ログインが必要"
     }
   ],
-  "workspace.rail.removeBody": [
-    {
-      "type": 0,
-      "value": "この端末に保存したログイン、会話、書きかけのメッセージを削除します。メンバーのままなので、再ログインすれば戻れます。"
-    }
-  ],
-  "workspace.rail.removeBusy": [
-    {
-      "type": 0,
-      "value": "削除中"
-    }
-  ],
-  "workspace.rail.removeConfirm": [
-    {
-      "type": 0,
-      "value": "削除"
-    }
-  ],
-  "workspace.rail.removeLocal": [
-    {
-      "type": 0,
-      "value": "この端末から削除"
-    }
-  ],
-  "workspace.rail.removeTitle": [
-    {
-      "type": 0,
-      "value": "この端末から"
-    },
+  "workspace.rail.signingOutLabel": [
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": "を削除しますか？"
+      "value": "、ログアウト中"
     }
   ],
-  "workspace.rail.removeTitleUnnamed": [
-    {
-      "type": 0,
-      "value": "この端末からこのワークスペースを削除しますか？"
-    }
-  ],
-  "workspace.rail.removingLabel": [
+  "workspace.rail.signOutOf": [
     {
       "type": 1,
       "value": "name"
     },
     {
       "type": 0,
-      "value": "、この端末から削除中"
+      "value": "からログアウト"
     }
   ],
   "workspace.rail.switchingLabel": [
