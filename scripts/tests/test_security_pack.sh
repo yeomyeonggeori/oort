@@ -414,6 +414,9 @@ LOG
 if out="$(report_in "$rn" "$d")"; then fail "요약: 실패한 시험이 있는데 초록"; fi
 want_in "요약(실패 상세)" "$out" '`-p fake --test quar_pg`' '`red_probe_two`' 'the probe says no' '::error title=야간 PG 시험 빨강' \
   '| 타깃 | 실패 수 | 로컬 재실행 |' '| `-p fake --test quar_pg` | 1 |' '::error title=야간 실패 타깃::-p fake --test quar_pg (실패 1개)'
+# 트랙 야간 알림(#7245)이 읽는 실패 시험 이름 파일: <패키지>/<타깃>::<시험> 한 줄에 하나.
+mkdir -p "$d/out"; report_in "$rn" "$d" >/dev/null || true
+[ "$(cat "$d/out/nightly-failed.txt")" = "fake/quar_pg::red_probe_two" ] || fail "요약: 실패 시험 이름 파일이 달라요 — $(cat "$d/out/nightly-failed.txt" 2>/dev/null)"
 # 브랜치·실행 링크 표시 + psql NOTICE 로 `test ...` 와 `FAILED` 가 줄바꿈으로 갈라진 로그도 놓치지 않는다(#6343).
 d="$TMP/rp-notice-split"; mk_logs "$d"
 cat >"$d/main.log" <<'LOG'
@@ -628,6 +631,32 @@ rc=0; FAKE_PSQL_FAIL=1 run_runner "$d" "$d/exe" --ignored 2>/dev/null || rc=$?
 rc=0; DATABASE_URL=x "$RUNNER" "$d/exe" --ignored 2>/dev/null || rc=$?
 [ "$rc" = 2 ] || fail "실행기: 템플릿 이름이 없는데 실행했어요 — rc=$rc"
 
+# 조각(#7245): NIGHTLY_SHARD=<번호>/<전체> 이면 실행 파일 이름(해시를 뗀 것)으로 조각을 정해 제 몫만 돈다 — 조각 1..4 를 다 돌면
+# 모든 실행 파일이 정확히 한 번 돈다(빠짐·겹침 없음). 같은 이름은 해시가 달라도 같은 조각이다. 잘못된 값은 돌지 않고 2.
+rd shard no 0
+for nm in approval_pg-0123abcd conformance_pg-89ef01 tenant_catalog_pg-1a2b3c memory_eval-ffee00 momo_server-aaaa11 \
+  prod_role_conformance_pg-0f0f0f push_pg-123456 rust_out; do
+  mk_fake_exe "$d/$nm" "$d/ran-$nm.log" no 0
+done
+for k in 1 2 3 4; do
+  for nm in "$d"/approval_pg-* "$d"/conformance_pg-* "$d"/tenant_catalog_pg-* "$d"/memory_eval-* "$d"/momo_server-* \
+    "$d"/prod_role_conformance_pg-* "$d"/push_pg-* "$d"/rust_out; do
+    NIGHTLY_SHARD="$k/4" run_runner "$d" "$nm" --ignored || fail "실행기(조각): 남의 몫이거나 제 몫인 실행 파일이 빨강 — $nm"
+    [ "$(cat "$d"/ran-*.log 2>/dev/null | wc -l | tr -d ' ')" -le 8 ] || fail "실행기(조각): 한 실행 파일이 두 조각에서 돌았어요"
+  done
+done
+for nm in "$d"/ran-*.log; do [ "$(wc -l <"$nm" | tr -d ' ')" = 1 ] || fail "실행기(조각): 정확히 한 조각에서 돌아야 해요 — $nm $(wc -l <"$nm")"; done
+[ "$(find "$d" -name 'ran-*.log' | wc -l | tr -d ' ')" = 8 ] || fail "실행기(조각): 실행 파일 8개 모두 돌아야 해요"
+mk_fake_exe "$d/approval_pg-ffff0000" "$d/ran-hash2.log" no 0
+own=""; for k in 1 2 3 4; do NIGHTLY_SHARD="$k/4" run_runner "$d" "$d/approval_pg-ffff0000" --ignored; [ -s "$d/ran-hash2.log" ] && { own="$k"; break; }; done
+[ -n "$own" ] && NIGHTLY_SHARD="$own/4" run_runner "$d" "$d/approval_pg-0123abcd" --ignored && [ "$(wc -l <"$d/ran-approval_pg-0123abcd.log" | tr -d ' ')" = 2 ] \
+  || fail "실행기(조각): 같은 이름의 다른 해시가 다른 조각으로 갔어요"
+for bad in 0/4 5/4 x/4 4 1/0; do
+  rc=0; NIGHTLY_SHARD="$bad" run_runner "$d" "$d/rust_out" --ignored 2>/dev/null || rc=$?
+  [ "$rc" = 2 ] || fail "실행기(조각): 잘못된 NIGHTLY_SHARD '$bad' 가 2 가 아니에요 — rc=$rc"
+done
+[ "$(wc -l <"$d/ran-rust_out.log" | tr -d ' ')" = 1 ] || fail "실행기(조각): 잘못된 NIGHTLY_SHARD 인데 시험을 돌렸어요"
+
 # nightly 가 실행기를 거는지(가짜 rustc·psql·cargo): 템플릿을 만들고, 모든 cargo 호출에 실행기를 주고, 끝에 템플릿을 지운다.
 mk_iso_bin() { # <bin 디렉터리> <cargo 호출 기록> <psql 기록>
   mkdir -p "$1"; mk_fake_psql "$1" "$3"
@@ -661,6 +690,24 @@ ro="$TMP/iso-off"; mk_quar_tree "$ro"; : >"$ro/cargo.log"; : >"$ro/psql.log"; mk
 out="$(SECURITY_PACK_TARGET_DB=0 iso_nightly "$ro" "$ro/bin")" || fail "nightly(격리 끔): 초록이어야 해요 — $out"
 [ ! -s "$ro/psql.log" ] || fail "nightly(격리 끔): DB 를 만졌어요"
 grep -Fq 'RUNNER=unset' "$ro/cargo.log" || fail "nightly(격리 끔): 실행기가 걸렸어요"
+# 조각으로 나눈 nightly(#7245): 전량 실행에만 NIGHTLY_SHARD 를 넘기고, prod_role 따로 실행 · 격리 실행은 조각 1 만 한다.
+for k in 1 2; do
+  rsh="$TMP/iso-shard-$k"; mk_quar_tree "$rsh"; : >"$rsh/cargo.log"; : >"$rsh/psql.log"; mk_iso_bin "$rsh/bin" "$rsh/cargo.log" "$rsh/psql.log"
+  sed -i.bak 's/TPL=[$]{NIGHTLY_DB_TEMPLATE:-unset}/& SHARD=${NIGHTLY_SHARD:-none}/' "$rsh/bin/cargo"
+  grep -Fq 'SHARD=${NIGHTLY_SHARD:-none}' "$rsh/bin/cargo" || fail "nightly(조각): 가짜 cargo 에 조각 기록을 못 넣었어요"
+  out="$(NIGHTLY_SHARD=3/4 SECURITY_PACK_SHARD="$k/4" iso_nightly "$rsh" "$rsh/bin")" || fail "nightly(조각 $k/4): 초록이어야 해요 — $out"
+  grep -Eq -- "^test .*--workspace.* SHARD=$k/4$" "$rsh/cargo.log" || fail "nightly(조각 $k/4): 전량 실행에 제 조각을 넘기지 않았어요 — $(cat "$rsh/cargo.log")"
+  want_in "nightly(조각 $k/4)" "$out" "- 조각: $k/4" '통과 하한 150'
+  if [ "$k" = 1 ]; then
+    grep -Eq -- '^test .*prod_role_conformance_pg.* SHARD=none$' "$rsh/cargo.log" || fail "nightly(조각 1/4): prod_role 을 조각 없이 따로 돌지 않았어요 — $(cat "$rsh/cargo.log")"
+  else
+    if grep -Fq 'prod_role_conformance_pg' "$rsh/cargo.log"; then fail "nightly(조각 2/4): prod_role 은 조각 1 몫이에요"; fi
+    if grep -Fq 'quar_pg' "$rsh/cargo.log"; then fail "nightly(조각 2/4): 격리 실행은 조각 1 몫이에요"; fi
+    want_in "nightly(조각 2/4)" "$out" '조각 1 몫이에요'
+  fi
+done
+out="$(SECURITY_PACK_SHARD=1/4 SECURITY_PACK_TARGET_DB=0 iso_nightly "$rsh" "$rsh/bin")" && fail "nightly(조각): 실행기 없이 나눠 돌았어요"
+want_in "nightly(조각 · 실행기 끔)" "$out" '타깃마다 새 DB 실행기가 있어야'
 # ── 대상 병렬 실행(#5495) ──────────────────────────────────────────────────────────────
 # `run` 은 선택 대상을 SECURITY_PACK_JOBS(기본 4)개씩 **동시에**, 대상마다 템플릿 복제 DB 에서 돈다. 가짜 cargo·psql·rustc 로 DB 없이:
 # (1) 정말 겹쳐 돌고 상한을 지킨다 (2) 직렬(JOBS=1)과 같은 대상·같은 시험 수가 돈다 (3) 대상 하나가 빨강·0개·결과 없음이면
@@ -1061,4 +1108,4 @@ if out_n="$(run_neg "$rn_cfail")"; then fail "음성 대조(복제 실패): 초�
 want_in "음성 대조(복제 실패)" "$out_n" '음성 대조용 DB 복제에 실패했어요'
 [ ! -s "$rn_cfail/cargo.log" ] || fail "음성 대조(복제 실패): cargo 를 불렀어요"
 
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 19종·양성 대조 1종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·동적 크기 사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종)"
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 19종·양성 대조 1종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·동적 크기 사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종 + 야간 조각 실행기·nightly 조각 배선·실패 시험 이름 파일(#7245))"

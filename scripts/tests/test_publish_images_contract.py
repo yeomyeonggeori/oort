@@ -250,10 +250,11 @@ def validate_arch_job(job_name: str, job: dict[str, Any], *, runner: str, platfo
         require("MOMO_BUILD_SHA=${{ github.sha }}" in build_inputs.get("build-args", ""), f"{job_name} {name} image must stamp source SHA")
         require(build_inputs.get("provenance") == "mode=max", f"{job_name} {name} build must emit maximum provenance")
         require(build_inputs.get("sbom") is True, f"{job_name} {name} build must emit an SBOM")
-        require(build_inputs.get("cache-from") == f"type=gha,scope={cache_scope}", f"{job_name} {name} cache-from scope drifted")
+        # #7245: release builds read no Actions cache (the main-scoped cache is writable by runs that execute
+        # not-yet-promoted track code), so no cache-from/cache-to at all.
         require(
-            build_inputs.get("cache-to") == f"type=gha,mode=min,scope={cache_scope}",
-            f"{job_name} {name} cache-to mode/scope drifted (mode=min since #5494; mode=max filled the 10GB cache budget)",
+            "cache-from" not in build_inputs and "cache-to" not in build_inputs,
+            f"{job_name} {name} must not read or write a build cache (#7245; was {cache_scope})",
         )
         labels = build_inputs.get("labels", "")
         require("org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" in labels, f"{job_name} {name} package must link source")
@@ -376,6 +377,25 @@ def validate_manifest_job(job: dict[str, Any]) -> None:
     )
 
 
+def validate_no_actions_cache(model: dict[str, Any]) -> None:
+    """#7245: no step of the release workflow reads (or writes) the GitHub Actions cache."""
+    cache_keys = {"cache", "cache-from", "cache-to", "cache-dependency-path", "save-if", "lookup-only"}
+    for job_name, step in all_steps(model):
+        uses = str(step.get("uses", ""))
+        inputs = step.get("with") or {}
+        require(not re.match(r"(actions/cache|Swatinem/rust-cache)(/|@)", uses), f"{job_name} uses an Actions cache action: {uses}")
+        require(not (cache_keys & set(inputs)), f"{job_name} {uses or step.get('name')} sets a cache input: {sorted(cache_keys & set(inputs))}")
+        if uses.startswith("docker/setup-buildx-action@"):
+            require(inputs.get("cache-binary") is False, f"{job_name} setup-buildx must turn off its buildx binary cache (cache-binary: false)")
+        elif uses.split("@", 1)[0].split("/")[-1].startswith("setup-"):
+            raise AssertionError(f"{job_name} adds a setup-* action that may read the Actions cache: {uses}")
+
+
+def validate_no_cache_text(text: str) -> None:
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    require(re.search(r"type=gha|ACTIONS_CACHE|actions/cache", code) is None, "release workflow names the Actions cache backend")
+
+
 def validate_workflow(model: dict[str, Any]) -> None:
     # Ruby's YAML 1.1 parser treats the unquoted key `on` as boolean true.
     trigger = model.get("on", model.get("true"))
@@ -399,6 +419,7 @@ def validate_workflow(model: dict[str, Any]) -> None:
         "arch jobs must be identical except runner, platform, and cache scope",
     )
     validate_manifest_job(jobs[MANIFEST_JOB])
+    validate_no_actions_cache(model)
 
     uses_steps = [step for _, step in all_steps(model) if "uses" in step]
     require(len(uses_steps) == sum(EXPECTED_ACTION_COUNTS.values()), "workflow action count drifted")
@@ -544,6 +565,28 @@ def validate_workflow_mutations(model: dict[str, Any]) -> None:
     mutation = deepcopy(model)
     step_by_id(mutation["jobs"]["publish-manifest"]["steps"], "merge_app")["run"] = "echo digest=sha256:deadbeef\n"
     expect_workflow_rejected(mutation, "imagetools create removed")
+
+    # #7245: release builds read no Actions cache.
+    for job_name in ARCH_JOBS:
+        for build_id in ("build_app", "build_postgres"):
+            mutation = deepcopy(model)
+            step_by_id(mutation["jobs"][job_name]["steps"], build_id)["with"]["cache-from"] = "type=gha,scope=oort-x"
+            expect_workflow_rejected(mutation, f"{job_name} {build_id} reads the gha build cache again")
+    mutation = deepcopy(model)
+    step_by_id(mutation["jobs"]["publish-arm64"]["steps"], "build_app")["with"]["cache-to"] = "type=gha,mode=min,scope=oort-x"
+    expect_workflow_rejected(mutation, "arm64 build writes the gha build cache again")
+    for job_name in EXPECTED_JOBS:
+        mutation = deepcopy(model)
+        buildx = next(step for step in mutation["jobs"][job_name]["steps"] if str(step.get("uses", "")).startswith("docker/setup-buildx-action@"))
+        buildx["with"]["cache-binary"] = True
+        expect_workflow_rejected(mutation, f"{job_name} buildx binary cache turned back on")
+        mutation = deepcopy(model)
+        buildx = next(step for step in mutation["jobs"][job_name]["steps"] if str(step.get("uses", "")).startswith("docker/setup-buildx-action@"))
+        del buildx["with"]
+        expect_workflow_rejected(mutation, f"{job_name} buildx binary cache back to its default (on)")
+    mutation = deepcopy(model)
+    mutation["jobs"]["publish-amd64"]["steps"].insert(2, {"uses": "actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809", "with": {"path": "x", "key": "k"}})
+    expect_workflow_rejected(mutation, "actions/cache step added")
 
     # Avoid an unused local that could hide accidental changes to this fixture.
     require(step_by_id(amd64_steps, "build_app") is not None, "base mutation fixture must contain application build")
@@ -833,6 +876,13 @@ def validate_backup_compose(overlay: str, s3_overlay: str, s3_config: str) -> No
 
 
 workflow_text = read(".github/workflows/publish-images.yml")
+validate_no_cache_text(workflow_text)
+for cache_line in ("          cache-from: type=gha,scope=oort-rust-amd64\n", "          # type=gha only in a comment\n          x: ACTIONS_CACHE_URL\n"):
+    try:
+        validate_no_cache_text(workflow_text + cache_line)
+    except AssertionError:
+        continue
+    raise AssertionError(f"negative text mutation was accepted: {cache_line!r}")
 workflow_model = parse_workflow()
 validate_workflow(workflow_model)
 validate_workflow_mutations(workflow_model)
