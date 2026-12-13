@@ -1,10 +1,11 @@
 //! ADR-0216 D5 / #4661 — the **human MCP**: `POST /v1/mcp/me`.
 //!
 //! A developer token's (`momo_dev_v1…`) MCP door. The Agent Port (`/v1/mcp/agent-port`) is
-//! an agent member's; this is a *person's own credential*, narrowed to six tools —
+//! an agent member's; this is a *person's own credential*, narrowed to nine tools —
 //! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`,
-//! `oort_me_search` (`momo_mcp::human`) — that are thin shells over the REST rows L1, L3–L7
-//! and L9 (D4 · 증보 D17). The two
+//! `oort_me_search`, `oort_me_react`, `oort_me_mark_read`, `oort_me_inbox_mark_read`
+//! (`momo_mcp::human`) — that are thin shells over the REST rows L1, L3–L7, L9–L11 and
+//! L13–L14 (D4 · 증보 D17). The two
 //! servers share the JSON-RPC wire core and nothing else: not the credential class, not the
 //! catalog, not the `serverInfo`.
 //!
@@ -71,7 +72,8 @@ use axum::{Extension, Json};
 use momo_auth::dev_token::DevIdentity;
 use momo_auth::Principal;
 use momo_mcp::human::{
-    human_view, TOOL_CHANNELS, TOOL_INBOX, TOOL_POST, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI,
+    human_view, TOOL_CHANNELS, TOOL_INBOX, TOOL_INBOX_MARK_READ, TOOL_MARK_READ, TOOL_POST,
+    TOOL_REACT, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI,
 };
 use momo_mcp::{HttpRequest, Outcome, ToolCall, ToolFailure};
 use serde_json::{json, Value};
@@ -79,7 +81,9 @@ use uuid::Uuid;
 
 use crate::dev_access;
 use crate::dev_credential::DevCredential;
-use crate::dto::{HistoryQuery, RepliesQuery, SearchQuery, SendMessageRequest};
+use crate::dto::{
+    HistoryQuery, RepliesQuery, SearchQuery, SendMessageRequest, UpdateReadStateRequestDto,
+};
 use crate::error::ApiError;
 use crate::rate_limit::{spend_member_write, MemberWrite};
 use crate::routes::agent_port::{
@@ -527,6 +531,81 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&page)
         }
 
+        // L10 `PUT` / L11 `DELETE …/messages/{id}/reactions/{emoji}` (증보 D21), L13 `PUT
+        // …/channels/{ch}/read-state` and L14 `PUT …/inbox/{item}/read` (D23). Each spends the
+        // token's one write budget (D25: the counter a send and the REST rows spend) first.
+        TOOL_REACT | TOOL_MARK_READ | TOOL_INBOX_MARK_READ => {
+            dev_access::spend_write_budget(state, caller.credential.token_id).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            let text = |key: &str| {
+                arguments
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .ok_or(ToolError::InvalidArguments)
+            };
+            match call.tool.name {
+                TOOL_REACT => {
+                    let path = Path((
+                        workspace,
+                        required_uuid(arguments, "messageId")?.to_string(),
+                        text("emoji")?,
+                    ));
+                    let (state, principal) = (State(state.clone()), Extension(principal.clone()));
+                    let Json(delta) = match text("action")?.as_str() {
+                        "add" => {
+                            crate::routes::messages::add_reaction(state, principal, path, marker())
+                                .await?
+                        }
+                        "remove" => {
+                            crate::routes::messages::remove_reaction(
+                                state,
+                                principal,
+                                path,
+                                marker(),
+                            )
+                            .await?
+                        }
+                        _ => return Err(ToolError::InvalidArguments),
+                    };
+                    encode(&delta)
+                }
+                TOOL_MARK_READ => {
+                    // The one key the REST body allows a token: never an intent or a mark.
+                    let request = UpdateReadStateRequestDto {
+                        last_read_seq: argument_i64(arguments, "lastReadSeq")
+                            .ok_or(ToolError::InvalidArguments)?,
+                        mark_unread_before_seq: None,
+                        read_intent: None,
+                    };
+                    let channel = required_uuid(arguments, "channelId")?.to_string();
+                    let Json(read) = crate::routes::read_state::update(
+                        State(state.clone()),
+                        Extension(principal.clone()),
+                        Path((workspace, channel)),
+                        marker(),
+                        Ok(Json(request)),
+                    )
+                    .await?;
+                    encode(&read)
+                }
+                _ => {
+                    let item = required_uuid(arguments, "itemId")?.to_string();
+                    let Json(read) = crate::routes::inbox::read_item(
+                        State(state.clone()),
+                        Extension(principal.clone()),
+                        Path((workspace, item)),
+                        marker(),
+                    )
+                    .await?;
+                    encode(&read)
+                }
+            }
+        }
+
         // The view only lets a catalog tool through, and the match above names every one of
         // them; a name that reaches here is a catalog entry added without an executor. It fails
         // closed as the unknown tool it is.
@@ -605,6 +684,26 @@ mod tests {
             ),
             (TOOL_INBOX, "GET", "/v1/workspaces/{ws}/inbox"),
             (TOOL_SEARCH, "GET", "/v1/workspaces/{ws}/search/messages"),
+            (
+                TOOL_REACT,
+                "PUT",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+            ),
+            (
+                TOOL_REACT,
+                "DELETE",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+            ),
+            (
+                TOOL_MARK_READ,
+                "PUT",
+                "/v1/workspaces/{ws}/channels/{ch}/read-state",
+            ),
+            (
+                TOOL_INBOX_MARK_READ,
+                "PUT",
+                "/v1/workspaces/{ws}/inbox/{item}/read",
+            ),
         ];
         let mut covered = std::collections::BTreeSet::new();
         for (tool, method, template) in rows {

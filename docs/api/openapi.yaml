@@ -19037,8 +19037,9 @@ paths:
         with an empty body, before a bearer is read.
 
 
-        Six tools, each a thin shell over a REST row and returning that row's body
-        unchanged — one per `oort` command, and search: `oort_me_whoami` (`GET
+        Nine tools, each a thin shell over a REST row and returning that row's body
+        unchanged — one per `oort` command, search, a reaction and two read marks:
+        `oort_me_whoami` (`GET
         …/dev-access/self`, `dev:identity`), `oort_me_channels` (`GET …/channels`,
         `dev:channels:read`), `oort_me_read` (`GET …/channels/{channelId}/messages`, or
         with `threadRootId` `…/messages/{rootId}/replies`, `dev:messages:read`),
@@ -19048,11 +19049,17 @@ paths:
         marks read; `approvalsPending` is always empty) and `oort_me_search` (`GET
         …/search/messages`, `dev:search`; `query`, `channelId`, `limit`, `cursor`; a
         channel-restricted token searches its chosen channels only, and the tool spends
-        the same per-token and per-member search budgets as the REST row). There is no
+        the same per-token and per-member search budgets as the REST row),
+        `oort_me_react` (`PUT` / `DELETE …/messages/{messageId}/reactions/{emoji}`,
+        `dev:reactions:write`), `oort_me_mark_read` (`PUT …/channels/{channelId}/read-state`,
+        `dev:read-state:write`) and `oort_me_inbox_mark_read` (`PUT …/inbox/{itemId}/read`,
+        `dev:read-state:write`); these three spend the token's one write budget with the
+        send. There is no read-all tool. There is no
         structure change, no approval decision and no proposal: the closed table
         keeps those out of a developer token's reach, so there is nothing to call.
         `tools/list` carries `annotations` on every entry (`readOnlyHint` is false for
-        `oort_me_post` alone, and the annotation is derived from the tool's scope), and
+        the four writing tools and `destructiveHint` true for the two read marks, all
+        derived from the tool's scope), and
         lists only the tools whose scope the token carries; a tool outside the token's
         scopes answers a call exactly as an unknown tool name does. The channel
         restriction, the membership check, the body allow-list (a send's arguments are
@@ -19870,13 +19877,24 @@ components:
         carries `q`, `limit`, `cursor` and `channel` only (anything else is 400
         `dev_field_not_allowed`); and each token has its own search budget (429 with
         `Retry-After`) beside the member's.
-        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Four of
-        the amendment's new scopes (`dev:reactions:write`, `dev:dms:open`,
-        `dev:read-state:write`, `dev:members:read`) can be issued but open no route of
-        this table yet. Everything else is closed to a developer token: making, listing
-        or revoking developer tokens, passwords and sessions, approval decisions, work
-        spawns and permissions, structure changes, message edits, deletes, pins,
-        reactions and attachments, realtime subscriptions and every inbox write.
+        (L10, L11) `PUT` / `DELETE …/messages/{messageId}/reactions/{emoji}` need
+        `dev:reactions:write` (amendment D21): a message whose channel is outside a
+        token's restriction is the 404 an unknown message gets. (L13) `PUT
+        …/channels/{channelId}/read-state` and (L14) `PUT …/inbox/{itemId}/read` need
+        `dev:read-state:write` (amendment D23): the read-state body carries
+        `last_read_seq` only (anything else is 400 `dev_field_not_allowed`), so a token's
+        read never clears a mark-unread; a channel outside the restriction is the 403 a
+        non-member gets; an inbox item whose channel the person left or that is outside
+        the restriction is the 404 an unknown item gets, and `unreadCount` counts inside
+        the restriction. A send, a reaction and a read mark share the token's one write
+        budget.
+        The scope vocabulary is `DevScope` (ten names, ADR-0216 amendment D15). Two of
+        the amendment's new scopes (`dev:dms:open`, `dev:members:read`) can be issued
+        but open no route of this table yet. Everything else is closed to a developer
+        token: making, listing or revoking developer tokens, passwords and sessions,
+        approval decisions, work spawns and permissions, structure changes, message
+        edits, deletes, pins, the reaction list and attachments, realtime subscriptions,
+        and the inbox and thread read-alls.
 
 
         **The inbox (L7), decided field by field.** For a developer token

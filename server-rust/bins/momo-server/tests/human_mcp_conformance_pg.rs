@@ -30,6 +30,10 @@
 //! | `every_closed_table_row_is_paired_with_a_restriction_test` | ADR-0216 증보 R24 (d): every closed-table row names its restriction test (or addresses no channel), and the named test exists | a row is added without a restriction test |
 //! | `a_search_is_the_rest_rows_answer_and_a_restriction_narrows_the_range_itself` | 증보 L9 · D20 · R24 (b) · R30: tool body = REST body; a restricted page is full inside its channels and pages on there; unlisted, non-member and missing channels are one 404; a cursor from another range is 400 both ways; an extra query key is 400 for a token only; a read floor holds through the tool | the restriction becomes a filter or is dropped, the 404 differs, the cursor seal is skipped, the query gate is dropped |
 //! | `the_search_budget_is_one_counter_for_both_doors_and_a_guest_connection_cannot_search` | 증보 D25 · R27 · D29: 20 searches over REST and MCP together, the 21st is 429 + `Retry-After` on both; a guest cannot be issued search, does not list it, and REST answers 403 `dev_scope_denied` | either door stops spending the shared counter, or a guest connection reaches search |
+//! | `a_reaction_is_the_rest_rows_answer_and_outside_the_restriction_is_a_missing_message` | 증보 L10 · L11 · D21 · R24 (b) · R30: tool = REST body; one row for a repeated reaction; a deleted message is 400; for a restricted token B, C, a message below the read floor and a missing one are one 404 on both doors and both verbs; the unrestricted token keeps the app's 403 | the restriction check moves behind the membership check or is dropped |
+//! | `a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restriction_is_a_non_member` | 증보 L13 · D23: tool = REST body; never backwards; a mark-unread survives the token's read; `read_intent` · `mark_unread_before_seq` are 400 for a token; outside the restriction = the non-member 403 | the body gate or the restriction check is dropped |
+//! | `an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed` | 증보 L14 · D18 3 · D23: B, someone else's item and a missing id are one 404; the count is the restriction's; a left channel's item is 404 for a token only; the read-alls stay off the table | the reach check or the narrowed count is dropped |
+//! | `the_write_budget_is_one_counter_for_send_reaction_and_marks_and_a_guest_cannot_write` | 증보 D25 · R27 · D29: send, reaction and marks share the token's write budget on both doors; a guest is never issued the scopes and a member turned guest loses them | a write row stops spending the shared counter, a guest reaches a write |
 //! | `claude_codes_own_handshake_is_admitted_directly_and_its_extra_client_info_is_kept_nowhere` | #5787 · ADR-0216 증보 2026-11-14: Claude Code's direct handshake (modern `server/discover`, legacy `initialize` with no version header, `notifications/initialized`, `tools/list`, `tools/call` in both eras) with `description`·`websiteUrl`·`icons`·a vendor key in `clientInfo` is admitted with the bytes the three-key `clientInfo` gets; a bad known key beside them is still -32602; no answer and no audit row of the workspace holds an unknown key's value | the door refuses an unknown `clientInfo` key again, or an unknown key's value reaches an answer or an audit row |
 
 #[path = "common/apps_pg.rs"]
@@ -709,6 +713,17 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
         "oort_me_post",
         "oort_me_inbox",
         "oort_me_search",
+        "oort_me_react",
+        "oort_me_mark_read",
+        "oort_me_inbox_mark_read",
+    ];
+    // 증보 D18 table: the send, the reaction and the two read marks write; only the marks are
+    // irreversible.
+    let writers = [
+        "oort_me_post",
+        "oort_me_react",
+        "oort_me_mark_read",
+        "oort_me_inbox_mark_read",
     ];
     let read_only_tools = [
         "oort_me_whoami",
@@ -745,10 +760,14 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
                 }
                 assert_eq!(
                     hints["readOnlyHint"],
-                    json!(name != "oort_me_post"),
+                    json!(!writers.contains(&name)),
                     "{name}"
                 );
-                assert_eq!(hints["destructiveHint"], json!(false), "{name}");
+                assert_eq!(
+                    hints["destructiveHint"],
+                    json!(name.ends_with("mark_read")),
+                    "{name}"
+                );
                 assert_eq!(hints["openWorldHint"], json!(false), "{name}");
                 assert_eq!(tool["inputSchema"]["additionalProperties"], json!(false));
             }
@@ -2087,7 +2106,7 @@ const NOT_CHANNEL_ADDRESSED: &str = "-";
 
 /// 증보 R24 (d): every row of the closed table names the test that proves its channel
 /// restriction, or says it addresses no channel. Checked by `every_closed_table_row_is_paired…`.
-const RESTRICTION_PROOFS: [(&str, &str, &str); 9] = [
+const RESTRICTION_PROOFS: [(&str, &str, &str); 13] = [
     ("GET", "/v1/workspaces/{ws}/dev-access/self", NOT_CHANNEL_ADDRESSED),
     ("DELETE", "/v1/workspaces/{ws}/dev-access/self", NOT_CHANNEL_ADDRESSED),
     ("GET", "/v1/workspaces/{ws}/channels", "the_channel_list_of_a_restricted_token_omits_every_other_channel_and_the_limit_counts_only_what_it_may_see"),
@@ -2097,6 +2116,10 @@ const RESTRICTION_PROOFS: [(&str, &str, &str); 9] = [
     ("GET", "/v1/workspaces/{ws}/inbox", "the_inbox_of_a_restricted_token_lists_and_counts_only_its_channels_and_never_carries_an_approval_card"),
     ("POST", "/v1/mcp/me", "a_restricted_token_reaches_the_same_channels_through_every_tool_as_through_the_rest_rows"),
     ("GET", "/v1/workspaces/{ws}/search/messages", "a_search_is_the_rest_rows_answer_and_a_restriction_narrows_the_range_itself"),
+    ("PUT", "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}", "a_reaction_is_the_rest_rows_answer_and_outside_the_restriction_is_a_missing_message"),
+    ("DELETE", "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}", "a_reaction_is_the_rest_rows_answer_and_outside_the_restriction_is_a_missing_message"),
+    ("PUT", "/v1/workspaces/{ws}/channels/{ch}/read-state", "a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restriction_is_a_non_member"),
+    ("PUT", "/v1/workspaces/{ws}/inbox/{item}/read", "an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed"),
 ];
 
 /// 증보 R24 (d): the closed table and the pairing list name the same rows, and every named
@@ -2469,4 +2492,489 @@ async fn the_search_budget_is_one_counter_for_both_doors_and_a_guest_connection_
         "an outside tool answers like an unknown tool"
     );
     s.w.get(&card, "channels").await.expect(200);
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0216 증보 D17 L10 · L11 · L13 · L14 — reactions and read marks
+// ---------------------------------------------------------------------------
+
+/// The reaction route's tail for one message and the thumbs-up.
+fn reaction_tail(message: Uuid) -> String {
+    format!("messages/{message}/reactions/👍")
+}
+
+async fn reactions_on(w: &World, message: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM reaction WHERE message_id = $1")
+        .bind(message)
+        .fetch_one(&w.su)
+        .await
+        .expect("count reactions")
+}
+
+fn status_and_body(reply: &Reply) -> (u16, Value) {
+    (reply.status, reply.json())
+}
+
+/// L10 · L11 · 증보 D21 · R24 (b) · R30: the tool is the REST row's body and the person's rule
+/// (the same reaction twice is one row, a deleted message refuses it); for a restricted {A}
+/// token a message in B (joined, unlisted), in C (not joined), below a read floor, and one that
+/// does not exist are one 404 on both doors and both verbs, and nothing is stored — while the
+/// unrestricted token keeps the app's 403 for C.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R24)"]
+async fn a_reaction_is_the_rest_rows_answer_and_outside_the_restriction_is_a_missing_message() {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    let ma = s.w.say(s.a, s.colleague.id, "A의 글", Say::default()).await;
+    let mb = s.w.say(s.b, s.colleague.id, "B의 글", Say::default()).await;
+    let mc = s.w.say(s.c, s.colleague.id, "C의 글", Say::default()).await;
+    let gone =
+        s.w.say(s.a, s.colleague.id, "지운 글", Say::default())
+            .await;
+    sqlx::query("UPDATE message SET deleted_at = now() WHERE id = $1")
+        .bind(gone)
+        .execute(&s.w.su)
+        .await
+        .expect("delete a message");
+    let full = s.full_card().await;
+    let token =
+        s.w.card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+            .await;
+    let react = |message: Uuid, action: &str| json!({"messageId": message, "emoji": "👍", "action": action});
+
+    // unrestricted: REST then the tool, the same body, one row (the second add changes nothing)
+    let rest = s.w.rest(Method::PUT, &reaction_tail(mb), &full, None).await;
+    let tool = s.w.tool(&full, "oort_me_react", react(mb, "add")).await;
+    assert!(!tool.is_error, "{tool:?}");
+    assert_eq!(tool.structured, rest.expect(200).json());
+    assert_eq!(reactions_on(&s.w, mb).await, 1);
+    let removed = s.w.tool(&full, "oort_me_react", react(mb, "remove")).await;
+    let again =
+        s.w.rest(Method::DELETE, &reaction_tail(mb), &full, None)
+            .await;
+    assert_eq!(removed.structured, again.expect(200).json());
+    assert_eq!(reactions_on(&s.w, mb).await, 0);
+    // the person's rules: C is the app's 403 for the unrestricted token and the session alike,
+    // and a deleted message refuses a reaction
+    let session_c =
+        s.w.rest(Method::PUT, &reaction_tail(mc), &s.holder.jwt, None)
+            .await;
+    assert_eq!(session_c.status, 403, "{session_c:?}");
+    let full_c = s.w.rest(Method::PUT, &reaction_tail(mc), &full, None).await;
+    assert_eq!(status_and_body(&full_c), status_and_body(&session_c));
+    let deleted =
+        s.w.rest(Method::PUT, &reaction_tail(gone), &token, None)
+            .await;
+    assert_eq!(deleted.status, 400, "{deleted:?}");
+    let tool = s.w.tool(&token, "oort_me_react", react(gone, "add")).await;
+    assert_eq!(tool.structured, refusal_of(&deleted));
+
+    // restricted {A}: B, C and a missing message are one 404, on both doors and both verbs
+    let missing =
+        s.w.rest(Method::PUT, &reaction_tail(Uuid::new_v4()), &token, None)
+            .await;
+    assert_eq!(missing.status, 404, "{missing:?}");
+    for outside in [mb, mc] {
+        for (method, action) in [(Method::PUT, "add"), (Method::DELETE, "remove")] {
+            let rest =
+                s.w.rest(method, &reaction_tail(outside), &token, None)
+                    .await;
+            assert_eq!(rest, missing, "{outside} {action}");
+            let tool =
+                s.w.tool(&token, "oort_me_react", react(outside, action))
+                    .await;
+            assert!(tool.is_error);
+            assert_eq!(tool.structured, refusal_of(&missing), "{outside} {action}");
+        }
+        assert_eq!(reactions_on(&s.w, outside).await, 0, "{outside}");
+    }
+    // the control: the same token reacts in A
+    let ok = s.w.tool(&token, "oort_me_react", react(ma, "add")).await;
+    assert!(!ok.is_error, "{ok:?}");
+    assert_eq!(reactions_on(&s.w, ma).await, 1);
+
+    // R30: below the holder's read floor in A, the message is a missing one
+    sqlx::query(
+        "UPDATE membership SET history_from_seq = 3 WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(s.a)
+    .bind(s.holder.id)
+    .execute(&s.w.su)
+    .await
+    .expect("raise the holder's floor in A");
+    let floored = s.w.tool(&token, "oort_me_react", react(ma, "remove")).await;
+    assert_eq!(floored.structured, refusal_of(&missing), "{floored:?}");
+    let floored =
+        s.w.rest(Method::DELETE, &reaction_tail(ma), &token, None)
+            .await;
+    assert_eq!(floored, missing);
+    assert_eq!(
+        reactions_on(&s.w, ma).await,
+        1,
+        "nothing below the floor was touched"
+    );
+}
+
+async fn read_position(w: &World, channel: Uuid, member: Uuid) -> (i64, Option<i64>) {
+    sqlx::query_as(
+        "SELECT last_read_seq, marked_unread_before_seq FROM read_state \
+          WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(channel)
+    .bind(member)
+    .fetch_optional(&w.su)
+    .await
+    .expect("read the cursor")
+    .unwrap_or((0, None))
+}
+
+/// L13 · 증보 D23 · R24 (b): the tool is the REST row's body; the position never moves back; a
+/// mark the person set stays through the token's read (the session's explicit open still clears
+/// it); `read_intent` and `mark_unread_before_seq` are 400 `dev_field_not_allowed` for a token and
+/// move nothing; and for a restricted {A} token B, C and a missing channel are the one 403 a
+/// non-member gets.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R24)"]
+async fn a_read_mark_moves_forward_keeps_a_mark_unread_and_outside_the_restriction_is_a_non_member()
+{
+    let _guard = test_lock().await;
+    let s = studio().await;
+    for body in ["하나", "둘", "셋"] {
+        s.w.say(s.a, s.colleague.id, body, Say::default()).await;
+        s.w.say(s.b, s.colleague.id, body, Say::default()).await;
+    }
+    let full = s.full_card().await;
+    let token =
+        s.w.card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+            .await;
+    let put = |bearer: &str, channel: Uuid, body: Value| {
+        let (w, bearer) = (&s.w, bearer.to_string());
+        async move {
+            let tail = format!("channels/{channel}/read-state");
+            w.rest(Method::PUT, &tail, &bearer, Some(&body)).await
+        }
+    };
+    // the person marks A unread from seq 2
+    put(
+        &s.holder.jwt,
+        s.a,
+        json!({"last_read_seq": 1, "mark_unread_before_seq": 2}),
+    )
+    .await
+    .expect(200);
+
+    // the token's read: forward, the mark stays, the tool equals REST for the same call
+    let rest = put(&token, s.a, json!({"last_read_seq": 3})).await;
+    let args = json!({"channelId": s.a, "lastReadSeq": 3});
+    let tool = s.w.tool(&token, "oort_me_mark_read", args).await;
+    assert!(!tool.is_error, "{tool:?}");
+    assert_eq!(tool.structured, rest.expect(200).json());
+    assert_eq!(read_position(&s.w, s.a, s.holder.id).await, (3, Some(2)));
+    let args = json!({"channelId": s.a, "lastReadSeq": 1});
+    let back = s.w.tool(&token, "oort_me_mark_read", args).await;
+    assert_eq!(back.structured["last_read_seq"], 3, "{back:?}");
+    assert_eq!(read_position(&s.w, s.a, s.holder.id).await, (3, Some(2)));
+
+    // the allow-list: refused for a token and nothing moves; the session sends the same keys
+    for extra in [
+        json!({"last_read_seq": 3, "read_intent": "explicit_open"}),
+        json!({"last_read_seq": 3, "read_intent": null}),
+        json!({"last_read_seq": 3, "mark_unread_before_seq": 1}),
+    ] {
+        let refused = put(&full, s.a, extra.clone()).await;
+        assert_eq!(refused.status, 400, "{extra}: {refused:?}");
+        assert_eq!(refused.json()["error"]["code"], "dev_field_not_allowed");
+        let position = read_position(&s.w, s.a, s.holder.id).await;
+        assert_eq!(position, (3, Some(2)), "{extra}");
+    }
+    let open = json!({"last_read_seq": 3, "read_intent": "explicit_open"});
+    put(&s.holder.jwt, s.a, open).await.expect(200);
+    assert_eq!(
+        read_position(&s.w, s.a, s.holder.id).await,
+        (3, None),
+        "the person clears it"
+    );
+
+    // restricted {A}: B, C and a missing channel are one 403, on both doors
+    let missing = put(&token, Uuid::new_v4(), json!({"last_read_seq": 1})).await;
+    assert_eq!(missing.status, 403, "{missing:?}");
+    for outside in [s.b, s.c] {
+        assert_eq!(
+            put(&token, outside, json!({"last_read_seq": 1})).await,
+            missing
+        );
+        let args = json!({"channelId": outside, "lastReadSeq": 1});
+        let tool = s.w.tool(&token, "oort_me_mark_read", args).await;
+        assert!(tool.is_error);
+        assert_eq!(tool.structured, refusal_of(&missing), "{outside}");
+    }
+    assert_eq!(
+        read_position(&s.w, s.b, s.holder.id).await.0,
+        0,
+        "B did not move"
+    );
+    // the control: the unrestricted token moves B
+    put(&full, s.b, json!({"last_read_seq": 2}))
+        .await
+        .expect(200);
+    assert_eq!(read_position(&s.w, s.b, s.holder.id).await.0, 2);
+}
+
+async fn unread_items(w: &World, member: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM inbox_item WHERE workspace_id = $1 AND member_id = $2 \
+            AND read_at IS NULL",
+    )
+    .bind(w.ws)
+    .bind(member)
+    .fetch_one(&w.su)
+    .await
+    .expect("count unread items")
+}
+
+/// L14 · 증보 D18 3 · D23: for a restricted {A} token an item in B, another person's item and a
+/// missing id are one 404 and nothing is read; an item in A is read and `unreadCount` counts A
+/// only; the tool equals REST. An item in a channel the person left is that 404 for any token
+/// while the session still reads it (the app is unchanged). The read-alls are the door's refusal
+/// for a token and change nothing, while the session's read-all works.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R24)"]
+async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_read_all_stays_closed(
+) {
+    let _guard = test_lock().await;
+    let s = studio().await;
+    s.plant_unread(s.a, "A", 20).await;
+    s.plant_unread(s.b, "B", 10).await;
+    let theirs =
+        s.w.say(s.a, s.colleague.id, "서연의 글", Say::default())
+            .await;
+    let quote = Say {
+        reply_to: Some(theirs),
+        ..Say::default()
+    };
+    s.w.say(s.a, s.holder.id, "인용", quote).await;
+    let item_in = |channel: Uuid, member: Uuid| {
+        let w = &s.w;
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "SELECT id FROM inbox_item WHERE channel_id = $1 AND member_id = $2 \
+                  AND read_at IS NULL ORDER BY created_at LIMIT 1",
+            )
+            .bind(channel)
+            .bind(member)
+            .fetch_one(&w.su)
+            .await
+            .expect("an unread item")
+        }
+    };
+    let in_a = item_in(s.a, s.holder.id).await;
+    let in_b = item_in(s.b, s.holder.id).await;
+    let foreign = item_in(s.a, s.colleague.id).await;
+    let full = s.full_card().await;
+    let token =
+        s.w.card(s.holder.id, &RESTRICTABLE_SCOPES, Some(&[s.a]))
+            .await;
+    let mark = |bearer: &str, item: Uuid| {
+        let (w, bearer) = (&s.w, bearer.to_string());
+        async move {
+            let tail = format!("inbox/{item}/read");
+            w.rest(Method::PUT, &tail, &bearer, None).await
+        }
+    };
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 4);
+
+    let missing = mark(&token, Uuid::new_v4()).await;
+    assert_eq!(missing.status, 404, "{missing:?}");
+    for outside in [in_b, foreign] {
+        assert_eq!(mark(&token, outside).await, missing, "{outside}");
+        let args = json!({"itemId": outside});
+        let tool = s.w.tool(&token, "oort_me_inbox_mark_read", args).await;
+        assert_eq!(tool.structured, refusal_of(&missing), "{outside}");
+    }
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 4, "nothing was read");
+
+    let rest = mark(&token, in_a).await.expect(200).json();
+    let tool =
+        s.w.tool(&token, "oort_me_inbox_mark_read", json!({"itemId": in_a}))
+            .await;
+    assert!(!tool.is_error, "{tool:?}");
+    assert_eq!(tool.structured, rest);
+    assert_eq!(
+        rest["unreadCount"], 1,
+        "A's one item left, B's two not counted: {rest}"
+    );
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 3);
+
+    // a channel the person left: closed to any token, still the session's own
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(s.b)
+        .bind(s.holder.id)
+        .execute(&s.w.su)
+        .await
+        .expect("leave B");
+    let left = mark(&full, in_b).await;
+    assert_eq!(status_and_body(&left), status_and_body(&missing));
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 3);
+    mark(&s.holder.jwt, in_b).await.expect(200);
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 2);
+
+    // the read-alls: the door's refusal for a token, nothing changes; the session's works
+    for tail in ["inbox/read-all", "threads/read-all"] {
+        let refused = s.w.rest(Method::POST, tail, &full, None).await;
+        assert_eq!(refused.status, 403, "{tail}: {refused:?}");
+        assert_eq!(
+            refused.json()["error"]["code"],
+            "dev_route_not_allowed",
+            "{tail}"
+        );
+    }
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 2);
+    s.w.rest(Method::POST, "inbox/read-all", &s.holder.jwt, None)
+        .await
+        .expect(200);
+    // A's last item is read; B's, hidden since the person left, is not consumed behind its back
+    assert_eq!(unread_items(&s.w, s.holder.id).await, 1);
+}
+
+/// 증보 D25 · R27 · D29: the token's write budget is one counter for the send, the reaction and the
+/// two read marks, on REST and through the tools — past a budget of four every write door is a 429
+/// with `Retry-After` while a read is served; a guest cannot be issued either scope, and a member
+/// turned guest loses both on the next request (the tools leave the list, reads stay).
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R27)"]
+async fn the_write_budget_is_one_counter_for_send_reaction_and_marks_and_a_guest_cannot_write() {
+    let _guard = test_lock().await;
+    let s = studio_with(|state| state.with_dev_access(budgets(1000, 1000, 4))).await;
+    let message =
+        s.w.say(s.a, s.colleague.id, "반응할 글", Say::default())
+            .await;
+    s.plant_unread(s.a, "A", 5).await;
+    let item: Uuid = sqlx::query_scalar("SELECT id FROM inbox_item WHERE member_id = $1 LIMIT 1")
+        .bind(s.holder.id)
+        .fetch_one(&s.w.su)
+        .await
+        .expect("an item");
+    let token = s.full_card().await;
+    let react = json!({"messageId": message, "emoji": "👍", "action": "add"});
+    let mark = json!({"channelId": s.a, "lastReadSeq": 1});
+    let item_tail = format!("inbox/{item}/read");
+    let read_state_tail = format!("channels/{}/read-state", s.a);
+    s.w.rest(Method::PUT, &reaction_tail(message), &token, None)
+        .await
+        .expect(200);
+    assert!(
+        !s.w.tool(&token, "oort_me_react", react.clone())
+            .await
+            .is_error
+    );
+    assert!(
+        !s.w.tool(&token, "oort_me_mark_read", mark.clone())
+            .await
+            .is_error
+    );
+    s.w.rest(Method::PUT, &item_tail, &token, None)
+        .await
+        .expect(200);
+    let position = json!({"last_read_seq": 1});
+    let over = [
+        s.w.rest(Method::PUT, &reaction_tail(message), &token, None)
+            .await,
+        s.w.rest(Method::PUT, &read_state_tail, &token, Some(&position))
+            .await,
+        s.w.rest_send(&token, s.a, &message_body(Uuid::new_v4(), "다섯째"))
+            .await,
+        s.w.call(&token, "oort_me_react", react).await,
+        s.w.call(&token, "oort_me_mark_read", mark).await,
+        s.w.call(&token, "oort_me_inbox_mark_read", json!({"itemId": item}))
+            .await,
+    ];
+    for refused in &over {
+        assert_eq!(refused.status, 429, "{refused:?}");
+        assert!(refused.retry_after() >= 1);
+    }
+    s.w.get(&token, "channels").await.expect(200);
+
+    // guests: neither scope is issued
+    let guest = s.w.person("guest", "게스트").await;
+    let (ws, guest_id) = (s.w.ws, guest.id);
+    for scope in ["dev:reactions:write", "dev:read-state:write"] {
+        let refused = with_tenant_tx(&s.w.app, ws, move |conn| {
+            Box::pin(async move {
+                let card = NewDevCard {
+                    label: "게스트 도구".to_string(),
+                    tool: DevTool::Cli,
+                    scopes: [&DEV_READ_ONLY_SCOPES[..], &[scope][..]]
+                        .concat()
+                        .iter()
+                        .map(|scope| scope.to_string())
+                        .collect(),
+                    channel_ids: None,
+                    expires_in_days: 30,
+                };
+                Ok::<_, DbError>(
+                    issue_dev_card_in_tx(conn, ws, guest_id, &card, DEV_FIXED_POLICY).await?,
+                )
+            })
+        })
+        .await
+        .expect("the card transaction");
+        assert_eq!(
+            refused.err(),
+            Some(DevIssueError::RoleScopeDenied),
+            "{scope}"
+        );
+    }
+    // a member's full card works, then the member becomes a guest by a path that revokes nothing
+    let m = studio().await;
+    let target = m.w.say(m.a, m.colleague.id, "글", Say::default()).await;
+    let member = m.w.person("member", "전환될 멤버").await;
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'member')",
+    )
+    .bind(m.w.ws)
+    .bind(m.a)
+    .bind(member.id)
+    .execute(&m.w.su)
+    .await
+    .expect("join A");
+    let card = m.w.card(member.id, &DEV_SCOPES, None).await;
+    m.w.rest(Method::PUT, &reaction_tail(target), &card, None)
+        .await
+        .expect(200);
+    sqlx::query("UPDATE workspace_membership SET role = 'guest' WHERE member_id = $1")
+        .bind(member.id)
+        .execute(&m.w.su)
+        .await
+        .expect("the member becomes a guest");
+    let position = json!({"last_read_seq": 1});
+    for (method, tail, body) in [
+        (Method::DELETE, reaction_tail(target), None),
+        (
+            Method::PUT,
+            format!("channels/{}/read-state", m.a),
+            Some(&position),
+        ),
+    ] {
+        let refused = m.w.rest(method, &tail, &card, body).await;
+        assert_eq!(
+            (refused.status, refused.json()["error"]["code"].clone()),
+            (403, json!("dev_scope_denied")),
+            "{tail}"
+        );
+    }
+    let listed = tool_names(&m.w.list(&card, Era::Legacy).await.expect(200).json());
+    assert!(listed.contains("oort_me_read"), "{listed:?}");
+    for tool in [
+        "oort_me_react",
+        "oort_me_mark_read",
+        "oort_me_inbox_mark_read",
+    ] {
+        assert!(!listed.contains(tool), "{listed:?}");
+    }
+    assert_eq!(
+        reactions_on(&m.w, target).await,
+        1,
+        "the guest's call removed nothing"
+    );
 }

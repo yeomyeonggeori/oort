@@ -72,7 +72,8 @@ use momo_auth::dev_token::{
     finalize_dev_use_with_policy_in_tx, load_workspace_dev_access_policy_in_tx, required_dev_scope,
     resolve_dev_token_with_policy_in_tx, rotate_dev_refresh_with_policy_in_tx, DevIdentity,
     DevResolution, DevRotation, WorkspaceDevAccessPolicy, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
-    SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH,
+    SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE,
+    SCOPE_DEV_SEARCH,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -512,7 +513,7 @@ async fn decide(
                 ("token", token_key.as_str(), config.per_token_limit),
                 ("member", member_key.as_str(), config.per_member_limit),
             ];
-            if required_scope == SCOPE_DEV_MESSAGES_WRITE {
+            if WRITE_BUDGET_SCOPES.contains(&required_scope) {
                 axes.push(("write", write_key.as_str(), config.write_per_token_limit));
             }
             if required_scope == SCOPE_DEV_SEARCH {
@@ -588,15 +589,23 @@ async fn decide(
 
 /// The limiter key of a developer token's **send** budget (D9: 30 per window by default).
 ///
-/// One function, because two doors spend this one counter: the door itself, for
-/// `POST …/channels/{ch}/messages` (L6, in [`decide`]'s `check_many`), and the human
-/// MCP's `post` tool ([`spend_write_budget`]). The MCP row's own route scope is
-/// `dev:identity`, so [`decide`] cannot know that one of its JSON-RPC calls is a send;
+/// One function, because two doors spend this one counter: the door itself, for the rows of
+/// [`WRITE_BUDGET_SCOPES`] (L6, L10–L11, L13–L14, in [`decide`]'s `check_many`), and the human
+/// MCP's writing tools ([`spend_write_budget`]). The MCP row's own route scope is
+/// `dev:identity`, so [`decide`] cannot know that one of its JSON-RPC calls is a write;
 /// the tool spends the same key itself. Two spellings of this key would be two
 /// budgets, and a token could send 30 a window over each.
 pub(crate) fn write_budget_key(token_id: Uuid) -> String {
     format!("dev:write:{token_id}")
 }
+
+/// The scopes whose rows spend the token's one **write** budget (ADR-0216 증보 D25): a send, a
+/// reaction and a read mark share it, on REST and through the human MCP's tools alike.
+pub(crate) const WRITE_BUDGET_SCOPES: [&str; 3] = [
+    SCOPE_DEV_MESSAGES_WRITE,
+    SCOPE_DEV_REACTIONS_WRITE,
+    SCOPE_DEV_READ_STATE_WRITE,
+];
 
 /// The limiter key of a developer token's **search** budget (ADR-0216 증보 D20 · D25), spent
 /// by the door for L9 and by the human MCP's search tool — one counter, for the reason
@@ -884,6 +893,30 @@ mod tests {
                 "/v1/workspaces/{ws}/search/messages",
                 "/search/messages",
                 SCOPE_DEV_SEARCH,
+            ),
+            (
+                "PUT",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+                "/messages/m1/reactions/x",
+                SCOPE_DEV_REACTIONS_WRITE,
+            ),
+            (
+                "DELETE",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+                "/messages/m1/reactions/x",
+                SCOPE_DEV_REACTIONS_WRITE,
+            ),
+            (
+                "PUT",
+                "/v1/workspaces/{ws}/channels/{ch}/read-state",
+                "/channels/c1/read-state",
+                SCOPE_DEV_READ_STATE_WRITE,
+            ),
+            (
+                "PUT",
+                "/v1/workspaces/{ws}/inbox/{item}/read",
+                "/inbox/i1/read",
+                SCOPE_DEV_READ_STATE_WRITE,
             ),
         ];
         for (method, template, rest, scope) in rows {

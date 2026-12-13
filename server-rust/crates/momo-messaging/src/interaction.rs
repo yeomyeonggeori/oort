@@ -51,6 +51,7 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::channel_restriction::ChannelRestriction;
 use crate::identity::is_channel_member;
 use crate::message::{cent_channel, insert_message_ref_stubs, StoredMessage};
 use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
@@ -1510,6 +1511,32 @@ pub async fn set_reaction_in_tx(
 /// makes it cacheable and diffable. Swift gets the same ordering from its
 /// `ORDER BY r.message_id, r.emoji, r.member_id`.
 pub type ReactionSnapshot = BTreeMap<String, BTreeMap<String, Vec<String>>>;
+
+/// [`set_reaction_in_tx`] for a caller limited to chosen channels (ADR-0216 증보 D18 2 · D21):
+/// a message whose channel is outside the restriction — or listed but no longer joined — is
+/// [`InteractionRefused::NotFound`], the answer a message that does not exist gets, before the
+/// membership, archive and deleted checks can tell the two apart. Unrestricted, it is
+/// [`set_reaction_in_tx`] unchanged.
+pub async fn set_reaction_within_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    member_id: Uuid,
+    emoji: &str,
+    action: ReactionAction,
+    restriction: ChannelRestriction<'_>,
+) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
+    if restriction != ChannelRestriction::Unrestricted {
+        let Some(locked) = lock_message_in_tx(&mut *conn, message_id).await? else {
+            return Ok(Err(InteractionRefused::NotFound));
+        };
+        let member = is_channel_member(&mut *conn, locked.channel_id, member_id).await?;
+        if !restriction.reaches(locked.channel_id, member) {
+            return Ok(Err(InteractionRefused::NotFound));
+        }
+    }
+    set_reaction_in_tx(conn, workspace_id, message_id, member_id, emoji, action).await
+}
 
 /// Read a channel's whole reaction snapshot. Membership is the caller's gate
 /// (the route runs it inside the same transaction), matching every other

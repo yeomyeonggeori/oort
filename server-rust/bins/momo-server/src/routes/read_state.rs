@@ -19,8 +19,12 @@
 //! merge: a stale/background replay cannot push it away, and only
 //! `read_intent=explicit_open` clears it, in the same transaction.
 
+use axum::body::Body;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
+use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_messaging::{
@@ -28,6 +32,7 @@ use momo_messaging::{
     MarkUnreadWrite, ReadCursorOutcome, ReadIntent, ReadState, ReadStateProjection,
 };
 
+use crate::dev_credential::DevCredential;
 use crate::dto::{
     ReadStateDto, ReadStateListResponseDto, ReadStateRowDto, UpdateReadStateRequestDto,
 };
@@ -69,6 +74,53 @@ fn read_state_body_error(rejection: JsonRejection) -> ApiError {
         return ApiError::bad_request("read_intent must be explicit_open or background");
     }
     ApiError::new(rejection.status(), "read-state body is invalid")
+}
+
+/// The one key a developer token's read mark may carry (ADR-0216 증보 D18 5 · D23): no
+/// `read_intent` (a connection's mark is always background, so it never clears a mark the person
+/// set on purpose) and no `mark_unread_before_seq`.
+const DEV_READ_STATE_KEYS: [&str; 1] = ["last_read_seq"];
+
+/// 400 `dev_field_not_allowed` for a top-level key outside [`DEV_READ_STATE_KEYS`]. A body that is
+/// not one JSON object carries no key and is left to the handler's own decoder, which refuses it.
+fn judge_dev_read_state_body(bytes: &[u8]) -> Result<(), ApiError> {
+    let Ok(object) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(bytes)
+    else {
+        return Ok(());
+    };
+    if object
+        .keys()
+        .any(|key| !DEV_READ_STATE_KEYS.contains(&key.as_str()))
+    {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "dev_field_not_allowed",
+            "a developer token may mark read with last_read_seq only",
+        ));
+    }
+    Ok(())
+}
+
+/// `route_layer` on `PUT …/channels/{ch}/read-state` (ADR-0216 증보 L13): a developer-token body
+/// outside the allow-list is refused before the handler — nothing is moved or broadcast. A request
+/// without the marker passes unread, byte for byte.
+pub(crate) async fn dev_read_state_body_gate(request: Request, next: Next) -> Response {
+    if request.extensions().get::<DevCredential>().is_none() {
+        return next.run(request).await;
+    }
+    let (parts, body) = request.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024).await else {
+        return ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "read-state body is too large",
+        )
+        .into_response();
+    };
+    if let Err(refusal) = judge_dev_read_state_body(&bytes) {
+        return refusal.into_response();
+    }
+    next.run(Request::from_parts(parts, Body::from(bytes)))
+        .await
 }
 
 /// `GET /v1/workspaces/{ws}/read-state` — one entry per channel the caller is
@@ -116,10 +168,14 @@ pub async fn list(
 /// `mark_unread_before_seq`, when present, is validated in the same
 /// transaction against a real `message` row in this channel (D5). A future or
 /// never-issued seq is 400 and leaves the cursor untouched.
+///
+/// **A developer token (ADR-0216 증보 L13 · D23)**: only `last_read_seq` (the gate above), so its
+/// mark is background; a channel outside its restriction is the 403 a non-member gets.
 pub async fn update(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     Path((workspace, channel)): Path<(String, String)>,
+    dev_credential: Option<Extension<DevCredential>>,
     body: Result<Json<UpdateReadStateRequestDto>, JsonRejection>,
 ) -> Result<Json<ReadStateDto>, ApiError> {
     let Json(request) = match body {
@@ -128,6 +184,9 @@ pub async fn update(
     };
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, "invalid channel id")?;
+    if dev_credential.is_some_and(|Extension(credential)| !credential.allows_channel(channel_id)) {
+        return Err(ApiError::forbidden("not a member of this channel"));
+    }
     if request.last_read_seq < 0 {
         return Err(ApiError::bad_request("last_read_seq must be non-negative"));
     }

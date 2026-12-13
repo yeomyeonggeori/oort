@@ -9,6 +9,8 @@
 //! - the channel restriction (`channel_ids`) on the read, thread and send routes and on
 //!   the channel list and inbox (L3–L7),
 //! - the body allow-list and the `message.sent_via = 'dev'` stamp on a send (L6),
+//! - the channel restriction on a reaction (L10–L11), a channel's read mark (L13, with its
+//!   `last_read_seq`-only body) and one inbox item's read (L14, with today's memberships),
 //! - the refusal of an approval decision inside `routes::approvals::decide` (the second
 //!   layer behind the table's first).
 //!

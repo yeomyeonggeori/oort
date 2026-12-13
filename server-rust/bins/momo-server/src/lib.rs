@@ -1970,7 +1970,10 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/read-state",
-            put(routes::read_state::update),
+            // ADR-0216 증보 L13: a developer token's body carries `last_read_seq` only.
+            put(routes::read_state::update).route_layer(axum::middleware::from_fn(
+                routes::read_state::dev_read_state_body_gate,
+            )),
         )
         // presence heartbeat (ADR-0204 증보 3, #4018): "I have this channel on screen".
         .route(

@@ -24,6 +24,8 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PLUGIN_DIR = REPO_ROOT / "adapters/oort-plugin"
 DEFAULT_HUMAN_RS = REPO_ROOT / "server-rust/crates/momo-mcp/src/human.rs"
+# The scopes whose tools write (ADR-0216 증보 D18 table; human.rs HUMAN_SCOPE_TABLE read_only=false).
+WRITE_SCOPES = frozenset({"dev:messages:write", "dev:reactions:write", "dev:read-state:write"})
 
 REQUIRED_FILES = (
     ".claude-plugin/plugin.json",
@@ -424,7 +426,7 @@ def validate_bundle(plugin_dir: Path, human_rs: Path) -> list[str]:
                 errors.append(
                     f"skills/oort/SKILL.md tool {name} scope mismatch: skill={sk['scope']} server={srv['scope']}"
                 )
-            expected_mode = "write" if srv["scope"] == "dev:messages:write" else "read-only"
+            expected_mode = "write" if srv["scope"] in WRITE_SCOPES else "read-only"
             if sk["mode"] != expected_mode:
                 errors.append(
                     f"skills/oort/SKILL.md tool {name} mode mismatch: skill={sk['mode']} expected={expected_mode}"

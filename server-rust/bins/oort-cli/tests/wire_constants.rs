@@ -70,7 +70,16 @@ fn the_login_wire_constants_are_the_servers() {
 /// Closed-table rows the server serves (to the human MCP and REST) that no `oort` command calls
 /// yet (ADR-0216 증보 D27: their commands are a later cell). Spelled out, so the next row added to
 /// the table without a command is still red.
-const NOT_YET_A_COMMAND: [(&str, &str); 1] = [("GET", "/v1/workspaces/{ws}/search/messages")];
+const NOT_YET_A_COMMAND: [(&str, &str); 5] = [
+    ("GET", "/v1/workspaces/{ws}/search/messages"),
+    ("PUT", "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}"),
+    (
+        "DELETE",
+        "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+    ),
+    ("PUT", "/v1/workspaces/{ws}/channels/{ch}/read-state"),
+    ("PUT", "/v1/workspaces/{ws}/inbox/{item}/read"),
+];
 
 #[test]
 fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
