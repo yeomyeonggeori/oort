@@ -6,7 +6,9 @@
 --   system            github | linear
 --   kind              pr | branch | commit | issue | release (linear 는 issue 만)
 --   url               https, 호스트가 시스템별 허용 호스트(github.com · linear.app)와 정확히 같다.
---                     서버가 정규화한 값을 쓰고 CHECK 가 한 번 더 막는다(사용자 정보 · 포트 · 다른 호스트 0).
+--                     서버가 정규형(퍼센트 풀기 뒤 비예약 글자만, 점 조각 · 이중 빗금 없음, GitHub 소유자 ·
+--                     저장소는 소문자)으로 쓰고 CHECK 가 한 번 더 막는다(사용자 정보 · 포트 · 다른 호스트 · % ·
+--                     점 조각 0).
 --   attached_by_kind  human | agent — 붙인 멤버의 member.kind 와 같아야 한다(트리거).
 --   confirmed_by      확인한 사람(사람만, 트리거). 한 번 정하면 바뀌지 않는다.
 --   state             open | awaiting_review | ci_passed | ci_failed | merged | closed | deployed (NULL = 모름)
@@ -53,9 +55,11 @@ CREATE TABLE work_item_link (
   CONSTRAINT work_item_link_url_ck CHECK (
     char_length(url) <= 512
     AND (
-      (system = 'github' AND url ~ '^https://github\.com/[A-Za-z0-9._~%/-]+$')
-      OR (system = 'linear' AND url ~ '^https://linear\.app/[A-Za-z0-9._~%/-]+$')
+      (system = 'github' AND url ~ '^https://github\.com/[A-Za-z0-9._~/-]+$')
+      OR (system = 'linear' AND url ~ '^https://linear\.app/[A-Za-z0-9._~/-]+$')
     )
+    AND url !~ '//.*//'
+    AND url !~ '/\.\.?(/|$)'
   ),
   CONSTRAINT work_item_link_attached_by_kind_ck CHECK (attached_by_kind IN ('human', 'agent')),
   CONSTRAINT work_item_link_confirmed_ck CHECK (

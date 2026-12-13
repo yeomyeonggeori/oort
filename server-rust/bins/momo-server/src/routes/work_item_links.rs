@@ -145,13 +145,34 @@ pub struct ParsedLink {
     pub url: String,
 }
 
-fn segment_ok(segment: &str) -> bool {
-    !segment.is_empty()
-        && segment != "."
-        && segment != ".."
-        && segment
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-' | b'%'))
+fn hex_value(b: u8) -> Option<u8> {
+    (b as char).to_digit(16).map(|v| v as u8)
+}
+
+/// One path segment in canonical form: percent-escapes decoded first, then the decoded segment must be
+/// unreserved characters only (`A-Z a-z 0-9 . _ ~ -`) and not a dot segment. So `%2e%2e`, `%2f`,
+/// `%5c`, a stray or malformed `%` and every other escape are refused, and the stored URL never holds
+/// a `%` (the table CHECK refuses one too).
+fn canonical_segment(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = if bytes[i] == b'%' {
+            let hi = hex_value(*bytes.get(i + 1)?)?;
+            let lo = hex_value(*bytes.get(i + 2)?)?;
+            i += 3;
+            hi * 16 + lo
+        } else {
+            i += 1;
+            bytes[i - 1]
+        };
+        if !(b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-')) {
+            return None;
+        }
+        out.push(b as char);
+    }
+    (!out.is_empty() && out != "." && out != "..").then_some(out)
 }
 
 /// `https://<host>/<path>` with the host **exactly** `github.com` or `linear.app`. The query and fragment are
@@ -166,11 +187,24 @@ pub fn parse_link_url(raw: &str) -> Option<ParsedLink> {
     let rest = raw.strip_prefix("https://")?;
     let rest = rest.split(['#', '?']).next().unwrap_or("");
     let (host, path) = rest.split_once('/')?;
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    if path.contains("//") || !segments.iter().all(|s| segment_ok(s)) {
+    if path.contains("//") {
         return None;
     }
-    let (system, kind, keep) = match (host, segments.as_slice()) {
+    let mut segments = path
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(canonical_segment)
+        .collect::<Option<Vec<String>>>()?;
+    // GitHub owner and repository names (and commit hashes) are case-insensitive: store them lower-case
+    // so one object has one stored URL. Branch and tag names keep their case.
+    if host == "github.com" && segments.len() >= 4 {
+        let lower_upto = if segments[2] == "commit" { 4 } else { 2 };
+        for segment in &mut segments[..lower_upto] {
+            *segment = segment.to_ascii_lowercase();
+        }
+    }
+    let view: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let (system, kind, keep) = match (host, view.as_slice()) {
         ("github.com", [_, _, "pull", n, ..]) if n.bytes().all(|b| b.is_ascii_digit()) => {
             ("github", "pr", 4)
         }
@@ -180,7 +214,7 @@ pub fn parse_link_url(raw: &str) -> Option<ParsedLink> {
         ("github.com", [_, _, "commit", sha, ..]) if sha.bytes().all(|b| b.is_ascii_hexdigit()) => {
             ("github", "commit", 4)
         }
-        ("github.com", [_, _, "tree", _, ..]) => ("github", "branch", segments.len()),
+        ("github.com", [_, _, "tree", _, ..]) => ("github", "branch", view.len()),
         ("github.com", [_, _, "releases", "tag", _, ..]) => ("github", "release", 5),
         ("linear.app", [_, "issue", _, ..]) => ("linear", "issue", 3),
         _ => return None,
@@ -648,6 +682,60 @@ mod tests {
             "https://linear.app.evil.test/acme/issue/E-1",
         ] {
             assert_eq!(parse_link_url(bad), None, "{bad}");
+        }
+    }
+
+    /// Review r1 M4: escapes are decoded before the checks, so an encoded dot segment, slash or
+    /// backslash is refused like the literal one, and the stored URL is the one canonical form.
+    #[test]
+    fn encoded_segments_are_decoded_before_the_checks_and_stored_canonically() {
+        for bad in [
+            "https://github.com/acme/app/tree/%2e%2e",
+            "https://github.com/acme/app/tree/%2E%2E",
+            "https://github.com/acme/%2e%2e/pull/1",
+            "https://github.com/acme/app/tree/.%2e",
+            "https://github.com/acme/app/tree/%2e",
+            "https://github.com/acme/app/tree/a%2fb",
+            "https://github.com/acme/app/tree/a%2Fb",
+            "https://github.com/acme/app/tree/a%5cb",
+            "https://github.com/acme/app/tree/a%",
+            "https://github.com/acme/app/tree/a%2",
+            "https://github.com/acme/app/tree/a%zz",
+            "https://github.com/acme/app/tree/a%+1",
+            "https://github.com/acme/app/tree/a%40b",
+            "https://github.com/acme/app/tree/a%3a443",
+            "https://github.com/acme/app//pull/1",
+            "https://github.com/acme/app/tree/a\\b",
+        ] {
+            assert_eq!(parse_link_url(bad), None, "{bad}");
+        }
+        for (raw, stored) in [
+            (
+                "https://github.com/Acme/App/pull/12",
+                "https://github.com/acme/app/pull/12",
+            ),
+            (
+                "https://github.com/acme/app/pull/%31%32",
+                "https://github.com/acme/app/pull/12",
+            ),
+            (
+                "https://github.com/ACME/app/commit/ABC123",
+                "https://github.com/acme/app/commit/abc123",
+            ),
+            (
+                "https://github.com/acme/app/tree/Feat%2Dx",
+                "https://github.com/acme/app/tree/Feat-x",
+            ),
+            (
+                "https://github.com/acme/app/releases/tag/V1.2",
+                "https://github.com/acme/app/releases/tag/V1.2",
+            ),
+        ] {
+            assert_eq!(
+                parse_link_url(raw).map(|p| p.url).as_deref(),
+                Some(stored),
+                "{raw}"
+            );
         }
     }
 

@@ -501,12 +501,17 @@ async fn the_link_table_is_rls_forced_and_guards_kind_host_and_external_origin()
     .await
     .expect("positive control: a person's github.com link");
 
-    // Another host, a look-alike host, a port: CHECK refuses even with the Rust parser bypassed.
+    // Another host, a look-alike host, a port, an escape, a dot segment, a double slash: CHECK refuses
+    // even with the Rust parser bypassed.
     for url in [
         "https://github.com.evil.test/acme/app/pull/2",
         "https://evil.test/acme/app/pull/2",
         "https://github.com:443/acme/app/pull/2",
         "http://github.com/acme/app/pull/2",
+        "https://github.com/acme/app/tree/%2e%2e",
+        "https://github.com/acme/../pull/2",
+        "https://github.com/acme/app/tree/.",
+        "https://github.com/acme/app//pull/2",
     ] {
         let refused = try_app(
             &app,
