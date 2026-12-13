@@ -139,5 +139,9 @@
   "workItems.create.failed": "無法建立工作項。請再試一次。",
   "workItems.write.forbidden": "你沒有權限變更此工作項。",
   "workItems.write.closed": "此工作項已關閉。",
-  "workItems.write.failed": "無法變更。請再試一次。"
+  "workItems.write.failed": "無法變更。請再試一次。",
+  "workItems.cancelConfirm.title": "要取消此工作項嗎？",
+  "workItems.cancelConfirm.description": "已取消的工作項無法重新開啟。",
+  "workItems.cancelConfirm.keep": "保留",
+  "workItems.cancelConfirm.busy": "正在取消…"
 }

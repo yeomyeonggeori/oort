@@ -50113,6 +50113,30 @@ export const catalog: MessageCatalog = {
       "value": "어제"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "취소 중…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "취소한 업무는 다시 열 수 없어요."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "그대로 두기"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "이 업무를 취소할까요?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,

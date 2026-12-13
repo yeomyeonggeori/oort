@@ -13,6 +13,7 @@ import { useSession } from "@/app/session";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
+import { ConfirmDialog } from "@/design/ui/confirm-dialog";
 import { Input } from "@/design/ui/input";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
@@ -43,9 +44,11 @@ function useWrite(workspaceId: string, number: number) {
   const client = useQueryClient();
   const busy = useRef(false);
   const [failure, setFailure] = useState<PlainMessageKey | null>(null);
+  const [pending, setPending] = useState(false);
   const run = async (call: () => Promise<unknown>, done: () => void) => {
     if (busy.current) return;
     busy.current = true;
+    setPending(true);
     setFailure(null);
     try {
       await call();
@@ -56,9 +59,10 @@ function useWrite(workspaceId: string, number: number) {
       setFailure(writeFailureKey(error, "workItems.write.failed"));
     } finally {
       busy.current = false;
+      setPending(false);
     }
   };
-  return { failure, run, clear: () => setFailure(null) };
+  return { failure, pending, run, clear: () => setFailure(null) };
 }
 
 function Notice({ offline, failure }: { offline: boolean; failure: PlainMessageKey | null }) {
@@ -77,7 +81,10 @@ function useOpen(props: MenuProps) {
   return [open, set] as const;
 }
 
-/** 상태 메뉴(W9): 예정 · 진행 중 · 완료 + 구분선 아래 위험한 줄 「취소하기」, 숫자 키 1 · 2 · 3. */
+/**
+ * 상태 메뉴(W9): 예정 · 진행 중 · 완료 + 구분선 아래 위험한 줄 「취소하기」, 숫자 키 1 · 2 · 3.
+ * 「완료」는 한 번에 닫고, 「취소하기」만 공용 확인 창을 거친다(되열기가 없는 위험한 행동 — 디자인 시스템 「위험한 행동은 확인」).
+ */
 export function WorkItemStatusMenu(props: MenuProps) {
   const { item } = props;
   const formatMessage = useFormatMessage();
@@ -85,7 +92,14 @@ export function WorkItemStatusMenu(props: MenuProps) {
   const { rights, workspaceId } = useRights(item);
   const write = useWrite(workspaceId, item.number);
   const [open, setOpen] = useOpen(props);
+  const [confirming, setConfirming] = useState(false);
+  const cancelWrite = useWrite(workspaceId, item.number);
   const n = item.number;
+  const askCancel = () => {
+    if (!rights.cancel || offline) return;
+    setOpen(false);
+    setConfirming(true);
+  };
   const move = (s: "planned" | "in_progress") => () => updateWorkItem(workspaceId, n, { openStatus: s });
   const rows = [
     { id: "planned", label: "workItems.group.planned", Icon: Circle, digit: "1", ok: rights.move && WORK_ITEM_EDIT_ENABLED, call: move("planned") },
@@ -118,12 +132,27 @@ export function WorkItemStatusMenu(props: MenuProps) {
         ))}
         {!offline && <DropdownMenuSeparator />}
         {!offline && (
-          <DropdownMenuItem tone="danger" disabled={!rights.cancel} onSelect={(e) => (e.preventDefault(), pick(rights.cancel, false, () => closeWorkItem(workspaceId, n, "cancelled")))} data-testid="work-item-status-cancel">
+          <DropdownMenuItem tone="danger" disabled={!rights.cancel} onSelect={(e) => (e.preventDefault(), askCancel())} data-testid="work-item-status-cancel">
             <CircleX aria-hidden className="size-4" />
             {formatMessage("workItems.status.cancel")}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={(next) => (setConfirming(next), cancelWrite.clear())}
+        tone="destructive"
+        title={formatMessage("workItems.cancelConfirm.title")}
+        description={formatMessage("workItems.cancelConfirm.description")}
+        confirmLabel={formatMessage("workItems.status.cancel")}
+        busyLabel={formatMessage("workItems.cancelConfirm.busy")}
+        cancelLabel={formatMessage("workItems.cancelConfirm.keep")}
+        busy={cancelWrite.pending}
+        error={cancelWrite.failure ? formatMessage(cancelWrite.failure) : null}
+        lockedReason={offline ? formatMessage("workItems.offline.writeLater") : undefined}
+        onConfirm={() => void (rights.cancel && !offline && cancelWrite.run(() => closeWorkItem(workspaceId, n, "cancelled"), () => setConfirming(false)))}
+        testId="work-item-cancel-confirm"
+      />
     </DropdownMenu>
   );
 }

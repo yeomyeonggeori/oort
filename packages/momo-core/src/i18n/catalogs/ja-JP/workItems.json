@@ -139,5 +139,9 @@
   "workItems.create.failed": "業務を作成できませんでした。もう一度お試しください。",
   "workItems.write.forbidden": "この業務を変更する権限がありません。",
   "workItems.write.closed": "この業務はすでに閉じています。",
-  "workItems.write.failed": "変更できませんでした。もう一度お試しください。"
+  "workItems.write.failed": "変更できませんでした。もう一度お試しください。",
+  "workItems.cancelConfirm.title": "この業務を取り消しますか？",
+  "workItems.cancelConfirm.description": "取り消した業務は再び開けません。",
+  "workItems.cancelConfirm.keep": "そのままにする",
+  "workItems.cancelConfirm.busy": "取り消し中…"
 }

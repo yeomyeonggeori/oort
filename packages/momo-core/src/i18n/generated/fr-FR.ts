@@ -9286,6 +9286,30 @@ export const catalog: MessageCatalog = {
       "value": "Hier"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Annulation…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "Un travail annulé ne peut pas être rouvert."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Conserver"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "Annuler ce travail ?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,

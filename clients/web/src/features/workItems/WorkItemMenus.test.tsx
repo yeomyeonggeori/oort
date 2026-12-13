@@ -73,7 +73,7 @@ describe("상태 메뉴 (#7272)", () => {
     expect(screen.queryByTestId("work-item-menu-error")).toBeNull();
   });
 
-  it("담당은 완료(3), 관리자는 취소하기 — 줄마다 아이콘, 취소하기는 구분선 아래 맨 끝", async () => {
+  it("담당은 완료(3), 관리자는 취소하기 — 줄마다 아이콘, 취소하기는 구분선 아래 맨 끝이고 확인 창을 거친다", async () => {
     env.me = "as";
     api.close.mockResolvedValue(null);
     status(item());
@@ -86,7 +86,24 @@ describe("상태 메뉴 (#7272)", () => {
     expect(items.at(-1)).toBe(row("cancel"));
     expect(items.every((el) => el.querySelector("svg") !== null)).toBe(true);
     await act(async () => void fireEvent.click(row("cancel")));
+    expect(api.close).toHaveBeenCalledTimes(1);
+    const confirm = await screen.findByTestId("work-item-cancel-confirm");
+    expect(confirm.getAttribute("role")).toBe("alertdialog");
+    expect(document.activeElement).toBe(screen.getByTestId("work-item-cancel-confirm-cancel"));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 550))));
+    await act(async () => void fireEvent.click(screen.getByTestId("work-item-cancel-confirm-confirm")));
     expect(api.close).toHaveBeenLastCalledWith("ws", 7, "cancelled");
+    expect(api.close).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("work-item-cancel-confirm")).toBeNull();
+  });
+
+  it("취소 확인 창에서 「그대로 두기」를 누르면 닫히지 않는다", async () => {
+    env.me = "boss";
+    status(item());
+    await act(async () => void fireEvent.click(row("cancel")));
+    fireEvent.click(await screen.findByTestId("work-item-cancel-confirm-cancel"));
+    expect(screen.queryByTestId("work-item-cancel-confirm")).toBeNull();
+    expect(api.close).not.toHaveBeenCalled();
   });
 
   it("서버가 거절하면 메뉴 머리에 이유 한 줄", async () => {

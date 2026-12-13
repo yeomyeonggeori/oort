@@ -8741,6 +8741,30 @@ export const catalog: MessageCatalog = {
       "value": "昨天"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "正在取消…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "已取消的工作项无法重新打开。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "保留"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "要取消此工作项吗？"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,

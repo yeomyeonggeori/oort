@@ -139,5 +139,9 @@
   "workItems.create.failed": "Couldn't create the work item. Try again.",
   "workItems.write.forbidden": "You don't have permission to change this work item.",
   "workItems.write.closed": "This work item is already closed.",
-  "workItems.write.failed": "Couldn't make the change. Try again."
+  "workItems.write.failed": "Couldn't make the change. Try again.",
+  "workItems.cancelConfirm.title": "Cancel this work item?",
+  "workItems.cancelConfirm.description": "A cancelled work item can't be reopened.",
+  "workItems.cancelConfirm.keep": "Keep it",
+  "workItems.cancelConfirm.busy": "Cancelling…"
 }

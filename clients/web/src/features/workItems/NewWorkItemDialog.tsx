@@ -52,11 +52,16 @@ export function NewWorkItemDialog() {
   const [pending, setPending] = useState(false);
   // 요청 하나 = 열쇠 하나: 그 요청이 끝나기 전의 두 번째 ⌘↵ · 클릭은 같은 열쇠라 보내지 않는다(서버 계약에 요청 키 칸이 생기면 이 값을 싣는다).
   const inFlight = useRef<string | null>(null);
+  // 요청이 서버에 가 있는 동안 참. 창을 닫았다 열어도 이 동안은 열쇠를 풀지 않는다(같은 업무가 둘 생기지 않게).
+  const outstanding = useRef(false);
+  // 창이 열리고 닫힐 때마다 하나씩: 앞 창에서 보낸 요청의 결과가 새 창을 닫거나 이유를 띄우지 않게 비교한다.
+  const generation = useRef(0);
 
   useEffect(() => {
+    generation.current += 1;
     if (open) return;
-    // 닫으면 열쇠도 푼다: 고치기 실패로 쥐고 있던 열쇠가 다음 창의 ⌘↵를 막지 않게.
-    inFlight.current = null;
+    // 닫으면 고치기 실패로 쥐고 있던 열쇠를 푼다 — 요청이 아직 가 있으면 그 요청이 끝날 때 푼다.
+    if (!outstanding.current) inFlight.current = null;
     setTitle("");
     setDescription("");
     setDue("");
@@ -80,6 +85,9 @@ export function NewWorkItemDialog() {
   const submit = async () => {
     if (!ready || inFlight.current !== null || channelId === null) return;
     inFlight.current = crypto.randomUUID();
+    outstanding.current = true;
+    const sent = generation.current;
+    const stale = () => generation.current !== sent;
     setPending(true);
     setFailure(null);
     try {
@@ -89,15 +97,16 @@ export function NewWorkItemDialog() {
       const patch = { ...(description.trim() ? { description: description.trim() } : {}), ...(due ? { dueDate: due } : {}), ...(status !== "planned" ? { openStatus: status } : {}) };
       if (made && WORK_ITEM_EDIT_ENABLED && Object.keys(patch).length > 0) {
         // 만들기는 이미 됐다: 고치기가 실패해도 열쇠를 쥔 채 이유만 보인다(다시 눌러 둘째 업무가 생기지 않게).
-        const fixed = await updateWorkItem(workspaceId, made.number, patch).then(() => true, (error: unknown) => (setFailure(writeFailureKey(error, "workItems.write.failed")), false));
-        if (!fixed) return;
+        const fixed = await updateWorkItem(workspaceId, made.number, patch).then(() => true, (error: unknown) => (stale() || setFailure(writeFailureKey(error, "workItems.write.failed")), false));
+        if (!fixed && !stale()) return;
       }
       inFlight.current = null;
-      close();
+      if (!stale()) close();
     } catch (error) {
-      setFailure(writeFailureKey(error, "workItems.create.failed"));
+      if (!stale()) setFailure(writeFailureKey(error, "workItems.create.failed"));
       inFlight.current = null;
     } finally {
+      outstanding.current = false;
       setPending(false);
     }
   };

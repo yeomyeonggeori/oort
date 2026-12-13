@@ -3,7 +3,7 @@
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useSearchParams } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, type RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -39,7 +39,8 @@ afterEach(() => {
 const seen = { search: "" };
 function Probe() {
   seen.search = useLocation().search;
-  return null;
+  const [, setParams] = useSearchParams();
+  return createElement("button", { type: "button", onClick: () => setParams({ compose: "1", channel: "c2" }) }, "reopen");
 }
 function mount(entry: string) {
   const client = new QueryClient();
@@ -58,12 +59,12 @@ describe("새 업무 창 (#7272)", () => {
     expect(screen.getByTestId("new-work-item-channel").textContent).toContain("product");
     expect(screen.getByTestId("new-work-item-status").textContent).toBe("Planned");
     expect(document.activeElement).toBe(title());
-    fireEvent.change(title(), { target: { value: "  1월 공지  " } });
+    fireEvent.change(title(), { target: { value: "  업무 하나  " } });
     cmdEnter();
     cmdEnter();
     fireEvent.click(screen.getByTestId("new-work-item-submit"));
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith("ws", { title: "1월 공지", homeChannelId: "c1" });
+    expect(create).toHaveBeenCalledWith("ws", { title: "업무 하나", homeChannelId: "c1" });
     await act(async () => finish(null));
     expect(has("compose")).toBe(false);
     expect(has("channel")).toBe(false);
@@ -100,6 +101,26 @@ describe("새 업무 창 (#7272)", () => {
     env.member = "OTHER";
     mount("/work?compose=1");
     expect(screen.getByTestId("new-work-item-channel").textContent).toBe("Channel");
+  });
+
+  it("만드는 중에 창을 닫았다 열어도 같은 업무가 둘 생기지 않고, 앞 요청의 끝이 새 창을 닫지 않는다", async () => {
+    let finish: (v: unknown) => void = () => {};
+    create.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    mount("/work?compose=1&channel=c2");
+    fireEvent.change(title(), { target: { value: "first" } });
+    cmdEnter();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "reopen" }));
+    fireEvent.change(title(), { target: { value: "second" } });
+    cmdEnter();
+    expect(create).toHaveBeenCalledTimes(1);
+    await act(async () => finish(null));
+    expect(has("compose")).toBe(true);
+    expect((title() as HTMLInputElement).value).toBe("second");
+    create.mockResolvedValueOnce(null);
+    await act(async () => void cmdEnter());
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenLastCalledWith("ws", { title: "second", homeChannelId: "c2" });
   });
 
   it("연결이 없으면 만들기 자리에 「연결되면 할 수 있어요」이고 ⌘↵도 보내지 않는다", () => {

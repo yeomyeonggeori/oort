@@ -6596,6 +6596,10 @@ export const messageKeys = [
   "workItems.activity.thisWeek",
   "workItems.activity.withoutWorkItem",
   "workItems.activity.yesterday",
+  "workItems.cancelConfirm.busy",
+  "workItems.cancelConfirm.description",
+  "workItems.cancelConfirm.keep",
+  "workItems.cancelConfirm.title",
   "workItems.card.approvalAsk",
   "workItems.card.approve",
   "workItems.card.reject",
@@ -15923,6 +15927,10 @@ export const argumentSpecs = {
   "workItems.activity.thisWeek": {},
   "workItems.activity.withoutWorkItem": {},
   "workItems.activity.yesterday": {},
+  "workItems.cancelConfirm.busy": {},
+  "workItems.cancelConfirm.description": {},
+  "workItems.cancelConfirm.keep": {},
+  "workItems.cancelConfirm.title": {},
   "workItems.card.approvalAsk": {
     "agent": "string",
     "josa": "string"
@@ -22932,6 +22940,10 @@ export interface MessageArgs {
   "workItems.activity.thisWeek": Record<string, never>;
   "workItems.activity.withoutWorkItem": Record<string, never>;
   "workItems.activity.yesterday": Record<string, never>;
+  "workItems.cancelConfirm.busy": Record<string, never>;
+  "workItems.cancelConfirm.description": Record<string, never>;
+  "workItems.cancelConfirm.keep": Record<string, never>;
+  "workItems.cancelConfirm.title": Record<string, never>;
   "workItems.card.approvalAsk": { agent: string; josa: string };
   "workItems.card.approve": Record<string, never>;
   "workItems.card.reject": Record<string, never>;
