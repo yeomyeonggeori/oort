@@ -1765,6 +1765,90 @@ async fn an_agent_edit_keeps_its_markers_and_a_persons_writes_no_row() {
     assert_eq!(rows, 0);
 }
 
+/// ADR-0226 증보 E2 (#7232) — the doors where an agent writes a body without the pair check keep a
+/// marker as plain text: the write stands, the body is stored as sent and no reference row is written.
+/// Search reads the marker as 「[참조]」, so `ref:1` finds nothing (E4 · I12).
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn the_doors_without_the_pair_check_keep_a_marker_as_text() {
+    let w = world().await;
+    let (_, run, handle) = mentioned_run(&w).await;
+    let (a, b) = (Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let rest = format!("momo_agent_v1.{}.{a}{b}", w.ws);
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), ARRAY['messages:write']::text[], 'ref-7232')",
+    )
+    .bind(w.ws)
+    .bind(w.agent.id)
+    .bind(&rest)
+    .execute(&w.su)
+    .await
+    .expect("agent bearer");
+    let url = format!(
+        "{}/v1/workspaces/{}/channels/{}/messages",
+        w.base, w.ws, w.side
+    );
+    let sent = w.http.post(url).bearer_auth(&rest);
+    let sent = sent.json(&json!({"clientMsgId": Uuid::new_v4(), "body": "{{ref:1}} 7232-rest"}));
+    assert_eq!(
+        sent.send().await.expect("send").status().as_u16(),
+        201,
+        "REST send"
+    );
+    let suggest = json!({"handle": handle, "clientMsgId": Uuid::new_v4(), "commandId": "ai.connect",
+        "args": {"harness": "claude"}, "body": "{{ref:1}} 7232-card"});
+    let (status, answer) = call(&w, &w.agent.bearer, "oort_card_suggest", suggest).await;
+    assert_eq!(status, 200, "card suggestion: {answer}");
+    let done =
+        json!({"leaseHandle": handle, "status": "succeeded", "body": "{{ref:1}} 7232-final"});
+    let (status, answer) = call(&w, &w.agent.bearer, "oort_run_complete", done).await;
+    assert_eq!(status, 200, "run answer: {answer}");
+    for door in ["rest", "card", "final"] {
+        let body = format!("{{{{ref:1}}}} 7232-{door}");
+        let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+            "SELECT m.id, (SELECT count(*) FROM message_ref r WHERE r.message_id = m.id) \
+               FROM message m WHERE m.workspace_id=$1 AND m.author_member_id=$2 AND m.body=$3",
+        )
+        .bind(w.ws)
+        .bind(w.agent.id)
+        .bind(&body)
+        .fetch_all(&w.su)
+        .await
+        .expect("door message");
+        assert_eq!(rows.len(), 1, "{door}: one message, its body as sent");
+        assert_eq!(rows[0].1, 0, "{door}: no reference row");
+    }
+    assert_eq!(refs_of_run(&w.su, w.ws, run).await, 0);
+    let search = |q: &str| {
+        let url = format!("{}/v1/workspaces/{}/search/messages", w.base, w.ws);
+        let request = w.http.get(url).bearer_auth(&w.human_jwt).query(&[("q", q)]);
+        async move {
+            request
+                .send()
+                .await
+                .expect("search")
+                .json::<Value>()
+                .await
+                .expect("hits")
+        }
+    };
+    let hits = search("7232-rest").await;
+    assert_eq!(hits["hits"][0]["snippet"], "[참조] 7232-rest", "{hits}");
+    // A paired marker is not resolved either: no word of its target reaches the snippet.
+    let target = say(&w, w.channel, "7232-TARGET-본문", None).await;
+    let picks = json!([{"kind": "message", "id": target}]);
+    let (refused, answer, _) = post_refs(&w, w.side, "{{ref:1}} 7232-picked", picks).await;
+    assert!(!refused, "{answer}");
+    let hits = search("7232-picked").await;
+    assert_eq!(hits["hits"][0]["snippet"], "[참조] 7232-picked", "{hits}");
+    assert_eq!(
+        search("ref:1").await["hits"],
+        json!([]),
+        "a marker is not searchable"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // D2 · I1 ① · RLS — the table's own rules
 // ---------------------------------------------------------------------------
