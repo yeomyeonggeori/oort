@@ -12,8 +12,11 @@
 //!   minted by another query is a 400.
 //! * **`activity` is the server's, per viewer.** `approval` = a pending, unexpired approval card of a run
 //!   bound to the item, raised in a channel the viewer sits in, on a run in a channel the viewer sits in;
-//!   else `working` = a run bound to the item that the viewer can see holds a live job lease; else `none`.
-//!   A closed item is `none`. A run or card the viewer cannot see lights nothing (H6 M4).
+//!   else `working` = an unfinished run bound to the item in a channel the viewer sits in (ADR-0222 증보
+//!   H6); else `none`. A closed item is `none`. A run or card the viewer cannot see lights nothing (H6 M4).
+//! * **Who closed it, and when, only to those who own it.** On a row the viewer neither is assigned to
+//!   nor registered, `closedAtMs` and `closedByMemberId` are left out unless the viewer is a workspace
+//!   admin (H8 — no per-person close counts or times rebuilt from the done group).
 //! * **Counts by state, never by person.** `counts.open` · `counts.done` use the same filters; when the team
 //!   view is filtered to someone else's assignee the done count is left out and the done group is refused
 //!   (H8 M6 — who closed how many is not handed out).
@@ -57,9 +60,6 @@ const ACTIVITY: &str = "(CASE WHEN w.state <> 'open' THEN 'none' \
     WHEN EXISTS (SELECT 1 FROM agent_run r \
         JOIN membership rm ON rm.workspace_id = r.workspace_id AND rm.channel_id = r.channel_id \
          AND rm.member_id = $2 AND rm.left_at IS NULL \
-        JOIN outbox o ON o.workspace_id = r.workspace_id AND o.kind = 'agent_job' \
-         AND o.status IN ('pending', 'processing') AND o.lease_owner IS NOT NULL \
-         AND o.lease_expires_at > now() AND lower(o.payload->>'run_id') = lower(r.id::text) \
        WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id \
          AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused')) THEN 'working' \
     ELSE 'none' END)";
@@ -226,9 +226,18 @@ pub(crate) async fn list_in_tx(
         .bind(limit + 1)
         .fetch_all(&mut *conn)
         .await?;
+    // Who closed it and when are handed to the assignee, the creator (등록한 사람) and a workspace
+    // admin only, so a done group cannot be regrouped into per-person close counts and times (H8).
+    let admin = momo_auth::active_workspace_role(conn, workspace_id, viewer)
+        .await?
+        .is_some_and(|role| role.is_admin());
     let mut page = Vec::with_capacity(rows.len());
     for row in &rows {
-        let item = <ItemRow as sqlx::FromRow<_>>::from_row(row)?;
+        let mut item = <ItemRow as sqlx::FromRow<_>>::from_row(row)?;
+        if !(admin || item.5 == viewer || item.9 == viewer) {
+            item.11 = None;
+            item.12 = None;
+        }
         page.push((item, row.try_get::<String, _>("activity")?));
     }
     let count_sql = format!(

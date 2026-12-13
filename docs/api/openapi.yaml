@@ -4836,7 +4836,9 @@ paths:
         runs and approval cards in channels the caller is a member of. `counts`
         are by state only, in the same scope; when the team view is filtered to
         another person's assignee the done count is left out and `group=done` is
-        a 400.
+        a 400. On a list row the caller is neither assigned to nor registered,
+        `closedAtMs` and `closedByMemberId` are left out unless the caller is a
+        workspace admin.
       security:
         - bearerAuth: []
       parameters:
@@ -24583,8 +24585,9 @@ components:
           description: >
             List rows only (#7266, ADR-0222 증보 H6). `approval` while a pending card of a
             run bound to the item waits in a channel the caller is in, on a run in a
-            channel the caller is in; else `working` while such a run holds a live job
-            lease; else `none`. A closed item is `none`.
+            channel the caller is in; else `working` while an unfinished run bound to
+            the item is in a channel the caller is in; else `none`. A closed item is
+            `none`.
     WorkItemPendingHandoff:
       type: object
       description: >
