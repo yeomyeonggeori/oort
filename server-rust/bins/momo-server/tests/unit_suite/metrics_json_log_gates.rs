@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::{ConnectInfo, State};
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, VARY};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use momo_db::{HeartbeatStatus, WorkerHeartbeatRow, WorkerService};
 use momo_server::config::{
@@ -32,7 +32,7 @@ use momo_server::routes::metrics::{
     METRICS_CONTENT_TYPE, STATUS_CLASSES,
 };
 use momo_server::routes::status::{
-    evaluate_installation_status, StatusProbeInputs, STATUS_TOKEN_HEADER,
+    evaluate_installation_status, status, StatusProbeInputs, STATUS_TOKEN_HEADER,
 };
 use momo_server::scheduler::SchedulerHealthSnapshot;
 use momo_server::{build_app, AppState};
@@ -263,6 +263,7 @@ async fn metrics_open_only_with_the_operator_status_token() {
     assert_eq!(headers.get(CONTENT_TYPE).unwrap(), METRICS_CONTENT_TYPE);
     assert!(body.contains("oort_build_info{version=\"0.1.48-test\"} 1"), "{body}");
     assert!(body.contains("oort_service_up{service=\"database\"} 0"), "{body}");
+    assert_eq!(headers.get(VARY).unwrap(), "X-Oort-Status-Token, Authorization");
 
     // Failed attempts spend the per-IP budget (limit 3): the 4th from one address is 429, and
     // then even the right token waits.
@@ -276,6 +277,52 @@ async fn metrics_open_only_with_the_operator_status_token() {
     let mut good = HeaderMap::new();
     good.insert(STATUS_TOKEN_HEADER, HeaderValue::from_static(VALID_STATUS_TOKEN));
     let response = metrics(State(state), good, ext(ip)).await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        response.headers().get(VARY).unwrap(),
+        "X-Oort-Status-Token, Authorization"
+    );
+}
+
+fn status_settings_with_metrics() -> StatusSettings {
+    StatusSettings {
+        enabled: true,
+        ..metrics_settings(Some(VALID_STATUS_TOKEN))
+    }
+}
+
+fn wrong_status_token() -> HeaderMap {
+    let mut wrong = HeaderMap::new();
+    wrong.insert(
+        STATUS_TOKEN_HEADER,
+        HeaderValue::from_static("mTk9xP2mQ7wL4vR8nB3cF6hJ1kD5zY0aE9uW2qM4rY"),
+    );
+    wrong
+}
+
+#[tokio::test]
+async fn metrics_and_status_share_one_failed_token_budget_per_ip() {
+    // /metrics spends the whole budget (limit 3) → /v1/status with a token is 429 at once.
+    let state = state_with(status_settings_with_metrics());
+    let ip = [10, 2, 0, 1];
+    for _ in 0..3 {
+        let response = metrics(State(state.clone()), wrong_status_token(), ext(ip)).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let response = status(State(state.clone()), wrong_status_token(), ext(ip)).await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    // Positive control: another address is not blocked.
+    let response = status(State(state), wrong_status_token(), ext([10, 2, 0, 2])).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    // The other way: /v1/status spends it → /metrics is 429 at once.
+    let state = state_with(status_settings_with_metrics());
+    let ip = [10, 2, 1, 1];
+    for _ in 0..3 {
+        let response = status(State(state.clone()), wrong_status_token(), ext(ip)).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let response = metrics(State(state), wrong_status_token(), ext(ip)).await;
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
 }
 

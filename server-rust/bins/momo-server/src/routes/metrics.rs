@@ -27,7 +27,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{ConnectInfo, MatchedPath, Request, State};
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, VARY};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -505,6 +505,9 @@ pub fn operator_token_presented(state: &AppState, headers: &HeaderMap) -> bool {
     }
 }
 
+/// Same `Vary` as `/v1/status` (the answer depends on the token and on any `Authorization`).
+const METRICS_VARY: &str = "X-Oort-Status-Token, Authorization";
+
 /// `GET /metrics` — Prometheus text for the installation operator.
 pub async fn metrics(
     State(state): State<AppState>,
@@ -529,9 +532,9 @@ pub async fn metrics(
             window,
         ) {
             let mut response = too_many_requests(retry_after);
-            response
-                .headers_mut()
-                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            let headers = response.headers_mut();
+            headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            headers.insert(VARY, HeaderValue::from_static(METRICS_VARY));
             return response;
         }
     }
@@ -551,6 +554,7 @@ pub async fn metrics(
         [
             (CONTENT_TYPE, HeaderValue::from_static(METRICS_CONTENT_TYPE)),
             (CACHE_CONTROL, HeaderValue::from_static("no-store")),
+            (VARY, HeaderValue::from_static(METRICS_VARY)),
         ],
         body,
     )
