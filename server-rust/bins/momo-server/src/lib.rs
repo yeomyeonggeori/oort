@@ -1120,9 +1120,12 @@ pub fn build_app(state: AppState) -> Router {
         )
         // ADR-0218 §8 (#4941): the team image model. Availability first (it reads the team key to
         // say which company a photo would go to), then the one route that sends a photo.
+        // #7223: each read asks the agent-worker's door, so it is budgeted per member ahead of the
+        // handler (`RATE_LIMIT_PHOTO_MODEL_PER_MEMBER`, default 30/60s).
         .route(
             "/v1/workspaces/{ws}/expressions/photo-model",
-            get(routes::expression_photo::availability),
+            get(routes::expression_photo::availability)
+                .route_layer(member_write(rate_limit::MemberWrite::PhotoModel)),
         )
         // The list is chained after the layers, so neither the start budget nor the body limit
         // covers it: a read is never counted (ADR-0218 §9 I1, #4992).
