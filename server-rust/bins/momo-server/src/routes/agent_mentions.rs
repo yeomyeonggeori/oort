@@ -2614,6 +2614,30 @@ async fn paused(
 /// a hosted runtime must have an active connection confirmed by the agent's owner, and a
 /// `hosted_dial_in` agent without any live connection is never invocable.
 pub(crate) fn dm_admission_invocable(agent: &MentionCandidate, send: &MentionSend<'_>) -> bool {
+    // #7075 (R87): a member's own connection is not offered into a DM while the workspace's
+    // member registration switch is off — the switch the mention pass reads.
+    if agent.personal_external.is_some()
+        && !momo_settings::member_personal_hosted_connections_enabled(Some(
+            &agent.workspace_settings,
+        ))
+    {
+        return false;
+    }
+    // #7098 (ADR-0162 증보 13 PX2): a member's own connection is offered into a DM only at
+    // its owner's request — the owner arm of the one personal-connection predicate. The
+    // registration switch was read just above, so it is passed as on here.
+    if let Some(personal) = agent.personal_external.as_ref() {
+        let owner_requests = teammate_call::teammate_route(
+            personal,
+            true,
+            send.author_member_id,
+            send.author_is_human && !send.author_is_agent,
+            false,
+        ) == TeammateRoute::Owner;
+        if !owner_requests {
+            return false;
+        }
+    }
     if agent.hosted_active_connection_id.is_some() && !agent.hosted_confirmed_by_owner {
         return false;
     }
@@ -3670,5 +3694,32 @@ mod tests {
             &claude_sub,
             &send_claude_off(owner)
         ));
+
+        // #7075 (R87): a member's own external connection is offered to its owner only while
+        // the workspace's member registration switch is on; off (or absent) refuses it.
+        let mut own = hosted.clone();
+        own.personal_external = Some(momo_agent::teammate_call::PersonalExternal {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            owner_standing: true,
+            channel_value: None,
+        });
+        own.workspace_settings = serde_json::json!({"member_personal_hosted_connections": true});
+        assert!(dm_admission_invocable(&own, &send_for(owner)));
+        // #7098: switch on, but only its owner may offer it — never another member.
+        assert!(!dm_admission_invocable(&own, &send_for(stranger)));
+        // #7098: an owner who left or became a guest cannot offer it either (T6).
+        let mut away = own.clone();
+        away.personal_external.as_mut().unwrap().owner_standing = false;
+        assert!(!dm_admission_invocable(&away, &send_for(owner)));
+        for off in [
+            serde_json::json!({}),
+            serde_json::json!({"member_personal_hosted_connections": false}),
+        ] {
+            own.workspace_settings = off;
+            assert!(!dm_admission_invocable(&own, &send_for(owner)));
+        }
+        // A team connection does not read the switch.
+        assert!(dm_admission_invocable(&hosted, &send_for(owner)));
     }
 }

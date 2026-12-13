@@ -4,7 +4,8 @@
 >
 > **This document is the product.** An agent working on the **user's own
 > machine**, under the **user's own instruction**, reads this file and brings
-> oort up without a human at the terminal. The human opens a browser.
+> oort up without a human at the terminal, except one line: the human reads
+> the owner password in their own terminal (§2.6). The human opens a browser.
 >
 > Readers of this playbook are operators, not a particular product. Example
 > harnesses (a list, not a dependency): Claude Code, Codex, Grok Bot, any
@@ -245,8 +246,9 @@ COMPOSE_PROJECT_NAME=oort-local \
 **Do not regenerate secrets** if the file already exists — a migrated DB will
 not match new passwords. A second run reprints the file location only.
 
-Never `cat` or `grep` the env file to stdout. Read a single key in the shell
-when login needs it, and keep the value in a variable.
+Never `cat` or `grep` the env file to stdout. Read a single non-secret key
+(a port) in the shell when a command needs it, and keep it in a variable.
+Secret values, the owner password among them, stay with the human (§2.6).
 
 **Gate:**
 
@@ -314,12 +316,42 @@ Open the URL the generator printed — default **`http://localhost:<MOMO_WEB_POR
 |---|---|
 | **Server address** (optional) | **Leave empty.** The page already came from this server. |
 | **Email** (required) | The address the generator printed (default `owner@oort.local`) |
-| **Password** (required) | `MOMO_INITIAL_OWNER_PASSWORD` in `infra/rust/local.secrets.env`. Read the file; do not print the value to chat. |
+| **Password** (required) | `MOMO_INITIAL_OWNER_PASSWORD` in `infra/rust/local.secrets.env`. **The agent does not read this value from the file** — the human reads it in their own terminal (below). |
 
 There is no workspace field until you expand **Log in to another workspace**.
 Skip that on a first self-host.
 
-**Headless operator gate** (do not print the token or password):
+**Secret values stay with the human.** The agent does not read a secret
+value (password, key, token) out of a `*.secrets.env` file — no read or
+`cat` of the file, and no `grep` or `awk` that prints or loads a secret; a
+harness may refuse that read outright. Non-secret keys such as
+`MOMO_WEB_PORT` are still read by name in later blocks. The agent works
+from key names and presence: the §2.5 doctor row `env.required_keys` passes
+only when the generator keys are there (the password key, or in a claim env
+the claim key) and prints no value. Hand the human two lines and wait:
+
+- To see the password: in **their own terminal**, outside the agent session.
+  A harness may add the output of a `!` line to the conversation, so this
+  one is never a `!` line.
+
+  ```sh
+  grep '^MOMO_INITIAL_OWNER_PASSWORD=' infra/rust/local.secrets.env
+  ```
+
+- To let the agent go on without the value: in the agent session as a `!`
+  line (harnesses with a `!` shell prefix; elsewhere, their own terminal).
+  It prints only a count.
+
+  ```
+  ! grep -c '^MOMO_INITIAL_OWNER_PASSWORD=' infra/rust/local.secrets.env
+  ```
+
+  `1` → the human logs in with that value and the agent continues. `0` →
+  a claim env (§3.3.5) or not a generator env; stop and say which.
+
+**Headless operator gate** (the human runs it in their own terminal — it
+loads the password, so the agent does not run it; it prints only the HTTP
+status, never the token or password):
 
 ```sh
 ENV_FILE=infra/rust/local.secrets.env
@@ -330,10 +362,12 @@ code=$(curl -sS -o /tmp/oort-login.body -w '%{http_code}' \
   -d "{\"email\":\"owner@oort.local\",\"password\":\"${OWNER_PASSWORD}\"}" \
   "http://127.0.0.1:${WEB_PORT}/v1/auth/login")
 unset OWNER_PASSWORD
+echo "login HTTP $code"
 test "$code" = 200
 ```
 
-**Gate:** HTTP 200 and the body has `accessToken`. Discard the body. Channel
+**Gate:** HTTP 200 — the human says the number. The body holds
+`accessToken`: discard it unread. Channel
 list after a browser login: `agent-lab` and `general`.
 
 Claim login (`/claim/<token>`) is §3.3.5, not this section.
@@ -1572,8 +1606,8 @@ chmod 600 "$ENV_FILE"
 oort_compose up -d
 ```
 
-**Gate:** `oort_compose exec api env` and
-`oort_compose exec webhook-sender env` show both lines `=true` (if compose
+**Gate:** `oort_compose exec api env | grep -E '^MOMO_(DOORBELL|HOSTED_DELIVERY)_ENABLED='` and
+`oort_compose exec webhook-sender env | grep -E '^MOMO_(DOORBELL|HOSTED_DELIVERY)_ENABLED='` show both lines `=true` (always filter — a bare `env` prints every secret into the chat) (if compose
 did not pass the values, they exist only on the host).
 `oort_compose logs --tail 30 webhook-sender` shows `doorbell drain starting`.
 `doorbell drain idle (MOMO_DOORBELL_ENABLED!=true)` means the spelling is
@@ -2987,7 +3021,7 @@ string (doctor already prints `fix` on fail). Summary of ids:
 | `env.provider_link_master_key` | missing/empty → AI link 503 | Generator key. `openssl rand -hex 24` if you must fill by hand; restart api and agent-worker. |
 | `env.drive_archive_backend` | missing/empty → attach 503; `stub` refused on staging | `MOMO_DRIVE_ARCHIVE_BACKEND=local`. |
 | `env.centrifugo_ws_url` | missing, or loopback behind a tunnel | `MOMO_CENTRIFUGO_WS_URL=same-origin`, restart api. |
-| `env.role_passwords` | role password ≠ URL password | Do not mint a new env. Align URL passwords with `*_POSTGRES_PASSWORD`, or regenerate only with `down -v`. |
+| `env.role_passwords` | role password ≠ URL password | Do not mint a new env and do not read the values yourself. Hand the human the alignment (URL passwords = `*_POSTGRES_PASSWORD`, done in their own terminal, §2.6), or regenerate only with `down -v`. |
 | `env.digest` | published image not list-digest-pinned, or ≠ `releases/latest.json` | Pin from the manifest. Do not regenerate secrets to upgrade. |
 | `port.web` / `port.api` / `port.centrifugo` | port taken while stack is down | Stop the occupant or change the env port, then up. |
 | `stack.compose_ps` | missing/unhealthy service | `--compose ps` / `logs` for that service. `runtime-roles` exit 1 with `password authentication failed for user "momo"` means leftover pgdata vs a newly generated env — `down -v`, delete env, §2.3 again (or retry `up` with the **original** env). |
@@ -3002,8 +3036,10 @@ Doctor exit **2** (blocker) → do not hand off. Exit **1** (major-only) →
 do not hand off on Local/VPS/Grok Bot install; fix then re-run. Preflight
 `skip` on stack before first `up` is expected.
 
-Login `invalid credentials`: use the generator's email and the password
-key in the env file. Read it in the shell; do not paste it into chat.
+Login `invalid credentials`: use the generator's email. The password stays
+with the human: they check the value in their own terminal, and the agent
+checks only that the key is there with the §2.6 `! grep -c` line. The agent
+does not read the value in its shell or paste it into chat.
 Password rotation (every session logs out) is in
 [`SELF_HOST.md`](SELF_HOST.md) — do not invent a new password in chat.
 

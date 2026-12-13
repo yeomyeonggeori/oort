@@ -36,8 +36,8 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, require_human, require_workspace_operator, settle_db,
-    workspace_scope, DbRejectable,
+    agent_tenant_tx, audit_via_token_id, require_human, require_workspace_admin_read,
+    require_workspace_admin_write, settle_db, workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -136,7 +136,7 @@ pub async fn get(
 ) -> Result<Json<Value>, ApiError> {
     require_human(&principal, "workspace settings require a human bearer")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_read(&state, &principal, workspace_id).await?;
     let include_status = wants_limits_status(&query)?;
     let caps = state.team_ai_caps;
     let process = delegation_process_facts(&state);
@@ -177,7 +177,7 @@ pub async fn patch(
 ) -> Result<Json<Value>, ApiError> {
     require_human(&principal, "workspace settings require a human bearer")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    require_workspace_operator(&state, &principal, workspace_id).await?;
+    require_workspace_admin_write(&state, &principal, workspace_id).await?;
     // ADR-0200 증보 8 L10 (#6067): the agent reaction switch moves only on a person's full app
     // session — never on a developer token, a narrow push token, or anything an agent holds.
     if request
@@ -240,6 +240,20 @@ pub async fn patch(
         .unwrap_or_default();
     let outcome: DbRejectable<Value> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            // ADR-0229 R87 (#7092): the member-registration switch is a workspace owner's or
+            // admin's alone. An installation operator's `platform:read` session, which opens the
+            // rest of this bag, does not move it (R87's operator cell is ×).
+            if request
+                .get(momo_settings::MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING)
+                .is_some()
+                && !momo_auth::active_workspace_role(conn, workspace_id, member_id)
+                    .await?
+                    .is_some_and(|role| role.is_admin())
+            {
+                return Ok(Err(ApiError::forbidden(
+                    "member_personal_hosted_connections is changed by a workspace owner or admin",
+                )));
+            }
             let existing = match read_workspace_settings_for_update(conn, workspace_id).await? {
                 Some(settings) => as_object(Some(settings)),
                 None => return Ok(Err(ApiError::not_found("workspace not found"))),

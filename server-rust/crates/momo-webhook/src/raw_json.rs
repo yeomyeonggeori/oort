@@ -20,8 +20,10 @@
 
 use std::fmt;
 
+use chrono::{DateTime, Utc};
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Number, Value};
+use uuid::Uuid;
 
 /// Maximum raw JSON body size in bytes (64 KiB; tighter than the 256 KiB transport cap).
 pub const RAW_JSON_MAX_BODY_BYTES: usize = 64 * 1024;
@@ -1541,6 +1543,151 @@ fn is_invisible_or_bidi(ch: char) -> bool {
     )
 }
 
+// ---------------------------------------------------------------------------
+// 5. Signal group key (#7093, ADR-0235 D1 · D2 · D4)
+// ---------------------------------------------------------------------------
+
+/// Same-body window, measured from the previous same-body receipt (sliding,
+/// never a wall-clock bucket).
+pub const SIGNAL_GROUP_WINDOW_MS: i64 = 10 * 60 * 1000;
+const SIGNAL_GROUP_KEY_PREFIX: &str = "sg1:";
+
+/// Static refusal causes; never carries payload bytes, keys, or values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalGroupError {
+    InvalidPath,
+    InvalidBodyDigest,
+}
+
+/// Why the configured path gave no key, so the same-body rule decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalGroupFallback {
+    NoPath,
+    Missing,
+    NotScalar,
+    Redacted,
+    Truncated,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalGroupBasis {
+    Path,
+    SameBodyNew(SignalGroupFallback),
+    SameBodyJoined(SignalGroupFallback),
+}
+
+/// `key` is `sg1:` + 64 hex — a digest, so no body value can be read back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignalGroupKey {
+    pub key: String,
+    pub basis: SignalGroupBasis,
+}
+
+/// The latest earlier receipt on the same address with the same raw body digest.
+#[derive(Debug, Clone, Copy)]
+pub struct PreviousSameBody<'a> {
+    pub received_at: DateTime<Utc>,
+    pub group_key: &'a str,
+}
+
+/// Server-side inputs only: the address setting and the redacted object from
+/// [`parse_raw_json`]. No body field can select or replace the path.
+pub struct SignalGroupInput<'a> {
+    pub workspace_id: Uuid,
+    pub address_id: Uuid,
+    /// Address setting: object keys from the root, e.g. `["ticket", "id"]`.
+    pub path: Option<&'a [&'a str]>,
+    pub redacted_payload: &'a Value,
+    /// `crypto::sha256_hex` of the raw request body (the receipt ledger digest).
+    pub body_sha256: &'a str,
+    pub received_at: DateTime<Utc>,
+    pub previous_same_body: Option<PreviousSameBody<'a>>,
+}
+
+/// A usable path value is the key by itself. Otherwise the raw body digest joins
+/// the previous same-body receipt's group when that is at most
+/// [`SIGNAL_GROUP_WINDOW_MS`] older; a masked or truncated value never groups.
+pub fn compute_signal_group_key(
+    input: &SignalGroupInput<'_>,
+) -> Result<SignalGroupKey, SignalGroupError> {
+    if !is_lower_hex_64(input.body_sha256) {
+        return Err(SignalGroupError::InvalidBodyDigest);
+    }
+    let (ws, addr) = (input.workspace_id.as_bytes(), input.address_id.as_bytes());
+    let fallback = match input.path {
+        None => SignalGroupFallback::NoPath,
+        Some(path) => {
+            let bad_key = |k: &&str| k.is_empty() || k.chars().count() > RAW_JSON_MAX_KEY_CHARS;
+            if path.is_empty() || path.len() > RAW_JSON_MAX_DEPTH || path.iter().any(bad_key) {
+                return Err(SignalGroupError::InvalidPath);
+            }
+            match group_path_value(input.redacted_payload, path) {
+                Ok(value) => {
+                    let path = path.join("\u{0}");
+                    let parts: [&[u8]; 5] = [b"path", ws, addr, path.as_bytes(), value.as_bytes()];
+                    let key = signal_group_digest(&parts);
+                    let basis = SignalGroupBasis::Path;
+                    return Ok(SignalGroupKey { key, basis });
+                }
+                Err(reason) => reason,
+            }
+        }
+    };
+    if let Some(prev) = input.previous_same_body {
+        let delta_ms = (input.received_at - prev.received_at).num_milliseconds();
+        let in_window = (0..=SIGNAL_GROUP_WINDOW_MS).contains(&delta_ms);
+        if in_window && is_signal_group_key(prev.group_key) {
+            let basis = SignalGroupBasis::SameBodyJoined(fallback);
+            let key = prev.group_key.to_owned();
+            return Ok(SignalGroupKey { key, basis });
+        }
+    }
+    let anchor = input.received_at.timestamp_micros().to_be_bytes();
+    let parts: [&[u8]; 5] = [b"body", ws, addr, input.body_sha256.as_bytes(), &anchor];
+    let basis = SignalGroupBasis::SameBodyNew(fallback);
+    let key = signal_group_digest(&parts);
+    Ok(SignalGroupKey { key, basis })
+}
+
+fn group_path_value(payload: &Value, path: &[&str]) -> Result<String, SignalGroupFallback> {
+    use SignalGroupFallback as Fb;
+    let mut current = payload;
+    for key in path {
+        current = current
+            .as_object()
+            .and_then(|map| map.get(*key))
+            .ok_or(Fb::Missing)?;
+    }
+    match current {
+        Value::String(s) if s.is_empty() => Err(Fb::Missing),
+        Value::String(s) if s.contains(RAW_JSON_REDACTED_PLACEHOLDER) => Err(Fb::Redacted),
+        Value::String(s) if s.ends_with(RAW_JSON_TRUNCATION_SUFFIX) => Err(Fb::Truncated),
+        Value::String(s) => Ok(format!("s:{s}")),
+        Value::Number(n) if n.is_f64() => Err(Fb::NotScalar),
+        Value::Number(n) => Ok(format!("n:{n}")),
+        _ => Err(Fb::NotScalar),
+    }
+}
+
+/// Length-prefixed, domain-separated SHA-256, so no two part lists collide.
+fn signal_group_digest(parts: &[&[u8]]) -> String {
+    let mut buf = b"momo.signal.group.v1".to_vec();
+    for part in parts {
+        buf.extend_from_slice(&(part.len() as u64).to_be_bytes());
+        buf.extend_from_slice(part);
+    }
+    let digest = crate::crypto::sha256_hex(&buf);
+    format!("{SIGNAL_GROUP_KEY_PREFIX}{digest}")
+}
+
+fn is_lower_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_signal_group_key(s: &str) -> bool {
+    matches!(s.strip_prefix(SIGNAL_GROUP_KEY_PREFIX), Some(hex) if is_lower_hex_64(hex))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2232,5 +2379,152 @@ mod tests {
             parse_raw_json(br#"{"bad\u0000key":"ok"}"#, "Nul").unwrap_err(),
             RawJsonError::InvalidJson
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // Signal group key (#7093)
+    // -----------------------------------------------------------------------
+
+    const TICKET: Option<&[&str]> = Some(&["ticket", "id"]);
+    const SCOPE: (u128, u128) = (0x7093_0001, 0x7093_0002);
+    /// A multiple of 600: second 0 sits on a wall-clock 10-minute boundary.
+    const BASE_SECS: i64 = 1_796_000_400;
+    type Prev<'a> = Option<(i64, &'a str)>;
+    use SignalGroupFallback as F;
+
+    fn try_key(
+        scope: (u128, u128),
+        path: Option<&[&str]>,
+        body: &str,
+        digest: Option<&str>,
+        secs: i64,
+        prev: Prev<'_>,
+    ) -> Result<SignalGroupKey, SignalGroupError> {
+        let at = |s: i64| DateTime::from_timestamp(BASE_SECS + s, 0).expect("time");
+        let parsed = parse_raw_json(body.as_bytes(), "Inbox").expect("parsed");
+        let sha = crate::crypto::sha256_hex(body.as_bytes());
+        let prev_body = prev.map(|(s, group_key)| PreviousSameBody {
+            received_at: at(s),
+            group_key,
+        });
+        compute_signal_group_key(&SignalGroupInput {
+            workspace_id: Uuid::from_u128(scope.0),
+            address_id: Uuid::from_u128(scope.1),
+            path,
+            redacted_payload: &parsed.redacted_payload,
+            body_sha256: digest.unwrap_or(&sha),
+            received_at: at(secs),
+            previous_same_body: prev_body,
+        })
+    }
+
+    fn key(path: Option<&[&str]>, body: &str, secs: i64, prev: Prev<'_>) -> String {
+        try_key(SCOPE, path, body, None, secs, prev)
+            .expect("key")
+            .key
+    }
+
+    fn basis(path: Option<&[&str]>, body: &str, secs: i64, prev: Prev<'_>) -> SignalGroupBasis {
+        try_key(SCOPE, path, body, None, secs, prev)
+            .expect("key")
+            .basis
+    }
+
+    #[test]
+    fn group_key_follows_configured_ticket_number_scoped_by_workspace_and_address() {
+        let body = r#"{"ticket":{"id":"T-100"},"text":"first"}"#;
+        let same = r#"{"ticket":{"id":"T-100"},"text":"other"}"#;
+        let next = r#"{"ticket":{"id":"T-101"},"text":"first"}"#;
+        let a = key(TICKET, body, 0, None);
+        assert_eq!(a, key(TICKET, same, 7200, None));
+        assert_ne!(a, key(TICKET, next, 0, None));
+        assert_eq!(basis(TICKET, body, 0, None), SignalGroupBasis::Path);
+        let (n1, n2) = (
+            r#"{"ticket":{"id":100},"a":1}"#,
+            r#"{"ticket":{"id":100},"a":2}"#,
+        );
+        assert_eq!(key(TICKET, n1, 0, None), key(TICKET, n2, 9, None));
+        let in_scope = |s| try_key(s, TICKET, body, None, 0, None).expect("key").key;
+        let (other_ws, other_addr) = (in_scope((9, SCOPE.1)), in_scope((SCOPE.0, 9)));
+        assert_ne!(a, other_ws);
+        assert_ne!(a, other_addr);
+        assert_ne!(other_ws, other_addr);
+        assert!(is_signal_group_key(&a) && !a.contains("T-100"), "{a}");
+    }
+
+    #[test]
+    fn same_body_without_path_groups_within_ten_minutes_of_previous_receipt() {
+        let body = r#"{"text":"printer on fire"}"#;
+        let first = key(None, body, 0, None);
+        let fresh = SignalGroupBasis::SameBodyNew(F::NoPath);
+        let joined = SignalGroupBasis::SameBodyJoined(F::NoPath);
+        assert_eq!(basis(None, body, 0, None), fresh);
+        assert_eq!(key(None, body, 599, Some((0, &first))), first);
+        assert_eq!(basis(None, body, 599, Some((0, &first))), joined);
+        assert_ne!(key(None, body, 601, Some((0, &first))), first);
+        assert_eq!(basis(None, body, 601, Some((0, &first))), fresh);
+        // 2 s across a wall-clock 10-minute boundary (…:09:59 -> …:10:01) still groups.
+        let before = key(None, body, 599, None);
+        assert_ne!(before, first);
+        assert_eq!(key(None, body, 601, Some((599, &before))), before);
+        // A previous receipt from the future, or a malformed previous key, never joins.
+        assert_ne!(key(None, body, 100, Some((105, &first))), first);
+        assert_ne!(key(None, body, 5, Some((0, "T-100"))), "T-100");
+    }
+
+    #[test]
+    fn masked_truncated_or_missing_path_values_never_merge_on_the_placeholder() {
+        let (s1, s2) = ("canary7093AlphaSecretValue", "canary7093BravoSecretValue");
+        let token = Some(&["ticket", "token"][..]);
+        let b1 = format!(r#"{{"ticket":{{"token":"{s1}"}},"text":"shared words"}}"#);
+        let b2 = b1.replace(s1, s2);
+        let fresh = SignalGroupBasis::SameBodyNew;
+        assert_eq!(basis(token, &b1, 0, None), fresh(F::Redacted));
+        let k1 = key(token, &b1, 0, None);
+        assert_ne!(k1, key(token, &b2, 0, None));
+        // Positive control: the very same body retried keeps its group.
+        assert_eq!(key(token, &b1, 30, Some((0, &k1))), k1);
+
+        let long = format!(r#"{{"ticket":{{"id":"{}-one"}}}}"#, "T".repeat(1_000));
+        assert_eq!(basis(TICKET, &long, 0, None), fresh(F::Truncated));
+        let k3 = key(TICKET, &long, 0, None);
+        assert_ne!(k3, key(TICKET, &long.replace("-one", "-two"), 0, None));
+
+        let (m1, m2) = (r#"{"text":"a"}"#, r#"{"text":"b"}"#);
+        assert_eq!(basis(TICKET, m1, 0, None), fresh(F::Missing));
+        assert_ne!(key(TICKET, m1, 0, None), key(TICKET, m2, 0, None));
+        let obj = r#"{"ticket":{"id":{"n":1}}}"#;
+        assert_eq!(basis(TICKET, obj, 0, None), fresh(F::NotScalar));
+        let big = r#"{"ticket":{"id":18446744073709551616}}"#;
+        assert_eq!(basis(TICKET, big, 0, None), fresh(F::NotScalar));
+
+        let err = |path: Option<&[&str]>, digest: Option<&str>| {
+            try_key(SCOPE, path, &b1, digest, 0, None).unwrap_err()
+        };
+        assert_eq!(err(Some(&[]), None), SignalGroupError::InvalidPath);
+        assert_eq!(err(Some(&[""]), None), SignalGroupError::InvalidPath);
+        assert_eq!(err(None, Some(s1)), SignalGroupError::InvalidBodyDigest);
+        let k2 = try_key(SCOPE, token, &b2, None, 0, None);
+        let by_text = key(Some(&["text"]), &b1, 0, None);
+        let shown = format!("{k1}{k3}{by_text}{k2:?}{:?}", err(None, Some(s1)));
+        let ph = RAW_JSON_REDACTED_PLACEHOLDER;
+        for needle in [s1, s2, ph, "TTTTTTTT", "shared words"] {
+            assert!(!shown.contains(needle), "{needle} leaked: {shown}");
+        }
+    }
+
+    #[test]
+    fn body_supplied_group_key_or_assignee_cannot_steer_the_configured_path() {
+        let honest = key(TICKET, r#"{"ticket":{"id":"T-1"}}"#, 0, None);
+        let other = key(TICKET, r#"{"ticket":{"id":"T-2"}}"#, 0, None);
+        let steer = r#"{"ticket":{"id":"T-1"},"group_key":"T-2","assignee":"T-2",
+            "signal":{"group_key":"T-2"}}"#;
+        assert_eq!(key(TICKET, steer, 0, None), honest);
+        assert_ne!(key(TICKET, steer, 0, None), other);
+        let back = r#"{"ticket":{"id":"T-2"},"group_key":"T-1","path":["group_key"]}"#;
+        assert_eq!(key(TICKET, back, 0, None), other);
+        // Without a path, a shared body `group_key` does not merge different bodies.
+        let g = |text: &str| format!(r#"{{"group_key":"G","assignee":"m","text":"{text}"}}"#);
+        assert_ne!(key(None, &g("a"), 0, None), key(None, &g("b"), 0, None));
     }
 }
