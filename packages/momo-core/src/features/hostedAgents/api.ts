@@ -1,4 +1,4 @@
-import { ApiError } from "../../lib/api";
+import { ApiError, authedResponse } from "../../lib/api";
 import { fetchWithDeadline, type HttpResponse } from "../../lib/http";
 import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
@@ -520,8 +520,8 @@ export async function ringHostedDoorbell(
 }
 
 // ---- 채널 앉히기 요청 (ADR-0162 증보 13 PX2 · ADR-0229 R91 · R97) ------------
-// 둘 다 던지지 않고 닫힌 결과(`./seatRequest`)를 돌려준다. 201 · 200 을 가르려고 응답을
-// 그대로 받는다. 비밀값은 없지만 이 파일의 규율대로 `no-store`, 로그 0.
+// 둘 다 던지지 않고 닫힌 결과(`./seatRequest`)를 돌려준다. 201 · 200 을 가르려고 상태와 상관없이
+// 답을 받는 공용 길(`authedResponse` — 401 한 번 회전 · 만료 선언)을 쓴다. `no-store`, 로그 0.
 
 /** 웹 · 폰의 연결 목록 key 와 글자 그대로 같다. 훅은 각 클라이언트가 둔다(ADR-0137 D3). */
 export function hostedConnectionsQueryKey(workspaceId: string) {
@@ -534,11 +534,8 @@ export function hostedSeatRequestsQueryKey(workspaceId: string, memberId: string
 }
 
 async function seatExchange(path: string, init: RequestInit): Promise<HttpResponse | null> {
-  const headers = new Headers({ "Content-Type": "application/json", Accept: "application/json" });
   try {
-    const bound = bindCredential();
-    if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
-    return await fetchWithDeadline(credentialUrl(bound, path), { ...init, cache: "no-store", headers });
+    return await authedResponse(path, { ...init, cache: "no-store" });
   } catch {
     return null;
   }

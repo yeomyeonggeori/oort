@@ -70,12 +70,30 @@ describe("requestHostedAgentSeat", () => {
   it("never throws: other statuses, wrong shapes and an unreachable server fail closed", async () => {
     serve(500, { error: { message: "sentinel" } });
     expect(await send()).toEqual({ kind: "failed", status: 500 });
+    serve(403, { error: { message: "sentinel", code: "sentinel" } });
+    expect(await send()).toEqual({ kind: "failed", status: 403 });
     serve(201, { ...pending, status: "approved" });
     expect(await send()).toEqual({ kind: "failed", status: 201 });
     serve(200, { ...pending, channelId: "00000000-0000-4000-8000-0000000000a2" });
     expect(await send()).toEqual({ kind: "failed", status: 200 });
     serve(201, pending).mockRejectedValue(new TypeError("offline"));
     expect(await send()).toEqual({ kind: "failed" });
+  });
+
+  it("401 rotates once and resends with the new token; no refresh token ends the session", async () => {
+    const s = { access: "old", refresh: "r1", expired: 0 };
+    const session = { ...coreHost().session, getAccessToken: () => s.access, getRefreshToken: () => s.refresh,
+      applyRotation: (a: string, r: string) => Object.assign(s, { access: a, refresh: r }), markAuthExpired: () => void s.expired++ };
+    const fetch = serve(401, {});
+    installCoreHost({ ...coreHost(), session });
+    fetch.mockResolvedValueOnce(new Response("{}", { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ accessToken: "new", refreshToken: "r2" })));
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify(pending), { status: 201 }));
+    expect(await send()).toMatchObject({ kind: "sent" });
+    expect(new Headers((fetch.mock.calls[2] as unknown as [string, RequestInit])[1].headers).get("Authorization")).toBe("Bearer new");
+    s.refresh = "";
+    expect(await send()).toEqual({ kind: "failed", status: 401 });
+    expect(s.expired).toBe(1);
   });
 });
 
@@ -126,6 +144,7 @@ describe("agent to connection", () => {
 
   it("keeps the connection list key equal to the clients' literal key", () => {
     expect(hostedConnectionsQueryKey("ws")).toEqual(["hosted-agents", "connections", "ws"]);
+    expect(hostedSeatRequestsQueryKey("ws", "m1", CONN)).toEqual(["hosted-agents", "seat-requests", "ws", "m1", CONN]);
     expect(hostedSeatRequestsQueryKey("ws", "m1", CONN)).not.toEqual(hostedSeatRequestsQueryKey("ws", "m2", CONN));
   });
 });
