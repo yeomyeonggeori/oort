@@ -35,9 +35,19 @@ export function rowAgents(participants: readonly WorkItemParticipant[], max = 3)
   return { shown: agents.slice(0, max), more: Math.max(0, agents.length - max) };
 }
 
-/** 「제가 맡아도 될까요?」(H3). 결정자는 등록한 사람과 집 채널의 활성 비게스트 사람 — 서버가 판정해 내려 준다. */
-export interface ClaimCard { approvalId: string; agentMemberId: string; canDecide: boolean; expiresAtMs: number | null }
-export const CLAIM_ACTION_KEY = { allow: "workItems.claim.allow", deny: "workItems.claim.deny" } as const satisfies Record<string, MessageKey>;
+/**
+ * 「제가 맡아도 될까요?」(H3). 「허락」은 결정자(등록한 사람과 집 채널의 활성 비게스트 사람) 누구나,
+ * 「아니요」는 등록한 사람만 — 둘 다 서버가 판정해 내려 준다. 칸이 없으면 누를 수 없음으로 읽는다.
+ */
+export interface ClaimCard { approvalId: string; agentMemberId: string; canAllow: boolean; canDeny: boolean; expiresAtMs: number | null }
+export type ClaimAction = "allow" | "deny";
+export const CLAIM_ACTION_KEY: Record<ClaimAction, MessageKey> = { allow: "workItems.claim.allow", deny: "workItems.claim.deny" };
+export function claimActions(card: Pick<ClaimCard, "canAllow" | "canDeny">): ClaimAction[] {
+  const actions: ClaimAction[] = [];
+  if (card.canAllow) actions.push("allow");
+  if (card.canDeny) actions.push("deny");
+  return actions;
+}
 
 export type PlanSourceKind = "memory" | "channel" | "repo";
 /** 「작업 계획 초안」(H4 ③). 글은 출처 `agent` — 「에이전트 보고」로, 명령 · 링크가 아닌 일반 글로 그린다. */

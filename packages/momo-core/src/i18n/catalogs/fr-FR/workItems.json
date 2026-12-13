@@ -18,7 +18,7 @@
   "workItems.row.moreAgents": "+{count, number}",
   "workItems.person.me": "{name} (vous)",
   "workItems.person.left": "{name} (parti)",
-  "workItems.activity.doing": "En train",
+  "workItems.activity.doing": "En cours",
   "workItems.activity.finished": "Terminé",
   "workItems.activity.yesterday": "Hier",
   "workItems.activity.thisWeek": "Cette semaine",

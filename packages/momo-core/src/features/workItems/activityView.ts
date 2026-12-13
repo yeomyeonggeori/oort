@@ -21,19 +21,28 @@ export interface ActivityFacts {
   number: number;
   /** 살아 있는 관련 작업이 있거나 사람이 진행 중으로 둔 업무. */
   live: boolean;
+  /** 관련 작업(에이전트 run)이 있는 업무인가. 서버가 아직 싣지 않으면(null) 없음으로 읽는다. */
+  hasRun: boolean | null;
+  /** 완료 · 취소로 닫힌 업무. */
+  closed: boolean;
   /** 지금 도는 에이전트 작업이 시작한 때. 사람이 하는 업무는 null. */
   runStartedAtMs: number | null;
-  /** 끝난 때. 서버가 내려 준 경우에만. */
-  endedAtMs: number | null;
+  /** 에이전트 작업이 끝난 때. 날짜 묶음은 이 시각으로만 나눈다 — 업무를 닫은 시각은 받지 않는다. */
+  runEndedAtMs: number | null;
 }
 
 /** 달력 기준(사용자 시간대 · 주 시작)은 부르는 쪽이 정해 넘긴다. `dayOf`는 그 시간대의 날 번호. */
 export interface ActivityCalendar { dayOf: (ms: number) => number; today: number; weekStartDay: number }
 
+/**
+ * H8: 관련 작업이 없는(사람이 한) 닫힌 업무는 날짜와 상관없이 「끝남」에 시각 없이 선다 — 사람이 닫은 때를
+ * 날짜 묶음으로 드러내지 않는다. 날짜 묶음은 에이전트 run이 끝난 시각으로만 나눈다. 활동이 없는 예정 업무는
+ * 활동 보기에 서지 않는다(시안 W1b — 목록과 같은 집합 가운데 활동이 있는 줄만 그린다).
+ */
 export function activityBucket(f: ActivityFacts, cal: ActivityCalendar): ActivityBucket | null {
   if (f.live) return "doing";
-  if (f.endedAtMs === null) return null;
-  const day = cal.dayOf(f.endedAtMs);
+  if (f.hasRun !== true || f.runEndedAtMs === null) return f.closed ? "finished" : null;
+  const day = cal.dayOf(f.runEndedAtMs);
   if (day >= cal.today) return "finished";
   if (day === cal.today - 1) return "yesterday";
   if (day >= cal.weekStartDay) return "thisWeek";
@@ -47,6 +56,11 @@ export function groupByActivity<T extends ActivityFacts>(rows: readonly T[], cal
     bucket,
     rows: rows.filter((r) => activityBucket(r, cal) === bucket).sort((a, b) => b.number - a.number),
   }));
+}
+
+/** 줄에 그릴 끝난 시각. 에이전트 run이 끝난 때만 — 사람 업무는 늘 null. */
+export function activityTimeMs(f: ActivityFacts): number | null {
+  return f.hasRun === true ? f.runEndedAtMs : null;
 }
 
 /** 경과 분. 에이전트 작업이 도는 줄만 — 사람이 하는 업무(run 없음)는 null이라 시간이 그려지지 않는다. */

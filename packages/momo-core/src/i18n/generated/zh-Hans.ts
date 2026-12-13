@@ -8794,7 +8794,7 @@ export const catalog: MessageCatalog = {
   "workItems.claim.deny": [
     {
       "type": 0,
-      "value": "不"
+      "value": "不用了"
     }
   ],
   "workItems.claim.detail": [
@@ -9037,7 +9037,7 @@ export const catalog: MessageCatalog = {
   "workItems.filter.doerAgent": [
     {
       "type": 0,
-      "value": "代理"
+      "value": "智能体"
     }
   ],
   "workItems.filter.doerPerson": [
@@ -9209,7 +9209,7 @@ export const catalog: MessageCatalog = {
   "workItems.linkStatus.open": [
     {
       "type": 0,
-      "value": "打开"
+      "value": "未关闭"
     }
   ],
   "workItems.linkStatus.reviewWaiting": [
@@ -9382,13 +9382,13 @@ export const catalog: MessageCatalog = {
   "workItems.origin.agentLink": [
     {
       "type": 0,
-      "value": "代理添加的链接"
+      "value": "智能体添加的链接"
     }
   ],
   "workItems.origin.agentReport": [
     {
       "type": 0,
-      "value": "代理报告"
+      "value": "智能体报告"
     }
   ],
   "workItems.origin.github": [
@@ -9400,7 +9400,7 @@ export const catalog: MessageCatalog = {
   "workItems.participants.addTitle": [
     {
       "type": 0,
-      "value": "添加协作的人员 · 代理"
+      "value": "添加协作的人员 · 智能体"
     }
   ],
   "workItems.participants.callNotice": [
@@ -9424,7 +9424,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 的代理"
+      "value": " 的智能体"
     }
   ],
   "workItems.participants.ownedByShort": [
@@ -9440,7 +9440,7 @@ export const catalog: MessageCatalog = {
   "workItems.participants.sheetTitle": [
     {
       "type": 0,
-      "value": "协作的人员 · 代理"
+      "value": "协作的人员 · 智能体"
     }
   ],
   "workItems.participants.teamAgent": [
@@ -9480,7 +9480,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 中的代理"
+      "value": " 中的智能体"
     }
   ],
   "workItems.picker.channelPeople": [
@@ -9621,7 +9621,7 @@ export const catalog: MessageCatalog = {
   "workItems.request.agentOpened": [
     {
       "type": 0,
-      "value": "代理创建的工作项"
+      "value": "智能体创建的工作项"
     }
   ],
   "workItems.request.cli": [
@@ -9680,7 +9680,7 @@ export const catalog: MessageCatalog = {
   "workItems.row.unassignedAsking": [
     {
       "type": 0,
-      "value": "无负责人 · 代理正在询问"
+      "value": "无负责人 · 智能体正在询问"
     }
   ],
   "workItems.run.paused": [

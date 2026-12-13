@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import ko from "../../i18n/catalogs/ko-KR/workItems.json";
-import { activityBucket, elapsedMinutes, groupByActivity, parseActivityViewPref, type ActivityFacts } from "./activityView";
+import { activityBucket, activityTimeMs, elapsedMinutes, groupByActivity, parseActivityViewPref, type ActivityFacts } from "./activityView";
 import { workItemFrameInvalidation, workItemQueryKeys } from "./api";
-import { planActions, requestMarker, rowAgents } from "./cards";
+import { claimActions, planActions, requestMarker, rowAgents } from "./cards";
 import {
   dotLabelKeys, groupByStatus, linkTagKey, originTagKey, workItemEventsFromWire, workItemListFromWire, type WorkItem,
 } from "./model";
@@ -72,17 +72,27 @@ describe("list grouping and dots", () => {
 
 describe("activity view", () => {
   const cal = { dayOf: (ms: number) => Math.floor(ms / 100), today: 10, weekStartDay: 7 };
-  const f = (number: number, p: Partial<ActivityFacts>): ActivityFacts => ({ number, live: false, runStartedAtMs: null, endedAtMs: null, ...p });
+  const f = (number: number, p: Partial<ActivityFacts>): ActivityFacts => ({ number, live: false, hasRun: null, closed: false, runStartedAtMs: null, runEndedAtMs: null, ...p });
 
   it("gives elapsed time to an agent run and none to work a person is doing", () => {
     expect(elapsedMinutes(f(1, { live: true, runStartedAtMs: 0 }), 120_000)).toBe(2);
     expect(elapsedMinutes(f(2, { live: true }), 120_000)).toBeNull();
   });
 
-  it("orders doing, finished, yesterday, this week, earlier", () => {
-    const rows = [f(1, { endedAtMs: 650 }), f(2, { endedAtMs: 950 }), f(3, { live: true }), f(4, { endedAtMs: 1010 }), f(5, { endedAtMs: 750 })];
+  it("orders doing, finished, yesterday, this week, earlier by the agent run's end", () => {
+    const run = (n: number, runEndedAtMs: number) => f(n, { hasRun: true, closed: true, runEndedAtMs });
+    const rows = [run(1, 650), run(2, 950), f(3, { live: true }), run(4, 1010), run(5, 750)];
     expect(groupByActivity(rows, cal).map((g) => g.rows.map((r) => r.number))).toEqual([[3], [4], [2], [5], [1]]);
+    expect(activityTimeMs(run(4, 1010))).toBe(1010);
     expect(activityBucket(f(6, {}), cal)).toBeNull();
+  });
+
+  it("puts closed work a person did under finished with no time, never in a dated group", () => {
+    for (const hasRun of [false, null]) {
+      const human = f(7, { hasRun, closed: true, runEndedAtMs: 100 });
+      expect(activityBucket(human, cal)).toBe("finished");
+      expect(activityTimeMs(human)).toBeNull();
+    }
   });
 
   it("remembers the eye button only for the exact on value", () => {
@@ -115,5 +125,11 @@ describe("frames, request marker, cards", () => {
     expect(planActions({ revision: 4, canDecide: true })).toEqual(["proceed", "revise", "stop"]);
     expect(planActions({ revision: 5, canDecide: true })).toEqual(["proceed", "stop"]);
     expect(planActions({ revision: 1, canDecide: false })).toEqual([]);
+  });
+
+  it("offers no only to the person who filed the unassigned work item", () => {
+    expect(claimActions({ canAllow: true, canDeny: false })).toEqual(["allow"]);
+    expect(claimActions({ canAllow: true, canDeny: true })).toEqual(["allow", "deny"]);
+    expect(claimActions({ canAllow: false, canDeny: false })).toEqual([]);
   });
 });

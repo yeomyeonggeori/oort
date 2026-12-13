@@ -9236,7 +9236,7 @@ export const catalog: MessageCatalog = {
   "workItems.activity.doing": [
     {
       "type": 0,
-      "value": "En train"
+      "value": "En cours"
     }
   ],
   "workItems.activity.earlier": [

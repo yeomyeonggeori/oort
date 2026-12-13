@@ -8794,7 +8794,7 @@ export const catalog: MessageCatalog = {
   "workItems.claim.deny": [
     {
       "type": 0,
-      "value": "不"
+      "value": "不用了"
     }
   ],
   "workItems.claim.detail": [
@@ -9209,7 +9209,7 @@ export const catalog: MessageCatalog = {
   "workItems.linkStatus.open": [
     {
       "type": 0,
-      "value": "開啟"
+      "value": "開放中"
     }
   ],
   "workItems.linkStatus.reviewWaiting": [
