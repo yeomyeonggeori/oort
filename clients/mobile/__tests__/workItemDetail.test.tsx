@@ -9,7 +9,11 @@ import React from 'react';
 import {
   activityEntries,
   assigneeCandidates,
-  editableField,
+  fieldMode,
+  NO_RIGHTS,
+  workItemRights,
+  writeFailureKey,
+  type WorkItemRights,
   EMPTY_DETAIL_EXTRAS,
   eventTagKey,
   isWorkItemNotFound,
@@ -75,7 +79,7 @@ function item(over: Partial<WorkItem> = {}): WorkItem {
   return {
     id: 'wi-142',
     number: 142,
-    title: '로그인 재시도 문구 정리',
+    title: '업무 제목 하나',
     homeChannelId: CH,
     status: 'planned',
     assigneeMemberId: ME,
@@ -125,16 +129,18 @@ function event(over: Partial<WorkItemEvent> & {body: string}): WorkItemEvent {
   };
 }
 
+const ALL: WorkItemRights = {close: true, cancel: true, assign: true};
+
 const VALUES: Record<DetailFieldKey, string> = {
   status: '예정',
-  assignee: '서연 (나)',
+  assignee: '사람 하나 (나)',
   participants: '아직 없어요',
   due: '없음',
-  request: '서연 님 요청으로',
-  channel: '고객-지원',
+  request: '사람 하나 님 요청으로',
+  channel: '채널-하나',
 };
 
-function body(over: {item?: WorkItem; online?: boolean; events?: WorkItemEvent[]; onOpen?: jest.Mock} = {}) {
+function body(over: {item?: WorkItem; online?: boolean; events?: WorkItemEvent[]; onOpen?: jest.Mock; rights?: WorkItemRights} = {}) {
   render(
     <WorkItemDetailBody
       item={over.item ?? item()}
@@ -143,7 +149,8 @@ function body(over: {item?: WorkItem; online?: boolean; events?: WorkItemEvent[]
       online={over.online ?? true}
       events={over.events ?? []}
       onOpen={over.onOpen ?? jest.fn()}
-      nameOf={() => '빌드 에이전트'}
+      nameOf={() => '에이전트 하나'}
+      rights={over.rights ?? ALL}
     />,
   );
 }
@@ -178,16 +185,36 @@ describe('판정', () => {
     expect(isWorkItemNotFound(new Error('network'))).toBe(false);
   });
 
-  test('화살표는 계약 있는 칸(상태 · 담당)에만, 열린 업무 · 연결 있음일 때만', () => {
+  test('칸 모양: 계약 있는 칸(상태 · 담당)만 시트, 권한이 없으면 흐림, 닫힌 업무 · 연결 없음은 그냥 값', () => {
     const open = item();
-    expect(editableField('status', open, true)).toBe(true);
-    expect(editableField('assignee', open, true)).toBe(true);
+    expect(fieldMode('status', open, true, ALL)).toBe('open');
+    expect(fieldMode('assignee', open, true, ALL)).toBe('open');
     for (const key of ['participants', 'due', 'request', 'channel'] as const) {
-      expect(editableField(key, open, true)).toBe(false);
+      expect(fieldMode(key, open, true, ALL)).toBe('plain');
     }
-    expect(editableField('status', open, false)).toBe(false);
-    expect(editableField('assignee', item({status: 'done'}), true)).toBe(false);
-    expect(editableField('status', item({status: 'cancelled'}), true)).toBe(false);
+    expect(fieldMode('status', open, true, NO_RIGHTS)).toBe('locked');
+    expect(fieldMode('assignee', open, true, {...ALL, assign: false})).toBe('locked');
+    expect(fieldMode('status', open, true, {close: false, cancel: true, assign: false})).toBe('open');
+    expect(fieldMode('status', open, false, ALL)).toBe('plain');
+    expect(fieldMode('assignee', item({status: 'done'}), true, ALL)).toBe('plain');
+  });
+
+  test('권한(R61 · H3): 담당 본인 · 공간 관리자는 셋 다, 다른 멤버 · 게스트 · 역할 모름은 없음, 담당 없는 업무의 등록자는 취소만', () => {
+    const open = item({assigneeMemberId: OTHER, requestedByMemberId: OTHER});
+    expect(workItemRights(item(), ME, 'member')).toEqual({close: true, cancel: true, assign: true});
+    expect(workItemRights(open, ME, 'admin')).toEqual({close: true, cancel: true, assign: true});
+    expect(workItemRights(open, ME, 'owner')).toEqual({close: true, cancel: true, assign: true});
+    expect(workItemRights(open, ME, 'member')).toEqual(NO_RIGHTS);
+    expect(workItemRights(item(), ME, 'guest')).toEqual(NO_RIGHTS);
+    expect(workItemRights(item(), ME, undefined)).toEqual(NO_RIGHTS);
+    expect(workItemRights(item({status: 'done'}), ME, 'admin')).toEqual(NO_RIGHTS);
+    expect(workItemRights(item({assigneeMemberId: null}), ME, 'member')).toEqual({close: false, cancel: true, assign: false});
+  });
+
+  test('실패 한 줄: 403 권한 없음 · 409 이미 닫힘 · 그 밖은 다시 시도', () => {
+    expect(writeFailureKey(new ApiError(403, 'no'))).toBe('workItems.write.forbidden');
+    expect(writeFailureKey(new ApiError(409, 'closed'))).toBe('workItems.write.closed');
+    expect(writeFailureKey(new ApiError(500, 'boom'))).toBe('workItems.detail.saveFailed');
   });
 
   test('담당 후보: 집 채널의 활성 사람만 — 에이전트 · 게스트 · 채널 밖 · 정지는 빠진다', () => {
@@ -265,7 +292,16 @@ describe('상세 읽기', () => {
     fireEvent.press(screen.getByTestId('work-item-field-due'));
     fireEvent.press(screen.getByTestId('work-item-field-participants'));
     expect(onOpen.mock.calls).toEqual([['status']]);
-    expect(screen.getByText('로그인 재시도 문구 정리')).toBeTruthy();
+    expect(screen.getByText('업무 제목 하나')).toBeTruthy();
+  });
+
+  test('권한이 없으면 상태 · 담당 줄이 흐리고 눌리지 않는다', () => {
+    const onOpen = jest.fn();
+    body({onOpen, rights: NO_RIGHTS});
+    fireEvent.press(screen.getByTestId('work-item-field-status'));
+    fireEvent.press(screen.getByTestId('work-item-field-assignee'));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getByTestId('work-item-field-status').props.accessibilityState).toMatchObject({disabled: true});
   });
 
   test('연결이 없으면 어느 칸도 시트를 열지 않는다', () => {
@@ -302,7 +338,7 @@ const PLAN: PlanDraftCard = {
   revision: 1,
   goal: '답장 초안을 달아 둬요',
   steps: ['문의 읽기', '틀 만들기', 'PR 열기'],
-  sources: [{kind: 'memory', label: '환불 정책'}],
+  sources: [{kind: 'memory', label: '기억 하나'}],
   deliverables: 'PR 1개',
   ifBlocked: '담당에게 물어요',
   canDecide: true,
@@ -310,7 +346,7 @@ const PLAN: PlanDraftCard = {
 
 describe('세로 카드(기능 표시 뒤)', () => {
   test('표시가 꺼져 있으면 카드가 서지 않는다', () => {
-    render(<WorkItemDetailCards item={{assigneeMemberId: null}} extras={{claim: CLAIM, plan: PLAN}} nameOf={() => '빌드'} onClaim={jest.fn()} />);
+    render(<WorkItemDetailCards item={{assigneeMemberId: null}} extras={{claim: CLAIM, plan: PLAN}} nameOf={() => '에이전트'} onClaim={jest.fn()} />);
     expect(screen.queryByTestId('work-item-claim-card')).toBeNull();
     expect(screen.queryByTestId('work-item-plan-card')).toBeNull();
   });
@@ -319,14 +355,14 @@ describe('세로 카드(기능 표시 뒤)', () => {
     mockCards = true;
     const onClaim = jest.fn();
     const {rerender} = render(
-      <WorkItemDetailCards item={{assigneeMemberId: null}} extras={{claim: CLAIM, plan: null}} nameOf={() => '빌드'} onClaim={onClaim} />,
+      <WorkItemDetailCards item={{assigneeMemberId: null}} extras={{claim: CLAIM, plan: null}} nameOf={() => '에이전트'} onClaim={onClaim} />,
     );
     expect(screen.getByTestId('work-item-claim-card')).toBeTruthy();
     expect(screen.getByText('허락')).toBeTruthy();
     expect(screen.queryByText('아니요')).toBeNull();
     fireEvent.press(screen.getByText('허락'));
     expect(onClaim).toHaveBeenCalledWith('allow');
-    rerender(<WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: CLAIM, plan: null}} nameOf={() => '빌드'} onClaim={onClaim} />);
+    rerender(<WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: CLAIM, plan: null}} nameOf={() => '에이전트'} onClaim={onClaim} />);
     expect(screen.queryByTestId('work-item-claim-card')).toBeNull();
   });
 
@@ -334,15 +370,15 @@ describe('세로 카드(기능 표시 뒤)', () => {
     mockCards = true;
     const onPlan = jest.fn();
     const {rerender} = render(
-      <WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: null, plan: PLAN}} nameOf={() => '빌드'} onPlan={onPlan} />,
+      <WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: null, plan: PLAN}} nameOf={() => '에이전트'} onPlan={onPlan} />,
     );
     expect(screen.getByText('에이전트 보고')).toBeTruthy();
     for (const label of ['진행', '고치기', '그만']) expect(screen.getByText(label)).toBeTruthy();
     fireEvent.press(screen.getByText('그만'));
     expect(onPlan).toHaveBeenCalledWith('stop');
-    rerender(<WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: null, plan: {...PLAN, revision: 5}}} nameOf={() => '빌드'} onPlan={onPlan} />);
+    rerender(<WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: null, plan: {...PLAN, revision: 5}}} nameOf={() => '에이전트'} onPlan={onPlan} />);
     expect(screen.queryByText('고치기')).toBeNull();
-    rerender(<WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: null, plan: {...PLAN, canDecide: false}}} nameOf={() => '빌드'} onPlan={onPlan} />);
+    rerender(<WorkItemDetailCards item={{assigneeMemberId: ME}} extras={{claim: null, plan: {...PLAN, canDecide: false}}} nameOf={() => '에이전트'} onPlan={onPlan} />);
     expect(screen.queryByText('진행')).toBeNull();
     expect(screen.queryByText('그만')).toBeNull();
   });
@@ -351,7 +387,7 @@ describe('세로 카드(기능 표시 뒤)', () => {
 describe('바꾸기 시트', () => {
   test('상태: 완료 → 닫기(done), 취소하기 → 닫기(cancelled), 예정은 잠김 · 권한 안내가 선다', async () => {
     mockClose.mockResolvedValue(item({status: 'done'}));
-    withQuery(<WorkItemStatusSheet item={item()} onClose={jest.fn()} />);
+    withQuery(<WorkItemStatusSheet item={item()} rights={ALL} onClose={jest.fn()} />);
     expect(screen.getByTestId('work-item-status-rule')).toBeTruthy();
     fireEvent.press(screen.getByTestId('work-item-status-planned'));
     expect(mockClose).not.toHaveBeenCalled();
@@ -359,15 +395,70 @@ describe('바꾸기 시트', () => {
       fireEvent.press(screen.getByTestId('work-item-status-done'));
     });
     expect(mockClose).toHaveBeenLastCalledWith('ws-1', 142, 'done');
+  });
+
+  test('「취소하기」는 확인 단계를 거친다 — 그대로 두기면 요청 0, 확정하면 닫기(cancelled)', async () => {
+    mockClose.mockResolvedValue(item({status: 'cancelled'}));
+    withQuery(<WorkItemStatusSheet item={item()} rights={ALL} onClose={jest.fn()} />);
     await act(async () => {
       fireEvent.press(screen.getByTestId('work-item-status-cancel'));
     });
+    expect(mockClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('work-item-cancel-confirm')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('work-item-cancel-confirm-keep'));
+    expect(screen.queryByTestId('work-item-cancel-confirm')).toBeNull();
+    expect(mockClose).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-item-status-cancel'));
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-item-cancel-confirm-go'));
+    });
+    expect(mockClose).toHaveBeenCalledTimes(1);
     expect(mockClose).toHaveBeenLastCalledWith('ws-1', 142, 'cancelled');
+  });
+
+  test('권한이 없으면 완료 · 취소하기가 눌리지 않는다(확인 단계도 서지 않음), 완료 권한만 없으면 취소하기는 산다', async () => {
+    const {rerender} = withQuery(<WorkItemStatusSheet item={item()} rights={NO_RIGHTS} onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-item-status-done'));
+      fireEvent.press(screen.getByTestId('work-item-status-cancel'));
+    });
+    expect(mockClose).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('work-item-cancel-confirm')).toBeNull();
+    rerender(
+      <QueryClientProvider client={client as QueryClient}>
+        <WorkItemStatusSheet item={item({assigneeMemberId: null})} rights={{close: false, cancel: true, assign: false}} onClose={jest.fn()} />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-item-status-done'));
+    });
+    expect(mockClose).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-item-status-cancel'));
+    });
+    expect(screen.getByTestId('work-item-cancel-confirm')).toBeTruthy();
+  });
+
+  test('거절(403)이면 「권한이 없어요」 한 줄이 서고 그 업무를 다시 읽는다', async () => {
+    mockClose.mockRejectedValue(new ApiError(403, 'forbidden'));
+    withQuery(<WorkItemStatusSheet item={item()} rights={ALL} onClose={jest.fn()} />);
+    const invalidate = jest.spyOn(client as QueryClient, 'invalidateQueries');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-item-status-done'));
+    });
+    expect(await screen.findByText('이 업무를 바꿀 권한이 없어요.')).toBeTruthy();
+    expect(screen.queryByText('바꾸지 못했어요. 다시 시도해 주세요.')).toBeNull();
+    expect(invalidate).toHaveBeenCalledWith({queryKey: ['work-items', 'ws-1', 'item', 142]});
   });
 
   test('연결이 없으면 바꾸지 않는다', async () => {
     mockOnline = false;
-    withQuery(<WorkItemStatusSheet item={item()} onClose={jest.fn()} />);
+    withQuery(<WorkItemStatusSheet item={item()} rights={ALL} onClose={jest.fn()} />);
     await act(async () => {
       fireEvent.press(screen.getByTestId('work-item-status-done'));
       fireEvent.press(screen.getByTestId('work-item-status-cancel'));
@@ -378,7 +469,7 @@ describe('바꾸기 시트', () => {
   test('담당: 집 채널의 사람만 서고(에이전트 · 게스트 없음), 고르면 그 사람으로 바꾼다', async () => {
     mockAssign.mockResolvedValue(item({assigneeMemberId: OTHER}));
     const roster = [person(ME), person(OTHER), person(AGENT, {kind: 'agent'}), person(GUEST, {role: 'guest'})];
-    withQuery(<WorkItemAssigneeSheet item={item()} roster={roster} channelName="고객-지원" onClose={jest.fn()} />);
+    withQuery(<WorkItemAssigneeSheet item={item()} roster={roster} channelName="채널-하나" onClose={jest.fn()} />);
     expect(screen.queryByTestId(`work-item-assignee-${AGENT}`)).toBeNull();
     expect(screen.queryByTestId(`work-item-assignee-${GUEST}`)).toBeNull();
     await act(async () => {
@@ -430,7 +521,7 @@ describe('화면 네 상태', () => {
   test('받으면 제목 · 칸, 연결 없음이면 바꿀 수 없다는 한 줄', async () => {
     mockGet.mockResolvedValue(item());
     await screenWith();
-    expect(await screen.findByText('로그인 재시도 문구 정리')).toBeTruthy();
+    expect(await screen.findByText('업무 제목 하나')).toBeTruthy();
     expect(screen.getByTestId('work-item-field-status')).toBeTruthy();
     expect(screen.queryByTestId('work-item-offline')).toBeNull();
   });
@@ -447,7 +538,7 @@ describe('셸 층', () => {
 describe('두 번 누름', () => {
   test('같은 틱에 「완료」를 두 번 눌러도 요청은 하나', async () => {
     mockClose.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve(item({status: 'done'})), 20)));
-    withQuery(<WorkItemStatusSheet item={item()} onClose={jest.fn()} />);
+    withQuery(<WorkItemStatusSheet item={item()} rights={ALL} onClose={jest.fn()} />);
     await act(async () => {
       fireEvent.press(screen.getByTestId('work-item-status-done'));
       fireEvent.press(screen.getByTestId('work-item-status-done'));

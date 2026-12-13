@@ -142,5 +142,11 @@
   "workItems.event.action": "操作",
   "workItems.event.elicitation": "提問",
   "workItems.event.response": "回答",
-  "workItems.event.error": "錯誤"
+  "workItems.event.error": "錯誤",
+  "workItems.cancelConfirm.title": "要取消此工作項嗎？",
+  "workItems.cancelConfirm.description": "已取消的工作項無法重新開啟。",
+  "workItems.cancelConfirm.keep": "保留",
+  "workItems.cancelConfirm.busy": "正在取消…",
+  "workItems.write.forbidden": "你沒有權限變更此工作項。",
+  "workItems.write.closed": "此工作項已關閉。"
 }

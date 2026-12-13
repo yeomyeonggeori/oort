@@ -15,13 +15,16 @@ import {
   activityEntries,
   DETAIL_FIELD_LABEL,
   DETAIL_FIELD_ORDER,
-  editableField,
   EMPTY_DETAIL_EXTRAS,
   EVENT_KIND_KEY,
   eventTagKey,
+  fieldMode,
   isWorkItemNotFound,
+  viewerRole,
+  workItemRights,
   type DetailFieldKey,
   type WorkItemDetailExtras,
+  type WorkItemRights,
 } from '../features/workItemDetail/detailModel';
 import {useWorkItem, useWorkItemEvents} from '../features/workItemDetail/useWorkItemDetail';
 import {WorkItemDetailCards} from '../features/workItemDetail/WorkItemCards';
@@ -96,6 +99,7 @@ export default function WorkItemDetailScreen({
         values={values}
         online={online}
         events={events.data?.events ?? []}
+        rights={workItemRights(data, member.id, viewerRole(directory.members, member.id))}
         onOpen={key => setSheet(key === 'status' || key === 'assignee' ? key : null)}
         nameOf={id => nameOf(id) ?? ''}
       />
@@ -111,7 +115,13 @@ export default function WorkItemDetailScreen({
       />
       {!online && data ? <NoticeBlock headline={formatMessage('workItems.offline.writeBlocked')} testID="work-item-offline" /> : null}
       <View style={styles.fill}>{body}</View>
-      {sheet === 'status' && data ? <WorkItemStatusSheet item={data} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'status' && data ? (
+        <WorkItemStatusSheet
+          item={data}
+          rights={workItemRights(data, member.id, viewerRole(directory.members, member.id))}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
       {sheet === 'assignee' && data ? (
         <WorkItemAssigneeSheet item={data} roster={directory.members} channelName={homeChannelName(channels, data)} onClose={() => setSheet(null)} />
       ) : null}
@@ -163,8 +173,11 @@ export function WorkItemDetailBody({
   events,
   onOpen,
   nameOf,
+  rights,
 }: {
   item: WorkItem;
+  /** 이 사람이 고를 수 있는 쓰기 — 없는 줄은 흐리고 눌리지 않는다. */
+  rights: WorkItemRights;
   nameOf: (memberId: string) => string;
   extras: WorkItemDetailExtras;
   values: Record<DetailFieldKey, string>;
@@ -185,14 +198,16 @@ export function WorkItemDetailBody({
       {extras.description ? <Sentence style={styles.description}>{extras.description}</Sentence> : null}
       <GroupCard testID="work-item-fields">
         {DETAIL_FIELD_ORDER.map(key => {
-          const editable = editableField(key, item, online);
+          const mode = fieldMode(key, item, online, rights);
           return (
             <ListRow
               key={key}
               title={formatMessage(DETAIL_FIELD_LABEL[key])}
               value={values[key]}
-              accessory={editable ? 'chevron' : 'none'}
-              onPress={editable ? () => onOpen(key) : undefined}
+              accessory={mode === 'open' ? 'chevron' : 'none'}
+              // 권한이 없는 칸도 눌리는 줄의 모양(흐림 · 잠김 낭독)으로 세운다 — 눌림은 `disabled`가 막는다.
+              onPress={mode === 'plain' ? undefined : () => onOpen(key)}
+              disabled={mode === 'locked'}
               testID={`work-item-field-${key}`}
             />
           );

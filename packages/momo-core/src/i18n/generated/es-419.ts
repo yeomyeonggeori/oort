@@ -9344,6 +9344,30 @@ export const catalog: MessageCatalog = {
       "value": "Ayer"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Cancelando…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "Un trabajo cancelado no se puede volver a abrir."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Mantener"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "¿Cancelar este trabajo?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -10432,6 +10456,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trabajo del equipo"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "Este trabajo ya está cerrado."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para cambiar este trabajo."
     }
   ],
   "workspace.add.accountBody": [

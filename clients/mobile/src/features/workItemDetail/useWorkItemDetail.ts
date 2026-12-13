@@ -49,5 +49,9 @@ export function useWorkItemChange(workspaceId: string, number: number) {
       void client.invalidateQueries({queryKey: workItemQueryKeys.lists(workspaceId)});
       void client.invalidateQueries({queryKey: workItemQueryKeys.events(workspaceId, number)});
     },
+    // 거절(403) · 이미 닫힘(409) 뒤에는 화면의 업무가 낡았을 수 있다 — 다시 읽어 지금 상태 · 권한으로 줄을 다시 세운다.
+    onError: () => {
+      void client.invalidateQueries({queryKey: workItemQueryKeys.one(workspaceId, number)});
+    },
   });
 }

@@ -142,5 +142,11 @@
   "workItems.event.action": "Action",
   "workItems.event.elicitation": "Question",
   "workItems.event.response": "Réponse",
-  "workItems.event.error": "Erreur"
+  "workItems.event.error": "Erreur",
+  "workItems.cancelConfirm.title": "Annuler ce travail ?",
+  "workItems.cancelConfirm.description": "Un travail annulé ne peut pas être rouvert.",
+  "workItems.cancelConfirm.keep": "Conserver",
+  "workItems.cancelConfirm.busy": "Annulation…",
+  "workItems.write.forbidden": "Vous n'avez pas l'autorisation de modifier ce travail.",
+  "workItems.write.closed": "Ce travail est déjà fermé."
 }

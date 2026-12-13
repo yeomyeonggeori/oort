@@ -8643,6 +8643,30 @@ export const catalog: MessageCatalog = {
       "value": "昨日"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "取り消し中…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "取り消した業務は再び開けません。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "この業務を取り消しますか？"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -9735,6 +9759,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チームの作業"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "この業務はすでに閉じています。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "この業務を変更する権限がありません。"
     }
   ],
   "workspace.add.accountBody": [

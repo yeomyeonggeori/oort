@@ -54216,6 +54216,30 @@ export const catalog: MessageCatalog = {
       "value": "Yesterday"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Cancelling…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "A cancelled work item can't be reopened."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Keep it"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "Cancel this work item?"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -55329,6 +55353,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Team work"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "This work item is already closed."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to change this work item."
     }
   ],
   "workspace.add.accountBody": [

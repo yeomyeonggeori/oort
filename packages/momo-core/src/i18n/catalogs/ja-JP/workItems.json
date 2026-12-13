@@ -142,5 +142,11 @@
   "workItems.event.action": "操作",
   "workItems.event.elicitation": "質問",
   "workItems.event.response": "回答",
-  "workItems.event.error": "エラー"
+  "workItems.event.error": "エラー",
+  "workItems.cancelConfirm.title": "この業務を取り消しますか？",
+  "workItems.cancelConfirm.description": "取り消した業務は再び開けません。",
+  "workItems.cancelConfirm.keep": "そのままにする",
+  "workItems.cancelConfirm.busy": "取り消し中…",
+  "workItems.write.forbidden": "この業務を変更する権限がありません。",
+  "workItems.write.closed": "この業務はすでに閉じています。"
 }

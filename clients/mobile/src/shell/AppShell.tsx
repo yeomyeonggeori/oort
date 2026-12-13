@@ -126,7 +126,14 @@ import {
 // the sidebar and inbox would not have made, and neither can disagree with them.
 // =============================================================================
 
-export default function AppShell({member}: {member: Member}): React.JSX.Element {
+export default function AppShell({
+  member,
+  initialNav,
+}: {
+  member: Member;
+  /** 시험 · 캡처 하네스만 — 앱은 늘 기본값(홈)에서 시작한다. */
+  initialNav?: typeof INITIAL_NAV;
+}): React.JSX.Element {
   // `RealtimeProvider` sits INSIDE the session and ABOVE the screens: it needs a
   // session to know which websocket address login returned, and it must outlive
   // any one conversation — a socket rebuilt per screen would throw away the
@@ -144,7 +151,7 @@ export default function AppShell({member}: {member: Member}): React.JSX.Element 
           <ExpressionProvider>
             {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
             <HuddleRoot>
-              <Shell />
+              <Shell initialNav={initialNav} />
             </HuddleRoot>
           </ExpressionProvider>
           {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
@@ -603,12 +610,8 @@ export function Shell({
         <EdgeSwipeBack
           // 목록이 **맨 위**일 때만 모달 경계다. 시트의 「#채널에서 보기」는 세션 없이 대화를 이 목록 위에 열고, 그 대화의 작성자
           // 얼굴은 에이전트 상세를 연다 — 그때도 목록이 모달이면 iOS 는 형제인 위 층을 통째로 낭독에서 뺀다(#5546).
-          accessibilityViewIsModal={
-            nav.workList &&
-            nav.workSession === null &&
-            nav.agent === null &&
-            nav.conversation === null
-          }
+          // 업무 상세(#7267)가 목록 위에 서면 목록은 경계가 아니다 — 아니면 iOS 가 위의 상세를 낭독에서 뺀다.
+          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.workItem === null && nav.agent === null && nav.conversation === null}
           style={[styles.overlay, !nav.workList && styles.hidden]}
           onBack={onBack}
           testID="work-list-pane">
@@ -616,7 +619,7 @@ export function Shell({
             {/* ADR-0202 D6: 결과 중심 「작업」 한 화면(내 것 / 팀 전체). 옛 팀 보드 판
                 (`TeamBoardScreen`)은 코드로 남는다. */}
             <WorkJobsScreen
-              active={nav.workList && nav.workSession === null}
+              active={nav.workList && nav.workSession === null && nav.workItem === null}
               onOpenConversation={onOpenConversation}
               onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
               onBack={onBack}

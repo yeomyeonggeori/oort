@@ -1,12 +1,12 @@
 import type {WorkItem} from '@momo/core/features/workItems/model';
 import type {RosterMember} from '@momo/core/lib/api';
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 import {StyleSheet} from 'react-native';
 
 import {Sentence} from '../../design/atoms';
 import {PageSheet} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
-import {ChoiceRow, GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
+import {ChoiceRow, CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -18,7 +18,9 @@ import {
   STATUS_CHOICES,
   statusChoiceEnabled,
   statusChoiceKey,
+  writeFailureKey,
   type StatusChoice,
+  type WorkItemRights,
 } from './detailModel';
 import {useWorkItemChange, type WorkItemChange} from './useWorkItemDetail';
 
@@ -46,15 +48,50 @@ function useApply(item: WorkItem, onClose: () => void) {
       },
     });
   };
-  return {apply, busy: change.isPending, failed: change.isError, online};
+  return {apply, busy: change.isPending, error: change.isError ? change.error : null, online};
 }
 
-export function WorkItemStatusSheet({item, onClose}: {item: WorkItem; onClose: () => void}): React.JSX.Element {
+export function WorkItemStatusSheet({
+  item,
+  rights,
+  onClose,
+}: {
+  item: WorkItem;
+  rights: WorkItemRights;
+  onClose: () => void;
+}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const {apply, busy, failed, online} = useApply(item, onClose);
+  const {apply, busy, error, online} = useApply(item, onClose);
+  // 「취소하기」만 확인을 거친다 — 서버에 되열기가 없다(웹 #7272와 같은 결정). 「완료」는 한 번에.
+  const [confirming, setConfirming] = useState(false);
   const current: StatusChoice = item.status === 'cancelled' ? 'done' : item.status;
   const title = formatMessage('workItems.status.change');
+  const failure = error === null ? null : formatMessage(writeFailureKey(error));
+  if (confirming) {
+    return (
+      <PageSheet height="fit" onClose={onClose} accessibilityLabel={title} testID="work-item-status-sheet">
+        <SheetScroll>
+          <ConfirmStep
+            headline={formatMessage('workItems.cancelConfirm.title')}
+            detail={formatMessage('workItems.cancelConfirm.description')}
+            error={failure}
+            confirmLabel={formatMessage('workItems.status.cancel')}
+            pendingLabel={formatMessage('workItems.cancelConfirm.busy')}
+            pending={busy}
+            confirmDisabled={!online || !rights.cancel}
+            confirmArmMs={CONFIRM_ARM_MS}
+            cancelLabel={formatMessage('workItems.cancelConfirm.keep')}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => apply({kind: 'close', state: 'cancelled'})}
+            testID="work-item-cancel-confirm"
+            confirmTestID="work-item-cancel-confirm-go"
+            cancelTestID="work-item-cancel-confirm-keep"
+          />
+        </SheetScroll>
+      </PageSheet>
+    );
+  }
   return (
     <PageSheet height="fit" onClose={onClose} accessibilityLabel={title} testID="work-item-status-sheet">
       <SheetHeader title={title} closeLabel={formatMessage('workItems.icon.close')} onClose={onClose} />
@@ -65,8 +102,11 @@ export function WorkItemStatusSheet({item, onClose}: {item: WorkItem; onClose: (
               key={choice}
               title={formatMessage(statusChoiceKey(choice))}
               selected={choice === current}
-              disabled={!statusChoiceEnabled(choice) || busy || !online}
-              onPress={() => apply({kind: 'close', state: 'done'})}
+              // 예정 · 진행 중은 잠겨 있다(H10 하위 상태 칸 전). 잠금을 풀 때 줄마다 그 상태로 보내게 바꾼다 — 지금 보내는 값은 완료뿐이다.
+              disabled={!statusChoiceEnabled(choice) || !rights.close || busy || !online}
+              onPress={() => {
+                if (choice === 'done') apply({kind: 'close', state: 'done'});
+              }}
               testID={`work-item-status-${choice}`}
             />
           ))}
@@ -75,17 +115,17 @@ export function WorkItemStatusSheet({item, onClose}: {item: WorkItem; onClose: (
           <ListRow
             title={formatMessage('workItems.status.cancel')}
             tone="danger"
-            disabled={busy || !online}
-            onPress={() => apply({kind: 'close', state: 'cancelled'})}
+            disabled={!rights.cancel || busy || !online}
+            onPress={() => setConfirming(true)}
             testID="work-item-status-cancel"
           />
         </GroupCard>
         <Sentence style={styles.note} testID="work-item-status-rule">
           {formatMessage('workItems.status.closeRule')}
         </Sentence>
-        {failed ? (
+        {failure !== null ? (
           <Sentence style={styles.failure} testID="work-item-change-failed">
-            {formatMessage('workItems.detail.saveFailed')}
+            {failure}
           </Sentence>
         ) : null}
       </SheetScroll>
@@ -106,7 +146,7 @@ export function WorkItemAssigneeSheet({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const {apply, busy, failed, online} = useApply(item, onClose);
+  const {apply, busy, error, online} = useApply(item, onClose);
   const people = assigneeCandidates(roster, item.homeChannelId);
   const title = formatMessage('workItems.field.assignee');
   return (
@@ -134,9 +174,9 @@ export function WorkItemAssigneeSheet({
             ))}
           </GroupCard>
         )}
-        {failed ? (
+        {error !== null ? (
           <Sentence style={styles.failure} testID="work-item-change-failed">
-            {formatMessage('workItems.detail.saveFailed')}
+            {formatMessage(writeFailureKey(error))}
           </Sentence>
         ) : null}
       </SheetScroll>

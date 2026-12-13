@@ -8747,6 +8747,30 @@ export const catalog: MessageCatalog = {
       "value": "昨天"
     }
   ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "正在取消…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "已取消的工作項無法重新開啟。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "保留"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "要取消此工作項嗎？"
+    }
+  ],
   "workItems.card.approvalAsk": [
     {
       "type": 1,
@@ -9847,6 +9871,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "團隊工作"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "此工作項已關閉。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "你沒有權限變更此工作項。"
     }
   ],
   "workspace.add.accountBody": [

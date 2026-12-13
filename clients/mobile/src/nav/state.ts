@@ -159,11 +159,12 @@ export interface OpenAgent {
   handle: string;
 }
 
-/** One read-only work-session detail pushed over the 작업 tab. */
+/** 업무 하나(#7267) — 번호만 싣는다. */
 export interface OpenWorkItem {
   number: number;
 }
 
+/** One read-only work-session detail pushed over the 작업 tab. */
 export interface OpenWorkSession {
   sessionId: string;
   /**

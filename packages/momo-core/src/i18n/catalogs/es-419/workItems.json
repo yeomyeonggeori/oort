@@ -142,5 +142,11 @@
   "workItems.event.action": "Acción",
   "workItems.event.elicitation": "Pregunta",
   "workItems.event.response": "Respuesta",
-  "workItems.event.error": "Error"
+  "workItems.event.error": "Error",
+  "workItems.cancelConfirm.title": "¿Cancelar este trabajo?",
+  "workItems.cancelConfirm.description": "Un trabajo cancelado no se puede volver a abrir.",
+  "workItems.cancelConfirm.keep": "Mantener",
+  "workItems.cancelConfirm.busy": "Cancelando…",
+  "workItems.write.forbidden": "No tienes permiso para cambiar este trabajo.",
+  "workItems.write.closed": "Este trabajo ya está cerrado."
 }
