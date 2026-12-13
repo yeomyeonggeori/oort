@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Bot, ChevronDown, ChevronUp, Plus } from "lucide-react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { uuidEq } from "@momo/core/lib/api";
-import { listWorkItems, workItemQueryKeys } from "@momo/core/features/workItems/api";
+import { listWorkItems, workItemFrameInvalidation, workItemQueryKeys } from "@momo/core/features/workItems/api";
 import { rowAgents } from "@momo/core/features/workItems/cards";
 import { dotLabelKeys, groupByStatus, WORK_ITEM_STATUS_KEY, type WorkItem } from "@momo/core/features/workItems/model";
 import { memberFor } from "@momo/core/features/workspace/directory";
@@ -15,7 +15,8 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
-import { useDirectory } from "@/features/workspace/useWorkspace";
+import { MAX_TEAM_BOARD_CHANNELS } from "@/features/workTab/teamBoard/useTeamBoard";
+import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: 업무 원장 목록(`/work`, 기능 표시 뒤) for internal team users on web+Tauri, density 7/10, motion 1/10.
@@ -28,8 +29,11 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 const PAGE = 50;
 
-/** 한 묶음의 읽기(#7266 계약): 보기는 `view`, 완료 묶음은 `group=done`으로 따로. 다음 쪽은 이어서 받는다. */
-function useWorkItemPages(workspaceId: string, view: "mine" | "team", group: "open" | "done", enabled: boolean) {
+/**
+ * 한 묶음의 읽기(#7266 계약): 보기는 `view`, 완료 묶음은 `group=done`으로 따로. 열린 묶음은 셋으로 나눠 그리므로 끝까지 잇고,
+ * 완료는 늘기만 하므로 첫 쪽 + 「더 보기」다(`readAll` 끔).
+ */
+function useWorkItemPages(workspaceId: string, view: "mine" | "team", group: "open" | "done", enabled: boolean, readAll: boolean) {
   const query = useInfiniteQuery({
     queryKey: [...workItemQueryKeys.lists(workspaceId), view, group],
     queryFn: ({ pageParam }) =>
@@ -40,24 +44,51 @@ function useWorkItemPages(workspaceId: string, view: "mine" | "team", group: "op
   });
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (readAll && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [readAll, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   return { query, items, doneCount: query.data?.pages[0]?.doneCount ?? null };
+}
+
+/**
+ * 실시간: 내가 든 채널의 `work_item.*` 얇은 프레임이 오면 그 업무 · 목록 열쇠만 무효화한다(코어 `workItemFrameInvalidation`).
+ * 재구독 · 되감기는 목록을 다시 읽는다. 프레임 안의 값은 화면에 쓰지 않는다.
+ */
+function useWorkItemsRail(workspaceId: string) {
+  const { realtime } = useSession();
+  const queryClient = useQueryClient();
+  const channels = useChannels(workspaceId);
+  const watchKey = channels.groups.channels.slice(0, MAX_TEAM_BOARD_CHANNELS).map((c) => c.id).join(",");
+  const invalidate = useCallback(
+    (keys: (readonly unknown[])[]) => keys.forEach((queryKey) => void queryClient.invalidateQueries({ queryKey })),
+    [queryClient]
+  );
+  useEffect(() => {
+    if (!realtime || workspaceId === "" || watchKey === "") return;
+    const none = () => undefined;
+    const stops = watchKey.split(",").map((channelId) =>
+      realtime.subscribeWorkSession(workspaceId, channelId, {
+        onLifecycle: none, onToolTransition: none, onAcpEvent: none, onObserver: none,
+        onWorkItem: (frame) => invalidate(workItemFrameInvalidation(workspaceId, frame)),
+        onResync: () => invalidate([workItemQueryKeys.lists(workspaceId)]),
+      })
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [realtime, workspaceId, watchKey, invalidate]);
 }
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']") !== null;
 }
 
-/** 점 셋(H6). 승인 요청은 주의 색, 진행 중은 차례로 깜빡임 — 동작 줄이기 · 연결 없음이면 멈춘 점(짙은 잉크). */
+/** 점 셋(H6). 승인 요청은 주의 색, 진행 중은 차례로 깜빡임 — 동작 줄이기 · 연결 없음이면 멈춘 점. 아무 일 없는 줄은 자리만(시안 W1 · W3). */
 export function WorkItemDots({ dots, still }: { dots: WorkItem["dots"]; still: boolean }) {
   const formatMessage = useFormatMessage();
   const state = dots.approvalRequested ? "ask" : dots.inProgress ? "run" : "idle";
-  const tone = state === "ask" ? "bg-warn" : state === "run" ? "bg-ink-muted" : "bg-line-strong";
+  const tone = state === "ask" ? "bg-warn" : "bg-ink-muted";
   return (
     <span className="flex w-7 shrink-0 items-center justify-end gap-0.5" data-testid="work-item-dots" data-state={state} data-still={still ? "" : undefined}>
-      {[0, 1, 2].map((i) => (
+      {(state === "idle" ? [] : [0, 1, 2]).map((i) => (
         <span key={i} aria-hidden className={cn("size-1 rounded-full", tone, dots.inProgress && !still && "responding-dot")} />
       ))}
       {dotLabelKeys(dots).map((key) => (
@@ -80,11 +111,14 @@ export function WorkItemsRoute() {
   const [focused, setFocused] = useState<number | null>(null);
 
   const view = team ? "team" : "mine";
-  const openList = useWorkItemPages(workspaceId, view, "open", true);
-  const doneList = useWorkItemPages(workspaceId, view, "done", doneOpen);
+  const openList = useWorkItemPages(workspaceId, view, "open", true, true);
+  const doneList = useWorkItemPages(workspaceId, view, "done", doneOpen, false);
+  useWorkItemsRail(workspaceId);
   const list = openList.query;
   const groups = groupByStatus([...openList.items, ...doneList.items]);
   const order = groups.flatMap((g) => (g.collapsed && !doneOpen ? [] : g.items.map((w) => w.number)));
+  // 기억한 줄이 사라지면(탭 바꿈 · 완료 접음 · 다시 읽음) 첫 줄이 Tab 정차다 — 목록에 들어갈 길이 늘 하나 있다.
+  const current = focused !== null && order.includes(focused) ? focused : order[0];
 
   const update = (edit: (next: URLSearchParams) => void) =>
     setParams((prev) => {
@@ -112,18 +146,25 @@ export function WorkItemsRoute() {
     rowRefs.current.get(to)?.focus();
   };
   const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const at = focused === null ? -1 : order.indexOf(focused);
+    // 줄 단추에서 온 키만, 수정 키가 없을 때만(접힘 단추의 Enter · ⌘K 같은 조합은 제 갈 길로).
+    const onRow = e.target instanceof HTMLElement ? e.target.dataset.workItemRow : undefined;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.key === "Escape" && params.has("item")) {
+      e.preventDefault();
+      update((p) => p.delete("item"));
+      if (current !== undefined) rowRefs.current.get(current)?.focus();
+      return;
+    }
+    if (onRow === undefined) return;
+    const here = Number(onRow);
+    const at = order.indexOf(here);
     const down = e.key === "j" || e.key === "ArrowDown";
     if ((down || e.key === "k" || e.key === "ArrowUp") && order.length > 0) {
       e.preventDefault();
       move(order[Math.min(order.length - 1, Math.max(0, at + (down ? 1 : -1)))]!);
-    } else if (e.key === "Enter" && focused !== null) {
+    } else if (e.key === "Enter") {
       e.preventDefault();
-      update((p) => p.set("item", String(focused)));
-    } else if (e.key === "Escape" && params.has("item")) {
-      e.preventDefault();
-      update((p) => p.delete("item"));
-      if (focused !== null) rowRefs.current.get(focused)?.focus();
+      update((p) => p.set("item", String(here)));
     }
   };
 
@@ -146,11 +187,12 @@ export function WorkItemsRoute() {
         <button
           type="button"
           ref={(el) => void (el ? rowRefs.current.set(w.number, el) : rowRefs.current.delete(w.number))}
-          tabIndex={(focused ?? order[0]) === w.number ? 0 : -1}
+          tabIndex={current === w.number ? 0 : -1}
           onFocus={() => setFocused(w.number)}
           onClick={() => update((p) => p.set("item", String(w.number)))}
           className="flex min-h-10 w-full min-w-0 items-center gap-2.5 border-b border-line px-5 text-start text-body hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:focus-ring"
           data-testid={`work-item-row-${w.number}`}
+          data-work-item-row={w.number}
         >
           <span className="w-9 shrink-0 font-mono text-meta text-ink-muted">{w.number}</span>
           <span className="min-w-0 flex-1 truncate text-ink">{w.title}</span>
@@ -219,6 +261,11 @@ export function WorkItemsRoute() {
                 <h2 className="flex h-9 items-center gap-2 bg-surface-muted px-5 text-meta font-semibold text-ink">{label}</h2>
               )}
               {open && <ul>{g.items.map(row)}</ul>}
+              {g.group === "done" && open && doneList.query.hasNextPage && (
+                <Button type="button" variant="ghost" size="sm" className="mx-5 my-2" disabled={doneList.query.isFetchingNextPage} onClick={() => void doneList.query.fetchNextPage()} data-testid="work-items-done-more">
+                  {formatMessage("inbox.action.loadMore")}
+                </Button>
+              )}
             </section>
           );
         })}

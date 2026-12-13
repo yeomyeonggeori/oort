@@ -10,16 +10,19 @@ import type { WorkItem } from "@momo/core/features/workItems/model";
 // 업무 목록(#7271): 탭 · 묶음 · 줄 · 점 · 네 상태 · 키보드. 줄의 값(점 · 함께)은 서버가 아직 싣지 않아 모형을 바로 만든다.
 
 const env = { offline: false, reduced: false };
-const NAMES: Record<string, string> = { me: "Seoyeon", jiho: "Jiho", a1: "Grok", a2: "Hermes", a3: "Muse", a4: "Kite" };
+const NAMES: Record<string, string> = { me: "Person A", other: "Person B", a1: "Agent 1", a2: "Agent 2", a3: "Agent 3", a4: "Agent 4" };
+type Handlers = { onWorkItem?: (frame: unknown) => void; onResync: () => void };
+const rail = { handlers: [] as Handlers[] };
+const realtime = { subscribeWorkSession: (_ws: string, _ch: string, h: Handlers) => (rail.handlers.push(h), () => undefined) };
 const list = vi.hoisted(() => vi.fn());
 vi.mock("@momo/core/features/workItems/api", async (orig) => ({ ...(await orig<object>()), listWorkItems: list }));
 vi.mock("@momo/core/features/workspace/directory", async (orig) => ({
   ...(await orig<object>()),
   memberFor: (_d: unknown, id: string) => (NAMES[id.toLowerCase()] ? { displayName: NAMES[id.toLowerCase()] } : undefined),
 }));
-vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: "ws", session: { member: { id: "ME" } } }) }));
+vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: "ws", session: { member: { id: "ME" } }, realtime }) }));
 vi.mock("@/app/SidebarDrawerToggle", () => ({ SidebarDrawerToggle: () => null }));
-vi.mock("@/features/workspace/useWorkspace", () => ({ useDirectory: () => ({ directory: {} }) }));
+vi.mock("@/features/workspace/useWorkspace", () => ({ useDirectory: () => ({ directory: {} }), useChannels: () => ({ groups: { channels: [{ id: "c1" }] } }) }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => env.offline }));
 vi.mock("@/design/hooks/usePrefersReducedMotion", () => ({ usePrefersReducedMotion: () => env.reduced }));
 
@@ -36,13 +39,14 @@ function Probe() {
   seen.search = useLocation().search;
   return null;
 }
-function mount(entry: string, items: WorkItem[] | "pending" | "error", done: WorkItem[] = []) {
+function mount(entry: string, items: WorkItem[] | "pending" | "error", done: WorkItem[] = [], doneNext: string | null = null) {
   list.mockReset();
+  rail.handlers = [];
   if (items === "pending") list.mockReturnValue(new Promise(() => {}));
   else if (items === "error") list.mockRejectedValue(new Error("x"));
   else
     list.mockImplementation((_ws: string, opts: { group?: string }) =>
-      Promise.resolve(opts.group === "done" ? { items: done, nextCursor: null, doneCount: done.length } : { items, nextCursor: null, doneCount: done.length }));
+      Promise.resolve(opts.group === "done" ? { items: done, nextCursor: doneNext, doneCount: done.length } : { items, nextCursor: null, doneCount: done.length }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrap = (c: ReactNode) => createElement(QueryClientProvider, { client }, createElement(MemoryRouter, { initialEntries: [entry] }, createElement(Probe), c));
   return render(wrap(createElement(WorkItemsRoute)));
@@ -78,16 +82,16 @@ describe("업무 목록 (#7271)", () => {
   });
 
   it("팀 작업: 담당 이름(나 표시) · 담당 없음 표시 하나 · 함께하는 에이전트 최대 셋과 넘친 수", async () => {
-    mount("/work?tab=team", [item(146, { assigneeMemberId: "jiho", participants: ["a1", "a2", "a3", "a4"].map(agent) }), item(145), item(151, { assigneeMemberId: null })]);
+    mount("/work?tab=team", [item(146, { assigneeMemberId: "other", participants: ["a1", "a2", "a3", "a4"].map(agent) }), item(145), item(151, { assigneeMemberId: null })]);
     await screen.findByTestId("work-item-row-146");
     expect(list.mock.calls[0]![1]).toMatchObject({ view: "team" });
-    expect(row(146)!.querySelector('[data-testid="work-item-assignee"]')!.textContent).toBe("Jiho");
-    expect(row(145)!.querySelector('[data-testid="work-item-assignee"]')!.textContent).toBe("Seoyeon (you)");
+    expect(row(146)!.querySelector('[data-testid="work-item-assignee"]')!.textContent).toBe("Person B");
+    expect(row(145)!.querySelector('[data-testid="work-item-assignee"]')!.textContent).toBe("Person A (you)");
     expect(row(151)!.textContent).toContain("Unassigned · an agent is asking");
     expect(row(151)!.querySelector('[data-testid="work-item-assignee"]')).toBeNull();
     const agents = row(146)!.querySelector('[data-testid="work-item-agents"]')!;
     expect(agents.querySelectorAll("svg")).toHaveLength(3);
-    expect(agents.textContent).toBe("GrokHermesMuse+1");
+    expect(agents.textContent).toBe("Agent 1Agent 2Agent 3+1");
   });
 
   it("점: 진행 중은 깜빡이고 승인 요청은 주의 색 · 낭독 이름이 둘을 가르며, 연결이 없거나 동작 줄이기면 멈춘다", async () => {
@@ -102,7 +106,7 @@ describe("업무 목록 (#7271)", () => {
     expect(dots(2).textContent).toBe("In progressApproval requested");
     expect(dots(2).querySelectorAll(".bg-warn")).toHaveLength(3);
     expect(dots(3).getAttribute("data-state")).toBe("idle");
-    expect(dots(3).textContent).toBe("");
+    expect(dots(3).children).toHaveLength(0);
     cleanup();
     env.offline = true;
     mount("/work", items);
@@ -133,18 +137,18 @@ describe("업무 목록 (#7271)", () => {
     expect(empty.querySelector('[data-testid="work-items-new"]')).not.toBeNull();
   });
 
-  it("키보드: j/k로 줄을 옮기고 Enter는 상세 주소, Esc는 돌아오며 C는 새 업무(연결이 없으면 열지 않음)", async () => {
+  it("키보드: 줄에서 j/k로 옮기고 Enter는 상세 주소, Esc는 돌아오며 C는 새 업무(연결이 없으면 열지 않음)", async () => {
     mount("/work", [item(3), item(2), item(1)]);
     await screen.findByTestId("work-item-row-3");
-    const listEl = screen.getByTestId("work-items-list");
-    fireEvent.keyDown(listEl, { key: "j" });
-    fireEvent.keyDown(listEl, { key: "j" });
+    row(3)!.focus();
+    fireEvent.keyDown(document.activeElement!, { key: "j" });
+    fireEvent.keyDown(document.activeElement!, { key: "j" });
+    expect(document.activeElement).toBe(row(1));
+    fireEvent.keyDown(document.activeElement!, { key: "k" });
     expect(document.activeElement).toBe(row(2));
-    fireEvent.keyDown(listEl, { key: "k" });
-    expect(document.activeElement).toBe(row(3));
-    fireEvent.keyDown(listEl, { key: "Enter" });
-    expect(param("item")).toBe("3");
-    fireEvent.keyDown(listEl, { key: "Escape" });
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(param("item")).toBe("2");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(param("item")).toBeNull();
     fireEvent.keyDown(window, { key: "c" });
     expect(param("compose")).toBe("1");
@@ -155,4 +159,58 @@ describe("업무 목록 (#7271)", () => {
     fireEvent.keyDown(window, { key: "c" });
     expect(param("compose")).toBeNull();
   });
+
+  it("줄 밖에서 온 Enter와 수정 키 조합은 목록이 가로채지 않는다", async () => {
+    mount("/work", [item(3), item(2)], [item(1, { status: "done" })]);
+    await screen.findByTestId("work-item-row-3");
+    row(3)!.focus();
+    fireEvent.keyDown(row(3)!, { key: "j" });
+    const fold = screen.getByTestId("work-items-fold");
+    fold.focus();
+    expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);
+    expect(param("item")).toBeNull();
+    row(2)!.focus();
+    expect(fireEvent.keyDown(row(2)!, { key: "k", ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(row(2)!, { key: "k", metaKey: true })).toBe(true);
+    expect(document.activeElement).toBe(row(2));
+  });
+
+  it("초점 줄이 사라져도 Tab 정차는 늘 하나: 첫 줄로 돌아간다", async () => {
+    mount("/work?tab=team", [item(9, { assigneeMemberId: "other" }), item(8)]);
+    await screen.findByTestId("work-item-row-9");
+    row(9)!.focus();
+    fireEvent.keyDown(row(9)!, { key: "j" });
+    expect(document.activeElement).toBe(row(8));
+    list.mockResolvedValue({ items: [item(5), item(4)], nextCursor: null, doneCount: 0 });
+    fireEvent.click(screen.getByTestId("work-items-tab-mine"));
+    await screen.findByTestId("work-item-row-5");
+    const stops = screen.getAllByRole("button").filter((b) => b.dataset.workItemRow !== undefined && b.tabIndex === 0);
+    expect(stops).toEqual([row(5)]);
+  });
+
+  it("완료는 첫 쪽만 읽고 「더 보기」로 다음 쪽을 읽는다", async () => {
+    mount("/work", [item(9)], [item(1, { status: "done" })], "next-1");
+    await screen.findByTestId("work-item-row-9");
+    fireEvent.click(screen.getByTestId("work-items-fold"));
+    await screen.findByTestId("work-item-row-1");
+    await new Promise((r) => setTimeout(r, 20));
+    const doneCalls = () => list.mock.calls.filter((c) => (c[1] as { group?: string }).group === "done");
+    expect(doneCalls()).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("work-items-done-more"));
+    await waitFor(() => expect(doneCalls()).toHaveLength(2));
+    expect(doneCalls()[1]![1]).toMatchObject({ cursor: "next-1" });
+  });
+
+  it("실시간: 번호가 든 업무 프레임은 목록을 다시 읽고, 번호 없는 프레임은 읽지 않는다", async () => {
+    mount("/work", [item(9)]);
+    await screen.findByTestId("work-item-row-9");
+    expect(rail.handlers.length).toBeGreaterThan(0);
+    const before = list.mock.calls.length;
+    rail.handlers.at(-1)!.onWorkItem!({ type: "work_item.changed", payload: {} });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(list.mock.calls.length).toBe(before);
+    rail.handlers.at(-1)!.onWorkItem!({ type: "work_item.event", payload: { work_item_number: 9 } });
+    await waitFor(() => expect(list.mock.calls.length).toBe(before + 1));
+  });
+
 });

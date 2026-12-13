@@ -130,11 +130,12 @@ export function SidebarDestinations({
           label={WORK_ITEMS_LEDGER_ENABLED ? formatMessage("workItems.nav.title") : WORK_NAV.work}
           testId="nav-work"
           isActive={active.work}
-          mentionCount={marks.mine.pill?.count ?? 0}
-          dot={marks.mine.dot}
+          // 업무 원장(#7271)이 켜지면 `/work`에 세션의 「응답 필요」 칸이 없다: 그 표지는 구획 머리와 세션 줄에만 남긴다.
+          mentionCount={WORK_ITEMS_LEDGER_ENABLED ? 0 : (marks.mine.pill?.count ?? 0)}
+          dot={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks.mine.dot}
           badgeLabel={
             // 점의 문장은 점과 같은 판정(`destinationMarks`)에서 나온다: 접힌 레일과 같은 말이다(#5584 r2 H1 (b)).
-            needsMe.panes > 0 ? formatMessage("sidebar.destinations.sessionsNeedResponse", { count: needsMe.panes }) : marks.mine.dotLabel
+            WORK_ITEMS_LEDGER_ENABLED ? undefined : needsMe.panes > 0 ? formatMessage("sidebar.destinations.sessionsNeedResponse", { count: needsMe.panes }) : marks.mine.dotLabel
           }
         />
         {liveRows.map((entry) => (
