@@ -2122,7 +2122,7 @@ mod tests {
             }
         }
         // #7085: the read tier said is the enforced floor, word for word.
-        assert!(AGENT_PORT_READ_TIER_ENFORCED);
+        const _: () = assert!(AGENT_PORT_READ_TIER_ENFORCED);
         assert_eq!(reported_read_tier(None), ChannelReadTier::History);
         assert_eq!(
             reported_read_tier(Some(crate::AgentPortReadFloor::MentionThreadsOrSince(
