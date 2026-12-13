@@ -170,6 +170,7 @@ import {ApprovalAvatarPreview} from './ApprovalAvatarPreview';
 import {LINK_CARD} from './linkCardDesign';
 import {bubbleColumn, bubbleStack, CONV, joinBody} from './convDesign';
 import {AiConnectSuggestion} from './AiConnectSuggestion';
+import {ExternalConnectSuggestion} from './ExternalConnectSuggestion';
 import {SettingsOpenSuggestion} from './SettingsOpenSuggestion';
 import {WorkRequestSuggestion} from './WorkRequestSuggestion';
 import {
@@ -230,6 +231,7 @@ import {
 const NO_NAMES: readonly string[] = [];
 import {
   commandSuggestCard,
+  externalConnectSuggestion,
   type WorkRequestOpen,
 } from '@momo/core/features/timeline/commandSuggest';
 import {
@@ -2880,6 +2882,11 @@ function MessageRowInner({
     () => commandSuggestCard(message, directory),
     [message, directory],
   );
+  // 코메토의 「바깥 에이전트 연결」 카드(E-5e). 위 판독기는 이 명령을 모르니(본문 폴백) 둘이 함께 서지 않는다.
+  const externalConnect = useMemo(
+    () => externalConnectSuggestion(message, directory),
+    [message, directory],
+  );
   // 도우미의 「작업 요청 열기」 카드(#4972)는 시트를 미리 채워 여는 자기 컴포넌트를 쓴다.
   const isWorkRequestCard = suggestion?.commandId === 'work.request.open';
   // 도우미가 넘기는 줄(ADR-0201 D5). 이 키를 보내지 않는 서버에서는 늘 null 이다.
@@ -4000,6 +4007,14 @@ function MessageRowInner({
                 card={suggestion}
                 viewerMemberId={actions?.myMemberId}
                 offline={approvalOffline === true}
+              />
+            ) : null}
+
+            {externalConnect ? (
+              <ExternalConnectSuggestion
+                suggestion={externalConnect}
+                directory={directory}
+                viewerMemberId={actions?.myMemberId}
               />
             ) : null}
 
