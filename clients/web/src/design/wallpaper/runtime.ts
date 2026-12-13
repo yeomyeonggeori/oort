@@ -399,44 +399,78 @@ function windowHiddenFlag(): MediaFlag {
   };
 }
 
-function browserConfirmAnimatedFrame(dataUrl: string, onPainted: () => void, onError: () => void): () => void {
+/** 앱이 켜진 채 움직이는 배경 첫 장 디코드·그리기가 응답 없이 멈출 때 빠져나갈 길로 전환하는 상한(ms, #6635). */
+export const ANIMATED_FRAME_CONFIRM_TIMEOUT_MS = 5000;
+
+export function browserConfirmAnimatedFrame(
+  dataUrl: string,
+  onPainted: () => void,
+  onError: () => void,
+  timeoutMs: number = ANIMATED_FRAME_CONFIRM_TIMEOUT_MS
+): () => void {
   if (typeof Image === "undefined") {
     onPainted();
     return () => undefined;
   }
-  let cancelled = false;
+  let settled = false;
   let raf1: number | null = null;
   let raf2: number | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const clearHandles = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (raf1 !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(raf1);
+      raf1 = null;
+    }
+    if (raf2 !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(raf2);
+      raf2 = null;
+    }
+  };
+  const succeed = () => {
+    if (settled) return;
+    settled = true;
+    clearHandles();
+    onPainted();
+  };
+  const fail = () => {
+    if (settled) return;
+    settled = true;
+    clearHandles();
+    onError();
+  };
   const finish = () => {
-    if (cancelled) return;
+    if (settled) return;
     if (typeof requestAnimationFrame !== "function") {
-      onPainted();
+      succeed();
       return;
     }
     raf1 = requestAnimationFrame(() => {
-      if (cancelled) return;
+      if (settled) return;
       raf2 = requestAnimationFrame(() => {
-        if (!cancelled) onPainted();
+        succeed();
       });
     });
   };
+  timer = setTimeout(fail, timeoutMs);
   const img = new Image();
   img.decoding = "async";
   img.onload = () => {
+    if (settled) return;
     if (typeof img.decode === "function") {
-      void img.decode().then(finish, finish);
+      void img.decode().then(finish, fail);
     } else {
       finish();
     }
   };
-  img.onerror = () => {
-    if (!cancelled) onError();
-  };
+  img.onerror = fail;
   img.src = dataUrl;
   return () => {
-    cancelled = true;
-    if (raf1 !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf1);
-    if (raf2 !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf2);
+    settled = true;
+    clearHandles();
     img.onload = null;
     img.onerror = null;
   };

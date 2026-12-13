@@ -4847,7 +4847,14 @@ export const messageKeys = [
   "settings.appearance.threadLayoutSplit",
   "settings.appearance.wallpaperAnimatedBadgeLabel",
   "settings.appearance.wallpaperAnimatedTileLabel",
+  "settings.appearance.wallpaperBand",
+  "settings.appearance.wallpaperBlurry",
+  "settings.appearance.wallpaperBusyPhoto",
   "settings.appearance.wallpaperDescription",
+  "settings.appearance.wallpaperImportSaveFailed",
+  "settings.appearance.wallpaperImportTooLarge",
+  "settings.appearance.wallpaperImportUnreadable",
+  "settings.appearance.wallpaperLabel",
   "settings.appearance.wallpaperMediaGroup",
   "settings.appearance.wallpaperMediaPrivacy",
   "settings.appearance.wallpaperMediaPrivacyWithReplace",
@@ -4857,10 +4864,29 @@ export const messageKeys = [
   "settings.appearance.wallpaperMotionLowPower",
   "settings.appearance.wallpaperMotionReducedMotion",
   "settings.appearance.wallpaperMotionTurnOff",
+  "settings.appearance.wallpaperNarrow",
+  "settings.appearance.wallpaperNone",
+  "settings.appearance.wallpaperNoneDetail",
+  "settings.appearance.wallpaperOffIncreaseContrast",
+  "settings.appearance.wallpaperOffNoPhoto",
+  "settings.appearance.wallpaperOffReduceTransparency",
+  "settings.appearance.wallpaperOffUnavailable",
+  "settings.appearance.wallpaperOffUnresolved",
+  "settings.appearance.wallpaperPhoto",
   "settings.appearance.wallpaperPickAnotherMedia",
+  "settings.appearance.wallpaperPickAnotherPhoto",
   "settings.appearance.wallpaperPickMedia",
+  "settings.appearance.wallpaperPickPhoto",
+  "settings.appearance.wallpaperPreset",
+  "settings.appearance.wallpaperPresetAngae",
+  "settings.appearance.wallpaperPresetBam",
+  "settings.appearance.wallpaperPresetJinju",
+  "settings.appearance.wallpaperPresetNoeul",
+  "settings.appearance.wallpaperPresetSaebyeok",
+  "settings.appearance.wallpaperPresetSup",
   "settings.appearance.wallpaperPreview",
   "settings.appearance.wallpaperPreviewHint",
+  "settings.appearance.wallpaperPrivacy",
   "settings.appearance.wallpaperRejectDimensionsTooLarge",
   "settings.appearance.wallpaperRejectDurationTooLong",
   "settings.appearance.wallpaperRejectFileTooLarge",
@@ -4871,6 +4897,17 @@ export const messageKeys = [
   "settings.appearance.wallpaperRejectTooManyFrames",
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge",
   "settings.appearance.wallpaperRejectUnsupported",
+  "settings.appearance.wallpaperReplaceNote",
+  "settings.appearance.wallpaperReset",
+  "settings.appearance.wallpaperSolid",
+  "settings.appearance.wallpaperSolidAmber",
+  "settings.appearance.wallpaperSolidClay",
+  "settings.appearance.wallpaperSolidInk",
+  "settings.appearance.wallpaperSolidPlum",
+  "settings.appearance.wallpaperSolidRose",
+  "settings.appearance.wallpaperSolidSage",
+  "settings.appearance.wallpaperSolidSky",
+  "settings.appearance.wallpaperSolidSlate",
   "settings.appearance.wallpaperUseAsStill",
   "settings.avatar.change",
   "settings.avatar.changeAria",
@@ -13474,7 +13511,14 @@ export const argumentSpecs = {
   "settings.appearance.threadLayoutSplit": {},
   "settings.appearance.wallpaperAnimatedBadgeLabel": {},
   "settings.appearance.wallpaperAnimatedTileLabel": {},
+  "settings.appearance.wallpaperBand": {},
+  "settings.appearance.wallpaperBlurry": {},
+  "settings.appearance.wallpaperBusyPhoto": {},
   "settings.appearance.wallpaperDescription": {},
+  "settings.appearance.wallpaperImportSaveFailed": {},
+  "settings.appearance.wallpaperImportTooLarge": {},
+  "settings.appearance.wallpaperImportUnreadable": {},
+  "settings.appearance.wallpaperLabel": {},
   "settings.appearance.wallpaperMediaGroup": {},
   "settings.appearance.wallpaperMediaPrivacy": {},
   "settings.appearance.wallpaperMediaPrivacyWithReplace": {},
@@ -13484,10 +13528,29 @@ export const argumentSpecs = {
   "settings.appearance.wallpaperMotionLowPower": {},
   "settings.appearance.wallpaperMotionReducedMotion": {},
   "settings.appearance.wallpaperMotionTurnOff": {},
+  "settings.appearance.wallpaperNarrow": {},
+  "settings.appearance.wallpaperNone": {},
+  "settings.appearance.wallpaperNoneDetail": {},
+  "settings.appearance.wallpaperOffIncreaseContrast": {},
+  "settings.appearance.wallpaperOffNoPhoto": {},
+  "settings.appearance.wallpaperOffReduceTransparency": {},
+  "settings.appearance.wallpaperOffUnavailable": {},
+  "settings.appearance.wallpaperOffUnresolved": {},
+  "settings.appearance.wallpaperPhoto": {},
   "settings.appearance.wallpaperPickAnotherMedia": {},
+  "settings.appearance.wallpaperPickAnotherPhoto": {},
   "settings.appearance.wallpaperPickMedia": {},
+  "settings.appearance.wallpaperPickPhoto": {},
+  "settings.appearance.wallpaperPreset": {},
+  "settings.appearance.wallpaperPresetAngae": {},
+  "settings.appearance.wallpaperPresetBam": {},
+  "settings.appearance.wallpaperPresetJinju": {},
+  "settings.appearance.wallpaperPresetNoeul": {},
+  "settings.appearance.wallpaperPresetSaebyeok": {},
+  "settings.appearance.wallpaperPresetSup": {},
   "settings.appearance.wallpaperPreview": {},
   "settings.appearance.wallpaperPreviewHint": {},
+  "settings.appearance.wallpaperPrivacy": {},
   "settings.appearance.wallpaperRejectDimensionsTooLarge": {},
   "settings.appearance.wallpaperRejectDurationTooLong": {},
   "settings.appearance.wallpaperRejectFileTooLarge": {},
@@ -13498,6 +13561,17 @@ export const argumentSpecs = {
   "settings.appearance.wallpaperRejectTooManyFrames": {},
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": {},
   "settings.appearance.wallpaperRejectUnsupported": {},
+  "settings.appearance.wallpaperReplaceNote": {},
+  "settings.appearance.wallpaperReset": {},
+  "settings.appearance.wallpaperSolid": {},
+  "settings.appearance.wallpaperSolidAmber": {},
+  "settings.appearance.wallpaperSolidClay": {},
+  "settings.appearance.wallpaperSolidInk": {},
+  "settings.appearance.wallpaperSolidPlum": {},
+  "settings.appearance.wallpaperSolidRose": {},
+  "settings.appearance.wallpaperSolidSage": {},
+  "settings.appearance.wallpaperSolidSky": {},
+  "settings.appearance.wallpaperSolidSlate": {},
   "settings.appearance.wallpaperUseAsStill": {},
   "settings.avatar.change": {},
   "settings.avatar.changeAria": {},
@@ -21217,7 +21291,14 @@ export interface MessageArgs {
   "settings.appearance.threadLayoutSplit": Record<string, never>;
   "settings.appearance.wallpaperAnimatedBadgeLabel": Record<string, never>;
   "settings.appearance.wallpaperAnimatedTileLabel": Record<string, never>;
+  "settings.appearance.wallpaperBand": Record<string, never>;
+  "settings.appearance.wallpaperBlurry": Record<string, never>;
+  "settings.appearance.wallpaperBusyPhoto": Record<string, never>;
   "settings.appearance.wallpaperDescription": Record<string, never>;
+  "settings.appearance.wallpaperImportSaveFailed": Record<string, never>;
+  "settings.appearance.wallpaperImportTooLarge": Record<string, never>;
+  "settings.appearance.wallpaperImportUnreadable": Record<string, never>;
+  "settings.appearance.wallpaperLabel": Record<string, never>;
   "settings.appearance.wallpaperMediaGroup": Record<string, never>;
   "settings.appearance.wallpaperMediaPrivacy": Record<string, never>;
   "settings.appearance.wallpaperMediaPrivacyWithReplace": Record<string, never>;
@@ -21227,10 +21308,29 @@ export interface MessageArgs {
   "settings.appearance.wallpaperMotionLowPower": Record<string, never>;
   "settings.appearance.wallpaperMotionReducedMotion": Record<string, never>;
   "settings.appearance.wallpaperMotionTurnOff": Record<string, never>;
+  "settings.appearance.wallpaperNarrow": Record<string, never>;
+  "settings.appearance.wallpaperNone": Record<string, never>;
+  "settings.appearance.wallpaperNoneDetail": Record<string, never>;
+  "settings.appearance.wallpaperOffIncreaseContrast": Record<string, never>;
+  "settings.appearance.wallpaperOffNoPhoto": Record<string, never>;
+  "settings.appearance.wallpaperOffReduceTransparency": Record<string, never>;
+  "settings.appearance.wallpaperOffUnavailable": Record<string, never>;
+  "settings.appearance.wallpaperOffUnresolved": Record<string, never>;
+  "settings.appearance.wallpaperPhoto": Record<string, never>;
   "settings.appearance.wallpaperPickAnotherMedia": Record<string, never>;
+  "settings.appearance.wallpaperPickAnotherPhoto": Record<string, never>;
   "settings.appearance.wallpaperPickMedia": Record<string, never>;
+  "settings.appearance.wallpaperPickPhoto": Record<string, never>;
+  "settings.appearance.wallpaperPreset": Record<string, never>;
+  "settings.appearance.wallpaperPresetAngae": Record<string, never>;
+  "settings.appearance.wallpaperPresetBam": Record<string, never>;
+  "settings.appearance.wallpaperPresetJinju": Record<string, never>;
+  "settings.appearance.wallpaperPresetNoeul": Record<string, never>;
+  "settings.appearance.wallpaperPresetSaebyeok": Record<string, never>;
+  "settings.appearance.wallpaperPresetSup": Record<string, never>;
   "settings.appearance.wallpaperPreview": Record<string, never>;
   "settings.appearance.wallpaperPreviewHint": Record<string, never>;
+  "settings.appearance.wallpaperPrivacy": Record<string, never>;
   "settings.appearance.wallpaperRejectDimensionsTooLarge": Record<string, never>;
   "settings.appearance.wallpaperRejectDurationTooLong": Record<string, never>;
   "settings.appearance.wallpaperRejectFileTooLarge": Record<string, never>;
@@ -21241,6 +21341,17 @@ export interface MessageArgs {
   "settings.appearance.wallpaperRejectTooManyFrames": Record<string, never>;
   "settings.appearance.wallpaperRejectTotalPixelsTooLarge": Record<string, never>;
   "settings.appearance.wallpaperRejectUnsupported": Record<string, never>;
+  "settings.appearance.wallpaperReplaceNote": Record<string, never>;
+  "settings.appearance.wallpaperReset": Record<string, never>;
+  "settings.appearance.wallpaperSolid": Record<string, never>;
+  "settings.appearance.wallpaperSolidAmber": Record<string, never>;
+  "settings.appearance.wallpaperSolidClay": Record<string, never>;
+  "settings.appearance.wallpaperSolidInk": Record<string, never>;
+  "settings.appearance.wallpaperSolidPlum": Record<string, never>;
+  "settings.appearance.wallpaperSolidRose": Record<string, never>;
+  "settings.appearance.wallpaperSolidSage": Record<string, never>;
+  "settings.appearance.wallpaperSolidSky": Record<string, never>;
+  "settings.appearance.wallpaperSolidSlate": Record<string, never>;
   "settings.appearance.wallpaperUseAsStill": Record<string, never>;
   "settings.avatar.change": Record<string, never>;
   "settings.avatar.changeAria": Record<string, never>;

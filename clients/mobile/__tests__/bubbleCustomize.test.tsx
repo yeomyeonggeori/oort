@@ -7,7 +7,7 @@ import {
   BUBBLE_OTHER_TOKEN_IDS,
   BUBBLE_TEXT_MIN_CONTRAST,
 } from '@momo/core/design/bubble';
-import {contrast, fromOklch, oklabDistance, toOklch} from '@momo/core/design/color';
+import {contrast, fromOklch, oklabDistance, parseHex, toOklch} from '@momo/core/design/color';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
@@ -21,7 +21,6 @@ import {resolveSignal} from '@momo/core/design/signal';
 import {
   bubbleFor,
   conversationFloor,
-  inlineCodeEffectiveBg,
   inlineCodeFor,
   otherBubbleFill,
   quoteHeadFor,
@@ -32,6 +31,24 @@ import {MessageRow} from '../src/features/conversation/MessageRow';
 import {NON_SECRET_KEYS, __setNonSecretStore} from '../src/storage/kv';
 import {sweepHangulWord} from './fixtures/hangulWord';
 import {flat, member} from './testkit';
+
+/** 시험 보조: `#rrggbbaa` 반투명 코드 칩의 실제 합성 바탕색을 구한다. */
+function inlineCodeEffectiveBg(chipBg: string, bubbleBg: string): string {
+  if (/^#[0-9a-f]{8}$/i.test(chipBg)) {
+    const fg = parseHex(chipBg.slice(0, 7));
+    const bg = parseHex(bubbleBg);
+    if (!fg || !bg) return bubbleBg;
+    const alpha = parseInt(chipBg.slice(7, 9), 16) / 255;
+    const blend = (f: number, b: number) => Math.round(f * alpha + b * (1 - alpha));
+    return (
+      '#' +
+      [blend(fg[0], bg[0]), blend(fg[1], bg[1]), blend(fg[2], bg[2])]
+        .map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0'))
+        .join('')
+    );
+  }
+  return chipBg;
+}
 
 // =============================================================================
 // #6591 — 폰 말풍선 꾸미기 (내 색 · 남 색 · 모서리, 시안 8 C6).
@@ -577,6 +594,13 @@ describe('C6 시안 계약 — 테마 토큰 칸 · 모드/테마 전환 시 토
       arbitrary.bg,
     );
     expect(contrast(arbitrary.fg, arbitraryCode)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN_CONTRAST);
+
+    // 경계 대비(4.5:1 부근) 어두운 말풍선에서도 칩 색이 말풍선과 같은 색으로 묻히지 않고 4.5:1을 지킨다.
+    const tightTone = {bg: '#121212', fg: '#787878'};
+    const tightChip = inlineCodeFor(graphiteDark, tightTone, true);
+    const tightEff = inlineCodeEffectiveBg(tightChip, tightTone.bg);
+    expect(tightEff.toLowerCase()).not.toBe(tightTone.bg.toLowerCase());
+    expect(contrast(tightTone.fg, tightEff)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN_CONTRAST);
 
     expect(checked).toBe(60);
     expect(failures).toEqual([]);
