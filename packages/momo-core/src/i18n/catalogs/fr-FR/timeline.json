@@ -57,5 +57,9 @@
   "timeline.appearanceCard.guideEmpty": "Rien ne peut être modifié depuis la conversation pour le moment.",
   "timeline.appearanceCard.resetTitle": "Rétablir les valeurs par défaut",
   "timeline.appearanceCard.resetEmpty": "Rien à rétablir.",
-  "timeline.send.reasonAndAction": "{reason} · {action}"
+  "timeline.send.reasonAndAction": "{reason} · {action}",
+  "timeline.sentPlaces.listLabel": "Lieux d'envoi",
+  "timeline.sentPlaces.sentTo": "Envoyé dans {channel}",
+  "timeline.sentPlaces.viewMessage": "Voir le message",
+  "timeline.sentPlaces.hidden": "Conversation indisponible"
 }

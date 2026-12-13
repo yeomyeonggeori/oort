@@ -788,5 +788,9 @@
   "timeline.appearanceCard.guideEmpty": "Nothing can be changed from the conversation right now.",
   "timeline.appearanceCard.resetTitle": "Reset to default",
   "timeline.appearanceCard.resetEmpty": "Nothing to reset.",
-  "timeline.send.cancel": "Cancel"
+  "timeline.send.cancel": "Cancel",
+  "timeline.sentPlaces.listLabel": "Sent places",
+  "timeline.sentPlaces.sentTo": "Sent to {channel}",
+  "timeline.sentPlaces.viewMessage": "View message",
+  "timeline.sentPlaces.hidden": "Unavailable conversation"
 }

@@ -57,5 +57,9 @@
   "timeline.appearanceCard.guideEmpty": "今は会話から変更できる項目がありません。",
   "timeline.appearanceCard.resetTitle": "デフォルトに戻す",
   "timeline.appearanceCard.resetEmpty": "戻すものはありません。",
-  "timeline.send.reasonAndAction": "{reason} · {action}"
+  "timeline.send.reasonAndAction": "{reason} · {action}",
+  "timeline.sentPlaces.listLabel": "送信先",
+  "timeline.sentPlaces.sentTo": "{channel}に送信しました",
+  "timeline.sentPlaces.viewMessage": "メッセージを見る",
+  "timeline.sentPlaces.hidden": "表示できない会話"
 }

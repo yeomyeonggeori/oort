@@ -788,5 +788,9 @@
   "timeline.appearanceCard.guideEmpty": "지금은 대화에서 바꿀 수 있는 항목이 없어요.",
   "timeline.appearanceCard.resetTitle": "기본으로 되돌리기",
   "timeline.appearanceCard.resetEmpty": "되돌릴 것이 없어요.",
-  "timeline.send.cancel": "취소"
+  "timeline.send.cancel": "취소",
+  "timeline.sentPlaces.listLabel": "보낸 곳",
+  "timeline.sentPlaces.sentTo": "{channel}에 보냈어요",
+  "timeline.sentPlaces.viewMessage": "글 보기",
+  "timeline.sentPlaces.hidden": "볼 수 없는 대화"
 }

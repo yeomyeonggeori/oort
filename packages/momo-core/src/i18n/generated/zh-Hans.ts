@@ -8688,6 +8688,34 @@ export const catalog: MessageCatalog = {
       "value": "联网后发送"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "无法查看的对话"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "发送位置"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 0,
+      "value": "已发送到"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "查看消息"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,

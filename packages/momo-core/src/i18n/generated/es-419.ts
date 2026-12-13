@@ -9285,6 +9285,34 @@ export const catalog: MessageCatalog = {
       "value": "Se enviará cuando vuelvas a tener conexión"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "Conversación no disponible"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "Lugares de envío"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 0,
+      "value": "Enviado a "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "Ver mensaje"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,

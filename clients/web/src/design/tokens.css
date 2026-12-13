@@ -661,6 +661,7 @@
    * 좁은 창에서는 `listbox-panel-width`가 가용 폭 안에서 멈춘다. */
   --spacing-select-list-min: 240px;
   --spacing-select-list-max: 360px;
+  --spacing-sent-place-card: 360px;
   /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
    * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
    * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
