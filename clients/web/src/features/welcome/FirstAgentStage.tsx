@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
+  LOCAL_TOOL_NAME,
   type LocalHarnessId,
   type LocalToolProbe,
 } from "@momo/core/features/hostedAgents/detect";
@@ -657,7 +658,7 @@ export function FirstAgentStage({
                     {INSTALL_ONLY_TOOL_IDS.map((id) => {
                       const spec = INSTALL_ONLY_TOOL_SPECS[id];
                       const installView = installOnlyToolView(watch.probeOf(id), watch.scanning);
-                      const toolName = formatMessage(spec.nameKey);
+                      const toolName = LOCAL_TOOL_NAME[id];
                       const guideLabel = formatMessage(spec.guideLabelKey);
                       const guideAria = localAgentRowActionAria(toolName, guideLabel);
                       return (

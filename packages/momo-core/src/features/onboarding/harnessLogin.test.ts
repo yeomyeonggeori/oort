@@ -75,7 +75,7 @@ describe("문장", () => {
     expect(koRef(loginWaitingDetail("claude") as never)).toBe(
       "로그인은 Claude Code가 연 브라우저 창에서 끝나요. oort는 로그인 정보를 보지 않아요."
     );
-    expect(koRef(loginWaitingDetail("codex") as never)).toContain("Codex가");
+    expect(koRef(loginWaitingDetail("codex") as never)).toContain("Codex CLI가");
     expect(ko(LOGIN_CODE_HINT_KEY)).toContain("저장하지 않습니다");
   });
 

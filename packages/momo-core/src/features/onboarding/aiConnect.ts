@@ -1,8 +1,9 @@
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { takesFinalForm } from "../../lib/koreanParticle";
-import type {
-  LocalHarnessId,
-  LocalHarnessProbe,
+import {
+  LOCAL_TOOL_NAME,
+  type LocalHarnessId,
+  type LocalHarnessProbe,
 } from "../hostedAgents/detect";
 import type { SubscriptionHarnessWire } from "../hostedAgents/model";
 
@@ -43,8 +44,8 @@ export const SUBSCRIPTION_HARNESS_WIRE: Record<LocalHarnessId, SubscriptionHarne
 
 /** 사람이 읽는 CLI 이름. 제품 이름이라 언어마다 같다(번역하는 문장이 아니다). */
 export const HARNESS_LABEL: Record<LocalHarnessId, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
+  claude: LOCAL_TOOL_NAME.claude,
+  codex: LOCAL_TOOL_NAME.codex,
 };
 
 /** 「{이름}의 Claude」의 뒷말. 에이전트 표시 이름과 합류 문장이 쓴다. */

@@ -18,7 +18,7 @@ import { resetDockStateForTest } from "./dockState";
 // 보이며 셸을 띄운다. 셸에 무엇을 요청했는지(`pty.spawn`의 program)를 잰다.
 
 vi.mock("./LocalTerminalPane", () => ({
-  HARNESS_LABEL: { claude: "Claude Code", codex: "Codex", grok: "Grok" },
+  HARNESS_LABEL: { claude: "Claude Code", codex: "Codex CLI", grok: "Grok Build" },
   localPaneTitle: () => "로컬 · 셸",
   runningPaneNotice: () => null,
   LocalTerminalPane: ({ pane, sessions }: { pane: WorkbenchPaneInfo; sessions: LocalSessions }) => {

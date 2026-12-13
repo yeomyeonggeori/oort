@@ -201,7 +201,7 @@ describe("where it goes", () => {
     const web = previewFor(spec({ signer: null }));
     expect(web.destination).toBeNull();
     expect(web.blocked === null ? "" : failureMessageText(formatMessage, web.blocked)).toContain(CALL_NEEDS_APP_LINE);
-    expect(harnessName("codex")).toBe("Codex");
+    expect(harnessName("codex")).toBe("Codex CLI");
     expect(harnessName("some-new-tool")).toBe("some-new-tool");
   });
 });

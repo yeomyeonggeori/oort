@@ -9,6 +9,7 @@ import {
 import { Button } from "@/design/ui/button";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { WorkspaceRail } from "@/features/sidebar/WorkspaceRail";
+import { useIdleWorkspaceStates } from "@/features/sidebar/useIdleWorkspaceStates";
 import { AddWorkspaceOpenContext } from "@/features/workspace/useAddWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { IS_TAURI } from "@/lib/env";
@@ -35,6 +36,8 @@ export function WorkspaceSwitchingScreen({
   onReturnPrevious: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  // 전환 중에도 다른 쉬는 타일의 표지는 이어 선다(사이드바와 같은 확인기 하나, #7200). 목적지 타일은 지금 타일이라 표지가 없다.
+  const idleStateOf = useIdleWorkspaceStates();
   const railAccounts = useSyncExternalStore(
     subscribeSession,
     getRailAccountsSnapshot,
@@ -92,6 +95,7 @@ export function WorkspaceSwitchingScreen({
               });
             }}
             active={null}
+            idleStateOf={idleStateOf}
           />
         </AddWorkspaceOpenContext.Provider>
         <div

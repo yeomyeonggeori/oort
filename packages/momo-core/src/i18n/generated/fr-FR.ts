@@ -6030,20 +6030,114 @@ export const catalog: MessageCatalog = {
   ],
   "myTools.rescan.statusDone": [
     {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " outil a été vérifié"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " outils ont été vérifiés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
       "type": 0,
-      "value": "Les quatre outils ont été vérifiés à nouveau."
+      "value": " à nouveau."
     }
   ],
   "myTools.rescan.statusReady": [
     {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " outil vérifié"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " outils vérifiés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
       "type": 0,
-      "value": "Quatre outils vérifiés sur cet ordinateur."
+      "value": " sur cet ordinateur."
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "Vérification des quatre outils sur cet ordinateur."
+      "value": "Vérification de "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " outil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " outils"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " sur cet ordinateur."
     }
   ],
   "myTools.status.checking": [

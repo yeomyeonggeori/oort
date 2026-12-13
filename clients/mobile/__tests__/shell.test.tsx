@@ -495,7 +495,7 @@ describe('opening a conversation', () => {
     expect(prompt.props.value).toBe(PROMPT);
     expect(screen.getByTestId('ask-mac-mode-work').props.accessibilityState?.selected).toBe(true);
     expect(screen.getByTestId('ask-mac-destination-line')).toHaveTextContent(
-      '내 맥 · 지후의 MacBook · Codex',
+      '내 맥 · 지후의 MacBook · Codex CLI',
     );
     expect(screen.getByTestId('ask-mac-send')).toBeTruthy();
     deviceKey.mockRestore();

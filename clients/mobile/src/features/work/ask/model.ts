@@ -1,3 +1,4 @@
+import {LOCAL_TOOL_NAME} from '@momo/core/features/hostedAgents/detect';
 import type {Channel, WorkHost, WorkHostFolder} from '@momo/core/lib/api';
 import {uuidEq} from '@momo/core/lib/api';
 
@@ -17,8 +18,8 @@ import {uuidEq} from '@momo/core/lib/api';
 export type HarnessKey = 'claude' | 'codex' | 'opencode';
 
 export const HARNESS_LABEL: Readonly<Record<HarnessKey, string>> = {
-  claude: 'Claude Code',
-  codex: 'Codex',
+  claude: LOCAL_TOOL_NAME.claude,
+  codex: LOCAL_TOOL_NAME.codex,
   opencode: 'OpenCode',
 };
 

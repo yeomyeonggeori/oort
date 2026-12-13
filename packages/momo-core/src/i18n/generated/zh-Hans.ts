@@ -5719,19 +5719,46 @@ export const catalog: MessageCatalog = {
   "myTools.rescan.statusDone": [
     {
       "type": 0,
-      "value": "已重新检查这四个工具。"
+      "value": "已重新检查这 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个工具。"
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "已检查这台电脑上的四个工具。"
+      "value": "已检查这台电脑上的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个工具。"
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "正在检查这台电脑上的四个工具。"
+      "value": "正在检查这台电脑上的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个工具。"
     }
   ],
   "myTools.status.checking": [

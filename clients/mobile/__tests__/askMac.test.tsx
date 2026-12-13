@@ -283,7 +283,7 @@ describe('① 도착지는 항상 「내 맥 · <기기> · <하네스>」', () 
     await screen.findByTestId('ask-mac-form');
     expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Claude Code');
     fireEvent.press(screen.getByTestId('ask-mac-harness-codex'));
-    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex CLI');
   });
 
   it('맥이 꺼져 있어도 도착지 줄은 서 있다(기기 이름과 꺼짐)', async () => {
@@ -349,7 +349,7 @@ describe('③ 하네스는 마지막에 쓴 것이 기본이다', () => {
     installFetch({});
     mount(fakePort().port);
     await screen.findByTestId('ask-mac-form');
-    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex CLI');
   });
 
   it('순수 규칙: 기억한 하네스가 이 맥에 없으면 첫째', () => {
@@ -842,7 +842,7 @@ describe('⑨ 도우미의 「작업 요청 열기」 카드가 미리 채운 �
       ['ask-mac-mode-ask', false],
       ['ask-mac-mode-work', true],
     ]);
-    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex CLI');
     // 작업 요청은 프로젝트 폴더를 고르기 전에는 보낼 수 없다 — 폴더·채널은 사람이 고른다.
     expect(screen.getByTestId('ask-mac-send')).toBeDisabled();
     expect(port.spawn).not.toHaveBeenCalled();

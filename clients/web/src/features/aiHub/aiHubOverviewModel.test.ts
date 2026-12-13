@@ -44,7 +44,7 @@ describe("내 AI 계정 카드", () => {
         { id: "codex" as const, installed: true, auth: "needs_login" as const },
       ],
     };
-    expect(texts(accountsCard(input, koreanFormatMessage))).toEqual(["Claude Code 연결됨", "Codex 다시 인증"]);
+    expect(texts(accountsCard(input, koreanFormatMessage))).toEqual(["Claude Code 연결됨", "Codex CLI 다시 인증"]);
     expect(loginNudge(input)).toBe(true);
   });
 
@@ -56,7 +56,7 @@ describe("내 AI 계정 카드", () => {
         { id: "codex" as const, installed: true, auth: "unknown" as const },
       ],
     };
-    expect(texts(accountsCard(input, koreanFormatMessage))).toEqual(["Claude Code 설치 안 됨", "Codex 확인 필요"]);
+    expect(texts(accountsCard(input, koreanFormatMessage))).toEqual(["Claude Code 설치 안 됨", "Codex CLI 확인 필요"]);
     expect(loginNudge(input)).toBe(false);
   });
 
@@ -73,7 +73,7 @@ describe("내 AI 계정 카드", () => {
     );
     expect(mixed.title).toBe("My tools");
     expect(mixed.meaning).not.toMatch(/[가-힣]/);
-    expect(texts(mixed)).toEqual(["Claude Code Connected", "Codex Sign in again"]);
+    expect(texts(mixed)).toEqual(["Claude Code Connected", "Codex CLI Sign in again"]);
 
     const unknown = accountsCard(
       {
@@ -85,7 +85,7 @@ describe("내 AI 계정 카드", () => {
       },
       englishFormatMessage
     );
-    expect(texts(unknown)).toEqual(["Claude Code Not installed", "Codex Needs check"]);
+    expect(texts(unknown)).toEqual(["Claude Code Not installed", "Codex CLI Needs check"]);
   });
 
   it("감지 전에는 확인하는 중이라고만 한다", () => {
