@@ -27,7 +27,7 @@ use super::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeSet;
 
-async fn start_server_7085(pool: PgPool, access_layer_enabled: bool) -> String {
+pub(super) async fn start_server_7085(pool: PgPool, access_layer_enabled: bool) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
@@ -97,7 +97,7 @@ async fn said_tiers_7085(client: &reqwest::Client, base: &str, f: &Fixture) -> (
     )
 }
 
-async fn page_7085(client: &reqwest::Client, base: &str, f: &Fixture) -> BTreeSet<Uuid> {
+pub(super) async fn page_7085(client: &reqwest::Client, base: &str, f: &Fixture) -> BTreeSet<Uuid> {
     let value = tool(
         client,
         base,
@@ -115,7 +115,11 @@ async fn page_7085(client: &reqwest::Client, base: &str, f: &Fixture) -> BTreeSe
 }
 
 /// The message ids the inbox (read from its start) references with a `message` event.
-async fn inbox_messages_7085(client: &reqwest::Client, base: &str, f: &Fixture) -> BTreeSet<Uuid> {
+pub(super) async fn inbox_messages_7085(
+    client: &reqwest::Client,
+    base: &str,
+    f: &Fixture,
+) -> BTreeSet<Uuid> {
     let value = tool(
         client,
         base,
@@ -134,7 +138,12 @@ async fn inbox_messages_7085(client: &reqwest::Client, base: &str, f: &Fixture) 
         .collect()
 }
 
-async fn set_tier_7085(su: &PgPool, f: &Fixture, tier: &str, approved_at: DateTime<Utc>) {
+pub(super) async fn set_tier_7085(
+    su: &PgPool,
+    f: &Fixture,
+    tier: &str,
+    approved_at: DateTime<Utc>,
+) {
     sqlx::query(
         "DELETE FROM agent_channel_read_grant \
           WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3",

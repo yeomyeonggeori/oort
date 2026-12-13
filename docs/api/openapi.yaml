@@ -2253,7 +2253,9 @@ paths:
       operationId: getWorkspaceSettings
       summary: Read the workspace.settings bag.
       description: >
-        Owner/admin only (`require_workspace_operator`). Returns the stored
+        Owner/admin of this workspace only (`require_workspace_admin_read`); an
+        installation operator's `platform:read` session alone is refused like a
+        plain member (ADR-0229 D1-1, #7114). Returns the stored
         jsonb object, or `{}` when the workspace has never written a key.
         This is deliberately a sibling of `GET /v1/workspaces/{workspaceId}`,
         which must not grow a `settings` field — the bag is an extensible
@@ -2301,7 +2303,9 @@ paths:
       operationId: patchWorkspaceSettings
       summary: Merge top-level keys into workspace.settings.
       description: >
-        Owner/admin only. RFC 7396-shaped top-level merge: specified keys
+        Owner/admin only — an active owner or admin of this workspace; a
+        `platform:read` session alone is refused (ADR-0229 D1-1, #7101).
+        RFC 7396-shaped top-level merge: specified keys
         replace, omitted keys stay, `null` deletes the key. Unknown top-level
         keys are 400. Allowlist is `allowed_agent_models` (string array, max
         32 entries, each ≤ 64 bytes), `role_labels` (object whose keys
@@ -16018,7 +16022,8 @@ paths:
       operationId: getWorkspaceUnfurlSettings
       summary: Read the workspace link-unfurl fetch switch.
       description: >
-        Owner/admin. Missing row means enabled. Off skips fetch itself, not just
+        Owner/admin (`platform:read` alone is refused, ADR-0229 D1-1, #7114).
+        Missing row means enabled. Off skips fetch itself, not just
         client render (ADR-0170 D4). Instance-level `MOMO_UNFURL_ENABLED` (default
         0) is a separate opt-in that must also be on before any GET leaves the
         process.
@@ -16065,7 +16070,7 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Workspace owner/admin required.
+          description: "Workspace owner/admin required (a `platform:read` session alone is refused, #7101)."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}

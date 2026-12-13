@@ -213,8 +213,9 @@ pub enum RequiredRole {
     RequestingMember,
     /// ADR-0217: this card's named other human DM participant.
     DmParticipant,
-    /// `routes::shared::require_workspace_operator`'s set: a workspace
-    /// owner/admin, or a principal carrying the platform operator scope.
+    /// A workspace owner/admin, or a principal carrying the platform operator scope —
+    /// the set the REST settings routes admitted before ADR-0229 D1-1 narrowed them to
+    /// owner/admin (#7101 writes, #7114 reads); this card path still keeps it.
     WorkspaceOperator,
     /// ADR-0186 v8 X8-3: a **dynamic** judgement, not a stored role. A live human member
     /// of the card's channel who is not a guest and satisfies the workspace's *current*
