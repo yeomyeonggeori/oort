@@ -1,5 +1,5 @@
 {
   "inbox.source.requested": "{source} · {name}さんの依頼",
   "inbox.source.requestedSelf": "{source} · 自分の依頼",
-  "inbox.source.requestedGone": "{source} · 退出したメンバーの依頼"
+  "inbox.source.requestedGone": "{source} · 元メンバーの依頼"
 }

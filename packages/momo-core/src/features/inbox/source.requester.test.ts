@@ -93,11 +93,16 @@ describe("꼬리의 문장 — 지금 출처 줄 뒤에 낱말만", () => {
     expect(mailboxSourceLine(task, copyKo, named)).toBe("처리할 일 · 승인 요청");
   });
 
-  it("요청한 사람이 나면 「내 요청」, 명부를 받은 뒤에도 없으면 「떠난 멤버 요청」", () => {
+  it("요청한 사람이 나면 「내 요청」, 명부를 받은 뒤에도 없으면 「나간 멤버 요청」(명부 낱말과 같은 꼴)", () => {
     expect(decide({ answers: [originAnswer(SELF.toUpperCase())] })).toEqual({ kind: "self" });
     expect(mailboxSourceLine(deploy, copyKo, { kind: "self" })).toBe("#배포 · 내 요청");
     expect(decide({ answers: [originAnswer(GONE)] })).toEqual({ kind: "gone" });
-    expect(mailboxSourceLine(deploy, copyKo, { kind: "gone" })).toBe("#배포 · 떠난 멤버 요청");
+    expect(mailboxSourceLine(deploy, copyKo, { kind: "gone" })).toBe("#배포 · 나간 멤버 요청");
+    // 앱의 나간 멤버 낱말(`workspace.directory.goneMember`)과 같은 낱말을 쓴다 — 한 앱에서 두 이름으로 부르지 않는다.
+    for (const copy of [copyKo, copyEn]) {
+      const gone = copy("workspace.directory.goneMember").toLowerCase();
+      expect(mailboxSourceLine(deploy, copy, { kind: "gone" }).toLowerCase()).toContain(gone);
+    }
   });
 
   it("같은 이름이 둘이면 핸들까지 붙인다(이름만으로 두 사람을 한 이름으로 부르지 않는다)", () => {
@@ -107,7 +112,7 @@ describe("꼬리의 문장 — 지금 출처 줄 뒤에 낱말만", () => {
     });
   });
 
-  it("명부를 아직 못 받았으면 꼬리를 세우지 않는다(「떠난 멤버」라고 미리 부르지 않는다)", () => {
+  it("명부를 아직 못 받았으면 꼬리를 세우지 않는다(「나간 멤버」라고 미리 부르지 않는다)", () => {
     expect(decide({ directory: makeDirectory([]) })).toBeNull();
   });
 });

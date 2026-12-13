@@ -4520,7 +4520,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 已离开成员的请求"
+      "value": " · 前成员的请求"
     }
   ],
   "inbox.source.requestedSelf": [

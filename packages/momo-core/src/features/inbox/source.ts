@@ -186,7 +186,7 @@ export function inboxRequester(input: {
     ?.onBehalfOfMemberId;
   if (typeof memberId !== "string" || memberId.trim() === "") return null;
   if (idKey(memberId) === idKey(input.selfMemberId)) return { kind: "self" };
-  // 명부가 아직 비었으면 「떠난 멤버」라고 부르지 않고 기다린다(`missingMemberLabelKey`와 같은 규칙).
+  // 명부가 아직 비었으면 「나간 멤버」라고 부르지 않고 기다린다(`missingMemberLabelKey`와 같은 규칙).
   if (directory.members.length === 0) return null;
   const member = memberFor(directory, memberId);
   if (!member || member.displayName.trim() === "") return { kind: "gone" };

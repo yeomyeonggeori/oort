@@ -4520,7 +4520,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 已離開成員的請求"
+      "value": " · 前成員的請求"
     }
   ],
   "inbox.source.requestedSelf": [

@@ -4468,7 +4468,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 退出したメンバーの依頼"
+      "value": " · 元メンバーの依頼"
     }
   ],
   "inbox.source.requestedSelf": [

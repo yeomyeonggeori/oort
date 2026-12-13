@@ -22058,7 +22058,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 떠난 멤버 요청"
+      "value": " · 나간 멤버 요청"
     }
   ],
   "inbox.source.requestedSelf": [

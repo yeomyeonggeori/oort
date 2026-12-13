@@ -1,5 +1,5 @@
 {
   "inbox.source.requested": "{source} · {name} 的请求",
   "inbox.source.requestedSelf": "{source} · 我的请求",
-  "inbox.source.requestedGone": "{source} · 已离开成员的请求"
+  "inbox.source.requestedGone": "{source} · 前成员的请求"
 }
