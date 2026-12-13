@@ -5,6 +5,7 @@ import {externalAgentEntry} from '@momo/core/features/hostedAgents/entry';
 import type {externalConnectSuggestion} from '@momo/core/features/timeline/commandSuggest';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import {uuidEq} from '@momo/core/lib/api';
+import {takesFinalForm} from '@momo/core/lib/koreanParticle';
 import {Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {phoneEntry as spec, radius, space, type Palette} from '../../design/tokens';
@@ -25,15 +26,17 @@ import {useRegistrationEnabled} from '../hostedAgents/queries';
 
 type Suggestion = NonNullable<ReturnType<typeof externalConnectSuggestion>>;
 
-export function ExternalConnectSuggestion({suggestion, directory, viewerMemberId}: {
+export function ExternalConnectSuggestion({suggestion, directory, authorMemberId, viewerMemberId}: {
   suggestion: Suggestion;
   directory: Directory;
+  /** 제안한 에이전트. 머리는 그 이름으로 짓는다(웹 카드와 같다 — 이름을 바꾼 공간에서도 맞게). */
+  authorMemberId: string;
   viewerMemberId: string | undefined;
 }): React.JSX.Element | null {
   if (!isSurfaceProvided('hostedAgentPairing')) return null;
   const target = viewerMemberId !== undefined && uuidEq(viewerMemberId, suggestion.forMemberId);
   return target
-    ? <TargetCard directory={directory} viewerMemberId={viewerMemberId} />
+    ? <TargetCard directory={directory} authorMemberId={authorMemberId} viewerMemberId={viewerMemberId} />
     : <OtherLine suggestion={suggestion} />;
 }
 
@@ -50,7 +53,11 @@ function OtherLine({suggestion}: {suggestion: Suggestion}) {
   );
 }
 
-function TargetCard({directory, viewerMemberId}: {directory: Directory; viewerMemberId: string}) {
+function TargetCard({directory, authorMemberId, viewerMemberId}: {
+  directory: Directory;
+  authorMemberId: string;
+  viewerMemberId: string;
+}) {
   const t = useFormatMessage();
   const s = useStyles(styles);
   const viewer = memberFor(directory, viewerMemberId) ?? undefined;
@@ -59,9 +66,13 @@ function TargetCard({directory, viewerMemberId}: {directory: Directory; viewerMe
   // 폰의 판정은 시작 채널과 상관없이 「데스크탑에서」다(걸음의 다음 자리는 데스크탑이 정한다).
   const entry = externalAgentEntry({device: 'phone', start: {source: 'card', channelId: null}, role, registrationEnabled});
   if (entry.kind !== 'desktopRequired') return null;
+  const author = memberFor(directory, authorMemberId);
+  const agentName = author === null ? '' : author.displayName.trim() === '' ? `@${author.handle}` : author.displayName;
   return (
     <View style={[s.wrap, s.card]} testID="external-connect-card">
-      <Text style={s.meta}>{t('hostedAgents.entry.phoneSuggested')}</Text>
+      <Text style={s.meta}>
+        {t('timeline.commandSuggest.head', {name: agentName, josa: takesFinalForm(agentName) ? 'final' : 'other'})}
+      </Text>
       <View style={s.block}>
         <Text style={s.title} accessibilityRole="header">{t('hostedAgents.entry.channelTitle')}</Text>
         <Sentence style={s.meta}>{t('hostedAgents.entry.cardDetail')}</Sentence>

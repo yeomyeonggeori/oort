@@ -32,11 +32,11 @@ function person(id: string, kind: 'human' | 'agent', displayName: string, handle
     capabilities: [], createdAtMs: 0, updatedAtMs: 0} as RosterMember;
 }
 
-function directoryWith(askerRole = 'member') {
+function directoryWith(askerRole = 'member', agentName = '도우미') {
   return makeDirectory([
     person(ASKER, 'human', '한지후', 'sj', askerRole),
     person(OTHER, 'human', '김하늘', 'sky', 'member'),
-    person(AGENT, 'agent', '도우미', 'helper'),
+    person(AGENT, 'agent', agentName, 'helper'),
   ]);
 }
 
@@ -49,9 +49,11 @@ function suggestionIn(directory: ReturnType<typeof makeDirectory>) {
   return externalConnectSuggestion(message, directory)!;
 }
 
-function show(viewer: string, askerRole = 'member') {
-  const directory = directoryWith(askerRole);
-  return render(<ExternalConnectSuggestion suggestion={suggestionIn(directory)} directory={directory} viewerMemberId={viewer} />);
+function show(viewer: string, askerRole = 'member', agentName?: string) {
+  const directory = directoryWith(askerRole, agentName);
+  return render(
+    <ExternalConnectSuggestion suggestion={suggestionIn(directory)} directory={directory} authorMemberId={AGENT} viewerMemberId={viewer} />,
+  );
 }
 
 const registration = jest.spyOn(policy, 'useRegistrationEnabled');
@@ -74,8 +76,8 @@ describe('E-5e 코메토 카드 (phone)', () => {
     show(ASKER);
     const card = screen.getByTestId('external-connect-card');
     expect(card).toBeTruthy();
-    expect(koFm('hostedAgents.entry.phoneSuggested')).toBe('코메토가 제안했어요');
-    for (const key of ['phoneSuggested', 'channelTitle', 'cardDetail'] as const) {
+    expect(screen.getByText('도우미가 제안했어요')).toBeTruthy();
+    for (const key of ['channelTitle', 'cardDetail'] as const) {
       expect(screen.getByText(koFm(`hostedAgents.entry.${key}`))).toBeTruthy();
     }
     expect(screen.getByTestId('external-connect-reason').props.children)
@@ -83,8 +85,14 @@ describe('E-5e 코메토 카드 (phone)', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByTestId('external-connect-line')).toBeNull();
     // 시안 E-5e: 머리 · 설명 · 문장 12/18, 이름 14/20.
-    expect(flat(screen.getByText(koFm('hostedAgents.entry.phoneSuggested')))).toMatchObject({fontSize: 12, lineHeight: 18});
+    expect(flat(screen.getByText('도우미가 제안했어요'))).toMatchObject({fontSize: 12, lineHeight: 18});
     expect(flat(screen.getByText(koFm('hostedAgents.entry.channelTitle')))).toMatchObject({fontSize: 14, lineHeight: 20});
+  });
+
+  it('머리는 글쓴 에이전트의 지금 이름이다(이름을 바꾼 공간)', () => {
+    show(ASKER, 'member', '별빛');
+    expect(screen.getByText('별빛이 제안했어요')).toBeTruthy();
+    expect(screen.queryByText(/코메토/)).toBeNull();
   });
 
   it('다른 사람: 카드 대신 한 줄, 조작 0', () => {
@@ -98,7 +106,9 @@ describe('E-5e 코메토 카드 (phone)', () => {
 
   it('보는 사람을 모르면 한 줄이다', () => {
     const directory = directoryWith();
-    render(<ExternalConnectSuggestion suggestion={suggestionIn(directory)} directory={directory} viewerMemberId={undefined} />);
+    render(
+      <ExternalConnectSuggestion suggestion={suggestionIn(directory)} directory={directory} authorMemberId={AGENT} viewerMemberId={undefined} />,
+    );
     expect(screen.getByTestId('external-connect-line')).toBeTruthy();
     expect(screen.queryByTestId('external-connect-card')).toBeNull();
   });
@@ -128,6 +138,6 @@ describe('E-5e 코메토 카드 (phone)', () => {
     const source = readFileSync(path.join(__dirname, '../src/features/conversation/MessageRow.tsx'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?<!:)\/\/.*$/gm, '');
     expect(source).toMatch(/externalConnectSuggestion\(message, directory\)/);
-    expect(source).toMatch(/<ExternalConnectSuggestion\s+suggestion=\{externalConnect\}\s+directory=\{directory\}\s+viewerMemberId=\{actions\?\.myMemberId\}/);
+    expect(source).toMatch(/<ExternalConnectSuggestion\s+suggestion=\{externalConnect\}\s+directory=\{directory\}\s+authorMemberId=\{message\.authorMemberId\}\s+viewerMemberId=\{actions\?\.myMemberId\}/);
   });
 });

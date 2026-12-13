@@ -4014,6 +4014,7 @@ function MessageRowInner({
               <ExternalConnectSuggestion
                 suggestion={externalConnect}
                 directory={directory}
+                authorMemberId={message.authorMemberId}
                 viewerMemberId={actions?.myMemberId}
               />
             ) : null}
