@@ -3,14 +3,14 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { OauthConnectDialog } from "./OauthConnectDialog";
 import { hostedListQueryKey, type HostedListRead } from "./hostedCredentialScope";
-import { useOauthWatch } from "./OauthWaitPages";
+import { useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
 import { renderHook } from "@testing-library/react";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
@@ -611,3 +611,144 @@ describe("실패 장으로 바뀔 때의 초점 (#7131)", () => {
     expect(focused()).toBe(again);
   });
 });
+
+describe("문에서 만든 연결의 「연결됨」 장 (#7150, 시안 E-1a3 · E-3a2 · E-3a3 · E-3b · E-3d · E-7a2)", () => {
+  const DM = "00000000-0000-4000-8000-0000000000d1";
+  const active = (extra: Partial<HostedAgentConnection> = {}) => ({ connection: { ...pending(), status: "active", ...extra } });
+  let dm: () => Response | Promise<Response>;
+  const posts = () => fetchMock.mock.calls.filter((call) => String((call as unknown[])[0]).endsWith("/dms"));
+  beforeEach(() => {
+    dm = () => new Response(JSON.stringify({ channel: { id: DM, workspaceId: WS, kind: "dm", name: "" }, created: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+    fetchMock.mockImplementation(async (...args: unknown[]) => (String(args[0]).endsWith("/dms") ? dm() : respond()));
+  });
+
+  async function mountDoor(next: OauthDoorNext, connection = pending()) {
+    const ko = await koreanLocale();
+    reply = () => active({ agentMemberId: connection.agentMemberId });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const dialog = createElement(OauthConnectDialog, { open: true, onOpenChange: () => {}, onCredential: () => {}, resume: connection, next });
+    act(() => {
+      root!.render(createElement(LocaleProvider, { locale: ko, children: createElement(QueryClientProvider, { client: new QueryClient() },
+        createElement(SessionProvider, { value: session },
+          createElement(MemoryRouter, { initialEntries: ["/start"] },
+            createElement(Routes, null,
+              createElement(Route, { path: "/start", element: dialog }),
+              createElement(Route, { path: "/c/:id", element: createElement(ChannelPage) }))))) }));
+    });
+    await tick(0);
+    expect(step()).toBe("connected");
+  }
+
+  it("E-3a2 → E-3a3: 1:1에서 시작했으면 다음 걸음은 그 에이전트와의 1:1이고, 누르면 승인 없이 그 1:1로 간다", async () => {
+    await mountDoor({ kind: "openDm", leadKey: "hostedAgents.entry.dmLead" });
+    // 개인 연결은 승인한 채널이 없다 — 「부를 곳이 없어요」가 아니라 「지금 1:1에서 부를 수 있어요」다.
+    expect(document.body.textContent).toContain("(@helper)");
+    expect(document.body.textContent).toContain("지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요.");
+    expect(q("oauth-no-channel")).toBeNull();
+    expect(q("oauth-try")).toBeNull();
+    const block = q("oauth-connected-next") as HTMLElement;
+    expect(block.textContent).toContain("1:1에서 바로 써 보세요");
+    expect(block.textContent).toContain("나와의 1:1은 승인 없이 열려요. 멘션 없이 써도 답해요.");
+    expect(q("oauth-open-dm")?.textContent).toMatch(/^Helper(과|와) 1:1 열기$/);
+    expect(q("oauth-door-hint")?.textContent).toBe("채널에 들이려면 「내 도구」의 카드에서 추가를 요청해요.");
+    // 같은 틱에 두 번 눌러도 요청은 하나다.
+    act(() => {
+      fireEvent.click(q("oauth-open-dm") as HTMLElement);
+      fireEvent.click(q("oauth-open-dm") as HTMLElement);
+    });
+    await tick(0);
+    expect(posts()).toHaveLength(1);
+    expect(JSON.parse(String((posts()[0] as unknown[] as [string, RequestInit])[1].body))).toEqual({ memberId: AGENT });
+    expect(q("channel-page")?.getAttribute("data-id")).toBe(DM);
+  });
+
+  it("명부가 새 에이전트를 아직 몰라도 연결의 멤버 id로 1:1을 연다(누름이 헛돌지 않는다)", async () => {
+    const fresh = "00000000-0000-4000-8000-0000000000e1";
+    await mountDoor({ kind: "openDm", leadKey: "hostedAgents.entry.dmLead" }, pending({ agentMemberId: fresh }));
+    act(() => fireEvent.click(q("oauth-open-dm") as HTMLElement));
+    await tick(0);
+    expect(JSON.parse(String((posts()[0] as unknown[] as [string, RequestInit])[1].body))).toEqual({ memberId: fresh });
+    expect(q("channel-page")?.getAttribute("data-id")).toBe(DM);
+  });
+
+  it("E-3b · E-3d: 여는 동안 단추는 「여는 중」, 실패하면 이 장에 남아 까닭과 「다시 시도」, 다시 시도로 1:1에 간다", async () => {
+    let release!: () => void;
+    dm = () => new Promise<Response>((done) => { release = () => done(new Response("{}", { status: 503 })); });
+    await mountDoor({ kind: "openDm", leadKey: "hostedAgents.entry.dmLead" });
+    // 사람이 누른 것처럼 단추에 초점을 두고 누른다(그 단추가 사라질 때 초점이 어디로 가는지 본다).
+    act(() => (q("oauth-open-dm") as HTMLElement).focus());
+    act(() => fireEvent.click(q("oauth-open-dm") as HTMLElement));
+    await tick(0);
+    expect(q("oauth-open-dm")?.textContent).toBe("여는 중");
+    expect(q("oauth-open-dm")?.hasAttribute("data-busy")).toBe(true);
+    await act(async () => release());
+    await tick(0);
+    expect(step()).toBe("connected");
+    expect(q("channel-page")).toBeNull();
+    const band = q("oauth-open-dm-failed") as HTMLElement;
+    expect(band.textContent).toContain("1:1을 열지 못했어요. 연결은 끝났어요. 네트워크를 확인하고 다시 시도하세요.");
+    // E-3d: 실패한 장에는 까닭과 「다시 시도」 · 「닫기」뿐이다(다음 걸음 상자 · 아래 줄은 걷힌다).
+    expect(q("oauth-open-dm")).toBeNull();
+    expect(q("oauth-door-hint")).toBeNull();
+    expect(q("oauth-close")).not.toBeNull();
+    // 누른 단추가 사라져도 초점은 창 안(제목)에 있다.
+    const title = q("oauth-connect")?.querySelector("h2, [tabindex='-1']");
+    expect(document.activeElement).toBe(title);
+    dm = () => new Response(JSON.stringify({ channel: { id: DM, workspaceId: WS, kind: "dm", name: "" }, created: false }), { status: 200, headers: { "Content-Type": "application/json" } });
+    act(() => fireEvent.click(band.querySelector("button") as HTMLElement));
+    await tick(0);
+    expect(posts()).toHaveLength(2);
+    expect(q("channel-page")?.getAttribute("data-id")).toBe(DM);
+  });
+
+  it("E-1a3(앞부분): 채널에서 시작했으면 같은 「연결됨」 머리이고, 요청 창이 들어오기 전에는 갈 곳 없는 단추를 세우지 않는다", async () => {
+    await mountDoor({ kind: "requestAddition", channelId: CHANNEL, leadKey: "hostedAgents.entry.channelLead" });
+    expect(document.body.textContent).toContain("지금 나와의 1:1에서 부를 수 있어요. 채널에서는 추가가 승인된 뒤에 불러요.");
+    expect(q("oauth-no-channel")).toBeNull();
+    expect(q("oauth-open-dm")).toBeNull();
+    expect(q("oauth-try")).toBeNull();
+    expect(q("oauth-connected-next")).toBeNull();
+    expect(q("oauth-close")).not.toBeNull();
+  });
+
+  it("서버가 승인한 채널을 실어 오면 문에서 열었어도 X-4 그대로다(그 채널에서 불러 보기)", async () => {
+    const ko = await koreanLocale();
+    reply = () => active({ approvedChannelIds: [CHANNEL] });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root!.render(createElement(LocaleProvider, { locale: ko, children: createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(SessionProvider, { value: session }, createElement(MemoryRouter, null,
+        createElement(OauthConnectDialog, { open: true, onOpenChange: () => {}, onCredential: () => {}, resume: pending(), next: { kind: "openDm", leadKey: "hostedAgents.entry.dmLead" } })))) })));
+    await tick(0);
+    expect(step()).toBe("connected");
+    expect(q("oauth-try")).not.toBeNull();
+    expect(q("oauth-open-dm")).toBeNull();
+  });
+
+  it("E-7a2: 좁은 창에서 다음 걸음 단추는 문장 아래로 내려가고(감싸는 줄), 문장은 낱말 사이에서 줄을 바꾼다", async () => {
+    await mountDoor({ kind: "openDm", leadKey: "hostedAgents.entry.dmLead" });
+    const block = q("oauth-connected-next") as HTMLElement;
+    expect(block.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-wrap", "min-w-0"]));
+    expect(block.firstElementChild?.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
+    expect(block.contains(q("oauth-open-dm"))).toBe(true);
+    expect((q("oauth-door-hint") as HTMLElement).className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "break-keep", "break-words"]));
+  });
+
+  it("문 밖(설정 · AI 화면)에서 연 창은 지금 그대로다: 승인한 채널이 없으면 「부를 곳이 없어요」, 1:1 단추 없음", async () => {
+    reply = () => active();
+    mount(pending());
+    await tick(0);
+    expect(step()).toBe("connected");
+    expect(q("oauth-no-channel")).not.toBeNull();
+    expect(q("oauth-open-dm")).toBeNull();
+    expect(q("oauth-door-hint")).toBeNull();
+  });
+});
+
+function ChannelPage() {
+  const { id } = useParams();
+  return createElement("div", { "data-testid": "channel-page", "data-id": id });
+}
