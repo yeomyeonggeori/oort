@@ -29,7 +29,12 @@
 //! | `inv_20_the_hosts_environment_never_reaches_an_agent_or_its_commands` | `policy::AGENT_ENV_ALLOWLIST` in `policy::launch_spec` (#2630 F1); `HOME` in Codex's isolation environment (#2630 F5) |
 //! | `inv_55_a_resume_never_hands_the_relayed_label_to_the_agent` | the resume arm of the first prompt in `SessionManager::spawn` and `policy::RESUME_FIRST_PROMPT` (#5338, ADR-0188 §8.12): a session the server pre-allocated starts with the host's sentence, not the label |
 //! | `inv_56_r2_a_resume_runs_the_label_only_when_the_host_verified_the_owners_signature` | `ControlLoop::check_signature` reporting `Ok(true)` only after it verified the signature, handed on as `owner_confirmed_label` to `SessionManager::spawn` (#5338): a verified signature keeps the signed label, an unverified one gets the sentence |
+//! | `inv_57_antigravity_opens_only_with_this_builds_measured_pins` | `AdapterKind::measured` in `SessionManager::spawn` (ADR-0188 §8.14 X7 3): no pins, no start |
+//! | `inv_58_antigravity_name_version_and_login_are_checked_at_open` | the pinned name and version checks in `session::handshake` (§8.14 C1 · C11) and `tool_login_required` (D24 8번 걸음) |
+//! | `inv_59_antigravity_keeps_its_pinned_mode_or_has_no_session` | the mode checks taking the pin (`policy::FixedMode`, §8.14 C3) |
+//! | `inv_60_antigravity_asks_through_the_bridge_and_a_kill_ends_its_tree` | the bridge and `crate::proctree` for the new kind (ADR-0188 D5 · §8.14 C9) |
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -44,7 +49,9 @@ use momo_workd::config::ToolEntry;
 use momo_workd::controls::ControlLoop;
 use momo_workd::folders::FolderBook;
 use momo_workd::human_trust::{HumanTrust, RevocationSource, TrustIdentity};
-use momo_workd::policy::{AdapterKind, CodexHome, RESUME_FIRST_PROMPT};
+use momo_workd::policy::{
+    AdapterKind, CodexHome, MeasuredTables, MeasuredTool, RESUME_FIRST_PROMPT,
+};
 use momo_workd::session::{
     SessionManager, SessionSettings, MODE_ESCAPED_DETAIL, PERMISSION_DENIED_DETAIL,
     PERMISSION_EXPIRED_DETAIL,
@@ -54,6 +61,12 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 const STUB: &str = env!("CARGO_BIN_EXE_momo-workd-acp-stub");
+
+thread_local! {
+    /// The measured pins the next harness's host carries: this build's own
+    /// (`BUILT_IN`) unless a test sets a row the stub can meet.
+    static PINS: Cell<MeasuredTables> = const { Cell::new(MeasuredTables::BUILT_IN) };
+}
 
 #[derive(Debug, Clone)]
 enum Call {
@@ -376,6 +389,7 @@ fn harness_full(
             .with_owner_home(Some(owner_home.clone())),
         state_folder: dir.join("state"),
         folders: Some(folders.clone()),
+        measured: PINS.with(Cell::get),
     };
     let owner = Uuid::new_v4();
     let workspace = Uuid::new_v4();
@@ -5023,4 +5037,173 @@ async fn inv_56_r2_a_resume_runs_the_label_only_when_the_host_verified_the_owner
         [RESUME_FIRST_PROMPT],
         "nothing was verified on this host, so the label is not confirmed"
     );
+}
+
+/// A row the stub can meet (ADR-0188 §8.14): its name, its version `0`, and
+/// a fixed mode that is not Claude's, so only the pin can hold it there.
+const STUB_PINS: MeasuredTool = MeasuredTool {
+    agent_name: "zz-antigravity-stub",
+    versions: Some(&["0"]),
+    fixed_mode: "plan",
+};
+
+/// One `antigravity` tool (the stub) on a host carrying `pins`.
+fn antigravity(pins: Option<MeasuredTool>, extra: &[&str], wait: Duration) -> Harness {
+    PINS.with(|cell| cell.set(MeasuredTables { antigravity: pins }));
+    let args = [&["--agent-name", "zz-antigravity-stub"][..], extra].concat();
+    let h = harness_waiting(&[("antigravity", AdapterKind::Antigravity, &args)], wait);
+    PINS.with(|cell| cell.set(MeasuredTables::BUILT_IN));
+    h
+}
+
+async fn spawn_antigravity(h: &mut Harness) -> ControlAck {
+    let request = spawn(h, "antigravity", "write a file");
+    h.server.push(request.clone());
+    h.controls.poll_once().await.unwrap();
+    ack_for(h, request.id)
+}
+
+#[tokio::test]
+async fn inv_57_antigravity_opens_only_with_this_builds_measured_pins() {
+    let built_in = MeasuredTables::BUILT_IN.antigravity;
+    let mut h = antigravity(built_in, &[], Duration::from_secs(60));
+    let ack = spawn_antigravity(&mut h).await;
+    assert_eq!(ack, ControlAck::refused("tool_not_measured"));
+    assert!(stub_log(&h).is_empty(), "the tool is never started");
+    assert!(h.server.creates().is_empty());
+
+    // Positive control: a filled row opens it, corrected to the pinned mode.
+    let mut h = antigravity(Some(STUB_PINS), &[], Duration::from_secs(60));
+    assert!(spawn_antigravity(&mut h).await.session_id.is_some());
+    let set_mode = stub_log(&h)
+        .into_iter()
+        .find(|entry| entry["received"]["method"] == "session/set_mode")
+        .expect("corrected before the first prompt");
+    assert_eq!(set_mode["received"]["params"]["modeId"], "plan");
+    assert_eq!(h.server.creates().len(), 1);
+    // §8.14 C5: it ran from its own host place, never the owner's HOME.
+    use std::os::unix::fs::PermissionsExt as _;
+    let launch = &launches(&h)[0]["env_isolation"];
+    for (key, folder) in [("HOME", "antigravity-home"), ("TMPDIR", "antigravity-tmp")] {
+        let folder = h.dir.join("state").join(folder);
+        assert_eq!(launch[key], folder.display().to_string(), "{key}");
+        let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700, "{key}");
+    }
+
+    // A place someone else can read is no place: refused, nothing started.
+    let mut h = antigravity(Some(STUB_PINS), &[], Duration::from_secs(60));
+    let shared = h.dir.join("state").join("antigravity-home");
+    std::fs::create_dir(&shared).unwrap();
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let ack = spawn_antigravity(&mut h).await;
+    assert_eq!(ack, ControlAck::refused("tool_home_refused"));
+    assert!(stub_log(&h).is_empty());
+}
+
+#[tokio::test]
+async fn inv_58_antigravity_name_version_and_login_are_checked_at_open() {
+    let other_name = MeasuredTool {
+        agent_name: "zz-not-the-stub",
+        ..STUB_PINS
+    };
+    let other_version = MeasuredTool {
+        versions: Some(&["9.9.9"]),
+        ..STUB_PINS
+    };
+    for (pins, label) in [
+        (other_name, "adapter_mismatch"),
+        (other_version, "tool_version_unverified"),
+    ] {
+        let mut h = antigravity(Some(pins), &[], Duration::from_secs(60));
+        assert_eq!(spawn_antigravity(&mut h).await, ControlAck::refused(label));
+        assert_eq!(
+            received_methods(&h),
+            ["initialize"],
+            "{label}: before session/new"
+        );
+        assert!(h.server.creates().is_empty());
+    }
+    // D24 8번 걸음: ACP `auth_required` is 「로그인 필요」, a closed word only.
+    let mut h = antigravity(
+        Some(STUB_PINS),
+        &["--auth-required"],
+        Duration::from_secs(60),
+    );
+    let ack = spawn_antigravity(&mut h).await;
+    assert_eq!(ack, ControlAck::refused("tool_login_required"));
+}
+
+#[tokio::test]
+async fn inv_59_antigravity_keeps_its_pinned_mode_or_has_no_session() {
+    for flag in ["--set-mode-error", "--set-mode-silent"] {
+        let mut h = antigravity(Some(STUB_PINS), &[flag], Duration::from_secs(60));
+        let ack = spawn_antigravity(&mut h).await;
+        assert_eq!(
+            ack,
+            ControlAck::refused("permission_mode_refused"),
+            "{flag}"
+        );
+        assert!(h.server.creates().is_empty(), "{flag}");
+    }
+    // Back to Claude's mode mid-session is leaving the pin: closed.
+    let escape = ["--escape-mode", "default", "--hang"];
+    let mut h = antigravity(Some(STUB_PINS), &escape, Duration::from_secs(60));
+    let session = spawn_antigravity(&mut h)
+        .await
+        .session_id
+        .expect("ok spawn ack");
+    wait_for("the escaped session to end", || {
+        let last = h.server.statuses(session).last().cloned();
+        matches!(last, Some(SessionStatus::Ended { .. }))
+    })
+    .await;
+    let events = h.server.events();
+    assert!(events
+        .iter()
+        .any(|event| event.payload["detail"] == MODE_ESCAPED_DETAIL));
+}
+
+#[tokio::test]
+async fn inv_60_antigravity_asks_through_the_bridge_and_a_kill_ends_its_tree() {
+    let mut h = antigravity(
+        Some(STUB_PINS),
+        &["--permission"],
+        Duration::from_millis(400),
+    );
+    one_turn(&mut h, "antigravity").await;
+    let rejected = json!({"outcome": "selected", "optionId": "reject-once"});
+    assert_eq!(
+        permission_outcomes(&h),
+        vec![rejected],
+        "never an allow option"
+    );
+    let events = h.server.events();
+    let requested = events
+        .iter()
+        .find(|event| event.event_type == "approval.requested")
+        .expect("relayed to the owner");
+    assert!(
+        !requested.payload.to_string().contains("allow_always"),
+        "one-time options only"
+    );
+
+    let pids = std::env::temp_dir().join(format!("momo-workd-tree-{}", Uuid::new_v4().simple()));
+    let path = pids.display().to_string();
+    let tree = ["--setsid-grandchild", path.as_str(), "--hang"];
+    let mut h = antigravity(Some(STUB_PINS), &tree, Duration::from_secs(60));
+    let session = spawn_antigravity(&mut h)
+        .await
+        .session_id
+        .expect("ok spawn ack");
+    let (sleeper, helper, _reap) = detached_tree(&pids).await;
+    let kill = control(&h, "kill", h.owner, Some(session), json!({}));
+    h.server.push(kill.clone());
+    h.controls.poll_once().await.unwrap();
+    assert_eq!(ack_for(&h, kill.id), ControlAck::ok(Some(session)));
+    wait_for("the tool's whole tree to be gone", || {
+        !is_running(sleeper) && !is_running(helper)
+    })
+    .await;
+    let _ = std::fs::remove_file(&pids);
 }

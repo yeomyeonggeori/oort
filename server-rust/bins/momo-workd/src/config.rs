@@ -339,6 +339,25 @@ impl WorkdConfig {
             if !entry.executable.is_absolute() {
                 return invalid(format!("tools.{key}.executable must be an absolute path"));
             }
+            if let Some(fixed) = entry.adapter.fixed_args() {
+                // ADR-0188 §8.14 X2: the forbidden list, then the whole line
+                // byte for byte (count and order) — nothing else is read.
+                if let Some(argument) = entry
+                    .args
+                    .iter()
+                    .find(|argument| policy::is_x2_forbidden_argument(argument))
+                {
+                    return invalid(format!(
+                        "tools.{key}.args contains {argument:?}, which ADR-0188 §8.14 X2 forbids"
+                    ));
+                }
+                if entry.args != fixed {
+                    return invalid(format!(
+                        "tools.{key}.args must be exactly {fixed:?} (ADR-0188 §8.14 X2)"
+                    ));
+                }
+                continue;
+            }
             if let Some(argument) = entry
                 .args
                 .iter()
@@ -609,6 +628,41 @@ mod tests {
         let mut value = base_json();
         value["launch_template"] = serde_json::json!({"command": "sh"});
         assert!(parse(value).is_err(), "deny_unknown_fields");
+    }
+
+    #[test]
+    fn an_antigravity_line_loads_only_as_its_fixed_line_byte_for_byte() {
+        let with = |args: &[&str]| {
+            let mut value = base_json();
+            value["tools"]["antigravity"] = serde_json::json!(
+                {"adapter": "antigravity", "executable": "/opt/agy/bin/agy", "args": args});
+            parse(value)
+        };
+        let fixed = policy::ANTIGRAVITY_ARGS;
+        assert!(
+            with(&fixed).is_ok(),
+            "the fixed line loads (positive control)"
+        );
+        let extra = |argument: &'static str| [&fixed[..], &[argument]].concat();
+        for (args, why) in [
+            (extra("--dangerously-skip-permissions"), "X2 forbids"),
+            (extra("--gemini-dir=/tmp/elsewhere"), "must be exactly"),
+            (
+                vec![
+                    "acp",
+                    "--sandbox",
+                    "--process-per-session",
+                    "--disable-telemetry",
+                ],
+                "must be exactly",
+            ),
+            (fixed[..3].to_vec(), "must be exactly"),
+            (vec!["-p", "hi"], "X2 forbids"),
+            (vec!["remote-control"], "X2 forbids"),
+        ] {
+            let error = with(&args).unwrap_err().to_string();
+            assert!(error.contains(why), "{args:?}: {error}");
+        }
     }
 
     #[test]
