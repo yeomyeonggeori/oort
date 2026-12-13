@@ -659,6 +659,134 @@ async fn an_ingress_address_binds_only_to_a_channel_its_installer_may_reach() {
 }
 
 // ---------------------------------------------------------------------------
+// 1b'. an archive racing a create (#7134 · R19 · R79)
+// ---------------------------------------------------------------------------
+
+/// The backend `holder` is making wait (`waiter`, when given, must be that
+/// one), read from the lock manager — the ordering below is a lock wait, never a
+/// timer. Panics if `racer` finishes first: it got through without waiting.
+async fn blocked_by<T>(
+    su: &PgPool,
+    holder: i32,
+    waiter: Option<i32>,
+    racer: &tokio::task::JoinHandle<T>,
+    what: &str,
+) -> i32 {
+    for _ in 0..500 {
+        assert!(!racer.is_finished(), "{what}: did not wait");
+        let found: Option<i32> = sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity \
+              WHERE $1 = ANY(pg_blocking_pids(pid)) AND ($2::int IS NULL OR pid = $2) LIMIT 1",
+        )
+        .bind(holder)
+        .bind(waiter)
+        .fetch_optional(su)
+        .await
+        .expect("probe pg_blocking_pids");
+        if let Some(pid) = found {
+            return pid;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("{what}: never waited on the lock it should have");
+}
+
+const ARCHIVE: &str =
+    "UPDATE channel SET archived_at = COALESCE(archived_at, now()), updated_at = now() WHERE id = $1";
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_archive_and_a_create_on_one_channel_never_interleave() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su, "wh-archive-race").await;
+    let base = start_server(momo_app_pool().await).await;
+    let http = reqwest::Client::new();
+    let admin = login(&http, &base, f.workspace, &f.admin_email).await;
+    let collection = format!("{base}/v1/workspaces/{}/webhooks", f.workspace);
+    let create = |channel: Uuid| {
+        let request = http
+            .post(&collection)
+            .bearer_auth(&admin)
+            .json(&json!({ "channelId": channel.to_string(), "mode": "native", "label": "t" }));
+        tokio::spawn(async move {
+            let response = request.send().await.expect("create");
+            let status = response.status().as_u16();
+            (status, response.json::<Value>().await.expect("create body"))
+        })
+    };
+    let missing = create(Uuid::new_v4()).await.expect("missing channel");
+    assert_eq!(missing.0, 404);
+
+    // ① The archive holds the channel first (the weakest archiving write, a bare
+    // UPDATE, uncommitted): the create waits for it, then answers the missing
+    // channel's 404 and writes neither an address nor an author.
+    let target = seed_channel(&su, &f, "public", None).await;
+    let before = install_counts(&su, f.workspace).await;
+    let mut archive = su.begin().await.expect("archive tx");
+    let archiver: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *archive)
+        .await
+        .expect("archiver pid");
+    sqlx::query(ARCHIVE)
+        .bind(target)
+        .execute(&mut *archive)
+        .await
+        .expect("archive");
+    let racing = create(target);
+    blocked_by(&su, archiver, None, &racing, "① create").await;
+    archive.commit().await.expect("archive commit");
+    let (status, body) = racing.await.expect("create task");
+    assert_eq!((status, &body), (404, &missing.1), "① as if missing");
+    assert_eq!(install_counts(&su, f.workspace).await, before, "① wrote");
+
+    // ② The create's check comes first: park it between the check and the write
+    // on the install lock it takes next, then archive. The archive must wait for
+    // the create's transaction; the create lands its one address and author.
+    let target = seed_channel(&su, &f, "public", None).await;
+    let before = install_counts(&su, f.workspace).await;
+    let mut park = su.begin().await.expect("park tx");
+    let parker: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *park)
+        .await
+        .expect("parker pid");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("external-webhook-install:{}", f.workspace))
+        .execute(&mut *park)
+        .await
+        .expect("park the create");
+    let racing = create(target);
+    let creator = blocked_by(&su, parker, None, &racing, "② create").await;
+    let mut archive = su.acquire().await.expect("archive connection");
+    let archiver: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *archive)
+        .await
+        .expect("archiver pid");
+    let archiving = tokio::spawn(async move {
+        let done = sqlx::query(ARCHIVE)
+            .bind(target)
+            .execute(&mut *archive)
+            .await;
+        done.expect("archive").rows_affected()
+    });
+    blocked_by(&su, creator, Some(archiver), &archiving, "② archive").await;
+    assert!(!racing.is_finished(), "② the create is still parked");
+    park.commit().await.expect("release the create");
+    let (status, body) = racing.await.expect("create task");
+    assert_eq!(status, 201, "② checked first → created: {body}");
+    assert_eq!(
+        install_counts(&su, f.workspace).await,
+        (before.0 + 1, before.1 + 1),
+        "② checked first → exactly one address and one author"
+    );
+    assert_eq!(
+        archiving.await.expect("archive task"),
+        1,
+        "② …and then the archive completes"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // 1c. list · rotate · revoke take the same channel gate (#7102 · R79 · R19)
 // ---------------------------------------------------------------------------
 
