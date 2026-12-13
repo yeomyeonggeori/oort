@@ -8917,6 +8917,18 @@ export const catalog: MessageCatalog = {
       "value": "作成日"
     }
   ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "進行"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "待機中"
+    }
+  ],
   "workItems.field.due": [
     {
       "type": 0,
@@ -9461,6 +9473,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "(自分)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "退出したメンバー"
     }
   ],
   "workItems.picker.channelAgents": [

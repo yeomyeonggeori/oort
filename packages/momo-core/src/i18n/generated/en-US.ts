@@ -54490,6 +54490,18 @@ export const catalog: MessageCatalog = {
       "value": "Created"
     }
   ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "Doing"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "Waiting"
+    }
+  ],
   "workItems.field.due": [
     {
       "type": 0,
@@ -55063,6 +55075,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " (you)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "Former member"
     }
   ],
   "workItems.picker.channelAgents": [

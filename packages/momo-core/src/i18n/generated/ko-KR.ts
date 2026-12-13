@@ -50413,6 +50413,18 @@ export const catalog: MessageCatalog = {
       "value": "만든 때"
     }
   ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "진행"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "대기 중"
+    }
+  ],
   "workItems.field.due": [
     {
       "type": 0,
@@ -50997,6 +51009,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " (나)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "떠난 멤버"
     }
   ],
   "workItems.picker.channelAgents": [

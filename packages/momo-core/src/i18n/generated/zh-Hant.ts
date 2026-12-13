@@ -9021,6 +9021,18 @@ export const catalog: MessageCatalog = {
       "value": "建立時間"
     }
   ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "進行"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "等待中"
+    }
+  ],
   "workItems.field.due": [
     {
       "type": 0,
@@ -9569,6 +9581,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "(我)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "已離開的成員"
     }
   ],
   "workItems.picker.channelAgents": [

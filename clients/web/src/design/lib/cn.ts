@@ -78,6 +78,8 @@ export const NAMED_MEASURES = [
   "work-tab-bar",
   "work-board-bar",
   "work-board-drawer",
+  "work-item-props",
+  "work-item-key",
   "pane-sm",
   "menu-wide",
   "select-list-min",
