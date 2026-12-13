@@ -75,7 +75,7 @@ pub const SCOPE_DEV_MESSAGES_READ: &str = "dev:messages:read";
 pub const SCOPE_DEV_MESSAGES_WRITE: &str = "dev:messages:write";
 /// `GET …/inbox` (L7).
 pub const SCOPE_DEV_INBOX_READ: &str = "dev:inbox:read";
-/// Message search (ADR-0216 증보 D15 「검색」; the route and tool are a later cell).
+/// `GET …/search/messages` (ADR-0216 증보 D15 「검색」 · D17 L9).
 pub const SCOPE_DEV_SEARCH: &str = "dev:search";
 /// Adding and removing one's own reactions (증보 D15 「반응」).
 pub const SCOPE_DEV_REACTIONS_WRITE: &str = "dev:reactions:write";
@@ -647,10 +647,10 @@ pub struct DevRoute {
     pub scope: &'static str,
 }
 
-/// L1–L8 (ADR-0216 D4). The ONLY REST a developer token reaches; a pair not in
-/// this table is refused before any DB work. Keys are the route template the
-/// router resolved, never the raw request path.
-pub const DEV_ROUTE_TABLE: [DevRoute; 8] = [
+/// L1–L8 (ADR-0216 D4) and L9 (증보 D17). The ONLY REST a developer token reaches; a
+/// pair not in this table is refused before any DB work. Keys are the route template
+/// the router resolved, never the raw request path.
+pub const DEV_ROUTE_TABLE: [DevRoute; 9] = [
     // L1 whoami
     DevRoute {
         method: "GET",
@@ -698,6 +698,12 @@ pub const DEV_ROUTE_TABLE: [DevRoute; 8] = [
         method: "POST",
         template: "/v1/mcp/me",
         scope: SCOPE_DEV_IDENTITY,
+    },
+    // L9 search (증보 D20: the restriction narrows the searched range itself)
+    DevRoute {
+        method: "GET",
+        template: "/v1/workspaces/{ws}/search/messages",
+        scope: SCOPE_DEV_SEARCH,
     },
 ];
 
@@ -2604,6 +2610,7 @@ mod tests {
             ),
             ("GET", "/v1/workspaces/{ws}/inbox", "dev:inbox:read"),
             ("POST", "/v1/mcp/me", "dev:identity"),
+            ("GET", "/v1/workspaces/{ws}/search/messages", "dev:search"),
         ];
         for (method, template, scope) in rows {
             assert_eq!(
@@ -2615,7 +2622,7 @@ mod tests {
         assert_eq!(
             DEV_ROUTE_TABLE.len(),
             rows.len(),
-            "the table is L1-L8, no more"
+            "the table is L1-L9, no more"
         );
     }
 
@@ -2686,6 +2693,10 @@ mod tests {
             ("POST", "/v1/workspaces/{ws}/dev-access/credentials"),
             ("GET", "/v1/workspaces/{ws}/dev-access/credentials"),
             ("DELETE", "/v1/workspaces/{ws}/dev-access/credentials/{id}"),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/dev-access/credentials/revoke-member",
+            ),
             // approvals, the Agent Port, edits, reactions, search, read state
             ("POST", "/v1/agent-runs/{run}/approval-decisions"),
             ("POST", "/v1/mcp/agent-port"),

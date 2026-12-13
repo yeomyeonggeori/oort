@@ -77,7 +77,7 @@ pub enum TeammateCallValue {
 }
 
 impl TeammateCallValue {
-    /// 앉을 때의 처음 값(P9). 행이 없으면 이 값으로 읽는다.
+    /// 앉을 때의 처음 값(P9). 행이 없으면 이 값으로 읽는다(주인이 B3로 승인한 1:1은 「팀원도」 — #7196).
     pub const ON_SEAT: TeammateCallValue = TeammateCallValue::OwnerOnly;
     /// 켤 때의 처음 값(OD-6).
     pub const ON_ENABLE: TeammateCallValue = TeammateCallValue::Teammates;
@@ -129,7 +129,8 @@ pub struct PersonalExternal {
     pub owner_display_name: String,
     /// 주인이 지금 활성 비게스트 사람 멤버인가(T6 · PX1). 아니면 아무도 부르지 못한다.
     pub owner_standing: bool,
-    /// 이 채널의 값. 행이 없으면 `None`(= 주인만).
+    /// 이 채널의 값. 행이 없으면 `None`(= 주인만). 단, 주인이 B3로 승인한 1:1은 행이 없어도
+    /// 멘션 로더가 「팀원도」로 채운다(#7196, ADR-0162 증보 13 PX-T3a).
     pub channel_value: Option<TeammateCallValue>,
 }
 
@@ -690,7 +691,7 @@ pub fn reader_call(entry: &ChannelCallValue, reader_member_id: Uuid) -> ReaderCa
 }
 
 /// 그 채널에 지금 앉아 있는(활성 연결의 채널 집합 안) 개인 바깥 연결마다의 값. 값 행이 없으면
-/// 「주인만」. 누가 읽어도 되는지는 부르는 라우트가 먼저 본다(그 채널을 지금 읽는 비게스트 멤버).
+/// 「주인만」 — 주인이 B3로 승인한 1:1은 「팀원도」(#7196, 멘션 로더 · claim 술어와 같은 꼴). 누가 읽어도 되는지는 부르는 라우트가 먼저 본다(그 채널을 지금 읽는 비게스트 멤버).
 pub async fn channel_call_values_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -698,7 +699,9 @@ pub async fn channel_call_values_in_tx(
 ) -> Result<Vec<ChannelCallValue>, DbError> {
     let rows = sqlx::query(&format!(
         "SELECT a.member_id AS agent_member_id, a.personal_external_owner_id AS owner_member_id, \
-                p.value, {OWNER_STANDING_SQL} AS owner_standing, g.tier AS read_tier, \
+                COALESCE(p.value, CASE WHEN $2 = ANY(hc.approved_dm_channel_ids) \
+                                       THEN 'teammates' END) AS value, \
+                {OWNER_STANDING_SQL} AS owner_standing, g.tier AS read_tier, \
                 a.connector_owner_human_id, \
                 EXISTS (SELECT 1 FROM membership am \
                          WHERE am.workspace_id = a.workspace_id AND am.channel_id = $2 \
