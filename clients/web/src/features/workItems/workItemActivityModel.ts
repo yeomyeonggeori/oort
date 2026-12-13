@@ -63,27 +63,46 @@ export function eventTagKey(e: WorkItemEvent): MessageKey | null {
 
 export type ActivityLine =
   | { kind: "event"; key: string; event: WorkItemEvent; approvalId: string | null }
-  | { kind: "fold"; key: string; events: WorkItemEvent[] };
+  | { kind: "fold"; key: string; events: WorkItemEvent[]; keys: string[] };
 
-/** 남기는 기록은 늘 보이고, 이어진 중간 과정은 한 접힘 줄로 묶는다. 열쇠는 쪽을 이어 붙여도 바뀌지 않는 첫 줄 자리다. */
+/**
+ * 줄의 열쇠: 정렬 뒤 자리 번호가 아니라 줄 자체에서 — 뒤 쪽의 이른 줄이 앞으로 들어와도(#6446) 밀리지 않는다.
+ * 업무 원장 줄은 `seq`, run 원장 줄(seq가 나가지 않는다)은 run · 종류 · 승인 · 시각이다.
+ */
+export function eventKey(e: WorkItemEvent): string {
+  if (e.source === "work_item" && e.seq !== null) return `w:${e.seq}`;
+  return `r:${e.runId ?? ""}:${e.runEventKind ?? e.kind}:${e.refApprovalId ?? ""}:${e.createdAtMs}`;
+}
+
+/** 남기는 기록은 늘 보이고, 이어진 중간 과정은 한 접힘 줄로 묶는다. 접힘 줄의 열쇠는 그 첫 줄의 열쇠다. */
 export function activityLines(events: readonly WorkItemEvent[], showIntermediate: boolean): ActivityLine[] {
   const out: ActivityLine[] = [];
-  let fold: { at: number; events: WorkItemEvent[] } | null = null;
+  const seen = new Map<string, number>();
+  // 같은 열쇠가 둘이면(같은 시각 · 같은 종류의 run 줄) 받은 차례로 꼬리 번호를 붙인다.
+  const keyOf = (e: WorkItemEvent) => {
+    const base = eventKey(e);
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n === 1 ? base : `${base}#${n}`;
+  };
+  let fold: { events: WorkItemEvent[]; keys: string[] } | null = null;
   const flush = () => {
-    if (fold !== null) out.push({ kind: "fold", key: `fold-${fold.at}`, events: fold.events });
+    if (fold !== null) out.push({ kind: "fold", key: `fold:${fold.keys[0]}`, events: fold.events, keys: fold.keys });
     fold = null;
   };
-  events.forEach((event, at) => {
+  for (const event of events) {
     const approvalId = approvalIdOf(event);
-    if (approvalId === null && eventText(event) === null) return;
+    if (approvalId === null && eventText(event) === null) continue;
+    const key = keyOf(event);
     if (approvalId === null && !showIntermediate && isIntermediateEvent(event)) {
-      fold ??= { at, events: [] };
+      fold ??= { events: [], keys: [] };
       fold.events.push(event);
-      return;
+      fold.keys.push(key);
+      continue;
     }
     flush();
-    out.push({ kind: "event", key: `e-${at}`, event, approvalId });
-  });
+    out.push({ kind: "event", key, event, approvalId });
+  }
   flush();
   return out;
 }

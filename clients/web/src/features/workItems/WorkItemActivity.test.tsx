@@ -114,6 +114,27 @@ describe("쪽 · 실시간", () => {
   });
 });
 
+describe("다음 쪽 실패", () => {
+  it("다음 쪽을 받지 못하면 받은 줄은 두고 안내 + 다시 시도, 누르면 그 쪽부터 다시 받는다", async () => {
+    let fail = true;
+    api.list.mockImplementation((_w: string, _n: number, opts: { cursor?: string | null }) => {
+      if (!opts.cursor) return Promise.resolve({ events: [ev({ body: "첫 쪽" })], nextCursor: "c1" });
+      return fail ? Promise.reject(new Error("boom")) : Promise.resolve({ events: [ev({ body: "둘째 쪽", createdAtMs: 2 })], nextCursor: null });
+    });
+    const $ = await mount();
+    expect($.all("work-item-event")).toHaveLength(1);
+    expect($.one("work-item-activity-failed")).toBeNull();
+    const banner = $.one("work-item-activity-more-failed");
+    expect(banner?.textContent).toContain("업무를 불러오지 못했어요.");
+    fail = false;
+    await act(async () => banner!.querySelector("button")!.click());
+    await settle();
+    expect(api.list.mock.calls.at(-1)?.[2]).toEqual({ cursor: "c1" });
+    expect($.all("work-item-event").map((e) => e.textContent)).toEqual([expect.stringContaining("첫 쪽"), expect.stringContaining("둘째 쪽")]);
+    expect($.one("work-item-activity-more-failed")).toBeNull();
+  });
+});
+
 describe("접기 · 꼬리표", () => {
   it("서버가 글 없이 준 실패 줄도 늘 보인다(작업 기록 칸과 같은 낱말)", async () => {
     api.list.mockResolvedValue({ events: [ev({ source: "agent_run", runEventKind: "failed", kind: "error", origin: "server", body: null })], nextCursor: null });
@@ -130,6 +151,28 @@ describe("접기 · 꼬리표", () => {
     await act(async () => $.one("work-item-fold")?.click());
     expect($.one("work-item-fold")?.getAttribute("aria-expanded")).toBe("true");
     expect($.all("work-item-event")).toHaveLength(3);
+  });
+  it("접힘 줄은 테두리 있는 전폭 줄이고 화살표는 줄 오른쪽 끝 — 펼치면 아래에서 위 화살표로", async () => {
+    api.list.mockResolvedValue({ events: [ev({ isIntermediate: true, body: "단계 하나" })], nextCursor: null });
+    const $ = await mount();
+    const fold = $.one("work-item-fold")!;
+    expect(fold.className.split(/\s+/)).toEqual(expect.arrayContaining(["w-full", "justify-between", "border", "border-line"]));
+    expect(fold.lastElementChild?.getAttribute("class")).toContain("lucide-chevron-down");
+    expect(fold.firstElementChild?.textContent).toBe("중간 과정 1개 펼치기");
+    await act(async () => fold.click());
+    expect($.one("work-item-fold")!.lastElementChild?.getAttribute("class")).toContain("lucide-chevron-up");
+  });
+  it("펼친 접힘은 앞에 이른 줄이 새로 들어와도 펼친 채로 남는다", async () => {
+    let rows = [ev({ seq: 1, kind: "prompt", origin: "human", actorMemberId: AGENT, body: "말", createdAtMs: 10 }), ev({ seq: 2, isIntermediate: true, body: "단계", createdAtMs: 20 })];
+    api.list.mockImplementation(() => Promise.resolve({ events: rows, nextCursor: null }));
+    const $ = await mount();
+    await act(async () => $.one("work-item-fold")?.click());
+    rows = [ev({ source: "agent_run", runId: RUN, runEventKind: "failed", kind: "error", origin: "server", body: null, createdAtMs: 5 }), ...rows];
+    await act(async () => onSubscribed?.());
+    await act(async () => onSubscribed?.());
+    await settle();
+    expect($.all("work-item-event")).toHaveLength(3);
+    expect($.one("work-item-fold")?.getAttribute("aria-expanded")).toBe("true");
   });
   it("「중간 과정 보이기」를 켜면 이 업무에만 기억하고, 다시 열어도 켜져 있다", async () => {
     api.list.mockResolvedValue({ events: [ev({ isIntermediate: true, body: "단계" })], nextCursor: null });

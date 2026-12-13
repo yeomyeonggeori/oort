@@ -91,15 +91,22 @@ export function WorkItemActivity({ workspaceId, number, homeChannelId, directory
           const flip = () => setOpened((prev) => { const next = new Set(prev); if (open) next.delete(line.key); else next.add(line.key); return next; });
           return [
             <li key={line.key}>
-              <Button variant="ghost" size="sm" aria-expanded={open} onClick={flip} data-testid="work-item-fold" className="text-ink-muted">
-                {formatMessage("workItems.log.expandIntermediate", { count: line.events.length })}
-                {open ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
-              </Button>
+              {/* 시안 W8: 테두리 있는 전폭 줄, 화살표는 줄 오른쪽 끝(펼치면 위). 전폭 줄이라 눌림은 채움만(B4-3). */}
+              <button type="button" aria-expanded={open} onClick={flip} data-testid="work-item-fold"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-line px-3 py-1.5 text-left text-label text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">
+                <span className="min-w-0 truncate">{formatMessage("workItems.log.expandIntermediate", { count: line.events.length })}</span>
+                {open ? <ChevronUp className="size-4 shrink-0" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0" aria-hidden="true" />}
+              </button>
             </li>,
-            ...(open ? line.events.map((e, i) => row(e, `${line.key}-${i}`)) : []),
+            ...(open ? line.events.map((e, i) => row(e, line.keys[i]!)) : []),
           ];
         })}
       </ol>
+      {query.isFetchNextPageError && (
+        // 다음 쪽을 받지 못하면 받은 줄은 그대로 두고, 빠진 자리를 알리고 그 쪽부터 다시 받는다(조용히 잘리지 않게).
+        <InlineBanner className="mt-2" message={formatMessage("workItems.error.load")} actionLabel={formatMessage("workItems.error.retry")}
+          onAction={() => void fetchNextPage()} actionBusy={isFetchingNextPage} testId="work-item-activity-more-failed" />
+      )}
       {cards}
       <NoteForm workspaceId={workspaceId} number={number} queryKey={key} label="workItems.log.leaveNote" testId="work-item-note" />
     </section>

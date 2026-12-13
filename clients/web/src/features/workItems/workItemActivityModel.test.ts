@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorkItemEvent } from "@momo/core/features/workItems/model";
 import {
-  activityCount, activityLines, approvalIdOf, eventTagKey, eventText, joinEventPages, readShowIntermediate, rememberShowIntermediate,
+  activityCount, activityLines, approvalIdOf, eventKey, eventTagKey, eventText, joinEventPages, readShowIntermediate, rememberShowIntermediate,
 } from "./workItemActivityModel";
 
 // #7269: 활동 한 줄기의 판정 — 접기 · 꼬리표 · 승인 줄 · 쪽 잇기 · 업무마다 기억.
@@ -33,10 +33,21 @@ describe("접기", () => {
     expect(lines.every((l) => l.kind === "event")).toBe(true);
     expect(lines).toHaveLength(4);
   });
-  it("쪽을 이어 붙여도 앞 접힘 줄의 열쇠는 그대로다", () => {
-    const before = activityLines(events, false).map((l) => l.key);
-    const after = activityLines([...events, ev({ isIntermediate: true, body: "새 단계" })], false).map((l) => l.key);
-    expect(after.slice(0, before.length)).toEqual(before);
+  it("열쇠는 자리 번호가 아니라 줄 자체에서 — 뒤 쪽의 이른 줄이 앞으로 들어와도 접힘 열쇠가 밀리지 않는다", () => {
+    const rows = [
+      ev({ seq: 1, kind: "prompt", origin: "human", body: "말", createdAtMs: 10 }),
+      ev({ seq: 2, isIntermediate: true, body: "단계", createdAtMs: 20 }),
+      ev({ seq: 3, kind: "error", origin: "server", body: "오류", createdAtMs: 30 }),
+    ];
+    const before = activityLines(rows, false);
+    const early = ev({ source: "agent_run", runId: "run-1", runEventKind: "queued", origin: "server", body: null, createdAtMs: 5 });
+    const after = activityLines(joinEventPages([{ events: rows }, { events: [early] }]), false);
+    expect(after.map((l) => l.key)).toEqual([eventKey(early), ...before.map((l) => l.key)]);
+    expect(before.find((l) => l.kind === "fold")?.key).toBe("fold:w:2");
+  });
+  it("같은 열쇠의 run 줄 둘은 꼬리 번호로 갈린다(React 열쇠가 겹치지 않는다)", () => {
+    const twin = ev({ source: "agent_run", runId: "run-1", runEventKind: "failed", kind: "error", origin: "server", body: null, createdAtMs: 7 });
+    expect(activityLines([twin, { ...twin }], false).map((l) => l.key)).toEqual([eventKey(twin), `${eventKey(twin)}#2`]);
   });
 });
 
@@ -80,7 +91,7 @@ describe("승인 줄", () => {
   });
   it("승인 줄은 중간 과정이라도 접히지 않는다", () => {
     const card = ev({ source: "agent_run", runEventKind: "approval_requested", kind: "elicitation", refApprovalId: "ap-1", isIntermediate: true, body: null });
-    expect(activityLines([card], false)).toEqual([{ kind: "event", key: "e-0", event: card, approvalId: "ap-1" }]);
+    expect(activityLines([card], false)).toEqual([{ kind: "event", key: eventKey(card), event: card, approvalId: "ap-1" }]);
   });
 });
 

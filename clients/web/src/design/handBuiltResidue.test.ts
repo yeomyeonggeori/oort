@@ -66,6 +66,8 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/work": { button: 9, textarea: 1 },
   "features/workbench": { button: 9, input: 1, textarea: 2, dialogPad: 2 },
   "features/workConsole": { button: 1 },
+  // features/workItems: #7269 시안 W8 「중간 과정 n개 펼치기」 — 테두리 있는 전폭 줄 + 줄 끝 화살표. 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 채움만 하는 줄 단추로 짠다.
+  "features/workItems": { button: 1 },
   "features/workspace": { button: 1 },
   "features/workTab": { button: 4 },
 };
