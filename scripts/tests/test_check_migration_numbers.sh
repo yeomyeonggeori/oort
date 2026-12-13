@@ -129,6 +129,18 @@ R="$(new_repo renamed)"
 mv -- "$R/server/Migrations/002_second.sql" "$R/server/Migrations/002_second_v2.sql"
 expect_red "base file renamed" "base migration renamed: 002_second.sql -> 002_second_v2.sql" --base base "$R/server/Migrations"
 
+# 5b. #7148: the last file of a contiguous tree (the top of the run above the
+#     published floor) deleted or renamed. The tree is still contiguous, so
+#     only --base can see it — the reason the merged-tree check carries --base.
+R="$(new_flat_repo top-deleted)"
+rm -- "$R/server/Migrations/003_third.sql"
+expect_green "top file deleted, --contiguous alone" "contiguous from 001 to 002" --contiguous "$R/server/Migrations"
+expect_red "top file deleted, --base --contiguous" "base migration deleted: 003_third.sql" --base base --contiguous "$R/server/Migrations"
+R="$(new_flat_repo top-renamed)"
+mv -- "$R/server/Migrations/003_third.sql" "$R/server/Migrations/003_third_v2.sql"
+expect_green "top file renamed, --contiguous alone" "contiguous from 001 to 003" --contiguous "$R/server/Migrations"
+expect_red "top file renamed, --base" "base migration renamed: 003_third.sql -> 003_third_v2.sql" --base base "$R/server/Migrations"
+
 # 6. A base file's bytes change.
 R="$(new_repo changed)"
 printf -- '-- edited\n' >>"$R/server/Migrations/001_init.sql"
