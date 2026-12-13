@@ -66,8 +66,14 @@ jobs:
       # 이 레포 트리거에 해당 없음(W-DEP #667 판정).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Actions 캐시는 읽지도 쓰지도 않는다(#7245): 예약 · 수동 실행의 main 범위 캐시에는 승격 전 트랙 코드가 도는
+      # 실행(track-pg-nightly)도 쓸 수 있어서, 배포 이미지가 그 캐시를 읽으면 승격 승인 전의 코드가 배포 빌드에 닿는다.
+      # 그래서 빌드에 cache-from/cache-to(type=gha)가 없고, buildx 바이너리 캐시(cache-binary, 기본 켜짐)도 끈다. 빌드는 매번
+      # 처음부터 돈다(시간이 늘어나는 것은 받아들였다). scripts/tests/test_publish_images_contract.py 가 지킨다.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          cache-binary: false
 
       - name: Authenticate to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -100,8 +106,6 @@ jobs:
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=Apache-2.0
-          cache-from: type=gha,scope=oort-rust-amd64
-          cache-to: type=gha,mode=min,scope=oort-rust-amd64 # mode=min: 캐시 한도(10GB) 다툼 줄이기 (#5494)
           provenance: mode=max
           sbom: true
 
@@ -120,8 +124,6 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=oort-postgres-amd64
-          cache-to: type=gha,mode=min,scope=oort-postgres-amd64 # mode=min: 캐시 한도(10GB) 다툼 줄이기 (#5494)
           provenance: mode=max
           sbom: true
 
@@ -168,8 +170,11 @@ jobs:
       # 이 레포 트리거에 해당 없음(W-DEP #667 판정).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Actions 캐시는 읽지도 쓰지도 않는다 — 까닭은 publish-amd64 의 같은 단계 주석(#7245).
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          cache-binary: false
 
       - name: Authenticate to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -202,8 +207,6 @@ jobs:
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=Apache-2.0
-          cache-from: type=gha,scope=oort-rust-arm64
-          cache-to: type=gha,mode=min,scope=oort-rust-arm64 # mode=min: 캐시 한도(10GB) 다툼 줄이기 (#5494)
           provenance: mode=max
           sbom: true
 
@@ -222,8 +225,6 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=oort-postgres-arm64
-          cache-to: type=gha,mode=min,scope=oort-postgres-arm64 # mode=min: 캐시 한도(10GB) 다툼 줄이기 (#5494)
           provenance: mode=max
           sbom: true
 
@@ -269,8 +270,11 @@ jobs:
             exit 1
           fi
 
+      # Actions 캐시는 읽지도 쓰지도 않는다 — 까닭은 publish-amd64 의 같은 단계 주석(#7245).
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          cache-binary: false
 
       - name: Authenticate to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0

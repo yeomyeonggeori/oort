@@ -230,7 +230,7 @@ fn requested_owner_only(
     ) {
         (None | Some(momo_agent::INVOCATION_SCOPE_WORKSPACE), None) => Ok(None),
         (Some(momo_agent::INVOCATION_SCOPE_OWNER_ONLY), Some(harness)) => {
-            momo_agent::SubscriptionHarness::parse(harness)
+            momo_agent::SubscriptionHarness::parse_hosted(harness)
                 .map(Some)
                 .ok_or_else(|| {
                     ApiError::bad_request("subscriptionHarness must be claude_code or codex")
