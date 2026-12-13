@@ -1,0 +1,5 @@
+# installation-alert-audit-lockdown (#7118; ADR-0234 D4 · H5):
+# momo_app holds SELECT only (FORCEd operator-GUC policy); momo_relay holds column INSERT on (event, result) alone.
+installation_alert_audit
+allow installation_alert_audit momo_app SELECT
+col-insert installation_alert_audit momo_relay event,result
