@@ -1,6 +1,7 @@
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { LocaleService } from "../../i18n/context";
 import { takesFinalForm } from "../../lib/koreanParticle";
+import { LOCAL_TOOL_NAME } from "../hostedAgents/detect";
 import type { AiDefaultRowId, AiDefaultsTeamKey } from "../settings/aiDefaults";
 import { teamKeyHost } from "../settings/aiDefaults";
 
@@ -791,8 +792,8 @@ export function classifyAiAgent(facts: AiAgentFacts, viewer: AiViewer = {}): AiA
 // ---------------------------------------------------------------------------
 
 export const HARNESS_LABEL: Readonly<Record<AiHarness, string>> = {
-  claude_code: "Claude Code",
-  codex: "Codex",
+  claude_code: LOCAL_TOOL_NAME.claude,
+  codex: LOCAL_TOOL_NAME.codex,
 };
 
 /** 화면 문장을 사전에서 꺼내는 함수(언어 서비스의 `formatMessage`). 화면이 그리는 언어로 넘긴다(#6831). */

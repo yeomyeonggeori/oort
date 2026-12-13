@@ -969,7 +969,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     const mixedAria = mixedButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
     expect(mixedAria).toEqual([
       "Claude Code 로그인",
-      "Codex 연결",
+      "Codex CLI 연결",
       "Grok Build 공식 안내 보기",
       "Antigravity 공식 안내 보기",
     ]);
@@ -992,7 +992,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     const emptyAria = emptyButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
     expect(emptyAria).toEqual([
       "Claude Code 설치 안내",
-      "Codex 설치 안내",
+      "Codex CLI 설치 안내",
       "Grok Build 공식 안내 보기",
       "Antigravity 공식 안내 보기",
     ]);

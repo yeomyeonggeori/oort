@@ -673,7 +673,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 개요 맨 위 「챙길 것」
                   const tool = m.bands[1]!;
                   expect(tool.testId).toBe("ai-hub-attention-tool-codex");
                   expect(tool.tone).toBe("neutral");
-                  expect(tool.message).toBe("Codex 로그인이 풀렸어요.");
+                  expect(tool.message).toBe("Codex CLI 로그인이 풀렸어요.");
                   expect(tool.buttons.map((b) => b.text)).toEqual(["내 도구 열기"]);
                 }
                 expect(m.overflowX, `${tag} overflow`).toBeLessThanOrEqual(0);

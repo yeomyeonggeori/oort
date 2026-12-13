@@ -254,7 +254,7 @@ describe("AI 개요 맨 위 「챙길 것」 (시안 10 H2, #6742)", () => {
     await waitFor(() => expect(countChip(el)).toBe("2"));
     const tool = el.querySelector('[data-testid="ai-hub-attention-tool-codex"]');
     expect(tool?.getAttribute("data-inline-banner-tone")).toBe("neutral");
-    expect(tool?.textContent).toContain("Codex 로그인이 풀렸어요.");
+    expect(tool?.textContent).toContain("Codex CLI 로그인이 풀렸어요.");
     expect(tool?.textContent).toContain("내 도구에서 다시 로그인하면 돼요. 나만 써요.");
     expect(el.querySelector('[data-testid="ai-hub-attention-tool-claude"]')).toBeNull();
     // 이 기기의 감지만 읽는다: 인자 없는 셸 명령 한 번, 다른 멤버를 묻는 네트워크 호출 0.

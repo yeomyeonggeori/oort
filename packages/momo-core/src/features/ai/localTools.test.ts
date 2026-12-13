@@ -59,6 +59,12 @@ describe("내 도구 4종 순수 모델 (#6494)", () => {
     expect(myToolsScanStatusKey({ scanning: false, hasProbes: true, rescanned: true })).toBe(
       "myTools.rescan.statusDone"
     );
+    for (const [locale, catalog] of Object.entries(ALL_CATALOGS)) {
+      for (const key of ["myTools.rescan.statusScanning", "myTools.rescan.statusReady", "myTools.rescan.statusDone"]) {
+        expect(catalog[key], `${locale}:${key} uses {count}`).toMatch(/\{count,\s*(number|plural)\b/);
+        expect(catalog[key], `${locale}:${key} no hardcoded 4`).not.toMatch(/네 가지|\bfour\b|cuatro|quatre|4つ|四个|四個/i);
+      }
+    }
   });
 
   it("알 수 없는 버전은 빈 값이다", () => {

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, ExternalLink, Eye, KeyRound, Lock, Plug, RefreshCw, X } from "lucide-react";
-import type { LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
+import { LOCAL_TOOL_NAME, type LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
 import type { AiConnectLine } from "@momo/core/features/commands/registry";
 import { AI_HUB_NAV_KEYS } from "@momo/core/features/ai/aiHubModel";
 import { AI_CONNECT_HUB_PATH } from "@momo/core/features/commands/registry";
@@ -849,7 +849,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
         {only === null && (
           <CardRow
             mark="G"
-            name="Grok"
+            name={LOCAL_TOOL_NAME.grok}
             source={formatMessage("chat.aiCard.subscription")}
             sub={formatMessage(GROK_SUB_KEY)}
             pill={{ tone: "mute", text: formatMessage("chat.aiCard.preparing") }}

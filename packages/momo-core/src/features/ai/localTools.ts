@@ -80,13 +80,24 @@ export const INSTALL_ONLY_STATUS_KEYS: Readonly<Record<InstallOnlyToolView, Plai
 /** 시간 초과 · 권한 부족 · 시작 실패(`unknown`)의 알약 문구(「확인 필요」). */
 export const MY_TOOLS_UNKNOWN_STATUS_KEY: PlainMessageKey = "myTools.status.needsCheck";
 
+export type MyToolsScanStatusKey =
+  | "myTools.rescan.statusScanning"
+  | "myTools.rescan.statusReady"
+  | "myTools.rescan.statusDone";
+
 export const MY_TOOLS_RESCAN_KEYS = {
   button: "myTools.rescan.button",
   scanning: "myTools.rescan.scanning",
   statusScanning: "myTools.rescan.statusScanning",
   statusReady: "myTools.rescan.statusReady",
   statusDone: "myTools.rescan.statusDone",
-} as const satisfies Record<string, PlainMessageKey>;
+} as const satisfies {
+  button: PlainMessageKey;
+  scanning: PlainMessageKey;
+  statusScanning: MyToolsScanStatusKey;
+  statusReady: MyToolsScanStatusKey;
+  statusDone: MyToolsScanStatusKey;
+};
 
 export const MY_TOOLS_INSTALL_ONLY_COMMON_KEYS = {
   webNote: "myTools.installOnly.webNote",
@@ -97,7 +108,7 @@ export function myToolsScanStatusKey(input: {
   scanning: boolean;
   hasProbes: boolean;
   rescanned: boolean;
-}): PlainMessageKey {
+}): MyToolsScanStatusKey {
   if (input.scanning || !input.hasProbes) return MY_TOOLS_RESCAN_KEYS.statusScanning;
   return input.rescanned ? MY_TOOLS_RESCAN_KEYS.statusDone : MY_TOOLS_RESCAN_KEYS.statusReady;
 }

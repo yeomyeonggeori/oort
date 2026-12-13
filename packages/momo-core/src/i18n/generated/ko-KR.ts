@@ -26647,19 +26647,46 @@ export const catalog: MessageCatalog = {
   "myTools.rescan.statusDone": [
     {
       "type": 0,
-      "value": "도구 네 가지를 다시 확인했어요."
+      "value": "도구 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지를 다시 확인했어요."
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "이 컴퓨터에서 도구 네 가지를 확인했어요."
+      "value": "이 컴퓨터에서 도구 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지를 확인했어요."
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 도구 네 가지를 확인하고 있어요."
+      "value": "이 컴퓨터의 도구 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지를 확인하고 있어요."
     }
   ],
   "myTools.status.checking": [

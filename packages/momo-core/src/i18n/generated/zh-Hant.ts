@@ -5681,19 +5681,46 @@ export const catalog: MessageCatalog = {
   "myTools.rescan.statusDone": [
     {
       "type": 0,
-      "value": "已重新檢查這四個工具。"
+      "value": "已重新檢查這 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工具。"
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "已檢查這台電腦上的四個工具。"
+      "value": "已檢查這台電腦上的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工具。"
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "正在檢查這台電腦上的四個工具。"
+      "value": "正在檢查這台電腦上的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工具。"
     }
   ],
   "myTools.status.checking": [

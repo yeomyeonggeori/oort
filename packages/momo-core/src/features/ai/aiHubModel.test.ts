@@ -228,7 +228,7 @@ describe("라벨 표(손으로 적은 정답)", () => {
       name: "내 구독, 맥 꺼짐",
       facts: { ...sub, subscriptionHarness: "codex", ownerHumanId: "h-me", hostOnline: false },
       viewer: ME,
-      brain: "내 구독 (Codex)", callable: "나만", cost: "내 구독",
+      brain: "내 구독 (Codex CLI)", callable: "나만", cost: "내 구독",
       line: "내 구독 · 나만 부를 수 있어요 · 맥 꺼짐", badge: "내 구독", locked: false, host: "맥 꺼짐",
     },
     {
@@ -645,8 +645,8 @@ describe("내 AI 계정 구독 에이전트 줄 (AIH-4)", () => {
     expect(subscriptionAgentLine(fm, "claude_code", null)).toBe(
       "Claude Code · 아직 에이전트 없음. Anthropic에 확인하는 중이라 oort가 Claude Code 구독으로 에이전트를 대신 구동하지 않아요. 내 맥 터미널의 로그인은 그대로 써요."
     );
-    expect(subscriptionAgentLine(fm, "codex", { name: "지후-codex" })).toBe("Codex · 에이전트 @지후-codex · 나만 부름");
-    expect(subscriptionAgentLine(fm, "codex", null)).toBe("Codex · 아직 에이전트 없음");
+    expect(subscriptionAgentLine(fm, "codex", { name: "지후-codex" })).toBe("Codex CLI · 에이전트 @지후-codex · 나만 부름");
+    expect(subscriptionAgentLine(fm, "codex", null)).toBe("Codex CLI · 아직 에이전트 없음");
   });
 
   it("새 문구는 줄표·금지어 없이 해요체", () => {
