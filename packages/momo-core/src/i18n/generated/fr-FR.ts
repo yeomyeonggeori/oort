@@ -9233,6 +9233,1095 @@ export const catalog: MessageCatalog = {
       "value": "Nouveaux messages"
     }
   ],
+  "workItems.activity.doing": [
+    {
+      "type": 0,
+      "value": "En train"
+    }
+  ],
+  "workItems.activity.earlier": [
+    {
+      "type": 0,
+      "value": "Plus tôt"
+    }
+  ],
+  "workItems.activity.elapsedMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "workItems.activity.finished": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "workItems.activity.promote": [
+    {
+      "type": 0,
+      "value": "En faire un travail"
+    }
+  ],
+  "workItems.activity.thisWeek": [
+    {
+      "type": 0,
+      "value": "Cette semaine"
+    }
+  ],
+  "workItems.activity.withoutWorkItem": [
+    {
+      "type": 0,
+      "value": "Exécutions sans travail"
+    }
+  ],
+  "workItems.activity.yesterday": [
+    {
+      "type": 0,
+      "value": "Hier"
+    }
+  ],
+  "workItems.card.approvalAsk": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " demande une approbation"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.card.approve": [
+    {
+      "type": 0,
+      "value": "Approuver"
+    }
+  ],
+  "workItems.card.reject": [
+    {
+      "type": 0,
+      "value": "Refuser"
+    }
+  ],
+  "workItems.card.until": [
+    {
+      "type": 0,
+      "value": "Jusqu'au "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.claim.allow": [
+    {
+      "type": 0,
+      "value": "Autoriser"
+    }
+  ],
+  "workItems.claim.deny": [
+    {
+      "type": 0,
+      "value": "Non"
+    }
+  ],
+  "workItems.claim.detail": [
+    {
+      "type": 0,
+      "value": "Si vous l'autorisez, je lirai la mémoire liée, le contexte du canal et le code, puis je vous montrerai d'abord un brouillon de plan."
+    }
+  ],
+  "workItems.claim.question": [
+    {
+      "type": 0,
+      "value": "Ce travail n'a pas de responsable. Puis-je m'en charger ?"
+    }
+  ],
+  "workItems.claim.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " demande"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.create.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "workItems.create.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "Description (facultative)"
+    }
+  ],
+  "workItems.create.submit": [
+    {
+      "type": 0,
+      "value": "Créer"
+    }
+  ],
+  "workItems.create.title": [
+    {
+      "type": 0,
+      "value": "Nouveau travail"
+    }
+  ],
+  "workItems.detail.crumbLabel": [
+    {
+      "type": 0,
+      "value": "Travail "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.dot.approvalRequested": [
+    {
+      "type": 0,
+      "value": "Approbation demandée"
+    }
+  ],
+  "workItems.dot.inProgress": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.empty.mine": [
+    {
+      "type": 0,
+      "value": "Vous n'avez aucun travail."
+    }
+  ],
+  "workItems.error.load": [
+    {
+      "type": 0,
+      "value": "Impossible de charger le travail."
+    }
+  ],
+  "workItems.error.loadPull": [
+    {
+      "type": 0,
+      "value": "Impossible de charger le travail. Tirez vers le bas pour réessayer."
+    }
+  ],
+  "workItems.error.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "workItems.field.assignee": [
+    {
+      "type": 0,
+      "value": "Responsable"
+    }
+  ],
+  "workItems.field.assigneeNone": [
+    {
+      "type": 0,
+      "value": "Sans responsable"
+    }
+  ],
+  "workItems.field.channel": [
+    {
+      "type": 0,
+      "value": "Canal"
+    }
+  ],
+  "workItems.field.createdAt": [
+    {
+      "type": 0,
+      "value": "Créé"
+    }
+  ],
+  "workItems.field.due": [
+    {
+      "type": 0,
+      "value": "Échéance"
+    }
+  ],
+  "workItems.field.dueNone": [
+    {
+      "type": 0,
+      "value": "Aucune"
+    }
+  ],
+  "workItems.field.participants": [
+    {
+      "type": 0,
+      "value": "Avec"
+    }
+  ],
+  "workItems.field.participantsMore": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " autres"
+    }
+  ],
+  "workItems.field.participantsNone": [
+    {
+      "type": 0,
+      "value": "Personne pour l'instant"
+    }
+  ],
+  "workItems.field.request": [
+    {
+      "type": 0,
+      "value": "Demande"
+    }
+  ],
+  "workItems.field.status": [
+    {
+      "type": 0,
+      "value": "Statut"
+    }
+  ],
+  "workItems.filter.assignee": [
+    {
+      "type": 0,
+      "value": "Responsable"
+    }
+  ],
+  "workItems.filter.assigneeTeamOnly": [
+    {
+      "type": 0,
+      "value": "Travail de l'équipe uniquement"
+    }
+  ],
+  "workItems.filter.channel": [
+    {
+      "type": 0,
+      "value": "Canal"
+    }
+  ],
+  "workItems.filter.chip": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "workItems.filter.chipChannel": [
+    {
+      "type": 0,
+      "value": "Canal : #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.filter.clearAll": [
+    {
+      "type": 0,
+      "value": "Tout effacer"
+    }
+  ],
+  "workItems.filter.doer": [
+    {
+      "type": 0,
+      "value": "Fait par"
+    }
+  ],
+  "workItems.filter.doerAgent": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "workItems.filter.doerPerson": [
+    {
+      "type": 0,
+      "value": "Personnes"
+    }
+  ],
+  "workItems.filter.dot": [
+    {
+      "type": 0,
+      "value": "Indicateur"
+    }
+  ],
+  "workItems.filter.due": [
+    {
+      "type": 0,
+      "value": "Échéance"
+    }
+  ],
+  "workItems.filter.dueOverdue": [
+    {
+      "type": 0,
+      "value": "En retard"
+    }
+  ],
+  "workItems.filter.dueThisWeek": [
+    {
+      "type": 0,
+      "value": "Cette semaine"
+    }
+  ],
+  "workItems.group.done": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "workItems.group.inProgress": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.group.planned": [
+    {
+      "type": 0,
+      "value": "Prévu"
+    }
+  ],
+  "workItems.handoff.assigneeLeft": [
+    {
+      "type": 0,
+      "value": "Le responsable a quitté l'espace de travail."
+    }
+  ],
+  "workItems.handoff.setAssignee": [
+    {
+      "type": 0,
+      "value": "Définir le responsable"
+    }
+  ],
+  "workItems.icon.activityView": [
+    {
+      "type": 0,
+      "value": "Vue d'activité"
+    }
+  ],
+  "workItems.icon.close": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "workItems.icon.filter": [
+    {
+      "type": 0,
+      "value": "Filtrer"
+    }
+  ],
+  "workItems.icon.search": [
+    {
+      "type": 0,
+      "value": "Rechercher"
+    }
+  ],
+  "workItems.link.confirm": [
+    {
+      "type": 0,
+      "value": "Confirmer"
+    }
+  ],
+  "workItems.link.pr": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signal": [
+    {
+      "type": 0,
+      "value": "Signal · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signalMeta": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.linkStatus.ciFailed": [
+    {
+      "type": 0,
+      "value": "CI échouée"
+    }
+  ],
+  "workItems.linkStatus.ciPassed": [
+    {
+      "type": 0,
+      "value": "CI réussie"
+    }
+  ],
+  "workItems.linkStatus.closed": [
+    {
+      "type": 0,
+      "value": "Fermé"
+    }
+  ],
+  "workItems.linkStatus.deployed": [
+    {
+      "type": 0,
+      "value": "Déployé"
+    }
+  ],
+  "workItems.linkStatus.merged": [
+    {
+      "type": 0,
+      "value": "Fusionné"
+    }
+  ],
+  "workItems.linkStatus.open": [
+    {
+      "type": 0,
+      "value": "Ouvert"
+    }
+  ],
+  "workItems.linkStatus.reviewWaiting": [
+    {
+      "type": 0,
+      "value": "En attente de relecture"
+    }
+  ],
+  "workItems.list.new": [
+    {
+      "type": 0,
+      "value": "Nouveau travail"
+    }
+  ],
+  "workItems.log.agentTook": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " s'en est chargé."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.claimAllowed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a autorisé "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " à s'en charger."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.createdUnassigned": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " l'a ajouté sans responsable."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.expandIntermediate": [
+    {
+      "type": 0,
+      "value": "Afficher "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " étapes intermédiaires"
+    }
+  ],
+  "workItems.log.leaveNote": [
+    {
+      "type": 0,
+      "value": "Laisser une note sur ce travail"
+    }
+  ],
+  "workItems.log.planRevised": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a révisé le plan."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.runFinished": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a terminé. Résultat : "
+    },
+    {
+      "type": 1,
+      "value": "result"
+    }
+  ],
+  "workItems.log.showIntermediate": [
+    {
+      "type": 0,
+      "value": "Afficher les étapes intermédiaires"
+    }
+  ],
+  "workItems.nav.title": [
+    {
+      "type": 0,
+      "value": "Travail"
+    }
+  ],
+  "workItems.offline.lastList": [
+    {
+      "type": 0,
+      "value": "Hors ligne. Voici la dernière liste reçue."
+    }
+  ],
+  "workItems.offline.writeBlocked": [
+    {
+      "type": 0,
+      "value": "Hors ligne, impossible de modifier pour le moment."
+    }
+  ],
+  "workItems.origin.agentLink": [
+    {
+      "type": 0,
+      "value": "Lien ajouté par un agent"
+    }
+  ],
+  "workItems.origin.agentReport": [
+    {
+      "type": 0,
+      "value": "Rapport de l'agent"
+    }
+  ],
+  "workItems.origin.github": [
+    {
+      "type": 0,
+      "value": "Selon GitHub"
+    }
+  ],
+  "workItems.participants.addTitle": [
+    {
+      "type": 0,
+      "value": "Ajouter des personnes · agents"
+    }
+  ],
+  "workItems.participants.callNotice": [
+    {
+      "type": 0,
+      "value": "Un message pour les appeler sera publié dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.participants.ownedBy": [
+    {
+      "type": 0,
+      "value": "Agent de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.participants.ownedByShort": [
+    {
+      "type": 0,
+      "value": "À "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.participants.sheetTitle": [
+    {
+      "type": 0,
+      "value": "Personnes · agents"
+    }
+  ],
+  "workItems.participants.teamAgent": [
+    {
+      "type": 0,
+      "value": "Équipe"
+    }
+  ],
+  "workItems.person.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (parti)"
+    }
+  ],
+  "workItems.person.me": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (vous)"
+    }
+  ],
+  "workItems.picker.channelAgents": [
+    {
+      "type": 0,
+      "value": "Agents dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.picker.channelPeople": [
+    {
+      "type": 0,
+      "value": "Personnes dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.picker.meBadge": [
+    {
+      "type": 0,
+      "value": "Vous"
+    }
+  ],
+  "workItems.picker.searchPeople": [
+    {
+      "type": 0,
+      "value": "Rechercher des personnes"
+    }
+  ],
+  "workItems.plan.deliverables": [
+    {
+      "type": 0,
+      "value": "Livrables"
+    }
+  ],
+  "workItems.plan.goal": [
+    {
+      "type": 0,
+      "value": "Objectif"
+    }
+  ],
+  "workItems.plan.ifBlocked": [
+    {
+      "type": 0,
+      "value": "En cas de blocage"
+    }
+  ],
+  "workItems.plan.oortToolsOnly": [
+    {
+      "type": 0,
+      "value": "Les limites de l'étape de plan ne s'appliquent qu'aux outils d'oort."
+    }
+  ],
+  "workItems.plan.proceed": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "workItems.plan.revise": [
+    {
+      "type": 0,
+      "value": "Corriger"
+    }
+  ],
+  "workItems.plan.revision": [
+    {
+      "type": 0,
+      "value": "Révision "
+    },
+    {
+      "type": 2,
+      "value": "revision",
+      "style": null
+    }
+  ],
+  "workItems.plan.sourceChannel": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceMemory": [
+    {
+      "type": 0,
+      "value": "Mémoire · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceRepo": [
+    {
+      "type": 0,
+      "value": "Dépôt · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.plan.sources": [
+    {
+      "type": 0,
+      "value": "Sources à lire"
+    }
+  ],
+  "workItems.plan.steps": [
+    {
+      "type": 0,
+      "value": "Étapes"
+    }
+  ],
+  "workItems.plan.stop": [
+    {
+      "type": 0,
+      "value": "Arrêter"
+    }
+  ],
+  "workItems.plan.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · Brouillon de plan"
+    }
+  ],
+  "workItems.request.agentOpened": [
+    {
+      "type": 0,
+      "value": "Ouvert par un agent"
+    }
+  ],
+  "workItems.request.cli": [
+    {
+      "type": 0,
+      "value": "Créé depuis la ligne de commande"
+    }
+  ],
+  "workItems.request.onBehalf": [
+    {
+      "type": 0,
+      "value": "À la demande de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.request.signal": [
+    {
+      "type": 0,
+      "value": "Démarré depuis un signal"
+    }
+  ],
+  "workItems.request.signalAssignee": [
+    {
+      "type": 0,
+      "value": "Responsable "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.row.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "En attente d'approbation"
+    }
+  ],
+  "workItems.row.moreAgents": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.row.unassignedAsking": [
+    {
+      "type": 0,
+      "value": "Sans responsable · un agent demande"
+    }
+  ],
+  "workItems.run.paused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "workItems.run.running": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.run.step": [
+    {
+      "type": 0,
+      "value": "Étape "
+    },
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "workItems.run.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.section.activity": [
+    {
+      "type": 0,
+      "value": "Activité"
+    }
+  ],
+  "workItems.section.activityAll": [
+    {
+      "type": 0,
+      "value": "Voir toute l'activité"
+    }
+  ],
+  "workItems.section.links": [
+    {
+      "type": 0,
+      "value": "Liens"
+    }
+  ],
+  "workItems.section.relatedRuns": [
+    {
+      "type": 0,
+      "value": "Exécutions liées"
+    }
+  ],
+  "workItems.section.relatedRunsEmpty": [
+    {
+      "type": 0,
+      "value": "Aucune exécution liée."
+    }
+  ],
+  "workItems.state.cancelled": [
+    {
+      "type": 0,
+      "value": "Annulé"
+    }
+  ],
+  "workItems.status.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler le travail"
+    }
+  ],
+  "workItems.status.change": [
+    {
+      "type": 0,
+      "value": "Changer le statut"
+    }
+  ],
+  "workItems.tab.mine": [
+    {
+      "type": 0,
+      "value": "Mon travail"
+    }
+  ],
+  "workItems.tab.team": [
+    {
+      "type": 0,
+      "value": "Travail de l'équipe"
+    }
+  ],
   "workspace.add.accountBody": [
     {
       "type": 1,
