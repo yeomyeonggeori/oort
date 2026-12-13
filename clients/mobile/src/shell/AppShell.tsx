@@ -70,6 +70,9 @@ import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
 import SidebarScreen from '../screens/SidebarScreen';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
+import WorkItemsScreen from '../screens/WorkItemsScreen';
+import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
+import {workMenuEntry} from '../features/workItems/model';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import {SessionProvider, useSession} from '../session/useSession';
 import {AiSheet} from './AiSheet';
@@ -416,11 +419,11 @@ export function Shell({
     // 에이전트(그록봇)·팀 AI의 일은 코드 실행 호스트 없이도 생기므로, 이 문은 더 이상 호스트
     // 유무(`workConsoleAvailable`)로 접지 않는다(웹 사이드바 「작업」 줄과 같다). 호스트가
     // 필요한 것은 세션 상세(`openWorkSession`)뿐이고 그 문은 아래에서 그대로 접힌다.
+    // 업무 원장(#7268, ADR-0222 증보 H1): 표시가 켜지면 같은 줄이 「업무」가 되고 같은 층에 업무 목록이 선다.
     items.push({
       key: 'work',
       icon: 'work',
-      labelKey: 'sidebar.plus.work',
-      hintKey: 'sidebar.plus.workHint',
+      ...workMenuEntry(WORK_ITEMS_LEDGER_ENABLED),
       onPress: () => dispatch({type: 'openWorkList'}),
     });
     return items;
@@ -609,12 +612,21 @@ export function Shell({
           <TopBandSurfaceScope surfaceId="layer:workList">
             {/* ADR-0202 D6: 결과 중심 「작업」 한 화면(내 것 / 팀 전체). 옛 팀 보드 판
                 (`TeamBoardScreen`)은 코드로 남는다. */}
-            <WorkJobsScreen
-              active={nav.workList && nav.workSession === null}
-              onOpenConversation={onOpenConversation}
-              onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
-              onBack={onBack}
-            />
+            {WORK_ITEMS_LEDGER_ENABLED ? (
+              <WorkItemsScreen
+                active={nav.workList && nav.workSession === null}
+                onOpenConversation={onOpenConversation}
+                onSearch={() => dispatch({type: 'openSearch'})}
+                onBack={onBack}
+              />
+            ) : (
+              <WorkJobsScreen
+                active={nav.workList && nav.workSession === null}
+                onOpenConversation={onOpenConversation}
+                onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
+                onBack={onBack}
+              />
+            )}
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}

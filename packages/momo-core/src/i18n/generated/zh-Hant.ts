@@ -8849,6 +8849,12 @@ export const catalog: MessageCatalog = {
       "value": "描述(選填)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "無法建立工作項。"
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -8859,6 +8865,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新增工作項"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "標題"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -8887,6 +8899,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "你沒有負責的工作項。"
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "團隊沒有工作項。"
     }
   ],
   "workItems.error.load": [
@@ -9365,6 +9383,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "顯示中間過程"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "依計畫中、進行中、已完成查看工作項。"
     }
   ],
   "workItems.nav.title": [

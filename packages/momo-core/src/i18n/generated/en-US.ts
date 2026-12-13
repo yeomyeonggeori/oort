@@ -54318,6 +54318,12 @@ export const catalog: MessageCatalog = {
       "value": "Description (optional)"
     }
   ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't create the work item."
+    }
+  ],
   "workItems.create.submit": [
     {
       "type": 0,
@@ -54328,6 +54334,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "New work item"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "Title"
     }
   ],
   "workItems.detail.crumbLabel": [
@@ -54356,6 +54368,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You have no work items."
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "Your team has no work items."
     }
   ],
   "workItems.error.load": [
@@ -54859,6 +54877,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Show intermediate steps"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "See work items by planned, in progress and done."
     }
   ],
   "workItems.nav.title": [
