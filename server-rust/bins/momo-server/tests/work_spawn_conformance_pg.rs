@@ -14,7 +14,7 @@
 //! | `the_prompt_is_bound_by_the_signature` / `…_the_folder_…` / `…_the_harness_…` / `…_the_room_the_thread_and_the_message_…` / `…_the_agent_…` | drop that line of the v4 body (`momo-wire`), or rebuild the statement from something other than the request |
 //! | `a_personal_agent_is_the_owners_own_and_matches_the_harness` | drop the `owner_human_id`, `owner_only`, live-member or harness check |
 //! | `each_harness_launches_exactly_its_own_tool` (#7213) | let a non-Claude harness launch any tool that is not Claude (the old `codex => !claude`), or drop the `tool_key` comparison of `personal_agent_ok_in_tx` |
-//! | `a_new_workspace_seeds_grok_and_antigravity_off_and_refuses_them` (#7213) | seed `grok` or `antigravity` switched on in migration 238's `momo_seed_work_tool_profiles` |
+//! | `a_new_workspace_seeds_grok_and_antigravity_off_and_refuses_them` (#7213) | seed `grok` or `antigravity` switched on in migration 241's `momo_seed_work_tool_profiles` |
 //! | `grok_build_and_antigravity_turn_on_as_personal_agents` (#7213) | drop `grok_build` / `antigravity` from `SubscriptionHarness::parse` or from the migration's harness check |
 //! | `the_thread_and_message_must_be_the_owners_own_in_this_room` | drop the author / channel / thread checks |
 //! | `a_personal_agent_is_turned_on_by_its_owner_and_only_the_owner_can_call_it` (#3591) | drop the `owner_human_id` / `owner_only` mark of `mark_personal_agent_in_tx`, or the owner filter of `personal_agent_ok_in_tx` |
@@ -1568,10 +1568,10 @@ async fn grok_build_and_antigravity_turn_on_as_personal_agents() {
     assert_eq!(harnesses, ["antigravity", "grok_build"]);
 }
 
-/// #7213: a workspace seeded by migration 238 as written (nothing switched on)
+/// #7213: a workspace seeded by migration 241 as written (nothing switched on)
 /// has `grok` and `antigravity` off, so neither starts work. The file is
 /// applied inside a rolled-back transaction, so the seed this test reads is the
-/// file's even on a database that already ran 238; only the two seeded rows are
+/// file's even on a database that already ran 241; only the two seeded rows are
 /// then written for real.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
@@ -1581,14 +1581,14 @@ async fn a_new_workspace_seeds_grok_and_antigravity_off_and_refuses_them() {
     s.host_online(s.host, true).await;
     let migration = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../server/Migrations/238_personal_agent_harness_grok_antigravity.sql"
+        "/../../../server/Migrations/241_personal_agent_harness_grok_antigravity.sql"
     ))
-    .expect("migration 238");
+    .expect("migration 241");
     let mut tx = s.su.begin().await.unwrap();
     sqlx::raw_sql(&migration)
         .execute(&mut *tx)
         .await
-        .expect("apply migration 238");
+        .expect("apply migration 241");
     sqlx::query("SELECT momo_seed_work_tool_profiles($1, $2)")
         .bind(s.workspace)
         .bind(s.person)
