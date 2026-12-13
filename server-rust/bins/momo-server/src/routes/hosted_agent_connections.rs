@@ -1635,6 +1635,61 @@ pub async fn request_seat(
     Ok((status, Json(body)).into_response())
 }
 
+/// `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests` (#7108,
+/// ADR-0229 R97).
+///
+/// The requester's own seat requests on this connection — pending and decided, newest first:
+/// channel, status, when it was made and when it was decided. Only the connection's active
+/// non-guest owner gets an answer, and only rows they requested in channels they are an active
+/// member of now; anyone else — an admin included — gets the not-found answer a missing
+/// connection gets. No decider, no channel name, no count beyond the listed rows.
+pub async fn list_own_seat_requests(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, connection)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_human(&principal, "the connection's owner is required")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let connection_id = path_uuid(&connection, "invalid hosted connection id")?;
+    let actor = principal.member_id;
+    let requests = settle_db(
+        "hosted_agent_connections.list_own_seat_requests",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                match momo_agent::teammate_call::own_seat_requests_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    actor,
+                )
+                .await?
+                {
+                    Some(requests) => Ok(Ok(requests)),
+                    None => Ok(Err(ApiError::not_found("hosted connection not found"))),
+                }
+            })
+        })
+        .await,
+    )?;
+    Ok(Json(json!({
+        "connectionId": connection_id,
+        "seatRequests": requests
+            .iter()
+            .map(|request| json!({
+                "seatRequestId": request.id,
+                "channelId": request.channel_id,
+                "status": request.status,
+                "requestedAt": request
+                    .created_at
+                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                "decidedAt": request
+                    .decided_at
+                    .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+            }))
+            .collect::<Vec<_>>(),
+    })))
+}
+
 /// `POST /v1/workspaces/{ws}/hosted-seat-requests/{request}/decision` (#6760, ADR-0162 증보 13
 /// PX2 · ADR-0229 R92).
 ///

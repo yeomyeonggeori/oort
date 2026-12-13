@@ -2318,6 +2318,35 @@ BEGIN
 END $$;
 -- END agent-channel-read-floor-worker-lockdown
 
+-- BEGIN signal-state-lockdown (#7082; ADR-0235 D1). Identical in the signal_state migration,
+-- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the
+-- text between the markers. signal_state is tenant data and the BYPASSRLS runtime roles skip RLS, so
+-- only their table privileges keep them from reading or writing it (no BYPASSRLS write path beyond the
+-- existing exceptions). momo_app (NOBYPASSRLS, FORCE RLS) keeps what the ALL TABLES grant and the
+-- default privileges give it: this block only revokes. Every other runtime role and PUBLIC hold nothing.
+-- A cascade from workspace, message, member or work_item runs as the table owner and is not affected.
+-- Idempotent and order-proof, and it fails loudly if a revoked role still holds a privilege.
+DO $$
+DECLARE
+  r text;
+  p text;
+BEGIN
+  IF to_regclass('public.signal_state') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.signal_state FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON TABLE public.signal_state FROM %I', r);
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.signal_state', p) THEN
+        RAISE EXCEPTION 'role % must not hold % on signal_state', r, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END signal-state-lockdown
+
 -- BEGIN model-key-ledger-unknown-lockdown (#7119; ADR-0147 증보 2026-12-02 D2 4 · 6 로18 ②).
 -- Identical in the model_key_ledger_unknown migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. The worker moves one in-flight reservation into the

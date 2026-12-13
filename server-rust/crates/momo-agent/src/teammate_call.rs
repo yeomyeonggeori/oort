@@ -842,6 +842,78 @@ pub async fn connection_channel_values_in_tx(
         .map(Some)
 }
 
+/// 요청한 사람이 읽는 자기 앉히기 요청 하나(#7108): 채널 · 상태 · 만든 때 · 결정된 때.
+/// 앉히기 요청에는 기한 열이 없다(ADR-0162 증보 13 PX2) — 끝나는 때는 결정된 때뿐이다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnSeatRequest {
+    pub id: Uuid,
+    pub channel_id: Uuid,
+    pub status: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub decided_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// 한 연결에서 내가 보낸 앉히기 요청(기다리는 것 · 결정된 것, 새것부터 [`OWN_SEAT_REQUESTS_LIMIT`]개).
+/// 문은 [`connection_channel_values_in_tx`]와 같은 주인 술어다: 그 연결의 활성 비게스트 주인이
+/// 아니면 `None`(없는 연결과 같은 답). 요청한 사람이 나인 행만, 그리고 내가 **지금** 활성 멤버인
+/// 채널의 행만 싣는다 — 떠난 채널은 그 요청이 있었다는 것조차 싣지 않는다. 감지됨 연결의 요청도
+/// 실린다(요청은 감지됨 · 활성 연결에 열린다).
+pub async fn own_seat_requests_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Option<Vec<OwnSeatRequest>>, DbError> {
+    let standing: Option<bool> = sqlx::query_scalar(&format!(
+        "SELECT {OWNER_STANDING_SQL} \
+           FROM hosted_agent_connection hc \
+           JOIN agent a ON a.workspace_id = hc.workspace_id AND a.member_id = hc.agent_member_id \
+          WHERE hc.workspace_id = $1 AND hc.id = $2 AND a.personal_external_owner_id = $3"
+    ))
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    if standing != Some(true) {
+        return Ok(None);
+    }
+    let rows = sqlx::query(
+        "SELECT r.id, r.channel_id, r.status, r.created_at, r.decided_at \
+           FROM hosted_seat_request r \
+          WHERE r.workspace_id = $1 AND r.connection_id = $2 AND r.requested_by_member_id = $3 \
+            AND EXISTS (SELECT 1 FROM membership seat_ms \
+                         WHERE seat_ms.workspace_id = r.workspace_id \
+                           AND seat_ms.channel_id = r.channel_id \
+                           AND seat_ms.member_id = $3 AND seat_ms.left_at IS NULL) \
+          ORDER BY r.created_at DESC, r.id DESC \
+          LIMIT $4",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(actor_member_id)
+    .bind(OWN_SEAT_REQUESTS_LIMIT)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    rows.iter()
+        .map(|row| {
+            Ok(OwnSeatRequest {
+                id: row.try_get("id").map_err(DbError::from)?,
+                channel_id: row.try_get("channel_id").map_err(DbError::from)?,
+                status: row.try_get("status").map_err(DbError::from)?,
+                created_at: row.try_get("created_at").map_err(DbError::from)?,
+                decided_at: row.try_get("decided_at").map_err(DbError::from)?,
+            })
+        })
+        .collect::<Result<Vec<_>, DbError>>()
+        .map(Some)
+}
+
+/// 내 앉히기 요청 읽기가 돌려주는 줄의 상한(새것부터).
+pub const OWN_SEAT_REQUESTS_LIMIT: i64 = 50;
+
 /// 값 바꾸기의 결과.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetValueOutcome {
@@ -2050,7 +2122,7 @@ mod tests {
             }
         }
         // #7085: the read tier said is the enforced floor, word for word.
-        assert!(AGENT_PORT_READ_TIER_ENFORCED);
+        const _: () = assert!(AGENT_PORT_READ_TIER_ENFORCED);
         assert_eq!(reported_read_tier(None), ChannelReadTier::History);
         assert_eq!(
             reported_read_tier(Some(crate::AgentPortReadFloor::MentionThreadsOrSince(

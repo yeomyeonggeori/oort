@@ -2446,7 +2446,8 @@ pub fn build_app(state: AppState) -> Router {
         // channel approver (a workspace admin in that channel, never the owner) decides it.
         .route(
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests",
-            post(routes::hosted_agent_connections::request_seat),
+            post(routes::hosted_agent_connections::request_seat)
+                .get(routes::hosted_agent_connections::list_own_seat_requests),
         )
         .route(
             "/v1/workspaces/{ws}/hosted-seat-requests/{request}/decision",

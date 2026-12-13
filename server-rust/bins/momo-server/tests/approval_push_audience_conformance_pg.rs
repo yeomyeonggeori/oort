@@ -404,7 +404,7 @@ fn cases() -> Vec<Case> {
             may_approve: admins.clone(),
         },
         Case {
-            label: "workspace.settings.update: operator scope or admin (nobody here has the scope)",
+            label: "workspace.settings.update: workspace admins (no operator scope counts, #7145)",
             kind: Kind::Action {
                 id: "workspace.settings.update",
                 args: json!({"welcomePrompt": "hello"}),

@@ -39,11 +39,9 @@
 //!
 //! What stays out of here is *evaluation*: whether a given person is an admin or
 //! an agent's owner is answered by the primitives the route has always called
-//! (`active_workspace_role`, `agent_owner_in_tx`), and the operator scope is a
-//! property of the caller's token that no database row records. A rule that is
-//! partly a token cannot be a push audience; [`GatePlan::Operator`] therefore
-//! reaches the people who are admins, and the PR that introduced this module
-//! says so.
+//! (`active_workspace_role`, `agent_owner_in_tx`). No gate reads a property of the
+//! caller's token: [`GatePlan::Operator`] is judged on the workspace role alone, so the
+//! route and the push audience ask the same rows.
 
 use serde_json::Value;
 use uuid::Uuid;
@@ -62,9 +60,9 @@ pub enum GatePlan {
     ChannelMember,
     /// A workspace owner or admin (`routes::invites::require_admin`).
     Admin,
-    /// A workspace owner or admin, **or** a principal carrying the platform
-    /// operator scope (`routes::shared::has_platform_read_scope`). The second
-    /// half is a token property: the route can see it, a database row cannot.
+    /// `workspace_operator`: the workspace's active owners and admins — the same set as
+    /// [`GatePlan::Admin`]. A platform operator session (`platform:read`) is no standing
+    /// here (ADR-0186 증보 2026-10-11 고침, ADR-0229 D1-1).
     Operator,
     /// The target agent's owner, or a workspace admin
     /// (`routes::agents::require_profile_editor_in_tx`). Judged against a subject
