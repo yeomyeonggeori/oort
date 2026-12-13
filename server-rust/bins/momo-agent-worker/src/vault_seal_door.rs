@@ -63,6 +63,15 @@ use uuid::Uuid;
 
 const MAX_REPLAY_ENTRIES: usize = 4096;
 
+/// What the replay table says about a nonce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NonceVerdict {
+    Fresh,
+    Replayed,
+    /// Every remembered nonce is still valid: refuse rather than forget one.
+    Full,
+}
+
 /// Shared state for the worker's internal model vault seal HTTP door.
 #[derive(Clone)]
 pub struct VaultSealDoorState {
@@ -71,6 +80,9 @@ pub struct VaultSealDoorState {
     model_vault: ModelVaultConfig,
     internal_auth_key: Option<String>,
     replay_nonces: Arc<Mutex<HashMap<String, i64>>>,
+    /// The photo path's own replay table (#7223 review r1), so asking which company can never
+    /// crowd out the seal path's remembered nonces.
+    photo_nonces: Arc<Mutex<HashMap<String, i64>>>,
     on_primary_updated: Option<Arc<dyn Fn() + Send + Sync>>,
     seal_count: Arc<AtomicUsize>,
     now_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
@@ -131,6 +143,7 @@ impl VaultSealDoorState {
             model_vault,
             internal_auth_key,
             replay_nonces: Arc::new(Mutex::new(HashMap::new())),
+            photo_nonces: Arc::new(Mutex::new(HashMap::new())),
             on_primary_updated: None,
             seal_count: Arc::new(AtomicUsize::new(0)),
             now_fn: Arc::new(|| chrono::Utc::now().timestamp()),
@@ -165,27 +178,34 @@ impl VaultSealDoorState {
         Arc::clone(&self.seal_count)
     }
 
-    fn record_nonce(&self, nonce: &str, expires_at_secs: i64, now_secs: i64) -> bool {
-        let mut guard = self
-            .replay_nonces
+    /// Remember `nonce` in the replay table of `path`. A table still full of nonces that have not
+    /// expired refuses the new one instead of forgetting a valid one (#7223 review r1): forgetting
+    /// would let that nonce's request be replayed.
+    fn record_nonce(
+        &self,
+        path: &str,
+        nonce: &str,
+        expires_at_secs: i64,
+        now_secs: i64,
+    ) -> NonceVerdict {
+        let table = if path == MODEL_VAULT_PHOTO_PATH {
+            &self.photo_nonces
+        } else {
+            &self.replay_nonces
+        };
+        let mut guard = table
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let cutoff = now_secs.saturating_sub(MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS);
         guard.retain(|_, exp| *exp >= cutoff);
         if guard.contains_key(nonce) {
-            return false;
+            return NonceVerdict::Replayed;
         }
         if guard.len() >= MAX_REPLAY_ENTRIES {
-            if let Some(oldest_key) = guard
-                .iter()
-                .min_by_key(|(_, exp)| **exp)
-                .map(|(k, _)| k.clone())
-            {
-                guard.remove(&oldest_key);
-            }
+            return NonceVerdict::Full;
         }
         guard.insert(nonce.to_string(), expires_at_secs);
-        true
+        NonceVerdict::Fresh
     }
 }
 
@@ -408,16 +428,35 @@ fn authenticate<'a>(
         ));
     }
 
-    if !state.record_nonce(&auth_headers.nonce, auth_headers.expires_at_secs, now_secs) {
-        tracing::warn!(
-            reason = "replayed_internal_auth",
-            "rejected replayed internal seal nonce"
-        );
-        return Err(unsigned_error(
-            StatusCode::UNAUTHORIZED,
-            SealAuthError::ReplayedNonce.code(),
-            "internal seal request nonce already used",
-        ));
+    match state.record_nonce(
+        path,
+        &auth_headers.nonce,
+        auth_headers.expires_at_secs,
+        now_secs,
+    ) {
+        NonceVerdict::Fresh => {}
+        NonceVerdict::Replayed => {
+            tracing::warn!(
+                reason = "replayed_internal_auth",
+                "rejected replayed internal seal nonce"
+            );
+            return Err(unsigned_error(
+                StatusCode::UNAUTHORIZED,
+                SealAuthError::ReplayedNonce.code(),
+                "internal seal request nonce already used",
+            ));
+        }
+        NonceVerdict::Full => {
+            tracing::warn!(
+                reason = "replay_table_full",
+                "refused internal door request: replay table full of unexpired nonces"
+            );
+            return Err(unsigned_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "internal_door_busy",
+                "internal door is busy; try again",
+            ));
+        }
     }
 
     Ok(Authenticated {
@@ -2009,5 +2048,41 @@ mod tests {
                 "worker seal door log leaked secret `{secret}`: {logs}"
             );
         }
+    }
+
+    /// #7223 review r1: a replay table still full of unexpired nonces refuses a new one instead of
+    /// forgetting a valid one (whose request could then be replayed), and the photo path has a
+    /// table of its own, so asking which company never crowds out the seal path.
+    #[tokio::test]
+    async fn a_full_replay_table_refuses_and_never_forgets_a_valid_nonce() {
+        let state = door_state();
+        let now = FIXED_NOW;
+        for i in 0..MAX_REPLAY_ENTRIES {
+            assert_eq!(
+                state.record_nonce(MODEL_VAULT_SEAL_PATH, &format!("seal-{i}"), now + 30, now),
+                NonceVerdict::Fresh
+            );
+        }
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-new", now + 30, now),
+            NonceVerdict::Full,
+            "a full table of valid nonces refuses"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-0", now + 30, now),
+            NonceVerdict::Replayed,
+            "the earliest valid nonce is still remembered"
+        );
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_PHOTO_PATH, "photo-0", now + 30, now),
+            NonceVerdict::Fresh,
+            "the photo path has its own table"
+        );
+        let later = now + 30 + MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS + 1;
+        assert_eq!(
+            state.record_nonce(MODEL_VAULT_SEAL_PATH, "seal-new", later + 30, later),
+            NonceVerdict::Fresh,
+            "room comes back once the remembered nonces expire"
+        );
     }
 }

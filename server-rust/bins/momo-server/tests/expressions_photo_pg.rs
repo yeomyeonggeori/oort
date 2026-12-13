@@ -2702,3 +2702,41 @@ async fn the_door_alone_opens_the_key_checks_the_company_again_and_a_downed_door
         assert!(!written.contains(secret), "a secret in the logs");
     }
 }
+
+/// #7223 security review r1: asking which company a photo would go to asks the agent-worker's door,
+/// so it is budgeted per member ahead of the handler (`RATE_LIMIT_PHOTO_MODEL_PER_MEMBER`). A
+/// refused ask never reaches the door, and it is the member's own budget, apart from photo starts.
+#[tokio::test]
+#[ignore = "real PG; security-nightly workspace ignored pass"]
+async fn asking_which_company_is_budgeted_per_member_and_a_refused_ask_never_reaches_the_door() {
+    let w = boot().await;
+    w.connect_fake().await;
+    let limit = RateLimitConfig::default().photo_model_per_member_limit as usize;
+    assert!(limit > 0);
+    for _ in 0..limit {
+        assert_eq!(w.model(&w.member).await.status().as_u16(), 200);
+    }
+    let asked = w.key_reads.load(Ordering::SeqCst);
+    assert_eq!(asked, limit, "each answered ask went to the door once");
+    let refused = w.model(&w.member).await;
+    assert_eq!(refused.status().as_u16(), 429);
+    assert!(refused.headers().contains_key("retry-after"));
+    assert_eq!(
+        w.key_reads.load(Ordering::SeqCst),
+        asked,
+        "a refused ask never reaches the door"
+    );
+    let surfaces: Vec<String> = sqlx::query_scalar(
+        "SELECT detail->>'surface' FROM audit_log WHERE workspace_id=$1 AND actor_member_id=$2 AND action='rate_limit.exceeded'",
+    )
+    .bind(w.ws)
+    .bind(w.member.actor.member)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(surfaces, vec!["photo_model".to_string()]);
+    // Someone else still asks, and none of this sent a photo.
+    assert_eq!(w.model(&w.owner).await.status().as_u16(), 200);
+    assert_eq!(w.key_reads.load(Ordering::SeqCst), asked + 1);
+    assert_eq!(w.fake.count(), 0);
+}

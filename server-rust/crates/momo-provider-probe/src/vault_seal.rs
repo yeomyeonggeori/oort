@@ -23,7 +23,7 @@ use async_trait::async_trait;
 use momo_settings::{
     generate_seal_nonce, parse_internal_auth_key, parse_seal_origin, sign_seal_request,
     verify_seal_response, ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultSealRequest,
-    ModelVaultSealResponse, SealErrorBody, SealResponseAuthHeaders,
+    ModelVaultSealResponse, PhotoDoorOp, SealErrorBody, SealResponseAuthHeaders,
     MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
     MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
     MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
@@ -130,8 +130,8 @@ pub trait ModelVaultSealClient: Send + Sync {
     ) -> Result<ModelVaultPhotoResponse, SealClientError>;
 }
 
-/// A photo call waits for the image model (`momo_image_model::DEFAULT_DEADLINE`, 120 s) and a
-/// little more; the seal client's own timeout is not used for it.
+/// A drawing call waits for the image model (`momo_image_model::DEFAULT_DEADLINE`, 120 s) and a
+/// little more. Asking which company (`PhotoDoorOp::Which`) keeps the client's own seal timeout.
 pub const DEFAULT_VAULT_PHOTO_TIMEOUT: Duration = Duration::from_secs(135);
 
 /// Production HTTP client speaking the mutually-authenticated internal seal
@@ -405,10 +405,16 @@ impl ModelVaultSealClient for HttpModelVaultSealClient {
     ) -> Result<ModelVaultPhotoResponse, SealClientError> {
         let body_bytes =
             serde_json::to_vec(request).map_err(|_| SealClientError::RequestPrepFailed)?;
+        // Asking which company only reads the vault: the seal operation's own bound (#7223
+        // review r1). Only the one drawing call waits for the image model.
+        let timeout = match request.op {
+            PhotoDoorOp::Which => None,
+            PhotoDoorOp::Draw { .. } => Some(DEFAULT_VAULT_PHOTO_TIMEOUT),
+        };
         self.exchange(
             MODEL_VAULT_PHOTO_PATH,
             body_bytes,
-            Some(DEFAULT_VAULT_PHOTO_TIMEOUT),
+            timeout,
             MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES,
         )
         .await

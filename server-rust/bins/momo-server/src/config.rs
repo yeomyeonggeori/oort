@@ -664,6 +664,11 @@ pub struct RateLimitConfig {
     /// credential kinds of a member share one `member_id` bucket (in-process sliding window:
     /// resets on restart and scales with replica count).
     pub message_search_per_member_limit: u32,
+    /// `RATE_LIMIT_PHOTO_MODEL_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `GET …/expressions/photo-model` (ADR-0228 D4 금1 ②-2b, #7223): each read asks the
+    /// agent-worker's internal model vault door, so a member cannot spend the door's replay table
+    /// or the worker's database pool without bound. Its own key space, apart from photo starts.
+    pub photo_model_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -701,6 +706,7 @@ impl Default for RateLimitConfig {
             group_dm_max_pending_admission_rooms:
                 momo_messaging::GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
             message_search_per_member_limit: 30,
+            photo_model_per_member_limit: 30,
         }
     }
 }
@@ -838,6 +844,9 @@ impl RateLimitConfig {
             message_search_per_member_limit: lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.message_search_per_member_limit),
+            photo_model_per_member_limit: lookup("RATE_LIMIT_PHOTO_MODEL_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.photo_model_per_member_limit),
         }
     }
 }
@@ -5424,6 +5433,10 @@ mod tests {
             defaults.message_search_per_member_limit, 30,
             "a default changed: update docs/api/openapi.yaml (#6677) and infra/.env.example with it"
         );
+        assert_eq!(
+            defaults.photo_model_per_member_limit, 30,
+            "a default changed: update docs/api/openapi.yaml and infra/rust/README.md (#7223) with it"
+        );
         for (name, limit) in [
             (
                 "message send, human",
@@ -5452,6 +5465,7 @@ mod tests {
             ("group dm create", defaults.group_dm_create_per_member_limit),
             ("group dm rename", defaults.group_dm_rename_per_member_limit),
             ("message search", defaults.message_search_per_member_limit),
+            ("photo model", defaults.photo_model_per_member_limit),
         ] {
             assert!(
                 limit > 0,

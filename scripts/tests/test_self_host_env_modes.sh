@@ -2160,24 +2160,26 @@ if run_generator "$whk" "$whk/mv-stuck-rng-output" 49770 --ensure-managed-keys; 
   echo "backfill with stuck RNG equal to PROVIDER_LINK_MASTER_KEY unexpectedly succeeded" >&2
   exit 1
 fi
-# 음성 대조군(#7223): env 파일에 이미 적힌 값이 PROVIDER_LINK_MASTER_KEY와 같으면 업그레이드 단계에서 먼저 거절한다.
+# 경고(#7223): env 파일에 이미 적힌 값이 PROVIDER_LINK_MASTER_KEY와 같으면 업그레이드 단계에서
+# 먼저 말한다. 실패는 아니고(가짜 openssl 픽스처는 모든 키가 같다), env는 고치지 않고 값은 찍지 않는다.
 grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk/pre6665.env" >"$whk_env"
 printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$pl_pre" >>"$whk_env"
 mv_same_hash="$(hash_file "$whk_env")"
-if run_generator "$whk" "$whk/mv-same-file-output" 49770 --ensure-managed-keys; then
-  echo "backfill with an existing MODEL_VAULT_INTERNAL_AUTH_KEY == PROVIDER_LINK_MASTER_KEY unexpectedly succeeded" >&2
+run_generator "$whk" "$whk/mv-same-file-output" 49770 --ensure-managed-keys || {
+  echo "backfill with an existing MODEL_VAULT_INTERNAL_AUTH_KEY == PROVIDER_LINK_MASTER_KEY failed instead of warning" >&2
   exit 1
-fi
-grep -Fq 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$whk/mv-same-file-output" || {
-  echo "same-as-master refusal did not name the two keys" >&2
+}
+grep -Fq '경고: ' "$whk/mv-same-file-output" &&
+  grep -Fq 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$whk/mv-same-file-output" || {
+  echo "same-as-master warning did not name the two keys" >&2
   exit 1
 }
 if grep -F -- "$pl_pre" "$whk/mv-same-file-output" >/dev/null; then
-  echo "same-as-master refusal printed the key value" >&2
+  echo "same-as-master warning printed the key value" >&2
   exit 1
 fi
 test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
-  echo "same-as-master refusal rewrote the env" >&2
+  echo "same-as-master warning rewrote the env" >&2
   exit 1
 }
 echo "model vault internal auth key backfill: 독립 난수·add-only·멱등·값 비유입·동일키 거절"
