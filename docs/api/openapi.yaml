@@ -23884,7 +23884,7 @@ components:
             label: {type: string}
             ownerId: {type: string, format: uuid}
             ownerDisplayName: {type: string}
-            harness: {type: string, enum: [claude_code, codex]}
+            harness: {type: string, enum: [claude_code, codex, grok_build, antigravity]}
             enabled: {type: boolean}
             mentionable: {type: boolean}
         subscriptionRetired:
@@ -26348,7 +26348,7 @@ components:
       additionalProperties: false
       required: [harness]
       properties:
-        harness: {type: string, enum: [claude_code, codex]}
+        harness: {type: string, enum: [claude_code, codex, grok_build, antigravity]}
         alias: {type: string, description: "The member handle (2-32 of a-z, 0-9, '_', '-'); lower-cased. Required unless agentMemberId is given or the agent already exists."}
         displayName: {type: string, maxLength: 100, description: Defaults to the alias.}
         agentMemberId: {type: string, format: uuid, description: "Convert the caller's own existing owner_only subscription agent of this harness in place (#3567). alias must be omitted."}
@@ -26360,7 +26360,7 @@ components:
         id: {type: string, format: uuid}
         handle: {type: string}
         displayName: {type: string}
-        harness: {type: string, enum: [claude_code, codex]}
+        harness: {type: string, enum: [claude_code, codex, grok_build, antigravity]}
         enabled: {type: boolean}
         label: {type: string, description: "The owner's display name + \"의 개인 에이전트\"."}
 

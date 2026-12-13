@@ -430,11 +430,14 @@ async fn personal_agent_ok_in_tx(
     let Some(harness) = harness else {
         return Ok(PersonalAgentSpawnCheck::NotAllowed);
     };
+    // ADR-0188 §8.14 X5 (#7213): each harness launches exactly one tool. Claude
+    // keeps its rename-proof test; every other harness needs its own key and a
+    // tool that is not Claude under another name.
     let claude = tool_is_claude_in_tx(conn, workspace_id, tool).await?;
-    let harness_matches = match harness.as_str() {
-        "claude_code" => claude,
-        "codex" => !claude,
-        _ => false,
+    let harness_matches = match momo_agent::SubscriptionHarness::parse(&harness) {
+        Some(momo_agent::SubscriptionHarness::ClaudeCode) => claude,
+        Some(other) => !claude && tool == other.tool_key(),
+        None => false,
     };
     if !harness_matches {
         return Ok(PersonalAgentSpawnCheck::NotAllowed);
