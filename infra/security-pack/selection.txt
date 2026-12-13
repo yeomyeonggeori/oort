@@ -24,6 +24,7 @@ tenant-isolation momo-relay relay_conformance_pg
 tenant-isolation momo-relay room_floor_routing_pg
 tenant-isolation momo-agent-worker group_dm_memory_exclusion_pg
 tenant-isolation momo-server agent_read_origin_pg
+tenant-isolation momo-server message_ref_origin_pg
 tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
 tenant-isolation momo-agent-worker worker_read_tier_pg
 auth momo-server claim_conformance_pg
