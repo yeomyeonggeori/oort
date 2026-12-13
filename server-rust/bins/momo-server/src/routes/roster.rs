@@ -106,7 +106,9 @@
 
 use std::collections::HashSet;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::{sqlx, with_provider_link_admin_readonly_tx, with_tenant_tx};
@@ -118,7 +120,10 @@ use momo_messaging::{
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
-use crate::dto::{RosterMemberDto, RosterQuery, WorkspaceRosterResponse};
+use crate::dev_credential::DevCredential;
+use crate::dto::{
+    DevRosterMemberDto, DevRosterResponse, RosterMemberDto, RosterQuery, WorkspaceRosterResponse,
+};
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, settle_db, workspace_scope, DbRejectable};
 use crate::AppState;
@@ -423,14 +428,118 @@ type RosterRead = (
     Option<bool>,
 );
 
+/// ADR-0216 증보 D28 · I-13: one roster row as a developer token reads it — built field by field
+/// from the stored row, so a column added to the app's roster stays off this one.
+fn dev_roster_dto(member: &RosterMember) -> DevRosterMemberDto {
+    let agent = member.kind == MemberKind::Agent;
+    DevRosterMemberDto {
+        id: member.id.to_string(),
+        kind: member.kind.as_db_label().to_string(),
+        display_name: member.display_name.clone(),
+        handle: member.handle.clone(),
+        role: member.role.map(|role| role.as_db_label().to_string()),
+        tagline: member.agent_tagline.clone().filter(|_| agent),
+        role_label: member.agent_role_label.clone().filter(|_| agent),
+        paused: member.paused.filter(|_| agent),
+    }
+}
+
+/// The only query keys a developer token's roster read carries (증보 D18 5 · D28).
+const DEV_ROSTER_QUERY_KEYS: [&str; 2] = ["kind", "limit"];
+
+/// L19 for a developer token (증보 D28): active members only (never the suspended, whatever the
+/// query asks), no presence read, the narrowed rows. A token limited to chosen channels cannot
+/// carry this scope (D15); refused here as well, before the database.
+pub(crate) async fn dev_roster(
+    state: &AppState,
+    principal: &Principal,
+    workspace_id: Uuid,
+    credential: &DevCredential,
+    raw_query: Option<&str>,
+    query: &RosterQuery,
+) -> Result<Json<DevRosterResponse>, ApiError> {
+    let outside = raw_query
+        .unwrap_or("")
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .any(|pair| !DEV_ROSTER_QUERY_KEYS.contains(&pair.split('=').next().unwrap_or(pair)));
+    if outside {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "dev_field_not_allowed",
+            "a developer token may read the roster only with kind and limit",
+        ));
+    }
+    if credential.is_channel_restricted() {
+        return Err(ApiError::forbidden(
+            "a connection limited to chosen channels cannot read the roster",
+        ));
+    }
+    let kind_filter = parse_roster_kind_filter(query.kind_raw())
+        .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    let limit = query.limit();
+    let member_id = principal.member_id;
+    let outcome: DbRejectable<Vec<RosterMember>> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                let members = list_workspace_roster_with_status(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    role == WorkspaceRole::Guest,
+                    kind_filter,
+                    limit,
+                    RosterStatusScope::Active,
+                )
+                .await?;
+                Ok(Ok(members))
+            })
+        })
+        .await;
+    let members = settle_db("roster.dev", outcome)?;
+    let active = |kind: MemberKind| {
+        members
+            .iter()
+            .filter(|member| member.kind == kind && member.status == "active")
+            .count()
+    };
+    Ok(Json(DevRosterResponse {
+        human_count: active(MemberKind::Human),
+        agent_count: active(MemberKind::Agent),
+        members: members
+            .iter()
+            .filter(|member| member.status == "active")
+            .map(dev_roster_dto)
+            .collect(),
+    }))
+}
+
 pub async fn roster(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     full_person_session: Option<Extension<FullPersonSession>>,
     Path(workspace): Path<String>,
     Query(query): Query<RosterQuery>,
-) -> Result<Json<WorkspaceRosterResponse>, ApiError> {
+    // ADR-0216 증보 D28: present only for a developer token, and only able to narrow.
+    dev_credential: Option<Extension<DevCredential>>,
+    RawQuery(raw_query): RawQuery,
+) -> Result<Response, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
+    if let Some(Extension(credential)) = dev_credential {
+        let narrowed = dev_roster(
+            &state,
+            &principal,
+            workspace_id,
+            &credential,
+            raw_query.as_deref(),
+            &query,
+        )
+        .await?;
+        return Ok(narrowed.into_response());
+    }
     // Refused before the transaction opens: an unparseable filter is a client
     // fault, and answering it with the full roster would silently widen the
     // question that was asked.
@@ -537,7 +646,8 @@ pub async fn roster(
             .collect(),
         human_count,
         agent_count,
-    }))
+    })
+    .into_response())
 }
 
 #[cfg(test)]

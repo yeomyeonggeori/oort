@@ -61,6 +61,7 @@
 //! channel id, a query or the raw path: the audit vocabulary is the method, the route
 //! *template*, the scope and a closed reason.
 
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use axum::extract::{MatchedPath, Request};
@@ -72,8 +73,8 @@ use momo_auth::dev_token::{
     finalize_dev_use_with_policy_in_tx, load_workspace_dev_access_policy_in_tx, required_dev_scope,
     resolve_dev_token_with_policy_in_tx, rotate_dev_refresh_with_policy_in_tx, DevIdentity,
     DevResolution, DevRotation, WorkspaceDevAccessPolicy, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
-    SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE,
-    SCOPE_DEV_SEARCH,
+    SCOPE_DEV_DMS_OPEN, SCOPE_DEV_MEMBERS_READ, SCOPE_DEV_MESSAGES_WRITE,
+    SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_READ_STATE_WRITE, SCOPE_DEV_SEARCH,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -83,6 +84,7 @@ use uuid::Uuid;
 
 use crate::dev_credential::DevCredential;
 use crate::error::ApiError;
+use crate::rate_limit::SlidingWindowRateLimiter;
 use crate::AppState;
 
 /// `audit_log.action` of an admitted developer-token request (D9, R15). Unbounded by
@@ -509,6 +511,7 @@ async fn decide(
             let token_key = format!("dev:token:{}", identity.token_id);
             let member_key = format!("dev:member:{}", identity.member_id);
             let write_key = write_budget_key(connection_id(&identity));
+            let members_key = members_budget_key(connection_id(&identity));
             let search_key = search_budget_key(connection_id(&identity));
             let mut axes = vec![
                 ("token", token_key.as_str(), config.per_token_limit),
@@ -519,6 +522,9 @@ async fn decide(
             }
             if required_scope == SCOPE_DEV_SEARCH {
                 axes.push(("search", search_key.as_str(), config.search_per_token_limit));
+            }
+            if required_scope == SCOPE_DEV_MEMBERS_READ {
+                axes.push(("members", members_key.as_str(), MEMBERS_PER_TOKEN_LIMIT));
             }
             let verdicts = agent_port.limiter.check_many(
                 &axes
@@ -592,7 +598,7 @@ async fn decide(
 /// window by default) — a login lineage keeps its count across refreshes.
 ///
 /// One function, because two doors spend this one counter: the door itself, for the rows of
-/// [`WRITE_BUDGET_SCOPES`] (L6, L10–L11, L13–L14, in [`decide`]'s `check_many`), and the human
+/// [`WRITE_BUDGET_SCOPES`] (L6, L10–L14, in [`decide`]'s `check_many`), and the human
 /// MCP's writing tools ([`spend_write_budget`]). The MCP row's own route scope is
 /// `dev:identity`, so [`decide`] cannot know that one of its JSON-RPC calls is a write;
 /// the tool spends the same key itself. Two spellings of this key would be two
@@ -601,6 +607,14 @@ pub(crate) fn write_budget_key(connection_id: Uuid) -> String {
     format!("dev:write:{connection_id}")
 }
 
+/// 증보 D25 · D28: a token reads the roster at most this many times per window (one read can
+/// return 500 people).
+pub(crate) const MEMBERS_PER_TOKEN_LIMIT: u32 = 10;
+/// 증보 D22 · D25: a token changes DM state (a new room, an archived room restored, a left seat
+/// restored) at most this many times per hour and per day. Finding an open room spends nothing.
+pub(crate) const NEW_DM_PER_HOUR_LIMIT: u32 = 10;
+pub(crate) const NEW_DM_PER_DAY_LIMIT: u32 = 30;
+
 /// The connection a developer token belongs to (ADR-0216 증보 D22 · review r1 H1): a login
 /// lineage's `session_id` — the same across every refresh, where each access token is a new
 /// row — or a card's own `token_id`. The per-connection caps count this.
@@ -608,13 +622,21 @@ pub(crate) fn connection_id(identity: &DevIdentity) -> Uuid {
     identity.session_id.unwrap_or(identity.token_id)
 }
 
-/// The scopes whose rows spend the token's one **write** budget (ADR-0216 증보 D25): a send, a
-/// reaction and a read mark share it, on REST and through the human MCP's tools alike.
-pub(crate) const WRITE_BUDGET_SCOPES: [&str; 3] = [
+/// The scopes whose rows spend the connection's one **write** budget (ADR-0216 증보 D25): a send,
+/// a DM open, a reaction and a read mark share it, on REST and through the human MCP's tools alike.
+pub(crate) const WRITE_BUDGET_SCOPES: [&str; 4] = [
     SCOPE_DEV_MESSAGES_WRITE,
+    SCOPE_DEV_DMS_OPEN,
     SCOPE_DEV_REACTIONS_WRITE,
     SCOPE_DEV_READ_STATE_WRITE,
 ];
+
+/// The limiter key of a developer **connection**'s roster budget ([`connection_id`]), spent by
+/// the door for L19 and by the human MCP's members tool — one counter, for the reason
+/// [`write_budget_key`] gives.
+pub(crate) fn members_budget_key(connection_id: Uuid) -> String {
+    format!("dev:members:{connection_id}")
+}
 
 /// The limiter key of a developer **connection**'s search budget (ADR-0216 증보 D20 · D25), spent
 /// by the door for L9 and by the human MCP's search tool — one counter, for the reason
@@ -630,11 +652,13 @@ pub(crate) fn search_budget_key(connection_id: Uuid) -> String {
 pub(crate) fn spend_write_budget(state: &AppState, connection_id: Uuid) -> Result<(), u64> {
     let config = state.dev_access.normalized();
     let limit = config.write_per_token_limit;
+    let window = Duration::from_secs(config.window_seconds);
     spend_token_axis(
         state,
         "write",
         &write_budget_key(connection_id),
         limit,
+        window,
         connection_id,
     )
 }
@@ -643,13 +667,78 @@ pub(crate) fn spend_write_budget(state: &AppState, connection_id: Uuid) -> Resul
 pub(crate) fn spend_search_budget(state: &AppState, connection_id: Uuid) -> Result<(), u64> {
     let config = state.dev_access.normalized();
     let limit = config.search_per_token_limit;
+    let window = Duration::from_secs(config.window_seconds);
     spend_token_axis(
         state,
         "search",
         &search_budget_key(connection_id),
         limit,
+        window,
         connection_id,
     )
+}
+
+/// The same for L19's counter ([`members_budget_key`]), by connection.
+pub(crate) fn spend_members_budget(state: &AppState, connection_id: Uuid) -> Result<(), u64> {
+    let window = Duration::from_secs(state.dev_access.normalized().window_seconds);
+    let key = members_budget_key(connection_id);
+    spend_token_axis(
+        state,
+        "members",
+        &key,
+        MEMBERS_PER_TOKEN_LIMIT,
+        window,
+        connection_id,
+    )
+}
+
+/// The new-DM cap's own counters, one map per window: the shared `agent_port.limiter` sweeps
+/// whatever is older than the window of the call that triggers the sweep (a minute), which would
+/// forget an hour's or a day's history (the reason `RateLimitState::member_writes` is separate).
+fn new_dm_limiters() -> &'static [SlidingWindowRateLimiter; 2] {
+    static LIMITERS: OnceLock<[SlidingWindowRateLimiter; 2]> = OnceLock::new();
+    LIMITERS.get_or_init(|| {
+        [
+            SlidingWindowRateLimiter::new(),
+            SlidingWindowRateLimiter::new(),
+        ]
+    })
+}
+
+/// 증보 D22: spend one unit of a **connection**'s new-DM cap ([`connection_id`] — a login
+/// lineage keeps its count across refreshes) — an hour and a day, both or neither. Called by
+/// L12's handler only when the open will change state, before it writes.
+pub(crate) fn spend_new_dm_budget(connection_id: Uuid) -> Result<(), u64> {
+    spend_new_dm_budget_at(connection_id, Instant::now())
+}
+
+fn spend_new_dm_budget_at(connection_id: Uuid, now: Instant) -> Result<(), u64> {
+    // Judge and record under one lock (review r1 M1): two maps each lock alone, so without this
+    // two concurrent opens could both see a free last slot and both be recorded.
+    static JUDGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _judging = JUDGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let [hourly, daily] = new_dm_limiters();
+    let key = format!("dev:dm-open:{connection_id}");
+    let axes = [
+        (hourly, NEW_DM_PER_HOUR_LIMIT, Duration::from_secs(3_600)),
+        (daily, NEW_DM_PER_DAY_LIMIT, Duration::from_secs(86_400)),
+    ];
+    let retry = axes
+        .iter()
+        .filter_map(|(limiter, limit, window)| limiter.exhausted_at(&key, *limit, *window, now))
+        .max();
+    if let Some(retry_after_seconds) = retry {
+        return Err(retry_after_seconds.max(1));
+    }
+    for (limiter, limit, window) in axes {
+        let verdict = limiter.check_at(&key, limit, window, now);
+        if !verdict.allowed {
+            return Err(verdict.retry_after_seconds.max(1));
+        }
+    }
+    Ok(())
 }
 
 fn spend_token_axis(
@@ -657,14 +746,10 @@ fn spend_token_axis(
     axis: &str,
     key: &str,
     limit: u32,
+    window: Duration,
     token_id: Uuid,
 ) -> Result<(), u64> {
-    let config = state.dev_access.normalized();
-    let verdict =
-        state
-            .agent_port
-            .limiter
-            .check(key, limit, Duration::from_secs(config.window_seconds));
+    let verdict = state.agent_port.limiter.check(key, limit, window);
     if verdict.allowed {
         return Ok(());
     }
@@ -672,7 +757,7 @@ fn spend_token_axis(
         tracing::warn!(
             axis,
             limit,
-            window_seconds = config.window_seconds,
+            window_seconds = window.as_secs(),
             token_id = %token_id,
             "developer-token rate limit exceeded"
         );
@@ -933,6 +1018,18 @@ mod tests {
                 "/inbox/i1/read",
                 SCOPE_DEV_READ_STATE_WRITE,
             ),
+            (
+                "POST",
+                "/v1/workspaces/{ws}/dms",
+                "/dms",
+                SCOPE_DEV_DMS_OPEN,
+            ),
+            (
+                "GET",
+                "/v1/workspaces/{ws}/roster",
+                "/roster",
+                SCOPE_DEV_MEMBERS_READ,
+            ),
         ];
         for (method, template, rest, scope) in rows {
             assert_eq!(
@@ -940,6 +1037,75 @@ mod tests {
                 Some(scope),
                 "{method} {template}"
             );
+        }
+    }
+
+    /// 증보 D22 · D25: the new-DM cap is ten an hour and thirty a day, on counters no other
+    /// window sweeps. Ten in one hour, the eleventh refused; three more hours of ten reach thirty
+    /// and the thirty-first is refused by the day although its hour is fresh; a refusal spends
+    /// nothing; a day later it opens again.
+    #[test]
+    fn the_new_dm_cap_is_ten_an_hour_and_thirty_a_day() {
+        let token = Uuid::new_v4();
+        let start = Instant::now();
+        let hour = |n: u64| start + Duration::from_secs(n * 3_601);
+        for n in 0..10 {
+            assert!(spend_new_dm_budget_at(token, hour(0)).is_ok(), "{n}");
+        }
+        assert!(
+            spend_new_dm_budget_at(token, hour(0)).is_err(),
+            "the hour is full"
+        );
+        for h in 1..3 {
+            for n in 0..10 {
+                assert!(spend_new_dm_budget_at(token, hour(h)).is_ok(), "{h}:{n}");
+            }
+        }
+        let refused = spend_new_dm_budget_at(token, hour(3)).expect_err("the day is full");
+        assert!(refused >= 1);
+        assert!(
+            spend_new_dm_budget_at(token, hour(3)).is_err(),
+            "a refusal spent nothing"
+        );
+        assert!(
+            spend_new_dm_budget_at(token, hour(25)).is_ok(),
+            "a day later"
+        );
+        assert!(
+            spend_new_dm_budget_at(Uuid::new_v4(), hour(3)).is_ok(),
+            "per token"
+        );
+    }
+
+    /// Review r1 M1: judging and recording are one step. Nine of ten slots spent, then sixteen
+    /// threads at the same instant: exactly one is admitted and the hour is full after it —
+    /// over fifty rounds, so a lost race shows up rather than hiding in one lucky schedule.
+    #[test]
+    fn concurrent_opens_cannot_pass_the_last_slot_together() {
+        for round in 0..50 {
+            let connection = Uuid::new_v4();
+            let now = Instant::now();
+            for n in 0..9 {
+                assert!(
+                    spend_new_dm_budget_at(connection, now).is_ok(),
+                    "{round}:{n}"
+                );
+            }
+            let gate = std::sync::Arc::new(std::sync::Barrier::new(16));
+            let admitted: usize = (0..16)
+                .map(|_| {
+                    let gate = gate.clone();
+                    std::thread::spawn(move || {
+                        gate.wait();
+                        spend_new_dm_budget_at(connection, now).is_ok()
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|handle| usize::from(handle.join().expect("thread")))
+                .sum();
+            assert_eq!(admitted, 1, "round {round}: one slot was left");
+            assert!(spend_new_dm_budget_at(connection, now).is_err(), "{round}");
         }
     }
 

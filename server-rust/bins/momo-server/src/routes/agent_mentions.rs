@@ -258,7 +258,23 @@ pub(crate) async fn route_agent_mentions_in_tx(
         }
     };
 
-    let addressed = addressed_agents(&candidates, send.body, dm_target);
+    let mut addressed = addressed_agents(&candidates, send.body, dm_target);
+    // ADR-0229 D1-6 · R12 (#7168): a name typed in a message addresses only an agent its author
+    // may see — the roster's own verdict, asked before any refusal sentence or audit row could
+    // confirm that a hidden agent exists. Addressing nobody visible is addressing nobody, so a hidden
+    // name and a name nobody has are indistinguishable. A person is the reader here; an agent's own
+    // mention keeps its audited A2A skip below.
+    if send.author_is_human && !send.author_is_agent && !addressed.is_empty() {
+        let named: Vec<Uuid> = addressed.iter().map(|(agent, _)| agent.member_id).collect();
+        let visible = momo_messaging::members_visible_to_viewer_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            send.author_member_id,
+            &named,
+        )
+        .await?;
+        addressed.retain(|(agent, _)| visible.contains(&agent.member_id));
+    }
     if addressed.is_empty() {
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by
         // the DM rule — so this is the only exit where a plain thread reply may
@@ -985,11 +1001,23 @@ async fn attach_app_tool_grants_in_tx(
     if agent.connector_owner.is_none() {
         return Ok(());
     }
+    // ADR-0216 증보 D22 · I-8 (R33): a message a developer token sent is not the person's
+    // consent — its job carries no app grants, in a new DM or an old one. Read from the stored
+    // row, so the granted-card path (which rebuilds its trigger) is held the same way. Fails
+    // closed: a trigger row this transaction cannot see grants nothing.
+    let sent_by_person: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message \
+          WHERE id = $1 AND workspace_id = $2 AND sent_via IS NULL)",
+    )
+    .bind(trigger.message_id)
+    .bind(workspace_id)
+    .fetch_one(&mut *conn)
+    .await?;
     let grants = match delegated_app_user(agent, trigger.author_member_id) {
-        Some(member) => {
+        Some(member) if sent_by_person => {
             momo_agent::load_app_tool_grants_in_tx(&mut *conn, workspace_id, member).await?
         }
-        None => Vec::new(),
+        _ => Vec::new(),
     };
     momo_agent::attach_tool_grants(payload, &grants);
     Ok(())

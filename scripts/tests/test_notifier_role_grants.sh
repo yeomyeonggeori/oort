@@ -49,6 +49,12 @@ done
 # `reaction` (no grant at all). The eye of a run the notifier ended is removed by the api.
 printf '%s\n' "$granted" | grep -Fxq reaction && \
   fail "GRANT list names reaction for momo_notifier (ADR-0200 증보 8 LA12: no INSERT, no DELETE)"
+# #7144 (ADR-0200 증보 3 E7 증보): the woken verdict reads the registration switch through ONE
+# definer function; momo_notifier holds no `workspace.settings` column.
+grep -Fq 'GRANT EXECUTE ON FUNCTION public.notifier_personal_registration_on(uuid) TO momo_notifier;' "$BOOTSTRAP" || \
+  fail "no EXECUTE on notifier_personal_registration_on(uuid) for momo_notifier (#7144)"
+grep -E 'GRANT SELECT \([^)]*settings[^)]*\) ON (public\.)?workspace TO momo_notifier' "$BOOTSTRAP" >/dev/null && \
+  fail "momo_notifier reads workspace.settings (#7144: one value through the definer function only)"
 pass "parsed GRANT ON TABLE allowlist ($(printf '%s\n' "$granted" | grep -c .))"
 
 python3 - "$ROOT" "$BOOTSTRAP" <<'PY'
@@ -308,6 +314,8 @@ SCAN_SCOPE = [
         # text is not in this slice: `agent_provider_pin` is named here (`kind` is the only
         # column it reads) and `hosted_connection_channel_ids()` — an INVOKER function the
         # statement calls — reads three more columns of hosted_agent_connection.
+        # #7144: the registration hold reads no `workspace` column here — it calls the definer
+        # `notifier_personal_registration_on(uuid)` (EXECUTE asserted above).
         "literal_tables": ["agent_provider_pin"],
         "column_reads": {
             "agent_provider_pin": ["workspace_id", "agent_member_id", "kind"],

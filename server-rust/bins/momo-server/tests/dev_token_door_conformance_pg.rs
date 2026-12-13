@@ -23,7 +23,7 @@
 //! | `the_data_door_takes_card_and_access_only_and_the_refresh_door_takes_refresh_only` | R2(ii): at the server and, calling the domain functions directly, in the SQL | the `dev_form` filter of the lookup or of the rotation is dropped |
 //! | `every_way_a_developer_token_can_fail_to_identify_is_the_same_401` | R2(iii): expired, revoked, unknown, another workspace's, malformed ×6 and a refresh envelope are byte-for-byte the unknown-string 401 | any one of them answers differently |
 //! | `a_developer_token_is_not_an_agent_port_credential` | R1(a): a card, an access, a refresh and a relabelled secret get an unknown string's answer at the Agent Port; the control agent bearer is admitted | the Agent Port takes a developer envelope |
-//! | `a_non_developer_credential_is_not_a_human_mcp_credential` | R1(b): a real agent bearer with the connect scope, the owner's real session JWT, a pairing value, a hosted OAuth access, a refresh half, a card's secret relabelled as each of those and a string nobody knows get an unknown string's 401 at `POST /v1/mcp/me`, and the agent's row is never touched; the controls (a card, a login's access half) are admitted and list the five tools | the route is mounted behind the generic bearer door (an agent bearer would answer 403, a JWT would be admitted) or the human MCP takes another class |
+//! | `a_non_developer_credential_is_not_a_human_mcp_credential` | R1(b): a real agent bearer with the connect scope, the owner's real session JWT, a pairing value, a hosted OAuth access, a refresh half, a card's secret relabelled as each of those and a string nobody knows get an unknown string's 401 at `POST /v1/mcp/me`, and the agent's row is never touched; the controls (a card, a login's access half) are admitted and list the seven tools | the route is mounted behind the generic bearer door (an agent bearer would answer 403, a JWT would be admitted) or the human MCP takes another class |
 //! | `a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is_unchanged` | R3(b) with a live all-scope owner token: the sweep, the database unchanged, the token untouched; then L1–L7 with real data | a refusal reaches a handler, or a table pair stops working |
 //! | `a_variant_of_a_table_path_never_reaches_a_handler_the_table_did_not_open` | R3(c): a static sibling of `{ch}` behind the real door, hit by every method and spelling, runs no handler; `%61rchived` and friends reach only the table row's | the key is the raw path's shape instead of the matched template |
 //! | `a_developer_token_cannot_issue_list_or_revoke_developer_tokens` | R3(d): the credential routes and the policy route are refused, nothing changes, a session is admitted on them | a credential route enters the table **and** its handler's own refusal (`refuse_developer_token`) is removed — either wall alone is defence in depth and stays green; the handler wall is asserted DB-free in `routes::dev_access::tests` |
@@ -80,11 +80,11 @@ use uuid::Uuid;
 // the oracles — written here, independently of the code under test
 // ---------------------------------------------------------------------------
 
-/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L9–L11 and L13–L14, as the ADRs state them. The tests compare the code's
+/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L9–L14 and L19, as the ADRs state them. The tests compare the code's
 /// `DEV_ROUTE_TABLE` to THIS list, and classify every pair of the sweeps by THIS list — never
 /// by asking `required_dev_scope` — so a pair added to (or dropped from) the table is a red
 /// test, not a moved expectation.
-const TABLE: [(&str, &str, &str); 13] = [
+const TABLE: [(&str, &str, &str); 15] = [
     ("GET", "/v1/workspaces/{ws}/dev-access/self", "dev:identity"),
     (
         "DELETE",
@@ -109,8 +109,10 @@ const TABLE: [(&str, &str, &str); 13] = [
     ),
     ("GET", "/v1/workspaces/{ws}/inbox", "dev:inbox:read"),
     ("POST", "/v1/mcp/me", "dev:identity"),
-    // 증보 D17 L9
+    // 증보 D17 L9 · L12 · L19
     ("GET", "/v1/workspaces/{ws}/search/messages", "dev:search"),
+    ("POST", "/v1/workspaces/{ws}/dms", "dev:dms:open"),
+    ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
     // 증보 D17 L10 · L11 · L13 · L14
     (
         "PUT",
@@ -683,7 +685,7 @@ fn the_closed_table_is_exactly_the_eight_pairs_the_adr_names() {
         .collect();
     assert_eq!(
         in_code, in_adr,
-        "DEV_ROUTE_TABLE must be exactly ADR-0216 D4's L1–L8 and 증보 D17's L9"
+        "DEV_ROUTE_TABLE must be exactly ADR-0216 D4's L1–L8 and 증보 D17's L9 · L12 · L19"
     );
     assert_eq!(DEV_ROUTE_TABLE.len(), TABLE.len(), "no duplicated row");
 }
@@ -2145,7 +2147,7 @@ async fn a_developer_token_is_not_an_agent_port_credential() {
 /// real session JWT, a pairing value, a hosted OAuth access token, a refresh half, a card's secret
 /// relabelled as each of those, and a string nobody knows. The agent's own row is not touched (no
 /// `last_used_at`, no audit row): the door answered without the database. The controls on the same
-/// request: a card and a login's access half are admitted (200) and list exactly the five tools.
+/// request: a card and a login's access half are admitted (200) and list exactly the seven tools.
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 R1)"]
 async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
@@ -2285,6 +2287,8 @@ async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
                 "oort_me_post".to_string(),
                 "oort_me_inbox".to_string(),
                 "oort_me_search".to_string(),
+                "oort_me_dm_open".to_string(),
+                "oort_me_members".to_string(),
                 "oort_me_react".to_string(),
                 "oort_me_mark_read".to_string(),
                 "oort_me_inbox_mark_read".to_string(),
@@ -2724,11 +2728,11 @@ async fn a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is
         0,
         "a refusal writes nothing under the token"
     );
-    // L1–L7, L9–L11 and L13–L14 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me`.
+    // L1–L7, L9–L14 and L19 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me`.
     let l8_mounted = mounted.iter().any(|route| route.template == L8_TEMPLATE);
     assert_eq!(
         sweep.table_pairs.len(),
-        12 + usize::from(l8_mounted),
+        14 + usize::from(l8_mounted),
         "the table's pairs that the router mounts"
     );
 
@@ -2791,6 +2795,8 @@ async fn a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is
         .get(&ws_path(ws, "/search/messages?q=달무리"), bearer)
         .await;
     assert_eq!(search.status, 200, "L9: {}", search.text());
+    let roster = w.http.get(&ws_path(ws, "/roster"), bearer).await;
+    assert_eq!(roster.status, 200, "L19: {}", roster.text());
     assert!(
         w.last_used(card.id).await,
         "an admitted request does touch it"
@@ -3526,4 +3532,90 @@ async fn the_database_keeps_dev_scopes_on_dev_rows_and_dev_columns_off_every_oth
                 panic!("a session row may carry the existing scope {scope}: {error:?}")
             });
     }
+}
+
+/// ADR-0216 증보 D22 · R27 (security review r1 H1): the new-DM cap counts the **connection**. A
+/// login lineage that refreshes — a new access row each time — keeps its count: ten rooms opened
+/// across a refresh, another refresh, and the eleventh is a 429 with no room made. The control:
+/// another lineage of the same person still opens that room.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R27)"]
+async fn the_new_dm_cap_counts_a_login_connection_across_its_refreshes() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let scopes = [
+        "dev:identity",
+        "dev:channels:read",
+        "dev:messages:read",
+        "dev:inbox:read",
+        "dev:dms:open",
+    ];
+    let login = w.issue_login(w.owner, &scopes).await;
+    let (mut access, mut refresh) = (login.access.clone(), login.refresh.clone());
+    let rotate = |refresh: String| {
+        let state = w.state.clone();
+        let ws = w.ws;
+        async move {
+            match rotate_dev_refresh(&state, ws, &refresh)
+                .await
+                .expect("the server wrapper answers")
+            {
+                DevRotation::Rotated(next) => next,
+                other => panic!("a live refresh rotates, got {other:?}"),
+            }
+        }
+    };
+    let mut people = Vec::new();
+    for n in 0..11 {
+        let (id, _) = seed_human(&w.su, w.ws, "member", &format!("상한동료{n:02}")).await;
+        people.push(id);
+    }
+    let open = |bearer: String, member: Uuid| {
+        let http = w.http.clone();
+        let path = ws_path(w.ws, "/dms");
+        async move {
+            http.send(
+                "POST",
+                &path,
+                Some(&bearer),
+                Some(&json!({"memberId": member})),
+            )
+            .await
+        }
+    };
+    for (n, member) in people.iter().take(10).enumerate() {
+        if n == 5 {
+            let next = rotate(refresh.clone()).await;
+            assert_eq!(next.session_id, login.session_id, "the same lineage");
+            (access, refresh) = (next.access, next.refresh);
+        }
+        let opened = open(access.clone(), *member).await;
+        assert_eq!(opened.status, 201, "{n}: {}", opened.text());
+    }
+    let next = rotate(refresh.clone()).await;
+    let capped = open(next.access.clone(), people[10]).await;
+    assert_eq!(
+        capped.status,
+        429,
+        "the eleventh, after a refresh: {}",
+        capped.text()
+    );
+    let rooms: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM membership WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.ws)
+    .bind(people[10])
+    .fetch_one(&w.su)
+    .await
+    .expect("count the last person's rooms");
+    assert_eq!(rooms, 0, "a refused open made no room");
+
+    let other = w.issue_login(w.owner, &scopes).await;
+    let control = open(other.access.clone(), people[10]).await;
+    assert_eq!(
+        control.status,
+        201,
+        "another connection: {}",
+        control.text()
+    );
 }

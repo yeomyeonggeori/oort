@@ -400,3 +400,75 @@ fn api_source_has_zero_direct_model_key_sealing_calls() {
         }
     }
 }
+
+/// Envelope-opening functions the API must not call anywhere (#7223, ADR-0228 D4 금1 ②-2b): the
+/// worker's model vault door opens model keys; the API checks and asks.
+const FORBIDDEN_DIRECT_OPEN_CALLS: &[&str] = &[
+    "decrypt_link",
+    "decrypt_link_for_vault",
+    "decrypt_chain_entry",
+    "decrypt_chain_entry_for_vault",
+    "decrypt_personal_link",
+    "decrypt_personal_link_for_vault",
+    "open_bearer",
+    "open_v2",
+    "open_stored_model_secret",
+];
+
+/// Files that still open a model envelope directly, each waiting for its own slice. Only the team
+/// key read and the connection test remain (②-2a); when they move, this list is empty. A new file
+/// here, or the photo route coming back, turns the scan red.
+const STILL_OPENING_DIRECTLY: &[&str] = &["routes/provider_link.rs"];
+
+/// #7223 Acceptance: the API's production source opens model envelopes in no file but the ones
+/// still listed above, and the photo route reaches the team key and the image model only through
+/// the worker's door.
+#[test]
+fn api_source_opens_model_envelopes_only_where_a_slice_is_still_open() {
+    let server_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    collect_rs_files(&server_src, &mut files);
+    let mut opening = Vec::new();
+    for file in &files {
+        let raw =
+            fs::read_to_string(file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
+        let prod = strip_cfg_test_items(&strip_comments_and_strings(&raw));
+        let found: Vec<&str> = FORBIDDEN_DIRECT_OPEN_CALLS
+            .iter()
+            .copied()
+            .filter(|name| contains_identifier(&prod, name))
+            .collect();
+        if !found.is_empty() {
+            let rel = file.strip_prefix(&server_src).unwrap_or(file);
+            opening.push((rel.display().to_string(), found));
+        }
+    }
+    let files_opening: Vec<&str> = opening.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files_opening, STILL_OPENING_DIRECTLY,
+        "API files that open a model envelope directly (ADR-0228 D4, #7223): {opening:?}"
+    );
+
+    let photo = strip_cfg_test_items(&strip_comments_and_strings(
+        &fs::read_to_string(server_src.join("routes/expression_photo.rs")).unwrap(),
+    ));
+    for forbidden in [
+        "provider_link_master_key",
+        "with_provider_link_admin_tx",
+        "read_link",
+        "read_chain",
+        "check_absent_master_key",
+        "image_model",
+        "generate",
+    ] {
+        assert!(
+            !contains_identifier(&photo, forbidden),
+            "routes/expression_photo.rs must not use `{forbidden}`: the worker's door opens the \
+             team key and calls the image model (#7223)"
+        );
+    }
+    assert!(
+        photo.contains(".photo("),
+        "the photo route asks the worker's door"
+    );
+}

@@ -1080,6 +1080,12 @@ pub enum MemberWrite {
     /// to the team's image model. A short-window guard on starts, not an allowance: how many
     /// pictures a team may draw is the team's own decision (#4944).
     PhotoDraft,
+    /// `GET …/expressions/photo-model` (ADR-0228 D4 금1 ②-2b, #7223 security review r1): a read,
+    /// but every one asks the agent-worker's internal model vault door which company the team key
+    /// reaches, and that door shares the worker's database pool with agent turns. Mounted ahead of
+    /// the handler, so a refused read never reaches the door. A key space of its own: opening the
+    /// form never spends a photo start.
+    PhotoModel,
     /// `POST …/channels/{ch}/unfurl-previews`: a link a member typed into the composer, asked about
     /// **before** the message exists (ADR-0170 증보 2026-11-01 D20, #4884). The one request where
     /// the member names the address this server will GET and the answer comes straight back, so
@@ -1142,6 +1148,7 @@ impl MemberWrite {
             MemberWrite::MediaWrite => "media_write",
             MemberWrite::UnfurlProxy => "unfurl_proxy",
             MemberWrite::PhotoDraft => "photo_draft",
+            MemberWrite::PhotoModel => "photo_model",
             MemberWrite::UnfurlPreview => "unfurl_preview",
             MemberWrite::ThreadReadAll => "thread_read_all",
             MemberWrite::ChannelJoin => "channel_join",
@@ -1166,6 +1173,7 @@ impl MemberWrite {
             MemberWrite::MediaWrite => "write:media",
             MemberWrite::UnfurlProxy => "write:unfurl",
             MemberWrite::PhotoDraft => "write:photo",
+            MemberWrite::PhotoModel => "read:photo_model",
             MemberWrite::UnfurlPreview => "write:unfurl_preview",
             MemberWrite::ThreadReadAll => "write:thread_read_all",
             MemberWrite::ChannelJoin => "write:channel_join",
@@ -1206,6 +1214,7 @@ pub fn member_write_limit(
         (MemberWrite::MediaWrite, _) => config.media_write_per_member_limit,
         (MemberWrite::UnfurlProxy, _) => config.unfurl_proxy_per_member_limit,
         (MemberWrite::PhotoDraft, _) => config.photo_draft_per_member_limit,
+        (MemberWrite::PhotoModel, _) => config.photo_model_per_member_limit,
         (MemberWrite::UnfurlPreview, _) => config.unfurl_preview_per_member_limit,
         (MemberWrite::ThreadReadAll, _) => config.thread_read_all_per_member_limit,
         (MemberWrite::ChannelJoin, _) => config.channel_join_per_member_limit,
@@ -2445,6 +2454,7 @@ mod tests {
             group_dm_create_per_member_limit: 177,
             group_dm_rename_per_member_limit: 188,
             message_search_per_member_limit: 199,
+            photo_model_per_member_limit: 211,
             ..RateLimitConfig::default()
         }
     }
@@ -2537,6 +2547,11 @@ mod tests {
                 "group dm rename budget is its own number"
             );
             assert_eq!(
+                limit(MemberWrite::PhotoModel, kind),
+                211,
+                "the photo model read has its own number, not the photo start's"
+            );
+            assert_eq!(
                 limit(MemberWrite::MessageSearch, kind),
                 199,
                 "message search holds human, agent, and work-host credentials to one shared limit"
@@ -2567,13 +2582,14 @@ mod tests {
             (MemberWrite::GroupDmCreate, "group_dm_create"),
             (MemberWrite::GroupDmRename, "group_dm_rename"),
             (MemberWrite::MessageSearch, "message_search"),
+            (MemberWrite::PhotoModel, "photo_model"),
         ];
         let mut keys = std::collections::HashSet::new();
         for (surface, label) in surfaces {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 17);
+        assert_eq!(keys.len(), 18);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),

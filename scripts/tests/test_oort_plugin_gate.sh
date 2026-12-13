@@ -142,8 +142,8 @@ text = text.replace(
     "pub const TOOL_INBOX: &str = \"oort_me_inbox\";\npub const TOOL_UNSERVED: &str = \"oort_me_unserved\";",
 )
 text = text.replace(
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 9] = [",
-    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 10] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 11] = [",
+    "pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 12] = [",
 )
 text = text.replace(
     "        inbox_mark_read_schema,\n    ),\n];",
@@ -193,3 +193,4 @@ p.write_text(p.read_text(encoding="utf-8") + "\nDirect: https://internal.example
 assert_red "hardcoded MCP URL in README.md" "$d" "hardcoded_mcp_server_url"
 
 echo "[oort-plugin-gate-test] ALL $CASES CASES PASSED"
+

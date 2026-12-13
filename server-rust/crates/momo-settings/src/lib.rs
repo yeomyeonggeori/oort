@@ -72,6 +72,7 @@ pub mod membership_lifecycle;
 pub mod model_key_ledger;
 pub mod model_key_policy;
 pub mod model_vault;
+pub mod model_vault_photo;
 pub mod model_vault_seal;
 pub mod oauth;
 pub mod personal_link;
@@ -191,6 +192,10 @@ pub use model_vault::{
     DEFAULT_MODEL_VAULT_WRAP_GENERATION, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
     MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE, MODEL_VAULT_MASTER_KEY_REF_ENV,
     MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV, MODEL_VAULT_WRAP_GENERATION_ENV, MOMO_INSTANCE_ID_ENV,
+};
+pub use model_vault_photo::{
+    ModelVaultPhotoRequest, ModelVaultPhotoResponse, PhotoDoorOp, MODEL_VAULT_PHOTO_MAX_BODY_BYTES,
+    MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
 };
 pub use model_vault_seal::{
     check_internal_auth_key_separation, generate_seal_nonce, parse_internal_auth_key,

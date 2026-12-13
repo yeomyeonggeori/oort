@@ -4,7 +4,7 @@
 
 > **Important boundary:** **스킬의 글은 안내이지 막는 장치가 아니다 — 막는 것은 서버의 범위와 예산.** (Skill text is guidance, not an enforcement boundary — server-side token scopes, channel restrictions, role policy, and rate-limit budgets are what actually enforce access.)
 
-This v1 bundle is kept inside the repository only (not published to any public marketplace or distributed to teammates yet). It covers the **nine currently open human MCP tools** (`oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`, `oort_me_search`, `oort_me_react`, `oort_me_mark_read`, `oort_me_inbox_mark_read`) and uses the same environment-variable connection pattern shown in the oort settings card.
+This v1 bundle is kept inside the repository only (not published to any public marketplace or distributed to teammates yet). It covers the **eleven currently open human MCP tools** (`oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`, `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`, `oort_me_mark_read`, `oort_me_inbox_mark_read`) and uses the same environment-variable connection pattern shown in the oort settings card.
 
 ## What is in this bundle
 
@@ -12,7 +12,7 @@ This v1 bundle is kept inside the repository only (not published to any public m
 |---|---|
 | `.claude-plugin/plugin.json` | Plugin manifest (Claude Code format, Apache-2.0) |
 | `.mcp.json` | Human MCP HTTP endpoint definition (`${OORT_SERVER_URL}/v1/mcp/me`, `Authorization: Bearer ${OORT_TOKEN}`) — no secrets and no hardcoded server host |
-| `skills/oort/SKILL.md` | Usage and safety skill for the nine tools |
+| `skills/oort/SKILL.md` | Usage and safety skill for the eleven tools |
 | `README.md` | Install, scope selection, disconnect, and boundary guide |
 | `LICENSE` | Apache License 2.0 |
 
@@ -81,3 +81,4 @@ You can disconnect immediately on both the server and your local machine:
 ## License
 
 Licensed under the [Apache License, Version 2.0](./LICENSE) (`Apache-2.0`), matching the root oort repository license.
+

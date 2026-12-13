@@ -311,6 +311,10 @@ macro_rules! trial_members_stop_sql {
 /// who left the channel gets nothing delivered for them) and whose channel's value still lets it through — 「팀원도」, or
 /// 「확인 뒤 전달」 for a job the owner forwarded. So 「주인만」으로 돌리면 기다리던 요청의
 /// 전달은 0, and an owner who left stops everything — read live at every claim.
+/// #7196 (ADR-0162 증보 13 PX-T3 증보): a channel with no stored value that is a 1:1 the owner
+/// approved (B3 — in the active connection's `approved_dm_channel_ids` and still in
+/// `hosted_connection_channel_ids`) reads as 「팀원도」, the same reading as the mention loader
+/// (`momo_agent::mention` `teammate_call_value`). Taking the approval back refuses it again.
 macro_rules! teammate_call_stop_sql {
     () => {
         "(ca.personal_external_owner_id IS NOT NULL AND NOT ( \
@@ -345,13 +349,26 @@ macro_rules! teammate_call_stop_sql {
                                 AND lower(tms.channel_id::text) = lower(o.payload->>'channel_id') \
                                 AND lower(tms.member_id::text) = lower(o.payload->>'author_member_id') \
                                 AND tms.left_at IS NULL AND tms.role <> 'guest') \
-                 AND EXISTS (SELECT 1 FROM hosted_channel_call_policy p \
+                 AND (EXISTS (SELECT 1 FROM hosted_channel_call_policy p \
                               WHERE p.workspace_id = ca.workspace_id \
                                 AND p.agent_member_id = ca.member_id \
                                 AND lower(p.channel_id::text) = lower(o.payload->>'channel_id') \
                                 AND (p.value = 'teammates' \
                                      OR (p.value = 'confirm_first' \
-                                         AND o.payload->>'forwarded_by_owner' = 'true')))) \
+                                         AND o.payload->>'forwarded_by_owner' = 'true'))) \
+                      OR (NOT EXISTS (SELECT 1 FROM hosted_channel_call_policy p0 \
+                                       WHERE p0.workspace_id = ca.workspace_id \
+                                         AND p0.agent_member_id = ca.member_id \
+                                         AND lower(p0.channel_id::text) \
+                                             = lower(o.payload->>'channel_id')) \
+                          AND EXISTS (SELECT 1 FROM hosted_agent_connection dhc \
+                                        CROSS JOIN LATERAL unnest(dhc.approved_dm_channel_ids) AS dch(id) \
+                                       WHERE dhc.workspace_id = ca.workspace_id \
+                                         AND dhc.agent_member_id = ca.member_id \
+                                         AND dhc.status = 'active' \
+                                         AND lower(dch.id::text) = lower(o.payload->>'channel_id') \
+                                         AND dch.id = ANY(hosted_connection_channel_ids( \
+                                               dhc.workspace_id, dhc.id)))))) \
            )))"
     };
 }
@@ -363,12 +380,33 @@ macro_rules! teammate_call_stop_sql {
 /// not handed over while it is off. Only the claim predicate embeds it, never the closing UPDATE
 /// ([`close_teammate_call_refused_jobs_in_tx`]): a held job stays `pending`, its run untouched,
 /// and is delivered once the switch is back on.
+///
+/// #7144: the one argument is the SQL that reads the switch (TRUE = on). The claim passes
+/// nothing and reads the row itself; the woken verdict ([`lock_woken_job_facts_in_tx`]) runs as
+/// `momo_notifier`, which may not read `workspace.settings`, so it passes
+/// `notifier_registration_switch_sql!()` — the same hold, one definer-function value.
 macro_rules! personal_registration_hold_sql {
     () => {
-        "(ca.personal_external_owner_id IS NOT NULL \
-          AND NOT COALESCE((SELECT ws.settings -> 'member_personal_hosted_connections' \
-                                   = 'true'::jsonb \
-                              FROM workspace ws WHERE ws.id = ca.workspace_id), false))"
+        personal_registration_hold_sql!(
+            "(SELECT ws.settings -> 'member_personal_hosted_connections' = 'true'::jsonb \
+                FROM workspace ws WHERE ws.id = ca.workspace_id)"
+        )
+    };
+    ($($switch_on:tt)+) => {
+        concat!(
+            "(ca.personal_external_owner_id IS NOT NULL AND NOT COALESCE(",
+            $($switch_on)+,
+            ", false))"
+        )
+    };
+}
+
+/// #7144 (ADR-0200 증보 3 E7 증보): the switch read the notifier's verdict passes to
+/// [`personal_registration_hold_sql`]. A SECURITY DEFINER function (`infra/rust/sql/`
+/// bootstrap files) that returns that one value; only `momo_notifier` may execute it.
+macro_rules! notifier_registration_switch_sql {
+    () => {
+        "public.notifier_personal_registration_on(ca.workspace_id)"
     };
 }
 
@@ -1275,7 +1313,8 @@ pub struct WokenJobFacts {
 /// [`WokenJobFacts`]. `$connection_id` is the agent's ACTIVE hosted connection.
 ///
 /// The "claimable by oort" arm is [`CLAIMABLE_JOB_PREDICATE`]'s clauses spelled out once
-/// more — same macro for the trial stop (`trial_members_stop_sql!`), same
+/// more — same macro for the trial stop (`trial_members_stop_sql!`) and the registration hold
+/// (`personal_registration_hold_sql!`, its switch read through the definer function, #7144), same
 /// `hosted_connection_channel_ids`, same scope — without the `token` join. The notifier
 /// role has no `token` grant (ADR-0200 증보 3 E7), which is the same decision.
 pub async fn lock_woken_job_facts_in_tx(
@@ -1312,7 +1351,8 @@ pub async fn lock_woken_job_facts_in_tx(
                    SELECT 1 FROM agent ca \
                     WHERE ca.workspace_id = o.workspace_id \
                       AND ca.member_id = o.partition_key \
-                      AND ", teammate_call_stop_sql!(), " \
+                      AND (", teammate_call_stop_sql!(), " \
+                           OR ", personal_registration_hold_sql!(notifier_registration_switch_sql!()), ") \
                  ) \
                  AND EXISTS ( \
                    SELECT 1 FROM member m \
