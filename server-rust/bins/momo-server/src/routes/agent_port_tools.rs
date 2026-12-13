@@ -1133,6 +1133,41 @@ pub(crate) fn optional_uuid(
 
 /// An optional array of uuids (ADR-0151 증보 10 P6: `attachmentIds`). Absent or `null` is empty; anything
 /// that is not an array of uuid strings is refused (the published schema says so too).
+/// PX5 ① (ADR-0162 증보 13, #7206 r1 H1): a teammate's job's post may point only inside the called
+/// channel (still approved) ∩ what the caller reads now — judged by the same statement as any pick, with
+/// the agent's range narrowed to that one channel.
+async fn teammate_picks_readable_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    identity: &HostedToolIdentity,
+    scope: momo_agent::teammate_call::JobScope,
+    picks: &[(MessageRefKind, Uuid)],
+) -> Result<bool, DbError> {
+    let momo_agent::teammate_call::JobScope::Teammate {
+        invoker_member_id: Some(invoker),
+        channel_id: Some(called),
+    } = scope
+    else {
+        return Ok(false);
+    };
+    if !identity.approved_channel_ids.contains(&called)
+        || !momo_agent::teammate_call::member_reads_channel_now_in_tx(
+            conn,
+            caller.workspace_id,
+            called,
+            invoker,
+        )
+        .await?
+    {
+        return Ok(false);
+    }
+    let reader = momo_messaging::RefViewer::Agent {
+        member_id: caller.agent_member_id,
+        approved_channel_ids: &[called],
+    };
+    momo_messaging::picked_refs_readable_in_tx(conn, caller.workspace_id, reader, picks).await
+}
+
 /// `oort_message_post.refs` (ADR-0226 D4, #7206): 1 ~ 5 `{kind, id}`, the N-th answering `{{ref:N}}`.
 fn optional_ref_picks(
     args: &Map<String, Value>,
@@ -2097,6 +2132,7 @@ async fn message_post(
                 // flow). Anywhere else: refused, nothing written, one audit row. Such a post also
                 // routes no mention: what the agent writes in that work wakes no other agent.
                 let mut teammate_post = false;
+                let mut teammate_scope = None;
                 if let Some(run) = handle_run.as_ref() {
                     let scope =
                         handle_job_scope_in_tx(conn, caller, run.job_id, run.run_id).await?;
@@ -2123,24 +2159,50 @@ async fn message_post(
                             return Ok(Err(ToolFailure::HandleRefused));
                         }
                         teammate_post = true;
+                        teammate_scope = Some(scope);
                     }
                 }
                 let origin_run = handle_run.as_ref().map(|run| run.run_id);
                 // D4: every picked target is one this agent can read right now — one answer otherwise.
-                let reader = momo_messaging::RefViewer::Agent {
-                    member_id: caller.agent_member_id,
-                    approved_channel_ids: &identity.approved_channel_ids,
-                };
-                if !picks.is_empty()
-                    && !momo_messaging::picked_refs_readable_in_tx(
-                        conn,
-                        caller.workspace_id,
-                        reader,
-                        &picks,
-                    )
-                    .await?
-                {
-                    return Ok(Err(ToolFailure::InvalidArguments));
+                // PX5 ① (#7206 r1 H1): with a teammate's job's handle, only inside the called channel ∩
+                // what the caller reads now; outside it the same answer plus one audit row (PX6).
+                if !picks.is_empty() {
+                    let readable = match teammate_scope {
+                        Some(scope) => {
+                            teammate_picks_readable_in_tx(conn, caller, &identity, scope, &picks)
+                                .await?
+                        }
+                        None => {
+                            let reader = momo_messaging::RefViewer::Agent {
+                                member_id: caller.agent_member_id,
+                                approved_channel_ids: &identity.approved_channel_ids,
+                            };
+                            momo_messaging::picked_refs_readable_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                reader,
+                                &picks,
+                            )
+                            .await?
+                        }
+                    };
+                    if !readable {
+                        if let (Some(scope), Some(run)) = (teammate_scope, handle_run.as_ref()) {
+                            momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                                identity.connection_id,
+                                run.run_id,
+                                scope,
+                                momo_agent::teammate_call::GUARD_READ,
+                                momo_mcp::TOOL_MESSAGE_POST,
+                                Some(caller.token_id),
+                            )
+                            .await?;
+                        }
+                        return Ok(Err(ToolFailure::InvalidArguments));
+                    }
                 }
                 // P6: every id is a picture THIS agent uploaded through this road into THIS channel, complete
                 // and unbound — or, for a retry of a post that already landed, the send dedupes and binds

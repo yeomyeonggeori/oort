@@ -297,13 +297,16 @@ pub async fn list_message_ref_stubs_in_tx(
 /// The single SQL statement that judges both source-message readability and reference-target
 /// readability (ADR-0226 D5 · I2 · I8).
 ///
-/// Exposed as a constant so static contract tests can pin that:
+/// The viewer CTEs (`viewer_ctx` · `visible_channel` · `visible_message`) live in one constant,
+/// [`REF_VIEWER_CTES`], shared with the pick check (#7206) — D5 「판정은 한 곳」.
+///
+/// Exposed so static contract tests can pin that:
 /// * it is one statement (constant statement count across every hidden / empty case);
 /// * `message` is read in exactly one CTE (`visible_message`), shared by source and target alike;
 /// * `viewer_ctx` closes when the viewer's GUC (`app.requester_member_id` / `app.agent_member_id`)
 ///   is unbound or disagrees with `$2`;
 /// * `deleted` is decided only after a target passes `visible_message`.
-pub const RESOLVE_MESSAGE_REFS_SQL: &str = "\
+const REF_VIEWER_CTES: &str = "\
 WITH \
 viewer_ctx AS ( \
   SELECT wm.workspace_id, \
@@ -357,7 +360,12 @@ visible_message AS NOT MATERIALIZED ( \
       ON vc.workspace_id = m.workspace_id \
      AND vc.channel_id = m.channel_id \
    WHERE m.workspace_id = $1::uuid \
-), \
+)";
+
+/// [`REF_VIEWER_CTES`] followed by the resolve projection, built once.
+pub static RESOLVE_MESSAGE_REFS_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{REF_VIEWER_CTES}, \
 visible_source AS ( \
   SELECT src.id AS message_id, \
          src.viewer_is_guest \
@@ -450,77 +458,125 @@ SELECT r.message_id, \
   LEFT JOIN visible_channel tc \
     ON r.kind = 'channel' \
    AND tc.channel_id = r.target_id \
- ORDER BY r.message_id, r.ordinal ASC";
+ ORDER BY r.message_id, r.ordinal ASC"
+    )
+});
 
 /// ADR-0226 D10 · 증보 E2: the most references an agent may pick for one message.
 pub const MAX_PICKED_REFS: usize = 5;
 
 /// The ordinals of the `{{ref:N}}` markers (N = 1 ~ 5) **outside code**, in order (ADR-0226 증보 E1).
 ///
-/// Narrower than any renderer: a fenced block, a line indented as code and an inline backtick run hide
-/// their markers, and a fence or backtick run that never closes hides everything after it.
+/// Never wider than the shared renderer (`packages/momo-core/src/features/timeline/markdown.ts`, web and
+/// phone alike): a line is code when that parser's fences make it code (ported exactly — [`renderer_fence`])
+/// **or** when a wider rule does (a fence opened inside a quote or a list item, closed only by the same mark
+/// at least as long; a line indented four spaces), and a marker inside a line counts only when no backtick
+/// run before it could open a code span that closes after it ([`inline_markers`]).
 pub fn ref_markers(body: &str) -> Vec<i16> {
     let mut found = Vec::new();
-    let (mut fence, mut tick) = (None::<(u8, usize)>, None::<usize>);
+    let (mut renderer, mut wide) = (None::<char>, None::<(u8, usize)>);
     for line in body.split('\n') {
-        let lead = line.trim_start_matches([' ', '\t']);
-        if let Some((mark, open)) = fence {
-            // Closes only as a renderer closes it: at most three spaces in, the same mark, at least
-            // as long, nothing after.
-            let run = lead.bytes().take_while(|byte| *byte == mark).count();
-            let indent = &line[..line.len() - lead.len()];
-            if indent.len() <= 3
-                && !indent.contains('\t')
-                && run >= open
-                && lead[run..].trim().is_empty()
-            {
-                fence = None;
+        let fence_line = renderer_fence(line);
+        let in_renderer_code = match renderer {
+            Some(mark) => {
+                if fence_line == Some((mark, true)) {
+                    renderer = None;
+                }
+                true
             }
+            None => match fence_line {
+                Some((mark, _)) => {
+                    renderer = Some(mark);
+                    true
+                }
+                None => false,
+            },
+        };
+        let lead = line.trim_start_matches([' ', '\t']);
+        let in_wide_code = match wide {
+            Some((mark, open)) => {
+                let run = lead.bytes().take_while(|byte| *byte == mark).count();
+                let indent = &line[..line.len() - lead.len()];
+                if indent.len() <= 3
+                    && !indent.contains('\t')
+                    && run >= open
+                    && lead[run..].trim().is_empty()
+                {
+                    wide = None;
+                }
+                true
+            }
+            None => {
+                let opener = lead
+                    .trim_start_matches(|c: char| " \t>-*+.)".contains(c) || c.is_ascii_digit());
+                let mark = opener
+                    .bytes()
+                    .next()
+                    .filter(|byte| matches!(byte, b'`' | b'~'));
+                let run = mark.map_or(0, |mark| {
+                    opener.bytes().take_while(|byte| *byte == mark).count()
+                });
+                if let (Some(mark), true) = (mark, run >= 3) {
+                    wide = Some((mark, run));
+                }
+                wide.is_some()
+            }
+        };
+        if in_renderer_code || in_wide_code || line.starts_with("    ") || line.starts_with('\t') {
             continue;
         }
-        if tick.is_none() {
-            // Opens wider than a renderer: inside a quote or a list item too.
-            let opener =
-                lead.trim_start_matches(|c: char| " \t>-*+.)".contains(c) || c.is_ascii_digit());
-            if let Some(mark) = opener
-                .bytes()
-                .next()
-                .filter(|byte| matches!(byte, b'`' | b'~'))
-            {
-                let run = opener.bytes().take_while(|byte| *byte == mark).count();
-                if run >= 3 {
-                    fence = Some((mark, run));
-                    continue;
-                }
-            }
-            if line.starts_with("    ") || line.starts_with('\t') {
-                continue;
-            }
-        }
-        let bytes = line.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i] == b'`' {
-                let run = bytes[i..].iter().take_while(|byte| **byte == b'`').count();
-                tick = match tick {
-                    None => Some(run),
-                    Some(open) if open == run => None,
-                    open => open,
-                };
-                i += run;
-            } else if tick.is_none()
-                && bytes[i..].starts_with(b"{{ref:")
-                && matches!(bytes.get(i + 6), Some(b'1'..=b'5'))
-                && bytes[i + 7..].starts_with(b"}}")
-            {
-                found.push(i16::from(bytes[i + 6] - b'0'));
-                i += 9;
-            } else {
-                i += 1;
-            }
-        }
+        inline_markers(line, &mut found);
     }
     found
+}
+
+/// The shared parser's `FENCE` (`^\s{0,3}(`{3,}|~{3,})\s*([\w+-]*)\s*$`): the mark, and whether the info
+/// string is empty (only such a line closes a fence, whatever its length).
+fn renderer_fence(line: &str) -> Option<(char, bool)> {
+    let lead = line.trim_start_matches(char::is_whitespace);
+    if line[..line.len() - lead.len()].chars().count() > 3 {
+        return None;
+    }
+    let mark = lead
+        .chars()
+        .next()
+        .filter(|mark| matches!(mark, '`' | '~'))?;
+    let after = lead.trim_start_matches(mark);
+    if lead.len() - after.len() < 3 {
+        return None;
+    }
+    let info = after.trim();
+    info.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '-'))
+        .then_some((mark, info.is_empty()))
+}
+
+/// Markers on one non-code line. The shared parser opens a code span at a backtick run (or what is left of
+/// one) and closes it at the first equal run after it, whatever links or emphasis consume around it; so a
+/// marker counts only when no backtick before it could reach past it.
+fn inline_markers(line: &str, found: &mut Vec<i16>) {
+    let bytes = line.as_bytes();
+    let (mut i, mut reach) = (0, 0);
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let run = bytes[i..].iter().take_while(|byte| **byte == b'`').count();
+            for n in 1..=run {
+                if let Some(close) = line[i + run..].find(&"`".repeat(n)) {
+                    reach = reach.max(i + run + close + n);
+                }
+            }
+            i += run;
+        } else if i >= reach
+            && bytes[i..].starts_with(b"{{ref:")
+            && matches!(bytes.get(i + 6), Some(b'1'..=b'5'))
+            && bytes[i + 7..].starts_with(b"}}")
+        {
+            found.push(i16::from(bytes[i + 6] - b'0'));
+            i += 9;
+        } else {
+            i += 1;
+        }
+    }
 }
 
 /// ADR-0226 증보 E2: the markers outside code are exactly `ordinals` (ascending), each once — so a
@@ -531,14 +587,11 @@ pub fn ref_markers_pair(body: &str, ordinals: &[i16]) -> bool {
     markers == ordinals
 }
 
-/// [`RESOLVE_MESSAGE_REFS_SQL`]'s viewer CTEs (`viewer_ctx` · `visible_channel` · `visible_message`),
-/// cut from that one statement so a pick is judged by the same text that resolves it (D5).
+/// The pick check on the resolve statement's own viewer CTEs ([`REF_VIEWER_CTES`]), so a pick is
+/// judged by the same text that resolves it (D5).
 static PICKS_READABLE_SQL: LazyLock<String> = LazyLock::new(|| {
-    let (viewer_ctes, _) = RESOLVE_MESSAGE_REFS_SQL
-        .split_once(", visible_source AS (")
-        .expect("the resolve statement opens with its viewer CTEs");
     format!(
-        "{viewer_ctes} SELECT count(*) FROM unnest($5::text[], $6::uuid[]) AS p(kind, target_id) \
+        "{REF_VIEWER_CTES} SELECT count(*) FROM unnest($5::text[], $6::uuid[]) AS p(kind, target_id) \
           WHERE (p.kind = 'message' AND EXISTS (SELECT 1 FROM visible_message tm \
                   WHERE tm.id = p.target_id AND tm.state <> 'deleted' AND tm.deleted_at IS NULL)) \
              OR (p.kind = 'channel' AND EXISTS (SELECT 1 FROM visible_channel tc \
@@ -637,7 +690,7 @@ pub async fn resolve_message_refs_in_tx(
     }
     let unique: Vec<Uuid> = out.keys().copied().collect();
 
-    let rows = sqlx::query(RESOLVE_MESSAGE_REFS_SQL)
+    let rows = sqlx::query(RESOLVE_MESSAGE_REFS_SQL.as_str())
         .bind(workspace_id)
         .bind(viewer.member_id())
         .bind(viewer.kind_label())
@@ -848,9 +901,17 @@ mod tests {
             "```\n{{ref:1}}\n```",
             "~~~\n{{ref:1}}",
             "    {{ref:1}}",
-            "`안 닫힘 {{ref:1}}",
-            "``a`\n{{ref:1}}",
             "````\n```\n{{ref:1}}\n````",
+            // The shared parser opens a fence on the second line of each (r1 M1): a list item, a quote, a
+            // numbered item, an info string the parser refuses, and a reopened longer fence.
+            "- ```\n```\n{{ref:1}}",
+            "> ```\n```\n{{ref:1}}",
+            "1. ```\n```\n{{ref:1}}",
+            "```a`b\n```\n{{ref:1}}",
+            "````\n```\n````\n{{ref:1}}",
+            // …and an inline span it opens on what is left of a longer run.
+            "``a```b``{{ref:1}}``",
+            "[`a](https://x.test) `{{ref:1}}`",
             "```\n~~~\n{{ref:1}}\n```",
             "```\n    ```\n{{ref:1}}\n```",
             "> ```\n> {{ref:1}}\n> ```",
@@ -873,19 +934,26 @@ mod tests {
             pair("```\n코드\n```\n{{ref:1}}", &[1]),
             "after a closed fence"
         );
+        // What the shared parser shows as text is text here too.
         assert!(
-            pair("````\n```\n````\n{{ref:1}}", &[1]),
-            "after a longer fence closed"
+            pair("`안 닫힘 {{ref:1}}", &[1]),
+            "an unclosed backtick is literal"
+        );
+        assert!(
+            pair("``a`\n{{ref:1}}", &[1]),
+            "a code span never crosses a line"
         );
     }
 
     #[test]
     fn the_pick_check_judges_with_the_resolve_statements_own_viewer_ctes() {
-        let (ctes, _) = RESOLVE_MESSAGE_REFS_SQL
-            .split_once(", visible_source AS (")
-            .expect("split");
-        assert!(PICKS_READABLE_SQL.starts_with(ctes));
-        assert!(ctes.contains("visible_message AS NOT MATERIALIZED"));
+        assert!(PICKS_READABLE_SQL.starts_with(REF_VIEWER_CTES));
+        assert!(RESOLVE_MESSAGE_REFS_SQL.starts_with(REF_VIEWER_CTES));
+        assert_eq!(
+            REF_VIEWER_CTES.matches("FROM message ").count(),
+            1,
+            "the one message read is the shared visible_message CTE"
+        );
         assert!(!PICKS_READABLE_SQL.contains(';'));
         assert_eq!(
             PICKS_READABLE_SQL.matches("FROM message ").count()

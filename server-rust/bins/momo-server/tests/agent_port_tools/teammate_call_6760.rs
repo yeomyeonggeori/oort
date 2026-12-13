@@ -3159,3 +3159,176 @@ async fn seat_requests_7108_the_requester_reads_their_own_and_nobody_else_sees_t
     let (status, body) = get_json_6760(&client, &base, &px.owner_jwt, &own).await;
     assert_eq!((status, &body), (missing_status, &missing_body));
 }
+
+// ---- #7206 r1 H1: a teammate's job's picked references stay inside PX5 ① ----
+
+async fn message_id_by_body_7206(su: &PgPool, workspace: Uuid, body: &str) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM message WHERE workspace_id=$1 AND body=$2")
+        .bind(workspace)
+        .bind(body)
+        .fetch_one(su)
+        .await
+        .expect("message by body")
+}
+
+async fn count_7206(su: &PgPool, sql: &str, workspace: Uuid, id: Uuid) -> i64 {
+    sqlx::query_scalar(sql)
+        .bind(workspace)
+        .bind(id)
+        .fetch_one(su)
+        .await
+        .expect("count")
+}
+
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn px5_7206_a_teammate_jobs_refs_point_only_inside_the_called_channel_the_caller_reads() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let px = seed_px_6760(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+    let (b_note, a_note) = ("B-ONLY-7206-owner-note", "A-7206-shared-note");
+    say_2915(
+        &client,
+        &base,
+        &px.owner_jwt,
+        px.workspace,
+        px.channel_b,
+        b_note,
+    )
+    .await;
+    say_2915(
+        &client,
+        &base,
+        &px.teammate_jwt,
+        px.workspace,
+        px.channel_a,
+        a_note,
+    )
+    .await;
+    let ask = format!("@{} 정리해 줘", px.handle_name);
+    say_2915(
+        &client,
+        &base,
+        &px.teammate_jwt,
+        px.workspace,
+        px.channel_a,
+        &ask,
+    )
+    .await;
+    let (b_note, a_note) = (
+        message_id_by_body_7206(&su, px.workspace, b_note).await,
+        message_id_by_body_7206(&su, px.workspace, a_note).await,
+    );
+    let (status, started) = call(&client, &base, &px.bearer, "oort_job_start", json!({})).await;
+    assert_eq!(status, 200, "{started}");
+    let job = &structured(&started)["job"];
+    assert_eq!(job["work"]["invokerRelation"], "teammate", "{started}");
+    let handle = job["leaseHandle"].as_str().expect("handle").to_string();
+    let trigger = job["work"]["triggerMessageId"]
+        .as_str()
+        .expect("trigger")
+        .to_string();
+    let post = |refs: Value, channel: Uuid, root: Option<&str>, handle: &str| {
+        let arguments = json!({"channelId": channel, "clientMsgId": Uuid::new_v4(),
+            "body": "{{ref:1}} 봐요", "rootId": root, "leaseHandle": handle, "refs": refs});
+        call(&client, &base, &px.bearer, "oort_message_post", arguments)
+    };
+    let refused = || {
+        audit_count_6760(
+            &su,
+            px.workspace,
+            "agent.teammate_call.refused",
+            "guard",
+            "read",
+        )
+    };
+    let before = refused().await;
+    let messages_before: i64 = count_7206(
+        &su,
+        "SELECT count(*) FROM message WHERE workspace_id=$1 AND author_member_id=$2",
+        px.workspace,
+        px.agent,
+    )
+    .await;
+    let mut shapes = Vec::new();
+    for (name, kind, target) in [
+        (
+            "the owner's message in B (the agent reads it, the caller does not)",
+            "message",
+            b_note,
+        ),
+        ("channel B", "channel", px.channel_b),
+        ("a message that does not exist", "message", Uuid::new_v4()),
+    ] {
+        let refs = json!([{"kind": kind, "id": target}]);
+        let (_, answer) = post(refs, px.channel_a, Some(&trigger), &handle).await;
+        assert_eq!(error_code(&answer), -32602, "{name}: {answer}");
+        let mut shape = answer.clone();
+        shape.as_object_mut().expect("object").remove("id");
+        shapes.push((name, shape));
+    }
+    for (name, shape) in &shapes {
+        assert_eq!(shape, &shapes[0].1, "{name} answers like {}", shapes[0].0);
+    }
+    assert_eq!(refused().await, before + 3, "each refusal leaves one row");
+    let after: i64 = count_7206(
+        &su,
+        "SELECT count(*) FROM message WHERE workspace_id=$1 AND author_member_id=$2",
+        px.workspace,
+        px.agent,
+    )
+    .await;
+    assert_eq!(after, messages_before, "no message");
+    assert!(!audit_bodies_6760(&su, px.workspace)
+        .await
+        .contains("B-ONLY-7206"));
+    // (positive control) the caller's own channel: the pick lands.
+    let refs = json!([{"kind": "message", "id": a_note}]);
+    let (status, landed) = post(refs, px.channel_a, Some(&trigger), &handle).await;
+    assert_eq!(status, 200, "{landed}");
+    let posted =
+        Uuid::parse_str(structured(&landed)["messageId"].as_str().expect("id")).expect("uuid");
+    let rows = "SELECT count(*) FROM message_ref WHERE workspace_id=$1 AND message_id=$2 AND role='mention'";
+    assert_eq!(count_7206(&su, rows, px.workspace, posted).await, 1);
+    assert_eq!(refused().await, before + 3);
+
+    // (contrast) the owner's own job still points at B, as before.
+    let owner_ask = format!("@{} 주인의 일", px.handle_name);
+    say_2915(
+        &client,
+        &base,
+        &px.owner_jwt,
+        px.workspace,
+        px.channel_b,
+        &owner_ask,
+    )
+    .await;
+    let (status, claimed) = call(
+        &client,
+        &base,
+        &px.bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    let owner_handle = structured(&claimed)["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .find(|job| job["work"]["invokerRelation"] == "owner")
+        .and_then(|job| job["leaseHandle"].as_str())
+        .expect("the owner's job")
+        .to_string();
+    let refs = json!([{"kind": "message", "id": b_note}]);
+    let (status, owner_post) = post(refs, px.channel_b, None, &owner_handle).await;
+    assert_eq!(status, 200, "{owner_post}");
+    assert_eq!(
+        refused().await,
+        before + 3,
+        "the owner's job leaves no refusal row"
+    );
+}
