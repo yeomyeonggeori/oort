@@ -177,9 +177,6 @@ pub struct SessionSettings {
     /// How long a bridged permission request waits for its owner
     /// ([`DEFAULT_PERMISSION_WAIT`]).
     pub permission_wait: Duration,
-    /// ADR-0188 §8.14 X7 3: the Grok Build pin. The product passes
-    /// [`policy::GROK_PIN`]; empty, every `grok` spawn is refused.
-    pub grok_pin: Option<policy::MeasuredPin>,
 }
 
 /// Most instructions one session keeps queued behind its running turn
@@ -391,8 +388,8 @@ impl SessionManager {
             .ok_or(Refusal::ToolNotAllowlisted)?;
         // ADR-0188 §8.14 X7 3: a kind without its measured pin opens no
         // session, and a pinned kind runs its pinned line only (X2).
-        let expect = entry.adapter.expect(self.settings.grok_pin)?;
-        policy::check_pinned_args(entry.adapter, &entry.args, self.settings.grok_pin)?;
+        let expect = entry.adapter.expect()?;
+        policy::check_pinned_args(entry.adapter, &entry.args)?;
         // (3) The allowed folder, resolved at every spawn. A new task names
         // the folder the owner signed, by the opaque id this host issued; it
         // is resolved here and nowhere else, and never falls back to the
@@ -470,7 +467,6 @@ impl SessionManager {
             self.settings.parent_env.clone(),
             &codex,
             claude_config_dir,
-            self.settings.grok_pin,
         )?;
         let mut conn = AcpConnection::spawn(&spec).map_err(|error| {
             tracing::warn!(tool, error = %error, "agent launch failed");

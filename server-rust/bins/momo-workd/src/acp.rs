@@ -38,16 +38,62 @@ pub const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 /// JSON-RPC "method not found".
 pub const METHOD_NOT_FOUND: i64 = -32601;
 
-/// How to start one agent adapter. Built only by `policy::launch_spec`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// How to start one agent adapter. Built only by `policy::launch_spec` (its
+/// gate, ADR-0188 §8.14 X7 3), and read-only after that — nothing outside
+/// can change the line it runs or copy it onto another:
+///
+/// ```compile_fail,E0616
+/// fn widen(spec: &mut momo_workd::acp::LaunchSpec) { spec.args.push("--always-approve".into()); }
+/// ```
+/// ```compile_fail,E0599
+/// fn twice(spec: momo_workd::acp::LaunchSpec) { let _ = spec.clone(); }
+/// ```
+/// ```
+/// fn read(spec: &momo_workd::acp::LaunchSpec) -> usize { spec.args().len() + spec.env().len() }
+/// ```
+#[derive(Debug, PartialEq, Eq)]
 pub struct LaunchSpec {
-    pub program: PathBuf,
-    pub args: Vec<String>,
+    program: PathBuf,
+    args: Vec<String>, // read through `args()`; never written after the gate
     /// The complete child environment (the parent's is cleared first).
-    pub env: Vec<(String, String)>,
-    pub cwd: PathBuf,
-    /// Made only by `policy::launch_spec` (ADR-0188 §8.14 X7 3).
-    pub gate: crate::policy::LaunchGate,
+    env: Vec<(String, String)>,
+    cwd: PathBuf,
+    _gate: crate::policy::LaunchGate,
+}
+
+impl LaunchSpec {
+    /// Only `policy::launch_spec` holds a gate to pass here.
+    pub(crate) fn new(
+        program: PathBuf,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+        cwd: PathBuf,
+        gate: crate::policy::LaunchGate,
+    ) -> Self {
+        Self {
+            program,
+            args,
+            env,
+            cwd,
+            _gate: gate,
+        }
+    }
+
+    pub fn program(&self) -> &std::path::Path {
+        &self.program
+    }
+
+    pub fn args(&self) -> &[String] {
+        &self.args
+    }
+
+    pub fn env(&self) -> &[(String, String)] {
+        &self.env
+    }
+
+    pub fn cwd(&self) -> &std::path::Path {
+        &self.cwd
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

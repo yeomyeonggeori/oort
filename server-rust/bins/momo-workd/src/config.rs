@@ -307,12 +307,6 @@ impl WorkdConfig {
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
-        self.validate_with(policy::GROK_PIN)
-    }
-
-    /// [`Self::validate`] against a given Grok pin (the product's is
-    /// [`policy::GROK_PIN`]; tests fill one).
-    pub fn validate_with(&self, grok: Option<policy::MeasuredPin>) -> Result<(), ConfigError> {
         let invalid = |message: String| Err(ConfigError::Invalid(message));
         validate_server_url(&self.server_url).map_err(ConfigError::Invalid)?;
         let name_length = self.display_name.trim().chars().count();
@@ -365,7 +359,7 @@ impl WorkdConfig {
                 ));
             }
             // ADR-0188 §8.14 X2: a pinned kind's line is its pin, byte for byte.
-            if policy::check_pinned_args(entry.adapter, &entry.args, grok).is_err() {
+            if policy::check_pinned_args(entry.adapter, &entry.args).is_err() {
                 return invalid(format!(
                     "tools.{key}.args is not the measured line of its tool (ADR-0188 §8.14 X2)"
                 ));
@@ -640,21 +634,20 @@ mod tests {
         let mut config = parse(value.clone()).expect("a grok entry is read");
         assert_eq!(config.tools["grok"].adapter, AdapterKind::Grok);
         // With a pin: only its line, byte for byte.
-        let pin = Some(policy::MeasuredPin {
-            agent_name: "grok-test",
-            versions: &["1"],
-            args: &["agent", "--no-leader", "stdio"],
-            fixed_mode: "ask",
-        });
-        assert!(config.validate_with(pin).is_ok());
+        // A test pin for this thread; the product reads `policy::GROK_PIN`.
+        let line = &["agent", "--no-leader", "stdio"];
+        let pin = policy::MeasuredPin::for_tests("grok-test", &["1"], line, "ask");
+        policy::set_test_grok_pin(Some(pin));
+        assert!(config.validate().is_ok());
         for line in [
             "agent --debug-file /x --no-leader stdio",
             "agent stdio --no-leader",
         ] {
             config.tools.get_mut("grok").unwrap().args =
                 line.split(' ').map(String::from).collect();
-            assert!(config.validate_with(pin).is_err(), "{line}");
+            assert!(config.validate().is_err(), "{line}");
         }
+        policy::set_test_grok_pin(None);
         // The kinds are closed: one not admitted yet does not parse.
         let mut other = value.clone();
         other["tools"]["grok"]["adapter"] = "antigravity".into();

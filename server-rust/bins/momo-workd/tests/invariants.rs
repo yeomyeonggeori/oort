@@ -412,17 +412,15 @@ fn harness_pinned(
             .with_owner_home(Some(owner_home.clone())),
         state_folder: dir.join("state"),
         folders: Some(folders.clone()),
-        grok_pin: pin_line.map(|line| {
-            let record: &'static str = Box::leak(record.display().to_string().into_boxed_str());
-            let args: Vec<&'static str> = ["--record", record].into_iter().chain(line).collect();
-            MeasuredPin {
-                agent_name: "grok-test",
-                versions: &["1.0.13"],
-                args: args.leak(),
-                fixed_mode: "plan",
-            }
-        }),
     };
+    // The launch gate reads the build's own pin; a test build can only set one
+    // for this thread (`#[tokio::test]` runs the whole session on it). Every
+    // harness sets it, so an earlier harness's pin never carries over.
+    momo_workd::policy::set_test_grok_pin(pin_line.map(|line| {
+        let record: &'static str = Box::leak(record.display().to_string().into_boxed_str());
+        let args: Vec<&'static str> = ["--record", record].into_iter().chain(line).collect();
+        MeasuredPin::for_tests("grok-test", &["1.0.13"], args.leak(), "plan")
+    }));
     let owner = Uuid::new_v4();
     let workspace = Uuid::new_v4();
     let codex = settings.codex.clone();
