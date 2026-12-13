@@ -279,6 +279,10 @@ pub struct AppState {
     /// references across projections, realtime frames, history/replies reads, and batch resolve
     /// (every requested id gets an empty list), while origin recording and audit rows continue.
     pub message_refs_enabled: bool,
+    /// ADR-0226 증보 E2 (#7206) — the operator's switch for agent-picked references
+    /// (`MOMO_MESSAGE_REF_PICKS_ENABLED`, default on). Off, `oort_message_post.refs` is the closed
+    /// input's refusal and a body's `{{ref:N}}` text is taken as it always was.
+    pub message_ref_picks_enabled: bool,
     /// ADR-0229 D3 (#6499) — the operator's switch for work-item departure handoff notifications
     /// (`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED`, **off by default**). While off, new
     /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
@@ -513,6 +517,7 @@ impl AppState {
             login_by_workspace_name: true,
             attachment_list_enabled: true,
             message_refs_enabled: true,
+            message_ref_picks_enabled: true,
             work_item_handoff_notifications_enabled: false,
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
@@ -958,6 +963,12 @@ impl AppState {
     /// Set the structured message reference display switch (ADR-0226 D10). Default: on.
     pub fn with_message_refs_enabled(mut self, enabled: bool) -> Self {
         self.message_refs_enabled = enabled;
+        self
+    }
+
+    /// Set the agent-picked reference write switch (ADR-0226 증보 E2, #7206). Default: on.
+    pub fn with_message_ref_picks_enabled(mut self, enabled: bool) -> Self {
+        self.message_ref_picks_enabled = enabled;
         self
     }
 

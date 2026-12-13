@@ -578,14 +578,16 @@ pub struct QuotedMessageDto {
 }
 
 /// The non-sensitive placeholder of one structured reference attached to a message
-/// (ADR-0226 D5, #6366). Carries only `id`, `role`, and `kind` — never a target id,
-/// display name, channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
+/// (ADR-0226 D5, #6366). Carries only `id`, `role`, `kind` and `ordinal` (증보 E3: 0 is the
+/// origin row, 1 ~ 5 the `{{ref:N}}` a picked row answers) — never a target id, display name,
+/// channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRefStubDto {
     pub id: String,
     pub role: &'static str,
     pub kind: &'static str,
+    pub ordinal: i16,
 }
 
 /// One viewer-resolved structured message reference (ADR-0226 D5, #6366).

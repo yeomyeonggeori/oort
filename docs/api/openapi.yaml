@@ -33190,7 +33190,7 @@ components:
     MessageRefStub:
       type: object
       additionalProperties: false
-      required: [id, role, kind]
+      required: [id, role, kind, ordinal]
       description: >
         Non-sensitive placeholder for a structured message reference (ADR-0226 D5, #6366). Carries
         no target id, name, excerpt, timestamp, or requester id.
@@ -33204,6 +33204,14 @@ components:
         kind:
           type: string
           enum: [message, channel]
+        ordinal:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: >
+            ADR-0226 증보 E3 (#7206). 0 is the origin row; 1 ~ 5 is the picked reference that a
+            `{{ref:N}}` marker outside code in an agent's body answers. A number with no meaning
+            outside its message.
 
     ResolvedMessageRef:
       type: object

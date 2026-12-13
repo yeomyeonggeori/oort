@@ -29,6 +29,7 @@
 //! identical to every other hidden case.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
@@ -96,14 +97,16 @@ impl MessageRefKind {
 
 /// The non-sensitive placeholder attached to message projections and realtime frames (ADR-0226 D5).
 ///
-/// Carries only the reference row id, role, and kind — structurally incapable of holding a target
-/// id, display name, channel name, excerpt, timestamp, or `on_behalf_of_member_id` (I1 ②).
+/// Carries only the reference row id, role, kind and ordinal (ADR-0226 증보 E3 — 0 is the origin row,
+/// 1 ~ 5 the `{{ref:N}}` a picked row answers) — structurally incapable of holding a target id, display
+/// name, channel name, excerpt, timestamp, or `on_behalf_of_member_id` (I1 ②).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageRefStub {
     pub id: Uuid,
     pub role: MessageRefRole,
     pub kind: MessageRefKind,
+    pub ordinal: i16,
 }
 
 /// Visibility outcome of one resolved reference row for a specific viewer (ADR-0226 D5).
@@ -141,6 +144,7 @@ impl ResolvedMessageRefState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedMessageRef {
     pub id: Uuid,
+    pub ordinal: i16,
     pub role: MessageRefRole,
     pub kind: MessageRefKind,
     pub state: ResolvedMessageRefState,
@@ -172,6 +176,7 @@ impl ResolvedMessageRef {
             id: self.id,
             role: self.role,
             kind: self.kind,
+            ordinal: self.ordinal,
         }
     }
 }
@@ -253,7 +258,7 @@ pub async fn list_message_ref_stubs_in_tx(
     unique.sort_unstable();
     unique.dedup();
     let rows = sqlx::query(
-        "SELECT message_id, id, role, kind \
+        "SELECT message_id, id, role, kind, ordinal \
            FROM message_ref \
           WHERE workspace_id = $1 \
             AND message_id = ANY($2::uuid[]) \
@@ -268,6 +273,7 @@ pub async fn list_message_ref_stubs_in_tx(
         let id: Uuid = row.try_get("id")?;
         let role_raw: String = row.try_get("role")?;
         let kind_raw: String = row.try_get("kind")?;
+        let ordinal: i16 = row.try_get("ordinal")?;
         let role = MessageRefRole::from_db_label(&role_raw).ok_or_else(|| {
             DbError::from(sqlx::Error::Decode(
                 format!("unknown message_ref.role '{role_raw}'").into(),
@@ -278,9 +284,12 @@ pub async fn list_message_ref_stubs_in_tx(
                 format!("unknown message_ref.kind '{kind_raw}'").into(),
             ))
         })?;
-        out.entry(message_id)
-            .or_default()
-            .push(MessageRefStub { id, role, kind });
+        out.entry(message_id).or_default().push(MessageRefStub {
+            id,
+            role,
+            kind,
+            ordinal,
+        });
     }
     Ok(out)
 }
@@ -360,6 +369,7 @@ visible_source AS ( \
 ) \
 SELECT r.message_id, \
        r.id AS ref_id, \
+       r.ordinal, \
        r.role, \
        r.kind, \
        CASE WHEN vs.viewer_is_guest THEN NULL ELSE r.on_behalf_of_member_id END AS on_behalf_of_member_id, \
@@ -442,6 +452,169 @@ SELECT r.message_id, \
    AND tc.channel_id = r.target_id \
  ORDER BY r.message_id, r.ordinal ASC";
 
+/// ADR-0226 D10 · 증보 E2: the most references an agent may pick for one message.
+pub const MAX_PICKED_REFS: usize = 5;
+
+/// The ordinals of the `{{ref:N}}` markers (N = 1 ~ 5) **outside code**, in order (ADR-0226 증보 E1).
+///
+/// Narrower than any renderer: a fenced block, a line indented as code and an inline backtick run hide
+/// their markers, and a fence or backtick run that never closes hides everything after it.
+pub fn ref_markers(body: &str) -> Vec<i16> {
+    let mut found = Vec::new();
+    let (mut fence, mut tick) = (None::<(u8, usize)>, None::<usize>);
+    for line in body.split('\n') {
+        let lead = line.trim_start_matches([' ', '\t']);
+        if let Some((mark, open)) = fence {
+            // Closes only as a renderer closes it: at most three spaces in, the same mark, at least
+            // as long, nothing after.
+            let run = lead.bytes().take_while(|byte| *byte == mark).count();
+            let indent = &line[..line.len() - lead.len()];
+            if indent.len() <= 3
+                && !indent.contains('\t')
+                && run >= open
+                && lead[run..].trim().is_empty()
+            {
+                fence = None;
+            }
+            continue;
+        }
+        if tick.is_none() {
+            // Opens wider than a renderer: inside a quote or a list item too.
+            let opener =
+                lead.trim_start_matches(|c: char| " \t>-*+.)".contains(c) || c.is_ascii_digit());
+            if let Some(mark) = opener
+                .bytes()
+                .next()
+                .filter(|byte| matches!(byte, b'`' | b'~'))
+            {
+                let run = opener.bytes().take_while(|byte| *byte == mark).count();
+                if run >= 3 {
+                    fence = Some((mark, run));
+                    continue;
+                }
+            }
+            if line.starts_with("    ") || line.starts_with('\t') {
+                continue;
+            }
+        }
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'`' {
+                let run = bytes[i..].iter().take_while(|byte| **byte == b'`').count();
+                tick = match tick {
+                    None => Some(run),
+                    Some(open) if open == run => None,
+                    open => open,
+                };
+                i += run;
+            } else if tick.is_none()
+                && bytes[i..].starts_with(b"{{ref:")
+                && matches!(bytes.get(i + 6), Some(b'1'..=b'5'))
+                && bytes[i + 7..].starts_with(b"}}")
+            {
+                found.push(i16::from(bytes[i + 6] - b'0'));
+                i += 9;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    found
+}
+
+/// ADR-0226 증보 E2: the markers outside code are exactly `ordinals` (ascending), each once — so a
+/// marker with no row, a row with no marker, a repeated N and a marker only inside code all fail.
+pub fn ref_markers_pair(body: &str, ordinals: &[i16]) -> bool {
+    let mut markers = ref_markers(body);
+    markers.sort_unstable();
+    markers == ordinals
+}
+
+/// [`RESOLVE_MESSAGE_REFS_SQL`]'s viewer CTEs (`viewer_ctx` · `visible_channel` · `visible_message`),
+/// cut from that one statement so a pick is judged by the same text that resolves it (D5).
+static PICKS_READABLE_SQL: LazyLock<String> = LazyLock::new(|| {
+    let (viewer_ctes, _) = RESOLVE_MESSAGE_REFS_SQL
+        .split_once(", visible_source AS (")
+        .expect("the resolve statement opens with its viewer CTEs");
+    format!(
+        "{viewer_ctes} SELECT count(*) FROM unnest($5::text[], $6::uuid[]) AS p(kind, target_id) \
+          WHERE (p.kind = 'message' AND EXISTS (SELECT 1 FROM visible_message tm \
+                  WHERE tm.id = p.target_id AND tm.state <> 'deleted' AND tm.deleted_at IS NULL)) \
+             OR (p.kind = 'channel' AND EXISTS (SELECT 1 FROM visible_channel tc \
+                  WHERE tc.channel_id = p.target_id))"
+    )
+});
+
+/// ADR-0226 D4: can `viewer` read every picked target right now? One statement and one answer for
+/// unreadable, missing, foreign, deleted and below-floor targets alike.
+pub async fn picked_refs_readable_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: RefViewer<'_>,
+    picks: &[(MessageRefKind, Uuid)],
+) -> Result<bool, DbError> {
+    let kinds: Vec<&str> = picks.iter().map(|(kind, _)| kind.as_db_label()).collect();
+    let targets: Vec<Uuid> = picks.iter().map(|(_, target)| *target).collect();
+    let readable: i64 = sqlx::query_scalar(PICKS_READABLE_SQL.as_str())
+        .bind(workspace_id)
+        .bind(viewer.member_id())
+        .bind(viewer.kind_label())
+        .bind(viewer.approved_channel_ids())
+        .bind(&kinds)
+        .bind(&targets)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(readable == picks.len() as i64)
+}
+
+/// ADR-0226 D4 · 증보 E2: append the picked rows of a just-sent message as ordinals 1 ~ n, in the
+/// send's own transaction. Callers have already paired the markers and judged readability.
+pub async fn insert_picked_refs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    picks: &[(MessageRefKind, Uuid)],
+) -> Result<Vec<MessageRefStub>, DbError> {
+    let mut stubs = Vec::with_capacity(picks.len());
+    for (ordinal, (kind, target_id)) in (1_i16..).zip(picks) {
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO message_ref (workspace_id, message_id, ordinal, role, kind, target_id) \
+             VALUES ($1, $2, $3, 'mention', $4, $5) RETURNING id",
+        )
+        .bind(workspace_id)
+        .bind(message_id)
+        .bind(ordinal)
+        .bind(kind.as_db_label())
+        .bind(target_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        stubs.push(MessageRefStub {
+            id,
+            role: MessageRefRole::Mention,
+            kind: *kind,
+            ordinal,
+        });
+    }
+    Ok(stubs)
+}
+
+/// The ordinals of a message's picked rows, ascending — what an agent's edit must keep (증보 E2).
+pub async fn picked_ref_ordinals_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+) -> Result<Vec<i16>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT ordinal FROM message_ref \
+          WHERE workspace_id = $1 AND message_id = $2 AND role = 'mention' ORDER BY ordinal",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
 /// Resolve all references carried by `message_ids` for `viewer`, inside a tenant transaction whose
 /// viewer GUC is already bound.
 ///
@@ -478,6 +651,7 @@ pub async fn resolve_message_refs_in_tx(
         let ref_id: Uuid = row.try_get("ref_id")?;
         let role_raw: String = row.try_get("role")?;
         let kind_raw: String = row.try_get("kind")?;
+        let ordinal: i16 = row.try_get("ordinal")?;
         let state_raw: String = row.try_get("state")?;
 
         let role = MessageRefRole::from_db_label(&role_raw).ok_or_else(|| {
@@ -518,6 +692,7 @@ pub async fn resolve_message_refs_in_tx(
         let resolved = match state {
             ResolvedMessageRefState::Hidden => ResolvedMessageRef {
                 id: ref_id,
+                ordinal,
                 role,
                 kind,
                 state,
@@ -533,6 +708,7 @@ pub async fn resolve_message_refs_in_tx(
             },
             ResolvedMessageRefState::Deleted => ResolvedMessageRef {
                 id: ref_id,
+                ordinal,
                 role,
                 kind,
                 state,
@@ -551,6 +727,7 @@ pub async fn resolve_message_refs_in_tx(
                     target_message_type.and_then(|mt| make_ref_excerpt(mt, target_body.as_deref()));
                 ResolvedMessageRef {
                     id: ref_id,
+                    ordinal,
                     role,
                     kind,
                     state,
@@ -614,17 +791,19 @@ mod tests {
     }
 
     #[test]
-    fn stub_serializes_only_id_role_and_kind() {
+    fn stub_serializes_only_id_role_kind_and_ordinal() {
         let stub = MessageRefStub {
             id: Uuid::from_u128(7),
             role: MessageRefRole::Origin,
             kind: MessageRefKind::Message,
+            ordinal: 0,
         };
         let json = serde_json::to_value(stub).expect("serialize");
         let obj = json.as_object().expect("object");
         let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, vec!["id", "kind", "role"]);
+        assert_eq!(keys, vec!["id", "kind", "ordinal", "role"]);
+        assert_eq!(obj["ordinal"], 0);
         assert_eq!(obj["role"], "origin");
         assert_eq!(obj["kind"], "message");
     }
@@ -652,5 +831,67 @@ mod tests {
         assert!(RESOLVE_MESSAGE_REFS_SQL.contains("ms.channel_id = ANY($4::uuid[])"));
         assert!(RESOLVE_MESSAGE_REFS_SQL.contains("JOIN visible_message src"));
         assert!(RESOLVE_MESSAGE_REFS_SQL.contains("LEFT JOIN visible_message tm"));
+    }
+
+    #[test]
+    fn markers_pair_only_outside_code_once_each() {
+        let pair = |body: &str, ordinals: &[i16]| ref_markers_pair(body, ordinals);
+        assert!(pair("{{ref:1}} 보고 {{ref:2}}", &[1, 2]));
+        assert!(pair("{{ref:2}} 먼저, 그다음 {{ref:1}}", &[1, 2]));
+        assert!(pair("표시 없는 글", &[]));
+        assert!(!pair("{{ref:1}}", &[1, 2]), "a row with no marker");
+        assert!(!pair("{{ref:1}} {{ref:2}}", &[1]), "a marker with no row");
+        assert!(!pair("{{ref:1}} {{ref:1}}", &[1]), "the same N twice");
+        assert!(!pair("{{ref:1}}", &[]), "a marker without refs");
+        for code in [
+            "`{{ref:1}}`",
+            "```\n{{ref:1}}\n```",
+            "~~~\n{{ref:1}}",
+            "    {{ref:1}}",
+            "`안 닫힘 {{ref:1}}",
+            "``a`\n{{ref:1}}",
+            "````\n```\n{{ref:1}}\n````",
+            "```\n~~~\n{{ref:1}}\n```",
+            "```\n    ```\n{{ref:1}}\n```",
+            "> ```\n> {{ref:1}}\n> ```",
+            "- ```\n  {{ref:1}}",
+        ] {
+            assert!(!pair(code, &[1]), "inside code: {code:?}");
+            assert!(pair(code, &[]), "inside code is plain text: {code:?}");
+        }
+        for plain in [
+            "{{ ref:1 }}",
+            "{{REF:1}}",
+            "{{ref:01}}",
+            "{{ref:6}}",
+            "{{ref:0}}",
+        ] {
+            assert!(ref_markers(plain).is_empty(), "not a marker: {plain:?}");
+        }
+        assert!(pair("`{{ref:1}}` 그리고 {{ref:1}}", &[1]));
+        assert!(
+            pair("```\n코드\n```\n{{ref:1}}", &[1]),
+            "after a closed fence"
+        );
+        assert!(
+            pair("````\n```\n````\n{{ref:1}}", &[1]),
+            "after a longer fence closed"
+        );
+    }
+
+    #[test]
+    fn the_pick_check_judges_with_the_resolve_statements_own_viewer_ctes() {
+        let (ctes, _) = RESOLVE_MESSAGE_REFS_SQL
+            .split_once(", visible_source AS (")
+            .expect("split");
+        assert!(PICKS_READABLE_SQL.starts_with(ctes));
+        assert!(ctes.contains("visible_message AS NOT MATERIALIZED"));
+        assert!(!PICKS_READABLE_SQL.contains(';'));
+        assert_eq!(
+            PICKS_READABLE_SQL.matches("FROM message ").count()
+                + PICKS_READABLE_SQL.matches("JOIN message ").count(),
+            1,
+            "the pick check reads message only through visible_message"
+        );
     }
 }

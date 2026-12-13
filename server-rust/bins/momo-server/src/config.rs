@@ -1327,6 +1327,13 @@ pub fn message_refs_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_MESSAGE_REFS_ENABLED").as_deref())
 }
 
+/// ADR-0226 증보 E2 (#7206) — read the agent-picked reference write switch
+/// (`MOMO_MESSAGE_REF_PICKS_ENABLED`), spelled like the display switch: unset or blank = on (the owner's
+/// default), an exact `true` = on, anything else = off. Read once at start-up.
+pub fn message_ref_picks_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_MESSAGE_REF_PICKS_ENABLED").as_deref())
+}
+
 /// Environment variable controlling work-item handoff notifications on workspace departure
 /// (#6499, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV: &str =
