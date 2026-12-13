@@ -832,6 +832,14 @@ impl World {
         (status, text)
     }
 
+    async fn sent_post(&self, bearer: &str, ws: Uuid, body: Value) -> (u16, String) {
+        let url = format!("{}/v1/workspaces/{ws}/message-refs/sent-places", self.base);
+        let resp = self.http.post(url).bearer_auth(bearer).json(&body).send();
+        let resp = resp.await.expect("sent-places post");
+        let status = resp.status().as_u16();
+        (status, resp.text().await.unwrap_or_default())
+    }
+
     async fn mint_narrow_token(&self, bearer: &str, path: &str) -> String {
         let resp = self
             .http
@@ -2026,6 +2034,8 @@ async fn only_full_person_session_receives_resolved_refs_and_narrow_doors_are_re
     ] {
         let (status, text) = w.resolve_post(bearer, ws, resolve_body.clone()).await;
         assert_eq!(status, 403, "{label} must be 403 on resolve: {text}");
+        let (status, text) = w.sent_post(bearer, ws, resolve_body.clone()).await;
+        assert_eq!(status, 403, "{label} must be 403 on sent-places: {text}");
     }
 
     // Signed work host (`MomoHost`) -> 401 on resolve.
@@ -2362,6 +2372,11 @@ async fn resolve_batch_cap_closed_body_and_rate_limit_429() {
         third.headers().get("retry-after").is_some(),
         "429 carries Retry-After"
     );
+    // ADR-0226 증보 E5 (#7207): 「보낸 곳」 spends the same budget — spent by resolve, it is 429 too.
+    let (status, text) = w
+        .sent_post(&alice.jwt, ws, json!({ "messageIds": [Uuid::new_v4()] }))
+        .await;
+    assert_eq!(status, 429, "sent-places shares the resolve budget: {text}");
 }
 
 /// D10: turning `MOMO_MESSAGE_REFS_ENABLED` off hides stubs and resolved refs on realtime,
@@ -2675,4 +2690,159 @@ async fn non_rest_app_edit_path_carries_ref_stubs_and_respects_display_switch() 
         "switch off must omit refs on non-REST edit frame: {}",
         edited_off[0]
     );
+}
+
+/// ADR-0226 증보 E5 · I11 (#7207): 「보낸 곳」 answers one empty value for every asked message the
+/// viewer cannot read — judged by resolve's own `visible_source`, so a live asked message below the
+/// 1:1 leave floor stays empty — and for one nothing was sent from or only a `mention` row points
+/// at. Each sent message is resolved for the viewer; a hidden place is the state word alone, sorts
+/// after the visible ones, and still counts in `more`.
+#[tokio::test]
+#[ignore = "needs a dedicated real Postgres"]
+async fn sent_places_answer_alike_resolve_for_the_viewer_and_read_origin_rows_only() {
+    let w = World::new(RateLimitConfig::default(), true).await;
+    let ws = w.workspace("e5sent").await;
+    let ws_b = w.workspace("e5sentb").await;
+    let alice = w.human(ws, "person-a", "owner").await;
+    let bob = w.human(ws, "person-b", "member").await;
+    let carol = w.human(ws_b, "person-c", "owner").await;
+    let ask = w.channel(ws, "public", Some("e5-ask"), true).await;
+    let open = w.channel(ws, "public", Some("e5-open"), true).await;
+    let secret = w
+        .channel(ws, "private", Some("e5-secret-room"), false)
+        .await;
+    let dm = w.channel(ws, "dm", None, false).await;
+    let foreign = w.channel(ws_b, "public", None, true).await;
+    for (ch, m) in [
+        (ask, alice.id),
+        (open, alice.id),
+        (secret, alice.id),
+        (dm, alice.id),
+    ] {
+        w.join(ws, ch, m).await;
+    }
+    for ch in [ask, open, dm] {
+        w.join(ws, ch, bob.id).await;
+    }
+    w.join(ws_b, foreign, carol.id).await;
+    let agent = w.hosted_agent(ws, alice.id, &[ask], "bot-e5").await;
+    let run = w.seed_run(ws, ask, agent.id, alice.id).await;
+    let (asked, _, _) = w.say(&alice.jwt, ws, ask, "please post", None).await;
+    let (asked_two, _, _) = w.say(&alice.jwt, ws, ask, "post twice", None).await;
+    let mut hidden_bytes = vec![secret.to_string(), "E5-SECRET-SENT".to_string()];
+    let mut sent = Vec::new();
+    for (ch, to, body) in [
+        (secret, asked, "E5-SECRET-SENT one"),
+        (open, asked, "보낸 글 하나"),
+        (open, asked, "곧 지울 글"),
+        (secret, asked_two, "E5-SECRET-SENT two"),
+        (secret, asked, "E5-SECRET-SENT three"),
+        (open, asked, "보낸 글 둘"),
+        (open, asked_two, "보낸 글 셋"),
+    ] {
+        let (id, seq, _) = w.say(&alice.jwt, ws, ch, body, None).await;
+        let ref_id = w
+            .insert_origin_ref(ws, id, "message", to, run, alice.id)
+            .await;
+        if ch == secret {
+            hidden_bytes.extend([id.to_string(), ref_id.to_string()]);
+        }
+        sent.push((id, seq));
+    }
+    w.delete_msg(&alice.jwt, ws, sent[2].0).await;
+
+    // Bob: visible places by send time, then hidden ones; three shown, the rest in `more`.
+    let (status, text) = w
+        .sent_post(&bob.jwt, ws, json!({ "messageIds": [asked, asked_two] }))
+        .await;
+    assert_eq!(status, 200, "{text}");
+    for needle in &hidden_bytes {
+        assert!(
+            !text.contains(needle.as_str()),
+            "hidden place leaked {needle}: {text}"
+        );
+    }
+    let body: Value = serde_json::from_str(&text).expect("json");
+    let one = &body["sent"][asked.to_string()];
+    assert_eq!(
+        one["more"], 2,
+        "two hidden places beyond the three shown: {one}"
+    );
+    assert_eq!(one["places"][0]["state"], "ready");
+    assert_eq!(one["places"][0]["messageId"], sent[1].0.to_string());
+    assert_eq!(one["places"][0]["seq"], sent[1].1);
+    assert_eq!(one["places"][0]["channelId"], open.to_string());
+    assert_eq!(one["places"][0]["authorMemberId"], alice.id.to_string());
+    assert_eq!(one["places"][0]["excerpt"], "보낸 글 하나");
+    assert!(one["places"][0]["createdAtMs"].as_i64().is_some());
+    assert_eq!(
+        one["places"][1],
+        json!({ "state": "deleted", "channelId": open.to_string() })
+    );
+    assert_eq!(one["places"][2]["messageId"], sent[5].0.to_string());
+    let two = &body["sent"][asked_two.to_string()];
+    assert_eq!(
+        two["places"][0]["messageId"],
+        sent[6].0.to_string(),
+        "{two}"
+    );
+    assert_eq!(
+        two["places"][1],
+        json!({ "state": "hidden" }),
+        "hidden sorts last: {two}"
+    );
+    assert_eq!(two["more"], 0);
+
+    // Positive control: alice can read the private room, so her first place is the earliest send.
+    let (_, text) = w
+        .sent_post(&alice.jwt, ws, json!({ "messageIds": [asked] }))
+        .await;
+    let mine: Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(
+        mine["sent"][asked.to_string()]["places"][0]["messageId"],
+        sent[0].0.to_string()
+    );
+    assert_eq!(mine["sent"][asked.to_string()]["more"], 2);
+
+    // Asked messages bob cannot read, or that nothing was sent from, all answer the same bytes.
+    let (in_secret, _, _) = w.say(&alice.jwt, ws, secret, "asked in secret", None).await;
+    let (in_dm, dm_seq, _) = w.say(&alice.jwt, ws, dm, "asked in dm", None).await;
+    let (deleted, _, _) = w.say(&alice.jwt, ws, ask, "asked then deleted", None).await;
+    let (only_mention, _, _) = w.say(&alice.jwt, ws, ask, "only mentioned", None).await;
+    let (never, _, _) = w.say(&alice.jwt, ws, ask, "nothing sent", None).await;
+    let (in_foreign, _, _) = w
+        .say(&carol.jwt, ws_b, foreign, "other workspace", None)
+        .await;
+    for to in [in_secret, in_dm, deleted] {
+        let (id, _, _) = w.say(&alice.jwt, ws, open, "sent on request", None).await;
+        w.insert_origin_ref(ws, id, "message", to, run, alice.id)
+            .await;
+    }
+    w.insert_mention_ref(ws, sent[1].0, 1, "message", only_mention)
+        .await;
+    w.delete_msg(&alice.jwt, ws, deleted).await;
+    w.dm_leave(&bob.jwt, ws, dm, dm_seq).await;
+    let (_, text) = w
+        .sent_post(&alice.jwt, ws, json!({ "messageIds": [in_dm] }))
+        .await;
+    assert!(
+        text.contains("\"state\":\"ready\""),
+        "alice has no floor in the dm: {text}"
+    );
+    for (label, id) in [
+        ("not a member", in_secret),
+        ("below the 1:1 leave floor", in_dm),
+        ("deleted", deleted),
+        ("mention row only", only_mention),
+        ("nothing sent", never),
+        ("other workspace", in_foreign),
+        ("missing", Uuid::new_v4()),
+    ] {
+        let (status, text) = w
+            .sent_post(&bob.jwt, ws, json!({ "messageIds": [id] }))
+            .await;
+        assert_eq!(status, 200, "{label}: {text}");
+        let empty = format!("{{\"sent\":{{\"{id}\":{{\"places\":[],\"more\":0}}}}}}");
+        assert_eq!(text, empty, "{label} must answer the same empty value");
+    }
 }
