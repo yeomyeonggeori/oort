@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 97,
+    "rowCount": 98,
     "roleCount": 7,
-    "cellCount": 679
+    "cellCount": 686
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R97)",
+      "rowId": "rows[i].id (R01..R98)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,11 +67,11 @@
     }
   ],
   "summary": {
-    "totalRows": 97,
+    "totalRows": 98,
     "roleCount": 7,
-    "totalCells": 679,
+    "totalCells": 686,
     "verifiedRows": 11,
-    "unverifiedRows": 86
+    "unverifiedRows": 87
   },
   "rows": [
     {
@@ -2277,6 +2277,31 @@
       "status": "unverified",
       "ledger": {
         "ownerSlot": "#7108 후속 · 내 앉히기 요청 읽기의 일곱 역할 시험"
+      }
+    },
+    {
+      "id": "R98",
+      "section": "업무 고치기 (ADR-0222 증보 2026-12-14 H5 · H7)",
+      "action": "업무 고치기 — 예정 ↔ 진행 중 · 제목 · 설명 · 기한",
+      "adrActionAndCondition": "업무 고치기 — 예정 ↔ 진행 중 · 제목 · 설명 · 기한 (보관되지 않은 홈 채널의 활성 비게스트. 제목 · 설명 · 기한은 현재 담당 · 등록한 사람 · 공간 관리자만)",
+      "conditions": [
+        "호출자가 보관되지 않은 홈 채널의 현재 멤버여야 함(아니면 없는 번호와 같은 404)",
+        "호출자가 활성 비게스트 사람이고 앱의 사람 세션이어야 함(개발자 연결 · 에이전트 자격 거절)",
+        "제목 · 설명 · 기한은 현재 담당 · 등록한 사람 · 공간 관리자여야 함(예정 ↔ 진행 중은 이 조건 없음)",
+        "대상 업무가 열린 상태(open)여야 함"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "#7264 후속 · 업무 고치기의 일곱 역할 시험"
       }
     }
   ]

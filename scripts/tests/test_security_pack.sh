@@ -106,7 +106,9 @@ wired() { # <workflow 파일>
   grep -Fq 'SECURITY_PACK_SHARD=2/2 ' <<<"$j2" || return 1
   local job
   for job in "$j1" "$j2"; do
-    grep -Fq 'image: pgvector/pgvector:pg18' <<<"$job" || return 1
+    # #7275: 배포 DB 와 같은 digest 고정 이미지만(떠다니는 태그 금지). 핀이 저장소 전체에서 하나인지는
+    # scripts/tests/test_postgres_version_floor.py 가 잰다.
+    grep -Eq '^        image: pgvector/pgvector:[0-9.]+-pg18-trixie@sha256:[0-9a-f]{64}$' <<<"$job" || return 1
     grep -Fq "if: needs.changes.outputs.rust == 'true'" <<<"$job" || return 1
     grep -Fq '      ran: ${{ steps.run_pack.outputs.ran }}' <<<"$job" || return 1
     grep -Fq '      expected: ${{ steps.run_pack.outputs.expected }}' <<<"$job" || return 1
@@ -147,7 +149,8 @@ mut gate-drops-pack-2 's/^      - security_pack_2$/      - rust/'
 mut no-negative 's#scripts/security_pack.sh negative#true#'
 mut duplicate-negative $'s#echo "expected=\$expected"#echo "expected=\$expected"\\\n      - run: scripts/security_pack.sh negative#'
 mut same-shard 's#SECURITY_PACK_SHARD=2/2 #SECURITY_PACK_SHARD=1/2 #'
-mut wrong-image 's#pgvector/pgvector:pg18#postgres:18#'
+mut wrong-image 's#image: pgvector/pgvector:#image: postgres:#'
+mut floating-image 's#pgvector/pgvector:[0-9.]*-pg18-trixie@sha256:[0-9a-f]*#pgvector/pgvector:pg18#'
 mut no-setup 's#scripts/security_pack.sh setup#true#'
 mut result-ignored-1 's#"$SECURITY_PACK_1_RESULT" security_pack_1#"$RUST_RESULT" security_pack_1#'
 mut result-ignored-2 's#"$SECURITY_PACK_2_RESULT" security_pack_2#"$RUST_RESULT" security_pack_2#'
@@ -271,7 +274,7 @@ nightly_wired() { # <workflow 파일>
   ruby -e "$NIGHTLY_YAML_PERMS_RB" -- "$f" || return 1
   grep -Fq 'secrets.' "$f" && return 1
   grep -Eq 'continue-on-error|\|\| *true' "$f" && return 1
-  grep -Fq 'image: pgvector/pgvector:pg18' "$f" || return 1
+  grep -Eq '^        image: pgvector/pgvector:[0-9.]+-pg18-trixie@sha256:[0-9a-f]{64}$' "$f" || return 1
   grep -Fq 'scripts/security_pack.sh lint' "$f" || return 1
   grep -Fq 'scripts/security_pack.sh setup' "$f" || return 1
   grep -Fq 'scripts/security_pack.sh nightly' "$f" || return 1
@@ -296,6 +299,7 @@ nmut_append() { # <이름> <추가 YAML>
 }
 nmut issues-write $'s/^  contents: read$/  contents: read\\\n  issues: write/'
 nmut no-lint 's#scripts/security_pack.sh lint#true#'
+nmut floating-image 's#pgvector/pgvector:[0-9.]*-pg18-trixie@sha256:[0-9a-f]*#pgvector/pgvector:pg18#'
 nmut no-pr-targets-runtime-verify 's#python3 scripts/rust_pr_test_targets.py --verify-runtime-list --manifest-path server-rust/Cargo.toml#true#'
 nmut no-failure-summary 's#if: failure()#if: false#'
 nmut nightly-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
@@ -1108,4 +1112,4 @@ if out_n="$(run_neg "$rn_cfail")"; then fail "음성 대조(복제 실패): 초�
 want_in "음성 대조(복제 실패)" "$out_n" '음성 대조용 DB 복제에 실패했어요'
 [ ! -s "$rn_cfail/cargo.log" ] || fail "음성 대조(복제 실패): cargo 를 불렀어요"
 
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 19종·양성 대조 1종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·동적 크기 사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종 + 야간 조각 실행기·nightly 조각 배선·실패 시험 이름 파일(#7245))"
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 20종·양성 대조 1종 + 야간 워크플로 배선 변이 17종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·동적 크기 사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종 + 야간 조각 실행기·nightly 조각 배선·실패 시험 이름 파일(#7245))"
