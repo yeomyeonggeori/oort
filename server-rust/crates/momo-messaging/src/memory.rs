@@ -30,6 +30,45 @@ use uuid::Uuid;
 pub const MEM_DIGEST_LIMIT_DEFAULT: i64 = 20;
 pub const MEM_DIGEST_LIMIT_MAX: i64 = 100;
 
+/// Postgres `NOTIFY` channel announcing that a message edit or delete committed in a channel
+/// whose dependent digests may now need immediate regeneration (#7369, ADR-0196 D6-5 · D10).
+///
+/// The payload carries only `<workspace_id>:<channel_id>` (no message body or member id). The
+/// `mem_message_changed_trg` trigger already marked dependent digests `stale = true` in the same
+/// transaction; this notification wakes the summary worker immediately instead of waiting for the
+/// next poll sweep.
+pub const MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL: &str = "mem_digest_regen";
+
+/// Build the [`MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL`] payload: `<workspace_id>:<channel_id>`.
+pub fn memory_digest_regen_notify_payload(workspace_id: Uuid, channel_id: Uuid) -> String {
+    format!("{workspace_id}:{channel_id}")
+}
+
+/// Parse a [`MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL`] payload back into `(workspace_id, channel_id)`.
+/// Any payload that is not two UUIDs separated by a single `:` returns `None`.
+pub fn parse_memory_digest_regen_notify_payload(payload: &str) -> Option<(Uuid, Uuid)> {
+    let (workspace, channel) = payload.split_once(':')?;
+    Some((
+        Uuid::parse_str(workspace).ok()?,
+        Uuid::parse_str(channel).ok()?,
+    ))
+}
+
+/// Emit a transactional `pg_notify` waking the memory summary worker for `(workspace_id, channel_id)`.
+/// Delivered by Postgres only when the enclosing edit/delete transaction commits.
+pub async fn notify_memory_digest_regen_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL)
+        .bind(memory_digest_regen_notify_payload(workspace_id, channel_id))
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 pub fn clamp_mem_digest_limit(requested: Option<i64>) -> i64 {
     match requested {
         Some(value) if value > 0 => value.min(MEM_DIGEST_LIMIT_MAX),
@@ -1198,6 +1237,26 @@ mod tests {
         assert_eq!(clamp_mem_topic_limit(Some(-5)), MEM_TOPIC_LIMIT_DEFAULT);
         assert_eq!(clamp_mem_topic_limit(Some(12)), 12);
         assert_eq!(clamp_mem_topic_limit(Some(9_999)), MEM_TOPIC_LIMIT_MAX);
+    }
+
+    #[test]
+    fn regen_notify_payload_roundtrips_and_rejects_malformed() {
+        let ws = Uuid::from_u128(0x1111_2222_3333_4444_5555_6666_7777_8888);
+        let ch = Uuid::from_u128(0x9999_aaaa_bbbb_cccc_dddd_eeee_ffff_0000);
+        let payload = memory_digest_regen_notify_payload(ws, ch);
+        assert_eq!(
+            parse_memory_digest_regen_notify_payload(&payload),
+            Some((ws, ch))
+        );
+        for bad in [
+            "",
+            "not-a-uuid",
+            &ws.to_string(),
+            &format!("{ws}:bad"),
+            &format!("{ws}:{ch}:extra"),
+        ] {
+            assert_eq!(parse_memory_digest_regen_notify_payload(bad), None, "{bad}");
+        }
     }
 
     #[test]

@@ -1352,7 +1352,10 @@ credential로, 터널이 아니라 VM 루프백에 POST한다.
    (권한 600). 다른 wake 가 같은 파일을 동시에 쓸 수 있으니 옆에 임시 파일을
    쓰고 이름 바꾸기로 덮어 쓴다(옛 커서가 남아도 한 페이지를 두 번 읽을 뿐이라
    해가 없다). hasMore 이면 같은 커서로 더 읽는다. 커서가 거부되면
-   (Unavailable) 처음부터 다시 읽지 말고 합류를 다시 안내한다.
+   (Unavailable) 처음부터 다시 읽지 말고 합류를 다시 안내한다. 늘 떠 있는
+   프로세스는 waitSeconds(1~25)를 넘겨 일을 바로 받는다: 읽을 것이 없으면 그만큼까지
+   기다렸다가 새 것이 오면 바로 답한다(연결마다 기다리는 읽기 하나, 빈 답의
+   nextCursor 와 보낸 커서 모두 그대로 쓸 수 있다).
 2) 이벤트는 kind(message / agent_job / agent_run)와 channelId·messageId·
    messageSeq 만 준다. agent_job 이벤트가 하나라도 있으면 다른 것을 읽기 전에
    3)의 추적 경로(oort_job_start)를 먼저 탄다. 일반 message 이벤트의

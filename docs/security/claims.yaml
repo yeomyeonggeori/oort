@@ -557,6 +557,34 @@ claims:
       - "server-rust/bins/momo-server/tests/agent_read_origin_pg.rs#conversation_read_inbox_read_and_job_start_project_distinct_server_origins_for_all_four_kinds"
       - "server-rust/bins/momo-server/tests/agent_read_origin_pg.rs#body_props_metadata_and_tool_arguments_cannot_forge_or_alter_origin"
       - "server-rust/bins/momo-server/tests/agent_read_origin_pg.rs#cross_workspace_service_author_rows_never_affect_origin_in_this_workspace"
+  - id: REF-1
+    claim: "An agent's oort_message_post may carry picked references only when every {{ref:N}} marker outside code pairs exactly once with the N-th entry of refs (1..5) and every target is one that agent can read right now through the same visibility statement that resolves references; otherwise the whole post is refused with one answer and no message or reference row is written. An agent's edit keeps exactly its message's picked markers, a person's send or edit writes no reference row, and an agent's REST send, card suggestion and run answer keep a marker as plain text with no reference row."
+    scope: "ADR-0226 D4 and amendment E1/E2 (#7206, #7232). Real PostgreSQL as the non-bypass API role through the real Agent Port and REST routes. The code check follows the shared markdown parser's fence rule and whitespace set; a marker inside a link address is left to the renderer piece. Worker writes are covered only by the table privilege (momo_worker has none on message_ref), and the approval-card doors are not tested. Runs in the PR CI Security pack lane."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#picked_refs_land_in_order_only_when_every_marker_pairs"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#an_unreadable_pick_refuses_the_whole_post_with_one_answer"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#an_agent_edit_keeps_its_markers_and_a_persons_writes_no_row"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#the_doors_without_the_pair_check_keep_a_marker_as_text"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#only_the_api_reads_and_appends_the_ref_table"
+      - "server-rust/crates/momo-messaging/src/message_ref.rs#markers_pair_only_outside_code_once_each"
+  - id: REF-2
+    claim: "With a teammate's job handle, an agent's picked references must also lie inside the called channel and what the caller can read right now: a message in a channel only the owner reads, the owner's direct message with the agent, and the called channel after the caller has left it are refused with the same one answer as a missing target, with no message written and one audit row that carries no body."
+    scope: "ADR-0162 amendment 13 PX5 (#7206, #7232). Real PostgreSQL as the non-bypass API role through the real Agent Port, with the owner's own job as the positive control. The caller's read floor inside a one-to-one conversation they left and rejoined is not measured (channel-level membership only). Runs in the nightly lane (the test binary is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/agent_port_tools/teammate_call_6760.rs#px5_7206_a_teammate_jobs_refs_point_only_inside_the_called_channel_the_caller_reads"
+  - id: REF-3
+    claim: "Where a message body leaves as plain text (the inbox preview, and search matching and snippets) a {{ref:N}} marker is the word [참조], never resolved: no target name, excerpt or id, and no half marker at a cut. Push dispatches carry ids only."
+    scope: "ADR-0226 amendment E4 and I12 (#7232). The inbox preview is a unit proof; search is a real PostgreSQL proof as the non-bypass API role, and the people's MCP and developer-token inbox and search use the same routes, so they get [참조] too. Reading a message itself (agent tools, developer token) keeps the marker text with the reference stub, as E4 says. The phone builds notification text on the device and outbound webhooks carry the body text as written; neither is covered here."
+    priority: P1
+    runs: pr-ci
+    proofs:
+      - "server-rust/crates/momo-messaging/src/inbox.rs#previews_show_a_reference_marker_as_a_word_before_the_cut"
+      - "server-rust/bins/momo-server/tests/message_ref_origin_pg.rs#the_doors_without_the_pair_check_keep_a_marker_as_text"
+      - "server-rust/crates/momo-push/src/dispatch.rs#dispatch_payload_is_id_only"
 
   # ---- 자격증명 ---------------------------------------------------------------------
   - id: CRED-1

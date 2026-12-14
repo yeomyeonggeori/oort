@@ -2756,6 +2756,11 @@ pub async fn agent_context_window_in_tx(
 }
 
 /// ADR-0217: each agent has its own DM history floor; never share a window across agents.
+///
+/// #7398 (ADR-0219): every statement scopes `message` explicitly to the transaction's
+/// `app.workspace_id` and enforces `membership.history_from_seq` (for the requester, the agent
+/// itself, and any active human guest in the room) so `BYPASSRLS` callers such as
+/// `momo-agent-worker` cannot cross workspaces or read below the first turn's history floor.
 pub async fn agent_context_window_for_member_in_tx(
     conn: &mut PgConnection,
     channel_id: Uuid,
@@ -2766,13 +2771,34 @@ pub async fn agent_context_window_for_member_in_tx(
     if max_messages <= 0 {
         return Ok(Vec::new());
     }
-    let root_id: Option<Uuid> =
-        sqlx::query_scalar("SELECT root_id FROM message WHERE id = $1 AND channel_id = $2 LIMIT 1")
-            .bind(trigger_message_id)
-            .bind(channel_id)
-            .fetch_optional(&mut *conn)
-            .await?
-            .flatten();
+    const CONTEXT_WORKSPACE_FILTER: &str =
+        "m.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid";
+    let trigger_sql = format!(
+        "SELECT m.root_id, COALESCE(r.on_behalf_of_member_id, m.author_member_id) AS requester_member_id \
+           FROM message m \
+           LEFT JOIN agent_run r \
+             ON r.id = m.run_id \
+            AND r.workspace_id = m.workspace_id \
+          WHERE m.id = $1 \
+            AND m.channel_id = $2 \
+            AND {CONTEXT_WORKSPACE_FILTER} \
+          LIMIT 1"
+    );
+    let trigger_row = sqlx::query(&trigger_sql)
+        .bind(trigger_message_id)
+        .bind(channel_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let (root_id, trigger_requester_id): (Option<Uuid>, Option<Uuid>) = match trigger_row {
+        Some(row) => (
+            row.try_get("root_id").map_err(DbError::from)?,
+            row.try_get("requester_member_id").map_err(DbError::from)?,
+        ),
+        None => (None, None),
+    };
+    let history_floor =
+        context_history_floor_in_tx(conn, channel_id, trigger_requester_id, agent_member_id)
+            .await?;
 
     const CONTEXT_COLS: &str = "m.seq, m.id, m.author_member_id, mem.kind::text AS author_kind, \
          mem.display_name, m.type::text AS message_type, m.body, m.props";
@@ -2784,10 +2810,12 @@ pub async fn agent_context_window_for_member_in_tx(
         Some(root_id) => {
             let thread_sql = format!(
                 "SELECT {CONTEXT_COLS} FROM message m \
-                   JOIN member mem ON mem.id = m.author_member_id \
+                   JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
                   WHERE m.channel_id = $1 AND (m.root_id = $2 OR m.id = $2) \
+                    AND {CONTEXT_WORKSPACE_FILTER} \
                     AND {CONTEXT_FILTER} \
                     AND ($4::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $4, m.id, m.created_at, m.seq)) \
+                    AND ($5::bigint IS NULL OR m.seq >= $5) \
                   ORDER BY m.seq DESC LIMIT $3"
             );
             let thread_rows = sqlx::query(&thread_sql)
@@ -2795,6 +2823,7 @@ pub async fn agent_context_window_for_member_in_tx(
                 .bind(root_id)
                 .bind(max_messages)
                 .bind(agent_member_id)
+                .bind(history_floor)
                 .fetch_all(&mut *conn)
                 .await?;
             let remaining = max_messages - thread_rows.len() as i64;
@@ -2802,11 +2831,13 @@ pub async fn agent_context_window_for_member_in_tx(
             if remaining > 0 {
                 let fill_sql = format!(
                     "SELECT {CONTEXT_COLS} FROM message m \
-                       JOIN member mem ON mem.id = m.author_member_id \
+                       JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
                       WHERE m.channel_id = $1 AND m.id <> $2 \
                         AND m.root_id IS DISTINCT FROM $2 \
+                        AND {CONTEXT_WORKSPACE_FILTER} \
                         AND {CONTEXT_FILTER} \
-                    AND ($4::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $4, m.id, m.created_at, m.seq)) \
+                        AND ($4::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $4, m.id, m.created_at, m.seq)) \
+                        AND ($5::bigint IS NULL OR m.seq >= $5) \
                       ORDER BY m.seq DESC LIMIT $3"
                 );
                 rows.extend(
@@ -2815,6 +2846,7 @@ pub async fn agent_context_window_for_member_in_tx(
                         .bind(root_id)
                         .bind(remaining)
                         .bind(agent_member_id)
+                        .bind(history_floor)
                         .fetch_all(&mut *conn)
                         .await?,
                 );
@@ -2823,9 +2855,12 @@ pub async fn agent_context_window_for_member_in_tx(
         None => {
             let sql = format!(
                 "SELECT {CONTEXT_COLS} FROM message m \
-                   JOIN member mem ON mem.id = m.author_member_id \
-                  WHERE m.channel_id = $1 AND {CONTEXT_FILTER} \
+                   JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
+                  WHERE m.channel_id = $1 \
+                    AND {CONTEXT_WORKSPACE_FILTER} \
+                    AND {CONTEXT_FILTER} \
                     AND ($3::uuid IS NULL OR dm_agent_message_visible(m.workspace_id, m.channel_id, $3, m.id, m.created_at, m.seq)) \
+                    AND ($4::bigint IS NULL OR m.seq >= $4) \
                   ORDER BY m.seq DESC LIMIT $2"
             );
             rows.extend(
@@ -2833,6 +2868,7 @@ pub async fn agent_context_window_for_member_in_tx(
                     .bind(channel_id)
                     .bind(max_messages)
                     .bind(agent_member_id)
+                    .bind(history_floor)
                     .fetch_all(&mut *conn)
                     .await?,
             );
@@ -2873,6 +2909,59 @@ pub async fn agent_context_window_for_member_in_tx(
     }
     ordered.sort_by_key(|(seq, _)| *seq);
     Ok(ordered.into_iter().map(|(_, value)| value).collect())
+}
+
+/// #7398 (ADR-0219): the `membership.history_from_seq` lower bound for a channel context window
+/// inside the current tenant transaction.
+///
+/// Matches the first turn's `dm_leave_history_floor` policy (migration 180/183) for the requester
+/// even under `BYPASSRLS` roles (the agent worker on approval resume and A2A turns), and also
+/// applies any floor on the agent's own membership row or any active human guest sitting in the
+/// room (ADR-0219 D2/D8, same predicate as `mem_answer_floor_ok`).
+async fn context_history_floor_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    trigger_requester_id: Option<Uuid>,
+    agent_member_id: Option<Uuid>,
+) -> Result<Option<i64>, DbError> {
+    let floor: Option<i64> = sqlx::query_scalar(
+        "SELECT max(ms.history_from_seq) \
+           FROM membership ms \
+           JOIN member mm \
+             ON mm.id = ms.member_id \
+            AND mm.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid \
+            AND ms.channel_id = $1 \
+            AND ms.history_from_seq IS NOT NULL \
+            AND ( \
+              ms.member_id = COALESCE( \
+                NULLIF(current_setting('app.requester_member_id', true), '')::uuid, \
+                $2::uuid \
+              ) \
+              OR ($3::uuid IS NOT NULL AND ms.member_id = $3::uuid) \
+              OR ( \
+                ms.left_at IS NULL \
+                AND mm.kind = 'human' \
+                AND mm.status = 'active' \
+                AND mm.deleted_at IS NULL \
+                AND ( \
+                  ms.role = 'guest' \
+                  OR EXISTS ( \
+                    SELECT 1 FROM workspace_membership wm \
+                     WHERE wm.workspace_id = ms.workspace_id \
+                       AND wm.member_id = ms.member_id \
+                       AND wm.role = 'guest' \
+                  ) \
+                ) \
+              ) \
+            )",
+    )
+    .bind(channel_id)
+    .bind(trigger_requester_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(floor)
 }
 
 /// The G2 counter: how many auto replies this agent has made since a human last

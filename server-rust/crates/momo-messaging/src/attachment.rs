@@ -486,17 +486,22 @@ pub async fn settle_upload_in_tx(
     matched: bool,
     expected: (&str, i64),
     actual: (&str, i64),
+    sha256: Option<[u8; 32]>,
 ) -> Result<(), DbError> {
     let status = if matched { "complete" } else { "failed" };
     if matched {
-        sqlx::query("UPDATE attachment SET status = $2, size_bytes = $3 WHERE id = $1")
-            .bind(attachment_id)
-            .bind(status)
-            .bind(actual.1)
-            .execute(&mut *conn)
-            .await?;
+        sqlx::query(
+            "UPDATE attachment SET status = $2, size_bytes = $3, content_sha256 = $4 \
+              WHERE id = $1 AND status = 'pending'",
+        )
+        .bind(attachment_id)
+        .bind(status)
+        .bind(actual.1)
+        .bind(sha256.as_ref().map(|bytes| bytes.as_slice()))
+        .execute(&mut *conn)
+        .await?;
     } else {
-        sqlx::query("UPDATE attachment SET status = $2 WHERE id = $1")
+        sqlx::query("UPDATE attachment SET status = $2 WHERE id = $1 AND status = 'pending'")
             .bind(attachment_id)
             .bind(status)
             .execute(&mut *conn)

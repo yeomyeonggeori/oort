@@ -24,6 +24,15 @@ const CURSOR_ENVELOPE_BYTES: usize = CURSOR_NONCE_BYTES + CURSOR_PLAINTEXT_BYTES
 const CURSOR_BODY_CHARS: usize = 114;
 
 pub const HOSTED_INBOX_LIMIT_DEFAULT: i64 = 50;
+
+/// ADR-0162 증보 10 D4 (#6856) — the `LISTEN` channel a committed inbox row is announced on.
+///
+/// The two append paths below send `pg_notify` in the **same** transaction as the row they
+/// insert, so the announcement leaves the database only when the row commits (a rolled-back
+/// append announces nothing) and reaches every process that listens, whichever process wrote.
+/// The payload is [`hosted_inbox_notify_payload`]: the workspace and the connection the row was
+/// written for, and nothing else — no message, channel, agent or sequence.
+pub const HOSTED_INBOX_NOTIFY_CHANNEL: &str = "hosted_inbox";
 pub const HOSTED_INBOX_LIMIT_MAX: i64 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,6 +313,8 @@ pub async fn append_message_reference_in_tx(
         .bind(source_message_seq)
         .execute(&mut *conn)
         .await?;
+        // #6856: only a row that was really inserted is announced (the replay above is not).
+        notify_hosted_inbox_appended(conn, workspace_id, connection_id).await?;
         appended.push((connection_id, inbox_seq));
     }
     Ok(appended)
@@ -646,7 +657,38 @@ async fn append_reference_in_tx(
     .bind(run_id)
     .execute(&mut *conn)
     .await?;
+    // #6856: only a row that was really inserted is announced (the replay above is not).
+    notify_hosted_inbox_appended(conn, workspace_id, connection_id).await?;
     Ok(Some(inbox_seq))
+}
+
+/// The [`HOSTED_INBOX_NOTIFY_CHANNEL`] payload for one connection: `<workspace>:<connection>`.
+pub fn hosted_inbox_notify_payload(workspace_id: Uuid, connection_id: Uuid) -> String {
+    format!("{workspace_id}:{connection_id}")
+}
+
+/// Read a [`HOSTED_INBOX_NOTIFY_CHANNEL`] payload back. Anything that is not exactly two UUIDs
+/// joined by one `:` is `None` — a listener wakes nobody for a payload it cannot place.
+pub fn parse_hosted_inbox_notify_payload(payload: &str) -> Option<(Uuid, Uuid)> {
+    let (workspace, connection) = payload.split_once(':')?;
+    Some((
+        Uuid::parse_str(workspace).ok()?,
+        Uuid::parse_str(connection).ok()?,
+    ))
+}
+
+/// Announce one newly inserted row, inside the inserting transaction (delivered at commit).
+async fn notify_hosted_inbox_appended(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(HOSTED_INBOX_NOTIFY_CHANNEL)
+        .bind(hosted_inbox_notify_payload(workspace_id, connection_id))
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -818,6 +860,26 @@ pub async fn list_hosted_inbox_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_notify_payload_names_only_its_workspace_and_connection() {
+        let (workspace, connection) = (Uuid::new_v4(), Uuid::new_v4());
+        let payload = hosted_inbox_notify_payload(workspace, connection);
+        assert_eq!(payload, format!("{workspace}:{connection}"));
+        assert_eq!(
+            parse_hosted_inbox_notify_payload(&payload),
+            Some((workspace, connection))
+        );
+        for bad in [
+            "",
+            ":",
+            "not-a-uuid:also-not",
+            &workspace.to_string(),
+            &format!("{workspace}:{connection}:extra"),
+        ] {
+            assert_eq!(parse_hosted_inbox_notify_payload(bad), None, "{bad:?}");
+        }
+    }
 
     fn sample() -> HostedInboxCursor {
         HostedInboxCursor {

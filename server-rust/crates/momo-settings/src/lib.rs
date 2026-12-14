@@ -166,11 +166,11 @@ pub use model_key_ledger::{
     LimitWriteActor, LimitWriteDenied, MaxCostEstimateInput, ModelKeyLimitRecord,
     ModelKeyLimitWithSpend, ModelRateCard, MonthlyPeriodWindow, OptionalKeyLimit,
     PreCallReserveCheckInput, ReleaseAttemptResult, ReleaseOutcome, ReserveAttemptRequest,
-    ReserveAttemptResult, ReserveOutcome, ResolvedKeyRef, SetModelKeyLimitInput,
-    SetModelKeyLimitOutcome, SettleAttemptRequest, SettleAttemptResult, SettleOutcome,
-    WorkerKeyPeriodState, WorkspaceKeyPeriodBalance, MAX_KEY_LIMIT_MICRO_USD, MAX_KEY_LIMIT_USD,
-    MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION, MODEL_KEY_LIMIT_AUDIT_SCHEMA,
-    PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
+    ReserveAttemptResult, ReserveOutcome, ReserveTransmitRight, ResolvedKeyRef,
+    SetModelKeyLimitInput, SetModelKeyLimitOutcome, SettleAttemptRequest, SettleAttemptResult,
+    SettleOutcome, WorkerKeyPeriodState, WorkspaceKeyPeriodBalance, MAX_KEY_LIMIT_MICRO_USD,
+    MAX_KEY_LIMIT_USD, MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION,
+    MODEL_KEY_LIMIT_AUDIT_SCHEMA, PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
 };
 pub use model_key_policy::{
     classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,
@@ -252,8 +252,9 @@ pub use vault_read::{
     read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
     read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
     InstallationBackupKeyMeta, InstallationPrimaryKeyMeta, InstallationVaultTeamKeys,
-    SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta, WorkspaceServerBackupMeta,
-    WorkspaceServerPrimaryMeta, WorkspaceServerTeamKeys,
+    SelfLegacyAssignedKeyMeta, SelfLegacyAssignedKeys, WorkspaceLegacyAssignedKeyMeta,
+    WorkspaceLegacyAssignedKeys, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
+    WorkspaceServerTeamKeys,
 };
 pub use workspace::{
     create_workspace_in_tx, lock_membership_mutation, normalized_workspace_name,

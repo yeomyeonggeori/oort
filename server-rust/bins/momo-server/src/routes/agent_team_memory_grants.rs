@@ -36,16 +36,21 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
+use chrono::Utc;
 use momo_agent::{
     apply_admin_team_memory_grant_in_tx, apply_owner_team_memory_opt_out_in_tx,
     authorize_team_memory_admin, authorize_team_memory_status_read,
     get_agent_team_memory_grant_view_in_tx, list_agent_team_memory_grants_in_tx,
-    member_qualification_in_tx, AgentTeamMemoryGrantView, RegistrationCallerRole,
-    TeamMemoryAdminCaller, TeamMemoryGrantAuditKind, TeamMemoryGrantRefusal, TeamMemoryOwnerCaller,
+    member_qualification_in_tx, team_memory_admin_notification_broadcast_payload,
+    AgentTeamMemoryGrantView, RegistrationCallerRole, TeamMemoryAdminCaller, TeamMemoryAdminNotice,
+    TeamMemoryGrantAuditKind, TeamMemoryGrantRefusal, TeamMemoryOwnerCaller,
     AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
 };
 use momo_auth::{active_workspace_role, Principal, PrincipalKind, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::{DbError, PgConnection};
+use momo_messaging::read_state_channel;
+use momo_outbox::{emit_outbox, OutboxKind};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -125,7 +130,11 @@ pub struct AgentTeamMemoryGrantDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<AgentOwnerDto>,
     pub invocation_scope: &'static str,
+    pub callable_by: &'static str,
     pub execution_place: &'static str,
+    pub auth_location: &'static str,
+    pub model_license_owner: &'static str,
+    pub grant_state: &'static str,
     pub admin_granted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub granted_by_member_id: Option<String>,
@@ -201,7 +210,11 @@ fn grant_dto(view: &AgentTeamMemoryGrantView) -> AgentTeamMemoryGrantDto {
             display_name: name.clone(),
         }),
         invocation_scope: view.invocation_scope.as_str(),
+        callable_by: view.callable_by.as_str(),
         execution_place: view.execution_place.as_str(),
+        auth_location: view.auth_location.as_str(),
+        model_license_owner: view.model_license_owner.as_str(),
+        grant_state: view.grant_state.as_str(),
         admin_granted,
         granted_by_member_id,
         granted_at_ms,
@@ -240,6 +253,31 @@ fn build_grant_audit(
                 "can_read_team_memory": view.can_read_team_memory,
             }),
         )
+}
+
+/// Emit one thin realtime broadcast frame on the notified admin's personal
+/// channel (`user:read-state#<ADMIN>`) inside the same tenant transaction
+/// (#7381 AC5 · AC6). Carries IDs and kind only — zero summary text or memory content.
+pub(crate) async fn emit_team_memory_admin_notification_frame_in_tx(
+    conn: &mut PgConnection,
+    notice: &TeamMemoryAdminNotice,
+) -> Result<(), DbError> {
+    let payload = team_memory_admin_notification_broadcast_payload(
+        read_state_channel(notice.recipient_member_id),
+        notice,
+        Utc::now().timestamp_millis(),
+    );
+    emit_outbox(
+        &mut *conn,
+        notice.workspace_id,
+        OutboxKind::Broadcast,
+        "publish",
+        &payload,
+        Some(notice.recipient_member_id),
+    )
+    .await
+    .map_err(DbError::from)?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -552,8 +590,9 @@ mod tests {
     use super::*;
     use chrono::Utc;
     use momo_agent::{
-        AgentClassification, AgentClassificationStatus, AgentExecutionPlace, AgentInvocationScope,
-        AgentTeamMemoryGrant,
+        AgentAuthLocation, AgentClassification, AgentClassificationStatus, AgentExecutionPlace,
+        AgentInvocationScope, AgentTeamMemoryGrant, ModelLicenseOwner, TeamMemoryCallableBy,
+        TeamMemoryGrantState,
     };
 
     #[test]
@@ -590,7 +629,11 @@ mod tests {
             classification_status: AgentClassificationStatus::Classified,
             owner: Some((owner, "Owner Name".to_string())),
             invocation_scope: AgentInvocationScope::OwnerOnly,
+            callable_by: TeamMemoryCallableBy::OwnerOnly,
             execution_place: AgentExecutionPlace::LocalMachine,
+            auth_location: AgentAuthLocation::LocalDevice,
+            model_license_owner: ModelLicenseOwner::Owner,
+            grant_state: TeamMemoryGrantState::Granted,
             grant: Some(AgentTeamMemoryGrant {
                 workspace_id: ws,
                 agent_member_id: agent,
@@ -607,12 +650,16 @@ mod tests {
 
         let dto_json = serde_json::to_value(grant_dto(&view)).expect("serialize dto");
         let dto_obj = dto_json.as_object().expect("json object");
-        // Required Acceptance #8 fields are present.
+        // Required Acceptance #1/#8 fields are present.
         assert_eq!(dto_obj["agentId"], agent.to_string());
         assert_eq!(dto_obj["classification"], "personal");
         assert_eq!(dto_obj["owner"]["id"], owner.to_string());
         assert_eq!(dto_obj["invocationScope"], "owner_only");
+        assert_eq!(dto_obj["callableBy"], "owner_only");
         assert_eq!(dto_obj["executionPlace"], "local_machine");
+        assert_eq!(dto_obj["authLocation"], "local_device");
+        assert_eq!(dto_obj["modelLicenseOwner"], "owner");
+        assert_eq!(dto_obj["grantState"], "granted");
         assert_eq!(dto_obj["canReadTeamMemory"], true);
 
         let audit = build_grant_audit(ws, admin, None, TeamMemoryGrantAuditKind::Granted, &view);

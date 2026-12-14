@@ -49,8 +49,9 @@ use crate::AppState;
 /// so user login sessions and static status tokens can never mix (ADR-0234 D1).
 pub const STATUS_TOKEN_HEADER: &str = "x-oort-status-token";
 
-/// Limiter key prefix for failed `GET /v1/status` auth attempts per client IP.
-const STATUS_TOKEN_RATE_LIMIT_PREFIX: &str = "ip:status-token";
+/// Limiter key prefix for failed `GET /v1/status` and `GET /metrics` auth attempts per client
+/// IP (one budget for both operator-token doors, #6857).
+pub(crate) const STATUS_TOKEN_RATE_LIMIT_PREFIX: &str = "ip:status-token";
 
 /// Overall installation health word (ADR-0234 D1 · O2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -577,14 +578,20 @@ fn status_headers() -> HeaderMap {
 
 /// Run the live installation probe against Postgres, `public.worker_heartbeat`,
 /// in-process scheduler health, and `DriveArchive::health_check`.
-async fn probe_installation_status(state: &AppState) -> DetailedStatusResponse {
+///
+/// `include_storage` is false for `GET /metrics` (#6857): a scrape every few seconds must not
+/// call the archive's health check, so storage then reads as not probed (`inactive`).
+pub(crate) async fn probe_installation_status(
+    state: &AppState,
+    include_storage: bool,
+) -> DetailedStatusResponse {
     let checked_at = now_rfc3339();
     let scheduler_enabled = state.scheduler.enabled;
     let scheduler_blocked = state.scheduler_blocked.load(Ordering::SeqCst);
     let scheduler_health = state.scheduler_health.snapshot();
 
     let storage_backend = state.drive.backend_kind();
-    let storage_healthy = if storage_backend == "unavailable" {
+    let storage_healthy = if !include_storage || storage_backend == "unavailable" {
         None
     } else {
         match state.drive.health_check().await {
@@ -645,7 +652,7 @@ fn with_status_headers(mut response: Response) -> Response {
     response
 }
 
-fn record_failed_token_attempt(
+pub(crate) fn record_failed_token_attempt(
     state: &AppState,
     ip: Option<&str>,
     message: &'static str,
@@ -737,7 +744,7 @@ pub async fn status(
             return record_failed_token_attempt(&state, ip.as_deref(), "invalid status token");
         }
 
-        let detailed = probe_installation_status(&state).await;
+        let detailed = probe_installation_status(&state, true).await;
         let http_status = detailed.status.http_status();
         return (http_status, status_headers(), Json(detailed)).into_response();
     }
@@ -746,7 +753,7 @@ pub async fn status(
     let public = state
         .status_cache
         .get_or_refresh(state.status.cache_ttl, || async {
-            let detailed = probe_installation_status(&state).await;
+            let detailed = probe_installation_status(&state, true).await;
             PublicStatusResponse {
                 status: detailed.status,
                 checked_at: detailed.checked_at,

@@ -624,6 +624,8 @@ pub enum CandidateDecisionDetail {
     SameOrUnknownBillingOrgExcluded,
     /// Key with an optional limit returned insufficient balance before reaching its limit.
     LimitedKeyInsufficientBalanceStops,
+    /// Idempotent replay of an already-recorded attempt; no fresh transmit right is granted.
+    IdempotentReplayNoTransmitRight,
 }
 
 /// Verdict recorded for one evaluated candidate.
@@ -928,6 +930,29 @@ fn check_call_level_ceilings(
     (None, member_limit_checks)
 }
 
+/// Shared tie-breaker for mixed active + unknown reservation shortfalls so pre-call candidate
+/// evaluation, pure ledger checks, and SQL `model_key_ledger_reserve` all report the same stop
+/// reason (`Unknown` vs `ActiveReservationHeld`, #6592).
+pub(crate) fn is_blocked_by_unknown_reservation(
+    limit: i64,
+    confirmed: i64,
+    active_reserved: i64,
+    unknown_reserved: i64,
+    request_max: i64,
+) -> bool {
+    if unknown_reserved <= 0 {
+        return false;
+    }
+    let limit_128 = i128::from(limit);
+    let confirmed_128 = i128::from(confirmed);
+    let active_128 = i128::from(active_reserved);
+    let unknown_128 = i128::from(unknown_reserved);
+    let request_128 = i128::from(request_max);
+    let fits_without_unknown = confirmed_128 + active_128 + request_128 <= limit_128;
+    let blocked_by_unknown_alone = confirmed_128 + unknown_128 + request_128 > limit_128;
+    fits_without_unknown || blocked_by_unknown_alone
+}
+
 /// Evaluate one candidate key against per-(requester, key) holds and optional key limit
 /// (ADR-0135 증보 D2, ADR-0147 증보 D2 전송 전 비교 표).
 fn evaluate_single_candidate(
@@ -1024,11 +1049,13 @@ fn evaluate_single_candidate(
     let unknown_128 = i128::from(cand.unknown_reserved_micro_usd);
     let total_with_holds = confirmed_128 + active_128 + unknown_128 + request_128;
     if total_with_holds > limit_128 {
-        let fits_without_unknown = confirmed_128 + active_128 + request_128 <= limit_128;
-        let blocked_by_unknown_alone = confirmed_128 + unknown_128 + request_128 > limit_128;
-        let (reason, detail) = if cand.unknown_reserved_micro_usd > 0
-            && (fits_without_unknown || blocked_by_unknown_alone)
-        {
+        let (reason, detail) = if is_blocked_by_unknown_reservation(
+            limit,
+            cand.confirmed_spent_micro_usd,
+            cand.active_reserved_micro_usd,
+            cand.unknown_reserved_micro_usd,
+            request_max,
+        ) {
             (
                 ModelKeyStopReason::Unknown,
                 CandidateDecisionDetail::BlockedByUnknownReservation,
@@ -1412,6 +1439,14 @@ impl KeyLimitVerdict {
     pub fn allows_next_candidate(self) -> bool {
         matches!(self, Self::SkipKeyOnly { .. })
     }
+
+    /// The closed stop/skip reason carried by this verdict (`None` only when [`Self::Fits`]).
+    pub fn stop_reason(self) -> Option<ModelKeyStopReason> {
+        match self {
+            Self::Fits => None,
+            Self::SkipKeyOnly { reason, .. } | Self::Stop { reason, .. } => Some(reason),
+        }
+    }
 }
 
 /// Evaluate one key against its optional limit, active/unknown reservations, and call-level
@@ -1419,8 +1454,8 @@ impl KeyLimitVerdict {
 /// together with `next_candidate_evaluations` (`1` only when skipping this key, `0` otherwise).
 ///
 /// Pricing/unit-cost invariant (ADR-0147 증보 D2 · #6510 AC6):
-/// * If **any** cap applies (key optional limit, task budget, or workspace monthly cap) and
-///   `estimated_max_cost_micro_usd` is `None`, stops immediately with
+/// * If **any** cap applies (key optional limit, task budget, or workspace monthly cap) or the
+///   candidate is a team key and `estimated_max_cost_micro_usd` is `None`, stops immediately with
 ///   [`ModelKeyStopReason::BudgetExceeded`] and `next_candidate_evaluations == 0`.
 /// * Never coerces an unknown/unpriced cost to `0`.
 pub fn judge_single_key_pre_call(
@@ -1430,11 +1465,12 @@ pub fn judge_single_key_pre_call(
     workspace_monthly_cap: Option<BudgetWindowState>,
     now_ms: i64,
 ) -> (KeyLimitVerdict, usize) {
-    // 1. Missing pricing / max cost blocks whenever ANY cap applies (key, task, or workspace).
+    // 1. Missing pricing / max cost blocks whenever ANY cap applies or the key is a team key.
     let has_any_cap = cand.optional_limit_micro_usd.is_some()
         || task_budget.is_some()
         || workspace_monthly_cap.is_some();
-    if has_any_cap && estimated_max_cost_micro_usd.is_none() {
+    let is_team_key = cand.source.is_workspace_team() || cand.source.is_install_team();
+    if (has_any_cap || is_team_key) && estimated_max_cost_micro_usd.is_none() {
         return (
             KeyLimitVerdict::Stop {
                 reason: ModelKeyStopReason::BudgetExceeded,
@@ -1476,7 +1512,7 @@ pub fn judge_single_key_pre_call(
         return (KeyLimitVerdict::Fits, 0);
     }
     let reason = decision.reason.unwrap_or(ModelKeyStopReason::Unknown);
-    if reason.allows_next_candidate() {
+    if reason.allows_next_candidate_before_send() {
         (
             KeyLimitVerdict::SkipKeyOnly {
                 reason,

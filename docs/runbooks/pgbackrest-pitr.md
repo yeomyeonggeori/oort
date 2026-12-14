@@ -256,6 +256,71 @@ production scheduled full/differential runner와 host timer, 실패 알림은 �
 구현·실호스트 검증하기 전까지 `runtime-unverified(schedule)`이며, retention 숫자만으로
 scheduled backup을 PASS라고 쓰지 않는다.
 
+### 백업 압축(`zstd`)과 전환 절차 (#7340)
+
+`infra/rust/pgbackrest.conf`(POSIX)와 `infra/rust/pgbackrest.s3.conf`(S3)는 모두
+`[global]`에 `compress-type=zst`와 `compress-level=3`(pgBackRest zstd 기본값;
+아래 측정 결과에 따라 3으로 확정)을 두고 `[global:archive-push]`에도
+`compress-level=3`을 유지한다. 이 설정은 pgBackRest 저장소 압축만 바꾸며
+PostgreSQL의 `wal_compression`이나 저장소 암호화(`repo1-cipher-type=aes-256-cbc`)는
+변경하지 않는다.
+
+- **전환은 새 전체 백업부터**: pgBackRest 2.59.0은 증분(`incr`)·차등(`diff`) 백업의
+  압축 방식을 앞선 전체 백업에서 그대로 물려받는다(`src/command/backup/backup.c`).
+  따라서 `compress-type=gz`에서 `compress-type=zst`로 바꾼 뒤 기존 `gz` 전체 백업
+  위에 받은 증분·차등 백업은 여전히 `gz`로 남는다. 실제로 `zst` 백업으로 전환하려면
+  설정을 반영한 뒤 새 전체 백업을 1회 수행해야 한다.
+- **기존 `gz` 백업 보존과 혼합 복구**: 기존 `gz` 전체 백업을 다시 압축하거나 삭제할
+  필요가 없으며 보존 정책(`repo1-retention-full`)에 따라 자연스럽게 교체된다.
+  pgBackRest는 복구 시 각 백업의 `backup.manifest`에 기록된 `option-compress-type`을
+  읽어 해제 방식을 결정하므로, 같은 저장소에 `gz` 백업과 `zst` 백업이 공존해도
+  `--set=<backup-label>` 지정 복구와 시점 지정 PITR(`--type=time`)이 모두 동작한다.
+- **설정 되돌림(`gz`)**: 필요 시 설정을 `compress-type=gz`로 되돌려도 이미 저장된
+  `zst` 백업은 그대로 복구할 수 있으며, 되돌린 뒤 새로 받는 전체 백업부터 다시
+  `gz`로 기록된다.
+
+실제 백업별 압축 방식은 백업 목록(`info`)에서 라벨을 확인한 뒤 암호화된 저장소에서
+`oort-pgbackrest repo-get`으로 `backup.manifest`의 `option-compress-type`을 읽어
+확인한다.
+
+```bash
+# 실행 중인 postgres 컨테이너에서 새 전체 백업 수행 및 압축 방식 확인
+docker exec --user postgres "$POSTGRES_CONTAINER" \
+  /usr/local/bin/oort-pgbackrest --config=/etc/pgbackrest/pgbackrest.conf \
+  --stanza=momo --type=full backup
+
+docker exec --user postgres "$POSTGRES_CONTAINER" \
+  /usr/local/bin/oort-pgbackrest --config=/etc/pgbackrest/pgbackrest.conf \
+  --stanza=momo --output=json info
+
+# 특정 백업 라벨의 실제 압축 방식·단계 확인 (예: 20261214-120000F)
+docker exec --user postgres "$POSTGRES_CONTAINER" \
+  /usr/local/bin/oort-pgbackrest --config=/etc/pgbackrest/pgbackrest.conf \
+  --stanza=momo repo-get "backup/momo/${BACKUP_LABEL}/backup.manifest" \
+  | grep -E '^option-compress(-type|-level)?='
+```
+
+#### 실측 (pgBackRest 2.59.0, 2026-12-14)
+
+- 백업 이미지의 pgBackRest는 2.59.0이며 zstd를 지원하고, 실제 `zst` 전체 백업이 성공했다.
+- 같은 암호화 저장소에서 `gz` 전체 백업(가) → 설정을 `zst`로 변경 → (가) 위 증분의
+  `backup.manifest`는 `gz` 그대로 → 새 전체 백업(나)은 `zst`. (가)·(나) 지정 복구가 모두
+  성공했고, 설정을 `gz`로 되돌린 뒤에도 (나) `zst` 백업 복구가 성공했다.
+- 1 GiB 시험 DB(합성 자료, 한 번 측정, colima 위 Docker):
+
+| 설정 | 전체 백업 시간 | 저장소 크기 | 복구 시간 |
+|---|---:|---:|---:|
+| `gz` 기본 | 5.55s | 73.7 MiB (77,324,832 B) | 2.12s |
+| `zst` level 3 | 1.99s | 65.4 MiB (68,595,184 B) | 1.97s |
+| `zst` level 1 | 1.85s | 60.4 MiB (63,291,008 B) | 1.81s |
+
+- level 1이 이 한 번의 합성 자료 측정에서 조금 더 작고 빨랐지만 차이가 작고 한 번 잰
+  값이라 기본값을 바꿀 근거로는 약해 `compress-level=3`을 유지한다.
+- 시점 지정 폐곡선 `scripts/verify_pgbackrest_pitr_e2e.sh`: PASS(표지 A=1 / B=0). 로컬 빌드
+  이미지라 스크립트가 스스로 `runtime-unverified(local-build-id)`로 표시한다.
+- colima에서는 기본 임시 폴더가 Docker에 공유되지 않으므로 이 스크립트를 `TMPDIR`을 홈
+  디렉터리 아래로 지정해 실행한다.
+
 ## 4. 로컬 closed-loop 증거
 
 로컬 gate는 synthetic owner-only cipher/HMAC key와 run-scoped Docker resources만

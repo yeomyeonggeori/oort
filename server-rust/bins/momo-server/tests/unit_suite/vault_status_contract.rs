@@ -17,7 +17,8 @@ use momo_server::routes::vault_status::{
 use momo_settings::{
     EnvelopeFormatKind, InstallationBackupKeyMeta, InstallationPrimaryKeyMeta,
     InstallationVaultTeamKeys, ProviderConfig, ProviderMode, SelfLegacyAssignedKeyMeta,
-    WorkspaceLegacyAssignedKeyMeta, WorkspaceServerTeamKeys,
+    SelfLegacyAssignedKeys, WorkspaceLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeys,
+    WorkspaceServerTeamKeys,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -121,14 +122,14 @@ fn vault_status_path_schemas_and_role_exclusions_match_openapi_spec() {
         bearer: "sk-live-contract-secret-never-emitted".into(),
         allow_local_loopback: false,
     };
-    let inst = InstallationVaultTeamKeys {
-        primary: Some(InstallationPrimaryKeyMeta {
+    let inst = InstallationVaultTeamKeys::from_parts_for_test(
+        Some(InstallationPrimaryKeyMeta {
             endpoint_label: "api.openai.com".into(),
             mode: "external-hermes".into(),
             envelope_format: EnvelopeFormatKind::LegacyV1,
             updated_at_ms: now - 100,
         }),
-        backups: vec![InstallationBackupKeyMeta {
+        vec![InstallationBackupKeyMeta {
             id: backup_id,
             position: 1,
             endpoint_label: "api.anthropic.com".into(),
@@ -137,24 +138,28 @@ fn vault_status_path_schemas_and_role_exclusions_match_openapi_spec() {
             envelope_format: EnvelopeFormatKind::LegacyV1,
             updated_at_ms: now - 50,
         }],
-    };
+    );
     let ws_srv = WorkspaceServerTeamKeys::from_installation(&inst);
-    let ws_leg = vec![WorkspaceLegacyAssignedKeyMeta {
-        id: key_id,
-        owner_member_id: viewer,
-        format: "openai".into(),
-        endpoint_label: "api.openai.com".into(),
-        issued_at_ms: now - 200,
-        revoked_at_ms: None,
-    }];
-    let self_leg = vec![SelfLegacyAssignedKeyMeta {
-        id: key_id,
-        format: "openai".into(),
-        endpoint_label: "api.openai.com".into(),
-        alias: Some("my-key".into()),
-        issued_at_ms: now - 200,
-        revoked_at_ms: None,
-    }];
+    let ws_leg = WorkspaceLegacyAssignedKeys::from_rows_for_test(vec![
+        WorkspaceLegacyAssignedKeyMeta {
+            id: key_id,
+            owner_member_id: viewer,
+            format: "openai".into(),
+            endpoint_label: "api.openai.com".into(),
+            issued_at_ms: now - 200,
+            revoked_at_ms: None,
+        },
+    ]);
+    let self_leg = SelfLegacyAssignedKeys::from_rows_for_test(vec![
+        SelfLegacyAssignedKeyMeta {
+            id: key_id,
+            format: "openai".into(),
+            endpoint_label: "api.openai.com".into(),
+            alias: Some("my-key".into()),
+            issued_at_ms: now - 200,
+            revoked_at_ms: None,
+        },
+    ]);
 
     let combined_caps = resolve_viewer_capabilities(
         WorkspaceRole::Owner,
