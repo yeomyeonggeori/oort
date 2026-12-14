@@ -38,7 +38,7 @@
 | 알림 알약 | `UpdateButton`(`features/updates`)의 알약 — `Button` `sm` + 연한 신호색 채움 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「알림 알약」 절 | 해당 없음 | 웹 견본 자리 없음(세 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(세 상태의 글 · 아이콘) |
 | 머리 | `CardHead` (`ui/card-head.tsx`) · 대화 머리(`channel-head` 유틸) · 관리 화면 머리(`admin-head-edge` 유틸) · 창 띠(`AppTitlebar`). 대화 상자 머리 · 바닥 부품은 없음 | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리) · 이 문서 「관리 화면」 절(관리 화면 머리 · 카드 머리) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 Gallery의 `AdminComponentsGallery`(`CardHead`) / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
 | 탭 | `UnderlineTabs` (`ui/underline-tabs.tsx`) — 한 줄 밑줄 탭(링크 · 챙길 것 점 · 줄 끝 칸) | 해당 없음 — 폰은 하단 탭 바 · 시트 문법 | 있음 — 이 문서 「밑줄 탭」 절(시안 10 H1, ADR-0198 증보 3) | 해당 없음 | 웹 `Gallery.tsx`의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320) | 웹 `underlineTabs.test.tsx` · `underline-tabs.browser.test.ts` · `gallery.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` |
-| 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | 공용 부품 없음(`PauseUntilCustom`이 `features/profile/pauseCalendar.ts`에 지역 구현) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492) | 부분 — `scheduled-messages-ui.md` §2.3 | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` / 코어 `calendar.test.ts` |
+| 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | 공용 부품 없음(`PauseUntilCustom`이 `features/profile/pauseCalendar.ts`에 지역 구현) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492 · #6587) | 부분 — `scheduled-messages-ui.md` §2.3 | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` · `calendarDialogs.browser.test.ts` / 코어 `calendar.test.ts` |
 
 ## 카드
 
@@ -253,12 +253,12 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 | 항목 | 값 | 이름 |
 |---|---|---|
-| 대화 상자 폭 · 안쪽 여백 | 폭 560 · 안쪽 24 | `max-w-pane-calendar` (`--spacing-pane-calendar`) · `p-6` |
+| 대화 상자 폭 · 안쪽 여백 | 폭 560 · 안쪽 24 (예약 · 알림 다시 받기 · 일시 중지 · 상태 만료 네 상자 공통, #6587) | `max-w-pane-calendar` (`--spacing-pane-calendar`) · `p-6` |
 | 달력 격자 · 날 칸 | 테두리 없는 7 × 36(252) 격자 · 36 × 36 원형 · 앞뒤 달 고를 수 있는 날은 옅은 글자(밝게·어둡게 3:1 이상) · 머리는 달 이름 왼쪽 + 화살표 둘 오른쪽 | `size-calendar-day` (`--spacing-calendar-day`) · `rounded-full` · `text-ink-muted` |
 | 오늘 표시 | 1개 — 날 칸 안쪽 1px 테두리 + `aria-current="date"` (오늘이 고른 날이면 잉크 채움이 이김) | `inset-ring inset-ring-line-strong` (`--line-strong`) |
 | 고른 날 | 1개 — 잉크 채움 + `aria-selected="true"` | `bg-primary text-on-primary font-semibold` · `focus-ring-on-primary` |
 | 빠른 시각 칩 | 쉼은 보조 채움, 고른 칩은 잉크 채움 | `Button size="sm"` `variant="secondary"` / `"default"` (`bg-primary text-on-primary`) |
-| 시각 칸 · 30분 목록 | `Input`(보이는 꼴은 화면 언어 시각, 초점 때 24시간 전체 선택 편집 · `HHMM`/`HH:MM` 입력 · 오른쪽 시계 아이콘) + 30분 `listbox` 높이 220 | `h-field` · `Clock` · `h-calendar-list` (`--spacing-calendar-list`) |
+| 시각 칸 · 30분 목록 | `Input`(보이는 꼴은 화면 언어 시각, 초점 때도 보이는 표기 유지 · 전체 선택 · 12시간 표기 입력(`HHMM`/`HH:MM`도 받음) · 칸을 떠날 때 오류 · 오른쪽 시계 아이콘) + 30분 `listbox` 높이 220 | `h-field` · `Clock` · `h-calendar-list` (`--spacing-calendar-list`) |
 | 범위 밖 · 오류 | 범위 밖은 흐림(`disabled:text-ink-muted disabled:opacity-50`) · 선택 불가, 오류 시 틀린 칸 위험 테두리(달력은 안쪽 여백 `p-2`로 가장자리 원과 분리) | `minAtMs` · `maxAtMs` · `invalid` |
 | 달 · 요일 · 시각 글자 | 기기 언어 `Intl.DateTimeFormat`(손으로 적은 달 · 요일 0) | `formatCalendarMonthHeading` · `formatCalendarWeekdays` · `formatCalendarTimeSlot` |
 
@@ -276,12 +276,13 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 기본 단추(`field`) | 높이 36(`h-field`, 600 미만 `tap-target` 44) · 모서리 14(`rounded-lg`) · 테두리 1px `--line-strong` · 좌우 안쪽 여백 **12 · 12**(`px-3`) · 글자 14(`text-label`) · 틈 8(`gap-2`) | `variant="field"`(기본) · `px-3` |
 | 줄 안 단추(`inline`) | 높이 32(`h-control`, 600 미만 `tap-target` 44) · 모서리 10(`rounded-md`) · 테두리 0 · 좌우 안쪽 8(`px-2`) · 글자 14 굵게(`font-semibold`) · 틈 4(`gap-1`) | `variant="inline"` |
 | 화살표(`ChevronDown`) | 16 × 16(`size-4`) · `--ink-muted` · **열려도 회전 0**(`transform: none`, 아래 그대로) | `data-listbox-chevron` |
+| 열림 표식 | 화살표를 돌리지 않는 대신 단추 `aria-expanded="true"`(`data-state="open"`, 단추 배경 투명 그대로)와 단추에서 4px(`sideOffset=4`) 떨어져 뜨는 목록 판(면 `--surface-raised` · 테두리 1px `--line` · 그림자 `shadow-lg`, 초점은 `role="listbox"`로 이동)으로 열림을 알린다 | `aria-expanded="true"` · `PopoverContent` |
 | 열린 목록 판 | 면 `--surface-raised` · 테두리 1px `--line` · 그림자 `shadow-lg` · 모서리 14(`rounded-lg`) · 안쪽 4(`p-1`) · 열림 240ms / 닫힘 180ms(`POPOVER_MOTION`, README §2.18 D9 그대로) | `PopoverContent` |
 | 목록 폭 | **바닥 240(`--spacing-select-list-min`) · 천장 360(`--spacing-select-list-max`)**. 단추 폭과 항목 내용에 맞춰 자라고, 좁은 창에서는 가용 폭(`--radix-popover-content-available-width`) 안에서 멈춘다 | `w-max listbox-panel-width` |
 | 선택지 줄 | 최소 높이 32(`min-h-control`, 600 미만 `tap-target` 44) · 안쪽 `px-2 py-1` · 모서리 10(`rounded-md`) · 올림/활성 `--surface-hover` · 눌림 `--surface-pressed` · 긴 영문 id 칸 안 줄바꿈(`[overflow-wrap:anywhere]`) | `role="option"` |
 | 선택 표식 | 고른 줄 오른쪽 끝 `Check` 16 × 16(`size-4 shrink-0`, `aria-hidden="true"`, 시안 10b H11) | `aria-selected="true"` |
 | 묶음 머리 | 연속한 같은 `option.group`을 `role="group"` + `aria-labelledby`로 묶고 머리를 한 번만 세운다. 글자 12 중간(`text-meta font-medium text-ink-muted`) · 안쪽 `px-2 py-1` · 묶음 사이 1px `bg-line` 구분선. 닫힌 단추에서는 `hint`가 없을 때 `라벨 · 묶음`으로 함께 읽힌다 | `option.group` · `data-listbox-group-header` |
-| 읽기 전용 상태 | **테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0**. 현재 값(또는 안내 문구)만 줄 높이에 맞춰 보여 준다. 클릭 · 키보드로 열리지 않는다 | `readOnly` · `data-readonly="true"` |
+| 읽기 전용 상태 | **테두리 0 · 화살표 0 · 단추 0 · 밑줄 단추 0**. 현재 값(또는 안내 문구)만 줄 높이에 맞춰 보여 준다. `role="textbox"` · `aria-readonly="true"` · `tabIndex=0` · `focus-visible:focus-ring`으로 키보드 초점을 받고(잘린 값의 공용 `Tooltip`이 초점에서도 뜸) 화면 낭독기에 이름과 「못 고침」 상태를 말한다. 클릭 · 키보드로 열리지 않는다 | `readOnly` · `data-readonly="true"` · `role="textbox"` · `aria-readonly="true"` |
 | 잠김 상태 | `disabled` · `aria-disabled`: 흐림 50%, 클릭 · 키보드로 열리지 않음. 열린 채 잠기면 즉시 닫힘 | `disabled` · `aria-disabled` |
 
 ### 키보드 계약
@@ -292,7 +293,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 ### 첫 적용 자리(모델 고르개) · 견본 · 시험
 
-- 모델 고르개(`features/settings/CohostedModelSection.tsx`): 공급자(`Anthropic` · `OpenAI Codex` 등)를 `option.group`으로 묶어 목록에서 공급자 이름 반복을 없애고, 모델 이름표(`modelPickerLabel`)를 한 꼴로 정리한다. 「전체 보기 / 추천만 보기」 단추에 밑줄을 두지 않는다(밑줄 단추 0).
+- 모델 고르개(`features/settings/CohostedModelSection.tsx`): 공급자(`Anthropic` · `OpenAI Codex` 등)를 `option.group`으로 묶어 목록에서 공급자 이름 반복을 없애고, 모델 이름표(`modelPickerLabel`)를 한 꼴로 정리한다. 「전체 보기 / 추천만 보기」 단추는 밑줄 없이 공용 `Button`(`size="sm"`, `press` 눌림, 쉼 `ghost` · 고른 상태 `aria-pressed="true"` `secondary`)으로 그린다.
 - 기본 AI 표(`features/settings/AiDefaultsTable.tsx`): 고를 수 없는 칸(`ReadOnlyBox`)을 공용 `<ListboxSelect readOnly />`로 그려 점선 테두리를 걷는다(테두리 0).
 - 견본: 웹 `#/design` 갤러리의 `ListboxSelect`(상태 행)와 `ListboxSelectGallery`(공급자 묶음 · 줄 안 · 읽기 전용 값 · 읽기 전용 안내).
 - 시험: `ListboxSelect.test.tsx`(오른쪽 안쪽 12 · 회전 0 · 폭 240~360 · 묶음 머리 건너뛰기/변조 감시 · 읽기 전용 테두리 0/밑줄 0 · 장부/7개 언어 대조), `listbox-select.browser.test.ts`(실제 브라우저 계산값 · 키보드 계약), `CohostedModelSection.test.tsx`, `AiDefaultsTable.test.tsx`, `gallery.test.tsx`, `designSystem.test.ts`, `controlBorders.test.ts`.

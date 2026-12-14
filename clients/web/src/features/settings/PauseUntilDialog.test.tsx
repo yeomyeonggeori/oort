@@ -529,9 +529,11 @@ describe("PauseUntilDialog 직접 고르기", () => {
     act(() => {
       timeEl.focus();
     });
-    expect(timeEl.value).toBe("22:07");
+    expect(timeEl.value).toBe(koTime(22, 7));
+    expect(timeEl.getAttribute("data-value")).toBe("22:07");
     key("ArrowDown");
-    expect(timeEl.value).toBe("22:30");
+    expect(timeEl.value).toBe(koTime(22, 30));
+    expect(timeEl.getAttribute("data-value")).toBe("22:30");
 
     await act(async () => {
       timeEl.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -621,6 +623,38 @@ describe("PauseUntilDialog 지금 상태 한 줄", () => {
     expect(q("pause-until-current")!.textContent).toBe("Currently paused with no end time.");
     expect(q("pause-until-current")!.textContent).not.toMatch(/[가-힣]/);
   });
+
+  it("영어 화면에서 기한 이름표 · 안내 문장 · 취소 · 저장 중까지 상자 전체에 두 언어가 섞이지 않는다 (#6587)", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() =>
+      mountedRoot?.render(
+        createElement(LocaleProvider, {
+          locale: enLocale,
+          children: createElement(PauseUntilDialog, baseProps({ running: false, pending: false })),
+        })
+      )
+    );
+    const dialog = q("pause-until-dialog")!;
+    expect(dialog.textContent).not.toMatch(/[가-힣]/);
+    const label = dialog.querySelector("label")!;
+    expect(label.textContent).toBe("Duration");
+    expect(trigger().textContent).toBe("Choose a duration");
+    expect(q("pause-until-cancel")!.textContent).toBe("Cancel");
+
+    act(() =>
+      mountedRoot?.render(
+        createElement(LocaleProvider, {
+          locale: enLocale,
+          children: createElement(PauseUntilDialog, baseProps({ running: false, pending: true })),
+        })
+      )
+    );
+    expect(q("pause-until-confirm")!.textContent).toBe("Saving…");
+    expect(q("pause-until-dialog")!.textContent).not.toMatch(/[가-힣]/);
+  });
 });
 
 describe("PauseUntilDialog 네 상태", () => {
@@ -696,5 +730,55 @@ describe("PauseUntilDialog 네 상태", () => {
   it("문구에 줄표가 없다", () => {
     mount({ kind: "dnd", running: true, failure: "x" });
     expect(q("pause-until-dialog")!.textContent).not.toMatch(/[—–]/);
+  });
+
+  it("12시간 표기 입력(11:30 pm)을 받아들이고, 모호한 입력은 칸을 떠날 때 바로 오류를 알린다 (#6579)", async () => {
+    const onConfirm = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() => {
+      mountedRoot?.render(
+        createElement(LocaleProvider, {
+          locale: enLocale,
+          children: createElement(PauseUntilDialog, baseProps({ onConfirm })),
+        })
+      );
+    });
+    choose("custom");
+    const timeEl = q<HTMLInputElement>("pause-until-custom-time")!;
+    act(() => {
+      timeEl.focus();
+    });
+    expect(timeEl.value).toBe("10:07 PM");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    act(() => {
+      setter?.call(timeEl, "11:30 pm");
+      timeEl.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(timeEl.getAttribute("data-value")).toBe("23:30");
+    act(() => {
+      timeEl.blur();
+    });
+    expect(timeEl.value).toBe("11:30 PM");
+    expect(q("pause-until-custom-error")).toBeNull();
+    await act(async () => {
+      timeEl.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(onConfirm).toHaveBeenCalledWith(at(16, 23, 30));
+
+    act(() => {
+      timeEl.focus();
+    });
+    act(() => {
+      setter?.call(timeEl, "13:30 pm");
+      timeEl.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      timeEl.blur();
+    });
+    expect(q("pause-until-custom-error")).not.toBeNull();
+    expect(timeEl.getAttribute("aria-invalid")).toBe("true");
   });
 });

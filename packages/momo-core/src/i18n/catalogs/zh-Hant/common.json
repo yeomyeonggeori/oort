@@ -1,4 +1,5 @@
 {
+  "common.action.cancel": "取消",
   "common.state.loading": "正在載入",
   "common.floatingGallery.title": "浮層表面 (膠囊 · 格式列 · 提示快捷鍵晶片)",
   "common.floatingGallery.summary": "跳轉膠囊與格式列和列工具列共用半透明膠囊材質與細邊框，提示可在名稱旁顯示快捷鍵晶片。",

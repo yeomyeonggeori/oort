@@ -346,29 +346,69 @@ export function useHoverToolbarFocusHandoff(
   }, [ref, toolbarMounted, rowFocused]);
 }
 
+export interface RowDialogFocusFallbackOptions {
+  /** 닫히는 순간 그 줄이 다시 그려졌으면 `data-seq`로 새 DOM 줄을 찾는다. */
+  readonly seq?: number;
+  /** 줄이 그려져 있지 않을 때 초점을 돌려줄 대화 목록 그릇(`tabIndex=-1`). */
+  readonly listContainer?: { readonly current: HTMLElement | null };
+  readonly doc?: Document;
+}
+
 /**
  * 닫히는 순간에 문서에 붙어 있는 대상을 고르는 초점 대상.
- * 우선 대상(예: 호버 도구 줄의 ⋯ 단추)이 살아 있으면 그 단추로, 문서에서 떨어졌으면
- * 보조 대상(그 메시지 줄)으로 초점을 돌려준다. 둘 다 사라졌으면 `isConnected`가 거짓이라
- * 공용 `restoreDialogOpenerFocus` 계약을 그대로 따른다.
+ * 1) 우선 대상(예: 호버 도구 줄의 ⋯ 단추)이 살아 있으면 그 단추로,
+ * 2) 문서에서 떨어졌으면 원래 메시지 줄로,
+ * 3) 그 줄이 언마운트됐다가 다시 그려졌으면 `data-seq`로 찾은 새 줄(`focusRowStation`)로,
+ * 4) 아직 그려지지 않았으면 대화 목록 그릇(`listContainer`)으로 초점을 돌려준다.
+ * 모두 사라졌으면 `isConnected`가 거짓이라 공용 `restoreDialogOpenerFocus` 계약을 그대로 따른다.
  */
 export function createRowDialogFocusTarget(
   primary: { readonly current: DialogFocusTarget | null },
-  fallback: { readonly current: DialogFocusTarget | null }
+  fallback: { readonly current: DialogFocusTarget | null },
+  options?: RowDialogFocusFallbackOptions
 ): DialogFocusTarget {
-  const resolve = (): DialogFocusTarget | null => {
+  type Resolved =
+    | { kind: "direct"; el: DialogFocusTarget }
+    | { kind: "remountedRow"; el: HTMLElement }
+    | { kind: "list"; el: HTMLElement };
+
+  const resolve = (): Resolved | null => {
     const first = primary.current;
-    if (first?.isConnected) return first;
+    if (first?.isConnected) return { kind: "direct", el: first };
     const second = fallback.current;
-    if (second?.isConnected) return second;
+    if (second?.isConnected) return { kind: "direct", el: second };
+    const list = options?.listContainer?.current ?? null;
+    const listConnected = list !== null && list.isConnected;
+    if (options?.seq !== undefined) {
+      const root: ParentNode | null = listConnected
+        ? list
+        : (options.doc ?? (typeof document !== "undefined" ? document : null));
+      const remounted = root?.querySelector<HTMLElement>(
+        `[data-testid="timeline-message"][data-seq="${String(options.seq)}"]`
+      );
+      if (remounted?.isConnected) {
+        return { kind: "remountedRow", el: remounted };
+      }
+    }
+    if (listConnected) return { kind: "list", el: list };
     return null;
   };
   return {
     get isConnected() {
       return resolve() !== null;
     },
-    focus(options?: FocusOptions) {
-      resolve()?.focus(options);
+    focus(focusOptions?: FocusOptions) {
+      const target = resolve();
+      if (!target) return;
+      if (target.kind === "remountedRow") {
+        focusRowStation(target.el);
+        return;
+      }
+      if (target.kind === "list") {
+        target.el.focus({ preventScroll: true, ...focusOptions });
+        return;
+      }
+      target.el.focus(focusOptions);
     },
   };
 }
