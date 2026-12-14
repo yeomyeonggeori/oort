@@ -14,5 +14,12 @@
   "app.shortcut.primaryAction": "发送或执行主要操作",
   "app.shortcut.huddleToggle": "开始、加入或离开群语音",
   "app.shortcut.huddleMute": "切换群语音麦克风",
-  "app.shortcut.rowActions": "移动到消息行的上一个或下一个操作"
+  "app.shortcut.rowActions": "移动到消息行的上一个或下一个操作",
+  "app.shortcutHelp.title": "键盘快捷键",
+  "app.shortcutHelp.search": "搜索快捷键",
+  "app.shortcutHelp.change": "更改快捷键",
+  "app.shortcutHelp.reopenHint": "按 {key} 可再次打开",
+  "app.shortcutGroup.navigation": "导航",
+  "app.shortcutGroup.actions": "撰写与操作",
+  "app.shortcutGroup.rows": "消息行"
 }

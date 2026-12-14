@@ -754,10 +754,48 @@ export const catalog: MessageCatalog = {
       "value": "Afficher ou masquer le panneau de navigation"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "Rédaction et actions"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "Navigation"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "Lignes de message"
+    }
+  ],
+  "app.shortcutHelp.change": [
+    {
+      "type": 0,
+      "value": "Modifier les raccourcis"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
       "value": "Aucun raccourci correspondant"
+    }
+  ],
+  "app.shortcutHelp.reopenHint": [
+    {
+      "type": 0,
+      "value": "Appuyez sur "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": " pour rouvrir"
     }
   ],
   "app.shortcutHelp.resultCount": [
@@ -790,6 +828,18 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "app.shortcutHelp.search": [
+    {
+      "type": 0,
+      "value": "Rechercher des raccourcis"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "Raccourcis clavier"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -8923,6 +8973,330 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir Réglages Système"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "Annuler l'attribution pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "Appuyez sur une touche à attribuer à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "Appuyez sur une touche"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "Modifier"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "Modifier le raccourci de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "Aucun raccourci correspondant. Vérifiez le nom ou la touche."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "Espace de travail et terminal"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "Touches reçues par l'application même lorsque le focus est dans le terminal. Elles sont fixes et ne peuvent pas être attribuées à d'autres actions."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "Raccourcis de l'espace de travail et du terminal dans l'application de bureau. Ils ne fonctionnent pas dans ce navigateur."
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "Raccourcis clavier utilisés dans la messagerie et l'espace de travail de bureau. Les raccourcis personnalisés sont enregistrés uniquement sur cet appareil. Lorsque le focus est dans le terminal, le terminal reçoit les touches en priorité. Modifier les raccourcis ci-dessous n'ajoute pas de touches interceptées depuis le terminal."
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "Raccourcis clavier utilisés dans la messagerie. Les raccourcis personnalisés sont enregistrés uniquement dans ce navigateur. Les touches interceptées par le navigateur (nouvel onglet, rechargement, etc.) et les touches de mise en forme (gras, italique) ne peuvent pas être attribuées. Les raccourcis marqués Bureau uniquement ne fonctionnent que dans l'application de bureau."
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "Cette touche est déjà attribuée à cette action."
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "Attribution terminée suite au changement de focus. Le raccourci reste inchangé."
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "Attribution de touche annulée."
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "Raccourci de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " remplacé par "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Échange impossible, appuyez sur une autre touche."
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Échangez-les ou choisissez une autre touche."
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 0,
+      "value": "Appuyez avec "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": ". Une touche seule ne peut pas être distinguée de la saisie."
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Appuyez sur une autre touche ou Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "Tous les raccourcis ont été réinitialisés par défaut."
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "Raccourci par défaut rétabli pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "Appuyez sur une touche pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "Raccourcis de "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " échangés."
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "Réinitialiser"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "Tout réinitialiser"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "Réinitialiser le raccourci par défaut de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "Rechercher des raccourcis"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Rechercher par nom ou touche"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "Sur macOS, ⌘B affiche ou masque aussi le panneau depuis le terminal. Modifier cette touche ne change pas ce comportement dans le terminal. Sur les autres plateformes, Ctrl+B est transmis au terminal."
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 0,
+      "value": "Maintenez "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " et appuyez sur une touche. Échap pour annuler."
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "Modifié"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "Bureau uniquement · Fixe"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "Fixe"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer sur cet appareil. Les raccourcis par défaut seront rétablis à la réouverture."
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "Échanger"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "Raccourcis"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -8945,6 +9319,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune"
+    }
+  ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "Fermer le volet"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "Volet suivant ou précédent"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "Déplacer le focus par direction"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "Aller au volet par numéro"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "Ouvrir la liste des volets"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "Nouvelle session"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T fonctionne uniquement lorsque le focus est dans le panneau du terminal."
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "Aller au prochain « Réponse attendue »"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "Scinder en bas"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "Scinder à droite"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "Ouvrir ou fermer le panneau du terminal"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "Fonctionne avec la même touche physique même pendant la saisie IME."
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "Activer ou quitter le plein écran"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "Étend le panneau sur toute la zone principale."
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "Agrandir ou restaurer le volet"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "Afficher ou masquer le panneau de navigation"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "Fonctionne dans le terminal uniquement sur macOS. Sur les autres plateformes, Ctrl+B va au terminal (préfixe tmux)."
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "Terminal local"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "Le terminal local ouvre des shells et des harnais sur cet appareil. La sortie reste locale et n'est pas enregistrée sur le serveur. Lorsque le focus est dans le terminal, seules les touches ci-dessous vont à l'application ; toutes les autres, y compris Échap, vont au terminal."
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "Le terminal local n'est pas disponible dans ce navigateur. Le terminal local et les raccourcis ci-dessous fonctionnent dans l'application de bureau oort."
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "Touches reçues par l'application dans le terminal"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "Suivre le thème de l'app"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "Clair lorsque l'application est claire, sombre lorsqu'elle est sombre."
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "Sombre"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "Par défaut. Utilise toujours un fond sombre quel que soit le thème de l'application. La plupart des invites shell et TUI supposent un fond sombre."
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Enregistré uniquement sur cet appareil. Les bordures et en-têtes suivent le thème de l'application."
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "Thème du terminal"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "Clair"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "Utilise toujours un fond clair quel que soit le thème de l'application. Les invites prévues pour un fond sombre peuvent être moins lisibles."
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer sur cet appareil. Le thème Sombre sera rétabli à la réouverture."
     }
   ],
   "settings.thisSetting.keptPhoto": [

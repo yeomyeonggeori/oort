@@ -391,11 +391,15 @@ export const messageKeys = [
   "app.shortcut.primaryAction",
   "app.shortcut.rowActions",
   "app.shortcut.toggleSidebar",
+  "app.shortcutGroup.actions",
+  "app.shortcutGroup.navigation",
+  "app.shortcutGroup.rows",
   "app.shortcutHelp.change",
   "app.shortcutHelp.empty",
   "app.shortcutHelp.reopenHint",
   "app.shortcutHelp.resultCount",
   "app.shortcutHelp.search",
+  "app.shortcutHelp.title",
   "app.shortcutHelp.tooltip",
   "attachments.action.attach",
   "attachments.action.clearAll",
@@ -5355,10 +5359,78 @@ export const messageKeys = [
   "settings.quota.remaining",
   "settings.quota.resetPassed",
   "settings.quota.title",
+  "settings.shortcuts.cancel",
+  "settings.shortcuts.cancelAriaLabel",
+  "settings.shortcuts.captureAriaLabel",
+  "settings.shortcuts.capturePrompt",
+  "settings.shortcuts.change",
+  "settings.shortcuts.changeAriaLabel",
+  "settings.shortcuts.empty",
+  "settings.shortcuts.groupWorkspaceTerminal",
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop",
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb",
+  "settings.shortcuts.introDesktop",
+  "settings.shortcuts.introWeb",
+  "settings.shortcuts.liveAlreadyAssigned",
+  "settings.shortcuts.liveBlurCancelled",
+  "settings.shortcuts.liveCancelled",
+  "settings.shortcuts.liveChanged",
+  "settings.shortcuts.liveConflictNoSwap",
+  "settings.shortcuts.liveConflictSwap",
+  "settings.shortcuts.liveModifierRequired",
+  "settings.shortcuts.liveRejectedRetry",
+  "settings.shortcuts.liveResetAll",
+  "settings.shortcuts.liveResetOne",
+  "settings.shortcuts.liveStartCapture",
+  "settings.shortcuts.liveSwapped",
+  "settings.shortcuts.reset",
+  "settings.shortcuts.resetAll",
+  "settings.shortcuts.resetAriaLabel",
+  "settings.shortcuts.searchLabel",
+  "settings.shortcuts.searchPlaceholder",
+  "settings.shortcuts.sidebarTerminalNote",
+  "settings.shortcuts.statusCapturing",
+  "settings.shortcuts.statusCustomized",
+  "settings.shortcuts.statusDefault",
+  "settings.shortcuts.statusDesktopOnlyFixed",
+  "settings.shortcuts.statusFixed",
+  "settings.shortcuts.storageFailed",
+  "settings.shortcuts.swap",
+  "settings.shortcuts.title",
   "settings.sidebarColor.hint",
   "settings.sidebarColor.label",
   "settings.sidebarColor.loadError",
   "settings.sidebarColor.none",
+  "settings.terminal.bindingClose",
+  "settings.terminal.bindingFocusCycle",
+  "settings.terminal.bindingFocusDirection",
+  "settings.terminal.bindingFocusIndex",
+  "settings.terminal.bindingJumpPalette",
+  "settings.terminal.bindingNewSession",
+  "settings.terminal.bindingNewSessionNote",
+  "settings.terminal.bindingNextWaiting",
+  "settings.terminal.bindingSplitDown",
+  "settings.terminal.bindingSplitRight",
+  "settings.terminal.bindingToggleDock",
+  "settings.terminal.bindingToggleDockNote",
+  "settings.terminal.bindingToggleFullscreen",
+  "settings.terminal.bindingToggleFullscreenNote",
+  "settings.terminal.bindingToggleMaximize",
+  "settings.terminal.bindingToggleSidebar",
+  "settings.terminal.bindingToggleSidebarNote",
+  "settings.terminal.sectionTitle",
+  "settings.terminal.shortcutsDescDesktop",
+  "settings.terminal.shortcutsDescWeb",
+  "settings.terminal.shortcutsTitle",
+  "settings.terminal.themeApp",
+  "settings.terminal.themeAppDetail",
+  "settings.terminal.themeDark",
+  "settings.terminal.themeDarkDetail",
+  "settings.terminal.themeDeviceOnly",
+  "settings.terminal.themeLabel",
+  "settings.terminal.themeLight",
+  "settings.terminal.themeLightDetail",
+  "settings.terminal.themeStorageFailed",
   "settings.thisMac.changed",
   "settings.thisMac.orphanDetail",
   "settings.thisMac.otherAccountChip",
@@ -7494,6 +7566,9 @@ export const argumentSpecs = {
   "app.shortcut.primaryAction": {},
   "app.shortcut.rowActions": {},
   "app.shortcut.toggleSidebar": {},
+  "app.shortcutGroup.actions": {},
+  "app.shortcutGroup.navigation": {},
+  "app.shortcutGroup.rows": {},
   "app.shortcutHelp.change": {},
   "app.shortcutHelp.empty": {},
   "app.shortcutHelp.reopenHint": {
@@ -7503,6 +7578,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "app.shortcutHelp.search": {},
+  "app.shortcutHelp.title": {},
   "app.shortcutHelp.tooltip": {},
   "attachments.action.attach": {},
   "attachments.action.clearAll": {},
@@ -14181,10 +14257,106 @@ export const argumentSpecs = {
   },
   "settings.quota.resetPassed": {},
   "settings.quota.title": {},
+  "settings.shortcuts.cancel": {},
+  "settings.shortcuts.cancelAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.captureAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.capturePrompt": {},
+  "settings.shortcuts.change": {},
+  "settings.shortcuts.changeAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.empty": {},
+  "settings.shortcuts.groupWorkspaceTerminal": {},
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": {},
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": {},
+  "settings.shortcuts.introDesktop": {},
+  "settings.shortcuts.introWeb": {},
+  "settings.shortcuts.liveAlreadyAssigned": {},
+  "settings.shortcuts.liveBlurCancelled": {},
+  "settings.shortcuts.liveCancelled": {},
+  "settings.shortcuts.liveChanged": {
+    "key": "string",
+    "name": "string"
+  },
+  "settings.shortcuts.liveConflictNoSwap": {
+    "message": "string"
+  },
+  "settings.shortcuts.liveConflictSwap": {
+    "message": "string"
+  },
+  "settings.shortcuts.liveModifierRequired": {
+    "modifier": "string"
+  },
+  "settings.shortcuts.liveRejectedRetry": {
+    "message": "string"
+  },
+  "settings.shortcuts.liveResetAll": {},
+  "settings.shortcuts.liveResetOne": {
+    "name": "string"
+  },
+  "settings.shortcuts.liveStartCapture": {
+    "name": "string"
+  },
+  "settings.shortcuts.liveSwapped": {
+    "first": "string",
+    "second": "string"
+  },
+  "settings.shortcuts.reset": {},
+  "settings.shortcuts.resetAll": {},
+  "settings.shortcuts.resetAriaLabel": {
+    "name": "string"
+  },
+  "settings.shortcuts.searchLabel": {},
+  "settings.shortcuts.searchPlaceholder": {},
+  "settings.shortcuts.sidebarTerminalNote": {},
+  "settings.shortcuts.statusCapturing": {
+    "modifier": "string"
+  },
+  "settings.shortcuts.statusCustomized": {},
+  "settings.shortcuts.statusDefault": {},
+  "settings.shortcuts.statusDesktopOnlyFixed": {},
+  "settings.shortcuts.statusFixed": {},
+  "settings.shortcuts.storageFailed": {},
+  "settings.shortcuts.swap": {},
+  "settings.shortcuts.title": {},
   "settings.sidebarColor.hint": {},
   "settings.sidebarColor.label": {},
   "settings.sidebarColor.loadError": {},
   "settings.sidebarColor.none": {},
+  "settings.terminal.bindingClose": {},
+  "settings.terminal.bindingFocusCycle": {},
+  "settings.terminal.bindingFocusDirection": {},
+  "settings.terminal.bindingFocusIndex": {},
+  "settings.terminal.bindingJumpPalette": {},
+  "settings.terminal.bindingNewSession": {},
+  "settings.terminal.bindingNewSessionNote": {},
+  "settings.terminal.bindingNextWaiting": {},
+  "settings.terminal.bindingSplitDown": {},
+  "settings.terminal.bindingSplitRight": {},
+  "settings.terminal.bindingToggleDock": {},
+  "settings.terminal.bindingToggleDockNote": {},
+  "settings.terminal.bindingToggleFullscreen": {},
+  "settings.terminal.bindingToggleFullscreenNote": {},
+  "settings.terminal.bindingToggleMaximize": {},
+  "settings.terminal.bindingToggleSidebar": {},
+  "settings.terminal.bindingToggleSidebarNote": {},
+  "settings.terminal.sectionTitle": {},
+  "settings.terminal.shortcutsDescDesktop": {},
+  "settings.terminal.shortcutsDescWeb": {},
+  "settings.terminal.shortcutsTitle": {},
+  "settings.terminal.themeApp": {},
+  "settings.terminal.themeAppDetail": {},
+  "settings.terminal.themeDark": {},
+  "settings.terminal.themeDarkDetail": {},
+  "settings.terminal.themeDeviceOnly": {},
+  "settings.terminal.themeLabel": {},
+  "settings.terminal.themeLight": {},
+  "settings.terminal.themeLightDetail": {},
+  "settings.terminal.themeStorageFailed": {},
   "settings.thisMac.changed": {},
   "settings.thisMac.orphanDetail": {},
   "settings.thisMac.otherAccountChip": {
@@ -17013,11 +17185,15 @@ export interface MessageArgs {
   "app.shortcut.primaryAction": Record<string, never>;
   "app.shortcut.rowActions": Record<string, never>;
   "app.shortcut.toggleSidebar": Record<string, never>;
+  "app.shortcutGroup.actions": Record<string, never>;
+  "app.shortcutGroup.navigation": Record<string, never>;
+  "app.shortcutGroup.rows": Record<string, never>;
   "app.shortcutHelp.change": Record<string, never>;
   "app.shortcutHelp.empty": Record<string, never>;
   "app.shortcutHelp.reopenHint": { key: string };
   "app.shortcutHelp.resultCount": { count: number };
   "app.shortcutHelp.search": Record<string, never>;
+  "app.shortcutHelp.title": Record<string, never>;
   "app.shortcutHelp.tooltip": Record<string, never>;
   "attachments.action.attach": Record<string, never>;
   "attachments.action.clearAll": Record<string, never>;
@@ -21977,10 +22153,78 @@ export interface MessageArgs {
   "settings.quota.remaining": { percent: string };
   "settings.quota.resetPassed": Record<string, never>;
   "settings.quota.title": Record<string, never>;
+  "settings.shortcuts.cancel": Record<string, never>;
+  "settings.shortcuts.cancelAriaLabel": { name: string };
+  "settings.shortcuts.captureAriaLabel": { name: string };
+  "settings.shortcuts.capturePrompt": Record<string, never>;
+  "settings.shortcuts.change": Record<string, never>;
+  "settings.shortcuts.changeAriaLabel": { name: string };
+  "settings.shortcuts.empty": Record<string, never>;
+  "settings.shortcuts.groupWorkspaceTerminal": Record<string, never>;
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": Record<string, never>;
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": Record<string, never>;
+  "settings.shortcuts.introDesktop": Record<string, never>;
+  "settings.shortcuts.introWeb": Record<string, never>;
+  "settings.shortcuts.liveAlreadyAssigned": Record<string, never>;
+  "settings.shortcuts.liveBlurCancelled": Record<string, never>;
+  "settings.shortcuts.liveCancelled": Record<string, never>;
+  "settings.shortcuts.liveChanged": { key: string; name: string };
+  "settings.shortcuts.liveConflictNoSwap": { message: string };
+  "settings.shortcuts.liveConflictSwap": { message: string };
+  "settings.shortcuts.liveModifierRequired": { modifier: string };
+  "settings.shortcuts.liveRejectedRetry": { message: string };
+  "settings.shortcuts.liveResetAll": Record<string, never>;
+  "settings.shortcuts.liveResetOne": { name: string };
+  "settings.shortcuts.liveStartCapture": { name: string };
+  "settings.shortcuts.liveSwapped": { first: string; second: string };
+  "settings.shortcuts.reset": Record<string, never>;
+  "settings.shortcuts.resetAll": Record<string, never>;
+  "settings.shortcuts.resetAriaLabel": { name: string };
+  "settings.shortcuts.searchLabel": Record<string, never>;
+  "settings.shortcuts.searchPlaceholder": Record<string, never>;
+  "settings.shortcuts.sidebarTerminalNote": Record<string, never>;
+  "settings.shortcuts.statusCapturing": { modifier: string };
+  "settings.shortcuts.statusCustomized": Record<string, never>;
+  "settings.shortcuts.statusDefault": Record<string, never>;
+  "settings.shortcuts.statusDesktopOnlyFixed": Record<string, never>;
+  "settings.shortcuts.statusFixed": Record<string, never>;
+  "settings.shortcuts.storageFailed": Record<string, never>;
+  "settings.shortcuts.swap": Record<string, never>;
+  "settings.shortcuts.title": Record<string, never>;
   "settings.sidebarColor.hint": Record<string, never>;
   "settings.sidebarColor.label": Record<string, never>;
   "settings.sidebarColor.loadError": Record<string, never>;
   "settings.sidebarColor.none": Record<string, never>;
+  "settings.terminal.bindingClose": Record<string, never>;
+  "settings.terminal.bindingFocusCycle": Record<string, never>;
+  "settings.terminal.bindingFocusDirection": Record<string, never>;
+  "settings.terminal.bindingFocusIndex": Record<string, never>;
+  "settings.terminal.bindingJumpPalette": Record<string, never>;
+  "settings.terminal.bindingNewSession": Record<string, never>;
+  "settings.terminal.bindingNewSessionNote": Record<string, never>;
+  "settings.terminal.bindingNextWaiting": Record<string, never>;
+  "settings.terminal.bindingSplitDown": Record<string, never>;
+  "settings.terminal.bindingSplitRight": Record<string, never>;
+  "settings.terminal.bindingToggleDock": Record<string, never>;
+  "settings.terminal.bindingToggleDockNote": Record<string, never>;
+  "settings.terminal.bindingToggleFullscreen": Record<string, never>;
+  "settings.terminal.bindingToggleFullscreenNote": Record<string, never>;
+  "settings.terminal.bindingToggleMaximize": Record<string, never>;
+  "settings.terminal.bindingToggleSidebar": Record<string, never>;
+  "settings.terminal.bindingToggleSidebarNote": Record<string, never>;
+  "settings.terminal.sectionTitle": Record<string, never>;
+  "settings.terminal.shortcutsDescDesktop": Record<string, never>;
+  "settings.terminal.shortcutsDescWeb": Record<string, never>;
+  "settings.terminal.shortcutsTitle": Record<string, never>;
+  "settings.terminal.themeApp": Record<string, never>;
+  "settings.terminal.themeAppDetail": Record<string, never>;
+  "settings.terminal.themeDark": Record<string, never>;
+  "settings.terminal.themeDarkDetail": Record<string, never>;
+  "settings.terminal.themeDeviceOnly": Record<string, never>;
+  "settings.terminal.themeLabel": Record<string, never>;
+  "settings.terminal.themeLight": Record<string, never>;
+  "settings.terminal.themeLightDetail": Record<string, never>;
+  "settings.terminal.themeStorageFailed": Record<string, never>;
   "settings.thisMac.changed": Record<string, never>;
   "settings.thisMac.orphanDetail": Record<string, never>;
   "settings.thisMac.otherAccountChip": { account: string };
