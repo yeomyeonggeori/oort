@@ -209,9 +209,12 @@ async fn seed_sentinel_agent(pool: &PgPool, workspace: Uuid, owner: Uuid, label:
     .await
     .expect("seed agent member");
     sqlx::query(
-        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config) \
+        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config, \
+                           classification, classification_status, classification_source, \
+                           classified_at) \
          VALUES($1,$2,'hosted-agent','https://hosted-agent.invalid/disabled',$3, \
-                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
+                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                'team','classified','legacy_team_hosted',now())",
     )
     .bind(agent)
     .bind(workspace)
@@ -3988,6 +3991,127 @@ async fn oa_t5_oauth_available_is_read_by_a_logged_in_admin_only() {
     .await;
     assert_eq!(status, 200, "{text}");
     assert!(list.get("oauthAvailable").is_none(), "{text}");
+}
+
+/// `GET …/members/me/personal-external-registration` for one caller.
+async fn registration_read(
+    client: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    jwt: Option<&str>,
+) -> (u16, Value, String) {
+    let url = format!("{base}/v1/workspaces/{workspace}/members/me/personal-external-registration");
+    workspace_call(client, reqwest::Method::GET, url, jwt, None).await
+}
+
+/// #7247 (ADR-0162 증보 11 P2 · 증보 14 EN3) — the conversation's connect door decides from the
+/// caller's own registration read, not from the admin list. For an owner, an admin and a member,
+/// on a server with OAuth on and off, with the workspace's member registration on and off: 200,
+/// `canRegister` is the switch, and `oauthAvailable` is there exactly when OAuth is on, the
+/// switch is on and the personal create takes OAuth. A guest and a request without credentials
+/// read neither. The admin list does not widen: an admin still reads its cell (positive
+/// control), a member's list is `connections` only, a guest is refused. Red if the read drops
+/// the registration or switch term, or if the list attaches its cell for a non-admin.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn the_connect_door_reads_the_callers_own_registration_not_the_admin_list() {
+    use momo_server::routes::hosted_agent_connections::PERSONAL_OAUTH_CREATE_OPEN;
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let enabled = start_server(momo_app_pool().await, true).await;
+    let disabled = start_server(momo_app_pool().await, false).await;
+    let (_, admin_jwt) = seed_human(&super_pool, fixture.workspace, "admin", "Admin").await;
+    let (_, guest_jwt) = seed_human(&super_pool, fixture.workspace, "guest", "Guest").await;
+
+    for switch_on in [false, true] {
+        sqlx::query(
+            "UPDATE workspace SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), \
+               '{member_personal_hosted_connections}', to_jsonb($2::boolean)) WHERE id = $1",
+        )
+        .bind(fixture.workspace)
+        .bind(switch_on)
+        .execute(&super_pool)
+        .await
+        .expect("member registration switch");
+        if switch_on {
+            // The constant names what the personal create does: while it is closed the personal
+            // arm refuses `oauth` with the static-only sentence, once open it does not. Red when
+            // one is turned without the other.
+            let mut body = create_body("oauth");
+            body["invocationScope"] = json!("owner_channels");
+            let (status, _, _, text) = create_hosted(
+                &client,
+                &enabled,
+                fixture.workspace,
+                &fixture.member_jwt,
+                body,
+            )
+            .await;
+            assert_eq!(
+                status == 400 && text.contains(STATIC_ONLY_SENTENCE),
+                !PERSONAL_OAUTH_CREATE_OPEN,
+                "personal oauth create vs PERSONAL_OAUTH_CREATE_OPEN: {status} {text}"
+            );
+        }
+        for (server, base, oauth_on) in
+            [("enabled", &enabled, true), ("disabled", &disabled, false)]
+        {
+            let door = switch_on && oauth_on && PERSONAL_OAUTH_CREATE_OPEN;
+            for (who, jwt) in [
+                ("owner", fixture.owner_jwt.as_str()),
+                ("admin", admin_jwt.as_str()),
+                ("member", fixture.member_jwt.as_str()),
+            ] {
+                let (status, body, text) =
+                    registration_read(&client, base, fixture.workspace, Some(jwt)).await;
+                let label = format!("{server} {who} switch={switch_on}");
+                assert_eq!(status, 200, "{label}: {text}");
+                let mut want = json!({ "canRegister": switch_on });
+                if door {
+                    want["oauthAvailable"] = json!(true);
+                }
+                assert_eq!(body, want, "{label}: {text}");
+            }
+            for (who, jwt) in [("guest", Some(guest_jwt.as_str())), ("no credential", None)] {
+                let (status, _, text) =
+                    registration_read(&client, base, fixture.workspace, jwt).await;
+                assert!(
+                    status == 401 || status == 403,
+                    "{server} {who}: {status} {text}"
+                );
+                assert!(!text.contains("oauthAvailable"), "{server} {who}: {text}");
+                assert!(!text.contains("canRegister"), "{server} {who}: {text}");
+            }
+        }
+
+        // The admin list is what it was. Positive control: an admin reads the cell.
+        for (who, jwt) in [("owner", &fixture.owner_jwt), ("admin", &admin_jwt)] {
+            let (status, list, text) =
+                list_hosted(&client, &enabled, fixture.workspace, Some(jwt)).await;
+            assert_eq!(status, 200, "{who}: {text}");
+            assert_eq!(list["oauthAvailable"], json!(true), "{who}: {text}");
+        }
+        let (status, list, text) = list_hosted(
+            &client,
+            &enabled,
+            fixture.workspace,
+            Some(&fixture.member_jwt),
+        )
+        .await;
+        assert_eq!(status, 200, "member: {text}");
+        let keys: Vec<&String> = list.as_object().expect("an object").keys().collect();
+        assert_eq!(
+            keys,
+            vec!["connections"],
+            "member switch={switch_on}: {text}"
+        );
+        let (status, _, text) =
+            list_hosted(&client, &enabled, fixture.workspace, Some(&guest_jwt)).await;
+        assert_eq!(status, 403, "guest: {text}");
+        assert!(!text.contains("oauthAvailable"), "guest: {text}");
+    }
 }
 
 /// #6964 (ADR-0162 증보 11 OA1) — the consent deadline is read back, not

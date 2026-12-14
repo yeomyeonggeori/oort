@@ -250,29 +250,35 @@ fn both_model_key_limit_operations_are_registered_in_sampled_manifest() {
 
 #[test]
 fn bootstrap_roles_and_runtime_roles_have_identical_model_key_ledger_lockdown_block() {
+    const BEGIN: &str = "-- BEGIN model-key-ledger-lockdown";
     let migrations_dir = std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../server/Migrations"
     ));
-    let mut ledger_migrations: Vec<_> = std::fs::read_dir(migrations_dir)
-        .expect("read server/Migrations")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| name.ends_with("_model_key_ledger.sql"))
-        })
-        .collect();
-    ledger_migrations.sort();
-    assert_eq!(
-        ledger_migrations.len(),
-        1,
-        "expected exactly one *_model_key_ledger.sql migration"
-    );
-    let migration_path = &ledger_migrations[0];
-    let migration = std::fs::read_to_string(migration_path)
-        .unwrap_or_else(|e| panic!("read {}: {e}", migration_path.display()));
+    let mut carrying_migrations: Vec<(i64, std::path::PathBuf, String)> =
+        std::fs::read_dir(migrations_dir)
+            .expect("read server/Migrations")
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let path = entry.path();
+                let name = path.file_name()?.to_str()?;
+                if !name.ends_with(".sql") {
+                    return None;
+                }
+                let num: i64 = name.split('_').next()?.parse().ok()?;
+                let sql = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+                if sql.contains(BEGIN) {
+                    Some((num, path, sql))
+                } else {
+                    None
+                }
+            })
+            .collect();
+    carrying_migrations.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let (_, migration_path, migration) = carrying_migrations
+        .pop()
+        .expect("expected at least one migration carrying model-key-ledger-lockdown");
     let dev = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../infra/rust/sql/bootstrap_roles.sql"

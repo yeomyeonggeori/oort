@@ -4376,14 +4376,36 @@ guard_jq '(.runs | type) == "array" and (.agents | type) == "array"' \
 # 본인 전용 에이전트가 쓴다. 키는 쓰기 전용이라 응답 어디에도 나오면 안 된다(비밀 needle 로 등록).
 PERSONAL_KEY_SECRET="sk-openapi-gate-personal-$(rand_hex)"
 append_secret_with_derivatives "$PERSONAL_KEY_SECRET"
+# #7274 (ADR-0228 D4 금1 ②-1 · #7227): 키를 봉인해 저장하는 것은 api 가 아니라 agent-worker 의 안쪽 봉인
+# 문이다. 이 패스는 api 만 올리므로(문 키 · 설치 id 없음) 발급은 `503 model_vault_sealer_unavailable` 로
+# 닫히고 아무것도 저장하지 않는다 — 그 닫힌 답을 실제 라우트에서 표본으로 잰다. 문이 실제로 봉인해 201 을
+# 내는 길과 그 모양은 model_vault_seal_pg(실제 봉인 문)가 잰다.
 sample personal-key-issue post "/v1/workspaces/{workspaceId}/personal-keys" \
-  "/v1/workspaces/$WS/personal-keys" 201 \
+  "/v1/workspaces/$WS/personal-keys" 503 \
   "$(jq -cn --arg m "$GATE_PEER_ID" --arg k "$PERSONAL_KEY_SECRET" \
       '{ownerMemberId:$m,apiKey:$k,baseUrl:"https://api.personal.openapi.example.test/v1",label:"gate"}')" \
   "$ACCESS"
-PERSONAL_KEY_ID="$(printf '%s' "$RESPONSE_BODY" | jq -er '.id')"
-guard_jq --arg m "$GATE_PEER_ID" '.status == "active" and (.ownerMemberId | ascii_downcase) == $m' \
-  "the key is issued to the named member and is active"
+guard_jq '.error.code == "model_vault_sealer_unavailable"' \
+  "without the seal door a personal key is not issued"
+PERSONAL_KEY_ROWS="$(run_sql -tA -v owner="$GATE_PEER_ID" <<'SQL'
+SELECT count(*) FROM personal_provider_link WHERE owner_member_id = :'owner'::uuid;
+SQL
+)"
+[ "$(printf '%s' "$PERSONAL_KEY_ROWS" | tr -d '[:space:]')" = "0" ] \
+  || gate_fail "guard" "a refused issue stored no key" "rows=$PERSONAL_KEY_ROWS"
+# 아래 목록 · 내 것 · 에이전트 · 해지는 봉인된 키를 열지 않는 읽기 · 쓰기다. 그래서 발급된 키 한 줄을 SQL 로
+# 심고 실제 라우트로 왕복한다 — model-key-limit 표본과 같은 규칙이다: 서버가 문을 통해 만드는 바로 그 상태를,
+# 이 패스에 없는 문 대신 심는다(봉인 바이트는 열리지 않는 자리표시다).
+PERSONAL_KEY_ID="$(lower_uuid)"
+run_sql -v ws="$WS" -v id="$PERSONAL_KEY_ID" -v owner="$GATE_PEER_ID" -v issuer="$GATE_MEMBER_ID" <<'SQL'
+BEGIN;
+SET LOCAL app.workspace_id = :'ws';
+INSERT INTO personal_provider_link
+  (id, workspace_id, owner_member_id, format, base_url, bearer_ciphertext, key_fingerprint, label, issued_by)
+VALUES (:'id'::uuid, :'ws'::uuid, :'owner'::uuid, 'openai', 'https://api.personal.openapi.example.test/v1',
+        decode('01020304', 'hex'), encode(sha256(convert_to(:'id', 'UTF8')), 'hex'), 'gate', :'issuer'::uuid);
+COMMIT;
+SQL
 sample personal-key-list get "/v1/workspaces/{workspaceId}/personal-keys" \
   "/v1/workspaces/$WS/personal-keys" 200 "" "$ACCESS"
 guard_jq '(.keys | length) >= 1' "the operator list shows the issued key"

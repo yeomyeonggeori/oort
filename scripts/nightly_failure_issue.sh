@@ -12,6 +12,8 @@
 # when the last bot comment is already a recovery). Body/comments carry only commit, failed job
 # names (read from this run's jobs API), and run URL. Without NIGHTLY_MODE the push event is skipped
 # exactly as before.
+#
+# Track PG nightly mode (#7245): NIGHTLY_MODE=track-pg — see track_pg_main below.
 set -euo pipefail
 
 fail() {
@@ -166,7 +168,9 @@ cleanup() {
       "$TMP_DIR/jobs.json" \
       "$TMP_DIR/comments.json" \
       "$TMP_DIR/body.md" \
-      "$TMP_DIR/comment.md"
+      "$TMP_DIR/comment.md" \
+      "$TMP_DIR/jobs.tsv" \
+      "$TMP_DIR/log.txt"
     rmdir -- "$TMP_DIR" 2>/dev/null || true
   fi
 }
@@ -312,6 +316,159 @@ track_push_main() {
   echo "[nightly-failure-issue] created track issue (${branch})"
 }
 
+# ── Track PG nightly mode (#7245, `.github/workflows/track-pg-nightly.yml`) ─────────
+# Only when NIGHTLY_MODE=track-pg AND the event is schedule/workflow_dispatch. The test jobs run track code
+# and then no action at all, so nothing is handed over by files: this reads the jobs of this run attempt
+# (actions: read) — track and shard come from the job name the workflow sets ("트랙 PG 시험 전량 (<track> ·
+# 조각 <n>/<total>)"), the verdict from the job conclusion, and failed test names from that job's own log
+# (lines ending in "TRACK_PG_FAILED=<pkg/target::test>"). NIGHTLY_RUN_RESULT is the test jobs' aggregate
+# result (cancelled/skipped -> nothing), NIGHTLY_TRACKS the tracks this run tested, NIGHTLY_ENGINE_SHA /
+# NIGHTLY_UXUI_SHA the commits the run pinned. Per track: any shard job not success -> red; when the run
+# failed, a shard with no job is red too; every shard (1..NIGHTLY_SHARD_TOTAL) success -> green; otherwise
+# nothing. One issue
+# per track ("[track-pg] <track> 빨강"). A red whose failing-test set matches the last bot note on the
+# open issue (fingerprint line) is not written again; a changed set comments once; green comments
+# "복구됨" and closes it. Test names are kept only when they match a fixed charset; at most 30 are listed.
+TRACK_PG_MARK="지문:"
+TRACK_PG_MAX_NAMES=30
+
+# Last fingerprint the workflow bot wrote on the issue (newest bot comment, else the issue body).
+track_pg_last_fingerprint() {
+  local repo="$1" number="$2" out_file="$3" body=""
+  if ! gh_call api --paginate --slurp "repos/${repo}/issues/${number}/comments?per_page=100" >"$out_file"; then
+    fail "gh api issue comments failed"
+  fi
+  jq -e 'type == "array" and all(.[]; type == "array")' "$out_file" >/dev/null 2>&1 \
+    || fail "issue comments returned malformed JSON"
+  body="$(jq -r --argjson allowed_authors "$ALLOWED_BOT_AUTHOR_LOGINS_JSON" '
+    [ .[][] | select(type == "object" and (.body | type == "string"))
+      | select((.user.login? | type == "string") and ((.user.login) as $l | ($allowed_authors | index($l)) != null)) ]
+    | (last // {body: ""}) | .body' "$out_file")"
+  if [ -z "$body" ]; then
+    gh_call api "repos/${repo}/issues/${number}" >"$out_file" || fail "gh api issue failed"
+    body="$(jq -r '.body // ""' "$out_file" 2>/dev/null || true)"
+  fi
+  printf '%s\n' "$body" | sed -n "s/^.*${TRACK_PG_MARK} \\([0-9a-z-]*\\).*$/\\1/p" | tail -n 1
+}
+
+track_pg_one() {
+  local repo="$1" run_url="$2" jobs_tsv="$3" total="$4" track="$5" fixed_label="$6" result="$7" sha="$8"
+  local jtrack shard jtotal conclusion id seen=0 red=0 names="" shards=" " missing="" k
+  while IFS="$(printf '\t')" read -r jtrack shard jtotal conclusion id; do
+    [ "$jtrack" = "$track" ] || continue
+    [ "$jtotal" = "$total" ] || fail "a shard job of $track was split into $jtotal, not $total"
+    is_positive_int "$shard" && [ "$shard" -le "$total" ] || fail "a shard job of $track has a bad shard: $shard"
+    is_positive_int "$id" || fail "a shard job of $track has a bad job id"
+    case "$shards" in *" $shard "*) fail "shard $shard of $track reported twice" ;; esac
+    shards="${shards}${shard} "
+    seen=$((seen + 1))
+    if [ "$conclusion" != success ]; then
+      red=1
+      if gh_call api "repos/${repo}/actions/jobs/${id}/logs" >"$TMP_DIR/log.txt" 2>/dev/null; then
+        names="$(printf '%s\n%s\n' "$names" "$(tr -d '\r' <"$TMP_DIR/log.txt" | sed -nE 's/^.*TRACK_PG_FAILED=([^ ]*)$/\1/p' \
+          | grep -E '^[A-Za-z0-9_:/.-]{1,200}$' || true)")"
+      fi
+    fi
+  done <"$jobs_tsv"
+  if [ "$result" = failure ]; then
+    k=1
+    while [ "$k" -le "$total" ]; do
+      case "$shards" in *" $k "*) ;; *) missing="${missing:+$missing, }$k"; red=1 ;; esac
+      k=$((k + 1))
+    done
+  fi
+  names="$(printf '%s\n' "$names" | awk 'NF' | LC_ALL=C sort -u)"
+  local count=0 shown="" fp="" title_prefix="[track-pg] ${track}" existing=""
+  [ -z "$names" ] || count="$(printf '%s\n' "$names" | wc -l | tr -d ' ')"
+  existing="$(find_open_issue "$repo" "$title_prefix" "$fixed_label" "$TMP_DIR/issues.json")"
+
+  if [ "$red" -eq 0 ]; then
+    if [ "$seen" -ne "$total" ]; then
+      echo "[nightly-failure-issue] skip: ${track} has ${seen}/${total} shards and no red"
+      return 0
+    fi
+    [ -n "$existing" ] || { echo "[nightly-failure-issue] skip: ${track} green and no open issue"; return 0; }
+    printf '%s · 커밋: %s · 실행: %s\n' "$TRACK_PUSH_RECOVERED_MARK" "$sha" "$run_url" >"$TMP_DIR/comment.md"
+    gh_call issue comment "$existing" --repo "$repo" --body-file "$TMP_DIR/comment.md" >/dev/null
+    gh_call issue close "$existing" --repo "$repo" >/dev/null
+    echo "[nightly-failure-issue] recovered and closed #${existing} (${track})"
+    return 0
+  fi
+
+  if [ "$count" -eq 0 ]; then
+    shown="(시험 이름을 읽지 못했어요 — 사전 단계 · 컴파일 실패일 수 있어요. 실행 링크에서 확인해 주세요)"
+  else
+    shown="$(printf '%s\n' "$names" | head -n "$TRACK_PG_MAX_NAMES" | awk '{printf "%s`%s`", (NR > 1 ? ", " : ""), $0}')"
+    [ "$count" -le "$TRACK_PG_MAX_NAMES" ] || shown="${shown} 외 $((count - TRACK_PG_MAX_NAMES))개"
+  fi
+  [ -z "$missing" ] || shown="${shown} · 결과가 없는 조각: ${missing}"
+  if [ "$count" -eq 0 ] && [ -z "$missing" ]; then
+    fp="none"
+  else
+    fp="$(printf '%s\nmissing=%s\n' "$names" "$missing" | cksum | awk '{print $1 "-" $2}')"
+  fi
+  if [ -n "$existing" ]; then
+    if [ "$(track_pg_last_fingerprint "$repo" "$existing" "$TMP_DIR/comments.json")" = "$fp" ]; then
+      echo "[nightly-failure-issue] skip: #${existing} already has this red (${track})"
+      return 0
+    fi
+    printf '빨강 · 커밋: %s · 실패한 시험(%s): %s · 실행: %s · %s %s\n' "$sha" "$count" "$shown" "$run_url" "$TRACK_PG_MARK" "$fp" \
+      >"$TMP_DIR/comment.md"
+    gh_call issue comment "$existing" --repo "$repo" --body-file "$TMP_DIR/comment.md" >/dev/null
+    echo "[nightly-failure-issue] commented on #${existing} (${track})"
+    return 0
+  fi
+  printf '트랙 PG 시험 전량 빨강\n\n- 트랙: %s\n- 커밋: %s\n- 실패한 시험(%s): %s\n- 실행: %s\n- %s %s\n' \
+    "$track" "$sha" "$count" "$shown" "$run_url" "$TRACK_PG_MARK" "$fp" >"$TMP_DIR/body.md"
+  if label_exists "$repo" "$fixed_label" "$TMP_DIR/labels.json"; then
+    gh_call issue create --repo "$repo" --title "${title_prefix} 빨강" --body-file "$TMP_DIR/body.md" --label "$fixed_label" >/dev/null
+  else
+    gh_call issue create --repo "$repo" --title "${title_prefix} 빨강" --body-file "$TMP_DIR/body.md" >/dev/null
+  fi
+  echo "[nightly-failure-issue] created track-pg issue (${track})"
+}
+
+track_pg_main() {
+  local repo="$1" run_url="$2"
+  local total="${NIGHTLY_SHARD_TOTAL:-}" fixed_label="${NIGHTLY_ISSUE_LABEL-area:ci}" track sha
+  local result="${NIGHTLY_RUN_RESULT:-}" tracks="${NIGHTLY_TRACKS:-}" run_id="${NIGHTLY_RUN_ID:-}" attempt="${NIGHTLY_RUN_ATTEMPT:-}"
+  case "$result" in
+    success|failure) ;;
+    *)
+      echo "[nightly-failure-issue] skip: track-pg run result is not success/failure"
+      exit 0
+      ;;
+  esac
+  case "$tracks" in
+    "track/engine"|"track/uxui"|"track/engine track/uxui") ;;
+    *) fail "NIGHTLY_TRACKS must be track/engine, track/uxui or both" ;;
+  esac
+  is_positive_int "$run_id" || fail "NIGHTLY_RUN_ID must be a positive integer"
+  is_positive_int "$attempt" || fail "NIGHTLY_RUN_ATTEMPT must be a positive integer"
+  is_positive_int "$total" || fail "NIGHTLY_SHARD_TOTAL must be a positive integer"
+  for track in $tracks; do
+    if [ "$track" = track/engine ]; then sha="${NIGHTLY_ENGINE_SHA:-}"; else sha="${NIGHTLY_UXUI_SHA:-}"; fi
+    printf '%s' "$sha" | grep -Eq '^[0-9a-f]{40}$' || fail "pinned commit of $track must be a 40-hex commit"
+  done
+  command -v jq >/dev/null 2>&1 || fail "jq is required"
+  command -v gh >/dev/null 2>&1 || fail "gh CLI is required"
+  TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/oort-nightly-issue.XXXXXX")"
+  trap cleanup EXIT INT TERM
+  # Shard jobs of this attempt: <track>\t<shard>\t<total>\t<conclusion>\t<job id>. Other jobs (plan, notify) are ignored.
+  gh_call api --paginate --slurp "repos/${repo}/actions/runs/${run_id}/attempts/${attempt}/jobs?per_page=100" \
+    >"$TMP_DIR/jobs.json" || fail "gh api run jobs failed"
+  jq -r '
+    [ .[]? | objects | (.jobs // [])[]? | select(type == "object" and (.name | type == "string")) ]
+    | .[] | (.name | capture("^트랙 PG 시험 전량 \\((?<t>track/(engine|uxui)) · 조각 (?<s>[0-9]+)/(?<n>[0-9]+)\\)$")?) as $m
+    | select($m != null)
+    | [$m.t, $m.s, $m.n, (.conclusion // "none" | tostring | if . == "" then "none" else . end), (.id | tostring)] | @tsv' "$TMP_DIR/jobs.json" >"$TMP_DIR/jobs.tsv" \
+    || fail "run jobs returned malformed JSON"
+  for track in $tracks; do
+    if [ "$track" = track/engine ]; then sha="$NIGHTLY_ENGINE_SHA"; else sha="$NIGHTLY_UXUI_SHA"; fi
+    track_pg_one "$repo" "$run_url" "$TMP_DIR/jobs.tsv" "$total" "$track" "$fixed_label" "$result" "$sha"
+  done
+}
+
 main() {
   local repo="${NIGHTLY_REPOSITORY:-}"
   local workflow_name="${NIGHTLY_WORKFLOW_NAME:-}"
@@ -342,6 +499,17 @@ main() {
         exit 0
       fi
       track_push_main "$repo" "$run_url" "$commit_sha"
+      return 0
+      ;;
+    track-pg)
+      case "$event_name" in
+        schedule|workflow_dispatch) ;;
+        *)
+          echo "[nightly-failure-issue] skip: track-pg mode needs schedule or workflow_dispatch"
+          exit 0
+          ;;
+      esac
+      track_pg_main "$repo" "$run_url"
       return 0
       ;;
     *) fail "unknown NIGHTLY_MODE" ;;

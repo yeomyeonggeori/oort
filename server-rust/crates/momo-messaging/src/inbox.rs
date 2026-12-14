@@ -198,10 +198,10 @@ pub struct InboxPage {
     pub unread_count: i64,
 }
 
-/// Collapse whitespace and cut to [`INBOX_PREVIEW_CHARS`] characters.
+/// Reference markers as a word (ADR-0226 증보 E4), then collapse whitespace and cut to
+/// [`INBOX_PREVIEW_CHARS`] characters.
 pub fn make_preview(body: Option<&str>) -> String {
-    let collapsed: String = body
-        .unwrap_or_default()
+    let collapsed: String = crate::message_ref::ref_markers_as_word(body.unwrap_or_default())
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
@@ -781,6 +781,16 @@ mod tests {
         let cut = make_preview(Some(&long));
         assert_eq!(cut.chars().count(), INBOX_PREVIEW_CHARS + 1);
         assert!(cut.ends_with('…'));
+    }
+
+    /// ADR-0226 증보 E4 · I12 (#7232): a marker reads as 「[참조]」, never half a marker at the cut.
+    #[test]
+    fn previews_show_a_reference_marker_as_a_word_before_the_cut() {
+        let preview = make_preview(Some("{{ref:1}} 봐요\n{{ref:6}} {{ref:"));
+        assert_eq!(preview, "[참조] 봐요 {{ref:6}} {{ref:");
+        let long = format!("{}{{{{ref:1}}}}", "가".repeat(INBOX_PREVIEW_CHARS - 2));
+        let cut = make_preview(Some(&long));
+        assert!(cut.ends_with("가[참…") && !cut.contains("{{"), "{cut}");
     }
 
     #[test]

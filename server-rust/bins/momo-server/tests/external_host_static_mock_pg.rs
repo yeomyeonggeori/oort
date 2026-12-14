@@ -836,3 +836,70 @@ async fn a_team_connection_serves_a_non_admin_member_in_an_approved_channel_only
         ],
     );
 }
+
+// ---------------------------------------------------------------------------
+// #6581 — a pending classification keeps the channel range it held
+// ---------------------------------------------------------------------------
+
+/// The confirm door writes the approved channel range, so an agent whose classification is
+/// still pending may not take a new one (409 `classification_pending`, nothing written); the same
+/// request after classification confirms the connection (positive control).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_pending_classification_agent_is_not_confirmed_into_a_wider_range() {
+    let w = world(delivery_on()).await;
+    let (created, pending) = w.create().await;
+    let pending = pending.unwrap_or_else(|| panic!("create: {created:?}"));
+    let host = MockHost::new(&w.base, Era::Modern, Some(&pending.pairing));
+    let found = host.foundation().await;
+    assert_eq!(found.status, 200, "detect: {found:?}");
+    assert_eq!(w.status(&pending.connection).await, "detected");
+
+    let agent = Uuid::parse_str(&pending.agent).expect("agent id");
+    sqlx::query(
+        "UPDATE agent SET classification = NULL, classification_status = 'pending', \
+                classification_source = NULL, classified_at = NULL, \
+                classification_pending_reason = 'missing_evidence', co_managing_owner_id = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.workspace)
+    .bind(agent)
+    .execute(&w.su)
+    .await
+    .expect("move the agent to pending");
+
+    // NEGATIVE: refused with the closed code; the row keeps its empty range and state.
+    let refused = w.confirm(&pending, &[w.team]).await;
+    assert_eq!(refused.status, 409, "{refused:?}");
+    assert_eq!(
+        refused.body["error"]["code"],
+        serde_json::json!("classification_pending"),
+        "{refused:?}"
+    );
+    assert_eq!(w.status(&pending.connection).await, "detected");
+    let range: i32 = sqlx::query_scalar(
+        "SELECT cardinality(approved_channel_ids) FROM hosted_agent_connection \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(w.workspace)
+    .bind(Uuid::parse_str(&pending.connection).unwrap())
+    .fetch_one(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(range, 0, "no channel was written");
+
+    // POSITIVE: classified again, the same confirm goes through.
+    sqlx::query(
+        "UPDATE agent SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'legacy_team_hosted', classified_at = now(), \
+                classification_pending_reason = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(w.workspace)
+    .bind(agent)
+    .execute(&w.su)
+    .await
+    .expect("classify the agent");
+    let confirmed = w.confirm(&pending, &[w.team]).await;
+    assert_eq!(confirmed.status, 201, "{confirmed:?}");
+}

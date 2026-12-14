@@ -100,6 +100,7 @@ pub mod message;
 pub mod message_origin;
 /// ADR-0226 D1 · D5 · D6 · D10 (#6366, R2) — structured message reference stubs and viewer-scoped resolution.
 pub mod message_ref;
+pub mod message_ref_sent;
 pub mod name_guard;
 pub mod notification_prefs;
 pub mod notification_rule;
@@ -274,9 +275,10 @@ pub use file_collection::{
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
-    hosted_inbox_recipients_in_tx, list_hosted_inbox_in_tx, HostedInboxCursor,
-    HostedInboxCursorError, HostedInboxEvent, HostedInboxPage, HostedInboxReadError,
-    HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX,
+    hosted_inbox_notify_payload, hosted_inbox_recipients_in_tx, list_hosted_inbox_in_tx,
+    parse_hosted_inbox_notify_payload, HostedInboxCursor, HostedInboxCursorError, HostedInboxEvent,
+    HostedInboxPage, HostedInboxReadError, HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX,
+    HOSTED_INBOX_NOTIFY_CHANNEL,
 };
 pub use huddle::{
     active_huddle, join_huddle, leave_huddle, start_huddle, Huddle, HuddleActor, HuddleError,
@@ -347,17 +349,19 @@ pub use memory::{
     get_digest_in_tx, get_item_in_tx, get_proposal_in_tx, get_serving_in_tx, get_topic_in_tx,
     items_by_ids_in_tx, last_read_seq_in_tx, list_digests_in_tx, list_item_events_in_tx,
     list_items_in_tx, list_proposals_in_tx, list_settings_in_tx, list_topics_in_tx,
-    open_topic_evidence_in_tx, reject_proposal_in_tx, reset_workspace_in_tx,
-    revert_consolidation_in_tx, search_item_rows_in_tx, search_items_in_tx,
+    memory_digest_regen_notify_payload, notify_memory_digest_regen_in_tx,
+    open_topic_evidence_in_tx, parse_memory_digest_regen_notify_payload, reject_proposal_in_tx,
+    reset_workspace_in_tx, revert_consolidation_in_tx, search_item_rows_in_tx, search_items_in_tx,
     summarized_through_seq_in_tx, summary_provider_in_tx, upsert_channel_settings_in_tx,
     upsert_member_settings_in_tx, upsert_workspace_settings_in_tx, DigestListFilter,
     ItemListFilter, ItemStatus, MemDigest, MemEvidence, MemItem, MemItemBrief, MemItemEvent,
     MemItemEvidence, MemItemHit, MemProposal, MemResetCounts, MemResetOutcome, MemServing,
     MemSettingsRow, MemTopicEvidenceRef, MemTopicPage, MemTopicRead, ProposalEvidence,
-    ProposalListFilter, TopicListFilter, MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX,
-    MEM_ITEM_KINDS, MEM_ITEM_LIMIT_DEFAULT, MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT,
-    MEM_ITEM_SEARCH_LIMIT_MAX, MEM_PROPOSAL_LIMIT_DEFAULT, MEM_PROPOSAL_LIMIT_MAX,
-    MEM_TOPIC_LIMIT_DEFAULT, MEM_TOPIC_LIMIT_MAX,
+    ProposalListFilter, TopicListFilter, MEMORY_DIGEST_REGEN_NOTIFY_CHANNEL,
+    MEM_DIGEST_LIMIT_DEFAULT, MEM_DIGEST_LIMIT_MAX, MEM_ITEM_KINDS, MEM_ITEM_LIMIT_DEFAULT,
+    MEM_ITEM_LIMIT_MAX, MEM_ITEM_SEARCH_LIMIT_DEFAULT, MEM_ITEM_SEARCH_LIMIT_MAX,
+    MEM_PROPOSAL_LIMIT_DEFAULT, MEM_PROPOSAL_LIMIT_MAX, MEM_TOPIC_LIMIT_DEFAULT,
+    MEM_TOPIC_LIMIT_MAX,
 };
 pub use message::{
     agent_auto_reply_streak_in_tx, agent_context_window_for_member_in_tx,
@@ -394,6 +398,7 @@ pub use message_ref::{
     ResolvedMessageRef, ResolvedMessageRefState, MAX_PICKED_REFS, MAX_RESOLVE_MESSAGE_IDS,
     MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
 };
+pub use message_ref_sent::{list_sent_places_in_tx, SentPlace, SentPlaces, SENT_PLACES_SHOWN};
 pub use notification_prefs::{
     get_prefs_in_tx, is_known_sound, kind_phone_switch_in_tx, parse_cells, parse_hhmm,
     patch_prefs_in_tx, phone_switch_on, window_state, CellPatch, Cells, CellsPatch, KindSwitch,

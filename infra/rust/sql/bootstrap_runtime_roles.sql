@@ -20,6 +20,24 @@
 -- before the lockdown revoked it, and a stop in between left it standing.
 BEGIN;
 
+-- One role file at a time per cluster (#7331). Roles (pg_authid) are cluster-wide, so two
+-- applications of a role file against different databases of one cluster collide on the same role
+-- rows ("tuple concurrently updated"). An advisory lock cannot serialize that (its key space is per
+-- database), so the lock is taken on the shared catalog itself: SHARE ROW EXCLUSIVE on pg_authid
+-- conflicts with the ROW EXCLUSIVE that every CREATE/ALTER ROLE takes and with itself, in every
+-- database of the cluster. It is the first statement after BEGIN, so it covers every role / ACL
+-- change up to COMMIT (this file is one transaction) and releases itself on COMMIT or ROLLBACK.
+-- Both role files do exactly this. Readers (logins, ACL checks) are not blocked. A session without
+-- UPDATE on pg_authid (not a superuser) cannot take it; such a session cannot set BYPASSRLS below
+-- either, so the lock is skipped there rather than failing earlier.
+DO $lock$
+BEGIN
+  IF has_table_privilege('pg_catalog.pg_authid', 'UPDATE') THEN
+    LOCK TABLE pg_catalog.pg_authid IN SHARE ROW EXCLUSIVE MODE;
+  END IF;
+END
+$lock$;
+
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', 'momo_app', :'app_password')
  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app')
 \gexec
@@ -539,6 +557,26 @@ BEGIN
       EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
     END IF;
   END LOOP;
+END $$;
+
+-- #7382 (바깥 연결 기억 진입 함수 ①): API-only entry gate executable by momo_app only, not PUBLIC or any
+-- other runtime/memory role. The migration can run before the runtime roles exist, so reassert here.
+DO $$
+DECLARE
+  r text;
+  f text := 'mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)';
+BEGIN
+  IF to_regprocedure('public.' || f) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+    FOREACH r IN ARRAY ARRAY['momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_memory'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+        EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM %I', f, r);
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
+    END IF;
+  END IF;
 END $$;
 
 -- #4494 (migration 172): the work-hours time-zone helper (ADR-0206 D13) is executable by momo_app only, not
@@ -1883,6 +1921,64 @@ BEGIN
 END $$;
 -- END agent-team-memory-grant-lockdown
 
+-- BEGIN agent-team-memory-notification-lockdown (#7381; ADR-0196 증보 2026-12-02 · ADR-0229 D2 · D3).
+-- Identical in the agent_team_memory_notifications migration, infra/rust/sql/bootstrap_roles.sql
+-- and infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers.
+-- momo_app (RLS-bound API role) holds SELECT/INSERT/UPDATE on agent_team_memory_notification (no
+-- DELETE) and SELECT/INSERT on agent_team_memory_rollout (immutable). momo_notifier holds
+-- column-only SELECT (workspace_id) on agent_team_memory_rollout for the two-pool rollout sweep
+-- (zero BYPASSRLS writes). PUBLIC, every other runtime role, and every SET ROLE target hold zero
+-- privileges. Idempotent and order-proof.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  c text;
+  allowed text[];
+  want boolean;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_team_memory_notification', 'agent_team_memory_rollout'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN t = 'agent_team_memory_notification' AND r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN t = 'agent_team_memory_rollout' AND r = 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      IF t = 'agent_team_memory_rollout' AND r = 'momo_notifier' THEN
+        EXECUTE format('GRANT SELECT (workspace_id) ON TABLE public.%I TO %I', t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+      IF t = 'agent_team_memory_rollout' THEN
+        FOR c IN SELECT a.attname::text FROM pg_attribute a
+                  WHERE a.attrelid = ('public.' || t)::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
+          FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE'] LOOP
+            want := p = ANY (allowed)
+                    OR (p = 'SELECT' AND r = 'momo_notifier' AND c = 'workspace_id');
+            IF has_column_privilege(r, 'public.' || t, c, p) IS DISTINCT FROM want THEN
+              RAISE EXCEPTION 'role % must % % on %.%',
+                r, CASE WHEN want THEN 'hold' ELSE 'not hold' END, p, t, c;
+            END IF;
+          END LOOP;
+        END LOOP;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-team-memory-notification-lockdown
+
 -- BEGIN file-vault-originals-lockdown (#6702; ADR-0231 D6 · D7 · 증보 #6249). Identical in the
 -- file_vault_originals migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers. Only the
@@ -2188,8 +2284,8 @@ BEGIN
 END $$;
 -- END agent-owner-notification-lockdown
 
--- BEGIN model-key-ledger-lockdown (#6510; ADR-0147 증보 2026-12-02 D1·D2 로18 ①). Identical in
--- the model_key_ledger migration, infra/rust/sql/bootstrap_roles.sql and
+-- BEGIN model-key-ledger-lockdown (#6510; #6592; ADR-0147 증보 2026-12-02 D1·D2 로18 ①). Identical in
+-- the latest model_key_ledger migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers.
 -- The BYPASSRLS roles (momo_worker, momo_relay, momo_notifier) skip RLS, so revoking every table
 -- privilege on model_key_limit, model_key_period_balance and model_key_attempt is what blocks
@@ -2200,7 +2296,7 @@ END $$;
 -- checked without setting `app.provider_link_admin` via `public.model_key_team_ref_exists(uuid, boolean)`,
 -- owned by the separate read-only NOBYPASSRLS role `momo_key_ref_definer` holding column-only SELECT
 -- on `provider_link(id, credential_id)` and `provider_link_chain(id, enabled)` (zero secret columns,
--- zero writes). `momo_app` holds SELECT/INSERT/UPDATE on model_key_limit, SELECT only on
+-- zero writes, zero schema CREATE). `momo_app` holds SELECT/INSERT/UPDATE on model_key_limit, SELECT only on
 -- model_key_period_balance and model_key_attempt, EXECUTE only on `model_key_team_ref_exists` and
 -- `model_key_ledger_period_bounds`, and zero EXECUTE on the worker-only SECURITY DEFINER functions.
 -- Idempotent and order-proof.
@@ -2254,6 +2350,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
     GRANT USAGE ON SCHEMA public TO momo_key_ledger_definer;
     REVOKE CREATE ON SCHEMA public FROM momo_key_ledger_definer;
+    IF has_schema_privilege('momo_key_ledger_definer', 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'momo_key_ledger_definer must not hold CREATE on schema public';
+    END IF;
     IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
       RAISE EXCEPTION 'momo_key_ledger_definer must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
     END IF;
@@ -2271,6 +2370,29 @@ BEGIN
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ledger_definer', t);
       EXECUTE format('GRANT SELECT ON TABLE public.%I TO momo_key_ledger_definer', t);
     END LOOP;
+    IF to_regclass('public.workspace') IS NOT NULL AND EXISTS (
+      SELECT 1 FROM pg_attribute a
+       WHERE a.attrelid = 'public.workspace'::regclass
+         AND a.attname = 'model_key_monthly_cap_micro_usd'
+         AND a.attnum > 0 AND NOT a.attisdropped
+    ) THEN
+      EXECUTE 'REVOKE ALL ON TABLE public.workspace FROM momo_key_ledger_definer';
+      EXECUTE 'GRANT SELECT (id, model_key_monthly_cap_micro_usd) ON TABLE public.workspace TO momo_key_ledger_definer';
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege('momo_key_ledger_definer', 'public.workspace', p) THEN
+          RAISE EXCEPTION 'momo_key_ledger_definer must not hold table-level % on workspace', p;
+        END IF;
+      END LOOP;
+      IF EXISTS (
+        SELECT 1 FROM pg_attribute a
+         WHERE a.attrelid = 'public.workspace'::regclass
+           AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('momo_key_ledger_definer', a.attrelid, a.attnum, 'SELECT')
+               IS DISTINCT FROM (a.attname IN ('id', 'model_key_monthly_cap_micro_usd'))
+      ) THEN
+        RAISE EXCEPTION 'momo_key_ledger_definer must hold SELECT only on workspace(id, model_key_monthly_cap_micro_usd)';
+      END IF;
+    END IF;
     FOREACH t IN ARRAY ARRAY['provider_link', 'provider_link_chain'] LOOP
       CONTINUE WHEN to_regclass('public.' || t) IS NULL;
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ledger_definer', t);
@@ -2289,10 +2411,13 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
     GRANT USAGE ON SCHEMA public TO momo_key_ref_definer;
     REVOKE CREATE ON SCHEMA public FROM momo_key_ref_definer;
+    IF has_schema_privilege('momo_key_ref_definer', 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'momo_key_ref_definer must not hold CREATE on schema public';
+    END IF;
     IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
       RAISE EXCEPTION 'momo_key_ref_definer must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
     END IF;
-    FOREACH t IN ARRAY ARRAY['model_key_limit', 'model_key_period_balance', 'model_key_attempt', 'agent_run', 'model_pricing', 'personal_provider_link'] LOOP
+    FOREACH t IN ARRAY ARRAY['model_key_limit', 'model_key_period_balance', 'model_key_attempt', 'agent_run', 'model_pricing', 'personal_provider_link', 'workspace'] LOOP
       CONTINUE WHEN to_regclass('public.' || t) IS NULL;
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ref_definer', t);
       IF has_any_column_privilege('momo_key_ref_definer', 'public.' || t, 'SELECT')
@@ -2488,6 +2613,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_worker') THEN
     GRANT USAGE ON SCHEMA public TO momo_key_ledger_worker;
     REVOKE CREATE ON SCHEMA public FROM momo_key_ledger_worker;
+    IF has_schema_privilege('momo_key_ledger_worker', 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'momo_key_ledger_worker must not hold CREATE on schema public';
+    END IF;
     IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ledger_worker') THEN
       RAISE EXCEPTION 'momo_key_ledger_worker must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
     END IF;
@@ -2738,5 +2866,101 @@ BEGIN
   END LOOP;
 END $$;
 -- END registration-switch-definer-lockdown
+
+-- BEGIN model-key-ledger-unknown-close-lockdown (#7252; ADR-0147 증보 2026-12-02 D2 5 · 6 로18 ④).
+-- Identical in the model_key_ledger_unknown_close migration, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. A verified person closes one unknown attempt only through
+-- public.model_key_ledger_close_unknown(uuid, uuid, uuid, text, text, bigint): SECURITY DEFINER,
+-- search_path pinned, owned by the NOLOGIN NOSUPERUSER NOBYPASSRLS role momo_key_ledger_definer, and
+-- executable only by momo_app (the worker roles, momo_key_ledger_worker included, hold no EXECUTE, so
+-- the automated path can never close an unknown amount). The definer gains column-only reads of who may
+-- close (workspace_membership, member, the owner of a personal key; zero secret columns) and column-only
+-- INSERT on audit_log. Idempotent and order-proof: a pass before the function exists does nothing.
+DO $$
+DECLARE
+  r text;
+  f text := 'public.model_key_ledger_close_unknown(uuid, uuid, uuid, text, text, bigint)';
+  runtime_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+    'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ];
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
+     WHERE pr.oid = to_regprocedure(f)
+       AND pr.prosecdef
+       AND pr.proconfig IS NOT NULL
+       AND 'search_path=pg_catalog, public, pg_temp' = ANY (pr.proconfig)
+       AND o.rolname = 'momo_key_ledger_definer'
+       AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION '% must be SECURITY DEFINER, search_path pinned, owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ledger_definer', f;
+  END IF;
+  REVOKE ALL ON TABLE public.workspace_membership, public.member, public.personal_provider_link,
+    public.audit_log FROM momo_key_ledger_definer;
+  GRANT SELECT (workspace_id, member_id, role) ON TABLE public.workspace_membership TO momo_key_ledger_definer;
+  GRANT SELECT (id, workspace_id, kind, status, deleted_at) ON TABLE public.member TO momo_key_ledger_definer;
+  GRANT SELECT (id, workspace_id, owner_member_id) ON TABLE public.personal_provider_link TO momo_key_ledger_definer;
+  GRANT INSERT (workspace_id, actor_member_id, action, target_type, target_id, run_id, detail)
+    ON TABLE public.audit_log TO momo_key_ledger_definer;
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute a
+     WHERE a.attrelid = 'public.personal_provider_link'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+       AND a.attname NOT IN ('id', 'workspace_id', 'owner_member_id')
+       AND has_column_privilege('momo_key_ledger_definer', a.attrelid, a.attnum, 'SELECT')
+  ) OR has_any_column_privilege('momo_key_ledger_definer', 'public.audit_log', 'SELECT') THEN
+    RAISE EXCEPTION 'momo_key_ledger_definer must read only id, workspace_id, owner_member_id of personal keys and no audit rows';
+  END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_app' THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+    END IF;
+  END LOOP;
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not execute %', f;
+  END IF;
+  FOREACH r IN ARRAY runtime_roles LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'role % EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END model-key-ledger-unknown-close-lockdown
+
+-- BEGIN agent-classification-cleanup-lockdown (#6581; ADR-0229 D1-2).
+-- Identical in migration 252, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. PUBLIC and every BYPASSRLS runtime role hold no
+-- EXECUTE on public.clear_unqualified_co_managing_owners(uuid); only the RLS-bound momo_app does.
+DO $$
+DECLARE
+  r text;
+  f text := 'public.clear_unqualified_co_managing_owners(uuid)';
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not hold EXECUTE on %', f;
+  END IF;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_app' THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+    END IF;
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END agent-classification-cleanup-lockdown
 
 COMMIT;

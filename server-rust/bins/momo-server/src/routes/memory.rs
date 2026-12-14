@@ -337,6 +337,13 @@ pub struct MemberMemorySettingsDto {
     pub paused: bool,
 }
 
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryOperatorSwitchesDto {
+    pub read_tools_enabled: bool,
+    pub off_server_delivery_enabled: bool,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemorySettingsResponse {
@@ -344,6 +351,11 @@ pub struct MemorySettingsResponse {
     /// Channels with an explicit row that the caller can read.
     pub channels: Vec<ChannelMemorySettingsDto>,
     pub me: MemberMemorySettingsDto,
+    /// Workspace owner/admin only (#7377): whether the operator enabled memory read tools and
+    /// off-server delivery so the UI can distinguish "운영자가 아직 켜지 않음". Omitted for
+    /// ordinary members (including channel-only admins) and guests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator_switches: Option<MemoryOperatorSwitchesDto>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -942,7 +954,20 @@ async fn decide_proposal(
 // settings
 // ---------------------------------------------------------------------------
 
-fn settings_response(rows: &[MemSettingsRow]) -> MemorySettingsResponse {
+fn operator_switches_for_role(
+    role: WorkspaceRole,
+    switches: momo_agent::MemoryOperatorSwitches,
+) -> Option<momo_agent::MemoryOperatorSwitches> {
+    match role {
+        WorkspaceRole::Owner | WorkspaceRole::Admin => Some(switches),
+        WorkspaceRole::Member | WorkspaceRole::Guest => None,
+    }
+}
+
+fn settings_response(
+    rows: &[MemSettingsRow],
+    operator_switches: Option<momo_agent::MemoryOperatorSwitches>,
+) -> MemorySettingsResponse {
     MemorySettingsResponse {
         workspace: workspace_settings_dto(rows.iter().find(|row| row.scope == "workspace")),
         channels: rows
@@ -956,6 +981,10 @@ fn settings_response(rows: &[MemSettingsRow]) -> MemorySettingsResponse {
                 .find(|row| row.scope == "member")
                 .is_some_and(|row| row.paused),
         },
+        operator_switches: operator_switches.map(|switches| MemoryOperatorSwitchesDto {
+            read_tools_enabled: switches.read_tools_enabled,
+            off_server_delivery_enabled: switches.off_server_delivery_enabled,
+        }),
     }
 }
 
@@ -969,21 +998,22 @@ pub async fn get_settings(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
 
-    let outcome: DbRejectable<Vec<MemSettingsRow>> =
+    let outcome: DbRejectable<(Vec<MemSettingsRow>, WorkspaceRole)> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
-                    return Ok(Err(rejection));
-                }
-                Ok(Ok(list_settings_in_tx(conn).await?))
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("active human membership required")));
+                };
+                Ok(Ok((list_settings_in_tx(conn).await?, role)))
             })
         })
         .await;
 
-    Ok(Json(settings_response(&settle_mem(
-        "memory.get_settings",
-        outcome,
-    )?)))
+    let (rows, role) = settle_mem("memory.get_settings", outcome)?;
+    Ok(Json(settings_response(
+        &rows,
+        operator_switches_for_role(role, state.memory_operator_switches),
+    )))
 }
 
 /// `PATCH /v1/workspaces/{ws}/memory/settings` — workspace switch. Admin only
@@ -1986,7 +2016,19 @@ pub async fn edit_item(
                     Ok(id) => id,
                     Err(error) => {
                         return match map_item_write_error(&error) {
-                            Some(rejection) => Ok(Err(rejection)),
+                            Some(rejection) => {
+                                if let Some(sensitive_kind) =
+                                    momo_agent::memory::detect_sensitive_shape(&body)
+                                {
+                                    tracing::info!(
+                                        workspace_id = %workspace_id,
+                                        item_id = %item_id,
+                                        kind = sensitive_kind.as_str(),
+                                        "memory.edit_item: edit refused by sensitive input filter"
+                                    );
+                                }
+                                Ok(Err(rejection))
+                            }
                             None => Err(error),
                         }
                     }
@@ -3100,6 +3142,91 @@ mod tests {
             "WorkspaceMemoryTopicListResponse:",
             "MemoryTopicDetailResponse:",
             "MemoryTopicEvidenceResponse:",
+        ] {
+            assert!(spec.contains(needle), "openapi.yaml missing {needle}");
+        }
+    }
+
+    #[test]
+    fn settings_response_exposes_operator_switches_only_to_workspace_admins() {
+        let off = momo_agent::MemoryOperatorSwitches::default();
+        let member_baseline =
+            serde_json::to_vec(&settings_response(&[], None)).expect("serialize member baseline");
+
+        for read_tools_enabled in [false, true] {
+            for off_server_delivery_enabled in [false, true] {
+                let switches = momo_agent::MemoryOperatorSwitches {
+                    read_tools_enabled,
+                    off_server_delivery_enabled,
+                };
+
+                // Positive controls: workspace Owner and Admin receive only the two boolean flags.
+                for admin_role in [WorkspaceRole::Owner, WorkspaceRole::Admin] {
+                    let resolved = operator_switches_for_role(admin_role, switches);
+                    assert_eq!(resolved, Some(switches), "{admin_role:?}");
+                    let json = serde_json::to_value(settings_response(&[], resolved))
+                        .expect("serialize admin settings");
+                    let op = json["operatorSwitches"]
+                        .as_object()
+                        .expect("workspace admin must receive operatorSwitches");
+                    assert_eq!(op.len(), 2, "only the two boolean switches may appear");
+                    assert_eq!(
+                        op.get("readToolsEnabled"),
+                        Some(&serde_json::json!(read_tools_enabled))
+                    );
+                    assert_eq!(
+                        op.get("offServerDeliveryEnabled"),
+                        Some(&serde_json::json!(off_server_delivery_enabled))
+                    );
+                }
+
+                // Negative controls: Member and Guest responses are byte-identical with no key.
+                for non_admin_role in [WorkspaceRole::Member, WorkspaceRole::Guest] {
+                    let resolved = operator_switches_for_role(non_admin_role, switches);
+                    assert_eq!(resolved, None, "{non_admin_role:?}");
+                    let bytes = serde_json::to_vec(&settings_response(&[], resolved))
+                        .expect("serialize non-admin settings");
+                    assert_eq!(
+                        bytes, member_baseline,
+                        "{non_admin_role:?} response bytes must not change for {switches:?}"
+                    );
+                    let json: serde_json::Value =
+                        serde_json::from_slice(&bytes).expect("parse non-admin settings");
+                    assert!(
+                        json.get("operatorSwitches").is_none(),
+                        "{non_admin_role:?} must not see operatorSwitches"
+                    );
+                }
+            }
+        }
+
+        // Default switches are both off.
+        let default_admin = serde_json::to_value(settings_response(
+            &[],
+            operator_switches_for_role(WorkspaceRole::Admin, off),
+        ))
+        .expect("serialize default admin settings");
+        assert_eq!(
+            default_admin["operatorSwitches"],
+            serde_json::json!({
+                "readToolsEnabled": false,
+                "offServerDeliveryEnabled": false
+            })
+        );
+    }
+
+    #[test]
+    fn openapi_declares_memory_operator_switches_on_settings_response() {
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+        for needle in [
+            "MemoryOperatorSwitches:",
+            "readToolsEnabled:",
+            "offServerDeliveryEnabled:",
+            "operatorSwitches: {$ref: \"#/components/schemas/MemoryOperatorSwitches\"}",
         ] {
             assert!(spec.contains(needle), "openapi.yaml missing {needle}");
         }

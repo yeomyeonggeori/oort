@@ -16,6 +16,8 @@ fmt는 workspace 전체 기준이다. 기존 formatting drift가 있으면 영�
 
 `#[ignore]` PG 시험은 PR 대신 야간(`security-nightly`)이 지킨다. **야간이 초록이어야 그 시험이 있는 것이다** — 아무도 지키지 않는 `#[ignore]` 시험을 늘리지 않는다. 야간이 빨강이면 고친다. 지금 못 고치는 시험만 `infra/security-pack/nightly-quarantine.txt`에 시험 함수 이름·소유 이슈(`#번호`)·기한(오늘부터 60일 이내)·사유로 올린다. 격리 시험은 전량 실행에서 빠지지만 따로 계속 돌아 결과가 야간 요약에 늘 보이고, 기한이 지나면 야간이 빨강이 된다. 보안 주장(`docs/security/claims.yaml`)의 증거 시험은 격리할 수 없다. 야간은 시험 실행 파일마다 새 DB(템플릿 복제, `infra/security-pack/nightly-target-db.sh`)에서 돌아 한 타깃이 남긴 상태가 다른 타깃을 깨지 못한다. 그래도 한 실행 파일 안의 시험끼리와 PR의 Security pack(한 DB를 공유)에서는, 시험이 DDL로 만든 것(테이블·함수·트리거)을 그 시험이 DDL 결과를 읽은 직후에 지운다.
 
+금고 상태 읽기(`vault_status_conformance_pg`)의 「읽기 100회에 DB 쓰기 0」은 `pg_snapshot_xmax(pg_current_snapshot())` 차이, 서버 풀 종료 후 `pg_stat_user_tables` 표별 차이, `audit_log`·`outbox` 행 수 차이로 잰다. 이 측정법에는 두 가지 틈이 남는다(#6562): (1) **한 번만 일어나는 거래 번호 전용 쓰기**(튜플 DML 없이 거래 번호만 쓰는 1회성 행 잠금·빈 쓰기 거래가 autovacuum 재시도 창의 첫 회차에 우연히 겹치고 다음 회차에서 다시 안 일어나면 재시도 창이 `xid_delta == 0`으로 통과할 수 있다), (2) **순번 증가**(PostgreSQL 시퀀스 `nextval`/`setval`은 비-트랜잭션적이라 거래 번호를 할당하지 않고 `pg_stat_user_tables` 카운터도 올리지 않는다; `vault_status::get`의 두 트랜잭션은 `READ ONLY`라 `25006`으로 막히지만 앞단 일반 트랜잭션에서 시퀀스를 부르면 이 측정만으로는 잡히지 않는다).
+
 ## 웹·폰·공유 코어
 npm lockfile은 루트(packages), clients/web, clients/mobile 세 곳이다. 관련 의존성이 설치돼 있으면 매번 재설치하지 않는다. 처음 준비할 때:
 ```bash
@@ -77,6 +79,15 @@ scripts/migration_number.sh move <옛 번호> <새 번호>
 - 가지의 번호 아래에 트랙에 아직 없는 번호가 있으면 `check`가 `note` 줄로 알린다. 그래도 PR CI는 초록이다(#6835).
 - **PR에서는 빈 번호가 괜찮다.** 바닥(`PUBLISHED_MIGRATION_FLOOR`) 위의 번호는 PR에서 겹침 없음 · 세 자리 · base의 가장 큰 번호보다 큼만 본다(`scripts/check_migration_numbers.sh --base origin/track/engine`). PR CI의 `canonical track alignment` 잡이 GitHub의 병합 커밋에서 첫 부모(병합에 쓴 기준 끝)를 기준으로 매번 돌리고, 트랙 push 확인에서는 `--contiguous`도 붙인다(#7148).
 - **착륙 때 통합자가 빈 곳을 메운다.** 트랙을 합친 나무에서 `scripts/check_migration_numbers.sh --base origin/track/engine --contiguous`가 빨가면 `scripts/migration_number.sh move <옛 번호> <빈 번호>`로 옮긴 뒤 착륙한다.
+- **운영 DB 마이그레이션 역할의 보조 정의자 역할 멤버십 점검(#6562):** `momo_vault_ref_definer` 같은 `NOLOGIN NOSUPERUSER NOBYPASSRLS` 정의자 역할이 소유한 함수를 후속 migration(`CREATE OR REPLACE FUNCTION`)으로 갱신할 때, 운영 DB의 마이그레이션 실행 계정(`MIGRATE_DATABASE_URL`의 `current_user`)이 슈퍼유저가 아니면 해당 역할의 멤버(`pg_has_role(current_user, 'momo_vault_ref_definer', 'MEMBER')`)여야 `42501` 없이 적용된다. 반대로 상시 런타임 역할(`momo_app` · `momo_relay` · `momo_worker` · `momo_notifier` · `momo_platform_admin`)은 멤버가 되면 안 된다. 배포 전·후 `MIGRATE_DATABASE_URL` 읽기 전용 점검 줄:
+
+```sql
+SELECT current_user AS migrator_role,
+       (SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user) AS is_superuser,
+       pg_has_role(current_user, 'momo_vault_ref_definer', 'MEMBER') AS is_member_of_vault_definer;
+```
+
+기대값은 `is_superuser = true` 또는 `is_member_of_vault_definer = true`이며, 상시 런타임 역할에 대한 `pg_has_role(r, 'momo_vault_ref_definer', 'MEMBER')`는 모두 `false`여야 한다.
 
 ## 완료·증거
 - Issue Acceptance, 기존 패킷/ADR, 관련 게이트를 충족한다. 스키마 확장은 신규 migration으로만 하고 원본 schema_v0.sql은 보존한다.

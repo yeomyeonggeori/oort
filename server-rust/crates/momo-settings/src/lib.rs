@@ -67,6 +67,7 @@ pub mod github_ingress;
 pub mod invite;
 pub mod join;
 pub mod key_budget;
+pub mod key_mask;
 pub mod link;
 pub mod membership_lifecycle;
 pub mod model_key_ledger;
@@ -135,6 +136,10 @@ pub use key_budget::{
     delete_key_budget, is_budget_company, list_key_budgets, upsert_key_budget, KeyBudget,
     BUDGET_COMPANIES, MAX_BUDGET_MICRO_USD,
 };
+pub use key_mask::{
+    known_envelope_format, read_chain_masks, read_link_mask, record_chain_mask_in_tx,
+    record_link_mask_in_tx, team_key_opens_from_mask, StoredKeyMask,
+};
 pub use link::{
     decrypt_link, decrypt_link_for_vault, delete_link, read_link, reseal_link_credential,
     reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope, upsert_link_with_id,
@@ -161,11 +166,11 @@ pub use model_key_ledger::{
     LimitWriteActor, LimitWriteDenied, MaxCostEstimateInput, ModelKeyLimitRecord,
     ModelKeyLimitWithSpend, ModelRateCard, MonthlyPeriodWindow, OptionalKeyLimit,
     PreCallReserveCheckInput, ReleaseAttemptResult, ReleaseOutcome, ReserveAttemptRequest,
-    ReserveAttemptResult, ReserveOutcome, ResolvedKeyRef, SetModelKeyLimitInput,
-    SetModelKeyLimitOutcome, SettleAttemptRequest, SettleAttemptResult, SettleOutcome,
-    WorkerKeyPeriodState, WorkspaceKeyPeriodBalance, MAX_KEY_LIMIT_MICRO_USD, MAX_KEY_LIMIT_USD,
-    MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION, MODEL_KEY_LIMIT_AUDIT_SCHEMA,
-    PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
+    ReserveAttemptResult, ReserveOutcome, ReserveTransmitRight, ResolvedKeyRef,
+    SetModelKeyLimitInput, SetModelKeyLimitOutcome, SettleAttemptRequest, SettleAttemptResult,
+    SettleOutcome, WorkerKeyPeriodState, WorkspaceKeyPeriodBalance, MAX_KEY_LIMIT_MICRO_USD,
+    MAX_KEY_LIMIT_USD, MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION,
+    MODEL_KEY_LIMIT_AUDIT_SCHEMA, PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
 };
 pub use model_key_policy::{
     classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,
@@ -247,8 +252,9 @@ pub use vault_read::{
     read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
     read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
     InstallationBackupKeyMeta, InstallationPrimaryKeyMeta, InstallationVaultTeamKeys,
-    SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta, WorkspaceServerBackupMeta,
-    WorkspaceServerPrimaryMeta, WorkspaceServerTeamKeys,
+    SelfLegacyAssignedKeyMeta, SelfLegacyAssignedKeys, WorkspaceLegacyAssignedKeyMeta,
+    WorkspaceLegacyAssignedKeys, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
+    WorkspaceServerTeamKeys,
 };
 pub use workspace::{
     create_workspace_in_tx, lock_membership_mutation, normalized_workspace_name,

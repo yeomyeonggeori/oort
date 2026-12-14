@@ -1,10 +1,11 @@
 //! ADR-0229 D3 · 검증 표 「접근 회수·기록」 (#7023): the conversation a managed turn hands its model
 //! is held to the agent's stored channel read tier **as it stands when the turn runs**.
 //!
-//! The job was queued with a snapshot of the channel's recent messages (`recent_messages`). A tier
-//! narrowed or revoked after queueing must close the wide read too, so the filter runs here, just
-//! before the turn reads the snapshot — the same judgment the REST gateway applies at hand-out
-//! (`agent_gateway.rs`) and the Agent Port applies to its pages:
+//! The job was queued with a snapshot of the channel's recent messages (`recent_messages`) on a
+//! first turn, or re-read live by `AgentWorker::hydrate_resume_context` (`src/lib.rs`) on an
+//! approval resume. A tier narrowed or revoked before the turn runs must close the wide read too,
+//! so the filter runs here, just before the turn reads the window — the same judgment the REST
+//! gateway applies at hand-out (`agent_gateway.rs`) and the Agent Port applies to its pages:
 //!
 //! * the floor comes from [`momo_agent::worker_read_floor_in_tx`] — the worker role reads the tier
 //!   only through the `agent_channel_read_floor_for_worker` definer function, never the table;

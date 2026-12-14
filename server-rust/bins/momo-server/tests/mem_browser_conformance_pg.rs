@@ -1638,6 +1638,57 @@ async fn guard_cases(su: PgPool, worker: PgPool, app: PgPool, w: World) {
     // agent must read p1 for the human-check cases to reach that guard rather than the reader wall.
     join(&su, w.ws, w.p1, w.agent, "member").await;
 
+    // #7367: mem_edit_item refuses all 5 PII shapes (23514) just like credentials and never echoes
+    // matched digits in the error message.
+    for (kind_label, parts) in [
+        ("rrn", &["번호 ", "900101", "-", "1234568"][..]),
+        ("frn", &["외국인 ", "920315", "-", "5123456"][..]),
+        (
+            "card_number",
+            &["카드 ", "4532", "-", "0151", "-", "1283", "-", "0366"][..],
+        ),
+        (
+            "mobile_phone",
+            &["연락처 ", "010", "-", "2345", "-", "6789"][..],
+        ),
+        (
+            "account_number",
+            &["신한 ", "110", "-", "123", "-", "456789", " 입금"][..],
+        ),
+    ] {
+        let pii_text: String = parts.iter().copied().collect();
+        let mut tx = app.begin().await.expect("begin");
+        sqlx::query(
+            "SELECT set_config('app.workspace_id', $1, true), set_config('app.member_id', $2, true)",
+        )
+        .bind(w.ws.to_string())
+        .bind(w.bob.id.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let err = sqlx::query_scalar::<_, Uuid>("SELECT mem_edit_item($1, $2, NULL)")
+            .bind(w.a2)
+            .bind(&pii_text)
+            .fetch_one(&mut *tx)
+            .await
+            .expect_err(&format!("mem_edit_item must refuse PII {kind_label}"));
+        tx.rollback().await.ok();
+        let code = match &err {
+            sqlx::Error::Database(db) => db.code().map(|c| c.to_string()).unwrap_or_default(),
+            other => format!("non-db {other}"),
+        };
+        assert_eq!(code, "23514", "edit PII {kind_label}");
+        let msg = err.to_string();
+        for piece in parts {
+            if piece.chars().filter(char::is_ascii_digit).count() >= 4 {
+                assert!(
+                    !msg.contains(piece),
+                    "edit refusal error must not echo PII digits ({kind_label})"
+                );
+            }
+        }
+    }
+
     for case in cases {
         let refused = as_member(&app, w.ws, case.member, &case.sql).await;
         assert_eq!(

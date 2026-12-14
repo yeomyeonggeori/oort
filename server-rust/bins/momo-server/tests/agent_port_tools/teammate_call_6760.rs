@@ -3331,4 +3331,59 @@ async fn px5_7206_a_teammate_jobs_refs_point_only_inside_the_called_channel_the_
         before + 3,
         "the owner's job leaves no refusal row"
     );
+
+    // #7232 — the narrowing holds in a DM too: the owner's 1:1 with the agent, approved, reads for
+    // the owner's job and not for the teammate's.
+    let dm = named_channel_5830(
+        &su,
+        px.workspace,
+        "dm",
+        "dm-7232",
+        &[px.fixture.human, px.agent],
+        false,
+    )
+    .await;
+    sqlx::query("UPDATE hosted_agent_connection SET approved_channel_ids = approved_channel_ids || $3 WHERE workspace_id=$1 AND id=$2")
+        .bind(px.workspace)
+        .bind(px.connection)
+        .bind(vec![dm])
+        .execute(&su)
+        .await
+        .expect("approve the DM");
+    say_2915(
+        &client,
+        &base,
+        &px.owner_jwt,
+        px.workspace,
+        dm,
+        "DM-ONLY-7232-note",
+    )
+    .await;
+    let dm_note = message_id_by_body_7206(&su, px.workspace, "DM-ONLY-7232-note").await;
+    let refs = json!([{"kind": "message", "id": dm_note}]);
+    let (status, owner_dm) = post(refs.clone(), px.channel_b, None, &owner_handle).await;
+    assert_eq!(status, 200, "the owner's job reads the DM: {owner_dm}");
+    let same_answer = |answer: Value, name: &str| {
+        let mut shape = answer;
+        shape.as_object_mut().expect("object").remove("id");
+        assert_eq!(shape, shapes[0].1, "{name} answers like {}", shapes[0].0);
+    };
+    let (_, answer) = post(refs, px.channel_a, Some(&trigger), &handle).await;
+    same_answer(answer, "the owner's DM");
+    assert_eq!(refused().await, before + 4);
+    // ...and once the caller has left channel A, nothing in it is theirs to point at (②).
+    sqlx::query("UPDATE membership SET left_at = now() WHERE workspace_id=$1 AND channel_id=$2 AND member_id=$3")
+        .bind(px.workspace)
+        .bind(px.channel_a)
+        .bind(px.teammate)
+        .execute(&su)
+        .await
+        .expect("the caller leaves");
+    let refs = json!([{"kind": "message", "id": a_note}]);
+    let (_, answer) = post(refs, px.channel_a, Some(&trigger), &handle).await;
+    same_answer(answer, "after the caller left");
+    assert_eq!(refused().await, before + 5);
+    assert!(!audit_bodies_6760(&su, px.workspace)
+        .await
+        .contains("DM-ONLY-7232"));
 }

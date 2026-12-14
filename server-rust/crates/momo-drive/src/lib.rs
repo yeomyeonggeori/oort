@@ -250,12 +250,81 @@ pub struct DriveUploadSession {
 }
 
 /// Archive-side metadata, read back to verify what was actually uploaded.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DriveFile {
     pub drive_file_id: String,
     pub name: String,
     pub mime: String,
     pub size_bytes: i64,
+    /// SHA-256 digest of the stored object bytes, measured by the archive at
+    /// upload time when available (ADR-0231 D1 · #7343). Never projected to
+    /// clients, realtime frames, outbox payloads, audit records, or logs.
+    pub sha256: Option<[u8; 32]>,
+}
+
+impl std::fmt::Debug for DriveFile {
+    /// Hand-written so a `{:?}` log line can never emit raw digest bytes.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let DriveFile {
+            drive_file_id,
+            name,
+            mime,
+            size_bytes,
+            sha256,
+        } = self;
+        formatter
+            .debug_struct("DriveFile")
+            .field("drive_file_id", drive_file_id)
+            .field("name", name)
+            .field("mime", mime)
+            .field("size_bytes", size_bytes)
+            .field("sha256", &sha256.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
+}
+
+/// Compute the 32-byte SHA-256 digest of `bytes`.
+pub fn sha256_bytes(bytes: &[u8]) -> [u8; 32] {
+    let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
+    let mut out = [0u8; 32];
+    out.copy_from_slice(digest.as_ref());
+    out
+}
+
+/// Parse an exact 64-character ASCII hex SHA-256 digest into 32 raw bytes.
+/// Returns `None` for any other length, whitespace, prefix, or non-hex byte.
+pub fn parse_sha256_hex(raw: &str) -> Option<[u8; 32]> {
+    let bytes = raw.as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (slot, pair) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+        let hi = hex_nibble(pair[0])?;
+        let lo = hex_nibble(pair[1])?;
+        *slot = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Encode a 32-byte SHA-256 digest as 64 lowercase ASCII hex characters.
+pub(crate) fn encode_sha256_hex(digest: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for &byte in digest {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
 }
 
 /// A content read in progress: the archive's own idea of the mime and size, and
@@ -1053,5 +1122,46 @@ mod tests {
             assert!(!message.contains("googleapis"), "{message}");
             assert!(!message.is_empty());
         }
+    }
+
+    #[test]
+    fn parse_sha256_hex_accepts_64_hex_and_rejects_malformed() {
+        let digest = sha256_bytes(b"hello oort");
+        let lower = encode_sha256_hex(&digest);
+        let upper = lower.to_ascii_uppercase();
+        assert_eq!(lower.len(), 64);
+        assert_eq!(parse_sha256_hex(&lower), Some(digest));
+        assert_eq!(parse_sha256_hex(&upper), Some(digest));
+
+        for bad in [
+            "",
+            &lower[..63],
+            &format!("{lower}0"),
+            &format!(" {lower}"),
+            &format!("{lower} "),
+            &format!("0x{lower}"),
+            &format!("sha256:{lower}"),
+            &format!("{}g", &lower[..63]),
+            &"0".repeat(32),
+        ] {
+            assert_eq!(parse_sha256_hex(bad), None, "must reject `{bad}`");
+        }
+    }
+
+    #[test]
+    fn drive_file_debug_redacts_sha256() {
+        let digest = sha256_bytes(b"secret-attachment-bytes");
+        let hex = encode_sha256_hex(&digest);
+        let file = DriveFile {
+            drive_file_id: "local-1".to_string(),
+            name: "doc.pdf".to_string(),
+            mime: "application/pdf".to_string(),
+            size_bytes: 23,
+            sha256: Some(digest),
+        };
+        let rendered = format!("{file:?}");
+        assert!(rendered.contains("<redacted>"), "{rendered}");
+        assert!(!rendered.contains(&hex), "{rendered}");
+        assert!(!rendered.contains(&format!("{digest:?}")), "{rendered}");
     }
 }

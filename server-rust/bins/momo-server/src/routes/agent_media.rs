@@ -293,6 +293,7 @@ async fn land(
     let mime_out = prepared.mime.clone();
     let name = picture_name(target.slot, &mime_out);
     let size_out = i64::try_from(prepared.data.len()).unwrap_or(i64::MAX);
+    let sha256_out = momo_drive::sha256_bytes(&prepared.data);
     let stored = match state
         .drive
         .put_object(target.channel_id, &name, &mime_out, prepared.data)
@@ -325,11 +326,28 @@ async fn land(
 
     // 10. The row: re-prove, count, write. A refusal here writes nothing, so the object goes too.
     let drive_file_id = stored.drive_file_id.clone();
+    let sha256 = match stored.sha256 {
+        Some(digest) if digest != sha256_out => {
+            discard(&state, &drive_file_id).await;
+            return refuse_after(
+                &state,
+                workspace_id,
+                &target,
+                StatusCode::BAD_GATEWAY,
+                "storage_failed",
+                bytes_in,
+            )
+            .await;
+        }
+        Some(digest) => digest,
+        None => sha256_out,
+    };
     let picture = StoredPicture {
         drive_file_id: stored.drive_file_id,
         name,
         mime: mime_out.clone(),
         size_bytes: size_out,
+        sha256,
         mime_in,
         bytes_in,
         decode_ms,

@@ -271,6 +271,17 @@ async fn build_world(su: &PgPool) -> W {
     let dave = member(su, ws, "human").await;
     let erin = member(su, ws, "human").await;
     let agent = member(su, ws, "agent").await;
+    // #7353: an agent row (the grant guard checks it) and the admin's team-memory grant.
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1')",
+    )
+    .bind(agent)
+    .bind(ws)
+    .execute(su)
+    .await
+    .expect("agent row");
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
     let bob_b = member(su, ws_b, "human").await;
     let general = channel(su, ws, "public", alice).await;
     let hr = channel(su, ws, "private", alice).await;
@@ -448,6 +459,11 @@ async fn propose_in(
 
 const PROPOSE_FN: &str = "public.mem_propose_item(uuid, text, text, text, uuid[])";
 const ACCEPT_FN: &str = "public.mem_accept_proposal(uuid)";
+// #7378 moved `mem_accept_proposal`'s evidence verification clauses into the shared helper
+// `mem_verify_proposal_evidence`, which `mem_accept_proposal` calls: the evidence clauses these
+// sabotages remove now live there, and removing them still reaches `mem_accept_proposal`.
+const ACCEPT_EVIDENCE_FN: &str =
+    "public.mem_verify_proposal_evidence(uuid[], uuid, timestamp with time zone, uuid, text)";
 const DECIDER_FN: &str = "public.mem_proposal_decider(uuid)";
 
 async fn decide(
@@ -926,9 +942,9 @@ async fn only_a_human_who_can_read_the_channel_may_decide() {
         .await;
         redefine(
             &mut tx,
-            ACCEPT_FN,
+            ACCEPT_EVIDENCE_FN,
             &[(
-                "AND public.mem_member_can_read(m.channel_id, v_viewer)",
+                "AND public.mem_member_can_read(m.channel_id, p_viewer)",
                 "AND true",
             )],
         )
@@ -1064,12 +1080,14 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     struct Case {
         label: &'static str,
         code: &'static str,
+        target_fn: &'static str,
         edits: Vec<(&'static str, &'static str)>,
     }
     let cases = [
         Case {
             label: "an evidence message was deleted",
             code: "23503",
+            target_fn: ACCEPT_EVIDENCE_FN,
             edits: vec![(
                 "AND m.deleted_at IS NULL AND m.state <> 'deleted'",
                 "AND true",
@@ -1078,14 +1096,16 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
         Case {
             label: "an evidence message was edited after the proposal",
             code: "40001",
+            target_fn: ACCEPT_EVIDENCE_FN,
             edits: vec![(
-                "AND m.edited_at IS NOT NULL AND m.edited_at > v_p.created_at",
+                "AND m.edited_at IS NOT NULL AND m.edited_at > p_as_of",
                 "AND false",
             )],
         },
         Case {
             label: "the memory switch is off for the channel",
             code: "55000",
+            target_fn: ACCEPT_FN,
             edits: vec![(
                 "IF NOT public.mem_channel_eligible(v_p.channel_id) THEN",
                 "IF false THEN",
@@ -1094,6 +1114,7 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
         Case {
             label: "the proposal expired",
             code: "55000",
+            target_fn: ACCEPT_FN,
             edits: vec![(
                 "IF v_p.expires_at <= pg_catalog.now() THEN",
                 "IF false THEN",
@@ -1133,7 +1154,7 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
             "{}: still pending",
             case.label
         );
-        let tx = sabotage_tx(&su, ACCEPT_FN, &case.edits).await;
+        let tx = sabotage_tx(&su, case.target_fn, &case.edits).await;
         let out = decide_in(tx, w.ws, Some(w.bob), "mem_accept_proposal", pid, None).await;
         eprintln!("RED {}: sabotaged accept returns {out:?}", case.label);
         assert!(out.is_ok(), "{}: sabotaged: {out:?}", case.label);
@@ -1183,9 +1204,9 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     // Two independent walls: cut either and it is still refused; cut both and it leaks.
     let only_channel_wall = sabotage_tx(
         &su,
-        ACCEPT_FN,
+        ACCEPT_EVIDENCE_FN,
         &[(
-            "AND public.mem_member_can_read(m.channel_id, v_viewer)",
+            "AND public.mem_member_can_read(m.channel_id, p_viewer)",
             "AND true",
         )],
     )
@@ -1206,8 +1227,11 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     );
     let only_read_wall = sabotage_tx(
         &su,
-        ACCEPT_FN,
-        &[("AND m.channel_id = v_p.channel_id", "AND true")],
+        ACCEPT_EVIDENCE_FN,
+        &[(
+            "AND (p_channel_id IS NULL OR m.channel_id = p_channel_id)",
+            "AND true",
+        )],
     )
     .await;
     let out = decide_in(
@@ -1226,13 +1250,16 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     );
     let neither = sabotage_tx(
         &su,
-        ACCEPT_FN,
+        ACCEPT_EVIDENCE_FN,
         &[
             (
-                "AND public.mem_member_can_read(m.channel_id, v_viewer)",
+                "AND public.mem_member_can_read(m.channel_id, p_viewer)",
                 "AND true",
             ),
-            ("AND m.channel_id = v_p.channel_id", "AND true"),
+            (
+                "AND (p_channel_id IS NULL OR m.channel_id = p_channel_id)",
+                "AND true",
+            ),
         ],
     )
     .await;
@@ -1261,7 +1288,12 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
         Err("23514".into()),
         "an agent's words are not evidence"
     );
-    let tx = sabotage_tx(&su, ACCEPT_FN, &[("AND au.kind <> 'human'", "AND false")]).await;
+    let tx = sabotage_tx(
+        &su,
+        ACCEPT_EVIDENCE_FN,
+        &[("AND au.kind <> 'human'", "AND false")],
+    )
+    .await;
     let out = decide_in(tx, w.ws, Some(w.bob), "mem_accept_proposal", by_agent, None).await;
     eprintln!("RED agent-author clause removed: accept returns {out:?}");
     assert!(out.is_ok(), "sabotaged: {out:?}");
@@ -1488,6 +1520,46 @@ async fn an_agent_cannot_propose_what_it_could_not_cite() {
     ));
     for (label, out, code, _) in &scenarios {
         assert_eq!(out, &Err((*code).to_string()), "{label}");
+    }
+    // #7367: proposals carrying any of the 5 PII shapes are refused (23514) just like credentials,
+    // without echoing matched digits in the database error.
+    for (kind_label, parts) in [
+        ("rrn", &["번호 ", "900101", "-", "1234568"][..]),
+        ("frn", &["외국인 ", "920315", "-", "5123456"][..]),
+        (
+            "card_number",
+            &["카드 ", "4532", "-", "0151", "-", "1283", "-", "0366"][..],
+        ),
+        (
+            "mobile_phone",
+            &["연락처 ", "010", "-", "2345", "-", "6789"][..],
+        ),
+        (
+            "account_number",
+            &["신한 ", "110", "-", "123", "-", "456789", " 입금"][..],
+        ),
+    ] {
+        let pii_text: String = parts.iter().copied().collect();
+        let mut tx = viewer_tx(&wk, w.ws, None).await;
+        let err = sqlx::query_scalar::<_, Option<Uuid>>(
+            "SELECT mem_propose_item($1, 'fact', $2, NULL, $3)",
+        )
+        .bind(run)
+        .bind(&pii_text)
+        .bind(&[good][..])
+        .fetch_one(&mut *tx)
+        .await
+        .expect_err(&format!("mem_propose_item must refuse PII {kind_label}"));
+        assert_eq!(sqlstate(&err), "23514", "proposal PII {kind_label}");
+        let msg = err.to_string();
+        for piece in parts {
+            if piece.chars().filter(char::is_ascii_digit).count() >= 4 {
+                assert!(
+                    !msg.contains(piece),
+                    "proposal refusal error must not echo PII digits ({kind_label})"
+                );
+            }
+        }
     }
     assert_eq!(
         su_count(

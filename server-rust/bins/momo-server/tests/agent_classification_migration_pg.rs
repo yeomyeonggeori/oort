@@ -3766,3 +3766,508 @@ async fn guest_reads_non_owner_notice_without_owner_name_or_id_while_member_keep
         .expect("quoted message in member history");
     assert_eq!(member_quote["replyTo"]["body"], json!(expected_member_body));
 }
+
+// ---------------------------------------------------------------------------
+// #6581: trigger narrowing · backfill predicate · cleanup function · static guards
+// ---------------------------------------------------------------------------
+
+/// Seeds a classified team agent (classification_status = 'classified', team) so
+/// `co_managing_owner_id` may be written (CHECK: team only).
+async fn seed_classified_team_agent(su: &PgPool, ws: Uuid, handle: &str, owner: Uuid) -> Uuid {
+    let id = seed_legacy_agent_row(
+        su,
+        ws,
+        handle,
+        "gpt-4o-mini",
+        "https://provider.example/v1",
+        Some(owner),
+        INVOCATION_SCOPE_WORKSPACE,
+        None,
+        false,
+        false,
+        json!({"team_ai": true}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE agent SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'legacy_team_registration', classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(id)
+    .execute(su)
+    .await
+    .expect("classify team agent");
+    id
+}
+
+/// How a seeded human is made unqualified (or kept qualified) as a co-managing owner.
+#[derive(Clone, Copy, Debug)]
+enum OwnerState {
+    Active,
+    Suspended,
+    Deleted,
+    Guest,
+}
+
+impl OwnerState {
+    fn qualifies(self) -> bool {
+        matches!(self, OwnerState::Active)
+    }
+}
+
+async fn seed_human_in_state(su: &PgPool, ws: Uuid, tag: &str, state: OwnerState) -> Uuid {
+    let role = if matches!(state, OwnerState::Guest) {
+        "guest"
+    } else {
+        "member"
+    };
+    let (id, _) = seed_human(su, ws, role, tag, tag).await;
+    match state {
+        OwnerState::Suspended => {
+            sqlx::query(
+                "UPDATE member SET status = 'suspended' WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(ws)
+            .bind(id)
+            .execute(su)
+            .await
+            .expect("suspend");
+        }
+        OwnerState::Deleted => {
+            sqlx::query(
+                "UPDATE member SET status = 'deleted', deleted_at = now() \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(ws)
+            .bind(id)
+            .execute(su)
+            .await
+            .expect("delete");
+        }
+        OwnerState::Active | OwnerState::Guest => {}
+    }
+    id
+}
+
+const ALL_OWNER_STATES: [OwnerState; 4] = [
+    OwnerState::Active,
+    OwnerState::Suspended,
+    OwnerState::Deleted,
+    OwnerState::Guest,
+];
+
+/// #6581 AC2: the write-time trigger refuses a suspended, deleted, guest or agent
+/// member in both people columns by DIRECT writes (no service code in between), and
+/// accepts an active member. Dropping any one condition of the trigger turns the
+/// matching case red.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6581)"]
+async fn people_trigger_refuses_unqualified_members_on_direct_writes_and_accepts_active() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let ws = seed_workspace(&su, "trg6581").await;
+    let (admin, _) = seed_human(&su, ws, "admin", "관리자", "admin").await;
+    let agent = seed_classified_team_agent(&su, ws, "trg-bot", admin).await;
+    let another_agent = seed_legacy_agent_row(
+        &su,
+        ws,
+        "other-bot",
+        "gpt-4o-mini",
+        "https://provider.example/v1",
+        None,
+        INVOCATION_SCOPE_WORKSPACE,
+        None,
+        false,
+        false,
+        json!({}),
+    )
+    .await;
+
+    for column in ["co_managing_owner_id", "registered_by_member_id"] {
+        let write =
+            format!("UPDATE agent SET {column} = $3 WHERE workspace_id = $1 AND member_id = $2");
+        let read = format!("SELECT {column} FROM agent WHERE workspace_id = $1 AND member_id = $2");
+        let mut victims: Vec<(String, Uuid, bool)> = Vec::new();
+        for state in ALL_OWNER_STATES {
+            let id = seed_human_in_state(
+                &su,
+                ws,
+                &format!("{column}-{state:?}").to_lowercase(),
+                state,
+            )
+            .await;
+            victims.push((format!("{state:?}"), id, state.qualifies()));
+        }
+        victims.push(("AgentMember".to_string(), another_agent, false));
+        for (label, victim, ok) in victims {
+            let outcome = sqlx::query(&write)
+                .bind(ws)
+                .bind(agent)
+                .bind(victim)
+                .execute(&su)
+                .await;
+            let stored: Option<Uuid> = sqlx::query_scalar(&read)
+                .bind(ws)
+                .bind(agent)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+            if ok {
+                outcome
+                    .unwrap_or_else(|e| panic!("{column} {label}: active must be accepted: {e}"));
+                assert_eq!(stored, Some(victim), "{column} {label}: written");
+                sqlx::query(&format!(
+                    "UPDATE agent SET {column} = NULL WHERE workspace_id = $1 AND member_id = $2"
+                ))
+                .bind(ws)
+                .bind(agent)
+                .execute(&su)
+                .await
+                .unwrap();
+            } else {
+                let error = outcome.expect_err(&format!("{column} {label}: must be refused"));
+                let code = error
+                    .as_database_error()
+                    .and_then(|e| e.code().map(|c| c.to_string()));
+                assert_eq!(
+                    code.as_deref(),
+                    Some("23514"),
+                    "{column} {label}: check_violation"
+                );
+                assert_eq!(stored, None, "{column} {label}: zero rows written");
+            }
+        }
+    }
+}
+
+/// #6581 AC3: the backfill's 「함께 관리하는 주인 자격」 predicate, sampled with an owner
+/// who is active / suspended / deleted / guest, and compared with the Rust verdict for
+/// the same sample. Swapping the SQL predicate back to the plain workspace-human check
+/// turns the three unqualified samples red; so does the Rust side.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6581)"]
+async fn backfill_co_managing_owner_predicate_matches_rust_for_unqualified_owner_samples() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+    let ws = seed_workspace(&su, "bf6581").await;
+    let mut samples: Vec<(OwnerState, Uuid, Uuid)> = Vec::new();
+    for state in ALL_OWNER_STATES {
+        // The owner is seeded active, the agent row is written, then the owner is
+        // turned unqualified — the order a real tenant goes through.
+        let owner = seed_human_in_state(
+            &su,
+            ws,
+            &format!("bfo-{state:?}").to_lowercase(),
+            OwnerState::Active,
+        )
+        .await;
+        let agent = seed_legacy_agent_row(
+            &su,
+            ws,
+            "bf-bot",
+            "gpt-4o-mini",
+            "https://provider.example/v1",
+            Some(owner),
+            INVOCATION_SCOPE_WORKSPACE,
+            None,
+            false,
+            false,
+            json!({"team_ai": true}),
+        )
+        .await;
+        match state {
+            OwnerState::Suspended => {
+                sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
+                    .bind(owner)
+                    .execute(&su)
+                    .await
+                    .unwrap();
+            }
+            OwnerState::Deleted => {
+                sqlx::query(
+                    "UPDATE member SET status = 'deleted', deleted_at = now() WHERE id = $1",
+                )
+                .bind(owner)
+                .execute(&su)
+                .await
+                .unwrap();
+            }
+            OwnerState::Guest => {
+                sqlx::query(
+                    "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+                )
+                .bind(ws)
+                .bind(owner)
+                .execute(&su)
+                .await
+                .unwrap();
+            }
+            OwnerState::Active => {}
+        }
+        samples.push((state, owner, agent));
+    }
+    run_sql_backfill(&app, ws).await;
+    for (state, owner, agent) in samples {
+        let row = read_classification_row(&su, ws, agent).await;
+        let mut evidence = base_legacy_evidence(ws, agent);
+        evidence.owner_human_id = Some(owner);
+        evidence.owner_is_workspace_human = true;
+        evidence.owner_is_active_non_guest_human = state.qualifies();
+        evidence.is_team_ai = true;
+        assert_eq!(
+            row,
+            expected_row_from_decision(classify_legacy_agent_row(&evidence)),
+            "{state:?}: SQL backfill and Rust verdict agree"
+        );
+        let expected_co_owner = state.qualifies().then_some(owner);
+        assert_eq!(row.4, expected_co_owner, "{state:?}: co_managing_owner_id");
+        assert_eq!(
+            row.1, "classified",
+            "{state:?}: the agent is still classified"
+        );
+    }
+}
+
+/// #6581 AC4: the existing-row cleanup runs on its own (a function, not a DO block):
+/// unqualified co-managing owners are emptied, qualified ones stay, a second call
+/// clears nothing, and the function refuses a workspace the transaction is not bound to.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6581)"]
+async fn cleanup_function_clears_unqualified_co_owners_and_keeps_qualified_ones() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+    let ws = seed_workspace(&su, "cl6581").await;
+    let other_ws = seed_workspace(&su, "cl6581x").await;
+    let (admin, _) = seed_human(&su, ws, "admin", "관리자", "admin").await;
+    let mut rows: Vec<(OwnerState, Uuid, Uuid)> = Vec::new();
+    for state in ALL_OWNER_STATES {
+        let co = seed_human_in_state(
+            &su,
+            ws,
+            &format!("clo-{state:?}").to_lowercase(),
+            OwnerState::Active,
+        )
+        .await;
+        let agent = seed_classified_team_agent(&su, ws, "cl-bot", admin).await;
+        sqlx::query(
+            "UPDATE agent SET co_managing_owner_id = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(ws)
+        .bind(agent)
+        .bind(co)
+        .execute(&su)
+        .await
+        .unwrap();
+        // Turn the co-owner unqualified AFTER the trigger accepted the write: the rows
+        // the cleanup exists for.
+        match state {
+            OwnerState::Suspended => {
+                sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
+                    .bind(co)
+                    .execute(&su)
+                    .await
+                    .unwrap();
+            }
+            OwnerState::Deleted => {
+                sqlx::query(
+                    "UPDATE member SET status = 'deleted', deleted_at = now() WHERE id = $1",
+                )
+                .bind(co)
+                .execute(&su)
+                .await
+                .unwrap();
+            }
+            OwnerState::Guest => {
+                sqlx::query("UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2").bind(ws).bind(co).execute(&su).await.unwrap();
+            }
+            OwnerState::Active => {}
+        }
+        rows.push((state, co, agent));
+    }
+    let call = |target: Uuid| {
+        let app = app.clone();
+        async move {
+            with_tenant_tx(&app, ws, move |conn| {
+                Box::pin(async move {
+                    let cleared = sqlx::query_scalar::<_, i64>(
+                        "SELECT public.clear_unqualified_co_managing_owners($1)",
+                    )
+                    .bind(target)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                    Ok(cleared)
+                })
+            })
+            .await
+        }
+    };
+    let cleared = call(ws).await.expect("cleanup call");
+    assert_eq!(cleared, 3, "three unqualified rows are emptied");
+    for (state, co, agent) in &rows {
+        let row = read_classification_row(&su, ws, *agent).await;
+        assert_eq!(
+            row.4,
+            state.qualifies().then_some(*co),
+            "{state:?}: qualified stays, unqualified is emptied"
+        );
+        assert_eq!(
+            row.1, "classified",
+            "{state:?}: classification is untouched"
+        );
+    }
+    assert_eq!(call(ws).await.expect("second call"), 0, "idempotent");
+    assert!(
+        call(other_ws).await.is_err(),
+        "a workspace the transaction is not bound to is refused"
+    );
+}
+
+/// #6581 AC5 (static): the raw `co_managing_owner_id` column is read for authority only
+/// through a qualifying predicate. Outside the four files that own it, production code
+/// never names the column; inside them every `THEN a.co_managing_owner_id` projection sits
+/// behind the active · non-guest · human check. A new direct read turns this red.
+#[test]
+fn co_managing_owner_column_is_read_only_through_the_qualifying_predicate() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let owners = [
+        "crates/momo-agent/src/classification.rs",
+        "crates/momo-agent/src/provisioning.rs",
+        "crates/momo-agent/src/subscription.rs",
+        "crates/momo-agent/src/team_memory_grant.rs",
+    ];
+    let mut stack = vec![root.join("crates"), root.join("bins")];
+    let mut scanned = 0usize;
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                let name = path.file_name().unwrap().to_string_lossy().to_string();
+                if name == "target" || name == "tests" {
+                    continue;
+                }
+                stack.push(path);
+                continue;
+            }
+            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                continue;
+            }
+            let relative = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .to_string();
+            let text = std::fs::read_to_string(&path).unwrap();
+            // Production code only: everything from the unit-test module on is skipped.
+            let production = text.split("#[cfg(test)]").next().unwrap();
+            scanned += 1;
+            if !production.contains("co_managing_owner_id") {
+                continue;
+            }
+            assert!(
+                owners.contains(&relative.as_str()),
+                "{relative} names agent.co_managing_owner_id outside the helper owners"
+            );
+            let mut from = 0;
+            while let Some(at) = production[from..].find("THEN a.co_managing_owner_id") {
+                let at = from + at;
+                let before = &production[at.saturating_sub(900)..at];
+                for needle in [
+                    "cm.kind = 'human'",
+                    "cm.status = 'active'",
+                    "cm.deleted_at IS NULL",
+                    "cwm.role <> 'guest'",
+                ] {
+                    assert!(
+                        before.contains(needle),
+                        "{relative}: a co_managing_owner_id projection lost `{needle}`"
+                    );
+                }
+                from = at + 10;
+            }
+        }
+    }
+    assert!(
+        scanned > 100,
+        "the scan walked the source trees ({scanned} files)"
+    );
+}
+
+/// #6581 (static lockstep): each lockdown block that a migration carries is held
+/// byte-for-byte equal in both bootstrap role files (the backfill block in 210, the cleanup
+/// function block in 245). Loosening or dropping a revoke in one file turns this red.
+#[test]
+fn lockdown_blocks_in_migrations_match_the_bootstrap_role_files() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for (name, migration_file, function) in [
+        (
+            "agent-classification-backfill-lockdown",
+            "server/Migrations/210_agent_classification_hardening.sql",
+            "public.backfill_workspace_agent_classifications(uuid)",
+        ),
+        (
+            "agent-classification-cleanup-lockdown",
+            "server/Migrations/245_agent_classification_cleanup_function.sql",
+            "public.clear_unqualified_co_managing_owners(uuid)",
+        ),
+    ] {
+        let extract = |relative: &str| {
+            let text = std::fs::read_to_string(root.join(relative))
+                .unwrap_or_else(|err| panic!("read {relative}: {err}"));
+            let begin = format!("-- BEGIN {name}");
+            let end = format!("-- END {name}");
+            assert_eq!(
+                text.matches(&begin).count(),
+                1,
+                "{relative}: one BEGIN {name}"
+            );
+            assert_eq!(text.matches(&end).count(), 1, "{relative}: one END {name}");
+            text[text.find(&begin).unwrap()..text.find(&end).unwrap() + end.len()].to_string()
+        };
+        let migration = extract(migration_file);
+        assert!(migration.contains(function), "{name}: targets {function}");
+        assert!(
+            migration.contains("REVOKE ALL ON FUNCTION %s FROM PUBLIC"),
+            "{name}: revokes PUBLIC"
+        );
+        assert_eq!(
+            migration,
+            extract("infra/rust/sql/bootstrap_roles.sql"),
+            "{name}"
+        );
+        assert_eq!(
+            migration,
+            extract("infra/rust/sql/bootstrap_runtime_roles.sql"),
+            "{name}"
+        );
+    }
+}
+
+/// #6581 (static): the guest-safe sentences written as SQL literals in the search and
+/// message-reference queries are the same text as the shared constants. Editing either
+/// side alone turns this red.
+#[test]
+fn guest_notice_sql_literals_equal_the_shared_constants() {
+    for (name, source) in [
+        (
+            "search.rs",
+            include_str!("../../../crates/momo-messaging/src/search.rs"),
+        ),
+        (
+            "message_ref.rs",
+            include_str!("../../../crates/momo-messaging/src/message_ref.rs"),
+        ),
+    ] {
+        for body in [
+            momo_messaging::GUEST_NON_OWNER_NOTICE_BODY,
+            momo_messaging::GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY,
+        ] {
+            assert!(
+                source.contains(&format!("THEN '{body}'")),
+                "{name}: the SQL literal for the guest sentence drifted from the constant"
+            );
+        }
+    }
+}

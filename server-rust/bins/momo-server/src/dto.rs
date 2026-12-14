@@ -640,6 +640,43 @@ pub struct ResolveMessageRefsResponse {
     pub refs: std::collections::BTreeMap<String, Vec<ResolvedMessageRefDto>>,
 }
 
+/// One 「보낸 곳」 card (ADR-0226 증보 E5, #7207): the resolve answer's target fields, keyed by
+/// `state` alone — `hidden` is exactly `{"state":"hidden"}` (no row, message or channel id, no time).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentPlaceDto {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
+}
+
+/// The sent places of one asked message: first three cards and how many more (시안 R3 「+n」).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SentPlacesDto {
+    pub places: Vec<SentPlaceDto>,
+    pub more: i64,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/sent-places` response body (ADR-0226 증보 E5, #7207).
+#[derive(Debug, Serialize)]
+pub struct SentPlacesResponse {
+    pub sent: std::collections::BTreeMap<String, SentPlacesDto>,
+}
+
 /// A message on the wire (Swift `MessageDTO` / openapi `Message`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -9550,6 +9587,25 @@ pub struct SetWorkItemAssigneeRequest {
     pub member_id: String,
 }
 
+/// `PATCH …/work-items/{number}` (#7264, ADR-0222 증보 H5 · H7): title, description, the open
+/// status (`planned` | `in_progress`) and the due date only. Closed: an assignee, requester,
+/// on-behalf-of, doer, `createdVia` or `state` field is a 400 before any connection — closing
+/// stays on `…/close` and reassigning on `…/assignee`. `null` clears description and due date.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateWorkItemRequest {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub description: Option<Option<String>>,
+    #[serde(default)]
+    pub open_status: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub due_date: Option<Option<String>>,
+}
+
+/// `GET …/work-items` (#7266, ADR-0222 증보 2026-12-14 H9). Closed: an unknown key is a 400, and so is
+/// an unknown value (checked in `routes::work_item_list::parse_list_query`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkItemListQuery {
@@ -9557,6 +9613,24 @@ pub struct WorkItemListQuery {
     pub cursor: Option<String>,
     #[serde(default)]
     pub limit: Option<String>,
+    /// `mine` (내 작업) | `team` (팀 작업, default).
+    #[serde(default)]
+    pub view: Option<String>,
+    /// A member id; the team view only.
+    #[serde(default)]
+    pub assignee: Option<String>,
+    /// A home channel id.
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// 하는 쪽: `person` | `agent`.
+    #[serde(default)]
+    pub doer: Option<String>,
+    /// 점: `none` | `working` | `approval`.
+    #[serde(default)]
+    pub dot: Option<String>,
+    /// `open` (default) | `done` (완료 · 취소, read when the folded group is opened).
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 /// Pending departure handoff summary embedded on [`WorkItemDto`] (#6499, ADR-0222 F1).
@@ -9596,6 +9670,15 @@ pub struct WorkItemDto {
     pub closed_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_by_member_id: Option<String>,
+    /// Open items only: `planned` (예정) | `in_progress` (진행 중); an old open row reads `planned`
+    /// (#7264, ADR-0222 증보 H5). Absent on a closed item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_status: Option<String>,
+    /// `YYYY-MM-DD`, no time (ADR-0222 증보 H7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// Present only while an open work item is awaiting manual reassignment after its
     /// assignee left or was removed from the workspace (#6499, ADR-0222 F1).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9701,10 +9784,31 @@ pub struct WorkItemResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItemListResponse {
-    pub work_items: Vec<WorkItemDto>,
-    /// Present only when more rows follow: the last number of this page.
+    pub work_items: Vec<WorkItemListRowDto>,
+    pub counts: WorkItemCountsDto,
+    /// Present only when more rows follow; bound to the query that produced it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+}
+
+/// One list row: the work item and its dot (#7266, ADR-0222 증보 H6), decided by the server per viewer.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListRowDto {
+    #[serde(flatten)]
+    pub item: WorkItemDto,
+    /// `none` | `working` | `approval`.
+    pub activity: String,
+}
+
+/// Counts by state in the list's own scope — never by person (ADR-0222 증보 H9).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemCountsDto {
+    pub open: i64,
+    /// Absent when the team view is filtered to someone else's assignee (H8).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
 }
 
 // ---- #6070 작업 원장 2 (ADR-0222 D3 · R1) --------------------------------------------------------
