@@ -17,6 +17,7 @@
 //!   - `R59` (`r59_work_item_read_matrix`)
 //!   - `R60` (`r60_work_item_create_matrix`)
 //!   - `R61` (`r61_open_work_item_reassign_and_close_matrix`)
+//!   - `R57` (`r57_team_memory_serving_follows_the_agent_grant`, #7353 — 서빙 입구의 에이전트별 허용)
 //!   - `R71` (`r71_departure_handoff_reassignment_matrix`)
 //!   - `R88` (`r88_personal_external_registration_matrix`)
 //!
@@ -2827,4 +2828,299 @@ async fn personal_registration_read_is_one_boolean_for_non_guests() {
     );
     let (st, body) = registration_read(&rig, ws, member).await;
     assert_eq!((st, body), (200, json!({ "canRegister": false })));
+}
+
+// ===========================================================================
+// R57: 사람이 부른 답에 팀 기억 싣기 (× × × × × ◐ ×) — #7353 서빙 입구의 에이전트별 허용
+// ===========================================================================
+
+/// What the worker's memory role (`momo_memory`) gets for `run` from the gated serving entries:
+/// (summary candidate rows, the item gate's query, topic rows, the receipt's SQLSTATE if refused).
+async fn r57_served(
+    su: &PgPool,
+    ws: Uuid,
+    run: Uuid,
+    requester: Uuid,
+    digest: Uuid,
+) -> (usize, Option<String>, usize, Option<String>) {
+    let mut tx = su.begin().await.expect("r57 tx");
+    sqlx::query("SET LOCAL ROLE momo_memory")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let candidates: Vec<Option<Uuid>> =
+        sqlx::query_scalar("SELECT digest_id FROM mem_serve_candidates($1, NULL, 50, 3000)")
+            .bind(run)
+            .fetch_all(&mut *tx)
+            .await
+            .expect("mem_serve_candidates");
+    let query: Option<String> = sqlx::query_scalar("SELECT mem_serve_query($1)")
+        .bind(run)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("mem_serve_query");
+    let topics: Vec<Uuid> = sqlx::query_scalar("SELECT topic_id FROM mem_serve_topics($1, 10)")
+        .bind(run)
+        .fetch_all(&mut *tx)
+        .await
+        .expect("mem_serve_topics");
+    let recorded =
+        sqlx::query_scalar::<_, Uuid>("SELECT mem_record_serving($1, $2, $3, '{}', 0, 1000, 10)")
+            .bind(run)
+            .bind(requester)
+            .bind(vec![digest])
+            .fetch_one(&mut *tx)
+            .await;
+    let refused = recorded.err().map(|e| {
+        e.as_database_error()
+            .and_then(|d| d.code().map(|c| c.to_string()))
+            .unwrap_or_default()
+    });
+    tx.rollback().await.ok();
+    (candidates.len(), query, topics.len(), refused)
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r57_team_memory_serving_follows_the_agent_grant() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R57", "r57_team_memory_serving_follows_the_agent_grant");
+    let rig = boot_rig("r57").await;
+    let su = &rig.su;
+    let ws = rig.actors.workspace;
+    let (admin, owner, caller, agent) = (
+        rig.actors.workspace_admin.0.id,
+        rig.actors.owner.0.id,
+        rig.actors.member.0.id,
+        rig.actors.self_agent.0,
+    );
+    let mut tested = BTreeSet::new();
+
+    // A room where the member calls the agent, with a summary of its talk.
+    let ch = seed_channel(su, ws, "private", "r57-room", false, admin).await;
+    join_channel(su, ws, ch, caller, "member").await;
+    join_channel(su, ws, ch, agent, "member").await;
+    let app = momo_app_pool_with_max(2).await;
+    let wp = momo_test_support::momo_worker_pool().await;
+    let mut evidence = Vec::new();
+    for n in 0..3 {
+        let body = format!("r57 배포 근거 {n}");
+        let sent = momo_db::with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(async move {
+                momo_messaging::send_message_in_tx(
+                    conn,
+                    ws,
+                    momo_messaging::NewMessage::text(ch, caller, body),
+                )
+                .await
+            })
+        })
+        .await
+        .expect("r57 evidence message");
+        evidence.push(momo_agent::memory::EvidenceRef {
+            message_id: sent.message.id,
+            seq: sent.message.seq,
+            edited_at: None,
+        });
+    }
+    let read_at = momo_db::with_tenant_tx(&wp, ws, |conn| {
+        Box::pin(async move { momo_agent::memory::read_clock(conn).await })
+    })
+    .await
+    .expect("r57 clock");
+    let (from, to) = (evidence[0].seq, evidence[2].seq);
+    let digest = momo_agent::memory::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            momo_agent::memory::apply_digest(
+                conn,
+                &momo_agent::memory::NewDigest {
+                    channel_id: ch,
+                    thread_root_id: None,
+                    level: "window",
+                    from_seq: from,
+                    to_seq: to,
+                    body: "r57 요약: 배포는 금요일",
+                    source_digest_ids: &[],
+                    model: "test-model",
+                    model_source: "instance_default",
+                    evidence: &evidence,
+                    read_at,
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .expect("r57 digest");
+    let trigger = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            momo_messaging::send_message_in_tx(
+                conn,
+                ws,
+                momo_messaging::NewMessage::text(ch, caller, "@agent 배포 일정 알려줘".to_string()),
+            )
+            .await
+        })
+    })
+    .await
+    .expect("r57 trigger")
+    .message
+    .id;
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, trigger_message_id) \
+         VALUES ($1, $2, $3, $4) RETURNING id",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(ch)
+    .bind(trigger)
+    .fetch_one(su)
+    .await
+    .expect("r57 run");
+    let nothing = (0, None, 0, Some("42501".to_string()));
+
+    // self_agent ◐ — condition 1 dropped: no grant row yet (the default for every agent).
+    expect_verdict(&row, "self_agent", "◐", &mut tested);
+    assert_eq!(
+        r57_served(su, ws, run, caller, digest).await,
+        nothing,
+        "no grant row"
+    );
+    // Both conditions hold: the admin allows this agent, the owner has not turned it off.
+    sqlx::query(
+        "INSERT INTO agent_team_memory_grant (workspace_id, agent_member_id, granted_by_member_id, granted_at) \
+         VALUES ($1, $2, $3, clock_timestamp())",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("r57 grant");
+    let (rows, query, _topics, refused) = r57_served(su, ws, run, caller, digest).await;
+    assert_eq!(
+        (rows, refused),
+        (1, None),
+        "granted: the summary rides and the receipt is written"
+    );
+    assert!(query.is_some(), "granted: the item gate opens");
+    // Condition 1 dropped: the admin revokes.
+    sqlx::query(
+        "UPDATE agent_team_memory_grant SET revoked_by_member_id = $3, revoked_at = clock_timestamp() \
+          WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("r57 revoke");
+    assert_eq!(
+        r57_served(su, ws, run, caller, digest).await,
+        nothing,
+        "revoked"
+    );
+    // Condition 1 dropped the other way: re-granted, then the owner turns it off.
+    sqlx::query(
+        "UPDATE agent_team_memory_grant SET granted_by_member_id = $3, granted_at = clock_timestamp(), \
+                revoked_by_member_id = NULL, revoked_at = NULL \
+          WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(admin)
+    .execute(su)
+    .await
+    .expect("r57 re-grant");
+    assert_eq!(
+        r57_served(su, ws, run, caller, digest).await.0,
+        1,
+        "re-granted: served again"
+    );
+    sqlx::query(
+        "UPDATE agent_team_memory_grant SET owner_opted_out = true, owner_opted_out_by = $3, \
+                owner_opted_out_at = clock_timestamp() \
+          WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("r57 owner off");
+    assert_eq!(
+        r57_served(su, ws, run, caller, digest).await,
+        nothing,
+        "owner turned it off"
+    );
+    // Condition 2 dropped with condition 1 holding: the owner resumes, the caller leaves the room.
+    sqlx::query(
+        "UPDATE agent_team_memory_grant SET owner_opted_out = false, owner_opted_out_by = NULL, \
+                owner_opted_out_at = NULL \
+          WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("r57 owner resumes");
+    assert_eq!(
+        r57_served(su, ws, run, caller, digest).await.0,
+        1,
+        "resumed: served again"
+    );
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(ch)
+        .bind(caller)
+        .execute(su)
+        .await
+        .expect("r57 caller leaves");
+    let (rows, query, topics, _) = r57_served(su, ws, run, caller, digest).await;
+    assert_eq!(
+        (rows, query, topics),
+        (0, None, 0),
+        "the caller's scope still bounds a granted agent"
+    );
+
+    // × for every person and the operator: requests run as the API role, which cannot run any
+    // serving entry (the agent's answer is assembled by the worker alone).
+    for (role, person) in [
+        ("workspace_admin", admin),
+        ("channel_admin", rig.actors.channel_admin.0.id),
+        ("member", caller),
+        ("guest", rig.actors.guest.0.id),
+        ("owner", owner),
+        ("operator", rig.actors.operator.0.id),
+    ] {
+        expect_verdict(&row, role, "×", &mut tested);
+        for call in [
+            "SELECT count(*) FROM mem_serve_candidates($1, NULL, 50, 3000)",
+            "SELECT count(*) FROM mem_serve_topics($1, 10)",
+            "SELECT count(*) FROM mem_serve_items($1, 20, 600)",
+        ] {
+            let mut tx = app.begin().await.expect("r57 app tx");
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true), set_config('app.member_id', $2, true)")
+                .bind(ws.to_string())
+                .bind(person.to_string())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let got = sqlx::query_scalar::<_, i64>(call)
+                .bind(run)
+                .fetch_one(&mut *tx)
+                .await;
+            let code = got.err().and_then(|e| {
+                e.as_database_error()
+                    .and_then(|d| d.code().map(|c| c.to_string()))
+            });
+            assert_eq!(code.as_deref(), Some("42501"), "{role}: {call}");
+            tx.rollback().await.ok();
+        }
+    }
+    assert_all_seven_roles_measured("R57", &tested);
 }
