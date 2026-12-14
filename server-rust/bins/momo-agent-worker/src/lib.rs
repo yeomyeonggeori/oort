@@ -1221,12 +1221,6 @@ impl AgentWorker {
         // write below is what moves it. (Swift's claim UPDATE also admits
         // `failed`; the difference is only which status the row shows mid-turn.)
         let job_workspace_id = job.workspace_id;
-        let started_address = momo_agent::AgentRunAddress {
-            workspace_id: job.workspace_id,
-            channel_id: payload.channel_id,
-            agent_member_id: payload.agent_member_id,
-            run_id,
-        };
         // #5084 — the key of the `thinking` frame this start publishes. The first start of a run is
         // `thinking`; a **resumed** start (the job an approval releases) is the frame that takes the
         // rail off 「승인 대기」, and under the same key as the first one Centrifugo's 5-minute cache
@@ -1237,27 +1231,48 @@ impl AgentWorker {
             Some(approval_id) => format!("thinking:resumed:{approval_id}"),
             None => "thinking".to_string(),
         };
-        // #7368 — a resumed run (the job an approval releases) waited for a human. The agent may
-        // have left the channel, been deactivated or deleted meanwhile; `lock_gateway_run_in_tx`
-        // answers `None` for exactly that, and a resume must stop *here* — before the window,
-        // prompt or memory is read, a tool runs or the model is called — not carry on and find
-        // out at the commit.
+        // #7368 · #7398 — a resumed run (the job an approval releases) waited for a human.
+        // The agent may have left the channel, been deactivated or deleted meanwhile (`None`),
+        // or the run may have been cancelled right after approval (`RunStatus::Cancelled`).
+        // Either way a resume must stop *here* — before the window, prompt or memory is read,
+        // a tool runs or the model is called — not carry on and find out at the commit.
+        // When the run proceeds, the locked `agent_run` row supplies the authoritative
+        // `channel_id` and `agent_member_id` rather than trusting the job payload.
+        enum StartGate {
+            Proceed {
+                started: bool,
+                locked_channel_id: Uuid,
+                locked_agent_member_id: Uuid,
+                trigger_message_id: Option<Uuid>,
+                trigger_root_id: Option<Uuid>,
+            },
+            Ineligible,
+            Cancelled,
+        }
         let is_resume = payload.is_resume();
         let started_channel_id = payload.channel_id;
         let started_agent_member_id = payload.agent_member_id;
         let started = with_tenant_tx(&self.pool, job.workspace_id, move |conn| {
             Box::pin(async move {
                 let snapshot = lock_gateway_run_in_tx(conn, job_workspace_id, run_id).await?;
-                if is_resume && snapshot.is_none() {
-                    close_ineligible_resume_run_in_tx(
-                        conn,
-                        job_workspace_id,
-                        run_id,
-                        started_channel_id,
-                        started_agent_member_id,
-                    )
-                    .await?;
-                    return Ok(None);
+                if is_resume {
+                    match snapshot.as_ref() {
+                        None => {
+                            close_ineligible_resume_run_in_tx(
+                                conn,
+                                job_workspace_id,
+                                run_id,
+                                started_channel_id,
+                                started_agent_member_id,
+                            )
+                            .await?;
+                            return Ok(StartGate::Ineligible);
+                        }
+                        Some(snapshot) if snapshot.status == RunStatus::Cancelled => {
+                            return Ok(StartGate::Cancelled);
+                        }
+                        Some(_) => {}
+                    }
                 }
                 let started = mark_run_started_in_tx(conn, run_id).await?;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
@@ -1277,22 +1292,40 @@ impl AgentWorker {
                 // the message and the commit's send dedupes onto it, so a place read
                 // only at the commit would leave every streamed answer where the
                 // opening write put it.
-                let (trigger_message_id, trigger_root_id) = snapshot
-                    .map_or((None, None), |snapshot| {
-                        (snapshot.trigger_message_id, snapshot.trigger_root_id)
-                    });
+                let (
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    trigger_message_id,
+                    trigger_root_id,
+                ) = snapshot.map_or(
+                    (started_channel_id, started_agent_member_id, None, None),
+                    |snapshot| {
+                        (
+                            snapshot.channel_id,
+                            snapshot.agent_member_id,
+                            snapshot.trigger_message_id,
+                            snapshot.trigger_root_id,
+                        )
+                    },
+                );
                 // The rail learns the turn was picked up (goal SRV-B3d). Only
                 // when the transition actually happened: a job re-claimed after
                 // its lease expired finds the run already `running`, and
                 // publishing a second `thinking` for it would reset the client's
                 // liveness clock for work that has been going for minutes.
                 if started {
+                    let rail_address = momo_agent::AgentRunAddress {
+                        workspace_id: job_workspace_id,
+                        channel_id: locked_channel_id,
+                        agent_member_id: locked_agent_member_id,
+                        run_id,
+                    };
                     emit_rail_frame(
                         conn,
                         job_workspace_id,
-                        started_address.channel_id,
+                        rail_address.channel_id,
                         &momo_agent::progress_agent_status_payload(
-                            started_address,
+                            rail_address,
                             momo_agent::AgentPhase::Thinking,
                             now_ms(),
                             &thinking_key,
@@ -1300,38 +1333,73 @@ impl AgentWorker {
                     )
                     .await?;
                 }
-                Ok(Some((started, trigger_message_id, trigger_root_id)))
+                Ok(StartGate::Proceed {
+                    started,
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    trigger_message_id,
+                    trigger_root_id,
+                })
             })
         })
         .await;
-        let (quoted_message_id, answer_root_id) = match started {
-            Ok(Some((started, trigger_message_id, trigger_root_id))) => {
-                tracing::debug!(run_id = %run_id, started, "run start transition");
-                (
-                    trigger_message_id.or(payload.trigger_message_id),
+        let (locked_channel_id, locked_agent_member_id, quoted_message_id, answer_root_id) =
+            match started {
+                Ok(StartGate::Proceed {
+                    started,
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    trigger_message_id,
                     trigger_root_id,
-                )
-            }
-            Ok(None) => {
-                tracing::info!(
-                    outbox_id = job.id,
-                    run_id = %run_id,
-                    "resumed run stopped: agent no longer eligible"
-                );
-                self.settle_failed(job.id, SUPPRESSED_RUN_OR_AGENT_INELIGIBLE)
-                    .await;
-                return Settlement::Failed;
-            }
-            Err(error) => {
-                // A DB error here is transient by nature: do not run the turn.
-                return self
-                    .settle_retryable(
-                        &job,
-                        &format!("run start failed: {error}"),
-                        &transport.endpoint,
+                }) => {
+                    tracing::debug!(run_id = %run_id, started, "run start transition");
+                    (
+                        locked_channel_id,
+                        locked_agent_member_id,
+                        if is_resume {
+                            trigger_message_id
+                        } else {
+                            trigger_message_id.or(payload.trigger_message_id)
+                        },
+                        trigger_root_id,
                     )
-                    .await;
-            }
+                }
+                Ok(StartGate::Ineligible) => {
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        "resumed run stopped: agent no longer eligible"
+                    );
+                    self.settle_failed(job.id, SUPPRESSED_RUN_OR_AGENT_INELIGIBLE)
+                        .await;
+                    return Settlement::Failed;
+                }
+                Ok(StartGate::Cancelled) => {
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        "resumed run stopped: run already cancelled"
+                    );
+                    self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
+                        .await;
+                    return Settlement::Skipped;
+                }
+                Err(error) => {
+                    // A DB error here is transient by nature: do not run the turn.
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("run start failed: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            };
+        let started_address = momo_agent::AgentRunAddress {
+            workspace_id: job.workspace_id,
+            channel_id: locked_channel_id,
+            agent_member_id: locked_agent_member_id,
+            run_id,
         };
 
         // ADR-0201 — the workspace's team AI takes its own short, bounded turn
@@ -1362,7 +1430,13 @@ impl AgentWorker {
             // prompt and read-tier rules as a first-turn `publish` job before running
             // the approved tool and assembling the model request.
             if let Err(error) = self
-                .hydrate_resume_context(job.workspace_id, &mut payload, quoted_message_id)
+                .hydrate_resume_context(
+                    job.workspace_id,
+                    &mut payload,
+                    locked_channel_id,
+                    locked_agent_member_id,
+                    quoted_message_id,
+                )
                 .await
             {
                 return self
@@ -2624,12 +2698,19 @@ impl AgentWorker {
         &self,
         workspace_id: Uuid,
         payload: &mut AgentJobPayload,
+        locked_channel_id: Uuid,
+        locked_agent_member_id: Uuid,
         trigger_message_id: Option<Uuid>,
     ) -> Result<(), DbError> {
-        payload.trigger_message_id = payload.trigger_message_id.or(trigger_message_id);
-        let channel_id = payload.channel_id;
-        let agent_member_id = payload.agent_member_id;
-        let anchor_id = payload.trigger_message_id.unwrap_or_else(Uuid::nil);
+        // #7398: use the locked `agent_run` row's channel, agent and trigger rather than trusting
+        // what the outbox job payload carried, and sync `payload` before downstream read-floor,
+        // approved-tool execution and memory serving.
+        let channel_id = locked_channel_id;
+        let agent_member_id = locked_agent_member_id;
+        payload.channel_id = channel_id;
+        payload.agent_member_id = agent_member_id;
+        payload.trigger_message_id = trigger_message_id;
+        let anchor_id = trigger_message_id.unwrap_or_else(Uuid::nil);
         let context_max_messages = self.config.context_max_messages;
 
         let (window, agent_ctx) = with_tenant_tx(&self.pool, workspace_id, move |conn| {

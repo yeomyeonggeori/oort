@@ -20,6 +20,9 @@
 //! | `t7368_resumed_run_stops_before_any_read_tool_or_model_call_when_agent_left_was_suspended_or_deleted` | let a `None` from `lock_gateway_run_in_tx` fall through on a resume in `process()` (the start gate), or drop the `member` join from `load_agent_resume_context_in_tx` |
 //! | `t7368_resumed_reply_continues_in_a_dm_room_under_the_worker_role` | the worker role loses read access to `dm_agent_admission` / `membership` / `member`, or the resume window stops honouring the DM admission floor |
 //! | `t7368_resumed_reply_re_evaluates_memory_when_disabled_or_channel_excluded` | cache the first turn's memory block instead of calling `serving::serve` again on resume |
+//! | `t7398_resumed_window_uses_locked_run_and_workspace_scope` | read `payload.channel_id` or `payload.agent_member_id` instead of the locked run row in `hydrate_resume_context`, or drop `CONTEXT_WORKSPACE_FILTER` from `agent_context_window_for_member_in_tx` |
+//! | `t7398_resumed_reply_respects_membership_history_from_seq_like_first_turn` | drop `context_history_floor_in_tx` (or the `m.seq >=` predicate) in `agent_context_window_for_member_in_tx` |
+//! | `t7398_cancelled_resumed_run_stops_at_start_gate_before_read_tool_or_model` | drop the `RunStatus::Cancelled` resume arm from the start gate in `AgentWorker::process` |
 
 use std::sync::Arc;
 
@@ -30,9 +33,9 @@ use momo_agent::approval::{
 };
 use momo_agent::memory as mem;
 use momo_agent::{
-    create_agent_run_in_tx, load_mention_candidates_in_tx, mention_job_payload, mention_run_input,
-    requeue_run_from_approval_in_tx, resolve_mention_routing, MentionTrigger, NewAgentRun,
-    RunTrigger, WORK_SESSION_END,
+    cancel_run_in_tx, create_agent_run_in_tx, load_mention_candidates_in_tx, mention_job_payload,
+    mention_run_input, requeue_run_from_approval_in_tx, resolve_mention_routing, MentionTrigger,
+    NewAgentRun, RunTrigger, WORK_SESSION_END,
 };
 use momo_agent_worker::provider::{ChatMessage, MockChatProvider, ProviderToolCall};
 use momo_agent_worker::{AgentWorker, WorkerConfig};
@@ -1232,4 +1235,820 @@ async fn t7368_resumed_reply_continues_in_a_dm_room_under_the_worker_role() {
         "the resumed window must honour the DM admission floor exactly as the first turn does"
     );
     assert_eq!(count_occurrences(resumed, pre_marker), 0);
+}
+
+/// Helper: enqueue a first-turn mention as `author_id` over `app` with `REQUEST_HUMAN_MEMBER`
+/// bound, matching `momo-server`'s real first-turn path (including `dm_leave_history_floor` RLS).
+async fn enqueue_first_turn_mention_as_human(
+    app: &PgPool,
+    seat: &Seat,
+    author_id: Uuid,
+    body: &str,
+    root_id: Option<Uuid>,
+    context_max_messages: i64,
+) -> (Uuid, Uuid) {
+    let ws = seat.workspace_id;
+    let channel_id = seat.channel_id;
+    let agent_id = seat.agent_id;
+    let body_owned = body.to_string();
+    momo_db::tenant::REQUEST_HUMAN_MEMBER
+        .scope(
+            author_id,
+            with_tenant_tx(app, ws, move |conn| {
+                Box::pin(async move {
+                    let sent = send_message_in_tx(
+                        conn,
+                        ws,
+                        NewMessage {
+                            channel_id,
+                            author_member_id: author_id,
+                            message_type: MessageType::Text,
+                            body: Some(body_owned.clone()),
+                            props: json!({"mention_member_ids": [agent_id.to_string().to_uppercase()]}),
+                            root_id,
+                            reply_to_id: None,
+                            client_msg_id: None,
+                            run_id: None,
+                            hlc_ts: None,
+                            hlc_count: None,
+                        },
+                    )
+                    .await?;
+                    let trigger_id = sent.message.id;
+                    let trigger_seq = sent.message.seq;
+                    let candidates = load_mention_candidates_in_tx(conn, ws, channel_id).await?;
+                    let agent = candidates
+                        .iter()
+                        .find(|c| c.member_id == agent_id)
+                        .expect("agent mention candidate");
+                    let routing = resolve_mention_routing(agent, None).expect("routing");
+                    let trigger = MentionTrigger {
+                        workspace_id: ws,
+                        channel_id,
+                        message_id: trigger_id,
+                        message_seq: trigger_seq,
+                        author_member_id: author_id,
+                        body: &body_owned,
+                        hlc_ts: Utc::now().timestamp_millis(),
+                    };
+                    let run_trigger = RunTrigger::Mention {
+                        message_id: trigger_id,
+                        agent_member_id: agent_id,
+                    };
+                    let idempotency_key = run_trigger.idempotency_key();
+                    let created = create_agent_run_in_tx(
+                        conn,
+                        ws,
+                        NewAgentRun {
+                            channel_id,
+                            trigger: run_trigger,
+                            parent_run_id: None,
+                            max_steps: agent.max_run_steps,
+                            depth: 0,
+                            input: mention_run_input(
+                                &trigger,
+                                agent_id,
+                                &idempotency_key,
+                                None,
+                                0,
+                                None,
+                            ),
+                        },
+                    )
+                    .await?;
+                    let window = agent_context_window_for_member_in_tx(
+                        conn,
+                        channel_id,
+                        trigger_id,
+                        context_max_messages,
+                        Some(agent_id),
+                    )
+                    .await?;
+                    let payload = mention_job_payload(
+                        &trigger,
+                        agent,
+                        &routing,
+                        created.id,
+                        &window,
+                        0,
+                        "worker",
+                    );
+                    emit_outbox(
+                        conn,
+                        ws,
+                        OutboxKind::AgentJob,
+                        "publish",
+                        &payload,
+                        Some(agent_id),
+                    )
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                    Ok((created.id, trigger_id))
+                })
+            }),
+        )
+        .await
+        .expect("enqueue first turn as human")
+}
+
+/// #7398 AC-1:
+/// 1) `agent_context_window_for_member_in_tx` enforces the current workspace explicitly in SQL so
+///    even a `BYPASSRLS` (`momo_worker`) query with a foreign workspace's channel_id returns 0
+///    rows (both top-level and thread paths), while its own workspace returns the rows (control).
+/// 2) `hydrate_resume_context` uses the locked `agent_run` row's `channel_id` and `agent_member_id`
+///    rather than the job payload's fields, so tampering a `resume_approval` payload to point at a
+///    foreign workspace's channel OR another channel/agent in the same workspace reads 0 lines from
+///    the tampered target and uses the locked run's real channel and agent.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7398_resumed_window_uses_locked_run_and_workspace_scope() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let wp = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+
+    let seat_a = seed_seat(&su).await;
+    let seat_b = seed_seat(&su).await;
+
+    let foreign_top_marker = "FOREIGN-WS-TOP-7398";
+    let foreign_root_marker = "FOREIGN-WS-THREAD-ROOT-7398";
+    let foreign_reply_marker = "FOREIGN-WS-THREAD-REPLY-7398";
+    let (foreign_top_id, _) = post_message(
+        &wp,
+        &seat_b,
+        seat_b.human_id,
+        foreign_top_marker,
+        None,
+        false,
+    )
+    .await;
+    let (foreign_root_id, _) = post_message(
+        &wp,
+        &seat_b,
+        seat_b.human_id,
+        foreign_root_marker,
+        None,
+        false,
+    )
+    .await;
+    let (foreign_reply_id, _) = post_message(
+        &wp,
+        &seat_b,
+        seat_b.human_id,
+        foreign_reply_marker,
+        Some(foreign_root_id),
+        false,
+    )
+    .await;
+
+    let own_marker_1 = "LOCKED-ROOM-7398-L1";
+    let own_marker_2 = "LOCKED-ROOM-7398-L2";
+    let (own_msg_id, _) =
+        post_message(&wp, &seat_a, seat_a.human_id, own_marker_1, None, false).await;
+    post_message(&wp, &seat_a, seat_a.human_id, own_marker_2, None, false).await;
+
+    // --- Part 1: Direct SQL workspace guard under BYPASSRLS `momo_worker` ---
+    let (ws_a, ch_a, agent_a) = (seat_a.workspace_id, seat_a.channel_id, seat_a.agent_id);
+    let (ws_b, ch_b, agent_b) = (seat_b.workspace_id, seat_b.channel_id, seat_b.agent_id);
+
+    let (foreign_top_from_a, foreign_thread_from_a, own_from_a) =
+        with_tenant_tx(&wp, ws_a, move |conn| {
+            Box::pin(async move {
+                let top = agent_context_window_for_member_in_tx(
+                    conn,
+                    ch_b,
+                    foreign_top_id,
+                    20,
+                    Some(agent_b),
+                )
+                .await?;
+                let thread = agent_context_window_for_member_in_tx(
+                    conn,
+                    ch_b,
+                    foreign_reply_id,
+                    20,
+                    Some(agent_b),
+                )
+                .await?;
+                let own = agent_context_window_for_member_in_tx(
+                    conn,
+                    ch_a,
+                    own_msg_id,
+                    20,
+                    Some(agent_a),
+                )
+                .await?;
+                Ok((top, thread, own))
+            })
+        })
+        .await
+        .expect("workspace-scoped window queries in ws_a");
+
+    assert!(
+        foreign_top_from_a.is_empty(),
+        "negative: foreign workspace channel must return 0 rows under BYPASSRLS worker: {foreign_top_from_a:?}"
+    );
+    assert!(
+        foreign_thread_from_a.is_empty(),
+        "negative: foreign workspace thread channel must return 0 rows under BYPASSRLS worker: {foreign_thread_from_a:?}"
+    );
+    let own_json = serde_json::to_string(&own_from_a).unwrap();
+    assert!(
+        own_json.contains(own_marker_1) && own_json.contains(own_marker_2),
+        "positive control: own workspace channel returns its messages: {own_json}"
+    );
+
+    let foreign_in_own_ws = with_tenant_tx(&wp, ws_b, move |conn| {
+        Box::pin(async move {
+            agent_context_window_for_member_in_tx(conn, ch_b, foreign_reply_id, 20, Some(agent_b))
+                .await
+        })
+    })
+    .await
+    .expect("positive control in ws_b");
+    let foreign_in_own_json = serde_json::to_string(&foreign_in_own_ws).unwrap();
+    assert!(
+        foreign_in_own_json.contains(foreign_top_marker)
+            && foreign_in_own_json.contains(foreign_root_marker)
+            && foreign_in_own_json.contains(foreign_reply_marker),
+        "positive control: ws_b reads its own channel normally: {foreign_in_own_json}"
+    );
+
+    // --- Part 2: Tampered resume payload with foreign workspace channel_id ---
+    let (run_foreign, _) =
+        enqueue_first_turn_mention(&wp, &seat_a, "@hermes 다른 공간 채널 변조 점검", 20).await;
+    let provider_foreign = Arc::new(
+        MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+    );
+    let worker_foreign =
+        build_worker(Arc::clone(&provider_foreign), worker_config(20, 24_000)).await;
+    worker_foreign.drain_once().await.expect("first drain");
+    assert_eq!(run_status(&su, run_foreign).await, "awaiting_approval");
+
+    approve_and_enqueue_resume(&app, &su, &seat_a, run_foreign).await;
+    sqlx::query(
+        "UPDATE outbox \
+            SET payload = jsonb_set(payload, '{channel_id}', to_jsonb($2::text)) \
+          WHERE workspace_id = $1 AND kind = 'agent_job' \
+            AND method = $3 AND status = 'pending'",
+    )
+    .bind(ws_a)
+    .bind(ch_b.to_string())
+    .bind(RESUME_APPROVAL_JOB_METHOD)
+    .execute(&su)
+    .await
+    .expect("tamper resume payload channel_id to foreign workspace");
+
+    worker_foreign
+        .drain_once()
+        .await
+        .expect("resume drain with foreign channel_id");
+    assert_eq!(run_status(&su, run_foreign).await, "succeeded");
+    let resumed_foreign = &provider_foreign.calls()[1].messages;
+    assert_eq!(
+        count_occurrences(resumed_foreign, foreign_top_marker),
+        0,
+        "foreign workspace top message must never appear on resume"
+    );
+    assert_eq!(
+        count_occurrences(resumed_foreign, foreign_root_marker),
+        0,
+        "foreign workspace thread message must never appear on resume"
+    );
+    assert!(
+        count_occurrences(resumed_foreign, own_marker_1) >= 1
+            && count_occurrences(resumed_foreign, own_marker_2) >= 1,
+        "resume must read the locked run's own channel instead of the tampered payload channel_id"
+    );
+
+    // --- Part 3: Tampered resume payload with same-workspace other channel & other agent ---
+    // Create a second channel in ws_a (where agent_a ALSO sits with history tier) and a second
+    // active agent with a distinct system prompt, so ONLY using the locked run row blocks them.
+    let other_ch_a = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'public', $3)")
+        .bind(other_ch_a)
+        .bind(ws_a)
+        .bind(format!(
+            "c7398-other-{}",
+            &other_ch_a.simple().to_string()[..8]
+        ))
+        .execute(&su)
+        .await
+        .expect("other channel in ws_a");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(other_ch_a)
+        .bind(ws_a)
+        .execute(&su)
+        .await
+        .expect("other channel_seq");
+    for member in [seat_a.human_id, agent_a] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(ws_a)
+        .bind(other_ch_a)
+        .bind(member)
+        .execute(&su)
+        .await
+        .expect("other channel membership");
+    }
+    sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4)",
+    )
+    .bind(ws_a)
+    .bind(other_ch_a)
+    .bind(agent_a)
+    .bind(seat_a.human_id)
+    .execute(&su)
+    .await
+    .expect("other channel history grant");
+
+    let other_room_marker = "OTHER-ROOM-SAME-WS-7398";
+    let other_room_seat = Seat {
+        workspace_id: ws_a,
+        human_id: seat_a.human_id,
+        agent_id: agent_a,
+        channel_id: other_ch_a,
+    };
+    post_message(
+        &wp,
+        &other_room_seat,
+        seat_a.human_id,
+        other_room_marker,
+        None,
+        false,
+    )
+    .await;
+
+    let other_agent_a = Uuid::new_v4();
+    let other_agent_prompt = "OTHER-AGENT-PROMPT-7398: 다른 에이전트 지시문";
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'agent', 'active', 'other-agent', $3)",
+    )
+    .bind(other_agent_a)
+    .bind(ws_a)
+    .bind(format!(
+        "other-{}",
+        &other_agent_a.simple().to_string()[..8]
+    ))
+    .execute(&su)
+    .await
+    .expect("other agent member");
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url, system_prompt, \
+                            max_concurrent_runs, max_run_steps) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', $3, 4, 20)",
+    )
+    .bind(other_agent_a)
+    .bind(ws_a)
+    .bind(other_agent_prompt)
+    .execute(&su)
+    .await
+    .expect("other agent row");
+    for ch in [ch_a, other_ch_a] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(ws_a)
+        .bind(ch)
+        .bind(other_agent_a)
+        .execute(&su)
+        .await
+        .expect("other agent membership");
+    }
+
+    let (run_same_ws, _) = enqueue_first_turn_mention(
+        &wp,
+        &seat_a,
+        "@hermes 같은 공간 채널·에이전트 변조 점검",
+        20,
+    )
+    .await;
+    let provider_same = Arc::new(
+        MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+    );
+    let worker_same = build_worker(Arc::clone(&provider_same), worker_config(20, 24_000)).await;
+    worker_same.drain_once().await.expect("first drain");
+    assert_eq!(run_status(&su, run_same_ws).await, "awaiting_approval");
+
+    approve_and_enqueue_resume(&app, &su, &seat_a, run_same_ws).await;
+    sqlx::query(
+        "UPDATE outbox \
+            SET payload = jsonb_set( \
+                  jsonb_set(payload, '{channel_id}', to_jsonb($2::text)), \
+                  '{agent_member_id}', to_jsonb($3::text) \
+                ) \
+          WHERE workspace_id = $1 AND kind = 'agent_job' \
+            AND method = $4 AND status = 'pending'",
+    )
+    .bind(ws_a)
+    .bind(other_ch_a.to_string())
+    .bind(other_agent_a.to_string())
+    .bind(RESUME_APPROVAL_JOB_METHOD)
+    .execute(&su)
+    .await
+    .expect("tamper resume payload channel_id and agent_member_id");
+
+    worker_same
+        .drain_once()
+        .await
+        .expect("resume drain with tampered channel and agent");
+    assert_eq!(run_status(&su, run_same_ws).await, "succeeded");
+
+    let resumed_same = &provider_same.calls()[1].messages;
+    assert_eq!(
+        count_occurrences(resumed_same, other_room_marker),
+        0,
+        "negative: tampered payload.channel_id must not steer resume window to another channel"
+    );
+    assert_eq!(
+        count_occurrences(resumed_same, other_agent_prompt),
+        0,
+        "negative: tampered payload.agent_member_id must not load another agent's prompt"
+    );
+    assert!(
+        count_occurrences(resumed_same, own_marker_1) >= 1,
+        "positive control: locked run's real channel rides on resume"
+    );
+    assert!(
+        resumed_same
+            .first()
+            .is_some_and(|m| m.role == "system" && m.content.contains(AGENT_BASE_PROMPT)),
+        "positive control: locked run's real agent prompt rides on resume"
+    );
+}
+
+/// #7398 AC-2 (ADR-0219):
+/// A resumed turn enforces `membership.history_from_seq` with the exact same lower bound as the
+/// first turn:
+/// - Member WITH `history_from_seq`: pre-floor lines are 0 on both first turn and resumed turn
+///   (main flow and thread-reply paths), while lines at/after `history_from_seq` ride.
+/// - Member WITHOUT `history_from_seq` in the same channel (positive control): both pre-floor and
+///   post-floor lines ride on first turn and resumed turn.
+/// - Active human guest WITH `history_from_seq` in the channel: a non-guest member's resumed turn
+///   also respects the room's guest floor (ADR-0219 audience floor).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7398_resumed_reply_respects_membership_history_from_seq_like_first_turn() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let wp = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+
+    let seat = seed_seat(&su).await;
+    let member_full = seat.human_id;
+    let member_floored = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human', 'active', '하한멤버', $3)",
+    )
+    .bind(member_floored)
+    .bind(seat.workspace_id)
+    .bind(format!("hf-{}", &member_floored.simple().to_string()[..8]))
+    .execute(&su)
+    .await
+    .expect("floored member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(seat.workspace_id)
+    .bind(member_floored)
+    .execute(&su)
+    .await
+    .expect("floored member workspace_membership");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(seat.workspace_id)
+        .bind(seat.channel_id)
+        .bind(member_floored)
+        .execute(&su)
+        .await
+        .expect("floored member channel membership");
+
+    let pre_1 = "FLOOR-7398-PRE-01";
+    let pre_2 = "FLOOR-7398-PRE-02";
+    let post_1 = "FLOOR-7398-POST-01";
+    let post_2 = "FLOOR-7398-POST-02";
+
+    post_message(&wp, &seat, member_full, pre_1, None, false).await;
+    post_message(&wp, &seat, member_full, pre_2, None, false).await;
+    let (post_root_id, floor_seq) =
+        post_message(&wp, &seat, member_full, post_1, None, false).await;
+    post_message(&wp, &seat, member_full, post_2, Some(post_root_id), false).await;
+
+    sqlx::query(
+        "UPDATE membership SET history_from_seq = $3 \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $4",
+    )
+    .bind(seat.workspace_id)
+    .bind(seat.channel_id)
+    .bind(floor_seq)
+    .bind(member_floored)
+    .execute(&su)
+    .await
+    .expect("set history_from_seq on member_floored");
+
+    // --- Subcase A: member WITH history_from_seq (main flow AND thread-reply branches) ---
+    for (case, root) in [("main_flow", None), ("thread_reply", Some(post_root_id))] {
+        let (run_id, _) = enqueue_first_turn_mention_as_human(
+            &app,
+            &seat,
+            member_floored,
+            &format!("@hermes 시작점 점검 {case}"),
+            root,
+            20,
+        )
+        .await;
+        let provider = Arc::new(
+            MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+        );
+        let worker = build_worker(Arc::clone(&provider), worker_config(20, 24_000)).await;
+        worker.drain_once().await.expect("first drain");
+        assert_eq!(run_status(&su, run_id).await, "awaiting_approval", "{case}");
+
+        let first_msgs = &provider.calls()[0].messages;
+        assert_eq!(
+            count_occurrences(first_msgs, pre_1),
+            0,
+            "{case}: first turn must hide {pre_1}"
+        );
+        assert_eq!(
+            count_occurrences(first_msgs, pre_2),
+            0,
+            "{case}: first turn must hide {pre_2}"
+        );
+        assert!(
+            count_occurrences(first_msgs, post_1) >= 1,
+            "{case}: first turn must include exact floor boundary {post_1}"
+        );
+
+        approve_and_enqueue_resume(&app, &su, &seat, run_id).await;
+        worker.drain_once().await.expect("resume drain");
+        assert_eq!(run_status(&su, run_id).await, "succeeded", "{case}");
+
+        let resumed_msgs = &provider.calls()[1].messages;
+        assert_eq!(
+            count_occurrences(resumed_msgs, pre_1),
+            0,
+            "{case}: resumed turn must hide {pre_1} below history_from_seq"
+        );
+        assert_eq!(
+            count_occurrences(resumed_msgs, pre_2),
+            0,
+            "{case}: resumed turn must hide {pre_2} below history_from_seq"
+        );
+        assert!(
+            count_occurrences(resumed_msgs, post_1) >= 1,
+            "{case}: resumed turn must keep exact floor boundary {post_1}"
+        );
+        assert!(
+            count_occurrences(resumed_msgs, post_2) >= 1,
+            "{case}: resumed turn must keep post-floor {post_2}"
+        );
+    }
+
+    // --- Subcase B: member WITHOUT history_from_seq in the same channel (positive control) ---
+    let (run_full, _) = enqueue_first_turn_mention_as_human(
+        &app,
+        &seat,
+        member_full,
+        "@hermes 시작점 없는 멤버 대조",
+        None,
+        20,
+    )
+    .await;
+    let provider_full = Arc::new(
+        MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+    );
+    let worker_full = build_worker(Arc::clone(&provider_full), worker_config(20, 24_000)).await;
+    worker_full.drain_once().await.expect("first drain");
+    assert_eq!(run_status(&su, run_full).await, "awaiting_approval");
+
+    approve_and_enqueue_resume(&app, &su, &seat, run_full).await;
+    worker_full.drain_once().await.expect("resume drain");
+    assert_eq!(run_status(&su, run_full).await, "succeeded");
+
+    for (turn_label, msgs) in [
+        ("first", &provider_full.calls()[0].messages),
+        ("resumed", &provider_full.calls()[1].messages),
+    ] {
+        for marker in [pre_1, pre_2, post_1, post_2] {
+            assert!(
+                count_occurrences(msgs, marker) >= 1,
+                "positive control ({turn_label}): member without history_from_seq must see {marker}"
+            );
+        }
+    }
+
+    // --- Subcase C: active human guest with history_from_seq in the room (ADR-0219) ---
+    let guest_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human', 'active', '게스트', $3)",
+    )
+    .bind(guest_id)
+    .bind(seat.workspace_id)
+    .bind(format!("g-{}", &guest_id.simple().to_string()[..8]))
+    .execute(&su)
+    .await
+    .expect("guest member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'guest')",
+    )
+    .bind(seat.workspace_id)
+    .bind(guest_id)
+    .execute(&su)
+    .await
+    .expect("guest workspace_membership");
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role, history_from_seq) \
+         VALUES ($1, $2, $3, 'guest', $4)",
+    )
+    .bind(seat.workspace_id)
+    .bind(seat.channel_id)
+    .bind(guest_id)
+    .bind(floor_seq)
+    .execute(&su)
+    .await
+    .expect("guest channel membership with floor");
+
+    let (run_guest_room, _) = enqueue_first_turn_mention_as_human(
+        &app,
+        &seat,
+        member_full,
+        "@hermes 게스트 청중 하한 점검",
+        None,
+        20,
+    )
+    .await;
+    let provider_guest = Arc::new(
+        MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+    );
+    let worker_guest = build_worker(Arc::clone(&provider_guest), worker_config(20, 24_000)).await;
+    worker_guest.drain_once().await.expect("first drain");
+    assert_eq!(run_status(&su, run_guest_room).await, "awaiting_approval");
+
+    approve_and_enqueue_resume(&app, &su, &seat, run_guest_room).await;
+    worker_guest.drain_once().await.expect("resume drain");
+    assert_eq!(run_status(&su, run_guest_room).await, "succeeded");
+
+    for (turn_label, msgs) in [
+        ("first", &provider_guest.calls()[0].messages),
+        ("resumed", &provider_guest.calls()[1].messages),
+    ] {
+        assert_eq!(
+            count_occurrences(msgs, pre_1),
+            0,
+            "guest audience ({turn_label}): must hide {pre_1}"
+        );
+        assert_eq!(
+            count_occurrences(msgs, pre_2),
+            0,
+            "guest audience ({turn_label}): must hide {pre_2}"
+        );
+        assert!(
+            count_occurrences(msgs, post_1) >= 1,
+            "guest audience ({turn_label}): must keep {post_1}"
+        );
+    }
+}
+
+/// #7398 AC-3:
+/// A run cancelled immediately after approval stops at the resume start gate:
+/// 0 context/prompt/memory reads, 0 tool executions, 0 model calls, 0 new channel messages,
+/// 0 resumed `thinking` rail frames; the run stays `cancelled` and the job settles `done`
+/// (`"run cancelled"`). Positive control: an uncancelled approved run continues as before.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7398_cancelled_resumed_run_stops_at_start_gate_before_read_tool_or_model() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let wp = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+
+    // --- Negative test: cancelled right after approval ---
+    let seat = seed_seat(&su).await;
+    for n in 1..=3 {
+        post_message(
+            &wp,
+            &seat,
+            seat.human_id,
+            &format!("CANCEL-7398-L{n}"),
+            None,
+            false,
+        )
+        .await;
+    }
+    let (run_id, _) =
+        enqueue_first_turn_mention(&wp, &seat, "@hermes 승인 직후 취소 점검", 10).await;
+    let provider = Arc::new(
+        MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+    );
+    let worker = build_worker(Arc::clone(&provider), worker_config(10, 24_000)).await;
+    worker.drain_once().await.expect("first drain");
+    assert_eq!(run_status(&su, run_id).await, "awaiting_approval");
+    assert_eq!(provider.calls().len(), 1);
+
+    approve_and_enqueue_resume(&app, &su, &seat, run_id).await;
+    assert_eq!(run_status(&su, run_id).await, "queued");
+
+    let ws = seat.workspace_id;
+    let cancelled = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            cancel_run_in_tx(
+                conn,
+                ws,
+                run_id,
+                &json!({"code": "cancelled", "reason": "human cancelled after approval"}),
+            )
+            .await
+        })
+    })
+    .await
+    .expect("cancel run");
+    assert!(cancelled, "queued run after approval must be cancellable");
+    assert_eq!(run_status(&su, run_id).await, "cancelled");
+
+    let messages_before = message_count(&su, seat.channel_id).await;
+    worker.drain_once().await.expect("cancelled resume drain");
+
+    assert_eq!(
+        provider.calls().len(),
+        1,
+        "cancelled resumed run must make 0 additional model calls"
+    );
+    assert_eq!(
+        message_count(&su, seat.channel_id).await,
+        messages_before,
+        "cancelled resumed run must not execute the tool or post any message"
+    );
+    assert_eq!(
+        run_status(&su, run_id).await,
+        "cancelled",
+        "cancelled run status must remain cancelled"
+    );
+    let (job_status, job_reason): (String, Option<String>) = sqlx::query_as(
+        "SELECT status::text, last_error FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND method = $2",
+    )
+    .bind(seat.workspace_id)
+    .bind(RESUME_APPROVAL_JOB_METHOD)
+    .fetch_one(&su)
+    .await
+    .expect("resume outbox row");
+    assert_eq!(job_status, "done");
+    assert_eq!(job_reason.as_deref(), Some("run cancelled"));
+
+    let resumed_thinking_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload::text LIKE '%thinking:resumed:%'",
+    )
+    .bind(seat.workspace_id)
+    .fetch_one(&su)
+    .await
+    .expect("thinking:resumed frames");
+    assert_eq!(
+        resumed_thinking_frames, 0,
+        "cancelled resumed run must not publish a thinking:resumed rail frame"
+    );
+
+    // --- Positive control: uncancelled approved run continues as before ---
+    let seat_ok = seed_seat(&su).await;
+    let ok_marker = "UNCANCELLED-7398-LINE";
+    post_message(&wp, &seat_ok, seat_ok.human_id, ok_marker, None, false).await;
+    let (run_ok, _) =
+        enqueue_first_turn_mention(&wp, &seat_ok, "@hermes 취소되지 않은 실행 대조", 10).await;
+    let provider_ok = Arc::new(
+        MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+    );
+    let worker_ok = build_worker(Arc::clone(&provider_ok), worker_config(10, 24_000)).await;
+    worker_ok.drain_once().await.expect("first drain");
+    assert_eq!(run_status(&su, run_ok).await, "awaiting_approval");
+
+    approve_and_enqueue_resume(&app, &su, &seat_ok, run_ok).await;
+    let messages_before_ok = message_count(&su, seat_ok.channel_id).await;
+    worker_ok.drain_once().await.expect("resume drain");
+
+    assert_eq!(
+        provider_ok.calls().len(),
+        2,
+        "positive control: uncancelled run continues to model call"
+    );
+    assert_eq!(run_status(&su, run_ok).await, "succeeded");
+    assert!(
+        message_count(&su, seat_ok.channel_id).await > messages_before_ok,
+        "positive control: tool result and reply land in the channel"
+    );
+    assert!(
+        count_occurrences(&provider_ok.calls()[1].messages, ok_marker) >= 1,
+        "positive control: conversation window rides on resume"
+    );
 }
