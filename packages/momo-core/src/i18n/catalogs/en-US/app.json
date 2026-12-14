@@ -17,5 +17,9 @@
   "app.shortcut.primaryAction": "Send or run primary action",
   "app.shortcut.huddleToggle": "Start, join, or leave huddle",
   "app.shortcut.huddleMute": "Mute or unmute huddle microphone",
-  "app.shortcut.rowActions": "Move to previous or next message action"
+  "app.shortcut.rowActions": "Move to previous or next message action",
+  "app.shortcutHelp.title": "Keyboard shortcuts",
+  "app.shortcutGroup.navigation": "Navigation",
+  "app.shortcutGroup.actions": "Compose and actions",
+  "app.shortcutGroup.rows": "Message rows"
 }

@@ -712,10 +712,44 @@ export const catalog: MessageCatalog = {
       "value": "ナビゲーションパネルを開閉"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "作成と操作"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "移動"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "メッセージ行"
+    }
+  ],
+  "app.shortcutHelp.change": [
+    {
+      "type": 0,
+      "value": "ショートカットを変更"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
       "value": "一致するショートカットがありません"
+    }
+  ],
+  "app.shortcutHelp.reopenHint": [
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": " でまた開けます"
     }
   ],
   "app.shortcutHelp.resultCount": [
@@ -731,6 +765,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "件"
+    }
+  ],
+  "app.shortcutHelp.search": [
+    {
+      "type": 0,
+      "value": "ショートカットを検索"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "キーボードショートカット"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -8143,6 +8189,334 @@ export const catalog: MessageCatalog = {
       "value": "システム設定を開く"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "キャンセル、「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のキー割り当て"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "キーを押してください。「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」に割り当てます。Esc でキャンセルします。"
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "キーを押してください"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "変更"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "変更、「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のショートカット"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "一致するショートカットがありません。名前またはキーを確認してください。"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "作業空間とターミナル"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "ターミナルにフォーカスがあってもアプリが受け取るキーです。変更できず、他の項目にも割り当てられません。"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリの作業空間とターミナルで使うキーです。このブラウザーでは動作しません。"
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "メッセンジャーとデスクトップ作業空間で使うショートカットです。変更したキーはこのデバイスにのみ保存されます。ターミナルにフォーカスがあるときはターミナルが優先されます。下のキーを変更してもターミナルからアプリへ渡るキーは増えません。"
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "メッセンジャー内で使うショートカットです。変更したキーはこのブラウザーにのみ保存されます。ブラウザーが優先するキー（新しいタブ、再読み込みなど）や入力欄の書式キー（太字、斜体）は割り当てられません。「デスクトップ専用」のキーはデスクトップアプリでのみ動作します。"
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "すでにこの項目に割り当てられているキーです。"
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "フォーカスが移動したためキー割り当てを終了しました。キーは変更されていません。"
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "キー割り当てをキャンセルしました。"
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のキーを "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": " に変更しました。"
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 入れ替えられないため、別のキーを押してください。"
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 入れ替えるか、別のキーを選んでください。"
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " キーと一緒に押してください。文字だけでは入力と区別できません。"
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 別のキーを押すか、Esc でキャンセルしてください。"
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "すべてのショートカットを既定のキーに戻しました。"
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を既定のキーに戻しました。"
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」に割り当てるキーを押してください。Esc でキャンセルします。"
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "」と「"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": "」のキーを入れ替えました。"
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "初期化"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "すべて初期化"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "初期化、「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のショートカットを既定に戻す"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "ショートカットを検索"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "名前またはキーで検索"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "macOS ではターミナル内でも ⌘B で開閉します。このキーを変更してもターミナル内の動作は変わりません。他のプラットフォームでは Ctrl+B はターミナルが受け取ります。"
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " キーを押しながらキーを押してください。Esc でキャンセルします。"
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "変更済み"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "既定のキー"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "デスクトップ専用 · 固定"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "固定"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できませんでした。アプリを開き直すと既定のキーに戻ります。"
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "入れ替える"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "ショートカット"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -8165,6 +8539,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "なし"
+    }
+  ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "ペインを閉じる"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "次または前のペイン"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "方向でペインを移動"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "番号でペインを移動"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "ペイン一覧を開く"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "新しいセッション"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T はドックにフォーカスがあるときのみ動作します。"
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "次の「応答待ち」へ移動"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "下に分割"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "右に分割"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "ターミナルドックを開閉"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "IME 入力中でも同じ物理キーで動作します。"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "全画面を切り替え"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "ドックをメイン領域全体に広げます。"
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "ペイン最大化を切り替え"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルを開閉"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "macOS のみターミナル内でも動作します。他のプラットフォームでは Ctrl+B はターミナル（tmux prefix）が受け取ります。"
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "ローカルターミナル"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "ローカルターミナルはこのデバイスでシェルとハーネスを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "このブラウザーではローカルターミナルを利用できません。ローカルターミナルと下のショートカットは oort デスクトップアプリで使えます。"
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "ターミナル内でアプリが受け取るキー"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "アプリのテーマに従う"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "アプリがライトなら明るく、ダークなら暗く表示します。"
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "ダーク"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "既定です。アプリのテーマに関係なく暗い背景で表示します。多くのシェルプロンプトや TUI は暗い背景を前提にしています。"
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "このデバイスにのみ保存されます。ペインの枠線とヘッダーはアプリのテーマに従います。"
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "ターミナルの色"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "ライト"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "アプリのテーマに関係なく明るい背景で表示します。暗い背景向けの色は見づらくなることがあります。"
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できませんでした。アプリを開き直すとダークに戻ります。"
     }
   ],
   "settings.thisSetting.keptPhoto": [

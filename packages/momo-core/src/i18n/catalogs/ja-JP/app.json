@@ -14,5 +14,12 @@
   "app.shortcut.primaryAction": "送信または既定の操作を実行",
   "app.shortcut.huddleToggle": "ハドルの開始・参加・退出",
   "app.shortcut.huddleMute": "ハドルのマイクを切り替え",
-  "app.shortcut.rowActions": "メッセージ行の前または次の操作へ移動"
+  "app.shortcut.rowActions": "メッセージ行の前または次の操作へ移動",
+  "app.shortcutHelp.title": "キーボードショートカット",
+  "app.shortcutHelp.search": "ショートカットを検索",
+  "app.shortcutHelp.change": "ショートカットを変更",
+  "app.shortcutHelp.reopenHint": "{key} でまた開けます",
+  "app.shortcutGroup.navigation": "移動",
+  "app.shortcutGroup.actions": "作成と操作",
+  "app.shortcutGroup.rows": "メッセージ行"
 }

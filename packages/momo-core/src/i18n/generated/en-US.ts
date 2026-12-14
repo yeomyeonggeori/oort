@@ -3200,6 +3200,24 @@ export const catalog: MessageCatalog = {
       "value": "Toggle navigation sidebar"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "Compose and actions"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "Navigation"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "Message rows"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -3262,6 +3280,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Search shortcuts"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -43237,6 +43261,334 @@ export const catalog: MessageCatalog = {
       "value": "Subscription remaining"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "Cancel assigning key for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "Press a key to assign to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Press Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "Press a key"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "Change shortcut for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "No matching shortcuts. Check the name or key and try again."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "Workspace and terminal"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "Keys handled by the app even when focus is in the terminal. They cannot be changed or assigned to other actions."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "Shortcuts for the desktop app workspace and terminal. They do not work in this browser."
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts used in the messenger and desktop workspace. Custom shortcuts are saved only on this device. When focus is inside a terminal, the terminal receives keys first. Changing shortcuts below does not add more keys that pass through the terminal."
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts used in the messenger. Custom shortcuts are saved only in this browser. Keys handled by the browser (such as new tab or reload) and composer formatting keys (bold, italic) cannot be assigned. Shortcuts marked Desktop only work only in the desktop app."
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "This key is already assigned to this action."
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "Ended key assignment because focus moved. Shortcut unchanged."
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "Canceled key assignment."
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "Changed "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " They cannot be swapped, so press another key."
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Swap them or choose another key."
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 0,
+      "value": "Press with "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": ". Single keys cannot be distinguished from typing."
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Press another key or Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "Reset all shortcuts to defaults."
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "Reset "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to its default shortcut."
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "Press a key for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Press Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "Swapped shortcuts for "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "Reset"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "Reset all"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "Reset shortcut for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to default"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "Search shortcuts"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search by name or key"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "On macOS, ⌘B also toggles the sidebar from inside a terminal. Changing this key does not change terminal behavior. On other platforms, Ctrl+B goes to the terminal."
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 0,
+      "value": "Hold "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " and press a key. Press Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "Customized"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "Desktop only · Fixed"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "Fixed"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "Could not save on this device. Shortcuts will return to defaults when you reopen the app."
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "Swap"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "Shortcuts"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -43259,6 +43611,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "None"
+    }
+  ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "Close pane"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "Next or previous pane"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "Move focus by direction"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "Focus pane by number"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "Open pane list"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "New session"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T works only when focus is in the dock."
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "Go to next needs response"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "Split down"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "Split right"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "Toggle terminal dock"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "Works with the same physical key even during IME input."
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "Toggle fullscreen"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "Expands the dock to fill the main pane."
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "Toggle pane maximize"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "Toggle navigation sidebar"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "Works inside the terminal on macOS only. On other platforms, Ctrl+B goes to the terminal (tmux prefix)."
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "Local terminal"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "Local terminal opens shells and harnesses on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "Local terminal is not available in this browser. Local terminal and the shortcuts below work in the oort desktop app."
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "Keys handled by the app in terminal"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "Follow app theme"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "Uses light when the app is light and dark when the app is dark."
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "Dark"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "Default. Always uses a dark background regardless of app theme. Most shell prompts and TUIs expect a dark background."
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Saved only on this device. Pane borders and headers follow the app theme."
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "Terminal theme"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "Light"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "Always uses a light background regardless of app theme. Prompts tuned for dark backgrounds may be harder to read."
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "Could not save on this device. It will return to Dark when you reopen the app."
     }
   ],
   "settings.thisMac.changed": [

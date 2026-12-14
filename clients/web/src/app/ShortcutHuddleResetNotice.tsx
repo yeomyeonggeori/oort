@@ -5,15 +5,23 @@ import {
   useHuddleShortcutResetNotice,
 } from "@/app/shortcutBindings";
 import { InlineBanner } from "@/features/common/States";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 const SHORTCUT_NAME_KEYS: Readonly<Record<string, PlainMessageKey>> = Object.fromEntries(
   REGISTERED_SHORTCUTS.map((shortcut) => [shortcut.id, shortcut.descriptionKey])
 );
 
+function formatShortcutNameList(items: readonly string[], locale: string): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (typeof Intl !== "undefined" && typeof Intl.ListFormat === "function") {
+    return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
+  }
+  return items.join(", ");
+}
+
 /**
  * 허들 단축키(⌘/Ctrl+Shift+H · ⌘/Ctrl+Shift+Space)와 겹치는 조합을 저장해 둔 사용자에게
- * 어느 기능의 단축키가 기본 키로 돌아갔는지 한 번만 알리는 조용한 배너(#6447 · #6468 · #6545).
+ * 어느 기능의 단축키가 기본 키로 돌아갔는지 한 번만 알리는 조용한 배너(#6447 · #6468 · #6545 · #6608).
  * 토스트 스택을 쓰지 않고 기존 `InlineBanner(tone="neutral")`을 그대로 쓴다. 닫기를 누르면 다시 뜨지 않는다.
  */
 export function ShortcutHuddleResetNotice({
@@ -23,25 +31,24 @@ export function ShortcutHuddleResetNotice({
   className?: string;
   separator?: boolean;
 }) {
-  const formatMessage = useFormatMessage();
+  const localeService = useLocaleService();
   const resetIds = useHuddleShortcutResetNotice();
   if (resetIds.length === 0) return null;
-  const names = resetIds
-    .map((id) => {
-      const key = SHORTCUT_NAME_KEYS[id];
-      return key ? formatMessage(key) : id;
-    })
-    .join(", ");
+  const resolvedNames = resetIds.map((id) => {
+    const key = SHORTCUT_NAME_KEYS[id];
+    return key ? localeService.formatMessage(key) : id;
+  });
+  const names = formatShortcutNameList(resolvedNames, localeService.messageLocale);
   return (
     <InlineBanner
       tone="neutral"
       separator={separator}
       className={className}
-      message={formatMessage("huddleSurface.shortcut.resetNotice", {
+      message={localeService.formatMessage("huddleSurface.shortcut.resetNotice", {
         count: resetIds.length,
         names,
       })}
-      actionLabel={formatMessage("common.action.close")}
+      actionLabel={localeService.formatMessage("common.action.close")}
       onAction={dismissHuddleShortcutResetNotice}
       testId="huddle-shortcut-reset-notice"
     />
