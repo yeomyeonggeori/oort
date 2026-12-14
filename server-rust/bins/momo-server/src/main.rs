@@ -15,12 +15,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // (`config::log_filter`). An unparsable directive degrades to `info` rather
     // than killing the process over a logging knob.
     let filter = momo_server::config::log_filter();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_new(&filter)
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    let env_filter = tracing_subscriber::EnvFilter::try_new(&filter)
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    // ADR-0234 D3 (#6857): `LOG_FORMAT=json` writes one JSON object per line; unset keeps the
+    // text format. An unreadable value keeps the text format too, and says so once below.
+    let log_format = momo_server::log_format::log_format_from_env();
+    match log_format.format {
+        momo_server::log_format::LogFormat::Json => momo_server::log_format::json_fmt()
+            .with_env_filter(env_filter)
+            .init(),
+        momo_server::log_format::LogFormat::Text => {
+            tracing_subscriber::fmt().with_env_filter(env_filter).init()
+        }
+    }
+    if log_format.unreadable {
+        tracing::warn!("LOG_FORMAT is neither text nor json; logging in the text format");
+    }
 
     let config = Config::from_env()?;
     // ADR-0200 증보 3 E5: read once, clamped 1..=168 hours, fixed for the process.
@@ -57,6 +67,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
         // token is configured. Booleans only — never the token.
         status_enabled = config.status.enabled,
+        // ADR-0234 D3 (#6857): whether GET /metrics is mounted. A boolean — never the token.
+        metrics_enabled = config.status.metrics_mounted(),
         status_token_configured = config.status.token.is_some(),
         instance_operators = config.settings.platform_admin_emails.len(),
         // B4.3: what guards the one unauthenticated write (`POST /v1/join`).

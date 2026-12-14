@@ -95,6 +95,8 @@ pub mod member_lifecycle;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and settings (RLS-filtered).
 pub mod memory;
 pub mod messages;
+// ADR-0234 D3 (#6857): operator-token Prometheus text at GET /metrics.
+pub mod metrics;
 /// ADR-0147 증보 2026-12-02 D1 · 로18 ① (#6510) — per-key optional spend limits and workspace
 /// period spend estimates (strict workspace-scoped human session; never operator-elevated).
 pub mod model_key_limits;
