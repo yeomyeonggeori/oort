@@ -1875,6 +1875,12 @@ impl AgentWorker {
             // frames, and zero approval cards are ever created for them.
             if !cohosted_pin && self.private_tools.is_private(&call.name) {
                 used_private_tool = true;
+                // Guard 1: from here on every later model request offers only
+                // private tools, so a private result cannot be carried into an
+                // ordinary tool's arguments (which would write channel text).
+                request
+                    .momo_tools
+                    .retain(|def| self.private_tools.is_private(def.name));
 
                 // Token cap check before executing another private tool or
                 // making another model call.
@@ -2124,6 +2130,27 @@ impl AgentWorker {
 
                 iteration += 1;
                 continue;
+            }
+
+            // Guard 2: once a private tool has run, an ordinary tool call is never
+            // executed or recorded (no tool_call message, no approval card), even
+            // if the model emits one without the definition. The run ends on the
+            // same static closing sentence the loop cap uses.
+            if used_private_tool {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    "ordinary tool call after private tool refused"
+                );
+                return self
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        PRIVATE_TOOL_TURN_FALLBACK_REPLY,
+                        loop_usage.total_usage(),
+                    )
+                    .await;
             }
 
             // goal SRV-B3e: name the tool on the rail before the approval lands.

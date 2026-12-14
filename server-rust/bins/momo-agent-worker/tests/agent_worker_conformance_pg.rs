@@ -6123,3 +6123,181 @@ async fn t7388_controls_normal_tools_and_cohosted_hermes_paths_stay_unchanged() 
             .expect("hermes reply");
     assert_eq!(hermes_reply, "같은 서버 헤르메스 스트리밍 답이에요.");
 }
+
+/// #7388 — a private tool's result must never reach a channel through an
+/// ordinary tool's arguments. After a private tool ran: (1) later model requests
+/// offer only private tools, (2) an ordinary tool call (immediate or approval)
+/// is neither executed nor recorded and the run ends on the static closing
+/// sentence. The model script emits the ordinary call even though its
+/// definition was withheld. Positive control: without a private tool the same
+/// ordinary call still runs and records its arguments.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_private_result_cannot_reach_channel_through_ordinary_tool_arguments() {
+    use momo_agent_worker::private_tools::PrivateToolOutcome;
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let enabled: Vec<&str> = T7388_ALLOWED_TOOLS
+        .iter()
+        .copied()
+        .chain([
+            momo_agent::tools::MEMORY_SUGGEST,
+            momo_agent::WORK_SESSION_END,
+        ])
+        .collect();
+
+    // Parts A (immediate tool) and B (approval-requiring tool).
+    for (label, ordinary_tool, secret, ordinary_args) in [
+        (
+            "immediate",
+            momo_agent::tools::MEMORY_SUGGEST,
+            "RES_PRIVATE_CARRY_7388_IMM_5555",
+            json!({"kind": "decision", "text": "RES_PRIVATE_CARRY_7388_IMM_5555", "evidence": [1]}),
+        ),
+        (
+            "approval",
+            momo_agent::WORK_SESSION_END,
+            "RES_PRIVATE_CARRY_7388_APR_6666",
+            json!({"session_id": "RES_PRIVATE_CARRY_7388_APR_6666"}),
+        ),
+    ] {
+        let (run_id, _, _) = enqueue_mention_turn_with_tools(
+            &su,
+            &tenant,
+            tenant.agent_id,
+            "@hermes 비공개 결과 옮김 확인",
+            &enabled,
+            None,
+        )
+        .await;
+        let provider = Arc::new(ScriptedLoopProvider::new([
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("carry-private-{label}"),
+                    name: T7388_SEARCH_TOOL.to_string(),
+                    arguments: json!({"query": "q"}).to_string(),
+                }],
+            }),
+            // The model copies the private result into an ordinary tool call,
+            // although the definition was withheld from this request.
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("carry-ordinary-{label}"),
+                    name: ordinary_tool.to_string(),
+                    arguments: ordinary_args.to_string(),
+                }],
+            }),
+            Ok(ChatCompletion {
+                text: "절대-호출되면-안됨".into(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: Vec::new(),
+            }),
+        ]));
+        let exec = Arc::new(RecordingNamedExecutor::new([PrivateToolOutcome::Ok(
+            format!("검색 결과: {secret}"),
+        )]));
+        let worker = build_worker(provider.clone(), base_config())
+            .await
+            .with_private_tools(t7388_memory_registry(exec.clone()));
+        worker.drain_once().await.expect("drain carry attempt");
+
+        // Guard 1: the request after the private tool offers private tools only.
+        let reqs = provider.requests();
+        assert_eq!(
+            reqs.len(),
+            2,
+            "{label}: run must end right after the ordinary call"
+        );
+        assert!(
+            reqs[0].momo_tools.iter().any(|d| d.name == ordinary_tool),
+            "{label}: first request must still offer the ordinary tool"
+        );
+        assert!(
+            reqs[1]
+                .momo_tools
+                .iter()
+                .all(|d| T7388_ALLOWED_TOOLS.contains(&d.name)),
+            "{label}: request after a private tool must not offer ordinary tools"
+        );
+
+        // Guard 2: nothing recorded, nothing executed, static closing sentence.
+        assert_eq!(
+            exec.recorded_calls().len(),
+            1,
+            "{label}: only the private tool ran"
+        );
+        for kind in ["tool_call", "tool_result", "approval_request"] {
+            let n: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM message WHERE run_id = $1 AND type::text = $2",
+            )
+            .bind(run_id)
+            .bind(kind)
+            .fetch_one(&su)
+            .await
+            .expect("count messages");
+            assert_eq!(n, 0, "{label}: no {kind} message after a private tool");
+        }
+        let approvals: i64 = sqlx::query_scalar("SELECT count(*) FROM approval WHERE run_id = $1")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .expect("count approvals");
+        assert_eq!(approvals, 0, "{label}: no approval card");
+        let reply: String =
+            sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .expect("closing reply");
+        assert_eq!(reply, momo_agent::PRIVATE_TOOL_TURN_FALLBACK_REPLY);
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, secret).await;
+    }
+
+    // Part C: positive control — no private tool used, the same ordinary tool
+    // runs and records its arguments.
+    let control_text = "ORDINARY_TOOL_CONTROL_7388_7777";
+    let (control_run, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 도구 대조",
+        &enabled,
+        None,
+    )
+    .await;
+    let control_provider = Arc::new(ScriptedLoopProvider::new([Ok(ChatCompletion {
+        text: String::new(),
+        usage: None,
+        web_search_requests: 0,
+        tool_calls: vec![ProviderToolCall {
+            id: "carry-control".to_string(),
+            name: momo_agent::tools::MEMORY_SUGGEST.to_string(),
+            arguments: json!({"kind": "decision", "text": control_text, "evidence": [1]})
+                .to_string(),
+        }],
+    })]));
+    let control_worker = build_worker(control_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(Arc::new(
+            RecordingNamedExecutor::new([]),
+        )));
+    control_worker.drain_once().await.expect("drain control");
+    let recorded: Value =
+        sqlx::query_scalar("SELECT props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(control_run)
+            .fetch_one(&su)
+            .await
+            .expect("control tool_call message");
+    assert_eq!(recorded["arguments"]["text"].as_str(), Some(control_text));
+}
