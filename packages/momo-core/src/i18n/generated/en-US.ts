@@ -27152,6 +27152,12 @@ export const catalog: MessageCatalog = {
       "value": "Couldn’t complete the request. Try again shortly."
     }
   ],
+  "memoryGrants.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t turn on team memory."
+    }
+  ],
   "memoryGrants.error.notProvided": [
     {
       "type": 0,
@@ -27168,6 +27174,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Too many requests. Try again shortly."
+    }
+  ],
+  "memoryGrants.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t revoke team memory access."
     }
   ],
   "memoryGrants.error.unauthorized": [

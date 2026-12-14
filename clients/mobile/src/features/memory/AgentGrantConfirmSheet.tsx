@@ -2,15 +2,16 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {
   AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import type {AgentTeamMemoryGrant} from '@momo/core/features/memory/agentGrantsModel';
-import React, {useEffect, useMemo} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {AccessibilityInfo, StyleSheet, View} from 'react-native';
 
 import {PrimaryButton, QuietButton, Sentence} from '../../design/atoms';
 import {PageSheet} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
-import {GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
+import {CONFIRM_ARM_MS, GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -48,11 +49,24 @@ export function AgentGrantConfirmSheet({
   );
   const closeLabel = formatMessage(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.closeLabel);
 
+  // 스위치를 빠르게 두 번 누르면 둘째 누름이 시트가 선 자리의 확정 단추에 떨어진다 — 읽기 전에 켜지지 않게,
+  // 시트가 선 뒤 `CONFIRM_ARM_MS` 동안은 확정 누름을 받지 않는다(`ConfirmStep` 의 `confirmArmMs` 와 같은 계약·같은 값).
+  // 취소·닫기는 처음부터 받는다. 서는 순간 한 번 시계를 건다.
+  const [armed, setArmed] = useState(false);
   useEffect(() => {
-    if (errorKey !== null) {
-      AccessibilityInfo.announceForAccessibility?.(formatMessage(errorKey));
+    const timer = setTimeout(() => setArmed(true), CONFIRM_ARM_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // 무엇을 못 했는지(켜지 못했어요) + 까닭, 두 문장을 따로 — 확정 단추 곁(시트 안)에 선다.
+  const errorLead =
+    errorKey === null ? null : formatMessage(AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS.grant);
+  const errorReason = errorKey === null ? null : formatMessage(errorKey);
+  useEffect(() => {
+    if (errorLead !== null && errorReason !== null) {
+      AccessibilityInfo.announceForAccessibility?.([errorLead, errorReason].join(' '));
     }
-  }, [errorKey, formatMessage]);
+  }, [errorLead, errorReason]);
 
   return (
     <PageSheet
@@ -101,10 +115,11 @@ export function AgentGrantConfirmSheet({
             </SettingsNote>
           ) : null}
 
-          {errorKey !== null ? (
-            <SettingsNote tone="danger" testID="agent-grant-confirm-error">
-              {formatMessage(errorKey)}
-            </SettingsNote>
+          {errorLead !== null && errorReason !== null ? (
+            <View testID="agent-grant-confirm-error">
+              <SettingsNote tone="danger">{errorLead}</SettingsNote>
+              <SettingsNote tone="danger">{errorReason}</SettingsNote>
+            </View>
           ) : null}
 
           <View style={styles.actions}>
@@ -113,7 +128,9 @@ export function AgentGrantConfirmSheet({
               busyLabel={formatMessage(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS.submitting)}
               busy={busy}
               disabled={!online || busy}
-              onPress={onConfirm}
+              onPress={() => {
+                if (armed) onConfirm();
+              }}
               testID="agent-grant-confirm-submit"
             />
             <QuietButton

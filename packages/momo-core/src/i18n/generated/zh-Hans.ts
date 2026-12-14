@@ -4796,6 +4796,12 @@ export const catalog: MessageCatalog = {
       "value": "无法完成请求，请稍后再试。"
     }
   ],
+  "memoryGrants.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "无法开启团队记忆。"
+    }
+  ],
   "memoryGrants.error.notProvided": [
     {
       "type": 0,
@@ -4812,6 +4818,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "请求过于频繁，请稍后再试。"
+    }
+  ],
+  "memoryGrants.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "无法撤销团队记忆权限。"
     }
   ],
   "memoryGrants.error.unauthorized": [

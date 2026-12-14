@@ -34,6 +34,7 @@ import {
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {createMobileLocaleController} from '../src/i18n/controller';
 import TeamMemoryGrantsScreen from '../src/screens/TeamMemoryGrantsScreen';
+import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
@@ -610,6 +611,18 @@ describe('인박스 알림 줄 -> 허용 목록 페이지 & 역할별 입구 경
   });
 });
 
+// 시트가 선 뒤 `CONFIRM_ARM_MS` 동안은 확정 누름을 받지 않는다 — 읽고 누르는 사람은 그보다 오래 걸린다.
+async function armConfirm() {
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, CONFIRM_ARM_MS + 50));
+  });
+}
+
+const putCalls = (mock: jest.Mock, agentId: string) =>
+  mock.mock.calls.filter(
+    c => String(c[0]).includes(`/agents/${agentId}/team-memory-grant`) && c[1]?.method === 'PUT',
+  );
+
 describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)', () => {
   async function renderGrantsPage(world: MockWorld, locale: 'ko-KR' | 'en-US' = 'ko-KR') {
     const mock = installFetch(world);
@@ -681,6 +694,7 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
     // 다시 열고 「확인하고 켜기」
     fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_IN}`));
     await waitFor(() => expect(screen.getByTestId('agent-grant-confirm-submit')).toBeTruthy());
+    await armConfirm();
     fireEvent.press(screen.getByTestId('agent-grant-confirm-submit'));
 
     await waitFor(() => expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull(), {
@@ -748,7 +762,7 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
   });
 
   it.each([403, 404])(
-    '쓰기 실패 %i는 서버 원문을 숨기고 동일한 닫힌 오류 문구를 보인다',
+    '켜기 쓰기 실패 %i는 서버 원문을 숨기고 동일한 닫힌 오류 문구를 보인다',
     async status => {
       await renderGrantsPage({
         role: 'owner',
@@ -761,14 +775,92 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
       });
       fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_TEAM}`));
       await waitFor(() => expect(screen.getByTestId('agent-grant-confirm-submit')).toBeTruthy());
+      await armConfirm();
       fireEvent.press(screen.getByTestId('agent-grant-confirm-submit'));
       const errorNode = await waitFor(() => screen.getByTestId('agent-grant-confirm-error'), {
         timeout: 10_000,
       });
-      expect(errorNode).toHaveTextContent('권한이 없거나 찾을 수 없는 대상이에요.');
+      // 무엇을 못 했는지(켜지 못했어요)가 까닭과 따로 한 문장으로 서고, 시트 안(눌린 자리 곁)에 선다.
+      expect(errorNode).toHaveTextContent(/팀 기억을 켜지 못했어요\./);
+      expect(errorNode).toHaveTextContent(/권한이 없거나 찾을 수 없는 대상이에요\./);
+      expect(within(screen.getByTestId('agent-grant-confirm-sheet')).getByTestId('agent-grant-confirm-error')).toBe(
+        errorNode,
+      );
       expect(errorNode).not.toHaveTextContent(new RegExp(`secret-${status}`));
     },
   );
+
+  it('스위치를 빠르게 두 번 누르면: 시트가 선 직후의 확정 누름은 요청 0건, 그 뒤의 누름은 1건', async () => {
+    const {mock} = await renderGrantsPage({role: 'owner', grants: SAMPLE_GRANTS});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_TEAM}`));
+    await waitFor(() => expect(screen.getByTestId('agent-grant-confirm-submit')).toBeTruthy());
+    // 더블탭의 둘째 누름: 시트가 선 자리의 「확인하고 켜기」에 떨어진다.
+    fireEvent.press(screen.getByTestId('agent-grant-confirm-submit'));
+    fireEvent.press(screen.getByTestId('agent-grant-confirm-submit'));
+    expect(putCalls(mock, AGENT_TEAM)).toHaveLength(0);
+    expect(screen.getByTestId('agent-grant-confirm-sheet')).toBeTruthy();
+
+    await armConfirm();
+    fireEvent.press(screen.getByTestId('agent-grant-confirm-submit'));
+    await waitFor(() => expect(putCalls(mock, AGENT_TEAM)).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull(), {
+      timeout: 10_000,
+    });
+  });
+
+  it('시트가 선 직후에도 취소는 바로 받는다', async () => {
+    const {mock} = await renderGrantsPage({role: 'owner', grants: SAMPLE_GRANTS});
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_TEAM}`));
+    await waitFor(() => expect(screen.getByTestId('agent-grant-confirm-cancel')).toBeTruthy());
+    fireEvent.press(screen.getByTestId('agent-grant-confirm-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('agent-grant-confirm-sheet')).toBeNull());
+    expect(putCalls(mock, AGENT_TEAM)).toHaveLength(0);
+  });
+
+  it('거두기 실패: 까닭이 누른 줄 바로 밑에 「거두지 못했어요」와 함께 서고, 스위치는 켜진 채 남으며, 목록 맨 위엔 따로 뜨지 않는다', async () => {
+    const {mock} = await renderGrantsPage({
+      role: 'owner',
+      grants: SAMPLE_GRANTS,
+      mutateStatus: 500,
+      mutateErrorMessage: 'secret-500',
+    });
+    await waitFor(() => expect(screen.getByTestId('team-memory-grants-list')).toBeTruthy(), {
+      timeout: 10_000,
+    });
+
+    fireEvent.press(screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`));
+    const errorNode = await waitFor(() => screen.getByTestId(`agent-grant-row-error-${AGENT_PERSONAL_OUT}`), {
+      timeout: 10_000,
+    });
+    expect(
+      mock.mock.calls.some(
+        c => String(c[0]).includes(`/agents/${AGENT_PERSONAL_OUT}/team-memory-grant`) && c[1]?.method === 'DELETE',
+      ),
+    ).toBe(true);
+    expect(errorNode).toHaveTextContent(/팀 기억 허용을 거두지 못했어요\./);
+    expect(errorNode).toHaveTextContent(/처리하지 못했어요\. 잠시 뒤에 다시 시도해 주세요\./);
+    expect(errorNode).not.toHaveTextContent(/secret-500/);
+    // 줄 곁: 같은 카드 안에서 그 줄 바로 다음 자리에 선다(목록 맨 위·맨 아래의 한 곳이 아니다).
+    const card = screen.getByTestId('team-memory-grants-card-card');
+    const rowNode = screen.getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`);
+    expect(within(card).getByTestId(`agent-grant-row-error-${AGENT_PERSONAL_OUT}`)).toBe(errorNode);
+    const group = within(card).getByTestId(`agent-grant-row-group-${AGENT_PERSONAL_OUT}`);
+    expect(within(group).getByTestId(`agent-grant-row-${AGENT_PERSONAL_OUT}`)).toBe(rowNode);
+    expect(within(group).getByTestId(`agent-grant-row-error-${AGENT_PERSONAL_OUT}`)).toBe(errorNode);
+    expect(screen.queryByTestId('team-memory-grants-action-error')).toBeNull();
+    // 스위치는 원래대로(켜짐) — 서버 값이 그대로이므로.
+    expect(rowNode.props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId(`agent-grant-switch-${AGENT_PERSONAL_OUT}`, {includeHiddenElements: true}).props.value).toBe(true);
+    // 다른 줄에는 실패 문장이 없다.
+    expect(screen.queryByTestId(`agent-grant-row-error-${AGENT_TEAM}`)).toBeNull();
+  });
 });
 
 describe('네 상태(불러오는 중 · 빈 · 오류 · 연결 없음) · 옛 서버 · 7개 언어 · 한글 위생 (#7411)', () => {

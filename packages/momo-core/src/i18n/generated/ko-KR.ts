@@ -24638,6 +24638,12 @@ export const catalog: MessageCatalog = {
       "value": "처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
+  "memoryGrants.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "팀 기억을 켜지 못했어요."
+    }
+  ],
   "memoryGrants.error.notProvided": [
     {
       "type": 0,
@@ -24654,6 +24660,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memoryGrants.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "팀 기억 허용을 거두지 못했어요."
     }
   ],
   "memoryGrants.error.unauthorized": [

@@ -4740,6 +4740,12 @@ export const catalog: MessageCatalog = {
       "value": "処理できませんでした。しばらくしてからもう一度お試しください。"
     }
   ],
+  "memoryGrants.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "チーム記憶をオンにできませんでした。"
+    }
+  ],
   "memoryGrants.error.notProvided": [
     {
       "type": 0,
@@ -4756,6 +4762,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "リクエストが多すぎます。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "memoryGrants.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可を取り消せませんでした。"
     }
   ],
   "memoryGrants.error.unauthorized": [

@@ -73,6 +73,15 @@ export const AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS = {
   failed: "memoryGrants.error.failed",
 } as const satisfies Record<AgentTeamMemoryGrantErrorKind, PlainMessageKey>;
 
+/**
+ * Lead sentence naming WHAT could not be done (turn on / revoke). Rendered as its own line above the
+ * reason from `AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS` — two separate sentences, never concatenated (#7411).
+ */
+export const AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS = {
+  grant: "memoryGrants.error.grantFailed",
+  revoke: "memoryGrants.error.revokeFailed",
+} as const satisfies Record<string, PlainMessageKey>;
+
 export const AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS = {
   grant: "memoryGrants.action.grant",
   revoke: "memoryGrants.action.revoke",

@@ -3271,9 +3271,11 @@ export const messageKeys = [
   "memoryGrants.confirm.submitting",
   "memoryGrants.error.adminGrantRequired",
   "memoryGrants.error.failed",
+  "memoryGrants.error.grantFailed",
   "memoryGrants.error.notProvided",
   "memoryGrants.error.offline",
   "memoryGrants.error.rateLimited",
+  "memoryGrants.error.revokeFailed",
   "memoryGrants.error.unauthorized",
   "memoryGrants.error.unavailableOrForbidden",
   "memoryGrants.field.callableBy",
@@ -11556,9 +11558,11 @@ export const argumentSpecs = {
   "memoryGrants.confirm.submitting": {},
   "memoryGrants.error.adminGrantRequired": {},
   "memoryGrants.error.failed": {},
+  "memoryGrants.error.grantFailed": {},
   "memoryGrants.error.notProvided": {},
   "memoryGrants.error.offline": {},
   "memoryGrants.error.rateLimited": {},
+  "memoryGrants.error.revokeFailed": {},
   "memoryGrants.error.unauthorized": {},
   "memoryGrants.error.unavailableOrForbidden": {},
   "memoryGrants.field.callableBy": {},
@@ -20197,9 +20201,11 @@ export interface MessageArgs {
   "memoryGrants.confirm.submitting": Record<string, never>;
   "memoryGrants.error.adminGrantRequired": Record<string, never>;
   "memoryGrants.error.failed": Record<string, never>;
+  "memoryGrants.error.grantFailed": Record<string, never>;
   "memoryGrants.error.notProvided": Record<string, never>;
   "memoryGrants.error.offline": Record<string, never>;
   "memoryGrants.error.rateLimited": Record<string, never>;
+  "memoryGrants.error.revokeFailed": Record<string, never>;
   "memoryGrants.error.unauthorized": Record<string, never>;
   "memoryGrants.error.unavailableOrForbidden": Record<string, never>;
   "memoryGrants.field.callableBy": Record<string, never>;

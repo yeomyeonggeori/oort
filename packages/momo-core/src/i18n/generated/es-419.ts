@@ -5112,6 +5112,12 @@ export const catalog: MessageCatalog = {
       "value": "No se pudo completar la solicitud. Intenta de nuevo en unos instantes."
     }
   ],
+  "memoryGrants.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo activar la memoria del equipo."
+    }
+  ],
   "memoryGrants.error.notProvided": [
     {
       "type": 0,
@@ -5128,6 +5134,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Demasiadas solicitudes. Intenta de nuevo en unos instantes."
+    }
+  ],
+  "memoryGrants.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo revocar el acceso a la memoria del equipo."
     }
   ],
   "memoryGrants.error.unauthorized": [

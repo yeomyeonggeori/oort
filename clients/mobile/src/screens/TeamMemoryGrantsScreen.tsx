@@ -2,6 +2,7 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
   agentTeamMemoryGrantErrorKey,
   agentTeamMemoryGrantStateKey,
@@ -88,7 +89,8 @@ export default function TeamMemoryGrantsScreen({
 
   const [pendingConfirmAgentId, setPendingConfirmAgentId] = useState<string | null>(null);
   const [confirmErrorKey, setConfirmErrorKey] = useState<PlainMessageKey | null>(null);
-  const [actionErrorKey, setActionErrorKey] = useState<PlainMessageKey | null>(null);
+  // 거두기 실패는 목록 맨 위·아래가 아니라 **누른 줄 바로 밑**에 선다(긴 목록의 아래쪽 줄에서도 보이게).
+  const [actionError, setActionError] = useState<{agentId: string; key: PlainMessageKey} | null>(null);
   const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
 
   const rowRefs = useRef(new Map<string, React.ElementRef<typeof Pressable> | null>());
@@ -144,7 +146,7 @@ export default function TeamMemoryGrantsScreen({
   const handleToggle = useCallback(
     (grant: AgentTeamMemoryGrant, next: boolean) => {
       if (!online || busyAgentId !== null) return;
-      setActionErrorKey(null);
+      setActionError(null);
       if (next) {
         haptics.selection();
         setConfirmErrorKey(null);
@@ -161,8 +163,10 @@ export default function TeamMemoryGrantsScreen({
         },
         onError: error => {
           const key = agentTeamMemoryGrantErrorKey(error);
-          setActionErrorKey(key);
-          AccessibilityInfo.announceForAccessibility?.(formatMessage(key));
+          setActionError({agentId: grant.agentId, key});
+          const lead = formatMessage(AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS.revoke);
+          const reason = formatMessage(key);
+          AccessibilityInfo.announceForAccessibility?.([lead, reason].join(' '));
         },
         onSettled: () => {
           setBusyAgentId(null);
@@ -176,7 +180,7 @@ export default function TeamMemoryGrantsScreen({
     if (pendingConfirmGrant === null || !online || busyAgentId !== null) return;
     const targetId = pendingConfirmGrant.agentId;
     setConfirmErrorKey(null);
-    setActionErrorKey(null);
+    setActionError(null);
     setBusyAgentId(targetId);
     grantMutation.mutate(targetId, {
       onSuccess: result => {
@@ -274,12 +278,12 @@ export default function TeamMemoryGrantsScreen({
 
           <GroupCard testID="team-memory-grants-card">
             {entry.agents.map(grant => {
+              const rowError = actionError?.agentId === grant.agentId ? actionError.key : null;
               const rowDetail = formatPhoneGrantRowDetail(grant, formatMessage);
               const isRowBusy = busyAgentId === grant.agentId;
               const locked = !online || busyAgentId !== null;
-              return (
+              const row = (
                 <SwitchRow
-                  key={grant.agentId}
                   rowRef={node => {
                     if (node) rowRefs.current.set(grant.agentId, node);
                     else rowRefs.current.delete(grant.agentId);
@@ -304,14 +308,21 @@ export default function TeamMemoryGrantsScreen({
                   testID={`agent-grant-row-${grant.agentId}`}
                 />
               );
+              if (rowError === null) return <React.Fragment key={grant.agentId}>{row}</React.Fragment>;
+              return (
+                <View key={grant.agentId} testID={`agent-grant-row-group-${grant.agentId}`}>
+                  {row}
+                  {/* 무엇을 못 했는지(거두지 못했어요) + 까닭, 두 문장을 따로 — 줄 바로 밑. */}
+                  <View style={styles.rowError} testID={`agent-grant-row-error-${grant.agentId}`}>
+                    <SettingsNote tone="danger">
+                      {formatMessage(AGENT_TEAM_MEMORY_GRANT_FAILURE_KEYS.revoke)}
+                    </SettingsNote>
+                    <SettingsNote tone="danger">{formatMessage(rowError)}</SettingsNote>
+                  </View>
+                </View>
+              );
             })}
           </GroupCard>
-
-          {actionErrorKey !== null ? (
-            <SettingsNote tone="danger" testID="team-memory-grants-action-error">
-              {formatMessage(actionErrorKey)}
-            </SettingsNote>
-          ) : null}
 
           <View style={styles.footNotes}>
             <Sentence style={styles.note} testID="team-memory-grants-off-note">
@@ -365,6 +376,10 @@ const buildStyles = (color: Palette) =>
     },
     errorWrap: {
       gap: space.sm,
+    },
+    rowError: {
+      paddingHorizontal: space.xs,
+      paddingBottom: space.sm,
     },
     retryWrap: {
       paddingHorizontal: SAFE_GUTTER,

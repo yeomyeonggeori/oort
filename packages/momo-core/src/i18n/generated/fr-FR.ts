@@ -5108,6 +5108,12 @@ export const catalog: MessageCatalog = {
       "value": "Impossible de terminer la demande. Réessayez dans un instant."
     }
   ],
+  "memoryGrants.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’activer la mémoire d’équipe."
+    }
+  ],
   "memoryGrants.error.notProvided": [
     {
       "type": 0,
@@ -5124,6 +5130,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Trop de demandes. Réessayez dans un instant."
+    }
+  ],
+  "memoryGrants.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de révoquer l’accès à la mémoire d’équipe."
     }
   ],
   "memoryGrants.error.unauthorized": [
