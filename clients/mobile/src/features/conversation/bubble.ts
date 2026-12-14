@@ -385,12 +385,13 @@ export function searchMatchFor(
 //   글자색과 `surfacePressed` 대비가 4.5:1 미만이면 말풍선 색에서 유도한다.
 // - 내 말풍선: 글자색 18% 막(`fg + '2e'`)을 말풍선 위에 얹었을 때 4.5:1 이상이면
 //   그대로 쓰고, 모자라면 말풍선 색을 글자 반대쪽으로 옮겨 4.5:1 이상을 지킨다.
-// - 어느 이동에서도 칩 구분(1.08)과 4.5:1을 함께 못 맞추면 말풍선 색 그대로 물러난다.
+// - 어느 이동에서도 칩 구분(1.08)과 4.5:1을 함께 못 맞추면, 4.5:1을 지키는 후보 중
+//   말풍선과 가장 구분되는 색으로 물러나고, 그마저 없으면 말풍선 색을 유지한다(대비가 먼저다).
 // =============================================================================
 
 const INLINE_CODE_ALPHA_HEX = '2e';
 const INLINE_CODE_ALPHA = 0x2e / 255;
-const INLINE_CODE_SHIFTS = [0.08, 0.12, 0.16, 0.2, 0.24] as const;
+const INLINE_CODE_SHIFTS = [0.08, 0.12, 0.16, 0.2, 0.24, 0.32, 0.44, 0.6, 0.8, 1] as const;
 
 function compositeHexOver(fgHex: string, alpha: number, bgHex: string): string {
   const fg = parseHex(fgHex);
@@ -403,15 +404,6 @@ function compositeHexOver(fgHex: string, alpha: number, bgHex: string): string {
       .map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0'))
       .join('')
   );
-}
-
-/** 말풍선 안 인라인 코드 칩의 실제 합성 바탕색(`#rrggbbaa`면 말풍선 위에 얹은 색). */
-export function inlineCodeEffectiveBg(chipBg: string, bubbleBg: string): string {
-  if (/^#[0-9a-f]{8}$/i.test(chipBg)) {
-    const alpha = parseInt(chipBg.slice(7, 9), 16) / 255;
-    return compositeHexOver(chipBg.slice(0, 7), alpha, bubbleBg);
-  }
-  return chipBg;
 }
 
 export function inlineCodeFor(
@@ -429,16 +421,19 @@ export function inlineCodeFor(
     }
   }
   const lightInk = toOklch(tone.fg).L > toOklch(tone.bg).L;
+  let bestFallback: string | null = null;
+  let bestSep = 1;
   for (const dir of [lightInk ? -1 : 1, lightInk ? 1 : -1] as const) {
     for (const shift of INLINE_CODE_SHIFTS) {
       const candidate = shifted(tone.bg, dir * shift);
-      if (
-        contrast(candidate, tone.bg) >= QUOTE_HEAD_VISIBLE_STEP &&
-        contrast(tone.fg, candidate) >= BUBBLE_MIN_CONTRAST
-      ) {
-        return candidate;
+      if (contrast(tone.fg, candidate) < BUBBLE_MIN_CONTRAST) continue;
+      const sep = contrast(candidate, tone.bg);
+      if (sep >= QUOTE_HEAD_VISIBLE_STEP) return candidate;
+      if (sep > bestSep) {
+        bestSep = sep;
+        bestFallback = candidate;
       }
     }
   }
-  return tone.bg;
+  return bestFallback ?? tone.bg;
 }

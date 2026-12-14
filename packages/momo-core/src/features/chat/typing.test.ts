@@ -132,12 +132,16 @@ describe("사람은 작성 중, 에이전트는 작업 중", () => {
 
   it("keeps the agent turn suffix off 작성 중, so the two never converge", () => {
     // 반대 방향도 못박는다: 에이전트 문구가 「작성 중」으로 새면 봇 래핑이다.
-    const agentLine = activitySuffix({
-      key: "k",
-      memberId: AGENT,
-      name: { name: "김인턴" },
-      state: "working",
-    });
+    const koFmt = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+    const agentLine = activitySuffix(
+      {
+        key: "k",
+        memberId: AGENT,
+        name: { name: "김인턴" },
+        state: "working",
+      },
+      koFmt
+    );
     // 대화 화면의 이 줄은 #4020부터 「답하는 중」이다(사이드바 알약은 계속 「작업 중」).
     expect(agentLine).toContain("답하는 중");
     expect(agentLine).not.toContain("작성 중");

@@ -37210,10 +37210,52 @@ export const catalog: MessageCatalog = {
       "value": "움직이는 그림"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "이 테마는 사이드바에 띠가 있어서 배경화면이 창 가장자리에만 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 사진이 많이 흐려져요."
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "사진을 줄이고 있어요"
+    }
+  ],
   "settings.appearance.wallpaperDescription": [
     {
       "type": 0,
       "value": "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "사진을 이 기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "이 사진은 줄여도 너무 커요. 다른 사진을 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "이 사진을 읽지 못했어요. 다른 사진을 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "배경화면"
     }
   ],
   "settings.appearance.wallpaperMediaGroup": [
@@ -37270,16 +37312,124 @@ export const catalog: MessageCatalog = {
       "value": "움직임 끄기"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "창이 좁아서 지금은 배경화면이 보이지 않아요. 넓은 창에서는 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "테마의 바닥 그대로예요."
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "시스템 설정이 대비를 높이고 있어서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "저장한 사진을 불러오지 못해서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "시스템 설정이 투명 효과를 끄고 있어서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 배경화면을 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "이 테마의 색을 읽지 못해서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "내 사진"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "다른 사진 · 움직이는 그림 고르기"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "다른 사진 고르기"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "사진 · 움직이는 그림 고르기"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "사진 고르기"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "기본 제공"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "안개"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "밤"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "진주"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "노을"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "새벽"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "숲"
     }
   ],
   "settings.appearance.wallpaperPreview": [
@@ -37292,6 +37442,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "고른 그림에 이 테마의 면을 얹은 모습이에요."
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "사진은 이 기기에만 저장되고 서버로는 올라가지 않아요."
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -37352,6 +37508,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "영상이나 지원하지 않는 형식은 배경으로 쓸 수 없어요. 사진이나 움직이는 GIF · WebP를 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "다른 배경을 고르면 이 기기에 저장한 사진은 지워져요."
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "기본으로"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "단색"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "호박"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "점토"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "먹"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "자두"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "장미"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "세이지"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "하늘"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "석판"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
@@ -43142,6 +43364,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "불러오는 중이에요"
+    }
+  ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 승인을 기다립니다"
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 대기 중"
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 답하는 중"
     }
   ],
   "sidebar.turn.hubApproval": [
@@ -49422,6 +49728,83 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 요청이 거부됐어요."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 요청이 만료됐어요."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 실행이 실패했어요."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 실행이 "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "로 끝났어요."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 요청을 가져가지 않았어요."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
   "timeline.typing.many": [
     {
       "type": 1,
@@ -49672,6 +50055,36 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "종료"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "멈춤"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "답을 쓰는 중"
     }
   ],
   "timeline.workPlan.button": [

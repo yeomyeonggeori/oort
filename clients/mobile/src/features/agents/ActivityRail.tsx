@@ -9,7 +9,7 @@ import {
   type CancelOutcome,
   type CancelWording,
 } from '@momo/core/features/agents/runCancel';
-import {agentLabel, TURN_STALE_SENTENCE, UNKNOWN_AGENT_NAME} from '@momo/core/features/agents/turnCopy';
+import {agentLabel, turnStaleSentence, unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
 import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
@@ -95,8 +95,9 @@ export function ActivityRailSlot({
   const {fontScale} = useWindowDimensions();
   if (!reserved && rail === null) return null;
   const height = railSlotHeight(fontScale);
+  const staleSentence = turnStaleSentence(formatMessage);
   const spoken =
-    rail === null ? '' : live ? rail.label : `${rail.label} ${TURN_STALE_SENTENCE}`;
+    rail === null ? '' : live ? rail.label : `${rail.label} ${staleSentence}`;
   return (
     <View style={[styles.slot, {height}]} testID="composer-rail">
       {rail !== null ? (
@@ -136,7 +137,7 @@ export function ActivityRailSlot({
               numberOfLines={1}
               style={[styles.text, styles.stale]}
               testID="composer-working-stale">
-              {TURN_STALE_SENTENCE}
+              {staleSentence}
             </Text>
           )}
           {live && rail.active ? <RespondingDots /> : null}
@@ -340,7 +341,7 @@ export function ConversationActivityRail({
     if (seen.current === phaseKey) return;
     seen.current = phaseKey;
     if (rail !== null) {
-      AccessibilityInfo.announceForAccessibility(live ? rail.label : `${rail.label} ${TURN_STALE_SENTENCE}`);
+      AccessibilityInfo.announceForAccessibility(live ? rail.label : `${rail.label} ${turnStaleSentence(formatMessage)}`);
     }
     // 국면의 서명만 의존한다: 같은 국면의 단계 글·합친 줄의 이름은 알리지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -420,7 +421,7 @@ export function TurnsActivityRail({
     () =>
       activityRail(
         turns,
-        memberId => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
+        memberId => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
         nowMs,
         {formatMessage},
       ),
