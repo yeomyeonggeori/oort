@@ -80,11 +80,11 @@ use uuid::Uuid;
 // the oracles — written here, independently of the code under test
 // ---------------------------------------------------------------------------
 
-/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L9 · L12 · L19, as the ADRs state them. The tests compare the code's
+/// ADR-0216 D4's closed table, L1–L8, and 증보 D17's L9–L14 and L19, as the ADRs state them. The tests compare the code's
 /// `DEV_ROUTE_TABLE` to THIS list, and classify every pair of the sweeps by THIS list — never
 /// by asking `required_dev_scope` — so a pair added to (or dropped from) the table is a red
 /// test, not a moved expectation.
-const TABLE: [(&str, &str, &str); 11] = [
+const TABLE: [(&str, &str, &str); 15] = [
     ("GET", "/v1/workspaces/{ws}/dev-access/self", "dev:identity"),
     (
         "DELETE",
@@ -113,6 +113,27 @@ const TABLE: [(&str, &str, &str); 11] = [
     ("GET", "/v1/workspaces/{ws}/search/messages", "dev:search"),
     ("POST", "/v1/workspaces/{ws}/dms", "dev:dms:open"),
     ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
+    // 증보 D17 L10 · L11 · L13 · L14
+    (
+        "PUT",
+        "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+        "dev:reactions:write",
+    ),
+    (
+        "DELETE",
+        "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+        "dev:reactions:write",
+    ),
+    (
+        "PUT",
+        "/v1/workspaces/{ws}/channels/{ch}/read-state",
+        "dev:read-state:write",
+    ),
+    (
+        "PUT",
+        "/v1/workspaces/{ws}/inbox/{item}/read",
+        "dev:read-state:write",
+    ),
 ];
 
 /// L8 is on the table but its route belongs to #4661 (`/v1/mcp/me`): until that lands there is
@@ -740,9 +761,10 @@ fn a_pair_off_the_table_has_no_scope_whatever_the_spelling() {
         ("PATCH", "/v1/workspaces/{ws}/messages/{id}"),
         ("DELETE", "/v1/workspaces/{ws}/messages/{id}"),
         ("PUT", "/v1/workspaces/{ws}/messages/{id}/pin"),
-        ("PUT", "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}"),
+        ("GET", "/v1/workspaces/{ws}/channels/{ch}/reactions"),
         ("POST", "/v1/workspaces/{ws}/channels"),
         ("POST", "/v1/workspaces/{ws}/inbox/read-all"),
+        ("POST", "/v1/workspaces/{ws}/threads/read-all"),
         ("PUT", "/v1/workspaces/{ws}/members/me/password"),
         ("POST", "/v1/mcp/agent-port"),
         ("GET", "/v1/mcp/me"),
@@ -2267,6 +2289,9 @@ async fn a_non_developer_credential_is_not_a_human_mcp_credential() {
                 "oort_me_search".to_string(),
                 "oort_me_dm_open".to_string(),
                 "oort_me_members".to_string(),
+                "oort_me_react".to_string(),
+                "oort_me_mark_read".to_string(),
+                "oort_me_inbox_mark_read".to_string(),
             ]),
             "{name}"
         );
@@ -2703,11 +2728,11 @@ async fn a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is
         0,
         "a refusal writes nothing under the token"
     );
-    // L1–L7, L9, L12 and L19 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me` (and brings its own tests).
+    // L1–L7, L9–L14 and L19 are mounted; L8 joins them when #4661 mounts `/v1/mcp/me`.
     let l8_mounted = mounted.iter().any(|route| route.template == L8_TEMPLATE);
     assert_eq!(
         sweep.table_pairs.len(),
-        10 + usize::from(l8_mounted),
+        14 + usize::from(l8_mounted),
         "the table's pairs that the router mounts"
     );
 

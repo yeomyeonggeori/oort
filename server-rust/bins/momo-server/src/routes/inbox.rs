@@ -33,9 +33,9 @@ use momo_agent::{
 };
 use momo_auth::Principal;
 use momo_messaging::{
-    clamp_inbox_limit, inbox_unread_count_in_tx, list_inbox_within_in_tx,
-    mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, ChannelRestriction, InboxCursor,
-    InboxFilter, InboxItemView,
+    clamp_inbox_limit, inbox_item_reachable_in_tx, inbox_unread_count_in_tx,
+    inbox_unread_count_within_in_tx, list_inbox_within_in_tx, mark_inbox_item_read_in_tx,
+    mark_inbox_read_all_in_tx, ChannelRestriction, InboxCursor, InboxFilter, InboxItemView,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -353,15 +353,24 @@ pub async fn list(
 }
 
 /// `PUT /v1/workspaces/{ws}/inbox/{item}/read`
+///
+/// **A developer token (ADR-0216 증보 L14 · D18 3 · D23)**: the item's channel must be one the
+/// person is in today and inside the token's restriction, or it is the missing item's 404; the
+/// `unreadCount` it returns counts inside the restriction.
 pub async fn read_item(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     Path((workspace, item)): Path<(String, String)>,
+    dev_credential: Option<Extension<DevCredential>>,
 ) -> Result<Json<InboxItemReadDto>, ApiError> {
     let workspace_id = workspace_scope(&workspace, &principal)?;
     require_human(&principal, "the inbox is for human members")?;
     let item_id = path_uuid(&item, "invalid inbox item id")?;
     let member_id = principal.member_id;
+    let dev_credential = dev_credential.map(|Extension(credential)| credential);
+    let from_dev = dev_credential.is_some();
+    let restricted_to: Option<Vec<Uuid>> =
+        dev_credential.and_then(|credential| credential.channel_ids);
 
     let outcome: DbRejectable<InboxItemReadDto> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -370,6 +379,19 @@ pub async fn read_item(
                     return Ok(Err(ApiError::forbidden(
                         "not an active human workspace member",
                     )));
+                }
+                let restriction = ChannelRestriction::from_channel_ids(restricted_to.as_deref());
+                if from_dev
+                    && !inbox_item_reachable_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        item_id,
+                        restriction,
+                    )
+                    .await?
+                {
+                    return Ok(Err(ApiError::not_found("inbox item not found")));
                 }
                 let read_at = if let Some(read) =
                     mark_inbox_item_read_in_tx(conn, workspace_id, member_id, item_id).await?
@@ -383,8 +405,14 @@ pub async fn read_item(
                 } else {
                     return Ok(Err(ApiError::not_found("inbox item not found")));
                 };
-                let unread_items =
-                    inbox_unread_count_in_tx(conn, workspace_id, member_id, false).await?;
+                let unread_items = inbox_unread_count_within_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    false,
+                    restriction,
+                )
+                .await?;
                 let unread_notices =
                     unread_team_memory_admin_notice_count_in_tx(conn, workspace_id, member_id)
                         .await?;

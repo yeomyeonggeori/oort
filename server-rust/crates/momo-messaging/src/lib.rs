@@ -294,23 +294,24 @@ pub use identity::{
 };
 pub use inbox::{
     clamp_inbox_limit, delete_read_inbox_items_in_tx, inbox_event_payload,
-    inbox_unread_count_in_tx, inbox_unread_count_within_in_tx, list_inbox_in_tx,
-    list_inbox_within_in_tx, make_preview, mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx,
-    workspaces_with_expired_inbox_items, InboxChannel, InboxCursor, InboxFilter,
-    InboxItemReadOutcome, InboxItemView, InboxMessage, InboxPage, InboxQuoted, InboxReadAllOutcome,
-    INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT, INBOX_PREVIEW_CHARS, INBOX_READ_RETENTION_DAYS,
-    INBOX_UNREAD_COUNT_CAP,
+    inbox_item_reachable_in_tx, inbox_unread_count_in_tx, inbox_unread_count_within_in_tx,
+    list_inbox_in_tx, list_inbox_within_in_tx, make_preview, mark_inbox_item_read_in_tx,
+    mark_inbox_read_all_in_tx, workspaces_with_expired_inbox_items, InboxChannel, InboxCursor,
+    InboxFilter, InboxItemReadOutcome, InboxItemView, InboxMessage, InboxPage, InboxQuoted,
+    InboxReadAllOutcome, INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT, INBOX_PREVIEW_CHARS,
+    INBOX_READ_RETENTION_DAYS, INBOX_UNREAD_COUNT_CAP,
 };
 pub use interaction::{
     build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,
     build_reaction_payload, channel_pins, channel_reaction_snapshot, delete_message_in_tx,
     edit_message_in_tx, emit_message_edited_in_tx, lock_message_in_tx,
     open_stream_message_for_run_in_tx, open_stream_run_id, opening_stream_props, set_pin_in_tx,
-    set_reaction_in_tx, stream_message_body_in_tx, validate_reaction_emoji, DeletedMessage,
-    EditedFrameRefs, InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage,
-    PinAction, PinDelta, PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid,
-    ReactionSnapshot, StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT,
-    MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
+    set_reaction_in_tx, set_reaction_within_in_tx, stream_message_body_in_tx,
+    validate_reaction_emoji, DeletedMessage, EditedFrameRefs, InteractionMessage,
+    InteractionRefused, LockedMessage, OpenStreamMessage, PinAction, PinDelta, PinnedMessage,
+    ReactionAction, ReactionDelta, ReactionEmojiInvalid, ReactionSnapshot, StreamCloseOutcome,
+    StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV,
+    REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
 };
 pub use member_activity::{
     touch_member_activity_in_tx, ActivityOutcome, ACTIVITY_LOCK_WAIT_SECS,
