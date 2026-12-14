@@ -810,15 +810,25 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
             );
 
             // 상자가 닫히기 전에 맨 위로 돌아가 seq=1 줄이 새 DOM 노드로 다시 그려진다.
-            await page.evaluate(() => {
-              const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
-              if (scroller) scroller.scrollTop = 0;
-            });
-            await page.waitForFunction(
-              () => document.querySelectorAll('[data-testid="timeline-message"][data-seq="1"]').length === 1,
-              null,
-              { timeout: 5_000 }
-            );
+            // 한 번에 scrollTop=0을 넣으면 WebKit에서 가상 목록이 아직 재지 않은 줄 높이를 보정하며 바닥으로 되돌려,
+            // 줄이 한 프레임 보였다가 다시 사라진다. 휠처럼 조금씩 올려 높이가 재어지게 하고, 줄이 나타난 뒤 두 번
+            // 연속 그대로 남아 있을 때(보정이 끝났을 때) 닫는다.
+            await expect
+              .poll(
+                async () => {
+                  await page.evaluate(() => {
+                    const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
+                    if (scroller) scroller.scrollTop = Math.max(0, scroller.scrollTop - 600);
+                  });
+                  await waitForFocusSettle(page);
+                  const sel = '[data-testid="timeline-message"][data-seq="1"]';
+                  if ((await page.locator(sel).count()) !== 1) return false;
+                  await waitForFocusSettle(page);
+                  return (await page.locator(sel).count()) === 1;
+                },
+                { timeout: 15_000, message: `${engine} virtual-remount: seq=1 row stays mounted after scrolling up` }
+              )
+              .toBe(true);
 
             await pressEscapeWhenReady(page);
             await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
