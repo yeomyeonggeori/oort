@@ -1514,7 +1514,7 @@ async fn s12_the_decisions_read_holds_the_settings_row_in_the_mode_it_names() {
         .unwrap();
     assert_eq!(
         nowhere,
-        TeamAiRoles::none_on(),
+        TeamAiRoles::unreadable(),
         "an unreadable row refuses every bundle"
     );
     assert_eq!(nowhere.off_bundles().len(), roles::SWITCHABLE_BUNDLES.len());
