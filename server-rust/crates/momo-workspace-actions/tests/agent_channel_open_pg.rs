@@ -980,6 +980,92 @@ async fn a_proposals_lookalike_check_guards_archived_general_without_blocking_ot
     }
 }
 
+/// ADR-0225 D7 (#6633 · #6594 follow-up): a workspace with no `general` row at all still
+/// refuses a `general` look-alike, and the refusal audit carries `similar_channel_id: null`
+/// (there is no channel to point at) — never a name. A distinct name still passes.
+#[tokio::test]
+#[ignore]
+async fn a_lookalike_of_general_is_refused_with_null_audit_id_when_the_workspace_has_no_general_row(
+) {
+    let p = pools().await;
+    let f = seed(&p).await;
+    let action = momo_agent::actions::action_by_id(momo_agent::actions::ACTION_CHANNEL_CREATE)
+        .expect("channel.create");
+    let none_named_general: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM channel WHERE workspace_id = $1 AND lower(name) = 'general'",
+    )
+    .bind(f.ws)
+    .fetch_one(&p.su)
+    .await
+    .expect("count general rows");
+    assert_eq!(none_named_general, 0, "fixture must have no general row");
+
+    let resolve_outcome = |origin: ArgsOrigin, name: String| {
+        let app = p.app.clone();
+        let ws = f.ws;
+        let agent = f.stray;
+        async move {
+            let mut tx = tenant(&app, ws).await;
+            let outcome = resolve_action_with_origin_in_tx(
+                &mut tx,
+                ws,
+                agent,
+                None,
+                action,
+                &json!({"name": name, "kind": "private"}),
+                0,
+                origin,
+                None,
+                CardAudience::RunChannel,
+                None,
+            )
+            .await
+            .expect("resolve");
+            tx.commit().await.expect("commit");
+            outcome
+        }
+    };
+
+    for origin in [ArgsOrigin::Proposal, ArgsOrigin::Stored] {
+        // (exact `general` has its own, earlier refusal; only look-alikes reach this audit.)
+        for candidate in [
+            "gen\u{435}ral".to_string(),
+            "gen\u{435}r\u{430}l".to_string(),
+        ] {
+            let outcome = resolve_outcome(origin, candidate.clone()).await;
+            assert!(
+                matches!(outcome, Err(ref r) if r.message == CHANNEL_NAME_LOOKALIKE),
+                "origin={origin:?} candidate={candidate:?} must be refused: {outcome:?}"
+            );
+        }
+    }
+    let rows: Vec<(Option<String>, bool)> = sqlx::query_as(
+        "SELECT detail->>'similar_channel_id', detail->'similar_channel_id' = 'null'::jsonb \
+           FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'action.refused' \
+            AND detail->>'reason' = 'channel_name_lookalike'",
+    )
+    .bind(f.ws)
+    .fetch_all(&p.su)
+    .await
+    .expect("read refusal audits");
+    assert_eq!(rows.len(), 4);
+    for (text, is_json_null) in rows {
+        assert!(
+            text.is_none() && is_json_null,
+            "json null, not a name: {text:?}"
+        );
+    }
+
+    // Positive control: an unrelated name passes.
+    let ok = resolve_outcome(
+        ArgsOrigin::Proposal,
+        format!("lounge-{}", Uuid::new_v4().simple()),
+    )
+    .await;
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
 /// A card nobody asked for stands in the owner's DM: it may name only a channel open to the
 /// owner.
 #[tokio::test]

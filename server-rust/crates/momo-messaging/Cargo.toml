@@ -22,6 +22,8 @@ serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
+# #6633: the value-less `momo_metric` event for rejected stored channel icons.
+tracing.workspace = true
 # B1.2 search cursors only. Swift base64-encodes the cursor JSON and swaps the
 # URL-unsafe characters by hand; this is the same alphabet, taken from the
 # workspace's already-pinned crate rather than hand-rolled a second time.
