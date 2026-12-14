@@ -1,6 +1,9 @@
 import 'react-native-url-polyfill/auto';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import React from 'react';
+import {File} from 'expo-file-system';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {
   act,
   cleanup,
@@ -113,6 +116,17 @@ function setup() {
 
 /** 요청 보내는 길의 api 가짜. `sendResults` 는 보내기 시도마다의 결과(`Error` 면 실패, 다 쓰면 마지막 것). */
 function wire(sendResults: (Error | null)[] = [null]) {
+  // 올리기 전 정리(#7346)가 읽을 실제 사진 바이트.
+  new File('file:///cache/ImagePicker/dance.png').write(
+    new Uint8Array(
+      readFileSync(
+        join(
+          __dirname,
+          '../../../packages/momo-core/src/features/attachments/__fixtures__/image-sanitize/clean/photo-clean.png',
+        ),
+      ),
+    ),
+  );
   let sends = 0;
   jest
     .spyOn(api, 'openDirectMessage')
