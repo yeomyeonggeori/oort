@@ -10431,7 +10431,10 @@ paths:
         are judged in PostgreSQL (`mem_read_topics` -> `mem_read_topics_core`)
         before grouping, counting, ordering, and slicing. Per-request DB
         judgment work is bounded; any remainder continues on the next page via
-        an opaque sealed `nextCursor`. Topics with zero visible current items
+        an opaque sealed `nextCursor` (a page may be empty or short while
+        `nextCursor` is still present — keep following it until it is absent).
+        A topic holding more open items than the per-request cap reports the
+        cap value as `itemCount`. Topics with zero visible current items
         or unverifiable name provenance are omitted. Unreadable, empty, and
         nonexistent channels answer the same empty `200 {"topics":[]}` with
         zero hidden/total counts.
@@ -10489,7 +10492,9 @@ paths:
         bounded per-request judgment cap, grouped by channel in first-seen
         order; any remainder beyond the cap continues via an opaque sealed
         `nextCursor` (a page may return an empty `channels` list with
-        `nextCursor` when earlier candidates in a readable channel were hidden).
+        `nextCursor` when earlier candidates in a readable channel were hidden;
+        keep following it until it is absent). A topic holding more open items
+        than the per-request cap reports the cap value as `itemCount`.
         Channels with zero visible topics are absent and zero hidden/total
         counts appear anywhere in the payload or cursor.
       security:
@@ -28745,7 +28750,7 @@ components:
         itemCount:
           type: integer
           minimum: 1
-          description: Count of currently valid, visible items only; zero-item topics are omitted.
+          description: Count of currently valid, visible items only; zero-item topics are omitted. A topic holding more open items than the per-request judgment cap reports the cap value (a ceiling, not an exact count).
         summary:
           type: string
           description: Present only when every summary source item and all its evidence pass; absent otherwise.

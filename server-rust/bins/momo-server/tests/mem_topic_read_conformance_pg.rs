@@ -2983,7 +2983,7 @@ async fn seed_bulk_topics_on_conn(
     delete_creator_msg: bool,
 ) -> Vec<Uuid> {
     assert!(!channels.is_empty());
-    assert!((1..=40).contains(&items_per_topic));
+    assert!((1..=5_000).contains(&items_per_topic));
 
     // One live anchor message per channel (plus one deleted message per channel if needed).
     let mut live_msgs: Vec<Uuid> = Vec::with_capacity(channels.len());
@@ -3109,7 +3109,8 @@ async fn seed_bulk_topics_on_conn(
         sum_channels.push(ch);
         sum_bodies.push(format!("{label} 요약 본문"));
         sum_hashes.push(format!("sum6544-{}", tid.simple()));
-        sum_item_groups.push(t_items);
+        // mem_topic_summary_items_ck allows at most 40 source items.
+        sum_item_groups.push(t_items.iter().take(40).copied().collect());
     }
 
     sqlx::query(
@@ -3839,6 +3840,54 @@ async fn worker_restricted_flag_derived_from_agent_run_row_not_caller() {
         0
     );
 
+    // 3b) #6597 isolated controls: each run has a DIRECT human trigger, `restricted = false`, and exactly ONE
+    //     of the remaining conditions (`parent_run_id` only / `depth` only), so removing that single
+    //     condition from the derivation turns exactly its own control red.
+    let run_parent_only = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run \
+         (id, workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, depth, restricted) \
+         VALUES ($1, $2, $3, $4, $5, $6, 0, false)",
+    )
+    .bind(run_parent_only)
+    .bind(ws)
+    .bind(agent)
+    .bind(dm_alice)
+    .bind(m_dm_a)
+    .bind(run_unrestricted)
+    .execute(&su)
+    .await
+    .expect("parent-only run");
+    let run_depth_only = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run \
+         (id, workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, depth, restricted) \
+         VALUES ($1, $2, $3, $4, $5, NULL, 1, false)",
+    )
+    .bind(run_depth_only)
+    .bind(ws)
+    .bind(agent)
+    .bind(dm_alice)
+    .bind(m_dm_a)
+    .execute(&su)
+    .await
+    .expect("depth-only run");
+    for (name, run) in [
+        ("parent_run_id only", run_parent_only),
+        ("depth only", run_depth_only),
+    ] {
+        assert_eq!(
+            worker_serve_topics_with_raw_flag(&worker, ws, run, 20, false).await,
+            vec![t_dm_a],
+            "negative control B2 ({name}): a single remaining condition must keep the run restricted"
+        );
+        assert_eq!(
+            worker_serve_evidence_with_raw_flag(&worker, ws, run, t_other, None, None, false).await,
+            0,
+            "negative control B2 ({name}) evidence"
+        );
+    }
+
     // 4) Negative control C: agent-authored chained message trigger (`message.run_id = run_unrestricted`,
     //    `parent_run_id = NULL`, `depth = 0`, `restricted = false`) -> NOT direct human trigger!
     let (m_agent_hop, _) = seed_message(&su, ws, dm_alice, agent, "에이전트 연쇄 메시지").await;
@@ -3940,4 +3989,371 @@ async fn worker_restricted_flag_derived_from_agent_run_row_not_caller() {
         );
         tx.rollback().await.unwrap();
     }
+
+    // 7) Sabotage E2/E3 (#6597): remove ONE condition at a time; only its own isolated control may leak.
+    for (cond, run, other_run) in [
+        (
+            "    OR v_parent_run_id IS NOT NULL\n",
+            run_parent_only,
+            run_depth_only,
+        ),
+        (
+            "    OR COALESCE(v_depth, 0) > 0\n",
+            run_depth_only,
+            run_parent_only,
+        ),
+    ] {
+        let sab = serve_topics_def.replace(cond, "");
+        assert_ne!(
+            sab, serve_topics_def,
+            "Sabotage E2/E3 needle must match: {cond}"
+        );
+        let mut tx = su.begin().await.expect("sabotage E2 tx");
+        sqlx::query(&sab)
+            .execute(&mut *tx)
+            .await
+            .expect("apply sabotage E2");
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let leaked: Vec<Uuid> =
+            sqlx::query_scalar("SELECT topic_id FROM mem_serve_topics($1, 20, false)")
+                .bind(run)
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert!(
+            leaked.contains(&t_other),
+            "RED proof E2/E3: dropping {cond:?} must leak through its own isolated control"
+        );
+        let kept: Vec<Uuid> =
+            sqlx::query_scalar("SELECT topic_id FROM mem_serve_topics($1, 20, false)")
+                .bind(other_run)
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert!(
+            !kept.contains(&t_other),
+            "the other isolated control must stay restricted while one condition is removed"
+        );
+        tx.rollback().await.unwrap();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 12. One huge topic: the first topic of a page is also inside the judgment cap, and
+//     paging still delivers every visible topic exactly once (#6597 Acceptance 1)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn single_huge_topic_stays_inside_judgment_cap_and_paging_loses_nothing() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+
+    let ws = seed_workspace(&su).await;
+    let alice = seed_human(&su, ws, "member").await;
+    let ch = seed_channel(&su, ws, "public", None, alice.id).await;
+    join_member(&su, ws, ch, alice.id, "member", None).await;
+
+    let mut seed_conn = su.acquire().await.expect("seed conn");
+    // 3,000 open items in ONE topic (newest) + 5 small topics (older).
+    let huge = seed_bulk_topics_on_conn(
+        &mut seed_conn,
+        ws,
+        &[ch],
+        alice.id,
+        None,
+        1,
+        3_000,
+        100_000,
+        "거대",
+        false,
+    )
+    .await;
+    let small = seed_bulk_topics_on_conn(
+        &mut seed_conn,
+        ws,
+        &[ch],
+        alice.id,
+        None,
+        5,
+        4,
+        1_000,
+        "작은",
+        false,
+    )
+    .await;
+    drop(seed_conn);
+    let mut expected: Vec<Uuid> = huge.clone();
+    expected.extend(small.iter().copied());
+
+    let vis_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("vis_def");
+    let core_def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef('public.mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamptz,uuid,integer)'::regprocedure)",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("core_def");
+    let instrumented = vis_def.replacen(
+        "BEGIN\n  IF v_ws IS NULL",
+        "BEGIN\n  PERFORM pg_catalog.set_config('app.test_vis_calls', (COALESCE(nullif(pg_catalog.current_setting('app.test_vis_calls', true), '')::bigint, 0) + 1)::text, true);\n  IF v_ws IS NULL",
+        1,
+    );
+    assert_ne!(instrumented, vis_def, "instrumentation needle must match");
+
+    // Walk every page inside one rollback tx; return (calls per page, topics in order, first count, ms).
+    async fn walk(
+        su: &PgPool,
+        ws: Uuid,
+        viewer: Uuid,
+        instrumented: &str,
+        sabotaged_core: Option<&str>,
+    ) -> (Vec<i64>, Vec<Uuid>, Vec<i32>, u128) {
+        let mut tx = su.begin().await.expect("walk tx");
+        sqlx::query(instrumented)
+            .execute(&mut *tx)
+            .await
+            .expect("instrument");
+        if let Some(core) = sabotaged_core {
+            sqlx::query(core)
+                .execute(&mut *tx)
+                .await
+                .expect("sabotage core");
+        }
+        for alter in [
+            "ALTER FUNCTION public.mem_topic_item_visible(uuid, uuid, uuid, boolean, boolean) VOLATILE",
+            "ALTER FUNCTION public.mem_read_topics_core(uuid, uuid, uuid, uuid, boolean, timestamptz, uuid, integer) VOLATILE",
+            "ALTER FUNCTION public.mem_read_topics(uuid, uuid, timestamptz, uuid, integer) VOLATILE",
+        ] {
+            sqlx::query(alter).execute(&mut *tx).await.expect("volatile");
+        }
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('app.member_id', $1, true)")
+            .bind(viewer.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let (mut calls, mut topics, mut counts) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut at, mut id): (Option<chrono::DateTime<chrono::Utc>>, Option<Uuid>) = (None, None);
+        let started = std::time::Instant::now();
+        for _ in 0..40 {
+            sqlx::query("SELECT set_config('app.test_vis_calls', '0', true)")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let rows = sqlx::query(
+                "SELECT topic_id, item_count, next_before_at, next_before_id \
+                   FROM mem_read_topics(NULL, NULL, $1, $2, 20)",
+            )
+            .bind(at)
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await
+            .expect("page");
+            calls.push(
+                sqlx::query_scalar("SELECT current_setting('app.test_vis_calls', true)::bigint")
+                    .fetch_one(&mut *tx)
+                    .await
+                    .unwrap(),
+            );
+            let mut next: (Option<chrono::DateTime<chrono::Utc>>, Option<Uuid>) = (None, None);
+            for r in &rows {
+                if let Some(t) = r.get::<Option<Uuid>, _>("topic_id") {
+                    topics.push(t);
+                    counts.push(r.get::<i32, _>("item_count"));
+                }
+                next = (r.get("next_before_at"), r.get("next_before_id"));
+            }
+            if next.0.is_none() {
+                break;
+            }
+            (at, id) = next;
+        }
+        let ms = started.elapsed().as_millis();
+        tx.rollback().await.unwrap();
+        (calls, topics, counts, ms)
+    }
+
+    let (calls, topics, counts, ms) = walk(&su, ws, alice.id, &instrumented, None).await;
+    assert!(
+        calls.iter().all(|&c| c <= 300),
+        "every page must stay inside the 300-judgment cap even when one topic holds 3,000 items: {calls:?}"
+    );
+    let mut sorted = topics.clone();
+    sorted.sort();
+    let mut want = expected.clone();
+    want.sort();
+    assert_eq!(
+        sorted, want,
+        "paging to the end yields every visible topic exactly once"
+    );
+    assert_eq!(
+        topics[0], huge[0],
+        "the huge topic is the newest and comes first"
+    );
+    assert_eq!(
+        counts[0], 300,
+        "a topic beyond the cap reports the cap constant, never a count that mixes in hidden items"
+    );
+    assert!(
+        counts[1..].iter().all(|&c| c == 4),
+        "small topics keep their exact counts"
+    );
+
+    // Sabotage G (rollback): remove the count-loop exit -> the first page judges all 3,000 items.
+    let needle = "IF v_judgments >= v_judgment_cap THEN\n          v_count_truncated := true;\n          EXIT;\n        END IF;";
+    assert!(
+        core_def.contains(needle),
+        "Sabotage G needle must match core_def"
+    );
+    let sab_core = core_def.replace(needle, "NULL;");
+    let (calls_unc, _, _, ms_unc) = walk(&su, ws, alice.id, &instrumented, Some(&sab_core)).await;
+    assert!(
+        calls_unc[0] > 2_000,
+        "RED proof G: without the count exit the first page judges the whole topic (got {})",
+        calls_unc[0]
+    );
+    eprintln!(
+        "[#6597 bench] huge=3000 items + 5x4 small | capped pages={} calls={:?} total_ms={} | \
+         sabotage_G_uncapped first_page_calls={} total_ms={}",
+        calls.len(),
+        calls,
+        ms,
+        calls_unc[0],
+        ms_unc
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 13. Runtime roles cannot move the restriction columns of an existing run (#6597 Acceptance 4)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn runtime_role_cannot_loosen_agent_run_restriction_columns() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+
+    let ws = seed_workspace(&su).await;
+    let alice = seed_human(&su, ws, "member").await;
+    let agent = seed_agent(&su, ws, alice.id).await;
+    let dm = seed_channel(&su, ws, "dm", None, alice.id).await;
+    join_member(&su, ws, dm, alice.id, "member", None).await;
+    join_member(&su, ws, dm, agent, "member", None).await;
+    let (m1, _) = seed_message(&su, ws, dm, alice.id, "직접 호출").await;
+    let parent = seed_run(&su, ws, agent, dm, Some(m1)).await;
+    let run = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run \
+         (id, workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, depth, restricted) \
+         VALUES ($1, $2, $3, $4, $5, $6, 1, true)",
+    )
+    .bind(run)
+    .bind(ws)
+    .bind(agent)
+    .bind(dm)
+    .bind(m1)
+    .bind(parent)
+    .execute(&su)
+    .await
+    .expect("restricted child run");
+
+    async fn app_update(app: &PgPool, ws: Uuid, sql: &str, run: Uuid) -> Result<u64, sqlx::Error> {
+        let mut tx = app.begin().await?;
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(ws.to_string())
+            .execute(&mut *tx)
+            .await?;
+        let r = sqlx::query(sql).bind(run).execute(&mut *tx).await;
+        match r {
+            Ok(done) => {
+                tx.commit().await?;
+                Ok(done.rows_affected())
+            }
+            Err(e) => {
+                tx.rollback().await?;
+                Err(e)
+            }
+        }
+    }
+
+    // Negative controls: every loosening of a restriction column is refused for the runtime role.
+    for sql in [
+        "UPDATE agent_run SET restricted = false WHERE id = $1",
+        "UPDATE agent_run SET parent_run_id = NULL WHERE id = $1",
+        "UPDATE agent_run SET depth = 0 WHERE id = $1",
+        "UPDATE agent_run SET trigger_message_id = NULL WHERE id = $1",
+    ] {
+        let err = app_update(&app, ws, sql, run).await.expect_err(sql);
+        let code = err
+            .as_database_error()
+            .and_then(|d| d.code().map(|c| c.to_string()));
+        assert_eq!(
+            code.as_deref(),
+            Some("42501"),
+            "{sql} must be refused with 42501, got {err}"
+        );
+    }
+
+    // Positive control: the runtime role still updates an ordinary column of the same row.
+    let n = app_update(
+        &app,
+        ws,
+        "UPDATE agent_run SET step_count = step_count WHERE id = $1",
+        run,
+    )
+    .await
+    .expect("ordinary column update must stay allowed");
+    assert_eq!(n, 1, "positive control: ordinary update touches the row");
+
+    // Positive control: the owner path (superuser) keeps its ability to change the columns.
+    sqlx::query("UPDATE agent_run SET restricted = false WHERE id = $1")
+        .bind(run)
+        .execute(&su)
+        .await
+        .expect("owner path stays open");
+
+    // Sabotage H (rollback): without the trigger the runtime role can loosen the flag.
+    sqlx::query("UPDATE agent_run SET restricted = true WHERE id = $1")
+        .bind(run)
+        .execute(&su)
+        .await
+        .unwrap();
+    let mut tx = su.begin().await.unwrap();
+    sqlx::query("DROP TRIGGER agent_run_restricted_guard_trg ON agent_run")
+        .execute(&mut *tx)
+        .await
+        .expect("drop trigger in rollback tx");
+    sqlx::query("SET LOCAL ROLE momo_app")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+        .bind(ws.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let loosened = sqlx::query("UPDATE agent_run SET restricted = false WHERE id = $1")
+        .bind(run)
+        .execute(&mut *tx)
+        .await
+        .expect("RED proof H: without the trigger the update goes through")
+        .rows_affected();
+    assert_eq!(loosened, 1);
+    tx.rollback().await.unwrap();
 }
