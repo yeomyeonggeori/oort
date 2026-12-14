@@ -246,7 +246,7 @@ function AgentNowLine({
           hasDetail
             ? handle.length > 3
               ? keepHandle
-                ? cn("agent-now-handle shrink-4", keepHandleExpandClass)
+                ? cn("shrink-4", keepHandleExpandClass)
                 : "agent-now-handle max-w-1/5 shrink-4 agent-now-handle-collapse"
               : cn("shrink-0 whitespace-nowrap", collapseHandle && "agent-now-handle-collapse")
             : "min-w-0"

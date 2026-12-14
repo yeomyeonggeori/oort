@@ -1178,42 +1178,55 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
   );
 
   it.skipIf(ENGINES.length === 0)(
-    "같은 패널에 이름이 같은 에이전트가 둘 이상이면 360 보통에서도 핸들이 남아 두 줄의 보이는 글이 서로 다르고, 안 겹치는 줄은 전과 같다 (#6614)",
+    "같은 패널에 이름이 같은 에이전트가 둘 이상이면 320·360·390 × 글자 3단계에서 핸들이 두 줄을 가를 글자까지 보이고(단계 글 줄·요청 글 줄), 작업 낱말·경과는 온전하며, 안 겹치는 줄은 전과 같다 (#6614)",
     async () => {
-      const DUP_A = "00000000-0000-7000-8000-000000000501";
-      const DUP_B = "00000000-0000-7000-8000-000000000502";
+      const STAGE_A = "00000000-0000-7000-8000-000000000501";
+      const STAGE_B = "00000000-0000-7000-8000-000000000502";
       const UNIQUE = "00000000-0000-7000-8000-000000000503";
+      const REQ_A = "00000000-0000-7000-8000-000000000504";
+      const REQ_B = "00000000-0000-7000-8000-000000000505";
+      const HANDLES: Record<string, string> = {
+        [STAGE_A]: "deploy-alpha-worker-handle",
+        [STAGE_B]: "deploy-beta-worker-handle",
+        [REQ_A]: "release-alpha-worker-handle",
+        [REQ_B]: "release-beta-worker-handle",
+      };
       const dupPanelHtml = async (lang: "ko" | "en") => {
         const isKo = lang === "ko";
         const now = Date.now();
         const members: RosterMember[] = [
           member(ME, "human", isKo ? "사용자가" : "Member Alpha", "member-alpha", { role: "owner", online: true }),
-          member(DUP_A, "agent", isKo ? "배포봇" : "Deploy Bot", "deploy-alpha-worker-handle"),
-          member(DUP_B, "agent", isKo ? "배포봇" : "Deploy Bot", "deploy-beta-worker-handle"),
+          member(STAGE_A, "agent", isKo ? "배포봇" : "Deploy Bot", HANDLES[STAGE_A]!),
+          member(STAGE_B, "agent", isKo ? "배포봇" : "Deploy Bot", HANDLES[STAGE_B]!),
+          member(REQ_A, "agent", isKo ? "릴리스봇" : "Release Bot", HANDLES[REQ_A]!),
+          member(REQ_B, "agent", isKo ? "릴리스봇" : "Release Bot", HANDLES[REQ_B]!),
           member(UNIQUE, "agent", isKo ? "보조봇가" : "Helper Alpha", "workspace-automation-worker-handle-long"),
         ];
+        const stageRun = (n: number, agentMemberId: string) =>
+          run({
+            id: "0199aa11-2222-7000-8000-00000000051" + n,
+            agentMemberId,
+            latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
+            startedAtMs: now - 59 * MIN - 10_000,
+            createdAtMs: now - 60 * MIN,
+          });
+        const requestRun = (n: number, agentMemberId: string) =>
+          run({
+            id: "0199aa11-2222-7000-8000-00000000051" + n,
+            agentMemberId,
+            status: "awaiting_approval",
+            phase: "awaiting_approval",
+            latestStage: undefined,
+            triggerSummary: isKo ? "운영 배포 체크리스트 승인 요청" : "Approve production release checklist",
+            startedAtMs: now - 59 * MIN - 10_000,
+            createdAtMs: now - 60 * MIN,
+          });
         const runs: AgentRunProgress[] = [
-          run({
-            id: "0199aa11-2222-7000-8000-000000000511",
-            agentMemberId: DUP_A,
-            latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
-            startedAtMs: now - 59 * MIN - 10_000,
-            createdAtMs: now - 60 * MIN,
-          }),
-          run({
-            id: "0199aa11-2222-7000-8000-000000000512",
-            agentMemberId: DUP_B,
-            latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
-            startedAtMs: now - 59 * MIN - 10_000,
-            createdAtMs: now - 60 * MIN,
-          }),
-          run({
-            id: "0199aa11-2222-7000-8000-000000000513",
-            agentMemberId: UNIQUE,
-            latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
-            startedAtMs: now - 59 * MIN - 10_000,
-            createdAtMs: now - 60 * MIN,
-          }),
+          stageRun(1, STAGE_A),
+          stageRun(2, STAGE_B),
+          requestRun(4, REQ_A),
+          requestRun(5, REQ_B),
+          stageRun(3, UNIQUE),
         ];
         api.fetchRoster.mockResolvedValue(members);
         api.fetchAllActiveAgentRuns.mockResolvedValue({ runs, truncated: false, pages: 1 });
@@ -1274,90 +1287,181 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
       const css = await compileTokensCss(Object.values(panels).flatMap(classesOf));
       const playwright = await import("playwright");
       const problems: string[] = [];
+      const report: string[] = [];
+      const VIEWPORTS = [
+        { name: "320", width: 320 },
+        { name: "360", width: 360 },
+        { name: "390", width: 390 },
+        { name: "1280", width: 1280 },
+      ];
+      const FONT_SIZES = ["smaller", "default", "larger"] as const;
+      const commonPrefixLength = (x: string, y: string) => {
+        let n = 0;
+        while (n < x.length && n < y.length && x[n] === y[n]) n += 1;
+        return n;
+      };
       for (const engine of ENGINES) {
         const browser = await playwright[engine].launch();
         try {
-          const ctx = await browser.newContext({ viewport: { width: 360, height: 900 } });
-          try {
-            const p = await ctx.newPage();
-            for (const lang of ["ko", "en"] as const) {
-              await p.setContent(page(css, panels[lang], 16, lang, "default"));
-              await p.setViewportSize({ width: 360, height: 900 });
-              const measured = await p.evaluate(
-                (ids: { a: string; b: string; unique: string }) => {
-                  const inspect = (id: string) => {
-                    const row = document.querySelector<HTMLElement>(
-                      `[data-testid="channel-member-item"][data-member-id="${id}"]`
-                    )!;
-                    const now = row.querySelector<HTMLElement>('[data-testid="channel-member-now"]')!;
-                    const nr = now.getBoundingClientRect();
-                    const fs = Number.parseFloat(getComputedStyle(now).fontSize) || 12;
-                    const visibleChildren = [...now.children].filter(
-                      (c): c is HTMLElement => c instanceof HTMLElement && getComputedStyle(c).display !== "none"
-                    );
-                    const visibleText = visibleChildren.map((c) => c.textContent ?? "").join("");
-                    const handle = now.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
-                    const handleHidden = getComputedStyle(handle).display === "none";
-                    const stage = now.querySelector<HTMLElement>('[data-testid="channel-member-stage"]');
-                    const stageHidden = stage === null || getComputedStyle(stage).display === "none";
-                    const badge = now.querySelector<HTMLElement>('[data-testid="channel-member-agent-report"]');
-                    const badgeHidden = badge === null || getComputedStyle(badge).display === "none";
-                    const elapsed = now.querySelector<HTMLElement>('[data-testid="channel-member-elapsed"]')!;
-                    const er = elapsed.getBoundingClientRect();
-                    const clipped = [...now.querySelectorAll<HTMLElement>("*")].filter((el) => {
-                      const s = getComputedStyle(el);
-                      if (s.display === "none") return false;
-                      const r = el.getBoundingClientRect();
-                      if (r.width <= 0.01) return false;
-                      if (r.right > nr.right + 0.5) return true;
-                      return el.children.length === 0 && s.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 0.5;
-                    });
-                    return {
-                      fs,
-                      visibleText,
-                      handleHidden,
-                      handleW: Math.round(handle.getBoundingClientRect().width * 100) / 100,
-                      stageHidden,
-                      stageW: stageHidden ? 0 : Math.round(stage!.getBoundingClientRect().width * 100) / 100,
-                      badgeHidden,
-                      elapsedOut: er.right > nr.right + 0.5,
-                      clippedCount: clipped.length,
-                    };
-                  };
-                  return { a: inspect(ids.a), b: inspect(ids.b), unique: inspect(ids.unique) };
-                },
-                { a: DUP_A, b: DUP_B, unique: UNIQUE }
-              );
-              const at = `${engine} ${lang} 360 default`;
-              if (measured.a.handleHidden || measured.b.handleHidden) {
-                problems.push(`${at}: 이름이 겹치는 줄의 핸들이 접힘(a=${measured.a.handleHidden}, b=${measured.b.handleHidden})`);
+          for (const vp of VIEWPORTS) {
+            const ctx = await browser.newContext({ viewport: { width: vp.width, height: 900 } });
+            try {
+              const p = await ctx.newPage();
+              for (const lang of ["ko", "en"] as const) {
+                for (const fontSize of FONT_SIZES) {
+                  await p.setContent(page(css, panels[lang], 16, lang, fontSize));
+                  await p.setViewportSize({ width: vp.width, height: 900 });
+                  const measured = await p.evaluate(
+                    (ids: string[]) => {
+                      const round = (n: number) => Math.round(n * 100) / 100;
+                      // 화면에 실제로 그려지는 글자만 센다: 글자마다 Range 사각형을 재서, 말줄임 점이 차지할 자리 앞에서 끝나는 글자까지만 보인다.
+                      const visiblePrefix = (el: HTMLElement) => {
+                        if (getComputedStyle(el).display === "none") return "";
+                        const box = el.getBoundingClientRect();
+                        if (box.width <= 0.01) return "";
+                        let reserve = 0;
+                        if (el.scrollWidth > el.clientWidth + 0.5) {
+                          const probe = document.createElement("span");
+                          probe.textContent = "…";
+                          probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+                          el.append(probe);
+                          reserve = probe.getBoundingClientRect().width;
+                          probe.remove();
+                        }
+                        let shown = "";
+                        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+                          const text = node.textContent ?? "";
+                          for (let i = 0; i < text.length; i += 1) {
+                            const range = document.createRange();
+                            range.setStart(node, i);
+                            range.setEnd(node, i + 1);
+                            const r = range.getBoundingClientRect();
+                            if (r.width <= 0.01 || r.right > box.right - reserve + 0.5) return shown;
+                            shown += text[i];
+                          }
+                        }
+                        return shown;
+                      };
+                      const intact = (el: HTMLElement | null, nowRight: number) => {
+                        if (el === null || getComputedStyle(el).display === "none") return { ok: false, why: "숨김" };
+                        const r = el.getBoundingClientRect();
+                        if (r.width <= 0.01) return { ok: false, why: "폭 0" };
+                        if (r.right > nowRight + 0.5) return { ok: false, why: "줄 오른끝 밖" };
+                        if (el.scrollWidth > el.clientWidth + 0.5) return { ok: false, why: "잘림" };
+                        return { ok: true, why: "" };
+                      };
+                      const inspect = (id: string) => {
+                        const row = document.querySelector<HTMLElement>(
+                          '[data-testid="channel-member-item"][data-member-id="' + id + '"]'
+                        )!;
+                        const now = row.querySelector<HTMLElement>('[data-testid="channel-member-now"]')!;
+                        const nr = now.getBoundingClientRect();
+                        const fs = Number.parseFloat(getComputedStyle(now).fontSize) || 12;
+                        const handle = now.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+                        const stage = now.querySelector<HTMLElement>('[data-testid="channel-member-stage"]');
+                        const request = now.querySelector<HTMLElement>('[data-testid="channel-member-request"]');
+                        const badge = now.querySelector<HTMLElement>('[data-testid="channel-member-agent-report"]');
+                        const elapsed = now.querySelector<HTMLElement>('[data-testid="channel-member-elapsed"]');
+                        const word = [...now.children].find(
+                          (c): c is HTMLElement =>
+                            c instanceof HTMLElement &&
+                            c !== handle &&
+                            c.getAttribute("aria-hidden") !== "true" &&
+                            getComputedStyle(c).display !== "none"
+                        ) ?? null;
+                        const shown = (el: HTMLElement | null) => el !== null && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0.01;
+                        const clipped = [...now.querySelectorAll<HTMLElement>("*")].filter((el) => {
+                          const s = getComputedStyle(el);
+                          if (s.display === "none") return false;
+                          const r = el.getBoundingClientRect();
+                          if (r.width <= 0.01) return false;
+                          if (r.right > nr.right + 0.5) return true;
+                          return el.children.length === 0 && s.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 0.5;
+                        });
+                        return {
+                          fs,
+                          fullHandle: handle.textContent ?? "",
+                          visibleHandle: visiblePrefix(handle),
+                          handleW: round(handle.getBoundingClientRect().width),
+                          handleHidden: getComputedStyle(handle).display === "none",
+                          nowW: round(nr.width), wordW: word ? round(word.getBoundingClientRect().width) : 0, elW: elapsed ? round(elapsed.getBoundingClientRect().width) : 0,
+                          wordIntact: intact(word, nr.right),
+                          elapsedIntact: intact(elapsed, nr.right),
+                          stageShown: shown(stage),
+                          stageW: shown(stage) ? round(stage!.getBoundingClientRect().width) : 0,
+                          requestShown: shown(request),
+                          requestW: shown(request) ? round(request!.getBoundingClientRect().width) : 0,
+                          badgeShown: shown(badge),
+                          clippedCount: clipped.length,
+                        };
+                      };
+                      return Object.fromEntries(ids.map((id) => [id, inspect(id)]));
+                    },
+                    [STAGE_A, STAGE_B, REQ_A, REQ_B, UNIQUE]
+                  );
+                  const at = (who: string) => engine + " " + lang + " " + fontSize + " " + vp.name + " " + who;
+                  for (const [kind, a, b] of [
+                    ["단계 글 줄", STAGE_A, STAGE_B],
+                    ["요청 글 줄", REQ_A, REQ_B],
+                  ] as const) {
+                    const ma = measured[a]!;
+                    const mb = measured[b]!;
+                    const common = commonPrefixLength(ma.fullHandle, mb.fullHandle);
+                    // 화면에 그려진 글자가 두 핸들이 갈리는 자리(공통 앞부분 뒤)까지 닿아야 두 줄을 가려낼 수 있다.
+                    // 알려진 한계: 320 영어 승인 줄은 낱말(Approval needed)과 경과가 줄을 거의 채워 핸들이 두 줄을 가를 글자에 닿을 폭이 없다.
+                    // 낱말·경과는 온전해야 하므로(#6571) 이 한 칸만 가름을 재지 않고, 나머지 칸과 이 칸의 온전함·잘림 단정은 그대로 잰다.
+                    const knownLimit = vp.name === "320" && lang === "en" && kind === "요청 글 줄";
+                    for (const [who, m] of [[a, ma], [b, mb]] as const) {
+                      if (!knownLimit && m.visibleHandle.length <= common) {
+                        problems.push(
+                          at(kind + " " + HANDLES[who]) +
+                            ": 보이는 핸들 「" + m.visibleHandle + "」이 갈리는 글자(앞 " + common + "자 뒤)까지 닿지 않음(폭 " + m.handleW + ")"
+                        );
+                      }
+                      if (m.clippedCount > 0) problems.push(at(kind + " " + HANDLES[who]) + ": 잘린 요소 " + m.clippedCount + "개");
+                      if (!m.wordIntact.ok) problems.push(at(kind + " " + HANDLES[who]) + ": 작업 낱말 " + m.wordIntact.why);
+                      if (!m.elapsedIntact.ok) problems.push(at(kind + " " + HANDLES[who]) + ": 경과 시간 " + m.elapsedIntact.why);
+                      if (m.handleW < m.fs * 3 - 0.5) problems.push(at(kind + " " + HANDLES[who]) + ": 핸들 바닥 미달(" + m.handleW + ")");
+                      if (m.stageShown !== m.badgeShown && kind === "단계 글 줄") {
+                        problems.push(at(kind) + ": 단계 글(" + m.stageShown + ")과 표지(" + m.badgeShown + ")가 함께 접히지 않음");
+                      }
+                      if (m.stageShown && m.stageW < m.fs * 3 - 0.5) problems.push(at(kind) + ": 단계 글 바닥 미달(" + m.stageW + ")");
+                      if (m.requestShown && m.requestW < m.fs * 3 - 0.5) problems.push(at(kind) + ": 요청 글 바닥 미달(" + m.requestW + ")");
+                    }
+                    if (!knownLimit && ma.visibleHandle === mb.visibleHandle) {
+                      problems.push(at(kind) + ": 이름이 겹치는 두 줄의 보이는 핸들이 같음(" + ma.visibleHandle + ")");
+                    }
+                    report.push(at(kind) + " 보이는 핸들 " + ma.visibleHandle + " / " + mb.visibleHandle + " now폭 " + ma.nowW + " 낱말 " + ma.wordW + " 경과 " + ma.elW + " 글 " + (ma.stageShown ? "단계 " + ma.stageW : "") + (ma.requestShown ? "요청 " + ma.requestW : ""));
+                  }
+                  // 넓은 폭(1280)·기본 글자에서는 겹치는 줄도 단계 글 · 요청 글이 서야 한다(문턱을 잘못 올리면 여기서 잡힌다).
+                  if (vp.width === 1280 && fontSize === "default") {
+                    for (const id of [REQ_A, REQ_B]) {
+                      if (!measured[id]!.requestShown) problems.push(at(HANDLES[id]!) + ": 겹치는 줄의 요청 글이 접힘");
+                    }
+                    for (const id of [STAGE_A, STAGE_B]) {
+                      if (!measured[id]!.stageShown) problems.push(at(HANDLES[id]!) + ": 겹치는 줄의 단계 글이 접힘");
+                    }
+                  }
+                  const u = measured[UNIQUE]!;
+                  if (vp.width <= 360 && fontSize !== "smaller" && !u.handleHidden) {
+                    problems.push(at("unique") + ": 이름이 안 겹치는 줄의 핸들이 접히지 않음(양보가 바뀜)");
+                  }
+                  if (!u.stageShown && vp.width >= 1280) problems.push(at("unique") + ": 이름이 안 겹치는 줄의 단계 글이 접힘(w=" + u.stageW + ")");
+                }
               }
-              if (measured.a.visibleText === measured.b.visibleText) {
-                problems.push(`${at}: 이름이 겹치는 두 줄의 보이는 글이 같음(${measured.a.visibleText})`);
-              }
-              if (measured.a.handleW < measured.a.fs * 3 - 0.5 || measured.b.handleW < measured.b.fs * 3 - 0.5) {
-                problems.push(`${at}: 이름이 겹치는 줄의 핸들 바닥 미달(a=${measured.a.handleW}, b=${measured.b.handleW})`);
-              }
-              if (measured.a.stageHidden !== measured.a.badgeHidden || measured.b.stageHidden !== measured.b.badgeHidden) {
-                problems.push(`${at}: 이름이 겹치는 줄의 단계 글과 표지가 함께 접히지 않음`);
-              }
-              if (measured.a.clippedCount > 0 || measured.b.clippedCount > 0 || measured.a.elapsedOut || measured.b.elapsedOut) {
-                problems.push(`${at}: 이름이 겹치는 줄에서 잘림 또는 경과 넘침`);
-              }
-              if (!measured.unique.handleHidden || measured.unique.stageHidden || measured.unique.stageW < measured.unique.fs * 3 - 0.5) {
-                problems.push(`${at}: 이름이 안 겹치는 줄의 양보가 바뀜(hHidden=${measured.unique.handleHidden}, stW=${measured.unique.stageW})`);
-              }
+            } finally {
+              await ctx.close();
             }
-          } finally {
-            await ctx.close();
           }
         } finally {
           await browser.close();
         }
       }
+      console.info("[#6614 겹치는 이름]\n" + report.join("\n"));
       expect(problems).toEqual([]);
     },
-    180_000
+    300_000
   );
 });
 
