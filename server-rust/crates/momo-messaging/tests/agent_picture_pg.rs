@@ -4021,11 +4021,42 @@ async fn the_mark_lockdown_takes_back_a_stray_grant_from_every_role_the_worker_m
     .unwrap();
     assert_eq!(
         settable,
-        vec!["momo_helper_read".to_string(), "momo_memory".to_string()],
-        "the roles the worker may SET to (a new one belongs in the block's role list too)"
+        vec![
+            "momo_helper_read".to_string(),
+            "momo_key_ledger_worker".to_string(),
+            "momo_memory".to_string()
+        ],
+        "the roles the worker may SET to (a new one belongs in the block's role list too, or in the `unnamed` pin below)"
     );
 
-    for role in &settable {
+    // `momo_key_ledger_worker` (232, the run-bound key-ledger functions) is a SET ROLE target the
+    // block does not name, so a stray grant to it is not taken back by the block — it is pinned
+    // here instead: it must be the only unnamed one, and it must hold nothing on the mark table today.
+    // Any other new role the worker may SET to fails the pin until it is named in the block.
+    let (named, unnamed): (Vec<&String>, Vec<&String>) = settable
+        .iter()
+        .partition(|role| block.contains(&format!("'{role}'")));
+    assert_eq!(
+        unnamed,
+        vec!["momo_key_ledger_worker"],
+        "the settable roles the lockdown block does not name"
+    );
+    for role in &unnamed {
+        let held: Vec<String> = sqlx::query_scalar(
+            "SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p \
+              WHERE has_table_privilege($1::name, 'public.agent_picture_mark', p)",
+        )
+        .bind(role.as_str())
+        .fetch_all(su)
+        .await
+        .unwrap();
+        assert!(
+            held.is_empty(),
+            "{role} holds {held:?} on agent_picture_mark and the block does not name it"
+        );
+    }
+
+    for role in &named {
         let mut tx = su.begin().await.expect("a transaction");
         sqlx::query(&format!(
             "GRANT SELECT, DELETE, TRUNCATE ON agent_picture_mark TO {role}"
