@@ -269,6 +269,11 @@ async function buildHarnessJs(): Promise<string> {
   return js;
 }
 
+// 점을 끝 흐림 띠에 놓으려고 그릇 폭을 줄일 때 쓰는 4px 간격 폭 사다리 — 런타임에 .style 을 쓰지 않고 클래스만 바꾼다.
+const FRAME_WIDTH_LADDER_CSS = Array.from({ length: 131 }, (_, i) => 200 + i * 4)
+  .map((n) => `#frame-en-320.fw-${n} { width: ${n}px; }`)
+  .join("\n");
+
 function pageHtml(css: string, scheme: "light" | "dark", mode: "full" | "touch"): string {
   return `<!doctype html><html lang="ko" data-theme="${scheme}"><head><meta charset="utf-8"><style>${css}
 html, body { margin: 0; padding: 0; }
@@ -276,6 +281,7 @@ html, body { margin: 0; padding: 0; }
 #frame-320, #frame-en-320, #frame-ko-320-end, #frame-en-320-models, #frame-ko-320-click, #frame-en-320-click { width: 320px; max-width: 100%; }
 #frame-320.wide { width: 720px; }
 #frame-wide { width: 720px; max-width: 100%; }
+${FRAME_WIDTH_LADDER_CSS}
 </style></head><body class="bg-surface text-ink"><div id="root" data-mode="${mode}"></div></body></html>`;
 }
 
@@ -808,7 +814,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   // 스크롤은 점을 오른쪽으로 보낼 수 없으므로 그릇 폭을 줄여 점 오른쪽을 stripRight-20에 놓는다.
                   const targetScroll = Math.max(0, Math.min(max, Math.round(dotEndContent - (sr.width - 20))));
                   const frame = document.getElementById("frame-en-320")!;
-                  if (targetScroll === 0) frame.style.width = `${Math.round(dotEndContent + 20)}px`;
+                  if (targetScroll === 0) frame.classList.add(`fw-${Math.min(720, Math.max(200, Math.round((dotEndContent + 20) / 4) * 4))}`);
                   strip.scrollLeft = targetScroll;
                   strip.dispatchEvent(new Event("scroll"));
                   return { targetScroll, max };
@@ -865,7 +871,8 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   const strip = document
                     .getElementById("frame-en-320")!
                     .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
-                  document.getElementById("frame-en-320")!.style.width = "";
+                  const frameEl = document.getElementById("frame-en-320")!;
+                  for (const c of [...frameEl.classList]) if (c.startsWith("fw-")) frameEl.classList.remove(c);
                   strip.scrollLeft = 0;
                   strip.dispatchEvent(new Event("scroll"));
                 });
