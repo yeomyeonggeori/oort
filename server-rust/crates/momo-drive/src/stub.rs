@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures::StreamExt;
+use ring::digest::{Context as DigestContext, SHA256};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -62,6 +63,7 @@ struct StoredObject {
     name: String,
     mime: String,
     bytes: Vec<u8>,
+    sha256: [u8; 32],
 }
 
 /// In-memory archive keyed by capability token.
@@ -155,6 +157,7 @@ impl DriveArchive for StubDriveArchive {
             name: object.name.clone(),
             mime: object.mime.clone(),
             size_bytes: object.bytes.len() as i64,
+            sha256: Some(object.sha256),
         })
     }
 
@@ -227,13 +230,18 @@ impl DriveArchive for StubDriveArchive {
 
         // 3. The body, refused at the first byte too many.
         let mut length = ReceivedLength::new(pending.size_bytes);
+        let mut hasher = DigestContext::new(&SHA256);
         let mut bytes = Vec::new();
         while let Some(chunk) = body.next().await {
             let chunk = chunk.map_err(|_| interrupted_upload())?;
             length.add(chunk.len())?;
+            hasher.update(&chunk);
             bytes.extend_from_slice(&chunk);
         }
         length.finish()?;
+        let digest = hasher.finish();
+        let mut sha256 = [0u8; 32];
+        sha256.copy_from_slice(digest.as_ref());
 
         // 4. Checked again — a concurrent PUT may have spent it, or it may have
         // expired while the body arrived — then spent in the same critical
@@ -250,6 +258,7 @@ impl DriveArchive for StubDriveArchive {
                 name: pending.name,
                 mime: pending.mime,
                 bytes,
+                sha256,
             },
         );
         Ok(())
@@ -823,5 +832,40 @@ mod tests {
             .await
             .expect("content");
         assert_eq!(collect(content).await, b"fast!");
+    }
+
+    #[tokio::test]
+    async fn stub_sha256_matches_stored_bytes_across_multiple_chunks() {
+        let archive = StubDriveArchive::new("http://127.0.0.1:9");
+        let parts = [b"chunk-one-".as_slice(), b"chunk-two-", b"tail!"];
+        let full: Vec<u8> = parts.concat();
+        let session = archive
+            .create_resumable_upload(Uuid::nil(), "multi.txt", "text/plain", full.len() as i64)
+            .await
+            .expect("session");
+        let token = session.upload_url.rsplit('/').next().expect("token");
+        let stream = futures::stream::iter(
+            parts
+                .into_iter()
+                .map(|p| Ok::<_, std::io::Error>(Bytes::copy_from_slice(p))),
+        )
+        .boxed();
+        archive
+            .accept_stub_upload(token, Some("text/plain"), Some(full.len() as u64), stream)
+            .await
+            .expect("upload");
+        let meta = archive
+            .file_metadata(&session.drive_file_id)
+            .await
+            .expect("meta");
+        let stored = collect(
+            archive
+                .file_content(&session.drive_file_id, 1024)
+                .await
+                .expect("content"),
+        )
+        .await;
+        assert_eq!(stored, full);
+        assert_eq!(meta.sha256, Some(crate::sha256_bytes(&stored)));
     }
 }

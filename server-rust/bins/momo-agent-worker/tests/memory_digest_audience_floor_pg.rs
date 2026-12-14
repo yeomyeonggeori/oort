@@ -215,6 +215,8 @@ async fn seed(su: &PgPool) -> Fx {
     .execute(su)
     .await
     .expect("agent");
+    // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
     let room = new_channel(su, ws, "private", &[alice, bob, agent]).await;
     let plain = new_channel(su, ws, "private", &[alice, bob, agent]).await;
     let other = new_channel(su, ws, "public", &[alice, agent]).await;
