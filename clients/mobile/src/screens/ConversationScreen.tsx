@@ -23,7 +23,7 @@ import {
   memberFor,
   memberNameParts,
 } from '@momo/core/features/workspace/directory';
-import {UNKNOWN_AGENT_NAME} from '@momo/core/features/agents/turnCopy';
+import {unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {normalizeChannelTopic} from '@momo/core/features/channels/model';
@@ -2391,7 +2391,7 @@ export default function ConversationScreen({
     () =>
       activityRail(
         railTurns,
-        memberId => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
+        memberId => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
         evalNowMs,
         {formatMessage},
       ),

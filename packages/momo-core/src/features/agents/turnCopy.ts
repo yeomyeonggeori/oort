@@ -2,7 +2,7 @@ import type { MessageService } from "../../i18n/types";
 import { requestWord, runPhaseDetail, runPhaseLabel } from "./runPhase";
 import type { AgentLiveness } from "../../lib/api";
 import { particleFor, takesFinalForm } from "../../lib/koreanParticle";
-import { isUncollected, queuedWaitCopy, UNCOLLECTED_WORD } from "./runWaiting";
+import { isUncollected, queuedWaitCopy, uncollectedWord } from "./runWaiting";
 import type {
   AgentTurnState,
   AgentWorkingSignal,
@@ -46,6 +46,13 @@ export type AgentNameLookup = (memberId: string) => AgentNameParts;
 /** The roster has not loaded yet: say so, do not invent a name. */
 export const UNKNOWN_AGENT_NAME = "에이전트";
 
+/** The roster has not loaded yet, in the active locale. */
+export function unknownAgentName(
+  formatMessage: MessageService["formatMessage"]
+): string {
+  return formatMessage("chat.timeline.agentFallback");
+}
+
 /**
  * What every turn surface says while the realtime rail is down.
  *
@@ -62,6 +69,13 @@ export const UNKNOWN_AGENT_NAME = "에이전트";
  */
 export const TURN_STALE_SENTENCE =
   "연결이 끊겨 갱신이 멈췄어요. 마지막으로 확인된 상태예요.";
+
+/** Stale-rail sentence in the active locale. */
+export function turnStaleSentence(
+  formatMessage: MessageService["formatMessage"]
+): string {
+  return formatMessage("sidebar.now.stale");
+}
 
 /** Composer lines shown at once before the rest become a count. */
 export const MAX_ACTIVITY_LINES = 3;
@@ -137,23 +151,28 @@ export function isRespondingLine(line: AgentActivityLine): boolean {
  * 알약·작업 패널은 계속 「작업 중」이다. 줄임표는 이 문장에 없다: 화면이 점으로
  * 그리고(움직이거나, 동작 줄이기에서는 멈춘 채로), 보조기술은 문장만 읽는다.
  */
-export function activitySuffix(line: AgentActivityLine, nowMs?: number): string {
+export function activitySuffix(
+  line: AgentActivityLine,
+  formatMessage: MessageService["formatMessage"],
+  nowMs?: number
+): string {
+  const josa = takesFinalForm(line.name.name) ? "final" : "other";
   if (line.state === "awaiting_approval") {
-    return `${particleFor(line.name.name)} 승인을 기다립니다`;
+    return formatMessage("sidebar.turn.activityApprovalSuffix", { josa });
   }
   if (isRespondingLine(line)) {
-    return `${particleFor(line.name.name)} 답하는 중`; // design-preflight-allow: #4020에서 정한 진행 문장. 「명사 + 중」 규칙은 진행 라벨 자리용이고 이것은 주어가 있는 문장 조각이다.
+    return formatMessage("sidebar.turn.activityRespondingSuffix", { josa });
   }
   // 사람이 부른 요청을 아무도 가져가지 않은 채 N분이 넘었다(`runWaiting`, #4285). 「대기 n번째」는
   // 곧 가져간다는 말로 읽힌다. 시계가 없는 호출(접근성 이름 등)은 기존 말 그대로다.
   if (nowMs !== undefined && line.state === "queued" && isUncollected(line.server, nowMs)) {
-    return `: ${UNCOLLECTED_WORD}`;
+    return `: ${uncollectedWord(formatMessage)}`;
   }
   // 아직 시작하지 않은 run에는 「작업 중」이라는 낱말을 쓰지 않는다(ADR-0200).
   // 서버가 말해 준 단계(대기 n번째·가져감)가 있으면 그대로, 없으면 대기 중이다.
   return line.server === undefined
-    ? `${particleFor(line.name.name)} 대기 중`
-    : `: ${runPhaseLabel(line.server)}`;
+    ? formatMessage("sidebar.turn.activityQueuedSuffix", { josa })
+    : `: ${runPhaseLabel(line.server, formatMessage)}`;
 }
 
 /**
@@ -192,8 +211,12 @@ export function activityDetail(
 }
 
 /** The whole line as one string (titles, tests, accessible names). */
-export function activityText(line: AgentActivityLine, nowMs?: number): string {
-  return `${agentLabel(line.name)}${activitySuffix(line, nowMs)}`;
+export function activityText(
+  line: AgentActivityLine,
+  formatMessage: MessageService["formatMessage"],
+  nowMs?: number
+): string {
+  return `${agentLabel(line.name)}${activitySuffix(line, formatMessage, nowMs)}`;
 }
 
 /** 에이전트의 서버 생존 판정을 찾는 함수. 읽지 않았으면 undefined, 호스티드가 아니면 null. */
@@ -204,6 +227,7 @@ export type AgentLivenessLookup = (
 function lineFor(
   signal: AgentWorkingSignal,
   nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"],
   livenessFor?: AgentLivenessLookup
 ): AgentActivityLine {
   const name = nameFor(signal.memberId);
@@ -211,7 +235,7 @@ function lineFor(
   return {
     key: signal.memberId,
     memberId: signal.memberId,
-    name: name.name.trim() === "" ? { name: UNKNOWN_AGENT_NAME } : name,
+    name: name.name.trim() === "" ? { name: unknownAgentName(formatMessage) } : name,
     state: signal.state,
     // A turn parked on an approval carries no headline (the resolver already
     // strips it): the answer it is waiting on is a message in the timeline, and
@@ -239,16 +263,17 @@ function lineFor(
 export function activityLines(
   turns: readonly AgentWorkingSignal[],
   nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"],
   limit: number = MAX_ACTIVITY_LINES,
   livenessFor?: AgentLivenessLookup
 ): AgentActivityList {
   const lines = turns
     .slice(0, limit)
-    .map((signal) => lineFor(signal, nameFor, livenessFor));
+    .map((signal) => lineFor(signal, nameFor, formatMessage, livenessFor));
   return {
     lines,
     overflowCount: Math.max(0, turns.length - lines.length),
-    summary: turnSummary(turns, nameFor),
+    summary: turnSummary(turns, nameFor, formatMessage),
   };
 }
 
@@ -278,18 +303,6 @@ function primary(turns: readonly AgentWorkingSignal[]): {
     if (shown.length > 0) return { state, shown };
   }
   return { state: "working", shown: [...turns] };
-}
-
-/** Third person plain, so it reads the same in a pill title and a sentence. */
-function verbFor(state: AgentTurnState): string {
-  switch (state) {
-    case "working":
-      return "작업 중입니다";
-    case "queued":
-      return "대기 중입니다";
-    case "awaiting_approval":
-      return "승인을 기다립니다";
-  }
 }
 
 /**
@@ -336,34 +349,21 @@ function localizedSummaryMany(
 export function turnSummary(
   turns: readonly AgentWorkingSignal[],
   nameFor: AgentNameLookup,
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): string {
   if (turns.length === 0) return "";
   const { state, shown } = primary(turns);
-  if (formatMessage) {
-    const head =
-      shown.length === 1
-        ? localizedSummaryOne(state, nameFor(shown[0].memberId), formatMessage)
-        : localizedSummaryMany(state, shown.length, formatMessage);
-    const tails: string[] = [];
-    for (const other of STATE_ORDER) {
-      if (other === state) continue;
-      const count = turns.filter((t) => t.state === other).length;
-      if (count > 0) tails.push(localizedSummaryMany(other, count, formatMessage));
-    }
-    return [head, ...tails].join(" ");
-  }
   const head =
     shown.length === 1
-      ? agentLabelAsSubject(nameFor(shown[0].memberId))
-      : `에이전트 ${shown.length}명이`;
+      ? localizedSummaryOne(state, nameFor(shown[0].memberId), formatMessage)
+      : localizedSummaryMany(state, shown.length, formatMessage);
   const tails: string[] = [];
   for (const other of STATE_ORDER) {
     if (other === state) continue;
     const count = turns.filter((t) => t.state === other).length;
-    if (count > 0) tails.push(`에이전트 ${count}명이 ${verbFor(other)}.`);
+    if (count > 0) tails.push(localizedSummaryMany(other, count, formatMessage));
   }
-  return [`${head} ${verbFor(state)}.`, ...tails].join(" ");
+  return [head, ...tails].join(" ");
 }
 
 export interface AgentTurnBadgeCopy {
@@ -398,7 +398,7 @@ export interface AgentTurnBadgeCopy {
 export function agentTurnBadgeCopy(
   turns: readonly AgentWorkingSignal[],
   nameFor: AgentNameLookup,
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): AgentTurnBadgeCopy | null {
   if (turns.length === 0) return null;
   const { state, shown } = primary(turns);
@@ -417,7 +417,7 @@ export function agentTurnBadgeCopy(
 function badgeWord(
   state: AgentTurnState,
   shown: readonly AgentWorkingSignal[],
-  formatMessage?: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"]
 ): string {
   return turnWord(
     state,
@@ -432,16 +432,16 @@ function badgeWord(
  */
 export function turnWord(
   state: AgentTurnState,
-  server?: ServerRunFacts,
-  formatMessage?: MessageService["formatMessage"]
+  server: ServerRunFacts | undefined,
+  formatMessage: MessageService["formatMessage"]
 ): string {
   if (state === "queued") {
     return server === undefined
-      ? (formatMessage ? formatMessage("sidebar.now.queued") : "대기 중")
+      ? formatMessage("sidebar.now.queued")
       : runPhaseLabel(server, formatMessage);
   }
   if (state === "working") {
-    return formatMessage ? formatMessage("sidebar.now.working") : "작업 중";
+    return formatMessage("sidebar.now.working");
   }
   return requestWord("approval", formatMessage);
 }
@@ -450,29 +450,17 @@ export function turnWord(
 export function turnHubSentence(
   agentName: string,
   state: AgentTurnState,
-  server?: ServerRunFacts,
-  formatMessage?: MessageService["formatMessage"]
+  server: ServerRunFacts | undefined,
+  formatMessage: MessageService["formatMessage"]
 ): string {
-  if (formatMessage) {
-    switch (state) {
-      case "working":
-        return formatMessage("sidebar.turn.hubWorking", { name: agentName });
-      case "awaiting_approval":
-        return formatMessage("sidebar.turn.hubApproval", { name: agentName });
-      case "queued":
-        return server?.phase === "claimed"
-          ? formatMessage("sidebar.turn.hubClaimed", { name: agentName })
-          : formatMessage("sidebar.turn.hubQueued", { name: agentName });
-    }
-  }
   switch (state) {
     case "working":
-      return `${agentName} 에이전트가 작업 중이에요.`;
+      return formatMessage("sidebar.turn.hubWorking", { name: agentName });
     case "awaiting_approval":
-      return `${agentName} 에이전트가 승인을 기다려요.`;
+      return formatMessage("sidebar.turn.hubApproval", { name: agentName });
     case "queued":
       return server?.phase === "claimed"
-        ? `${agentName} 에이전트가 일을 가져갔어요. 아직 보고는 없어요.`
-        : `${agentName} 에이전트가 일을 아직 가져가지 않았어요.`;
+        ? formatMessage("sidebar.turn.hubClaimed", { name: agentName })
+        : formatMessage("sidebar.turn.hubQueued", { name: agentName });
   }
 }

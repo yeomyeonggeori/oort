@@ -1,26 +1,43 @@
 import type { Approval, Message } from "../../lib/api";
 import { agentRequestBundle } from "../timeline/agentCardModel";
 import { approvalItem } from "../inbox/model";
-import { runPhaseLabel } from "./runPhase";
+import { runPhaseLabel as rawRunPhaseLabel } from "./runPhase";
 import { describe, expect, it } from "vitest";
 import type { AgentRunPhase, AgentRunProgress } from "../../lib/api";
-import { activityRail } from "./activityRail";
+import { activityRail as rawActivityRail, type ActivityRailOptions } from "./activityRail";
 import { runException, UNCLAIMED_END_REASONS } from "./runException";
 import { approvalEndState, serverFactsOf, signalFromProgress } from "./runPhase";
 import { RUN_STATUS_WOKEN_FAILED } from "./runStatusLine";
 import {
   isUncollected,
   queuedWaitCopy,
-  runStateWord,
+  runStateWord as rawRunStateWord,
   UNCOLLECTED_AFTER_MS,
   UNCOLLECTED_WORD,
   type RoutineHint,
 } from "./runWaiting";
-import { CHIP_WORD_UNCOLLECTED, triggerChip } from "./triggerChip";
+import { CHIP_WORD_UNCOLLECTED, triggerChip as rawTriggerChip, type TriggerChipContext } from "./triggerChip";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
+import type { AgentNameLookup } from "./turnCopy";
+import type { AgentWorkingSignal, ServerRunFacts } from "./workingSignal";
 
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const runPhaseLabel = (facts: ServerRunFacts) => rawRunPhaseLabel(facts, ko);
+const runStateWord = (facts: ServerRunFacts, nowMs?: number, routine?: Pick<RoutineHint, "expectedCheckAtMs">) =>
+  rawRunStateWord(facts, nowMs, routine, ko);
+const activityRail = (
+  turns: readonly AgentWorkingSignal[],
+  nameFor: AgentNameLookup,
+  nowMs: number,
+  options: Omit<ActivityRailOptions, "formatMessage"> = {}
+) => rawActivityRail(turns, nameFor, nowMs, { formatMessage: ko, ...options });
+const triggerChip = (
+  runs: readonly AgentRunProgress[],
+  nameFor: AgentNameLookup,
+  nowMs: number,
+  context: Omit<TriggerChipContext, "formatMessage"> = {}
+) => rawTriggerChip(runs, nameFor, nowMs, { formatMessage: ko, ...context });
 
 // =============================================================================
 // 같은 run을 부르는 표면들의 판정과 낱말 (#4619 planner 결정 1: 유예 하나로·낱말 하나로).

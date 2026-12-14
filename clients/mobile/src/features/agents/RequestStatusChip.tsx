@@ -1,4 +1,5 @@
-import {TRIGGER_CHIP_FACES, type TriggerChip} from '@momo/core/features/agents/triggerChip';
+import {requestWord} from '@momo/core/features/agents/runPhase';
+import {triggerChipFaces, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import {
   REQUEST_BUNDLE_FACE,
   type RequestBundleState,
@@ -31,9 +32,6 @@ export const ICONS: Record<string, ImageSourcePropType> = {
   Clock: CONV_ICONS.clock,
 };
 
-/** 칩이 입을 수 있는 가장 긴 낱말의 글자 수(코어 목록에서 읽는다). */
-const CHIP_LONGEST_WORD = Math.max(...TRIGGER_CHIP_FACES.map(face => face.word.length));
-
 /** 낱말의 어림 폭(글자 크기의 배수). 칸 안 칩이 낱말을 세울지 아이콘만 남길지 가를 때만 쓴다. */
 function wordEms(word: string): number {
   let ems = 0;
@@ -47,6 +45,7 @@ export function RequestStateFace({
   state: RequestBundleState;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const face = REQUEST_BUNDLE_FACE[state];
   return (
     <View style={styles.face} testID={`request-state-${state}`}>
@@ -55,7 +54,7 @@ export function RequestStateFace({
         style={[styles.icon, styles[face.tone]]}
         accessible={false}
       />
-      <Text style={styles.word}>{face.word}</Text>
+      <Text style={styles.word}>{requestWord(state, formatMessage)}</Text>
     </View>
   );
 }
@@ -86,6 +85,7 @@ export function RequestStatusChip({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const chipLongestWord = Math.max(...triggerChipFaces(formatMessage).map(face => face.word.length));
   const room = useContext(SideMetaRoom);
   const {fontScale} = useWindowDimensions();
   const source = useRef<View | null>(null);
@@ -95,10 +95,10 @@ export function RequestStatusChip({
     styles.chip,
     {
       height,
-      // 칩의 폭은 **어떤 낱말이 서 있든** 코어가 말하는 가장 긴 낱말(`TRIGGER_CHIP_FACES`)의 폭이다 — 낱말이 바뀌어도(받음 → 가져감 →
+      // 칩의 폭은 **어떤 낱말이 서 있든** 코어가 말하는 가장 긴 낱말(`triggerChipFaces`)의 폭이다 — 낱말이 바뀌어도(받음 → 가져감 →
       // 작업 중) 머리 줄의 이름·시각 자리가 움직이지 않는다. 낱말이 번역으로 길어져도 코어 목록이 따라간다. 성공으로 끝나면
       // 이 칩 자체가 서지 않는다(#5382, 코어 `triggerChip` → null).
-      ...(reserve ? {width: font.meta * scale * CHIP_LONGEST_WORD + line.meta + space.sm} : {}),
+      ...(reserve ? {width: font.meta * scale * chipLongestWord + line.meta + space.sm} : {}),
     },
     // 칸 안의 칩은 칸보다 넓어지지 않는다 — 셈이 빗나가도 낱말이 줄지 아이콘이 칸 밖으로 밀리지 않는다.
     inSlot ? styles.chipInSlot : null,

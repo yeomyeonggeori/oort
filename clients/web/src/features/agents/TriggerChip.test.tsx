@@ -5,6 +5,9 @@ import { resolve } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { UNCOLLECTED_AFTER_MS, UNCOLLECTED_WORD } from "@momo/core/features/agents/runWaiting";
@@ -81,12 +84,13 @@ const FAILED = (now: number) =>
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+let koLocale!: AppLocale;
 
 function render(node: ReturnType<typeof createElement>) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => root?.render(node));
+  act(() => root?.render(createElement(LocaleProvider, { locale: koLocale, children: node })));
   return host;
 }
 function unmount() {
@@ -98,8 +102,9 @@ function unmount() {
 
 const q = (el: ParentNode, id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-beforeAll(() => {
+beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
 });
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
@@ -112,7 +117,7 @@ afterEach(() => {
 describe("칩의 그림", () => {
   const now = T0;
   const chipOf = (extra: Partial<AgentRunProgress>, at = now) =>
-    triggerChip([run(now, extra)], nameFor, at)!;
+    triggerChip([run(now, extra)], nameFor, at, { formatMessage: koreanFormatMessage })!;
 
   it("낱말과 표지: 점(작업 중) · 느낌표(아직 받지 않았어요) · 시계(시간 초과·신호 소실) · 가위표(실패) · 표지 없음(받음·가져감·승인 필요)", () => {
     const cases: [Partial<AgentRunProgress>, number, string, "dot" | "alert" | "clock" | "cross" | "none"][] = [
@@ -320,7 +325,7 @@ describe("스레드 요약 줄의 「작업 중」 칩 (E)", () => {
 describe("아이콘 칩 (#4619 planner 결정 2·6): 좁은 머리 줄과 이어지는 행의 거터", () => {
   const now = T0;
   const chipOf = (extra: Partial<AgentRunProgress>, at = now) =>
-    triggerChip([run(now, extra)], nameFor, at)!;
+    triggerChip([run(now, extra)], nameFor, at, { formatMessage: koreanFormatMessage })!;
   const STATES: [string, Partial<AgentRunProgress>, number][] = [
     ["받음", {}, now],
     ["가져감", { phase: "claimed", leaseState: "live" }, now],

@@ -21,8 +21,8 @@ import {
   STOP_WORDING,
   UNTAKEN_WORDING,
 } from "./runCancel";
-import { runPhaseDetail, runPhaseLabel, serverFactsOf, signalFromProgress } from "./runPhase";
-import { openWorkLog, workLogStateLabel } from "./workLog";
+import { runPhaseDetail, runPhaseLabel as rawRunPhaseLabel, serverFactsOf, signalFromProgress } from "./runPhase";
+import { openWorkLog, workLogStateLabel as rawWorkLogStateLabel, type WorkLog, type WorkLogLiveness } from "./workLog";
 import { runStatusLine, runStatusText } from "./runStatusLine";
 import {
   CONNECTION_MAYBE_OFF_SENTENCE,
@@ -31,23 +31,54 @@ import {
   isUntakenHumanRun,
   queuedWaitCopy,
   routineWaitText,
-  runStateWord,
+  runStateWord as rawRunStateWord,
   UNCOLLECTED_AFTER_MS,
   UNCOLLECTED_WORD,
-  uncollectedWord,
+  uncollectedWord as rawUncollectedWord,
   uncollectedDeadlineMs,
   uncollectedReason,
   waitingLead,
+  type RoutineHint,
 } from "./runWaiting";
 import {
   activityDetail,
-  activityLines,
-  activitySuffix,
-  activityText,
+  activityLines as rawActivityLines,
+  activitySuffix as rawActivitySuffix,
+  activityText as rawActivityText,
+  type AgentActivityLine,
+  type AgentLivenessLookup,
+  type AgentNameLookup,
 } from "./turnCopy";
+import type { MessageService } from "../../i18n/types";
 import type { AgentWorkingSignal, ServerRunFacts } from "./workingSignal";
 
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const runPhaseLabel = (facts: ServerRunFacts, fm: MessageService["formatMessage"] = ko) =>
+  rawRunPhaseLabel(facts, fm);
+const uncollectedWord = (fm: MessageService["formatMessage"] = ko) => rawUncollectedWord(fm);
+const runStateWord = (
+  facts: ServerRunFacts,
+  nowMs?: number,
+  routine?: Pick<RoutineHint, "expectedCheckAtMs">,
+  fm: MessageService["formatMessage"] = ko
+) => rawRunStateWord(facts, nowMs, routine, fm);
+const workLogStateLabel = (
+  log: WorkLog,
+  liveness: WorkLogLiveness,
+  server?: ServerRunFacts | null,
+  nowMs?: number,
+  fm: MessageService["formatMessage"] = ko
+) => rawWorkLogStateLabel(log, liveness, server, nowMs, fm);
+const activitySuffix = (line: AgentActivityLine, nowMs?: number, fm: MessageService["formatMessage"] = ko) =>
+  rawActivitySuffix(line, fm, nowMs);
+const activityText = (line: AgentActivityLine, nowMs?: number, fm: MessageService["formatMessage"] = ko) =>
+  rawActivityText(line, fm, nowMs);
+const activityLines = (
+  turns: readonly AgentWorkingSignal[],
+  nameFor: AgentNameLookup,
+  limit?: number,
+  livenessFor?: AgentLivenessLookup
+) => rawActivityLines(turns, nameFor, ko, limit, livenessFor);
 
 // =============================================================================
 // 아무도 가져가지 않은 채 오래 머무는 「사람이 부른 일」 (ADR-0200 증보 3 E6, #4285).
