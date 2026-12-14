@@ -1,11 +1,18 @@
 import { authedRequest } from "../../lib/api";
-import { record, str } from "../../lib/wire";
+import { bool, record, str, WireShapeError } from "../../lib/wire";
 import {
+  checkWorkItemNote,
   workItemEventsFromWire,
   workItemFromWire,
+  workItemLinkFromWire,
+  workItemLinksFromWire,
   workItemListFromWire,
+  workItemParticipantFromWire,
+  workItemParticipantsFromWire,
   type WorkItem,
   type WorkItemEvent,
+  type WorkItemLink,
+  type WorkItemParticipantRow,
 } from "./model";
 
 // =============================================================================
@@ -18,9 +25,12 @@ import {
 //   PUT  …/work-items/{number}/assignee     {memberId}
 //   GET  …/work-items/{number}/events?cursor=&limit=          진행 기록
 //   POST …/work-items/{number}/events       {kind: "prompt", body}   사람의 말
+//   PATCH …/work-items/{number}             {title?, description?, openStatus?, dueDate?}   고치기(#7264)
+//   GET · POST …/work-items/{number}/participants {memberId} · DELETE …/participants/{memberId}   함께(#7263)
+//   GET · POST …/work-items/{number}/links {url} · POST …/links/{id}/confirm · DELETE …/links/{id}   링크(#7265)
 //
-// 목록 쿼리와 만들기 본문은 서버에서 닫혀 있다(모르는 칸은 400). 거르기 · 보기 · 요청 키 ·
-// 고치기 · 함께 더하기 · 링크 · 확인은 서버 몫(W9-A1 ~ A4)이 계약을 정한 뒤에 더한다.
+// 목록 쿼리와 본문은 서버에서 닫혀 있다(모르는 칸 · 값은 400). 만들기에는 요청 키 칸이 없어 보내지 않는다.
+// 함께 더하기는 (업무, 멤버)가 요청 키다 — 이미 있으면 서버가 쓰지 않고 `created: false`로 답한다.
 // =============================================================================
 
 function items(workspaceId: string): string {
@@ -54,20 +64,31 @@ function page(cursor?: string | null, limit?: number, query: WorkItemListQuery &
 }
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
-/** 쿼리 열쇠. 얇은 프레임은 그 업무와 목록만 무효화한다. */
+/**
+ * 쿼리 열쇠. 얇은 프레임은 그 업무와 목록만 무효화한다. 함께 · 링크 열쇠는 그 업무 열쇠(`one`) 아래라
+ * 업무 열쇠를 무효화하면 함께 무효화된다(앞머리 맞춤).
+ */
 export const workItemQueryKeys = {
   all: (ws: string) => ["work-items", ws] as const,
   lists: (ws: string) => ["work-items", ws, "list"] as const,
   one: (ws: string, number: number) => ["work-items", ws, "item", number] as const,
   events: (ws: string, number: number) => ["work-items", ws, "events", number] as const,
+  participants: (ws: string, number: number) => ["work-items", ws, "item", number, "participants"] as const,
+  links: (ws: string, number: number) => ["work-items", ws, "item", number, "links"] as const,
 };
 
-/** `work_item.event` · `work_item.changed` 프레임 → 무효화할 열쇠. 다른 프레임 · 번호 없는 프레임은 빈 목록. */
+/**
+ * `work_item.event` · `work_item.changed` 프레임 → 무효화할 열쇠. 다른 프레임 · 번호 없는 프레임은 빈 목록.
+ * `work_item.changed`(#7264: `{work_item_id, work_item_number}`)와 보통 `work_item.event`는 목록 · 그 업무 · 그 진행 기록.
+ * 중간 과정 줄(`is_intermediate: true`, 업무마다 잦다)은 업무 칸 · 목록 줄을 바꾸지 않으므로 진행 기록만.
+ */
 export function workItemFrameInvalidation(workspaceId: string, frame: unknown): (readonly unknown[])[] {
   const type = str(frame, "type");
   if (type !== "work_item.event" && type !== "work_item.changed") return [];
-  const n = record(record(frame)?.payload)?.work_item_number;
+  const payload = record(record(frame)?.payload);
+  const n = payload?.work_item_number;
   if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1) return [];
+  if (type === "work_item.event" && payload?.is_intermediate === true) return [workItemQueryKeys.events(workspaceId, n)];
   return [workItemQueryKeys.lists(workspaceId), workItemQueryKeys.one(workspaceId, n), workItemQueryKeys.events(workspaceId, n)];
 }
 
@@ -113,8 +134,89 @@ export async function listWorkItemEvents(
   return workItemEventsFromWire(res.json<unknown>());
 }
 
-/** 사람의 말(`prompt`, 출처는 서버가 `human`으로 정한다). 계획 「고치기」의 말도 이 길이다. */
+/** `postWorkItemNote`가 보내기 전에 거른 말(비었거나 200자를 넘음). 서버까지 가지 않는다. */
+export class WorkItemNoteRejected extends Error {
+  constructor(readonly reason: "empty" | "tooLong") {
+    super(`work item note ${reason}`);
+    this.name = "WorkItemNoteRejected";
+  }
+}
+
+/** 사람의 말(`prompt`, 출처는 서버가 `human`으로 정한다). 계획 「고치기」의 말도 이 길이다. 상한은 `checkWorkItemNote`. */
 export async function postWorkItemNote(workspaceId: string, number: number, body: string): Promise<void> {
-  const init = { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ kind: "prompt", body }) };
+  const checked = checkWorkItemNote(body);
+  if (!checked.ok) throw new WorkItemNoteRejected(checked.reason);
+  const init = { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ kind: "prompt", body: checked.body }) };
   await authedRequest(`${item(workspaceId, number)}/events`, init);
+}
+
+/**
+ * 고치기(#7264 `updateWorkItem`) — 네 칸만. 넘기지 않은 칸은 보내지 않고, `null`은 설명 · 기한을 비운다.
+ * 닫기 · 담당 바꾸기는 이 길이 아니다. 칸이 하나도 없으면 서버가 400이라 보내지 않는다.
+ */
+export interface WorkItemEdit { title?: string; description?: string | null; openStatus?: "planned" | "inProgress"; dueDate?: string | null }
+
+export async function updateWorkItem(workspaceId: string, number: number, edit: WorkItemEdit): Promise<WorkItem | null> {
+  const body: Record<string, unknown> = {};
+  if (edit.title !== undefined) body.title = edit.title;
+  if (edit.description !== undefined) body.description = edit.description;
+  if (edit.openStatus !== undefined) body.openStatus = edit.openStatus === "inProgress" ? "in_progress" : "planned";
+  if (edit.dueDate !== undefined) body.dueDate = edit.dueDate;
+  if (Object.keys(body).length === 0) throw new Error("updateWorkItem needs at least one field");
+  const init = { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) };
+  return itemResponse(await authedRequest(item(workspaceId, number), init));
+}
+
+// --- 함께(#7263) ---------------------------------------------------------------------------
+
+export async function listWorkItemParticipants(workspaceId: string, number: number): Promise<WorkItemParticipantRow[]> {
+  const res = await authedRequest(`${item(workspaceId, number)}/participants`);
+  return workItemParticipantsFromWire(res.json<unknown>());
+}
+
+/**
+ * 사람 · 에이전트를 함께 더한다. `created: false` = 이미 함께라 서버가 아무것도 쓰지 않음.
+ * `runId`는 에이전트를 부른 run(부를 수 없으면 null). 모르는 모양의 참여자 줄이면 모양 오류.
+ */
+export async function addWorkItemParticipant(
+  workspaceId: string, number: number, memberId: string
+): Promise<{ participant: WorkItemParticipantRow; created: boolean; runId: string | null }> {
+  const init = { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ memberId }) };
+  const res = record((await authedRequest(`${item(workspaceId, number)}/participants`, init)).json<unknown>());
+  const participant = workItemParticipantFromWire(res?.participant);
+  const created = bool(res, "created");
+  if (participant === null || created === undefined) throw new WireShapeError();
+  return { participant, created, runId: str(res, "runId") ?? null };
+}
+
+export async function removeWorkItemParticipant(workspaceId: string, number: number, memberId: string): Promise<void> {
+  await authedRequest(`${item(workspaceId, number)}/participants/${encodeURIComponent(memberId)}`, { method: "DELETE" });
+}
+
+// --- 링크(#7265) — 서버 DTO 이름 그대로(openapi에는 아직 없다) ----------------------------------
+
+export async function listWorkItemLinks(workspaceId: string, number: number) {
+  const res = await authedRequest(`${item(workspaceId, number)}/links`);
+  return workItemLinksFromWire(res.json<unknown>());
+}
+
+function linkResponse(res: { json<T>(): T }): WorkItemLink {
+  const link = workItemLinkFromWire(record(res.json<unknown>())?.link);
+  if (link === null) throw new WireShapeError();
+  return link;
+}
+
+/** 사람이 링크를 붙인다. 사람은 상태를 보내지 않는다(서버가 400) — 상태는 서명된 수신 · 에이전트 몫. */
+export async function attachWorkItemLink(workspaceId: string, number: number, url: string): Promise<WorkItemLink> {
+  const init = { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ url }) };
+  return linkResponse(await authedRequest(`${item(workspaceId, number)}/links`, init));
+}
+
+/** 에이전트가 붙인 링크를 사람이 확인한다(한 번 정하면 바뀌지 않는다). */
+export async function confirmWorkItemLink(workspaceId: string, number: number, linkId: string): Promise<WorkItemLink> {
+  return linkResponse(await authedRequest(`${item(workspaceId, number)}/links/${encodeURIComponent(linkId)}/confirm`, { method: "POST" }));
+}
+
+export async function detachWorkItemLink(workspaceId: string, number: number, linkId: string): Promise<void> {
+  await authedRequest(`${item(workspaceId, number)}/links/${encodeURIComponent(linkId)}`, { method: "DELETE" });
 }
