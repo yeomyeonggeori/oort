@@ -172,6 +172,35 @@ describe("useTimeline.loadOlder: 실패 뒤에도 다시 읽는다 (#5662)", () 
     expect(olderCalls()).toBe(1);
   });
 
+  // 지키는 것(#7347): 읽기가 끝난 뒤 합친 쪽이 렌더에 비치기 전(같은 `act` 안 — 앞 렌더의 `loadOlder`)에 오는 부름은 같은 쪽을 다시 읽지 않고
+  // 다음 쪽으로 나간다. 본류에 줄을 더하지 않는 쪽(스레드 답글뿐)에서도 같다 — 브라우저 시험의 [151, 151] 흔들림이 이 틈이다.
+  it("합친 쪽이 렌더에 비치기 전의 부름은 같은 쪽을 다시 읽지 않는다", async () => {
+    serve(async (before) => ({ messages: rows(CH, before - 10, before - 1), nextBefore: before - 10 }));
+    await mount();
+    const stale = t().loadOlder;
+    await act(async () => {
+      await stale();
+      await stale();
+    });
+    const befores = api.fetchMessages.mock.calls
+      .map((call) => (call[2] as { before?: number } | undefined)?.before)
+      .filter((before): before is number => before !== undefined);
+    expect(befores).toEqual([91, 81]);
+    expect(t().state.oldestSeq).toBe(71);
+  });
+
+  // 지키는 것(#7347): 마지막 쪽(`nextBefore` 없음)을 합친 뒤 렌더 전의 부름은 더 읽지 않는다.
+  it("마지막 쪽을 합친 뒤 렌더 전의 부름은 읽지 않는다", async () => {
+    serve(async (before) => ({ messages: rows(CH, 1, before - 1) }));
+    await mount();
+    const stale = t().loadOlder;
+    await act(async () => {
+      await stale();
+      await stale();
+    });
+    expect(olderCalls()).toBe(1);
+  });
+
   // 지키는 것: 이어진 실패 뒤 간격 안의 맨 위 닿음은 읽지 않고(쏟아내지 않음), 간격은 실패마다 늘고, 「다시 시도」는 간격을 넘는다.
   it("이어진 실패에는 간격, 「다시 시도」는 바로", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

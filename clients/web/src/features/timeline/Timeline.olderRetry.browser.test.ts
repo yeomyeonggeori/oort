@@ -254,10 +254,13 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "long");
     try {
       await settleBottom(page, 10);
+      // 이 단계에서 센 읽기만 본다: 진입 수렴 중의 읽기는 다음 시험이 지킨다(「긴 대화 진입은 옛 쪽을 읽지 않는다」). 여기서 그것을 세면
+      // 늦은 기계에서 진입 읽기 하나가 「첫 읽기」 자리를 차지해 실패를 흉내 낼 읽기가 한 칸 밀린다(#7347).
+      const before = (await requests(page)).length;
       await page.evaluate(() => window.__timelineOlder.failNextOlder(1));
       await setTop(page, 0);
-      const first = await waitRequests(page, 1, 3_000);
-      expect(first.map((entry) => entry.outcome), `${label(cell)} 첫 읽기`).toEqual(["failed"]);
+      const first = (await waitRequests(page, before + 1, 3_000)).slice(before);
+      expect(first.map((entry) => entry.outcome), `${label(cell)} 첫 읽기 ${JSON.stringify(await requests(page))}`).toEqual(["failed"]);
       // 실패를 말한다: 목록 위 한 줄과 「다시 시도」(단정은 다시 닿기를 잰 뒤 — 읽기 수가 먼저다).
       const lineShown = await page
         .getByTestId("timeline-older-error")
@@ -269,9 +272,9 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
       await setTop(page, 1_500);
       await wait(page, 400);
       await setTop(page, 0);
-      await waitRequests(page, 2, 3_000);
+      await waitRequests(page, before + 2, 3_000);
       await wait(page, 600);
-      const settled = await requests(page);
+      const settled = (await requests(page)).slice(before);
       expect(settled.length, `${label(cell)} 다시 닿은 뒤 읽기 수`).toBeGreaterThanOrEqual(2);
       expect(settled[1]?.outcome, `${label(cell)} 둘째 읽기`).toBe("ok");
       // 닿을 때 한 번: 둘째 읽기가 붙은 뒤 셋째가 겹쳐 나가지 않는다(붙은 쪽이 보던 자리를 맨 위에서 떼어 놓는다).
@@ -338,7 +341,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
         const list = await waitRequests(page, 2, 4_000);
         expect(
           list.map((entry) => entry.before),
-          `${label(cell)} ${via ? "빈 대화를 거쳐" : "곧장"}: 읽은 쪽`
+          `${label(cell)} ${via ? "빈 대화를 거쳐" : "곧장"}: 읽은 쪽 ${JSON.stringify(list)}`
         ).toEqual(expect.arrayContaining([151, 101]));
         expect(errors).toEqual([]);
       } finally {
