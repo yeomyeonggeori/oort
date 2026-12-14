@@ -775,7 +775,7 @@ export function TimePicker({
                 onValueChange(slot.value);
               }}
               className={cn(
-                "flex h-control w-full shrink-0 items-center justify-between gap-2 rounded-md px-2 text-left text-label focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50",
+                "flex h-control w-full shrink-0 items-center justify-between gap-2 rounded-md px-2 text-left text-label focus-visible:focus-ring disabled:cursor-not-allowed disabled:text-ink-muted disabled:opacity-50",
                 isSelected
                   ? "bg-surface-muted font-semibold text-ink hover:bg-surface-hover press-instant-fill active:bg-surface-pressed"
                   : "text-ink hover:bg-surface-hover press-instant-fill active:bg-surface-pressed"
