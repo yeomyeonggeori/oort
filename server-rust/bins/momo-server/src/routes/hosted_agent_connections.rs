@@ -1793,6 +1793,20 @@ pub async fn decide_seat_request(
                     }
                     SeatDecider::Allowed => {}
                 }
+                if approve
+                    && momo_agent::invocation_widening_blocked_in_tx(
+                        conn,
+                        workspace_id,
+                        seat.agent_member_id,
+                    )
+                    .await?
+                {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        momo_agent::CODE_CLASSIFICATION_PENDING,
+                        "agent classification is pending; resolve classification before widening the connection channel range",
+                    )));
+                }
                 let status = if approve {
                     let granted = momo_auth::grant_hosted_channels_in_tx(
                         conn,
@@ -2908,6 +2922,22 @@ pub async fn confirm(
                         StatusCode::BAD_REQUEST,
                         momo_agent::teammate_call::CODE_PERSONAL_CHANNELS_ARE_REQUESTS,
                         "a personal connection's channels are seat requests, not approvals",
+                    )));
+                }
+                // #6581 (ADR-0198 증보 3 D8): a pending-classification agent keeps the
+                // channel range it held; confirm may not write a new one.
+                if !channels.is_empty()
+                    && momo_agent::invocation_widening_blocked_in_tx(
+                        conn,
+                        workspace_id,
+                        request.agent_member_id,
+                    )
+                    .await?
+                {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        momo_agent::CODE_CLASSIFICATION_PENDING,
+                        "agent classification is pending; resolve classification before widening the connection channel range",
                     )));
                 }
                 let scopes = match validate_hosted_scopes(&request.approved_scopes) {

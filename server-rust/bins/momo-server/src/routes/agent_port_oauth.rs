@@ -610,6 +610,22 @@ async fn decide(
                     )));
                 }
 
+                // #6581 (ADR-0198 증보 3 D8): consent writes the approved channel range, so a
+                // pending-classification agent's connection may not take a new one.
+                if !approved_channel_ids.is_empty()
+                    && momo_agent::invocation_widening_blocked_for_connection_in_tx(
+                        conn,
+                        workspace_id,
+                        connection_id,
+                    )
+                    .await?
+                {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        momo_agent::CODE_CLASSIFICATION_PENDING,
+                        "agent classification is pending; resolve classification before widening the connection channel range",
+                    )));
+                }
                 let approved = approve_hosted_oauth_request_in_tx(
                     conn,
                     workspace_id,
