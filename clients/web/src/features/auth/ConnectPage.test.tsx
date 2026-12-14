@@ -36,6 +36,7 @@ import {
 } from "@/features/welcome/phoneLinkCardStore";
 import { firstAgentIsPending } from "@/features/welcome/firstAgentStore";
 import { releaseSessionRestore, holdSessionRestore, sessionRestoreHeld } from "./onboardingSessionHold";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 
 const FRESH_SIGNUP_SLOT = "oort.freshSignup.v1";
 
@@ -856,6 +857,15 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
       expect(q("login-email")?.getAttribute("aria-invalid")).toBeNull();
       expect(q("login-password")?.getAttribute("aria-invalid")).toBeNull();
       expect(q("login-workspace")?.getAttribute("aria-invalid")).toBeNull();
+      expect(q("login-email")?.getAttribute("aria-describedby") ?? "").not.toContain(
+        "connect-login-error-message"
+      );
+      expect(q("login-password")?.getAttribute("aria-describedby") ?? "").not.toContain(
+        "connect-login-error-message"
+      );
+      expect(q("login-workspace")?.getAttribute("aria-describedby") ?? "").not.toContain(
+        "connect-login-error-message"
+      );
     }
     expect(seen).toEqual([
       "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.",
@@ -1059,6 +1069,54 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     const badgeTitle = q("runtime-badge")?.getAttribute("title") ?? "";
     expect(badgeTitle).toBe("Running in a browser tab");
     expect(badgeTitle).not.toMatch(/\p{Script=Hangul}/u);
+  });
+
+  it("links the focused workspace input to the 400 error message without duplicating default-workspace guidance (#6555)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+    click("login-workspace-toggle");
+    fill("login-workspace", "bad name");
+
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+
+    const wsInput = q("login-workspace")!;
+    expect(document.activeElement).toBe(wsInput);
+    expect(wsInput.getAttribute("aria-invalid")).toBe("true");
+    const describedBy = (wsInput.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+    expect(describedBy).toContain("connect-login-error-message");
+    expect(describedBy).toContain("connect-workspace-hint");
+    const errNode = document.getElementById("connect-login-error-message");
+    expect(errNode?.textContent).toBe("워크스페이스 이름 또는 ID 형식이 아니에요.");
+
+    // 비워 둘 때의 안내는 칸 아래 도움말 한 곳에만 보인다.
+    const formText = document.querySelector('[data-testid="onboarding-sign-in"]')?.textContent ?? "";
+    expect(formText.match(/비워 두면/g)?.length ?? 0).toBe(1);
+
+    // 값을 다시 치면 워크스페이스 400 틀림 표시와 오류 낭독 연결이 풀린다.
+    fill("login-workspace", "my-team");
+    expect(q("login-workspace")?.getAttribute("aria-invalid")).toBeNull();
+    expect(q("login-workspace")?.getAttribute("aria-describedby")).toBe("connect-workspace-hint");
+  });
+
+  it("applies keep-all and anywhere overflow-wrap on shared OnboardingFieldBlock help text (#6555)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    click("login-workspace-toggle");
+    const hint = document.getElementById("connect-workspace-hint");
+    expect(hint).not.toBeNull();
+    const tokens = (hint?.className ?? "").split(/\s+/).filter(Boolean);
+    expect(tokens).toContain("break-keep");
+    expect(tokens).toContain("[overflow-wrap:anywhere]");
+
+    const css = await compileTokensCss(tokens);
+    expect(css).toContain("word-break: keep-all");
+    expect(css).toContain("overflow-wrap: anywhere");
   });
 });
 

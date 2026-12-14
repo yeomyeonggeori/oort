@@ -858,13 +858,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "這不是有效的工作區名稱或 ID 格式。留空將連線至預設工作區。"
+      "value": "這不是有效的工作區名稱或 ID 格式。"
     }
   ],
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "建立時設定的英文名稱。"
+      "value": "建立時設定的位址名稱（字母、數字和連字號）。"
     },
     {
       "type": 1,
