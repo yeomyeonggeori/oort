@@ -27,7 +27,7 @@ const EMOJI_CATALOG: &str =
 /// SHA-256 of `docs/api/channel-icon.vectors.json` — pinned identically by
 /// `packages/momo-core/src/features/channels/icon.test.ts` so server and core
 /// tables cannot drift apart.
-const VECTORS_SHA256: &str = "1c99c63233c16bf78dfc4adc147781e0760ff469b710a550f5672ad19b30a0bf";
+const VECTORS_SHA256: &str = "c469a181bf6cb692a467fe5bc41b8d2c58d5931df49dd99d4262ce66d85181a0";
 
 fn sha256_hex(raw: &[u8]) -> String {
     let digest = Sha256::digest(raw);
@@ -189,7 +189,7 @@ fn the_vectors_file_is_ascii_and_matches_server_constants() {
 fn every_emoji_vector_gives_the_tables_answer() {
     let doc = doc();
     let cases = cases(&doc);
-    assert_eq!(cases.len(), 107);
+    assert_eq!(cases.len(), 112);
 
     // Uniqueness of vector inputs and group consistency.
     let mut seen: Vec<&str> = cases.iter().map(|c| text(c, "input")).collect();
@@ -232,7 +232,7 @@ fn every_emoji_vector_gives_the_tables_answer() {
             other => panic!("unknown group `{other}`"),
         }
     }
-    assert_eq!((accepted, refused), (33, 74));
+    assert_eq!((accepted, refused), (33, 79));
 
     // Every refusal reason is pinned by at least one vector row.
     for reason in [

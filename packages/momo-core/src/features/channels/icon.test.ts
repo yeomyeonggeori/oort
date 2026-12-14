@@ -54,7 +54,7 @@ const DOCS_VECTORS_PATH: string = fileURLToPath(
 
 /** SHA-256 of `docs/api/channel-icon.vectors.json` — also pinned by Rust `channel_icon_vectors.rs`. */
 const VECTORS_SHA256 =
-  "1c99c63233c16bf78dfc4adc147781e0760ff469b710a550f5672ad19b30a0bf";
+  "c469a181bf6cb692a467fe5bc41b8d2c58d5931df49dd99d4262ce66d85181a0";
 
 interface EmojiVectorCase {
   group: "accepted" | "refused";
@@ -136,12 +136,12 @@ describe("shared channel-icon vectors copy", () => {
   });
 
   it("carries unique inputs and covers all refusal reasons", () => {
-    expect(vectors.emojiCases).toHaveLength(107);
+    expect(vectors.emojiCases).toHaveLength(112);
     const seen = new Set(vectors.emojiCases.map((c) => c.input));
     expect(seen.size).toBe(vectors.emojiCases.length);
     const accepted = vectors.emojiCases.filter((c) => c.group === "accepted").length;
     const refused = vectors.emojiCases.filter((c) => c.group === "refused").length;
-    expect([accepted, refused]).toEqual([33, 74]);
+    expect([accepted, refused]).toEqual([33, 79]);
 
     for (const reason of ["empty", "tooLong", "lockEmoji", "invalidSequence"] as const) {
       expect(vectors.emojiCases.some((c) => c.verdict === reason)).toBe(true);

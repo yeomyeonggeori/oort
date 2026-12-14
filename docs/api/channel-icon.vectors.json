@@ -380,6 +380,36 @@
     },
     {
       "group": "refused",
+      "note": "key emoji followed by a skin tone (lookalike + skin tone)",
+      "input": "\ud83d\udd11\ud83c\udffd",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "old key emoji followed by a skin tone (lookalike + skin tone)",
+      "input": "\ud83d\udddd\ud83c\udfff",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "key emoji followed by an England tag flag tail (lookalike + tag tail)",
+      "input": "\ud83d\udd11\udb40\udc67\udb40\udc62\udb40\udc65\udb40\udc6e\udb40\udc67\udb40\udc7f",
+      "verdict": "invalidSequence"
+    },
+    {
+      "group": "refused",
+      "note": "shield emoji + VS16 joined to a trailing ZWJ tail (lookalike + ZWJ tail)",
+      "input": "\ud83d\udee1\ufe0f\u200d\ud83d\ude80",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
+      "note": "key emoji joined to a trailing ZWJ tail (lookalike + ZWJ tail)",
+      "input": "\ud83d\udd11\u200d\ud83d\ude80",
+      "verdict": "lockEmoji"
+    },
+    {
+      "group": "refused",
       "note": "two separate emojis",
       "input": "\ud83d\ude80\ud83d\ude80",
       "verdict": "invalidSequence"
