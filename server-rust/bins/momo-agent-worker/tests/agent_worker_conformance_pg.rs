@@ -3761,7 +3761,10 @@ impl momo_agent_worker::private_tools::PrivateToolExecutor for ProbePrivateToolE
 fn t7379_private_registry(
     executor: Arc<ProbePrivateToolExecutor>,
 ) -> momo_agent_worker::private_tools::PrivateToolRegistry {
-    let mut registry = momo_agent_worker::private_tools::PrivateToolRegistry::new();
+    let mut registry =
+        momo_agent_worker::private_tools::PrivateToolRegistry::with_allowed_names_for_tests(&[
+            T7379_PRIVATE_TOOL_NAME,
+        ]);
     registry
         .register(
             momo_agent_worker::private_tools::PrivateToolSpec {
@@ -4535,7 +4538,8 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
     // -----------------------------------------------------------------------
     // 1. Registration gate rejects approval-requiring tools up front.
     // -----------------------------------------------------------------------
-    let mut rejecting_registry = PrivateToolRegistry::new();
+    let mut rejecting_registry =
+        PrivateToolRegistry::with_allowed_names_for_tests(&[T7379_PRIVATE_TOOL_NAME]);
     let dummy_exec = Arc::new(ProbePrivateToolExecutor::new([]));
     for forbidden in [
         momo_agent::tools::WORK_SESSION_END,

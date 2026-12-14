@@ -10,7 +10,8 @@
 //!
 //! This module implements the **private tool lane**:
 //! - Lane membership is determined strictly by the code-registered closed name
-//!   list ([`PrivateToolRegistry`] + [`momo_agent::PRIVATE_TOOL_NAMES`]), never
+//!   list ([`momo_agent::PRIVATE_TOOL_NAMES`] — the one list; the registry only
+//!   holds executors for names on it and refuses any other), never
 //!   by profile flags, tool arguments, or model output.
 //! - Approval-requiring tools are rejected at registration time
 //!   ([`PrivateToolRegistry::register`]), and the lane never creates `approval`
@@ -31,10 +32,10 @@ use std::time::Instant;
 
 use async_trait::async_trait;
 use momo_agent::tools::{
-    canonical_private_tool_name, is_private_tool, normalize, validate_private_tool_registration,
-    PrivateToolApprovalMode, PrivateToolErrorCode, PrivateToolRegistrationError, ToolCall,
-    ToolDefinition, ToolResult, PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED, PRIVATE_TOOL_LEDGER_CODE_OK,
-    PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED,
+    normalize, validate_private_tool_registration, PrivateToolApprovalMode, PrivateToolErrorCode,
+    PrivateToolRegistrationError, ToolCall, ToolDefinition, ToolResult,
+    PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED, PRIVATE_TOOL_LEDGER_CODE_OK,
+    PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED, PRIVATE_TOOL_NAMES,
 };
 use momo_agent::{consume_run_step_in_tx, record_tool_call_in_tx, TOOL_CALL_DURATION_MS_MAX};
 use momo_db::{with_tenant_tx, DbError, PgPool};
@@ -93,19 +94,50 @@ struct PrivateToolEntry {
 /// Constructed at startup (or in tests) and held behind an immutable `Arc`
 /// while the worker runs — nothing in a profile, job payload, tool argument,
 /// or model output can mutate this list.
-#[derive(Default)]
 pub struct PrivateToolRegistry {
+    /// The closed name list this registry accepts. Always
+    /// [`PRIVATE_TOOL_NAMES`] in a product build; only the test-only
+    /// constructor can point it elsewhere.
+    allowed: &'static [&'static str],
     entries: Vec<PrivateToolEntry>,
+}
+
+impl Default for PrivateToolRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl PrivateToolRegistry {
     /// Create an empty private tool registry.
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            allowed: PRIVATE_TOOL_NAMES,
+            entries: Vec::new(),
+        }
     }
 
-    /// Register a private tool. Fails closed at registration time if the tool
-    /// requires approval, collides with the public catalog, violates the
+    /// Test-only: an empty registry over a fake closed list, so a conformance
+    /// suite can use a probe tool name before a real tool joins
+    /// [`PRIVATE_TOOL_NAMES`]. Not compiled into a product build.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_allowed_names_for_tests(allowed: &'static [&'static str]) -> Self {
+        Self {
+            allowed,
+            entries: Vec::new(),
+        }
+    }
+
+    fn canonical_allowed(&self, tool_name: &str) -> Option<&'static str> {
+        let normalized = normalize(tool_name);
+        self.allowed
+            .iter()
+            .copied()
+            .find(|known| normalize(known) == normalized)
+    }
+
+    /// Register a private tool. Fails closed at registration time if the name is
+    /// not on the closed [`PRIVATE_TOOL_NAMES`] list, the tool requires approval, collides with the public catalog, violates the
     /// migration-133 `^oort_[a-z_]{1,40}$` ledger name rule, or duplicates an
     /// existing entry.
     pub fn register(
@@ -114,6 +146,11 @@ impl PrivateToolRegistry {
         executor: Arc<dyn PrivateToolExecutor>,
     ) -> Result<(), PrivateToolRegistrationError> {
         validate_private_tool_registration(spec.name, spec.approval_mode)?;
+        if self.canonical_allowed(spec.name) != Some(spec.name) {
+            return Err(PrivateToolRegistrationError::NotInClosedList(
+                spec.name.to_string(),
+            ));
+        }
         let key = normalize(spec.name);
         if self
             .entries
@@ -135,18 +172,16 @@ impl PrivateToolRegistry {
         Ok(())
     }
 
-    /// True when `tool_name` belongs to this worker's closed private tool set
-    /// (or the crate-wide [`momo_agent::PRIVATE_TOOL_NAMES`] list).
+    /// True when `tool_name` is on the closed private tool list (the same list
+    /// `momo_agent::is_private_tool` reads; registration cannot add to it).
     pub fn is_private(&self, tool_name: &str) -> bool {
-        self.lookup(tool_name).is_some() || is_private_tool(tool_name)
+        self.canonical_allowed(tool_name).is_some()
     }
 
     /// Canonical registered name for `tool_name`, if it belongs to the private
     /// lane. Always returns the static code-defined name, never raw model text.
     pub fn canonical_name(&self, tool_name: &str) -> Option<&'static str> {
-        self.lookup(tool_name)
-            .map(|entry| entry.definition.name)
-            .or_else(|| canonical_private_tool_name(tool_name))
+        self.canonical_allowed(tool_name)
     }
 
     /// Tool definitions from this registry that are enabled on the agent
@@ -390,8 +425,30 @@ mod tests {
     }
 
     #[test]
-    fn t7379_registry_rejects_approval_tools_public_catalog_invalid_names_and_duplicates() {
+    fn t7379_registry_rejects_names_outside_the_closed_list() {
+        // A product registry reads PRIVATE_TOOL_NAMES, so a well-formed name that is
+        // not on it never registers, and both lane checks read the same list.
         let mut reg = PrivateToolRegistry::new();
+        let exec: Arc<dyn PrivateToolExecutor> = Arc::new(DummyPrivateExecutor);
+        assert_eq!(
+            reg.register(
+                spec("oort_private_probe", PrivateToolApprovalMode::NoApproval),
+                exec
+            ),
+            Err(PrivateToolRegistrationError::NotInClosedList(
+                "oort_private_probe".to_string()
+            ))
+        );
+        assert!(!reg.is_private("oort_private_probe"));
+        for name in PRIVATE_TOOL_NAMES {
+            assert!(reg.is_private(name));
+            assert!(momo_agent::tools::is_private_tool(name));
+        }
+    }
+
+    #[test]
+    fn t7379_registry_rejects_approval_tools_public_catalog_invalid_names_and_duplicates() {
+        let mut reg = PrivateToolRegistry::with_allowed_names_for_tests(&["oort_private_probe"]);
         let exec: Arc<dyn PrivateToolExecutor> = Arc::new(DummyPrivateExecutor);
 
         // Approval-requiring tools are rejected at registration time.
@@ -444,6 +501,17 @@ mod tests {
             ),
             Err(PrivateToolRegistrationError::InvalidLedgerName(
                 "private.probe".to_string()
+            ))
+        );
+
+        // A well-formed name that is not on the closed list is refused.
+        assert_eq!(
+            reg.register(
+                spec("oort_not_listed", PrivateToolApprovalMode::NoApproval),
+                exec.clone()
+            ),
+            Err(PrivateToolRegistrationError::NotInClosedList(
+                "oort_not_listed".to_string()
             ))
         );
 

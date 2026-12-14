@@ -110,7 +110,13 @@ seccompiler = "0.5"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[features]
+# #7379: the conformance suites register a probe tool name that is not (yet) on the closed
+# momo_agent::PRIVATE_TOOL_NAMES list. Only the dev-dependency below turns it on; a product build never does.
+test-support = []
+
 [dev-dependencies]
+momo-agent-worker = { path = ".", features = ["test-support"] }
 momo-test-support = { path = "../../crates/momo-test-support" }
 
 # #4820 C2b 2부 (tests/hosted_door_pg.rs): the suite draws its own pictures and writes them the way

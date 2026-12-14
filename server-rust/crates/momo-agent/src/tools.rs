@@ -390,6 +390,8 @@ pub enum PrivateToolRegistrationError {
     InvalidLedgerName(String),
     #[error("private tool `{0}` is already registered")]
     DuplicateName(String),
+    #[error("private tool `{0}` is not in the closed PRIVATE_TOOL_NAMES list")]
+    NotInClosedList(String),
 }
 
 /// Exact Rust check for migration 133's `agent_run_event.tool` /
