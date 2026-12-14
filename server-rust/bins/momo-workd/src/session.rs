@@ -418,8 +418,10 @@ impl SessionManager {
             (Some(dir), AdapterKind::Codex) => self.settings.codex.with_profile_home(dir.clone()),
             _ => self.settings.codex.clone(),
         };
-        if entry.adapter == AdapterKind::Grok {
-            policy::prepare_grok_home(&codex, &cwd)?;
+        match entry.adapter {
+            AdapterKind::Grok => policy::prepare_grok_home(&codex, &cwd)?,
+            AdapterKind::Antigravity => policy::prepare_antigravity_home(&codex, &cwd)?,
+            AdapterKind::Claude | AdapterKind::Codex => {}
         }
         if entry.adapter == AdapterKind::Codex {
             if let Err(refusal) = policy::prepare_codex_home(&codex, &cwd) {
@@ -459,7 +461,7 @@ impl SessionManager {
         }
         let claude_config_dir = match entry.adapter {
             AdapterKind::Claude => profile.as_deref(),
-            AdapterKind::Codex | AdapterKind::Grok => None,
+            AdapterKind::Codex | AdapterKind::Grok | AdapterKind::Antigravity => None,
         };
         let spec = policy::launch_spec(
             &entry,
@@ -732,10 +734,11 @@ async fn handshake(
         .await
         .map_err(|failure| {
             tracing::warn!(error = %failure, "ACP session/new failed");
-            // ACP `auth_required` (-32000): a chosen account, or Grok Build's
-            // host-only home (§8.14 C5), that is not signed in says so, and is
-            // not "the agent failed to start".
-            let signs_in = profiled || adapter == AdapterKind::Grok;
+            // ACP `auth_required` (-32000): a chosen account, or the host-only
+            // home (§8.14 C5) of Grok Build or Antigravity, that is not signed
+            // in says so, and is not "the agent failed to start".
+            let signs_in =
+                profiled || matches!(adapter, AdapterKind::Grok | AdapterKind::Antigravity);
             match failure {
                 RpcFailure::Error { code, .. } if signs_in && code == ACP_AUTH_REQUIRED => {
                     Refusal::ProfileLoginRequired

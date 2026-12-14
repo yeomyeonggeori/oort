@@ -261,6 +261,8 @@ pub struct ToolEntry {
 
 const BOX_REFUSES_GROK: &str =
     "Grok Build is not allowed in a personal-cloud box (ADR-0188 §8.14 X4)";
+const BOX_REFUSES_ANTIGRAVITY: &str =
+    "Antigravity is not allowed in a personal-cloud box (ADR-0188 §8.14 X4)";
 
 impl WorkdConfig {
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
@@ -299,6 +301,7 @@ impl WorkdConfig {
                 // ADR-0188 §8.14 X4 (r2 M3): its sandbox, sign-in and socket
                 // checks were measured on macOS only.
                 AdapterKind::Grok => BOX_REFUSES_GROK,
+                AdapterKind::Antigravity => BOX_REFUSES_ANTIGRAVITY,
                 AdapterKind::Codex => continue,
             };
             return Err(ConfigError::Invalid(format!("tools.{key}: {why}")));
@@ -563,6 +566,20 @@ mod tests {
             }
             other => panic!("a box must refuse Grok Build, got {other:?}"),
         }
+        // … nor Antigravity (r2 M3), whose line the Mac reads.
+        let mut value = codex_only_json();
+        value["tools"]["antigravity"] = serde_json::json!({
+            "adapter": "antigravity", "executable": "/opt/agy/bin/agy",
+            "args": policy::ANTIGRAVITY_ARGS
+        });
+        let agy = write("agy.json", &value);
+        WorkdConfig::load_with_profile(&agy, false).expect("a Mac reads the line");
+        match WorkdConfig::load_with_profile(&agy, true) {
+            Err(ConfigError::Invalid(message)) => {
+                assert!(message.contains("Antigravity"), "{message}")
+            }
+            other => panic!("a box must refuse Antigravity, got {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -648,15 +665,66 @@ mod tests {
             assert!(config.validate().is_err(), "{line}");
         }
         policy::set_test_grok_pin(None);
-        // The kinds are closed: one not admitted yet does not parse.
-        let mut other = value.clone();
-        other["tools"]["grok"]["adapter"] = "antigravity".into();
-        assert!(parse(other).is_err());
+        // The kinds are closed: one not admitted does not parse.
+        for raw in ["agy", "gemini"] {
+            let mut other = value.clone();
+            other["tools"]["grok"]["adapter"] = raw.into();
+            assert!(parse(other).is_err(), "{raw}");
+        }
         let refused = "--always-approve serve leader -p auto --plugin-dir=/x --leader-socket=/x";
         for argument in refused.split(' ') {
             value["tools"]["grok"]["args"] = serde_json::json!(["agent", argument, "stdio"]);
             assert!(parse(value.clone()).is_err(), "{argument}");
         }
+    }
+
+    /// ADR-0188 §8.14 X2: an `antigravity` entry loads (its pin still empty:
+    /// its sessions are refused at spawn) only as its fixed line, byte for byte.
+    #[test]
+    fn an_antigravity_line_loads_only_as_its_fixed_line_byte_for_byte() {
+        let with = |args: &[&str]| {
+            let mut value = base_json();
+            value["tools"]["antigravity"] = serde_json::json!(
+                {"adapter": "antigravity", "executable": "/opt/agy/bin/agy", "args": args});
+            parse(value)
+        };
+        let fixed = policy::ANTIGRAVITY_ARGS;
+        assert!(
+            with(&fixed).is_ok(),
+            "the fixed line loads (positive control)"
+        );
+        let extra = |argument: &'static str| [&fixed[..], &[argument]].concat();
+        // The shared forbidden list speaks first, the byte comparison second.
+        let forbids = "would bypass the host's fixed permission mode";
+        let exactly = "is not the measured line of its tool";
+        for (args, why) in [
+            (extra("--dangerously-skip-permissions"), forbids),
+            (extra("--gemini-dir=/tmp/elsewhere"), exactly),
+            (extra("--app-data-dir=/tmp/elsewhere"), exactly),
+            (
+                vec![
+                    "acp",
+                    "--sandbox",
+                    "--process-per-session",
+                    "--disable-telemetry",
+                ],
+                exactly,
+            ),
+            (fixed[..3].to_vec(), exactly),
+            (vec!["-p", "hi"], forbids),
+            (vec!["remote-control"], forbids),
+            (vec!["--mode=auto"], forbids),
+        ] {
+            let error = with(&args).unwrap_err().to_string();
+            assert!(error.contains(why), "{args:?}: {error}");
+        }
+        // With a pin, its line (the same one) is what loads.
+        let pin =
+            policy::MeasuredPin::for_tests("agy-test", &["1"], &policy::ANTIGRAVITY_ARGS, "plan");
+        policy::set_test_antigravity_pin(Some(pin));
+        assert!(with(&fixed).is_ok());
+        assert!(with(&fixed[..3]).is_err());
+        policy::set_test_antigravity_pin(None);
     }
 
     #[test]

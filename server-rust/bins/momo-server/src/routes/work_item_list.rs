@@ -425,6 +425,9 @@ mod tests {
             created_at_ms: 1,
             closed_at_ms: Some(2),
             closed_by_member_id: Some(id.clone()),
+            open_status: Some("planned".into()),
+            due_date: Some("2026-12-14".into()),
+            description: Some("d".into()),
             pending_handoff: None,
         };
         let page = serde_json::to_value(WorkItemListResponse {
@@ -458,6 +461,9 @@ mod tests {
                 "createdAtMs",
                 "closedAtMs",
                 "closedByMemberId",
+                "openStatus",
+                "dueDate",
+                "description",
                 "activity",
             ])
         );
