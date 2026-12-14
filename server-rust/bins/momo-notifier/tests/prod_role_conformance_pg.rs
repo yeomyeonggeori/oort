@@ -3377,6 +3377,63 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     .fetch_one(&db.su)
     .await
     .expect("key ref definer role ownership check");
+    // Catalog-wide boundary for `momo_key_ref_definer` (#6592 AC6): zero CREATE on public,
+    // zero members in `pg_auth_members`, zero granted roles, and exactly the two expected
+    // readable tables (`public.provider_link`, `public.provider_link_chain`) across every user
+    // schema in the entire catalog.
+    let key_ref_definer_has_public_create: bool = sqlx::query_scalar(
+        "SELECT has_schema_privilege('momo_key_ref_definer', 'public', 'CREATE')",
+    )
+    .fetch_one(&db.su)
+    .await
+    .expect("key ref definer schema create check");
+    let key_ref_definer_members: Vec<String> = sqlx::query_scalar(
+        "SELECT m.rolname::text \
+           FROM pg_auth_members am \
+           JOIN pg_roles r ON r.oid = am.roleid \
+           JOIN pg_roles m ON m.oid = am.member \
+          WHERE r.rolname = 'momo_key_ref_definer' \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("key ref definer catalog member scan");
+    let key_ref_definer_member_of: Vec<String> = sqlx::query_scalar(
+        "SELECT r.rolname::text \
+           FROM pg_auth_members am \
+           JOIN pg_roles r ON r.oid = am.roleid \
+           JOIN pg_roles m ON m.oid = am.member \
+          WHERE m.rolname = 'momo_key_ref_definer' \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("key ref definer catalog role grants scan");
+    let key_ref_definer_catalog_relations: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s.%s', n.nspname, c.relname) \
+           FROM pg_class c \
+           JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname !~ '^pg_' \
+            AND n.nspname <> 'information_schema' \
+            AND c.relkind IN ('r', 'p', 'v', 'm', 'f') \
+            AND ( \
+              has_any_column_privilege('momo_key_ref_definer', c.oid, 'SELECT') \
+              OR has_any_column_privilege('momo_key_ref_definer', c.oid, 'INSERT') \
+              OR has_any_column_privilege('momo_key_ref_definer', c.oid, 'UPDATE') \
+              OR has_any_column_privilege('momo_key_ref_definer', c.oid, 'REFERENCES') \
+              OR has_table_privilege('momo_key_ref_definer', c.oid, 'SELECT') \
+              OR has_table_privilege('momo_key_ref_definer', c.oid, 'INSERT') \
+              OR has_table_privilege('momo_key_ref_definer', c.oid, 'UPDATE') \
+              OR has_table_privilege('momo_key_ref_definer', c.oid, 'DELETE') \
+              OR has_table_privilege('momo_key_ref_definer', c.oid, 'TRUNCATE') \
+              OR has_table_privilege('momo_key_ref_definer', c.oid, 'REFERENCES') \
+              OR has_table_privilege('momo_key_ref_definer', c.oid, 'TRIGGER') \
+            ) \
+          ORDER BY 1",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("key ref definer catalog-wide relation scan");
     db.finish().await;
 
     assert!(
@@ -3417,6 +3474,26 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     assert!(
         key_ref_definer_role_ok,
         "model_key_team_ref_exists must be SECURITY DEFINER owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ref_definer"
+    );
+    assert!(
+        !key_ref_definer_has_public_create,
+        "momo_key_ref_definer must not hold CREATE on schema public"
+    );
+    assert!(
+        key_ref_definer_members.is_empty(),
+        "momo_key_ref_definer must have 0 members across the entire catalog: {key_ref_definer_members:?}"
+    );
+    assert!(
+        key_ref_definer_member_of.is_empty(),
+        "momo_key_ref_definer must be a member of 0 other roles: {key_ref_definer_member_of:?}"
+    );
+    assert_eq!(
+        key_ref_definer_catalog_relations,
+        vec![
+            "public.provider_link".to_string(),
+            "public.provider_link_chain".to_string(),
+        ],
+        "momo_key_ref_definer must reach ONLY public.provider_link and public.provider_link_chain across the entire catalog"
     );
 
     let mut block_failures = overlap_failures;

@@ -275,9 +275,10 @@ pub use file_collection::{
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,
     decode_hosted_inbox_cursor, encode_hosted_inbox_cursor, fan_out_message_reference_in_tx,
-    hosted_inbox_recipients_in_tx, list_hosted_inbox_in_tx, HostedInboxCursor,
-    HostedInboxCursorError, HostedInboxEvent, HostedInboxPage, HostedInboxReadError,
-    HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX,
+    hosted_inbox_notify_payload, hosted_inbox_recipients_in_tx, list_hosted_inbox_in_tx,
+    parse_hosted_inbox_notify_payload, HostedInboxCursor, HostedInboxCursorError, HostedInboxEvent,
+    HostedInboxPage, HostedInboxReadError, HOSTED_INBOX_LIMIT_DEFAULT, HOSTED_INBOX_LIMIT_MAX,
+    HOSTED_INBOX_NOTIFY_CHANNEL,
 };
 pub use huddle::{
     active_huddle, join_huddle, leave_huddle, start_huddle, Huddle, HuddleActor, HuddleError,
