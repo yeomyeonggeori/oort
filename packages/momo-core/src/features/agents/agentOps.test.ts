@@ -143,15 +143,17 @@ describe("what this client learned about one agent's profile", () => {
 });
 
 describe("상태 한 줄", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
   it("uses the desktop hub's own words for the states they share", () => {
     // Not re-spelled here — `agentStateLabel` delegates to `lifecycleLabel`, so
     // the two clients cannot drift into two names for one state.
-    expect(agentStateLabel(agent(), { kind: "ready", profile: profile() })).toBe("활성");
+    expect(agentStateLabel(agent(), { kind: "ready", profile: profile() }, ko)).toBe("활성");
     expect(
-      agentStateLabel(agent(), { kind: "ready", profile: profile({ paused: true }) })
+      agentStateLabel(agent(), { kind: "ready", profile: profile({ paused: true }) }, ko)
     ).toBe("일시정지");
-    expect(agentStateLabel(agent(), { kind: "pending" })).toBe("상태 확인 중");
-    expect(agentStateLabel(agent(), { kind: "failed" })).toBe("상태 확인 실패");
+    expect(agentStateLabel(agent(), { kind: "pending" }, ko)).toBe("상태 확인 중");
+    expect(agentStateLabel(agent(), { kind: "failed" }, ko)).toBe("상태 확인 실패");
   });
 
   it("lets membership suspension win over anything the profile says", () => {
@@ -159,12 +161,12 @@ describe("상태 한 줄", () => {
       agentStateLabel(agent({ status: "suspended" }), {
         kind: "ready",
         profile: profile(),
-      })
+      }, ko)
     ).toBe("사용 중지");
   });
 
   it("says a refusal is a refusal", () => {
-    expect(agentStateLabel(agent(), { kind: "forbidden" })).toBe("상태를 볼 수 없음");
+    expect(agentStateLabel(agent(), { kind: "forbidden" }, ko)).toBe("상태를 볼 수 없음");
   });
 });
 

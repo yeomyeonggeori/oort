@@ -11,7 +11,7 @@ import {
   WireShapeError,
 } from "../../lib/wire";
 import { ROLE_KEYS, roleKeyLabel, type RoleKey } from "../directory/model";
-import { oauthRequestExpiry } from "../hostedAgents/oauthConsent";
+import { isOauthRequestExpired } from "../hostedAgents/oauthConsent";
 
 // 문구는 `i18n/catalogs/<언어>/cliLogin.json`에 있다. 여기는 어느 자리가 어느 키를 읽는지만 정하고, 문장은 화면이
 // 그릴 때 지금 언어로 푼다. 값 둘 이상을 엮어 문장을 짓는 함수만 `formatMessage`를 첫 인자로 받는다.
@@ -586,7 +586,7 @@ export function cliConsentScreen(input: CliConsentScreenInput): CliConsentScreen
     return { kind: "retry", error: input.previewError };
   }
   if (input.data === null) return { kind: "loading" };
-  if (oauthRequestExpiry(input.data.expiresAtMs, input.nowMs).expired) {
+  if (isOauthRequestExpired(input.data.expiresAtMs, input.nowMs)) {
     return { kind: "terminal", terminal: "expired" };
   }
   return { kind: "form" };

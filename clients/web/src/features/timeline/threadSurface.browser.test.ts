@@ -10,6 +10,8 @@ import { ROW_SPACE } from "@momo/core/features/timeline/divider";
 import { THREAD_FACE_OVERLAP, THREAD_FACE_SIZE } from "@momo/core/features/timeline/threadSummary";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { MessageRow } from "./MessageRow";
 import { TOOLBAR_CLASS, toolbarItemClass } from "./MessageActions";
@@ -36,6 +38,7 @@ const CH = "00000000-0000-7000-8000-000000000002";
 const ME = "00000000-0000-7000-8000-0000000001ff";
 const OTHER = "00000000-0000-7000-8000-000000000101";
 const THIRD = "00000000-0000-7000-8000-000000000103";
+const koLocale = await koreanLocale();
 const T0 = new Date("2026-10-27T03:00:00Z").getTime();
 
 beforeAll(() => {
@@ -138,13 +141,19 @@ function html(node: ReactElement): string {
   act(() =>
     root.render(
       createElement(
-        SessionProvider,
-        { value: sessionValue() },
-        createElement(
-          OpenMemberProfileContext.Provider,
-          { value: () => undefined },
-          createElement(QueryClientProvider, { client }, node)
-        )
+        LocaleProvider,
+        {
+          locale: koLocale,
+          children: createElement(
+          SessionProvider,
+          { value: sessionValue() },
+          createElement(
+            OpenMemberProfileContext.Provider,
+            { value: () => undefined },
+            createElement(QueryClientProvider, { client }, node)
+          )
+          ),
+        }
       )
     )
   );

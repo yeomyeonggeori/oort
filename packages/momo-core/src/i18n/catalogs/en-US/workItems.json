@@ -74,7 +74,7 @@
   "workItems.origin.github": "Per GitHub",
   "workItems.origin.agentLink": "Link added by an agent",
   "workItems.run.step": "Step {current, number}/{total, number}",
-  "workItems.run.running": "Running",
+  "workItems.run.running": "Working",
   "workItems.run.paused": "Paused",
   "workItems.request.signal": "Started from a signal",
   "workItems.request.signalAssignee": "Assignee {name}",
