@@ -3306,7 +3306,7 @@ function TimelineInner({
   const requestChips = useMemo(() => {
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
-      const chip = triggerChip(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, requests);
+      const chip = triggerChip(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;

@@ -23783,7 +23783,7 @@ export const catalog: MessageCatalog = {
   "inbox.feedOutcome.executing": [
     {
       "type": 0,
-      "value": "Running"
+      "value": "Working"
     }
   ],
   "inbox.feedOutcome.expired": [
@@ -23819,7 +23819,7 @@ export const catalog: MessageCatalog = {
   "inbox.feedRun.outcomeSucceeded": [
     {
       "type": 0,
-      "value": "Completed"
+      "value": "Done"
     }
   ],
   "inbox.feedRun.outcomeTimedOut": [
@@ -47194,6 +47194,60 @@ export const catalog: MessageCatalog = {
       "value": "Loading"
     }
   ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": " is waiting for approval"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": " is queued"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": " is replying"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "sidebar.turn.hubApproval": [
     {
       "type": 0,
@@ -48599,7 +48653,7 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.turnDone": [
     {
       "type": 0,
-      "value": "Completed"
+      "value": "Done"
     }
   ],
   "timeline.agentCard.turnQueued": [
@@ -52906,7 +52960,7 @@ export const catalog: MessageCatalog = {
   "timeline.requestWord.executing": [
     {
       "type": 0,
-      "value": "Running"
+      "value": "Working"
     }
   ],
   "timeline.requestWord.expired": [
@@ -52964,7 +53018,7 @@ export const catalog: MessageCatalog = {
   "timeline.runPhase.succeeded": [
     {
       "type": 0,
-      "value": "Completed"
+      "value": "Done"
     }
   ],
   "timeline.runPhase.timedOut": [
@@ -54216,6 +54270,124 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "Request for agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " was declined."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "Request for agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " expired."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "'s run failed."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "'s run ended with "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " didn't pick up the request."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "timeline.typing.many": [
     {
       "type": 1,
@@ -54491,6 +54663,36 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "Ended"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "Quiet"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "Writing reply"
     }
   ],
   "timeline.workPlan.button": [
@@ -56512,7 +56714,7 @@ export const catalog: MessageCatalog = {
   "workItems.run.running": [
     {
       "type": 0,
-      "value": "Running"
+      "value": "Working"
     }
   ],
   "workItems.run.step": [

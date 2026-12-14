@@ -43880,6 +43880,90 @@ export const catalog: MessageCatalog = {
       "value": "불러오는 중이에요"
     }
   ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 승인을 기다립니다"
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 대기 중"
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 답하는 중"
+    }
+  ],
   "sidebar.turn.hubApproval": [
     {
       "type": 1,
@@ -50158,6 +50242,83 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 요청이 거부됐어요."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 요청이 만료됐어요."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 실행이 실패했어요."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 실행이 "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "로 끝났어요."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 요청을 가져가지 않았어요."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
   "timeline.typing.many": [
     {
       "type": 1,
@@ -50408,6 +50569,36 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "종료"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "멈춤"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "답을 쓰는 중"
     }
   ],
   "timeline.workPlan.button": [

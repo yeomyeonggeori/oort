@@ -5834,6 +5834,9 @@ export const messageKeys = [
   "sidebar.teamSessions.emptyAll",
   "sidebar.teamSessions.emptyFiltered",
   "sidebar.teamSessions.loading",
+  "sidebar.turn.activityApprovalSuffix",
+  "sidebar.turn.activityQueuedSuffix",
+  "sidebar.turn.activityRespondingSuffix",
   "sidebar.turn.hubApproval",
   "sidebar.turn.hubClaimed",
   "sidebar.turn.hubQueued",
@@ -6613,6 +6616,12 @@ export const messageKeys = [
   "timeline.thread.sendReply",
   "timeline.thread.title",
   "timeline.thread.unreadChip",
+  "timeline.triggerChip.labelDeclined",
+  "timeline.triggerChip.labelExpired",
+  "timeline.triggerChip.labelFailed",
+  "timeline.triggerChip.labelTimedOut",
+  "timeline.triggerChip.labelUncollected",
+  "timeline.triggerChip.whoOthers",
   "timeline.typing.many",
   "timeline.typing.one",
   "timeline.typing.two",
@@ -6640,6 +6649,11 @@ export const messageKeys = [
   "timeline.workHealth.quietShort",
   "timeline.workHealth.rejectedApprovals",
   "timeline.workHealth.retries",
+  "timeline.workLog.ended",
+  "timeline.workLog.inProgress",
+  "timeline.workLog.paused",
+  "timeline.workLog.quiet",
+  "timeline.workLog.streaming",
   "timeline.workPlan.button",
   "timeline.workPlan.buttonDone",
   "timeline.workPlan.maybeStale",
@@ -14883,6 +14897,15 @@ export const argumentSpecs = {
   "sidebar.teamSessions.emptyAll": {},
   "sidebar.teamSessions.emptyFiltered": {},
   "sidebar.teamSessions.loading": {},
+  "sidebar.turn.activityApprovalSuffix": {
+    "josa": "string"
+  },
+  "sidebar.turn.activityQueuedSuffix": {
+    "josa": "string"
+  },
+  "sidebar.turn.activityRespondingSuffix": {
+    "josa": "string"
+  },
   "sidebar.turn.hubApproval": {
     "name": "string"
   },
@@ -16079,6 +16102,26 @@ export const argumentSpecs = {
   "timeline.thread.unreadChip": {
     "count": "number"
   },
+  "timeline.triggerChip.labelDeclined": {
+    "who": "string"
+  },
+  "timeline.triggerChip.labelExpired": {
+    "who": "string"
+  },
+  "timeline.triggerChip.labelFailed": {
+    "who": "string"
+  },
+  "timeline.triggerChip.labelTimedOut": {
+    "status": "string",
+    "who": "string"
+  },
+  "timeline.triggerChip.labelUncollected": {
+    "who": "string"
+  },
+  "timeline.triggerChip.whoOthers": {
+    "count": "number",
+    "name": "string"
+  },
   "timeline.typing.many": {
     "count": "number",
     "name": "string"
@@ -16131,6 +16174,11 @@ export const argumentSpecs = {
   "timeline.workHealth.retries": {
     "count": "number"
   },
+  "timeline.workLog.ended": {},
+  "timeline.workLog.inProgress": {},
+  "timeline.workLog.paused": {},
+  "timeline.workLog.quiet": {},
+  "timeline.workLog.streaming": {},
   "timeline.workPlan.button": {
     "done": "number",
     "total": "number"
@@ -22564,6 +22612,9 @@ export interface MessageArgs {
   "sidebar.teamSessions.emptyAll": Record<string, never>;
   "sidebar.teamSessions.emptyFiltered": Record<string, never>;
   "sidebar.teamSessions.loading": Record<string, never>;
+  "sidebar.turn.activityApprovalSuffix": { josa: string };
+  "sidebar.turn.activityQueuedSuffix": { josa: string };
+  "sidebar.turn.activityRespondingSuffix": { josa: string };
   "sidebar.turn.hubApproval": { name: string };
   "sidebar.turn.hubClaimed": { name: string };
   "sidebar.turn.hubQueued": { name: string };
@@ -23343,6 +23394,12 @@ export interface MessageArgs {
   "timeline.thread.sendReply": Record<string, never>;
   "timeline.thread.title": Record<string, never>;
   "timeline.thread.unreadChip": { count: number };
+  "timeline.triggerChip.labelDeclined": { who: string };
+  "timeline.triggerChip.labelExpired": { who: string };
+  "timeline.triggerChip.labelFailed": { who: string };
+  "timeline.triggerChip.labelTimedOut": { status: string; who: string };
+  "timeline.triggerChip.labelUncollected": { who: string };
+  "timeline.triggerChip.whoOthers": { count: number; name: string };
   "timeline.typing.many": { count: number; name: string };
   "timeline.typing.one": { name: string };
   "timeline.typing.two": { name: string; second: string };
@@ -23370,6 +23427,11 @@ export interface MessageArgs {
   "timeline.workHealth.quietShort": Record<string, never>;
   "timeline.workHealth.rejectedApprovals": { count: number };
   "timeline.workHealth.retries": { count: number };
+  "timeline.workLog.ended": Record<string, never>;
+  "timeline.workLog.inProgress": Record<string, never>;
+  "timeline.workLog.paused": Record<string, never>;
+  "timeline.workLog.quiet": Record<string, never>;
+  "timeline.workLog.streaming": Record<string, never>;
   "timeline.workPlan.button": { done: number; total: number };
   "timeline.workPlan.buttonDone": { total: number };
   "timeline.workPlan.maybeStale": Record<string, never>;
