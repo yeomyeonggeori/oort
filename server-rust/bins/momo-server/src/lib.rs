@@ -320,6 +320,11 @@ pub struct AppState {
     /// once at start-up (`MEMORY_TOPIC_READ_ENABLED=true` opens it); off, none of the four routes
     /// are mounted and all answer the same 404 as an unknown path.
     pub memory_topic_read_enabled: bool,
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -537,6 +542,7 @@ impl AppState {
             )),
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
+            memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
             status: Arc::new(StatusSettings::default()),
@@ -1027,6 +1033,16 @@ impl AppState {
     /// Set the human memory topic read switch (ADR-0196 증보 기1, #6504). Default: off.
     pub fn with_memory_topic_read_enabled(mut self, enabled: bool) -> Self {
         self.memory_topic_read_enabled = enabled;
+        self
+    }
+
+    /// Set the memory read-tools and off-server-delivery operator switches (ADR-0196 증보 ·
+    /// ADR-0229 D3, #7377). Default: both off.
+    pub fn with_memory_operator_switches(
+        mut self,
+        switches: momo_agent::MemoryOperatorSwitches,
+    ) -> Self {
+        self.memory_operator_switches = switches;
         self
     }
 
@@ -3312,11 +3328,23 @@ mod tests {
             !state.memory_topic_read_enabled,
             "memory topic read routes must default off (ADR-0196 증보)"
         );
+        assert_eq!(
+            state.memory_operator_switches,
+            momo_agent::MemoryOperatorSwitches {
+                read_tools_enabled: false,
+                off_server_delivery_enabled: false,
+            },
+            "memory read-tools and off-server-delivery switches must default off (#7377)"
+        );
         let _router_off = build_app(state.clone());
         let _router_on = build_app(
             state
                 .with_group_dm_enabled(true)
-                .with_memory_topic_read_enabled(true),
+                .with_memory_topic_read_enabled(true)
+                .with_memory_operator_switches(momo_agent::MemoryOperatorSwitches {
+                    read_tools_enabled: true,
+                    off_server_delivery_enabled: true,
+                }),
         );
     }
 

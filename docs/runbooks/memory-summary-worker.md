@@ -107,6 +107,9 @@ SELECT
 - 워크스페이스/채널: `mem_settings`의 `enabled`/`paused`/`excluded`(설정 API는 #3164).
 - 워커가 둘 이상이어도 된다 — `mem_cursor` 리스가 한 채널당 한 워커만 허용한다(다른 쪽은 55P03을 보고 건너뛴다).
 
+## 기억 도구 · 서버 밖 전달 운영 스위치 (#7377, ADR-0196 증보 · ADR-0229 D3)
+기억 도구는 `MEMORY_READ_TOOLS_ENABLED`, 서버 밖 전달(바깥 연결 · 내 컴퓨터)은 `MEMORY_OFF_SERVER_DELIVERY_ENABLED`로 제어하며 둘 다 처음 값은 꺼짐(`false`)이다. API(`momo-server`)와 워커(`momo-agent-worker`)가 같은 한 함수(`momo_agent::MemoryOperatorSwitches::from_env`)로 읽고, 미설정 · 빈 문자열 · `false` · `true`(앞뒤 공백 제거) 외의 잘못된 값(예: `1`, `0`, `yes`, `TRUE`, 공백만 있는 값, 오타, 비UTF-8)은 두 프로세스 모두 시작 단계에서 거절한다. 공간 소유자 · 관리자의 기억 설정 읽기(`GET /v1/workspaces/{ws}/memory/settings`)에만 두 스위치의 켜짐 · 꺼짐(`operatorSwitches.readToolsEnabled`, `operatorSwitches.offServerDeliveryEnabled`)이 실려 화면이 「운영자가 아직 켜지 않음」을 구별할 수 있고, 일반 멤버(채널 관리자 포함)와 게스트의 응답은 그대로다. 검증에서 켜는 차례는 **주제 화면(`MEMORY_TOPIC_READ_ENABLED`) → 메신저 지도 → 기억 도구(`MEMORY_READ_TOOLS_ENABLED`) → 서버 밖 전달(`MEMORY_OFF_SERVER_DELIVERY_ENABLED`)** 순으로 하나씩 확인하며 올리고, API와 워커에 같은 값을 넣는다. 되돌릴 때는 `MEMORY_OFF_SERVER_DELIVERY_ENABLED` → `MEMORY_READ_TOOLS_ENABLED` 순으로(또는 문제 난 스위치만) `false`로 바꾸거나 비운 뒤 API와 워커를 함께 재시작하면 즉시 닫히며, 저장된 기억 · 제안 · 에이전트별 허용 기록은 그대로 보존된다.
+
 ## 항목 추출 (#3168, M2)
 창 요약을 만드는 **같은 모델 호출**이 `{summary, items[]}` JSON을 돌려주고, 항목(결정·사실·약속)은 요약과 **같은 tx**에서
 `mem_add_item`(워커 전용 SQL 함수, migration 104)으로 **추가만** 된다. 끄려면 `MEMORY_EXTRACT_ENABLED=0`(M1처럼 요약만).

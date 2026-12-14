@@ -47,6 +47,8 @@ pub enum ConfigError {
     MustBePositive(&'static str),
     #[error("invalid model vault config: {0}")]
     InvalidModelVault(&'static str),
+    #[error("invalid memory switch config: {0}")]
+    InvalidMemorySwitch(#[from] momo_agent::MemoryOperatorSwitchError),
 }
 
 #[derive(Debug, Clone)]
@@ -490,6 +492,11 @@ pub struct MemoryConfig {
     /// smaller than this, embedding turns itself off with one warning (the loaded model measured
     /// ~0.9 GiB resident on arm64; an OOM-killed worker would also stop answering). 0 disables the check.
     pub embed_min_memory_mb: u64,
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub operator_switches: momo_agent::MemoryOperatorSwitches,
 }
 
 impl Default for MemoryConfig {
@@ -560,6 +567,7 @@ impl Default for MemoryConfig {
             embed_max_per_sweep: 200,
             embed_max_workspaces: 1_000,
             embed_min_memory_mb: 1_536,
+            operator_switches: momo_agent::MemoryOperatorSwitches::default(),
         }
     }
 }
@@ -758,6 +766,9 @@ impl MemoryConfig {
             )?
             .clamp(1, 100_000),
             embed_min_memory_mb: env_number("MEMORY_EMBED_MIN_MEMORY_MB", d.embed_min_memory_mb)?,
+            // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): read through the same single
+            // shared function as `momo-server`. Invalid values refuse worker boot.
+            operator_switches: momo_agent::MemoryOperatorSwitches::from_env()?,
         })
     }
 }
@@ -1962,6 +1973,47 @@ mod tests {
                 "expected error naming {env_key}, got {err}"
             );
         }
+    }
+
+    #[test]
+    fn memory_config_wires_shared_operator_switches_and_rejects_invalid_values() {
+        assert_eq!(
+            MemoryConfig::default().operator_switches,
+            momo_agent::MemoryOperatorSwitches {
+                read_tools_enabled: false,
+                off_server_delivery_enabled: false,
+            }
+        );
+
+        let source = include_str!("config.rs");
+        let start = source
+            .find("impl MemoryConfig {\n    pub fn from_env()")
+            .expect("MemoryConfig::from_env");
+        let body = &source[start..];
+        let end = body.find("\n}\n").expect("MemoryConfig::from_env end");
+        assert!(
+            body[..end].contains("momo_agent::MemoryOperatorSwitches::from_env()?"),
+            "MemoryConfig::from_env must read memory switches through the single shared function"
+        );
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_READ_TOOLS_ENV).then(|| "yes".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err.to_string().contains(momo_agent::MEMORY_READ_TOOLS_ENV));
+        assert!(!err.to_string().contains("yes"));
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV).then(|| "1".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err
+            .to_string()
+            .contains(momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV));
     }
 
     #[test]

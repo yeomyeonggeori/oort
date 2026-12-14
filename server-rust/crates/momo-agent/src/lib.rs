@@ -165,6 +165,7 @@ pub mod memory_cons;
 pub mod memory_items;
 mod memory_sensitive;
 pub mod memory_suggest;
+pub mod memory_switches;
 pub mod mention;
 pub mod origin;
 pub mod owner_key;
@@ -269,6 +270,10 @@ pub use classification::{
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
     pinned_target_member, GatePlan, ACTION_TYPE_QUESTION,
+};
+pub use memory_switches::{
+    MemoryOperatorSwitchError, MemoryOperatorSwitches, MEMORY_OFF_SERVER_DELIVERY_ENV,
+    MEMORY_READ_TOOLS_ENV,
 };
 pub use team_memory_grant::{
     apply_admin_team_memory_grant_in_tx, apply_owner_team_memory_opt_out_in_tx,
