@@ -44,7 +44,7 @@ use momo_messaging::{
     clamp_replies_limit, delete_message_in_tx, edit_message_in_tx, is_channel_member,
     is_following_thread_in_tx, list_channel_page, list_message_ref_stubs_in_tx,
     list_thread_replies, open_stream_run_id, parse_replies_cursor, resolve_message_refs_in_tx,
-    set_pin_in_tx, set_reaction_in_tx, stream_message_body_in_tx, validate_harness_refine,
+    set_pin_in_tx, set_reaction_within_in_tx, stream_message_body_in_tx, validate_harness_refine,
     validate_reaction_emoji, validate_replies_root_in_tx, AttachmentLinkRejected,
     ChannelRestriction, EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor,
     InteractionMessage, InteractionRefused, MessageAttachment, MessageRefStub, MessageType,
@@ -2182,22 +2182,41 @@ pub async fn delete_message(
     )))
 }
 
-/// `PUT …/messages/{id}/reactions/{emoji}`.
+/// `PUT …/messages/{id}/reactions/{emoji}`. A developer token (ADR-0216 증보 L10 · D21) reacts by
+/// the person's own rules; a message outside its channel restriction is a missing one.
 pub async fn add_reaction(
     state: State<AppState>,
     principal: Extension<Principal>,
     path: Path<(String, String, String)>,
+    dev_credential: Option<Extension<DevCredential>>,
 ) -> Result<Json<ReactionDeltaDto>, ApiError> {
-    mutate_reaction(state, principal, path, ReactionAction::Added).await
+    let dev_credential = dev_credential.map(|Extension(credential)| credential);
+    mutate_reaction(
+        state,
+        principal,
+        path,
+        ReactionAction::Added,
+        dev_credential,
+    )
+    .await
 }
 
-/// `DELETE …/messages/{id}/reactions/{emoji}`.
+/// `DELETE …/messages/{id}/reactions/{emoji}` (ADR-0216 증보 L11, as [`add_reaction`]).
 pub async fn remove_reaction(
     state: State<AppState>,
     principal: Extension<Principal>,
     path: Path<(String, String, String)>,
+    dev_credential: Option<Extension<DevCredential>>,
 ) -> Result<Json<ReactionDeltaDto>, ApiError> {
-    mutate_reaction(state, principal, path, ReactionAction::Removed).await
+    let dev_credential = dev_credential.map(|Extension(credential)| credential);
+    mutate_reaction(
+        state,
+        principal,
+        path,
+        ReactionAction::Removed,
+        dev_credential,
+    )
+    .await
 }
 
 /// The body both reaction verbs share (Swift `mutateReaction`, :800-899).
@@ -2209,7 +2228,10 @@ async fn mutate_reaction(
     Extension(principal): Extension<Principal>,
     Path((workspace, message, emoji)): Path<(String, String, String)>,
     action: ReactionAction,
+    dev_credential: Option<DevCredential>,
 ) -> Result<Json<ReactionDeltaDto>, ApiError> {
+    let restricted_to: Option<Vec<Uuid>> =
+        dev_credential.and_then(|credential| credential.channel_ids);
     let (workspace_id, message_id) = message_scope_ids(&workspace, &message, &principal)?;
     // Axum has already percent-decoded the segment, which is Swift's
     // `removingPercentEncoding`. Validation is the domain's so the bound and the
@@ -2221,13 +2243,14 @@ async fn mutate_reaction(
 
     let delta = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            let delta = match set_reaction_in_tx(
+            let delta = match set_reaction_within_in_tx(
                 conn,
                 workspace_id,
                 message_id,
                 principal.member_id,
                 &emoji,
                 action,
+                ChannelRestriction::from_channel_ids(restricted_to.as_deref()),
             )
             .await?
             {

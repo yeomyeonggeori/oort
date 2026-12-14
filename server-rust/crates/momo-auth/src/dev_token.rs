@@ -647,10 +647,10 @@ pub struct DevRoute {
     pub scope: &'static str,
 }
 
-/// L1–L8 (ADR-0216 D4) and L9 · L12 · L19 (증보 D17). The ONLY REST a developer token
+/// L1–L8 (ADR-0216 D4) and L9–L14 · L19 (증보 D17). The ONLY REST a developer token
 /// reaches; a pair not in this table is refused before any DB work. Keys are the route
 /// template the router resolved, never the raw request path.
-pub const DEV_ROUTE_TABLE: [DevRoute; 11] = [
+pub const DEV_ROUTE_TABLE: [DevRoute; 15] = [
     // L1 whoami
     DevRoute {
         method: "GET",
@@ -705,11 +705,33 @@ pub const DEV_ROUTE_TABLE: [DevRoute; 11] = [
         template: "/v1/workspaces/{ws}/search/messages",
         scope: SCOPE_DEV_SEARCH,
     },
+    // L10 · L11 react / unreact (증보 D21: a message outside the restriction is a missing one)
+    DevRoute {
+        method: "PUT",
+        template: "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+        scope: SCOPE_DEV_REACTIONS_WRITE,
+    },
+    DevRoute {
+        method: "DELETE",
+        template: "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+        scope: SCOPE_DEV_REACTIONS_WRITE,
+    },
     // L12 open (or find) a 1:1 DM (증보 D22). Never on a restricted token (D15).
     DevRoute {
         method: "POST",
         template: "/v1/workspaces/{ws}/dms",
         scope: SCOPE_DEV_DMS_OPEN,
+    },
+    // L13 one channel's read position, L14 one inbox item (증보 D23; never the read-alls)
+    DevRoute {
+        method: "PUT",
+        template: "/v1/workspaces/{ws}/channels/{ch}/read-state",
+        scope: SCOPE_DEV_READ_STATE_WRITE,
+    },
+    DevRoute {
+        method: "PUT",
+        template: "/v1/workspaces/{ws}/inbox/{item}/read",
+        scope: SCOPE_DEV_READ_STATE_WRITE,
     },
     // L19 the narrowed roster (증보 D28). The `…/members` alias stays off the table.
     DevRoute {
@@ -2623,6 +2645,26 @@ mod tests {
             ("GET", "/v1/workspaces/{ws}/inbox", "dev:inbox:read"),
             ("POST", "/v1/mcp/me", "dev:identity"),
             ("GET", "/v1/workspaces/{ws}/search/messages", "dev:search"),
+            (
+                "PUT",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+                "dev:reactions:write",
+            ),
+            (
+                "DELETE",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+                "dev:reactions:write",
+            ),
+            (
+                "PUT",
+                "/v1/workspaces/{ws}/channels/{ch}/read-state",
+                "dev:read-state:write",
+            ),
+            (
+                "PUT",
+                "/v1/workspaces/{ws}/inbox/{item}/read",
+                "dev:read-state:write",
+            ),
             ("POST", "/v1/workspaces/{ws}/dms", "dev:dms:open"),
             ("GET", "/v1/workspaces/{ws}/roster", "dev:members:read"),
         ];
@@ -2636,7 +2678,7 @@ mod tests {
         assert_eq!(
             DEV_ROUTE_TABLE.len(),
             rows.len(),
-            "the table is L1-L9 and L12 · L19, no more"
+            "the table is L1-L14 and L19, no more"
         );
         // The roster's alias, the DM list and the group DM rows stay closed (증보 D17).
         for (method, template) in [
@@ -2652,9 +2694,13 @@ mod tests {
     fn methods_outside_the_table_are_refused_on_every_template() {
         for route in DEV_ROUTE_TABLE {
             for method in ["HEAD", "OPTIONS", "PUT", "PATCH", "TRACE", "CONNECT"] {
+                // Only a pair the table itself names (L10's and L13–L14's PUT) is admitted.
+                let tabled = DEV_ROUTE_TABLE
+                    .iter()
+                    .any(|row| row.method == method && row.template == route.template);
                 assert_eq!(
-                    required_dev_scope(method, route.template),
-                    None,
+                    required_dev_scope(method, route.template).is_some(),
+                    tabled,
                     "{method} {}",
                     route.template
                 );
@@ -2719,7 +2765,11 @@ mod tests {
                 "POST",
                 "/v1/workspaces/{ws}/dev-access/credentials/revoke-member",
             ),
-            // approvals, the Agent Port, edits, reactions, search, read state
+            // approvals, the Agent Port, edits, reactions, search, read state — and the
+            // read-alls and the reaction list the 증보 keeps closed (D17)
+            ("POST", "/v1/workspaces/{ws}/inbox/read-all"),
+            ("POST", "/v1/workspaces/{ws}/threads/read-all"),
+            ("GET", "/v1/workspaces/{ws}/channels/{ch}/reactions"),
             ("POST", "/v1/agent-runs/{run}/approval-decisions"),
             ("POST", "/v1/mcp/agent-port"),
             ("PATCH", "/v1/workspaces/{ws}/messages/{id}"),
