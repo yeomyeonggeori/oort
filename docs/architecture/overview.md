@@ -162,6 +162,43 @@ Centrifugo의 WebSocket 프레임 압축(`permessage-deflate` · `compression`) 
   - 프레임 압축을 켜는 날에는 `websocket.decompressed_message_size_limit`를 반드시 명시한다(**Centrifugo 6.8.4 이상**).
   - delta를 켜는 날에는 **Centrifugo 6.10.4 이상**을 사용한다.
 
+### 끝난 outbox 행 잔류 현황 · 삭제 경로 · 읽기 경로 조사 (#7337)
+
+`outbox`는 **삭제 없이 관측만** 수행해 잔류 규모와 의존 경로를 먼저 확정한다(정리 정책·보존 기한·역할 권한 변경은 ADR 증보 후 별도 작업 범위). 측정은 #7336과 같은 소유자 연결·읽기 전용 트랜잭션 도구(`scripts/measure_broadcast_payload.sh`, `--now YYYY-MM-DDTHH:MM:SSZ` 기준 시각 고정 지원)의 「남은 행(`remaining_rows`)」 표로 수행한다. 나이 구간은 `created_at` 기준으로 `1일 안(<= 1d)` · `7일 안(1d 초과 ~ 7d 이하)` · `30일 안(7d 초과 ~ 30d 이하)` · `그 밖(> 30d)`으로 나누며, **정확히 7일 된 행은 「7일 안(`within_7d`)」 구간에 속한다.**
+
+#### ① 남은 행 · 크기 · 8KB 스트리밍 사본 측정값
+
+시험 DB 값과 운영 인스턴스 값을 분리해 기록한다.
+
+| 구분 | 관측 시각(UTC) · 표본 조건 | 종류 × 상태별 행 수 · `payload` 바이트 합 · 가장 오래된 `processed_at` · 나이 구간 | 방송 `done` 비율(행 / 바이트) | `outbox` 표 · 색인 크기 |
+|---|---|---|---|---|
+| **시험 DB (격리 PG18)** | 2026-12-14 · 격리 PG · `bash scripts/tests/test_measure_broadcast_payload.sh --require-pg` PG-4의 **알려진 14행 표본**(5종, `hosted_agent_inbox_event` 참조 `agent_job` 1건 포함, 실제 서비스 값 아님) | 합계 `14행` · `payload` 바이트 합 `2,124 B` (`broadcast` 9행 / `agent_job` 2행 / `push_candidate` · `push_system` · `webhook_delivery` 각 1행) | 행 `6/9 = 66.67%` · 바이트 `1,116/1,676 = 66.59%` | `table(pg_table_size) 49,152 B`(`heap 16,384` · `toast 8,192`) · 색인 `65,536 B` · 합 `114,688 B` |
+| **운영 인스턴스** | `미실측 (runtime-unverified)` (관측 시각 · 워크스페이스 수 · `oldest_processed_at` 범위와 함께 기록) | `미실측 (runtime-unverified)` | `미실측 (runtime-unverified)` | `미실측 (runtime-unverified)` |
+
+- **에이전트 답 1건(8 KiB = 8,192 B) 스트리밍 사본 배율**:
+  - **코드 경로 확인**: `server-rust/bins/momo-agent-worker/src/partial.rs:83`(`PARTIAL_WINDOW = 750ms`)와 `server-rust/bins/momo-agent-worker/src/stream.rs:211-348`(`MessageStream::push`·`finish`)은 창마다 지금까지의 본문 전체를 `message.edited`로 다시 싣는다. 512 B × 16슬라이스(12초 상당) + 종료 쓰기 1회 기준, 그 메시지 1건이 남기는 방송 행은 **17건**(`message.new` 1 + `message.edited` `streaming=true` 15 + `message.edited` `streaming=false` 1)이고, 본문 누적 바이트만 `77,824 B`(본문 길이의 **9.50배**)이며 여기에 프레임당 JSON 봉투가 더해진다(`run_partial_pump`의 `agent.partial` 힌트는 창당 증분만 실어 선형).
+  - **격리 스택 실측값**: 2026-12-14 · 격리 PG(PG18, 전용 인스턴스) · `cd server-rust && cargo test -p momo-agent-worker --test stream_message_conformance_pg t7337_ -- --ignored --nocapture --test-threads=1` 통과 — 방송 행 **17건**(`message.new` 1 + `message.edited` 스트리밍 15 + 종료 1, 코드 경로 계산과 일치) · `payload` 합 **93,895 B** · 배율 **11.46배**(본문 8,192 B 기준). 본문 누적만 77,824 B(9.50배)이고 프레임 봉투가 약 16 KB를 더한다. 운영 인스턴스 값은 아니다.
+- **도구 시간 제한(30초)**: 도구는 트랜잭션에 `statement_timeout = '30s'`를 걸고 `outbox` 전체를 행마다 `octet_length(payload::text)`로 훑는다. 끝난 행이 많이 쌓인 큰 `outbox`에서는 30초 제한에 걸릴 수 있고, 그러면 같은 실행의 방송 측정(#7336)까지 함께 받지 못한다. 그때는 값을 지어내지 않고 `미실측`으로 남기며, 한가한 시간에 다시 재거나 같은 도구를 읽기 전용 복제본에 돌려 본다(코드 변경 없음, 분할 옵션은 아직 없다).
+
+#### ② 기존 `outbox` 삭제 경로 조사
+
+- **찾은 범위**: `server-rust/` · `server/Migrations/` · `scripts/` · `infra/` · `.github/` 전체에서 `DELETE FROM outbox`, `TRUNCATE ... outbox`, `purge`, `retention`, `ON DELETE CASCADE` 전수 검색.
+- **결과**:
+  - **`broadcast` · `agent_job` · `push_candidate` · `push_system` 행을 주기적으로 지우는 경로는 없다.**
+  - **유일한 프로덕션 정리 경로**: `webhook_delivery`의 끝난 행(`status IN ('done', 'failed')`)만 기본 7일(`DEFAULT_WEBHOOK_RETENTION_SECONDS`) 경과 후 배치 삭제한다 — `server-rust/crates/momo-outbox/src/webhook.rs:330, 515-540`(`purge_finished_webhook_deliveries`), 호출부 `server-rust/bins/momo-webhook-sender/src/lib.rs:1243-1259`(`purge_expired`), 부분 색인 `server/Migrations/230_event_subscription_delivery.sql:88-90`(`outbox_webhook_delivery_finished_idx`).
+  - **구조적 연쇄/제약(정리 경로 아님)**: `outbox.workspace_id`의 `ON DELETE CASCADE`(`server/Migrations/001_init.sql:417`)는 워크스페이스 하드 삭제 시에만 동작한다. `hosted_agent_inbox_event_outbox_fk`(`ON DELETE RESTRICT`, `server/Migrations/071_hosted_agent_inbox_producer_binding.sql:39-54`, anti-join 계약 및 색인 `server/Migrations/073_hosted_lifecycle_hygiene.sql:68-90, 247-249`)는 생성 열 `source_outbox_kind`가 `event_kind = 'agent_job'`일 때만 `'agent_job'`을 가지므로 `agent_job` 참조 행만 보호하고 `broadcast` 행에는 걸리지 않는다.
+  - **프로덕션 밖 테스트/검증 전용 삭제**: `server-rust/crates/momo-messaging/tests/hosted_inbox_producer_pg.rs:453, 735, 754`, `scripts/verify_openapi_contract_rust.sh:2964`.
+
+#### ③ 끝난 방송 행(`kind = 'broadcast'` · `status = 'done'`)을 읽는 곳 조사표
+
+| 용도 | 끝난 방송 행 읽기 여부 · 근거 (`파일:줄` 또는 찾은 방법) |
+|---|---|
+| **다시 보내기** | **없음** (찾은 방법: `server-rust/` · `server/Migrations/` · `scripts/` · `infra/` 전체 `FROM outbox`/`JOIN outbox` 전수 검색 — `momo-relay`의 `claim_batch`·`claim_broadcast_batch`(`server-rust/crates/momo-outbox/src/relay.rs:36-70, 93-130`)는 `status = 'pending'`만 claim하고, 클라이언트 누락 복구·재조회는 `message` 표(`afterSeq`)를 읽으며, `outbox` 재전송 `load_failed_webhook_delivery_in_tx`(`server-rust/crates/momo-outbox/src/webhook.rs:463-506`)는 `kind = 'webhook_delivery' AND status = 'failed'`만 조회) |
+| **복구** | **없음** (찾은 방법: 같은 전수 검색 — `momo-relay`(`server-rust/bins/momo-relay/src/lib.rs`)에는 `processing` 회수나 `done` 복구 질의가 없으며, 회수 질의는 모두 비-broadcast 종류의 `pending`/`processing`만 조회: `server-rust/crates/momo-outbox/src/push.rs:260-270, 496-508`, `server-rust/crates/momo-outbox/src/webhook.rs:150-183`, `server-rust/crates/momo-outbox/src/agent_job.rs`, `server-rust/crates/momo-outbox/src/gateway.rs`, `server-rust/crates/momo-outbox/src/stalled.rs`) |
+| **감사** | **없음** (찾은 방법: `server-rust/` · `server/Migrations/` 전체 `outbox`·`audit` 참조 전수 검색 — `audit_log` 기록·조회는 `server-rust/crates/momo-db/src/audit.rs`와 각 도메인 트랜잭션이 직접 수행하며 `outbox`를 읽지 않음; `server/Migrations/063_event_subscription_delivery_audit.sql:52, 76`도 `delivery_outbox_id` 정수만 복사 기록하고 `outbox`를 조인·조회하지 않음) |
+| **진단 (doctor `stack.outbox`)** | **읽음 (집계 스캔만, 판정은 건너뜀)** — `scripts/lib/oort_doctor.sh:981-983`(`oort_doctor_outbox_sql`이 `WHERE` 없이 `SELECT ... FROM outbox GROUP BY 1, 2`로 `broadcast\|done` 포함 전체 행을 스캔) · `scripts/lib/oort_doctor.sh:1016`(`oort_doctor_classify_outbox`가 `[ "$status" = "done" ] && continue`로 즉시 제외) · `scripts/lib/oort_doctor.sh:1004`(정상 요약 문구 `outbox 잔량 없음 (broadcast\|done 외 0)`). 참고: 워커 하트비트 통계(`server-rust/crates/momo-outbox/src/stats.rs:34-42`, `server-rust/bins/momo-relay/src/lib.rs:411`)와 soak 모니터(`scripts/local_soak_monitor.sh:335`)는 `status = 'pending'`만 읽어 `done`을 보지 않으며, 본 측정 도구(`scripts/measure_broadcast_payload.sh`)와 수동 스모크 안내(`infra/rust/README.md:240`)만 측정·확인 목적으로 `done`을 읽음 |
+| **멱등 판정** | **없음** (찾은 방법: `server-rust/` · `server/Migrations/` 전체 `outbox` `SELECT` 및 `idempotency` 전수 검색 — 메시지 중복 방지는 `message(workspace_id, channel_id, client_msg_id)` 고유 색인, Centrifugo 발행 중복 방지는 wire `idempotency_key`, 푸시는 `push_dispatch_log`, 외부 웹훅 수신은 `webhook_receipt`가 담당하며, `outbox`를 조회하는 유일한 중복 확인 `server-rust/crates/momo-agent/src/welcome.rs:146-152`도 `kind = 'agent_job' AND status IN ('pending', 'processing')`만 조회) |
+
 ### 첨부 저장 어댑터
 
 ADR-0127에 따라 첨부 REST·클라이언트 계약은 하나이고 저장 구현만 부팅 env로 선택한다.
