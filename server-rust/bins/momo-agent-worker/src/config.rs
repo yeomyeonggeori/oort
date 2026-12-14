@@ -365,6 +365,17 @@ pub struct MemoryConfig {
     /// `MEMORY_REGEN_MIN_INTERVAL_SECONDS` (900) — a stale digest is regenerated only when it
     /// is at least this old, so repeated edits cannot burn the workspace token cap.
     pub regen_min_interval_seconds: i32,
+    /// `MEMORY_REGEN_EVENT_ENABLED` (**on**; `0|false|no|off` turns it off) — #7369 (ADR-0196
+    /// D6-5 · D10): wake on message delete/edit `NOTIFY` events to regenerate dependent stale
+    /// digests immediately instead of waiting for the next poll sweep. Off restores the
+    /// poll-only path exactly.
+    pub regen_event_enabled: bool,
+    /// Burst-coalescing window for consecutive edit/delete events on the same channel (default
+    /// 200 ms). Internal knob (no env key until measured); tests can set it to zero or shorter.
+    pub regen_event_debounce: Duration,
+    /// Upper bound on how long a burst of edits/deletes on one channel can postpone the event
+    /// regeneration pass (default 1 s).
+    pub regen_event_max_wait: Duration,
     /// `MEMORY_MAX_CHANNELS` (2000) — channels one sweep looks at.
     pub max_channels: i64,
     /// `MEMORY_EXTRACT_ENABLED` (**on**; `0|false|no|off` turns it off) — #3168: the window call
@@ -504,6 +515,9 @@ impl Default for MemoryConfig {
             windows_per_channel: 3,
             apply_retries: 3,
             regen_min_interval_seconds: 900,
+            regen_event_enabled: true,
+            regen_event_debounce: Duration::from_millis(200),
+            regen_event_max_wait: Duration::from_secs(1),
             max_channels: 2_000,
             extract_items: true,
             serve_enabled: true,
@@ -593,6 +607,11 @@ impl MemoryConfig {
                 "MEMORY_REGEN_MIN_INTERVAL_SECONDS",
                 d.regen_min_interval_seconds,
             )?,
+            regen_event_enabled: report_protocol_enabled(
+                env("MEMORY_REGEN_EVENT_ENABLED").as_deref(),
+            ),
+            regen_event_debounce: d.regen_event_debounce,
+            regen_event_max_wait: d.regen_event_max_wait,
             max_channels: env_number("MEMORY_MAX_CHANNELS", d.max_channels)?.max(1),
             extract_items: report_protocol_enabled(env("MEMORY_EXTRACT_ENABLED").as_deref()),
             serve_enabled: report_protocol_enabled(env("MEMORY_SERVE_ENABLED").as_deref()),
@@ -1695,6 +1714,22 @@ mod tests {
         if std::env::vars().all(|(k, _)| !k.starts_with("MEMORY_EMBED_")) {
             assert_eq!(from_env.embed_model_dir, d.embed_model_dir);
             assert_eq!(from_env.embed_enabled, d.embed_enabled);
+        }
+    }
+
+    /// #7369: the event-driven digest regeneration path ships **on** and follows the same
+    /// opt-out vocabulary as the other `MEMORY_*_ENABLED` switches.
+    #[test]
+    fn regen_event_switch_defaults_on_and_honours_opt_out() {
+        let d = MemoryConfig::default();
+        assert!(d.regen_event_enabled, "shipped default is on");
+        assert!(
+            d.regen_event_debounce <= d.regen_event_max_wait,
+            "debounce must not exceed max_wait"
+        );
+        let from_env = MemoryConfig::from_env().expect("defaults parse");
+        if std::env::var_os("MEMORY_REGEN_EVENT_ENABLED").is_none() {
+            assert!(from_env.regen_event_enabled);
         }
     }
 
