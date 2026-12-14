@@ -4863,7 +4863,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "このエージェントはサーバー外で動作します。許可すると、記憶項目・要約・根拠メッセージが以下の送信先とモデルに送られます。"
+      "value": "このエージェントはサーバー外で動作します。許可すると、記憶項目・要約・根拠メッセージが以下の送信先に送られます。モデルの利用権は以下のとおりです。"
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
@@ -4995,7 +4995,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "モデル"
+      "value": "モデル利用権"
     }
   ],
   "memoryGrantsAdmin.field.owner": [

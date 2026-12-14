@@ -4919,7 +4919,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "此代理在服务器外运行。允许后，记忆条目、摘要和依据消息会发送到以下接收位置和模型。"
+      "value": "此代理在服务器外运行。允许后，记忆条目、摘要和依据消息会发送到以下接收位置。模型使用权如下所示。"
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
@@ -5055,7 +5055,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "模型"
+      "value": "模型使用权"
     }
   ],
   "memoryGrantsAdmin.field.owner": [

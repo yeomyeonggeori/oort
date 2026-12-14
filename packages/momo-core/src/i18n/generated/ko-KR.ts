@@ -24761,7 +24761,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 아래 자리와 모델로 전달돼요."
+      "value": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 아래 자리로 전달돼요. 모델 이용권은 아래와 같아요."
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
@@ -24893,7 +24893,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "모델"
+      "value": "모델 이용권"
     }
   ],
   "memoryGrantsAdmin.field.owner": [

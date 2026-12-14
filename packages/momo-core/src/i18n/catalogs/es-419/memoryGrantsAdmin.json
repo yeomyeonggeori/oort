@@ -1,7 +1,7 @@
 {
   "memoryGrantsAdmin.chip.ownerOptedOut": "Desactivado por el propietario",
   "memoryGrantsAdmin.confirm.descInside": "Al permitirlo, el agente lee los elementos y resúmenes de memoria visibles para quien lo llama. Los mensajes originales solo se abren hasta el nivel aprobado en cada canal.",
-  "memoryGrantsAdmin.confirm.descOutside": "Este agente se ejecuta fuera del servidor. Al permitirlo, los elementos de memoria, resúmenes y mensajes originales se enviarán al destino y modelo indicados abajo.",
+  "memoryGrantsAdmin.confirm.descOutside": "Este agente se ejecuta fuera del servidor. Al permitirlo, los elementos de memoria, resúmenes y mensajes originales se enviarán al destino indicado abajo. La licencia del modelo se muestra abajo.",
   "memoryGrantsAdmin.confirm.offFooter": "Mientras esté desactivado, este agente no recibe ninguna memoria del equipo. Tampoco se incluyen las memorias personales de quien llama en conversaciones 1 a 1.",
   "memoryGrantsAdmin.confirm.outsideOperatorOff": "El operador del servidor todavía no activó el envío fuera del servidor. Si lo permites ahora, el envío comenzará cuando el operador lo active.",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": "Solo se envían cuando el propietario llama directamente al agente. No se envían memorias del equipo fuera del servidor para llamadas de compañeros.",
@@ -21,7 +21,7 @@
   "memoryGrantsAdmin.field.destination": "Destino",
   "memoryGrantsAdmin.field.executionPlace": "Ejecución",
   "memoryGrantsAdmin.field.managedBy": "Administrado por",
-  "memoryGrantsAdmin.field.model": "Modelo",
+  "memoryGrantsAdmin.field.model": "Licencia del modelo",
   "memoryGrantsAdmin.field.owner": "Propietario",
   "memoryGrantsAdmin.operator.bothOff": "El operador del servidor todavía no activó las herramientas de memoria ni el envío fuera del servidor. Hasta entonces, los agentes permitidos solo reciben memorias adjuntas a la respuesta y los agentes fuera del servidor no reciben ninguna.",
   "memoryGrantsAdmin.operator.offServerOff": "El operador del servidor todavía no activó el envío fuera del servidor. Hasta entonces, los agentes que se ejecutan fuera del servidor no recibirán memoria del equipo.",

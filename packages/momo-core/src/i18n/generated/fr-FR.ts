@@ -5231,7 +5231,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.confirm.descOutside": [
     {
       "type": 0,
-      "value": "Cet agent s’exécute hors du serveur. Une fois autorisé, les éléments de mémoire, résumés et messages sources sont envoyés vers la destination et le modèle ci-dessous."
+      "value": "Cet agent s’exécute hors du serveur. Une fois autorisé, les éléments de mémoire, résumés et messages sources sont envoyés vers la destination ci-dessous. La licence du modèle figure ci-dessous."
     }
   ],
   "memoryGrantsAdmin.confirm.offFooter": [
@@ -5367,7 +5367,7 @@ export const catalog: MessageCatalog = {
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
-      "value": "Modèle"
+      "value": "Licence du modèle"
     }
   ],
   "memoryGrantsAdmin.field.owner": [

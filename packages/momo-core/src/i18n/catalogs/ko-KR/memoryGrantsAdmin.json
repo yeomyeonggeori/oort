@@ -1,7 +1,7 @@
 {
   "memoryGrantsAdmin.chip.ownerOptedOut": "주인이 꺼 둠",
   "memoryGrantsAdmin.confirm.descInside": "허용하면 답할 때 부른 사람이 볼 수 있는 기억 항목과 요약을 읽어요. 근거 메시지 원문은 채널에서 승인된 읽기 단계까지만 열어요.",
-  "memoryGrantsAdmin.confirm.descOutside": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 아래 자리와 모델로 전달돼요.",
+  "memoryGrantsAdmin.confirm.descOutside": "이 에이전트는 서버 밖에서 돌아요. 허용하면 기억 항목과 요약, 근거 메시지가 아래 자리로 전달돼요. 모델 이용권은 아래와 같아요.",
   "memoryGrantsAdmin.confirm.offFooter": "꺼 두면 이 에이전트는 팀 기억을 하나도 받지 않아요. 1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요.",
   "memoryGrantsAdmin.confirm.outsideOperatorOff": "서버 운영자가 서버 밖 전달을 아직 켜지 않았어요. 허용해 두면 운영자가 켠 뒤부터 전달돼요.",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": "주인이 직접 부른 일에만 보내요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요.",
@@ -21,7 +21,7 @@
   "memoryGrantsAdmin.field.destination": "받을 자리",
   "memoryGrantsAdmin.field.executionPlace": "실행 자리",
   "memoryGrantsAdmin.field.managedBy": "관리",
-  "memoryGrantsAdmin.field.model": "모델",
+  "memoryGrantsAdmin.field.model": "모델 이용권",
   "memoryGrantsAdmin.field.owner": "주인",
   "memoryGrantsAdmin.operator.bothOff": "서버 운영자가 기억 도구와 서버 밖 전달을 아직 켜지 않았어요. 켜질 때까지 허용한 에이전트는 답에 실어 주는 기억만 받고, 서버 밖에서 도는 에이전트는 받지 않아요.",
   "memoryGrantsAdmin.operator.offServerOff": "서버 운영자가 서버 밖 전달을 아직 켜지 않았어요. 켜질 때까지 서버 밖에서 도는 에이전트는 팀 기억을 받지 않아요.",

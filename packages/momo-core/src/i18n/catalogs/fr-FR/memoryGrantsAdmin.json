@@ -1,7 +1,7 @@
 {
   "memoryGrantsAdmin.chip.ownerOptedOut": "Désactivé par le propriétaire",
   "memoryGrantsAdmin.confirm.descInside": "Une fois autorisé, l’agent lit les éléments et résumés de mémoire visibles par la personne qui l’appelle. Les messages sources originaux ne sont ouverts que jusqu’au niveau approuvé dans chaque canal.",
-  "memoryGrantsAdmin.confirm.descOutside": "Cet agent s’exécute hors du serveur. Une fois autorisé, les éléments de mémoire, résumés et messages sources sont envoyés vers la destination et le modèle ci-dessous.",
+  "memoryGrantsAdmin.confirm.descOutside": "Cet agent s’exécute hors du serveur. Une fois autorisé, les éléments de mémoire, résumés et messages sources sont envoyés vers la destination ci-dessous. La licence du modèle figure ci-dessous.",
   "memoryGrantsAdmin.confirm.offFooter": "Tant qu’il est désactivé, cet agent ne reçoit aucune mémoire d’équipe. Les mémoires personnelles de la personne qui l’appelle en 1 à 1 ne sont pas incluses non plus.",
   "memoryGrantsAdmin.confirm.outsideOperatorOff": "L’opérateur du serveur n’a pas encore activé l’envoi hors serveur. Si vous l’autorisez maintenant, l’envoi commencera dès que l’opérateur l’activera.",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": "L’envoi n’a lieu que lorsque le propriétaire appelle directement l’agent. Aucune mémoire d’équipe n’est envoyée hors du serveur pour les appels de coéquipiers.",
@@ -21,7 +21,7 @@
   "memoryGrantsAdmin.field.destination": "Destination",
   "memoryGrantsAdmin.field.executionPlace": "Exécution",
   "memoryGrantsAdmin.field.managedBy": "Géré par",
-  "memoryGrantsAdmin.field.model": "Modèle",
+  "memoryGrantsAdmin.field.model": "Licence du modèle",
   "memoryGrantsAdmin.field.owner": "Propriétaire",
   "memoryGrantsAdmin.operator.bothOff": "L’opérateur du serveur n’a pas encore activé les outils de mémoire ni l’envoi hors serveur. D’ici là, les agents autorisés reçoivent seulement les mémoires jointes aux réponses et les agents hors serveur n’en reçoivent aucune.",
   "memoryGrantsAdmin.operator.offServerOff": "L’opérateur du serveur n’a pas encore activé l’envoi hors serveur. D’ici là, les agents exécutés hors du serveur ne reçoivent pas de mémoire d’équipe.",

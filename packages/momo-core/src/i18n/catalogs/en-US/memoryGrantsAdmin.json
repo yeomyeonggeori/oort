@@ -1,7 +1,7 @@
 {
   "memoryGrantsAdmin.chip.ownerOptedOut": "Turned off by owner",
   "memoryGrantsAdmin.confirm.descInside": "When allowed, this agent reads memory items and summaries visible to the caller. Original source messages are opened only up to the reading level approved for each channel.",
-  "memoryGrantsAdmin.confirm.descOutside": "This agent runs outside the server. When allowed, memory items, summaries, and source messages are sent to the destination and model below.",
+  "memoryGrantsAdmin.confirm.descOutside": "This agent runs outside the server. When allowed, memory items, summaries, and source messages are sent to the destination below. The model license is shown below.",
   "memoryGrantsAdmin.confirm.offFooter": "While turned off, this agent receives no team memory at all. The caller’s own personal memories in 1:1 conversations are not included either.",
   "memoryGrantsAdmin.confirm.outsideOperatorOff": "The server operator hasn’t turned on off-server delivery yet. If you allow it now, delivery will start once the operator turns it on.",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": "Memories are sent only when the owner calls this agent directly. Team memories are never sent outside the server for teammate calls.",
@@ -21,7 +21,7 @@
   "memoryGrantsAdmin.field.destination": "Destination",
   "memoryGrantsAdmin.field.executionPlace": "Runs on",
   "memoryGrantsAdmin.field.managedBy": "Managed by",
-  "memoryGrantsAdmin.field.model": "Model",
+  "memoryGrantsAdmin.field.model": "Model license",
   "memoryGrantsAdmin.field.owner": "Owner",
   "memoryGrantsAdmin.operator.bothOff": "The server operator hasn’t turned on memory tools or off-server delivery yet. Until then, allowed agents only receive memories attached to replies, and agents running outside the server receive none.",
   "memoryGrantsAdmin.operator.offServerOff": "The server operator hasn’t turned on off-server delivery yet. Until then, agents running outside the server won’t receive team memory.",

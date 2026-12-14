@@ -1,7 +1,7 @@
 {
   "memoryGrantsAdmin.chip.ownerOptedOut": "擁有者已關閉",
   "memoryGrantsAdmin.confirm.descInside": "允許後，回覆時會讀取呼叫方可見的記憶項目和摘要。依據訊息原文僅開放到各頻道已核准的閱讀層級。",
-  "memoryGrantsAdmin.confirm.descOutside": "此代理在伺服器外執行。允許後，記憶項目、摘要與依據訊息會傳送到以下接收位置與模型。",
+  "memoryGrantsAdmin.confirm.descOutside": "此代理在伺服器外執行。允許後，記憶項目、摘要與依據訊息會傳送到以下接收位置。模型使用權如下所示。",
   "memoryGrantsAdmin.confirm.offFooter": "關閉時，此代理不會接收任何團隊記憶。在 1 對 1 對話中也不會附帶呼叫方本人的個人記憶。",
   "memoryGrantsAdmin.confirm.outsideOperatorOff": "伺服器營運者尚未開啟伺服器外傳送。現在允許後，將在營運者開啟後開始傳送。",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": "僅在擁有者直接呼叫時傳送。團隊成員呼叫時不會向伺服器外傳送團隊記憶。",
@@ -21,7 +21,7 @@
   "memoryGrantsAdmin.field.destination": "接收位置",
   "memoryGrantsAdmin.field.executionPlace": "執行位置",
   "memoryGrantsAdmin.field.managedBy": "管理",
-  "memoryGrantsAdmin.field.model": "模型",
+  "memoryGrantsAdmin.field.model": "模型使用權",
   "memoryGrantsAdmin.field.owner": "擁有者",
   "memoryGrantsAdmin.operator.bothOff": "伺服器營運者尚未開啟記憶工具和伺服器外傳送。開啟前，已允許的代理僅接收回覆中附帶的記憶，在伺服器外執行的代理不會接收記憶。",
   "memoryGrantsAdmin.operator.offServerOff": "伺服器營運者尚未開啟伺服器外傳送。開啟前，在伺服器外執行的代理不會接收團隊記憶。",

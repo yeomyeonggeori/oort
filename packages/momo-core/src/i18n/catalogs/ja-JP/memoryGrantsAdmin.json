@@ -1,7 +1,7 @@
 {
   "memoryGrantsAdmin.chip.ownerOptedOut": "所有者がオフ",
   "memoryGrantsAdmin.confirm.descInside": "許可すると、返信時に呼び出した人が閲覧できる記憶項目と要約を読み取ります。根拠メッセージの原文は各チャンネルで承認された読み取り段階まで開きます。",
-  "memoryGrantsAdmin.confirm.descOutside": "このエージェントはサーバー外で動作します。許可すると、記憶項目・要約・根拠メッセージが以下の送信先とモデルに送られます。",
+  "memoryGrantsAdmin.confirm.descOutside": "このエージェントはサーバー外で動作します。許可すると、記憶項目・要約・根拠メッセージが以下の送信先に送られます。モデルの利用権は以下のとおりです。",
   "memoryGrantsAdmin.confirm.offFooter": "オフの間、このエージェントはチーム記憶を一切受け取りません。1対1で呼び出した本人の個人記憶も含まれません。",
   "memoryGrantsAdmin.confirm.outsideOperatorOff": "サーバー運営者がサーバー外送信をまだオンにしていません。先に許可しておくと、運営者がオンにした後から送信されます。",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": "所有者が直接呼び出した依頼にのみ送信します。チームメンバーが呼び出した依頼ではサーバー外にチーム記憶を送りません。",
@@ -21,7 +21,7 @@
   "memoryGrantsAdmin.field.destination": "送信先",
   "memoryGrantsAdmin.field.executionPlace": "実行場所",
   "memoryGrantsAdmin.field.managedBy": "管理",
-  "memoryGrantsAdmin.field.model": "モデル",
+  "memoryGrantsAdmin.field.model": "モデル利用権",
   "memoryGrantsAdmin.field.owner": "所有者",
   "memoryGrantsAdmin.operator.bothOff": "サーバー運営者が記憶ツールとサーバー外送信をまだオンにしていません。オンになるまで、許可したエージェントは返信に添付される記憶のみ受け取り、サーバー外で動くエージェントは受け取りません。",
   "memoryGrantsAdmin.operator.offServerOff": "サーバー運営者がサーバー外送信をまだオンにしていません。オンになるまで、サーバー外で動くエージェントはチーム記憶を受け取りません。",

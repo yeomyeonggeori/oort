@@ -1,7 +1,7 @@
 {
   "memoryGrantsAdmin.chip.ownerOptedOut": "所有者已关闭",
   "memoryGrantsAdmin.confirm.descInside": "允许后，回复时会读取调用方可见的记忆条目和摘要。依据消息原文仅开放到各频道已批准的阅读级别。",
-  "memoryGrantsAdmin.confirm.descOutside": "此代理在服务器外运行。允许后，记忆条目、摘要和依据消息会发送到以下接收位置和模型。",
+  "memoryGrantsAdmin.confirm.descOutside": "此代理在服务器外运行。允许后，记忆条目、摘要和依据消息会发送到以下接收位置。模型使用权如下所示。",
   "memoryGrantsAdmin.confirm.offFooter": "关闭时，此代理不会接收任何团队记忆。在 1 对 1 对话中也不会附带调用方本人的个人记忆。",
   "memoryGrantsAdmin.confirm.outsideOperatorOff": "服务器运营者尚未开启服务器外传递。现在允许后，将在运营者开启后开始传递。",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": "仅在所有者直接调用时发送。团队成员调用时不会向服务器外发送团队记忆。",
@@ -21,7 +21,7 @@
   "memoryGrantsAdmin.field.destination": "接收位置",
   "memoryGrantsAdmin.field.executionPlace": "运行位置",
   "memoryGrantsAdmin.field.managedBy": "管理",
-  "memoryGrantsAdmin.field.model": "模型",
+  "memoryGrantsAdmin.field.model": "模型使用权",
   "memoryGrantsAdmin.field.owner": "所有者",
   "memoryGrantsAdmin.operator.bothOff": "服务器运营者尚未开启记忆工具和服务器外传递。开启前，已允许的代理仅接收回复中附带的记忆，在服务器外运行的代理不会接收记忆。",
   "memoryGrantsAdmin.operator.offServerOff": "服务器运营者尚未开启服务器外传递。开启前，在服务器外运行的代理不会接收团队记忆。",

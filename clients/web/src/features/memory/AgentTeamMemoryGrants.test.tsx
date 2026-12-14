@@ -438,7 +438,7 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
     expect(document.activeElement).toBe(sw);
   });
 
-  it("서버 밖 에이전트 켜기는 받을 자리와 모델, 운영자 서버 밖 전달 미활성 안내를 보여 준다", async () => {
+  it("서버 밖 에이전트 켜기는 받을 자리와 모델 이용권, 운영자 서버 밖 전달 미활성 안내를 보여 준다", async () => {
     listAgentTeamMemoryGrants.mockResolvedValue([
       makeGrant({
         agentId: AGENT_LOCAL_ID,
@@ -470,8 +470,11 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
     const details = byTestId(dialog, "memory-agent-grant-confirm-details")?.textContent ?? "";
     expect(details).toContain("받을 자리");
     expect(details).toContain("최민재 님의 컴퓨터");
-    expect(details).toContain("모델");
+    expect(details).toContain("모델 이용권");
     expect(details).toContain("주인 이용권");
+    const dialogText = dialog.textContent ?? "";
+    expect(dialogText).toContain("아래 자리로 전달돼요. 모델 이용권은 아래와 같아요.");
+    expect(dialogText).not.toContain("아래 자리와 모델로");
 
     const outsideNotice = byTestId(dialog, "memory-agent-grant-confirm-outside-notice")?.textContent ?? "";
     expect(outsideNotice).toContain("주인이 직접 부른 일에만 보내요.");
