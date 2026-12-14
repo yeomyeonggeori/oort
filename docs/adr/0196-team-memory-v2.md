@@ -3,7 +3,7 @@
 - Status: **Accepted** (2026-09-29 성재 결재. 근거는 아래 인용)
 - Date: 2026-09-29
 - 증보: [채널별 주제 읽기와 에이전트의 기억 찾기](#topic-reading) (2026-12-02, #6183) · **Accepted(2026-12-03)**.
-- 증보: [완료와 함께 제안 (D31)](#propose-on-complete) (2026-12-14, #7375) · **Proposed** (독립 설계(보안) 검수 Blocker 0 · High 0과 owner 승인 뒤 Accepted).
+- 증보: [완료와 함께 제안 (D31)](#propose-on-complete) (2026-12-14, #7375) · **Accepted** (채택일 2026-12-14, owner 승인 · 독립 설계(보안) 검수 Blocker 0 · High 0).
 - Deciders: 성재
 - 결재 인용: 성재 2026-09-29 「M1뿐만 아니라 M3까지 완성하고 출시하고 싶어. 나머진 권장대로」. 팀 기억 계획 결재 질문 Q1=B(M1~M3를 지금 목표 A에 넣고 출시), Q2~Q12는 권장안 전부다. 방향 지시는 성재 2026-09-29 「예전 설계는 쓰지 않고 새로 설계한다. 외부 라이브러리는 읽고 배워서 우리 코드로 짓는 쪽을 기본으로 한다」.
 - 대체: **ADR-0129(Memory Plane & Context Fabric 런타임)를 대체(Superseded)한다.** 이슈 #596(MOMO-526, 예전 설계의 추출 워커)도 이 ADR로 대체된다.
@@ -444,7 +444,7 @@ L2를 L1과 같은 호출로 뽑는다(`{요약, 항목 후보[]}`) — 비용�
 
 ## 증보 (2026-12-14, #7375) — 완료와 함께 제안 (D31)
 
-- Status: **Proposed** (독립 설계(보안) 검수 Blocker 0 · High 0과 owner 승인 뒤 Accepted).
+- Status: **Accepted** (채택일 2026-12-14, owner 승인 · 독립 설계(보안) 검수 Blocker 0 · High 0).
 - Date: 2026-12-14 · 이슈: `#7375` · 묶음: `v0.1.48`
 - 근거: 본문 D4 · D7, owner 방향 결정(2026-12-14 — 작업 결과 글을 조건 붙여 제안 근거로 인정).
 - 관계: [ADR-0162](0162-external-agent-reception-agent-port.md)(`oort_run_complete` 선택 인자 · 증보 13 PX5 팀원이 부른 일) · [ADR-0229](0229-who-can-do-what.md)(`R54` 제안 수락 보충).
