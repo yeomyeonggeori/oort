@@ -2,9 +2,14 @@ import {File} from 'expo-file-system';
 import * as Device from 'expo-device';
 import * as ImagePicker from 'expo-image-picker';
 import {ImageManipulator, SaveFormat} from 'expo-image-manipulator';
+import {
+  inspectImageMarkers,
+  parseImageBinaryInfo,
+} from '@momo/core/features/attachments/imageSanitizeInspect';
 
 import {memberAvatarGeneration, seedMemberAvatar} from '../conversation/memberAvatarImage';
 import {putAttachmentBytes} from '../attachments/uploadTransport';
+import {stripImageMetadata} from '../attachments/imageSanitizeBinary';
 import type {AvatarPhotoPorts, AvatarPickOutcome, AvatarSource} from './avatarPhoto';
 
 // =============================================================================
@@ -75,6 +80,23 @@ export const nativeAvatarPhotoPorts: AvatarPhotoPorts = {
     if (resizeLongSide !== null) context.resize({width: resizeLongSide});
     const rendered = await context.renderAsync();
     const saved = await rendered.saveAsync({compress: quality, format: SaveFormat.JPEG});
+    // 올리기 전 같은 정리(#7346): 다시 쓴 JPEG 에도 표지·꼬리 바이트가 0건임을 바이트로 확인한다.
+    // 정리하지 못하면 던져서 올리기 요청이 한 건도 나가기 전에 기존 「읽지 못함」 실패로 간다.
+    const written = new Uint8Array(await new File(saved.uri).bytes());
+    const cleaned = stripImageMetadata(written);
+    if (
+      cleaned === null ||
+      !parseImageBinaryInfo(cleaned).valid ||
+      inspectImageMarkers(cleaned).count !== 0
+    ) {
+      try {
+        new File(saved.uri).delete();
+      } catch {
+        // 임시 파일이다 — OS 가 거둔다.
+      }
+      throw new Error('avatar photo could not be sanitized');
+    }
+    if (cleaned.length !== written.length) new File(saved.uri).write(cleaned);
     return {uri: saved.uri, width: saved.width, height: saved.height};
   },
   sizeOf(uri) {
