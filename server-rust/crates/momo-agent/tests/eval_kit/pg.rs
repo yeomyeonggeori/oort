@@ -59,6 +59,8 @@ pub async fn seed(su: &PgPool, app: &PgPool, corpus: &Corpus) -> Seeded {
         }
         member.insert(who, id);
     }
+    // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+    momo_test_support::grant_agent_team_memory(su, workspace_id, member[&Who::Agent]).await;
 
     let mut channel = HashMap::new();
     for ch in Channel::ALL {

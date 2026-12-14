@@ -3052,3 +3052,654 @@ async fn uxc_a_3_a_report_without_prose_never_commits_its_own_envelope() {
         "elapsed_ms ({elapsed}) must track the database's own clock ({db_elapsed})"
     );
 }
+
+// ---------------------------------------------------------------------------
+// #7366 — storage & broadcast caps on tool_call arguments and tool_result output
+// ---------------------------------------------------------------------------
+
+/// Seed a workspace-scoped `work_host` and a running `work_session` owned by
+/// `tenant.human_id` in `tenant.channel_id` so `work.session.end` runs end-to-end
+/// through the real T3 lifecycle.
+async fn seed_running_work_session(su: &PgPool, tenant: &Tenant, label: &str) -> Uuid {
+    let host_id = Uuid::new_v4();
+    let mut key_bytes = [0u8; 32];
+    key_bytes[..16].copy_from_slice(host_id.as_bytes());
+    key_bytes[16..].copy_from_slice(host_id.as_bytes());
+    let mut public_key = String::with_capacity(44);
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for chunk in key_bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        for shift in [18, 12, 6, 0] {
+            public_key.push(ALPHABET[((n >> shift) & 0x3f) as usize] as char);
+        }
+    }
+    public_key.truncate(43);
+    public_key.push('=');
+
+    sqlx::query(
+        "INSERT INTO work_host \
+           (id, workspace_id, scope, owner_member_id, type, display_name, public_key, \
+            capabilities, last_seen_at) \
+         VALUES ($1, $2, 'workspace', $3, 'workd', 't7366-host', $4, '{}'::jsonb, now())",
+    )
+    .bind(host_id)
+    .bind(tenant.workspace_id)
+    .bind(tenant.human_id)
+    .bind(public_key)
+    .execute(su)
+    .await
+    .expect("seed work host");
+
+    let workspace_id = tenant.workspace_id;
+    let channel_id = tenant.channel_id;
+    let owner_id = tenant.human_id;
+    let label = label.to_string();
+    with_tenant_tx(su, workspace_id, move |conn| {
+        Box::pin(async move {
+            let session_id = momo_t3::allocate_uuid_v7(conn)
+                .await
+                .map_err(|e| momo_db::DbError::Sqlx(sqlx::Error::Protocol(e.to_string())))?;
+            let card_props = momo_t3::card_props(
+                session_id, "codex", &label, "running", None, None, None, None,
+            );
+            let card = send_message_in_tx(
+                conn,
+                workspace_id,
+                NewMessage {
+                    channel_id,
+                    author_member_id: owner_id,
+                    message_type: momo_messaging::MessageType::System,
+                    body: None,
+                    props: card_props,
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(session_id),
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+            momo_t3::create_work_session_with_id_in_tx(
+                conn,
+                workspace_id,
+                session_id,
+                momo_t3::NewWorkSession {
+                    channel_id,
+                    member_id: owner_id,
+                    host_id,
+                    root_message_id: card.message.id,
+                    tool: "codex".to_string(),
+                    label,
+                },
+            )
+            .await
+            .map_err(|e| momo_db::DbError::Sqlx(sqlx::Error::Protocol(e.to_string())))?;
+            Ok(session_id)
+        })
+    })
+    .await
+    .expect("seed work session")
+}
+
+/// Read the latest `outbox` broadcast payload (`data.payload`) for a stored message id.
+async fn broadcast_message_payload(su: &PgPool, workspace_id: Uuid, message_id: Uuid) -> Value {
+    let payload: Value = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->'payload'->>'id' = $2::text \
+          ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(message_id.to_string())
+    .fetch_one(su)
+    .await
+    .expect("read broadcast outbox payload for message");
+    payload["data"]["payload"].clone()
+}
+
+/// #7366 — storage & broadcast caps on `tool_call` arguments and `tool_result`
+/// output/body, while leaving small values byte-identical, preserving props
+/// shape with no new keys, leaving approval cards/records untouched, and
+/// leaving direct tool-result `text` answers byte-identical.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7366_tool_call_and_result_messages_and_outbox_respect_storage_caps() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    // --- 1. Refused (not-enabled) tool call > 4,000 chars: call message + outbox capped ---
+    let (refused_run_id, _, _) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 기억 제안해 줘").await;
+    let over_args = json!({
+        "kind": "decision",
+        "text": "가".repeat(5_200),
+        "evidence": [1],
+    });
+    let refused_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+        id: "call-not-enabled-big".to_string(),
+        name: "memory_suggest".to_string(),
+        arguments: over_args.to_string(),
+    }]]);
+    let worker = build_worker(Arc::new(refused_provider), base_config()).await;
+    worker.drain_once().await.expect("drain refused turn");
+
+    let (call_msg_id, call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(refused_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("tool_call row for refused turn");
+    let mut call_keys: Vec<&str> = call_props
+        .as_object()
+        .expect("props object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    call_keys.sort_unstable();
+    assert_eq!(
+        call_keys,
+        ["arguments", "call_id", "name"],
+        "tool_call props must keep exact key set with no added keys"
+    );
+    let stored_args_obj = call_props["arguments"]
+        .as_object()
+        .expect("arguments remains an object");
+    assert_eq!(stored_args_obj["kind"], json!("decision"));
+    assert_eq!(stored_args_obj["evidence"], json!([1]));
+    let stored_text = stored_args_obj["text"]
+        .as_str()
+        .expect("text remains string");
+    assert!(
+        stored_text.contains("original length: 5200 chars"),
+        "expected truncation marker in refused call args: {stored_text}"
+    );
+    let stored_args_len = serde_json::to_string(&call_props["arguments"])
+        .unwrap()
+        .chars()
+        .count();
+    assert!(
+        stored_args_len
+            <= momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS
+                + momo_agent::TOOL_TRUNCATION_MARKER_MAX_CHARS,
+        "stored_args_len={stored_args_len}"
+    );
+    let call_outbox = broadcast_message_payload(&su, tenant.workspace_id, call_msg_id).await;
+    assert_eq!(
+        call_outbox["props"], call_props,
+        "outbox broadcast for tool_call must match stored capped props"
+    );
+
+    // --- 2. Tool call at exactly 4,000 serialized chars: byte-for-byte identical ---
+    let (exact_call_run_id, _, _) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 정확히 사천자").await;
+    let fill_len =
+        momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS - r#"{"note":""#.len() - r#""}"#.len();
+    let exact_args = json!({"note": "x".repeat(fill_len)});
+    let exact_args_serialized = serde_json::to_string(&exact_args).unwrap();
+    assert_eq!(exact_args_serialized.chars().count(), 4_000);
+    let exact_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+        id: "call-exact-4000".to_string(),
+        name: "memory_suggest".to_string(),
+        arguments: exact_args_serialized.clone(),
+    }]]);
+    let worker = build_worker(Arc::new(exact_provider), base_config()).await;
+    worker.drain_once().await.expect("drain exact 4000 turn");
+
+    let (exact_call_id, exact_call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(exact_call_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("exact tool_call row");
+    assert_eq!(
+        serde_json::to_string(&exact_call_props["arguments"]).unwrap(),
+        exact_args_serialized,
+        "4,000-char arguments must be stored byte-identically"
+    );
+    let exact_outbox = broadcast_message_payload(&su, tenant.workspace_id, exact_call_id).await;
+    assert_eq!(exact_outbox["props"], exact_call_props);
+
+    // --- 3. Immediate RunNow tool_result: 8,000 chars untouched vs 8,001 chars capped in both
+    //        props.output and body + outbox, while direct `text` answer stays byte-identical ---
+    // "Tool `` is declared but this server cannot execute it." has 54 chars.
+    let template_overhead = "Tool `` is declared but this server cannot execute it."
+        .chars()
+        .count();
+    let exact_8000_tool =
+        "가".repeat(momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS - template_overhead);
+    let expected_8000_output =
+        format!("Tool `{exact_8000_tool}` is declared but this server cannot execute it.");
+    assert_eq!(expected_8000_output.chars().count(), 8_000);
+
+    let (run_8000, _, job_8000) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 팔천자 결과").await;
+    sqlx::query(
+        "UPDATE outbox SET payload = payload || jsonb_build_object('tool_grants', $2::jsonb) \
+          WHERE id = $1",
+    )
+    .bind(job_8000)
+    .bind(json!([{
+        "tool_name": exact_8000_tool,
+        "approval_policy": "never",
+        "grant": "read",
+        "risk_level": "read",
+    }]))
+    .execute(&su)
+    .await
+    .expect("attach exempt grant for 8000-char test");
+    let worker = build_worker(
+        Arc::new(
+            MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+                id: "call-res-8000".to_string(),
+                name: exact_8000_tool.clone(),
+                arguments: json!({}).to_string(),
+            }]]),
+        ),
+        base_config(),
+    )
+    .await;
+    worker.drain_once().await.expect("drain 8000-char result");
+
+    let (res_8000_id, res_8000_body, res_8000_props): (Uuid, String, Value) = sqlx::query_as(
+        "SELECT id, body, props FROM message WHERE run_id = $1 AND type = 'tool_result'",
+    )
+    .bind(run_8000)
+    .fetch_one(&su)
+    .await
+    .expect("8000-char tool_result row");
+    assert_eq!(res_8000_body, expected_8000_output);
+    assert_eq!(
+        res_8000_props["output"].as_str(),
+        Some(expected_8000_output.as_str())
+    );
+    let res_8000_outbox = broadcast_message_payload(&su, tenant.workspace_id, res_8000_id).await;
+    assert_eq!(
+        res_8000_outbox["body"].as_str(),
+        Some(expected_8000_output.as_str())
+    );
+    assert_eq!(res_8000_outbox["props"], res_8000_props);
+
+    let over_8001_tool = format!(
+        "{}끝",
+        "가".repeat(momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS - template_overhead)
+    );
+    let expected_8001_output =
+        format!("Tool `{over_8001_tool}` is declared but this server cannot execute it.");
+    assert_eq!(expected_8001_output.chars().count(), 8_001);
+    let expected_8001_capped = momo_agent::truncate_tool_result_output(
+        &expected_8001_output,
+        momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+    );
+
+    let (run_8001, _, job_8001) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 팔천일자 결과").await;
+    sqlx::query(
+        "UPDATE outbox SET payload = payload || jsonb_build_object('tool_grants', $2::jsonb) \
+          WHERE id = $1",
+    )
+    .bind(job_8001)
+    .bind(json!([{
+        "tool_name": over_8001_tool,
+        "approval_policy": "never",
+        "grant": "read",
+        "risk_level": "read",
+    }]))
+    .execute(&su)
+    .await
+    .expect("attach exempt grant for 8001-char test");
+    let worker = build_worker(
+        Arc::new(
+            MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+                id: "call-res-8001".to_string(),
+                name: over_8001_tool.clone(),
+                arguments: json!({}).to_string(),
+            }]]),
+        ),
+        base_config(),
+    )
+    .await;
+    worker.drain_once().await.expect("drain 8001-char result");
+
+    let (res_8001_id, res_8001_body, res_8001_props): (Uuid, String, Value) = sqlx::query_as(
+        "SELECT id, body, props FROM message WHERE run_id = $1 AND type = 'tool_result'",
+    )
+    .bind(run_8001)
+    .fetch_one(&su)
+    .await
+    .expect("8001-char tool_result row");
+    let mut res_keys: Vec<&str> = res_8001_props
+        .as_object()
+        .expect("tool_result props object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    res_keys.sort_unstable();
+    assert_eq!(
+        res_keys,
+        ["call_id", "is_error", "output"],
+        "tool_result props must keep exact key set with no added keys"
+    );
+    assert_eq!(res_8001_body, expected_8001_capped);
+    assert_eq!(
+        res_8001_props["output"].as_str(),
+        Some(expected_8001_capped.as_str())
+    );
+    assert!(
+        res_8001_body.ends_with("\n… [truncated, original length: 8001 chars]"),
+        "expected trailing truncation line with original length"
+    );
+    let res_8001_outbox = broadcast_message_payload(&su, tenant.workspace_id, res_8001_id).await;
+    assert_eq!(
+        res_8001_outbox["body"].as_str(),
+        Some(expected_8001_capped.as_str())
+    );
+    assert_eq!(res_8001_outbox["props"], res_8001_props);
+
+    // Direct answer (`type='text'` written by `finish_tool_turn`) is NOT capped — byte-identical.
+    let direct_answer_body: String = sqlx::query_scalar(
+        "SELECT body FROM message WHERE run_id = $1 AND type = 'text' \
+          AND author_member_id = $2",
+    )
+    .bind(run_8001)
+    .bind(tenant.agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("direct tool-result text answer");
+    assert_eq!(
+        direct_answer_body, expected_8001_output,
+        "direct tool-result answer message must remain byte-identical to original output"
+    );
+}
+
+/// Provider wrapper that fails its first non-tool call with a retryable 503
+/// and succeeds on subsequent calls while recording every `ChatRequest` it saw.
+struct FailOnceOnResumeProvider {
+    inner: MockChatProvider,
+    resume_attempts: AtomicUsize,
+}
+
+#[async_trait]
+impl ChatProvider for FailOnceOnResumeProvider {
+    async fn complete(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+    ) -> Result<ChatCompletion, ProviderError> {
+        let is_resume_call = request
+            .messages
+            .last()
+            .is_some_and(|m| m.content.starts_with("Tool result ("));
+        let res = self.inner.complete(endpoint, request).await;
+        if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(ProviderError::HttpStatus(
+                503,
+                "synthetic retryable outage after approved tool ran".to_string(),
+            ));
+        }
+        res
+    }
+
+    async fn complete_streaming(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+        sink: &dyn DeltaSink,
+    ) -> Result<ChatCompletion, ProviderError> {
+        let is_resume_call = request
+            .messages
+            .last()
+            .is_some_and(|m| m.content.starts_with("Tool result ("));
+        let res = self.inner.complete_streaming(endpoint, request, sink).await;
+        if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(ProviderError::HttpStatus(
+                503,
+                "synthetic retryable outage after approved tool ran".to_string(),
+            ));
+        }
+        res
+    }
+}
+
+/// #7366 — approved execution runs with the full 5,000-char arguments from the
+/// approval record (NOT the truncated `tool_call` message), even on job retry;
+/// approval card/record stay untouched; and the model continuation receives the
+/// full uncapped tool result even when the `tool_result` channel message is capped.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_and_passes_full_result_to_model(
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+    let session_id = seed_running_work_session(&su, &tenant, "t7366-session").await;
+
+    // 5,000 leading spaces + UUID at the tail: if execution ever read the truncated
+    // `tool_call` message (capped at 4,000 chars), the UUID at the end would be gone
+    // and `work.session.end` would fail validation instead of ending the session.
+    let padded_session_id = format!("{}{}", " ".repeat(5_000), session_id);
+    let raw_args = json!({ "session_id": padded_session_id }).to_string();
+    assert!(raw_args.chars().count() > 5_000);
+
+    let (run_id, _, _) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 세션을 끝내 줘").await;
+
+    let provider = Arc::new(FailOnceOnResumeProvider {
+        inner: MockChatProvider::echo().with_tool_calls([
+            vec![ProviderToolCall {
+                id: "call-approve-5000".to_string(),
+                name: "work.session.end".to_string(),
+                arguments: raw_args.clone(),
+            }],
+            vec![],
+            vec![],
+        ]),
+        resume_attempts: AtomicUsize::new(0),
+    });
+
+    // Cap `tool_result` storage at 20 chars via config to prove:
+    // (a) custom cap is honoured on the stored & broadcast `tool_result` row, while
+    // (b) the model continuation still receives the full uncapped tool output.
+    let mut config = base_config().with_tool_message_caps(4_000, 20);
+    config.max_attempts = 5;
+    let worker = build_worker(provider.clone(), config).await;
+
+    // Turn 1: model asks for `work.session.end` -> parks on approval.
+    worker.drain_once().await.expect("drain tool call turn");
+    assert_eq!(run_status(&su, run_id).await, "awaiting_approval");
+
+    // Stored `tool_call` message + outbox are capped (UUID at the tail is truncated away).
+    let (call_msg_id, call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .expect("tool_call row");
+    let stored_session_arg = call_props["arguments"]["session_id"]
+        .as_str()
+        .expect("session_id remains string");
+    assert!(
+        !stored_session_arg.contains(&session_id.to_string()),
+        "stored tool_call message must have truncated the 5,000-char tail UUID"
+    );
+    let call_outbox = broadcast_message_payload(&su, tenant.workspace_id, call_msg_id).await;
+    assert_eq!(call_outbox["props"], call_props);
+
+    // Approval record and approval card stay untouched with the full 5,000-char arguments.
+    let (approval_id, approval_payload, card_props): (Uuid, Value, Value) = sqlx::query_as(
+        "SELECT a.id, a.payload, m.props \
+           FROM approval a JOIN message m ON m.id = a.request_message_id \
+          WHERE a.run_id = $1",
+    )
+    .bind(run_id)
+    .fetch_one(&su)
+    .await
+    .expect("approval + card");
+    assert_eq!(
+        approval_payload["tool_call"]["arguments"].as_str(),
+        Some(raw_args.as_str()),
+        "approval.payload must retain full raw arguments"
+    );
+    assert_eq!(
+        approval_payload["tool_call"]["arguments_json"]["session_id"].as_str(),
+        Some(padded_session_id.as_str()),
+        "approval.payload must retain full parsed arguments_json"
+    );
+    assert_eq!(
+        card_props["arguments"].as_str(),
+        Some(raw_args.as_str()),
+        "approval_request card must remain unchanged"
+    );
+
+    // Human approves -> enqueue official `resume_approval` job from `approval.payload`.
+    let workspace_id = tenant.workspace_id;
+    let human_id = tenant.human_id;
+    let agent_id = tenant.agent_id;
+    let resume_job_id: i64 = with_tenant_tx(&su, workspace_id, move |conn| {
+        Box::pin(async move {
+            let locked = momo_agent::approval::lock_approval_in_tx(conn, workspace_id, approval_id)
+                .await?
+                .expect("locked approval");
+            let now = chrono::Utc::now();
+            let event = momo_agent::approval::decision_event_payload(
+                &locked,
+                "approved",
+                Some(human_id),
+                now,
+                None,
+            );
+            momo_agent::approval::mark_approval_decided_in_tx(
+                conn, locked.id, "approved", human_id, now, None,
+            )
+            .await?;
+            momo_agent::approval::record_decision_in_tx(
+                conn,
+                workspace_id,
+                locked.id,
+                Uuid::new_v4(),
+                human_id,
+                true,
+                "approved",
+                None,
+                &momo_agent::approval::decision_receipt(
+                    locked.id,
+                    "approved",
+                    Some(human_id),
+                    now,
+                    None,
+                ),
+            )
+            .await?;
+            assert!(
+                momo_agent::requeue_run_from_approval_in_tx(conn, locked.run_id).await?,
+                "approved run must requeue"
+            );
+            let job_id = emit_outbox(
+                &mut *conn,
+                workspace_id,
+                OutboxKind::AgentJob,
+                momo_outbox::RESUME_APPROVAL_JOB_METHOD,
+                &momo_agent::approval::resume_job_payload(
+                    workspace_id,
+                    &locked,
+                    human_id,
+                    &event,
+                    None,
+                ),
+                Some(agent_id),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+            Ok(job_id)
+        })
+    })
+    .await
+    .expect("approve and enqueue resume job");
+
+    // Resume attempt 1: executes `work.session.end` with full 5,000-char arguments, ends the
+    // real session, writes capped `tool_result`, then provider returns retryable 503 -> requeued.
+    let stats1 = worker.drain_once().await.expect("resume attempt 1");
+    assert_eq!(
+        stats1.requeued, 1,
+        "first resume attempt must requeue on 503"
+    );
+
+    let session_status: String =
+        sqlx::query_scalar("SELECT status FROM work_session WHERE id = $1")
+            .bind(session_id)
+            .fetch_one(&su)
+            .await
+            .expect("session status");
+    assert_eq!(
+        session_status, "ended",
+        "work.session.end must receive the full 5,000-char argument (tail UUID intact)"
+    );
+
+    // Resume attempt 2 (retry): still executes with full 5,000-char argument (idempotent
+    // "already ended" rather than missing-UUID validation error) and completes the turn.
+    let_the_backoff_end(&su, resume_job_id).await;
+    let stats2 = worker.drain_once().await.expect("resume attempt 2");
+    assert_eq!(stats2.answered, 1, "retried resume must answer");
+
+    let expected_first_output = "Ended work session `t7366-session` (codex).";
+    let expected_retry_output = "Work session `t7366-session` was already ended.";
+    let expected_stored_result = momo_agent::truncate_tool_result_output(expected_first_output, 20);
+
+    // Stored `tool_result` row (1 idempotent row) & its outbox copy are capped at 20 chars.
+    let result_rows: Vec<(Uuid, String, Value)> = sqlx::query_as(
+        "SELECT id, body, props FROM message WHERE run_id = $1 AND type = 'tool_result'",
+    )
+    .bind(run_id)
+    .fetch_all(&su)
+    .await
+    .expect("tool_result rows");
+    assert_eq!(result_rows.len(), 1);
+    let (res_msg_id, res_body, res_props) = &result_rows[0];
+    assert_eq!(res_body, &expected_stored_result);
+    assert_eq!(
+        res_props["output"].as_str(),
+        Some(expected_stored_result.as_str())
+    );
+    let res_outbox = broadcast_message_payload(&su, tenant.workspace_id, *res_msg_id).await;
+    assert_eq!(
+        res_outbox["body"].as_str(),
+        Some(expected_stored_result.as_str())
+    );
+    assert_eq!(res_outbox["props"], *res_props);
+
+    // Model calls on both attempt 1 and retry attempt 2 received the FULL uncapped tool output.
+    let observed = provider.inner.calls();
+    assert_eq!(
+        observed.len(),
+        3,
+        "turn 1 + resume attempt 1 + resume retry"
+    );
+    let attempt1_last = &observed[1]
+        .messages
+        .last()
+        .expect("attempt 1 resumed tool note")
+        .content;
+    assert_eq!(
+        attempt1_last,
+        &format!("Tool result (work.session.end): {expected_first_output}"),
+        "model continuation on attempt 1 must see uncapped tool output"
+    );
+    let attempt2_last = &observed[2]
+        .messages
+        .last()
+        .expect("attempt 2 resumed tool note")
+        .content;
+    assert_eq!(
+        attempt2_last,
+        &format!("Tool result (work.session.end): {expected_retry_output}"),
+        "retried resume must still execute with full 5,000-char args and pass uncapped result to model"
+    );
+}

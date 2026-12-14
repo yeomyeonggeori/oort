@@ -271,6 +271,17 @@ async fn build_world(su: &PgPool) -> W {
     let dave = member(su, ws, "human").await;
     let erin = member(su, ws, "human").await;
     let agent = member(su, ws, "agent").await;
+    // #7353: an agent row (the grant guard checks it) and the admin's team-memory grant.
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1')",
+    )
+    .bind(agent)
+    .bind(ws)
+    .execute(su)
+    .await
+    .expect("agent row");
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
     let bob_b = member(su, ws_b, "human").await;
     let general = channel(su, ws, "public", alice).await;
     let hr = channel(su, ws, "private", alice).await;
@@ -1509,6 +1520,46 @@ async fn an_agent_cannot_propose_what_it_could_not_cite() {
     ));
     for (label, out, code, _) in &scenarios {
         assert_eq!(out, &Err((*code).to_string()), "{label}");
+    }
+    // #7367: proposals carrying any of the 5 PII shapes are refused (23514) just like credentials,
+    // without echoing matched digits in the database error.
+    for (kind_label, parts) in [
+        ("rrn", &["번호 ", "900101", "-", "1234568"][..]),
+        ("frn", &["외국인 ", "920315", "-", "5123456"][..]),
+        (
+            "card_number",
+            &["카드 ", "4532", "-", "0151", "-", "1283", "-", "0366"][..],
+        ),
+        (
+            "mobile_phone",
+            &["연락처 ", "010", "-", "2345", "-", "6789"][..],
+        ),
+        (
+            "account_number",
+            &["신한 ", "110", "-", "123", "-", "456789", " 입금"][..],
+        ),
+    ] {
+        let pii_text: String = parts.iter().copied().collect();
+        let mut tx = viewer_tx(&wk, w.ws, None).await;
+        let err = sqlx::query_scalar::<_, Option<Uuid>>(
+            "SELECT mem_propose_item($1, 'fact', $2, NULL, $3)",
+        )
+        .bind(run)
+        .bind(&pii_text)
+        .bind(&[good][..])
+        .fetch_one(&mut *tx)
+        .await
+        .expect_err(&format!("mem_propose_item must refuse PII {kind_label}"));
+        assert_eq!(sqlstate(&err), "23514", "proposal PII {kind_label}");
+        let msg = err.to_string();
+        for piece in parts {
+            if piece.chars().filter(char::is_ascii_digit).count() >= 4 {
+                assert!(
+                    !msg.contains(piece),
+                    "proposal refusal error must not echo PII digits ({kind_label})"
+                );
+            }
+        }
     }
     assert_eq!(
         su_count(

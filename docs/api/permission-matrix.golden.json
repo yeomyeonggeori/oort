@@ -1351,7 +1351,8 @@
       },
       "status": "unverified",
       "ledger": {
-        "ownerSlot": "팀 이관·도우미·기억"
+        "ownerSlot": "팀 이관·도우미·기억",
+        "evidence": "자동 싣기 길은 server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r57_team_memory_serving_follows_the_agent_grant 시험으로 잼(#7353: 자신 ◐ — 허용 행 없음 · 관리자 회수 · 주인이 끔이면 요약 · 항목 게이트 · 주제 0건과 서빙 기록 거절, 허용이면 실림, 허용 중이어도 부른 사람이 채널을 떠나면 0건 / 사람 · 운영자 × — 사람 요청이 쓰는 API 역할에는 서빙 입구 실행 권한이 없음). 기억 도구와 서버 밖 전달은 뒤 칸."
       }
     },
     {

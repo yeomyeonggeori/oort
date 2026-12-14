@@ -340,6 +340,8 @@ async fn seed_matrix(su: &PgPool) -> MatrixFx {
     .execute(su)
     .await
     .expect("agent row");
+    // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
 
     let group_prefix_3 =
         new_channel(su, ws, "dm", Some("group:"), &[member_a, member_b, agent]).await;

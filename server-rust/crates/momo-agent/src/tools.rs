@@ -949,6 +949,289 @@ pub fn normalize(value: &str) -> String {
     value.trim().to_lowercase().replace('-', "_")
 }
 
+/// Default character cap for `tool_call` channel message `props.arguments` (#7366).
+pub const DEFAULT_TOOL_CALL_ARGS_MAX_CHARS: usize = 4_000;
+
+/// Default character cap for `tool_result` channel message `props.output` and `body` (#7366).
+pub const DEFAULT_TOOL_RESULT_MAX_CHARS: usize = 8_000;
+
+/// Upper bound on the truncation suffix length appended to a truncated value (#7366).
+///
+/// Even for `usize::MAX`, `"\n… [truncated, original length: 18446744073709551615 chars]"`
+/// is 60 Unicode scalar values, so 64 characters always covers one marker.
+pub const TOOL_TRUNCATION_MARKER_MAX_CHARS: usize = 64;
+
+/// Truncate a `tool_result` output string for storage and broadcast in the
+/// channel timeline (#7366).
+///
+/// Outputs at or below `max_chars` (counted in Unicode scalar values) are
+/// returned unchanged byte-for-byte. Longer outputs are cut on a character
+/// boundary at `max_chars` and given a trailing line naming the original
+/// character length.
+pub fn truncate_tool_result_output(output: &str, max_chars: usize) -> String {
+    if output.len() <= max_chars {
+        return output.to_string();
+    }
+    let mut chars = output.char_indices();
+    let Some((cut_byte, _)) = chars.nth(max_chars) else {
+        return output.to_string();
+    };
+    let total_chars = max_chars + 1 + chars.count();
+    format!(
+        "{}\n… [truncated, original length: {total_chars} chars]",
+        &output[..cut_byte]
+    )
+}
+
+/// Truncate a `tool_call` arguments JSON value for storage and broadcast in
+/// the channel timeline (#7366).
+///
+/// Values whose compact JSON serialization is at or below `max_chars` Unicode
+/// scalar values are returned untouched (byte-for-byte identical serialization).
+/// Larger values keep their JSON shape (an object stays an object with no new
+/// keys added) while shortening long string values and long array tails so the
+/// serialized length fits within `max_chars + TOOL_TRUNCATION_MARKER_MAX_CHARS`.
+pub fn truncate_tool_call_arguments(arguments: &Value, max_chars: usize) -> Value {
+    if json_char_len(arguments) <= max_chars {
+        return arguments.clone();
+    }
+    let hard_limit = max_chars.saturating_add(TOOL_TRUNCATION_MARKER_MAX_CHARS);
+
+    // Stage 1: shorten long string values while leaving structure and short values intact.
+    if let Some(capped) = max_string_cap_for_target(arguments, None, max_chars) {
+        return capped;
+    }
+    if let Some(capped) = max_string_cap_for_target(arguments, None, hard_limit) {
+        return capped;
+    }
+
+    // Stage 2: also trim long array tails, balancing string retention and array elements.
+    if max_array_len(arguments) > 0 {
+        for target in [max_chars, hard_limit] {
+            if let Some(capped) = fit_with_array_and_string_caps(arguments, max_chars, target) {
+                return capped;
+            }
+        }
+    }
+
+    // Stage 3: defensive fallback when key names / many scalar entries alone exceed the cap.
+    let moderate = apply_value_caps(arguments, Some(max_chars / 4), Some(16));
+    let trimmed = trim_value_to_budget(&moderate, max_chars, hard_limit);
+    if json_char_len(&trimmed) <= hard_limit {
+        return trimmed;
+    }
+    let minimal = apply_value_caps(arguments, Some(0), Some(0));
+    trim_value_to_budget(&minimal, max_chars, hard_limit)
+}
+
+fn json_char_len(value: &Value) -> usize {
+    serde_json::to_string(value)
+        .map(|s| s.chars().count())
+        .unwrap_or(0)
+}
+
+fn json_str_char_len(s: &str) -> usize {
+    serde_json::to_string(s)
+        .map(|encoded| encoded.chars().count())
+        .unwrap_or_else(|_| s.chars().count() + 2)
+}
+
+fn truncate_inline_string(s: &str, keep_chars: usize) -> String {
+    if s.len() <= keep_chars {
+        return s.to_string();
+    }
+    let mut chars = s.char_indices();
+    let Some((cut_byte, _)) = chars.nth(keep_chars) else {
+        return s.to_string();
+    };
+    let total_chars = keep_chars + 1 + chars.count();
+    format!(
+        "{}… [truncated, original length: {total_chars} chars]",
+        &s[..cut_byte]
+    )
+}
+
+fn max_string_chars(value: &Value) -> usize {
+    match value {
+        Value::String(s) => s.chars().count(),
+        Value::Array(items) => items.iter().map(max_string_chars).max().unwrap_or(0),
+        Value::Object(map) => map.values().map(max_string_chars).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn max_array_len(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => items
+            .iter()
+            .map(max_array_len)
+            .max()
+            .unwrap_or(0)
+            .max(items.len()),
+        Value::Object(map) => map.values().map(max_array_len).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn apply_value_caps(value: &Value, str_cap: Option<usize>, arr_cap: Option<usize>) -> Value {
+    match value {
+        Value::String(s) => match str_cap {
+            Some(cap) => {
+                let candidate = truncate_inline_string(s, cap);
+                if json_str_char_len(&candidate) < json_str_char_len(s) {
+                    Value::String(candidate)
+                } else {
+                    Value::String(s.clone())
+                }
+            }
+            None => Value::String(s.clone()),
+        },
+        Value::Array(items) => {
+            let mapped: Vec<Value> = items
+                .iter()
+                .map(|item| apply_value_caps(item, str_cap, arr_cap))
+                .collect();
+            if let Some(cap) = arr_cap {
+                if mapped.len() > cap {
+                    let omitted = mapped.len() - cap;
+                    let mut candidate = mapped[..cap].to_vec();
+                    candidate.push(Value::String(format!(
+                        "… [truncated, {omitted} more items]"
+                    )));
+                    let candidate_value = Value::Array(candidate);
+                    let mapped_value = Value::Array(mapped);
+                    return if json_char_len(&candidate_value) < json_char_len(&mapped_value) {
+                        candidate_value
+                    } else {
+                        mapped_value
+                    };
+                }
+            }
+            Value::Array(mapped)
+        }
+        Value::Object(map) => {
+            let mut out = Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(k.clone(), apply_value_caps(v, str_cap, arr_cap));
+            }
+            Value::Object(out)
+        }
+        _ => value.clone(),
+    }
+}
+
+fn max_string_cap_for_target(
+    value: &Value,
+    arr_cap: Option<usize>,
+    target: usize,
+) -> Option<Value> {
+    let min_candidate = apply_value_caps(value, Some(0), arr_cap);
+    if json_char_len(&min_candidate) > target {
+        return None;
+    }
+    let mut lo = 0usize;
+    let mut hi = max_string_chars(value).min(target);
+    let mut best = min_candidate;
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        let candidate = apply_value_caps(value, Some(mid), arr_cap);
+        if json_char_len(&candidate) <= target {
+            lo = mid;
+            best = candidate;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Some(best)
+}
+
+fn max_array_cap_for_target(value: &Value, str_cap: Option<usize>, target: usize) -> Option<usize> {
+    if json_char_len(&apply_value_caps(value, str_cap, Some(0))) > target {
+        return None;
+    }
+    let mut lo = 0usize;
+    let mut hi = max_array_len(value).min(target);
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        if json_char_len(&apply_value_caps(value, str_cap, Some(mid))) <= target {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Some(lo)
+}
+
+fn fit_with_array_and_string_caps(
+    arguments: &Value,
+    max_chars: usize,
+    target: usize,
+) -> Option<Value> {
+    let str_probes = [
+        None,
+        Some(max_chars / 2),
+        Some(max_chars / 4),
+        Some(256),
+        Some(64),
+        Some(0),
+    ];
+    for str_probe in str_probes {
+        if let Some(best_arr_cap) = max_array_cap_for_target(arguments, str_probe, target) {
+            if str_probe.is_none() {
+                return Some(apply_value_caps(arguments, None, Some(best_arr_cap)));
+            }
+            if let Some(best) = max_string_cap_for_target(arguments, Some(best_arr_cap), target) {
+                return Some(best);
+            }
+            return Some(apply_value_caps(arguments, str_probe, Some(best_arr_cap)));
+        }
+    }
+    None
+}
+
+fn trim_value_to_budget(value: &Value, target: usize, hard_limit: usize) -> Value {
+    if json_char_len(value) <= hard_limit {
+        return value.clone();
+    }
+    match value {
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for (k, v) in map {
+                out.insert(k.clone(), v.clone());
+                if json_char_len(&Value::Object(out.clone())) <= target {
+                    continue;
+                }
+                out.remove(k);
+                if v.is_object() {
+                    let current_len = json_char_len(&Value::Object(out.clone()));
+                    let key_overhead = json_str_char_len(k) + 2;
+                    let remaining = target.saturating_sub(current_len + key_overhead);
+                    if remaining >= 2 {
+                        let child = trim_value_to_budget(v, remaining, remaining);
+                        out.insert(k.clone(), child);
+                        if json_char_len(&Value::Object(out.clone())) > target {
+                            out.remove(k);
+                        }
+                    }
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                out.push(item.clone());
+                if json_char_len(&Value::Array(out.clone())) > target {
+                    out.pop();
+                    break;
+                }
+            }
+            Value::Array(out)
+        }
+        _ => value.clone(),
+    }
+}
+
 /// One tool call as the provider reported it.
 ///
 /// `arguments` is a `Value` rather than a `String` because the wire delivers it
@@ -974,6 +1257,20 @@ impl ToolCall {
         let mut props = Map::new();
         props.insert("name".into(), Value::String(self.name.clone()));
         props.insert("arguments".into(), self.arguments.clone());
+        props.insert("call_id".into(), Value::String(self.call_id.clone()));
+        Value::Object(props)
+    }
+
+    /// `message.props` for a `tool_call` channel message with `arguments`
+    /// capped for storage and broadcast (#7366). Keeps the exact
+    /// `{name, arguments, call_id}` key set with no added keys.
+    pub fn capped_message_props(&self, max_args_chars: usize) -> Value {
+        let mut props = Map::new();
+        props.insert("name".into(), Value::String(self.name.clone()));
+        props.insert(
+            "arguments".into(),
+            truncate_tool_call_arguments(&self.arguments, max_args_chars),
+        );
         props.insert("call_id".into(), Value::String(self.call_id.clone()));
         Value::Object(props)
     }
@@ -1024,6 +1321,18 @@ impl ToolResult {
 
     pub fn message_body(&self) -> String {
         self.output.clone()
+    }
+
+    /// A copy of this result with `output` capped for channel storage and
+    /// broadcast (#7366). Both `message_props()["output"]` and `message_body()`
+    /// read from this capped copy while the caller retains the untouched
+    /// original for model continuation or direct turn answers.
+    pub fn capped_for_message(&self, max_output_chars: usize) -> ToolResult {
+        ToolResult {
+            call_id: self.call_id.clone(),
+            output: truncate_tool_result_output(&self.output, max_output_chars),
+            is_error: self.is_error,
+        }
     }
 }
 
@@ -2086,5 +2395,163 @@ mod tests {
     #[should_panic(expected = "TEAM_AI_SUGGESTABLE_COMMAND_IDS")]
     fn helper_card_suggest_description_unreachable_branch_panics() {
         let _ = helper_card_suggest_description(&[]);
+    }
+
+    // ---- #7366: tool_call / tool_result storage caps -----------------------
+
+    #[test]
+    fn t7366_tool_result_output_cap_boundary_and_multibyte_char_boundary() {
+        // Exactly 8,000 chars: unchanged byte-for-byte (ASCII and Korean).
+        let exact_ascii = "a".repeat(DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(
+            truncate_tool_result_output(&exact_ascii, DEFAULT_TOOL_RESULT_MAX_CHARS),
+            exact_ascii
+        );
+        let exact_korean = "가".repeat(DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(
+            truncate_tool_result_output(&exact_korean, DEFAULT_TOOL_RESULT_MAX_CHARS),
+            exact_korean
+        );
+
+        // 8,001 chars: cut cleanly on character boundary at 8,000 + marker line with original length.
+        let over_korean = format!("{}끝", "가".repeat(DEFAULT_TOOL_RESULT_MAX_CHARS));
+        let capped = truncate_tool_result_output(&over_korean, DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(
+            capped,
+            format!("{exact_korean}\n… [truncated, original length: 8001 chars]")
+        );
+        assert!(!capped.contains('끝'));
+
+        // Emoji (4-byte UTF-8) boundary check.
+        let emojis = "🚀".repeat(12);
+        let capped_emoji = truncate_tool_result_output(&emojis, 5);
+        assert_eq!(
+            capped_emoji,
+            format!(
+                "{}\n… [truncated, original length: 12 chars]",
+                "🚀".repeat(5)
+            )
+        );
+
+        // `ToolResult::capped_for_message` caps both `props.output` and `body`, preserves keys,
+        // and leaves the original `ToolResult` intact.
+        let original = ToolResult::ok("call_1", over_korean.clone());
+        let stored = original.capped_for_message(DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(original.output, over_korean);
+        let props = stored.message_props();
+        let obj = props.as_object().expect("tool_result props object");
+        let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["call_id", "is_error", "output"]);
+        assert_eq!(obj["output"].as_str(), Some(capped.as_str()));
+        assert_eq!(stored.message_body(), capped);
+    }
+
+    #[test]
+    fn t7366_tool_call_arguments_cap_preserves_shape_and_exact_small_bytes() {
+        // Under and exactly at 4,000 serialized chars: byte-for-byte identical.
+        let prefix = r#"{"text":""#;
+        let suffix = r#""}"#;
+        let fill_len = DEFAULT_TOOL_CALL_ARGS_MAX_CHARS - prefix.len() - suffix.len();
+        let exact = json!({"text": "x".repeat(fill_len)});
+        let exact_serialized = serde_json::to_string(&exact).expect("serialize");
+        assert_eq!(
+            exact_serialized.chars().count(),
+            DEFAULT_TOOL_CALL_ARGS_MAX_CHARS
+        );
+        let kept = truncate_tool_call_arguments(&exact, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        assert_eq!(serde_json::to_string(&kept).unwrap(), exact_serialized);
+
+        // Over 4,000 chars with a long string value: stays an object, no new keys, short keys untouched.
+        let big = json!({
+            "session_id": "sess-123",
+            "payload": "한".repeat(5_500),
+        });
+        let call = ToolCall {
+            call_id: "call_big".into(),
+            name: WORK_SESSION_END.into(),
+            arguments: big.clone(),
+        };
+        let props = call.capped_message_props(DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let top = props.as_object().expect("top props object");
+        let mut top_keys: Vec<&str> = top.keys().map(String::as_str).collect();
+        top_keys.sort_unstable();
+        assert_eq!(top_keys, ["arguments", "call_id", "name"]);
+
+        let args_obj = top["arguments"]
+            .as_object()
+            .expect("arguments stays object");
+        let mut arg_keys: Vec<&str> = args_obj.keys().map(String::as_str).collect();
+        arg_keys.sort_unstable();
+        assert_eq!(arg_keys, ["payload", "session_id"]);
+        assert_eq!(args_obj["session_id"], json!("sess-123"));
+        let payload_str = args_obj["payload"].as_str().expect("payload stays string");
+        assert!(
+            payload_str.contains("original length: 5500 chars"),
+            "{payload_str}"
+        );
+        let serialized_len = serde_json::to_string(&top["arguments"])
+            .unwrap()
+            .chars()
+            .count();
+        assert!(
+            serialized_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "serialized_len={serialized_len}"
+        );
+    }
+
+    #[test]
+    fn t7366_tool_call_arguments_cap_trims_long_arrays_and_many_keys_safely() {
+        // Long array of short strings: keeps head elements and trims tail with count marker.
+        let items: Vec<Value> = (0..1_000)
+            .map(|i| Value::String(format!("item-{i:04}")))
+            .collect();
+        let arr_args = json!({"tag": "keep", "items": items});
+        let capped_arr = truncate_tool_call_arguments(&arr_args, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let arr_obj = capped_arr.as_object().expect("object");
+        assert_eq!(arr_obj["tag"], json!("keep"));
+        let kept_items = arr_obj["items"].as_array().expect("items stays array");
+        assert!(kept_items.len() < 1_000);
+        let tail = kept_items
+            .last()
+            .and_then(Value::as_str)
+            .expect("tail truncation marker");
+        assert!(tail.contains("more items"), "{tail}");
+        let serialized_len = serde_json::to_string(&capped_arr).unwrap().chars().count();
+        assert!(
+            serialized_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "serialized_len={serialized_len}"
+        );
+
+        // Many scalar keys without strings or arrays: still stays an object under the cap with no added keys.
+        let mut many_keys = Map::new();
+        for i in 0..800 {
+            many_keys.insert(format!("field_{i:04}"), json!(i));
+        }
+        let many_args = Value::Object(many_keys.clone());
+        let capped_many =
+            truncate_tool_call_arguments(&many_args, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let capped_many_obj = capped_many.as_object().expect("object");
+        for k in capped_many_obj.keys() {
+            assert!(many_keys.contains_key(k), "must not add synthetic key {k}");
+        }
+        let many_len = serde_json::to_string(&capped_many).unwrap().chars().count();
+        assert!(
+            many_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "many_len={many_len}"
+        );
+
+        // Escaped quotes/newlines are counted by serialized JSON length, not raw char length.
+        let escaped = json!({"text": "\n".repeat(3_500)});
+        let capped_escaped =
+            truncate_tool_call_arguments(&escaped, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let escaped_len = serde_json::to_string(&capped_escaped)
+            .unwrap()
+            .chars()
+            .count();
+        assert!(
+            escaped_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "escaped_len={escaped_len}"
+        );
     }
 }
