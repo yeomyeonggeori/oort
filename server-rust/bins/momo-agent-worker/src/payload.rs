@@ -390,9 +390,12 @@ mod tests {
         assert_eq!(payload.run_id, Some(approval.run_id));
         assert_eq!(payload.model_or("fallback"), "gpt-5");
         assert_eq!(payload.prompt, "정리해줘");
-        // A resume ships no transcript on purpose — it is re-read from the
-        // channel, so shipping it would be a staler second copy.
+        // A resume ships no transcript or system prompt on purpose —
+        // `src/lib.rs` (`AgentWorker::hydrate_resume_context`) re-reads the
+        // live window, prompt and read tier from the database on resume so
+        // shipping them here would only freeze a stale copy.
         assert!(payload.recent_messages.is_empty());
+        assert!(payload.system_prompt.is_none());
         assert!(payload.tool_schema().is_empty());
     }
 
