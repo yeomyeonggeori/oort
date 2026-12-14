@@ -117,6 +117,7 @@ pub fn harness_of(adapter: AdapterKind) -> &'static str {
         AdapterKind::Claude => "claude",
         AdapterKind::Codex => "codex",
         AdapterKind::Grok => "grok",
+        AdapterKind::Antigravity => "antigravity",
     }
 }
 
@@ -211,6 +212,8 @@ impl RemoteProfiles {
             AdapterKind::Codex => self.codex.as_deref(),
             // No account profiles for Grok Build: its host-only home (§8.14 C5).
             AdapterKind::Grok => None,
+            // Nor for Antigravity: its host-only home (§8.14 C5).
+            AdapterKind::Antigravity => None,
         }
     }
 
@@ -246,6 +249,7 @@ impl RemoteProfiles {
             AdapterKind::Claude => &mut current.claude,
             AdapterKind::Codex => &mut current.codex,
             AdapterKind::Grok => return Err(SetError::UnknownHarness),
+            AdapterKind::Antigravity => return Err(SetError::UnknownHarness),
         };
         match label {
             Some(label) => {
@@ -308,9 +312,11 @@ pub fn profile_dir(state_folder: &Path, harness: &str, label: &str) -> PathBuf {
 /// `/private/var`), since a rule matches the path the tool asks for.
 pub fn protected_roots(state_folder: &Path) -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    // ADR-0188 §8.14 C8 (r2 M4): Grok Build's host-only home holds its sign-in.
+    // ADR-0188 §8.14 C8 (r2 M4): the host-only homes of Grok Build and
+    // Antigravity hold their sign-ins.
     let grok_home = state_folder.join(crate::policy::GROK_HOME_DIR);
-    for root in [profile_root(state_folder), grok_home] {
+    let antigravity_home = state_folder.join(crate::policy::ANTIGRAVITY_HOME_DIR);
+    for root in [profile_root(state_folder), grok_home, antigravity_home] {
         roots.push(root.clone());
         if let Ok(canonical) = root.canonicalize() {
             if canonical != root {
@@ -609,10 +615,13 @@ mod tests {
                 "{label}"
             );
         }
-        assert_eq!(
-            resolve(&f.state, "grok", "Work"),
-            Err(Refusal::ProfileRefused)
-        );
+        for harness in ["grok", "antigravity"] {
+            assert_eq!(
+                resolve(&f.state, harness, "Work"),
+                Err(Refusal::ProfileRefused),
+                "{harness}"
+            );
+        }
     }
 
     #[test]
@@ -801,6 +810,7 @@ mod tests {
         // Refusals make nothing.
         for (harness, label, want) in [
             ("grok", "Work", SetError::UnknownHarness),
+            ("antigravity", "Work", SetError::UnknownHarness),
             ("claude", "../x", SetError::InvalidLabel),
             ("codex", ".hidden", SetError::InvalidLabel),
         ] {
@@ -886,6 +896,7 @@ mod tests {
             ("claude", "../x", SetError::InvalidLabel),
             ("claude", "", SetError::InvalidLabel),
             ("grok", "Work", SetError::UnknownHarness),
+            ("antigravity", "Work", SetError::UnknownHarness),
             ("codex", "Work", SetError::NotFound),
         ] {
             assert_eq!(
