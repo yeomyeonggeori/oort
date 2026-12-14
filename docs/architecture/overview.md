@@ -199,6 +199,10 @@ Centrifugo의 WebSocket 프레임 압축(`permessage-deflate` · `compression`) 
 | **진단 (doctor `stack.outbox`)** | **읽음 (집계 스캔만, 판정은 건너뜀)** — `scripts/lib/oort_doctor.sh:981-983`(`oort_doctor_outbox_sql`이 `WHERE` 없이 `SELECT ... FROM outbox GROUP BY 1, 2`로 `broadcast\|done` 포함 전체 행을 스캔) · `scripts/lib/oort_doctor.sh:1016`(`oort_doctor_classify_outbox`가 `[ "$status" = "done" ] && continue`로 즉시 제외) · `scripts/lib/oort_doctor.sh:1004`(정상 요약 문구 `outbox 잔량 없음 (broadcast\|done 외 0)`). 참고: 워커 하트비트 통계(`server-rust/crates/momo-outbox/src/stats.rs:34-42`, `server-rust/bins/momo-relay/src/lib.rs:411`)와 soak 모니터(`scripts/local_soak_monitor.sh:335`)는 `status = 'pending'`만 읽어 `done`을 보지 않으며, 본 측정 도구(`scripts/measure_broadcast_payload.sh`)와 수동 스모크 안내(`infra/rust/README.md:240`)만 측정·확인 목적으로 `done`을 읽음 |
 | **멱등 판정** | **없음** (찾은 방법: `server-rust/` · `server/Migrations/` 전체 `outbox` `SELECT` 및 `idempotency` 전수 검색 — 메시지 중복 방지는 `message(workspace_id, channel_id, client_msg_id)` 고유 색인, Centrifugo 발행 중복 방지는 wire `idempotency_key`, 푸시는 `push_dispatch_log`, 외부 웹훅 수신은 `webhook_receipt`가 담당하며, `outbox`를 조회하는 유일한 중복 확인 `server-rust/crates/momo-agent/src/welcome.rs:146-152`도 `kind = 'agent_job' AND status IN ('pending', 'processing')`만 조회) |
 
+### 워크스페이스 내보내기 형식 제안 메모 (#7338)
+
+워크스페이스 내보내기 길은 아직 없으며, 구현·ADR 이전에 장기 호환 뼈대(무압축 tar · `meta.json` 단일 판 번호 · 표마다 `<표>.jsonl.zst` · `manifest.jsonl` + `attachments/` · 허용 목록 반출 경계 · 선행 조건 ADR 3건)만 먼저 적어 둔 제안 메모는 [`workspace-export-format.md`](workspace-export-format.md)에 둔다.
+
 ### 첨부 저장 어댑터
 
 ADR-0127에 따라 첨부 REST·클라이언트 계약은 하나이고 저장 구현만 부팅 env로 선택한다.
