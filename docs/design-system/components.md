@@ -38,7 +38,7 @@
 | 알림 알약 | `UpdateButton`(`features/updates`)의 알약 — `Button` `sm` + 연한 신호색 채움 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「알림 알약」 절 | 해당 없음 | 웹 견본 자리 없음(세 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(세 상태의 글 · 아이콘) |
 | 머리 | `CardHead` (`ui/card-head.tsx`) · 대화 머리(`channel-head` 유틸) · 관리 화면 머리(`admin-head-edge` 유틸) · 창 띠(`AppTitlebar`). 대화 상자 머리 · 바닥 부품은 없음 | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리) · 이 문서 「관리 화면」 절(관리 화면 머리 · 카드 머리) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 Gallery의 `AdminComponentsGallery`(`CardHead`) / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
 | 탭 | `UnderlineTabs` (`ui/underline-tabs.tsx`) — 한 줄 밑줄 탭(링크 · 챙길 것 점 · 줄 끝 칸) | 해당 없음 — 폰은 하단 탭 바 · 시트 문법 | 있음 — 이 문서 「밑줄 탭」 절(시안 10 H1, ADR-0198 증보 3) | 해당 없음 | 웹 `Gallery.tsx`의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320) | 웹 `underlineTabs.test.tsx` · `underline-tabs.browser.test.ts` · `gallery.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` |
-| 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | 공용 부품 없음(`PauseUntilCustom`이 `features/profile/pauseCalendar.ts`에 지역 구현) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492) | 부분 — `scheduled-messages-ui.md` §2.3 | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` / 코어 `calendar.test.ts` |
+| 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | 공용 부품 없음(`PauseUntilCustom`이 `features/profile/pauseCalendar.ts`에 지역 구현) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492 · #6587) | 부분 — `scheduled-messages-ui.md` §2.3 | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` · `calendarDialogs.browser.test.ts` / 코어 `calendar.test.ts` |
 
 ## 카드
 
@@ -253,7 +253,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 | 항목 | 값 | 이름 |
 |---|---|---|
-| 대화 상자 폭 · 안쪽 여백 | 폭 560 · 안쪽 24 | `max-w-pane-calendar` (`--spacing-pane-calendar`) · `p-6` |
+| 대화 상자 폭 · 안쪽 여백 | 폭 560 · 안쪽 24 (예약 · 알림 다시 받기 · 일시 중지 · 상태 만료 네 상자 공통, #6587) | `max-w-pane-calendar` (`--spacing-pane-calendar`) · `p-6` |
 | 달력 격자 · 날 칸 | 테두리 없는 7 × 36(252) 격자 · 36 × 36 원형 · 앞뒤 달 고를 수 있는 날은 옅은 글자(밝게·어둡게 3:1 이상) · 머리는 달 이름 왼쪽 + 화살표 둘 오른쪽 | `size-calendar-day` (`--spacing-calendar-day`) · `rounded-full` · `text-ink-muted` |
 | 오늘 표시 | 1개 — 날 칸 안쪽 1px 테두리 + `aria-current="date"` (오늘이 고른 날이면 잉크 채움이 이김) | `inset-ring inset-ring-line-strong` (`--line-strong`) |
 | 고른 날 | 1개 — 잉크 채움 + `aria-selected="true"` | `bg-primary text-on-primary font-semibold` · `focus-ring-on-primary` |

@@ -85,7 +85,12 @@ import {
   RecoveryDivider,
   UnreadDivider,
   type MessageRowActions,
+  type MessageRowRemindRequest,
 } from "./MessageRow";
+import { useSession } from "@/app/session";
+import { RemindDialog } from "@/features/reminders/RemindDialog";
+import { useReminderMutations } from "@/features/reminders/useReminders";
+import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
 import { bubbleViews, type MessageLayout } from "./bubbleRows";
@@ -1003,7 +1008,21 @@ export function Timeline({
   const bottomPill = useUnreadPillPresence(!atBottom && showJumpLatest, newCount, reducedMotion, epoch);
 
   const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
+    if (node instanceof HTMLElement && !node.hasAttribute("tabindex")) {
+      node.tabIndex = -1;
+    }
     setScrollerEl(node instanceof HTMLElement ? node : null);
+  }, []);
+
+  const [remindState, setRemindState] = useState<{
+    open: boolean;
+    request: MessageRowRemindRequest;
+  } | null>(null);
+  const handleOpenRemind = useCallback((request: MessageRowRemindRequest) => {
+    setRemindState({ open: true, request });
+  }, []);
+  const handleRemindOpenChange = useCallback((open: boolean) => {
+    setRemindState((prev) => (prev === null ? null : { ...prev, open }));
   }, []);
 
   // 맨 위 닿음(#5662). 가상 목록의 `startReached` 는 첫 줄 번호가 바뀔 때만 다시 나간다(같은 번호는 한 번만 — react-virtuoso 4.18).
@@ -1103,7 +1122,7 @@ export function Timeline({
         // `scrollHold` 한 길로만 움직이고, 앵커링이 있는 엔진(Chromium · macOS 27 WebKit)과 없는
         // 엔진(문서상 macOS 14~26 WebKit)이 같은 길을 탄다.
         // `data-placed` 가 없으면 보이지 않는다(#5678): 새로 선 목록은 가장 새 줄이 바닥에 붙은 뒤에 처음 그린다 — `entryReveal.ts`.
-        className="overscroll-contain h-full timeline-scroller [&:not([data-placed])]:invisible"
+        className="overscroll-contain h-full timeline-scroller focus:outline-none focus-visible:focus-ring [&:not([data-placed])]:invisible"
         data={items}
         itemSize={measureItem}
         components={TIMELINE_COMPONENTS}
@@ -1263,6 +1282,7 @@ export function Timeline({
               runEnded={isStreamRunEnded(item.message, endedRuns)}
               runStatus={runStatusFor(item.message)}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
+              onOpenRemind={handleOpenRemind}
             />
           );
         }}
@@ -1300,6 +1320,70 @@ export function Timeline({
         </UnreadPillDock>
       )}
       </TimelineLiveRegionProvider>
+      {remindState !== null && (
+        <TimelineRemindDialogHost
+          open={remindState.open}
+          request={remindState.request}
+          onOpenChange={handleRemindOpenChange}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * 가상 목록 바깥에서 알림 다시 받기 상자를 소유한다(#6587).
+ * 상자가 열린 사이 새 글이 들어와 연 줄이 가상 목록에서 그려지지 않게 되어도
+ * 상자가 함께 내려가지 않고, 닫힐 때 그 줄(다시 그려졌으면) 또는 대화 목록으로 초점이 돌아간다.
+ */
+function TimelineRemindDialogHost({
+  open,
+  request,
+  onOpenChange,
+}: {
+  open: boolean;
+  request: MessageRowRemindRequest;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const reminderMutations = useReminderMutations(workspaceId);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+  }, [request.message.id, open]);
+
+  return (
+    <RemindDialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) setError(null);
+      }}
+      mode="create"
+      opener={request.opener}
+      preview={request.preview}
+      pending={reminderMutations.create.isPending}
+      error={error}
+      onCommit={(dueAtMs, note) => {
+        setError(null);
+        reminderMutations.create.mutate(
+          {
+            channelId: request.message.channelId,
+            messageId: request.message.id,
+            dueAtMs,
+            note,
+            messagePreview: request.preview,
+          },
+          {
+            onSuccess: () => onOpenChange(false),
+            onError: (err: unknown) => {
+              setError(formatMessage(reminderFailureKey(err, "create")));
+            },
+          }
+        );
+      }}
+    />
   );
 }

@@ -19,10 +19,11 @@ const WEB_ROOT = join(HERE, "..", "..", "..");
 
 const NOW = new Date(2026, 9, 22, 14, 30, 0, 0).getTime();
 
-type SurfaceKind = "message-row" | "reminders-panel";
+type SurfaceKind = "message-row" | "reminders-panel" | "timeline-virtual";
 
 function collectSourceClasses(): string[] {
   const files = [
+    join(WEB_ROOT, "src/features/timeline/Timeline.tsx"),
     join(WEB_ROOT, "src/features/timeline/MessageRow.tsx"),
     join(WEB_ROOT, "src/features/timeline/MessageActions.tsx"),
     join(WEB_ROOT, "src/features/timeline/spacing.ts"),
@@ -73,7 +74,7 @@ function collectSourceClasses(): string[] {
 async function buildHarnessJs(): Promise<string> {
   const esbuild = await import("esbuild");
   const entry = `
-    import { createElement } from "react";
+    import { createElement, useState } from "react";
     import { createRoot } from "react-dom/client";
     import { MemoryRouter, Route, Routes } from "react-router-dom";
     import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -84,6 +85,7 @@ async function buildHarnessJs(): Promise<string> {
     import { koreanLocale } from "@/testing/koLocale";
     import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
     import { MessageRow } from "@/features/timeline/MessageRow";
+    import { Timeline } from "@/features/timeline/Timeline";
     import { RemindersPanel } from "@/features/reminders/RemindersPanel";
 
     const NOW = ${NOW};
@@ -228,6 +230,61 @@ async function buildHarnessJs(): Promise<string> {
       },
     ];
 
+    function TimelineVirtualHarness({ directory }) {
+      const [messages, setMessages] = useState(MESSAGES);
+      window.__appendMessages = (count) => {
+        setMessages((prev) => {
+          const startSeq = prev[prev.length - 1].seq + 1;
+          const added = [];
+          for (let i = 0; i < count; i += 1) {
+            const seq = startSeq + i;
+            added.push({
+              id: "00000000-0000-7000-8000-" + String(100000000000 + seq),
+              channelId: CH,
+              seq,
+              hlcTs: seq,
+              hlcCount: 0,
+              authorMemberId: seq % 2 === 0 ? USER_B : USER_A,
+              type: "text",
+              body: "새로 들어온 메시지 " + String(seq) + "번입니다.",
+              state: "sent",
+              createdAtMs: NOW + seq * 1_000,
+            });
+          }
+          return [...prev, ...added];
+        });
+      };
+      return createElement(
+        "main",
+        { className: "virtual-stage mx-auto flex max-w-2xl flex-col p-4" },
+        createElement(
+          "button",
+          {
+            type: "button",
+            "data-testid": "before-timeline",
+            className: "mb-2 shrink-0 rounded-md px-2 py-1 text-meta text-ink-muted focus-visible:focus-ring",
+          },
+          "시작점"
+        ),
+        createElement(
+          "div",
+          { className: "min-h-0 flex-1" },
+          createElement(Timeline, {
+            messages,
+            directory,
+            status: "ready",
+            actions: {
+              myMemberId: USER_A,
+              onToggleReaction: async () => undefined,
+              onTogglePin: async () => undefined,
+              onEditMessage: async () => undefined,
+              onDeleteMessage: async () => undefined,
+            },
+          })
+        )
+      );
+    }
+
     window.__mountSurface = async (surface) => {
       initFocusModality(document);
       const ko = await koreanLocale();
@@ -243,7 +300,9 @@ async function buildHarnessJs(): Promise<string> {
       if (!rootEl) return;
 
       const content =
-        surface === "message-row"
+        surface === "timeline-virtual"
+          ? createElement(TimelineVirtualHarness, { directory })
+          : surface === "message-row"
           ? createElement(
               "main",
               { className: "mx-auto max-w-2xl p-8" },
@@ -340,6 +399,7 @@ async function buildHarnessJs(): Promise<string> {
 function shellHtml(css: string, theme: "light" | "dark"): string {
   return `<!doctype html><html lang="ko" data-theme="${theme}"><head><style>${css}
 html, body { margin: 0; padding: 0; }
+.virtual-stage { height: 360px; }
 *, *::before, *::after { animation: none !important; transition: none !important; }
 </style></head><body class="bg-pane text-ink"><div id="root"></div></body></html>`;
 }
@@ -612,6 +672,179 @@ describe("알림 다시 받기 상자 Esc 닫기 뒤 초점 복귀 (실제 브�
               "reminder-snooze"
             );
             expect(afterKeyboard.outline, `${engine} reminders-panel keyboard: visible focus ring`).toBe("solid");
+          } finally {
+            await ctx.close();
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+    },
+    120_000
+  );
+
+  it.skipIf(ENGINES.length === 0)(
+    "가상 목록: 상자가 열린 사이 새 글이 많이 들어와 연 줄이 그려지지 않게 되면 닫힌 뒤 초점이 BODY가 아닌 대화 목록으로 간다 (#6587)",
+    async () => {
+      const playwright = await import("playwright");
+
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          const ctx = await browser.newContext({
+            viewport: { width: 1280, height: 800 },
+            colorScheme: "light",
+            reducedMotion: "reduce",
+          });
+          try {
+            const page = await ctx.newPage();
+            await mountSurface(page, css, bundleJs, "light", "timeline-virtual");
+            const row = page.locator('[data-testid="timeline-message"][data-seq="1"]');
+            await row.waitFor({ timeout: 5_000 });
+
+            await row.hover();
+            const trigger = row.getByTestId("message-actions-trigger");
+            await trigger.waitFor({ timeout: 5_000 });
+            await trigger.click();
+
+            const remindItem = page.getByTestId("menu-remind");
+            await remindItem.waitFor({ timeout: 5_000 });
+            await remindItem.click();
+
+            await page.getByTestId("remind-dialog").waitFor({ timeout: 5_000 });
+            await waitForFocusSettle(page);
+
+            // 상자가 열린 사이 새 글이 많이 들어와 연 줄(seq=1)이 가상 목록에서 그려지지 않게 된다.
+            await page.evaluate(() => {
+              (window as unknown as { __appendMessages: (n: number) => void }).__appendMessages(80);
+            });
+            await page.evaluate(() => {
+              const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
+              if (scroller) scroller.scrollTop = scroller.scrollHeight;
+            });
+            await page.waitForFunction(
+              () => document.querySelectorAll('[data-testid="timeline-message"][data-seq="1"]').length === 0,
+              null,
+              { timeout: 5_000 }
+            );
+
+            // 연 줄이 언마운트돼도 상자는 닫히지 않고 열려 있어야 한다.
+            expect(
+              await page.getByTestId("remind-dialog").isVisible(),
+              `${engine} virtual-unmount: dialog stays open while row unmounts`
+            ).toBe(true);
+
+            await pressEscapeWhenReady(page);
+            await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
+            await waitForFocusSettle(page);
+
+            const after = await page.evaluate(() => {
+              const active = document.activeElement as HTMLElement | null;
+              const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
+              return {
+                tag: active?.tagName ?? null,
+                testId: active?.getAttribute("data-testid") ?? null,
+                insideList: Boolean(scroller && active && scroller.contains(active)),
+              };
+            });
+
+            expect(after.tag, `${engine} virtual-unmount: focus must not fall to BODY`).not.toBe("BODY");
+            expect(after.insideList, `${engine} virtual-unmount: focus lands inside timeline list`).toBe(true);
+            expect(after.testId, `${engine} virtual-unmount: focus lands on timeline-virtuoso`).toBe(
+              "timeline-virtuoso"
+            );
+          } finally {
+            await ctx.close();
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+    },
+    120_000
+  );
+
+  it.skipIf(ENGINES.length === 0)(
+    "가상 목록: 연 줄이 언마운트됐다가 다시 그려진 뒤 닫히면 초점이 다시 그려진 그 줄로 돌아온다 (#6587)",
+    async () => {
+      const playwright = await import("playwright");
+
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          const ctx = await browser.newContext({
+            viewport: { width: 1280, height: 800 },
+            colorScheme: "light",
+            reducedMotion: "reduce",
+          });
+          try {
+            const page = await ctx.newPage();
+            await mountSurface(page, css, bundleJs, "light", "timeline-virtual");
+            const row = page.locator('[data-testid="timeline-message"][data-seq="1"]');
+            await row.waitFor({ timeout: 5_000 });
+
+            await row.hover();
+            const trigger = row.getByTestId("message-actions-trigger");
+            await trigger.waitFor({ timeout: 5_000 });
+            await trigger.click();
+
+            const remindItem = page.getByTestId("menu-remind");
+            await remindItem.waitFor({ timeout: 5_000 });
+            await remindItem.click();
+
+            await page.getByTestId("remind-dialog").waitFor({ timeout: 5_000 });
+            await waitForFocusSettle(page);
+
+            // 먼저 새 글이 많이 들어와 seq=1 줄이 언마운트된다.
+            await page.evaluate(() => {
+              (window as unknown as { __appendMessages: (n: number) => void }).__appendMessages(80);
+            });
+            await page.evaluate(() => {
+              const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
+              if (scroller) scroller.scrollTop = scroller.scrollHeight;
+            });
+            await page.waitForFunction(
+              () => document.querySelectorAll('[data-testid="timeline-message"][data-seq="1"]').length === 0,
+              null,
+              { timeout: 5_000 }
+            );
+
+            // 상자가 닫히기 전에 맨 위로 돌아가 seq=1 줄이 새 DOM 노드로 다시 그려진다.
+            // 한 번에 scrollTop=0을 넣으면 WebKit에서 가상 목록이 아직 재지 않은 줄 높이를 보정하며 바닥으로 되돌려,
+            // 줄이 한 프레임 보였다가 다시 사라진다. 휠처럼 조금씩 올려 높이가 재어지게 하고, 줄이 나타난 뒤 두 번
+            // 연속 그대로 남아 있을 때(보정이 끝났을 때) 닫는다.
+            await expect
+              .poll(
+                async () => {
+                  await page.evaluate(() => {
+                    const scroller = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
+                    if (scroller) scroller.scrollTop = Math.max(0, scroller.scrollTop - 600);
+                  });
+                  await waitForFocusSettle(page);
+                  const sel = '[data-testid="timeline-message"][data-seq="1"]';
+                  if ((await page.locator(sel).count()) !== 1) return false;
+                  await waitForFocusSettle(page);
+                  return (await page.locator(sel).count()) === 1;
+                },
+                { timeout: 15_000, message: `${engine} virtual-remount: seq=1 row stays mounted after scrolling up` }
+              )
+              .toBe(true);
+
+            await pressEscapeWhenReady(page);
+            await page.getByTestId("remind-dialog").waitFor({ state: "hidden", timeout: 5_000 });
+            await waitForFocusSettle(page);
+
+            const after = await page.evaluate(() => {
+              const active = document.activeElement as HTMLElement | null;
+              const rowEl = document.querySelector<HTMLElement>('[data-testid="timeline-message"][data-seq="1"]');
+              return {
+                tag: active?.tagName ?? null,
+                insideRow: Boolean(rowEl && active && rowEl.contains(active)),
+              };
+            });
+
+            expect(after.tag, `${engine} virtual-remount: focus must not fall to BODY`).not.toBe("BODY");
+            expect(after.insideRow, `${engine} virtual-remount: focus returns to remounted row`).toBe(true);
           } finally {
             await ctx.close();
           }

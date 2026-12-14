@@ -623,6 +623,38 @@ describe("PauseUntilDialog 지금 상태 한 줄", () => {
     expect(q("pause-until-current")!.textContent).toBe("Currently paused with no end time.");
     expect(q("pause-until-current")!.textContent).not.toMatch(/[가-힣]/);
   });
+
+  it("영어 화면에서 기한 이름표 · 안내 문장 · 취소 · 저장 중까지 상자 전체에 두 언어가 섞이지 않는다 (#6587)", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() =>
+      mountedRoot?.render(
+        createElement(LocaleProvider, {
+          locale: enLocale,
+          children: createElement(PauseUntilDialog, baseProps({ running: false, pending: false })),
+        })
+      )
+    );
+    const dialog = q("pause-until-dialog")!;
+    expect(dialog.textContent).not.toMatch(/[가-힣]/);
+    const label = dialog.querySelector("label")!;
+    expect(label.textContent).toBe("Duration");
+    expect(trigger().textContent).toBe("Choose a duration");
+    expect(q("pause-until-cancel")!.textContent).toBe("Cancel");
+
+    act(() =>
+      mountedRoot?.render(
+        createElement(LocaleProvider, {
+          locale: enLocale,
+          children: createElement(PauseUntilDialog, baseProps({ running: false, pending: true })),
+        })
+      )
+    );
+    expect(q("pause-until-confirm")!.textContent).toBe("Saving…");
+    expect(q("pause-until-dialog")!.textContent).not.toMatch(/[가-힣]/);
+  });
 });
 
 describe("PauseUntilDialog 네 상태", () => {
