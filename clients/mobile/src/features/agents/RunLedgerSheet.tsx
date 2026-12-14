@@ -218,7 +218,7 @@ export function SheetBody({
                   ]}
                   testID="run-ledger-phase">
                   {/* 홈 카드·웹 패널 머리 칩과 같은 낱말 고르기(`runStateWord`, design-review #4285 r1 H5). */}
-                  {runStateWord(facts, nowMs)}
+                  {runStateWord(facts, nowMs, undefined, formatMessage)}
                 </Text>
               </View>
               {detail !== undefined ? (

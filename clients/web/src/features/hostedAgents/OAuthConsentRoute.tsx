@@ -467,7 +467,7 @@ function ConsentBody({
   // selector 가 "form" 을 낼 때만 여기 닿고, 그때 data 는 non-null·만료 전·candidate
   // 있음이 보장된다. 아래는 타입 좁힘용 가드(도달 불가).
   if (data === null) return <ConsentLoading />;
-  const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs);
+  const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs, formatMessage);
 
   const selectedCandidate = data.candidates.find((candidate) =>
     uuidEq(candidate.connectionId, connectionId ?? "")

@@ -13,7 +13,7 @@ import {
   isStaleSignal,
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
-import { agentLabel } from "@/features/agents/turnCopy";
+import { agentLabel, turnWord } from "@/features/agents/turnCopy";
 import {
   channelLabelParts,
   memberFor,
@@ -126,17 +126,7 @@ export function SidebarNowCard({
   const reason = uncollected && live ? uncollectedReason(liveness, formatMessage) : undefined;
   const stateText = uncollected
     ? uncollectedWord(formatMessage)
-    : lead.state === "awaiting_approval"
-      ? formatMessage("sidebar.now.awaitingApproval")
-      : lead.state === "queued"
-        ? lead.server?.phase === "claimed"
-          ? formatMessage("sidebar.now.claimed")
-          : lead.server?.queuePosition !== undefined
-            ? formatMessage("sidebar.now.queuedPosition", {
-                position: lead.server.queuePosition,
-              })
-            : formatMessage("sidebar.now.queued")
-        : formatMessage("sidebar.now.working");
+    : turnWord(lead.state, lead.server, formatMessage);
   const accessible = [
     agentLabel(name),
     stateText,

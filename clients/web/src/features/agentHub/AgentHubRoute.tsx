@@ -218,7 +218,7 @@ function AgentListRow({
   const serverSpecific = server !== null && server.label !== formatMessage(AI_AGENTS_PANE_KEYS.active);
   const lifecycle = serverSpecific
     ? server.label
-    : lifecycleLabel(agent, profile, profilePending, profileFailed);
+    : lifecycleLabel(agent, profile, profilePending, profileFailed, formatMessage);
   return (
     <li className="border-b border-line">
       <button
@@ -244,7 +244,7 @@ function AgentListRow({
               tone={
                 serverSpecific && server.tone !== "mute"
                   ? server.tone
-                  : lifecycle === "활성"
+                  : lifecycle === formatMessage("directory.agentLifecycle.active")
                     ? "ok"
                     : "neutral"
               }
@@ -261,8 +261,8 @@ function AgentListRow({
             <span className="flex items-center gap-1">
               <AgentTurnBadge
                 state={current.state}
-                text={turnWord(current.state, current.server)}
-                label={turnHubSentence(agent.displayName, current.state, current.server)}
+                text={turnWord(current.state, current.server, formatMessage)}
+                label={turnHubSentence(agent.displayName, current.state, current.server, formatMessage)}
                 live={live}
                 testId="agent-hub-current-work"
               />
@@ -854,16 +854,16 @@ function AgentProfileSection({
             없는 칸은 비워 두지 않고 왜 없는지 말한다(model.ts의 세 함수). */}
         <dl className="flex flex-col gap-2 text-body" data-testid="agent-hub-profile-card">
           <div className="grid grid-cols-3 gap-2">
-            <dt className="min-w-0 text-ink-muted">상태</dt>
+            <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.status")}</dt>
             <dd
               className="col-span-2 min-w-0 text-ink"
               data-testid="agent-hub-lifecycle"
             >
-              {lifecycleLabel(agent, handle.profile, false, false)}
+              {lifecycleLabel(agent, handle.profile, false, false, formatMessage)}
             </dd>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <dt className="min-w-0 text-ink-muted">모델</dt>
+            <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.model")}</dt>
             <dd
               className="col-span-2 min-w-0 break-words text-ink"
               data-testid="agent-hub-model-summary"
@@ -1124,11 +1124,12 @@ function CurrentWorkValue({
   work: AgentWorkingSignal;
   live: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const badge = (
     <AgentTurnBadge
       state={work.state}
-      text={turnWord(work.state, work.server)}
-      label={turnHubSentence(agentName, work.state, work.server)}
+      text={turnWord(work.state, work.server, formatMessage)}
+      label={turnHubSentence(agentName, work.state, work.server, formatMessage)}
       live={live}
     />
   );
@@ -1314,6 +1315,7 @@ function HistoryRow({
   run: AgentRunSummary;
   onOpen: (button: HTMLButtonElement) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const live =
     run.status === "running" ||
     run.status === "queued" ||
@@ -1344,7 +1346,7 @@ function HistoryRow({
                 : "neutral"
           }
         >
-          {runStatusLabel(run.status)}
+          {runStatusLabel(run.status, formatMessage)}
         </StatusChip>
       </button>
     </li>
@@ -1416,6 +1418,7 @@ function AgentRunDetailDialog({
 }
 
 function RunDetail({ run }: { run: AgentRun }) {
+  const formatMessage = useFormatMessage();
   const title =
     typeof run.input?.title === "string"
       ? run.input.title
@@ -1430,10 +1433,10 @@ function RunDetail({ run }: { run: AgentRun }) {
         {brief && <p className="mt-1 whitespace-pre-wrap text-body text-ink-muted">{brief}</p>}
       </div>
       <dl className="flex flex-col gap-2 text-body">
-        <RunDetailField label="상태">
-          {runStatusLabel(run.status)}
+        <RunDetailField label={formatMessage("directory.hubDetail.status")}>
+          {runStatusLabel(run.status, formatMessage)}
         </RunDetailField>
-        <RunDetailField label="시작">
+        <RunDetailField label={formatMessage("directory.hubDetail.started")}>
           {DATE_TIME.format(run.startedAtMs ?? run.createdAtMs)}
         </RunDetailField>
         <RunDetailField label="단계" numeric>

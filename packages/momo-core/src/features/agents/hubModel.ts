@@ -1,3 +1,5 @@
+import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageService } from "../../i18n/types";
 import { REQUEST_WORD } from "./runPhase";
 import type {
   AgentProfile,
@@ -80,8 +82,22 @@ const RUN_STATUS_LABELS: Record<AgentRunStatus, string> = {
   timed_out: "시간 초과",
 };
 
-export function runStatusLabel(status: AgentRunStatus): string {
-  return RUN_STATUS_LABELS[status];
+const RUN_STATUS_KEYS: Readonly<Record<AgentRunStatus, PlainMessageKey>> = {
+  queued: "sidebar.now.queued",
+  running: "timeline.requestWord.executing",
+  awaiting_approval: "sidebar.now.awaitingApproval",
+  paused: "timeline.runPhase.pausedCompact",
+  succeeded: "timeline.runPhase.succeeded",
+  failed: "timeline.requestWord.failed",
+  cancelled: "timeline.runPhase.cancelled",
+  timed_out: "timeline.runPhase.timedOut",
+};
+
+export function runStatusLabel(
+  status: AgentRunStatus,
+  formatMessage?: MessageService["formatMessage"]
+): string {
+  return formatMessage ? formatMessage(RUN_STATUS_KEYS[status]) : RUN_STATUS_LABELS[status];
 }
 
 // ---- 프로필 카드: 모델 · 추론 강도 · 상태 ------------------------------------
@@ -131,11 +147,24 @@ export function lifecycleLabel(
   agent: RosterMember,
   profile: AgentProfile | null,
   profilePending: boolean,
-  profileFailed: boolean
+  profileFailed: boolean,
+  formatMessage?: MessageService["formatMessage"]
 ): string {
-  if (agent.status !== "active") return "사용 중지";
-  if (agent.paused !== undefined) return agent.paused ? "일시정지" : "활성";
-  if (profilePending) return "상태 확인 중";
-  if (profileFailed) return "상태 확인 실패";
-  return profile?.paused ? "일시정지" : "활성";
+  if (agent.status !== "active") {
+    return formatMessage ? formatMessage("directory.agentLifecycle.disabled") : "사용 중지";
+  }
+  if (agent.paused !== undefined) {
+    return agent.paused
+      ? (formatMessage ? formatMessage("directory.agentLifecycle.paused") : "일시정지")
+      : (formatMessage ? formatMessage("directory.agentLifecycle.active") : "활성");
+  }
+  if (profilePending) {
+    return formatMessage ? formatMessage("directory.agentLifecycle.checking") : "상태 확인 중";
+  }
+  if (profileFailed) {
+    return formatMessage ? formatMessage("directory.agentLifecycle.checkFailed") : "상태 확인 실패";
+  }
+  return profile?.paused
+    ? (formatMessage ? formatMessage("directory.agentLifecycle.paused") : "일시정지")
+    : (formatMessage ? formatMessage("directory.agentLifecycle.active") : "활성");
 }

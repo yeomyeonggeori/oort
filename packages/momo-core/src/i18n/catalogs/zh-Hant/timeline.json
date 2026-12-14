@@ -57,5 +57,17 @@
   "timeline.appearanceCard.guideEmpty": "目前沒有可在對話中變更的項目。",
   "timeline.appearanceCard.resetTitle": "恢復預設",
   "timeline.appearanceCard.resetEmpty": "沒有需要恢復的內容。",
-  "timeline.send.reasonAndAction": "{reason} · {action}"
+  "timeline.send.reasonAndAction": "{reason} · {action}",
+  "timeline.requestWord.thinking": "思考中",
+  "timeline.requestWord.executing": "執行中",
+  "timeline.requestWord.done": "完成",
+  "timeline.requestWord.declined": "已拒絕",
+  "timeline.requestWord.expired": "已過期",
+  "timeline.requestWord.failed": "失敗",
+  "timeline.requestWord.cancelled": "已取消",
+  "timeline.runPhase.succeeded": "已完成",
+  "timeline.runPhase.cancelled": "已取消",
+  "timeline.runPhase.timedOut": "已逾時",
+  "timeline.runPhase.signalLost": "訊號遺失",
+  "timeline.runPhase.pausedCompact": "已暫停"
 }
