@@ -146,18 +146,18 @@ use momo_agent::{
 };
 use momo_agent::{
     approval_reason, consume_run_step_in_tx, create_agent_run_in_tx, finish_run_in_tx,
-    lock_gateway_run_in_tx, mark_run_started_in_tx, park_run_for_approval_in_tx,
-    record_run_usage_in_tx, welcome_run_input, GatewayRunSnapshot, NewAgentRun, RunStatus,
-    RunTrigger, RunUsageReport, WelcomeKind, AUDIT_APPROVAL_REQUESTED, PROVIDER_REQUIRED_BODY,
-    WELCOME_AUDIT_PROVIDER_REQUIRED, WELCOME_AUDIT_SCHEMA,
+    load_agent_resume_context_in_tx, lock_gateway_run_in_tx, mark_run_started_in_tx,
+    park_run_for_approval_in_tx, record_run_usage_in_tx, welcome_run_input, GatewayRunSnapshot,
+    NewAgentRun, RunStatus, RunTrigger, RunUsageReport, WelcomeKind, AUDIT_APPROVAL_REQUESTED,
+    PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED, WELCOME_AUDIT_SCHEMA,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
-    patch_message_props_in_tx, send_message_in_tx, send_run_line_in_tx, send_thread_notice_in_tx,
-    stream_message_body_in_tx, EditedFrameRefs, MessageType, NewMessage, StreamCloseOutcome,
-    StreamEdit, STREAM_PROPS_KEY,
+    agent_context_window_for_member_in_tx, patch_message_props_in_tx, send_message_in_tx,
+    send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, EditedFrameRefs,
+    MessageType, NewMessage, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_outbox::{
     backoff_seconds, claim_agent_job_batch, mark_done, mark_failed, requeue, ClaimedAgentJob,
@@ -180,7 +180,7 @@ use uuid::Uuid;
 pub use config::WorkerConfig;
 use context::{assemble, now_context_block};
 use oauth::{relogin_message, HttpTokenRefresher, RefreshError, TokenRefresher, EXPIRY_SKEW_MS};
-use payload::AgentJobPayload;
+use payload::{AgentJobPayload, RecentMessage};
 use provider::{
     http_provider, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint, ProviderError,
     ProviderToolCall, ProviderWire,
@@ -1237,8 +1237,28 @@ impl AgentWorker {
             Some(approval_id) => format!("thinking:resumed:{approval_id}"),
             None => "thinking".to_string(),
         };
+        // #7368 — a resumed run (the job an approval releases) waited for a human. The agent may
+        // have left the channel, been deactivated or deleted meanwhile; `lock_gateway_run_in_tx`
+        // answers `None` for exactly that, and a resume must stop *here* — before the window,
+        // prompt or memory is read, a tool runs or the model is called — not carry on and find
+        // out at the commit.
+        let is_resume = payload.is_resume();
+        let started_channel_id = payload.channel_id;
+        let started_agent_member_id = payload.agent_member_id;
         let started = with_tenant_tx(&self.pool, job.workspace_id, move |conn| {
             Box::pin(async move {
+                let snapshot = lock_gateway_run_in_tx(conn, job_workspace_id, run_id).await?;
+                if is_resume && snapshot.is_none() {
+                    close_ineligible_resume_run_in_tx(
+                        conn,
+                        job_workspace_id,
+                        run_id,
+                        started_channel_id,
+                        started_agent_member_id,
+                    )
+                    .await?;
+                    return Ok(None);
+                }
                 let started = mark_run_started_in_tx(conn, run_id).await?;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
                 momo_messaging::status_reaction::on_run_taken_in_tx(conn, job_workspace_id, run_id)
@@ -1257,12 +1277,10 @@ impl AgentWorker {
                 // the message and the commit's send dedupes onto it, so a place read
                 // only at the commit would leave every streamed answer where the
                 // opening write put it.
-                let (trigger_message_id, trigger_root_id) =
-                    lock_gateway_run_in_tx(conn, job_workspace_id, run_id)
-                        .await?
-                        .map_or((None, None), |snapshot| {
-                            (snapshot.trigger_message_id, snapshot.trigger_root_id)
-                        });
+                let (trigger_message_id, trigger_root_id) = snapshot
+                    .map_or((None, None), |snapshot| {
+                        (snapshot.trigger_message_id, snapshot.trigger_root_id)
+                    });
                 // The rail learns the turn was picked up (goal SRV-B3d). Only
                 // when the transition actually happened: a job re-claimed after
                 // its lease expired finds the run already `running`, and
@@ -1282,17 +1300,27 @@ impl AgentWorker {
                     )
                     .await?;
                 }
-                Ok((started, trigger_message_id, trigger_root_id))
+                Ok(Some((started, trigger_message_id, trigger_root_id)))
             })
         })
         .await;
         let (quoted_message_id, answer_root_id) = match started {
-            Ok((started, trigger_message_id, trigger_root_id)) => {
+            Ok(Some((started, trigger_message_id, trigger_root_id))) => {
                 tracing::debug!(run_id = %run_id, started, "run start transition");
                 (
                     trigger_message_id.or(payload.trigger_message_id),
                     trigger_root_id,
                 )
+            }
+            Ok(None) => {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    "resumed run stopped: agent no longer eligible"
+                );
+                self.settle_failed(job.id, SUPPRESSED_RUN_OR_AGENT_INELIGIBLE)
+                    .await;
+                return Settlement::Failed;
             }
             Err(error) => {
                 // A DB error here is transient by nature: do not run the turn.
@@ -1328,6 +1356,23 @@ impl AgentWorker {
         // answer be *about* what the tool did.
         let mut resumed_tool_note: Option<String> = None;
         if payload.is_resume() {
+            // #7368 — `resume_job_payload` omits `recent_messages`, `system_prompt`,
+            // `enabled_tools` and `trigger_message_id` so the approval outbox row never
+            // freezes a stale transcript. Re-read them right now under the same window,
+            // prompt and read-tier rules as a first-turn `publish` job before running
+            // the approved tool and assembling the model request.
+            if let Err(error) = self
+                .hydrate_resume_context(job.workspace_id, &mut payload, quoted_message_id)
+                .await
+            {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("resume context refresh failed: {error}"),
+                        &transport.endpoint,
+                    )
+                    .await;
+            }
             match self.execute_approved_tool(&job, &payload, run_id).await {
                 Ok(note) => resumed_tool_note = Some(note),
                 Err(error) => {
@@ -2557,6 +2602,73 @@ impl AgentWorker {
         }))
     }
 
+    /// Re-read the channel's live conversation window and the agent's current
+    /// effective system prompt for a `resume_approval` job (#7368).
+    ///
+    /// `momo_agent::approval::resume_job_payload` intentionally omits
+    /// `recent_messages`, `system_prompt`, `enabled_tools` and
+    /// `trigger_message_id` so the approval outbox row never freezes a stale
+    /// copy across an approval wait. This method rebuilds them **now** with
+    /// the exact same rules a first-turn `publish` job uses:
+    ///
+    /// 1. [`agent_context_window_for_member_in_tx`] — same thread-first window,
+    ///    `context_max_messages` limit, deleted-message exclusion, DM history
+    ///    floor, and 2,000-char body cap;
+    /// 2. [`load_agent_resume_context_in_tx`] — same effective system prompt
+    ///    composition (`agent.system_prompt` + `agent_profile` + server
+    ///    preambles) and profile `enabled_tools`;
+    /// 3. [`read_floor::hold_recent_messages_to_read_floor`] — current channel
+    ///    read tier (so rows whose read permission was narrowed or revoked
+    ///    while waiting for approval are dropped).
+    async fn hydrate_resume_context(
+        &self,
+        workspace_id: Uuid,
+        payload: &mut AgentJobPayload,
+        trigger_message_id: Option<Uuid>,
+    ) -> Result<(), DbError> {
+        payload.trigger_message_id = payload.trigger_message_id.or(trigger_message_id);
+        let channel_id = payload.channel_id;
+        let agent_member_id = payload.agent_member_id;
+        let anchor_id = payload.trigger_message_id.unwrap_or_else(Uuid::nil);
+        let context_max_messages = self.config.context_max_messages;
+
+        let (window, agent_ctx) = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let window = agent_context_window_for_member_in_tx(
+                    conn,
+                    channel_id,
+                    anchor_id,
+                    context_max_messages,
+                    Some(agent_member_id),
+                )
+                .await?;
+                let agent_ctx =
+                    load_agent_resume_context_in_tx(conn, workspace_id, agent_member_id).await?;
+                Ok((window, agent_ctx))
+            })
+        })
+        .await?;
+        // The agent stopped being an active, undeleted agent member between the start gate and
+        // here: nothing it would read may reach the model.
+        let Some(agent_ctx) = agent_ctx else {
+            return Err(DbError::from(momo_db::sqlx::Error::Protocol(
+                SUPPRESSED_RUN_OR_AGENT_INELIGIBLE.to_string(),
+            )));
+        };
+
+        payload.recent_messages = decode_window_messages(window);
+        payload.system_prompt = agent_ctx.system_prompt;
+        payload.enabled_tools = agent_ctx.enabled_tools;
+
+        read_floor::hold_recent_messages_to_read_floor(
+            &self.pool,
+            workspace_id,
+            payload,
+            self.config.channel_access_layer_enabled,
+        )
+        .await
+    }
+
     /// Run the tool a human approved, and return its output for the model.
     async fn execute_approved_tool(
         &self,
@@ -2719,7 +2831,7 @@ impl AgentWorker {
                 let Some(snapshot): Option<GatewayRunSnapshot> =
                     lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
-                    return Ok(TurnCommit::Suppressed("run missing or agent ineligible"));
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     // A human cancelled between enqueue and commit. Never revive
@@ -5445,6 +5557,8 @@ enum Settlement {
 /// settle path has to tell "a human pressed stop" apart from the other
 /// suppressions in order to know whether a streamed message needs closing, and
 /// a literal compared in two files is a rename waiting to go silently wrong.
+/// The run is missing, or its agent is no longer an active member of the run's channel.
+const SUPPRESSED_RUN_OR_AGENT_INELIGIBLE: &str = "run missing or agent ineligible";
 const SUPPRESSED_RUN_CANCELLED: &str = "run cancelled";
 
 /// ADR-0229 R22 (#6666) — the suppression reason of a turn whose channel was
@@ -5901,6 +6015,53 @@ async fn emit_rail_frame(
     )
     .await?;
     Ok(())
+}
+
+/// End a resumed run whose agent is no longer eligible, in the start transaction (#7368).
+///
+/// `lock_gateway_run_in_tx` cannot see such a run, so `mark_run_failed` would leave it `queued`.
+/// Same terminal write and the same `{code, reason}` error `mark_run_failed` records, and no message
+/// in the channel. A run a person cancelled (or one already finished) is not touched.
+async fn close_ineligible_resume_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), DbError> {
+    let status: Option<String> = momo_db::sqlx::query_scalar(
+        "SELECT status::text FROM agent_run WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
+    )
+    .bind(run_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if !matches!(status.as_deref(), Some("queued" | "running" | "failed")) {
+        return Ok(());
+    }
+    let error = json!({"code": PROVIDER_FAILED, "reason": SUPPRESSED_RUN_OR_AGENT_INELIGIBLE});
+    finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    emit_terminal_agent_status(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+        RunStatus::Failed,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Convert the JSON entries returned by
+/// `momo_messaging::agent_context_window_for_member_in_tx` into the
+/// [`RecentMessage`] slice consumed by [`read_floor`] and [`context::assemble`].
+fn decode_window_messages(window: Vec<Value>) -> Vec<RecentMessage> {
+    window
+        .into_iter()
+        .filter_map(|value| serde_json::from_value::<RecentMessage>(value).ok())
+        .collect()
 }
 
 #[cfg(test)]
@@ -6715,5 +6876,31 @@ mod tests {
                 .is_none(),
             "expired cache entry must be cleared on DB error"
         );
+    }
+
+    /// #7368: `decode_window_messages` converts the wire projection built by
+    /// `agent_context_window_for_member_in_tx` into `RecentMessage` entries
+    /// preserving order, uppercase UUID parsing, seq and body.
+    #[test]
+    fn t7368_decode_window_messages_preserves_window_projection() {
+        let msg_id = Uuid::from_u128(0x1111_2222_3333_4444_5555_6666_7777_8888);
+        let author_id = Uuid::from_u128(0xaaaa_bbbb_cccc_dddd_eeee_ffff_0000_1111);
+        let projected = vec![
+            json!({
+                "message_id": msg_id.to_string().to_uppercase(),
+                "seq": 42,
+                "author_member_id": author_id.to_string().to_uppercase(),
+                "author_display": "사람A",
+                "body": "고유-문구-7368"
+            }),
+            json!("malformed-entry-is-skipped"),
+        ];
+        let decoded = decode_window_messages(projected);
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].message_id, Some(msg_id));
+        assert_eq!(decoded[0].seq, Some(42));
+        assert_eq!(decoded[0].author_member_id, Some(author_id));
+        assert_eq!(decoded[0].author_display.as_deref(), Some("사람A"));
+        assert_eq!(decoded[0].body.as_deref(), Some("고유-문구-7368"));
     }
 }
