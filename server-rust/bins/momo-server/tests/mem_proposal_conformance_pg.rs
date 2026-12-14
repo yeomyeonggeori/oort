@@ -271,6 +271,17 @@ async fn build_world(su: &PgPool) -> W {
     let dave = member(su, ws, "human").await;
     let erin = member(su, ws, "human").await;
     let agent = member(su, ws, "agent").await;
+    // #7353: an agent row (the grant guard checks it) and the admin's team-memory grant.
+    sqlx::query(
+        "INSERT INTO agent (member_id, workspace_id, model, base_url) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1')",
+    )
+    .bind(agent)
+    .bind(ws)
+    .execute(su)
+    .await
+    .expect("agent row");
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
     let bob_b = member(su, ws_b, "human").await;
     let general = channel(su, ws, "public", alice).await;
     let hr = channel(su, ws, "private", alice).await;

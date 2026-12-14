@@ -498,6 +498,8 @@ async fn build_world(su: &PgPool) -> World {
         ),
     )
     .await;
+    // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
     let mut runs = Vec::new();
     // #3169: a receipt's requester must be the run's own (derived from its trigger message), so the
     // two same-workspace runs are triggered by alice's messages, as a mention would be.
