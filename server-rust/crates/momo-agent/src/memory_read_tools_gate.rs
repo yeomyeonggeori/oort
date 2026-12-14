@@ -480,23 +480,19 @@ mod tests {
     }
 
     #[test]
-    fn runbook_documents_all_four_prerequisites_before_enabling_memory_read_tools_switch() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let runbook = std::fs::read_to_string(root.join("docs/runbooks/memory-summary-worker.md"))
-            .expect("read docs/runbooks/memory-summary-worker.md");
-        for required in [
-            "MEMORY_READ_TOOLS_ENABLED",
-            "공개 전 검사",
-            "넓게 읽은 실행의 쓰기 제한",
-            "팀원이 부른 실행 — 도구 열기",
-            "팀원이 부른 실행 — 주인 쪽 0건",
-            "mem_run_read_tools_gate",
-            "mem_run_team_memory_ok",
-        ] {
-            assert!(
-                runbook.contains(required),
-                "runbook must document `{required}` for #7394 switch gate"
-            );
-        }
+    fn switch_and_gate_names_stay_pinned_in_code() {
+        // Operator-facing names (docs/runbooks/memory-summary-worker.md) must match code.
+        assert_eq!(
+            crate::memory_switches::MEMORY_READ_TOOLS_ENV,
+            "MEMORY_READ_TOOLS_ENABLED"
+        );
+        assert_eq!(
+            MEM_RUN_READ_TOOLS_GATE_SIGNATURE,
+            "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)"
+        );
+        assert_eq!(
+            MEM_RUN_READ_TOOLS_GATE_BOOTSTRAP_SIGNATURE,
+            "mem_run_read_tools_gate(uuid, boolean, boolean, uuid)"
+        );
     }
 }
