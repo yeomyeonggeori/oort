@@ -140,6 +140,7 @@
 
 pub mod a2a;
 pub mod actions;
+pub mod agent_port_memory_gate;
 pub mod app_notice;
 pub mod app_tool_grants;
 pub mod approval;
@@ -210,6 +211,10 @@ pub use actions::{
     AUDIT_CHANNEL_MEMBER_ADDED_SCHEMA, DEFAULT_INVITE_EXPIRES_IN_DAYS, INVITE_RESULT_NEXT,
     LAST_ATTEMPT_PROPS_KEY, MAX_PENDING_WORKSPACE_ACTIONS, REF_TYPE_INVITE, ROLE_REQUIRED,
     SECRET_ONCE_INVITE_LINK,
+};
+pub use agent_port_memory_gate::{
+    call_mem_agent_port_gate_in_tx, AgentPortMemoryGateCode, AgentPortMemoryGateVerdict,
+    MEM_AGENT_PORT_GATE_CATALOG_SIGNATURE, MEM_AGENT_PORT_GATE_SIGNATURE,
 };
 pub use approval::{
     approval_payload, approval_request_body, approval_request_props, attach_request_message_in_tx,
