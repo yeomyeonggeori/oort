@@ -173,7 +173,7 @@ describe("진입 자리 잡기 전의 맨 위 닿음은 옛 쪽을 읽지 않는
     expect(onStartReached).toHaveBeenCalledTimes(1);
   });
 
-  it("닿음 확인 길: `atTopStateChange(true)` 뒤 200ms 가 지나도 자리 잡기 전에는 읽지 않고, 뒤에 한 번 읽는다", () => {
+  it("닿음 확인 길: `atTopStateChange(true)` 뒤 닿음 확인 대기가 지나도 자리 잡기 전에는 읽지 않고, 뒤에 한 번 읽는다", () => {
     act(() => virtuoso.atTopStateChange?.(true));
     advance(450);
     expect(scroller().hasAttribute("data-placed")).toBe(false);
