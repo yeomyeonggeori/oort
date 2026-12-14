@@ -426,4 +426,49 @@ describe("ScheduledEditDialog — 시안 11 X10 · 시안 7 D7 (#6578)", () => {
     expect(heading).toContain("2026");
     expect(heading).not.toMatch(/[가-힣]/);
   });
+
+  it("고치기 상자에서 12시간 표기 입력을 받아들이고, 모호한 입력은 칸을 떠날 때 바로 오류를 알리며, 접힘 · 펴짐 오류 문장 스타일이 같다 (#6579)", () => {
+    // 1) 접힌 상태 오류 문장 크기 · 굵기 확인(새 예약 상자와 같은 15px 굵게)
+    const { rerender, onCommit } = renderDialog({
+      row: makeRow({ sendAtMs: TOMORROW_9 }),
+      offline: true,
+    });
+    const collapsedErr = need("scheduled-edit-error");
+    const collapsedP = collapsedErr.querySelector("p");
+    expect(collapsedP?.className).toContain("text-body");
+    expect(collapsedP?.className).toContain("font-semibold");
+    expect(collapsedP?.className).toContain("text-danger");
+
+    // 2) 펼친 뒤 12시간 표기("오후 3:30") 직접 입력 → 저장 시 새 시각 반영
+    rerender({ offline: false });
+    click(need("scheduled-edit-change-time"));
+    const timeInput = need("scheduled-edit-time") as HTMLInputElement;
+    act(() => {
+      timeInput.focus();
+    });
+    expect(timeInput.value).toBe("오전 9:00");
+    typeValue(timeInput, "오후 3:30");
+    act(() => {
+      timeInput.blur();
+    });
+    expect(timeInput.value).toBe("오후 3:30");
+    expect(byId("scheduled-edit-error")).toBeNull();
+    click(need("scheduled-edit-commit"));
+    expect(onCommit).toHaveBeenLastCalledWith({
+      sendAtMs: new Date("2026-10-23T15:30:00+09:00").getTime(),
+    });
+
+    // 3) 모호한 입력("13:30 pm") 후 blur → 제출 전 즉시 오류 · 접힘과 같은 15px 굵은 오류 스타일
+    act(() => {
+      timeInput.focus();
+    });
+    typeValue(timeInput, "13:30 pm");
+    act(() => {
+      timeInput.blur();
+    });
+    const expandedErr = need("scheduled-edit-error");
+    const expandedP = expandedErr.querySelector("p");
+    expect(expandedP?.className).toBe(collapsedP?.className);
+    expect(timeInput.getAttribute("aria-invalid")).toBe("true");
+  });
 });

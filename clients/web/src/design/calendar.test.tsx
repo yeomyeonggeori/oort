@@ -381,12 +381,14 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(frHeaders[0]).toContain("lun");
   });
 
-  it("TimePicker는 목록 틀과 항목 모두 tabIndex=-1이고, 보이는 꼴은 화면 언어 시각 · 초점 때 24시간 편집이며 ↑/↓로 활성 시각만 오르내린다", async () => {
+  it("TimePicker는 목록 틀과 항목 모두 tabIndex=-1이고, 초점 때도 보이는 시각 표기를 유지하며 ↑/↓ · 12시간 입력 · 오류 blur를 처리한다", async () => {
+    const onInvalidBlur = vi.fn();
     function Controlled() {
       const [time, setTime] = useState("15:00");
       return createElement(TimePicker, {
         value: time,
         onValueChange: setTime,
+        onInvalidBlur,
         day: parseCalendarDayKey("2026-10-22"),
         minAtMs: MIN_AT,
         maxAtMs: MAX_AT,
@@ -439,19 +441,22 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(input.value).toBe(fmt(15, 0));
     expect(input.getAttribute("data-value")).toBe("15:00");
 
-    // 초점을 받으면 24시간 원값(15:00)으로 바뀌고 전체 선택되며, 4자리 숫자(0001)도 00:01로 해석된다(#6522).
+    // 초점을 받아도 보이는 표기 그대로 유지되며 전체 선택된다(#6522 · #6579).
     const icon = document.querySelector('[data-time-picker-icon="true"]') as SVGElement | null;
     expect(icon).not.toBeNull();
     expect(icon?.getAttribute("aria-hidden")).toBe("true");
     expect(input.className).toContain("pr-8");
 
+    const shown1500 = fmt(15, 0);
     await act(async () => {
       input.focus();
     });
-    expect(input.value).toBe("15:00");
+    expect(input.value).toBe(shown1500);
+    expect(input.getAttribute("data-value")).toBe("15:00");
     expect(input.selectionStart).toBe(0);
-    expect(input.selectionEnd).toBe(5);
+    expect(input.selectionEnd).toBe(shown1500.length);
 
+    // 4자리 숫자(0001)는 00:01로 해석된다(#6522).
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     await act(async () => {
       setter?.call(input, "0001");
@@ -460,14 +465,32 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(input.value).toBe("00:01");
     expect(input.getAttribute("data-value")).toBe("00:01");
 
+    // 12시간 표기("오후 3:30" · "3:30 pm")를 그대로 쳐도 받아들이고, blur 시 화면 표기로 정리된다(#6579).
     await act(async () => {
-      setter?.call(input, "15:00");
+      setter?.call(input, "오후 3:30");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.value).toBe("오후 3:30");
+    expect(input.getAttribute("data-value")).toBe("15:30");
+    await act(async () => {
+      input.blur();
+    });
+    expect(input.value).toBe(fmt(15, 30));
+    expect(onInvalidBlur).not.toHaveBeenCalled();
+
+    // 모호하거나 잘못된 입력("13:30 pm")을 치고 칸을 떠나면 즉시 onInvalidBlur를 부른다.
+    await act(async () => {
+      input.focus();
+    });
+    await act(async () => {
+      setter?.call(input, "13:30 pm");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
       input.blur();
     });
-    expect(input.value).toBe(fmt(15, 0));
+    expect(onInvalidBlur).toHaveBeenCalledTimes(1);
+    expect(onInvalidBlur).toHaveBeenCalledWith("13:30 pm");
   });
 
   it("낮은 창에서 바깥 스크롤 조상이 시각 목록 아래를 자르면 보이는 구간 가운데로 고른 시각 줄을 맞춘다(#6522)", async () => {

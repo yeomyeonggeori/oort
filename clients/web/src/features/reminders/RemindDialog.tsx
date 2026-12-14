@@ -31,7 +31,7 @@ import {
   REMINDER_SNOOZE_COMMIT_KEY,
 } from "@momo/core/features/reminders/model";
 import { BlockedReason } from "@/features/common/BlockedReason";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import type { PlainMessageKey } from "@momo/core/i18n";
 
 // Reading this as: message overflow / inbox snooze dialog for internal team
@@ -60,7 +60,8 @@ export function RemindDialog({
   /** 시험이 시계를 고정한다. 생략하면 `Date.now()`. */
   nowMs?: number;
 }) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const noteId = useId();
   const timeId = useId();
   const offline = useOffline();
@@ -85,7 +86,10 @@ export function RemindDialog({
   const minAtMs = now + 1;
   const range: CalendarRange = { minAtMs };
   const parsedDay = parseCalendarDayKey(date);
-  const parsedTime = parseTimeValue(time);
+  const parsedTime = parseTimeValue(time, {
+    hourCycle: locale.context.hourCycle,
+    locale: locale.context.formatLocale,
+  });
   const canonicalTime = parsedTime?.value ?? time;
   const dayValid = parsedDay !== null && isCalendarDayInRange(parsedDay, range);
   const dateInvalid = customErrorKey !== null && !dayValid;
@@ -241,6 +245,7 @@ export function RemindDialog({
                   inputTestId="remind-custom-time"
                   listTestId="remind-custom-time-list"
                   optionTestIdPrefix="remind-custom-time-option"
+                  onInvalidBlur={() => setCustomErrorKey("reminders.error.invalidDateTime")}
                   className="min-w-0 flex-1"
                 />
               </div>
