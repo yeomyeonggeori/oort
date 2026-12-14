@@ -360,6 +360,36 @@ export const catalog: MessageCatalog = {
       "value": "You can connect later from Overview or Models and keys in AI."
     }
   ],
+  "aiHub.command.accountsStatus": [
+    {
+      "type": 0,
+      "value": "Open My AI accounts"
+    }
+  ],
+  "aiHub.command.agentsStatus": [
+    {
+      "type": 0,
+      "value": "Open AI agents"
+    }
+  ],
+  "aiHub.command.agentsTitle": [
+    {
+      "type": 0,
+      "value": "AI agents"
+    }
+  ],
+  "aiHub.command.externalStatus": [
+    {
+      "type": 0,
+      "value": "Open External connections"
+    }
+  ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "Open Team AI key"
+    }
+  ],
   "aiHub.create.audienceOperators": [
     {
       "type": 0,
