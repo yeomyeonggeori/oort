@@ -4,7 +4,14 @@ import { THEMES, type Mode } from "@momo/core/design/themes";
 import { WALLPAPER_SOLIDS, WALLPAPER_VARS, wallpaperTokensOf, wallpaperTreatment } from "@momo/core/design/wallpaper";
 import { createWallpaperCrashGuard } from "./crashGuard";
 import type { PhotoView } from "./store";
-import { BAND_ATTRIBUTE, FRAME_ATTRIBUTE, LIVE_ATTRIBUTE, createWallpaperRuntime, type WallpaperRuntimeDeps } from "./runtime";
+import {
+  BAND_ATTRIBUTE,
+  FRAME_ATTRIBUTE,
+  LIVE_ATTRIBUTE,
+  browserConfirmAnimatedFrame,
+  createWallpaperRuntime,
+  type WallpaperRuntimeDeps,
+} from "./runtime";
 
 // 문서에 올리는 일의 규칙을 가짜 문서·가짜 신호원으로 잰다 (AP-4 #4191). 진짜 브라우저에서 같은 규칙이 화면에
 // 서는지는 캡처 스크립트의 단정이 잰다.
@@ -462,7 +469,7 @@ function animatedWorld(options: { pendingGuard?: boolean; animatedOpen?: boolean
     windowHidden: false,
   };
   let finishFrame: (() => void) | null = null;
-  let failFrame: (() => void) | null = null;
+  let failFrame: ((reason?: "timeout" | "error") => void) | null = null;
   const guardSeenAtPaint: boolean[] = [];
 
   const runtime = createWallpaperRuntime({
@@ -509,7 +516,7 @@ function animatedWorld(options: { pendingGuard?: boolean; animatedOpen?: boolean
     runtime,
     attach: () => runtime.attach(layer as unknown as HTMLElement),
     completeFirstFrame: () => finishFrame?.(),
-    failFirstFrame: () => failFrame?.(),
+    failFirstFrame: (reason?: "timeout" | "error") => failFrame?.(reason),
     fire: {
       appearance: fire(listeners.appearance),
       reduceMotion: fire(listeners.reduceMotion),
@@ -600,10 +607,152 @@ describe("움직이는 배경 그리기 · 멈춤 · 빠져나갈 길 (#6628)", 
     expect(crashed.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
   });
 
+  it("시간 초과로 멈춘 첫 장은 표시를 남기지 않아 다음 시작에서 한 번 더 시도하고, 디코드 실패는 표시를 남긴다", () => {
+    const slow = animatedWorld();
+    slow.attach();
+    expect(slow.guard.hasPending()).toBe(true);
+    slow.failFirstFrame("timeout");
+    // 이번 실행은 멈춘 첫 장, 표시는 0 → 다음 시작은 굳지 않고 원본을 다시 시도한다.
+    expect(slow.runtime.getPlan().crashGuardTripped).toBe(true);
+    expect(slow.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("still");
+    expect(slow.guard.hasPending()).toBe(false);
+    const nextStart = animatedWorld();
+    nextStart.attach();
+    expect(nextStart.runtime.getPlan().crashGuardTripped).toBe(false);
+    expect(nextStart.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("animated");
+
+    const broken = animatedWorld();
+    broken.attach();
+    broken.failFirstFrame("error");
+    expect(broken.runtime.getPlan().crashGuardTripped).toBe(true);
+    expect(broken.guard.hasPending()).toBe(true);
+  });
+
   it("끄는 상수가 닫혀 있으면 움직이는 원본을 그리지 않고 멈춘 첫 장만 그린다", () => {
     const w = animatedWorld({ animatedOpen: false });
     w.attach();
     expect(w.layer.style.backgroundImage).toBe('url("data:image/jpeg;base64,STILL")');
     expect(w.layerAttrs.get(FRAME_ATTRIBUTE)).toBe("still");
+  });
+
+  it("앱이 켜진 채 그리다 멈추거나(시간 초과) 디코드가 실패하면 빠져나갈 길로 전환한다", async () => {
+    vi.useFakeTimers();
+    const originalImage = globalThis.Image;
+    const originalRaf = globalThis.requestAnimationFrame;
+    const originalCancelRaf = globalThis.cancelAnimationFrame;
+
+    type FakeImgInstance = {
+      decoding: string;
+      src: string;
+      onload: (() => void) | null;
+      onerror: (() => void) | null;
+      decode: () => Promise<void>;
+    };
+    const createdImages: FakeImgInstance[] = [];
+    let nextDecode: () => Promise<void> = () => Promise.resolve();
+
+    class FakeImage implements FakeImgInstance {
+      decoding = "";
+      src = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      decode() {
+        return nextDecode();
+      }
+      constructor() {
+        createdImages.push(this);
+      }
+    }
+
+    (globalThis as unknown as { Image: typeof FakeImage }).Image = FakeImage;
+    (globalThis as unknown as { requestAnimationFrame: (cb: () => void) => number }).requestAnimationFrame = (cb) =>
+      setTimeout(cb, 16) as unknown as number;
+    (globalThis as unknown as { cancelAnimationFrame: (id: number) => void }).cancelAnimationFrame = (id) =>
+      clearTimeout(id as unknown as ReturnType<typeof setTimeout>);
+
+    try {
+      // 1) 앱이 켜진 채 onload/decode가 응답 없이 멈춘 경우: 시간 초과 시 onError로 빠져나갈 길 발동.
+      const onPaintedHang = vi.fn();
+      const onErrorHang = vi.fn();
+      const cancelHang = browserConfirmAnimatedFrame("data:image/gif;base64,HANG", onPaintedHang, onErrorHang, 500);
+      expect(onErrorHang).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(500);
+      expect(onErrorHang).toHaveBeenCalledTimes(1);
+      expect(onErrorHang).toHaveBeenCalledWith("timeout");
+      expect(onPaintedHang).not.toHaveBeenCalled();
+      cancelHang();
+
+      // 2) 앱이 켜진 채 img.decode()가 거부된 경우: onError 발동(가드를 지우지 않음).
+      nextDecode = () => Promise.reject(new Error("decode failed"));
+      const onPaintedReject = vi.fn();
+      const onErrorReject = vi.fn();
+      const cancelReject = browserConfirmAnimatedFrame("data:image/gif;base64,BAD", onPaintedReject, onErrorReject, 500);
+      createdImages.at(-1)?.onload?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onErrorReject).toHaveBeenCalledTimes(1);
+      expect(onPaintedReject).not.toHaveBeenCalled();
+      cancelReject();
+
+      // 3) 양성 대조: 정상 디코드 + 2×rAF 완료 시 onPainted 호출, 시간 초과 타이머는 정리됨.
+      nextDecode = () => Promise.resolve();
+      const onPaintedOk = vi.fn();
+      const onErrorOk = vi.fn();
+      const cancelOk = browserConfirmAnimatedFrame("data:image/gif;base64,OK", onPaintedOk, onErrorOk, 500);
+      createdImages.at(-1)?.onload?.();
+      await Promise.resolve();
+      vi.advanceTimersByTime(32);
+      expect(onPaintedOk).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1000);
+      expect(onErrorOk).not.toHaveBeenCalled();
+      cancelOk();
+
+      // 4) 숨은 탭 흉내: rAF가 멈추고 문서가 숨어 있으면 시간 초과를 세지 않고, 보이면 남은 만큼 다시 센다.
+      (globalThis as unknown as { requestAnimationFrame: (cb: () => void) => number }).requestAnimationFrame = () => 1;
+      const docListeners = new Set<() => void>();
+      const fakeDoc = {
+        visibilityState: "hidden" as "hidden" | "visible",
+        addEventListener: (_n: string, l: () => void) => { docListeners.add(l); },
+        removeEventListener: (_n: string, l: () => void) => { docListeners.delete(l); },
+      };
+      const setVisibility = (v: "hidden" | "visible") => {
+        fakeDoc.visibilityState = v;
+        for (const l of [...docListeners]) l();
+      };
+      vi.stubGlobal("document", fakeDoc);
+      try {
+        nextDecode = () => Promise.resolve();
+        const onPaintedHidden = vi.fn();
+        const onErrorHidden = vi.fn();
+        const cancelHidden = browserConfirmAnimatedFrame("data:image/gif;base64,HIDDEN", onPaintedHidden, onErrorHidden, 500);
+        createdImages.at(-1)?.onload?.();
+        await Promise.resolve();
+        await Promise.resolve();
+        vi.advanceTimersByTime(60_000); // 숨은 채로 한참
+        expect(onErrorHidden).not.toHaveBeenCalled();
+        expect(onPaintedHidden).not.toHaveBeenCalled();
+        setVisibility("visible");
+        vi.advanceTimersByTime(499);
+        expect(onErrorHidden).not.toHaveBeenCalled();
+        // 보이는 채 400ms 더 지나기 전에 다시 숨으면 멈췄다가 남은 만큼만 센다.
+        setVisibility("hidden");
+        vi.advanceTimersByTime(60_000);
+        expect(onErrorHidden).not.toHaveBeenCalled();
+        setVisibility("visible");
+        vi.advanceTimersByTime(1);
+        expect(onErrorHidden).toHaveBeenCalledTimes(1);
+        expect(onErrorHidden).toHaveBeenCalledWith("timeout");
+        cancelHidden();
+        expect(docListeners.size).toBe(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    } finally {
+      vi.useRealTimers();
+      (globalThis as unknown as { Image: typeof originalImage }).Image = originalImage;
+      (globalThis as unknown as { requestAnimationFrame: typeof originalRaf }).requestAnimationFrame = originalRaf;
+      (globalThis as unknown as { cancelAnimationFrame: typeof originalCancelRaf }).cancelAnimationFrame =
+        originalCancelRaf;
+    }
   });
 });

@@ -1,7 +1,6 @@
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {ActivityCalendar, ActivityFacts} from '@momo/core/features/workItems/activityView';
-import type {WorkItemListQuery} from '@momo/core/features/workItems/api';
-import type {WorkItemDoer, WorkItemListFilter} from '@momo/core/features/workItems/listFilter';
+import type {WorkItemDoer, WorkItemListFilter, WorkItemListQuery} from '@momo/core/features/workItems/api';
 import type {WorkItem} from '@momo/core/features/workItems/model';
 
 // =============================================================================

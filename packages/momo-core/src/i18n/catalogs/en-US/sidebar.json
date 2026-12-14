@@ -200,5 +200,8 @@
   "sidebar.turn.hubApproval": "Agent {name} is waiting for approval.",
   "sidebar.turn.hubClaimed": "Agent {name} picked up the work. No report yet.",
   "sidebar.turn.hubQueued": "Agent {name} has not picked up the work yet.",
-  "sidebar.turn.staleAccessible": "{label} {stale}"
+  "sidebar.turn.staleAccessible": "{label} {stale}",
+  "sidebar.turn.activityApprovalSuffix": " is waiting for approval{josa, select, final {} other {}}",
+  "sidebar.turn.activityRespondingSuffix": " is replying{josa, select, final {} other {}}",
+  "sidebar.turn.activityQueuedSuffix": " is queued{josa, select, final {} other {}}"
 }

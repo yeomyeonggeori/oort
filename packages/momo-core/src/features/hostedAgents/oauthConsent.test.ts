@@ -369,9 +369,9 @@ describe("RED PROOF ⑤ 결과 문장은 닫히는 쪽을 말한다", () => {
 
 describe("만료와 사실 목록", () => {
   it("만료 라벨은 분으로 반올림한다", () => {
-    expect(oauthRequestExpiry(1000, 2000).expired).toBe(true);
-    expect(oauthRequestExpiry(5 * 60_000, 0).label).toBe("약 5분 뒤 만료");
-    expect(oauthRequestExpiry(30_000, 0).label).toBe("1분 안에 만료");
+    expect(oauthRequestExpiry(1000, 2000, ko).expired).toBe(true);
+    expect(oauthRequestExpiry(5 * 60_000, 0, ko).label).toBe("약 5분 뒤 만료");
+    expect(oauthRequestExpiry(30_000, 0, ko).label).toBe("1분 안에 만료");
   });
 
   it("사실 목록은 clientId·redirect 를 운영자 등록 값으로 세운다", () => {

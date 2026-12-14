@@ -7,5 +7,6 @@
   "chat.row.reactionMore": "{count, plural, other {+#}}",
   "chat.row.reactionMoreLabel": "{count, plural, other {再顯示 # 個回應}}",
   "chat.row.reactionCollapse": "收合",
-  "chat.row.reactionCollapseLabel": "收合回應"
+  "chat.row.reactionCollapseLabel": "收合回應",
+  "chat.timeline.agentFallback": "代理"
 }
