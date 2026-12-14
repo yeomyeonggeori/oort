@@ -5,6 +5,11 @@ version.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+# Test-only constructors for DB-backed vault snapshot types (#6562).
+# Enabled only in `[dev-dependencies]` of downstream crates, never in production builds.
+test-support = []
+
 [dependencies]
 # The RLS GUC seam and the audit writer. Every statement in this crate takes a
 # caller-supplied `&mut PgConnection`, so `momo_db`'s transaction guards stay
