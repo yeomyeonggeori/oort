@@ -2494,6 +2494,41 @@ fn decode_pin_hex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// ADR-0198 증보 3 D8 (#6581): the agent's classification is still pending, so the
+/// approval may not widen its outbound connection. Nothing was written yet; the card keeps
+/// the reason (`last_attempt`) and the decision is a 409 with the closed code.
+async fn classification_pending_refusal(
+    conn: &mut PgConnection,
+    approval: &LockedApproval,
+    input: &DecisionInput<'_>,
+    now: chrono::DateTime<Utc>,
+) -> Result<Decision, momo_db::DbError> {
+    if let Some(message_id) = approval.request_message_id {
+        patch_message_props_in_tx(
+            conn,
+            input.workspace_id,
+            message_id,
+            &last_attempt_patch(momo_agent::CODE_CLASSIFICATION_PENDING),
+        )
+        .await?;
+        announce_card_edit(
+            conn,
+            input.workspace_id,
+            message_id,
+            input.message_refs_enabled,
+        )
+        .await?;
+    }
+    Ok(refusal(
+        approval.id,
+        input.member_id,
+        momo_agent::CODE_CLASSIFICATION_PENDING,
+        "agent classification is pending; resolve classification before widening the connection channel range",
+        StatusCode::CONFLICT,
+        now,
+    ))
+}
+
 fn args_invalid_refusal(
     approval: &LockedApproval,
     input: &DecisionInput<'_>,
@@ -3728,6 +3763,20 @@ async fn execute_channel_create(
     } else {
         None
     };
+    // #6581 (ADR-0198 증보 3 D8): the append below widens the proposer's connection range, so
+    // a pending-classification proposer is refused before any write.
+    if connection.is_some()
+        && momo_agent::invocation_widening_blocked_in_tx(
+            conn,
+            input.workspace_id,
+            approval.requested_by,
+        )
+        .await?
+    {
+        return Ok(Execution::Refused(
+            classification_pending_refusal(conn, approval, input, now).await?,
+        ));
+    }
     // A connection already at its ceiling cannot take one more: refuse before
     // any write, so the card stays pending and nothing half-happened.
     if connection.is_some_and(|(_, count)| count + 1 > MAX_HOSTED_APPROVED_CHANNELS) {
@@ -4522,6 +4571,17 @@ async fn execute_hosted_channels_grant(
     connection: &ResolvedConnection,
     channels: &[ResolvedChannel],
 ) -> Result<Execution, momo_db::DbError> {
+    if momo_agent::invocation_widening_blocked_in_tx(
+        conn,
+        input.workspace_id,
+        approval.requested_by,
+    )
+    .await?
+    {
+        return Ok(Execution::Refused(
+            classification_pending_refusal(conn, approval, input, now).await?,
+        ));
+    }
     let ids: Vec<Uuid> = channels.iter().map(|channel| channel.id).collect();
     let Some(approved) = grant_hosted_channels_in_tx(
         conn,

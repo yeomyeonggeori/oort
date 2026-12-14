@@ -2555,4 +2555,33 @@ BEGIN
 END $$;
 -- END model-key-ledger-unknown-close-lockdown
 
+-- BEGIN agent-classification-cleanup-lockdown (#6581; ADR-0229 D1-2).
+-- Identical in migration 252, infra/rust/sql/bootstrap_roles.sql and
+-- infra/rust/sql/bootstrap_runtime_roles.sql. PUBLIC and every BYPASSRLS runtime role hold no
+-- EXECUTE on public.clear_unqualified_co_managing_owners(uuid); only the RLS-bound momo_app does.
+DO $$
+DECLARE
+  r text;
+  f text := 'public.clear_unqualified_co_managing_owners(uuid)';
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  IF has_function_privilege('public', f, 'EXECUTE') THEN
+    RAISE EXCEPTION 'PUBLIC must not hold EXECUTE on %', f;
+  END IF;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_app' THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+    END IF;
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END agent-classification-cleanup-lockdown
+
 COMMIT;
