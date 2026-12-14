@@ -1411,6 +1411,34 @@ impl AgentWorker {
             );
         }
 
+        // #7380 (ADR-0196 증보 불변식 3): record every message riding the conversation window
+        // before the request leaves the worker. A recording failure stops the turn before the
+        // provider is called so no unrecorded window text can enter the model request.
+        if !assembled.included_message_ids.is_empty() {
+            if let Err(error) = serving::record_window_reads(
+                &self.pool,
+                &self.config.memory,
+                job.workspace_id,
+                run_id,
+                &assembled.included_message_ids,
+            )
+            .await
+            {
+                tracing::warn!(
+                    run_id = %run_id,
+                    error = %error,
+                    "run read-scope window record failed; retrying before calling provider"
+                );
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("run read-scope window record failed: {error}"),
+                        &transport.endpoint,
+                    )
+                    .await;
+            }
+        }
+
         let mut messages = assembled.messages;
         if let Some(note) = &resumed_tool_note {
             // The tool's own words, handed back as the last thing the model saw.
@@ -5140,10 +5168,81 @@ impl AgentWorker {
             self.run_heartbeat_loop(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
+            self.run_read_scope_retention_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),
             self.run_key_mask_fill(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    /// #7380 (ADR-0196 증보 불변식 3): purge `mem_run_read_scope` rows for runs finished past
+    /// [`momo_agent::RUN_EVENT_RETENTION_DAYS`] (30 days), matching the run-event ledger lifetime.
+    /// Runs per workspace inside `momo_memory` (`NOBYPASSRLS`); never touches active runs.
+    async fn run_read_scope_retention_loop(&self, mut stop: tokio::sync::watch::Receiver<bool>) {
+        let mut ticker = tokio::time::interval(Duration::from_secs(3600));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                _ = stop.changed() => break,
+                _ = ticker.tick() => {}
+            }
+            tokio::select! {
+                _ = stop.changed() => break,
+                purged = self.purge_expired_run_read_scopes_once() => {
+                    if purged > 0 {
+                        tracing::info!(purged, "run read-scope retention sweep purged expired rows");
+                    }
+                }
+            }
+        }
+    }
+
+    /// One bounded pass across all workspaces, deleting expired `mem_run_read_scope` rows in
+    /// `momo_memory` transactions (`RUN_EVENT_RETENTION_DAYS`, 500 rows per workspace per pass).
+    pub async fn purge_expired_run_read_scopes_once(&self) -> u64 {
+        let mut after: Option<Uuid> = None;
+        let mut total = 0u64;
+        loop {
+            let page = match momo_agent::memory::workspace_ids(&self.pool, after, 100).await {
+                Ok(page) => page,
+                Err(error) => {
+                    tracing::warn!(
+                        error = %error,
+                        "run read-scope retention: workspace listing failed"
+                    );
+                    break;
+                }
+            };
+            if page.is_empty() {
+                break;
+            }
+            after = page.last().copied();
+            for ws in page {
+                match momo_agent::memory::with_memory_tx(&self.pool, ws, |conn| {
+                    Box::pin(async move {
+                        momo_agent::memory::purge_expired_run_read_scope(
+                            conn,
+                            momo_agent::RUN_EVENT_RETENTION_DAYS,
+                            500,
+                        )
+                        .await
+                    })
+                })
+                .await
+                {
+                    Ok(n) if n > 0 => total += n as u64,
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(
+                            workspace_id = %ws,
+                            error = %error,
+                            "run read-scope retention failed for workspace"
+                        );
+                    }
+                }
+            }
+        }
+        total
     }
 
     /// #7248: once after start, fill the masked state of team keys sealed before migration 238,

@@ -1798,8 +1798,8 @@ const DEFINER_ONLY_TABLES: [&str; 4] = [
     "mem_cons_state",
     "mem_cons_pair",
 ];
-/// #3172 B-4: tables no runtime role may read until a read route exists (asserted: momo_app has no SELECT either).
-const NO_READ_TABLES: [&str; 2] = ["mem_topic", "mem_topic_summary"];
+/// #3172 B-4 / #7380: tables no runtime role may read (asserted: momo_app has no SELECT either).
+const NO_READ_TABLES: [&str; 3] = ["mem_run_read_scope", "mem_topic", "mem_topic_summary"];
 const RUNTIME_ROLES: [&str; 5] = [
     "momo_app",
     "momo_relay",
@@ -2452,9 +2452,19 @@ fn migration_path() -> PathBuf {
 
 /// The allow-list self-check is restated by every migration that adds a definer function (101 and 102
 /// are merged and stay untouched, #3191 M-6); the newest one is the one that matches the real state.
+/// Located by suffix so the test tracks the latest allow-list migration regardless of landing number.
 fn worker_migration_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../server/Migrations/207_mem_topic_read.sql")
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations");
+    std::fs::read_dir(&dir)
+        .expect("read server/Migrations")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with("_mem_run_read_scope.sql"))
+        })
+        .expect("migration *_mem_run_read_scope.sql must exist in server/Migrations")
 }
 
 /// M-1 / L-9: the lock block is one text in the two bootstrap files, compared byte for byte (stronger
@@ -2634,7 +2644,7 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 87] = [
+const DEFINER_ALLOW_LIST: [&str; 90] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
@@ -2683,10 +2693,13 @@ const DEFINER_ALLOW_LIST: [&str; 87] = [
     "mem_proposal_decider(uuid)",
     "mem_proposal_evidence_ok(uuid)",
     "mem_propose_item(uuid,text,text,text,uuid[])",
+    "mem_purge_expired_run_read_scope(integer,integer)",
     "mem_read_topic_evidence(uuid,uuid,uuid)",
     "mem_read_topic_evidence_core(uuid,uuid,uuid,uuid,uuid,boolean)",
     "mem_read_topics(uuid,uuid,timestamp with time zone,uuid,integer)",
     "mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamp with time zone,uuid,integer)",
+    "mem_record_run_tool_reads(uuid,text,uuid[])",
+    "mem_record_run_window_reads(uuid,uuid[])",
     "mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)",
     "mem_reject_proposal(uuid)",
     "mem_reset_workspace(bigint)",

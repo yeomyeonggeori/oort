@@ -1199,6 +1199,8 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_propose_item", "team memory"),
     ("mem_read_topic_evidence_core", "team memory"),
     ("mem_read_topics_core", "team memory"),
+    ("mem_record_run_tool_reads", "team memory"),
+    ("mem_record_run_window_reads", "team memory"),
     ("mem_serve_candidates", "team memory"),
     ("mem_serve_gate", "team memory"),
     ("mem_serve_requester", "team memory"),

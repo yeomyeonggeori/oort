@@ -101,12 +101,16 @@ pub struct AssembledContext {
     /// Oldest turns dropped to fit `max_chars`. Counted, never logged as text
     /// (redaction, L4 §7).
     pub dropped_count: usize,
+    /// Message ids that actually survived filtering and budget trimming into `messages` (#7380).
+    /// Recorded in `mem_run_read_scope` before the request leaves the worker.
+    pub included_message_ids: Vec<Uuid>,
 }
 
 struct Turn {
     role: &'static str,
     content: String,
     is_trigger: bool,
+    message_id: Option<Uuid>,
 }
 
 /// The `system` blocks the **server** puts in front of a turn, beside the
@@ -263,6 +267,7 @@ pub fn assemble(
             role: "user",
             content: fallback_prompt.to_string(),
             is_trigger: true,
+            message_id: trigger_message_id,
         }]
     } else {
         recent_messages
@@ -276,6 +281,7 @@ pub fn assemble(
                         role: "assistant",
                         content: body,
                         is_trigger,
+                        message_id: message.message_id,
                     };
                 }
                 let display = message
@@ -295,6 +301,7 @@ pub fn assemble(
                     role: "user",
                     content,
                     is_trigger,
+                    message_id: message.message_id,
                 }
             })
             .collect()
@@ -331,6 +338,7 @@ pub fn assemble(
         dropped += 1;
     }
 
+    let included_message_ids: Vec<Uuid> = turns.iter().filter_map(|turn| turn.message_id).collect();
     let mut messages = head;
     messages.extend(turns.into_iter().map(|turn| ChatMessage {
         role: turn.role.to_string(),
@@ -339,6 +347,7 @@ pub fn assemble(
     AssembledContext {
         messages,
         dropped_count: dropped,
+        included_message_ids,
     }
 }
 
@@ -1062,5 +1071,75 @@ mod tests {
         assert!(texts.contains(&"#3 좋아요"), "{texts:?}");
         // The agent's own turn has no number: its words are never evidence.
         assert!(texts.contains(&"알겠어요"), "{texts:?}");
+    }
+
+    // ---- #7380: included_message_ids tracks exactly the turns kept in the window ----
+
+    #[test]
+    fn included_message_ids_matches_kept_window_turns_and_drops_trimmed_ones() {
+        let window = [
+            message(101, Some(7), Some("앨리스"), "첫째 글"),
+            message(102, Some(8), Some("밥"), "둘째 글"),
+            message(103, Some(AGENT), None, "셋째 답"),
+            message(104, Some(7), Some("앨리스"), "넷째 글"),
+            message(105, Some(7), Some("앨리스"), "다섯째 트리거"),
+        ];
+        let full = assemble(
+            &window,
+            Uuid::from_u128(AGENT),
+            Some(Uuid::from_u128(105)),
+            "",
+            None,
+            SystemBlocks::default(),
+            10_000,
+        );
+        assert_eq!(
+            full.included_message_ids,
+            vec![
+                Uuid::from_u128(101),
+                Uuid::from_u128(102),
+                Uuid::from_u128(103),
+                Uuid::from_u128(104),
+                Uuid::from_u128(105),
+            ]
+        );
+
+        // Tight budget keeps only the trigger; older dropped messages must not appear in
+        // `included_message_ids`.
+        let tight = assemble(
+            &window,
+            Uuid::from_u128(AGENT),
+            Some(Uuid::from_u128(105)),
+            "",
+            None,
+            SystemBlocks::default(),
+            20,
+        );
+        assert_eq!(tight.dropped_count, 4);
+        assert_eq!(tight.included_message_ids, vec![Uuid::from_u128(105)]);
+
+        // Legacy fallback (`recent_messages` empty) still carries the trigger id when present,
+        // and nothing when absent (welcome turn).
+        let fallback = assemble(
+            &[],
+            Uuid::from_u128(AGENT),
+            Some(Uuid::from_u128(201)),
+            "질문",
+            None,
+            SystemBlocks::default(),
+            10_000,
+        );
+        assert_eq!(fallback.included_message_ids, vec![Uuid::from_u128(201)]);
+
+        let welcome = assemble(
+            &[],
+            Uuid::from_u128(AGENT),
+            None,
+            "환영",
+            None,
+            SystemBlocks::default(),
+            10_000,
+        );
+        assert!(welcome.included_message_ids.is_empty());
     }
 }
