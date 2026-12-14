@@ -1176,6 +1176,189 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
     },
     300_000
   );
+
+  it.skipIf(ENGINES.length === 0)(
+    "같은 패널에 이름이 같은 에이전트가 둘 이상이면 360 보통에서도 핸들이 남아 두 줄의 보이는 글이 서로 다르고, 안 겹치는 줄은 전과 같다 (#6614)",
+    async () => {
+      const DUP_A = "00000000-0000-7000-8000-000000000501";
+      const DUP_B = "00000000-0000-7000-8000-000000000502";
+      const UNIQUE = "00000000-0000-7000-8000-000000000503";
+      const dupPanelHtml = async (lang: "ko" | "en") => {
+        const isKo = lang === "ko";
+        const now = Date.now();
+        const members: RosterMember[] = [
+          member(ME, "human", isKo ? "사용자가" : "Member Alpha", "member-alpha", { role: "owner", online: true }),
+          member(DUP_A, "agent", isKo ? "배포봇" : "Deploy Bot", "deploy-alpha-worker-handle"),
+          member(DUP_B, "agent", isKo ? "배포봇" : "Deploy Bot", "deploy-beta-worker-handle"),
+          member(UNIQUE, "agent", isKo ? "보조봇가" : "Helper Alpha", "workspace-automation-worker-handle-long"),
+        ];
+        const runs: AgentRunProgress[] = [
+          run({
+            id: "0199aa11-2222-7000-8000-000000000511",
+            agentMemberId: DUP_A,
+            latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
+            startedAtMs: now - 59 * MIN - 10_000,
+            createdAtMs: now - 60 * MIN,
+          }),
+          run({
+            id: "0199aa11-2222-7000-8000-000000000512",
+            agentMemberId: DUP_B,
+            latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
+            startedAtMs: now - 59 * MIN - 10_000,
+            createdAtMs: now - 60 * MIN,
+          }),
+          run({
+            id: "0199aa11-2222-7000-8000-000000000513",
+            agentMemberId: UNIQUE,
+            latestStage: isKo ? "배포 파이프라인 검증 결과를 정리하는 중" : "Verifying deployment pipeline artifacts",
+            startedAtMs: now - 59 * MIN - 10_000,
+            createdAtMs: now - 60 * MIN,
+          }),
+        ];
+        api.fetchRoster.mockResolvedValue(members);
+        api.fetchAllActiveAgentRuns.mockResolvedValue({ runs, truncated: false, pages: 1 });
+        api.fetchAgentLiveness.mockImplementation(async (_ws: string, agentId: string) => ({
+          agentMemberId: agentId,
+          state: "alive_idle",
+          lastSignalAtMs: now - 2 * MIN,
+        }));
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+        client.setQueryData(activeAgentRunsQueryKey(WS), { runs });
+        host = document.createElement("div");
+        document.body.append(host);
+        root = createRoot(host);
+        await act(async () => {
+          root?.render(
+            createElement(
+              QueryClientProvider,
+              { client },
+              createElement(LocaleProvider, {
+                locale: isKo ? korean : english,
+                children: createElement(
+                  SessionProvider,
+                  { value: session() },
+                  createElement(ChannelMemberPanel, {
+                    channelId: CH,
+                    channelName: "general",
+                    members,
+                    status: "ready",
+                    offline: false,
+                    onRetry: () => undefined,
+                    onAddMember: () => undefined,
+                  })
+                ),
+              })
+            )
+          );
+        });
+        await settle();
+        await act(async () => {
+          document.querySelector<HTMLButtonElement>('[data-testid="channel-member-count"]')!.click();
+        });
+        for (let i = 0; i < 40; i += 1) {
+          await settle(2);
+          if (document.querySelector('[data-testid="channel-member-now"][data-now="run"]') !== null) break;
+        }
+        const html = document.querySelector<HTMLElement>('[data-testid="channel-member-panel"]')!.outerHTML;
+        act(() => root?.unmount());
+        root = null;
+        host.remove();
+        host = null;
+        return html;
+      };
+
+      const panels = {
+        ko: await dupPanelHtml("ko"),
+        en: await dupPanelHtml("en"),
+      };
+      const css = await compileTokensCss(Object.values(panels).flatMap(classesOf));
+      const playwright = await import("playwright");
+      const problems: string[] = [];
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          const ctx = await browser.newContext({ viewport: { width: 360, height: 900 } });
+          try {
+            const p = await ctx.newPage();
+            for (const lang of ["ko", "en"] as const) {
+              await p.setContent(page(css, panels[lang], 16, lang, "default"));
+              await p.setViewportSize({ width: 360, height: 900 });
+              const measured = await p.evaluate(
+                (ids: { a: string; b: string; unique: string }) => {
+                  const inspect = (id: string) => {
+                    const row = document.querySelector<HTMLElement>(
+                      `[data-testid="channel-member-item"][data-member-id="${id}"]`
+                    )!;
+                    const now = row.querySelector<HTMLElement>('[data-testid="channel-member-now"]')!;
+                    const nr = now.getBoundingClientRect();
+                    const fs = Number.parseFloat(getComputedStyle(now).fontSize) || 12;
+                    const visibleChildren = [...now.children].filter(
+                      (c): c is HTMLElement => c instanceof HTMLElement && getComputedStyle(c).display !== "none"
+                    );
+                    const visibleText = visibleChildren.map((c) => c.textContent ?? "").join("");
+                    const handle = now.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+                    const handleHidden = getComputedStyle(handle).display === "none";
+                    const stage = now.querySelector<HTMLElement>('[data-testid="channel-member-stage"]');
+                    const stageHidden = stage === null || getComputedStyle(stage).display === "none";
+                    const badge = now.querySelector<HTMLElement>('[data-testid="channel-member-agent-report"]');
+                    const badgeHidden = badge === null || getComputedStyle(badge).display === "none";
+                    const elapsed = now.querySelector<HTMLElement>('[data-testid="channel-member-elapsed"]')!;
+                    const er = elapsed.getBoundingClientRect();
+                    const clipped = [...now.querySelectorAll<HTMLElement>("*")].filter((el) => {
+                      const s = getComputedStyle(el);
+                      if (s.display === "none") return false;
+                      const r = el.getBoundingClientRect();
+                      if (r.width <= 0.01) return false;
+                      if (r.right > nr.right + 0.5) return true;
+                      return el.children.length === 0 && s.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 0.5;
+                    });
+                    return {
+                      fs,
+                      visibleText,
+                      handleHidden,
+                      handleW: Math.round(handle.getBoundingClientRect().width * 100) / 100,
+                      stageHidden,
+                      stageW: stageHidden ? 0 : Math.round(stage!.getBoundingClientRect().width * 100) / 100,
+                      badgeHidden,
+                      elapsedOut: er.right > nr.right + 0.5,
+                      clippedCount: clipped.length,
+                    };
+                  };
+                  return { a: inspect(ids.a), b: inspect(ids.b), unique: inspect(ids.unique) };
+                },
+                { a: DUP_A, b: DUP_B, unique: UNIQUE }
+              );
+              const at = `${engine} ${lang} 360 default`;
+              if (measured.a.handleHidden || measured.b.handleHidden) {
+                problems.push(`${at}: 이름이 겹치는 줄의 핸들이 접힘(a=${measured.a.handleHidden}, b=${measured.b.handleHidden})`);
+              }
+              if (measured.a.visibleText === measured.b.visibleText) {
+                problems.push(`${at}: 이름이 겹치는 두 줄의 보이는 글이 같음(${measured.a.visibleText})`);
+              }
+              if (measured.a.handleW < measured.a.fs * 3 - 0.5 || measured.b.handleW < measured.b.fs * 3 - 0.5) {
+                problems.push(`${at}: 이름이 겹치는 줄의 핸들 바닥 미달(a=${measured.a.handleW}, b=${measured.b.handleW})`);
+              }
+              if (measured.a.stageHidden !== measured.a.badgeHidden || measured.b.stageHidden !== measured.b.badgeHidden) {
+                problems.push(`${at}: 이름이 겹치는 줄의 단계 글과 표지가 함께 접히지 않음`);
+              }
+              if (measured.a.clippedCount > 0 || measured.b.clippedCount > 0 || measured.a.elapsedOut || measured.b.elapsedOut) {
+                problems.push(`${at}: 이름이 겹치는 줄에서 잘림 또는 경과 넘침`);
+              }
+              if (!measured.unique.handleHidden || measured.unique.stageHidden || measured.unique.stageW < measured.unique.fs * 3 - 0.5) {
+                problems.push(`${at}: 이름이 안 겹치는 줄의 양보가 바뀜(hHidden=${measured.unique.handleHidden}, stW=${measured.unique.stageW})`);
+              }
+            }
+          } finally {
+            await ctx.close();
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+      expect(problems).toEqual([]);
+    },
+    180_000
+  );
 });
 
 // ---- 캡처 (선택): `MEMBER_PANEL_SHOTS=<폴더>`일 때만 돈다. 시험이 아니라 검수용 그림이다 ----------------------------

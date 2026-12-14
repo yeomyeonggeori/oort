@@ -4891,6 +4891,9 @@
  * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 핸들(과 그 뒤 가운뎃점) 통째로 접힘 →
  * ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘(요청 글은 바닥 아래로 접힘) 차례로 양보하고, 작업·생존 낱말과 경과 시간은
  * 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 핸들과 조각은 화면 낭독에 남는다).
+ * 예외(#6614): 같은 패널에 이름이 같은 에이전트가 둘 이상이면 그 줄에서는 ④ 핸들 통째 접힘을 건너뛰고 핸들을 말줄임으로
+ * 남긴다. 핸들이 바닥(3em)을 계속 차지하므로 단계 글·표지는 23.25em, 요청 글은 20em 아래에서 먼저 접히고, 세부 글이 접힌
+ * 폭에서는 핸들의 1/5 상한을 풀어 남은 폭에서 두 줄을 가려내기 쉽게 한다.
  * 컨테이너(`@container text-meta`)의 1em = var(--text-meta) = calc(var(--type-rem) * 0.75) 이므로 문턱이 글자 크기 설정
  * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대(150% = 18px 등)를 함께 따른다.
  * - agent-now-handle (3em = 33.6 · 36 · 38.4px): ① 「@ + 앞 글자 + …」 바닥 유지.
@@ -4900,7 +4903,9 @@
  * - agent-now-stage-collapse (width < 19.25em = 215.6 · 231 · 246.4px): ⑤ 핸들을 접고도 단계 글이 바닥(3em) 아래로
  *   내려가기 전에 앞 가운뎃점·단계 글·「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
  * - agent-now-request-collapse (width < 16.5em = 184.8 · 198 · 211.2px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
- *   핸들을 접고도 요청 글이 바닥(3em) 아래로 내려가거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다. */
+ *   핸들을 접고도 요청 글이 바닥(3em) 아래로 내려가거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다.
+ * - agent-now-stage-collapse-with-handle / agent-now-request-collapse-with-handle / agent-now-handle-keep-*:
+ *   이름이 겹쳐 핸들을 남기는 줄(#6614) 전용 문턱(단계 23.25em · 요청 20em). */
 @utility agent-now-handle {
   min-width: 3em;
 }
@@ -4914,13 +4919,33 @@
     display: none;
   }
 }
+@utility agent-now-handle-keep-stage {
+  @container (width >= 23.25em) {
+    max-width: 20%;
+  }
+}
+@utility agent-now-handle-keep-request {
+  @container (width >= 20em) {
+    max-width: 20%;
+  }
+}
 @utility agent-now-stage-collapse {
   @container (width < 19.25em) {
     display: none;
   }
 }
+@utility agent-now-stage-collapse-with-handle {
+  @container (width < 23.25em) {
+    display: none;
+  }
+}
 @utility agent-now-request-collapse {
   @container (width < 16.5em) {
+    display: none;
+  }
+}
+@utility agent-now-request-collapse-with-handle {
+  @container (width < 20em) {
     display: none;
   }
 }
