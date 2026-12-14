@@ -6971,6 +6971,48 @@ export const catalog: MessageCatalog = {
       "value": "動く画像"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "このテーマはサイドバーに帯があるため、壁紙はウィンドウの端にのみ表示されます。"
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "文字の読みやすさを保つため、このテーマでは写真が薄く表示されます。"
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "写真を縮小しています"
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "写真をこのデバイスに保存できませんでした。空き容量を確認してもう一度お試しください。"
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "縮小しても写真が大きすぎます。別の写真を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "この写真を読み込めませんでした。別の写真を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "壁紙"
+    }
+  ],
   "settings.appearance.wallpaperMediaGroup": [
     {
       "type": 0,
@@ -7025,16 +7067,130 @@ export const catalog: MessageCatalog = {
       "value": "動きをオフにする"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "ウィンドウが狭いため壁紙は表示されません。広くすると表示されます。"
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "テーマの背景をそのまま使います。"
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "システム設定でコントラストを上げるがオンのため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "保存した写真を読み込めないため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "システム設定で透明度を下げるがオンのため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "文字の読みやすさを保つため、このテーマでは壁紙を使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "このテーマの色を読み取れないため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "マイ写真"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "別の写真 · 動く画像を選ぶ"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "別の写真を選ぶ"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "写真 · 動く画像を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "写真を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "プリセット"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "霧"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "夜"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "真珠"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "夕焼け"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "夜明け"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "森"
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "写真はこのデバイスにのみ保存され、サーバーにはアップロードされません。"
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -7095,6 +7251,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "動画や非対応の形式は背景に使えません。写真または動く GIF · WebP を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "別の壁紙を選ぶと、このデバイスに保存された写真は削除されます。"
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "デフォルトに戻す"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "単色"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "アンバー"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "クレイ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "墨"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "プラム"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "ローズ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "セージ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "スカイ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "スレート"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
