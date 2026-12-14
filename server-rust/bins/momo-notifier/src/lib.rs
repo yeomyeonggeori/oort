@@ -79,6 +79,7 @@ pub mod push_relay;
 pub mod run_event_retention_sweep;
 pub mod run_stall_sweep;
 pub mod share_retention_sweep;
+pub mod team_memory_rollout_sweep;
 pub mod webhook_payload_retention_sweep;
 pub mod work_permission_sweep;
 
@@ -886,6 +887,23 @@ impl Notifier {
                                     .await;
                                     if let Err(error) = &raw_payloads {
                                         tracing::error!(error = %error, "webhook raw payload retention sweep failed");
+                                    }
+                                    // #7381 (ADR-0196 증보 「배포 날의 자동 싣기」): one-time
+                                    // rollout-day admin notice per workspace with agents. Two-pool:
+                                    // column-SELECT discovery on notifier pool, RLS-bound writes on
+                                    // momo_app write pool (zero BYPASSRLS writes).
+                                    let team_memory_rollout =
+                                        team_memory_rollout_sweep::sweep_team_memory_rollout_notices(
+                                            &shares.pool,
+                                            &write_pool,
+                                            shares.config.claim_batch_size,
+                                        )
+                                        .await;
+                                    if let Err(error) = &team_memory_rollout {
+                                        tracing::error!(
+                                            error = %error,
+                                            "team memory rollout notification sweep failed"
+                                        );
                                     }
                                     match (shared, inbox) {
                                         (Err(error), Err(inbox_error)) => {

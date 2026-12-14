@@ -43,8 +43,12 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    #[error("{0} must be a positive integer")]
+    MustBePositive(&'static str),
     #[error("invalid model vault config: {0}")]
     InvalidModelVault(&'static str),
+    #[error("invalid memory switch config: {0}")]
+    InvalidMemorySwitch(#[from] momo_agent::MemoryOperatorSwitchError),
 }
 
 #[derive(Debug, Clone)]
@@ -216,6 +220,14 @@ pub struct WorkerConfig {
     /// off (and throughout 아16 before 아17 wires transmission switching), the worker's outbound
     /// transport path stays identical to pre-#6469 behaviour.
     pub live_key_failover_enabled: bool,
+    /// `AGENT_TOOL_CALL_ARGS_MAX_CHARS` (default 4,000, #7366) — character cap on serialized
+    /// `tool_call` message `props.arguments` stored and broadcast in the channel timeline.
+    /// Zero or negative values refuse worker boot.
+    pub tool_call_args_max_chars: usize,
+    /// `AGENT_TOOL_RESULT_MAX_CHARS` (default 8,000, #7366) — character cap on `tool_result`
+    /// message `props.output` and `body` stored and broadcast in the channel timeline.
+    /// Zero or negative values refuse worker boot.
+    pub tool_result_max_chars: usize,
 }
 
 /// Private HTTP listener settings for `momo-agent-worker`'s internal model
@@ -355,6 +367,17 @@ pub struct MemoryConfig {
     /// `MEMORY_REGEN_MIN_INTERVAL_SECONDS` (900) — a stale digest is regenerated only when it
     /// is at least this old, so repeated edits cannot burn the workspace token cap.
     pub regen_min_interval_seconds: i32,
+    /// `MEMORY_REGEN_EVENT_ENABLED` (**on**; `0|false|no|off` turns it off) — #7369 (ADR-0196
+    /// D6-5 · D10): wake on message delete/edit `NOTIFY` events to regenerate dependent stale
+    /// digests immediately instead of waiting for the next poll sweep. Off restores the
+    /// poll-only path exactly.
+    pub regen_event_enabled: bool,
+    /// Burst-coalescing window for consecutive edit/delete events on the same channel (default
+    /// 200 ms). Internal knob (no env key until measured); tests can set it to zero or shorter.
+    pub regen_event_debounce: Duration,
+    /// Upper bound on how long a burst of edits/deletes on one channel can postpone the event
+    /// regeneration pass (default 1 s).
+    pub regen_event_max_wait: Duration,
     /// `MEMORY_MAX_CHANNELS` (2000) — channels one sweep looks at.
     pub max_channels: i64,
     /// `MEMORY_EXTRACT_ENABLED` (**on**; `0|false|no|off` turns it off) — #3168: the window call
@@ -469,6 +492,11 @@ pub struct MemoryConfig {
     /// smaller than this, embedding turns itself off with one warning (the loaded model measured
     /// ~0.9 GiB resident on arm64; an OOM-killed worker would also stop answering). 0 disables the check.
     pub embed_min_memory_mb: u64,
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub operator_switches: momo_agent::MemoryOperatorSwitches,
 }
 
 impl Default for MemoryConfig {
@@ -494,6 +522,9 @@ impl Default for MemoryConfig {
             windows_per_channel: 3,
             apply_retries: 3,
             regen_min_interval_seconds: 900,
+            regen_event_enabled: true,
+            regen_event_debounce: Duration::from_millis(200),
+            regen_event_max_wait: Duration::from_secs(1),
             max_channels: 2_000,
             extract_items: true,
             serve_enabled: true,
@@ -536,6 +567,7 @@ impl Default for MemoryConfig {
             embed_max_per_sweep: 200,
             embed_max_workspaces: 1_000,
             embed_min_memory_mb: 1_536,
+            operator_switches: momo_agent::MemoryOperatorSwitches::default(),
         }
     }
 }
@@ -583,6 +615,11 @@ impl MemoryConfig {
                 "MEMORY_REGEN_MIN_INTERVAL_SECONDS",
                 d.regen_min_interval_seconds,
             )?,
+            regen_event_enabled: report_protocol_enabled(
+                env("MEMORY_REGEN_EVENT_ENABLED").as_deref(),
+            ),
+            regen_event_debounce: d.regen_event_debounce,
+            regen_event_max_wait: d.regen_event_max_wait,
             max_channels: env_number("MEMORY_MAX_CHANNELS", d.max_channels)?.max(1),
             extract_items: report_protocol_enabled(env("MEMORY_EXTRACT_ENABLED").as_deref()),
             serve_enabled: report_protocol_enabled(env("MEMORY_SERVE_ENABLED").as_deref()),
@@ -729,6 +766,9 @@ impl MemoryConfig {
             )?
             .clamp(1, 100_000),
             embed_min_memory_mb: env_number("MEMORY_EMBED_MIN_MEMORY_MB", d.embed_min_memory_mb)?,
+            // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): read through the same single
+            // shared function as `momo-server`. Invalid values refuse worker boot.
+            operator_switches: momo_agent::MemoryOperatorSwitches::from_env()?,
         })
     }
 }
@@ -775,6 +815,12 @@ fn report_protocol_enabled(raw: Option<&str>) -> bool {
 
 /// The server's channel access layer switch (#6646, ADR-0229 D3), read by the worker too (#7023).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
+
+/// Character cap for `tool_call` channel message `props.arguments` (#7366).
+pub const AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV: &str = "AGENT_TOOL_CALL_ARGS_MAX_CHARS";
+
+/// Character cap for `tool_result` channel message `props.output` and `body` (#7366).
+pub const AGENT_TOOL_RESULT_MAX_CHARS_ENV: &str = "AGENT_TOOL_RESULT_MAX_CHARS";
 
 /// The server's rule for [`CHANNEL_ACCESS_LAYER_ENV`] (`parse_channel_access_layer_enabled`): only an
 /// exact `true` after trimming turns it on, so the worker and the server cannot read one value two
@@ -864,6 +910,29 @@ fn env_number<T: std::str::FromStr>(key: &'static str, fallback: T) -> Result<T,
             .map_err(|_| ConfigError::NotANumber(key)),
         None => Ok(fallback),
     }
+}
+
+fn env_positive_usize(key: &'static str, fallback: usize) -> Result<usize, ConfigError> {
+    parse_positive_usize(key, env_raw(key).as_deref(), fallback)
+}
+
+fn parse_positive_usize(
+    key: &'static str,
+    raw: Option<&str>,
+    fallback: usize,
+) -> Result<usize, ConfigError> {
+    let Some(raw) = raw else {
+        return Ok(fallback);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(fallback);
+    }
+    let parsed: i128 = trimmed.parse().map_err(|_| ConfigError::NotANumber(key))?;
+    if parsed <= 0 {
+        return Err(ConfigError::MustBePositive(key));
+    }
+    usize::try_from(parsed).map_err(|_| ConfigError::NotANumber(key))
 }
 
 /// Build the worker's egress policy. `hermes_base_url_set` is whether the
@@ -1012,6 +1081,14 @@ impl WorkerConfig {
             live_key_failover_enabled: momo_settings::live_key_failover_switch_on(
                 env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
             ),
+            tool_call_args_max_chars: env_positive_usize(
+                AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            )?,
+            tool_result_max_chars: env_positive_usize(
+                AGENT_TOOL_RESULT_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            )?,
         })
     }
 
@@ -1061,6 +1138,8 @@ impl WorkerConfig {
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled: false,
+            tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
         }
     }
 
@@ -1155,6 +1234,18 @@ impl WorkerConfig {
     /// [`WorkerConfig::for_target`] deliberately configures none.
     pub fn with_env_bearer(mut self, bearer: impl Into<String>) -> WorkerConfig {
         self.provider.bearer = bearer.into();
+        self
+    }
+
+    /// Override the `tool_call` / `tool_result` channel message character caps (#7366) in tests
+    /// without touching process environment variables.
+    pub fn with_tool_message_caps(
+        mut self,
+        args_max_chars: usize,
+        result_max_chars: usize,
+    ) -> WorkerConfig {
+        self.tool_call_args_max_chars = args_max_chars;
+        self.tool_result_max_chars = result_max_chars;
         self
     }
 
@@ -1637,6 +1728,22 @@ mod tests {
         }
     }
 
+    /// #7369: the event-driven digest regeneration path ships **on** and follows the same
+    /// opt-out vocabulary as the other `MEMORY_*_ENABLED` switches.
+    #[test]
+    fn regen_event_switch_defaults_on_and_honours_opt_out() {
+        let d = MemoryConfig::default();
+        assert!(d.regen_event_enabled, "shipped default is on");
+        assert!(
+            d.regen_event_debounce <= d.regen_event_max_wait,
+            "debounce must not exceed max_wait"
+        );
+        let from_env = MemoryConfig::from_env().expect("defaults parse");
+        if std::env::var_os("MEMORY_REGEN_EVENT_ENABLED").is_none() {
+            assert!(from_env.regen_event_enabled);
+        }
+    }
+
     #[test]
     fn log_filter_prefers_rust_log_then_the_compose_log_level() {
         assert_eq!(choose_log_filter(None, None), "info");
@@ -1865,6 +1972,99 @@ mod tests {
                     && err.to_string().contains(env_key),
                 "expected error naming {env_key}, got {err}"
             );
+        }
+    }
+
+    #[test]
+    fn memory_config_wires_shared_operator_switches_and_rejects_invalid_values() {
+        assert_eq!(
+            MemoryConfig::default().operator_switches,
+            momo_agent::MemoryOperatorSwitches {
+                read_tools_enabled: false,
+                off_server_delivery_enabled: false,
+            }
+        );
+
+        let source = include_str!("config.rs");
+        let start = source
+            .find("impl MemoryConfig {\n    pub fn from_env()")
+            .expect("MemoryConfig::from_env");
+        let body = &source[start..];
+        let end = body.find("\n}\n").expect("MemoryConfig::from_env end");
+        assert!(
+            body[..end].contains("momo_agent::MemoryOperatorSwitches::from_env()?"),
+            "MemoryConfig::from_env must read memory switches through the single shared function"
+        );
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_READ_TOOLS_ENV).then(|| "yes".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err.to_string().contains(momo_agent::MEMORY_READ_TOOLS_ENV));
+        assert!(!err.to_string().contains("yes"));
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV).then(|| "1".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err
+            .to_string()
+            .contains(momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV));
+    }
+
+    #[test]
+    fn t7366_tool_message_cap_config_defaults_accepts_positive_and_rejects_zero_or_negative() {
+        let defaults = WorkerConfig::for_target("postgres://x/y");
+        assert_eq!(defaults.tool_call_args_max_chars, 4_000);
+        assert_eq!(defaults.tool_result_max_chars, 8_000);
+
+        for (key, default_val) in [
+            (
+                AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            ),
+            (
+                AGENT_TOOL_RESULT_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            ),
+        ] {
+            assert_eq!(
+                parse_positive_usize(key, None, default_val).expect("unset uses default"),
+                default_val
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some("   "), default_val).expect("blank uses default"),
+                default_val
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some("1"), default_val).expect("1 is valid"),
+                1
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some(" 2500 "), default_val).expect("trimmed positive"),
+                2500
+            );
+
+            for bad in ["0", "-1", "-4000"] {
+                let err = parse_positive_usize(key, Some(bad), default_val)
+                    .expect_err("zero or negative must refuse boot");
+                assert!(
+                    matches!(err, ConfigError::MustBePositive(k) if k == key),
+                    "expected MustBePositive({key}) for {bad:?}, got {err:?}"
+                );
+            }
+            for non_num in ["abc", "1.5", "10_000"] {
+                let err = parse_positive_usize(key, Some(non_num), default_val)
+                    .expect_err("non-integer must refuse boot");
+                assert!(
+                    matches!(err, ConfigError::NotANumber(k) if k == key),
+                    "expected NotANumber({key}) for {non_num:?}, got {err:?}"
+                );
+            }
         }
     }
 }

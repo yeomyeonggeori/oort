@@ -669,6 +669,12 @@ pub async fn edit_message_in_tx(
     let projection = decode_interaction(&row)?;
 
     publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
+    crate::memory::notify_memory_digest_regen_in_tx(
+        &mut *conn,
+        workspace_id,
+        projection.message.channel_id,
+    )
+    .await?;
     Ok(Ok(projection))
 }
 
@@ -1361,6 +1367,12 @@ pub async fn delete_message_in_tx(
         "publish",
         &payload,
         Some(projection.message.channel_id),
+    )
+    .await?;
+    crate::memory::notify_memory_digest_regen_in_tx(
+        &mut *conn,
+        workspace_id,
+        projection.message.channel_id,
     )
     .await?;
     Ok(Ok(DeletedMessage {
