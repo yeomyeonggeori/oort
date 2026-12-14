@@ -15,12 +15,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // (`config::log_filter`). An unparsable directive degrades to `info` rather
     // than killing the process over a logging knob.
     let filter = momo_server::config::log_filter();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_new(&filter)
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    let env_filter = tracing_subscriber::EnvFilter::try_new(&filter)
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    // ADR-0234 D3 (#6857): `LOG_FORMAT=json` writes one JSON object per line; unset keeps the
+    // text format. An unreadable value keeps the text format too, and says so once below.
+    let log_format = momo_server::log_format::log_format_from_env();
+    match log_format.format {
+        momo_server::log_format::LogFormat::Json => momo_server::log_format::json_fmt()
+            .with_env_filter(env_filter)
+            .init(),
+        momo_server::log_format::LogFormat::Text => {
+            tracing_subscriber::fmt().with_env_filter(env_filter).init()
+        }
+    }
+    if log_format.unreadable {
+        tracing::warn!("LOG_FORMAT is neither text nor json; logging in the text format");
+    }
 
     let config = Config::from_env()?;
     // ADR-0200 증보 3 E5: read once, clamped 1..=168 hours, fixed for the process.
@@ -57,6 +67,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
         // token is configured. Booleans only — never the token.
         status_enabled = config.status.enabled,
+        // ADR-0234 D3 (#6857): whether GET /metrics is mounted. A boolean — never the token.
+        metrics_enabled = config.status.metrics_mounted(),
         status_token_configured = config.status.token.is_some(),
         instance_operators = config.settings.platform_admin_emails.len(),
         // B4.3: what guards the one unauthenticated write (`POST /v1/join`).
@@ -603,6 +615,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             state
         }
     };
+    // ADR-0162 증보 10 D4 (#6856): the waiting `oort_inbox_read`. One `LISTEN hosted_inbox`
+    // connection on **its own one-connection pool** (never the request pool), started only while
+    // the operator's switch is on; a parked read holds no connection at all. Shutdown below ends
+    // every parked read with its empty page.
+    let inbox_wait_config = momo_server::inbox_wait::InboxWaitConfig::from_env();
+    tracing::info!(
+        inbox_wait_enabled = inbox_wait_config.enabled,
+        inbox_wait_per_workspace = inbox_wait_config.per_workspace,
+        inbox_wait_total = inbox_wait_config.total,
+        "agent inbox waiting read"
+    );
+    let inbox_wait = std::sync::Arc::new(momo_server::inbox_wait::InboxWaitHub::new(
+        inbox_wait_config,
+    ));
+    if inbox_wait_config.enabled {
+        let pool = momo_db::connect(&momo_db::PoolConfig {
+            max_connections: 1,
+            ..config.db.clone()
+        })
+        .await?;
+        tokio::spawn(momo_server::inbox_wait::listen(
+            pool,
+            std::sync::Arc::clone(&inbox_wait),
+        ));
+    }
+    let state = state.with_inbox_wait(std::sync::Arc::clone(&inbox_wait));
     // ADR-0208 D5: the scheduled-message tick lives in this process, on **its own two-connection
     // pool** so it never competes with requests. It connects as the same `momo_app` role
     // (NOBYPASSRLS) as the request pool, and `scheduler::start` refuses to run on a role that
@@ -679,6 +717,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .with_graceful_shutdown(async move {
         shutdown_signal().await;
+        // #6856: every parked `oort_inbox_read` answers its empty page now, so draining does not
+        // wait out anyone's `waitSeconds`.
+        inbox_wait.begin_shutdown();
         // The tick finishes the row it is on and stops; what it leaves is still `pending`, and
         // the next process (or another replica) sends it.
         let _ = stop_scheduler.send(true);

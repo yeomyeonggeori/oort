@@ -942,6 +942,27 @@ async fn spawn_session_in_tx(
             ),
         ));
     }
+    // #7238 (ADR-0188 §8.14 X4) — nor Grok Build or Antigravity on a shared
+    // host, whatever the Claude opt-in says (a standing auto-approval or a G6
+    // exemption reaches here without a card).
+    if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+        conn,
+        input.workspace_id,
+        input.host_id,
+        input.agent_member_id,
+        &input.arguments.tool,
+    )
+    .await?
+    {
+        return Ok(ToolResult::error(
+            call_id,
+            format!(
+                "{} ({})",
+                momo_t3::work_control::PERSONAL_HOST_ONLY_TOOL_MESSAGE,
+                momo_t3::work_control::REFUSAL_PERSONAL_HOST_ONLY_TOOL
+            ),
+        ));
+    }
     // #3431 (ADR-0193 D18) — the last gate before a session: no Claude Code on a
     // shared (workspace-scoped or cloud) host while the Claude opt-in is off,
     // whoever approved. The callers that reach here without a card (a standing

@@ -1115,6 +1115,10 @@ pub enum MemberWrite {
     /// item and an audit row; a request the handler turns away spends a unit too (the gate runs before
     /// the handler, and a refused create writes nothing, not even a number).
     WorkItemCreate,
+    /// `PATCH …/work-items/{number}` (ADR-0222 증보 H5 · H7, #7264): a person edits a work item. Human
+    /// app sessions only. One accepted request can write the item, one progress-log line per changed
+    /// field, an audit row and a room frame. A key space of its own; the number is the create budget's.
+    WorkItemEdit,
     /// `POST …/message-refs/resolve` (ADR-0226 D10, #6366): resolve structured message references
     /// in batch for a person's app session. In-process sliding window: resets on restart and scales
     /// with replica count (not a security claim).
@@ -1155,6 +1159,7 @@ impl MemberWrite {
             MemberWrite::ChannelEdit => "channel_edit",
             MemberWrite::AttachmentList => "attachment_list",
             MemberWrite::WorkItemCreate => "work_item_create",
+            MemberWrite::WorkItemEdit => "work_item_edit",
             MemberWrite::MessageRefResolve => "message_ref_resolve",
             MemberWrite::HuddleStart => "huddle_start",
             MemberWrite::GroupDmCreate => "group_dm_create",
@@ -1180,6 +1185,7 @@ impl MemberWrite {
             MemberWrite::ChannelEdit => "write:channel_edit",
             MemberWrite::AttachmentList => "read:attachment_list",
             MemberWrite::WorkItemCreate => "write:work_item_create",
+            MemberWrite::WorkItemEdit => "write:work_item_edit",
             MemberWrite::MessageRefResolve => "read:message_ref_resolve",
             MemberWrite::HuddleStart => "write:huddle_start",
             MemberWrite::GroupDmCreate => "write:group_dm_create",
@@ -1221,6 +1227,7 @@ pub fn member_write_limit(
         (MemberWrite::ChannelEdit, _) => config.channel_edit_per_member_limit,
         (MemberWrite::AttachmentList, _) => config.attachment_list_per_member_limit,
         (MemberWrite::WorkItemCreate, _) => config.work_item_create_per_member_limit,
+        (MemberWrite::WorkItemEdit, _) => config.work_item_create_per_member_limit,
         (MemberWrite::MessageRefResolve, _) => config.message_ref_resolve_per_member_limit,
         (MemberWrite::HuddleStart, _) => config.huddle_start_per_member_limit,
         (MemberWrite::GroupDmCreate, _) => config.group_dm_create_per_member_limit,
@@ -2527,6 +2534,11 @@ mod tests {
                 "the work item create budget is its own number"
             );
             assert_eq!(
+                limit(MemberWrite::WorkItemEdit, kind),
+                144,
+                "the work item edit budget shares the create number in its own key space"
+            );
+            assert_eq!(
                 limit(MemberWrite::MessageRefResolve, kind),
                 166,
                 "the message ref resolve budget is its own number"
@@ -2577,6 +2589,7 @@ mod tests {
             (MemberWrite::ChannelEdit, "channel_edit"),
             (MemberWrite::AttachmentList, "attachment_list"),
             (MemberWrite::WorkItemCreate, "work_item_create"),
+            (MemberWrite::WorkItemEdit, "work_item_edit"),
             (MemberWrite::MessageRefResolve, "message_ref_resolve"),
             (MemberWrite::HuddleStart, "huddle_start"),
             (MemberWrite::GroupDmCreate, "group_dm_create"),
@@ -2589,7 +2602,7 @@ mod tests {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 18);
+        assert_eq!(keys.len(), 19);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),

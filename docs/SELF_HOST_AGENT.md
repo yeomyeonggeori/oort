@@ -1741,7 +1741,10 @@ tunnel, with the active credential from join.
    older cursor only means a page is read twice, which is harmless). If
    hasMore, read again with the same cursor. If the cursor is
    rejected (Unavailable), do not rewind from the start — tell the user to
-   re-join.
+   re-join. An always-on process passes waitSeconds (1-25) to receive work at
+   once: with nothing to read, the call waits up to that long and answers as
+   soon as something new arrives (one waiting read per connection; an empty
+   answer's nextCursor and the cursor you sent both stay usable).
 2) Events give kind (message / agent_job / agent_run) and channelId ·
    messageId · messageSeq only. If any event is kind agent_job, go to step
    3's tracked path FIRST (oort_job_start) before reading

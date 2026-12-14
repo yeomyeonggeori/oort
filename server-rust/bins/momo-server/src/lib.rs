@@ -42,7 +42,10 @@ pub mod error;
 /// ADR-0203 증보 2026-10-25 (#4337): which platform this process runs on, as a closed enum.
 pub mod host_platform;
 pub mod human_control;
+pub mod inbox_wait;
 mod livekit;
+// ADR-0234 D3 (#6857): LOG_FORMAT=json — one JSON object per log line.
+pub mod log_format;
 /// ADR-0113 D6 manifest admission (port of the retired Swift validator, #3859).
 pub mod plugin_manifest;
 /// ADR-0113 P3 (#3914): the registry's four writes as domain functions. The REST
@@ -302,6 +305,10 @@ pub struct AppState {
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
     /// and existing read paths stay unchanged.
     pub channel_access_layer_enabled: bool,
+    /// ADR-0162 증보 10 D4 (#6856) — the room a waiting `oort_inbox_read` parks in. On by default
+    /// with the default bounds, but nobody parks until [`inbox_wait::listen`] has registered — so a
+    /// state nobody started a listener for answers every read at once, exactly as before #6856.
+    pub inbox_wait: Arc<inbox_wait::InboxWaitHub>,
     /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
     /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
@@ -329,6 +336,9 @@ pub struct AppState {
     /// ADR-0234 D1 · P1 (#6713) — short single-flight cache for unauthenticated `GET /v1/status`
     /// answers (default 5s) so external uptime polling does not amplify DB load.
     pub status_cache: Arc<routes::status::StatusCache>,
+    /// ADR-0234 D3 (#6857) — this process's request counters (route group × status class) for
+    /// `GET /metrics`. A fixed table: nothing keyed by request data.
+    pub http_metrics: Arc<routes::metrics::HttpMetrics>,
     /// #4443 (ADR-0151 증보 2 D4) — the workspaces whose attachment uploads this process has
     /// served since it started. `create_upload` fills it (from the principal's own workspace,
     /// never from a request body); the local-volume reclaim tick
@@ -522,12 +532,16 @@ impl AppState {
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             channel_access_layer_enabled: false,
+            inbox_wait: Arc::new(inbox_wait::InboxWaitHub::new(
+                inbox_wait::InboxWaitConfig::default(),
+            )),
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
             status: Arc::new(StatusSettings::default()),
             status_cache: Arc::new(routes::status::StatusCache::new()),
+            http_metrics: Arc::new(routes::metrics::HttpMetrics::default()),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
                 status_reaction_sweep::StatusReactionTouched::default(),
@@ -994,6 +1008,13 @@ impl AppState {
     /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
     pub fn with_channel_access_layer_enabled(mut self, enabled: bool) -> Self {
         self.channel_access_layer_enabled = enabled;
+        self
+    }
+
+    /// Attach the waiting inbox read's room (ADR-0162 증보 10 D4, #6856): `main.rs` from the env
+    /// with its listener, a test with its own room and listener.
+    pub fn with_inbox_wait(mut self, hub: Arc<inbox_wait::InboxWaitHub>) -> Self {
+        self.inbox_wait = hub;
         self
     }
 
@@ -2360,7 +2381,9 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}",
-            get(routes::work_items::get_one),
+            patch(routes::work_items::update)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit))
+                .get(routes::work_items::get_one),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/close",
@@ -2930,6 +2953,8 @@ pub fn build_app(state: AppState) -> Router {
     // boot error); `local` is allowed there because the bytes survive a restart.
     let accepts_stub_uploads = state.drive.accepts_stub_uploads();
     let status_enabled = state.status.enabled;
+    let metrics_mounted = state.status.metrics_mounted();
+    let http_metrics = Arc::clone(&state.http_metrics);
 
     let app = Router::new()
         .route("/healthz", get(routes::health::health))
@@ -2940,6 +2965,14 @@ pub fn build_app(state: AppState) -> Router {
     // answer the exact same 404 as an unknown path.
     let app = if status_enabled {
         app.route("/v1/status", get(routes::status::status))
+    } else {
+        app
+    };
+    // ADR-0234 D3 (#6857) — Prometheus text for the installation operator. Mounted only while
+    // `OORT_METRICS_ENABLED=true` and `OORT_STATUS_TOKEN` is set (default off): off, the path
+    // answers the same 404 as an unknown path. Every edge Caddyfile answers it 403.
+    let app = if metrics_mounted {
+        app.route(routes::metrics::METRICS_PATH, get(routes::metrics::metrics))
     } else {
         app
     };
@@ -3216,6 +3249,18 @@ pub fn build_app(state: AppState) -> Router {
         app
     };
     let app = app.with_state(state);
+    // ADR-0234 D3 (#6857) — while metrics are mounted, count every answered request by its
+    // matched route template's group (`layer`, so the matched template is in the request
+    // extensions; never the request path). With metrics off the layer is not attached at all, so
+    // the default deployment's router is the same as before.
+    let app = if metrics_mounted {
+        app.layer(axum::middleware::from_fn_with_state(
+            http_metrics,
+            routes::metrics::count_http,
+        ))
+    } else {
+        app
+    };
 
     // MOMO-605 / ADR-0133 P2 — the desktop webview's cross-origin gate.
     //

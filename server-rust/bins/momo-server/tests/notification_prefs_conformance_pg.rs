@@ -1431,10 +1431,12 @@ async fn a_patch_body_over_the_limit_is_refused_and_the_largest_honest_one_fits(
         .filter(|kind| **kind != "huddleStart")
         .map(|kind| (kind.to_string(), json!("oort.message.b")))
         .collect();
+    // A canonical zone, not a backward link: Debian trixie moved the links (`ComodRivadavia`) to
+    // `tzdata-legacy`, so a link name is only valid on some PG images (#7275).
     let honest = json!({
         "kinds": kinds,
         "presentation": {"sounds": sounds},
-        "schedule": {"enabled": true, "tz": "America/Argentina/ComodRivadavia",
+        "schedule": {"enabled": true, "tz": "America/Argentina/Buenos_Aires",
                      "days": [0, 1, 2, 3, 4, 5, 6], "start": "09:00", "end": "18:00",
                      "passThrough": KINDS},
         "phoneDelaySecs": 300, "keywordOverridesMute": false, "approvalTimeSensitive": true,

@@ -166,11 +166,11 @@ pub use model_key_ledger::{
     LimitWriteActor, LimitWriteDenied, MaxCostEstimateInput, ModelKeyLimitRecord,
     ModelKeyLimitWithSpend, ModelRateCard, MonthlyPeriodWindow, OptionalKeyLimit,
     PreCallReserveCheckInput, ReleaseAttemptResult, ReleaseOutcome, ReserveAttemptRequest,
-    ReserveAttemptResult, ReserveOutcome, ResolvedKeyRef, SetModelKeyLimitInput,
-    SetModelKeyLimitOutcome, SettleAttemptRequest, SettleAttemptResult, SettleOutcome,
-    WorkerKeyPeriodState, WorkspaceKeyPeriodBalance, MAX_KEY_LIMIT_MICRO_USD, MAX_KEY_LIMIT_USD,
-    MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION, MODEL_KEY_LIMIT_AUDIT_SCHEMA,
-    PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
+    ReserveAttemptResult, ReserveOutcome, ReserveTransmitRight, ResolvedKeyRef,
+    SetModelKeyLimitInput, SetModelKeyLimitOutcome, SettleAttemptRequest, SettleAttemptResult,
+    SettleOutcome, WorkerKeyPeriodState, WorkspaceKeyPeriodBalance, MAX_KEY_LIMIT_MICRO_USD,
+    MAX_KEY_LIMIT_USD, MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION,
+    MODEL_KEY_LIMIT_AUDIT_SCHEMA, PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
 };
 pub use model_key_policy::{
     classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,

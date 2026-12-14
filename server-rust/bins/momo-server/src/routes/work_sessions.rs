@@ -270,6 +270,16 @@ pub(crate) fn claude_shared_host_paused() -> ApiError {
     )
 }
 
+/// #7238 (ADR-0188 §8.14 X4): the one refusal every work-session entry answers
+/// when Grok Build or Antigravity is asked for on a shared host.
+pub(crate) fn personal_host_only_tool_refused() -> ApiError {
+    ApiError::coded(
+        StatusCode::FORBIDDEN,
+        momo_t3::work_control::REFUSAL_PERSONAL_HOST_ONLY_TOOL,
+        momo_t3::work_control::PERSONAL_HOST_ONLY_TOOL_MESSAGE,
+    )
+}
+
 /// `POST /v1/workspaces/{ws}/work-sessions` → 201 (Swift `create`, :126-326).
 pub async fn create(
     State(state): State<AppState>,
@@ -597,6 +607,20 @@ async fn create_in_tx(
     } else {
         member_id
     };
+    // #7238 (ADR-0188 §8.14 X4): no Grok Build or Antigravity session on a
+    // shared host or on a member host the session's owner does not own,
+    // whatever the Claude opt-in says.
+    if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+        conn,
+        workspace_id,
+        host_id,
+        session_owner_member_id,
+        tool,
+    )
+    .await?
+    {
+        return Ok(Err(personal_host_only_tool_refused()));
+    }
     if remote_pty.is_some() {
         match remote_pty_host_status_in_tx(conn, workspace_id, host_id).await? {
             RemotePtyHostStatus::Capable => {}
@@ -2558,6 +2582,19 @@ async fn resume_in_tx(
             momo_t3::work_control::REFUSAL_REMOTE_HOST_SHELL,
             "a shell cannot be resumed onto a member-scoped work host",
         )));
+    }
+    // #7238 (ADR-0188 §8.14 X4): nor Grok Build or Antigravity, ever, unless
+    // the target is the resuming person's own member host.
+    if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+        conn,
+        workspace_id,
+        target_host_id,
+        member_id,
+        &source.tool,
+    )
+    .await?
+    {
+        return Ok(Err(personal_host_only_tool_refused()));
     }
     // #3431 (ADR-0193 D18): a takeover is a spawn control too, so a shared
     // target does not take Claude Code while the opt-in is off.
