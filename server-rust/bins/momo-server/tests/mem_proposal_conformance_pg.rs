@@ -448,6 +448,11 @@ async fn propose_in(
 
 const PROPOSE_FN: &str = "public.mem_propose_item(uuid, text, text, text, uuid[])";
 const ACCEPT_FN: &str = "public.mem_accept_proposal(uuid)";
+// #7378 moved `mem_accept_proposal`'s evidence verification clauses into the shared helper
+// `mem_verify_proposal_evidence`, which `mem_accept_proposal` calls: the evidence clauses these
+// sabotages remove now live there, and removing them still reaches `mem_accept_proposal`.
+const ACCEPT_EVIDENCE_FN: &str =
+    "public.mem_verify_proposal_evidence(uuid[], uuid, timestamp with time zone, uuid, text)";
 const DECIDER_FN: &str = "public.mem_proposal_decider(uuid)";
 
 async fn decide(
@@ -926,9 +931,9 @@ async fn only_a_human_who_can_read_the_channel_may_decide() {
         .await;
         redefine(
             &mut tx,
-            ACCEPT_FN,
+            ACCEPT_EVIDENCE_FN,
             &[(
-                "AND public.mem_member_can_read(m.channel_id, v_viewer)",
+                "AND public.mem_member_can_read(m.channel_id, p_viewer)",
                 "AND true",
             )],
         )
@@ -1064,12 +1069,14 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     struct Case {
         label: &'static str,
         code: &'static str,
+        target_fn: &'static str,
         edits: Vec<(&'static str, &'static str)>,
     }
     let cases = [
         Case {
             label: "an evidence message was deleted",
             code: "23503",
+            target_fn: ACCEPT_EVIDENCE_FN,
             edits: vec![(
                 "AND m.deleted_at IS NULL AND m.state <> 'deleted'",
                 "AND true",
@@ -1078,14 +1085,16 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
         Case {
             label: "an evidence message was edited after the proposal",
             code: "40001",
+            target_fn: ACCEPT_EVIDENCE_FN,
             edits: vec![(
-                "AND m.edited_at IS NOT NULL AND m.edited_at > v_p.created_at",
+                "AND m.edited_at IS NOT NULL AND m.edited_at > p_as_of",
                 "AND false",
             )],
         },
         Case {
             label: "the memory switch is off for the channel",
             code: "55000",
+            target_fn: ACCEPT_FN,
             edits: vec![(
                 "IF NOT public.mem_channel_eligible(v_p.channel_id) THEN",
                 "IF false THEN",
@@ -1094,6 +1103,7 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
         Case {
             label: "the proposal expired",
             code: "55000",
+            target_fn: ACCEPT_FN,
             edits: vec![(
                 "IF v_p.expires_at <= pg_catalog.now() THEN",
                 "IF false THEN",
@@ -1133,7 +1143,7 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
             "{}: still pending",
             case.label
         );
-        let tx = sabotage_tx(&su, ACCEPT_FN, &case.edits).await;
+        let tx = sabotage_tx(&su, case.target_fn, &case.edits).await;
         let out = decide_in(tx, w.ws, Some(w.bob), "mem_accept_proposal", pid, None).await;
         eprintln!("RED {}: sabotaged accept returns {out:?}", case.label);
         assert!(out.is_ok(), "{}: sabotaged: {out:?}", case.label);
@@ -1183,9 +1193,9 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     // Two independent walls: cut either and it is still refused; cut both and it leaks.
     let only_channel_wall = sabotage_tx(
         &su,
-        ACCEPT_FN,
+        ACCEPT_EVIDENCE_FN,
         &[(
-            "AND public.mem_member_can_read(m.channel_id, v_viewer)",
+            "AND public.mem_member_can_read(m.channel_id, p_viewer)",
             "AND true",
         )],
     )
@@ -1206,8 +1216,11 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     );
     let only_read_wall = sabotage_tx(
         &su,
-        ACCEPT_FN,
-        &[("AND m.channel_id = v_p.channel_id", "AND true")],
+        ACCEPT_EVIDENCE_FN,
+        &[(
+            "AND (p_channel_id IS NULL OR m.channel_id = p_channel_id)",
+            "AND true",
+        )],
     )
     .await;
     let out = decide_in(
@@ -1226,13 +1239,16 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
     );
     let neither = sabotage_tx(
         &su,
-        ACCEPT_FN,
+        ACCEPT_EVIDENCE_FN,
         &[
             (
-                "AND public.mem_member_can_read(m.channel_id, v_viewer)",
+                "AND public.mem_member_can_read(m.channel_id, p_viewer)",
                 "AND true",
             ),
-            ("AND m.channel_id = v_p.channel_id", "AND true"),
+            (
+                "AND (p_channel_id IS NULL OR m.channel_id = p_channel_id)",
+                "AND true",
+            ),
         ],
     )
     .await;
@@ -1261,7 +1277,12 @@ async fn accepting_revalidates_the_evidence_against_the_accepter() {
         Err("23514".into()),
         "an agent's words are not evidence"
     );
-    let tx = sabotage_tx(&su, ACCEPT_FN, &[("AND au.kind <> 'human'", "AND false")]).await;
+    let tx = sabotage_tx(
+        &su,
+        ACCEPT_EVIDENCE_FN,
+        &[("AND au.kind <> 'human'", "AND false")],
+    )
+    .await;
     let out = decide_in(tx, w.ws, Some(w.bob), "mem_accept_proposal", by_agent, None).await;
     eprintln!("RED agent-author clause removed: accept returns {out:?}");
     assert!(out.is_ok(), "sabotaged: {out:?}");
