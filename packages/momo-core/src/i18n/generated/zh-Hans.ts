@@ -908,13 +908,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "这不是有效的工作区名称或 ID 格式。留空将连接到默认工作区。"
+      "value": "这不是有效的工作区名称或 ID 格式。"
     }
   ],
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "创建时设定的英文名称。"
+      "value": "创建时设定的地址名称（字母、数字和连字符）。"
     },
     {
       "type": 1,

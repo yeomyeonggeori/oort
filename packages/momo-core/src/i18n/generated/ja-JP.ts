@@ -908,13 +908,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "ワークスペース名またはIDの形式ではありません。空のままにすると既定のワークスペースに接続します。"
+      "value": "ワークスペース名またはIDの形式ではありません。"
     }
   ],
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "作成時に決めた英字名です。"
+      "value": "作成時に決めたアドレス名（英数字とハイフン）です。"
     },
     {
       "type": 1,

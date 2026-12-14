@@ -7261,7 +7261,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID 형식이 아니에요. 비워 두면 기본 워크스페이스로 연결해요."
+      "value": "워크스페이스 이름 또는 ID 형식이 아니에요."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [

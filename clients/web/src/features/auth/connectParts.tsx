@@ -50,13 +50,13 @@ export function OnboardingFieldBlock({
         <p
           id={errorId}
           role="alert"
-          className="text-meta text-danger"
+          className="break-keep text-meta text-danger [overflow-wrap:anywhere]"
           data-testid={errorTestId}
         >
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="text-meta text-ink-muted">
+        <p id={hintId} className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]">
           {hint}
         </p>
       ) : null}

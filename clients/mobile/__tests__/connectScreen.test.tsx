@@ -665,6 +665,12 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
         .map((node: {children: unknown[]}) => node.children.join(''))
         .join(' ');
       seen.push(failureText);
+      // #6555 회귀: 401은 어느 칸이 틀렸는지 가리키지 않는다.
+      expect(screen.getByTestId('email-input').props.accessibilityHint).toBeUndefined();
+      expect(screen.getByTestId('password-input').props.accessibilityHint).toBeUndefined();
+      expect(screen.getByTestId('workspace-input').props.accessibilityHint).toBe(
+        '비워 두면 이 서버의 기본 워크스페이스로 들어가요.',
+      );
     }
 
     expect(seen).toEqual([
@@ -690,8 +696,19 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
     fireEvent.press(screen.getByTestId('submit-button'));
     await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('failure')).toHaveTextContent(/이름 또는 ID 형식/);
+    expect(screen.getByTestId('failure')).toHaveTextContent(
+      '워크스페이스 이름 또는 ID 형식이 아니에요.',
+    );
+    expect(screen.getByTestId('failure')).not.toHaveTextContent(/비워 두면/);
     expect(screen.getByTestId('failure')).not.toHaveTextContent(/워크스페이스 ID 형식/);
+    // #6555: 워크스페이스 400 뒤 칸의 낭독 설명에 오류 문장이 이어지고, 입력을 고치면 기본 도움말로 돌아간다.
+    expect(screen.getByTestId('workspace-input').props.accessibilityHint).toBe(
+      '워크스페이스 이름 또는 ID 형식이 아니에요. 비워 두면 이 서버의 기본 워크스페이스로 들어가요.',
+    );
+    fireEvent.changeText(screen.getByTestId('workspace-input'), 'my-team-02');
+    expect(screen.getByTestId('workspace-input').props.accessibilityHint).toBe(
+      '비워 두면 이 서버의 기본 워크스페이스로 들어가요.',
+    );
 
     fetchMock.mockResolvedValueOnce(
       jsonResponse(429, {error: {message: 'too many login attempts'}}),
@@ -725,5 +742,27 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
     openJoinForm();
     expect(screen.queryByTestId('workspace-toggle')).toBeNull();
     expect(screen.queryByTestId('workspace-input')).toBeNull();
+  });
+
+  it('expands the collapsed workspace field and links the 400 error copy to its accessibilityHint (#6555)', async () => {
+    renderSignInForm();
+    fillSignInCredentials();
+    expect(screen.queryByTestId('workspace-input')).toBeNull();
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(400, {
+        error: {
+          message: 'workspace must be a workspace id (uuid) or a workspace name',
+        },
+      }),
+    );
+    fireEvent.press(screen.getByTestId('submit-button'));
+    await waitFor(() => expect(screen.getByTestId('workspace-input')).toBeTruthy());
+    expect(screen.getByTestId('workspace-toggle').props.accessibilityState).toEqual({
+      expanded: true,
+    });
+    expect(screen.getByTestId('workspace-input').props.accessibilityHint).toBe(
+      '워크스페이스 이름 또는 ID 형식이 아니에요. 비워 두면 이 서버의 기본 워크스페이스로 들어가요.',
+    );
   });
 });

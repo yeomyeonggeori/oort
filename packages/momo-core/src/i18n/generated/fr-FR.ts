@@ -971,13 +971,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide. Laissez vide pour vous connecter à l'espace par défaut."
+      "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide."
     }
   ],
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "C'est le nom en anglais défini lors de sa création. "
+      "value": "C'est le nom d'adresse défini lors de sa création (lettres, chiffres et tirets). "
     },
     {
       "type": 1,
