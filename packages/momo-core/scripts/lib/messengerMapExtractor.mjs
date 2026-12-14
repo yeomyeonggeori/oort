@@ -62,6 +62,7 @@ export const REGISTRY_FILES = Object.freeze({
   releaseNotesModel: "packages/momo-core/src/features/releaseNotes/model.ts",
   releaseNotesKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/releaseNotes.json",
   settingsKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+  aiHubKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/aiHub.json",
 });
 
 export const ALLOWED_REGISTRY_FILE_SET = new Set(Object.values(REGISTRY_FILES));
@@ -800,10 +801,26 @@ function extractAiHubModel(read) {
   const file = REGISTRY_FILES.aiHubModel;
   const sf = parseTs(file, read(file));
   const consts = collectTopLevelConstNodes(sf);
+  const aiHubCatalog = JSON.parse(read(REGISTRY_FILES.aiHubKoCatalog));
+  const resolveAiHubKey = (key, where) => {
+    if (typeof key !== "string" || !Object.prototype.hasOwnProperty.call(aiHubCatalog, key)) {
+      throw new Error(`Unknown aiHub catalog key "${key}" at ${where}`);
+    }
+    const val = aiHubCatalog[key];
+    if (typeof val !== "string" || !val.trim()) {
+      throw new Error(`Empty or non-string aiHub catalog value for "${key}" at ${where}`);
+    }
+    return val;
+  };
 
   const aiHubPath = getConstValue(sf, consts, "AI_HUB_PATH").value;
   const aiHubCopy = getConstValue(sf, consts, "AI_HUB_COPY").value;
-  const glossaryList = getConstValue(sf, consts, "AI_GLOSSARY").value;
+  const glossaryRaw = getConstValue(sf, consts, "AI_GLOSSARY").value;
+  const glossaryList = glossaryRaw.map((entry) => ({
+    ...entry,
+    term: entry.term ?? resolveAiHubKey(entry.termKey, `${file} (AI_GLOSSARY:${entry.id}.termKey)`),
+    meaning: entry.meaning ?? resolveAiHubKey(entry.meaningKey, `${file} (AI_GLOSSARY:${entry.id}.meaningKey)`),
+  }));
   const glossaryMap = new Map(glossaryList.map((entry) => [entry.id, entry]));
 
   const sectionsNode = unwrap(consts.get("AI_HUB_SECTIONS"));
@@ -821,14 +838,12 @@ function extractAiHubModel(read) {
     return { ...obj };
   });
 
-  const externalSubsections = getConstValue(sf, consts, "AI_EXTERNAL_SUBSECTIONS").value;
   const externalBasePath = getConstValue(sf, consts, "AI_EXTERNAL_BASE_PATH").value;
   const externalRowsNode = unwrap(consts.get("AI_EXTERNAL_ROWS"));
   if (!externalRowsNode || !ts.isArrayLiteralExpression(externalRowsNode)) {
     throw new Error(`Cannot read AI_EXTERNAL_ROWS in ${file}`);
   }
   const externalEnv = {
-    AI_EXTERNAL_SUBSECTIONS: externalSubsections,
     AI_EXTERNAL_BASE_PATH: externalBasePath,
   };
   const externalRows = externalRowsNode.elements.map((elem, idx) => {
@@ -836,22 +851,26 @@ function extractAiHubModel(read) {
       throw new Error(`Unsupported spread element #${idx} in ${file} (AI_EXTERNAL_ROWS)`);
     }
     const obj = evalTs(elem, externalEnv);
-    if (
-      !obj ||
-      typeof obj !== "object" ||
-      typeof obj.id !== "string" ||
-      !obj.id ||
-      typeof obj.title !== "string" ||
-      !obj.title ||
-      (obj.path !== null && typeof obj.path !== "string")
-    ) {
+    if (!obj || typeof obj !== "object" || typeof obj.id !== "string" || !obj.id) {
       throw new Error(`Unresolved element #${idx} in ${file} (AI_EXTERNAL_ROWS)`);
     }
-    return { ...obj };
+    const title = obj.title ?? resolveAiHubKey(obj.titleKey, `${file} (AI_EXTERNAL_ROWS:${obj.id}.titleKey)`);
+    const summary = obj.summary ?? resolveAiHubKey(obj.summaryKey, `${file} (AI_EXTERNAL_ROWS:${obj.id}.summaryKey)`);
+    const legacy =
+      obj.legacy !== undefined
+        ? obj.legacy
+        : obj.legacyKey !== null && obj.legacyKey !== undefined
+          ? resolveAiHubKey(obj.legacyKey, `${file} (AI_EXTERNAL_ROWS:${obj.id}.legacyKey)`)
+          : null;
+    if (typeof title !== "string" || !title || (obj.path !== null && typeof obj.path !== "string")) {
+      throw new Error(`Unresolved element #${idx} in ${file} (AI_EXTERNAL_ROWS)`);
+    }
+    return { ...obj, title, summary, legacy };
   });
 
   return {
     file,
+    catalog: aiHubCatalog,
     aiHubPath,
     aiHubName: aiHubCopy.name,
     glossaryMap,
@@ -960,7 +979,18 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
             for (const stmt of mapper.body.statements) {
               if (ts.isVariableStatement(stmt)) {
                 for (const d of stmt.declarationList.declarations) {
-                  if (ts.isIdentifier(d.name) && d.name.text === "title" && d.initializer) {
+                  if (ts.isIdentifier(d.name) && d.name.text === "titleKey" && d.initializer) {
+                    const key = evalTs(d.initializer, localEnv);
+                    const resolved = typeof key === "string" && Object.prototype.hasOwnProperty.call(aiHub.catalog, key)
+                      ? aiHub.catalog[key]
+                      : undefined;
+                    if (typeof resolved !== "string" || !resolved.trim()) {
+                      throw new Error(
+                        `Unresolved mapped titleKey "${key}" for section "${section.id}" in ${file} (STATIC_COMMANDS[${idx}])`
+                      );
+                    }
+                    title = resolved;
+                  } else if (ts.isIdentifier(d.name) && d.name.text === "title" && d.initializer) {
                     const evaluated = evalTs(d.initializer, localEnv);
                     if (typeof evaluated !== "string" || !evaluated.trim()) {
                       throw new Error(

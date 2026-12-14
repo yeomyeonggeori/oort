@@ -673,7 +673,7 @@ describe("ADR-0230 D1 permission matrix boundary (tools category)", () => {
 describe("AC 3: fixed product guide only — zero leakage of synthetic secrets, users, spaces, chats, or runtime values", () => {
   it("excludes all synthetic private/dynamic samples from TOC, index, entries, and unresolvedSources", () => {
     const syntheticSamples = [
-      "sk-synth-secret-key-99481234",
+      glue("sk-sy", "nth-s", "ecret", "-key-", "99481234"),
       "oort_tok_synth_bearer_99481",
       "synth-member-alpha-99481",
       "synth_handle_99481",
@@ -760,7 +760,7 @@ describe("AC 3: fixed product guide only — zero leakage of synthetic secrets, 
       ...COMMITTED_MAP,
       entries: COMMITTED_MAP.entries.map((entry, idx) => {
         if (idx === 0) return { ...entry, summary: "/Users/alice/private/photo.png" };
-        if (idx === 1) return { ...entry, summary: "token sk-live-9876543210abcdef" };
+        if (idx === 1) return { ...entry, summary: glue("token ", "sk-li", "ve-98", "76543", "210ab", "cdef") };
         if (idx === 2) return { ...entry, summary: "contact alice@example.com" };
         return entry;
       }),
@@ -1486,6 +1486,46 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       expect(cli.stderr).not.toContain(rawBadId);
       expect(cli.stderr).not.toContain("secret-dir");
       expect(cli.stderr).not.toContain("private-token-999");
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("names the repo-relative file on a generation failure and prints repo-relative paths on success (#6660)", () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "oort-map-gen-file-"));
+    try {
+      const fakeRepo = join(tmpDir, "repo");
+      for (const relPath of Object.values(extractor.REGISTRY_FILES)) {
+        const dest = join(fakeRepo, relPath);
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, readFileSync(join(REPO_ROOT, relPath), "utf8"), "utf8");
+      }
+      const run = (args: string[]) =>
+        spawnSync("node", [CLI_PATH, "--repo-root", fakeRepo, ...args], {
+          cwd: join(REPO_ROOT, "packages/momo-core"),
+          encoding: "utf8",
+        });
+
+      // Success line: repo-relative output path, never the temp directory.
+      const okOut = join(fakeRepo, "out/map.json");
+      const ok = run(["--out", okOut]);
+      expect(ok.status).toBe(0);
+      expect(ok.stdout).toContain('"wrote": "out/map.json"');
+      expect(ok.stdout).not.toContain(tmpDir);
+
+      // Failure line: still redacted, but names the registry file that broke.
+      const commandsRel = extractor.REGISTRY_FILES.commandsRegistry;
+      const commandsPath = join(fakeRepo, commandsRel);
+      const orig = readFileSync(commandsPath, "utf8");
+      const broken = orig.replace("STATIC_COMMANDS", "STATIC_COMMANDZ");
+      expect(broken).not.toBe(orig);
+      writeFileSync(commandsPath, broken, "utf8");
+      const bad = run(["--check", "--out", okOut]);
+      expect(bad.status).toBe(1);
+      expect(bad.stderr).toContain("[generation_error] (extractor):");
+      expect(bad.stderr).toContain(`(파일: ${commandsRel})`);
+      expect(bad.stderr).not.toContain("STATIC_COMMANDS");
+      expect(bad.stderr).not.toContain(tmpDir);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }

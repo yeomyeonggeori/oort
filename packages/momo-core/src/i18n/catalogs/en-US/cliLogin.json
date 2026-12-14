@@ -58,5 +58,8 @@
   "cliLogin.terminal.passwordUnavailableHeadline": "This account's password can't be checked.",
   "cliLogin.terminal.passwordUnavailableDetail": "This account has no password, so it cannot be checked before allowing. You cannot connect the command line this way for now, and nothing was allowed from this page.",
   "cliLogin.terminal.redirectRefusedHeadline": "Couldn't verify the address back to your terminal.",
-  "cliLogin.terminal.redirectRefusedDetail": "The server's response did not contain a verified address back to this device's terminal (127.0.0.1), so it was not followed. Run oort login again in your terminal."
+  "cliLogin.terminal.redirectRefusedDetail": "The server's response did not contain a verified address back to this device's terminal (127.0.0.1), so it was not followed. Run oort login again in your terminal.",
+  "cliLogin.expiry.expired": "Expired",
+  "cliLogin.expiry.underMinute": "Expires in under a minute",
+  "cliLogin.expiry.inMinutes": "{minutes, plural, one {Expires in about # minute} other {Expires in about # minutes}}"
 }

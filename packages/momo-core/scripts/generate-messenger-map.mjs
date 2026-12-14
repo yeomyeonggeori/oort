@@ -45,6 +45,27 @@ function formatSafePathForLog(root, targetPath) {
   return formatRedactedValue(targetPath);
 }
 
+// Repo-relative file names inside an extractor error. Only names the extractor
+// itself reads (registry files, or an existing file under the repo root) are
+// echoed, so arbitrary message text and outside paths never reach the log.
+function safeRepoRelativeFiles(root, message) {
+  const found = [];
+  const re = /(?:^|[\s"'`(\[{<=:,;])([A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.()[\]-]+)+\.(?:rs|ts|tsx|mjs|json))(?=$|[^A-Za-z0-9_@.()[\]/-])/g;
+  let m;
+  while ((m = re.exec(message)) !== null) {
+    const rel = m[1];
+    if (found.includes(rel) || rel.split("/").includes("..")) continue;
+    const abs = resolve(root, rel);
+    const inside = !relative(root, abs).startsWith("..");
+    if (!inside) continue;
+    if (!ALLOWED_REGISTRY_FILE_SET.has(rel) && !existsSync(abs)) continue;
+    if (scanForSuspiciousPatterns({ file: rel }).length > 0) continue;
+    found.push(rel);
+    if (found.length >= 3) break;
+  }
+  return found;
+}
+
 function classifyGenerationError(message) {
   if (message.startsWith("Source symbol verification failed")) {
     return { code: "source_symbol_verification_failed", path: "(extractor)" };
@@ -90,7 +111,9 @@ try {
   const message = err instanceof Error ? err.message : String(err);
   const { code, path } = classifyGenerationError(message);
   console.error("Messenger map generation FAILED:");
-  console.error(`  [${code}] ${path}: ${formatRedactedValue(message)}`);
+  const files = code === "permission_matrix_path_rejected" ? [] : safeRepoRelativeFiles(repoRoot, message);
+  const where = files.length > 0 ? ` (파일: ${files.join(", ")})` : "";
+  console.error(`  [${code}] ${path}: ${formatRedactedValue(message)}${where}`);
   process.exit(1);
 }
 
@@ -187,7 +210,7 @@ if (isStdout) {
   console.log(
     JSON.stringify(
       {
-        wrote: outPath,
+        wrote: formatSafePathForLog(repoRoot, outPath),
         revision: result.document.revision,
         categories: result.document.categories,
         toc: result.document.toc.categories,

@@ -1,1 +1,5 @@
-{}
+{
+  "cliLogin.expiry.expired": "期限切れ",
+  "cliLogin.expiry.underMinute": "1分以内に期限切れ",
+  "cliLogin.expiry.inMinutes": "約{minutes, number}分後に期限切れ"
+}

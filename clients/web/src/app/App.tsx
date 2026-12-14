@@ -57,6 +57,8 @@ import { forgetQuota } from "@momo/core/features/settings/quotaModel";
 import { forgetUsage } from "@momo/core/features/settings/usageModel";
 import { resetAdeDrawer } from "@/features/ade/adeDrawerStore";
 import { WorkRoute } from "@/features/workTab/WorkRoute";
+import { WorkItemDetailRoute } from "@/features/workItems/WorkItemDetailRoute";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { OAuthConsentRoute } from "@/features/hostedAgents/OAuthConsentRoute";
 import { isOauthConsentPath } from "@/features/hostedAgents/oauthConsentPath";
 import { CliConsentRoute } from "@/features/cliLogin/CliConsentRoute";
@@ -485,6 +487,8 @@ export function App() {
           {/* 「내 작업」·「팀 작업」·작업 콘솔이 한 라우트를 나눠 쓴다(#2854). 콘솔은
               WorkRoute 안에서 여전히 SurfaceRoute(#2780) 뒤에 선다. */}
           <Route path="work" element={<WorkRoute />} />
+          {/* 업무 상세(#7270). 서버 몫이 착륙해 기능 표시가 켜질 때만 주소가 선다. */}
+          {WORK_ITEMS_LEDGER_ENABLED && <Route path="work/:number" element={<WorkItemDetailRoute />} />}
           {/* 메시지 검색 (goal B12 H5). 서버가 이미 싣고 있는 경로 위에 선다. */}
           <Route
             path="search"

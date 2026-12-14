@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Bot, ChevronDown, ChevronUp, Plus } from "lucide-react";
+import { Bot, ChevronDown, ChevronUp, Eye, Plus } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { uuidEq } from "@momo/core/lib/api";
-import { listWorkItems, workItemFrameInvalidation, workItemQueryKeys } from "@momo/core/features/workItems/api";
+import { groupByActivity, localActivityCalendar, workItemActivityFacts } from "@momo/core/features/workItems/activityView";
+import { listWorkItems, workItemFrameInvalidation, workItemQueryKeys, type WorkItemListFilter } from "@momo/core/features/workItems/api";
 import { rowAgents } from "@momo/core/features/workItems/cards";
-import { dotLabelKeys, groupByStatus, WORK_ITEM_STATUS_KEY, type WorkItem } from "@momo/core/features/workItems/model";
+import {
+  readWorkItemFilters,
+  WORK_ITEM_FILTER_KEYS,
+  workItemDoneReadable,
+  workItemFilterActive,
+  workItemFilterQuery,
+  workJobMatchesFilters,
+  type WorkItemFilterKey,
+} from "@momo/core/features/workItems/filterParams";
+import { dotLabelKeys, groupByStatus, WORK_ITEM_ICON_LABEL, WORK_ITEM_STATUS_KEY, type WorkItem } from "@momo/core/features/workItems/model";
+import { workJobRow } from "@momo/core/features/workbench/workJobs";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useSession } from "@/app/session";
@@ -14,17 +25,24 @@ import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { useWorkJobsList } from "@/features/workTab/jobs/useWorkJobs";
 import { MAX_TEAM_BOARD_CHANNELS } from "@/features/workTab/teamBoard/useTeamBoard";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useActivityViewPref } from "./useActivityViewPref";
+import { WorkItemsActivity, type ActivityRow, type LoadState } from "./WorkItemsActivity";
+import { WorkItemsFilterChips, WorkItemsFilterMenu, type FilterChoices } from "./WorkItemsFilterMenu";
 
 // Reading this as: 업무 원장 목록(`/work`, 기능 표시 뒤) for internal team users on web+Tauri, density 7/10, motion 1/10.
 //
 // ADR-0222 증보 2026-12-14 H1 · H5 · H6 · H9, 시안 W1 · W3 · W5 · W6. 하나의 원장: 「내 작업 · 팀 작업」 두 탭, 묶음은
 // 예정 · 진행 중 · 완료(접힘). 줄은 번호 · 제목뿐이고 오른쪽 끝에 담당(팀 작업) · 함께하는 에이전트 · 점 셋이 선다.
-// 점의 뜻은 서버가 정한다(H6) — 화면은 `dots`를 그릴 뿐 짐작하지 않는다. 거르기 · 눈 단추 보기는 다음 칸이다.
+// 점의 뜻은 서버가 정한다(H6) — 화면은 `dots`를 그릴 뿐 짐작하지 않는다. 거르기(W4)와 눈 단추 활동 보기(W1b)는 #7292:
+// 거르기는 주소(`assignee` · `doer` · `channel` · `dot`)에 남고 닫힌 값만 서버에 간다(코어 `filterParams`), 눈 단추는 기기 기억이다.
 // 읽기는 서버 보기(`view=mine|team`)와 묶음(완료는 펼칠 때 `group=done`)을 그대로 쓴다 — 화면이 줄을 고르지 않는다.
 // 주소: `?tab=team`(탭), `?item=N`(Enter, 상세 칸이 읽음), `?compose=1`(C · 「새 업무」, 쓰기 칸이 읽음).
 
@@ -44,11 +62,14 @@ function workItemDetailPath(number: number): string {
  * 한 묶음의 읽기(#7266 계약): 보기는 `view`, 완료 묶음은 `group=done`으로 따로. 열린 묶음은 셋으로 나눠 그리므로 끝까지 잇고,
  * 완료는 늘기만 하므로 첫 쪽 + 「더 보기」다(`readAll` 끔).
  */
-function useWorkItemPages(workspaceId: string, view: "mine" | "team", group: "open" | "done", enabled: boolean, readAll: boolean) {
+function useWorkItemPages(
+  workspaceId: string, view: "mine" | "team", group: "open" | "done", enabled: boolean, readAll: boolean, filters: WorkItemListFilter
+) {
   const query = useInfiniteQuery({
-    queryKey: [...workItemQueryKeys.lists(workspaceId), view, group],
+    // 거르기 전체가 열쇠에 든다: 다른 거르기의 커서는 서버가 400이라 쪽을 섞지 않는다. 열쇠는 `lists` 밑이라 실시간 무효화가 함께 닿는다.
+    queryKey: [...workItemQueryKeys.lists(workspaceId), view, group, filters],
     queryFn: ({ pageParam }) =>
-      listWorkItems(workspaceId, { view, group: group === "done" ? "done" : undefined, cursor: pageParam, limit: PAGE }),
+      listWorkItems(workspaceId, { view, group: group === "done" ? "done" : undefined, ...filters, cursor: pageParam, limit: PAGE }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled: enabled && workspaceId !== "",
@@ -88,8 +109,9 @@ function useWorkItemsRail(workspaceId: string) {
   }, [realtime, workspaceId, watchKey, invalidate]);
 }
 
+/** 입력 칸 · 열린 메뉴(거르기 메뉴의 글자 찾기) 안의 키는 새 업무 단축키로 받지 않는다. */
 function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']") !== null;
+  return target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true'], [role='menu']") !== null;
 }
 
 /** 점 셋(H6). 승인 요청은 주의 색, 진행 중은 차례로 깜빡임 — 동작 줄이기 · 연결 없음이면 멈춘 점. 아무 일 없는 줄은 자리만(시안 W1 · W3). */
@@ -98,7 +120,7 @@ export function WorkItemDots({ dots, still }: { dots: WorkItem["dots"]; still: b
   const state = dots.approvalRequested ? "ask" : dots.inProgress ? "run" : "idle";
   const tone = state === "ask" ? "bg-warn" : "bg-ink-muted";
   return (
-    <span className="flex w-7 shrink-0 items-center justify-end gap-0.5" data-testid="work-item-dots" data-state={state} data-still={still ? "" : undefined}>
+    <span className="flex w-6 shrink-0 items-center justify-end gap-px" data-testid="work-item-dots" data-state={state} data-still={still ? "" : undefined}>
       {(state === "idle" ? [] : [0, 1, 2]).map((i) => (
         <span key={i} aria-hidden className={cn("size-1 rounded-full", tone, dots.inProgress && !still && "responding-dot")} />
       ))}
@@ -112,7 +134,9 @@ export function WorkItemDots({ dots, still }: { dots: WorkItem["dots"]; still: b
 export function WorkItemsRoute() {
   const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
-  const { directory } = useDirectory(workspaceId);
+  const roster = useDirectory(workspaceId);
+  const { directory } = roster;
+  const channels = useChannels(workspaceId);
   const offline = useOffline();
   const still = usePrefersReducedMotion() || offline;
   const [params, setParams] = useSearchParams();
@@ -124,12 +148,41 @@ export function WorkItemsRoute() {
   const [focused, setFocused] = useState<number | null>(null);
 
   const view = team ? "team" : "mine";
-  const openList = useWorkItemPages(workspaceId, view, "open", true, true);
-  const doneList = useWorkItemPages(workspaceId, view, "done", doneOpen, false);
+  const [activityOn, setActivityOn] = useActivityViewPref();
+  const channelList = channels.groups.channels;
+  const people = useMemo(() => (directory.members ?? []).filter((m) => m.kind === "human" && m.status === "active"), [directory.members]);
+  const filters = useMemo(
+    () => readWorkItemFilters(params, { team, channelIds: channelList.map((c) => c.id), personIds: people.map((m) => m.id) }),
+    [params, team, channelList, people]
+  );
+  const filterQuery = useMemo(() => workItemFilterQuery(filters), [filters]);
+  const filterOn = workItemFilterActive(filters);
+  // 주소의 채널 · 담당은 이름 목록이 도착해야 아는 값인지 가린다 — 그 전에는 거르지 않은 목록을 읽지 않는다.
+  const waiting = (params.has("channel") && channels.isPending === true) || (team && params.has("assignee") && roster.isPending === true);
+  // 남을 담당으로 거른 팀 보기는 완료 묶음을 읽지 않는다(H8, 서버 400).
+  const doneReadable = workItemDoneReadable(filters, session.member.id);
+  const openList = useWorkItemPages(workspaceId, view, "open", !waiting, true, filterQuery);
+  const doneList = useWorkItemPages(workspaceId, view, "done", !waiting && doneReadable && (doneOpen || activityOn), false, filterQuery);
+  // 「업무 없는 작업」: 활동 보기를 켰을 때만 지금 「작업」 화면의 읽기를 그대로 쓴다(꺼져 있으면 빈 공간 열쇠라 읽지 않는다).
+  // 한계(#7292 M-1, 인계): 「작업」 줄(`SharedWorkSession`)에는 이 run이 어느 업무에 붙었는지(업무 번호)도, 서버의 「붙지 않음」
+  // 거르기도 아직 없다. 그래서 업무에 붙은 run까지 이 묶음에 설 수 있다 — 서버가 줄에 업무 번호(또는 거르기)를 실으면 여기서
+  // 붙은 줄을 뺀다. 그 전에는 화면이 짐작해 빼지 않고, 거르기만 줄의 닫힌 사실로 같이 건다(`workJobMatchesFilters`).
+  const jobs = useWorkJobsList(activityOn ? workspaceId : "", view);
   useWorkItemsRail(workspaceId);
   const list = openList.query;
-  const groups = groupByStatus([...openList.items, ...doneList.items]);
-  const order = groups.flatMap((g) => (g.collapsed && !doneOpen ? [] : g.items.map((w) => w.number)));
+  const nowMs = Date.now();
+  const groups = groupByStatus([...openList.items, ...doneList.items]).filter((g) => g.group !== "done" || doneReadable);
+  const activityGroups = activityOn
+    ? groupByActivity<ActivityRow>([...openList.items, ...doneList.items].map((w) => ({ ...workItemActivityFacts(w), item: w })), localActivityCalendar(nowMs))
+    : [];
+  const runs = activityOn ? jobs.items.filter((item) => workJobMatchesFilters(item, filters)).map((item) => workJobRow(item, nowMs, formatMessage)) : [];
+  // 활동 보기는 업무 · 완료 · 작업 세 읽기를 한 화면에 모은다: 아직 오는 중이거나 실패한 읽기는 빈 줄로 보이지 않게 따로 알린다(M-4).
+  const doneEnabled = !waiting && doneReadable && (doneOpen || activityOn);
+  const finishedState: LoadState = !doneEnabled ? "ready" : doneList.query.data !== undefined ? "ready" : doneList.query.isError ? "error" : "loading";
+  const runsState: LoadState = jobs.data !== undefined ? "ready" : jobs.isError === true ? "error" : jobs.isPending === true ? "loading" : "ready";
+  const order = activityOn
+    ? activityGroups.flatMap((g) => g.rows.map((r) => r.number))
+    : groups.flatMap((g) => (g.collapsed && !doneOpen ? [] : g.items.map((w) => w.number)));
   // 기억한 줄이 사라지면(탭 바꿈 · 완료 접음 · 다시 읽음) 첫 줄이 Tab 정차다 — 목록에 들어갈 길이 늘 하나 있다.
   const current = focused !== null && order.includes(focused) ? focused : order[0];
   // 상세에서 돌아오면 그 줄에 초점을 한 번 둔다(줄이 도착한 뒤).
@@ -141,6 +194,12 @@ export function WorkItemsRoute() {
     rowRefs.current.get(returnFocus)?.focus();
   }, [returnFocus, order]);
 
+  // 담당 거르기는 팀 작업에만 있다(내 작업에 실으면 서버 400). 링크로 들어온 `?assignee=`가 내 작업 주소에 남았다가 팀 탭에서
+  // 조용히 걸리지 않게, 내 작업에서는 주소에서 지운다(뒤로 가기에 남기지 않는다).
+  const strayAssignee = !team && params.has("assignee");
+  useEffect(() => {
+    if (strayAssignee) setParams((prev) => { const next = new URLSearchParams(prev); next.delete("assignee"); return next; }, { replace: true });
+  }, [strayAssignee, setParams]);
   const update = (edit: (next: URLSearchParams) => void) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -195,7 +254,17 @@ export function WorkItemsRoute() {
     </Button>
   );
 
-  const row = (w: WorkItem) => {
+  const filterChoices: FilterChoices = {
+    assignee: [...people]
+      .sort((a, b) => Number(uuidEq(b.id, session.member.id)) - Number(uuidEq(a.id, session.member.id)))
+      .map((m) => ({ value: m.id, label: uuidEq(m.id, session.member.id) ? formatMessage("workItems.person.me", { name: m.displayName }) : m.displayName })),
+    channel: channelList.flatMap((c) => (c.name ? [{ value: c.id, label: c.name }] : [])),
+  };
+  const setFilter = (key: WorkItemFilterKey, value: string | null) => update((p) => (value === null ? p.delete(key) : p.set(key, value)));
+  const clearFilters = () => update((p) => WORK_ITEM_FILTER_KEYS.forEach((k) => p.delete(k)));
+
+  // 활동 보기는 같은 줄에 오른쪽 시각(경과 시간)과 둘째 줄(서버 사실 한 줄)을 더한다.
+  const row = (w: WorkItem, extra: { meta: string | null; sub: string | null } = { meta: null, sub: null }) => {
     const agents = rowAgents(w.participants);
     return (
       <li key={w.id}>
@@ -204,12 +273,16 @@ export function WorkItemsRoute() {
           ref={(el) => void (el ? rowRefs.current.set(w.number, el) : rowRefs.current.delete(w.number))}
           tabIndex={current === w.number ? 0 : -1}
           onFocus={() => setFocused(w.number)}
-          className="flex min-h-10 w-full min-w-0 items-center gap-2.5 border-b border-line px-5 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover focus-visible:focus-ring"
+          className="flex min-h-control-lg w-full min-w-0 items-center gap-2 border-b border-line px-4 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:bg-surface-hover focus-visible:focus-ring"
           data-testid={`work-item-row-${w.number}`}
           data-work-item-row={w.number}
         >
-          <span className="w-9 shrink-0 font-mono text-meta text-ink-muted">{w.number}</span>
-          <span className="min-w-0 flex-1 truncate text-ink">{w.title}</span>
+          <span className="w-8 shrink-0 font-mono text-meta text-ink-muted">{w.number}</span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-ink">{w.title}</span>
+            {extra.sub !== null && <span className="truncate text-meta text-ink-muted" data-testid="work-item-sub">{extra.sub}</span>}
+          </span>
+          {extra.meta !== null && <span className="shrink-0 text-meta text-ink-muted" data-numeric data-testid="work-item-meta">{extra.meta}</span>}
           {w.status === "cancelled" && <span className="shrink-0 text-meta text-ink-muted">{formatMessage(WORK_ITEM_STATUS_KEY.cancelled as PlainMessageKey)}</span>}
           {w.assigneeMemberId === null ? (
             <span className="shrink-0 rounded-md bg-warn-soft px-2 text-meta font-semibold text-warn">{formatMessage("workItems.row.unassignedAsking")}</span>
@@ -221,7 +294,7 @@ export function WorkItemsRoute() {
           {agents.shown.length > 0 && (
             <span className="flex shrink-0 items-center" data-testid="work-item-agents">
               {agents.shown.map((id) => (
-                <span key={id} className="-ms-1.5 grid size-5 place-items-center rounded-full bg-agent-soft text-agent ring-2 ring-pane first:ms-0">
+                <span key={id} className="-ms-thread-face-overlap grid size-thread-face place-items-center rounded-full bg-agent-soft text-agent ring-2 ring-pane first:ms-0">
                   <Bot aria-hidden className="size-3" />
                   <span className="sr-only">{nameOf(id)}</span>
                 </span>
@@ -240,7 +313,7 @@ export function WorkItemsRoute() {
     body = (
       <ul aria-hidden data-testid="work-items-loading">
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <li key={i} className="flex min-h-10 items-center gap-3 border-b border-line px-5">
+          <li key={i} className="flex min-h-control-lg items-center gap-3 border-b border-line px-4">
             <span className="h-3 w-8 rounded-md bg-surface-muted" />
             <span className="h-3 w-1/2 rounded-md bg-surface-muted" />
           </li>
@@ -251,8 +324,26 @@ export function WorkItemsRoute() {
     body = (
       <InlineBanner variant="band" tone="error" message={formatMessage("workItems.error.load")} actionLabel={formatMessage("workItems.error.retry")} onAction={() => void list.refetch()} testId="work-items-error" />
     );
-  } else if (!team && openList.items.length === 0 && (openList.doneCount ?? 0) === 0) {
-    body = <EmptyInvite headline={formatMessage("workItems.empty.mine")} actions={newButton} testId="work-items-empty" />;
+  } else if (activityOn) {
+    body = (
+      <div onKeyDown={onListKey} className={cn(offline && "opacity-60")}>
+        <WorkItemsActivity
+          groups={activityGroups}
+          runs={runs}
+          finishedState={finishedState}
+          runsState={runsState}
+          onRetryFinished={() => void doneList.query.refetch()}
+          onRetryRuns={() => void jobs.refetch()}
+          nowMs={nowMs}
+          renderRow={row}
+          finishedMore={{ hasNext: doneList.query.hasNextPage, busy: doneList.query.isFetchingNextPage, onMore: () => void doneList.query.fetchNextPage() }}
+          runsMore={{ hasNext: jobs.hasNextPage, busy: jobs.isFetchingNextPage, onMore: () => void jobs.fetchNextPage() }}
+        />
+      </div>
+    );
+  } else if (!filterOn && openList.items.length === 0 && (openList.doneCount ?? 0) === 0) {
+    // 거르기가 없을 때만 빈 화면이다. 거른 목록이 비면 묶음 머리가 0으로 서고 칩의 「모두 지우기」가 길이다(시안 W4).
+    body = <EmptyInvite headline={formatMessage(team ? "workItems.empty.team" : "workItems.empty.mine")} actions={newButton} testId="work-items-empty" />;
   } else {
     body = (
       <div onKeyDown={onListKey} className={cn(offline && "opacity-60")} data-testid="work-items-list">
@@ -269,20 +360,20 @@ export function WorkItemsRoute() {
               {g.collapsed ? (
                 // 접힌 완료는 브라우저의 펼침(`details`)이다: 펼침 상태 낭독 · Enter/Space가 그대로 선다.
                 <details open={doneOpen} onToggle={(e) => setDoneOpen(e.currentTarget.open)} data-testid="work-items-fold-group">
-                  <summary className="flex h-9 w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-5 text-meta font-semibold text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-fold">
+                  <summary className="flex h-control w-full cursor-pointer list-none items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring [&::-webkit-details-marker]:hidden" data-testid="work-items-fold">
                     {label}
                     {open ? <ChevronUp aria-hidden className="ms-auto size-4 text-icon" /> : <ChevronDown aria-hidden className="ms-auto size-4 text-icon" />}
                   </summary>
-                  {open && <ul>{g.items.map(row)}</ul>}
+                  {open && <ul>{g.items.map((w) => row(w))}</ul>}
                 </details>
               ) : (
                 <>
-                  <h2 className="flex h-9 items-center gap-2 bg-surface-muted px-5 text-meta font-semibold text-ink">{label}</h2>
-                  <ul>{g.items.map(row)}</ul>
+                  <h2 className="flex h-control items-center gap-2 bg-surface-muted px-4 text-meta font-semibold text-ink">{label}</h2>
+                  <ul>{g.items.map((w) => row(w))}</ul>
                 </>
               )}
               {g.group === "done" && open && doneList.query.hasNextPage && (
-                <Button type="button" variant="ghost" size="sm" className="mx-5 my-2" disabled={doneList.query.isFetchingNextPage} onClick={() => void doneList.query.fetchNextPage()} data-testid="work-items-done-more">
+                <Button type="button" variant="ghost" size="sm" className="mx-4 my-2" disabled={doneList.query.isFetchingNextPage} onClick={() => void doneList.query.fetchNextPage()} data-testid="work-items-done-more">
                   {formatMessage("inbox.action.loadMore")}
                 </Button>
               )}
@@ -295,12 +386,24 @@ export function WorkItemsRoute() {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col" data-testid="work-items-route" data-tab={team ? "team" : "mine"}>
-      <header className="flex min-h-14 shrink-0 items-center gap-2.5 border-b border-line px-5">
+      <header className="flex py-3 shrink-0 items-center gap-2 border-b border-line px-4">
         <SidebarDrawerToggle />
         <h1 className="me-auto truncate text-title font-bold text-ink">{formatMessage("workItems.nav.title")}</h1>
+        <WorkItemsFilterMenu team={team} filters={filters} choices={filterChoices} onChange={setFilter} />
+        <IconButton
+          size="default"
+          label={formatMessage(WORK_ITEM_ICON_LABEL.activityView)}
+          tooltipSide="bottom"
+          aria-pressed={activityOn}
+          onClick={() => setActivityOn(!activityOn)}
+          className={channelHeaderControlClass({ pressed: activityOn })}
+          data-testid="work-items-activity-toggle"
+        >
+          <Eye aria-hidden className="size-4" />
+        </IconButton>
         {newButton}
       </header>
-      <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-5 py-2.5">
+      <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2">
         {TABS.map((tab) => (
           <Button
             key={tab}
@@ -308,13 +411,15 @@ export function WorkItemsRoute() {
             variant="ghost"
             size="sm"
             aria-pressed={team === (tab === "team")}
-            onClick={() => update((p) => (tab === "team" ? p.set("tab", "team") : p.delete("tab")))}
+            // 내 작업에는 담당 거르기가 없다(서버 400) — 탭을 옮길 때 주소에서도 지운다.
+            onClick={() => update((p) => (tab === "team" ? p.set("tab", "team") : (p.delete("tab"), p.delete("assignee"))))}
             className="rounded-full font-semibold text-ink-muted aria-pressed:bg-surface-hover aria-pressed:text-ink"
             data-testid={`work-items-tab-${tab}`}
           >
             {formatMessage(TAB_LABEL[tab])}
           </Button>
         ))}
+        <WorkItemsFilterChips filters={filters} choices={filterChoices} onClear={clearFilters} />
       </div>
       {offline && hasData && <InlineBanner variant="band" tone="neutral" message={formatMessage("workItems.offline.lastList")} testId="work-items-offline" />}
       <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
