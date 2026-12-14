@@ -134,6 +134,9 @@ momo-test-support = { path = "../../crates/momo-test-support" }
 # reads under a foreign tenant's GUC. Already a runtime dependency above; named
 # here so the intent of the test-side use is explicit.
 momo-webhook = { path = "../../crates/momo-webhook" }
+# #6562: enable test-only constructors for DB-backed vault snapshot types in tests only
+# (never linked into production binaries).
+momo-settings = { path = "../../crates/momo-settings", features = ["test-support"] }
 # goal SRV-B3e: the conformance suite implements `ChatProvider` to drive the
 # streaming seam, and that trait is `#[async_trait]`.
 async-trait = { workspace = true }
