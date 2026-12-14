@@ -403,7 +403,11 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     const pastOption = document.querySelector('[data-testid="tp-opt-14:30"]') as HTMLButtonElement;
     const nextOption = document.querySelector('[data-testid="tp-opt-15:00"]') as HTMLButtonElement;
     expect(pastOption.disabled).toBe(true);
+    // #6538: 지난 시각 줄은 지난 날과 같은 흐림 규칙(disabled:text-ink-muted disabled:opacity-50)을 쓴다.
+    expect(pastOption.className).toContain("disabled:text-ink-muted");
+    expect(pastOption.className).toContain("disabled:opacity-50");
     expect(nextOption.disabled).toBe(false);
+    expect(nextOption.className).toContain("text-ink");
     expect(nextOption.getAttribute("aria-selected")).toBe("true");
 
     // H1: 30분 목록 틀(스크롤 상자)과 모든 옵션 모두 tabIndex=-1이라 Tab 정지점이 되지 않는다.
@@ -561,6 +565,7 @@ describe("토큰 컴파일 · 대비 · 장부 · 7개 언어 사전 완결성",
       "inset-ring-line-strong",
       "border-danger",
       "disabled:text-ink-muted",
+      "disabled:opacity-50",
     ]);
     expect(built).toContain("var(--spacing-pane-calendar)");
     expect(built).toContain("var(--spacing-calendar-day)");
@@ -598,17 +603,23 @@ describe("토큰 컴파일 · 대비 · 장부 · 7개 언어 사전 완결성",
         // H3: 오늘 안쪽 1px 테두리(--line-strong on --surface) >= 3:1.
         expect(wcagContrast(tokens["line-strong"]![idx], surface), `${tag} today inset border`).toBeGreaterThanOrEqual(3);
         expect(wcagContrast(tokens.danger![idx], surface), `${tag} danger border`).toBeGreaterThanOrEqual(3);
-        // #6522 Acceptance 1: 범위 안의 다른 달 날(--ink-muted, 불투명도 1)의 대비가
+        // #6522 Acceptance 1 · #6538 Acceptance 1·2: 범위 안의 다른 달 날(--ink-muted, 불투명도 1)의 대비가
         // 범위 밖 날(--ink-muted @ 0.5 및 기존 --ink @ 0.5 모두)보다 높고 3:1 이상이며,
         // 같은 달 활성 날(--ink)보다는 조용하다.
+        // 지난 시각 줄도 지난 날과 같은 흐림(--ink-muted @ 0.5)을 쓰며, 고를 수 있는 줄(--ink) > 지난 줄 차례를 지킨다.
         const inMonthActive = wcagContrast(ink, surface);
         const outsideSelectable = wcagContrast(inkMuted, surface);
         const outOfRange = wcagContrast(blendOver(inkMuted, surface, 0.5), surface);
         const legacyDisabled = wcagContrast(blendOver(ink, surface, 0.5), surface);
+        const enabledTimeSlot = wcagContrast(ink, surface);
+        const pastTimeSlot = wcagContrast(blendOver(inkMuted, surface, 0.5), surface);
         expect(outsideSelectable, `${tag} outside selectable >= 3:1`).toBeGreaterThanOrEqual(3);
         expect(outsideSelectable, `${tag} outside selectable > out-of-range`).toBeGreaterThan(outOfRange);
         expect(outsideSelectable, `${tag} outside selectable > legacy ink@0.5`).toBeGreaterThan(legacyDisabled);
         expect(inMonthActive, `${tag} in-month active > outside selectable`).toBeGreaterThan(outsideSelectable);
+        expect(pastTimeSlot, `${tag} past time slot matches out-of-range day`).toBe(outOfRange);
+        expect(enabledTimeSlot, `${tag} enabled time slot > past time slot`).toBeGreaterThan(pastTimeSlot);
+        expect(legacyDisabled, `${tag} past time slot softer than legacy ink@0.5`).toBeGreaterThan(pastTimeSlot);
       }
     }
   });

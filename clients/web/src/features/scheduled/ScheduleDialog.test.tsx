@@ -334,10 +334,15 @@ describe("범위 밖 차단 · 오류 위험 테두리 · 확인 (시안 7 D7 ·
     // 2026년 10월에서 이전 달 단추는 비활성이다.
     expect((need("schedule-dialog-prev-month") as HTMLButtonElement).disabled).toBe(true);
 
-    // 오늘(2026-10-22)을 고르면 14:30 이하는 잠기고 15:00은 열린다.
+    // 오늘(2026-10-22)을 고르면 14:30 이하는 잠기고 지난 날과 같은 흐림(disabled:text-ink-muted disabled:opacity-50)을 쓰며 15:00은 열린다(#6538).
     await pickDay("2026-10-22");
-    expect((need("schedule-dialog-time-option-14:30") as HTMLButtonElement).disabled).toBe(true);
-    expect((need("schedule-dialog-time-option-15:00") as HTMLButtonElement).disabled).toBe(false);
+    const pastSlot = need("schedule-dialog-time-option-14:30") as HTMLButtonElement;
+    const nextSlot = need("schedule-dialog-time-option-15:00") as HTMLButtonElement;
+    expect(pastSlot.disabled).toBe(true);
+    expect(pastSlot.className).toContain("disabled:text-ink-muted");
+    expect(pastSlot.className).toContain("disabled:opacity-50");
+    expect(yesterday.className).toContain("disabled:text-ink-muted");
+    expect(nextSlot.disabled).toBe(false);
 
     // 120일 뒤 달(2027년 2월)로 4달 넘기기: 2월 19일 허용, 2월 20일 차단, 다음 달 단추 잠김.
     for (let i = 0; i < 4; i += 1) {
@@ -400,6 +405,21 @@ describe("범위 밖 차단 · 오류 위험 테두리 · 확인 (시안 7 D7 ·
     await submit();
     expect(textOf("schedule-dialog-error")).toBe("날짜와 시간을 확인해 주세요");
     expect(need("schedule-dialog-time").className).toContain("border-danger");
+    expect(props.onCommit).not.toHaveBeenCalled();
+  });
+
+  it("범위 밖 날짜(어제)로 다시 예약하기를 열어 제출하면 달력 패널에 위험 테두리와 안쪽 여백(p-2)이 선다(#6538)", async () => {
+    const yesterday9 = new Date("2026-10-21T09:00:00+09:00").getTime();
+    const props = propsOf({ mode: "rearm", initialAtMs: yesterday9 });
+    await mount(props);
+    await submit();
+
+    expect(textOf("schedule-dialog-error")).toBe("1분 뒤부터 예약할 수 있어요");
+    const calPanel = need("schedule-dialog-calendar-panel");
+    expect(calPanel.getAttribute("data-invalid")).toBe("true");
+    expect(calPanel.className).toContain("border-danger");
+    expect(calPanel.className).toContain("p-2");
+    expect(need("schedule-dialog-time").className).not.toContain("border-danger");
     expect(props.onCommit).not.toHaveBeenCalled();
   });
 
