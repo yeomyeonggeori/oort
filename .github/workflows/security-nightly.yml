@@ -24,7 +24,9 @@ jobs:
     timeout-minutes: 120
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        # 배포 DB(infra/rust/docker-compose.rust.yml · infra/railway/railway.json)와 같은 digest 핀(#7275).
+        # 떠다니는 :pg18 태그는 기반 OS·tzdata 판이 말없이 바뀐다. 판 올리기는 의존성 갱신 칸에서 핀 전부를 함께.
+        image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0
         env:
           POSTGRES_USER: momo
           POSTGRES_PASSWORD: momo

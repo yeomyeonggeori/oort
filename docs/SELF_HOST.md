@@ -1075,6 +1075,10 @@ new secrets). Do not try to wipe another checkout's stack with this tree's
 `--compose down -v` — a live other checkout using the same project/volume
 is refused ([two checkouts](#using-two-checkouts-at-once)).
 
+## Monitoring
+
+`GET /metrics` gives Prometheus text from the api process alone (worker numbers come from the heartbeat table each worker writes; no worker opens a port). It is off by default: set `OORT_METRICS_ENABLED=true` **and** `OORT_STATUS_TOKEN` (32+ random bytes, distinct from every other key) in the api's env — the switch without the token refuses to boot. Scrape it over the private network (the compose network, or `api.railway.internal:8080` on Railway), sending the token in the `X-Oort-Status-Token` header (Prometheus: `http_headers` in the scrape config); without it, with a wrong one, or with any `Authorization` header the answer is 401, and repeated failures from one address get 429. Every edge Caddyfile answers `/metrics` with an explicit 403, so it is never reachable from the public origin. Labels are a closed list (`service` · `kind` · `route_group` · `status_class` · `version` and the reserved `format` · `result` · `reason` · `stage`) and never carry a workspace, channel, member or address id. For log shippers, `LOG_FORMAT=json` writes one JSON object per log line (unset keeps the text format; an unreadable value keeps the text format and says so in one line); secrets are hidden the same way in both. `LOG_FORMAT` applies to the api process only (the workers keep the text format). `http_headers` in a Prometheus scrape config needs Prometheus 2.52 or newer; on an older one, put the token through a proxy that adds the header.
+
 ## When stuck
 
 | Symptom | Cause and action |

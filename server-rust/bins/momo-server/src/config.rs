@@ -3525,6 +3525,10 @@ pub fn parse_status_disabled_workers(
 #[derive(Clone)]
 pub struct StatusSettings {
     pub enabled: bool,
+    /// ADR-0234 D3 (#6857) — `OORT_METRICS_ENABLED=true` asks for `GET /metrics`. It mounts only
+    /// together with [`Self::token`] ([`Self::metrics_mounted`]); asked for without a token, the
+    /// boot is refused ([`Self::boot_error`]).
+    pub metrics_enabled: bool,
     pub token: Option<String>,
     pub cache_ttl: Duration,
     pub stale_after_seconds: i64,
@@ -3540,6 +3544,7 @@ impl Default for StatusSettings {
     fn default() -> Self {
         Self {
             enabled: false,
+            metrics_enabled: false,
             token: None,
             cache_ttl: Duration::from_secs(DEFAULT_STATUS_CACHE_SECONDS),
             stale_after_seconds: momo_db::DEFAULT_HEARTBEAT_STALE_SECS,
@@ -3556,6 +3561,7 @@ impl std::fmt::Debug for StatusSettings {
         formatter
             .debug_struct("StatusSettings")
             .field("enabled", &self.enabled)
+            .field("metrics_enabled", &self.metrics_enabled)
             .field("token_configured", &self.token.is_some())
             .field("cache_ttl", &self.cache_ttl)
             .field("stale_after_seconds", &self.stale_after_seconds)
@@ -3568,6 +3574,12 @@ impl std::fmt::Debug for StatusSettings {
 }
 
 impl StatusSettings {
+    /// `GET /metrics` is mounted only when it was asked for **and** the operator status token
+    /// exists (ADR-0234 D3 · #6857). No token, no metrics address.
+    pub fn metrics_mounted(&self) -> bool {
+        self.metrics_enabled && self.token.is_some()
+    }
+
     pub fn from_env() -> Self {
         Self::from_lookup(|name| std::env::var(name).ok())
     }
@@ -3575,6 +3587,7 @@ impl StatusSettings {
     /// Environment parse separated from process env for deterministic unit testing.
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
         let enabled = lookup("OORT_STATUS_ENABLED").is_some_and(|v| v.trim() == "true");
+        let metrics_enabled = lookup("OORT_METRICS_ENABLED").is_some_and(|v| v.trim() == "true");
         // Keep raw non-empty value so whitespace / control-byte issues are caught by `boot_error`
         // rather than silently trimmed. Empty string (compose `${OORT_STATUS_TOKEN:-}`) means unset.
         let token = lookup("OORT_STATUS_TOKEN").filter(|v| !v.is_empty());
@@ -3589,6 +3602,7 @@ impl StatusSettings {
             };
         Self {
             enabled,
+            metrics_enabled,
             token,
             version,
             disabled_workers,
@@ -3617,6 +3631,11 @@ impl StatusSettings {
     ) -> Option<&'static str> {
         if let Some(message) = self.disabled_workers_error {
             return Some(message);
+        }
+        // ADR-0234 D3 (#6857): metrics asked for without the token they open with would leave a
+        // switch that silently does nothing — refuse the boot instead.
+        if self.metrics_enabled && self.token.is_none() {
+            return Some("OORT_METRICS_ENABLED=true needs OORT_STATUS_TOKEN");
         }
         let token = self.token.as_deref()?;
         if token.len() < MIN_STATUS_TOKEN_BYTES {

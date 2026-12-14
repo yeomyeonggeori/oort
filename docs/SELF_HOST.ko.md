@@ -904,6 +904,10 @@ oort down -v
 트리의 `--compose down -v` 로 지우려고 하지 마라 — 같은 프로젝트/볼륨을 쓰는
 산 타 체크아웃이면 거절된다([두 체크아웃](#두-체크아웃을-같이-쓸-때)).
 
+## 모니터링
+
+`GET /metrics`는 api 프로세스 한 곳에서 프로메테우스 글 꼴로 지표를 낸다(워커 숫자는 각 워커가 쓰는 심장 박동 표에서 읽고, 워커는 포트를 열지 않는다). 기본은 꺼져 있다: api env에 `OORT_METRICS_ENABLED=true`와 `OORT_STATUS_TOKEN`(32바이트 이상 무작위 값, 다른 키와 모두 달라야 한다)을 **함께** 넣는다 — 토큰 없이 스위치만 켜면 기동을 거부한다. 긁기는 사설망(compose 네트워크, Railway는 `api.railway.internal:8080`)에서 `X-Oort-Status-Token` 헤더에 토큰을 실어 한다(프로메테우스는 긁기 설정의 `http_headers`). 토큰이 없거나 틀리거나 `Authorization` 헤더가 있으면 401이고, 한 주소에서 실패가 이어지면 429다. 엣지 Caddyfile 네 벌 모두 `/metrics`를 명시적 403으로 막으므로 공개 오리진에서는 열리지 않는다. 딱지는 닫힌 목록(`service` · `kind` · `route_group` · `status_class` · `version`, 자리만 잡아 둔 `format` · `result` · `reason` · `stage`)뿐이고 워크스페이스 · 채널 · 멤버 · 주소 id를 싣지 않는다. 로그 수집기를 쓰면 `LOG_FORMAT=json`으로 한 줄에 JSON 하나씩 낸다(비우면 지금의 글 꼴, 읽을 수 없는 값이면 글 꼴로 뜨고 그 사실을 한 줄로 알린다). 비밀을 가리는 규칙은 두 꼴에서 같다. `LOG_FORMAT`은 api 프로세스에만 적용된다(워커는 글 꼴 그대로). 프로메테우스 긁기 설정의 `http_headers`는 Prometheus 2.52 이상에서만 쓸 수 있으니, 더 낮은 판이면 헤더를 붙여 주는 프록시를 거친다.
+
 ## 막히면
 
 | 증상 | 원인과 조치 |
