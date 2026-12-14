@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "bbc379b712a09fc4bd469525150b1e719e8eec76ac7fd655e2ce7350a2f1e994",
+  "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "bbc379b712a09fc4bd469525150b1e719e8eec76ac7fd655e2ce7350a2f1e994",
+    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "bbc379b712a09fc4bd469525150b1e719e8eec76ac7fd655e2ce7350a2f1e994",
+    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -4225,6 +4225,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:shortcuts"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.shortcuts.title"
         }
       ],
       "details": {

@@ -3135,6 +3135,24 @@ export const catalog: MessageCatalog = {
       "value": "탐색 패널 접고 펴기"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "작성과 동작"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "탐색"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "메시지 행"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -3176,6 +3194,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "단축키 찾기"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "키보드 단축키"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -40432,6 +40456,334 @@ export const catalog: MessageCatalog = {
       "value": "구독 잔여량"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "취소, 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 키 지정"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "키를 누르세요. 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」에 지정해요. Esc로 취소해요."
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "키를 누르세요"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "변경"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "변경, 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 단축키"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "일치하는 단축키가 없어요. 이름이나 키를 다시 확인해 주세요."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "작업 공간과 터미널"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "터미널에 포커스가 있어도 앱이 받는 키예요. 바꿀 수 없고, 같은 키를 다른 항목에 지정할 수도 없어요."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱의 작업 공간과 터미널에서 쓰는 키예요. 이 브라우저에서는 동작하지 않아요."
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "메신저 안에서 쓰는 단축키와 데스크탑의 작업 공간 키예요. 바꾼 키는 이 기기에만 저장돼요. 터미널에 포커스가 있으면 터미널이 키를 먼저 가져요. 아래 키를 바꿔도 터미널로 넘어가는 키가 늘지 않아요."
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "메신저 안에서 쓰는 단축키예요. 바꾼 키는 이 브라우저에만 저장돼요. 브라우저가 먼저 받는 키(새 탭, 새로고침 등)와 입력 칸의 서식 키(굵게, 기울임)는 지정할 수 없어요. 「데스크탑 전용」 표시가 있는 키는 데스크탑 앱에서만 동작해요."
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "이미 이 항목에 지정된 키예요."
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "포커스를 옮겨 키 지정을 끝냈어요. 키는 그대로예요."
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "키 지정을 취소했어요."
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 키를 "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": "(으)로 바꿨어요."
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 서로 바꿀 수도 없으니 다른 키를 누르세요."
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 서로 바꾸거나 다른 키를 고르세요."
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " 키와 함께 누르세요. 글자만 누르면 입력과 구분되지 않아요."
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 다른 키를 누르거나 Esc로 취소하세요."
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "모든 단축키를 기본 키로 되돌렸어요."
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 키를 기본 키로 되돌렸어요."
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」에 지정할 키를 누르세요. Esc로 취소해요."
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "」과 「"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": "」의 키를 서로 바꿨어요."
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "초기화"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "모두 초기화"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "초기화, 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 단축키를 기본 키로"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "단축키 검색"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "이름이나 키로 검색"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "macOS에서는 터미널 안에서도 ⌘B로 접혀요. 이 키를 바꿔도 터미널 안의 동작은 그대로예요. 다른 플랫폼의 Ctrl+B는 터미널이 받아요."
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " 키를 누른 채 키를 누르세요. Esc로 취소해요."
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "변경됨"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "기본 키"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "데스크탑 전용 · 고정"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "고정"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 기본 키로 돌아가요."
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "서로 바꾸기"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "단축키"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -40454,6 +40806,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "없음"
+    }
+  ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "칸 닫기"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "다음 또는 이전 칸"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "방향으로 칸 이동"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "번호로 칸 이동"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "칸 목록 열기"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "새 세션"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T는 도크에 포커스가 있을 때만 돼요."
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "다음 「응답 필요」로"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "아래로 분할"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "오른쪽으로 분할"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "터미널 도크 열고 닫기"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "한글 입력 중에도 같은 자판으로 돼요."
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "전체 화면 켜고 끄기"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "도크를 본문 판 전체로 키워요."
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "칸 최대화 켜고 끄기"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "탐색 패널(목록 열) 접고 펴기"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "macOS에서만 터미널 안에서도 돼요. 다른 플랫폼의 Ctrl+B는 터미널(tmux prefix)이 가져요."
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "로컬 터미널"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "로컬 터미널은 이 기기에서 셸과 하네스를 열어요. 출력은 이 기기에만 있고 서버에 기록하지 않아요. 터미널에 포커스가 있으면 아래 표의 키만 앱이 받고, 나머지 키는 Esc를 포함해 모두 터미널로 가요."
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "이 브라우저에는 로컬 터미널이 없어요. 로컬 터미널과 아래 단축키는 oort 데스크탑 앱에서 써요."
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "터미널에서 앱이 받는 키"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "앱 테마 따르기"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "앱이 라이트면 밝게, 다크면 어둡게 그려요."
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "어둡게"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "기본이에요. 앱 테마와 상관없이 어두운 바탕에 그려요. 셸 프롬프트와 TUI 대부분이 이 바탕을 전제로 색을 골라요."
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "이 기기에만 저장돼요. 칸 테두리와 머리 줄은 앱 테마를 따라요."
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "터미널 색"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "밝게"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "앱 테마와 상관없이 밝은 바탕에 그려요. 어두운 바탕을 전제로 한 프롬프트는 덜 읽힐 수 있어요."
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 어둡게로 돌아가요."
     }
   ],
   "settings.thisMac.changed": [
@@ -48976,6 +49508,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "연결되면 보낼게요"
+    }
+  ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "볼 수 없는 대화"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "보낸 곳"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 보냈어요"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "글 보기"
     }
   ],
   "timeline.spawnHost.candidateWithReason": [

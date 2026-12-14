@@ -17,5 +17,9 @@
   "app.shortcut.primaryAction": "보내기 또는 기본 동작 실행",
   "app.shortcut.huddleToggle": "허들 시작, 참가, 나가기",
   "app.shortcut.huddleMute": "허들 마이크 끄고 켜기",
-  "app.shortcut.rowActions": "메시지 행의 이전 또는 다음 동작으로 이동"
+  "app.shortcut.rowActions": "메시지 행의 이전 또는 다음 동작으로 이동",
+  "app.shortcutHelp.title": "키보드 단축키",
+  "app.shortcutGroup.navigation": "탐색",
+  "app.shortcutGroup.actions": "작성과 동작",
+  "app.shortcutGroup.rows": "메시지 행"
 }
