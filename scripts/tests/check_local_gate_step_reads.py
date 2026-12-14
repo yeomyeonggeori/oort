@@ -792,6 +792,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "scripts/oort",
     ): "Printed only in scripts/self_host_env.sh operator guidance text",
     (
+        "self-host pg_dump operator contract",
+        "scripts/oort",
+    ): "Printed only in momo_t2_done_condition_line() inside scripts/lib/pg_dump_custom.sh; never opened or executed",
+    (
         "public edge contract (#2124)",
         "server-rust/Dockerfile",
     ): "Mentioned only in scripts/self_host_env.sh comments/guidance; not opened by test_public_edge.sh",
@@ -918,6 +922,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "PR CI track/contract wiring regression",
         "scripts/nightly_failure_issue.sh",
     ): "Workflow run: string asserted inside .github/workflows/track-push-ci.yml (notify job, #6809); script itself is not opened or executed by test_pr_ci_guardrails.sh (its behavior is covered by test_nightly_failure_issue.sh)",
+    (
+        "nightly failure issue contract (#6382)",
+        "scripts/security_pack.sh",
+    ): "Workflow run: string asserted inside .github/workflows/track-pg-nightly.yml (pg job, #7245); script itself is not opened or executed by test_nightly_failure_issue.sh (its behavior is covered by test_security_pack.sh)",
 }
 
 # Steps whose own test fixture files intentionally enumerate synthetic repo path

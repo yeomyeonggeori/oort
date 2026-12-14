@@ -1,14 +1,14 @@
-//! #6484 + #6517 (ADR-0228 D5 · 로3 · ADR-0229 R35 · R42 · R46) — role-scoped read-only
+//! #6484 + #6517 + #6562 (ADR-0228 D5 · 로3 · ADR-0229 R35 · R42 · R46) — role-scoped read-only
 //! vault status (`GET /v1/workspaces/{ws}/vault/status`) on the real Axum router
 //! against an isolated PostgreSQL 18 `momo_app` (NOBYPASSRLS) pool.
 //!
 //! | test | proves | revert that makes it red |
 //! |---|---|---|
-//! | `three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundaries` | installation rows only for installation operators; workspace rows only for workspace owners/admins (operator-only gets 0 workspace rows, admin-only gets 0 installation rows); personal rows & aliases only for self; 0 cross-workspace rows/counts; guests, suspended members, agents, dev tokens refused appropriately; `Cache-Control: no-store` on every 200 | drop `is_installation_operator` / `is_workspace_admin` / `owner_member_id = $2` / `workspace_scope` / `FullPersonSession` / `label` exclusion / `no_store` |
+//! | `three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundaries` | installation rows only for installation operators; workspace rows only for workspace owners/admins (operator-only gets 0 workspace rows, admin-only gets 0 installation rows); personal rows & aliases only for self; 0 cross-workspace rows/counts; guests, suspended members, agents, dev tokens refused appropriately; `Cache-Control: no-store` on every 200; re-runnable on the same DB without unique-fingerprint collision | drop `is_installation_operator` / `is_workspace_admin` / `owner_member_id = $2` / `workspace_scope` / `FullPersonSession` / `label` exclusion / `no_store` |
 //! | `no_data_no_permission_and_real_zero_are_distinct_on_empty_installation_and_workspace` | `no_data`, `no_permission`, and `empty` (real 0 count) appear as three distinct states; 0 `empty` rows without `source`/`checkedAtMs`; 0 `lastUsedAtMs == issuedAtMs` | collapse `no_data` into `empty`, omit `source`/`checkedAtMs`, or substitute `issuedAtMs` for `lastUsedAtMs` |
-//! | `hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_and_zero_secret_leaks` | 100 consecutive HTTP GET calls across all three roles trigger 0 `open_bearer` calls, 0 `ProviderProbe` calls, 0 write transaction IDs (`pg_snapshot_xmax`), 0 per-table DB tuple mutations (measured after server pool shutdown flushes every backend's stats), and 0 plaintext/4-char-tail/fingerprint occurrences in responses and server tracing logs (after UUID stripping) | call `decrypt_link`/`open_bearer`, dial `provider_probe`, write an audit/table row (e.g. `UPDATE token SET last_used_at = now()`), or log/echo secret, masked 4-char tail, or fingerprint |
-//! | `workspace_server_team_keys_definer_catalog_and_column_boundaries` | workspace-admin server-key lookup runs via `momo_vault_private.workspace_visible_server_team_keys()` without `app.provider_link_admin`; `PUBLIC` & non-API roles hold 0 EXECUTE; definer role `momo_vault_ref_definer` is `NOLOGIN NOSUPERUSER NOBYPASSRLS`, cannot SELECT ciphertext/mode/updated_by or disabled backups; non-admin/guest/suspended callers get `42501` | grant `PUBLIC` EXECUTE, widen `momo_vault_ref_definer` column/row grants, remove role check in function, or re-open `app.provider_link_admin` for workspace admins |
-//! | `log_tail_guard_strips_uuids_and_catches_masked_four_char_tails_in_plain_logs` | offline control: `strip_uuid_like_tokens` strips hyphenated and 32-hex UUIDs without blinding 4-char masked-tail detection on plain tracing logs | skip non-JSON tail scan in `assert_no_secrets_or_fingerprints` or corrupt UUID stripping |
+//! | `hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_and_zero_secret_leaks` | 100 consecutive HTTP GET calls across all three roles trigger 0 `open_bearer` calls, 0 `ProviderProbe` calls, 0 write transaction IDs (`pg_snapshot_xmax`), 0 per-table DB tuple mutations (measured after all other client backends and the server pool shut down and flush stats), 0 `audit_log`/`outbox` row increases, and 0 plaintext/4-char-tail/fingerprint occurrences in responses and server tracing logs (after UUID stripping). Known measurement gaps documented in function comments (#6562 AC4): one-shot XID-only writes coinciding with an autovacuum retry window, and sequence advances (`nextval`/`setval`) outside `READ ONLY` transactions | call `decrypt_link`/`open_bearer`, dial `provider_probe`, write an audit/table row (e.g. `UPDATE token SET last_used_at = now()`), or log/echo secret, masked 4-char tail, or fingerprint |
+//! | `workspace_server_team_keys_definer_catalog_and_column_boundaries` | workspace-admin server-key lookup runs via `momo_vault_private.workspace_visible_server_team_keys()` without `app.provider_link_admin`; `PUBLIC` & non-API roles hold 0 EXECUTE; definer role `momo_vault_ref_definer` is `NOLOGIN NOSUPERUSER NOBYPASSRLS`, cannot SELECT ciphertext/mode/updated_by or disabled backups; DB function itself returns redacted `base_url` (`scheme://host[:port][path]` with userinfo/query/fragment stripped, #6562 AC2); non-admin/guest/suspended callers get `42501` | grant `PUBLIC` EXECUTE, widen `momo_vault_ref_definer` column/row grants, remove role check in function, return raw `base_url` with userinfo/query/fragment from DB function, or re-open `app.provider_link_admin` for workspace admins |
+//! | `log_tail_guard_strips_uuids_and_catches_masked_four_char_tails_in_plain_logs` | offline control: `strip_uuid_like_tokens` strips prefixed hyphenated (`legacy_personal:<uuid>`, `server_config:backup:<uuid>`, `installation:backup:<uuid>`) and 32-hex UUIDs without blinding 4-char masked-tail detection on plain tracing logs or JSON values | skip non-JSON tail scan in `assert_no_secrets_or_fingerprints` or corrupt UUID stripping |
 //! | `table_write_diff_reports_per_table_and_per_kind_deltas` | offline control: per-table write diffing names every mutated `schema.table` and its `ins`/`upd`/`del` deltas while ignoring unchanged tables | drop per-table diffing or omit table names / write kinds from failure output |
 
 use std::collections::BTreeMap;
@@ -46,11 +46,20 @@ const MASTER_KEY: &str = "vault-status-pg-conformance-master-6484";
 const PRIMARY_SECRET: &str = "sk-live-vault6484-primary-aaaa1111k9z2m7x4";
 const BACKUP_SECRET: &str = "sk-live-vault6484-backup-cccc3333p3w6q8v1";
 const ENV_SECRET: &str = "sk-live-vault6484-env-eeee5555r5n9t2y7";
-const ALICE_KEY_SECRET: &str = "sk-live-vault6484-alice-1111aaaah4j8k6n3";
-const BOB_KEY_SECRET: &str = "sk-live-vault6484-bob-3333ccccw9p2x5v8";
-const CAROL_KEY_SECRET: &str = "sk-live-vault6484-carol-5555eeeez7q4m9y2";
-// 살아 있는 개인 키의 지문은 설치 전체에서 하나뿐이라(유일 제약), 시험마다 다른 비밀을 쓴다.
-const DAVE_KEY_SECRET: &str = "sk-live-vault6484-dave-7777ffffn3t8r6w5";
+// 살아 있는 개인 키의 지문은 설치 전체에서 하나뿐이라(유일 제약 `personal_provider_link_fp_active_uk`),
+// 같은 DB에서 시험을 다시 돌려도 준비 자료가 겹치지 않게 매 실행마다 고유 UUID를 섞되 끝 8글자·4글자
+// 꼬리 센티널은 유지한다(#6562).
+const ALICE_KEY_TAIL8: &str = "h4j8k6n3";
+const BOB_KEY_TAIL8: &str = "w9p2x5v8";
+const CAROL_KEY_TAIL8: &str = "z7q4m9y2";
+const DAVE_KEY_TAIL8: &str = "n3t8r6w5";
+
+fn unique_personal_secret(tag: &str, tail8: &str) -> String {
+    format!(
+        "sk-live-vault6484-{tag}-{}-{tail8}",
+        Uuid::new_v4().simple()
+    )
+}
 
 const KEY_TAILS: [&str; 7] = ["m7x4", "q8v1", "t2y7", "k6n3", "x5v8", "m9y2", "r6w5"];
 
@@ -313,6 +322,34 @@ async fn wait_backends_gone(observer: &PgPool, app_name: &str, timeout: Duration
         assert!(
             Instant::now() < deadline,
             "timed out waiting for PostgreSQL backends `{app_name}` to exit and flush stats (still active: {active})"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Wait until every other client backend on this database (e.g. a previous test's
+/// closing `su`/`app` pool or the just-closed `setup_su` pool) disappears from
+/// `pg_stat_activity`, ensuring all prior backends have completed `pgstat_shutdown_hook`
+/// before we capture the read-window baseline (#6562).
+async fn wait_other_client_backends_gone(observer: &PgPool, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let active: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint \
+               FROM pg_stat_activity \
+              WHERE datname = current_database() \
+                AND pid <> pg_backend_pid() \
+                AND backend_type = 'client backend'",
+        )
+        .fetch_one(observer)
+        .await
+        .expect("query other client backends in pg_stat_activity");
+        if active == 0 {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for other PostgreSQL client backends to exit and flush stats (still active: {active})"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -669,31 +706,31 @@ fn assert_no_key_tail_hints(value: &serde_json::Value) {
     }
 }
 
-fn assert_no_secrets_or_fingerprints(raw: &str, fingerprints: &[String]) {
+fn assert_no_secrets_or_fingerprints(raw: &str, extra_secrets: &[String], fingerprints: &[String]) {
     for secret in [
         MASTER_KEY,
         PRIMARY_SECRET,
         BACKUP_SECRET,
         ENV_SECRET,
-        ALICE_KEY_SECRET,
-        BOB_KEY_SECRET,
-        CAROL_KEY_SECRET,
-        DAVE_KEY_SECRET,
         // 비밀의 끝 여덟 글자. 날 문자열 전체에서 찾아도 우연히 맞을 일이 없는 길이다.
         "k9z2m7x4",
         "p3w6q8v1",
         "r5n9t2y7",
-        "h4j8k6n3",
-        "w9p2x5v8",
-        "z7q4m9y2",
-        "n3t8r6w5",
+        ALICE_KEY_TAIL8,
+        BOB_KEY_TAIL8,
+        CAROL_KEY_TAIL8,
+        DAVE_KEY_TAIL8,
     ] {
+        assert!(!raw.contains(secret), "secret needle `{secret}` leaked");
+    }
+    for secret in extra_secrets {
+        assert!(!secret.is_empty(), "extra secret needle must be non-empty");
         assert!(!raw.contains(secret), "secret needle `{secret}` leaked");
     }
     for fp in fingerprints {
         assert!(!raw.contains(fp), "fingerprint `{fp}` leaked");
     }
-    // 끝 네 글자(가린 꼬리 힌트)는 JSON 문자열 값뿐 아니라 일반 서버 로그에도 UUID 꼴을 지운 뒤 대조한다(#6517).
+    // 끝 네 글자(가린 꼬리 힌트)는 JSON 문자열 값뿐 아니라 일반 서버 로그에도 UUID 꼴을 지운 뒤 대조한다(#6517, #6562).
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) {
         assert_no_key_tail_hints(&value);
     } else {
@@ -821,6 +858,9 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     .await
     .expect("insert provider_link_chain");
 
+    let alice_secret = unique_personal_secret("alice", ALICE_KEY_TAIL8);
+    let bob_secret = unique_personal_secret("bob", BOB_KEY_TAIL8);
+    let carol_secret = unique_personal_secret("carol", CAROL_KEY_TAIL8);
     let (_, fp_alice) = insert_personal_key(
         &su,
         SeedPersonalKey {
@@ -829,7 +869,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
             issued_by: combined_owner,
             format: "openai",
             base_url: "https://api.openai.com/v1",
-            secret: ALICE_KEY_SECRET,
+            secret: &alice_secret,
             label: Some(ALICE_ALIAS),
             revoked: false,
         },
@@ -843,7 +883,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
             issued_by: combined_owner,
             format: "anthropic",
             base_url: "https://api.anthropic.com/v1",
-            secret: BOB_KEY_SECRET,
+            secret: &bob_secret,
             label: Some(BOB_ALIAS),
             revoked: true,
         },
@@ -858,12 +898,13 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
             issued_by: ws2_owner,
             format: "openai",
             base_url: &ws2_base_url,
-            secret: CAROL_KEY_SECRET,
+            secret: &carol_secret,
             label: Some(CAROL_WS2_ALIAS),
             revoked: false,
         },
     )
     .await;
+    let extra_secrets = vec![alice_secret, bob_secret, carol_secret];
     let fingerprints = vec![fp_alice, fp_bob, fp_carol];
 
     let probe = Arc::new(CountingProbe {
@@ -920,7 +961,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     assert!(!op_raw.contains(BOB_ALIAS));
     assert!(!op_raw.contains(CAROL_WS2_ALIAS));
     assert!(!op_raw.contains(WS2_ENDPOINT));
-    assert_no_secrets_or_fingerprints(&op_raw, &fingerprints);
+    assert_no_secrets_or_fingerprints(&op_raw, &extra_secrets, &fingerprints);
 
     // 2. Workspace Admin ONLY: installation = 0 rows, workspace OK (no personal aliases, no disabled backups, no WS2).
     let (st, adm_json, adm_raw) = get_vault_status(&http, &base, ws1, &ws1_admin_jwt).await;
@@ -966,7 +1007,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     assert!(!adm_raw.contains(BOB_ALIAS));
     assert!(!adm_raw.contains(CAROL_WS2_ALIAS));
     assert!(!adm_raw.contains(WS2_ENDPOINT));
-    assert_no_secrets_or_fingerprints(&adm_raw, &fingerprints);
+    assert_no_secrets_or_fingerprints(&adm_raw, &extra_secrets, &fingerprints);
 
     // 3. Combined operator + owner: gets BOTH installation AND workspace, still 0 personal aliases of others & 0 WS2.
     let (st, comb_json, comb_raw) = get_vault_status(&http, &base, ws1, &combined_jwt).await;
@@ -978,7 +1019,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     assert!(!comb_raw.contains(BOB_ALIAS));
     assert!(!comb_raw.contains(CAROL_WS2_ALIAS));
     assert!(!comb_raw.contains(WS2_ENDPOINT));
-    assert_no_secrets_or_fingerprints(&comb_raw, &fingerprints);
+    assert_no_secrets_or_fingerprints(&comb_raw, &extra_secrets, &fingerprints);
 
     // 4. Member Alice: installation = no_permission (0 rows), workspace = no_permission (0 rows),
     //    personal = Alice's active key ONLY (with Alice's alias and lastUsedAtMs == null).
@@ -1005,7 +1046,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     assert!(!alice_raw.contains(BOB_ALIAS));
     assert!(!alice_raw.contains(CAROL_WS2_ALIAS));
     assert!(!alice_raw.contains(WS2_ENDPOINT));
-    assert_no_secrets_or_fingerprints(&alice_raw, &fingerprints);
+    assert_no_secrets_or_fingerprints(&alice_raw, &extra_secrets, &fingerprints);
 
     // 5. Member Bob: sees only Bob's revoked key with Bob's alias.
     let (st, bob_json, bob_raw) = get_vault_status(&http, &base, ws1, &bob_jwt).await;
@@ -1016,7 +1057,7 @@ async fn three_roles_and_two_workspaces_enforce_strict_scope_and_tenant_boundari
     assert_eq!(bob_item["status"], "revoked");
     assert!(bob_item["lastUsedAtMs"].is_null());
     assert!(!bob_raw.contains(ALICE_ALIAS));
-    assert_no_secrets_or_fingerprints(&bob_raw, &fingerprints);
+    assert_no_secrets_or_fingerprints(&bob_raw, &extra_secrets, &fingerprints);
 
     // 6. Guest (even with platform:read): NEVER gets installation or workspace rows.
     let (st, guest_json, guest_raw) = get_vault_status(&http, &base, ws1, &guest_jwt).await;
@@ -1201,6 +1242,7 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
     .execute(&setup_su)
     .await
     .expect("provider_link");
+    let dave_secret = unique_personal_secret("dave", DAVE_KEY_TAIL8);
     let (_, fp) = insert_personal_key(
         &setup_su,
         SeedPersonalKey {
@@ -1209,19 +1251,23 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
             issued_by: owner,
             format: "openai",
             base_url: "https://api.openai.com/v1",
-            secret: DAVE_KEY_SECRET,
+            secret: &dave_secret,
             label: Some(ALICE_ALIAS),
             revoked: false,
         },
     )
     .await;
+    let extra_secrets = vec![dave_secret];
     setup_su.close().await;
 
     // Dedicated single-connection read-only observer pool for snapshots and
-    // backend exit polling.
+    // backend exit polling. Wait for BOTH `setup_su` and any prior test's closing
+    // client backends to leave `pg_stat_activity` so no delayed stat flush from
+    // another connection can land inside the read window (#6562).
     let observer_app_name = format!("vault_obs_{}", Uuid::new_v4().simple());
     let observer = named_superuser_pool(1, &observer_app_name).await;
     wait_backends_gone(&observer, &setup_app_name, Duration::from_secs(5)).await;
+    wait_other_client_backends_gone(&observer, Duration::from_secs(5)).await;
 
     let probe = Arc::new(CountingProbe {
         calls: AtomicUsize::new(0),
@@ -1234,7 +1280,8 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
         .finish();
     let _log_guard = tracing::subscriber::set_default(subscriber);
 
-    // Measure zero DB writes via two independent, flush-independent checks:
+    // Measure zero DB writes via two independent, flush-independent checks plus
+    // exact row-count checks (`audit_log`, `outbox`):
     //   1. `pg_snapshot_xmax(pg_current_snapshot())` delta across the 100 reads
     //      (catches any write transaction across any connection immediately,
     //      including rolled-back writes or row locks).
@@ -1249,6 +1296,21 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
     // only if user-table diffs are 0 AND an autovacuum/autoanalyze worker ran
     // during the window, wait for it to finish and re-run the measurement
     // window (bounded to 3 attempts).
+    //
+    // Remaining measurement gaps documented honestly (#6562 AC4, see also
+    // `docs/runbooks/development-validation.md` and `docs/security/README.ko.md`):
+    //   * One-shot XID-only writes: if an operation allocates an XID without
+    //     modifying any user table tuple (e.g. a one-time row lock or empty
+    //     write tx) ONLY on attempt 0 AND autovacuum happens to overlap attempt 0,
+    //     the retry window could observe `xid_delta == 0` and miss that one-shot
+    //     event.
+    //   * Sequence advances (`nextval` / `setval`): PostgreSQL sequence advances
+    //     are non-transactional — they neither allocate an XID nor increment
+    //     `pg_stat_user_tables` tuple write counters. Inside `vault_status::get`
+    //     both transactions run `SET TRANSACTION ... READ ONLY`, so PostgreSQL
+    //     refuses `nextval`/`setval` with SQLSTATE `25006`; however, a sequence
+    //     advance placed in a non-`READ ONLY` middleware transaction ahead of the
+    //     handler would not be caught by this check alone.
     const MAX_XID_ATTEMPTS: usize = 3;
     let tokens = [&owner_jwt, &admin_jwt, &member_jwt];
     let mut measured_clean_xid = false;
@@ -1291,7 +1353,7 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
             let (st, json, raw) = get_vault_status(&http, &base, ws, token).await;
             assert_eq!(st, 200, "iteration {i}: {raw}");
             assert_state_and_provenance_invariants(&json);
-            assert_no_secrets_or_fingerprints(&raw, std::slice::from_ref(&fp));
+            assert_no_secrets_or_fingerprints(&raw, &extra_secrets, std::slice::from_ref(&fp));
         }
 
         let opens_after = open_bearer_call_count();
@@ -1368,14 +1430,18 @@ async fn hundred_http_reads_perform_zero_decryptions_zero_http_zero_db_writes_an
     );
 
     let logs = String::from_utf8_lossy(&log_buf.lock().expect("log lock")).to_string();
-    assert_no_secrets_or_fingerprints(&logs, std::slice::from_ref(&fp));
+    assert_no_secrets_or_fingerprints(&logs, &extra_secrets, std::slice::from_ref(&fp));
 
     // Self-control: proving that appending a masked 4-char tail line to `logs`
     // immediately turns this log check red.
     let poisoned_logs = format!("{logs}\n2026-12-07T00:00:00Z INFO vault_status tail=****r6w5\n");
     assert!(
         std::panic::catch_unwind(|| {
-            assert_no_secrets_or_fingerprints(&poisoned_logs, std::slice::from_ref(&fp));
+            assert_no_secrets_or_fingerprints(
+                &poisoned_logs,
+                &extra_secrets,
+                std::slice::from_ref(&fp),
+            );
         })
         .is_err(),
         "poisoned log containing masked 4-char tail `r6w5` must fail the check"
@@ -1583,11 +1649,14 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
         .await
         .expect("suspend admin");
 
+    // Seed URLs containing userinfo, port, query, and fragment (#6562 AC2) so we can
+    // prove `momo_vault_private.workspace_visible_server_team_keys()` strips them inside
+    // PostgreSQL itself before returning `base_url`.
     let sealed_primary = seal_bearer(PRIMARY_SECRET, MASTER_KEY).expect("seal primary");
     let sealed_backup = seal_bearer(BACKUP_SECRET, MASTER_KEY).expect("seal backup");
     sqlx::query(
         "INSERT INTO provider_link(id, base_url, bearer_ciphertext, mode, updated_by) \
-         VALUES(true, 'https://api.openai.com/v1', $1, 'external-hermes', $2)",
+         VALUES(true, 'https://user:db-primary-secret@api.openai.com:8443/v1?api_key=db-primary-query#db-primary-frag', $1, 'external-hermes', $2)",
     )
     .bind(&sealed_primary)
     .bind(owner)
@@ -1596,8 +1665,12 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
     .expect("seed provider_link");
     sqlx::query(
         "INSERT INTO provider_link_chain(position, base_url, bearer_ciphertext, mode, enabled, updated_by) \
-         VALUES (1, 'https://api.anthropic.com/v1', $1, 'external-hermes', true, $2), \
-                (2, $3, $4, 'external-hermes', false, $2)",
+         VALUES (1, 'https://backup-user:db-backup-secret@api.anthropic.com/v1?token=db-backup-query#db-backup-frag', $1, 'external-hermes', true, $2), \
+                (2, $3, $4, 'external-hermes', false, $2), \
+                (3, 'https://ipv6-user:db-ipv6-secret@[::1]:8443/v1?k=db-ipv6-query#db-ipv6-frag', $1, 'external-hermes', true, $2), \
+                (4, 'https://api.example.com/v1 db-space-secret', $1, 'external-hermes', true, $2), \
+                (5, 'https://db-pct-secret%3Aevil.example.com/v1', $1, 'external-hermes', true, $2), \
+                (6, 'https://[db-not-ipv6-secret]/v1', $1, 'external-hermes', true, $2)",
     )
     .bind(&sealed_backup)
     .bind(owner)
@@ -1629,7 +1702,7 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
             "SELECT id, position, base_url FROM public.provider_link_chain"
         )
         .await,
-        Ok(1),
+        Ok(5),
         "momo_vault_ref_definer RLS policy must expose only enabled=true backup rows"
     );
 
@@ -1710,18 +1783,90 @@ async fn workspace_server_team_keys_definer_catalog_and_column_boundaries() {
             "without app.provider_link_admin, direct SELECT on provider_link returns 0 rows"
         );
 
+        // #6562 AC2: verify raw SQL output of `momo_vault_private.workspace_visible_server_team_keys()`
+        // directly (BEFORE Rust's `redacted_endpoint_label` runs) so userinfo, query, and
+        // fragment are guaranteed stripped inside PostgreSQL itself.
+        let raw_db_rows: Vec<(String, i32, String)> = sqlx::query_as(
+            "SELECT entry_kind, hop_position, base_url \
+               FROM momo_vault_private.workspace_visible_server_team_keys()",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .expect("direct SQL read from workspace_visible_server_team_keys");
+        assert_eq!(
+            raw_db_rows,
+            vec![
+                (
+                    "primary".to_string(),
+                    0,
+                    "https://api.openai.com:8443/v1".to_string(),
+                ),
+                (
+                    "backup".to_string(),
+                    1,
+                    "https://api.anthropic.com/v1".to_string(),
+                ),
+                (
+                    "backup".to_string(),
+                    3,
+                    "https://[::1]:8443/v1".to_string(),
+                ),
+                // Malformed addresses close to 'invalid url' inside PostgreSQL (#6562 review r1):
+                // inner whitespace + token, '%' in a plain host, non-IPv6 text in brackets.
+                ("backup".to_string(), 4, "invalid url".to_string()),
+                ("backup".to_string(), 5, "invalid url".to_string()),
+                ("backup".to_string(), 6, "invalid url".to_string()),
+            ],
+            "DB function must return scheme://host[:port][path] only (userinfo/query/fragment stripped in DB)"
+        );
+        for (_, _, db_url) in &raw_db_rows {
+            for forbidden in [
+                "@",
+                "?",
+                "#",
+                "db-primary-secret",
+                "db-primary-query",
+                "db-primary-frag",
+                "db-backup-secret",
+                "db-backup-query",
+                "db-backup-frag",
+                "db-ipv6-secret",
+                "db-ipv6-query",
+                "db-ipv6-frag",
+                "db-space-secret",
+                "db-pct-secret",
+                "db-not-ipv6-secret",
+            ] {
+                assert!(
+                    !db_url.contains(forbidden),
+                    "DB function output `{db_url}` must not contain `{forbidden}`"
+                );
+            }
+        }
+
         let keys = read_workspace_visible_server_team_keys_in_tx(&mut tx)
             .await
             .expect("active workspace admin reads visible server team keys");
         assert_eq!(
-            keys.primary.as_ref().map(|p| p.endpoint_label.as_str()),
-            Some("https://api.openai.com/v1")
+            keys.primary().map(|p| p.endpoint_label.as_str()),
+            Some("https://api.openai.com:8443/v1")
         );
-        assert_eq!(keys.enabled_backups.len(), 1);
+        assert_eq!(keys.enabled_backups().len(), 5);
         assert_eq!(
-            keys.enabled_backups[0].endpoint_label,
+            keys.enabled_backups()[0].endpoint_label,
             "https://api.anthropic.com/v1"
         );
+        assert_eq!(
+            keys.enabled_backups()[1].endpoint_label,
+            "https://[::1]:8443/v1"
+        );
+        for malformed in &keys.enabled_backups()[2..] {
+            assert!(
+                !malformed.endpoint_label.contains("secret"),
+                "malformed backup address must not echo its content: {}",
+                malformed.endpoint_label
+            );
+        }
         tx.commit().await.expect("commit pos tx");
     }
 
@@ -1773,7 +1918,7 @@ fn log_tail_guard_strips_uuids_and_catches_masked_four_char_tails_in_plain_logs(
         "compact 32-hex UUID stripped: {scrubbed}"
     );
     assert_no_key_tail_hints_in_text(clean_log, &["2222", "8888"], "clean log with UUIDs");
-    assert_no_secrets_or_fingerprints(clean_log, &[]);
+    assert_no_secrets_or_fingerprints(clean_log, &[], &[]);
 
     // 2. A 64-char SHA-256 fingerprint is NOT stripped as a 32-hex UUID.
     let fp = "a".repeat(64);
@@ -1795,18 +1940,51 @@ fn log_tail_guard_strips_uuids_and_catches_masked_four_char_tails_in_plain_logs(
     });
     let captured = String::from_utf8_lossy(&log_buf.lock().expect("log lock")).to_string();
     assert!(
-        std::panic::catch_unwind(|| assert_no_secrets_or_fingerprints(&captured, &[])).is_err(),
+        std::panic::catch_unwind(|| assert_no_secrets_or_fingerprints(&captured, &[], &[]))
+            .is_err(),
         "plain tracing log containing masked 4-char tail `r6w5` must fail loudly"
     );
 
-    // 4. JSON string containing a UUID prefix (`legacy_personal:<uuid>`) strips only the UUID,
-    //    and still catches a 4-char tail outside the UUID.
+    // 4. Prefixed UUIDs in JSON keyRef strings (`legacy_personal:<uuid>`,
+    //    `server_config:backup:<uuid>`, `installation:backup:<uuid>`) strip the UUID
+    //    so coincidental 4-hex matches inside the UUID never flake, while a 4-char tail
+    //    outside the UUID still fails loudly (#6562).
+    for prefixed_ref in [
+        "legacy_personal:550e8400-e29b-41d4-a716-446655442222",
+        "server_config:backup:deadbeef-1111-2222-3333-444455556666",
+        "installation:backup:abcdef01-2345-6789-abcd-ef0123454444",
+    ] {
+        let stripped = strip_uuid_like_tokens(prefixed_ref);
+        assert!(
+            stripped.ends_with(":<uuid>"),
+            "prefixed UUID `{prefixed_ref}` must strip to `<prefix>:<uuid>`, got `{stripped}`"
+        );
+        assert_no_key_tail_hints_in_text(
+            prefixed_ref,
+            &["2222", "4444", "beef"],
+            "prefixed UUID keyRef",
+        );
+    }
     let clean_json = r#"{"keyRef":"legacy_personal:550e8400-e29b-41d4-a716-446655442222"}"#;
-    assert_no_secrets_or_fingerprints(clean_json, &[]);
+    assert_no_secrets_or_fingerprints(clean_json, &[], &[]);
     let leaked_json = r#"{"endpointLabel":"https://api.openai.com/****m7x4"}"#;
     assert!(
-        std::panic::catch_unwind(|| assert_no_secrets_or_fingerprints(leaked_json, &[])).is_err(),
+        std::panic::catch_unwind(|| assert_no_secrets_or_fingerprints(leaked_json, &[], &[]))
+            .is_err(),
         "JSON string containing masked 4-char tail `m7x4` must fail loudly"
+    );
+    let leaked_hex_outside_uuid =
+        "legacy_personal:550e8400-e29b-41d4-a716-446655442222 tail=****beef";
+    assert!(
+        std::panic::catch_unwind(|| {
+            assert_no_key_tail_hints_in_text(
+                leaked_hex_outside_uuid,
+                &["beef"],
+                "hex tail outside prefixed UUID",
+            );
+        })
+        .is_err(),
+        "4-char hex tail outside prefixed UUID must still fail loudly"
     );
 }
 

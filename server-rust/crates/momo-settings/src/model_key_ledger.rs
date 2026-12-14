@@ -41,7 +41,8 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::model_key_policy::{
-    BudgetWindowState, CandidateDecisionDetail, KeyCandidate, KeyLimitVerdict, ModelKeyStopReason,
+    is_blocked_by_unknown_reservation, BudgetWindowState, CandidateDecisionDetail, KeyCandidate,
+    KeyLimitVerdict, ModelKeyStopReason,
 };
 
 /// 1 USD in integer micro-USD (ADR-0147 「정해진 것」).
@@ -654,10 +655,28 @@ impl ReserveOutcome {
         }
     }
 
-    /// Translate the DB/pure reserve outcome into the three-way pre-call verdict.
-    pub fn verdict(self) -> KeyLimitVerdict {
+    /// Translate the DB/pure reserve outcome together with the persisted attempt status (if any)
+    /// into the pre-call verdict.
+    ///
+    /// An [`Self::IdempotentReplay`] NEVER yields [`KeyLimitVerdict::Fits`] (especially for
+    /// already-finished `settled` / `released` or `unknown` attempts): only a fresh
+    /// [`Self::Reserved`] holds the single transmit right (ADR-0147 증보 D2 #1, #6592).
+    pub fn verdict_with_status(self, attempt_status: Option<AttemptStatus>) -> KeyLimitVerdict {
         match self {
-            Self::Reserved | Self::IdempotentReplay => KeyLimitVerdict::Fits,
+            Self::Reserved => KeyLimitVerdict::Fits,
+            Self::IdempotentReplay => {
+                let reason = match attempt_status {
+                    Some(AttemptStatus::Reserved) => ModelKeyStopReason::ActiveReservationHeld,
+                    Some(AttemptStatus::Unknown) => ModelKeyStopReason::Unknown,
+                    Some(AttemptStatus::Settled | AttemptStatus::Released) | None => {
+                        ModelKeyStopReason::PermissionDenied
+                    }
+                };
+                KeyLimitVerdict::Stop {
+                    reason,
+                    detail: CandidateDecisionDetail::IdempotentReplayNoTransmitRight,
+                }
+            }
             Self::SkipKeyLimitExhausted => KeyLimitVerdict::SkipKeyOnly {
                 reason: ModelKeyStopReason::KeyLimitReached,
                 detail: CandidateDecisionDetail::KeyLimitExhausted,
@@ -687,9 +706,23 @@ impl ReserveOutcome {
         }
     }
 
-    /// `true` iff a reservation succeeded (newly created or idempotent replay).
+    /// Translate the DB/pure reserve outcome into the pre-call verdict without status context.
+    /// Replays never yield [`KeyLimitVerdict::Fits`]; prefer [`ReserveAttemptResult::verdict`] or
+    /// [`ReserveAttemptResult::transmit_right`] when an attempt status is available.
+    pub fn verdict(self) -> KeyLimitVerdict {
+        self.verdict_with_status(None)
+    }
+
+    /// `true` iff this call freshly created a reservation and holds the single outbound transmit
+    /// right (`IdempotentReplay` never grants a new transmit right).
+    pub fn has_transmit_right(self) -> bool {
+        matches!(self, Self::Reserved)
+    }
+
+    /// `true` iff this call freshly created a reservation (replays return `false` so finished or
+    /// duplicate requests are never mistaken for a fresh transmit grant).
     pub fn is_reserved(self) -> bool {
-        matches!(self, Self::Reserved | Self::IdempotentReplay)
+        self.has_transmit_right()
     }
 
     /// `true` iff the caller may advance to inspect the next candidate key.
@@ -699,6 +732,19 @@ impl ReserveOutcome {
             Self::SkipKeyLimitExhausted | Self::SkipRequestExceedsRemaining
         )
     }
+}
+
+/// Transmission authority decision derived from a [`ReserveAttemptResult`] (#6592).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReserveTransmitRight {
+    /// Freshly created reservation (`Reserved` + `AttemptStatus::Reserved`): caller owns the
+    /// single outbound transmit right.
+    Granted,
+    /// Idempotent replay of an existing attempt: carries its persisted status, grants zero
+    /// transmit right (`settled`, `released`, `unknown`, or in-flight `reserved`).
+    ReplayNoTransmitRight { existing_status: AttemptStatus },
+    /// Pre-call limit/ceiling check rejected the reservation (skip key or stop).
+    Denied(KeyLimitVerdict),
 }
 
 pub mod unknown;
@@ -795,7 +841,13 @@ pub fn evaluate_pre_call_reserve(
             + i128::from(input.unknown_reserved_micro_usd)
             + request_128;
         if total_with_holds > limit_128 {
-            let outcome = if input.unknown_reserved_micro_usd > 0 {
+            let outcome = if is_blocked_by_unknown_reservation(
+                limit,
+                input.confirmed_spent_micro_usd,
+                input.active_reserved_micro_usd,
+                input.unknown_reserved_micro_usd,
+                request_max,
+            ) {
                 ReserveOutcome::StopBlockedByUnknownReservation
             } else {
                 ReserveOutcome::StopBlockedByActiveReservation
@@ -836,6 +888,9 @@ pub struct ReserveAttemptRequest {
 pub struct ReserveAttemptResult {
     pub outcome: ReserveOutcome,
     pub attempt_id: Option<Uuid>,
+    /// Persisted `model_key_attempt.status` for newly created (`Reserved`) or replayed
+    /// (`IdempotentReplay`) attempts; `None` when no attempt was created.
+    pub attempt_status: Option<AttemptStatus>,
     pub cost_state: AttemptCostState,
     pub pricing_version: Option<String>,
     pub period_tz: String,
@@ -851,7 +906,32 @@ pub struct ReserveAttemptResult {
 
 impl ReserveAttemptResult {
     pub fn verdict(&self) -> KeyLimitVerdict {
-        self.outcome.verdict()
+        self.outcome.verdict_with_status(self.attempt_status)
+    }
+
+    /// `true` iff this call freshly created a `reserved` attempt and therefore holds the single
+    /// outbound transmit right. Any replay (`settled`, `released`, `unknown`, or in-flight
+    /// `reserved`) returns `false`.
+    pub fn has_transmit_right(&self) -> bool {
+        self.outcome == ReserveOutcome::Reserved
+            && self.attempt_status == Some(AttemptStatus::Reserved)
+    }
+
+    /// Explicit transmit-right decision separating fresh grants, idempotent replays (with their
+    /// persisted attempt status), and pre-call denials.
+    pub fn transmit_right(&self) -> ReserveTransmitRight {
+        match self.outcome {
+            ReserveOutcome::Reserved if self.attempt_status == Some(AttemptStatus::Reserved) => {
+                ReserveTransmitRight::Granted
+            }
+            ReserveOutcome::IdempotentReplay => match self.attempt_status {
+                Some(existing_status) => {
+                    ReserveTransmitRight::ReplayNoTransmitRight { existing_status }
+                }
+                None => ReserveTransmitRight::Denied(self.verdict()),
+            },
+            _ => ReserveTransmitRight::Denied(self.verdict()),
+        }
     }
 }
 
@@ -1402,7 +1482,7 @@ pub async fn reserve_model_key_attempt_in_worker_tx(
                 period_tz, period_start, period_end, \
                 optional_limit_micro_usd, max_reserved_micro_usd, \
                 confirmed_spent_micro_usd, active_reserved_micro_usd, \
-                unknown_reserved_micro_usd, next_candidate_allowed \
+                unknown_reserved_micro_usd, next_candidate_allowed, attempt_status \
            FROM model_key_ledger_reserve(\
              $1, $2, $3, $4, $5, $6, $7, $8, $9, \
              $10, $11, $12, $13, $14, $15, $16, \
@@ -1445,10 +1525,31 @@ pub async fn reserve_model_key_attempt_in_worker_tx(
             format!("unknown cost_state: {cost_raw}").into(),
         ))
     })?;
+    let status_raw: Option<String> = row.try_get("attempt_status")?;
+    let attempt_status = status_raw
+        .as_deref()
+        .map(|raw| {
+            AttemptStatus::parse(raw).ok_or_else(|| {
+                DbError::Sqlx(sqlx::Error::Decode(
+                    format!("unknown attempt_status: {raw}").into(),
+                ))
+            })
+        })
+        .transpose()?;
+    if matches!(
+        outcome,
+        ReserveOutcome::Reserved | ReserveOutcome::IdempotentReplay
+    ) && attempt_status.is_none()
+    {
+        return Err(DbError::Sqlx(sqlx::Error::Decode(
+            format!("reserve outcome `{outcome_raw}` missing attempt_status").into(),
+        )));
+    }
 
     Ok(ReserveAttemptResult {
         outcome,
         attempt_id: row.try_get("attempt_id")?,
+        attempt_status,
         cost_state,
         pricing_version: row.try_get("pricing_version")?,
         period_tz: row.try_get("period_tz")?,
@@ -2487,6 +2588,295 @@ mod tests {
             workspace_cap: None,
         });
         assert_eq!(next_outcome, ReserveOutcome::SkipKeyLimitExhausted);
+    }
+
+    /// #6592 AC1: idempotent replay carries existing attempt status and NEVER grants a fresh
+    /// transmit right or `KeyLimitVerdict::Fits` (especially for finished `settled`/`released`
+    /// and `unknown` attempts). Only a fresh `Reserved` result holds the transmit right.
+    #[test]
+    fn replay_carries_existing_status_and_denies_transmit_right_for_finished_attempts() {
+        let start = at_rfc3339("2026-12-01T00:00:00Z");
+        let end = at_rfc3339("2027-01-01T00:00:00Z");
+        let make_res = |outcome, attempt_status| ReserveAttemptResult {
+            outcome,
+            attempt_id: Some(Uuid::from_u128(0xdead_beef)),
+            attempt_status,
+            cost_state: AttemptCostState::Priced,
+            pricing_version: Some("model_pricing:test@1".to_string()),
+            period_tz: "UTC".to_string(),
+            period_start: start,
+            period_end: end,
+            optional_limit_micro_usd: Some(10 * USD),
+            max_reserved_micro_usd: Some(2 * USD),
+            confirmed_spent_micro_usd: 0,
+            active_reserved_micro_usd: 2 * USD,
+            unknown_reserved_micro_usd: 0,
+            next_candidate_allowed: false,
+        };
+
+        // Positive control: fresh reservation holds transmit right and Fits.
+        let fresh = make_res(ReserveOutcome::Reserved, Some(AttemptStatus::Reserved));
+        assert!(fresh.has_transmit_right());
+        assert!(fresh.outcome.has_transmit_right());
+        assert!(fresh.outcome.is_reserved());
+        assert_eq!(fresh.verdict(), KeyLimitVerdict::Fits);
+        assert_eq!(fresh.transmit_right(), ReserveTransmitRight::Granted);
+
+        // Negative controls: replay of every status carries that status, NEVER returns Fits,
+        // NEVER grants transmit right, and NEVER opens the next candidate.
+        assert!(!ReserveOutcome::IdempotentReplay.has_transmit_right());
+        assert!(!ReserveOutcome::IdempotentReplay.is_reserved());
+        assert_ne!(
+            ReserveOutcome::IdempotentReplay.verdict(),
+            KeyLimitVerdict::Fits
+        );
+
+        for (status, expected_reason) in [
+            (AttemptStatus::Settled, ModelKeyStopReason::PermissionDenied),
+            (
+                AttemptStatus::Released,
+                ModelKeyStopReason::PermissionDenied,
+            ),
+            (AttemptStatus::Unknown, ModelKeyStopReason::Unknown),
+            (
+                AttemptStatus::Reserved,
+                ModelKeyStopReason::ActiveReservationHeld,
+            ),
+        ] {
+            let replay = make_res(ReserveOutcome::IdempotentReplay, Some(status));
+            assert_eq!(replay.attempt_status, Some(status));
+            assert!(
+                !replay.has_transmit_right(),
+                "replay({status:?}) must not grant transmit right"
+            );
+            assert_ne!(
+                replay.verdict(),
+                KeyLimitVerdict::Fits,
+                "replay({status:?}) must not yield Fits"
+            );
+            assert!(!replay.verdict().allows_next_candidate());
+            assert_eq!(
+                replay.verdict(),
+                KeyLimitVerdict::Stop {
+                    reason: expected_reason,
+                    detail: CandidateDecisionDetail::IdempotentReplayNoTransmitRight,
+                }
+            );
+            assert_eq!(
+                replay.transmit_right(),
+                ReserveTransmitRight::ReplayNoTransmitRight {
+                    existing_status: status,
+                }
+            );
+        }
+    }
+
+    /// #6592 AC4: stop reason names stay identical across all pre-call evaluators
+    /// (`model_key_policy::evaluate_candidates`, `model_key_policy::judge_single_key_pre_call`,
+    /// `model_key_ledger::evaluate_pre_call_reserve` -> `ReserveOutcome::verdict`, and
+    /// `unknown::Stop::stop_reason`), including every mixed active+unknown reservation branch.
+    #[test]
+    fn stop_reason_names_match_across_policy_and_ledger_evaluators() {
+        type ParityCase = (
+            &'static str,
+            i64,
+            i64,
+            i64,
+            i64,
+            Option<i64>,
+            Option<&'static str>,
+            bool,
+        );
+        let cases: &[ParityCase] = &[
+            // (label, limit, confirmed, active, unknown, req_max, expected_stop_reason_str, allows_next)
+            (
+                "fits exact",
+                10 * USD,
+                8 * USD,
+                0,
+                0,
+                Some(2 * USD),
+                None,
+                false,
+            ),
+            (
+                "zero limit skips",
+                0,
+                0,
+                0,
+                0,
+                Some(0),
+                Some("key_limit_reached"),
+                true,
+            ),
+            (
+                "confirmed exhausted skips",
+                10 * USD,
+                10 * USD,
+                0,
+                0,
+                Some(USD),
+                Some("key_limit_reached"),
+                true,
+            ),
+            (
+                "single request exceeds remaining skips",
+                10 * USD,
+                8 * USD,
+                0,
+                0,
+                Some(2_400_000),
+                Some("key_limit_reached"),
+                true,
+            ),
+            (
+                "active reservation only blocks",
+                10 * USD,
+                6 * USD,
+                3 * USD,
+                0,
+                Some(2 * USD),
+                Some("active_reservation_held"),
+                false,
+            ),
+            (
+                "unknown reservation only blocks",
+                10 * USD,
+                6 * USD,
+                0,
+                3 * USD,
+                Some(2 * USD),
+                Some("unknown"),
+                false,
+            ),
+            (
+                "mixed active+unknown where active alone blocks and unknown alone fits",
+                10 * USD,
+                6 * USD,
+                3 * USD,
+                USD,
+                Some(2 * USD),
+                Some("active_reservation_held"),
+                false,
+            ),
+            (
+                "mixed active+unknown where fits without unknown",
+                10 * USD,
+                5 * USD,
+                2 * USD,
+                USD,
+                Some(2_000_001),
+                Some("unknown"),
+                false,
+            ),
+            (
+                "mixed active+unknown where both alone block",
+                10 * USD,
+                6 * USD,
+                3 * USD,
+                3 * USD,
+                Some(2 * USD),
+                Some("unknown"),
+                false,
+            ),
+            (
+                "missing pricing under cap stops",
+                10 * USD,
+                0,
+                0,
+                0,
+                None,
+                Some("budget_exceeded"),
+                false,
+            ),
+        ];
+
+        for &(label, limit, confirmed, active, unknown, req_max, want_reason, want_next) in cases {
+            let (ledger_outcome, _, ledger_next) =
+                evaluate_pre_call_reserve(&PreCallReserveCheckInput {
+                    key_scope: KeyLimitScope::Team,
+                    optional_limit: OptionalKeyLimit::Capped(limit),
+                    confirmed_spent_micro_usd: confirmed,
+                    active_reserved_micro_usd: active,
+                    unknown_reserved_micro_usd: unknown,
+                    estimated_max_cost_micro_usd: req_max,
+                    task_budget: None,
+                    workspace_cap: None,
+                });
+            let ledger_verdict = ledger_outcome.verdict();
+
+            let mut cand = sample_candidate(key_ref(1), Some(limit));
+            cand.confirmed_spent_micro_usd = confirmed;
+            cand.active_reserved_micro_usd = active;
+            cand.unknown_reserved_micro_usd = unknown;
+            let (judge_verdict, judge_next) =
+                judge_single_key_pre_call(&cand, req_max, None, None, 0);
+
+            let eval = evaluate_candidates(&CandidateEvaluationInput {
+                call_kind: ModelCallKind::LiveCall,
+                workspace_id: ws_a(),
+                caller_member_id: Some(human(1)),
+                entitlement: SelectedEntitlement::TeamCredit {
+                    limit_mode: TeamLimitMode::Free,
+                    attribution: TeamCostAttribution::HumanMember {
+                        member_id: human(1),
+                    },
+                },
+                provider: "openai".to_string(),
+                model: "gpt-5".to_string(),
+                purpose: KeyUsagePurpose::TeamAgentReply,
+                estimated_max_cost_micro_usd: req_max,
+                workspace_monthly_cap: None,
+                task_budget: None,
+                member_quota: None,
+                now_ms: 0,
+                live_key_failover_enabled: false,
+                candidates: vec![cand],
+            });
+
+            let ledger_reason = ledger_verdict.stop_reason().map(ModelKeyStopReason::as_str);
+            let judge_reason = judge_verdict.stop_reason().map(ModelKeyStopReason::as_str);
+            let eval_reason = eval.stop_reason.map(ModelKeyStopReason::as_str);
+
+            assert_eq!(ledger_reason, want_reason, "{label}: ledger reason");
+            assert_eq!(judge_reason, want_reason, "{label}: judge reason");
+            assert_eq!(
+                eval_reason, want_reason,
+                "{label}: evaluate_candidates reason"
+            );
+            assert_eq!(ledger_verdict, judge_verdict, "{label}: verdict parity");
+            assert_eq!(ledger_next, usize::from(want_next), "{label}: ledger next");
+            assert_eq!(judge_next, usize::from(want_next), "{label}: judge next");
+        }
+
+        // Team key with unlimited optional limit and missing pricing stops consistently.
+        let unlim_team = sample_candidate(key_ref(2), None);
+        let (j_unlim, j_unlim_next) = judge_single_key_pre_call(&unlim_team, None, None, None, 0);
+        let (l_unlim, _, l_unlim_next) = evaluate_pre_call_reserve(&PreCallReserveCheckInput {
+            key_scope: KeyLimitScope::Team,
+            optional_limit: OptionalKeyLimit::Unlimited,
+            confirmed_spent_micro_usd: 0,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+            estimated_max_cost_micro_usd: None,
+            task_budget: None,
+            workspace_cap: None,
+        });
+        assert_eq!(j_unlim, l_unlim.verdict());
+        assert_eq!(
+            j_unlim.stop_reason().map(ModelKeyStopReason::as_str),
+            Some("budget_exceeded")
+        );
+        assert_eq!((j_unlim_next, l_unlim_next), (0, 0));
+
+        // Unknown-history stops map to the same canonical `"unknown"` reason.
+        for stop in [
+            unknown::Stop::Cooldown,
+            unknown::Stop::ConfirmationRequired,
+            unknown::Stop::StoppedRun,
+        ] {
+            assert_eq!(stop.stop_reason().as_str(), "unknown");
+        }
     }
 
     /// AC10 static source guard: production half of `model_key_ledger.rs` never touches secrets,

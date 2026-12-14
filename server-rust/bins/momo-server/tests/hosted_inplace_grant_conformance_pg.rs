@@ -213,9 +213,11 @@ async fn seed_hosted_agent(
     .await
     .expect("seed agent member");
     sqlx::query(
-        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config) \
+        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config, \
+                           classification, classification_status, classification_source, classified_at) \
          VALUES($1,$2,'hosted-agent','https://hosted-agent.invalid/disabled',$3, \
-                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
+                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                'team', 'classified', 'legacy_team_hosted', now())",
     )
     .bind(agent)
     .bind(workspace)
@@ -1776,3 +1778,106 @@ mod read_tier_7085;
 
 #[path = "hosted_inplace_grant/read_tier_7104.rs"]
 mod read_tier_7104;
+
+// ---------------------------------------------------------------------------
+// #6581 — a pending classification keeps the connection range it held
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6581)"]
+async fn a_pending_classification_agent_keeps_its_range_and_the_card_records_why() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su).await;
+    let base = start_server(momo_app_pool().await, true).await;
+    let client = reqwest::Client::new();
+    let (approval, run, _) = raise_card(&client, &base, &su, &f, f.room).await;
+
+    // The agent is moved back to pending (the state a not-yet-resolved legacy row is in).
+    sqlx::query(
+        "UPDATE agent SET classification = NULL, classification_status = 'pending', \
+                classification_source = NULL, classified_at = NULL, \
+                classification_pending_reason = 'missing_evidence' \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(f.workspace)
+    .bind(f.agent)
+    .execute(&su)
+    .await
+    .expect("move the agent to pending");
+    // NEGATIVE: the approval is refused with the closed 409 and writes nothing.
+    let (status, receipt) = decide(
+        &client,
+        &base,
+        &f,
+        &f.owner.jwt,
+        approval,
+        true,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(status, 409, "{receipt}");
+    assert_eq!(
+        receipt["status"],
+        json!("classification_pending"),
+        "{receipt}"
+    );
+    assert!(
+        !room_granted(&su, &f, f.room).await,
+        "the range did not widen"
+    );
+    assert!(!connection_covers(&su, &f, f.connection, f.room).await);
+    assert_eq!(approval_status(&su, approval).await, "pending");
+    assert_eq!(run_state(&su, run).await.0, "awaiting_approval");
+    assert_eq!(jobs_for_agent(&su, &f).await, 0, "no job");
+    let granted_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 \
+           AND action = 'hosted_connection.channels_granted'",
+    )
+    .bind(f.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(granted_audits, 0, "no grant was audited");
+    let last_attempt: Option<String> = sqlx::query_scalar(
+        "SELECT m.props->>'last_attempt' FROM approval a \
+           JOIN message m ON m.id = a.request_message_id WHERE a.id = $1",
+    )
+    .bind(approval)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        last_attempt.as_deref(),
+        Some("classification_pending"),
+        "the card keeps the reason"
+    );
+
+    // POSITIVE: once the row is classified the same card widens the range.
+    sqlx::query(
+        "UPDATE agent SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'legacy_team_hosted', classified_at = now(), \
+                classification_pending_reason = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(f.workspace)
+    .bind(f.agent)
+    .execute(&su)
+    .await
+    .expect("classify the agent");
+    let (status, receipt) = decide(
+        &client,
+        &base,
+        &f,
+        &f.owner.jwt,
+        approval,
+        true,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(status, 200, "{receipt}");
+    assert!(
+        room_granted(&su, &f, f.room).await,
+        "a classified agent widens"
+    );
+}

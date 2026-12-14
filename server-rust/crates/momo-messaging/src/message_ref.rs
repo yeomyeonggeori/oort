@@ -198,20 +198,20 @@ pub enum RefViewer<'a> {
 }
 
 impl<'a> RefViewer<'a> {
-    fn member_id(self) -> Uuid {
+    pub(crate) fn member_id(self) -> Uuid {
         match self {
             RefViewer::Human { member_id } | RefViewer::Agent { member_id, .. } => member_id,
         }
     }
 
-    fn kind_label(self) -> &'static str {
+    pub(crate) fn kind_label(self) -> &'static str {
         match self {
             RefViewer::Human { .. } => "human",
             RefViewer::Agent { .. } => "agent",
         }
     }
 
-    fn approved_channel_ids(self) -> &'a [Uuid] {
+    pub(crate) fn approved_channel_ids(self) -> &'a [Uuid] {
         match self {
             RefViewer::Human { .. } => &[],
             RefViewer::Agent {
@@ -530,10 +530,15 @@ pub fn ref_markers(body: &str) -> Vec<i16> {
     found
 }
 
+/// JavaScript's `\s`: Rust's whitespace less U+0085, plus U+FEFF (#7232).
+fn js_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
 /// The shared parser's `FENCE` (`^\s{0,3}(`{3,}|~{3,})\s*([\w+-]*)\s*$`): the mark, and whether the info
 /// string is empty (only such a line closes a fence, whatever its length).
 fn renderer_fence(line: &str) -> Option<(char, bool)> {
-    let lead = line.trim_start_matches(char::is_whitespace);
+    let lead = line.trim_start_matches(js_space);
     if line[..line.len() - lead.len()].chars().count() > 3 {
         return None;
     }
@@ -545,7 +550,7 @@ fn renderer_fence(line: &str) -> Option<(char, bool)> {
     if lead.len() - after.len() < 3 {
         return None;
     }
-    let info = after.trim();
+    let info = after.trim_matches(js_space);
     info.chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '-'))
         .then_some((mark, info.is_empty()))
@@ -577,6 +582,24 @@ fn inline_markers(line: &str, found: &mut Vec<i16>) {
             i += 1;
         }
     }
+}
+
+/// ADR-0226 증보 E4: what a `{{ref:N}}` marker reads as where a body leaves as plain text.
+pub const REF_MARKER_WORD: &str = "[참조]";
+
+/// ADR-0226 증보 E4 · I12: every `{{ref:N}}` (N = 1 ~ 5) becomes [`REF_MARKER_WORD`], never resolved —
+/// before any cut, so no half marker is left. Search does the same in SQL (`search.rs` `SEARCH_FROM`).
+pub fn ref_markers_as_word(text: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(text.len()), text);
+    while let Some(at) = rest.find("{{ref:") {
+        let tail = &rest.as_bytes()[at..];
+        let marker = tail.len() >= 9 && matches!(tail[6], b'1'..=b'5') && tail[7..9] == *b"}}";
+        out.push_str(&rest[..at]);
+        out.push_str(if marker { REF_MARKER_WORD } else { "{{ref:" });
+        rest = &rest[at + if marker { 9 } else { 6 }..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// ADR-0226 증보 E2: the markers outside code are exactly `ordinals` (ascending), each once — so a
@@ -916,6 +939,10 @@ mod tests {
             "```\n    ```\n{{ref:1}}\n```",
             "> ```\n> {{ref:1}}\n> ```",
             "- ```\n  {{ref:1}}",
+            // The parser's `\s` takes U+FEFF and not U+0085 (r2): a fence it opens, one it does not.
+            "\u{feff}```\n{{ref:1}}",
+            "- ```\n\u{85}```\n```\n{{ref:1}}",
+            "```\n```\u{85}\n{{ref:1}}",
         ] {
             assert!(!pair(code, &[1]), "inside code: {code:?}");
             assert!(pair(code, &[]), "inside code is plain text: {code:?}");
@@ -943,6 +970,15 @@ mod tests {
             pair("``a`\n{{ref:1}}", &[1]),
             "a code span never crosses a line"
         );
+    }
+
+    #[test]
+    fn markers_leave_as_a_word_and_nothing_else_does() {
+        assert_eq!(
+            ref_markers_as_word("{{ref:1}}와 {{ref:5}}, {{ref:0}} {{ref:6}} {{ ref:1 }} {{ref:2"),
+            "[참조]와 [참조], {{ref:0}} {{ref:6}} {{ ref:1 }} {{ref:2"
+        );
+        assert_eq!(ref_markers_as_word("{{ref:{{ref:3}}"), "{{ref:[참조]");
     }
 
     #[test]

@@ -3,6 +3,7 @@
 # ACME fail-closed when unset, wildcard rejection, local deny order.
 # #2609 ⑥ — local-archive upload route parity on every edge Caddyfile.
 # #6793 ⑦ — the three OAuth discovery paths, exactly, on every edge Caddyfile.
+# #6857 ⑧ — /metrics* is an explicit 403 on every edge Caddyfile.
 # bats is not in the toolchain; this file is the suite.
 set -euo pipefail
 
@@ -867,5 +868,108 @@ done
 cleanup_oauth_edge
 trap rm_tmp_root EXIT INT TERM
 pass "Caddyfile.local live: the three OAuth discovery paths reach the api unchanged (its 404, not the web app); neighbouring well-known paths stay on the SPA"
+
+# ---------------------------------------------------------------------------
+# ⑧ /metrics is an explicit 403 on every edge (ADR-0234 D3 · H6, #6857).
+#
+# GET /metrics opens on the api only with the operator status token and is scraped over the
+# private network. On every tracked edge the rendered site table must hold a /metrics* route
+# whose only answer is a static 403 — never a proxy to the api and never the SPA fallback's 200.
+# The DB-free twin of this check is momo-server tests/unit_suite/metrics_json_log_gates.rs.
+# ---------------------------------------------------------------------------
+cat >"$EDGE_DIR/metrics_deny.py" <<'PY'
+"""Verdict over rendered `caddy adapt` JSON; argv[1] = TSV of <label>\t<json>."""
+import json
+import sys
+
+
+def path_only(route):
+    match = route.get("match")
+    if not isinstance(match, list) or len(match) != 1:
+        return None
+    only = match[0]
+    if not isinstance(only, dict) or set(only) != {"path"} or len(only["path"]) != 1:
+        return None
+    return only["path"][0]
+
+
+def route_lists(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("routes"), list):
+            yield node["routes"]
+        for value in node.values():
+            yield from route_lists(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from route_lists(value)
+
+
+def handlers(node):
+    if isinstance(node, dict):
+        if "handler" in node:
+            yield node
+        for value in node.values():
+            yield from handlers(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from handlers(value)
+
+
+problems = []
+for raw in open(sys.argv[1], encoding="utf-8"):
+    label, path = raw.rstrip("\n").split("\t", 1)
+    doc = json.load(open(path, encoding="utf-8"))
+    tables = [routes for routes in route_lists(doc) if any(path_only(r) == "/v1/*" for r in routes)]
+    if len(tables) != 1:
+        problems.append("%s: expected one site handle table" % label)
+        continue
+    deny = [r for r in tables[0] if path_only(r) == "/metrics*"]
+    if len(deny) != 1:
+        problems.append("%s: no /metrics* route in the site table" % label)
+        continue
+    kinds = [h.get("handler") for h in handlers({k: v for k, v in deny[0].items() if k != "match"})]
+    statics = [h for h in handlers(deny[0]) if h.get("handler") == "static_response"]
+    if [h.get("status_code") for h in statics] != [403] or "reverse_proxy" in kinds or "file_server" in kinds:
+        problems.append("%s: /metrics* is not a bare 403 (%s)" % (label, " ".join(map(str, kinds))))
+    if not problems:
+        print("[metrics-deny] %s: /metrics* → 403" % label)
+for problem in problems:
+    print("[metrics-deny] RED %s" % problem)
+if problems:
+    raise SystemExit(1)
+PY
+
+python3 "$EDGE_DIR/metrics_deny.py" "$EDGE_MANIFEST" || \
+  fail "/metrics deny RED on the committed edges (see [metrics-deny] lines)"
+pass "every tracked edge Caddyfile (${edge_count}) answers /metrics* with an explicit 403"
+
+metrics_variant="$EDGE_DIR/metrics-removed.Caddyfile"
+python3 - "$ROOT/infra/rust/Caddyfile" "$metrics_variant" <<'PY'
+import sys
+from pathlib import Path
+src, dst = sys.argv[1:3]
+text = Path(src).read_text(encoding="utf-8")
+block = "\thandle /metrics* {\n\t\trespond 403\n\t}\n"
+if text.count(block) != 1:
+    raise SystemExit("sabotage anchor: the /metrics block is not in %s once" % src)
+Path(dst).write_text(text.replace(block, "", 1), encoding="utf-8")
+PY
+edge_adapt "$metrics_variant" "$EDGE_DIR/metrics-removed.json" || {
+  cat "$EDGE_DIR/metrics-removed.json.err" >&2
+  fail "/metrics sabotage: caddy adapt of the scratch copy failed"
+}
+awk -F'\t' -v json="$EDGE_DIR/metrics-removed.json" \
+  'BEGIN { OFS = "\t" } $1 == "infra/rust/Caddyfile" { $2 = json } { print }' \
+  "$EDGE_MANIFEST" >"$EDGE_DIR/metrics-removed.tsv"
+set +e
+metrics_out="$(python3 "$EDGE_DIR/metrics_deny.py" "$EDGE_DIR/metrics-removed.tsv" 2>&1)"
+metrics_ec=$?
+set -e
+[ "$metrics_ec" -ne 0 ] || fail "/metrics sabotage still PASSED — the check is not load-bearing"
+printf '%s\n' "$metrics_out" | grep -F "RED" | grep -Fq "no /metrics* route" || {
+  printf '%s\n' "$metrics_out" >&2
+  fail "/metrics sabotage went RED without naming the missing route"
+}
+pass "/metrics sabotage (scratch copy without the block) → RED; committed edges untouched"
 
 printf '[test-public-edge] PASS complete\n'

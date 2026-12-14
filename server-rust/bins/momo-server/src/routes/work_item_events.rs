@@ -1059,17 +1059,22 @@ pub async fn enforce_durable_event_cap_in_tx(
     if let Err(err) = lock_work_item_row_in_tx(conn, workspace_id, work_item_id).await? {
         return Ok(Err(err));
     }
+    // A server line a person's edit wrote (#7264) counts on the person's side: it neither spends nor
+    // is refused by the agent and server lines' share.
     let row = sqlx::query(
         "SELECT \
            count(*) AS total_durable, \
-           count(*) FILTER (WHERE origin = 'human') AS human_durable, \
-           count(*) FILTER (WHERE origin <> 'human') AS non_human_durable \
+           count(*) FILTER (WHERE origin = 'human' \
+                              OR (origin = 'server' AND COALESCE(code = ANY($3), false))) AS human_durable, \
+           count(*) FILTER (WHERE origin <> 'human' \
+                              AND NOT (origin = 'server' AND COALESCE(code = ANY($3), false))) AS non_human_durable \
          FROM work_item_event \
          WHERE workspace_id = $1 AND work_item_id = $2 \
            AND NOT (origin = 'agent' AND is_intermediate)",
     )
     .bind(workspace_id)
     .bind(work_item_id)
+    .bind(&HUMAN_EDIT_CODES[..])
     .fetch_one(&mut *conn)
     .await?;
     let counts = DurableEventCounts {
@@ -1108,11 +1113,22 @@ async fn insert_work_item_event_in_tx(
     {
         return Ok(Err(err));
     }
+    // A person's edit line is judged on the person's side of the cap (see HUMAN_EDIT_CODES).
+    let cap_origin = if entry.origin == EventOrigin::Server
+        && entry
+            .code
+            .as_deref()
+            .is_some_and(|code| HUMAN_EDIT_CODES.contains(&code))
+    {
+        EventOrigin::Human
+    } else {
+        entry.origin
+    };
     if let Err(err) = enforce_durable_event_cap_in_tx(
         conn,
         entry.workspace_id,
         entry.work_item_id,
-        entry.origin,
+        cap_origin,
         entry.is_intermediate,
     )
     .await?
@@ -1506,6 +1522,59 @@ pub async fn record_subwork_retry_in_tx(
             ref_message_id: None,
             supersedes_seq: None,
             retry_info: Some(retry_json),
+        },
+    )
+    .await
+}
+
+/// The codes of the server lines a person's edit writes (`PATCH …/work-items/{number}`, #7264). The
+/// durable cap counts them with the person's lines, not with the agent and server lines' share, so a
+/// person moving an item back and forth cannot use up the agents' room and a busy agent cannot stop a
+/// person's edit (#7264 security review r1 M1). Only [`record_work_item_field_change_in_tx`] writes them.
+pub const HUMAN_EDIT_CODES: [&str; 5] = [
+    "work_item_title_changed",
+    "work_item_description_changed",
+    "work_item_due_date_changed",
+    "work_item_status_planned",
+    "work_item_status_in_progress",
+];
+
+/// One server line per field a person changed on `PATCH …/work-items/{number}` (#7264, ADR-0222
+/// 증보 H7): `kind = 'action'`, `origin = 'server'`, the caller as actor and a fixed code naming the
+/// field — never the new text (a description body is not copied into the log). Origin is this code
+/// path's, never the request's. Goes through [`insert_work_item_event_in_tx`] (cap, lock, thin frame).
+pub(crate) async fn record_work_item_field_change_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+    home_channel_id: Uuid,
+    actor_member_id: Uuid,
+    code: &'static str,
+) -> DbRejectable<WorkItemEventDto> {
+    debug_assert!(
+        HUMAN_EDIT_CODES.contains(&code),
+        "{code} is not an edit code"
+    );
+    insert_work_item_event_in_tx(
+        conn,
+        InsertWorkItemEvent {
+            workspace_id,
+            work_item_id,
+            work_item_number,
+            home_channel_id,
+            run_id: None,
+            kind: WorkItemEventKind::Action,
+            origin: EventOrigin::Server,
+            is_intermediate: false,
+            actor_member_id: Some(actor_member_id),
+            body: None,
+            code: Some(code.to_string()),
+            ref_approval_id: None,
+            ref_link_id: None,
+            ref_message_id: None,
+            supersedes_seq: None,
+            retry_info: None,
         },
     )
     .await

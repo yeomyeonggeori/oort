@@ -17,7 +17,15 @@
 //! | `the_work_item_lockdown_is_one_text_in_three_files` (#6101, no DB) | the migration's block and both role files' blocks are one text, after every ALL TABLES grant | an edit to one copy only |
 //! | `a_demoted_assignee_and_a_caller_without_a_role_are_refused` (#6101) | an assignee demoted to guest neither closes nor hands on (403, row unmoved), an admin in the channel still hands it on; a caller with no workspace role cannot create (403, nothing written) | the guest arm of `may_steer_in_tx`; the allow-list shape of the create check |
 //! | `a_developer_token_and_a_signed_host_are_refused_at_their_doors` (#6101) | a real developer token and a real signed host, each valid elsewhere, are refused creating and listing by their own door; nothing written | a work-item row in the developer-token table or the signed-path list |
-//! | `creating_spends_its_own_per_member_budget` (#6101) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not | the `WorkItemCreate` route layer |
+//! | `editing_takes_four_fields_and_logs_each_change` (#7264) | PATCH: a person column or `state` beside a valid field is 400 with the row unmoved; 예정 ↔ 진행 중 by any non-guest who sees it, text fields by the assignee/creator/admin (else 403, guest 403); one `server` line per changed field (actor, code, no body); close clears the open status, a closed item is 409; the DB refuses an open status on a closed row and a `\r` in a description | `deny_unknown_fields` on `UpdateWorkItemRequest`; the text-field authority check; `open_status = NULL` in close; `work_item_open_status_ck` · `work_item_description_ck` |
+//! | `every_change_puts_one_thin_frame_without_the_title` (#7264) | create, edit, reassign and close each put exactly one `work_item.changed` frame on the home room, payload keys exactly id + number, no title or description, distinct idempotency keys | the frame call at any of the four sites; a widened payload |
+//! | `creating_spends_its_own_per_member_budget` (#6101, #7264) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not; the edit has its own key space with the same number | the `WorkItemCreate` / `WorkItemEdit` route layers |
+//! | `a_person_moving_an_item_does_not_use_up_the_agents_room` (#7264 M1) | four edit lines on top of 399 agent-side lines leave the 400th agent-side line open | the `HUMAN_EDIT_CODES` split in the cap count |
+//! | `filtered_rows_never_leak_through_the_cursor` (#7266) | `dot=working` one row a page: only the working items, every page full, counts agree; another query's cursor is 400 | moving a filter out of the SQL; the cursor fingerprint |
+//! | `an_approval_the_viewer_cannot_see_lights_no_dot` (#7266) | a pending card in a channel the viewer is not in, or on a run in such a channel, lights no `approval`; the owner sees `approval`; `doer` does not see a hidden run | either membership join in `ACTIVITY`; the `rm` join in `BY_AGENT` |
+//! | `an_unfinished_run_is_working_and_a_finished_one_is_not` (#7266) | queued · paused runs without a lease read `working`, succeeded · failed read `none` (ADR-0222 증보 H6) | the run status list in `ACTIVITY` |
+//! | `counts_leave_out_items_the_viewer_cannot_see` (#7266) | an item in a channel the member is not in is in neither count; the owner counts it | `VISIBLE_ITEM` in the count query |
+//! | `my_view_and_the_assignee_filter` (#7266) | mine = the caller's; assignee in mine is 400; done read apart; no done count for someone else's assignee; closer and close time only on the caller's own rows (an admin sees all) | `parse_list_query`; the `NOT $3` leg; `done_countable`; the closer redaction in `list_in_tx` |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -909,6 +917,7 @@ async fn an_agent_bearer_cannot_create_and_nothing_is_written() {
             Method::PUT,
             format!("{}/assignee", item_url(&s.base, s.a.id, 1)),
         ),
+        (Method::PATCH, item_url(&s.base, s.a.id, 1)),
     ] {
         let (status, answer) = call(&s.http, method.clone(), &url, &bearer, Some(&json!({}))).await;
         assert_eq!(status, 403, "{method} {url}: {answer}");
@@ -1504,6 +1513,12 @@ async fn assert_hidden_like_unknown(s: &Stage, jwt: &str, number: i64, case: &st
             "/assignee",
             Some(json!({"memberId": s.other.id})),
         ),
+        (
+            "edit",
+            Method::PATCH,
+            "",
+            Some(json!({"openStatus": "in_progress"})),
+        ),
     ] {
         let hidden = call_bytes(
             &s.http,
@@ -2062,6 +2077,19 @@ async fn a_developer_token_and_a_signed_host_are_refused_at_their_doors() {
             403,
             "developer token is not allowed for this route",
         ),
+        (
+            "developer token, edit",
+            call_bytes(
+                &s.http,
+                Method::PATCH,
+                &item_url(&s.base, s.a.id, 1),
+                &developer,
+                Some(&json!({"openStatus": "in_progress"})),
+            )
+            .await,
+            403,
+            "developer token is not allowed for this route",
+        ),
     ];
     for (name, (status, body), want_status, want) in refusals {
         assert_eq!(status.as_u16(), want_status, "{name}: {body}");
@@ -2156,4 +2184,871 @@ async fn creating_spends_its_own_per_member_budget() {
         "다른 사람의 작업",
     )
     .await;
+
+    // #7264 M1: the edit has a budget of its own key space (the create budget is spent above).
+    let url = item_url(&base, s.a.id, 1);
+    for (i, title) in ["예산 안 고치기 1", "예산 안 고치기 2"]
+        .into_iter()
+        .enumerate()
+    {
+        let (status, body) = call(
+            &s.http,
+            Method::PATCH,
+            &url,
+            &s.member_jwt,
+            Some(&json!({"title": title})),
+        )
+        .await;
+        assert_eq!(status, 200, "edit {i}: {body}");
+    }
+    let response = s
+        .http
+        .patch(&url)
+        .bearer_auth(&s.member_jwt)
+        .json(&json!({"title": "예산 밖 고치기"}))
+        .send()
+        .await
+        .expect("third edit");
+    assert_eq!(response.status(), 429);
+    assert!(
+        response.headers().contains_key("retry-after"),
+        "429 carries Retry-After"
+    );
+    assert_eq!(
+        item_fields(&s.su, s.a.id, 1).await.0,
+        "예산 안 고치기 2",
+        "the refused edit wrote nothing"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// #7264 (ADR-0222 증보 H5 · H7 · H10) — editing and the thin `work_item.changed` frame
+// ---------------------------------------------------------------------------
+
+async fn item_fields(
+    su: &PgPool,
+    ws: Uuid,
+    number: i64,
+) -> (String, Option<String>, Option<String>, String) {
+    sqlx::query_as(
+        "SELECT title, open_status, description, state FROM work_item WHERE workspace_id = $1 AND number = $2",
+    )
+    .bind(ws)
+    .bind(number)
+    .fetch_one(su)
+    .await
+    .unwrap()
+}
+
+/// The `work_item.changed` outbox payloads for one item, oldest first.
+async fn changed_frames(su: &PgPool, ws: Uuid, item_id: &str) -> Vec<Value> {
+    sqlx::query_scalar(
+        "SELECT payload FROM outbox WHERE workspace_id = $1 \
+            AND payload->'data'->>'type' = 'work_item.changed' \
+            AND payload->'data'->'payload'->>'work_item_id' = $2 ORDER BY id",
+    )
+    .bind(ws)
+    .bind(item_id)
+    .fetch_all(su)
+    .await
+    .unwrap()
+}
+
+/// PATCH takes title, description, open status and due date only: a person column or `state` next to
+/// a valid field is a 400 with the row unmoved (so it cannot close or reassign); 예정 ↔ 진행 중 is any
+/// non-guest who sees the item, text fields the assignee / creator / admin; every changed field is
+/// one `server` line naming the field and its actor, never the text; old open rows read 「예정」.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn editing_takes_four_fields_and_logs_each_change() {
+    let _guard = test_lock().await;
+    let s = stage("edit").await;
+    let item = create_item(
+        &s.http,
+        &s.base,
+        s.a.id,
+        &s.member_jwt,
+        s.room,
+        "온보딩 문서",
+    )
+    .await;
+    let number = item["number"].as_i64().unwrap();
+    let url = item_url(&s.base, s.a.id, number);
+    assert_eq!(
+        item["openStatus"], "planned",
+        "a new item reads 예정: {item}"
+    );
+    let before = item_fields(&s.su, s.a.id, number).await;
+
+    // A forbidden field beside a valid one: 400, nothing written.
+    for body in [
+        json!({"title": "바뀐 제목", "assigneeMemberId": s.other.id}),
+        json!({"title": "바뀐 제목", "state": "done"}),
+        json!({"title": "바뀐 제목", "doerMemberId": s.a.agent}),
+        json!({"title": "바뀐 제목", "requestedByMemberId": s.other.id}),
+        json!({"title": "바뀐 제목", "createdVia": "dev"}),
+        json!({"openStatus": "done"}),
+        json!({"openStatus": "cancelled"}),
+        json!({"dueDate": "2026-13-01"}),
+        json!({"description": "줄\r바꿈"}),
+        json!({}),
+    ] {
+        let (status, answer) = call(&s.http, Method::PATCH, &url, &s.member_jwt, Some(&body)).await;
+        assert_eq!(status, 400, "{body}: {answer}");
+    }
+    assert_eq!(item_fields(&s.su, s.a.id, number).await, before);
+
+    // A non-assignee member moves 예정 → 진행 중, but cannot touch the text fields.
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.other_jwt,
+        Some(&json!({"openStatus": "in_progress"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["workItem"]["openStatus"], "in_progress");
+    for body in [
+        json!({"title": "남의 제목"}),
+        json!({"description": "남의 설명"}),
+        json!({"dueDate": "2026-12-31"}),
+    ] {
+        let (status, answer) = call(&s.http, Method::PATCH, &url, &s.other_jwt, Some(&body)).await;
+        assert_eq!(status, 403, "{body}: {answer}");
+    }
+    // A guest who sees the item moves nothing.
+    let guest = seed_human(&s.su, s.a.id, "guest", "손님").await;
+    join(&s.su, s.a.id, s.room, guest.id).await;
+    let guest_jwt = login(&s.http, &s.base, s.a.id, &guest).await;
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &guest_jwt,
+        Some(&json!({"openStatus": "planned"})),
+    )
+    .await;
+    assert_eq!(status, 403, "{answer}");
+
+    // The assignee edits the text fields; the description keeps its line break.
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"title": "온보딩 문서 v2", "description": "첫 줄\n둘째 줄", "dueDate": "2026-12-31"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["workItem"]["title"], "온보딩 문서 v2");
+    assert_eq!(answer["workItem"]["description"], "첫 줄\n둘째 줄");
+    assert_eq!(answer["workItem"]["dueDate"], "2026-12-31");
+    assert_eq!(
+        answer["workItem"]["assigneeMemberId"],
+        s.a.member.id.to_string()
+    );
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.admin_jwt,
+        Some(&json!({"description": null, "dueDate": null})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(
+        answer["workItem"].get("description").is_none()
+            && answer["workItem"].get("dueDate").is_none(),
+        "{answer}"
+    );
+
+    // One server line per changed field: who and which field, no text.
+    let lines: Vec<(String, String, Option<Uuid>, Option<String>)> = sqlx::query_as(
+        "SELECT e.code, e.origin, e.actor_member_id, e.body FROM work_item_event e \
+           JOIN work_item w ON w.workspace_id = e.workspace_id AND w.id = e.work_item_id \
+          WHERE w.workspace_id = $1 AND w.number = $2 ORDER BY e.seq",
+    )
+    .bind(s.a.id)
+    .bind(number)
+    .fetch_all(&s.su)
+    .await
+    .unwrap();
+    let other = Some(s.other.id);
+    let member = Some(s.a.member.id);
+    let admin = Some(s.a.admin.id);
+    let want = [
+        ("work_item_status_in_progress", other),
+        ("work_item_title_changed", member),
+        ("work_item_description_changed", member),
+        ("work_item_due_date_changed", member),
+        ("work_item_description_changed", admin),
+        ("work_item_due_date_changed", admin),
+    ];
+    assert_eq!(lines.len(), want.len(), "{lines:?}");
+    for ((code, origin, actor, body), (want_code, want_actor)) in lines.iter().zip(want) {
+        assert_eq!(
+            (code.as_str(), origin.as_str(), *actor, body.as_deref()),
+            (want_code, "server", want_actor, None)
+        );
+    }
+
+    // Closing clears the open status; a closed item is not edited.
+    let (status, answer) = call(
+        &s.http,
+        Method::POST,
+        &format!("{url}/close"),
+        &s.member_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(answer["workItem"].get("openStatus").is_none(), "{answer}");
+    assert_eq!(item_fields(&s.su, s.a.id, number).await.1, None);
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"openStatus": "in_progress"})),
+    )
+    .await;
+    assert_eq!(status, 409, "{answer}");
+}
+
+/// Create, edit, reassign and close each put exactly one `work_item.changed` frame on the home
+/// channel's room: the id and the number only — never the title or the description.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn every_change_puts_one_thin_frame_without_the_title() {
+    let _guard = test_lock().await;
+    let s = stage("frame").await;
+    let title = "비밀-제목-7264";
+    let item = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, title).await;
+    let id = item["id"].as_str().unwrap().to_string();
+    let url = item_url(&s.base, s.a.id, item["number"].as_i64().unwrap());
+    assert_eq!(changed_frames(&s.su, s.a.id, &id).await.len(), 1);
+    let (status, _) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"description": "비밀-설명-7264"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, _) = call(
+        &s.http,
+        Method::PUT,
+        &format!("{url}/assignee"),
+        &s.member_jwt,
+        Some(&json!({"memberId": s.other.id})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, _) = call(
+        &s.http,
+        Method::POST,
+        &format!("{url}/close"),
+        &s.other_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let frames = changed_frames(&s.su, s.a.id, &id).await;
+    assert_eq!(frames.len(), 4, "{frames:?}");
+    let room = format!(
+        "ch:ws{}.{}",
+        s.a.id.to_string().to_uppercase(),
+        s.room.to_string().to_uppercase()
+    );
+    for frame in &frames {
+        assert_eq!(frame["channel"], room.as_str(), "{frame}");
+        let keys: BTreeSet<&str> = frame["data"]["payload"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            BTreeSet::from(["work_item_id", "work_item_number"]),
+            "{frame}"
+        );
+        let text = frame.to_string();
+        assert!(
+            !text.contains("비밀-제목") && !text.contains("비밀-설명"),
+            "{frame}"
+        );
+    }
+    let keys: BTreeSet<String> = frames
+        .iter()
+        .map(|f| f["idempotency_key"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(keys.len(), 4, "each change has its own idempotency key");
+}
+
+/// 「칸 · 읽기」 on its own: the database keeps the open status with the open state and the
+/// description to its rule, whatever path writes (here the superuser, under every app check).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn the_database_keeps_the_open_status_with_the_open_state() {
+    let _guard = test_lock().await;
+    let s = stage("fields").await;
+    let closed = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "닫힐 것").await;
+    let number = closed["number"].as_i64().unwrap();
+    assert_eq!(
+        closed["openStatus"], "planned",
+        "an item with no stored status reads 예정"
+    );
+    let (status, answer) = call(
+        &s.http,
+        Method::POST,
+        &format!("{}/close", item_url(&s.base, s.a.id, number)),
+        &s.member_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(answer["workItem"].get("openStatus").is_none(), "{answer}");
+    // The database keeps the open status with the open state and the description to its rule
+    // (`number` is closed now, `open` is a second, open item).
+    let open = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "둘째").await["number"]
+        .as_i64()
+        .unwrap();
+    for (sql, target) in [
+        ("UPDATE work_item SET open_status = 'in_progress' WHERE workspace_id = $1 AND number = $2", number),
+        ("UPDATE work_item SET description = E'a\\rb' WHERE workspace_id = $1 AND number = $2", open),
+        ("UPDATE work_item SET open_status = 'done' WHERE workspace_id = $1 AND number = $2", open),
+        ("UPDATE work_item SET state = 'cancelled', closed_at = now(), closed_by_member_id = assignee_member_id, open_status = 'in_progress' WHERE workspace_id = $1 AND number = $2", open),
+    ] {
+        let err = sqlx::query(sql).bind(s.a.id).bind(target).execute(&s.su).await.expect_err(sql);
+        let code = err.as_database_error().and_then(|e| e.code()).map(|c| c.to_string());
+        assert_eq!(code.as_deref(), Some("23514"), "{sql}");
+    }
+    sqlx::query("UPDATE work_item SET open_status = 'in_progress', description = E'a\\nb' WHERE workspace_id = $1 AND number = $2")
+        .bind(s.a.id)
+        .bind(open)
+        .execute(&s.su)
+        .await
+        .expect("an open item takes 진행 중 and a two-line description");
+}
+
+/// The creator who is no longer the assignee still edits the text (the third arm); the server lines
+/// read back through the progress log with origin `server` and their actor; and when the log is full
+/// the edit is a 409 that takes the field change and the frame back with it (the savepoint).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn editing_reads_back_and_a_full_log_takes_the_change_back() {
+    let _guard = test_lock().await;
+    let s = stage("edit-cap").await;
+    let item = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "원래 제목").await;
+    let id = item["id"].as_str().unwrap().to_string();
+    let number = item["number"].as_i64().unwrap();
+    let url = item_url(&s.base, s.a.id, number);
+    let (status, answer) = call(
+        &s.http,
+        Method::PUT,
+        &format!("{url}/assignee"),
+        &s.member_jwt,
+        Some(&json!({"memberId": s.other.id})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.member_jwt,
+        Some(&json!({"title": "등록한 사람이 고친 제목"})),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "the creator edits after handing the item on: {answer}"
+    );
+
+    let (status, page) = call(
+        &s.http,
+        Method::GET,
+        &format!("{url}/events"),
+        &s.other_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{page}");
+    let lines: Vec<&Value> = page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["code"] == "work_item_title_changed")
+        .collect();
+    assert_eq!(lines.len(), 1, "{page}");
+    assert_eq!(lines[0]["origin"], "server");
+    assert_eq!(lines[0]["kind"], "action");
+    assert_eq!(lines[0]["actorMemberId"], s.a.member.id.to_string());
+    assert!(lines[0].get("body").is_none_or(Value::is_null), "{page}");
+
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         SELECT $1, $2, 1, 'action', 'server' FROM generate_series(1, 400)",
+    )
+    .bind(s.a.id)
+    .bind(Uuid::parse_str(&id).unwrap())
+    .execute(&s.su)
+    .await
+    .expect("fill the non-human part of the log");
+    // #7264 M1: the agents' and server lines' share is full, and a person still edits.
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.other_jwt,
+        Some(&json!({"title": "에이전트 몫이 찬 뒤"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+
+    // Only a full log on the person's side too (500 in all, 100+ on the person's side) refuses the
+    // edit, and the savepoint takes the field change and the frame back with it.
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin, actor_member_id, code) \
+         SELECT $1, $2, 1, 'action', 'server', $3, 'work_item_status_planned' FROM generate_series(1, 100)",
+    )
+    .bind(s.a.id)
+    .bind(Uuid::parse_str(&id).unwrap())
+    .bind(s.other.id)
+    .execute(&s.su)
+    .await
+    .expect("fill the person's side of the log");
+    let frames_before = changed_frames(&s.su, s.a.id, &id).await.len();
+    let (status, answer) = call(
+        &s.http,
+        Method::PATCH,
+        &url,
+        &s.other_jwt,
+        Some(&json!({"title": "꽉 찬 기록 뒤"})),
+    )
+    .await;
+    assert_eq!(status, 409, "{answer}");
+    assert_eq!(
+        item_fields(&s.su, s.a.id, number).await.0,
+        "에이전트 몫이 찬 뒤"
+    );
+    assert_eq!(
+        changed_frames(&s.su, s.a.id, &id).await.len(),
+        frames_before
+    );
+}
+
+/// #7264 M1: a person moving an item back and forth writes lines on the person's side of the cap, so
+/// the agents' and server lines' share (400) is still open after it.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_person_moving_an_item_does_not_use_up_the_agents_room() {
+    let _guard = test_lock().await;
+    let s = stage("edit-room").await;
+    let item = create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "왔다 갔다").await;
+    let id = Uuid::parse_str(item["id"].as_str().unwrap()).unwrap();
+    let url = item_url(&s.base, s.a.id, item["number"].as_i64().unwrap());
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         SELECT $1, $2, 1, 'action', 'server' FROM generate_series(1, 399)",
+    )
+    .bind(s.a.id)
+    .bind(id)
+    .execute(&s.su)
+    .await
+    .expect("399 agent-side lines");
+    for status_value in ["in_progress", "planned", "in_progress", "planned"] {
+        let (status, answer) = call(
+            &s.http,
+            Method::PATCH,
+            &url,
+            &s.other_jwt,
+            Some(&json!({"openStatus": status_value})),
+        )
+        .await;
+        assert_eq!(status, 200, "{answer}");
+    }
+    let mut tx = app_tx(&s.app, s.a.id).await;
+    momo_server::routes::work_item_events::enforce_durable_event_cap_in_tx(
+        &mut tx,
+        s.a.id,
+        id,
+        momo_server::dto::EventOrigin::Server,
+        false,
+    )
+    .await
+    .expect("cap sql")
+    .expect("the 400th agent-side line still fits after four edit lines");
+    tx.rollback().await.unwrap();
+
+    // Negative pair: a 400th agent-side line (a server line with no code) does fill the share.
+    sqlx::query(
+        "INSERT INTO work_item_event (workspace_id, work_item_id, seq, kind, origin) \
+         VALUES ($1, $2, 1, 'action', 'server')",
+    )
+    .bind(s.a.id)
+    .bind(id)
+    .execute(&s.su)
+    .await
+    .expect("the 400th agent-side line");
+    let mut tx = app_tx(&s.app, s.a.id).await;
+    let refused = momo_server::routes::work_item_events::enforce_durable_event_cap_in_tx(
+        &mut tx,
+        s.a.id,
+        id,
+        momo_server::dto::EventOrigin::Server,
+        false,
+    )
+    .await
+    .expect("cap sql");
+    assert!(
+        refused.is_err(),
+        "400 agent-side lines fill the agents' share"
+    );
+    tx.rollback().await.unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// #7266 — views, filters, dots and counts (ADR-0222 증보 2026-12-14 H6 · H9)
+// ---------------------------------------------------------------------------
+
+/// A run of the stage's agent bound to `item` in `channel` with the given `status`.
+async fn bind_run(s: &Stage, item: Uuid, channel: Uuid, status: &str) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, work_item_id, status) \
+         VALUES ($1, $2, $3, $4, $5::run_status) RETURNING id",
+    )
+    .bind(s.a.id)
+    .bind(s.a.agent)
+    .bind(channel)
+    .bind(item)
+    .bind(status)
+    .fetch_one(&s.su)
+    .await
+    .expect("bound run")
+}
+
+async fn pending_approval(s: &Stage, run: Uuid, channel: Uuid) {
+    sqlx::query(
+        "INSERT INTO approval (workspace_id, run_id, channel_id, requested_by, action_type) \
+         VALUES ($1, $2, $3, $4, 'tool_call')",
+    )
+    .bind(s.a.id)
+    .bind(run)
+    .bind(channel)
+    .bind(s.a.agent)
+    .execute(&s.su)
+    .await
+    .expect("pending approval");
+}
+
+async fn list_page(s: &Stage, jwt: &str, query: &str) -> (u16, Value) {
+    let url = format!("{}?{query}", items_url(&s.base, s.a.id));
+    let (status, body) = call(&s.http, Method::GET, &url, jwt, None).await;
+    (status.as_u16(), body)
+}
+
+fn rows(page: &Value) -> Vec<(i64, String)> {
+    page["workItems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["number"].as_i64().unwrap(),
+                r["activity"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// Acceptance 2 — the dot filter is SQL inside the visible scope: walking `dot=working` one row a
+/// page yields exactly the working items, every page full, the cursor never landing on a filtered
+/// row; the counts agree; another query's cursor (and the bare number) is a 400.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn filtered_rows_never_leak_through_the_cursor() {
+    let _guard = test_lock().await;
+    let s = stage("filter-pages").await;
+    for n in 1..=5 {
+        let item = create_item(
+            &s.http,
+            &s.base,
+            s.a.id,
+            &s.member_jwt,
+            s.room,
+            &format!("일 {n}"),
+        )
+        .await;
+        if n % 2 == 1 {
+            bind_run(
+                &s,
+                item["id"].as_str().unwrap().parse().unwrap(),
+                s.room,
+                "running",
+            )
+            .await;
+        }
+    }
+    let mut seen = Vec::new();
+    let mut query = "dot=working&limit=1".to_string();
+    loop {
+        let (status, page) = list_page(&s, &s.member_jwt, &query).await;
+        assert_eq!(status, 200, "{page}");
+        let got = rows(&page);
+        assert_eq!(got.len(), 1, "every page is full: {page}");
+        assert_eq!(page["counts"]["open"], 3, "{page}");
+        seen.extend(got);
+        match page["nextCursor"].as_str() {
+            Some(cursor) => query = format!("dot=working&limit=1&cursor={cursor}"),
+            None => break,
+        }
+    }
+    let working = |n: i64| (n, "working".to_string());
+    assert_eq!(seen, vec![working(5), working(3), working(1)]);
+    let (_, first) = list_page(&s, &s.member_jwt, "dot=working&limit=1").await;
+    let cursor = first["nextCursor"].as_str().unwrap().to_string();
+    for other in [
+        format!("dot=approval&cursor={cursor}"),
+        format!("cursor={cursor}"),
+        "dot=working&cursor=5".into(),
+    ] {
+        let (status, body) = list_page(&s, &s.member_jwt, &other).await;
+        assert_eq!(status, 400, "{other}: {body}");
+    }
+    let (_, none) = list_page(&s, &s.member_jwt, "dot=none").await;
+    assert_eq!(
+        rows(&none).iter().map(|r| r.0).collect::<Vec<_>>(),
+        vec![4, 2]
+    );
+    let (_, agents) = list_page(&s, &s.member_jwt, "doer=agent").await;
+    assert_eq!(
+        rows(&agents).iter().map(|r| r.0).collect::<Vec<_>>(),
+        vec![5, 3, 1]
+    );
+}
+
+/// Acceptance 4 (H6 M4) — a pending card raised in a channel the viewer is not in, or on a run in
+/// such a channel, lights no `approval` for that viewer, and the `approval` filter and count leave the
+/// item out; the owner, who sits in that channel, sees `approval` (positive control). The visible
+/// unfinished run under the hidden card still reads `working` (H6). The `doer` filter does not see the
+/// hidden run either (review M2): the item whose only run is hidden is the people's for the member and
+/// the agents' for the owner.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn an_approval_the_viewer_cannot_see_lights_no_dot() {
+    let _guard = test_lock().await;
+    let s = stage("hidden-card").await;
+    let card_hidden =
+        create_item(&s.http, &s.base, s.a.id, &s.owner_jwt, s.room, "카드 숨김").await;
+    let run_hidden = create_item(&s.http, &s.base, s.a.id, &s.owner_jwt, s.room, "run 숨김").await;
+    let id = |v: &Value| -> Uuid { v["id"].as_str().unwrap().parse().unwrap() };
+    let run = bind_run(&s, id(&card_hidden), s.room, "running").await;
+    pending_approval(&s, run, s.private_room).await;
+    let run = bind_run(&s, id(&run_hidden), s.private_room, "running").await;
+    pending_approval(&s, run, s.room).await;
+    let (status, page) = list_page(&s, &s.member_jwt, "").await;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(rows(&page), vec![(2, "none".into()), (1, "working".into())]);
+    let (_, filtered) = list_page(&s, &s.member_jwt, "dot=approval").await;
+    assert!(rows(&filtered).is_empty(), "{filtered}");
+    assert_eq!(filtered["counts"]["open"], 0);
+    let (_, owner) = list_page(&s, &s.owner_jwt, "").await;
+    assert_eq!(
+        rows(&owner),
+        vec![(2, "approval".into()), (1, "approval".into())]
+    );
+    let numbers = |page: &Value| rows(page).iter().map(|r| r.0).collect::<Vec<_>>();
+    let (_, agents) = list_page(&s, &s.member_jwt, "doer=agent").await;
+    assert_eq!(
+        numbers(&agents),
+        vec![1],
+        "a hidden run is no agent: {agents}"
+    );
+    assert_eq!(agents["counts"]["open"], 1);
+    let (_, people) = list_page(&s, &s.member_jwt, "doer=person").await;
+    assert_eq!(numbers(&people), vec![2], "{people}");
+    let (_, owner_agents) = list_page(&s, &s.owner_jwt, "doer=agent").await;
+    assert_eq!(numbers(&owner_agents), vec![2, 1], "{owner_agents}");
+}
+
+/// Review M4 (ADR-0222 증보 H6) — `working` is an unfinished run bound to the item, with or without a
+/// job lease; a finished run lights nothing.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn an_unfinished_run_is_working_and_a_finished_one_is_not() {
+    let _guard = test_lock().await;
+    let s = stage("unfinished").await;
+    for (n, status) in [
+        (1, "queued"),
+        (2, "succeeded"),
+        (3, "paused"),
+        (4, "failed"),
+    ] {
+        let item = create_item(
+            &s.http,
+            &s.base,
+            s.a.id,
+            &s.member_jwt,
+            s.room,
+            &format!("일 {n}"),
+        )
+        .await;
+        bind_run(
+            &s,
+            item["id"].as_str().unwrap().parse().unwrap(),
+            s.room,
+            status,
+        )
+        .await;
+    }
+    let (status, page) = list_page(&s, &s.member_jwt, "").await;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(
+        rows(&page),
+        vec![
+            (4, "none".into()),
+            (3, "working".into()),
+            (2, "none".into()),
+            (1, "working".into())
+        ]
+    );
+}
+
+/// Review M3 — the counts read the same visibility as the rows: an item in a channel the member is
+/// not in is counted for neither group; the owner, who sits there, counts it (positive control).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn counts_leave_out_items_the_viewer_cannot_see() {
+    let _guard = test_lock().await;
+    let s = stage("hidden-counts").await;
+    create_item(&s.http, &s.base, s.a.id, &s.owner_jwt, s.room, "보이는 일").await;
+    create_item(
+        &s.http,
+        &s.base,
+        s.a.id,
+        &s.owner_jwt,
+        s.private_room,
+        "숨은 일",
+    )
+    .await;
+    create_item(
+        &s.http,
+        &s.base,
+        s.a.id,
+        &s.owner_jwt,
+        s.private_room,
+        "숨은 끝난 일",
+    )
+    .await;
+    let (status, closed) = call(
+        &s.http,
+        Method::POST,
+        &format!("{}/close", item_url(&s.base, s.a.id, 3)),
+        &s.owner_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{closed}");
+    let (_, member) = list_page(&s, &s.member_jwt, "").await;
+    assert_eq!(member["counts"], json!({"open": 1, "done": 0}), "{member}");
+    let (_, owner) = list_page(&s, &s.owner_jwt, "").await;
+    assert_eq!(owner["counts"], json!({"open": 2, "done": 1}), "{owner}");
+}
+
+/// Acceptance 1 · 6 — 「내 작업」 is the caller's; the assignee filter is the team view's only (400
+/// in mine); the done group is read apart; someone else's assignee hides the done count (H8).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn my_view_and_the_assignee_filter() {
+    let _guard = test_lock().await;
+    let s = stage("views").await;
+    create_item(&s.http, &s.base, s.a.id, &s.member_jwt, s.room, "내 것").await;
+    create_item(&s.http, &s.base, s.a.id, &s.other_jwt, s.room, "남의 것").await;
+    let (status, closed) = call(
+        &s.http,
+        Method::POST,
+        &format!("{}/close", item_url(&s.base, s.a.id, 1)),
+        &s.member_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{closed}");
+    let (_, mine) = list_page(&s, &s.member_jwt, "view=mine").await;
+    assert!(
+        rows(&mine).is_empty(),
+        "the closed one is in the done group: {mine}"
+    );
+    assert_eq!(mine["counts"], json!({"open": 0, "done": 1}));
+    let (_, done) = list_page(&s, &s.member_jwt, "view=mine&group=done").await;
+    assert_eq!(rows(&done).iter().map(|r| r.0).collect::<Vec<_>>(), vec![1]);
+    let (status, _) = list_page(
+        &s,
+        &s.member_jwt,
+        &format!("view=mine&assignee={}", s.other.id),
+    )
+    .await;
+    assert_eq!(status, 400, "no assignee filter in my view");
+    let (_, team) = list_page(
+        &s,
+        &s.member_jwt,
+        &format!("view=team&assignee={}", s.other.id),
+    )
+    .await;
+    assert_eq!(rows(&team).iter().map(|r| r.0).collect::<Vec<_>>(), vec![2]);
+    assert_eq!(
+        team["counts"],
+        json!({"open": 1}),
+        "no done count for someone else"
+    );
+    for bad in ["view=all", "dot=red", "due=overdue", "group=cancelled"] {
+        let (status, body) = list_page(&s, &s.member_jwt, bad).await;
+        assert_eq!(status, 400, "{bad}: {body}");
+    }
+
+    // Review M1 (H8): who closed someone else's item, and when, is not on the member's team done
+    // row; it is on their own row, and an admin sees it on both.
+    create_item(
+        &s.http,
+        &s.base,
+        s.a.id,
+        &s.other_jwt,
+        s.room,
+        "남이 끝낸 것",
+    )
+    .await;
+    let (status, closed) = call(
+        &s.http,
+        Method::POST,
+        &format!("{}/close", item_url(&s.base, s.a.id, 3)),
+        &s.other_jwt,
+        Some(&json!({"state": "done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{closed}");
+    let closer_keys = |page: &Value, number: i64| -> usize {
+        let row = page["workItems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["number"] == number)
+            .unwrap_or_else(|| panic!("#{number} in {page}"));
+        ["closedAtMs", "closedByMemberId"]
+            .iter()
+            .filter(|key| row.get(**key).is_some())
+            .count()
+    };
+    let (_, team_done) = list_page(&s, &s.member_jwt, "view=team&group=done").await;
+    assert_eq!(
+        closer_keys(&team_done, 3),
+        0,
+        "someone else's row: {team_done}"
+    );
+    assert_eq!(closer_keys(&team_done, 1), 2, "my own row: {team_done}");
+    let (_, admin_done) = list_page(&s, &s.admin_jwt, "view=team&group=done").await;
+    assert_eq!(closer_keys(&admin_done, 3), 2, "an admin: {admin_done}");
+    assert_eq!(closer_keys(&admin_done, 1), 2, "an admin: {admin_done}");
 }

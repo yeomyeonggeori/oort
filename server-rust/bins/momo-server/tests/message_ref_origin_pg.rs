@@ -1765,6 +1765,90 @@ async fn an_agent_edit_keeps_its_markers_and_a_persons_writes_no_row() {
     assert_eq!(rows, 0);
 }
 
+/// ADR-0226 증보 E2 (#7232) — the doors where an agent writes a body without the pair check keep a
+/// marker as plain text: the write stands, the body is stored as sent and no reference row is written.
+/// Search reads the marker as 「[참조]」, so `ref:1` finds nothing (E4 · I12).
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn the_doors_without_the_pair_check_keep_a_marker_as_text() {
+    let w = world().await;
+    let (_, run, handle) = mentioned_run(&w).await;
+    let (a, b) = (Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let rest = format!("momo_agent_v1.{}.{a}{b}", w.ws);
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), ARRAY['messages:write']::text[], 'ref-7232')",
+    )
+    .bind(w.ws)
+    .bind(w.agent.id)
+    .bind(&rest)
+    .execute(&w.su)
+    .await
+    .expect("agent bearer");
+    let url = format!(
+        "{}/v1/workspaces/{}/channels/{}/messages",
+        w.base, w.ws, w.side
+    );
+    let sent = w.http.post(url).bearer_auth(&rest);
+    let sent = sent.json(&json!({"clientMsgId": Uuid::new_v4(), "body": "{{ref:1}} 7232-rest"}));
+    assert_eq!(
+        sent.send().await.expect("send").status().as_u16(),
+        201,
+        "REST send"
+    );
+    let suggest = json!({"handle": handle, "clientMsgId": Uuid::new_v4(), "commandId": "ai.connect",
+        "args": {"harness": "claude"}, "body": "{{ref:1}} 7232-card"});
+    let (status, answer) = call(&w, &w.agent.bearer, "oort_card_suggest", suggest).await;
+    assert_eq!(status, 200, "card suggestion: {answer}");
+    let done =
+        json!({"leaseHandle": handle, "status": "succeeded", "body": "{{ref:1}} 7232-final"});
+    let (status, answer) = call(&w, &w.agent.bearer, "oort_run_complete", done).await;
+    assert_eq!(status, 200, "run answer: {answer}");
+    for door in ["rest", "card", "final"] {
+        let body = format!("{{{{ref:1}}}} 7232-{door}");
+        let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+            "SELECT m.id, (SELECT count(*) FROM message_ref r WHERE r.message_id = m.id) \
+               FROM message m WHERE m.workspace_id=$1 AND m.author_member_id=$2 AND m.body=$3",
+        )
+        .bind(w.ws)
+        .bind(w.agent.id)
+        .bind(&body)
+        .fetch_all(&w.su)
+        .await
+        .expect("door message");
+        assert_eq!(rows.len(), 1, "{door}: one message, its body as sent");
+        assert_eq!(rows[0].1, 0, "{door}: no reference row");
+    }
+    assert_eq!(refs_of_run(&w.su, w.ws, run).await, 0);
+    let search = |q: &str| {
+        let url = format!("{}/v1/workspaces/{}/search/messages", w.base, w.ws);
+        let request = w.http.get(url).bearer_auth(&w.human_jwt).query(&[("q", q)]);
+        async move {
+            request
+                .send()
+                .await
+                .expect("search")
+                .json::<Value>()
+                .await
+                .expect("hits")
+        }
+    };
+    let hits = search("7232-rest").await;
+    assert_eq!(hits["hits"][0]["snippet"], "[참조] 7232-rest", "{hits}");
+    // A paired marker is not resolved either: no word of its target reaches the snippet.
+    let target = say(&w, w.channel, "7232-TARGET-본문", None).await;
+    let picks = json!([{"kind": "message", "id": target}]);
+    let (refused, answer, _) = post_refs(&w, w.side, "{{ref:1}} 7232-picked", picks).await;
+    assert!(!refused, "{answer}");
+    let hits = search("7232-picked").await;
+    assert_eq!(hits["hits"][0]["snippet"], "[참조] 7232-picked", "{hits}");
+    assert_eq!(
+        search("ref:1").await["hits"],
+        json!([]),
+        "a marker is not searchable"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // D2 · I1 ① · RLS — the table's own rules
 // ---------------------------------------------------------------------------
@@ -2083,6 +2167,86 @@ async fn a_role_file_that_stops_midway_changes_no_privilege() {
             held().await,
             Vec::<String>::new(),
             "{relative}: a stop midway left a privilege on message_ref"
+        );
+    }
+}
+
+/// #7331: roles are cluster-wide, so two role-file applications against different databases of one
+/// cluster used to collide on the same role rows ("tuple concurrently updated"). Both files now take
+/// SHARE ROW EXCLUSIVE on pg_authid first. A holder of that same lock stands in for "another
+/// database's role file is mid-apply": each file must WAIT behind it (not run past it), then finish.
+///
+/// Sabotage: drop the `LOCK TABLE pg_catalog.pg_authid` statement from either role file and the
+/// file's first wait is on an ALTER/CREATE ROLE instead of its own lock statement, so the
+/// "waits in its own lock statement" assertion goes red.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_role_file_waits_behind_another_cluster_wide_role_change() {
+    let w = world().await;
+    let dev_password = |role: &str| format!("{role}_dev_pw");
+    for relative in [
+        "infra/rust/sql/bootstrap_roles.sql",
+        "infra/rust/sql/bootstrap_runtime_roles.sql",
+    ] {
+        let mut holder = w.su.begin().await.expect("begin the holder");
+        sqlx::query("LOCK TABLE pg_catalog.pg_authid IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *holder)
+            .await
+            .expect("the holder takes the role-file lock");
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("..")
+            .join(relative);
+        let app_name = format!("role-wait-7331-{}", Uuid::new_v4().simple());
+        let mut child = Command::new(resolve_psql())
+            .arg(database_url())
+            .args(["-v", "ON_ERROR_STOP=1"])
+            .arg("--no-psqlrc")
+            .arg("--quiet")
+            .arg("-f")
+            .arg(&path)
+            .env(
+                "MOMO_APP_POSTGRES_PASSWORD",
+                std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| dev_password("momo_app")),
+            )
+            .env("RELAY_POSTGRES_PASSWORD", dev_password("momo_relay"))
+            .env("WORKER_POSTGRES_PASSWORD", dev_password("momo_worker"))
+            .env("NOTIFIER_POSTGRES_PASSWORD", dev_password("momo_notifier"))
+            // A name only this child carries: the security pack runs several targets at once, and
+            // another target's role-file session must not be mistaken for ours.
+            .env("PGAPPNAME", &app_name)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn psql");
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let finished_early = child.try_wait().expect("poll psql").is_some();
+        // What the file is waiting ON matters: any ALTER ROLE would also queue behind the holder, so
+        // only a wait inside the file's own first statement proves the file takes the lock itself.
+        let waiting: Vec<String> = sqlx::query_scalar(
+            "SELECT query FROM pg_stat_activity \
+              WHERE wait_event_type = 'Lock' AND application_name = $1",
+        )
+        .bind(&app_name)
+        .fetch_all(&w.su)
+        .await
+        .expect("list waiting sessions");
+        holder.commit().await.expect("release the holder");
+        if finished_early {
+            panic!(
+                "{relative}: ran to the end while another role change held the cluster-wide lock"
+            );
+        }
+        assert!(
+            waiting
+                .iter()
+                .any(|query| query.contains("LOCK TABLE pg_catalog.pg_authid")),
+            "{relative}: the file did not wait in its own lock statement: {waiting:?}"
+        );
+        let status = child.wait().expect("wait for psql");
+        assert!(
+            status.success(),
+            "{relative}: failed after the lock was released"
         );
     }
 }

@@ -1184,6 +1184,8 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ),
     ("mem_accept_proposal", "team memory"),
     ("mem_add_item", "team memory"),
+    ("mem_agent_port_gate", "team memory"),
+    ("mem_answer_floor_ok", "team memory"),
     ("mem_apply_digest", "team memory"),
     ("mem_cons_accept", "team memory"),
     ("mem_cons_apply", "team memory"),
@@ -1191,7 +1193,6 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_digest_evidence_ok", "team memory"),
     ("mem_digest_live", "team memory"),
     ("mem_edit_item", "team memory"),
-    ("mem_item_audience_ok", "team memory"),
     ("mem_item_guest_authored", "team memory"),
     ("mem_item_live", "team memory"),
     ("mem_item_readable_by", "team memory"),
@@ -1205,6 +1206,7 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_serve_topic_evidence", "team memory"),
     ("mem_serve_topics", "team memory"),
     ("mem_topic_item_visible", "team memory"),
+    ("mem_verify_proposal_evidence", "team memory"),
 ];
 
 #[tokio::test]

@@ -129,19 +129,50 @@ impl std::fmt::Debug for AgentUploadTarget {
 }
 
 /// What the route stored and wants recorded. Every field is the **server's** value: the name is fixed
-/// ([`upload_picture_name`]), the mime and the size are the decoder's output.
-#[derive(Debug, Clone)]
+/// ([`upload_picture_name`]), the mime, size and digest are the decoder's stored output.
+#[derive(Clone)]
 pub struct StoredUploadPicture {
     pub drive_file_id: String,
     pub name: String,
     pub mime: String,
     pub size_bytes: i64,
+    /// SHA-256 digest of the stored re-encoded bytes (ADR-0231 D1 · #7343). Never projected to
+    /// clients, realtime frames, audit records or logs.
+    pub sha256: [u8; 32],
     /// The sniffed type of the bytes that came in (audit only).
     pub mime_in: &'static str,
     pub bytes_in: i64,
     pub decode_ms: i64,
     /// `local`, `google` or `stub` (audit only).
     pub backend: &'static str,
+}
+
+impl std::fmt::Debug for StoredUploadPicture {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let StoredUploadPicture {
+            drive_file_id,
+            name,
+            mime,
+            size_bytes,
+            sha256: _,
+            mime_in,
+            bytes_in,
+            decode_ms,
+            backend,
+        } = self;
+        formatter
+            .debug_struct("StoredUploadPicture")
+            .field("drive_file_id", drive_file_id)
+            .field("name", name)
+            .field("mime", mime)
+            .field("size_bytes", size_bytes)
+            .field("sha256", &"<redacted>")
+            .field("mime_in", mime_in)
+            .field("bytes_in", bytes_in)
+            .field("decode_ms", decode_ms)
+            .field("backend", backend)
+            .finish()
+    }
 }
 
 /// Why [`write_upload_picture_in_tx`] wrote nothing. The caller deletes the stored object and answers a
@@ -445,8 +476,8 @@ pub async fn write_upload_picture_in_tx(
     let attachment_id: Uuid = sqlx::query_scalar(
         "INSERT INTO attachment \
             (workspace_id, channel_id, uploader_member_id, message_id, drive_file_id, name, mime, \
-             size_bytes, status) \
-         VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, 'complete') \
+             size_bytes, status, content_sha256) \
+         VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, 'complete', $8) \
          RETURNING id",
     )
     .bind(workspace_id)
@@ -456,6 +487,7 @@ pub async fn write_upload_picture_in_tx(
     .bind(&picture.name)
     .bind(&picture.mime)
     .bind(picture.size_bytes)
+    .bind(picture.sha256.as_slice())
     .fetch_one(&mut *conn)
     .await?;
     // The mark that makes this picture count — the table the worker's road counts from too (P7), no run.
@@ -638,5 +670,24 @@ mod tests {
         assert_eq!(AGENT_UPLOAD_DAILY_ISSUES, 60);
         assert_eq!(AGENT_PICTURES_DAILY_CEILING, 200);
         assert_ne!(AGENT_UPLOADS_PATH_PREFIX, crate::AGENT_MEDIA_PATH_PREFIX);
+    }
+
+    #[test]
+    fn stored_upload_picture_debug_redacts_sha256() {
+        let digest = [0xcd; 32];
+        let pic = StoredUploadPicture {
+            drive_file_id: "local-2".to_string(),
+            name: "picture.png".to_string(),
+            mime: "image/png".to_string(),
+            size_bytes: 100,
+            sha256: digest,
+            mime_in: "image/png",
+            bytes_in: 120,
+            decode_ms: 4,
+            backend: "local",
+        };
+        let rendered = format!("{pic:?}");
+        assert!(rendered.contains("<redacted>"), "{rendered}");
+        assert!(!rendered.contains(&format!("{digest:?}")), "{rendered}");
     }
 }
