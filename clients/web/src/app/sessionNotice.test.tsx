@@ -186,6 +186,25 @@ describe("세션 훅: 콜드 스타트 복원이 끝나지 못하면 말한다",
 });
 
 describe("SessionNotice: 로그인 화면 위의 한 줄", () => {
+  // #7126: 「다시 시도」의 도는 값은 모듈 값이에요. 보류한 요청이 단정 실패로 끝나지 못하면 값이 남아 뒤 시험의 첫 클릭이 막혀요.
+  //   그래서 보류한 요청을 여기에 모으고, 시험이 어떻게 끝나든 끝낸 뒤 도는 값이 풀릴 때까지 기다려요.
+  const heldRetries: { finish: () => void; settled: Promise<void> }[] = [];
+  function holdRetry(): Promise<void> {
+    let finish: () => void = () => undefined;
+    const settled = new Promise<void>((resolve) => (finish = resolve));
+    heldRetries.push({ finish, settled });
+    return settled;
+  }
+  // 줄은 누를 때 `settled`에 정리를 먼저 걸어 두므로, 여기서 `settled`를 기다리면 도는 값이 풀린 뒤에 돌아와요.
+  async function finishHeldRetries(): Promise<void> {
+    const held = heldRetries.splice(0);
+    await act(async () => {
+      for (const { finish } of held) finish();
+      await Promise.all(held.map(({ settled }) => settled));
+    });
+  }
+  afterEach(finishHeldRetries);
+
   it("안내가 없으면 아무것도 그리지 않는다", async () => {
     await mountNode(notice());
     expect(q("session-expired-notice")).toBeNull();
@@ -205,8 +224,7 @@ describe("SessionNotice: 로그인 화면 위의 한 줄", () => {
   // 지키는 것: 서버가 안 닿는 콜드 스타트는 저장된 로그인이 그대로임을 말하고 다시 시도가 있다. 누르면 한 번만 불린다.
   it("콜드 스타트에 서버가 안 닿으면 저장된 로그인이 그대로임을 말하고, 다시 시도는 도는 동안 한 번만 불린다", async () => {
     markBootUnreachableNotice();
-    let finish: () => void = () => undefined;
-    const onRetryRestore = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const onRetryRestore = vi.fn(holdRetry);
     await mountNode(notice(onRetryRestore));
     const banner = q("boot-unreachable-notice");
     expect(banner?.textContent).toContain("서버에 닿지 못했어요. 저장된 로그인은 그대로 있고, 연결되면 이어서 시도해요.");
@@ -217,7 +235,7 @@ describe("SessionNotice: 로그인 화면 위의 한 줄", () => {
       button?.click();
     });
     expect(onRetryRestore).toHaveBeenCalledTimes(1);
-    await act(async () => finish());
+    await finishHeldRetries();
   });
 
   // 지키는 것: 둘이 겹치면 만료가 이긴다(세션이 이미 끝났다).
@@ -300,8 +318,7 @@ describe("SessionNotice: 로그인 화면 위의 한 줄", () => {
   // 지키는 것(#6879): 줄이 로그인 열 안으로 내려와 화면 단계가 바뀌면 다시 그려진다. 그래도 「다시 시도」는 도는 동안 한 번만 불리고 표시가 이어진다.
   it("다시 시도가 도는 동안 줄이 다시 그려져도 도는 표시가 이어지고 또 눌러도 한 번만 불린다", async () => {
     markBootUnreachableNotice();
-    let finish: () => void = () => undefined;
-    const onRetryRestore = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const onRetryRestore = vi.fn(holdRetry);
     await mountNode(notice(onRetryRestore));
     await act(async () => {
       q("boot-unreachable-notice")?.querySelector("button")?.click();
@@ -316,7 +333,7 @@ describe("SessionNotice: 로그인 화면 위의 한 줄", () => {
       button?.click();
     });
     expect(onRetryRestore).toHaveBeenCalledTimes(1);
-    await act(async () => finish());
+    await finishHeldRetries();
     expect(q("boot-unreachable-notice")?.querySelector("button")?.getAttribute("aria-busy")).toBeNull();
   });
 
