@@ -1202,8 +1202,28 @@ impl AgentWorker {
             Some(approval_id) => format!("thinking:resumed:{approval_id}"),
             None => "thinking".to_string(),
         };
+        // #7368 — a resumed run (the job an approval releases) waited for a human. The agent may
+        // have left the channel, been deactivated or deleted meanwhile; `lock_gateway_run_in_tx`
+        // answers `None` for exactly that, and a resume must stop *here* — before the window,
+        // prompt or memory is read, a tool runs or the model is called — not carry on and find
+        // out at the commit.
+        let is_resume = payload.is_resume();
+        let started_channel_id = payload.channel_id;
+        let started_agent_member_id = payload.agent_member_id;
         let started = with_tenant_tx(&self.pool, job.workspace_id, move |conn| {
             Box::pin(async move {
+                let snapshot = lock_gateway_run_in_tx(conn, job_workspace_id, run_id).await?;
+                if is_resume && snapshot.is_none() {
+                    close_ineligible_resume_run_in_tx(
+                        conn,
+                        job_workspace_id,
+                        run_id,
+                        started_channel_id,
+                        started_agent_member_id,
+                    )
+                    .await?;
+                    return Ok(None);
+                }
                 let started = mark_run_started_in_tx(conn, run_id).await?;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
                 momo_messaging::status_reaction::on_run_taken_in_tx(conn, job_workspace_id, run_id)
@@ -1222,12 +1242,10 @@ impl AgentWorker {
                 // the message and the commit's send dedupes onto it, so a place read
                 // only at the commit would leave every streamed answer where the
                 // opening write put it.
-                let (trigger_message_id, trigger_root_id) =
-                    lock_gateway_run_in_tx(conn, job_workspace_id, run_id)
-                        .await?
-                        .map_or((None, None), |snapshot| {
-                            (snapshot.trigger_message_id, snapshot.trigger_root_id)
-                        });
+                let (trigger_message_id, trigger_root_id) = snapshot
+                    .map_or((None, None), |snapshot| {
+                        (snapshot.trigger_message_id, snapshot.trigger_root_id)
+                    });
                 // The rail learns the turn was picked up (goal SRV-B3d). Only
                 // when the transition actually happened: a job re-claimed after
                 // its lease expired finds the run already `running`, and
@@ -1247,17 +1265,27 @@ impl AgentWorker {
                     )
                     .await?;
                 }
-                Ok((started, trigger_message_id, trigger_root_id))
+                Ok(Some((started, trigger_message_id, trigger_root_id)))
             })
         })
         .await;
         let (quoted_message_id, answer_root_id) = match started {
-            Ok((started, trigger_message_id, trigger_root_id)) => {
+            Ok(Some((started, trigger_message_id, trigger_root_id))) => {
                 tracing::debug!(run_id = %run_id, started, "run start transition");
                 (
                     trigger_message_id.or(payload.trigger_message_id),
                     trigger_root_id,
                 )
+            }
+            Ok(None) => {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    "resumed run stopped: agent no longer eligible"
+                );
+                self.settle_failed(job.id, SUPPRESSED_RUN_OR_AGENT_INELIGIBLE)
+                    .await;
+                return Settlement::Failed;
             }
             Err(error) => {
                 // A DB error here is transient by nature: do not run the turn.
@@ -2457,6 +2485,13 @@ impl AgentWorker {
             })
         })
         .await?;
+        // The agent stopped being an active, undeleted agent member between the start gate and
+        // here: nothing it would read may reach the model.
+        let Some(agent_ctx) = agent_ctx else {
+            return Err(DbError::from(momo_db::sqlx::Error::Protocol(
+                SUPPRESSED_RUN_OR_AGENT_INELIGIBLE.to_string(),
+            )));
+        };
 
         payload.recent_messages = decode_window_messages(window);
         payload.system_prompt = agent_ctx.system_prompt;
@@ -2612,7 +2647,7 @@ impl AgentWorker {
                 let Some(snapshot): Option<GatewayRunSnapshot> =
                     lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
-                    return Ok(TurnCommit::Suppressed("run missing or agent ineligible"));
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     // A human cancelled between enqueue and commit. Never revive
@@ -5338,6 +5373,8 @@ enum Settlement {
 /// settle path has to tell "a human pressed stop" apart from the other
 /// suppressions in order to know whether a streamed message needs closing, and
 /// a literal compared in two files is a rename waiting to go silently wrong.
+/// The run is missing, or its agent is no longer an active member of the run's channel.
+const SUPPRESSED_RUN_OR_AGENT_INELIGIBLE: &str = "run missing or agent ineligible";
 const SUPPRESSED_RUN_CANCELLED: &str = "run cancelled";
 
 /// ADR-0229 R22 (#6666) — the suppression reason of a turn whose channel was
@@ -5791,6 +5828,43 @@ async fn emit_rail_frame(
         "publish",
         frame,
         Some(channel_id),
+    )
+    .await?;
+    Ok(())
+}
+
+/// End a resumed run whose agent is no longer eligible, in the start transaction (#7368).
+///
+/// `lock_gateway_run_in_tx` cannot see such a run, so `mark_run_failed` would leave it `queued`.
+/// Same terminal write and the same `{code, reason}` error `mark_run_failed` records, and no message
+/// in the channel. A run a person cancelled (or one already finished) is not touched.
+async fn close_ineligible_resume_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), DbError> {
+    let status: Option<String> = momo_db::sqlx::query_scalar(
+        "SELECT status::text FROM agent_run WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
+    )
+    .bind(run_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if !matches!(status.as_deref(), Some("queued" | "running" | "failed")) {
+        return Ok(());
+    }
+    let error = json!({"code": PROVIDER_FAILED, "reason": SUPPRESSED_RUN_OR_AGENT_INELIGIBLE});
+    finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    emit_terminal_agent_status(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+        RunStatus::Failed,
     )
     .await?;
     Ok(())

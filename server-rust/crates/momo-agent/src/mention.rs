@@ -555,12 +555,14 @@ pub(crate) fn compose_agent_system_prompt(
 /// Read one agent's current effective system prompt and profile `enabled_tools`
 /// for a `resume_approval` job (#7368).
 ///
-/// Returns [`AgentResumeContext::default`] when the agent row is absent.
+/// Applies the same eligibility a first turn's [`load_mention_candidates_in_tx`] does: the agent
+/// must still be an active, undeleted agent member. Returns `None` when it is not (or the agent
+/// row is absent), so a resume never rebuilds a prompt for an agent that may no longer act.
 pub async fn load_agent_resume_context_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
-) -> Result<AgentResumeContext, DbError> {
+) -> Result<Option<AgentResumeContext>, DbError> {
     let row = sqlx::query(
         "SELECT a.system_prompt, \
                 ap.instructions, \
@@ -573,6 +575,12 @@ pub async fn load_agent_resume_context_in_tx(
                      AND acr.status = 'confirmed' \
                 ) AS is_external_runtime \
            FROM agent a \
+           JOIN member m \
+             ON m.id = a.member_id \
+            AND m.workspace_id = a.workspace_id \
+            AND m.kind = 'agent' \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL \
            LEFT JOIN agent_profile ap \
              ON ap.workspace_id = a.workspace_id AND ap.agent_member_id = a.member_id \
           WHERE a.workspace_id = $1 \
@@ -585,14 +593,14 @@ pub async fn load_agent_resume_context_in_tx(
     .await?;
 
     let Some(row) = row else {
-        return Ok(AgentResumeContext::default());
+        return Ok(None);
     };
     let base_system_prompt: Option<String> = row.try_get("system_prompt").map_err(DbError::from)?;
     let profile_version: Option<i32> = row.try_get("profile_version").map_err(DbError::from)?;
     let instructions: Option<String> = row.try_get("instructions").map_err(DbError::from)?;
     let enabled_tools: Option<Value> = row.try_get("enabled_tools").map_err(DbError::from)?;
     let is_external_runtime: bool = row.try_get("is_external_runtime").map_err(DbError::from)?;
-    Ok(AgentResumeContext {
+    Ok(Some(AgentResumeContext {
         system_prompt: compose_agent_system_prompt(
             base_system_prompt.as_deref(),
             profile_version,
@@ -600,7 +608,7 @@ pub async fn load_agent_resume_context_in_tx(
             is_external_runtime,
         ),
         enabled_tools,
-    })
+    }))
 }
 
 /// Swift `MessageRoutes.effectiveSystemPrompt` (:1681-1702).

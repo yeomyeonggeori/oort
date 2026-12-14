@@ -17,6 +17,8 @@
 //! | `t7368_resumed_reply_keeps_six_turn_conversation_system_prompt_memory_and_last_tool_result` | drop `hydrate_resume_context` in `src/lib.rs`, skip `load_agent_resume_context_in_tx`, or stop appending `resumed_tool_note` as the last turn |
 //! | `t7368_resumed_reply_respects_max_context_chars_budget_like_first_turn` | ignore `self.config.max_context_chars` or `payload.trigger_message_id` on resume |
 //! | `t7368_resumed_reply_drops_deleted_and_read_tier_revoked_lines_while_keeping_readable_lines` | skip `read_floor::hold_recent_messages_to_read_floor` inside `hydrate_resume_context`, or include deleted rows in the window |
+//! | `t7368_resumed_run_stops_before_any_read_tool_or_model_call_when_agent_left_was_suspended_or_deleted` | let a `None` from `lock_gateway_run_in_tx` fall through on a resume in `process()` (the start gate), or drop the `member` join from `load_agent_resume_context_in_tx` |
+//! | `t7368_resumed_reply_continues_in_a_dm_room_under_the_worker_role` | the worker role loses read access to `dm_agent_admission` / `membership` / `member`, or the resume window stops honouring the DM admission floor |
 //! | `t7368_resumed_reply_re_evaluates_memory_when_disabled_or_channel_excluded` | cache the first turn's memory block instead of calling `serving::serve` again on resume |
 
 use std::sync::Arc;
@@ -1009,4 +1011,225 @@ async fn t7368_resumed_reply_re_evaluates_memory_when_disabled_or_channel_exclud
             "[{switch_case}] tool result stays the last line"
         );
     }
+}
+
+async fn message_count(su: &PgPool, channel_id: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id = $1")
+        .bind(channel_id)
+        .fetch_one(su)
+        .await
+        .expect("message count")
+}
+
+/// While the approval waited, the agent left the channel, was suspended, or was deleted. After the
+/// approval the resumed job must stop before it re-reads the window, prompt or memory, runs the
+/// approved tool or calls the model: no second model call, no new message, the run ends `failed`
+/// and the job `failed`. The member-and-active case is the positive control (the other tests here).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7368_resumed_run_stops_before_any_read_tool_or_model_call_when_agent_left_was_suspended_or_deleted(
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let wp = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+
+    for case in ["left_channel", "suspended", "deleted"] {
+        let seat = seed_seat(&su).await;
+        for n in 1..=3 {
+            post_message(
+                &wp,
+                &seat,
+                seat.human_id,
+                &format!("RETRACTED-7368-{case}-L{n}"),
+                None,
+                false,
+            )
+            .await;
+        }
+        let (run_id, _) =
+            enqueue_first_turn_mention(&wp, &seat, &format!("@hermes 종료 점검 {case}"), 10).await;
+        let provider = Arc::new(
+            MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+        );
+        let worker = build_worker(Arc::clone(&provider), worker_config(10, 24_000)).await;
+        worker.drain_once().await.expect("first drain");
+        assert_eq!(run_status(&su, run_id).await, "awaiting_approval", "{case}");
+        assert_eq!(provider.calls().len(), 1, "{case}");
+
+        approve_and_enqueue_resume(&app, &su, &seat, run_id).await;
+
+        // The change lands between the approval and the worker picking the job up.
+        let (sql, label) = match case {
+            "left_channel" => (
+                "UPDATE membership SET left_at = now() \
+                  WHERE workspace_id = $1 AND channel_id = $3 AND member_id = $2",
+                "left",
+            ),
+            "suspended" => (
+                "UPDATE member SET status = 'suspended' \
+                  WHERE workspace_id = $1 AND id = $2 AND $3::uuid IS NOT NULL",
+                "suspended",
+            ),
+            _ => (
+                "UPDATE member SET status = 'deleted', deleted_at = now() \
+                  WHERE workspace_id = $1 AND id = $2 AND $3::uuid IS NOT NULL",
+                "deleted",
+            ),
+        };
+        sqlx::query(sql)
+            .bind(seat.workspace_id)
+            .bind(seat.agent_id)
+            .bind(seat.channel_id)
+            .execute(&su)
+            .await
+            .unwrap_or_else(|e| panic!("{label}: {e}"));
+
+        let messages_before = message_count(&su, seat.channel_id).await;
+        worker.drain_once().await.expect("resume drain");
+
+        assert_eq!(
+            provider.calls().len(),
+            1,
+            "{case}: the resumed job must not call the model"
+        );
+        assert_eq!(
+            message_count(&su, seat.channel_id).await,
+            messages_before,
+            "{case}: no tool result, answer or failure notice may land in the channel"
+        );
+        assert_eq!(run_status(&su, run_id).await, "failed", "{case}");
+        let reason: Option<String> =
+            sqlx::query_scalar("SELECT error->>'reason' FROM agent_run WHERE id = $1")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .expect("run error");
+        assert_eq!(
+            reason.as_deref(),
+            Some("run missing or agent ineligible"),
+            "{case}"
+        );
+        let job_status: String = sqlx::query_scalar(
+            "SELECT status::text FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'agent_job' AND method = $2",
+        )
+        .bind(seat.workspace_id)
+        .bind(RESUME_APPROVAL_JOB_METHOD)
+        .fetch_one(&su)
+        .await
+        .expect("resume job status");
+        assert_eq!(job_status, "failed", "{case}");
+    }
+}
+
+/// A resume in a DM room: the window re-read now runs as the worker role, so every table only a DM
+/// room consults (`dm_agent_admission`, `membership`, `member`) must be readable by it and the
+/// admission floor must hold.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7368_resumed_reply_continues_in_a_dm_room_under_the_worker_role() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let wp = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let mut seat = seed_seat(&su).await;
+
+    let dm = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ($1, $2, 'dm', $3)")
+        .bind(dm)
+        .bind(seat.workspace_id)
+        .bind(format!("dm-{}", dm.simple()))
+        .execute(&su)
+        .await
+        .expect("dm channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(dm)
+        .bind(seat.workspace_id)
+        .execute(&su)
+        .await
+        .expect("dm seq");
+    for member in [seat.human_id, seat.agent_id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(seat.workspace_id)
+        .bind(dm)
+        .bind(member)
+        .execute(&su)
+        .await
+        .expect("dm membership");
+    }
+    seat.channel_id = dm;
+
+    let pre_marker = "DM-7368-BEFORE-ADMISSION";
+    post_message(&wp, &seat, seat.human_id, pre_marker, None, false).await;
+    let (request_id, _) = post_message(
+        &wp,
+        &seat,
+        seat.human_id,
+        "DM-7368-ADMISSION-REQUEST",
+        None,
+        false,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, \
+            trigger_message_id, required_human_ids, expires_at, admitted_at, admitted_after_seq) \
+         SELECT $1, $2, $3, $4, $5, ARRAY[$4::uuid], now() + interval '15 minutes', \
+                clock_timestamp(), last_seq FROM channel_seq WHERE channel_id = $2",
+    )
+    .bind(seat.workspace_id)
+    .bind(dm)
+    .bind(seat.agent_id)
+    .bind(seat.human_id)
+    .bind(request_id)
+    .execute(&su)
+    .await
+    .expect("admission");
+    sqlx::query("UPDATE channel SET dm_key = 'admitted:' || id::text WHERE id = $1")
+        .bind(dm)
+        .execute(&su)
+        .await
+        .expect("dm key");
+
+    let after_markers = ["DM-7368-AFTER-01", "DM-7368-AFTER-02", "DM-7368-AFTER-03"];
+    for marker in after_markers {
+        post_message(&wp, &seat, seat.human_id, marker, None, false).await;
+    }
+    let (run_id, _) = enqueue_first_turn_mention(&wp, &seat, "@hermes DM 종료 점검", 10).await;
+
+    let provider = Arc::new(
+        MockChatProvider::echo().with_tool_calls([vec![tool_call_needing_approval()], vec![]]),
+    );
+    let worker = build_worker(Arc::clone(&provider), worker_config(10, 24_000)).await;
+    worker.drain_once().await.expect("first drain");
+    assert_eq!(run_status(&su, run_id).await, "awaiting_approval");
+
+    approve_and_enqueue_resume(&app, &su, &seat, run_id).await;
+    worker.drain_once().await.expect("resume drain");
+    assert_eq!(run_status(&su, run_id).await, "succeeded");
+
+    let calls = provider.calls();
+    assert_eq!(calls.len(), 2, "first turn + resumed turn");
+    let first = &calls[0].messages;
+    let resumed = &calls[1].messages;
+    for marker in after_markers {
+        assert!(
+            count_occurrences(first, marker) >= 1,
+            "first turn: {marker}"
+        );
+        assert!(
+            count_occurrences(resumed, marker) >= 1,
+            "resumed DM turn must carry {marker}: {resumed:?}"
+        );
+    }
+    assert_eq!(
+        count_occurrences(resumed, pre_marker),
+        count_occurrences(first, pre_marker),
+        "the resumed window must honour the DM admission floor exactly as the first turn does"
+    );
+    assert_eq!(count_occurrences(resumed, pre_marker), 0);
 }
