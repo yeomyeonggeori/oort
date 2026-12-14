@@ -53,6 +53,11 @@ export const messageKeys = [
   "aiHub.attention.toolLoginDetail",
   "aiHub.attention.toolLoginExpired",
   "aiHub.cohosted.promptLaterNote",
+  "aiHub.command.accountsStatus",
+  "aiHub.command.agentsStatus",
+  "aiHub.command.agentsTitle",
+  "aiHub.command.externalStatus",
+  "aiHub.command.teamKeysStatus",
   "aiHub.create.audienceOperators",
   "aiHub.create.denied",
   "aiHub.create.description",
@@ -6979,6 +6984,11 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "aiHub.cohosted.promptLaterNote": {},
+  "aiHub.command.accountsStatus": {},
+  "aiHub.command.agentsStatus": {},
+  "aiHub.command.agentsTitle": {},
+  "aiHub.command.externalStatus": {},
+  "aiHub.command.teamKeysStatus": {},
   "aiHub.create.audienceOperators": {},
   "aiHub.create.denied": {},
   "aiHub.create.description": {},
@@ -16527,6 +16537,11 @@ export interface MessageArgs {
   "aiHub.attention.toolLoginDetail": Record<string, never>;
   "aiHub.attention.toolLoginExpired": { tool: string };
   "aiHub.cohosted.promptLaterNote": Record<string, never>;
+  "aiHub.command.accountsStatus": Record<string, never>;
+  "aiHub.command.agentsStatus": Record<string, never>;
+  "aiHub.command.agentsTitle": Record<string, never>;
+  "aiHub.command.externalStatus": Record<string, never>;
+  "aiHub.command.teamKeysStatus": Record<string, never>;
   "aiHub.create.audienceOperators": Record<string, never>;
   "aiHub.create.denied": Record<string, never>;
   "aiHub.create.description": Record<string, never>;

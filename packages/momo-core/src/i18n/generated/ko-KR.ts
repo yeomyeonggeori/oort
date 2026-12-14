@@ -360,6 +360,36 @@ export const catalog: MessageCatalog = {
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
     }
   ],
+  "aiHub.command.accountsStatus": [
+    {
+      "type": 0,
+      "value": "내 AI 계정으로 이동"
+    }
+  ],
+  "aiHub.command.agentsStatus": [
+    {
+      "type": 0,
+      "value": "AI 에이전트로 이동"
+    }
+  ],
+  "aiHub.command.agentsTitle": [
+    {
+      "type": 0,
+      "value": "AI 에이전트"
+    }
+  ],
+  "aiHub.command.externalStatus": [
+    {
+      "type": 0,
+      "value": "외부 연결로 이동"
+    }
+  ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "팀 AI 키로 이동"
+    }
+  ],
   "aiHub.create.audienceOperators": [
     {
       "type": 0,

@@ -489,7 +489,7 @@ function DefaultRow({
         <div data-slot="choice" className="flex min-w-0 flex-col gap-1">
           {choice}
           <span className="break-keep text-timestamp text-ink-muted" data-testid={`ai-default-${row.id}-unset`}>
-            <b className="font-semibold text-ink">고르지 않으면 </b>
+            <b className="font-semibold text-ink">{formatMessage(AI_TEAM_KEYS_KEYS.defaultsColumns.unset)} </b>
             {formatMessage(defaultAiUnsetSentence(row.id, input.teamKey.status))}
           </span>
           {lines.map((line) => (
