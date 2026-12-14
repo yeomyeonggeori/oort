@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
+  LOCAL_TOOL_NAME,
   type LocalHarnessId,
   type LocalToolProbe,
 } from "@momo/core/features/hostedAgents/detect";
@@ -97,11 +98,11 @@ import { useWelcomeChannelId, welcomeChannelHash } from "./useWelcomeChannel";
 // ADR-0228 로2) for internal team users on web+Tauri, density 6/10, motion 1/10.
 //
 // 팀 AI 연결(공간 주인의 `TeamAiStage`)과 완전히 분리해 운영자 · 초대받은 멤버 누구나
-// 이 컴퓨터의 도구 넷(`claude` · `codex` · `grok` · `gemini`)을 확인하고, 앞 둘은
+// 이 컴퓨터의 도구 넷(`claude` · `codex` · `grok` · `antigravity`)을 확인하고, 앞 둘은
 // 공식 로그인 창과 별칭 등록 창을 거쳐 개인 에이전트로 연결한다.
 //
 // - 관리자 전용 API(`hosted-agent-connections` · `provider/link`) 호출 0건.
-// - 뒤 두 도구(`grok` · `gemini`)는 설치 여부만 확인하고 로그인 명령 · 로그인 단추 0.
+// - 뒤 두 도구(`grok` · `antigravity`)는 설치 여부만 확인하고 로그인 명령 · 로그인 단추 0.
 // - 도구를 찾기만 해서는 멤버를 만들지 않고, 별칭 등록을 확인한 뒤에만 1 늘어난다.
 // - 브라우저 · 막아 둔 서버 · 권한 부족 · 설치 0개 네 경우를 서로 다른 표식으로 가른다.
 
@@ -115,13 +116,13 @@ function captureFixture(pose: FirstAgentCapturePose | null): {
     { id: "claude", installed: true, auth: "needs_login" },
     { id: "codex", installed: true, auth: "logged_in" },
     { id: "grok", installed: false, auth: "unknown" },
-    { id: "gemini", installed: false, auth: "unknown" },
+    { id: "antigravity", installed: false, auth: "unknown" },
   ];
   const zeroFound: LocalToolProbe[] = [
     { id: "claude", installed: false, auth: "unknown" },
     { id: "codex", installed: false, auth: "unknown" },
     { id: "grok", installed: false, auth: "unknown" },
-    { id: "gemini", installed: false, auth: "unknown" },
+    { id: "antigravity", installed: false, auth: "unknown" },
   ];
   switch (pose) {
     case "web":
@@ -657,7 +658,7 @@ export function FirstAgentStage({
                     {INSTALL_ONLY_TOOL_IDS.map((id) => {
                       const spec = INSTALL_ONLY_TOOL_SPECS[id];
                       const installView = installOnlyToolView(watch.probeOf(id), watch.scanning);
-                      const toolName = formatMessage(spec.nameKey);
+                      const toolName = LOCAL_TOOL_NAME[id];
                       const guideLabel = formatMessage(spec.guideLabelKey);
                       const guideAria = localAgentRowActionAria(toolName, guideLabel);
                       return (

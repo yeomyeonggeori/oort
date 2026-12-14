@@ -73,6 +73,8 @@ export interface RequestWorkspaceSwitchInput {
   readonly fromSession?: LoginResponse;
   /** 키보드 Enter로 전환했을 때 전환 완료 뒤 해당 타일에 초점을 돌려준다. */
   readonly focusTarget?: boolean;
+  /** 이 전환이 끝나면(성공만) 열 화면(해시 경로). 레일 메뉴의 쉬는 타일 「워크스페이스 설정」(#7188). 실패 · 취소 · 다른 타일로 바뀜이면 버린다. */
+  readonly thenRoute?: string;
 }
 
 export type RequestWorkspaceSwitchOutcome =
@@ -88,6 +90,7 @@ let revertSeq = 0;
 let slowTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingRevert: { slot: number; session: LoginResponse } | null = null;
 let pendingFocusSlot: number | null = null;
+let pendingRoute: { requestId: number; route: string } | null = null;
 /**
  * 로그인한 채 「워크스페이스 추가」가 계정을 더하는 중(ADR-0227 D8 · I-8, #6849). 더하기가 이 탭의 칸을
  * 바꾸는 바로 그 순간(`subscribeAccountSwitch`) 전환 상태로 올라가, 앞 워크스페이스의 화면이 새 칸의
@@ -98,7 +101,17 @@ let adding: { fromSlot: number; fromSession: LoginResponse; targetLabel: string 
 let addSwitchRequestId: number | null = null;
 /** 더하기가 방금 받은 로그인. 그 전환의 복원이 회전을 한 번 더 하지 않고 이것을 쓴다. */
 let addedSession: { requestId: number; slot: number; session: LoginResponse } | null = null;
+/**
+ * 레일 메뉴의 「{name}에서 로그아웃」이 지금 칸을 빼는 중(ADR-0227 D7 · #7173): 남은 칸으로 전환한 바로 뒤 앞 칸을
+ * 지운다. 그 지움은 전환을 멈추지 않는다 — 돌아갈 곳만 없어진다(`revertToOrigin`이 지운 칸으로 돌아가지 않음).
+ */
+let retiringSlot: number | null = null;
 const listeners = new Set<() => void>();
+
+/** 다음 지움이 이 칸이면 진행 중인 전환을 이어 간다(레일 메뉴 전용). `null`이면 표시를 걷는다. */
+export function retireSwitchOrigin(slot: number | null): void {
+  retiringSlot = slot;
+}
 
 function notify(): void {
   for (const listener of [...listeners]) listener();
@@ -124,6 +137,7 @@ function revertToOrigin(
   clearSlowTimer();
   addSwitchRequestId = null;
   addedSession = null;
+  pendingRoute = null;
   const canRevert = slotUsableInLedger(fromSlot);
   if (canRevert) {
     pendingRevert = { slot: fromSlot, session: fromSession };
@@ -131,7 +145,8 @@ function revertToOrigin(
   } else {
     pendingRevert = null;
   }
-  state = { phase: "idle", error, revertSeq };
+  // 돌아갈 칸이 없으면(지워짐) 「이전 워크스페이스로 돌아왔어요」 배너도 거짓이라 싣지 않는다(#7173).
+  state = { phase: "idle", error: canRevert ? error : null, revertSeq };
   notify();
   if (canRevert && getCurrentSlot() !== fromSlot) {
     switchAccount(fromSlot);
@@ -264,6 +279,7 @@ export function requestWorkspaceSwitch(
   const requestId = ++nextRequestId;
   pendingRevert = null;
   pendingFocusSlot = input.focusTarget ? targetSlot : null;
+  pendingRoute = input.thenRoute ? { requestId, route: input.thenRoute } : null;
   // ADR-0227 D4 ②: 앞 화면을 즉시 비우고 뼈대를 보이게 전환 상태로 올린다.
   state = {
     phase: "switching",
@@ -311,6 +327,10 @@ export function completeWorkspaceSwitch(requestId: number): void {
   addSwitchRequestId = null;
   addedSession = null;
   resetWorkspaceScopedHash();
+  if (pendingRoute?.requestId === requestId && typeof window !== "undefined") {
+    window.location.hash = `#${pendingRoute.route}`;
+  }
+  pendingRoute = null;
   state = { phase: "idle", error: null, revertSeq };
   notify();
 }
@@ -432,9 +452,14 @@ subscribeAccountAdded(({ slot, session }) => {
 subscribeAccountErased(({ slot }) => {
   if (pendingRevert?.slot === slot) pendingRevert = null;
   if (pendingFocusSlot === slot) pendingFocusSlot = null;
+  if (retiringSlot === slot) {
+    retiringSlot = null;
+    if (state.phase === "switching" && state.fromSlot === slot) return;
+  }
   if ((state.phase === "switching" || state.phase === "reauth") && state.fromSlot === slot) {
     clearSlowTimer();
     nextRequestId += 1;
+    pendingRoute = null;
     state = { phase: "idle", error: null, revertSeq };
     notify();
   }
@@ -524,6 +549,8 @@ export function resetWorkspaceSwitchForTest(): void {
   adding = null;
   addSwitchRequestId = null;
   addedSession = null;
+  retiringSlot = null;
+  pendingRoute = null;
   state = { phase: "idle", error: null, revertSeq: 0 };
   nextRequestId = 0;
   revertSeq = 0;

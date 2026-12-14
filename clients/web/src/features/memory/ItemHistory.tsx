@@ -11,32 +11,28 @@ import { InlineBanner } from "@/features/common/States";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import type { MembershipRole } from "@momo/core/lib/api";
 import type { MemoryItemEvent } from "@momo/core/features/memory/model";
+import { memberMayWriteMemory } from "@momo/core/features/memory/browser";
 import {
-  DETAIL_HISTORY_EMPTY,
-  DETAIL_HISTORY_ERROR,
-  DETAIL_HISTORY_HEADING,
-  memberMayWriteMemory,
-  memoryEventLabel,
-} from "@momo/core/features/memory/browser";
-import {
-  HISTORY_CLEANUP_NOTE,
-  REVERT_ALREADY,
-  REVERT_AUTOMATIC,
-  REVERT_BUSY,
-  REVERT_CANCEL_LABEL,
-  REVERT_CONFIRM_LABEL,
-  REVERT_CONSEQUENCE,
-  REVERT_GUEST_READONLY,
-  REVERT_LABEL,
-  REVERT_OFFLINE,
-  REVERT_TITLE,
+  HISTORY_CLEANUP_NOTE_KEY,
+  REVERT_ALREADY_KEY,
+  REVERT_AUTOMATIC_AT_KEY,
+  REVERT_BUSY_KEY,
+  REVERT_CANCEL_LABEL_KEY,
+  REVERT_CONFIRM_LABEL_KEY,
+  REVERT_CONSEQUENCE_KEY,
+  REVERT_GUEST_READONLY_KEY,
+  REVERT_LABEL_KEY,
+  REVERT_OFFLINE_KEY,
+  REVERT_TITLE_KEY,
   canRevertEvent,
   consolidationEventView,
   revertError,
-  revertedSuccessFrom,
+  revertedSuccessKeyFrom,
   type ConsolidationEventView,
 } from "@momo/core/features/memory/timeline";
 import { useRevertConsolidation } from "./useMemory";
+import { useLocaleService } from "@/i18n/useLocaleService";
+import { memoryEventLabelKey } from "./memoryEventLabelKey";
 
 // =============================================================================
 // 기억 하나의 이력 + 자동 정리 되돌리기 (ADR-0196 D4 · D12 V5, #3174).
@@ -46,12 +42,12 @@ import { useRevertConsolidation } from "./useMemory";
 // 403·404·409·422를 각각 한 문장으로 돌려준다. 게스트와 연결 끊김은 버튼 대신 이유를 말한다.
 // =============================================================================
 
-const DATE_TIME = new Intl.DateTimeFormat("ko-KR", {
+const DATE_TIME = {
   month: "long",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+} as const;
 
 export function ItemHistory({
   workspaceId,
@@ -74,6 +70,7 @@ export function ItemHistory({
   onReverted: (message: string) => void;
   onGone: (message: string) => void;
 }) {
+  const { formatMessage, formatDate } = useLocaleService();
   const directory = useDirectory(workspaceId).directory;
   const revert = useRevertConsolidation(workspaceId);
   const [target, setTarget] = useState<ConsolidationEventView | null>(null);
@@ -84,7 +81,7 @@ export function ItemHistory({
     consolidationEventView(
       event,
       events.data ?? [],
-      memoryEventLabel(event.action, event.detail)
+      formatMessage(memoryEventLabelKey(event.action, event.detail))
     )
   );
   const hasRevertable = rows.some(
@@ -103,13 +100,14 @@ export function ItemHistory({
       {
         onSuccess: (result) => {
           setTarget(null);
-          onReverted(revertedSuccessFrom(result));
+          onReverted(formatMessage(revertedSuccessKeyFrom(result)));
         },
         onError: (failure) => {
           setTarget(null);
           const view = revertError(failure);
-          setError(view.message);
-          if (view.gone) onGone(view.message);
+          const message = formatMessage(view.messageKey);
+          setError(message);
+          if (view.gone) onGone(message);
         },
       }
     );
@@ -117,19 +115,19 @@ export function ItemHistory({
 
   return (
     <section
-      aria-label={DETAIL_HISTORY_HEADING}
+      aria-label={formatMessage("memory.history.heading")}
       className="flex flex-col gap-2"
       data-testid="memory-history"
     >
       <h3 className="text-meta font-medium text-ink-muted">
-        {DETAIL_HISTORY_HEADING}
+        {formatMessage("memory.history.heading")}
       </h3>
       {hasCleanup && (
         <p
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-history-cleanup-note"
         >
-          {HISTORY_CLEANUP_NOTE}
+          {formatMessage(HISTORY_CLEANUP_NOTE_KEY)}
         </p>
       )}
       {hasRevertable && !mayWrite && (
@@ -137,7 +135,7 @@ export function ItemHistory({
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-history-guest"
         >
-          {REVERT_GUEST_READONLY}
+          {formatMessage(REVERT_GUEST_READONLY_KEY)}
         </p>
       )}
       {hasRevertable && mayWrite && offline && (
@@ -145,28 +143,28 @@ export function ItemHistory({
           className="break-keep text-meta text-ink-muted"
           data-testid="memory-history-offline"
         >
-          {REVERT_OFFLINE}
+          {formatMessage(REVERT_OFFLINE_KEY)}
         </p>
       )}
       {error !== null && (
         <InlineBanner
           message={error}
-          actionLabel="닫기"
+          actionLabel={formatMessage("common.action.close")}
           onAction={() => setError(null)}
           testId="memory-history-error"
         />
       )}
       {events.isPending ? (
-        <p className="text-meta text-ink-muted">불러오고 있어요.</p>
+        <p className="text-meta text-ink-muted">{formatMessage("memory.history.loading")}</p>
       ) : events.isError || !events.data ? (
         <p
           className="text-meta text-ink-muted"
           data-testid="memory-detail-events-error"
         >
-          {DETAIL_HISTORY_ERROR}
+          {formatMessage("memory.history.error")}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-meta text-ink-muted">{DETAIL_HISTORY_EMPTY}</p>
+        <p className="text-meta text-ink-muted">{formatMessage("memory.history.empty")}</p>
       ) : (
         <ol className="flex flex-col gap-3" data-testid="memory-detail-events">
           {rows.map((row) => {
@@ -176,6 +174,8 @@ export function ItemHistory({
                   null)
                 : null;
             const revertable = canRevertEvent(row, role);
+            const at = formatDate(row.event.createdAtMs, DATE_TIME);
+            const automatic = actor === null && (row.kind !== null || row.event.action === "reverted");
             return (
               <li
                 key={row.event.id}
@@ -185,19 +185,18 @@ export function ItemHistory({
               >
                 <span className="text-ink">{row.label}</span>
                 <span className="text-ink-muted">
-                  {actor !== null
-                    ? `${actor} · `
-                    : row.kind !== null || row.event.action === "reverted"
-                      ? `${REVERT_AUTOMATIC} · `
-                      : ""}
-                  {DATE_TIME.format(row.event.createdAtMs)}
+                  {automatic
+                    ? formatMessage(REVERT_AUTOMATIC_AT_KEY, { at })
+                    : actor !== null
+                      ? `${actor} · ${at}`
+                      : at}
                 </span>
                 {row.kind !== null && row.alreadyReverted && (
                   <span
                     className="text-ink-muted"
                     data-testid="memory-event-reverted"
                   >
-                    {REVERT_ALREADY}
+                    {formatMessage(REVERT_ALREADY_KEY)}
                   </span>
                 )}
                 {revertable && (
@@ -213,7 +212,7 @@ export function ItemHistory({
                       }}
                       data-testid="memory-event-revert"
                     >
-                      {REVERT_LABEL}
+                      {formatMessage(REVERT_LABEL_KEY)}
                     </Button>
                   </div>
                 )}
@@ -241,9 +240,9 @@ export function ItemHistory({
           data-testid="memory-revert-dialog"
         >
           <div className="flex flex-col gap-3 p-4">
-            <DialogTitle>{REVERT_TITLE}</DialogTitle>
+            <DialogTitle>{formatMessage(REVERT_TITLE_KEY)}</DialogTitle>
             <DialogDescription data-testid="memory-revert-description">
-              {target?.kind != null ? REVERT_CONSEQUENCE[target.kind] : ""}
+              {target?.kind != null ? formatMessage(REVERT_CONSEQUENCE_KEY[target.kind]) : ""}
             </DialogDescription>
             {target !== null && (
               <p className="break-keep text-body text-ink">{target.label}</p>
@@ -258,7 +257,7 @@ export function ItemHistory({
                 onClick={() => setTarget(null)}
                 data-testid="memory-revert-cancel"
               >
-                {REVERT_CANCEL_LABEL}
+                {formatMessage(REVERT_CANCEL_LABEL_KEY)}
               </Button>
               <Button
                 type="button"
@@ -271,7 +270,7 @@ export function ItemHistory({
                 {revert.isPending && (
                   <Loader2 aria-hidden="true" className="spinner-busy" />
                 )}
-                {revert.isPending ? REVERT_BUSY : REVERT_CONFIRM_LABEL}
+                {formatMessage(revert.isPending ? REVERT_BUSY_KEY : REVERT_CONFIRM_LABEL_KEY)}
               </Button>
             </div>
           </div>

@@ -663,6 +663,11 @@ export function ConnectPage({
     </>
   );
 
+  const workspaceFormatFailed =
+    failure !== null &&
+    "key" in failure.message &&
+    failure.message.key === "auth.signIn.workspaceIdFormat";
+
   function failureBanner() {
     if (failure === null) return null;
     // 코드 판정(404/409/410/403)은 이 화면에 코드 칸이 없다. 다음 행동은 D0에서
@@ -674,6 +679,7 @@ export function ConnectPage({
       <InlineBanner
         tone="error"
         message={failureMessageText(formatMessage, failure.message)}
+        messageId="connect-login-error-message"
         actionLabel={relink ? formatMessage("auth.join.enterLinkAgain") : retry ? formatMessage("common.action.retry") : undefined}
         onAction={relink ? () => backToWelcome() : retry ? () => void join() : undefined}
         testId="login-error"
@@ -819,7 +825,12 @@ export function ConnectPage({
                     autoComplete="off"
                     spellCheck={false}
                     placeholder={formatMessage("auth.signIn.workspacePlaceholder")}
-                    aria-describedby="connect-workspace-hint"
+                    aria-invalid={workspaceFormatFailed || undefined}
+                    aria-describedby={
+                      workspaceFormatFailed
+                        ? "connect-login-error-message connect-workspace-hint"
+                        : "connect-workspace-hint"
+                    }
                     data-testid="login-workspace"
                   />
                 </OnboardingFieldBlock>

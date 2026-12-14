@@ -5,8 +5,8 @@ import type { InstallOnlyToolId, LocalToolProbe } from "../hostedAgents/detect";
 // AI 허브 「내 도구」 4종 감지 모델 (#6494, ADR-0228 D1 · 상한 · 로1).
 //
 // - 앞 둘(`claude` · `codex`): 설치와 공식 로그인 상태(기존 `HarnessCard`).
-// - 뒤 둘(`grok` · `gemini`): 설치 여부만 확인하고 로그인 상태 명령은 0회.
-//   공식 안내로 가는 링크를 두며, Gemini CLI에는 API 키로 쓰는 공식 안내를 붙인다.
+// - 뒤 둘(`grok` · `antigravity`): 설치 여부만 확인하고 로그인 상태 명령은 0회.
+//   도구마다 공식 안내로 가는 링크 하나를 둔다(ADR-0228 증보 2026-12-10 A1).
 // - 셸은 도구 id · 설치 여부 · 세 값의 로그인 상태만 돌려준다(경로 · 버전 · 계정 ·
 //   출력은 0글자). 알 수 없는 버전은 항상 빈 문자열(`""`)로 표현한다.
 // - 새로 보이는 문구는 모두 7개 언어 사전 키(`myTools.*`)만 참조한다.
@@ -18,7 +18,8 @@ import type { InstallOnlyToolId, LocalToolProbe } from "../hostedAgents/detect";
  */
 export const INSTALL_ONLY_TOOL_GUIDE_URL: Readonly<Record<InstallOnlyToolId, string>> = {
   grok: "https://docs.x.ai/build/cli/headless-scripting",
-  gemini: "https://ai.google.dev/gemini-api/docs/api-key",
+  // 글자를 바꾸려면 ADR-0228 증보 2026-12-10 A1 「안내 주소」 줄을 먼저 고친다.
+  antigravity: "https://antigravity.google/product/antigravity-cli",
 };
 
 export interface InstallOnlyToolSpec {
@@ -39,13 +40,13 @@ export const INSTALL_ONLY_TOOL_SPECS: Readonly<Record<InstallOnlyToolId, Install
     guideLabelKey: "myTools.installOnly.grokGuide",
     guideUrl: INSTALL_ONLY_TOOL_GUIDE_URL.grok,
   },
-  gemini: {
-    id: "gemini",
-    nameKey: "myTools.tool.geminiName",
-    markKey: "myTools.tool.geminiMark",
-    detailKey: "myTools.installOnly.geminiDetail",
-    guideLabelKey: "myTools.installOnly.geminiGuide",
-    guideUrl: INSTALL_ONLY_TOOL_GUIDE_URL.gemini,
+  antigravity: {
+    id: "antigravity",
+    nameKey: "myTools.tool.antigravityName",
+    markKey: "myTools.tool.antigravityMark",
+    detailKey: "myTools.installOnly.antigravityDetail",
+    guideLabelKey: "myTools.installOnly.antigravityGuide",
+    guideUrl: INSTALL_ONLY_TOOL_GUIDE_URL.antigravity,
   },
 };
 
@@ -79,13 +80,24 @@ export const INSTALL_ONLY_STATUS_KEYS: Readonly<Record<InstallOnlyToolView, Plai
 /** 시간 초과 · 권한 부족 · 시작 실패(`unknown`)의 알약 문구(「확인 필요」). */
 export const MY_TOOLS_UNKNOWN_STATUS_KEY: PlainMessageKey = "myTools.status.needsCheck";
 
+export type MyToolsScanStatusKey =
+  | "myTools.rescan.statusScanning"
+  | "myTools.rescan.statusReady"
+  | "myTools.rescan.statusDone";
+
 export const MY_TOOLS_RESCAN_KEYS = {
   button: "myTools.rescan.button",
   scanning: "myTools.rescan.scanning",
   statusScanning: "myTools.rescan.statusScanning",
   statusReady: "myTools.rescan.statusReady",
   statusDone: "myTools.rescan.statusDone",
-} as const satisfies Record<string, PlainMessageKey>;
+} as const satisfies {
+  button: PlainMessageKey;
+  scanning: PlainMessageKey;
+  statusScanning: MyToolsScanStatusKey;
+  statusReady: MyToolsScanStatusKey;
+  statusDone: MyToolsScanStatusKey;
+};
 
 export const MY_TOOLS_INSTALL_ONLY_COMMON_KEYS = {
   webNote: "myTools.installOnly.webNote",
@@ -96,7 +108,7 @@ export function myToolsScanStatusKey(input: {
   scanning: boolean;
   hasProbes: boolean;
   rescanned: boolean;
-}): PlainMessageKey {
+}): MyToolsScanStatusKey {
   if (input.scanning || !input.hasProbes) return MY_TOOLS_RESCAN_KEYS.statusScanning;
   return input.rescanned ? MY_TOOLS_RESCAN_KEYS.statusDone : MY_TOOLS_RESCAN_KEYS.statusReady;
 }

@@ -21,8 +21,8 @@ import {
   STOP_WORDING,
   UNTAKEN_WORDING,
 } from "./runCancel";
-import { runPhaseDetail, runPhaseLabel, serverFactsOf, signalFromProgress } from "./runPhase";
-import { openWorkLog, workLogStateLabel } from "./workLog";
+import { runPhaseDetail, runPhaseLabel as rawRunPhaseLabel, serverFactsOf, signalFromProgress } from "./runPhase";
+import { openWorkLog, workLogStateLabel as rawWorkLogStateLabel, type WorkLog, type WorkLogLiveness } from "./workLog";
 import { runStatusLine, runStatusText } from "./runStatusLine";
 import {
   CONNECTION_MAYBE_OFF_SENTENCE,
@@ -31,23 +31,54 @@ import {
   isUntakenHumanRun,
   queuedWaitCopy,
   routineWaitText,
-  runStateWord,
+  runStateWord as rawRunStateWord,
   UNCOLLECTED_AFTER_MS,
   UNCOLLECTED_WORD,
-  uncollectedWord,
+  uncollectedWord as rawUncollectedWord,
   uncollectedDeadlineMs,
   uncollectedReason,
   waitingLead,
+  type RoutineHint,
 } from "./runWaiting";
 import {
   activityDetail,
-  activityLines,
-  activitySuffix,
-  activityText,
+  activityLines as rawActivityLines,
+  activitySuffix as rawActivitySuffix,
+  activityText as rawActivityText,
+  type AgentActivityLine,
+  type AgentLivenessLookup,
+  type AgentNameLookup,
 } from "./turnCopy";
+import type { MessageService } from "../../i18n/types";
 import type { AgentWorkingSignal, ServerRunFacts } from "./workingSignal";
 
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const runPhaseLabel = (facts: ServerRunFacts, fm: MessageService["formatMessage"] = ko) =>
+  rawRunPhaseLabel(facts, fm);
+const uncollectedWord = (fm: MessageService["formatMessage"] = ko) => rawUncollectedWord(fm);
+const runStateWord = (
+  facts: ServerRunFacts,
+  nowMs?: number,
+  routine?: Pick<RoutineHint, "expectedCheckAtMs">,
+  fm: MessageService["formatMessage"] = ko
+) => rawRunStateWord(facts, nowMs, routine, fm);
+const workLogStateLabel = (
+  log: WorkLog,
+  liveness: WorkLogLiveness,
+  server?: ServerRunFacts | null,
+  nowMs?: number,
+  fm: MessageService["formatMessage"] = ko
+) => rawWorkLogStateLabel(log, liveness, server, nowMs, fm);
+const activitySuffix = (line: AgentActivityLine, nowMs?: number, fm: MessageService["formatMessage"] = ko) =>
+  rawActivitySuffix(line, fm, nowMs);
+const activityText = (line: AgentActivityLine, nowMs?: number, fm: MessageService["formatMessage"] = ko) =>
+  rawActivityText(line, fm, nowMs);
+const activityLines = (
+  turns: readonly AgentWorkingSignal[],
+  nameFor: AgentNameLookup,
+  limit?: number,
+  livenessFor?: AgentLivenessLookup
+) => rawActivityLines(turns, nameFor, ko, limit, livenessFor);
 
 // =============================================================================
 // 아무도 가져가지 않은 채 오래 머무는 「사람이 부른 일」 (ADR-0200 증보 3 E6, #4285).
@@ -718,7 +749,7 @@ describe("영어 사전 전달 (#6473): 기다림 낱말·생존 짧은 문구·
   it("uncollectedWord · waitingLead · uncollectedReason · queuedWaitCopy 가 영어 사전에서 나온다", () => {
     expect(uncollectedWord(en)).toBe("Not picked up yet");
     expect(uncollectedWord(en)).not.toMatch(/[가-힣]/);
-    expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en)).toBe("Not picked up");
+    expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en)).toBe("Woken, no pickup");
     expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "text", en)).toBe(
       "Woken, not picked up yet"
     );
@@ -735,7 +766,8 @@ describe("영어 사전 전달 (#6473): 기다림 낱말·생존 짧은 문구·
     });
     expect(copy?.word).toBe("Not picked up yet");
     expect(copy?.word).not.toMatch(/[가-힣]/);
-    expect(copy?.detail).toContain("Not picked up");
+    expect(copy?.detail).toContain("Woken, no pickup");
+    expect(copy?.word).not.toBe(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en));
     expect(copy?.reason).toBe("Connection may be off");
     expect(copy?.reason).not.toMatch(/[가-힣]/);
   });

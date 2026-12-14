@@ -617,7 +617,7 @@ export async function detectLocalHarnesses(): Promise<LocalHarnessProbe[]> {
 /**
  * All four allowlisted local tools on this Mac (ADR-0228 D1 · 상한 · 로1, #6494):
  * - `claude` · `codex`: installed + 3-value login state (exit code only)
- * - `grok` · `gemini`: installed only (0 status commands; `auth` is always `"unknown"`)
+ * - `grok` · `antigravity` (executable `agy`): installed only (0 status commands; `auth` is always `"unknown"`)
  *
  * Calls the same zero-argument `detect_local_harnesses` shell command once.
  * A browser tab and a failed call both read as all four not installed.

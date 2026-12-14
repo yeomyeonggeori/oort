@@ -445,6 +445,8 @@ export interface TimePickerProps {
   optionTestIdPrefix?: string;
   /** 시각 표시 포매터. 생략하면 `LocaleService`의 `formatLocale` · `hourCycle` 기준 `formatCalendarTimeSlot`을 쓴다. */
   formatTime?: (hour: number, minute: number) => string;
+  /** 칸을 떠날 때(blur) 시각을 풀 수 없으면(빈 값 · 모호한 입력 · 잘못된 표기) 즉시 알린다. */
+  onInvalidBlur?: (rawValue: string) => void;
   className?: string;
 }
 
@@ -514,6 +516,7 @@ export function TimePicker({
   listTestId,
   optionTestIdPrefix,
   formatTime,
+  onInvalidBlur,
   className,
 }: TimePickerProps) {
   const localeService = useLocaleService();
@@ -525,7 +528,9 @@ export function TimePicker({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const focusSnapshotRef = React.useRef<string | null>(null);
   const pointerFocusPendingRef = React.useRef(false);
+  const lastCommittedRef = React.useRef<string | null>(null);
   const [inputFocused, setInputFocused] = React.useState(false);
+  const [draft, setDraft] = React.useState("");
 
   const effectiveDay = React.useMemo(
     () => day ?? calendarDayFromMs(nowMs ?? Date.now()),
@@ -543,7 +548,14 @@ export function TimePicker({
     [effectiveDay, stepMinutes, range]
   );
 
-  const parsedValue = React.useMemo(() => parseTimeValue(value), [value]);
+  const parseOptions = React.useMemo(
+    () => ({ hourCycle, locale: formatLocale }),
+    [hourCycle, formatLocale]
+  );
+  const parsedValue = React.useMemo(
+    () => parseTimeValue(value, parseOptions),
+    [value, parseOptions]
+  );
   const normalizedValue = parsedValue?.value ?? null;
   const activeSlot = React.useMemo(
     () => slots.find((slot) => slot.value === normalizedValue) ?? null,
@@ -563,17 +575,24 @@ export function TimePicker({
         : renderTime(parsedValue.hour, parsedValue.minute),
     [parsedValue, value, renderTime]
   );
-  const resolvedPlaceholder = React.useMemo(() => {
-    if (placeholder !== undefined) return placeholder;
-    return inputFocused ? "09:00" : renderTime(9, 0);
-  }, [placeholder, inputFocused, renderTime]);
-  const displayValue = inputFocused ? value : formattedValue;
+  const resolvedPlaceholder = React.useMemo(
+    () => placeholder ?? renderTime(9, 0),
+    [placeholder, renderTime]
+  );
+  const is12HourCycle = hourCycle === "h11" || hourCycle === "h12";
+
+  // 초점이 남아 있는 동안 바깥에서 값이 바뀌면(예: 빠른 시각 칩 클릭) 초안도 새 표기로 맞춘다.
+  if (inputFocused && lastCommittedRef.current !== null && value !== lastCommittedRef.current) {
+    lastCommittedRef.current = value;
+    setDraft(formattedValue);
+  }
+  const displayValue = inputFocused ? draft : formattedValue;
 
   const optionId = (slotValue: string) => `${reactId}-opt-${slotValue.replace(":", "-")}`;
 
-  // 초점을 받는 순간 화면 언어 꼴(「오전 9:00」)이 24시간 원값(「09:00」)으로 바뀌면서
-  // 브라우저가 선택을 깨고 커서를 끝으로 민다. 바뀐 직후 동기 전체 선택해 Tab으로 들어와
-  // 바로 치거나 자동 입력(`fill()`)할 때 앞 값과 이어 붙지 않게 한다(#6522).
+  // 초점을 받을 때 화면에 보이는 표기 그대로 유지한 채 전체 선택해, Tab으로 들어와
+  // 바로 새 시각을 치거나 자동 입력(`fill()`)할 때 앞 값과 이어 붙지 않고, 표기 그대로
+  // 고칠 수도 있게 한다(#6522 · #6579).
   React.useLayoutEffect(() => {
     if (!inputFocused) {
       focusSnapshotRef.current = null;
@@ -617,6 +636,14 @@ export function TimePicker({
     return () => cancelAnimationFrame(frameId);
   }, [activeSlot?.value, slots]);
 
+  const commitSlot = (slot: (typeof slots)[number]) => {
+    lastCommittedRef.current = slot.value;
+    if (inputFocused) {
+      setDraft(renderTime(slot.hour, slot.minute));
+    }
+    onValueChange(slot.value);
+  };
+
   const stepSlot = (direction: 1 | -1) => {
     const enabledSlots = slots.filter((slot) => !slot.disabled);
     if (enabledSlots.length === 0) return;
@@ -629,7 +656,7 @@ export function TimePicker({
         enabledSlots.length - 1,
         Math.max(0, currentIndex + direction)
       );
-      onValueChange(enabledSlots[nextIndex]!.value);
+      commitSlot(enabledSlots[nextIndex]!);
       return;
     }
     if (parsedValue !== null) {
@@ -638,19 +665,19 @@ export function TimePicker({
         const after = enabledSlots.find(
           (slot) => slot.hour * 60 + slot.minute > currentMinutes
         );
-        onValueChange((after ?? enabledSlots[enabledSlots.length - 1])!.value);
+        commitSlot((after ?? enabledSlots[enabledSlots.length - 1])!);
       } else {
         const before = [...enabledSlots]
           .reverse()
           .find((slot) => slot.hour * 60 + slot.minute < currentMinutes);
-        onValueChange((before ?? enabledSlots[0])!.value);
+        commitSlot((before ?? enabledSlots[0])!);
       }
       return;
     }
-    onValueChange(
+    commitSlot(
       direction === 1
-        ? enabledSlots[0]!.value
-        : enabledSlots[enabledSlots.length - 1]!.value
+        ? enabledSlots[0]!
+        : enabledSlots[enabledSlots.length - 1]!
     );
   };
 
@@ -676,7 +703,7 @@ export function TimePicker({
             ref={inputRef}
             id={resolvedInputId}
             type="text"
-            inputMode="numeric"
+            inputMode={is12HourCycle ? "text" : "numeric"}
             aria-controls={listId}
             aria-invalid={invalid || undefined}
             value={displayValue}
@@ -706,25 +733,43 @@ export function TimePicker({
             onChange={(event) => {
               const raw = event.target.value;
               if (/^\d{4}$/.test(raw)) {
-                const parsed = parseTimeValue(raw);
+                const parsed = parseTimeValue(raw, parseOptions);
                 if (parsed !== null) {
+                  setDraft(parsed.value);
+                  lastCommittedRef.current = parsed.value;
                   onValueChange(parsed.value);
                   return;
                 }
               }
-              onValueChange(raw);
+              const parsed = parseTimeValue(raw, parseOptions);
+              const nextCommitted = parsed !== null ? parsed.value : raw;
+              setDraft(raw);
+              lastCommittedRef.current = nextCommitted;
+              onValueChange(nextCommitted);
             }}
             onFocus={() => {
-              focusSnapshotRef.current = value;
+              const initialDraft = formattedValue;
+              setDraft(initialDraft);
+              lastCommittedRef.current = value;
+              focusSnapshotRef.current = initialDraft;
               setInputFocused(true);
             }}
             onBlur={() => {
               pointerFocusPendingRef.current = false;
+              const rawOnBlur = inputFocused ? draft : value;
               setInputFocused(false);
-              const parsed = parseTimeValue(value);
-              if (parsed !== null && parsed.value !== value) {
-                onValueChange(parsed.value);
+              lastCommittedRef.current = null;
+              const parsed = parseTimeValue(rawOnBlur, parseOptions);
+              if (parsed !== null) {
+                if (parsed.value !== value) {
+                  onValueChange(parsed.value);
+                }
+                return;
               }
+              if (rawOnBlur !== value) {
+                onValueChange(rawOnBlur);
+              }
+              onInvalidBlur?.(rawOnBlur);
             }}
             onKeyDown={handleInputKeyDown}
           />
@@ -772,10 +817,10 @@ export function TimePicker({
               }
               onClick={() => {
                 if (slotDisabled) return;
-                onValueChange(slot.value);
+                commitSlot(slot);
               }}
               className={cn(
-                "flex h-control w-full shrink-0 items-center justify-between gap-2 rounded-md px-2 text-left text-label focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50",
+                "flex h-control w-full shrink-0 items-center justify-between gap-2 rounded-md px-2 text-left text-label focus-visible:focus-ring disabled:cursor-not-allowed disabled:text-ink-muted disabled:opacity-50",
                 isSelected
                   ? "bg-surface-muted font-semibold text-ink hover:bg-surface-hover press-instant-fill active:bg-surface-pressed"
                   : "text-ink hover:bg-surface-hover press-instant-fill active:bg-surface-pressed"

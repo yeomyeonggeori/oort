@@ -12,6 +12,9 @@ import type {
 } from "@momo/core/features/memory/model";
 import { ShellNavProvider, type ShellNavValue } from "@/app/shellNav";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { AGENT_NAME, DECISION_BODY, DIGEST_BODY, JIHOON_NAME, ME_NAME } from "./fixtures/memoryFixtureText";
 
 // Shared mount + fixtures for the team-memory component tests (#3165). Realistic
 // Korean team content, not "테스트 메시지 1".
@@ -50,7 +53,7 @@ export function digest(over: Partial<MemoryDigest> = {}): MemoryDigest {
     level: "window",
     fromSeq: 12,
     toSeq: 30,
-    body: "결제 오류는 재시도 큐를 늘려 해결하기로 했어요.\n배포는 목요일 오전으로 미뤘어요.",
+    body: DIGEST_BODY,
     sourceCount: 18,
     createdAtMs: 1_800_000_000_000,
     evidence: [
@@ -78,7 +81,7 @@ function rosterMember(
   role: RosterMember["role"],
   id = ME,
   kind: RosterMember["kind"] = "human",
-  displayName = "한지후",
+  displayName = ME_NAME,
   handle = "jihu"
 ): RosterMember {
   return {
@@ -106,7 +109,7 @@ function sessionValue(): SessionContextValue {
         id: ME,
         workspaceId: WS,
         kind: "human",
-        displayName: "한지후",
+        displayName: ME_NAME,
         handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
@@ -132,6 +135,8 @@ export function mount(
     role?: RosterMember["role"];
     route?: string;
     mobile?: boolean;
+    /** The app language. Without one, screens that read the dictionary fall back to English. */
+    locale?: AppLocale;
   } = {}
 ): { host: HTMLElement; client: QueryClient } {
   const client = new QueryClient({
@@ -144,8 +149,8 @@ export function mount(
     ["roster", WS],
     [
       rosterMember(options.role ?? "member"),
-      rosterMember("member", JIHOON, "human", "박지훈", "jihoon"),
-      rosterMember("member", AGENT, "agent", "김인턴", "kim-intern"),
+      rosterMember("member", JIHOON, "human", JIHOON_NAME, "jihoon"),
+      rosterMember("member", AGENT, "agent", AGENT_NAME, "kim-intern"),
     ]
   );
   host = document.createElement("div");
@@ -163,7 +168,7 @@ export function mount(
         createElement(
           MemoryRouter,
           { initialEntries: [options.route ?? "/"] },
-          element
+          options.locale ? createElement(LocaleProvider, { locale: options.locale, children: element }) : element
         )
       )
     )
@@ -220,7 +225,7 @@ export function proposal(over: Partial<MemoryProposal> = {}): MemoryProposal {
     requesterMemberId: JIHOON,
     kind: "decision",
     status: "pending",
-    text: "결제 재시도 큐는 크기를 두 배로 늘려서 운영하기로 했어요.",
+    text: DECISION_BODY,
     evidenceMessageIds: [MSG_A, MSG_B],
     evidence: [
       { messageId: MSG_A, seq: 41, authorMemberId: JIHOON },
@@ -240,7 +245,7 @@ export function item(over: Partial<MemoryItem> = {}): MemoryItem {
     spaceKind: "channel",
     kind: "decision",
     origin: "confirmed",
-    body: "결제 재시도 큐는 크기를 두 배로 늘려서 운영하기로 했어요.",
+    body: DECISION_BODY,
     validFromMs: 1_800_000_000_000,
     recordedAtMs: 1_800_000_000_000,
     confidence: 0.9,

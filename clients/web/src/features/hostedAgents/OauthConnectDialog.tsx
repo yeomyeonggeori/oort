@@ -27,7 +27,7 @@ import { hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard"
 import { agentPortEndpoint } from "@momo/core/features/hostedAgents/presets";
 import { ChoiceList } from "./ChoiceList";
 import { hostedListQueryKey, writeHostedListRow } from "./hostedCredentialScope";
-import { Line as Note, OauthWaitPage, useOauthWatch } from "./OauthWaitPages";
+import { Line as Note, OauthWaitPage, useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
 
 // =============================================================================
 // 주소 연결(OAuth) 만들기의 앞 두 걸음 (ADR-0162 증보 11 OA1, 시안 12-11 2판 X-0 ㉮ · X-1 · X-2).
@@ -59,7 +59,7 @@ const METHOD = {
 
 type Method = keyof typeof METHOD;
 
-export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null, check, onRecheck, rechecking = false, lead = null }: {
+export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null, check, onRecheck, rechecking = false, lead = null, next = null }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** 「연결 값」을 골랐다. 지금의 흐름(프리셋 고르기 → 연결 값 마법사)이 이어받는다. */
@@ -75,6 +75,8 @@ export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, r
   rechecking?: boolean;
   /** 대화 위에서 연 문(`ExternalAgentDoor`)이 건네는 「끝나면 …로 이어져요」 한 줄(시안 E-1a2). 없으면 그리지 않는다. */
   lead?: string | null;
+  /** 같은 문이 건네는 「연결됨」 뒤의 갈래(시안 E-1a3 · E-3a2). 없으면 「연결됨」 장은 승인한 채널을 말한다. */
+  next?: OauthDoorNext | null;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -88,13 +90,14 @@ export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, r
           onRecheck={onRecheck}
           rechecking={rechecking}
           lead={lead}
+          next={next}
         />
       )}
     </Dialog>
   );
 }
 
-function Body({ onClose, onCredential, opener, resume, check, onRecheck, rechecking, lead }: {
+function Body({ onClose, onCredential, opener, resume, check, onRecheck, rechecking, lead, next: doorNext }: {
   onClose: () => void;
   onCredential: () => void;
   opener: DialogFocusTarget | null;
@@ -103,6 +106,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   onRecheck: (() => void) | undefined;
   rechecking: boolean;
   lead: string | null;
+  next: OauthDoorNext | null;
 }) {
   const { workspaceId } = useSession();
   const client = useQueryClient();
@@ -155,9 +159,12 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   // 장이 넘어가면 초점은 새 장의 제목으로 간다. 그릴 장이 없는 연결(다른 방식 · 해제됨)이면 창을 닫는다.
   // 방법 장 안에서 읽는 중 · 확인 실패가 풀려 고를 것이 바뀌어도 제목으로 간다(띠의 단추가 사라질 때 초점이 body로 떨어지지 않게).
   const methodCheck = view.step === "method" ? view.check : null;
+  // 기다림 장이 「불러오지 못했어요」로 바뀌거나 돌아와도 제목으로 간다(「지금 확인」 · 「다시 시도」가 사라질 때 초점이 창 밖으로 빠지지 않게).
+  // 남은 시간 · 스스로 도는 확인의 갱신은 이 값을 바꾸지 않으니 초점을 옮기지 않는다.
+  const waitFailed = view.step === "waiting" ? watch.failed : null;
   useEffect(() => {
     titleRef.current?.focus();
-  }, [view.step, methodCheck]);
+  }, [view.step, methodCheck, waitFailed]);
   useEffect(() => {
     if (page === null && !later) onClose();
   }, [page, later, onClose]);
@@ -247,7 +254,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
       </div>
 
       {page === null && connection !== null ? (
-        <OauthWaitPage watch={watch} connection={connection} names={draft} titleRef={titleRef} onClose={onClose} onRestart={restart} />
+        <OauthWaitPage watch={watch} connection={connection} names={draft} titleRef={titleRef} onClose={onClose} onRestart={restart} next={doorNext} />
       ) : page !== null && (<>
       <div className="flex min-w-0 flex-col gap-6 px-6 pt-3">
         <div className="flex min-w-0 flex-col gap-2">

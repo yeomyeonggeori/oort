@@ -71,6 +71,17 @@ import {SessionProvider, useSession} from '../src/session/useSession';
 import {recordDeviceOnline} from '../src/features/connection/deviceOnline';
 import {installAppClock} from './fixtures/fakeClock';
 
+// 이 스위트는 가짜 파일 경로(`file:///photos/a.jpg` 등)로 업로드 상태 전이와 가로세로 선언을 격리 시험한다.
+// 실제 바이트 정리 · 축소 · 실패 차단은 `imageSanitize.test.ts`와 `imageSanitize.entryPaths.test.tsx`가 목 없이 검증한다.
+jest.mock('../src/features/attachments/imageSanitize', () => ({
+  sanitizePickedAttachment: jest.fn(async (file: unknown) => ({
+    ok: true,
+    file,
+    declaredSize: null,
+    rewritten: false,
+  })),
+}));
+
 // 문장은 사전에 있고 `ATTACH_COPY`·`uploadIssueKey`는 키다(#6058). 폰은 공급자 밖에서 한국어로 물러나므로 이 시험은 제품과 같은 한국어
 // 생성물로 키를 풀어 예전 한국어 문장을 그대로 단정한다.
 const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
@@ -335,6 +346,7 @@ describe('picker·native upload 단위 배선', () => {
           mime: 'image/jpeg',
           sizeBytes: 7,
           sizeKnown: true,
+          uploadSource: 'library',
         },
       ],
     });
@@ -347,6 +359,7 @@ describe('picker·native upload 단위 배선', () => {
           mime: 'application/pdf',
           sizeBytes: 9,
           sizeKnown: true,
+          uploadSource: 'file',
         },
       ],
     });
@@ -376,6 +389,7 @@ describe('picker·native upload 단위 배선', () => {
             mime: 'image/jpeg',
             sizeBytes: 12,
             sizeKnown: true,
+            uploadSource: 'camera',
           },
         ],
       });
@@ -464,6 +478,7 @@ describe('picker·native upload 단위 배선', () => {
           mime: 'application/octet-stream',
           sizeBytes: 0,
           sizeKnown: false,
+          uploadSource: 'file',
         },
       ],
     });

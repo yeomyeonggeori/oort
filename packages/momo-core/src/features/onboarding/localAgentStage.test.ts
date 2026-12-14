@@ -32,14 +32,14 @@ const EMPTY_PROBES: LocalToolProbe[] = [
   { id: "claude", installed: false, auth: "unknown" },
   { id: "codex", installed: false, auth: "unknown" },
   { id: "grok", installed: false, auth: "unknown" },
-  { id: "gemini", installed: false, auth: "unknown" },
+  { id: "antigravity", installed: false, auth: "unknown" },
 ];
 
 const MIXED_PROBES: LocalToolProbe[] = [
   { id: "claude", installed: true, auth: "needs_login" },
   { id: "codex", installed: true, auth: "logged_in" },
   { id: "grok", installed: false, auth: "unknown" },
-  { id: "gemini", installed: true, auth: "unknown" },
+  { id: "antigravity", installed: true, auth: "unknown" },
 ];
 
 describe("첫 실행 내 컴퓨터의 에이전트 순수 모델 (#6616)", () => {

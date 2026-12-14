@@ -341,7 +341,7 @@ describe("반경 축", () => {
 
   it("프리미티브가 사다리의 자기 자리에 선다", () => {
     const read = (file: string) => codeOnly(readFileSync(`${UI_DIR}/${file}`, "utf8"));
-    expect(read("button.tsx")).toMatch(/\brounded-full\b/);
+    expect(read("button.tsx")).toMatch(/\brounded-button\b/);
     expect(read("input.tsx")).toMatch(/\brounded-lg\b/);
     expect(read("select.tsx")).toMatch(/\brounded-lg\b/);
     expect(read("card.tsx")).toMatch(/\brounded-2xl\b/);

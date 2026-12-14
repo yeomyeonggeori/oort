@@ -37,7 +37,7 @@ import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 // Reading this as: confirm dialog for a notification pause, opened from settings and
 // from the sidebar profile menu, internal team users on web+Tauri, density 7/10,
 // motion 2/10.
@@ -70,10 +70,6 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 언제나 확인 때의 시계로 새로 센다.
 // =============================================================================
 
-const SELECT_PLACEHOLDER = "기한을 고르세요";
-const SAVING_LABEL = "저장 중…";
-const CANCEL_LABEL = "취소";
-
 export function PauseUntilDialog({
   kind,
   open,
@@ -105,7 +101,8 @@ export function PauseUntilDialog({
   /** 시험이 시계를 고정한다. 생략하면 `Date.now()`. */
   nowMs?: number;
 }) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const hookOffline = useOffline();
   const offline = offlineProp ?? hookOffline;
   const selectId = useId();
@@ -123,7 +120,10 @@ export function PauseUntilDialog({
   const minAtMs = now + 1;
   const range: CalendarRange = { minAtMs };
   const parsedDay = parseCalendarDayKey(date);
-  const parsedTime = parseTimeValue(time);
+  const parsedTime = parseTimeValue(time, {
+    hourCycle: locale.context.hourCycle,
+    locale: locale.context.formatLocale,
+  });
   const canonicalTime = parsedTime?.value ?? time;
   const dayValid = parsedDay !== null && isCalendarDayInRange(parsedDay, range);
   const dateInvalid = customError !== null && !dayValid;
@@ -178,7 +178,7 @@ export function PauseUntilDialog({
         opener={opener}
         data-testid="pause-until-dialog"
         className={cn(
-          "gap-3 overflow-hidden p-4",
+          "gap-3 overflow-hidden p-6",
           choice === "custom" && "max-w-pane-calendar"
         )}
       >
@@ -215,7 +215,7 @@ export function PauseUntilDialog({
 
             <div className="flex min-w-0 flex-col gap-1">
               <label id={selectLabelId} htmlFor={selectId} className="text-meta text-ink-muted">
-                기한
+                {formatMessage("presence.pauseUntil.durationLabel")}
               </label>
               <ListboxSelect
                 id={selectId}
@@ -223,7 +223,7 @@ export function PauseUntilDialog({
                 value={choice}
                 disabled={busy}
                 data-testid="pause-until-select"
-                placeholder={SELECT_PLACEHOLDER}
+                placeholder={formatMessage("presence.pauseUntil.durationPlaceholder")}
                 options={options.map((option) => ({
                   value: option.id,
                   label: formatMessage(option.labelKey),
@@ -271,6 +271,9 @@ export function PauseUntilDialog({
                   inputTestId="pause-until-custom-time"
                   listTestId="pause-until-custom-time-list"
                   optionTestIdPrefix="pause-until-custom-time-option"
+                  onInvalidBlur={() =>
+                    setCustomError(formatMessage(customPauseUntilMessageKey("invalid")))
+                  }
                   className="min-w-0 flex-1"
                 />
               </div>
@@ -307,14 +310,16 @@ export function PauseUntilDialog({
                   onOpenChange(false);
                 }}
               >
-                {CANCEL_LABEL}
+                {formatMessage("common.action.cancel")}
               </Button>
               <Button
                 type="submit"
                 disabled={busy || choice === ""}
                 data-testid="pause-until-confirm"
               >
-                {pending ? SAVING_LABEL : formatMessage(pauseUntilConfirmLabelKey(kind))}
+                {pending
+                  ? formatMessage("presence.pauseUntil.saving")
+                  : formatMessage(pauseUntilConfirmLabelKey(kind))}
               </Button>
             </div>
           </div>

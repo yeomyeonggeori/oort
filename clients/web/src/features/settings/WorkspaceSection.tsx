@@ -9,6 +9,7 @@ import { InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
 import { putAttachmentBytes } from "@/features/attachments/uploadTransport";
 import { useWorkspaceAvatar } from "@/features/sidebar/useWorkspaceAvatar";
 import { useSession } from "@/app/session";
@@ -250,15 +251,30 @@ function WorkspaceAvatarField({
 
   const upload = useMutation({
     mutationFn: async (file: File) => {
+      const sanitized = await sanitizeImageFile(file);
+      if (!sanitized.ok) {
+        throw new ApiError(
+          0,
+          formatMessage("settings.workspace.avatarUploadFailed"),
+        );
+      }
+      const uploadFile = sanitized.file;
+      const uploadMime = uploadFile.type === "" ? file.type : uploadFile.type;
+      if (uploadFile.size > MAX_AVATAR_BYTES) {
+        throw new ApiError(
+          0,
+          formatMessage("settings.workspace.avatarTooLarge"),
+        );
+      }
       const created = await createWorkspaceAvatarUpload(workspaceId, {
-        name: file.name,
-        mime: file.type,
-        size: file.size,
+        name: uploadFile.name,
+        mime: uploadMime,
+        size: uploadFile.size,
       });
       const put = putAttachmentBytes(
         created.uploadUrl,
-        file,
-        file.type,
+        uploadFile,
+        uploadMime,
         () => {},
       );
       const result = await put.done;

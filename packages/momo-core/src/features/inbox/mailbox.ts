@@ -9,6 +9,7 @@ import type { InboxWireKind, ServerInboxItem } from "./serverInbox";
 import {
   mailboxSource,
   sourceSaysKind,
+  type InboxRequester,
   type MailboxPlace,
   type MailboxSource,
 } from "./source";
@@ -128,6 +129,11 @@ export interface MailboxEntry {
   typeLabel: string;
   /** 목록 줄의 출처 한 줄 판정(#5696). 문장은 `mailboxSourceLine`이 사전 키로 짓는다. */
   source: MailboxSource;
+  /**
+   * 출처 줄 꼬리 「· ○○ 님 요청」의 판정(#7210, `inboxRequester`). 없으면 꼬리가 없다. 받은함 응답이 아니라
+   * 풀기 읽기 답에서 화면이 채운다(ADR-0226 증보 E6).
+   */
+  requester?: InboxRequester | null;
   /** 아바타와 한 줄의 주어. 에이전트면 `@handle`. */
   actor: string;
   actorMemberId?: string;

@@ -24,7 +24,7 @@ describe("로그인 버튼 이름 (ADR-0193 D2 개정)", () => {
   it("is exactly the two names the ADR allows", () => {
     expect({ claude: ko(LOGIN_ACTION_KEYS.claude), codex: ko(LOGIN_ACTION_KEYS.codex) }).toEqual({
       claude: "Claude Code로 로그인",
-      codex: "Codex로 로그인",
+      codex: "Codex CLI로 로그인",
     });
     expect(ko(loginActionKey("claude"))).toBe("Claude Code로 로그인");
   });
@@ -75,7 +75,7 @@ describe("문장", () => {
     expect(koRef(loginWaitingDetail("claude") as never)).toBe(
       "로그인은 Claude Code가 연 브라우저 창에서 끝나요. oort는 로그인 정보를 보지 않아요."
     );
-    expect(koRef(loginWaitingDetail("codex") as never)).toContain("Codex가");
+    expect(koRef(loginWaitingDetail("codex") as never)).toContain("Codex CLI가");
     expect(ko(LOGIN_CODE_HINT_KEY)).toContain("저장하지 않습니다");
   });
 

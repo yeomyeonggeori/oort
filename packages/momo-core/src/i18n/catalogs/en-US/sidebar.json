@@ -188,6 +188,20 @@
   "sidebar.now.queuedPosition": "Queued #{position, number}",
   "sidebar.now.queued": "Queued",
   "sidebar.now.claimed": "Picked up",
-  "sidebar.now.awaitingApproval": "Needs approval",
-  "sidebar.now.stale": "Disconnected, so updates paused. Showing the last known status."
+  "sidebar.now.awaitingApproval": "Approval needed",
+  "sidebar.now.stale": "Disconnected, so updates paused. Showing the last known status.",
+  "sidebar.turn.summaryWorkingOne": "{agent} is working.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryQueuedOne": "{agent} is queued.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryApprovalOne": "{agent} is waiting for approval.{josa, select, final {} other {}}",
+  "sidebar.turn.summaryWorkingMany": "{count, plural, one {# agent is} other {# agents are}} working.",
+  "sidebar.turn.summaryQueuedMany": "{count, plural, one {# agent is} other {# agents are}} queued.",
+  "sidebar.turn.summaryApprovalMany": "{count, plural, one {# agent is} other {# agents are}} waiting for approval.",
+  "sidebar.turn.hubWorking": "Agent {name} is working.",
+  "sidebar.turn.hubApproval": "Agent {name} is waiting for approval.",
+  "sidebar.turn.hubClaimed": "Agent {name} picked up the work. No report yet.",
+  "sidebar.turn.hubQueued": "Agent {name} has not picked up the work yet.",
+  "sidebar.turn.staleAccessible": "{label} {stale}",
+  "sidebar.turn.activityApprovalSuffix": " is waiting for approval{josa, select, final {} other {}}",
+  "sidebar.turn.activityRespondingSuffix": " is replying{josa, select, final {} other {}}",
+  "sidebar.turn.activityQueuedSuffix": " is queued{josa, select, final {} other {}}"
 }

@@ -1,6 +1,7 @@
 import { attachParticle } from "../../lib/koreanParticle";
 import {
   LOCAL_HARNESS_IDS,
+  LOCAL_TOOL_NAME,
   type LocalHarnessAuth,
   type LocalHarnessId,
   type LocalHarnessProbe,
@@ -133,7 +134,8 @@ export function myAccountRowTitle(row: Pick<MyAccountRow, "harness" | "profile">
 
 /** 줄 둘째 줄(출처 알약 「구독」 뒤). 시안 §4 2a 「Claude Code CLI」. */
 export function myAccountRowDetail(row: Pick<MyAccountRow, "harness" | "profile">): string {
-  const cli = `${HARNESS_LABEL[row.harness]} CLI`;
+  const label = HARNESS_LABEL[row.harness];
+  const cli = label.endsWith(" CLI") ? label : `${label} CLI`;
   return row.profile === null ? `이 맥의 기본 로그인 · ${cli}` : `oort 계정 폴더 · ${cli}`;
 }
 
@@ -163,8 +165,8 @@ export function restoreHiddenLine(count: number): string {
 
 /** 공식 CLI 이름(문장 속 「누가 로그아웃하는가」). */
 export const HARNESS_CLI_NAME: Record<LocalHarnessId, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
+  claude: LOCAL_TOOL_NAME.claude,
+  codex: LOCAL_TOOL_NAME.codex,
 };
 
 /** 터미널에서 쓰는 명령 이름(「터미널에서 쓰던 claude 로그인」). */
@@ -298,8 +300,8 @@ export const ADD_SUBSCRIPTION_LABEL_LABEL = "라벨";
 export const ADD_SUBSCRIPTION_LABEL_HINT =
   "같은 CLI에 계정을 여러 개 둘 수 있어요. 목록에서 이 이름으로 구분해요.";
 export const ADD_SUBSCRIPTION_CHIP: Record<LocalHarnessId, string> = {
-  claude: "Claude Code",
-  codex: "Codex (ChatGPT)",
+  claude: LOCAL_TOOL_NAME.claude,
+  codex: `${LOCAL_TOOL_NAME.codex} (ChatGPT)`,
 };
 export const ADD_SUBSCRIPTION_GROK_CHIP = "Grok · 준비 중";
 export const ADD_SUBSCRIPTION_NOT_INSTALLED = "설치 안 됨";

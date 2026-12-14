@@ -661,6 +661,9 @@
    * 좁은 창에서는 `listbox-panel-width`가 가용 폭 안에서 멈춘다. */
   --spacing-select-list-min: 240px;
   --spacing-select-list-max: 360px;
+  /* 「보낸 곳」 카드의 폭 상한(시안 2 R3, #7209). 값은 고르개 천장과 같은 360이지만 뜻이 달라 따로 둔다 —
+   * 고르개 천장이 바뀌어도 스레드 패널 안 카드 폭(발췌 한 줄 + 「글 보기」 단추)은 그대로여야 한다. */
+  --spacing-sent-place-card: 360px;
   /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
    * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
    * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
@@ -764,6 +767,9 @@
    * 빼고 남는 본문 1108 중 408을 쓰면 표가 700을 지킨다. 그보다 좁은 창은 드로어가 표를
    * 대신한다(`team-board-layout`). */
   --spacing-work-board-drawer: 408px;
+  /* 업무 상세의 오른쪽 칸 폭과 그 칸의 이름 열 (#7270, 업무 화면 시안 W7 `.dt` 236 · `.prp` 64). */
+  --spacing-work-item-props: 236px;
+  --spacing-work-item-key: 64px;
 
   /* Diff body measure (MOMO-620 / ADR-0126 D2). A diff scrolls INSIDE its card
    * at this height, the same 400px cap the mac card uses, so a 500 line change
@@ -1310,6 +1316,24 @@
 @utility focus-ring-on-primary {
   --focus-ring-ink: var(--on-primary);
   --focus-ring-offset: -4px;
+}
+
+/* 단추 모양 (ADR-0186 증보 v10 C10-16 3 · 4, `design/buttonShape.ts`). 공용 단추가 모서리를 이 두 유틸로 읽는다.
+ * 폴백은 `rounded-full`과 같은 값이라 고르지 않은 기기의 반경은 이전과 같다(`--radius-*` 사다리에 더하지 않는다).
+ * 로그인 전 화면 · 온보딩 틀(`.onboarding-frame` · `.onboarding-landing`)이 문서에 있으면 값을 세우지 않는다(포털 단추 포함). */
+@utility rounded-button {
+  border-radius: var(--button-radius, calc(infinity * 1px));
+}
+@utility rounded-button-sm {
+  border-radius: var(--button-radius-sm, calc(infinity * 1px));
+}
+:root[data-button-shape="rounded"]:not(:has(.onboarding-frame, .onboarding-landing)) {
+  --button-radius: 10px;
+  --button-radius-sm: 8px;
+}
+:root[data-button-shape="square"]:not(:has(.onboarding-frame, .onboarding-landing)) {
+  --button-radius: 4px;
+  --button-radius-sm: 4px;
 }
 
 /* 목록 묶음 첫 줄·마지막 줄의 초점 고리 모서리 (#6486, README §2.14 ②).
@@ -3526,18 +3550,20 @@
   }
 }
 
-/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488 · #6528). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
+/* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488 · #6528 · #6582). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
  * 스크롤바를 숨기는 대신 `tray-strip`(#5200)과 같은 `--strip-fade` 문법으로 넘치는 쪽
  * 가장자리만 흐린다(`data-fade="start|end|both"`). 넘치지 않으면 속성을 찍지 않아 흐림이 0이다.
  * 넘치는 쪽 끝 16px(`--strip-chevron: var(--spacing-4)`)은 꾸밈 갈매기(`w-4`) 자리로 완전 투명하게
  * 비워 뒤로 잘린 글자 조각이 비치지 않게 하고, 그 안쪽 8px(`--strip-fade: var(--spacing-6)` 24px까지)
- * 을 부드럽게 흐린다. 갈매기가 넘침 신호를 맡으므로 흐림 폭을 24px로 줄여 좁은 폭(320) 처음 자리의
- * 「챙길 것」 점 같은 상태 표시를 옅게 만들지 않는다. `scroll-padding-inline`도 `--strip-fade`를
- * 읽어 초점·선택 노출이 갈매기와 흐림 폭 밖까지 비켜 서게 맞춘다.
+ * 을 부드럽게 흐린다. 글꼴 · 글자 크기에 따라 「챙길 것」 점이 흐림 띠(16~24px)에 걸리면
+ * `data-fade-tight`가 해당 쪽 흐림만 `--strip-chevron`(16px)으로 한 단계 물려 점이 옅어지지 않게 한다.
+ * `scroll-padding-inline`도 `--strip-fade`를 읽어 초점·선택 노출이 갈매기와 흐림 폭 밖까지 비켜 서게 맞춘다.
  * `overscroll-behavior-x: contain`으로 끝까지 민 뒤의 제스처가 뒤로 가기로 새지 않게 한다. */
 @utility underline-tab-strip {
   --strip-chevron: var(--spacing-4);
   --strip-fade: var(--spacing-6);
+  --strip-fade-start: var(--strip-fade);
+  --strip-fade-end: var(--strip-fade);
   scroll-padding-inline: var(--strip-fade);
   overflow-x: auto;
   overflow-y: hidden;
@@ -3548,11 +3574,21 @@
     display: none;
   }
 
+  &[data-fade-tight="start"],
+  &[data-fade-tight="both"] {
+    --strip-fade-start: var(--strip-chevron);
+  }
+
+  &[data-fade-tight="end"],
+  &[data-fade-tight="both"] {
+    --strip-fade-end: var(--strip-chevron);
+  }
+
   &[data-fade="start"] {
     mask-image: linear-gradient(
       to right,
       transparent var(--strip-chevron),
-      var(--ink) var(--strip-fade)
+      var(--ink) var(--strip-fade-start)
     );
   }
 
@@ -3560,7 +3596,7 @@
     mask-image: linear-gradient(
       to left,
       transparent var(--strip-chevron),
-      var(--ink) var(--strip-fade)
+      var(--ink) var(--strip-fade-end)
     );
   }
 
@@ -3568,8 +3604,8 @@
     mask-image: linear-gradient(
       to right,
       transparent var(--strip-chevron),
-      var(--ink) var(--strip-fade),
-      var(--ink) calc(100% - var(--strip-fade)),
+      var(--ink) var(--strip-fade-start),
+      var(--ink) calc(100% - var(--strip-fade-end)),
       transparent calc(100% - var(--strip-chevron))
     );
   }
@@ -4870,6 +4906,10 @@
  * 좁아질 때 ① 핸들(바닥 3em, 말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 → ④ 핸들(과 그 뒤 가운뎃점) 통째로 접힘 →
  * ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘(요청 글은 바닥 아래로 접힘) 차례로 양보하고, 작업·생존 낱말과 경과 시간은
  * 어느 폭·글자 크기에서도 온전하다(간격은 4px 유지, 접힌 핸들과 조각은 화면 낭독에 남는다).
+ * 예외(#6614): 같은 패널에 이름이 같은 에이전트가 둘 이상이면 그 줄에서는 ④ 핸들 통째 접힘을 건너뛰고 핸들을 말줄임으로
+ * 남긴다. 세부 글(단계·요청)이 서는 폭에서는 핸들에 바닥 8em(말줄임)을 주어 두 줄을 가를 글자까지 보이게 하므로 단계 글·표지는
+ * 28.25em, 요청 글은 26em 아래에서 먼저 접히고, 세부 글이 접힌 폭에서는 핸들이 남는 폭을 모두 받는다(실측: 360 · 390에서
+ * 3em 바닥만 주면 두 줄 모두 「@de…」로만 보여 가려낼 수 없었다).
  * 컨테이너(`@container text-meta`)의 1em = var(--text-meta) = calc(var(--type-rem) * 0.75) 이므로 문턱이 글자 크기 설정
  * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대(150% = 18px 등)를 함께 따른다.
  * - agent-now-handle (3em = 33.6 · 36 · 38.4px): ① 「@ + 앞 글자 + …」 바닥 유지.
@@ -4879,7 +4919,9 @@
  * - agent-now-stage-collapse (width < 19.25em = 215.6 · 231 · 246.4px): ⑤ 핸들을 접고도 단계 글이 바닥(3em) 아래로
  *   내려가기 전에 앞 가운뎃점·단계 글·「에이전트 보고」 표지를 함께 접는다(표지는 단계 글을 꾸미므로 홀로 남지 않는다).
  * - agent-now-request-collapse (width < 16.5em = 184.8 · 198 · 211.2px): 승인 대기 등 긴 작업 낱말과 두 자릿수 경과가 함께 설 때
- *   핸들을 접고도 요청 글이 바닥(3em) 아래로 내려가거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다. */
+ *   핸들을 접고도 요청 글이 바닥(3em) 아래로 내려가거나 경과를 밀어내기 전에 앞 가운뎃점과 요청 글을 함께 접는다.
+ * - agent-now-stage-collapse-with-handle / agent-now-request-collapse-with-handle / agent-now-handle-keep-*:
+ *   이름이 겹쳐 핸들을 남기는 줄(#6614) 전용 문턱(단계 28.25em · 요청 26em, 핸들 바닥 8em). */
 @utility agent-now-handle {
   min-width: 3em;
 }
@@ -4893,13 +4935,37 @@
     display: none;
   }
 }
+@utility agent-now-handle-keep-stage {
+  min-width: 3em;
+  @container (width >= 28.25em) {
+    min-width: 8em;
+    max-width: 20%;
+  }
+}
+@utility agent-now-handle-keep-request {
+  min-width: 3em;
+  @container (width >= 26em) {
+    min-width: 8em;
+    max-width: 20%;
+  }
+}
 @utility agent-now-stage-collapse {
   @container (width < 19.25em) {
     display: none;
   }
 }
+@utility agent-now-stage-collapse-with-handle {
+  @container (width < 28.25em) {
+    display: none;
+  }
+}
 @utility agent-now-request-collapse {
   @container (width < 16.5em) {
+    display: none;
+  }
+}
+@utility agent-now-request-collapse-with-handle {
+  @container (width < 26em) {
     display: none;
   }
 }

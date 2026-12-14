@@ -31,7 +31,7 @@
   "aiHub.overview.countPeople": "{count, number} 个",
   "aiHub.overview.countItems": "{count, number} 项",
   "aiHub.overview.nudgeTitle": "需要在「我的工具」中登录。",
-  "aiHub.overview.nudgeDetail": "请先重新认证，才能使用 Claude Code 或 Codex 订阅。",
+  "aiHub.overview.nudgeDetail": "请先重新认证，才能使用 Claude Code 或 Codex CLI 订阅。",
   "aiHub.overview.nudgeAction": "打开我的工具",
   "aiHub.attention.title": "待处理",
   "aiHub.attention.summaryUnsetTitle": "尚未选择用于摘要的 AI。",

@@ -33,6 +33,7 @@ import {
   workRequestHarnessOfWire,
   type WorkRequestHarness,
 } from "@momo/core/features/timeline/commandSuggest";
+import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
 import { ApiError, uuidEq, type Message, type RosterMember, type WorkHost } from "@momo/core/lib/api";
 
 /** 로스터가 준 개인 에이전트 한 명(내 것). */
@@ -47,9 +48,9 @@ export interface MyPersonalAgent {
 
 /** 사람 말 하네스 이름. 모르는 키는 그대로 보인다. */
 const HARNESS_NAME: Readonly<Record<string, string>> = {
-  claude: "Claude Code",
-  claude_code: "Claude Code",
-  codex: "Codex",
+  claude: LOCAL_TOOL_NAME.claude,
+  claude_code: LOCAL_TOOL_NAME.claude,
+  codex: LOCAL_TOOL_NAME.codex,
   opencode: "OpenCode",
 };
 

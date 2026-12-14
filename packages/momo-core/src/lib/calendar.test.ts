@@ -14,6 +14,7 @@ import {
   formatCalendarDayAria,
   formatCalendarMonthHeading,
   formatCalendarTimeSlot,
+  formatTimeValue,
   formatCalendarWeekdays,
   isCalendarDayInRange,
   isCalendarMonthInRange,
@@ -337,5 +338,108 @@ describe("기기 언어 날짜 형식과 의존성 없음", () => {
         }).format(new Date(Date.UTC(2026, 9, 23, 12)))
       );
     }
+  });
+
+  it("일곱 언어 × 12시간 · 24시간 표기(h11·h12·h23·h24)를 코어 parseTimeValue로 왕복하면 같은 시각으로 돌아온다", () => {
+    const locales = ["ko-KR", "en-US", "ja-JP", "zh-Hans", "zh-Hant", "es-419", "fr-FR"] as const;
+    const hourCycles = ["h11", "h12", "h23", "h24"] as const;
+    const samples: ReadonlyArray<readonly [number, number]> = [
+      [0, 0],
+      [0, 30],
+      [9, 0],
+      [12, 0],
+      [12, 30],
+      [15, 30],
+      [23, 59],
+    ];
+    for (const locale of locales) {
+      for (const hourCycle of hourCycles) {
+        for (const [hour, minute] of samples) {
+          const formatted = formatCalendarTimeSlot(hour, minute, locale, hourCycle);
+          const expected = { hour, minute, value: formatTimeValue(hour, minute) };
+          expect(
+            parseTimeValue(formatted, { hourCycle, locale }),
+            `${locale} ${hourCycle} "${formatted}"`
+          ).toEqual(expected);
+        }
+      }
+    }
+    // 캐나다 프랑스어(h 구분자) · 스페인어(NBSP 포함 p. m.) · 사용자 직접 입력 변형도 정확히 푼다.
+    expect(parseTimeValue("3:30 pm")).toEqual({ hour: 15, minute: 30, value: "15:30" });
+    expect(parseTimeValue("3:30pm")).toEqual({ hour: 15, minute: 30, value: "15:30" });
+    expect(parseTimeValue("12:00 am")).toEqual({ hour: 0, minute: 0, value: "00:00" });
+    expect(parseTimeValue("12:00 pm")).toEqual({ hour: 12, minute: 0, value: "12:00" });
+    expect(parseTimeValue("오전 9:00")).toEqual({ hour: 9, minute: 0, value: "09:00" });
+    expect(parseTimeValue("오후 3:30")).toEqual({ hour: 15, minute: 30, value: "15:30" });
+    expect(parseTimeValue("오후3:30")).toEqual({ hour: 15, minute: 30, value: "15:30" });
+    expect(parseTimeValue("오전 12:00")).toEqual({ hour: 0, minute: 0, value: "00:00" });
+    expect(parseTimeValue("오후 12:30")).toEqual({ hour: 12, minute: 30, value: "12:30" });
+    expect(parseTimeValue("午前9:30")).toEqual({ hour: 9, minute: 30, value: "09:30" });
+    expect(parseTimeValue("午後 3:30")).toEqual({ hour: 15, minute: 30, value: "15:30" });
+    expect(parseTimeValue("上午9:05")).toEqual({ hour: 9, minute: 5, value: "09:05" });
+    expect(parseTimeValue("下午3:30")).toEqual({ hour: 15, minute: 30, value: "15:30" });
+    expect(parseTimeValue("3:30 p.\u202fm.", { hourCycle: "h12", locale: "es-ES" })).toEqual({
+      hour: 15,
+      minute: 30,
+      value: "15:30",
+    });
+    expect(parseTimeValue("3 h 30 p.m.", { hourCycle: "h12", locale: "fr-CA" })).toEqual({
+      hour: 15,
+      minute: 30,
+      value: "15:30",
+    });
+    expect(parseTimeValue("15 h 30", { hourCycle: "h23", locale: "fr-CA" })).toEqual({
+      hour: 15,
+      minute: 30,
+      value: "15:30",
+    });
+  });
+
+  it("모호하거나 잘못된 12시간 · 24시간 시각 입력은 받지 않고 null로 거절한다", () => {
+    const invalidInputs = [
+      "",
+      "   ",
+      "abc",
+      "13:30 pm",
+      "15:00 am",
+      "오후 13:00",
+      "오전 14:30",
+      "0:30 pm",
+      "0:30 am",
+      "오전 0:00",
+      "3:30 p",
+      "3:30 a",
+      "3:30 p.",
+      "3:30 pm.",
+      "3:30 a.m",
+      "AM 3:30 PM",
+      "오전 3:30 오후",
+      "AM 3:30 AM",
+      "3 pm",
+      "오후 3시",
+      "3:5 pm",
+      "24:00",
+      "24:00 pm",
+      "25:00",
+      "12:60 pm",
+      "3:30 pm tomorrow",
+      "오후 3:30에",
+    ];
+    for (const raw of invalidInputs) {
+      expect(parseTimeValue(raw), `default reject "${raw}"`).toBeNull();
+      expect(parseTimeValue(raw, { hourCycle: "h12", locale: "en-US" }), `h12 reject "${raw}"`).toBeNull();
+    }
+    // h11에서만 0:MM + 오전/오후가 유효하고 13:MM + 오전/오후는 여전히 거절한다.
+    expect(parseTimeValue("오전 0:30", { hourCycle: "h11", locale: "ko-KR" })).toEqual({
+      hour: 0,
+      minute: 30,
+      value: "00:30",
+    });
+    expect(parseTimeValue("오후 0:30", { hourCycle: "h11", locale: "ko-KR" })).toEqual({
+      hour: 12,
+      minute: 30,
+      value: "12:30",
+    });
+    expect(parseTimeValue("13:30 pm", { hourCycle: "h11", locale: "en-US" })).toBeNull();
   });
 });

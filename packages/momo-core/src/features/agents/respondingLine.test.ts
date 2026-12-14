@@ -41,7 +41,7 @@ function progress(extra: Partial<AgentRunProgress> = {}): AgentRunProgress {
 function lineOf(extra: Partial<AgentRunProgress>) {
   const signal = signalFromProgress(progress(extra));
   if (signal === null) throw new Error("signal");
-  return activityLines([signal], names).lines[0]!;
+  return activityLines([signal], names, ko).lines[0]!;
 }
 
 const OK_BELL: DoorbellFact = { lastAtMs: T, failed: false, count: 1 };
@@ -53,8 +53,8 @@ describe("컴포저 줄: 가져가서 쓰는 동안만 「답하는 중」", () 
     const running = lineOf({ phase: "running", status: "running", leaseState: "live", startedAtMs: T });
     expect(isRespondingLine(claimed)).toBe(true);
     expect(isRespondingLine(running)).toBe(true);
-    expect(activityText(claimed)).toBe("그록이 답하는 중");
-    expect(activityText(running)).toBe("그록이 답하는 중");
+    expect(activityText(claimed, ko)).toBe("그록이 답하는 중");
+    expect(activityText(running, ko)).toBe("그록이 답하는 중");
   });
 
   it("아직 아무도 가져가지 않은 대기·승인 대기·소식 끊긴 가져감은 답하는 중이 아니다", () => {
@@ -63,16 +63,16 @@ describe("컴포저 줄: 가져가서 쓰는 동안만 「답하는 중」", () 
     const stale = lineOf({ phase: "claimed", status: "queued", leaseState: "stale", claimedAtMs: T });
     for (const line of [queued, waiting, stale]) {
       expect(isRespondingLine(line)).toBe(false);
-      expect(activityText(line)).not.toContain("답하는 중");
+      expect(activityText(line, ko)).not.toContain("답하는 중");
     }
-    expect(activityText(queued)).toBe("그록: 대기 2번째");
-    expect(activitySuffix(waiting)).toContain("승인을 기다립니다");
+    expect(activityText(queued, ko)).toBe("그록: 대기 2번째");
+    expect(activitySuffix(waiting, ko)).toContain("승인을 기다립니다");
   });
 
   it("조사는 이름이 정한다", () => {
     const line = lineOf({ phase: "running", status: "running", leaseState: "live" });
-    expect(activitySuffix({ ...line, name: { name: "김인턴" } })).toBe("이 답하는 중");
-    expect(activitySuffix({ ...line, name: { name: "허미" } })).toBe("가 답하는 중");
+    expect(activitySuffix({ ...line, name: { name: "김인턴" } }, ko)).toBe("이 답하는 중");
+    expect(activitySuffix({ ...line, name: { name: "허미" } }, ko)).toBe("가 답하는 중");
   });
 
   it("에이전트가 보고한 단계는 문장을 바꾸지 않고 곁의 보조 글이 된다", () => {
@@ -83,7 +83,7 @@ describe("컴포저 줄: 가져가서 쓰는 동안만 「답하는 중」", () 
       startedAtMs: T,
       latestStage: "채널 이름 확인",
     });
-    expect(activityText(line)).toBe("그록이 답하는 중");
+    expect(activityText(line, ko)).toBe("그록이 답하는 중");
     expect(activityDetail(ko, line, T + 2 * MIN)).toContain("채널 이름 확인");
   });
 });

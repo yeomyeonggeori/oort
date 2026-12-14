@@ -114,12 +114,12 @@ export function runStatusLine(
     steps.push({ key: "working", text: RUN_STATUS_WORKING });
   }
   if (progress.phase === "awaiting_approval") {
-    steps.push({ key: "approval", text: runPhaseLabel(facts) });
+    steps.push({ key: "approval", text: runPhaseLabel(facts, formatMessage) });
   }
   if (progress.phase === "paused") {
-    steps.push({ key: "paused", text: runPhaseLabel(facts) });
+    steps.push({ key: "paused", text: runPhaseLabel(facts, formatMessage) });
   }
-  if (!open) steps.push({ key: "result", text: runPhaseLabel(facts) });
+  if (!open) steps.push({ key: "result", text: runPhaseLabel(facts, formatMessage) });
   // 대기 중인 줄은 「앞에 m건」을 함께 말한다: 깨웠는데도 안 가져가는 이유가 그것일 수 있다.
   const detail = runPhaseDetail(facts, nowMs, formatMessage);
   return {

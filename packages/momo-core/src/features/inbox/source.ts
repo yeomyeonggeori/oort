@@ -4,6 +4,7 @@ import type { MailboxKind } from "./mailbox";
 import {
   channelLabelParts,
   idKey,
+  memberFor,
   memberNameParts,
   missingMemberLabelKey,
   type Directory,
@@ -131,11 +132,90 @@ function dmLine(names: readonly string[], formatMessage: Format): string {
   });
 }
 
-/** 출처 한 줄의 문장. 비는 경우가 없다(줄 높이가 출처에 따라 달라지지 않게 언제나 글이 선다). */
+// =============================================================================
+// 출처 줄의 꼬리 「· ○○ 님 요청」 (ADR-0226 D8 · 증보 E6, 시안 2 R6 · RC7, #7210).
+//
+// 에이전트가 사람의 요청으로 다른 자리에 올린 글(출처 자리표가 달린 글)이면 지금 출처 줄 뒤에 누가 시켰는지만 붙인다.
+// 요청한 자리(어느 대화에서 시켰는지)는 적지 않는다 — 꼬리가 읽는 것은 자리표의 **역할**과 풀기 읽기 답의
+// **대신한 사람 id** 둘뿐이고, 답의 자리 · 글 · 발췌 칸은 타입에도 없다.
+//
+// - 이름은 받은함 응답이 아니라 풀기 읽기(글 id) 답의 `onBehalfOfMemberId`를 내 명부로 풀어 짓는다(E6).
+//   받은함 항목이나 자리표가 대신한 사람 id를 실어 와도 읽지 않는다.
+// - 읽는 사람이 게스트면 꼬리가 없다(D5 — 서버도 게스트에게는 그 id를 싣지 않는다. 화면도 따로 닫는다).
+// - 답이 아직 안 왔거나 명부를 아직 못 받았으면 꼬리가 없다. 꼬리는 한 줄 말줄임 줄의 끝에 붙는 글이라
+//   늦게 와도 줄 높이 · 자리가 움직이지 않는다.
+// =============================================================================
+
+/** 꼬리가 자리표에서 읽는 것: 역할뿐(서버 `MessageRefStub`의 부분 모양). */
+export interface InboxRefStubRole {
+  readonly role: string;
+}
+
+/** 꼬리가 풀기 읽기 답 한 칸에서 읽는 것: 역할과 대신한 사람 id뿐(서버 `ResolvedMessageRef`의 부분 모양). */
+export interface InboxRefAnswerFacts {
+  readonly role: string;
+  readonly onBehalfOfMemberId?: string | null;
+}
+
+/** 출처 자리표의 역할(서버 `MessageRefRole::Origin`의 와이어 값). */
+export const REF_ROLE_ORIGIN = "origin";
+
+/** 꼬리의 판정. 문장은 `mailboxSourceLine`이 사전 키로 짓는다. */
+export type InboxRequester =
+  | { kind: "self" }
+  | { kind: "named"; name: string }
+  | { kind: "gone" };
+
+/**
+ * 받은함 줄 꼬리의 판정. 꼬리가 없으면 `null`.
+ *
+ * `stubs`는 그 글의 자리표(받은함 항목이 싣는 것), `answers`는 그 글 id로 받은 풀기 읽기 답(아직 안 왔으면
+ * `undefined`)이다.
+ */
+export function inboxRequester(input: {
+  stubs: readonly InboxRefStubRole[] | undefined;
+  answers: readonly InboxRefAnswerFacts[] | undefined;
+  viewerIsGuest: boolean;
+  selfMemberId: string;
+  directory: Directory;
+}): InboxRequester | null {
+  const { stubs, answers, directory } = input;
+  if (input.viewerIsGuest) return null;
+  if (!(stubs ?? []).some((stub) => stub.role === REF_ROLE_ORIGIN)) return null;
+  const memberId = (answers ?? []).find((answer) => answer.role === REF_ROLE_ORIGIN)
+    ?.onBehalfOfMemberId;
+  if (typeof memberId !== "string" || memberId.trim() === "") return null;
+  if (idKey(memberId) === idKey(input.selfMemberId)) return { kind: "self" };
+  // 명부가 아직 비었으면 「나간 멤버」라고 부르지 않고 기다린다(`missingMemberLabelKey`와 같은 규칙).
+  if (directory.members.length === 0) return null;
+  const member = memberFor(directory, memberId);
+  if (!member || member.displayName.trim() === "") return { kind: "gone" };
+  const parts = memberNameParts(directory, memberId, member.displayName);
+  return { kind: "named", name: parts.handle ? `${parts.name} ${parts.handle}` : parts.name };
+}
+
+/**
+ * 출처 한 줄의 문장. 비는 경우가 없다(줄 높이가 출처에 따라 달라지지 않게 언제나 글이 선다).
+ * `requester`가 있으면 그 뒤에 꼬리를 붙인 한 문장이다(처리할 일 줄에는 붙이지 않는다).
+ */
 export function mailboxSourceLine(
   source: MailboxSource,
-  formatMessage: Format
+  formatMessage: Format,
+  requester?: InboxRequester | null
 ): string {
+  const line = placeLine(source, formatMessage);
+  if (requester == null || source.kind === "task") return line;
+  switch (requester.kind) {
+    case "self":
+      return formatMessage("inbox.source.requestedSelf", { source: line });
+    case "gone":
+      return formatMessage("inbox.source.requestedGone", { source: line });
+    case "named":
+      return formatMessage("inbox.source.requested", { source: line, name: requester.name });
+  }
+}
+
+function placeLine(source: MailboxSource, formatMessage: Format): string {
   switch (source.kind) {
     case "task":
       return formatMessage("inbox.source.task");

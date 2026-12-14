@@ -121,7 +121,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   { id: "profile", label: "프로필", group: "개인", scope: "workspace-member", scopeVisible: false },
   { id: "appearance", label: "모양", group: "개인", scope: "device" },
   { id: "notifications", label: "알림", group: "개인", scope: "account-device" },
-  { id: "shortcuts", label: "단축키", group: "개인", scope: "device" },
+  { id: "shortcuts", labelKey: "settings.shortcuts.title", group: "개인", scope: "device" },
   { id: "devices", label: "기기", group: "개인", scope: "account" },
   { id: "workspace", label: "워크스페이스", group: "워크스페이스", scope: "workspace" },
   { id: "members", label: "멤버와 초대", group: "워크스페이스", scope: "workspace" },

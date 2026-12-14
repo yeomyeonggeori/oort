@@ -29,15 +29,21 @@ function LeaveWorkspacePanel({
   workspaceName,
   onClose,
   opener,
+  body,
+  onLeft,
+  send,
 }: {
   workspaceId: string;
   workspaceName?: string;
   onClose: () => void;
   opener?: DialogFocusTarget | null;
+  body?: string;
+  onLeft?: () => void;
+  send?: () => Promise<unknown>;
 }) {
   const formatMessage = useFormatMessage();
   const offline = useOffline();
-  const { leave, lastOwner, otherError } = useLeaveWorkspace(workspaceId);
+  const { leave, lastOwner, otherError } = useLeaveWorkspace(workspaceId, onLeft, send);
   const pending = leave.isPending;
   const cancelRef = useRef<HTMLButtonElement>(null);
   // 마지막 소유자 거절 뒤에는 같은 「나가기」가 같은 거절이라 잠근다. 눌렀던 단추가 잠기면 초점이 body로
@@ -65,7 +71,7 @@ function LeaveWorkspacePanel({
             : formatMessage("workspace.leave.titleUnnamed")}
         </DialogTitle>
         <DialogDescription className="break-keep">
-          {formatMessage("workspace.leave.body")}
+          {body ?? formatMessage("workspace.leave.body")}
         </DialogDescription>
       </div>
       {offline && (
@@ -139,12 +145,21 @@ export function LeaveWorkspaceDialog({
   workspaceId,
   workspaceName,
   opener,
+  body,
+  onLeft,
+  send,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceId: string;
   workspaceName?: string;
   opener?: DialogFocusTarget | null;
+  /** 본문을 바꾼다(레일 타일 메뉴: 「멤버가 아니게 되고 이 기기에서도 빠져요」, #7173). 없으면 프로필 메뉴의 문장. */
+  body?: string;
+  /** 나간 뒤 로그아웃 대신 할 일(`useLeaveWorkspace`). */
+  onLeft?: () => void;
+  /** 쓰기를 바꾼다(레일 타일 메뉴: 그 칸의 자격으로, #7188). 없으면 지금 칸의 `leaveWorkspace`. */
+  send?: () => Promise<unknown>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -155,6 +170,9 @@ export function LeaveWorkspaceDialog({
           workspaceName={workspaceName}
           onClose={() => onOpenChange(false)}
           opener={opener}
+          body={body}
+          onLeft={onLeft}
+          send={send}
         />
       )}
     </Dialog>

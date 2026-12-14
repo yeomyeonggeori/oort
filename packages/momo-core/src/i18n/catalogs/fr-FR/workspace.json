@@ -30,5 +30,19 @@
   "workspace.add.linkTitle": "Rejoindre cet espace de travail ?",
   "workspace.add.linkBody": "Vous avez ouvert un lien. Rien n'est ajouté ni changé tant que vous ne choisissez pas « Continuer ».",
   "workspace.add.linkTargetInvite": "Un lien d'invitation pour {server}.",
-  "workspace.add.linkTargetServer": "L'adresse de {server}."
+  "workspace.add.linkTargetServer": "L'adresse de {server}.",
+  "workspace.rail.menuLabel": "Menu de {name}",
+  "workspace.rail.signOutOf": "Se déconnecter de {name}",
+  "workspace.rail.addressCopied": "Adresse du serveur de {name} copiée",
+  "workspace.rail.signingOutLabel": "{name}, déconnexion en cours",
+  "workspace.rail.leaveBody": "Vous ne serez plus membre de cet espace de travail et il sera retiré de cet appareil. Les messages envoyés restent. Il vous faudra une invitation pour revenir.",
+  "workspace.switch.retryLabel": "Réessayer de passer à {name}",
+  "workspace.switch.reauthLabel": "Se reconnecter à {name}",
+  "workspace.switch.dismissLabel": "Fermer l'erreur de changement",
+  "workspace.rail.idleUnknownLabel": "{name}, non-lus pas encore vérifiés",
+  "workspace.rail.idleLoadingLabel": "{name}, vérification des non-lus",
+  "workspace.rail.idleMentionsLabel": "{name}, {count, plural, one {# mention} other {# mentions}}",
+  "workspace.rail.idleUnreadLabel": "{name}, messages non lus",
+  "workspace.rail.idleClearLabel": "{name}, aucun message non lu",
+  "workspace.rail.idleErrorLabel": "{name}, impossible de vérifier les non-lus"
 }

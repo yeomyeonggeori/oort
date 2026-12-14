@@ -381,12 +381,14 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(frHeaders[0]).toContain("lun");
   });
 
-  it("TimePicker는 목록 틀과 항목 모두 tabIndex=-1이고, 보이는 꼴은 화면 언어 시각 · 초점 때 24시간 편집이며 ↑/↓로 활성 시각만 오르내린다", async () => {
+  it("TimePicker는 목록 틀과 항목 모두 tabIndex=-1이고, 초점 때도 보이는 시각 표기를 유지하며 ↑/↓ · 12시간 입력 · 오류 blur를 처리한다", async () => {
+    const onInvalidBlur = vi.fn();
     function Controlled() {
       const [time, setTime] = useState("15:00");
       return createElement(TimePicker, {
         value: time,
         onValueChange: setTime,
+        onInvalidBlur,
         day: parseCalendarDayKey("2026-10-22"),
         minAtMs: MIN_AT,
         maxAtMs: MAX_AT,
@@ -403,7 +405,11 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     const pastOption = document.querySelector('[data-testid="tp-opt-14:30"]') as HTMLButtonElement;
     const nextOption = document.querySelector('[data-testid="tp-opt-15:00"]') as HTMLButtonElement;
     expect(pastOption.disabled).toBe(true);
+    // #6538: 지난 시각 줄은 지난 날과 같은 흐림 규칙(disabled:text-ink-muted disabled:opacity-50)을 쓴다.
+    expect(pastOption.className).toContain("disabled:text-ink-muted");
+    expect(pastOption.className).toContain("disabled:opacity-50");
     expect(nextOption.disabled).toBe(false);
+    expect(nextOption.className).toContain("text-ink");
     expect(nextOption.getAttribute("aria-selected")).toBe("true");
 
     // H1: 30분 목록 틀(스크롤 상자)과 모든 옵션 모두 tabIndex=-1이라 Tab 정지점이 되지 않는다.
@@ -435,19 +441,22 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(input.value).toBe(fmt(15, 0));
     expect(input.getAttribute("data-value")).toBe("15:00");
 
-    // 초점을 받으면 24시간 원값(15:00)으로 바뀌고 전체 선택되며, 4자리 숫자(0001)도 00:01로 해석된다(#6522).
+    // 초점을 받아도 보이는 표기 그대로 유지되며 전체 선택된다(#6522 · #6579).
     const icon = document.querySelector('[data-time-picker-icon="true"]') as SVGElement | null;
     expect(icon).not.toBeNull();
     expect(icon?.getAttribute("aria-hidden")).toBe("true");
     expect(input.className).toContain("pr-8");
 
+    const shown1500 = fmt(15, 0);
     await act(async () => {
       input.focus();
     });
-    expect(input.value).toBe("15:00");
+    expect(input.value).toBe(shown1500);
+    expect(input.getAttribute("data-value")).toBe("15:00");
     expect(input.selectionStart).toBe(0);
-    expect(input.selectionEnd).toBe(5);
+    expect(input.selectionEnd).toBe(shown1500.length);
 
+    // 4자리 숫자(0001)는 00:01로 해석된다(#6522).
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     await act(async () => {
       setter?.call(input, "0001");
@@ -456,14 +465,32 @@ describe("Calendar · TimePicker 공용 부품 (시안 7 D7 · #6492)", () => {
     expect(input.value).toBe("00:01");
     expect(input.getAttribute("data-value")).toBe("00:01");
 
+    // 12시간 표기("오후 3:30" · "3:30 pm")를 그대로 쳐도 받아들이고, blur 시 화면 표기로 정리된다(#6579).
     await act(async () => {
-      setter?.call(input, "15:00");
+      setter?.call(input, "오후 3:30");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.value).toBe("오후 3:30");
+    expect(input.getAttribute("data-value")).toBe("15:30");
+    await act(async () => {
+      input.blur();
+    });
+    expect(input.value).toBe(fmt(15, 30));
+    expect(onInvalidBlur).not.toHaveBeenCalled();
+
+    // 모호하거나 잘못된 입력("13:30 pm")을 치고 칸을 떠나면 즉시 onInvalidBlur를 부른다.
+    await act(async () => {
+      input.focus();
+    });
+    await act(async () => {
+      setter?.call(input, "13:30 pm");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
       input.blur();
     });
-    expect(input.value).toBe(fmt(15, 0));
+    expect(onInvalidBlur).toHaveBeenCalledTimes(1);
+    expect(onInvalidBlur).toHaveBeenCalledWith("13:30 pm");
   });
 
   it("낮은 창에서 바깥 스크롤 조상이 시각 목록 아래를 자르면 보이는 구간 가운데로 고른 시각 줄을 맞춘다(#6522)", async () => {
@@ -561,6 +588,7 @@ describe("토큰 컴파일 · 대비 · 장부 · 7개 언어 사전 완결성",
       "inset-ring-line-strong",
       "border-danger",
       "disabled:text-ink-muted",
+      "disabled:opacity-50",
     ]);
     expect(built).toContain("var(--spacing-pane-calendar)");
     expect(built).toContain("var(--spacing-calendar-day)");
@@ -598,17 +626,23 @@ describe("토큰 컴파일 · 대비 · 장부 · 7개 언어 사전 완결성",
         // H3: 오늘 안쪽 1px 테두리(--line-strong on --surface) >= 3:1.
         expect(wcagContrast(tokens["line-strong"]![idx], surface), `${tag} today inset border`).toBeGreaterThanOrEqual(3);
         expect(wcagContrast(tokens.danger![idx], surface), `${tag} danger border`).toBeGreaterThanOrEqual(3);
-        // #6522 Acceptance 1: 범위 안의 다른 달 날(--ink-muted, 불투명도 1)의 대비가
+        // #6522 Acceptance 1 · #6538 Acceptance 1·2: 범위 안의 다른 달 날(--ink-muted, 불투명도 1)의 대비가
         // 범위 밖 날(--ink-muted @ 0.5 및 기존 --ink @ 0.5 모두)보다 높고 3:1 이상이며,
         // 같은 달 활성 날(--ink)보다는 조용하다.
+        // 지난 시각 줄도 지난 날과 같은 흐림(--ink-muted @ 0.5)을 쓰며, 고를 수 있는 줄(--ink) > 지난 줄 차례를 지킨다.
         const inMonthActive = wcagContrast(ink, surface);
         const outsideSelectable = wcagContrast(inkMuted, surface);
         const outOfRange = wcagContrast(blendOver(inkMuted, surface, 0.5), surface);
         const legacyDisabled = wcagContrast(blendOver(ink, surface, 0.5), surface);
+        const enabledTimeSlot = wcagContrast(ink, surface);
+        const pastTimeSlot = wcagContrast(blendOver(inkMuted, surface, 0.5), surface);
         expect(outsideSelectable, `${tag} outside selectable >= 3:1`).toBeGreaterThanOrEqual(3);
         expect(outsideSelectable, `${tag} outside selectable > out-of-range`).toBeGreaterThan(outOfRange);
         expect(outsideSelectable, `${tag} outside selectable > legacy ink@0.5`).toBeGreaterThan(legacyDisabled);
         expect(inMonthActive, `${tag} in-month active > outside selectable`).toBeGreaterThan(outsideSelectable);
+        expect(pastTimeSlot, `${tag} past time slot matches out-of-range day`).toBe(outOfRange);
+        expect(enabledTimeSlot, `${tag} enabled time slot > past time slot`).toBeGreaterThan(pastTimeSlot);
+        expect(legacyDisabled, `${tag} past time slot softer than legacy ink@0.5`).toBeGreaterThan(pastTimeSlot);
       }
     }
   });

@@ -41,6 +41,8 @@ import {
   type WorkJobRow,
 } from "@momo/core/features/workbench/workJobs";
 import { TEAM_BOARD_COPY, isRunItem } from "@momo/core/features/workbench/teamBoard";
+import { searchAfterCardClose } from "@momo/core/features/workItems/filterParams";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { LOCAL_TERMINALS_PATH, agentPanePath } from "@momo/core/features/workbench/workTab";
 import { SESSION_STATUS_LABEL } from "@momo/core/features/workbench/sessionList";
 import { clockLabel } from "@momo/core/features/work/workSessionFormat";
@@ -329,9 +331,9 @@ export function WorkJobsRoute() {
   const setCard = useCallback(
     (id: string | null) => {
       setParams((current) => {
+        if (id === null) return searchAfterCardClose(current, WORK_ITEMS_LEDGER_ENABLED);
         const next = new URLSearchParams(current);
-        if (id === null) next.delete("card");
-        else next.set("card", id);
+        next.set("card", id);
         return next;
       });
     },

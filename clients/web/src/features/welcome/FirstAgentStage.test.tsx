@@ -197,14 +197,14 @@ const PROBES_MIXED: LocalToolProbe[] = [
   { id: "claude", installed: true, auth: "needs_login" },
   { id: "codex", installed: true, auth: "logged_in" },
   { id: "grok", installed: false, auth: "unknown" },
-  { id: "gemini", installed: true, auth: "unknown" },
+  { id: "antigravity", installed: true, auth: "unknown" },
 ];
 
 const PROBES_EMPTY: LocalToolProbe[] = [
   { id: "claude", installed: false, auth: "unknown" },
   { id: "codex", installed: false, auth: "unknown" },
   { id: "grok", installed: false, auth: "unknown" },
-  { id: "gemini", installed: false, auth: "unknown" },
+  { id: "antigravity", installed: false, auth: "unknown" },
 ];
 
 const reactActEnvironment = globalThis as typeof globalThis & {
@@ -385,7 +385,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
         { id: "claude", installed: false, auth: "unknown" },
         { id: "codex", installed: true, auth: "needs_login" },
         { id: "grok", installed: false, auth: "unknown" },
-        { id: "gemini", installed: false, auth: "unknown" },
+        { id: "antigravity", installed: false, auth: "unknown" },
       ];
       vi.mocked(fetchRoster).mockImplementation(async () => {
         requestLog.push(`GET /v1/workspaces/${WS}/members`);
@@ -462,7 +462,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
         { id: "claude", installed: false, auth: "unknown" },
         { id: "codex", installed: true, auth: "logged_in" },
         { id: "grok", installed: false, auth: "unknown" },
-        { id: "gemini", installed: false, auth: "unknown" },
+        { id: "antigravity", installed: false, auth: "unknown" },
       ];
       act(() => {
         (
@@ -658,7 +658,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
       koText("onboarding.localAgent.actionInstallGuide")
     );
     expect(document.querySelector('[data-testid="local-agent-guide-grok"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="local-agent-guide-gemini"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="local-agent-guide-antigravity"]')).not.toBeNull();
     emptyRun.unmount();
   });
 
@@ -682,7 +682,7 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     }
   });
 
-  it("뒤 두 도구(Grok Build · Gemini CLI)는 로그인 검사 · 로그인 단추 0이고 화면과 요청에 경로 · 버전 · 계정 · 토큰이 0글자다", async () => {
+  it("뒤 두 도구(Grok Build · Antigravity)는 로그인 검사 · 로그인 단추 0이고 화면과 요청에 경로 · 버전 · 계정 · 토큰이 0글자다", async () => {
     const enablePayloads: unknown[][] = [];
     personalPort.enable.mockImplementation(async (...args: unknown[]) => {
       enablePayloads.push(args);
@@ -698,34 +698,36 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
 
     mountStage({ role: "member" });
     await waitFor(
-      () => document.querySelector('[data-testid="local-agent-tool-gemini"]') !== null,
+      () => document.querySelector('[data-testid="local-agent-tool-antigravity"]') !== null,
       "all 4 tools mounted"
     );
 
     const grokRow = document.querySelector('[data-testid="local-agent-tool-grok"]');
-    const geminiRow = document.querySelector('[data-testid="local-agent-tool-gemini"]');
+    const antigravityRow = document.querySelector('[data-testid="local-agent-tool-antigravity"]');
     expect(grokRow).not.toBeNull();
-    expect(geminiRow).not.toBeNull();
+    expect(antigravityRow).not.toBeNull();
 
     // 뒤 두 도구에는 로그인 단추 0 · 별칭 연결 단추 0.
     expect(grokRow?.querySelector('[data-action="login"]')).toBeNull();
-    expect(geminiRow?.querySelector('[data-action="login"]')).toBeNull();
+    expect(antigravityRow?.querySelector('[data-action="login"]')).toBeNull();
     expect(grokRow?.querySelector('[data-action="connect"]')).toBeNull();
-    expect(geminiRow?.querySelector('[data-action="connect"]')).toBeNull();
+    expect(antigravityRow?.querySelector('[data-action="connect"]')).toBeNull();
     expect(grokRow?.textContent).not.toContain("로그인 필요");
-    expect(geminiRow?.textContent).not.toContain("로그인 필요");
+    expect(antigravityRow?.textContent).not.toContain("로그인 필요");
     expect(grokRow?.querySelector('[data-testid="local-agent-guide-grok"]')?.textContent).toBe(
       koText(INSTALL_ONLY_TOOL_SPECS.grok.guideLabelKey)
     );
-    expect(geminiRow?.querySelector('[data-testid="local-agent-guide-gemini"]')?.textContent).toBe(
-      koText(INSTALL_ONLY_TOOL_SPECS.gemini.guideLabelKey)
+    expect(antigravityRow?.querySelector('[data-testid="local-agent-guide-antigravity"]')?.textContent).toBe(
+      koText(INSTALL_ONLY_TOOL_SPECS.antigravity.guideLabelKey)
     );
-    expect(geminiRow?.textContent).toContain("API 키");
+    // 증보 A1: 넷째 줄에서 API 키 안내가 빠졌다.
+    expect(antigravityRow?.textContent).not.toContain("API 키");
+    expect(antigravityRow?.textContent).not.toContain("Gemini");
 
     act(() => {
-      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-guide-gemini"]')?.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-guide-antigravity"]')?.click();
     });
-    expect(openExternalUrl).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_SPECS.gemini.guideUrl);
+    expect(openExternalUrl).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_SPECS.antigravity.guideUrl);
     expect(desktopPty.spawn).not.toHaveBeenCalled();
 
     // 별칭 등록을 마쳐도 요청 본문에는 harness · alias만 가고 구독 정보 · 토큰 · 경로 · 버전은 0글자다.
@@ -962,14 +964,14 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
       "로그인",
       "연결",
       "공식 안내 보기",
-      "API 키 공식 안내 보기",
+      "공식 안내 보기",
     ]);
     const mixedAria = mixedButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
     expect(mixedAria).toEqual([
       "Claude Code 로그인",
-      "Codex 연결",
+      "Codex CLI 연결",
       "Grok Build 공식 안내 보기",
-      "Gemini CLI API 키 공식 안내 보기",
+      "Antigravity 공식 안내 보기",
     ]);
     expect(new Set(mixedAria).size).toBe(mixedAria.length);
     mixed.unmount();
@@ -990,9 +992,9 @@ describe("첫 실행 「내 컴퓨터의 에이전트」 (시안 12 L1 · #6616)
     const emptyAria = emptyButtons.map((btn) => btn.getAttribute("aria-label") ?? "");
     expect(emptyAria).toEqual([
       "Claude Code 설치 안내",
-      "Codex 설치 안내",
+      "Codex CLI 설치 안내",
       "Grok Build 공식 안내 보기",
-      "Gemini CLI API 키 공식 안내 보기",
+      "Antigravity 공식 안내 보기",
     ]);
     expect(new Set(emptyAria).size).toBe(emptyAria.length);
     empty.unmount();

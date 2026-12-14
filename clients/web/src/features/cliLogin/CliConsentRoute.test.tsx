@@ -741,6 +741,9 @@ describe("동의 화면: 영어 화면 역할 이름 (#6473)", () => {
       const memberText = screen.getByText(`Alex Park · ${expected}`);
       expect(memberText.textContent).toBe(`Alex Park · ${expected}`);
       expect(memberText.textContent ?? "").not.toMatch(/[가-힣]/);
+      const expiry = screen.getByTestId("cli-consent-expiry");
+      expect(expiry.textContent ?? "").toMatch(/^Expires in /);
+      expect(expiry.textContent ?? "").not.toMatch(/[가-힣]/);
     }
   });
 });

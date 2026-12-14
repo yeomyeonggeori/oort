@@ -900,3 +900,27 @@ describe("channel unfurl rail", () => {
     stop();
   });
 });
+
+// 업무 얇은 프레임(#7271): 작업 세션 레일과 같은 방 구독에서 `work_item.*`만 업무 손으로 가고, ACP 손에는 닿지 않는다.
+describe("work item thin frames on the work session rail", () => {
+  it("hands work_item frames to onWorkItem only, and nothing else to it", async () => {
+    const handle = await openRealtime("ws://work-item.invalid/connection/websocket");
+    const workItem: unknown[] = [];
+    const acp: unknown[] = [];
+    const none = () => undefined;
+    const stop = handle.subscribeWorkSession("w-1", "c-1", {
+      onLifecycle: none, onToolTransition: none, onObserver: none, onResync: none,
+      onAcpEvent: (frame) => acp.push(frame),
+      onWorkItem: (frame) => workItem.push(frame),
+    });
+    const frames = [
+      { type: "work_item.event", v: 1, payload: { work_item_number: 7 } },
+      { type: "work_item.changed", v: 1, payload: { work_item_number: 8 } },
+      { type: "message.new", v: 1, payload: {} },
+    ];
+    for (const emit of mocks.publication) for (const data of frames) emit({ data });
+    expect(workItem.map((f) => (f as { type: string }).type)).toEqual(["work_item.event", "work_item.changed"]);
+    expect(acp).toEqual([]);
+    stop();
+  });
+});

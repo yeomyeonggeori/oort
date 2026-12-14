@@ -393,12 +393,17 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
                     const cal = document.querySelector<HTMLElement>(`[data-testid="${calId}"]`)!;
                     const commit = document.querySelector<HTMLElement>(`[data-testid="${commitId}"]`)!;
                     const dRect = dialog.getBoundingClientRect();
+                    const dStyle = getComputedStyle(dialog);
                     const cRect = cal.getBoundingClientRect();
                     const bRect = commit.getBoundingClientRect();
                     const days = [...dialog.querySelectorAll<HTMLElement>("button[data-calendar-day]")];
                     return {
                       nativeInputs: dialog.querySelectorAll('input[type="date"], input[type="time"]').length,
                       dialogWidth: Math.round(dRect.width),
+                      paddingTop: parseFloat(dStyle.paddingTop),
+                      paddingRight: parseFloat(dStyle.paddingRight),
+                      paddingBottom: parseFloat(dStyle.paddingBottom),
+                      paddingLeft: parseFloat(dStyle.paddingLeft),
                       calWidth: Math.round(cRect.width),
                       daySizeOk: days.every((el) => {
                         const r = el.getBoundingClientRect();
@@ -417,6 +422,10 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
 
                 expect(metrics.nativeInputs, `${label} native date/time 0`).toBe(0);
                 expect(metrics.dialogWidth, `${label} dialog width 560`).toBe(560);
+                expect(metrics.paddingTop, `${label} dialog paddingTop 24`).toBe(24);
+                expect(metrics.paddingRight, `${label} dialog paddingRight 24`).toBe(24);
+                expect(metrics.paddingBottom, `${label} dialog paddingBottom 24`).toBe(24);
+                expect(metrics.paddingLeft, `${label} dialog paddingLeft 24`).toBe(24);
                 expect(metrics.calWidth, `${label} calendar 252`).toBe(252);
                 expect(metrics.daySizeOk, `${label} day 36x36`).toBe(true);
                 expect(metrics.commitInsideViewport, `${label} height 600 commit visible`).toBe(true);

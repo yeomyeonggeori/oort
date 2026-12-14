@@ -18,8 +18,8 @@ import {
 import {runStateWord} from '@momo/core/features/agents/runWaiting';
 import {
   agentLabel,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from '@momo/core/features/agents/turnCopy';
 import {nextRunDeadlineMs} from '@momo/core/features/agents/runDeadline';
 import {workToolRecord} from '@momo/core/features/agents/workTimeline';
@@ -165,7 +165,7 @@ export function SheetBody({
     {lastReportShownElsewhere: true},
   );
   const name = agentLabel(
-    memberNameParts(directory, progress.agentMemberId, UNKNOWN_AGENT_NAME),
+    memberNameParts(directory, progress.agentMemberId, unknownAgentName(formatMessage)),
   );
   const summary = progress.triggerSummary?.trim();
   const empty = runEmptyState(progress);
@@ -186,7 +186,7 @@ export function SheetBody({
             style={styles.stale}
             lineBreakStrategyIOS="hangul-word"
             testID="run-ledger-stale">
-            {TURN_STALE_SENTENCE}
+            {turnStaleSentence(formatMessage)}
           </Text>
         ) : null}
         <GroupCard>
@@ -218,7 +218,7 @@ export function SheetBody({
                   ]}
                   testID="run-ledger-phase">
                   {/* 홈 카드·웹 패널 머리 칩과 같은 낱말 고르기(`runStateWord`, design-review #4285 r1 H5). */}
-                  {runStateWord(facts, nowMs)}
+                  {runStateWord(facts, nowMs, undefined, formatMessage)}
                 </Text>
               </View>
               {detail !== undefined ? (

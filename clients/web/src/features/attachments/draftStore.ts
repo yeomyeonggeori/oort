@@ -7,6 +7,7 @@ import {
   draftFor,
   failUpload,
   INLINE_PREVIEW_MAX_BYTES,
+  MAX_ATTACHMENT_BYTES,
   progressUpload,
   removeDraft as removeDraftFrom,
   requeueUpload,
@@ -28,6 +29,7 @@ import { FIRST_SLOT } from "@momo/core/lib/accountSet";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
 import { getCurrentSlot } from "@/lib/session";
 import { measureImageFile, type PixelSize } from "./imageDimensions";
+import { sanitizeImageFile } from "./imageSanitize";
 import { putAttachmentBytes, type UploadHandle } from "./uploadTransport";
 
 // =============================================================================
@@ -171,19 +173,54 @@ async function uploadOne(
   draft: AttachmentDraft,
   startedAs: SessionStamp
 ): Promise<void> {
-  const file = files.get(draft.localId);
-  if (file === undefined) {
+  const originalFile = files.get(draft.localId);
+  if (originalFile === undefined) {
     update(key, (list) => failUpload(list, draft.localId, "unavailable"));
     return;
   }
   update(key, (list) => beginUpload(list, draft.localId));
 
+  // 사진(JPEG · PNG · WebP · GIF)은 서버 세션을 열기 전에 메타데이터를 지운다(#7345).
+  // 깨졌거나 정리하지 못한 사진은 올리기 요청 0건으로 막고 기존 실패 상태로 둔다.
+  const sanitized = await sanitizeImageFile(originalFile);
+  if (!files.has(draft.localId)) return;
+  if (!isCurrentSession(startedAs)) {
+    update(key, (list) => failUpload(list, draft.localId, "unavailable"));
+    return;
+  }
+  if (!sanitized.ok) {
+    update(key, (list) => failUpload(list, draft.localId, "unavailable"));
+    return;
+  }
+
+  const file = sanitized.file;
+  const uploadMime = file.type === "" ? draft.mime : file.type;
+  const uploadSizeBytes = file.size;
+  if (uploadSizeBytes > MAX_ATTACHMENT_BYTES) {
+    update(key, (list) => failUpload(list, draft.localId, "too-large"));
+    return;
+  }
+  if (sanitized.changed) {
+    // 정리된 바이트로 교체해 초안 썸네일·선언 가로세로·실제 업로드가 모두 같은 그림을 보게 한다.
+    files.set(draft.localId, file);
+    update(key, (list) =>
+      list.map((row) =>
+        row.localId === draft.localId
+          ? { ...row, mime: uploadMime, sizeBytes: uploadSizeBytes }
+          : row
+      )
+    );
+  }
+  const activeDraft: AttachmentDraft = sanitized.changed
+    ? { ...draft, mime: uploadMime, sizeBytes: uploadSizeBytes }
+    : draft;
+
   let session;
   try {
     session = await createAttachmentUpload(target.workspaceId, target.channelId, {
-      name: draft.name,
-      mime: draft.mime,
-      size: draft.sizeBytes,
+      name: activeDraft.name,
+      mime: activeDraft.mime,
+      size: activeDraft.sizeBytes,
     });
   } catch (error) {
     if (!files.has(draft.localId)) return;
@@ -197,7 +234,7 @@ async function uploadOne(
   const handle = putAttachmentBytes(
     session.uploadUrl,
     file,
-    draft.mime,
+    activeDraft.mime,
     (fraction) => {
       if (files.has(draft.localId)) update(key, (list) => progressUpload(list, draft.localId, fraction));
     }
@@ -227,7 +264,7 @@ async function uploadOne(
   // 가로세로 재기는 바이트가 다 올라간 지금 시작한다: 완료 왕복과 겹치고, 트레이가 같은 파일로 이미 시작한 풀기가 있으면 그것을 쓴다
   // (`imageDimensions.ts` 가 한 번만 풀게 한다 — 트레이 썸네일 시험이 「파일당 한 번」을 재고 있다). 선언할 수 없는 종류(닫힌 목록 밖, 인라인
   // 미리보기 상한을 넘는 큰 파일: 받는 쪽이 칸으로 그리지 않는다)는 풀지도 않는다.
-  const sizing = wantsImageSize(draft) ? measureImageFile(file).catch(() => null) : null;
+  const sizing = wantsImageSize(activeDraft) ? measureImageFile(file).catch(() => null) : null;
   let row;
   try {
     row = await completeAttachmentUpload(
@@ -247,7 +284,7 @@ async function uploadOne(
     return;
   }
   // 완료 뒤, 「올림」으로 바꾸기 전: 아직 메시지에 안 묶였을 때만 서버가 받는다(위 「사진·GIF 의 가로세로 선언」).
-  if (sizing !== null) await declareSize(target, row.id, draft.mime, sizing);
+  if (sizing !== null) await declareSize(target, row.id, activeDraft.mime, sizing);
   if (!files.has(draft.localId)) return;
   update(key, (list) => completeUpload(list, draft.localId, row.id));
 }

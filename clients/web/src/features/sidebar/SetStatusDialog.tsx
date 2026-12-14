@@ -60,7 +60,7 @@ import {
 } from "@/lib/entryDrafts";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import type { LocaleService } from "@momo/core/i18n";
 // Reading this as: settings dialog (sidebar profile card) for internal team
 // users on web+Tauri, density 7/10, motion 2/10.
@@ -162,7 +162,8 @@ export function SetStatusDialog({
   opener: DialogFocusTarget | null;
   nowMs?: number;
 }) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const client = useQueryClient();
   const offline = useOffline();
   const textId = useId();
@@ -268,7 +269,10 @@ export function SetStatusDialog({
   const minAtMs = clock;
   const range: CalendarRange = { minAtMs };
   const parsedDay = parseCalendarDayKey(date);
-  const parsedTime = parseTimeValue(time);
+  const parsedTime = parseTimeValue(time, {
+    hourCycle: locale.context.hourCycle,
+    locale: locale.context.formatLocale,
+  });
   const canonicalTime = parsedTime?.value ?? time;
   const dayValid = parsedDay !== null && isCalendarDayInRange(parsedDay, range);
   const dateInvalid = customError !== null && !dayValid;
@@ -342,7 +346,7 @@ export function SetStatusDialog({
           opener={opener}
           data-testid="set-status-dialog"
           className={cn(
-            "gap-3 overflow-hidden p-4",
+            "gap-3 overflow-hidden p-6",
             expiry === "custom" && "max-w-pane-calendar"
           )}
         >
@@ -542,6 +546,9 @@ export function SetStatusDialog({
                     inputTestId="set-status-custom-time"
                     listTestId="set-status-custom-time-list"
                     optionTestIdPrefix="set-status-custom-time-option"
+                    onInvalidBlur={() =>
+                      setCustomError(formatMessage("presence.statusDialog.invalidDateTime"))
+                    }
                     className="min-w-0 flex-1"
                   />
                 </div>

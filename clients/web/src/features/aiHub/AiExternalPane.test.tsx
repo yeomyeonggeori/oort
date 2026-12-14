@@ -124,7 +124,7 @@ describe("외부 연결 목차 (AIH-8)", () => {
     expect(el.querySelector('[data-testid="ai-external-description"]')?.textContent).toBe("oort 밖과 주고받는 통로예요.");
     // 밑줄 글 링크 0: 「열기」 · 「설정에서 열기」는 조용한 단추다.
     expect([...el.querySelectorAll("a")].filter((a) => /(^|\s)(hover:)?underline(\s|$)/.test(a.className))).toEqual([]);
-    for (const a of el.querySelectorAll("a")) expect(a.className).toContain("rounded-full");
+    for (const a of el.querySelectorAll("a")) expect(a.className).toContain("rounded-button");
   });
 
   it("개수 칩: 읽은 값만 센다. 권한이 없으면 숫자 대신 안내, 읽는 중에는 칩이 없다", async () => {
@@ -182,14 +182,19 @@ describe("외부 연결 목차 (AIH-8)", () => {
   });
 
   it("앱 줄의 문구는 읽기만 되는 서버에서도 참이다: 관리한다고 말하지 않는다 (#3860)", () => {
-    const apps = AI_EXTERNAL_ROWS.find((row) => row.id === "apps");
-    expect(apps?.summary).not.toMatch(/관리/);
-    expect(apps?.detail.join(" ")).not.toMatch(/관리/);
+    const apps = AI_EXTERNAL_ROWS.find((row) => row.id === "apps")!;
+    expect(koreanFormatMessage(apps.summaryKey)).not.toMatch(/관리/);
+    expect(apps.detailKeys.map((key) => koreanFormatMessage(key)).join(" ")).not.toMatch(/관리/);
   });
 
   it("새 문구가 옛 말(합류 등)을 되살리지 않는다", () => {
     for (const row of AI_EXTERNAL_ROWS) {
-      for (const text of [row.title, row.summary, ...row.detail]) expect(findLegacyTerms(text), text).toEqual([]);
+      const texts = [
+        koreanFormatMessage(row.titleKey),
+        koreanFormatMessage(row.summaryKey),
+        ...row.detailKeys.map((key) => koreanFormatMessage(key)),
+      ];
+      for (const text of texts) expect(findLegacyTerms(text), text).toEqual([]);
     }
     expect(findLegacyTerms(koreanFormatMessage(AI_EXTERNAL_KEYS.permission))).toEqual([]);
   });

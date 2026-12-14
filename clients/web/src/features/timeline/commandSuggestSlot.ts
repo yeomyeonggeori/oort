@@ -1,5 +1,5 @@
 import { createContext, type ComponentType } from "react";
-import type { CommandSuggestCard } from "@momo/core/features/timeline/commandSuggest";
+import type { CommandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
 import type { Directory } from "@momo/core/features/workspace/directory";
 
 // =============================================================================
@@ -29,3 +29,19 @@ export interface CommandSuggestSlotProps {
 export const ThreadSurfaceRoot = createContext<string | null>(null);
 
 export const CommandSuggestSlot = createContext<ComponentType<CommandSuggestSlotProps> | null>(null);
+
+/**
+ * 코메토 카드 「바깥 에이전트 연결」의 자리(시안 E-4a, ADR-0162 증보 14 EN4). 코어 `commandSuggestCard`는 이 명령을
+ * 모르고(본문 폴백) 전용 판독기 `externalConnectSuggestion`만 읽는다. 그래서 위 자리와 따로 둔다: 이 자리를 건네지
+ * 않은 표면은 본문만 그린다(시안 E-4d).
+ */
+export interface ExternalConnectSlotProps {
+  suggestion: NonNullable<ReturnType<typeof externalConnectSuggestion>>;
+  viewerMemberId: string | undefined;
+  directory: Directory;
+  channelId: string;
+  /** 제안한 에이전트(머리 「{에이전트}가 제안했어요」). 판독기가 에이전트 작성자만 통과시킨다. */
+  authorMemberId: string;
+}
+
+export const ExternalConnectSlot = createContext<ComponentType<ExternalConnectSlotProps> | null>(null);

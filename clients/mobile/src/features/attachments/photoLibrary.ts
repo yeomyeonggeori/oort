@@ -1,3 +1,7 @@
+import {
+  decideCameraPhotoResize,
+  type ImageDimensions,
+} from '@momo/core/features/attachments/imageSanitizePolicy';
 import {MAX_ATTACHMENTS_PER_MESSAGE} from '@momo/core/features/attachments/model';
 
 import type { MessageService } from '@momo/core/i18n';
@@ -35,6 +39,8 @@ export interface PhotoAsset {
   height: number;
   /** 촬영 시각(ms). 낭독용 날짜에만 쓴다. */
   creationTimeMs: number;
+  /** OS 앨범이 알려 준 스크린샷 여부(#7346). */
+  isScreenshot?: boolean;
 }
 
 export interface PhotoPage {
@@ -216,8 +222,8 @@ export interface PhotoFileGateway {
   ): Promise<{localUri?: string | null; isNetworkAsset?: boolean}>;
   /** 원본을 앱 캐시로 복사한다(보관함 파일을 업로드 시점까지 붙들지 않는다). */
   copyToCache(uri: string, extension: string): Promise<string>;
-  /** 이미지를 JPEG 로 다시 쓴다. 결과는 앱 캐시의 새 파일이다. */
-  toJpeg(uri: string): Promise<string>;
+  /** 이미지를 JPEG 로 다시 쓴다. 결과는 앱 캐시의 새 파일이다. `resize`가 있으면 함께 줄인다. */
+  toJpeg(uri: string, resize?: ImageDimensions): Promise<string>;
   /** 파일 크기. 모르면 null. */
   sizeOf(uri: string): number | null;
 }
@@ -255,7 +261,18 @@ export async function resolvePhotoWith(
   let name: string;
   let mime: string;
   if (needsJpeg(extension)) {
-    uri = await gateway.toJpeg(source);
+    const decision = decideCameraPhotoResize({
+      platform: 'mobile',
+      source: 'library',
+      format: 'heic',
+      isScreenshot: asset.isScreenshot === true,
+      width: asset.width,
+      height: asset.height,
+    });
+    const resize = decision.shouldResize
+      ? {width: decision.targetWidth, height: decision.targetHeight}
+      : undefined;
+    uri = resize !== undefined ? await gateway.toJpeg(source, resize) : await gateway.toJpeg(source);
     name = jpegName(baseName);
     mime = 'image/jpeg';
   } else {
@@ -270,5 +287,7 @@ export async function resolvePhotoWith(
     mime,
     sizeBytes: measured ?? 0,
     sizeKnown: measured !== null,
+    uploadSource: 'library',
+    ...(asset.isScreenshot === true ? {isScreenshot: true} : {}),
   };
 }

@@ -96,6 +96,8 @@ import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import {resendAllOffer} from './resendAllOffer';
 import type {SendFailure} from './sendMark';
 import {SystemLine} from './SystemLine';
+import {SeatRequestCard} from './SeatRequestCard';
+import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
 import {isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
 import {HuddleRecordRow} from '../huddle/HuddleRecordRow';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
@@ -3304,7 +3306,7 @@ function TimelineInner({
   const requestChips = useMemo(() => {
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
-      const chip = triggerChip(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, requests);
+      const chip = triggerChip(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;
@@ -3435,6 +3437,14 @@ function TimelineInner({
         return anchored(
           item.message.seq,
           <HuddleRecordRow record={huddleRecord} channelId={item.message.channelId} directory={directory} />,
+        );
+      }
+      // 「추가 요청」 카드(E-5a4) — 서버가 요청마다 채널에 올리는 글이다. 같은 이유로 말풍선도 행 동작도 없다.
+      const seatCard = hostedSeatRequestCard(item.message);
+      if (seatCard !== null) {
+        return anchored(
+          item.message.seq,
+          <SeatRequestCard card={seatCard} directory={directory} viewerMemberId={myMemberId} />,
         );
       }
       if (isSystemLineMessage(item.message)) {

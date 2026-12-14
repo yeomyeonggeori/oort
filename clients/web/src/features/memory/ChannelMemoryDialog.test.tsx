@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
 import { createElement, createRef } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import { CHANNEL_SWITCH_ADMIN_ONLY_REASON } from "@momo/core/features/memory/presentation";
 import { ChannelMemoryDialog } from "./ChannelMemoryDialog";
 import { CH, OTHER_CH, WS, click, flush, mount, settings, unmount } from "./memoryTestKit";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 const getMemorySettings = vi.hoisted(() => vi.fn());
 const patchChannelMemorySettings = vi.hoisted(() => vi.fn());
@@ -17,6 +19,11 @@ vi.mock("@momo/core/features/memory/api", async (importOriginal) => {
     getMemorySettings: (...a: unknown[]) => getMemorySettings(...a) as unknown,
     patchChannelMemorySettings: (...a: unknown[]) => patchChannelMemorySettings(...a) as unknown,
   };
+});
+
+let ko: AppLocale;
+beforeAll(async () => {
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -43,7 +50,8 @@ async function render(canChange: boolean) {
       open: true,
       onOpenChange: () => undefined,
       opener: createRef<HTMLElement>(),
-    })
+    }),
+    { locale: ko }
   );
   for (let i = 0; i < 6; i += 1) await flush();
 }
@@ -100,5 +108,56 @@ describe("채널 기억 설정", () => {
     expect(
       document.body.querySelector('[data-testid="channel-memory-load"]')?.textContent
     ).toContain("아직 팀 기억을 지원하지 않아요");
+  });
+});
+
+
+// #7174: the dialog in English carries no Hangul in any state (text and attributes, portal included).
+describe("English channel memory dialog (#7174)", () => {
+  let en: AppLocale;
+  beforeAll(async () => {
+    en = await koreanLocale();
+    await en.setPreference("en-US");
+  });
+  async function renderEn(canChange: boolean) {
+    mount(
+      createElement(ChannelMemoryDialog, {
+        workspaceId: WS,
+        channelId: CH,
+        channelTitle: "billing-dev",
+        canChange,
+        open: true,
+        onOpenChange: () => undefined,
+        opener: createRef<HTMLElement>(),
+      }),
+      { locale: en }
+    );
+    for (let i = 0; i < 6; i += 1) await flush();
+  }
+  const body = () => document.body.innerHTML;
+
+  it.each<[string, () => void, boolean, string]>([
+    ["ready", () => undefined, true, "Choose whether conversations in billing-dev are used for summaries and memory."],
+    ["member", () => undefined, false, "Only workspace admins or channel admins can change this."],
+    ["load error", () => getMemorySettings.mockRejectedValue(new ApiError(500, "boom")), true, "Try again"],
+    ["absent", () => getMemorySettings.mockRejectedValue(new ApiError(404, "nope")), true, "This server doesn’t support team memory yet."],
+  ])("%s", async (_state, arrange, canChange, expected) => {
+    arrange();
+    await renderEn(canChange);
+    expect(document.body.textContent).toContain(expected);
+    expect(body()).not.toMatch(/\p{Script=Hangul}/u);
+  });
+
+  it.each<[number, string]>([
+    [403, "Only workspace admins or channel admins can change this."],
+    [422, "The server rejected this value."],
+    [500, "Couldn’t save."],
+  ])("write error %d", async (status, expected) => {
+    patchChannelMemorySettings.mockRejectedValue(new ApiError(status, "x"));
+    await renderEn(true);
+    click(q("channel-memory-paused"));
+    for (let i = 0; i < 4; i += 1) await flush();
+    expect(document.body.querySelector('[data-testid="channel-memory-error"]')?.textContent).toContain(expected);
+    expect(body()).not.toMatch(/\p{Script=Hangul}/u);
   });
 });

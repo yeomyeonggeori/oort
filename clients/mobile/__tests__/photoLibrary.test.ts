@@ -169,6 +169,7 @@ describe('자산 → PickedAttachmentFile', () => {
       mime: 'image/jpeg',
       sizeBytes: 12345,
       sizeKnown: true,
+      uploadSource: 'library',
     });
     // 기기에 있는 사진에 「iCloud에서 내려받는 중」이 서면 거짓이다.
     expect(onDownloading).not.toHaveBeenCalled();

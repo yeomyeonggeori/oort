@@ -93,17 +93,20 @@ function matchingGroups(
   const tokens = query.trim().toLowerCase().split(/\s+/).filter((token) => token !== "");
   if (tokens.length === 0) return groups;
   return groups
-    .map((group) => ({
-      ...group,
-      shortcuts: group.shortcuts.filter((shortcut) => {
-        const description = formatMessage(shortcut.descriptionKey);
-        const hay = [description, group.title, ...shortcut.keycaps].join(" ").toLowerCase();
-        return tokens.every(
-          (token, index) =>
-            hay.includes(token) || (index === tokens.length - 1 && looseTailIncludes(token, hay))
-        );
-      }),
-    }))
+    .map((group) => {
+      const groupTitle = formatMessage(group.titleKey);
+      return {
+        ...group,
+        shortcuts: group.shortcuts.filter((shortcut) => {
+          const description = formatMessage(shortcut.descriptionKey);
+          const hay = [description, groupTitle, ...shortcut.keycaps].join(" ").toLowerCase();
+          return tokens.every(
+            (token, index) =>
+              hay.includes(token) || (index === tokens.length - 1 && looseTailIncludes(token, hay))
+          );
+        }),
+      };
+    })
     .filter((group) => group.shortcuts.length > 0);
 }
 
@@ -164,7 +167,7 @@ function ShortcutHelpBody({
   return (
     <>
       <div className="flex flex-col gap-3 px-6 pt-6">
-        <DialogTitle>키보드 단축키</DialogTitle>
+        <DialogTitle>{formatMessage("app.shortcutHelp.title")}</DialogTitle>
         <div className="relative">
           <Search
             aria-hidden="true"
@@ -212,7 +215,7 @@ function ShortcutHelpBody({
                       id={`shortcut-group-${group.id}`}
                       className="px-2 pb-1 text-meta font-semibold text-ink-muted"
                     >
-                      {group.title}
+                      {formatMessage(group.titleKey)}
                     </h2>
                     <dl className="flex flex-col">
                       {group.shortcuts.map((shortcut) => (

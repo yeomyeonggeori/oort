@@ -160,5 +160,17 @@
   "hostedAgents.entry.lockedCard": "You can start here once an owner or admin enables connections.",
   "hostedAgents.entry.offline": "You’re offline and can’t start connecting right now.",
   "hostedAgents.entry.teamAi": "Team AI",
-  "hostedAgents.entry.requestLabel": "Request to add {agent} to the channel{agentJosa, select, other {}}"
+  "hostedAgents.entry.requestLabel": "Request to add {agent} to the channel{agentJosa, select, other {}}",
+  "hostedAgents.entry.statusApproved": "Approved",
+  "hostedAgents.entry.statusDeclined": "Declined",
+  "hostedAgents.entry.statusWithdrawn": "Withdrawn",
+  "hostedAgents.entry.statusCancelled": "Cancelled",
+  "hostedAgents.entry.otherHead": "{requester} wants to add {agent} to this channel{agentJosa, select, other {}}",
+  "hostedAgents.entry.otherDecision": "A workspace admin decides.",
+  "hostedAgents.entry.agentLabel": "Agent",
+  "hostedAgents.entry.cardGuests": "This channel has guests.",
+  "hostedAgents.entry.sendUnavailable": "You can’t make this request.",
+  "hostedAgents.entry.sendConflict": "You can’t send this right now.",
+  "hostedAgents.entry.noChannels": "There are no channels you can request.",
+  "hostedAgents.entry.channelGroup": "Channel"
 }

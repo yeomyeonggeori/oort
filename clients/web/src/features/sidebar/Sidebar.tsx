@@ -13,7 +13,12 @@ import { useQuery } from "@tanstack/react-query";
 import { uuidEq, type Channel } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
-import { requestWorkspaceSwitch } from "@/app/workspaceSwitch";
+import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwitch";
+import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
+import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
+import type { WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
+import { copyTileServerAddress, leaveFromTile, signOutOfWorkspace, tileFocusTarget } from "./workspaceTileActions";
+import { useIdleWorkspaceStates } from "./useIdleWorkspaceStates";
 import {
   getCurrentSlot,
   getRailAccountsSnapshot,
@@ -33,7 +38,6 @@ import {
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
 import {
   agentTurnBadgeCopy,
-  UNKNOWN_AGENT_NAME,
 } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
@@ -206,8 +210,12 @@ function AgentTurnBadge({
   /** The realtime rail is connected, so this state is confirmed, not remembered. */
   live: boolean;
 }) {
-  const copy = agentTurnBadgeCopy(turns, (memberId) =>
-    memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME)
+  const formatMessage = useFormatMessage();
+  const fallbackName = formatMessage("directory.profile.kindAgent");
+  const copy = agentTurnBadgeCopy(
+    turns,
+    (memberId) => memberNameParts(directory, memberId, fallbackName),
+    formatMessage
   );
   if (!copy) return null;
   return (
@@ -237,7 +245,9 @@ export function Sidebar({
    */
   listInRoute?: boolean;
 }) {
-  const { session, workspaceId, connStatus } = useSession();
+  const { session, workspaceId, connStatus, logout } = useSession();
+  // 레일 타일 메뉴의 「워크스페이스 나가기」 확인 창(#7173). 지금 타일에만 서는 항목이다.
+  const [leaveTile, setLeaveTile] = useState<{ slot: number; name: string } | null>(null);
   const navigate = useNavigate();
   const navRef = useRef<HTMLDivElement>(null);
   // 「작업」 한 줄(ADR-0202 D6). 선택은 `/work`의 어느 보기든 「작업」이다. 옛 팀 작업 탭은 목록
@@ -308,6 +318,8 @@ export function Sidebar({
     getRailAccountsSnapshot,
     getRailAccountsSnapshot
   );
+  // 쉬는 워크스페이스의 안 읽은 표시(ADR-0227 D10 · #7200): 레일 타일의 배지와 낭독 이름이 읽는다.
+  const idleStateOf = useIdleWorkspaceStates();
   const resolvedWorkspaceName = workspaceQuery.data?.name;
   useEffect(() => {
     if (!resolvedWorkspaceName) return;
@@ -957,6 +969,27 @@ export function Sidebar({
     );
   }
 
+  const tileMenu: WorkspaceTileMenuActions = {
+    copyAddress: copyTileServerAddress,
+    openSettings: (slot) => {
+      if (slot !== railAccounts.currentSlot) {
+        // 쉬는 타일(#7188): 그 칸으로 전환하고, 전환이 끝났을 때만 설정을 연다(실패면 전환 배너 그대로).
+        const name = railAccounts.accounts.find((account) => account.slot === slot)?.workspaceName ?? "";
+        requestWorkspaceSwitch({ targetSlot: slot, targetLabel: name, fromSlot: railAccounts.currentSlot, fromSession: session, thenRoute: "/settings?section=workspace" });
+        return;
+      }
+      rememberSettingsOpener(document.querySelector<HTMLElement>('[data-testid="workspace-current"]'));
+      navigate("/settings?section=workspace");
+    },
+    signOut: (slot) => {
+      signOutOfWorkspace(slot, { session, logoutCurrent: () => logout() });
+    },
+    leave: (slot, name) => setLeaveTile({ slot, name }),
+    reauth: (slot, name) => {
+      beginWorkspaceReauth({ targetSlot: slot, targetLabel: name, fromSlot: railAccounts.currentSlot, fromSession: session });
+    },
+  };
+
   return (
     <>
       <div
@@ -990,6 +1023,8 @@ export function Sidebar({
           active={railActive}
           collapsed={railCollapsed}
           marks={railMarks}
+          tileMenu={tileMenu}
+          idleStateOf={idleStateOf}
           footer={
             <div className="safe-area-bottom flex flex-col items-center gap-2">
               {/* 「업데이트」 알약의 작은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
@@ -1716,6 +1751,20 @@ export function Sidebar({
         />
       </div>
       <SidebarDrawerScrimLayer open={asDrawer && drawerOpen} onClose={closeDrawer} />
+      <LeaveWorkspaceDialog
+        open={leaveTile !== null}
+        onOpenChange={(next) => {
+          if (!next) setLeaveTile(null);
+        }}
+        workspaceId={workspaceId}
+        workspaceName={leaveTile?.name}
+        opener={leaveTile ? tileFocusTarget(leaveTile.slot) : null}
+        body={formatMessage("workspace.rail.leaveBody")}
+        send={leaveTile ? () => leaveFromTile(leaveTile.slot, workspaceId) : undefined}
+        onLeft={() => {
+          if (leaveTile) signOutOfWorkspace(leaveTile.slot, { session, logoutCurrent: () => logout() });
+        }}
+      />
     </>
   );
 }

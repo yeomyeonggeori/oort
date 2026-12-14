@@ -152,14 +152,15 @@ import {
   markUnreadFailureKey,
 } from "@momo/core/features/readState/copy";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { RemindDialog } from "@/features/reminders/RemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
 import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";
 import { useConversationEntrance } from "./conversationEntrance";
 import { useSendArrive } from "./sendArrive";
-import { commandSuggestCard } from "@momo/core/features/timeline/commandSuggest";
-import { CommandSuggestSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
+import { commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
+import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
@@ -378,6 +379,12 @@ export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, op
   );
 }
 
+export interface MessageRowRemindRequest {
+  readonly message: Message;
+  readonly preview: string;
+  readonly opener: DialogFocusTarget;
+}
+
 export function MessageRow({
   message,
   startsGroup,
@@ -403,6 +410,7 @@ export function MessageRow({
   sendArriveKey,
   runStatus,
   showThought = false,
+  onOpenRemind,
 }: {
   message: Message;
   startsGroup: boolean;
@@ -515,6 +523,8 @@ export function MessageRow({
   runStatus?: readonly AgentRunProgress[];
   /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
   showThought?: boolean;
+  /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
+  onOpenRemind?: (request: MessageRowRemindRequest) => void;
 }) {
   // 대화 밀도의 아바타 한 변(28 · 32 · 36) — `size-message-avatar`와 같은 값을 코어 표에서 읽어 얼굴 판정에 넘긴다(#6826).
   const messageAvatarSize = useMessageAvatarSize();
@@ -677,6 +687,12 @@ export function MessageRow({
     () => (SuggestionCard ? commandSuggestCard(message, directory) : null),
     [SuggestionCard, message, directory]
   );
+  // 코메토 카드 「바깥 에이전트 연결」(시안 E-4a). 위 판독기가 모르는 명령이라 전용 판독기가 따로 읽는다.
+  const ExternalConnectCard = useContext(ExternalConnectSlot);
+  const externalSuggestion = useMemo(
+    () => (ExternalConnectCard && suggestion === null ? externalConnectSuggestion(message, directory) : null),
+    [ExternalConnectCard, suggestion, message, directory]
+  );
   // ADR-0148. 인용은 **받은 것으로** 그린다: 서버가 페이지에 동봉한 `replyTo`가
   // 있으면 그것, 없으면(라이브 프레임) 이미 로드된 같은 채널의 행. 어느 쪽도
   // 재조회가 아니고, 이 행에 fetch 씨앗이 아예 없다.
@@ -784,6 +800,18 @@ export function MessageRow({
       );
     },
     onRemind: () => {
+      listContainerRef.current =
+        rowRef.current?.closest<HTMLElement>(
+          "[data-message-scroll-container], [data-testid='timeline-virtuoso']"
+        ) ?? null;
+      if (onOpenRemind) {
+        onOpenRemind({
+          message,
+          preview: previewText,
+          opener: remindOpener,
+        });
+        return;
+      }
       setRemindError(null);
       setRemindOpen(true);
     },
@@ -837,10 +865,15 @@ export function MessageRow({
       triggerSeq: message.seq, opener, fallback: () => onOpenThread?.(message) });
   };
   const actionTriggerRef = useRef<HTMLButtonElement | null>(null);
-  // 닫히는 순간에 살아 있는 자리(연 ⋯ 단추 → 떨어졌으면 그 메시지 줄)를 고른다.
+  const listContainerRef = useRef<HTMLElement | null>(null);
+  // 닫히는 순간에 살아 있는 자리(연 ⋯ 단추 → 그 메시지 줄 → 다시 그려진 그 줄 → 대화 목록)를 고른다(#6587).
   const remindOpener = useMemo(
-    () => createRowDialogFocusTarget(actionTriggerRef, rowRef),
-    []
+    () =>
+      createRowDialogFocusTarget(actionTriggerRef, rowRef, {
+        seq: message.seq,
+        listContainer: listContainerRef,
+      }),
+    [message.seq]
   );
   const onRowKeyDown = useRowRovingFocus(rowRef);
   const selectionWithinRow = useSelectionWithinRow(rowRef);
@@ -1407,6 +1440,15 @@ export function MessageRow({
             rootId={message.rootId ?? threadSurfaceRoot ?? undefined}
           />
         )}
+        {!deleted && externalSuggestion && ExternalConnectCard && (
+          <ExternalConnectCard
+            suggestion={externalSuggestion}
+            viewerMemberId={actions?.myMemberId}
+            directory={directory}
+            channelId={message.channelId}
+            authorMemberId={message.authorMemberId}
+          />
+        )}
         {/* Provider cascade (ADR-0135 D1). Outside the card/artifact branch on
             purpose: whichever of the two took the slot, a turn served by the
             second provider says so. Renders nothing for every other row. */}
@@ -1584,37 +1626,39 @@ export function MessageRow({
                 .finally(() => setDeletePending(false));
             }}
           />
-          <RemindDialog
-            open={remindOpen}
-            onOpenChange={(open) => {
-              setRemindOpen(open);
-              if (!open) setRemindError(null);
-            }}
-            mode="create"
-            opener={remindOpener}
-            preview={previewText}
-            pending={reminderMutations.create.isPending}
-            error={remindError}
-            onCommit={(dueAtMs, note) => {
-              setRemindError(null);
-              reminderMutations.create.mutate(
-                {
-                  channelId: message.channelId,
-                  messageId: message.id,
-                  dueAtMs,
-                  note,
-                  messagePreview: previewText,
-                },
-                {
-                  onSuccess: () => setRemindOpen(false),
-                  onError: (error: unknown) => {
-                    // 오류 줄은 이 행의 상태라 지금 언어로 문장을 지어 쥔다(알림 칸이 상태를 키로 쥐는 길은 이 행이 옮겨질 때, #6058).
-                    setRemindError(formatMessage(reminderFailureKey(error, "create")));
+          {!onOpenRemind && (
+            <RemindDialog
+              open={remindOpen}
+              onOpenChange={(open) => {
+                setRemindOpen(open);
+                if (!open) setRemindError(null);
+              }}
+              mode="create"
+              opener={remindOpener}
+              preview={previewText}
+              pending={reminderMutations.create.isPending}
+              error={remindError}
+              onCommit={(dueAtMs, note) => {
+                setRemindError(null);
+                reminderMutations.create.mutate(
+                  {
+                    channelId: message.channelId,
+                    messageId: message.id,
+                    dueAtMs,
+                    note,
+                    messagePreview: previewText,
                   },
-                }
-              );
-            }}
-          />
+                  {
+                    onSuccess: () => setRemindOpen(false),
+                    onError: (error: unknown) => {
+                      // 오류 줄은 이 행의 상태라 지금 언어로 문장을 지어 쥔다(알림 칸이 상태를 키로 쥐는 길은 이 행이 옮겨질 때, #6058).
+                      setRemindError(formatMessage(reminderFailureKey(error, "create")));
+                    },
+                  }
+                );
+              }}
+            />
+          )}
         </>
       )}
       </article>

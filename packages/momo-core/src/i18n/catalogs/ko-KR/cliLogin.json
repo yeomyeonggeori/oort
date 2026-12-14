@@ -58,5 +58,8 @@
   "cliLogin.terminal.passwordUnavailableHeadline": "이 계정은 비밀번호를 확인할 수 없어요.",
   "cliLogin.terminal.passwordUnavailableDetail": "이 계정에는 비밀번호가 없어서 허용 전에 확인할 수 없어요. 지금은 이 방법으로 명령줄에 연결할 수 없고, 이 화면에서는 아무것도 허용되지 않았어요.",
   "cliLogin.terminal.redirectRefusedHeadline": "터미널로 돌아갈 주소를 확인하지 못했어요.",
-  "cliLogin.terminal.redirectRefusedDetail": "서버 응답에서 이 기기의 터미널(127.0.0.1)로 돌아가는 주소를 확인하지 못해서 따라가지 않았어요. 터미널에서 oort login을 다시 실행해 주세요."
+  "cliLogin.terminal.redirectRefusedDetail": "서버 응답에서 이 기기의 터미널(127.0.0.1)로 돌아가는 주소를 확인하지 못해서 따라가지 않았어요. 터미널에서 oort login을 다시 실행해 주세요.",
+  "cliLogin.expiry.expired": "만료됨",
+  "cliLogin.expiry.underMinute": "1분 안에 만료",
+  "cliLogin.expiry.inMinutes": "약 {minutes, number}분 뒤 만료"
 }

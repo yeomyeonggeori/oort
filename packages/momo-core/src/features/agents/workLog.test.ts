@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import type {
   AgentPartialEvent,
   AgentPhaseWire,
@@ -20,6 +22,8 @@ import {
   type WorkTextEntry,
   type WorkToolEntry,
 } from "./workLog";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 const RUN = "9F1C8B2A-0000-7000-8000-00000000RUN1";
 const MEMBER = "AAAAAAAA-AAAA-7AAA-8AAA-AAAAAAAAA613";
@@ -144,7 +148,7 @@ describe("workLog — phase 전이", () => {
     l = appendProgress(l, status("thinking", "running", T0 + 2), T0 + 2);
     l = appendProgress(l, status("streaming", "running", T0 + 3), T0 + 3);
     expect(l.entries.map((e) => e.kind)).toEqual(["phase", "phase", "phase"]);
-    expect(l.entries.map((e) => workPhaseLabel(e as never))).toEqual([
+    expect(l.entries.map((e) => workPhaseLabel(e as never, ko))).toEqual([
       "대기 중",
       "생각 중",
       "답을 쓰는 중",
@@ -157,7 +161,7 @@ describe("workLog — phase 전이", () => {
     expect(l.state).toBe("working");
     l = appendProgress(l, status("thinking", "awaiting_approval", T0 + 1), T0 + 1);
     expect(l.state).toBe("awaiting_approval");
-    expect(workLogStateLabel(l, workLogLiveness(l, T0 + 2))).toBe("승인 필요");
+    expect(workLogStateLabel(l, workLogLiveness(l, T0 + 2), undefined, undefined, ko)).toBe("승인 필요");
   });
 
   it("partial은 승인 필요를 작업 중으로 되돌리지 못한다", () => {
@@ -177,7 +181,7 @@ describe("workLog — phase 전이", () => {
     l = appendProgress(l, status("done", "succeeded", T0 + 5), T0 + 5);
     expect(l.closed?.runStatus).toBe("succeeded");
     expect(workLogLiveness(l, T0 + 10_000_000)).toBe("closed");
-    expect(workLogStateLabel(l, "closed")).toBe("완료");
+    expect(workLogStateLabel(l, "closed", undefined, undefined, ko)).toBe("완료");
   });
 
   it("같은 종료 프레임이 다시 와도 완료 줄이 두 번 생기지 않는다", () => {
@@ -219,7 +223,7 @@ describe("workLog — 정직성", () => {
     l = appendProgress(l, status("streaming", "running", T0), T0);
     const later = T0 + IDLE_CUTOFF_MS + 1;
     expect(workLogLiveness(l, later)).toBe("quiet");
-    expect(workLogStateLabel(l, "quiet")).toBe("조용함");
+    expect(workLogStateLabel(l, "quiet", undefined, undefined, ko)).toBe("조용함");
     expect(l.closed).toBeUndefined();
   });
 

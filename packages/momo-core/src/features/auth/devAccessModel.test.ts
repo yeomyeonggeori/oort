@@ -228,7 +228,7 @@ describe("scope presets and labels", () => {
 describe("tools", () => {
   it("labels the four tools, and offers the first three", () => {
     expect(devToolLabel("claude_code")).toBe("Claude Code");
-    expect(devToolLabel("codex")).toBe("Codex");
+    expect(devToolLabel("codex")).toBe("Codex CLI");
     expect(devToolLabel("cli")).toBe("직접 명령");
     expect(devToolLabel("other")).toBe("기타");
     expect(DEV_TOOL_CHOICES).toEqual(["claude_code", "codex", "cli"]);

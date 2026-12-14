@@ -94,6 +94,7 @@ export function pastedImageToFile(
       sizeBytes: decoded.bytes.length,
       sizeKnown: true,
       temporary: true,
+      uploadSource: 'picker',
     };
   } catch {
     if (file !== null) {

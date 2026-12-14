@@ -37,6 +37,7 @@ describe('the three tabs (ADR-0189 D1)', () => {
       agent: null,
       workList: false,
       workSession: null,
+      workItem: null,
       hosted: null,
       apps: null,
       settings: false,

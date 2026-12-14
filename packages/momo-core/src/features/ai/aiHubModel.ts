@@ -1,6 +1,7 @@
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { LocaleService } from "../../i18n/context";
 import { takesFinalForm } from "../../lib/koreanParticle";
+import { LOCAL_TOOL_NAME } from "../hostedAgents/detect";
 import type { AiDefaultRowId, AiDefaultsTeamKey } from "../settings/aiDefaults";
 import { teamKeyHost } from "../settings/aiDefaults";
 
@@ -60,13 +61,6 @@ export type AiGlossaryId =
 
 export interface AiGlossaryEntry {
   id: AiGlossaryId;
-  /**
-   * 용어의 한국어 글. 화면은 `termKey`를 읽는다. 이 글은 메신저 지도 추출기와 ⌘K 명령 표(`commands/registry`)가
-   * 아직 고정 글자로 읽어서 남겨 둔다(추출기의 사전 키 지원 뒤 지운다, #6831). 사전 값과 같다는 것은 시험이 고정한다.
-   */
-  term: string;
-  /** 한 줄 뜻의 한국어 글. `term`과 같은 까닭으로 남겨 둔다. 화면은 `meaningKey`를 읽는다. */
-  meaning: string;
   /** 화면에 쓰는 말의 사전 키. */
   termKey: PlainMessageKey;
   /** 화면에 쓰는 한 줄의 사전 키. */
@@ -76,64 +70,46 @@ export interface AiGlossaryEntry {
 export const AI_GLOSSARY: readonly AiGlossaryEntry[] = [
   {
     id: "myAiAccount",
-    term: "내 AI 계정",
-    meaning: "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
     termKey: "aiHub.glossary.myAiAccountTerm",
     meaningKey: "aiHub.glossary.myAiAccountMeaning",
   },
   {
     id: "teamAiKey",
-    term: "팀 AI 키",
-    meaning: "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
     termKey: "aiHub.glossary.teamAiKeyTerm",
     meaningKey: "aiHub.glossary.teamAiKeyMeaning",
   },
   {
     id: "personalKey",
-    term: "개인 키 · 나만",
-    meaning: "운영자가 한 사람에게 발급한 API 키. 그 사람의 본인 전용 에이전트만 써요.",
     termKey: "aiHub.glossary.personalKeyTerm",
     meaningKey: "aiHub.glossary.personalKeyMeaning",
   },
   {
     id: "defaultAi",
-    term: "기본 AI",
-    meaning: "기능마다 먼저 쓸 AI. 표에서 기능별로 골라요.",
     termKey: "aiHub.glossary.defaultAiTerm",
     meaningKey: "aiHub.glossary.defaultAiMeaning",
   },
   {
     id: "agent",
-    term: "에이전트",
-    meaning: "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
     termKey: "aiHub.glossary.agentTerm",
     meaningKey: "aiHub.glossary.agentMeaning",
   },
   {
     id: "callableBy",
-    term: "부를 수 있는 사람",
-    meaning: "누구나 또는 한 사람만. 에이전트마다 하나예요.",
     termKey: "aiHub.glossary.callableByTerm",
     meaningKey: "aiHub.glossary.callableByMeaning",
   },
   {
     id: "cost",
-    term: "비용",
-    meaning: "답할 때 나가는 돈이 누구 몫인지: 내 구독, 팀, 외부 운영자.",
     termKey: "aiHub.glossary.costTerm",
     meaningKey: "aiHub.glossary.costMeaning",
   },
   {
     id: "externalConnection",
-    term: "외부 연결",
-    meaning: "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
     termKey: "aiHub.glossary.externalConnectionTerm",
     meaningKey: "aiHub.glossary.externalConnectionMeaning",
   },
   {
     id: "myWork",
-    term: "내 작업",
-    meaning: "내 맥 터미널에서 내 계정으로 직접 하는 일.",
     termKey: "aiHub.glossary.myWorkTerm",
     meaningKey: "aiHub.glossary.myWorkMeaning",
   },
@@ -166,48 +142,35 @@ export function glossaryEntry(id: AiGlossaryId): AiGlossaryEntry {
   return found;
 }
 
-/** 외부 연결 하위 이름 (플랜 §2). */
-export const AI_EXTERNAL_SUBSECTIONS = {
-  apps: "앱",
-  github: "GitHub 알림",
-  incoming: "채널로 들어오는 주소",
-  outgoing: "밖으로 보내는 알림",
-  externalAgents: "외부 에이전트 연결",
-  hostedBotInvite: "호스티드 봇 초대",
-} as const;
+/** 외부 연결 하위 구획 id (플랜 §2). 이름은 각 줄의 `titleKey` 사전에서 읽는다(#6851). */
+export type AiExternalRowId =
+  | "apps"
+  | "github"
+  | "incoming"
+  | "outgoing"
+  | "externalAgents"
+  | "hostedBotInvite";
 
-export type AiExternalRowId = keyof typeof AI_EXTERNAL_SUBSECTIONS;
-
-/** 외부 연결 구획의 한 줄 (AIH-8, #3438, 시안 panel-external). */
+/** 외부 연결 구획의 한 줄 (AIH-8, #3438, 시안 panel-external). 화면 · 추출기 모두 사전 키를 읽는다(#6851). */
 export interface AiExternalRow {
   id: AiExternalRowId;
-  /** 용어집 이름. */
-  title: string;
-  /** 줄 머리의 작은 옛 이름. 영어 약자는 넣지 않는다(상세 화면 괄호에서만). */
-  legacy: string | null;
-  /** 상세 화면 머리의 괄호. 영어 약자가 여기서만 선다. */
-  detailLegacy: string | null;
-  /** 줄 아래 한 문장. */
-  summary: string;
-  /** 상세 화면 머리 설명(옛 구획 설명을 해요체로 옮긴 것). */
-  detail: readonly string[];
-  /** 개수 칩의 단위. 센 값이 없는 줄은 null. */
-  countNoun: string | null;
   /** 상세 화면 주소. 상세 본문이 없는 줄은 null. */
   path: string | null;
   /** 이 줄로 옮겨 온 옛 설정 구획 id. */
   fromSettings: string | null;
-  /** 설정의 옛 구획 자리에 서는 한 문장. 옮겨 온 줄이 없으면 null. */
-  settingsLine: string | null;
-  // ---- 화면이 읽는 사전 키(#6831). 위의 한국어 글은 메신저 지도 추출기가 고정 글자로 읽어 남겨 둔다
-  // (추출기의 사전 키 지원 뒤 지운다). 사전 한국어 값이 위 글과 같다는 것은 시험이 고정한다.
+  /** 용어집 이름 사전 키. */
   titleKey: PlainMessageKey;
+  /** 줄 머리의 작은 옛 이름 사전 키. 영어 약자는 넣지 않는다(상세 화면 괄호에서만). */
   legacyKey: PlainMessageKey | null;
+  /** 상세 화면 머리의 괄호 사전 키. 영어 약자가 여기서만 선다. */
   detailLegacyKey: PlainMessageKey | null;
+  /** 줄 아래 한 문장 사전 키. */
   summaryKey: PlainMessageKey;
+  /** 상세 화면 머리 설명 사전 키(옛 구획 설명을 해요체로 옮긴 것). */
   detailKeys: readonly PlainMessageKey[];
   /** 개수 칩(「설치 3」). 센 값이 없는 줄은 null. */
   countKey: AiExternalCountKey | null;
+  /** 설정의 옛 구획 자리에 서는 한 문장 사전 키. 옮겨 온 줄이 없으면 null. */
   settingsLineKey: PlainMessageKey | null;
 }
 
@@ -224,6 +187,9 @@ export const AI_EXTERNAL_BASE_PATH = "/ai/external";
 export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
   {
     id: "apps",
+    // 설치·권한 변경은 서버가 그 경로를 싣고 있을 때만 열린다(`pluginInstall`, #3860).
+    // 이 문구는 두 경우에 모두 참이어야 해서 「관리해요」를 쓰지 않는다. 읽기만 되는
+    // 서버에서 관리한다고 말하면 이 줄이 화면의 첫 거짓말이 된다.
     titleKey: "aiHub.externalRow.appsTitle",
     legacyKey: null,
     detailLegacyKey: null,
@@ -231,21 +197,12 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
     detailKeys: ["aiHub.externalRow.appsDetail1"],
     countKey: "aiHub.externalRow.appsCount",
     settingsLineKey: "aiHub.externalRow.appsSettingsLine",
-    title: AI_EXTERNAL_SUBSECTIONS.apps,
-    legacy: null,
-    detailLegacy: null,
-    // 설치·권한 변경은 서버가 그 경로를 싣고 있을 때만 열린다(`pluginInstall`, #3860).
-    // 이 문구는 두 경우에 모두 참이어야 해서 「관리해요」를 쓰지 않는다. 읽기만 되는
-    // 서버에서 관리한다고 말하면 이 줄이 화면의 첫 거짓말이 된다.
-    summary: "공식 앱이 할 수 있는 일과 내가 허용한 권한을 확인해요.",
-    detail: ["공식 앱이 할 수 있는 일, 연결하는 곳, 내가 허용한 권한을 확인해요."],
-    countNoun: "설치",
     path: `${AI_EXTERNAL_BASE_PATH}/apps`,
     fromSettings: "plugins",
-    settingsLine: "앱은 AI › 외부 연결의 「앱」으로 옮겼어요.",
   },
   {
     id: "github",
+    // 서버가 GitHub 알림을 싣지 않으면 이 줄은 접힌다(`githubNotifications`, #3955).
     titleKey: "aiHub.externalRow.githubTitle",
     legacyKey: null,
     detailLegacyKey: null,
@@ -253,19 +210,8 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
     detailKeys: ["aiHub.externalRow.githubDetail1", "aiHub.externalRow.githubDetail2"],
     countKey: null,
     settingsLineKey: null,
-    title: AI_EXTERNAL_SUBSECTIONS.github,
-    legacy: null,
-    detailLegacy: null,
-    // 서버가 GitHub 알림을 싣지 않으면 이 줄은 접힌다(`githubNotifications`, #3955).
-    summary: "저장소의 PR, 이슈, 체크 소식을 채널로 받아요. 연결과 구독을 여기서 확인해요.",
-    detail: [
-      "저장소의 PR, 이슈, 체크 소식이 「GitHub」 이름으로 채널에 와요. 서버에 앱을 한 번 만들고, 워크스페이스마다 연결해요.",
-      "구독은 채널 헤더의 ⋮ 메뉴에서 더해요. 서버가 내려가 있는 동안의 알림은 다시 오지 않아요.",
-    ],
-    countNoun: null,
     path: `${AI_EXTERNAL_BASE_PATH}/github`,
     fromSettings: null,
-    settingsLine: null,
   },
   {
     id: "incoming",
@@ -276,18 +222,8 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
     detailKeys: ["aiHub.externalRow.incomingDetail1", "aiHub.externalRow.incomingDetail2"],
     countKey: "aiHub.externalRow.incomingCount",
     settingsLineKey: "aiHub.externalRow.incomingSettingsLine",
-    title: AI_EXTERNAL_SUBSECTIONS.incoming,
-    legacy: "웹훅",
-    detailLegacy: "웹훅",
-    summary: "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요.",
-    detail: [
-      "외부 서비스가 이 워크스페이스의 채널로 알림을 보내도록 받는 주소를 발급해요.",
-      "비밀값은 발급 직후 한 번만 보여요. 서버는 원문을 보관하지 않아요.",
-    ],
-    countNoun: "주소",
     path: `${AI_EXTERNAL_BASE_PATH}/incoming`,
     fromSettings: "webhooks",
-    settingsLine: "웹훅은 AI › 외부 연결의 「채널로 들어오는 주소」로 옮겼어요.",
   },
   {
     id: "outgoing",
@@ -298,18 +234,8 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
     detailKeys: ["aiHub.externalRow.outgoingDetail1", "aiHub.externalRow.outgoingDetail2"],
     countKey: "aiHub.externalRow.outgoingCount",
     settingsLineKey: "aiHub.externalRow.outgoingSettingsLine",
-    title: AI_EXTERNAL_SUBSECTIONS.outgoing,
-    legacy: "이벤트 구독",
-    detailLegacy: "이벤트 구독",
-    summary: "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
-    detail: [
-      "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 사내 대시보드, 자동화 스크립트를 붙일 때 써요.",
-      "구독은 워크스페이스 전체에 걸려요. 채널 하나만 골라 보낼 수는 없어요.",
-    ],
-    countNoun: "구독",
     path: `${AI_EXTERNAL_BASE_PATH}/outgoing`,
     fromSettings: "events",
-    settingsLine: "이벤트 구독은 AI › 외부 연결의 「밖으로 보내는 알림」으로 옮겼어요.",
   },
   {
     id: "externalAgents",
@@ -320,18 +246,8 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
     detailKeys: ["aiHub.externalRow.externalAgentsDetail1", "aiHub.externalRow.externalAgentsDetail2"],
     countKey: "aiHub.externalRow.externalAgentsCount",
     settingsLineKey: "aiHub.externalRow.externalAgentsSettingsLine",
-    title: AI_EXTERNAL_SUBSECTIONS.externalAgents,
-    legacy: "에이전트 자격",
-    detailLegacy: "에이전트 자격 · MCP · Agent Port",
-    summary: "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요.",
-    detail: [
-      "다른 인프라에서 도는 에이전트를 이 워크스페이스의 멤버로 들이는 연결이에요.",
-      "연결 값은 발급 직후 한 번만 보여요. 해제는 서버가 끊겼다고 답한 뒤에야 끝나요.",
-    ],
-    countNoun: "연결",
     path: `${AI_EXTERNAL_BASE_PATH}/agents`,
     fromSettings: "agents",
-    settingsLine: "에이전트 자격은 AI › 외부 연결의 「외부 에이전트 연결」로 옮겼어요.",
   },
   {
     id: "hostedBotInvite",
@@ -342,15 +258,8 @@ export const AI_EXTERNAL_ROWS: readonly AiExternalRow[] = [
     detailKeys: [],
     countKey: "aiHub.externalRow.hostedBotInviteCount",
     settingsLineKey: null,
-    title: AI_EXTERNAL_SUBSECTIONS.hostedBotInvite,
-    legacy: null,
-    detailLegacy: null,
-    summary: "서버가 대신 돌려 주는 봇을 초대해요. 에이전트 만들기 목록에서도 열려요.",
-    detail: [],
-    countNoun: "봇",
     path: null,
     fromSettings: null,
-    settingsLine: null,
   },
 ];
 
@@ -791,8 +700,8 @@ export function classifyAiAgent(facts: AiAgentFacts, viewer: AiViewer = {}): AiA
 // ---------------------------------------------------------------------------
 
 export const HARNESS_LABEL: Readonly<Record<AiHarness, string>> = {
-  claude_code: "Claude Code",
-  codex: "Codex",
+  claude_code: LOCAL_TOOL_NAME.claude,
+  codex: LOCAL_TOOL_NAME.codex,
 };
 
 /** 화면 문장을 사전에서 꺼내는 함수(언어 서비스의 `formatMessage`). 화면이 그리는 언어로 넘긴다(#6831). */

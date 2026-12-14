@@ -7,7 +7,9 @@ import { cn } from "@/design/lib/cn";
 // shadcn/ui new-york Button (vendored). Radix Slot lets it wrap links/etc.
 //
 // 새벽하늘 채움 알약 (ADR-0189 D1·D6, DS2-1 #2713). 모양은 시안 A `.a-pill`을
-// 그대로 옮겼다: 높이 38, 가로 여백 15, 14px 700, 반경 pill. 버튼은 테두리가
+// 그대로 옮겼다: 높이 38, 가로 여백 15, 14px 700, 반경 pill. 모서리는 `rounded-button`
+// (작게는 `rounded-button-sm`)으로 읽는다: 기본은 알약 그대로이고, 이 기기에서 고른 단추
+// 모양(둥근 네모 10 · 작게 8 / 각진 4)만 그 값을 바꾼다(ADR-0186 증보 v10 C10-16, buttonShape.ts). 버튼은 테두리가
 // 아니라 **채움**으로 자기를 말한다 — 3:1 테두리는 텍스트 입력 그릇에만 남는다
 // (디자인 시스템 §2.2 개정). 위계는 채움이 진다:
 //
@@ -26,7 +28,7 @@ import { cn } from "@/design/lib/cn";
 // 종류 · 크기 · 상태 규격(「언제 무엇」 포함)의 정본은 docs/design-system/components.md
 // 「단추」 절이다. 아래 변형 표의 이름과 그 절 표의 이름은 buttonSpec.test.tsx가 대조한다.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-label font-bold press focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-button text-label font-bold press focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -51,7 +53,7 @@ const buttonVariants = cva(
       // 함께 쓰면 보내기 버튼, ghost와 함께 쓰면 헤더 아이콘이다.
       size: {
         default: "tap-target h-pill px-pill-inline",
-        sm: "h-control-sm px-3 text-meta",
+        sm: "h-control-sm px-3 text-meta rounded-button-sm",
         lg: "tap-target h-control-lg px-6",
         icon: "size-icon-button",
       },

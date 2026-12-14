@@ -551,7 +551,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Claude CodeやCodexのサブスクリプションを使うには再認証してください。"
+      "value": "Claude CodeやCodex CLIのサブスクリプションを使うには再認証してください。"
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -712,10 +712,44 @@ export const catalog: MessageCatalog = {
       "value": "ナビゲーションパネルを開閉"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "作成と操作"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "移動"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "メッセージ行"
+    }
+  ],
+  "app.shortcutHelp.change": [
+    {
+      "type": 0,
+      "value": "ショートカットを変更"
+    }
+  ],
   "app.shortcutHelp.empty": [
     {
       "type": 0,
       "value": "一致するショートカットがありません"
+    }
+  ],
+  "app.shortcutHelp.reopenHint": [
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": " でまた開けます"
     }
   ],
   "app.shortcutHelp.resultCount": [
@@ -731,6 +765,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "件"
+    }
+  ],
+  "app.shortcutHelp.search": [
+    {
+      "type": 0,
+      "value": "ショートカットを検索"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "キーボードショートカット"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -773,6 +819,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このMacは別のアカウントまたはワークスペースの作業ホストとして登録されています。"
+    }
+  ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "このツールには作業ホスト用のログインが必要です。作業ホスト専用の場所でログインしてください。"
     }
   ],
   "auth.callReady.toolNotAllowed": [
@@ -856,13 +908,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "ワークスペース名またはIDの形式ではありません。空のままにすると既定のワークスペースに接続します。"
+      "value": "ワークスペース名またはIDの形式ではありません。"
     }
   ],
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "作成時に決めた英字名です。"
+      "value": "作成時に決めたアドレス名（英数字とハイフン）です。"
     },
     {
       "type": 1,
@@ -1793,6 +1845,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
   "chat.typing.many": [
     {
       "type": 1,
@@ -1838,6 +1896,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " が入力中"
+    }
+  ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 0,
+      "value": "約"
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分後に期限切れ"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "1分以内に期限切れ"
+    }
+  ],
+  "common.action.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
     }
   ],
   "common.calendar.dateLabel": [
@@ -2236,6 +2327,12 @@ export const catalog: MessageCatalog = {
       "value": "オーナー・管理者のみ変更できます"
     }
   ],
+  "common.state.loading": [
+    {
+      "type": 0,
+      "value": "読み込み中"
+    }
+  ],
   "common.tabs.needsAttention": [
     {
       "type": 0,
@@ -2392,10 +2489,64 @@ export const catalog: MessageCatalog = {
       "value": "パネルを狭く表示"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "有効"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "状態確認失敗"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "状態確認中"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "無効"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "状態を確認できません"
+    }
+  ],
   "directory.defaultIdentity.asleep": [
     {
       "type": 0,
       "value": "決まった言葉だけ話します · AIをつなぐと目覚めます"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "モデル"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "開始"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "状態"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -2545,7 +2696,7 @@ export const catalog: MessageCatalog = {
   "directory.liveness.shortWokenNotCollected": [
     {
       "type": 0,
-      "value": "未取得"
+      "value": "起動済み・未取得"
     }
   ],
   "directory.liveness.shortWorkWaiting": [
@@ -2847,6 +2998,12 @@ export const catalog: MessageCatalog = {
       "value": "チャンネルへの追加を申請"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -2863,6 +3020,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "他のサービスで使う自分のエージェントを接続します。"
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "ゲストがいるチャンネルです。"
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -2903,6 +3066,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "他のサービスで使う自分のエージェントを接続し、このチャンネルへの追加を申請します。"
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "チャンネル"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -3149,6 +3318,12 @@ export const catalog: MessageCatalog = {
       "value": "外部で動く自分のエージェント"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "申請できるチャンネルがありません。"
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -3196,6 +3371,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "開いています"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者が決めます。"
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " さんが "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " をこのチャンネルに追加しようとしています"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -3411,10 +3619,22 @@ export const catalog: MessageCatalog = {
       "value": "申請を送信"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "今は送信できません。"
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "申請を送信できませんでした。ネットワークを確認して再試行してください。"
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "申請できません。"
     }
   ],
   "hostedAgents.entry.sent": [
@@ -3452,6 +3672,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "自分のエージェントを接続 · メッセージは送信しません"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "承認済み"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル済み"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "却下"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "取り下げ"
     }
   ],
   "hostedAgents.entry.teamAi": [
@@ -4344,6 +4588,266 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんの依頼"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 元メンバーの依頼"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 自分の依頼"
+    }
+  ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "再開"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "チーム記憶をオフにする"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "取り消す"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "所有者のみ"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "チームメンバーも可"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者の許可が有効な間だけ再開できます。"
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "処理できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "このサーバーはエージェントごとのチーム記憶許可にまだ対応していません。"
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "オフラインです。接続を確認してからもう一度お試しください。"
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "リクエストが多すぎます。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "ログインの有効期限が切れました。再度ログインしてからお試しください。"
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "権限がないか、対象のエージェントが見つかりません。"
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "分類確認前"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "チーム"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "外部実行ライセンス"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "所有者ライセンス"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "チームライセンス"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "専用サーバー"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "外部接続"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "サーバー内"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "所有者のコンピューター"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "サーバー外"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "同じサーバー"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "共有サーバー"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "許可するエージェントがまだありません。"
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者が許可したエージェントだけがチーム記憶を読み取れます。"
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "このサーバーはエージェントごとのチーム記憶許可にまだ対応していません。"
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "所有者はいつでもチーム記憶の読み取りをオフにでき、管理者の許可が有効な間だけ再開できます。"
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "自分のエージェントのチーム記憶"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "所有者がチームメンバーからの呼び出しをオンにすると、呼び出したチームメンバーが読めるチーム記憶も一緒に渡されます。"
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "許可済み"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "未許可"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "所有者がオフ"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "取り消し済み"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,
@@ -4816,7 +5320,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "このMacでログインしたClaude Code・Codexのサブスクリプションと個人APIキー。自分専用です。"
+      "value": "このMacでログインしたClaude Code・Codex CLIのサブスクリプションと個人APIキー。自分専用です。"
     }
   ],
   "myTools.header.desktopSubtitle": [
@@ -4945,16 +5449,16 @@ export const catalog: MessageCatalog = {
       "value": "AI ハブ"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "このコンピューターへのインストール有無のみを確認します。Gemini CLIはAPIキーで使う公式ガイドを参照してください。"
+      "value": "このコンピューターへのインストール有無のみを確認します。ログイン状態は確認しません。"
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "APIキー公式ガイドを開く"
+      "value": "公式ガイドを開く"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -5517,20 +6021,43 @@ export const catalog: MessageCatalog = {
   ],
   "myTools.rescan.statusDone": [
     {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
       "type": 0,
-      "value": "4つのツールを再確認しました。"
+      "value": "つのツールを再確認しました。"
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "このコンピューターの4つのツールを確認しました。"
+      "value": "このコンピューターの"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "つのツールを確認しました。"
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "このコンピューターの4つのツールを確認しています。"
+      "value": "このコンピューターの"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "つのツールを確認しています。"
     }
   ],
   "myTools.status.checking": [
@@ -5587,16 +6114,16 @@ export const catalog: MessageCatalog = {
       "value": "再認証"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [
@@ -6320,6 +6847,24 @@ export const catalog: MessageCatalog = {
       "value": "自分だけ"
     }
   ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "期間"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "期間を選択してください"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "保存中…"
+    }
+  ],
   "scheduled.action.rowMenu": [
     {
       "type": 1,
@@ -6724,6 +7269,48 @@ export const catalog: MessageCatalog = {
       "value": "動く画像"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "このテーマはサイドバーに帯があるため、壁紙はウィンドウの端にのみ表示されます。"
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "文字の読みやすさを保つため、このテーマでは写真が薄く表示されます。"
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "写真を縮小しています"
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "写真をこのデバイスに保存できませんでした。空き容量を確認してもう一度お試しください。"
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "縮小しても写真が大きすぎます。別の写真を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "この写真を読み込めませんでした。別の写真を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "壁紙"
+    }
+  ],
   "settings.appearance.wallpaperMediaGroup": [
     {
       "type": 0,
@@ -6778,16 +7365,130 @@ export const catalog: MessageCatalog = {
       "value": "動きをオフにする"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "ウィンドウが狭いため壁紙は表示されません。広くすると表示されます。"
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "テーマの背景をそのまま使います。"
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "システム設定でコントラストを上げるがオンのため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "保存した写真を読み込めないため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "システム設定で透明度を下げるがオンのため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "文字の読みやすさを保つため、このテーマでは壁紙を使えません。"
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "このテーマの色を読み取れないため、デフォルトの背景を表示しています。"
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "マイ写真"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "別の写真 · 動く画像を選ぶ"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "別の写真を選ぶ"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "写真 · 動く画像を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "写真を選ぶ"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "プリセット"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "霧"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "夜"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "真珠"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "夕焼け"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "夜明け"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "森"
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "写真はこのデバイスにのみ保存され、サーバーにはアップロードされません。"
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -6848,6 +7549,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "動画や非対応の形式は背景に使えません。写真または動く GIF · WebP を選んでください。"
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "別の壁紙を選ぶと、このデバイスに保存された写真は削除されます。"
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "デフォルトに戻す"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "単色"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "アンバー"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "クレイ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "墨"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "プラム"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "ローズ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "セージ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "スカイ"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "スレート"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
@@ -7896,6 +8663,334 @@ export const catalog: MessageCatalog = {
       "value": "システム設定を開く"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "キャンセル、「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のキー割り当て"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "キーを押してください。「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」に割り当てます。Esc でキャンセルします。"
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "キーを押してください"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "変更"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "変更、「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のショートカット"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "一致するショートカットがありません。名前またはキーを確認してください。"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "作業空間とターミナル"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "ターミナルにフォーカスがあってもアプリが受け取るキーです。変更できず、他の項目にも割り当てられません。"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "デスクトップアプリの作業空間とターミナルで使うキーです。このブラウザーでは動作しません。"
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "メッセンジャーとデスクトップ作業空間で使うショートカットです。変更したキーはこのデバイスにのみ保存されます。ターミナルにフォーカスがあるときはターミナルが優先されます。下のキーを変更してもターミナルからアプリへ渡るキーは増えません。"
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "メッセンジャー内で使うショートカットです。変更したキーはこのブラウザーにのみ保存されます。ブラウザーが優先するキー（新しいタブ、再読み込みなど）や入力欄の書式キー（太字、斜体）は割り当てられません。「デスクトップ専用」のキーはデスクトップアプリでのみ動作します。"
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "すでにこの項目に割り当てられているキーです。"
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "フォーカスが移動したためキー割り当てを終了しました。キーは変更されていません。"
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "キー割り当てをキャンセルしました。"
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のキーを "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": " に変更しました。"
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 入れ替えられないため、別のキーを押してください。"
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 入れ替えるか、別のキーを選んでください。"
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " キーと一緒に押してください。文字だけでは入力と区別できません。"
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 別のキーを押すか、Esc でキャンセルしてください。"
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "すべてのショートカットを既定のキーに戻しました。"
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を既定のキーに戻しました。"
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」に割り当てるキーを押してください。Esc でキャンセルします。"
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "」と「"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": "」のキーを入れ替えました。"
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "初期化"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "すべて初期化"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "初期化、「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」のショートカットを既定に戻す"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "ショートカットを検索"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "名前またはキーで検索"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "macOS ではターミナル内でも ⌘B で開閉します。このキーを変更してもターミナル内の動作は変わりません。他のプラットフォームでは Ctrl+B はターミナルが受け取ります。"
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " キーを押しながらキーを押してください。Esc でキャンセルします。"
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "変更済み"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "既定のキー"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "デスクトップ専用 · 固定"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "固定"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できませんでした。アプリを開き直すと既定のキーに戻ります。"
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "入れ替える"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "ショートカット"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -7920,6 +9015,192 @@ export const catalog: MessageCatalog = {
       "value": "なし"
     }
   ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "ペインを閉じる"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "次または前のペイン"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "方向でペインを移動"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "番号でペインを移動"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "ペイン一覧を開く"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "新しいセッション"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T はドックにフォーカスがあるときのみ動作します。"
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "次の「応答待ち」へ移動"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "下に分割"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "右に分割"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "ターミナルドックを開閉"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "IME 入力中でも同じ物理キーで動作します。"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "全画面を切り替え"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "ドックをメイン領域全体に広げます。"
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "ペイン最大化を切り替え"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "ナビゲーションパネルを開閉"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "macOS のみターミナル内でも動作します。他のプラットフォームでは Ctrl+B はターミナル（tmux prefix）が受け取ります。"
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "ローカルターミナル"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "ローカルターミナルはこのデバイスでシェルとハーネスを開きます。出力はこのデバイス内に留まり、サーバーには保存されません。ターミナルにフォーカスがあるときは下の表のキーのみアプリが受け取り、Esc を含む残りのキーはすべてターミナルへ渡されます。"
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "このブラウザーではローカルターミナルを利用できません。ローカルターミナルと下のショートカットは oort デスクトップアプリで使えます。"
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "ターミナル内でアプリが受け取るキー"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "アプリのテーマに従う"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "アプリがライトなら明るく、ダークなら暗く表示します。"
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "ダーク"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "既定です。アプリのテーマに関係なく暗い背景で表示します。多くのシェルプロンプトや TUI は暗い背景を前提にしています。"
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "このデバイスにのみ保存されます。ペインの枠線とヘッダーはアプリのテーマに従います。"
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "ターミナルの色"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "ライト"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "アプリのテーマに関係なく明るい背景で表示します。暗い背景向けの色は見づらくなることがあります。"
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できませんでした。アプリを開き直すとダークに戻ります。"
+    }
+  ],
+  "settings.thisSetting.keptPhoto": [
+    {
+      "type": 0,
+      "value": "背景は今使っている自分の写真のままにしました。"
+    }
+  ],
   "sidebar.action.openChannelList": [
     {
       "type": 0,
@@ -7941,7 +9222,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.claimed": [
     {
       "type": 0,
-      "value": "受け取り済み"
+      "value": "取得"
     }
   ],
   "sidebar.now.connectionMaybeOff": [
@@ -7983,6 +9264,231 @@ export const catalog: MessageCatalog = {
       "value": "まだ受け取られていません"
     }
   ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": "が承認を待っています"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": "が待機中"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": "が返信中"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントが承認を待っています。"
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントが作業を取得しました。まだ報告はありません。"
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントはまだ作業を取得していません。"
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントが作業中です。"
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "体が承認を待っています。"
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が承認を待っています。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "体が待機中です。"
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が待機中です。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "体が作業中です。"
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が作業中です。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 1,
@@ -7991,6 +9497,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " チャンネルを作成しました。ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
+    }
+  ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "今は会話から変更できる項目がありません。"
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "マイテーマのほかの色・サイドバーのアイコン・自分の写真の背景・フォントは設定で変更します。"
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "カスタマイズできる項目を見る"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "戻すものはありません。"
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "デフォルトに戻す"
     }
   ],
   "timeline.approval.channelAgentIn": [
@@ -8185,6 +9721,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "作業中"
+    }
+  ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "実行中"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "思考中"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル済み"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "信号途絶"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "タイムアウト"
     }
   ],
   "timeline.send.cancel": [
@@ -8382,10 +9990,1408 @@ export const catalog: MessageCatalog = {
       "value": "接続したら送信します"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "表示できない会話"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "送信先"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "に送信しました"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "メッセージを見る"
+    }
+  ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "エージェント "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " のリクエストは拒否されました。"
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "エージェント "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " のリクエストは期限切れになりました。"
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "エージェント "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " の実行に失敗しました。"
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "エージェント "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " の実行は「"
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "」で終了しました。"
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "エージェント "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " はリクエストを取得しませんでした。"
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
   "timeline.unread.newLabel": [
     {
       "type": 0,
       "value": "新しいメッセージ"
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "終了"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "静か"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "返信を作成中"
+    }
+  ],
+  "workItems.activity.doing": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "workItems.activity.earlier": [
+    {
+      "type": 0,
+      "value": "それ以前"
+    }
+  ],
+  "workItems.activity.elapsedMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分"
+    }
+  ],
+  "workItems.activity.finished": [
+    {
+      "type": 0,
+      "value": "終了"
+    }
+  ],
+  "workItems.activity.promote": [
+    {
+      "type": 0,
+      "value": "業務にする"
+    }
+  ],
+  "workItems.activity.thisWeek": [
+    {
+      "type": 0,
+      "value": "今週"
+    }
+  ],
+  "workItems.activity.withoutWorkItem": [
+    {
+      "type": 0,
+      "value": "業務のない作業"
+    }
+  ],
+  "workItems.activity.yesterday": [
+    {
+      "type": 0,
+      "value": "昨日"
+    }
+  ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "取り消し中…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "取り消した業務は再び開けません。"
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "そのままにする"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "この業務を取り消しますか？"
+    }
+  ],
+  "workItems.card.approvalAsk": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が承認を求めています"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.card.approve": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
+  "workItems.card.reject": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "workItems.card.until": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "まで"
+    }
+  ],
+  "workItems.claim.allow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "workItems.claim.deny": [
+    {
+      "type": 0,
+      "value": "いいえ"
+    }
+  ],
+  "workItems.claim.detail": [
+    {
+      "type": 0,
+      "value": "許可いただければ、関連する記憶 · チャンネルの文脈 · コードを読んで、まず作業計画の下書きをお見せします。"
+    }
+  ],
+  "workItems.claim.question": [
+    {
+      "type": 0,
+      "value": "担当のいない業務です。私が引き受けてもいいですか?"
+    }
+  ],
+  "workItems.claim.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が尋ねています"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.create.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "workItems.create.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "説明(任意)"
+    }
+  ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "業務を作成できませんでした。"
+    }
+  ],
+  "workItems.create.submit": [
+    {
+      "type": 0,
+      "value": "作成"
+    }
+  ],
+  "workItems.create.title": [
+    {
+      "type": 0,
+      "value": "新しい業務"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "タイトル"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "タイトル"
+    }
+  ],
+  "workItems.detail.crumbLabel": [
+    {
+      "type": 0,
+      "value": "業務 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "業務が見つかりません。"
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "workItems.dot.approvalRequested": [
+    {
+      "type": 0,
+      "value": "承認リクエスト"
+    }
+  ],
+  "workItems.dot.inProgress": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.empty.mine": [
+    {
+      "type": 0,
+      "value": "担当の業務はありません。"
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "チームの業務はありません。"
+    }
+  ],
+  "workItems.error.load": [
+    {
+      "type": 0,
+      "value": "業務を読み込めませんでした。"
+    }
+  ],
+  "workItems.error.loadPull": [
+    {
+      "type": 0,
+      "value": "業務を読み込めませんでした。引っ張って再読み込みしてください。"
+    }
+  ],
+  "workItems.error.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "操作"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "質問"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "エラー"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "メモ"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "回答"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "考え"
+    }
+  ],
+  "workItems.field.assignee": [
+    {
+      "type": 0,
+      "value": "担当"
+    }
+  ],
+  "workItems.field.assigneeNone": [
+    {
+      "type": 0,
+      "value": "担当なし"
+    }
+  ],
+  "workItems.field.channel": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "workItems.field.createdAt": [
+    {
+      "type": 0,
+      "value": "作成日"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "進行"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "待機中"
+    }
+  ],
+  "workItems.field.due": [
+    {
+      "type": 0,
+      "value": "期限"
+    }
+  ],
+  "workItems.field.dueNone": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "workItems.field.participants": [
+    {
+      "type": 0,
+      "value": "一緒に"
+    }
+  ],
+  "workItems.field.participantsMore": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ほか "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.field.participantsNone": [
+    {
+      "type": 0,
+      "value": "まだいません"
+    }
+  ],
+  "workItems.field.request": [
+    {
+      "type": 0,
+      "value": "依頼"
+    }
+  ],
+  "workItems.field.status": [
+    {
+      "type": 0,
+      "value": "状態"
+    }
+  ],
+  "workItems.filter.assignee": [
+    {
+      "type": 0,
+      "value": "担当"
+    }
+  ],
+  "workItems.filter.assigneeTeamOnly": [
+    {
+      "type": 0,
+      "value": "チームの作業のみ"
+    }
+  ],
+  "workItems.filter.channel": [
+    {
+      "type": 0,
+      "value": "チャンネル"
+    }
+  ],
+  "workItems.filter.chip": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "workItems.filter.chipChannel": [
+    {
+      "type": 0,
+      "value": "チャンネル: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.filter.clearAll": [
+    {
+      "type": 0,
+      "value": "すべてクリア"
+    }
+  ],
+  "workItems.filter.doer": [
+    {
+      "type": 0,
+      "value": "実行する側"
+    }
+  ],
+  "workItems.filter.doerAgent": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "workItems.filter.doerPerson": [
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "workItems.filter.dot": [
+    {
+      "type": 0,
+      "value": "インジケーター"
+    }
+  ],
+  "workItems.filter.due": [
+    {
+      "type": 0,
+      "value": "期限"
+    }
+  ],
+  "workItems.filter.dueOverdue": [
+    {
+      "type": 0,
+      "value": "期限切れ"
+    }
+  ],
+  "workItems.filter.dueThisWeek": [
+    {
+      "type": 0,
+      "value": "今週"
+    }
+  ],
+  "workItems.group.done": [
+    {
+      "type": 0,
+      "value": "完了"
+    }
+  ],
+  "workItems.group.inProgress": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.group.planned": [
+    {
+      "type": 0,
+      "value": "予定"
+    }
+  ],
+  "workItems.handoff.assigneeLeft": [
+    {
+      "type": 0,
+      "value": "担当者がワークスペースを退出しました。"
+    }
+  ],
+  "workItems.handoff.setAssignee": [
+    {
+      "type": 0,
+      "value": "担当を決める"
+    }
+  ],
+  "workItems.icon.activityView": [
+    {
+      "type": 0,
+      "value": "アクティビティ表示"
+    }
+  ],
+  "workItems.icon.close": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "workItems.icon.filter": [
+    {
+      "type": 0,
+      "value": "絞り込み"
+    }
+  ],
+  "workItems.icon.search": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
+  ],
+  "workItems.link.confirm": [
+    {
+      "type": 0,
+      "value": "確認"
+    }
+  ],
+  "workItems.link.pr": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signal": [
+    {
+      "type": 0,
+      "value": "シグナル · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signalMeta": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.linkStatus.ciFailed": [
+    {
+      "type": 0,
+      "value": "CI 失敗"
+    }
+  ],
+  "workItems.linkStatus.ciPassed": [
+    {
+      "type": 0,
+      "value": "CI 成功"
+    }
+  ],
+  "workItems.linkStatus.closed": [
+    {
+      "type": 0,
+      "value": "クローズ"
+    }
+  ],
+  "workItems.linkStatus.deployed": [
+    {
+      "type": 0,
+      "value": "デプロイ済み"
+    }
+  ],
+  "workItems.linkStatus.merged": [
+    {
+      "type": 0,
+      "value": "マージ済み"
+    }
+  ],
+  "workItems.linkStatus.open": [
+    {
+      "type": 0,
+      "value": "オープン"
+    }
+  ],
+  "workItems.linkStatus.reviewWaiting": [
+    {
+      "type": 0,
+      "value": "レビュー待ち"
+    }
+  ],
+  "workItems.list.new": [
+    {
+      "type": 0,
+      "value": "新しい業務"
+    }
+  ],
+  "workItems.log.agentTook": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が引き受けました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.claimAllowed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " に任せることを許可しました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.createdUnassigned": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんが担当なしで登録しました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.expandIntermediate": [
+    {
+      "type": 0,
+      "value": "途中経過 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件を展開"
+    }
+  ],
+  "workItems.log.leaveNote": [
+    {
+      "type": 0,
+      "value": "この業務にメモを残す"
+    }
+  ],
+  "workItems.log.planRevised": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が計画を修正しました。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.runFinished": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " の作業が終わりました。結果: "
+    },
+    {
+      "type": 1,
+      "value": "result"
+    }
+  ],
+  "workItems.log.showIntermediate": [
+    {
+      "type": 0,
+      "value": "途中経過を表示"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "予定・進行中・完了で業務を見ます。"
+    }
+  ],
+  "workItems.nav.title": [
+    {
+      "type": 0,
+      "value": "業務"
+    }
+  ],
+  "workItems.offline.lastList": [
+    {
+      "type": 0,
+      "value": "オフラインです。最後に受け取った一覧です。"
+    }
+  ],
+  "workItems.offline.writeBlocked": [
+    {
+      "type": 0,
+      "value": "オフラインのため、今は変更できません。"
+    }
+  ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "接続されると使えます"
+    }
+  ],
+  "workItems.origin.agentLink": [
+    {
+      "type": 0,
+      "value": "エージェントが付けたリンク"
+    }
+  ],
+  "workItems.origin.agentReport": [
+    {
+      "type": 0,
+      "value": "エージェントの報告"
+    }
+  ],
+  "workItems.origin.github": [
+    {
+      "type": 0,
+      "value": "GitHub 基準"
+    }
+  ],
+  "workItems.participants.addTitle": [
+    {
+      "type": 0,
+      "value": "一緒に取り組む人 · エージェントを追加"
+    }
+  ],
+  "workItems.participants.callNotice": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " に呼び出しのメッセージが投稿されます。"
+    }
+  ],
+  "workItems.participants.ownedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんのエージェント"
+    }
+  ],
+  "workItems.participants.ownedByShort": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんのもの"
+    }
+  ],
+  "workItems.participants.sheetTitle": [
+    {
+      "type": 0,
+      "value": "一緒に取り組む人 · エージェント"
+    }
+  ],
+  "workItems.participants.teamAgent": [
+    {
+      "type": 0,
+      "value": "チーム"
+    }
+  ],
+  "workItems.person.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(退出)"
+    }
+  ],
+  "workItems.person.me": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "(自分)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "退出したメンバー"
+    }
+  ],
+  "workItems.picker.channelAgents": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " のエージェント"
+    }
+  ],
+  "workItems.picker.channelPeople": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " の人"
+    }
+  ],
+  "workItems.picker.meBadge": [
+    {
+      "type": 0,
+      "value": "自分"
+    }
+  ],
+  "workItems.picker.searchPeople": [
+    {
+      "type": 0,
+      "value": "人を探す"
+    }
+  ],
+  "workItems.plan.deliverables": [
+    {
+      "type": 0,
+      "value": "成果物"
+    }
+  ],
+  "workItems.plan.goal": [
+    {
+      "type": 0,
+      "value": "目標"
+    }
+  ],
+  "workItems.plan.ifBlocked": [
+    {
+      "type": 0,
+      "value": "行き詰まったら"
+    }
+  ],
+  "workItems.plan.oortToolsOnly": [
+    {
+      "type": 0,
+      "value": "計画段階の制限は oort のツールにのみ適用されます。"
+    }
+  ],
+  "workItems.plan.proceed": [
+    {
+      "type": 0,
+      "value": "進める"
+    }
+  ],
+  "workItems.plan.revise": [
+    {
+      "type": 0,
+      "value": "修正"
+    }
+  ],
+  "workItems.plan.revision": [
+    {
+      "type": 0,
+      "value": "修正版 "
+    },
+    {
+      "type": 2,
+      "value": "revision",
+      "style": null
+    }
+  ],
+  "workItems.plan.sourceChannel": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceMemory": [
+    {
+      "type": 0,
+      "value": "記憶 · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceRepo": [
+    {
+      "type": 0,
+      "value": "リポジトリ · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.plan.sources": [
+    {
+      "type": 0,
+      "value": "参照する資料"
+    }
+  ],
+  "workItems.plan.steps": [
+    {
+      "type": 0,
+      "value": "ステップ"
+    }
+  ],
+  "workItems.plan.stop": [
+    {
+      "type": 0,
+      "value": "やめる"
+    }
+  ],
+  "workItems.plan.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · 作業計画の下書き"
+    }
+  ],
+  "workItems.request.agentOpened": [
+    {
+      "type": 0,
+      "value": "エージェントが作成した業務"
+    }
+  ],
+  "workItems.request.cli": [
+    {
+      "type": 0,
+      "value": "コマンドラインで作成"
+    }
+  ],
+  "workItems.request.onBehalf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " さんの依頼で"
+    }
+  ],
+  "workItems.request.signal": [
+    {
+      "type": 0,
+      "value": "シグナルから開始"
+    }
+  ],
+  "workItems.request.signalAssignee": [
+    {
+      "type": 0,
+      "value": "担当 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.row.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "承認を待っています"
+    }
+  ],
+  "workItems.row.moreAgents": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.row.unassignedAsking": [
+    {
+      "type": 0,
+      "value": "担当なし · エージェントが確認中"
+    }
+  ],
+  "workItems.run.paused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "workItems.run.running": [
+    {
+      "type": 0,
+      "value": "進行中"
+    }
+  ],
+  "workItems.run.step": [
+    {
+      "type": 0,
+      "value": "ステップ "
+    },
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "workItems.run.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.section.activity": [
+    {
+      "type": 0,
+      "value": "アクティビティ"
+    }
+  ],
+  "workItems.section.activityAll": [
+    {
+      "type": 0,
+      "value": "すべてのアクティビティを見る"
+    }
+  ],
+  "workItems.section.links": [
+    {
+      "type": 0,
+      "value": "リンク"
+    }
+  ],
+  "workItems.section.relatedRuns": [
+    {
+      "type": 0,
+      "value": "関連する作業"
+    }
+  ],
+  "workItems.section.relatedRunsEmpty": [
+    {
+      "type": 0,
+      "value": "関連する作業はありません。"
+    }
+  ],
+  "workItems.state.cancelled": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "workItems.status.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセルする"
+    }
+  ],
+  "workItems.status.change": [
+    {
+      "type": 0,
+      "value": "状態を変更"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "完了・取り消しは担当者かホームチャンネル内の管理者だけができます。"
+    }
+  ],
+  "workItems.tab.mine": [
+    {
+      "type": 0,
+      "value": "自分の作業"
+    }
+  ],
+  "workItems.tab.team": [
+    {
+      "type": 0,
+      "value": "チームの作業"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "この業務はすでに閉じています。"
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "この業務を変更する権限がありません。"
     }
   ],
   "workspace.add.accountBody": [
@@ -8518,6 +11524,111 @@ export const catalog: MessageCatalog = {
       "value": "作成時に決めた英字名です。ワークスペースIDも使えます。"
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のサーバーアドレスをコピーしました"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読なし"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読を確認できませんでした"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読を確認中"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、自分宛て"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読はまだ確認していません"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、未読あり"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "退出するとこのワークスペースのメンバーではなくなり、この端末からも外れます。送信したメッセージは残ります。戻るには招待が必要です。"
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のメニュー"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -8526,6 +11637,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "、再ログインが必要"
+    }
+  ],
+  "workspace.rail.signingOutLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、ログアウト中"
+    }
+  ],
+  "workspace.rail.signOutOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "からログアウト"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -8542,6 +11673,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "閉じる"
+    }
+  ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "切り替えエラーを閉じる"
     }
   ],
   "workspace.switch.failedReauth": [
@@ -8586,6 +11723,16 @@ export const catalog: MessageCatalog = {
       "value": "再ログイン"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に再ログイン"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -8602,6 +11749,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "もう一度試す"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "への切り替えをもう一度試す"
     }
   ],
   "workspace.switch.returnPrevious": [

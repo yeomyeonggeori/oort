@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { AgentRunProgress } from "@momo/core/lib/api";
-import { REQUEST_WORD } from "@momo/core/features/agents/runPhase";
+import { requestWord } from "@momo/core/features/agents/runPhase";
 import { requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { ApprovalActions, APPROVAL_VERB_KEYS } from "./ApprovalActions";
 import { rememberSettledApproval, useSettledApproval } from "./settledApprovals";
@@ -47,7 +47,7 @@ export function ThreadRequestSummary({ runs, onOpen }: {
     <div className="flex h-control-sm min-w-0 items-center gap-2 text-meta text-ink-muted" data-testid="thread-request-summary">
       {active && <>
         <button type="button" onClick={onOpen} className="shrink-0 rounded-sm press hover:text-ink focus-visible:focus-ring" data-testid="thread-request-open">
-          {REQUEST_WORD.approval}{pending.length > 1 ? ` ${pending.length}` : ""}
+          {requestWord("approval", formatMessage)}{pending.length > 1 ? ` ${pending.length}` : ""}
         </button>
         <span ref={questionRef} className="min-w-0 flex-1 truncate" data-testid="thread-request-question">{question}</span>
         {inline ? <span className="relative shrink-0">

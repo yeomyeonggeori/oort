@@ -28,6 +28,7 @@ import {
 import {
   adoptAuthenticated,
   authenticate,
+  leaveWorkspaceAs,
   logout,
   logoutAccount,
   revokeIssuedPair,
@@ -911,6 +912,15 @@ export function accountBase(): string {
 /** SessionPort.currentAccount: this tab's current slot's port. */
 export function currentAccount(): AccountPort {
   return portFor(currentSlot);
+}
+
+/**
+ * Any slot's own port (the same object `currentAccount` hands out for it). The
+ * idle-account checker (ADR-0227 D10) reads and rotates a slot this tab is not
+ * showing through it; the core pins every request to the slot's ledger origin.
+ */
+export function accountPortOf(slot: number): AccountPort {
+  return portFor(slot);
 }
 
 /** The tab's current slot (ADR-0227 D2). */
@@ -1862,6 +1872,21 @@ export function forgetAccount(slot: number): Promise<SignOutOutcome> {
   const outcome = signOutSlot(slot);
   notify();
   return outcome;
+}
+
+/**
+ * 「워크스페이스 나가기」 for a usable slot this tab is NOT showing (ADR-0227 D7, #7188): that slot's own port, to
+ * the workspace its ledger line names. The current slot leaves through the core's `leaveWorkspace`.
+ */
+export async function leaveWorkspaceInSlot(slot: number): Promise<{ memberId: string; status: string }> {
+  const usable = () => {
+    const row = rowOf(readLedger(), slot);
+    if (!isAccountSlot(slot) || slot === currentSlot || !row || row.removing || row.state !== "ok") throw new Error("slot_not_idle");
+    return row;
+  };
+  usable();
+  await ensureSlotStoreReady(slot);
+  return leaveWorkspaceAs(portFor(slot), usable().workspaceId);
 }
 
 /** One slot not on screen: server revocation for a usable line, device erase for every case. */

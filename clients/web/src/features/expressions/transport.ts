@@ -1,5 +1,6 @@
 import { authedRequest, holdRefusedRequest, refusedRequestHeld, refusedRequestKey, rotateAfterUnauthorized } from "@momo/core/lib/api";
 import { sessionStamp } from "@momo/core/lib/sessionStamp";
+import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
 import { AUTHED_REDIRECT, bearerHeaders, bindCredential, credentialUrl, isRedirectAnswer } from "@momo/core/lib/requestBinding";
 import { createExpressionFixtureServer } from "@momo/core/features/expressions/fixtureServer";
 import { errorCodeOf } from "@momo/core/features/expressions/photo";
@@ -66,9 +67,12 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
 export const expressionHttpTransport: ExpressionTransport = {
   async json(request) {
     if (request.file) {
+      // 사진은 서버(와 모델 제공자)로 가기 전에 정리한다. 정리하지 못하면 요청 0건으로 기존 실패 처리에 맡긴다(#7359).
+      const sanitized = await sanitizeImageFile(request.file);
+      if (!sanitized.ok) throw new ExpressionHttpError(0, undefined);
       const form = new FormData();
       if (request.body) form.append("metadata", new Blob([JSON.stringify(request.body)], { type: "application/json" }));
-      form.append("file", request.file);
+      form.append("file", sanitized.file);
       const blob = await binaryRequest(request.path, { method: request.method, body: form }, request.timeoutMs);
       return JSON.parse(await blob.text()) as unknown;
     }

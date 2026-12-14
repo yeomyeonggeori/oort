@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, usePresence, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import {
+  fetchSentPlaces,
   fetchThreadReplies,
   markThreadRead,
   type Channel,
@@ -20,6 +21,7 @@ import { startsAuthorGroup } from "@momo/core/features/timeline/model";
 import { createThreadReadSender } from "@momo/core/features/timeline/threadRead";
 import { readSignalSeq } from "@momo/core/features/timeline/threadSummary";
 import { MessageRow, type MessageRowActions } from "./MessageRow";
+import { mapSentPlacesToReplies, SentPlacesCards } from "./SentPlacesCards";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { ThreadComposer } from "./ThreadComposer";
@@ -398,6 +400,27 @@ function ThreadPanelFrame({
   const replyIds = useRef(new Set<string>());
   replyIds.current = new Set(allReplies.map((message) => message.id.toLowerCase()));
   const replies = presentableRows(allReplies);
+  const askedIds = useMemo(
+    () =>
+      replies.some((r) => directory.byId.get(r.authorMemberId)?.kind === "agent")
+        ? [root, ...replies].filter((m) => directory.byId.get(m.authorMemberId)?.kind !== "agent").map((m) => m.id).slice(-50)
+        : [],
+    [root, replies, directory]
+  );
+  const sentPlacesQuery = useQuery({
+    queryKey: ["threadSentPlaces", workspaceId, root.id, allReplies.length, newestReplyId],
+    queryFn: () => fetchSentPlaces(workspaceId, askedIds),
+    enabled: askedIds.length > 0,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === root.id ? previous : undefined),
+  });
+  const sentByReplyId = useMemo(
+    () => mapSentPlacesToReplies(root, replies, directory, sentPlacesQuery.data?.sent),
+    [root, replies, directory, sentPlacesQuery.data]
+  );
   // 생각 줄(#4761)의 24px 자리는 **이 스레드에 run이 하나라도 있을 때만** 선다. run이 없는 평범한 스레드에서도 자리가 늘
   // 서면 내 루트 아래에 불필요한 빈 공간이 생긴다(#4878). 요청 스레드·에이전트가 답한
   // 스레드는 run이 있으므로 예전과 같다. 스레드에서 처음 에이전트를 부르는 답글은 run이 생기는 순간 줄이 서고 그때
@@ -593,9 +616,11 @@ function ThreadPanelFrame({
                 testId="thread-empty"
               />
             )}
-            {replies.map((reply, index) => (
+            {replies.map((reply, index) => {
+              const sentEntry = sentByReplyId.get(reply.id);
+              return (
+              <Fragment key={reply.seq}>
               <MessageRow
-                key={reply.seq}
                 message={reply}
                 startsGroup={startsAuthorGroup(replies[index - 1], reply)}
                 // 스레드 목록은 루트 다음에 답글이 줄줄이 이어지고(구분선도 사이의 벽도 없다) 바로 위는 앞 답글이거나 첫 답글의 루트다. 에이전트의 답이
@@ -618,7 +643,17 @@ function ThreadPanelFrame({
                     : undefined
                 }
               />
-            ))}
+              {sentEntry && (
+                <SentPlacesCards
+                  entry={sentEntry}
+                  channels={channels}
+                  directory={directory}
+                  selfMemberId={actions?.myMemberId}
+                />
+              )}
+              </Fragment>
+              );
+            })}
           </Skeleton>
           {pendingReplies.map((row, index) => {
             const previous = index === 0 ? replies[replies.length - 1] : pendingReplies[index - 1];

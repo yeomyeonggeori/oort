@@ -1,4 +1,6 @@
 {
+  "common.action.cancel": "Cancelar",
+  "common.state.loading": "Cargando",
   "common.floatingGallery.title": "Superficies flotantes (píldora · barra de formato · chips de atajo)",
   "common.floatingGallery.summary": "Las píldoras de salto y la barra de formato comparten el material translúcido y el borde sutil de la barra de fila, y los avisos pueden mostrar chips de atajo junto al nombre.",
   "common.floatingGallery.pillsLabel": "Píldoras de salto superior e inferior",

@@ -85,7 +85,12 @@ import {
   RecoveryDivider,
   UnreadDivider,
   type MessageRowActions,
+  type MessageRowRemindRequest,
 } from "./MessageRow";
+import { useSession } from "@/app/session";
+import { RemindDialog } from "@/features/reminders/RemindDialog";
+import { useReminderMutations } from "@/features/reminders/useReminders";
+import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { PendingRow } from "./PendingRow";
 import { bubbleViews, type MessageLayout } from "./bubbleRows";
@@ -99,6 +104,8 @@ import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBo
 import { SystemLine } from "./SystemLine";
 import { HuddleRecordRow } from "@/features/huddles/HuddleRecordRow";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
+import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
+import { SeatRequestCard } from "@/features/hostedAgents/SeatRequestCard";
 import { isSystemLineMessage, startGroupAfterSystemLine } from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
@@ -1001,7 +1008,21 @@ export function Timeline({
   const bottomPill = useUnreadPillPresence(!atBottom && showJumpLatest, newCount, reducedMotion, epoch);
 
   const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
+    if (node instanceof HTMLElement && !node.hasAttribute("tabindex")) {
+      node.tabIndex = -1;
+    }
     setScrollerEl(node instanceof HTMLElement ? node : null);
+  }, []);
+
+  const [remindState, setRemindState] = useState<{
+    open: boolean;
+    request: MessageRowRemindRequest;
+  } | null>(null);
+  const handleOpenRemind = useCallback((request: MessageRowRemindRequest) => {
+    setRemindState({ open: true, request });
+  }, []);
+  const handleRemindOpenChange = useCallback((open: boolean) => {
+    setRemindState((prev) => (prev === null ? null : { ...prev, open }));
   }, []);
 
   // 맨 위 닿음(#5662). 가상 목록의 `startReached` 는 첫 줄 번호가 바뀔 때만 다시 나간다(같은 번호는 한 번만 — react-virtuoso 4.18).
@@ -1018,11 +1039,21 @@ export function Timeline({
   const topCheckRef = useRef<number | null>(null);
   const checkTopSoon = useCallback(() => {
     if (topCheckRef.current !== null) window.clearTimeout(topCheckRef.current);
-    topCheckRef.current = window.setTimeout(() => {
-      topCheckRef.current = null;
-      const scroller = scrollerElRef.current;
-      if (atTopRef.current && scroller !== null && scroller.scrollTop <= 0) onStartReachedRef.current?.();
-    }, TOP_REACH_SETTLE_MS);
+    const arm = () => {
+      topCheckRef.current = window.setTimeout(() => {
+        topCheckRef.current = null;
+        const scroller = scrollerElRef.current;
+        if (!atTopRef.current || scroller === null) return;
+        // 진입 자리 잡기(`data-placed`, `entryReveal.ts`) 전의 맨 위는 바닥으로 가는 길의 맨 위다 — 느린 기계에서 200ms 가 먼저 지나면 거기서
+        // 옛 쪽을 읽어 버렸다(#7347). 자리 잡을 때까지 다시 본다(`entryReveal` 의 안전판이 반드시 `data-placed` 를 세운다).
+        if (!scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+          arm();
+          return;
+        }
+        if (scroller.scrollTop <= 0) onStartReachedRef.current?.();
+      }, TOP_REACH_SETTLE_MS);
+    };
+    arm();
   }, []);
   useEffect(
     () => () => {
@@ -1043,6 +1074,17 @@ export function Timeline({
     },
     [checkTopSoon]
   );
+  // 가상 목록의 `startReached`(200ms 조절)도 같은 문을 지난다(#7347): 진입 자리 잡기 전에 나가면 바닥으로 가는 길의 맨 위에서 옛 쪽을 읽으므로,
+  // 상자가 있고 아직 `data-placed` 가 없으면 바로 부르지 않고 닿음 확인에 넘긴다(자리 잡은 뒤에도 맨 위면 거기서 읽는다).
+  const onVirtuosoStartReached = useCallback(() => {
+    const scroller = scrollerElRef.current;
+    if (scroller !== null && !scroller.hasAttribute(PLACED_ATTRIBUTE)) {
+      atTopRef.current = true;
+      checkTopSoon();
+      return;
+    }
+    onStartReachedRef.current?.();
+  }, [checkTopSoon]);
 
   // 불러오기가 실패했다(#5221). 받아 둔 글이 **없으면** 제목 + 이유 한 줄 + 다시 시도 상자, **있으면** 상자로 덮지 않고
   // 목록은 그대로 두고 위에 한 줄만 건다(읽을 것이 있는데 화면을 비우면 정보를 버리는 일이다). 이유는 실패가 말하는
@@ -1101,14 +1143,14 @@ export function Timeline({
         // `scrollHold` 한 길로만 움직이고, 앵커링이 있는 엔진(Chromium · macOS 27 WebKit)과 없는
         // 엔진(문서상 macOS 14~26 WebKit)이 같은 길을 탄다.
         // `data-placed` 가 없으면 보이지 않는다(#5678): 새로 선 목록은 가장 새 줄이 바닥에 붙은 뒤에 처음 그린다 — `entryReveal.ts`.
-        className="overscroll-contain h-full timeline-scroller [&:not([data-placed])]:invisible"
+        className="overscroll-contain h-full timeline-scroller focus:outline-none focus-visible:focus-ring [&:not([data-placed])]:invisible"
         data={items}
         itemSize={measureItem}
         components={TIMELINE_COMPONENTS}
         data-testid="timeline-virtuoso"
         alignToBottom
         followOutput={followOutput}
-        startReached={onStartReached}
+        startReached={onStartReached ? onVirtuosoStartReached : undefined}
         atTopStateChange={onAtTopChange}
         scrollerRef={onScrollerRef}
         rangeChanged={({ startIndex, endIndex }) => {
@@ -1214,6 +1256,11 @@ export function Timeline({
           if (huddleRecord !== null) {
             return inLane(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
           }
+          // 「채널에 추가 요청」 카드 글(#7204): 판정이 맞으면 카드, 아니면 아래 길 그대로.
+          const seatCard = hostedSeatRequestCard(item.message);
+          if (seatCard !== null) {
+            return inLane(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
+          }
           if (isSystemLineMessage(item.message)) {
             return inLane(<SystemLine message={item.message} clearsToolbarBand />);
           }
@@ -1256,6 +1303,7 @@ export function Timeline({
               runEnded={isStreamRunEnded(item.message, endedRuns)}
               runStatus={runStatusFor(item.message)}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
+              onOpenRemind={handleOpenRemind}
             />
           );
         }}
@@ -1293,6 +1341,70 @@ export function Timeline({
         </UnreadPillDock>
       )}
       </TimelineLiveRegionProvider>
+      {remindState !== null && (
+        <TimelineRemindDialogHost
+          open={remindState.open}
+          request={remindState.request}
+          onOpenChange={handleRemindOpenChange}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * 가상 목록 바깥에서 알림 다시 받기 상자를 소유한다(#6587).
+ * 상자가 열린 사이 새 글이 들어와 연 줄이 가상 목록에서 그려지지 않게 되어도
+ * 상자가 함께 내려가지 않고, 닫힐 때 그 줄(다시 그려졌으면) 또는 대화 목록으로 초점이 돌아간다.
+ */
+function TimelineRemindDialogHost({
+  open,
+  request,
+  onOpenChange,
+}: {
+  open: boolean;
+  request: MessageRowRemindRequest;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const reminderMutations = useReminderMutations(workspaceId);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+  }, [request.message.id, open]);
+
+  return (
+    <RemindDialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) setError(null);
+      }}
+      mode="create"
+      opener={request.opener}
+      preview={request.preview}
+      pending={reminderMutations.create.isPending}
+      error={error}
+      onCommit={(dueAtMs, note) => {
+        setError(null);
+        reminderMutations.create.mutate(
+          {
+            channelId: request.message.channelId,
+            messageId: request.message.id,
+            dueAtMs,
+            note,
+            messagePreview: request.preview,
+          },
+          {
+            onSuccess: () => onOpenChange(false),
+            onError: (err: unknown) => {
+              setError(formatMessage(reminderFailureKey(err, "create")));
+            },
+          }
+        );
+      }}
+    />
   );
 }

@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import type { SurfaceId } from "../capabilities/serverSurfaces";
 import { serverSurface } from "../capabilities/serverSurfaces";
 import {
@@ -220,11 +223,13 @@ describe("명령 레지스트리", () => {
     expect(result.status).toBe("세션으로 이동");
   });
 
-  it("AI 허브 이동 명령 다섯이 ⌘K에 서고 제 경로로 간다 (AIH-3)", () => {
+  it("AI 허브 이동 명령 다섯이 ⌘K에 서고 제 경로로 간다 (AIH-3 · #6851)", () => {
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
     const commands = visibleCommands(env());
     const ctx = context();
     const ids = ["nav.ai", "nav.ai.accounts", "nav.ai.teamKeys", "nav.ai.agents", "nav.ai.external"];
-    for (const id of ids) commands.find((command) => command.id === id)!.run(ctx);
+    const results = ids.map((id) => commands.find((command) => command.id === id)!.run(ctx));
     expect(ctx.navigate.mock.calls).toEqual([
       ["/ai"],
       ["/ai/accounts"],
@@ -232,13 +237,32 @@ describe("명령 레지스트리", () => {
       ["/ai/agents"],
       ["/ai/external"],
     ]);
-    expect(commands.filter((c) => c.id.startsWith("nav.ai")).map((c) => c.title)).toEqual([
+    const aiCommands = commands.filter((c) => c.id.startsWith("nav.ai"));
+    expect(aiCommands.map((c) => (c.titleKey ? ko(c.titleKey) : c.title))).toEqual([
       "AI",
       "내 AI 계정",
       "팀 AI 키",
       "AI 에이전트",
       "외부 연결",
     ]);
+    // 영어로 켠 화면의 AI 이동 명령 이름 · 상태 문구에는 한글이 0자다(#6851).
+    const enTitles = aiCommands.map((c) => (c.titleKey ? en(c.titleKey) : c.title));
+    expect(enTitles).toEqual(["AI", "My AI accounts", "Team AI key", "AI agents", "External connections"]);
+    for (const text of enTitles) expect(text, text).not.toMatch(/[가-힣]/);
+    const sectionResults = results.slice(1);
+    expect(sectionResults.map((r) => (r.statusKey ? ko(r.statusKey) : r.status))).toEqual([
+      "내 AI 계정으로 이동",
+      "팀 AI 키로 이동",
+      "AI 에이전트로 이동",
+      "외부 연결로 이동",
+    ]);
+    for (const r of sectionResults) {
+      expect(r.statusKey).toBeDefined();
+      expect(en(r.statusKey!)).not.toMatch(/[가-힣]/);
+    }
+    // 한국어 별칭은 검색 재료에 그대로 남아 있어 영어 화면에서도 한국어 별칭으로 찾을 수 있다.
+    expect(commandSearchTerms(commands.find((c) => c.id === "nav.ai.accounts")!)).toContain("구독");
+    expect(commandSearchTerms(commands.find((c) => c.id === "nav.ai.external")!)).toContain("웹훅");
   });
 
   it("설정 갈래의 두 명령이 제 경로로 간다", () => {

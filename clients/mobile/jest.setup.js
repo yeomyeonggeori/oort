@@ -178,6 +178,7 @@ jest.mock('expo-file-system', () => {
     progress: [{bytesWritten: 1, totalBytes: 2}, {bytesWritten: 2, totalBytes: 2}],
     uploadProgress: [{bytesSent: 1, totalBytes: 2}, {bytesSent: 2, totalBytes: 2}],
     sizes: new Map(),
+    contents: new Map(),
     // 다운로드가 디스크에 쓰는 바이트 수(아바타 캐시 총량 시험용). 기본 0.
     downloadBytes: 0,
     // 호출 순서대로 하나씩 꺼내 던지는 실패(없으면 `failure` 규칙).
@@ -243,21 +244,43 @@ jest.mock('expo-file-system', () => {
     }
     delete() {
       files.delete(this.uri);
+      state.contents.delete(this.uri);
+      state.sizes.delete(this.uri);
+    }
+    async bytes() {
+      const stored = state.contents.get(this.uri);
+      if (stored !== undefined) return new Uint8Array(stored);
+      throw new Error(`file not readable: ${this.uri}`);
     }
     write(bytes) {
       files.add(this.uri);
-      state.sizes.set(this.uri, bytes?.length ?? String(bytes).length);
+      if (bytes instanceof Uint8Array) {
+        const copy = new Uint8Array(bytes);
+        state.contents.set(this.uri, copy);
+        state.sizes.set(this.uri, copy.length);
+      } else {
+        const encoded = Buffer.from(String(bytes), 'utf8');
+        state.contents.set(this.uri, new Uint8Array(encoded));
+        state.sizes.set(this.uri, encoded.length);
+      }
     }
     copy(destination) {
       if (!files.has(this.uri)) throw new Error('source missing');
       if (files.has(destination.uri)) throw new Error('destination exists');
       files.add(destination.uri);
       state.sizes.set(destination.uri, state.sizes.get(this.uri) ?? 0);
+      const stored = state.contents.get(this.uri);
+      if (stored !== undefined) state.contents.set(destination.uri, new Uint8Array(stored));
     }
     move(destination) {
       files.delete(this.uri);
       files.add(destination.uri);
       state.sizes.set(destination.uri, state.sizes.get(this.uri) ?? 0);
+      const stored = state.contents.get(this.uri);
+      if (stored !== undefined) {
+        state.contents.set(destination.uri, stored);
+        state.contents.delete(this.uri);
+      }
       this.uri = destination.uri;
     }
     static async downloadFileAsync(url, destination, options = {}) {
@@ -318,6 +341,7 @@ jest.mock('expo-file-system', () => {
         {bytesSent: 2, totalBytes: 2},
       ];
       state.sizes.clear();
+      state.contents.clear();
       state.downloadBytes = 0;
       state.failures = [];
       state.pick = {directory: 'file:///picked', cancel: false, failure: null};
@@ -495,14 +519,16 @@ jest.mock('expo-media-library/legacy', () => {
 // 내 사진 배경(ADR-0189 증보 2)의 줄이기. 시험은 `PhotoPorts` 를 바꿔 끼우므로 이 목은
 // 모듈이 import 만 되게 하는 용도다.
 jest.mock('expo-image-manipulator', () => ({
-  SaveFormat: {JPEG: 'jpeg', PNG: 'png'},
+  SaveFormat: {JPEG: 'jpeg', PNG: 'png', WEBP: 'webp'},
   ImageManipulator: {
     manipulate: jest.fn(() => {
       const context = {
         resize: () => context,
+        release: () => {},
         renderAsync: async () => ({
           width: 1,
           height: 1,
+          release: () => {},
           saveAsync: async () => ({uri: 'file:///cache/shrunk.jpg', width: 1, height: 1}),
         }),
       };

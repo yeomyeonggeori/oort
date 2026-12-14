@@ -83,6 +83,7 @@ function Door({ request, onClose }: { request: ExternalAgentDoorRequest; onClose
       }}
       opener={request.opener ?? null}
       lead={lead}
+      next={next}
     />
   );
 }

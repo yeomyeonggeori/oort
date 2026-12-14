@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { refreshProfileAfterApproval } from "@momo/core/features/approvals/profileChange";
 import { Button } from "@/design/ui/button";
@@ -225,6 +225,7 @@ export function ApprovalActions({
   decisionLabel,
   errorBeside = false,
   onBusyChange,
+  beforeReject = null,
 }: {
   approvalId: string;
   onSettled: (outcome: DecisionOutcome, accountKey: string) => void;
@@ -265,6 +266,11 @@ export function ApprovalActions({
   errorBeside?: boolean;
   /** 결정이 서버에 나가 있는 동안 true, 답(성공·실패)이 오면 false. 「작업」 칸이 답을 받을 때까지 자리를 지키는 데 쓴다(#5738). */
   onBusyChange?: (busy: boolean) => void;
+  /**
+   * 두 결정 단추 사이에 서는 결정이 아닌 단추 하나(업무 계획 초안의 「고치기」, #7269 — 「진행 · 고치기 · 그만」 차례).
+   * 결정 · 멱등 · 라우트는 그대로이고 자리만 내준다. 기본은 없음.
+   */
+  beforeReject?: ReactNode;
 }) {
   const formatMessage = useFormatMessage();
   const resolvedLead = lead ?? formatMessage("timeline.approval.required");
@@ -433,6 +439,7 @@ export function ApprovalActions({
         )}
         <span className="flex shrink-0 items-center gap-2">
           {approveButton}
+          {beforeReject}
           <Button
             variant="secondary"
             size="sm"

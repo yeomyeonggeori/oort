@@ -1,6 +1,10 @@
 import { useId, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import type { InstallOnlyToolId, LocalToolProbe } from "@momo/core/features/hostedAgents/detect";
+import {
+  LOCAL_TOOL_NAME,
+  type InstallOnlyToolId,
+  type LocalToolProbe,
+} from "@momo/core/features/hostedAgents/detect";
 import {
   INSTALL_ONLY_STATUS_KEYS,
   INSTALL_ONLY_TOOL_SPECS,
@@ -39,7 +43,7 @@ export function InstallOnlyToolCard({
   const [openFailed, setOpenFailed] = useState(false);
 
   const spec = INSTALL_ONLY_TOOL_SPECS[tool];
-  const name = formatMessage(spec.nameKey);
+  const name = LOCAL_TOOL_NAME[tool];
   const mark = formatMessage(spec.markKey);
   const view = desktop ? installOnlyToolView(probe, scanning) : null;
   const version = toolVersionDisplay(undefined);

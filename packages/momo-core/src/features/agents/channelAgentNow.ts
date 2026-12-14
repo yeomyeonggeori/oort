@@ -1,5 +1,6 @@
+import type { MessageService } from "../../i18n/types";
 import type { AgentRunProgress } from "../../lib/api";
-import { RAIL_WORD, railPhaseOf, type RailPhase } from "./activityRail";
+import { railPhaseOf, railWord, type RailPhase } from "./activityRail";
 import {
   elapsedParts,
   isOpenRunPhase,
@@ -59,6 +60,8 @@ export interface ChannelAgentNow {
 export interface ChannelAgentNowOptions {
   /** 「아직 받지 않았어요」 유예. 생략하면 레일과 같은 기본값(5분). */
   graceMs?: number;
+  /** 국면 낱말을 사전으로 말한다. */
+  formatMessage: MessageService["formatMessage"];
 }
 
 interface Entry {
@@ -83,7 +86,11 @@ function newest(entries: readonly Entry[]): Entry {
   );
 }
 
-function lineOf(bucket: readonly Entry[], nowMs: number): ChannelAgentNow {
+function lineOf(
+  bucket: readonly Entry[],
+  nowMs: number,
+  formatMessage: MessageService["formatMessage"]
+): ChannelAgentNow {
   const merged = mergeAgentWorkingSignals(bucket.map((entry) => entry.signal));
   const state = merged?.state ?? bucket[0]!.signal.state;
   const shown = newest(bucket.filter((entry) => entry.signal.state === state));
@@ -96,7 +103,7 @@ function lineOf(bucket: readonly Entry[], nowMs: number): ChannelAgentNow {
     memberId: shown.run.agentMemberId,
     runId: shown.run.id,
     phase,
-    word: RAIL_WORD[phase],
+    word: railWord(phase, formatMessage),
     ...(stage !== undefined ? { stage } : {}),
     ...(request !== undefined ? { request } : {}),
     ...(elapsed !== undefined ? { elapsed } : {}),
@@ -115,7 +122,7 @@ export function channelAgentNow(
   runs: readonly AgentRunProgress[],
   channelId: string,
   nowMs: number,
-  options: ChannelAgentNowOptions = {}
+  options: ChannelAgentNowOptions
 ): Map<string, ChannelAgentNow> {
   const channel = channelId.toLowerCase();
   const byAgent = new Map<string, Entry[]>();
@@ -131,6 +138,6 @@ export function channelAgentNow(
     else bucket.push({ run, signal });
   }
   const out = new Map<string, ChannelAgentNow>();
-  for (const [key, bucket] of byAgent) out.set(key, lineOf(bucket, nowMs));
+  for (const [key, bucket] of byAgent) out.set(key, lineOf(bucket, nowMs, options.formatMessage));
   return out;
 }

@@ -65,11 +65,37 @@ export interface ServerInboxItem {
   readAtMs: number | null;
 }
 
+export const TEAM_MEMORY_ADMIN_NOTICE_KINDS = [
+  "rollout_required",
+  "teammate_call_enabled",
+] as const;
+export type TeamMemoryAdminNoticeKind = (typeof TEAM_MEMORY_ADMIN_NOTICE_KINDS)[number];
+
+/**
+ * One team-memory administrator notice merged onto the first page of
+ * `GET /v1/workspaces/{ws}/inbox` (`teamMemoryNotices`, #7381). Carries only
+ * the agent name / changed fact — never memory titles, bodies, or counts.
+ */
+export interface TeamMemoryAdminNotice {
+  id: string;
+  kind: TeamMemoryAdminNoticeKind;
+  agentMemberId?: string;
+  actorMemberId?: string;
+  summaryLine: string;
+  createdAtMs: number;
+  readAtMs: number | null;
+}
+
 export interface ServerInboxPage {
   items: ServerInboxItem[];
   nextCursor: string | null;
   /** 보이는 안 읽음 수(서버 상한 1000). 필터와 무관한 전체 수다. */
   unreadCount: number;
+  /**
+   * First page of a full person session only (#7381). Omitted when empty or on
+   * servers predating team-memory admin notices.
+   */
+  teamMemoryNotices?: TeamMemoryAdminNotice[];
 }
 
 export interface InboxItemReadResult {
@@ -163,16 +189,59 @@ export function parseInboxItem(raw: unknown): ServerInboxItem | null {
   };
 }
 
+function teamMemoryNoticeKind(raw: unknown): TeamMemoryAdminNoticeKind | null {
+  return TEAM_MEMORY_ADMIN_NOTICE_KINDS.find((kind) => kind === raw) ?? null;
+}
+
+/** One malformed admin notice is dropped without discarding the inbox page. */
+export function parseTeamMemoryAdminNotice(raw: unknown): TeamMemoryAdminNotice | null {
+  const id = str(raw, "id");
+  const kind = teamMemoryNoticeKind(str(raw, "kind"));
+  const summaryLine = str(raw, "summaryLine");
+  const createdAtMs = parseInboxTimeMs(str(raw, "createdAt"));
+  if (
+    id === undefined ||
+    id.length === 0 ||
+    kind === null ||
+    summaryLine === undefined ||
+    summaryLine.length === 0 ||
+    createdAtMs === null
+  ) {
+    return null;
+  }
+  const agentMemberId = str(raw, "agentMemberId");
+  const actorMemberId = str(raw, "actorMemberId");
+  const readAtRaw = str(raw, "readAt");
+  const readAtMs = parseInboxTimeMs(readAtRaw);
+  return {
+    id,
+    kind,
+    ...(agentMemberId !== undefined && agentMemberId.length > 0 ? { agentMemberId } : {}),
+    ...(actorMemberId !== undefined && actorMemberId.length > 0 ? { actorMemberId } : {}),
+    summaryLine,
+    createdAtMs,
+    readAtMs: readAtRaw === undefined ? null : (readAtMs ?? 0),
+  };
+}
+
 export function parseInboxPage(raw: unknown): ServerInboxPage | null {
   const items = arrayField(raw, "items");
   if (items === null) return null;
   const nextCursor = str(raw, "nextCursor");
+  const rawNotices = arrayField(raw, "teamMemoryNotices");
+  const teamMemoryNotices =
+    rawNotices === null
+      ? []
+      : rawNotices
+          .map(parseTeamMemoryAdminNotice)
+          .filter((notice): notice is TeamMemoryAdminNotice => notice !== null);
   return {
     items: items
       .map(parseInboxItem)
       .filter((item): item is ServerInboxItem => item !== null),
     nextCursor: nextCursor === undefined || nextCursor === "" ? null : nextCursor,
     unreadCount: Math.max(0, num(raw, "unreadCount") ?? 0),
+    ...(teamMemoryNotices.length > 0 ? { teamMemoryNotices } : {}),
   };
 }
 
@@ -256,4 +325,11 @@ export const FOLLOWED_UNREAD_EVENT = "followed_unread.updated";
  */
 export function isFollowedUnreadSignal(data: unknown): boolean {
   return str(record(data), "type") === FOLLOWED_UNREAD_EVENT;
+}
+
+/** Thin realtime signal on `user:read-state#<ADMIN>` for team-memory admin notices (#7381). */
+export const TEAM_MEMORY_ADMIN_NOTIFIED_EVENT = "memory.agent_grant.admin_notified";
+
+export function isTeamMemoryAdminNotifiedSignal(data: unknown): boolean {
+  return str(record(data), "type") === TEAM_MEMORY_ADMIN_NOTIFIED_EVENT;
 }

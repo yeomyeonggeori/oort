@@ -360,6 +360,36 @@ export const catalog: MessageCatalog = {
       "value": "You can connect later from Overview or Models and keys in AI."
     }
   ],
+  "aiHub.command.accountsStatus": [
+    {
+      "type": 0,
+      "value": "Open My AI accounts"
+    }
+  ],
+  "aiHub.command.agentsStatus": [
+    {
+      "type": 0,
+      "value": "Open AI agents"
+    }
+  ],
+  "aiHub.command.agentsTitle": [
+    {
+      "type": 0,
+      "value": "AI agents"
+    }
+  ],
+  "aiHub.command.externalStatus": [
+    {
+      "type": 0,
+      "value": "Open External connections"
+    }
+  ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "Open Team AI key"
+    }
+  ],
   "aiHub.create.audienceOperators": [
     {
       "type": 0,
@@ -1069,7 +1099,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.myAiAccountMeaning": [
     {
       "type": 0,
-      "value": "The Claude Code and Codex subscriptions you signed in to, plus your API keys. Only you use them."
+      "value": "The Claude Code and Codex CLI subscriptions you signed in to, plus your API keys. Only you use them."
     }
   ],
   "aiHub.glossary.myAiAccountTerm": [
@@ -1239,7 +1269,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.webAccountsNotice": [
     {
       "type": 0,
-      "value": "Sign in to Claude Code and Codex in the desktop app. To keep login details out of the browser, you sign in only with the official CLI installed on your Mac."
+      "value": "Sign in to Claude Code and Codex CLI in the desktop app. To keep login details out of the browser, you sign in only with the official CLI installed on your Mac."
     }
   ],
   "aiHub.labels.anyone": [
@@ -2491,7 +2521,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nextLoginNeeded": [
     {
       "type": 0,
-      "value": "To use a Claude Code or Codex subscription, sign in from My tools first."
+      "value": "To use a Claude Code or Codex CLI subscription, sign in from My tools first."
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -2503,7 +2533,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Sign in again to use your Claude Code or Codex subscription."
+      "value": "Sign in again to use your Claude Code or Codex CLI subscription."
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -3170,6 +3200,24 @@ export const catalog: MessageCatalog = {
       "value": "Toggle navigation sidebar"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "Compose and actions"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "Navigation"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "Message rows"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -3232,6 +3280,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Search shortcuts"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -4961,6 +5015,12 @@ export const catalog: MessageCatalog = {
       "value": "This Mac is registered as a work host for another account or workspace."
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "This tool needs a sign-in for your work host. Sign in from the work host's own place."
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,
@@ -5150,7 +5210,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessCommand.envCodexRun": [
     {
       "type": 0,
-      "value": "Run Codex from the same terminal where you entered the value."
+      "value": "Run Codex CLI from the same terminal where you entered the value."
     }
   ],
   "auth.devAccessCommand.environmentCaveat": [
@@ -6072,7 +6132,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessTool.codex": [
     {
       "type": 0,
-      "value": "Codex"
+      "value": "Codex CLI"
     }
   ],
   "auth.devAccessTool.other": [
@@ -7780,7 +7840,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "That isn't a valid workspace name or ID. Leave it empty to connect to the default workspace."
+      "value": "That isn't a valid workspace name or ID."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
@@ -7792,7 +7852,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "The English name set when creating it. "
+      "value": "This is the address name set when creating it (letters, numbers, and hyphens). "
     },
     {
       "type": 1,
@@ -13481,6 +13541,58 @@ export const catalog: MessageCatalog = {
       "value": "Workspace"
     }
   ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "Expired"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Expires in about "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minute"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Expires in about "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " minutes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "Expires in under a minute"
+    }
+  ],
   "cliLogin.failure.approveLead": [
     {
       "type": 0,
@@ -15738,6 +15850,42 @@ export const catalog: MessageCatalog = {
       "value": "Session"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "Status check failed"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "Checking status"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "Disabled"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "Status unavailable"
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 6,
@@ -15808,6 +15956,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Scripted replies only · Connect AI to wake it up"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "Started"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "Status"
     }
   ],
   "directory.lifecycle.cancel": [
@@ -16227,7 +16393,7 @@ export const catalog: MessageCatalog = {
   "directory.liveness.shortWokenNotCollected": [
     {
       "type": 0,
-      "value": "Not picked up"
+      "value": "Woken, no pickup"
     }
   ],
   "directory.liveness.shortWorkWaiting": [
@@ -20582,6 +20748,12 @@ export const catalog: MessageCatalog = {
       "value": "Request to add to channel"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -20598,6 +20770,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Bring in your agent from another service."
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "This channel has guests."
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -20634,6 +20812,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Bring in your agent from another service. Once connected, request to add it to this channel."
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "Channel"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -20884,6 +21068,12 @@ export const catalog: MessageCatalog = {
       "value": "My externally hosted agent"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "There are no channels you can request."
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -20935,6 +21125,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Opening"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "A workspace admin decides."
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " wants to add "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to this channel"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -21170,10 +21393,22 @@ export const catalog: MessageCatalog = {
       "value": "Send request"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "You can’t send this right now."
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "Couldn’t send the request. Check your network and try again."
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "You can’t make this request."
     }
   ],
   "hostedAgents.entry.sent": [
@@ -21215,6 +21450,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Connect my agent · Won’t send a message"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "Approved"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "Cancelled"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "Declined"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "Withdrawn"
     }
   ],
   "hostedAgents.entry.teamAi": [
@@ -23524,7 +23783,7 @@ export const catalog: MessageCatalog = {
   "inbox.feedOutcome.executing": [
     {
       "type": 0,
-      "value": "Running"
+      "value": "Working"
     }
   ],
   "inbox.feedOutcome.expired": [
@@ -23560,7 +23819,7 @@ export const catalog: MessageCatalog = {
   "inbox.feedRun.outcomeSucceeded": [
     {
       "type": 0,
-      "value": "Completed"
+      "value": "Done"
     }
   ],
   "inbox.feedRun.outcomeTimedOut": [
@@ -24221,6 +24480,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "DM"
+    }
+  ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · Requested by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · Requested by a former member"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · Your request"
     }
   ],
   "inbox.source.task": [
@@ -24907,6 +25200,728 @@ export const catalog: MessageCatalog = {
       "value": "View"
     }
   ],
+  "memory.channel.adminOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace admins or channel admins can change this."
+    }
+  ],
+  "memory.channel.exclude": [
+    {
+      "type": 0,
+      "value": "Leave this channel out of summaries"
+    }
+  ],
+  "memory.channel.excludeHint": [
+    {
+      "type": 0,
+      "value": "When on, conversations in this channel aren’t summarized or used for memory."
+    }
+  ],
+  "memory.channel.lead": [
+    {
+      "type": 0,
+      "value": "Choose whether conversations in "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " are used for summaries and memory."
+    }
+  ],
+  "memory.channel.pause": [
+    {
+      "type": 0,
+      "value": "Pause memory for this channel"
+    }
+  ],
+  "memory.channel.pauseHint": [
+    {
+      "type": 0,
+      "value": "While paused, no new summaries are made. Saved summaries stay as they are."
+    }
+  ],
+  "memory.channel.title": [
+    {
+      "type": 0,
+      "value": "Memory settings"
+    }
+  ],
+  "memory.detail.chooseKind": [
+    {
+      "type": 0,
+      "value": "Choose a type"
+    }
+  ],
+  "memory.detail.draftEmpty": [
+    {
+      "type": 0,
+      "value": "Enter some text."
+    }
+  ],
+  "memory.detail.draftTooLong": [
+    {
+      "type": 0,
+      "value": "You can enter up to "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " characters."
+    }
+  ],
+  "memory.detail.draftUnchanged": [
+    {
+      "type": 0,
+      "value": "Nothing has changed."
+    }
+  ],
+  "memory.detail.edit": [
+    {
+      "type": 0,
+      "value": "Edit"
+    }
+  ],
+  "memory.detail.editedBy": [
+    {
+      "type": 0,
+      "value": "Edited by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memory.detail.editedByAt": [
+    {
+      "type": 0,
+      "value": "Edited by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.detail.editNotice": [
+    {
+      "type": 0,
+      "value": "When you edit, the earlier text stays in the history. To remove the content entirely, use Forget."
+    }
+  ],
+  "memory.detail.editRefused": [
+    {
+      "type": 0,
+      "value": "Couldn’t save. Check that something changed and that the text can be saved."
+    }
+  ],
+  "memory.detail.evidenceEmpty": [
+    {
+      "type": 0,
+      "value": "No source messages are linked."
+    }
+  ],
+  "memory.detail.evidenceNote": [
+    {
+      "type": 0,
+      "value": "Select a source to go to the original message."
+    }
+  ],
+  "memory.detail.field": [
+    {
+      "type": 0,
+      "value": "Memory text"
+    }
+  ],
+  "memory.detail.forget": [
+    {
+      "type": 0,
+      "value": "Forget"
+    }
+  ],
+  "memory.detail.forgetDescription": [
+    {
+      "type": 0,
+      "value": "This deletes the memory. Summaries that already exist may still include it until they’re made again."
+    }
+  ],
+  "memory.detail.forgetIrreversible": [
+    {
+      "type": 0,
+      "value": "You can’t undo forgetting a memory."
+    }
+  ],
+  "memory.detail.forgetting": [
+    {
+      "type": 0,
+      "value": "Forgetting"
+    }
+  ],
+  "memory.detail.forgetTitle": [
+    {
+      "type": 0,
+      "value": "Forget this memory?"
+    }
+  ],
+  "memory.detail.forgot": [
+    {
+      "type": 0,
+      "value": "Forgotten."
+    }
+  ],
+  "memory.detail.forgotMany": [
+    {
+      "type": 0,
+      "value": "Forgotten. Deleted "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", including earlier versions."
+    }
+  ],
+  "memory.detail.gone": [
+    {
+      "type": 0,
+      "value": "You may have already forgotten this memory, or you may not have access to it."
+    }
+  ],
+  "memory.detail.guestReadonly": [
+    {
+      "type": 0,
+      "value": "Guests can only read memories. Only members can edit or forget them."
+    }
+  ],
+  "memory.detail.itemGone": [
+    {
+      "type": 0,
+      "value": "This memory doesn’t exist or you can’t access it."
+    }
+  ],
+  "memory.detail.notCurrent": [
+    {
+      "type": 0,
+      "value": "This is a previous version, so you can’t edit or forget it. Use the latest version."
+    }
+  ],
+  "memory.detail.older": [
+    {
+      "type": 0,
+      "value": "View previous version"
+    }
+  ],
+  "memory.detail.openNewer": [
+    {
+      "type": 0,
+      "value": "View latest version"
+    }
+  ],
+  "memory.detail.recorded": [
+    {
+      "type": 0,
+      "value": "Recorded "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " source"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sources"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.detail.saved": [
+    {
+      "type": 0,
+      "value": "Saved. The earlier text stays in the history."
+    }
+  ],
+  "memory.detail.unknownMember": [
+    {
+      "type": 0,
+      "value": "Unknown member"
+    }
+  ],
+  "memory.detail.writeConflict": [
+    {
+      "type": 0,
+      "value": "A newer version was made or this memory was retired in the meantime. The current state has been reloaded."
+    }
+  ],
+  "memory.detail.writeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t finish. Check your connection and try again."
+    }
+  ],
+  "memory.detail.writeForbidden": [
+    {
+      "type": 0,
+      "value": "Guests can’t edit or forget memories."
+    }
+  ],
+  "memory.event.absorbed": [
+    {
+      "type": 0,
+      "value": "Absorbed a similar memory"
+    }
+  ],
+  "memory.event.confirmed": [
+    {
+      "type": 0,
+      "value": "Confirmed by a person"
+    }
+  ],
+  "memory.event.contradicted": [
+    {
+      "type": 0,
+      "value": "Closed because a new decision was made"
+    }
+  ],
+  "memory.event.created": [
+    {
+      "type": 0,
+      "value": "Created"
+    }
+  ],
+  "memory.event.decayed": [
+    {
+      "type": 0,
+      "value": "Cleaned up after going unused"
+    }
+  ],
+  "memory.event.edited": [
+    {
+      "type": 0,
+      "value": "Rewritten"
+    }
+  ],
+  "memory.event.merged": [
+    {
+      "type": 0,
+      "value": "Merged into a similar memory"
+    }
+  ],
+  "memory.event.other": [
+    {
+      "type": 0,
+      "value": "Recorded"
+    }
+  ],
+  "memory.event.retired": [
+    {
+      "type": 0,
+      "value": "No longer used"
+    }
+  ],
+  "memory.event.reverted": [
+    {
+      "type": 0,
+      "value": "Cleanup undone"
+    }
+  ],
+  "memory.event.revertedClose": [
+    {
+      "type": 0,
+      "value": "Closing undone"
+    }
+  ],
+  "memory.event.revertedDecay": [
+    {
+      "type": 0,
+      "value": "Cleanup undone and restored"
+    }
+  ],
+  "memory.event.revertedMerge": [
+    {
+      "type": 0,
+      "value": "Merge undone"
+    }
+  ],
+  "memory.event.served": [
+    {
+      "type": 0,
+      "value": "Included in an agent’s answer"
+    }
+  ],
+  "memory.event.sourceDeleted": [
+    {
+      "type": 0,
+      "value": "Retired because a source message was deleted"
+    }
+  ],
+  "memory.event.sourceEdited": [
+    {
+      "type": 0,
+      "value": "Retired because a source message was edited"
+    }
+  ],
+  "memory.event.superseded": [
+    {
+      "type": 0,
+      "value": "Replaced by a new version"
+    }
+  ],
+  "memory.event.withheld": [
+    {
+      "type": 0,
+      "value": "Not included because of this channel"
+    }
+  ],
+  "memory.evidence.fewer": [
+    {
+      "type": 0,
+      "value": "Show fewer"
+    }
+  ],
+  "memory.evidence.label": [
+    {
+      "type": 0,
+      "value": "Source messages"
+    }
+  ],
+  "memory.evidence.link": [
+    {
+      "type": 0,
+      "value": "Source "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    }
+  ],
+  "memory.evidence.linkLabel": [
+    {
+      "type": 0,
+      "value": "Source "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", go to the original message"
+    }
+  ],
+  "memory.evidence.more": [
+    {
+      "type": 0,
+      "value": "Show "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more source"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more sources"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.history.empty": [
+    {
+      "type": 0,
+      "value": "No history yet."
+    }
+  ],
+  "memory.history.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the history."
+    }
+  ],
+  "memory.history.heading": [
+    {
+      "type": 0,
+      "value": "History"
+    }
+  ],
+  "memory.history.loading": [
+    {
+      "type": 0,
+      "value": "Loading."
+    }
+  ],
+  "memory.missed.behind": [
+    {
+      "type": 0,
+      "value": "The most recent messages aren’t summarized yet."
+    }
+  ],
+  "memory.missed.dismiss": [
+    {
+      "type": 0,
+      "value": "Close summary"
+    }
+  ],
+  "memory.missed.empty": [
+    {
+      "type": 0,
+      "value": "There isn’t enough conversation to summarize yet."
+    }
+  ],
+  "memory.missed.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the summary."
+    }
+  ],
+  "memory.missed.hideOlder": [
+    {
+      "type": 0,
+      "value": "Hide earlier summaries"
+    }
+  ],
+  "memory.missed.loading": [
+    {
+      "type": 0,
+      "value": "Loading the summary"
+    }
+  ],
+  "memory.missed.notYet": [
+    {
+      "type": 0,
+      "value": "The summary isn’t ready yet. It will appear here when it is."
+    }
+  ],
+  "memory.missed.showOlder": [
+    {
+      "type": 0,
+      "value": "Show "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier summary"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier summaries"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.missed.source": [
+    {
+      "type": 0,
+      "value": "Summarized "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.missed.title": [
+    {
+      "type": 0,
+      "value": "While you were away"
+    }
+  ],
+  "memory.missedOff.channelExcluded": [
+    {
+      "type": 0,
+      "value": "This channel is left out of summaries."
+    }
+  ],
+  "memory.missedOff.channelPaused": [
+    {
+      "type": 0,
+      "value": "Summaries for this channel are paused."
+    }
+  ],
+  "memory.missedOff.mePaused": [
+    {
+      "type": 0,
+      "value": "You paused memory, so summaries aren’t shown."
+    }
+  ],
+  "memory.missedOff.workspaceOff": [
+    {
+      "type": 0,
+      "value": "Memory is turned off for this workspace."
+    }
+  ],
+  "memory.missedOff.workspacePaused": [
+    {
+      "type": 0,
+      "value": "Team memory is paused, so no summaries are made."
+    }
+  ],
   "memory.notice.absent": [
     {
       "type": 0,
@@ -25081,6 +26096,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Not configured"
+    }
+  ],
+  "memory.origin.confirmed": [
+    {
+      "type": 0,
+      "value": "Confirmed by a person"
+    }
+  ],
+  "memory.origin.curated": [
+    {
+      "type": 0,
+      "value": "Rewritten by a person"
+    }
+  ],
+  "memory.origin.extracted": [
+    {
+      "type": 0,
+      "value": "Found automatically"
+    }
+  ],
+  "memory.origin.synthesized": [
+    {
+      "type": 0,
+      "value": "Combined from several memories"
+    }
+  ],
+  "memory.proposal.jump": [
+    {
+      "type": 0,
+      "value": "Go to original"
+    }
+  ],
+  "memory.receipt.unavailable": [
+    {
+      "type": 0,
+      "value": "The memories used can’t be opened from this list."
     }
   ],
   "memory.reset.absent": [
@@ -25421,6 +26472,124 @@ export const catalog: MessageCatalog = {
       "value": "RESET"
     }
   ],
+  "memory.revert.action": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "memory.revert.automaticAt": [
+    {
+      "type": 0,
+      "value": "Automatic cleanup · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.revert.busy": [
+    {
+      "type": 0,
+      "value": "Undoing"
+    }
+  ],
+  "memory.revert.conflict": [
+    {
+      "type": 0,
+      "value": "This was already undone or has changed since, so it can’t be undone now. The current state has been reloaded."
+    }
+  ],
+  "memory.revert.consequenceClosed": [
+    {
+      "type": 0,
+      "value": "The closed decision opens again as currently valid. After this, these two won’t be cleaned up automatically again."
+    }
+  ],
+  "memory.revert.consequenceDecayed": [
+    {
+      "type": 0,
+      "value": "The memory that dropped from disuse comes back. It gets a fresh 14 days, and if it still isn’t used after that, it may be cleaned up again."
+    }
+  ],
+  "memory.revert.consequenceMerged": [
+    {
+      "type": 0,
+      "value": "The merged memories show separately again, and the sources moved to the kept one go back. After this, these two won’t be merged automatically again."
+    }
+  ],
+  "memory.revert.done": [
+    {
+      "type": 0,
+      "value": "Undone"
+    }
+  ],
+  "memory.revert.doneClosed": [
+    {
+      "type": 0,
+      "value": "Closing undone. This decision is currently valid again."
+    }
+  ],
+  "memory.revert.doneDecayed": [
+    {
+      "type": 0,
+      "value": "The memory is back."
+    }
+  ],
+  "memory.revert.doneMerged": [
+    {
+      "type": 0,
+      "value": "Merge undone. The two memories show separately again."
+    }
+  ],
+  "memory.revert.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t undo. Check your connection and try again."
+    }
+  ],
+  "memory.revert.forbidden": [
+    {
+      "type": 0,
+      "value": "Guests can’t undo cleanups."
+    }
+  ],
+  "memory.revert.gone": [
+    {
+      "type": 0,
+      "value": "This record doesn’t exist or you can’t access it."
+    }
+  ],
+  "memory.revert.guestReadonly": [
+    {
+      "type": 0,
+      "value": "Guests can only view the cleanup history. Only members can undo cleanups."
+    }
+  ],
+  "memory.revert.historyNote": [
+    {
+      "type": 0,
+      "value": "Cleanups stay on record, and members can undo them."
+    }
+  ],
+  "memory.revert.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline, so you can’t undo this right now."
+    }
+  ],
+  "memory.revert.title": [
+    {
+      "type": 0,
+      "value": "Undo this cleanup?"
+    }
+  ],
+  "memory.revert.unsupported": [
+    {
+      "type": 0,
+      "value": "This kind of record can’t be undone."
+    }
+  ],
   "memory.settings.absent": [
     {
       "type": 0,
@@ -25605,6 +26774,490 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Workspace memory"
+    }
+  ],
+  "memory.timeline.cleanupNote": [
+    {
+      "type": 0,
+      "value": "Overlapping or long-unused memories are cleaned up automatically overnight. Cleanups stay on record, and members can undo them. A cleanup that was already undone or has changed since can’t be undone."
+    }
+  ],
+  "memory.timeline.emptyDetail": [
+    {
+      "type": 0,
+      "value": "When a channel decision is saved as a memory, it shows up here in the order it changed."
+    }
+  ],
+  "memory.timeline.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No decision memories yet."
+    }
+  ],
+  "memory.timeline.from": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "from"
+    }
+  ],
+  "memory.timeline.fromTo": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " to "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    }
+  ],
+  "memory.timeline.fromUntilNow": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " to now"
+    }
+  ],
+  "memory.timeline.group": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    }
+  ],
+  "memory.timeline.interval": [
+    {
+      "type": 1,
+      "value": "interval"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " source"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sources"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.timeline.lead": [
+    {
+      "type": 0,
+      "value": "Shows how channel decisions changed over time. Select a card to see its sources and history."
+    }
+  ],
+  "memory.timeline.linksCapped": [
+    {
+      "type": 0,
+      "value": "There are many decisions, so some links to changed decisions aren’t shown."
+    }
+  ],
+  "memory.timeline.linksError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the change history for some decisions."
+    }
+  ],
+  "memory.timeline.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the decision timeline."
+    }
+  ],
+  "memory.timeline.loadMore": [
+    {
+      "type": 0,
+      "value": "Load more decisions"
+    }
+  ],
+  "memory.timeline.loadMoreNote": [
+    {
+      "type": 0,
+      "value": "Only the decisions loaded so far are shown."
+    }
+  ],
+  "memory.timeline.merged": [
+    {
+      "type": 0,
+      "value": "Merged into a similar memory"
+    }
+  ],
+  "memory.timeline.noSubject": [
+    {
+      "type": 0,
+      "value": "No subject"
+    }
+  ],
+  "memory.timeline.openMergeWinner": [
+    {
+      "type": 0,
+      "value": "View merged memory"
+    }
+  ],
+  "memory.timeline.openReplaced": [
+    {
+      "type": 0,
+      "value": "View the earlier decision this replaced"
+    }
+  ],
+  "memory.timeline.openReplacement": [
+    {
+      "type": 0,
+      "value": "View the new decision"
+    }
+  ],
+  "memory.timeline.orderNote": [
+    {
+      "type": 0,
+      "value": "Oldest decisions are at the top, newest at the bottom."
+    }
+  ],
+  "memory.timeline.replacedBy": [
+    {
+      "type": 0,
+      "value": "Replaced by another decision"
+    }
+  ],
+  "memory.timeline.replacedByOn": [
+    {
+      "type": 0,
+      "value": "Replaced by another decision ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "memory.timeline.replaces": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Replaced "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier decision"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Replaced "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " earlier decisions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "memory.timeline.stateClosed": [
+    {
+      "type": 0,
+      "value": "Period closed"
+    }
+  ],
+  "memory.timeline.stateCurrent": [
+    {
+      "type": 0,
+      "value": "Currently valid"
+    }
+  ],
+  "memory.timeline.stateDecayed": [
+    {
+      "type": 0,
+      "value": "Dropped from disuse"
+    }
+  ],
+  "memory.timeline.stateMerged": [
+    {
+      "type": 0,
+      "value": "Merged into another memory"
+    }
+  ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "Allow"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "Resume"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "Turn off team memory"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "Revoke"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Owner only"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "Teammates too"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "You can resume only while a workspace admin grant is active."
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t complete the request. Try again shortly."
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support per-agent team memory access yet."
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline. Check your connection and try again."
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "Too many requests. Try again shortly."
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "Your session expired. Sign in again and try again."
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "You don’t have permission or this agent couldn’t be found."
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "Pending classification"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "Team"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "External runtime license"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "Owner license"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "Team license"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "Dedicated server"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "External connection"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "Inside server"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "Owner computer"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "Outside server"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "Same server"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "Shared server"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "There are no agents to manage yet."
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "Only agents allowed by a workspace admin can read team memory."
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support per-agent team memory access yet."
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "Owners can turn off team memory reading anytime and can resume only while an admin grant is active."
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "Team memory for my agent"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "If the owner turns on teammate calling, team memories readable by the calling teammate are included too."
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "Team memory access"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "Allowed"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "Not allowed"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Turned off by owner"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "Revoked"
     }
   ],
   "mobile.addMember.addHint": [
@@ -27211,7 +28864,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "Your Claude Code and Codex subscriptions on your Mac, plus your personal API keys. Only for you."
+      "value": "Your Claude Code and Codex CLI subscriptions on your Mac, plus your personal API keys. Only for you."
     }
   ],
   "myTools.header.desktopSubtitle": [
@@ -27340,16 +28993,16 @@ export const catalog: MessageCatalog = {
       "value": "AI hub"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "Checks installation on this computer only. See the official guide for using Gemini CLI with an API key."
+      "value": "Checks installation on this computer only. Login status is not checked."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "Open API key guide"
+      "value": "Open official guide"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -27913,19 +29566,121 @@ export const catalog: MessageCatalog = {
   "myTools.rescan.statusDone": [
     {
       "type": 0,
-      "value": "Checked all four tools again."
+      "value": "Checked "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tool"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tools"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " again."
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "Checked four tools on this computer."
+      "value": "Checked "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tool"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tools"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " on this computer."
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "Checking four tools on this computer."
+      "value": "Checking "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tool"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tools"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " on this computer."
     }
   ],
   "myTools.status.checking": [
@@ -27982,16 +29737,16 @@ export const catalog: MessageCatalog = {
       "value": "Sign in again"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [
@@ -28321,7 +30076,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectCopy.loginAriaCodex": [
     {
       "type": 0,
-      "value": "Codex login command"
+      "value": "Codex CLI login command"
     }
   ],
   "onboarding.aiConnectCopy.loginOpenedStatus": [
@@ -28365,7 +30120,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectEntry.detail": [
     {
       "type": 0,
-      "value": "A personal agent that thinks with your Claude Code or Codex login on this Mac. Only you can call it."
+      "value": "A personal agent that thinks with your Claude Code or Codex CLI login on this Mac. Only you can call it."
     }
   ],
   "onboarding.aiConnectEntry.title": [
@@ -28413,7 +30168,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.claudePaused": [
     {
       "type": 0,
-      "value": "Agents can't be created with Claude Code on this server. You can continue with Codex or an API key."
+      "value": "Agents can't be created with Claude Code on this server. You can continue with Codex CLI or an API key."
     }
   ],
   "onboarding.aiConnectJoin.claudePausedDetail": [
@@ -28437,7 +30192,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectCodex": [
     {
       "type": 0,
-      "value": "Enter this address and connection value into Codex's MCP servers."
+      "value": "Enter this address and connection value into Codex CLI's MCP servers."
     }
   ],
   "onboarding.aiConnectJoin.connectDetailClaude": [
@@ -28449,7 +30204,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectDetailCodex": [
     {
       "type": 0,
-      "value": "Codex joins oort through this connection. The connection value is shown only once, now."
+      "value": "Codex CLI joins oort through this connection. The connection value is shown only once, now."
     }
   ],
   "onboarding.aiConnectJoin.creating": [
@@ -28513,7 +30268,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.waitingCodex": [
     {
       "type": 0,
-      "value": "Waiting for Codex to join oort."
+      "value": "Waiting for Codex CLI to join oort."
     }
   ],
   "onboarding.aiConnectJoin.waitingGrok": [
@@ -28645,7 +30400,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectRow.codexTitle": [
     {
       "type": 0,
-      "value": "Codex · My tool"
+      "value": "Codex CLI · My tool"
     }
   ],
   "onboarding.aiConnectRow.grokDetail": [
@@ -28693,7 +30448,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.desktopOnlyNote": [
     {
       "type": 0,
-      "value": "Connect Claude Code and Codex from this Mac in the desktop app."
+      "value": "Connect Claude Code and Codex CLI from this Mac in the desktop app."
     }
   ],
   "onboarding.aiConnectStage.foundClaude": [
@@ -28705,7 +30460,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.foundCodex": [
     {
       "type": 0,
-      "value": "Found Codex on this Mac."
+      "value": "Found Codex CLI on this Mac."
     }
   ],
   "onboarding.aiConnectStage.grokNotInstalledPill": [
@@ -28741,7 +30496,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.primaryCodex": [
     {
       "type": 0,
-      "value": "Use Codex as my personal agent"
+      "value": "Use Codex CLI as my personal agent"
     }
   ],
   "onboarding.aiConnectStage.primaryGrok": [
@@ -29239,7 +30994,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.actionCodex": [
     {
       "type": 0,
-      "value": "Sign in with Codex"
+      "value": "Sign in with Codex CLI"
     }
   ],
   "onboarding.harnessLogin.checking": [
@@ -30919,7 +32674,7 @@ export const catalog: MessageCatalog = {
   "onboarding.subscriptionRegisterStart.detail": [
     {
       "type": 0,
-      "value": "Lets you call the Claude Code or Codex you're logged into on this Mac with @ in a channel. Only you can call it."
+      "value": "Lets you call the Claude Code or Codex CLI you're logged into on this Mac with @ in a channel. Only you can call it."
     }
   ],
   "onboarding.subscriptionRegisterStart.install": [
@@ -31783,6 +33538,18 @@ export const catalog: MessageCatalog = {
       "value": "Keep Do not disturb on until when?"
     }
   ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "Duration"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "Choose a duration"
+    }
+  ],
   "presence.pauseUntil.invalid": [
     {
       "type": 0,
@@ -31859,6 +33626,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Pause notifications until when?"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "Saving…"
     }
   ],
   "presence.pauseUntil.setAction": [
@@ -38564,10 +40337,52 @@ export const catalog: MessageCatalog = {
       "value": "Animated picture"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "This theme has a sidebar band, so wallpaper appears only along the window edges."
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "The photo looks faint in this theme to keep text readable."
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "Resizing photo…"
+    }
+  ],
   "settings.appearance.wallpaperDescription": [
     {
       "type": 0,
       "value": "Wallpaper appears behind the sidebar and around the window. A translucent layer keeps text readable."
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "Could not save the photo on this device. Check storage space and try again."
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "This photo is still too large after resizing. Please choose another one."
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "Could not read this photo. Please choose another one."
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "Wallpaper"
     }
   ],
   "settings.appearance.wallpaperMediaGroup": [
@@ -38624,16 +40439,124 @@ export const catalog: MessageCatalog = {
       "value": "Turn off motion"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "Wallpaper is hidden in narrow windows. Widen the window to see it."
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "Uses the theme’s own background."
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "Showing the default background because Increase Contrast is on."
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "Showing the default background because the saved photo could not be loaded."
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "Showing the default background because Reduce Transparency is on."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "Wallpaper is unavailable in this theme to keep text readable."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "Showing the default background because this theme’s colors could not be read."
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "My photo"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "Choose another photo or animated picture"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "Choose another photo"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "Choose photo or animated picture"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "Choose photo"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "Built-in"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "Mist"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "Night"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "Pearl"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "Sunset"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "Dawn"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "Forest"
     }
   ],
   "settings.appearance.wallpaperPreview": [
@@ -38646,6 +40569,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "See the selected wallpaper with this theme’s surfaces."
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "Photos are saved only on this device and never uploaded to the server."
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -38706,6 +40635,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Videos and unsupported formats cannot be used as wallpaper. Choose a photo or an animated GIF or WebP."
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "Choosing another wallpaper deletes the saved photo on this device."
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "Reset to default"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "Solid colors"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "Amber"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "Clay"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "Ink"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "Plum"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "Rose"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "Sage"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "Sky"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "Slate"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
@@ -41728,6 +43723,334 @@ export const catalog: MessageCatalog = {
       "value": "Subscription remaining"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "Cancel assigning key for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "Press a key to assign to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Press Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "Press a key"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "Change shortcut for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "No matching shortcuts. Check the name or key and try again."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "Workspace and terminal"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "Keys handled by the app even when focus is in the terminal. They cannot be changed or assigned to other actions."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "Shortcuts for the desktop app workspace and terminal. They do not work in this browser."
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts used in the messenger and desktop workspace. Custom shortcuts are saved only on this device. When focus is inside a terminal, the terminal receives keys first. Changing shortcuts below does not add more keys that pass through the terminal."
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "Keyboard shortcuts used in the messenger. Custom shortcuts are saved only in this browser. Keys handled by the browser (such as new tab or reload) and composer formatting keys (bold, italic) cannot be assigned. Shortcuts marked Desktop only work only in the desktop app."
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "This key is already assigned to this action."
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "Ended key assignment because focus moved. Shortcut unchanged."
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "Canceled key assignment."
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "Changed "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " They cannot be swapped, so press another key."
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Swap them or choose another key."
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 0,
+      "value": "Press with "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": ". Single keys cannot be distinguished from typing."
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " Press another key or Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "Reset all shortcuts to defaults."
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "Reset "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to its default shortcut."
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "Press a key for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Press Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "Swapped shortcuts for "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "Reset"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "Reset all"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "Reset shortcut for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " to default"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "Search shortcuts"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search by name or key"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "On macOS, ⌘B also toggles the sidebar from inside a terminal. Changing this key does not change terminal behavior. On other platforms, Ctrl+B goes to the terminal."
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 0,
+      "value": "Hold "
+    },
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " and press a key. Press Esc to cancel."
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "Customized"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "Desktop only · Fixed"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "Fixed"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "Could not save on this device. Shortcuts will return to defaults when you reopen the app."
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "Swap"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "Shortcuts"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -41750,6 +44073,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "None"
+    }
+  ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "Close pane"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "Next or previous pane"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "Move focus by direction"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "Focus pane by number"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "Open pane list"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "New session"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T works only when focus is in the dock."
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "Go to next needs response"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "Split down"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "Split right"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "Toggle terminal dock"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "Works with the same physical key even during IME input."
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "Toggle fullscreen"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "Expands the dock to fill the main pane."
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "Toggle pane maximize"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "Toggle navigation sidebar"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "Works inside the terminal on macOS only. On other platforms, Ctrl+B goes to the terminal (tmux prefix)."
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "Local terminal"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "Local terminal opens shells and harnesses on this device. Output stays local and is not sent to the server. When focus is in a terminal, only the keys below go to the app; all other keys including Esc go to the terminal."
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "Local terminal is not available in this browser. Local terminal and the shortcuts below work in the oort desktop app."
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "Keys handled by the app in terminal"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "Follow app theme"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "Uses light when the app is light and dark when the app is dark."
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "Dark"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "Default. Always uses a dark background regardless of app theme. Most shell prompts and TUIs expect a dark background."
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Saved only on this device. Pane borders and headers follow the app theme."
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "Terminal theme"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "Light"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "Always uses a light background regardless of app theme. Prompts tuned for dark backgrounds may be harder to read."
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "Could not save on this device. It will return to Dark when you reopen the app."
     }
   ],
   "settings.thisMac.changed": [
@@ -44060,7 +46563,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.awaitingApproval": [
     {
       "type": 0,
-      "value": "Needs approval"
+      "value": "Approval needed"
     }
   ],
   "sidebar.now.claimed": [
@@ -44929,6 +47432,304 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Loading"
+    }
+  ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 0,
+      "value": " is waiting for approval"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 0,
+      "value": " is queued"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 0,
+      "value": " is replying"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is waiting for approval."
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " picked up the work. No report yet."
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " has not picked up the work yet."
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is working."
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent is"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents are"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " waiting for approval."
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is waiting for approval."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent is"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents are"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " queued."
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is queued."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent is"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents are"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " working."
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is working."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "sidebar.workspace.loading": [
@@ -46092,7 +48893,7 @@ export const catalog: MessageCatalog = {
   "timeline.agentCard.turnDone": [
     {
       "type": 0,
-      "value": "Completed"
+      "value": "Done"
     }
   ],
   "timeline.agentCard.turnQueued": [
@@ -46205,6 +49006,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Working agents"
+    }
+  ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "Nothing can be changed from the conversation right now."
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "Change your theme’s other colors, sidebar icons, your background photo and fonts in Settings."
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "See what you can customize"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "Nothing to reset."
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "Reset to default"
     }
   ],
   "timeline.appNotice.egressKnown": [
@@ -49165,7 +51996,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.phaseClaimed": [
     {
       "type": 0,
-      "value": "Claimed"
+      "value": "Picked up"
     }
   ],
   "timeline.memberPanel.phasePaused": [
@@ -50348,6 +53179,48 @@ export const catalog: MessageCatalog = {
       "value": " to approve"
     }
   ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "Cancelled"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "Declined"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "Expired"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "Failed"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "Thinking"
+    }
+  ],
   "timeline.runException.open": [
     {
       "type": 1,
@@ -50362,6 +53235,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Open agent settings"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "Cancelled"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "Signal lost"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "Timed out"
     }
   ],
   "timeline.send.cancel": [
@@ -50706,6 +53609,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Will send when you're back online"
+    }
+  ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "Unavailable conversation"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "Sent places"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 0,
+      "value": "Sent to "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "View message"
     }
   ],
   "timeline.spawnHost.candidateWithReason": [
@@ -51607,6 +54538,124 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 0,
+      "value": "Request for agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " was declined."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 0,
+      "value": "Request for agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " expired."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "'s run failed."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": "'s run ended with "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " didn't pick up the request."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "timeline.typing.many": [
     {
       "type": 1,
@@ -51882,6 +54931,36 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "Ended"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "Quiet"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "Writing reply"
     }
   ],
   "timeline.workPlan.button": [
@@ -52430,7 +55509,7 @@ export const catalog: MessageCatalog = {
   "timeline.workRequest.noPersonalAgent": [
     {
       "type": 0,
-      "value": "No Claude Code or Codex is connected on your Mac yet. Connect one under My tools in AI first."
+      "value": "No Claude Code or Codex CLI is connected on your Mac yet. Connect one under My tools in AI first."
     }
   ],
   "timeline.workRequest.openSheet": [
@@ -52737,6 +55816,1291 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "oort tool"
+    }
+  ],
+  "workItems.activity.doing": [
+    {
+      "type": 0,
+      "value": "Doing now"
+    }
+  ],
+  "workItems.activity.earlier": [
+    {
+      "type": 0,
+      "value": "Earlier"
+    }
+  ],
+  "workItems.activity.elapsedMinutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.activity.finished": [
+    {
+      "type": 0,
+      "value": "Finished"
+    }
+  ],
+  "workItems.activity.promote": [
+    {
+      "type": 0,
+      "value": "Make it a work item"
+    }
+  ],
+  "workItems.activity.thisWeek": [
+    {
+      "type": 0,
+      "value": "This week"
+    }
+  ],
+  "workItems.activity.withoutWorkItem": [
+    {
+      "type": 0,
+      "value": "Runs without a work item"
+    }
+  ],
+  "workItems.activity.yesterday": [
+    {
+      "type": 0,
+      "value": "Yesterday"
+    }
+  ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "Cancelling…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "A cancelled work item can't be reopened."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "Keep it"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "Cancel this work item?"
+    }
+  ],
+  "workItems.card.approvalAsk": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is asking for approval"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.card.approve": [
+    {
+      "type": 0,
+      "value": "Approve"
+    }
+  ],
+  "workItems.card.reject": [
+    {
+      "type": 0,
+      "value": "Decline"
+    }
+  ],
+  "workItems.card.until": [
+    {
+      "type": 0,
+      "value": "Until "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.claim.allow": [
+    {
+      "type": 0,
+      "value": "Allow"
+    }
+  ],
+  "workItems.claim.deny": [
+    {
+      "type": 0,
+      "value": "No"
+    }
+  ],
+  "workItems.claim.detail": [
+    {
+      "type": 0,
+      "value": "If you allow it, I'll read related memory, channel context and code, and show you a draft work plan first."
+    }
+  ],
+  "workItems.claim.question": [
+    {
+      "type": 0,
+      "value": "This work item has no assignee. May I take it on?"
+    }
+  ],
+  "workItems.claim.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is asking"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.create.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "workItems.create.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "Description (optional)"
+    }
+  ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't create the work item."
+    }
+  ],
+  "workItems.create.submit": [
+    {
+      "type": 0,
+      "value": "Create"
+    }
+  ],
+  "workItems.create.title": [
+    {
+      "type": 0,
+      "value": "New work item"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "Title"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "Title"
+    }
+  ],
+  "workItems.detail.crumbLabel": [
+    {
+      "type": 0,
+      "value": "Work item "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Work item not found."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't save the change. Try again."
+    }
+  ],
+  "workItems.dot.approvalRequested": [
+    {
+      "type": 0,
+      "value": "Approval requested"
+    }
+  ],
+  "workItems.dot.inProgress": [
+    {
+      "type": 0,
+      "value": "In progress"
+    }
+  ],
+  "workItems.empty.mine": [
+    {
+      "type": 0,
+      "value": "You have no work items."
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "Your team has no work items."
+    }
+  ],
+  "workItems.error.load": [
+    {
+      "type": 0,
+      "value": "Couldn't load work items."
+    }
+  ],
+  "workItems.error.loadPull": [
+    {
+      "type": 0,
+      "value": "Couldn't load work items. Pull down to try again."
+    }
+  ],
+  "workItems.error.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "Action"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "Question"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "Error"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "Note"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "Answer"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "Thought"
+    }
+  ],
+  "workItems.field.assignee": [
+    {
+      "type": 0,
+      "value": "Assignee"
+    }
+  ],
+  "workItems.field.assigneeNone": [
+    {
+      "type": 0,
+      "value": "Unassigned"
+    }
+  ],
+  "workItems.field.channel": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
+  "workItems.field.createdAt": [
+    {
+      "type": 0,
+      "value": "Created"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "Doing"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "Waiting"
+    }
+  ],
+  "workItems.field.due": [
+    {
+      "type": 0,
+      "value": "Due date"
+    }
+  ],
+  "workItems.field.dueNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "workItems.field.participants": [
+    {
+      "type": 0,
+      "value": "With"
+    }
+  ],
+  "workItems.field.participantsMore": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " more"
+    }
+  ],
+  "workItems.field.participantsNone": [
+    {
+      "type": 0,
+      "value": "No one yet"
+    }
+  ],
+  "workItems.field.request": [
+    {
+      "type": 0,
+      "value": "Request"
+    }
+  ],
+  "workItems.field.status": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "workItems.filter.assignee": [
+    {
+      "type": 0,
+      "value": "Assignee"
+    }
+  ],
+  "workItems.filter.assigneeTeamOnly": [
+    {
+      "type": 0,
+      "value": "Team work only"
+    }
+  ],
+  "workItems.filter.channel": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
+  "workItems.filter.chip": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "workItems.filter.chipChannel": [
+    {
+      "type": 0,
+      "value": "Channel: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.filter.clearAll": [
+    {
+      "type": 0,
+      "value": "Clear all"
+    }
+  ],
+  "workItems.filter.doer": [
+    {
+      "type": 0,
+      "value": "Done by"
+    }
+  ],
+  "workItems.filter.doerAgent": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "workItems.filter.doerPerson": [
+    {
+      "type": 0,
+      "value": "People"
+    }
+  ],
+  "workItems.filter.dot": [
+    {
+      "type": 0,
+      "value": "Indicator"
+    }
+  ],
+  "workItems.filter.due": [
+    {
+      "type": 0,
+      "value": "Due"
+    }
+  ],
+  "workItems.filter.dueOverdue": [
+    {
+      "type": 0,
+      "value": "Overdue"
+    }
+  ],
+  "workItems.filter.dueThisWeek": [
+    {
+      "type": 0,
+      "value": "This week"
+    }
+  ],
+  "workItems.group.done": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "workItems.group.inProgress": [
+    {
+      "type": 0,
+      "value": "In progress"
+    }
+  ],
+  "workItems.group.planned": [
+    {
+      "type": 0,
+      "value": "Planned"
+    }
+  ],
+  "workItems.handoff.assigneeLeft": [
+    {
+      "type": 0,
+      "value": "The assignee left the workspace."
+    }
+  ],
+  "workItems.handoff.setAssignee": [
+    {
+      "type": 0,
+      "value": "Set assignee"
+    }
+  ],
+  "workItems.icon.activityView": [
+    {
+      "type": 0,
+      "value": "Activity view"
+    }
+  ],
+  "workItems.icon.close": [
+    {
+      "type": 0,
+      "value": "Close"
+    }
+  ],
+  "workItems.icon.filter": [
+    {
+      "type": 0,
+      "value": "Filter"
+    }
+  ],
+  "workItems.icon.search": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
+  "workItems.link.confirm": [
+    {
+      "type": 0,
+      "value": "Confirm"
+    }
+  ],
+  "workItems.link.pr": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signal": [
+    {
+      "type": 0,
+      "value": "Signal · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signalMeta": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.linkStatus.ciFailed": [
+    {
+      "type": 0,
+      "value": "CI failed"
+    }
+  ],
+  "workItems.linkStatus.ciPassed": [
+    {
+      "type": 0,
+      "value": "CI passed"
+    }
+  ],
+  "workItems.linkStatus.closed": [
+    {
+      "type": 0,
+      "value": "Closed"
+    }
+  ],
+  "workItems.linkStatus.deployed": [
+    {
+      "type": 0,
+      "value": "Deployed"
+    }
+  ],
+  "workItems.linkStatus.merged": [
+    {
+      "type": 0,
+      "value": "Merged"
+    }
+  ],
+  "workItems.linkStatus.open": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
+  "workItems.linkStatus.reviewWaiting": [
+    {
+      "type": 0,
+      "value": "Awaiting review"
+    }
+  ],
+  "workItems.list.new": [
+    {
+      "type": 0,
+      "value": "New work item"
+    }
+  ],
+  "workItems.log.agentTook": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " took this on."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.claimAllowed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " allowed "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to take this on."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.createdUnassigned": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " added this without an assignee."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.expandIntermediate": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " intermediate step"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " intermediate steps"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.log.leaveNote": [
+    {
+      "type": 0,
+      "value": "Leave a note on this work item"
+    }
+  ],
+  "workItems.log.planRevised": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " revised the plan."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "workItems.log.runFinished": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " finished. Result: "
+    },
+    {
+      "type": 1,
+      "value": "result"
+    }
+  ],
+  "workItems.log.showIntermediate": [
+    {
+      "type": 0,
+      "value": "Show intermediate steps"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "See work items by planned, in progress and done."
+    }
+  ],
+  "workItems.nav.title": [
+    {
+      "type": 0,
+      "value": "Work"
+    }
+  ],
+  "workItems.offline.lastList": [
+    {
+      "type": 0,
+      "value": "You're offline. This is the last list we received."
+    }
+  ],
+  "workItems.offline.writeBlocked": [
+    {
+      "type": 0,
+      "value": "You're offline, so changes can't be made right now."
+    }
+  ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "Available once you're connected"
+    }
+  ],
+  "workItems.origin.agentLink": [
+    {
+      "type": 0,
+      "value": "Link added by an agent"
+    }
+  ],
+  "workItems.origin.agentReport": [
+    {
+      "type": 0,
+      "value": "Agent report"
+    }
+  ],
+  "workItems.origin.github": [
+    {
+      "type": 0,
+      "value": "Per GitHub"
+    }
+  ],
+  "workItems.participants.addTitle": [
+    {
+      "type": 0,
+      "value": "Add people · agents"
+    }
+  ],
+  "workItems.participants.callNotice": [
+    {
+      "type": 0,
+      "value": "A message calling them will be posted in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.participants.ownedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s agent"
+    }
+  ],
+  "workItems.participants.ownedByShort": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s"
+    }
+  ],
+  "workItems.participants.sheetTitle": [
+    {
+      "type": 0,
+      "value": "People · agents"
+    }
+  ],
+  "workItems.participants.teamAgent": [
+    {
+      "type": 0,
+      "value": "Team"
+    }
+  ],
+  "workItems.person.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (left)"
+    }
+  ],
+  "workItems.person.me": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (you)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "Former member"
+    }
+  ],
+  "workItems.picker.channelAgents": [
+    {
+      "type": 0,
+      "value": "Agents in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.picker.channelPeople": [
+    {
+      "type": 0,
+      "value": "People in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.picker.meBadge": [
+    {
+      "type": 0,
+      "value": "You"
+    }
+  ],
+  "workItems.picker.searchPeople": [
+    {
+      "type": 0,
+      "value": "Find people"
+    }
+  ],
+  "workItems.plan.deliverables": [
+    {
+      "type": 0,
+      "value": "Deliverables"
+    }
+  ],
+  "workItems.plan.goal": [
+    {
+      "type": 0,
+      "value": "Goal"
+    }
+  ],
+  "workItems.plan.ifBlocked": [
+    {
+      "type": 0,
+      "value": "If blocked"
+    }
+  ],
+  "workItems.plan.oortToolsOnly": [
+    {
+      "type": 0,
+      "value": "Plan-stage limits apply only to oort tools."
+    }
+  ],
+  "workItems.plan.proceed": [
+    {
+      "type": 0,
+      "value": "Proceed"
+    }
+  ],
+  "workItems.plan.revise": [
+    {
+      "type": 0,
+      "value": "Revise"
+    }
+  ],
+  "workItems.plan.revision": [
+    {
+      "type": 0,
+      "value": "Revision "
+    },
+    {
+      "type": 2,
+      "value": "revision",
+      "style": null
+    }
+  ],
+  "workItems.plan.sourceChannel": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceMemory": [
+    {
+      "type": 0,
+      "value": "Memory · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceRepo": [
+    {
+      "type": 0,
+      "value": "Repository · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.plan.sources": [
+    {
+      "type": 0,
+      "value": "Sources to read"
+    }
+  ],
+  "workItems.plan.steps": [
+    {
+      "type": 0,
+      "value": "Steps"
+    }
+  ],
+  "workItems.plan.stop": [
+    {
+      "type": 0,
+      "value": "Stop"
+    }
+  ],
+  "workItems.plan.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · Draft work plan"
+    }
+  ],
+  "workItems.request.agentOpened": [
+    {
+      "type": 0,
+      "value": "Opened by an agent"
+    }
+  ],
+  "workItems.request.cli": [
+    {
+      "type": 0,
+      "value": "Created from the command line"
+    }
+  ],
+  "workItems.request.onBehalf": [
+    {
+      "type": 0,
+      "value": "Requested by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.request.signal": [
+    {
+      "type": 0,
+      "value": "Started from a signal"
+    }
+  ],
+  "workItems.request.signalAssignee": [
+    {
+      "type": 0,
+      "value": "Assignee "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.row.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "Waiting for approval"
+    }
+  ],
+  "workItems.row.moreAgents": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.row.unassignedAsking": [
+    {
+      "type": 0,
+      "value": "Unassigned · an agent is asking"
+    }
+  ],
+  "workItems.run.paused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "workItems.run.running": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
+  "workItems.run.step": [
+    {
+      "type": 0,
+      "value": "Step "
+    },
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "workItems.run.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.section.activity": [
+    {
+      "type": 0,
+      "value": "Activity"
+    }
+  ],
+  "workItems.section.activityAll": [
+    {
+      "type": 0,
+      "value": "See all activity"
+    }
+  ],
+  "workItems.section.links": [
+    {
+      "type": 0,
+      "value": "Links"
+    }
+  ],
+  "workItems.section.relatedRuns": [
+    {
+      "type": 0,
+      "value": "Related runs"
+    }
+  ],
+  "workItems.section.relatedRunsEmpty": [
+    {
+      "type": 0,
+      "value": "No related runs."
+    }
+  ],
+  "workItems.state.cancelled": [
+    {
+      "type": 0,
+      "value": "Cancelled"
+    }
+  ],
+  "workItems.status.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel work item"
+    }
+  ],
+  "workItems.status.change": [
+    {
+      "type": 0,
+      "value": "Change status"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "Only the assignee or an admin in the home channel can complete or cancel."
+    }
+  ],
+  "workItems.tab.mine": [
+    {
+      "type": 0,
+      "value": "My work"
+    }
+  ],
+  "workItems.tab.team": [
+    {
+      "type": 0,
+      "value": "Team work"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "This work item is already closed."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't make the change. Try again."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "You don't have permission to change this work item."
     }
   ],
   "workspace.add.accountBody": [
@@ -53421,6 +57785,122 @@ export const catalog: MessageCatalog = {
       "value": "changed."
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 0,
+      "value": "Copied the server address for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", no unread messages"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", couldn't check for unread messages"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", checking for unread messages"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mention"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mentions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", unread not checked yet"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", unread messages"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "You'll no longer be a member of this workspace, and it's removed from this device. Messages you sent stay. You'll need an invite to come back."
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 0,
+      "value": "Menu for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -53429,6 +57909,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ", sign-in required"
+    }
+  ],
+  "workspace.rail.signingOutLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", signing out"
+    }
+  ],
+  "workspace.rail.signOutOf": [
+    {
+      "type": 0,
+      "value": "Sign out of "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -53489,6 +57989,12 @@ export const catalog: MessageCatalog = {
       "value": "Dismiss"
     }
   ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "Dismiss the switch error"
+    }
+  ],
   "workspace.switch.failedReauth": [
     {
       "type": 1,
@@ -53535,6 +58041,20 @@ export const catalog: MessageCatalog = {
       "value": "Sign in again"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 0,
+      "value": "Sign in to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " again"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -53551,6 +58071,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Try again"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 0,
+      "value": "Try switching to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " again"
     }
   ],
   "workspace.switch.returnPrevious": [

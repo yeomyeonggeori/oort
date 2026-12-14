@@ -31,7 +31,7 @@
   "aiHub.overview.countPeople": "{count, plural, one {# agente} other {# agentes}}",
   "aiHub.overview.countItems": "{count, plural, one {# elemento} other {# elementos}}",
   "aiHub.overview.nudgeTitle": "Debes iniciar sesión en Mis herramientas.",
-  "aiHub.overview.nudgeDetail": "Vuelve a iniciar sesión para usar tu suscripción de Claude Code o Codex.",
+  "aiHub.overview.nudgeDetail": "Vuelve a iniciar sesión para usar tu suscripción de Claude Code o Codex CLI.",
   "aiHub.overview.nudgeAction": "Abrir Mis herramientas",
   "aiHub.attention.title": "Requiere atención",
   "aiHub.attention.summaryUnsetTitle": "No hay una AI elegida para resúmenes.",

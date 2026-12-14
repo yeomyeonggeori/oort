@@ -1,1 +1,5 @@
-{}
+{
+  "presence.pauseUntil.durationLabel": "Duración",
+  "presence.pauseUntil.durationPlaceholder": "Elige una duración",
+  "presence.pauseUntil.saving": "Guardando…"
+}

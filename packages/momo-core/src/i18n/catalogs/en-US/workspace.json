@@ -107,5 +107,19 @@
   "workspace.switch.reauthAction": "Sign in again",
   "workspace.switch.reauthReplaceBlocked": "Another account is already signed in to this workspace. Sign in with the original account.",
   "workspace.switch.reauthSlotsFull": "This device can hold up to 9 signed-in workspaces.",
-  "workspace.switch.dismiss": "Dismiss"
+  "workspace.switch.dismiss": "Dismiss",
+  "workspace.rail.menuLabel": "Menu for {name}",
+  "workspace.rail.signOutOf": "Sign out of {name}",
+  "workspace.rail.addressCopied": "Copied the server address for {name}",
+  "workspace.rail.signingOutLabel": "{name}, signing out",
+  "workspace.rail.leaveBody": "You'll no longer be a member of this workspace, and it's removed from this device. Messages you sent stay. You'll need an invite to come back.",
+  "workspace.switch.retryLabel": "Try switching to {name} again",
+  "workspace.switch.reauthLabel": "Sign in to {name} again",
+  "workspace.switch.dismissLabel": "Dismiss the switch error",
+  "workspace.rail.idleUnknownLabel": "{name}, unread not checked yet",
+  "workspace.rail.idleLoadingLabel": "{name}, checking for unread messages",
+  "workspace.rail.idleMentionsLabel": "{name}, {count, plural, one {# mention} other {# mentions}}",
+  "workspace.rail.idleUnreadLabel": "{name}, unread messages",
+  "workspace.rail.idleClearLabel": "{name}, no unread messages",
+  "workspace.rail.idleErrorLabel": "{name}, couldn't check for unread messages"
 }

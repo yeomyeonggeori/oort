@@ -1,16 +1,28 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import type { AgentRunPhase, AgentRunProgress } from "../../lib/api";
 import {
-  activityRail,
+  activityRail as rawActivityRail,
   RAIL_WORD,
   RAIL_WORD_RECEIVED,
   RAIL_WORD_WOKEN,
+  type ActivityRailOptions,
 } from "./activityRail";
-import { runPhaseLabel, signalFromProgress } from "./runPhase";
+import { runPhaseLabel as rawRunPhaseLabel, signalFromProgress } from "./runPhase";
 import { RUN_STATUS_CLAIMED, RUN_STATUS_WORKING } from "./runStatusLine";
 import { UNCOLLECTED_AFTER_MS } from "./runWaiting";
 import type { AgentNameLookup, AgentNameParts } from "./turnCopy";
-import type { AgentWorkingSignal } from "./workingSignal";
+import type { AgentWorkingSignal, ServerRunFacts } from "./workingSignal";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const runPhaseLabel = (facts: ServerRunFacts) => rawRunPhaseLabel(facts, ko);
+const activityRail = (
+  turns: readonly AgentWorkingSignal[],
+  nameFor: AgentNameLookup,
+  nowMs: number,
+  options: Omit<ActivityRailOptions, "formatMessage"> = {}
+) => rawActivityRail(turns, nameFor, nowMs, { formatMessage: ko, ...options });
 
 // =============================================================================
 // 입력창 레일의 모델 (#4619 A): 국면별 문구, 합치기, 끝나면 사라짐, 「아직 받지 않았어요」 유예를 넘은 run의 퇴장,

@@ -360,6 +360,36 @@ export const catalog: MessageCatalog = {
       "value": "나중에 하려면 AI 화면의 개요나 「모델과 키」에서 연결할 수 있어요."
     }
   ],
+  "aiHub.command.accountsStatus": [
+    {
+      "type": 0,
+      "value": "내 AI 계정으로 이동"
+    }
+  ],
+  "aiHub.command.agentsStatus": [
+    {
+      "type": 0,
+      "value": "AI 에이전트로 이동"
+    }
+  ],
+  "aiHub.command.agentsTitle": [
+    {
+      "type": 0,
+      "value": "AI 에이전트"
+    }
+  ],
+  "aiHub.command.externalStatus": [
+    {
+      "type": 0,
+      "value": "외부 연결로 이동"
+    }
+  ],
+  "aiHub.command.teamKeysStatus": [
+    {
+      "type": 0,
+      "value": "팀 AI 키로 이동"
+    }
+  ],
   "aiHub.create.audienceOperators": [
     {
       "type": 0,
@@ -964,7 +994,7 @@ export const catalog: MessageCatalog = {
   "aiHub.glossary.myAiAccountMeaning": [
     {
       "type": 0,
-      "value": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요."
+      "value": "내가 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요."
     }
   ],
   "aiHub.glossary.myAiAccountTerm": [
@@ -1134,7 +1164,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hub.webAccountsNotice": [
     {
       "type": 0,
-      "value": "Claude Code·Codex 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요."
+      "value": "Claude Code·Codex CLI 로그인은 데스크탑 앱에서 해요. 로그인 정보가 브라우저로 오지 않도록, 내 맥에 설치한 공식 CLI로만 로그인해요."
     }
   ],
   "aiHub.labels.anyone": [
@@ -2447,7 +2477,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nextLoginNeeded": [
     {
       "type": 0,
-      "value": "Claude Code나 Codex 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요."
+      "value": "Claude Code나 Codex CLI 구독을 쓰려면 먼저 「내 도구」에서 로그인하세요."
     }
   ],
   "aiHub.overview.nudgeAction": [
@@ -2459,7 +2489,7 @@ export const catalog: MessageCatalog = {
   "aiHub.overview.nudgeDetail": [
     {
       "type": 0,
-      "value": "Claude Code나 Codex 구독을 쓰려면 먼저 다시 인증해 주세요."
+      "value": "Claude Code나 Codex CLI 구독을 쓰려면 먼저 다시 인증해 주세요."
     }
   ],
   "aiHub.overview.nudgeTitle": [
@@ -3105,6 +3135,24 @@ export const catalog: MessageCatalog = {
       "value": "탐색 패널 접고 펴기"
     }
   ],
+  "app.shortcutGroup.actions": [
+    {
+      "type": 0,
+      "value": "작성과 동작"
+    }
+  ],
+  "app.shortcutGroup.navigation": [
+    {
+      "type": 0,
+      "value": "탐색"
+    }
+  ],
+  "app.shortcutGroup.rows": [
+    {
+      "type": 0,
+      "value": "메시지 행"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -3146,6 +3194,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "단축키 찾기"
+    }
+  ],
+  "app.shortcutHelp.title": [
+    {
+      "type": 0,
+      "value": "키보드 단축키"
     }
   ],
   "app.shortcutHelp.tooltip": [
@@ -4620,6 +4674,12 @@ export const catalog: MessageCatalog = {
       "value": "이 맥은 다른 계정이나 워크스페이스의 작업 호스트로 등록돼 있어요."
     }
   ],
+  "auth.callReady.toolLogin": [
+    {
+      "type": 0,
+      "value": "이 도구는 실행 자리용 로그인이 필요해요. 실행 자리 전용 자리에서 로그인해 주세요."
+    }
+  ],
   "auth.callReady.toolNotAllowed": [
     {
       "type": 0,
@@ -4801,7 +4861,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessCommand.envCodexRun": [
     {
       "type": 0,
-      "value": "값을 넣은 같은 터미널에서 Codex를 실행해요."
+      "value": "값을 넣은 같은 터미널에서 Codex CLI를 실행해요."
     }
   ],
   "auth.devAccessCommand.environmentCaveat": [
@@ -5519,7 +5579,7 @@ export const catalog: MessageCatalog = {
   "auth.devAccessTool.codex": [
     {
       "type": 0,
-      "value": "Codex"
+      "value": "Codex CLI"
     }
   ],
   "auth.devAccessTool.other": [
@@ -7201,7 +7261,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "워크스페이스 이름 또는 ID 형식이 아니에요. 비워 두면 기본 워크스페이스로 연결해요."
+      "value": "워크스페이스 이름 또는 ID 형식이 아니에요."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
@@ -12142,6 +12202,33 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스"
     }
   ],
+  "cliLogin.expiry.expired": [
+    {
+      "type": 0,
+      "value": "만료됨"
+    }
+  ],
+  "cliLogin.expiry.inMinutes": [
+    {
+      "type": 0,
+      "value": "약 "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분 뒤 만료"
+    }
+  ],
+  "cliLogin.expiry.underMinute": [
+    {
+      "type": 0,
+      "value": "1분 안에 만료"
+    }
+  ],
   "cliLogin.failure.approveLead": [
     {
       "type": 0,
@@ -14171,6 +14258,42 @@ export const catalog: MessageCatalog = {
       "value": "세션"
     }
   ],
+  "directory.agentLifecycle.active": [
+    {
+      "type": 0,
+      "value": "활성"
+    }
+  ],
+  "directory.agentLifecycle.checkFailed": [
+    {
+      "type": 0,
+      "value": "상태 확인 실패"
+    }
+  ],
+  "directory.agentLifecycle.checking": [
+    {
+      "type": 0,
+      "value": "상태 확인 중"
+    }
+  ],
+  "directory.agentLifecycle.disabled": [
+    {
+      "type": 0,
+      "value": "사용 중지"
+    }
+  ],
+  "directory.agentLifecycle.paused": [
+    {
+      "type": 0,
+      "value": "일시정지"
+    }
+  ],
+  "directory.agentLifecycle.unreadable": [
+    {
+      "type": 0,
+      "value": "상태를 볼 수 없음"
+    }
+  ],
   "directory.count.summary": [
     {
       "type": 0,
@@ -14195,6 +14318,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "정해진 말만 해요 · AI를 붙이면 깨어나요"
+    }
+  ],
+  "directory.hubDetail.model": [
+    {
+      "type": 0,
+      "value": "모델"
+    }
+  ],
+  "directory.hubDetail.started": [
+    {
+      "type": 0,
+      "value": "시작"
+    }
+  ],
+  "directory.hubDetail.status": [
+    {
+      "type": 0,
+      "value": "상태"
     }
   ],
   "directory.lifecycle.cancel": [
@@ -18591,6 +18732,12 @@ export const catalog: MessageCatalog = {
       "value": "채널에 추가 요청"
     }
   ],
+  "hostedAgents.entry.agentLabel": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
   "hostedAgents.entry.callers": [
     {
       "type": 0,
@@ -18607,6 +18754,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요."
+    }
+  ],
+  "hostedAgents.entry.cardGuests": [
+    {
+      "type": 0,
+      "value": "게스트가 있는 채널이에요."
     }
   ],
   "hostedAgents.entry.changeOwner": [
@@ -18647,6 +18800,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 곳에서 쓰고 있는 내 에이전트를 데려와요. 연결한 뒤 이 채널에 추가를 요청해요."
+    }
+  ],
+  "hostedAgents.entry.channelGroup": [
+    {
+      "type": 0,
+      "value": "채널"
     }
   ],
   "hostedAgents.entry.channelLead": [
@@ -18923,6 +19082,12 @@ export const catalog: MessageCatalog = {
       "value": "바깥에서 도는 내 에이전트"
     }
   ],
+  "hostedAgents.entry.noChannels": [
+    {
+      "type": 0,
+      "value": "요청할 수 있는 채널이 없어요."
+    }
+  ],
   "hostedAgents.entry.none": [
     {
       "type": 0,
@@ -18983,6 +19148,52 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "여는 중"
+    }
+  ],
+  "hostedAgents.entry.otherDecision": [
+    {
+      "type": 0,
+      "value": "공간 관리자가 결정해요."
+    }
+  ],
+  "hostedAgents.entry.otherHead": [
+    {
+      "type": 1,
+      "value": "requester"
+    },
+    {
+      "type": 0,
+      "value": " 님이 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이 채널에 추가하려고 해요"
     }
   ],
   "hostedAgents.entry.otherOwner": [
@@ -19237,10 +19448,22 @@ export const catalog: MessageCatalog = {
       "value": "요청 보내기"
     }
   ],
+  "hostedAgents.entry.sendConflict": [
+    {
+      "type": 0,
+      "value": "지금은 보낼 수 없어요."
+    }
+  ],
   "hostedAgents.entry.sendFailed": [
     {
       "type": 0,
       "value": "요청을 보내지 못했어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "hostedAgents.entry.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "요청할 수 없어요."
     }
   ],
   "hostedAgents.entry.sent": [
@@ -19291,6 +19514,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 에이전트 연결 · 메시지로 보내지 않아요"
+    }
+  ],
+  "hostedAgents.entry.statusApproved": [
+    {
+      "type": 0,
+      "value": "승인됨"
+    }
+  ],
+  "hostedAgents.entry.statusCancelled": [
+    {
+      "type": 0,
+      "value": "취소됨"
+    }
+  ],
+  "hostedAgents.entry.statusDeclined": [
+    {
+      "type": 0,
+      "value": "거부됨"
+    }
+  ],
+  "hostedAgents.entry.statusWithdrawn": [
+    {
+      "type": 0,
+      "value": "거둠"
     }
   ],
   "hostedAgents.entry.teamAi": [
@@ -21927,6 +22174,44 @@ export const catalog: MessageCatalog = {
       "value": "DM"
     }
   ],
+  "inbox.source.requested": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님 요청"
+    }
+  ],
+  "inbox.source.requestedGone": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 나간 멤버 요청"
+    }
+  ],
+  "inbox.source.requestedSelf": [
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": " · 내 요청"
+    }
+  ],
   "inbox.source.task": [
     {
       "type": 0,
@@ -22575,6 +22860,662 @@ export const catalog: MessageCatalog = {
       "value": "보기 방식"
     }
   ],
+  "memory.channel.adminOnly": [
+    {
+      "type": 0,
+      "value": "워크스페이스 관리자나 채널 관리자만 바꿀 수 있어요."
+    }
+  ],
+  "memory.channel.exclude": [
+    {
+      "type": 0,
+      "value": "이 채널은 요약에서 빼기"
+    }
+  ],
+  "memory.channel.excludeHint": [
+    {
+      "type": 0,
+      "value": "켜면 이 채널의 대화는 요약하지 않고 기억에도 쓰지 않아요."
+    }
+  ],
+  "memory.channel.lead": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 채널의 대화를 요약과 기억에 쓸지 정해요."
+    }
+  ],
+  "memory.channel.pause": [
+    {
+      "type": 0,
+      "value": "이 채널의 기억 잠시 멈추기"
+    }
+  ],
+  "memory.channel.pauseHint": [
+    {
+      "type": 0,
+      "value": "멈춰 두면 새 요약을 만들지 않아요. 저장된 요약은 그대로 남아요."
+    }
+  ],
+  "memory.channel.title": [
+    {
+      "type": 0,
+      "value": "기억 설정"
+    }
+  ],
+  "memory.detail.chooseKind": [
+    {
+      "type": 0,
+      "value": "종류 고르기"
+    }
+  ],
+  "memory.detail.draftEmpty": [
+    {
+      "type": 0,
+      "value": "내용을 적어 주세요."
+    }
+  ],
+  "memory.detail.draftTooLong": [
+    {
+      "type": 2,
+      "value": "max",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "자까지 적을 수 있어요."
+    }
+  ],
+  "memory.detail.draftUnchanged": [
+    {
+      "type": 0,
+      "value": "바뀐 내용이 없어요."
+    }
+  ],
+  "memory.detail.edit": [
+    {
+      "type": 0,
+      "value": "고치기"
+    }
+  ],
+  "memory.detail.editedBy": [
+    {
+      "type": 0,
+      "value": "고친 사람 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memory.detail.editedByAt": [
+    {
+      "type": 0,
+      "value": "고친 사람 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.detail.editNotice": [
+    {
+      "type": 0,
+      "value": "고치면 예전 글은 이력에 남아요. 내용을 아예 없애려면 「잊기」를 써요."
+    }
+  ],
+  "memory.detail.editRefused": [
+    {
+      "type": 0,
+      "value": "저장하지 못했어요. 바뀐 내용이 있는지, 저장할 수 있는 글인지 확인해 주세요."
+    }
+  ],
+  "memory.detail.evidenceEmpty": [
+    {
+      "type": 0,
+      "value": "연결된 근거 메시지가 없어요."
+    }
+  ],
+  "memory.detail.evidenceNote": [
+    {
+      "type": 0,
+      "value": "근거를 누르면 원본 메시지로 이동해요."
+    }
+  ],
+  "memory.detail.field": [
+    {
+      "type": 0,
+      "value": "기억 내용"
+    }
+  ],
+  "memory.detail.forget": [
+    {
+      "type": 0,
+      "value": "잊기"
+    }
+  ],
+  "memory.detail.forgetDescription": [
+    {
+      "type": 0,
+      "value": "이 기억을 지워요. 이미 만들어진 요약에는 다시 만들어질 때까지 남아 있을 수 있어요."
+    }
+  ],
+  "memory.detail.forgetIrreversible": [
+    {
+      "type": 0,
+      "value": "잊은 기억은 되돌릴 수 없어요."
+    }
+  ],
+  "memory.detail.forgetting": [
+    {
+      "type": 0,
+      "value": "잊는 중"
+    }
+  ],
+  "memory.detail.forgetTitle": [
+    {
+      "type": 0,
+      "value": "이 기억을 잊을까요?"
+    }
+  ],
+  "memory.detail.forgot": [
+    {
+      "type": 0,
+      "value": "잊었어요."
+    }
+  ],
+  "memory.detail.forgotMany": [
+    {
+      "type": 0,
+      "value": "잊었어요. 이전 버전까지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개를 지웠어요."
+    }
+  ],
+  "memory.detail.gone": [
+    {
+      "type": 0,
+      "value": "이미 잊었거나, 내가 볼 수 없는 기억일 수 있어요."
+    }
+  ],
+  "memory.detail.guestReadonly": [
+    {
+      "type": 0,
+      "value": "게스트는 기억을 읽을 수만 있어요. 고치거나 잊는 건 멤버만 할 수 있어요."
+    }
+  ],
+  "memory.detail.itemGone": [
+    {
+      "type": 0,
+      "value": "없는 기억이거나 볼 수 없는 기억이에요."
+    }
+  ],
+  "memory.detail.notCurrent": [
+    {
+      "type": 0,
+      "value": "지난 버전이라 고치거나 잊을 수 없어요. 최신 버전에서 해 주세요."
+    }
+  ],
+  "memory.detail.older": [
+    {
+      "type": 0,
+      "value": "이전 버전 보기"
+    }
+  ],
+  "memory.detail.openNewer": [
+    {
+      "type": 0,
+      "value": "최신 버전 보기"
+    }
+  ],
+  "memory.detail.recorded": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "에 기록했어요 · 근거 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "memory.detail.saved": [
+    {
+      "type": 0,
+      "value": "고쳤어요. 예전 글은 이력에 남았어요."
+    }
+  ],
+  "memory.detail.unknownMember": [
+    {
+      "type": 0,
+      "value": "알 수 없는 멤버"
+    }
+  ],
+  "memory.detail.writeConflict": [
+    {
+      "type": 0,
+      "value": "그 사이 새 버전이 생겼거나 내려간 기억이에요. 지금 상태를 다시 불러왔어요."
+    }
+  ],
+  "memory.detail.writeFailed": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "memory.detail.writeForbidden": [
+    {
+      "type": 0,
+      "value": "게스트는 기억을 고치거나 잊을 수 없어요."
+    }
+  ],
+  "memory.event.absorbed": [
+    {
+      "type": 0,
+      "value": "비슷한 기억을 합쳐 받았어요"
+    }
+  ],
+  "memory.event.confirmed": [
+    {
+      "type": 0,
+      "value": "사람이 확인했어요"
+    }
+  ],
+  "memory.event.contradicted": [
+    {
+      "type": 0,
+      "value": "새 결정이 나와서 유효 기간이 닫혔어요"
+    }
+  ],
+  "memory.event.created": [
+    {
+      "type": 0,
+      "value": "만들어졌어요"
+    }
+  ],
+  "memory.event.decayed": [
+    {
+      "type": 0,
+      "value": "오래 쓰지 않아서 정리됐어요"
+    }
+  ],
+  "memory.event.edited": [
+    {
+      "type": 0,
+      "value": "고쳐 썼어요"
+    }
+  ],
+  "memory.event.merged": [
+    {
+      "type": 0,
+      "value": "비슷한 기억과 합쳐졌어요"
+    }
+  ],
+  "memory.event.other": [
+    {
+      "type": 0,
+      "value": "기록이 남았어요"
+    }
+  ],
+  "memory.event.retired": [
+    {
+      "type": 0,
+      "value": "더 이상 쓰지 않아요"
+    }
+  ],
+  "memory.event.reverted": [
+    {
+      "type": 0,
+      "value": "정리를 되돌렸어요"
+    }
+  ],
+  "memory.event.revertedClose": [
+    {
+      "type": 0,
+      "value": "유효 기간 닫기를 되돌렸어요"
+    }
+  ],
+  "memory.event.revertedDecay": [
+    {
+      "type": 0,
+      "value": "정리를 되돌려 다시 살렸어요"
+    }
+  ],
+  "memory.event.revertedMerge": [
+    {
+      "type": 0,
+      "value": "합치기를 되돌렸어요"
+    }
+  ],
+  "memory.event.served": [
+    {
+      "type": 0,
+      "value": "에이전트 답에 실렸어요"
+    }
+  ],
+  "memory.event.sourceDeleted": [
+    {
+      "type": 0,
+      "value": "근거 메시지가 지워져서 내렸어요"
+    }
+  ],
+  "memory.event.sourceEdited": [
+    {
+      "type": 0,
+      "value": "근거 메시지가 고쳐져서 내렸어요"
+    }
+  ],
+  "memory.event.superseded": [
+    {
+      "type": 0,
+      "value": "새 버전으로 바뀌었어요"
+    }
+  ],
+  "memory.event.withheld": [
+    {
+      "type": 0,
+      "value": "이 채널이라 싣지 않았어요"
+    }
+  ],
+  "memory.evidence.fewer": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "memory.evidence.label": [
+    {
+      "type": 0,
+      "value": "근거 메시지"
+    }
+  ],
+  "memory.evidence.link": [
+    {
+      "type": 0,
+      "value": "근거 "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    }
+  ],
+  "memory.evidence.linkLabel": [
+    {
+      "type": 0,
+      "value": "근거 "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", 원본 메시지로 이동"
+    }
+  ],
+  "memory.evidence.more": [
+    {
+      "type": 0,
+      "value": "근거 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개 더 보기"
+    }
+  ],
+  "memory.history.empty": [
+    {
+      "type": 0,
+      "value": "남은 기록이 없어요."
+    }
+  ],
+  "memory.history.error": [
+    {
+      "type": 0,
+      "value": "이력을 불러오지 못했어요."
+    }
+  ],
+  "memory.history.heading": [
+    {
+      "type": 0,
+      "value": "이력"
+    }
+  ],
+  "memory.history.loading": [
+    {
+      "type": 0,
+      "value": "불러오고 있어요."
+    }
+  ],
+  "memory.missed.behind": [
+    {
+      "type": 0,
+      "value": "가장 최근 대화는 아직 요약하지 못했어요."
+    }
+  ],
+  "memory.missed.dismiss": [
+    {
+      "type": 0,
+      "value": "요약 닫기"
+    }
+  ],
+  "memory.missed.empty": [
+    {
+      "type": 0,
+      "value": "요약할 만큼 쌓인 대화가 아직 없어요."
+    }
+  ],
+  "memory.missed.error": [
+    {
+      "type": 0,
+      "value": "요약을 불러오지 못했어요."
+    }
+  ],
+  "memory.missed.hideOlder": [
+    {
+      "type": 0,
+      "value": "이전 요약 접기"
+    }
+  ],
+  "memory.missed.loading": [
+    {
+      "type": 0,
+      "value": "요약을 불러오고 있어요"
+    }
+  ],
+  "memory.missed.notYet": [
+    {
+      "type": 0,
+      "value": "아직 요약을 만들지 못했어요. 만들어지면 여기에 보여 줄게요."
+    }
+  ],
+  "memory.missed.showOlder": [
+    {
+      "type": 0,
+      "value": "이전 요약 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개 보기"
+    }
+  ],
+  "memory.missed.source": [
+    {
+      "type": 0,
+      "value": "대화 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개를 요약했어요"
+    }
+  ],
+  "memory.missed.title": [
+    {
+      "type": 0,
+      "value": "안 읽은 동안"
+    }
+  ],
+  "memory.missedOff.channelExcluded": [
+    {
+      "type": 0,
+      "value": "이 채널은 요약에서 빠져 있어요."
+    }
+  ],
+  "memory.missedOff.channelPaused": [
+    {
+      "type": 0,
+      "value": "이 채널의 요약이 잠시 멈춰 있어요."
+    }
+  ],
+  "memory.missedOff.mePaused": [
+    {
+      "type": 0,
+      "value": "내 기억 일시정지가 켜져 있어서 요약을 보여 주지 않아요."
+    }
+  ],
+  "memory.missedOff.workspaceOff": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스는 기억 기능을 꺼 두었어요."
+    }
+  ],
+  "memory.missedOff.workspacePaused": [
+    {
+      "type": 0,
+      "value": "팀 기억이 잠시 멈춰 있어서 요약을 만들지 않아요."
+    }
+  ],
   "memory.notice.absent": [
     {
       "type": 0,
@@ -22749,6 +23690,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "정해지지 않았어요"
+    }
+  ],
+  "memory.origin.confirmed": [
+    {
+      "type": 0,
+      "value": "사람이 확인했어요"
+    }
+  ],
+  "memory.origin.curated": [
+    {
+      "type": 0,
+      "value": "사람이 고쳐 썼어요"
+    }
+  ],
+  "memory.origin.extracted": [
+    {
+      "type": 0,
+      "value": "자동으로 찾았어요"
+    }
+  ],
+  "memory.origin.synthesized": [
+    {
+      "type": 0,
+      "value": "여러 기억을 합쳐 만들었어요"
+    }
+  ],
+  "memory.proposal.jump": [
+    {
+      "type": 0,
+      "value": "원본으로 이동"
+    }
+  ],
+  "memory.receipt.unavailable": [
+    {
+      "type": 0,
+      "value": "참고한 기억을 이 목록에서 열 수 없어요."
     }
   ],
   "memory.reset.absent": [
@@ -23005,6 +23982,124 @@ export const catalog: MessageCatalog = {
       "value": "초기화"
     }
   ],
+  "memory.revert.action": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "memory.revert.automaticAt": [
+    {
+      "type": 0,
+      "value": "자동 정리 · "
+    },
+    {
+      "type": 1,
+      "value": "at"
+    }
+  ],
+  "memory.revert.busy": [
+    {
+      "type": 0,
+      "value": "되돌리는 중"
+    }
+  ],
+  "memory.revert.conflict": [
+    {
+      "type": 0,
+      "value": "이미 되돌렸거나 그 사이 상태가 바뀌어서 지금은 되돌릴 수 없어요. 지금 상태를 다시 불러왔어요."
+    }
+  ],
+  "memory.revert.consequenceClosed": [
+    {
+      "type": 0,
+      "value": "닫힌 결정을 다시 지금 유효한 결정으로 열어요. 되돌린 뒤에는 이 둘을 자동으로 다시 정리하지 않아요."
+    }
+  ],
+  "memory.revert.consequenceDecayed": [
+    {
+      "type": 0,
+      "value": "오래 쓰지 않아 내려간 기억을 다시 살려요. 살아난 기억은 14일을 새로 얻고, 그 뒤에도 쓰이지 않으면 다시 정리될 수 있어요."
+    }
+  ],
+  "memory.revert.consequenceMerged": [
+    {
+      "type": 0,
+      "value": "합쳐진 기억을 다시 따로 보이게 해요. 이긴 쪽에 옮겨 둔 근거도 원래대로 돌려요. 되돌린 뒤에는 이 둘을 자동으로 다시 합치지 않아요."
+    }
+  ],
+  "memory.revert.done": [
+    {
+      "type": 0,
+      "value": "되돌렸어요"
+    }
+  ],
+  "memory.revert.doneClosed": [
+    {
+      "type": 0,
+      "value": "닫힌 기간을 되돌렸어요. 이 결정이 다시 지금 유효해요."
+    }
+  ],
+  "memory.revert.doneDecayed": [
+    {
+      "type": 0,
+      "value": "내려간 기억을 다시 살렸어요."
+    }
+  ],
+  "memory.revert.doneMerged": [
+    {
+      "type": 0,
+      "value": "합치기를 되돌렸어요. 두 기억이 다시 따로 보여요."
+    }
+  ],
+  "memory.revert.failed": [
+    {
+      "type": 0,
+      "value": "되돌리지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "memory.revert.forbidden": [
+    {
+      "type": 0,
+      "value": "게스트는 정리를 되돌릴 수 없어요."
+    }
+  ],
+  "memory.revert.gone": [
+    {
+      "type": 0,
+      "value": "없는 기록이거나 볼 수 없는 기록이에요."
+    }
+  ],
+  "memory.revert.guestReadonly": [
+    {
+      "type": 0,
+      "value": "게스트는 정리 이력을 볼 수만 있어요. 되돌리는 건 멤버만 할 수 있어요."
+    }
+  ],
+  "memory.revert.historyNote": [
+    {
+      "type": 0,
+      "value": "정리한 기록은 남고, 멤버는 되돌릴 수 있어요."
+    }
+  ],
+  "memory.revert.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어서 지금은 되돌릴 수 없어요."
+    }
+  ],
+  "memory.revert.title": [
+    {
+      "type": 0,
+      "value": "이 정리를 되돌릴까요?"
+    }
+  ],
+  "memory.revert.unsupported": [
+    {
+      "type": 0,
+      "value": "이 기록은 되돌릴 수 없는 종류예요."
+    }
+  ],
   "memory.settings.absent": [
     {
       "type": 0,
@@ -23189,6 +24284,466 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 기억"
+    }
+  ],
+  "memory.timeline.cleanupNote": [
+    {
+      "type": 0,
+      "value": "겹치거나 오래 쓰지 않은 기억은 밤사이 자동으로 정리해요. 정리한 기록은 남고, 멤버는 되돌릴 수 있어요. 이미 되돌렸거나 그 사이 상태가 바뀐 정리는 되돌릴 수 없어요."
+    }
+  ],
+  "memory.timeline.emptyDetail": [
+    {
+      "type": 0,
+      "value": "채널에서 결정이 기억으로 남으면 바뀐 순서대로 여기에 쌓여요."
+    }
+  ],
+  "memory.timeline.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 결정 기억이 없어요."
+    }
+  ],
+  "memory.timeline.from": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": "부터"
+    }
+  ],
+  "memory.timeline.fromTo": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " ~ "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    }
+  ],
+  "memory.timeline.fromUntilNow": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": "부터 지금까지"
+    }
+  ],
+  "memory.timeline.group": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    }
+  ],
+  "memory.timeline.interval": [
+    {
+      "type": 1,
+      "value": "interval"
+    },
+    {
+      "type": 0,
+      "value": " · 근거 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "memory.timeline.lead": [
+    {
+      "type": 0,
+      "value": "채널의 결정이 시간에 따라 어떻게 바뀌었는지 보여 줘요. 카드를 누르면 근거와 이력이 열려요."
+    }
+  ],
+  "memory.timeline.linksCapped": [
+    {
+      "type": 0,
+      "value": "결정이 많아서 일부는 바뀐 결정 링크를 그리지 않았어요."
+    }
+  ],
+  "memory.timeline.linksError": [
+    {
+      "type": 0,
+      "value": "일부 결정의 변경 기록을 불러오지 못했어요."
+    }
+  ],
+  "memory.timeline.loadError": [
+    {
+      "type": 0,
+      "value": "결정 타임라인을 불러오지 못했어요."
+    }
+  ],
+  "memory.timeline.loadMore": [
+    {
+      "type": 0,
+      "value": "결정 더 불러오기"
+    }
+  ],
+  "memory.timeline.loadMoreNote": [
+    {
+      "type": 0,
+      "value": "지금까지 불러온 결정만 그렸어요."
+    }
+  ],
+  "memory.timeline.merged": [
+    {
+      "type": 0,
+      "value": "비슷한 기억에 합쳐졌어요"
+    }
+  ],
+  "memory.timeline.noSubject": [
+    {
+      "type": 0,
+      "value": "주제 없음"
+    }
+  ],
+  "memory.timeline.openMergeWinner": [
+    {
+      "type": 0,
+      "value": "합쳐진 기억 보기"
+    }
+  ],
+  "memory.timeline.openReplaced": [
+    {
+      "type": 0,
+      "value": "이 결정이 바꾼 이전 결정 보기"
+    }
+  ],
+  "memory.timeline.openReplacement": [
+    {
+      "type": 0,
+      "value": "바뀐 결정 보기"
+    }
+  ],
+  "memory.timeline.orderNote": [
+    {
+      "type": 0,
+      "value": "오래된 결정이 위, 최근 결정이 아래예요."
+    }
+  ],
+  "memory.timeline.replacedBy": [
+    {
+      "type": 0,
+      "value": "다른 결정으로 바뀌었어요"
+    }
+  ],
+  "memory.timeline.replacedByOn": [
+    {
+      "type": 0,
+      "value": "다른 결정으로 바뀌었어요 ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "memory.timeline.replaces": [
+    {
+      "type": 0,
+      "value": "이전 결정 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": {
+        "type": 0,
+        "tokens": [
+          {
+            "stem": "group-off",
+            "options": []
+          }
+        ],
+        "parsedOptions": {
+          "useGrouping": false
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "개를 바꿨어요"
+    }
+  ],
+  "memory.timeline.stateClosed": [
+    {
+      "type": 0,
+      "value": "기간이 닫혔어요"
+    }
+  ],
+  "memory.timeline.stateCurrent": [
+    {
+      "type": 0,
+      "value": "지금 유효해요"
+    }
+  ],
+  "memory.timeline.stateDecayed": [
+    {
+      "type": 0,
+      "value": "오래 쓰지 않아 내려갔어요"
+    }
+  ],
+  "memory.timeline.stateMerged": [
+    {
+      "type": 0,
+      "value": "다른 기억에 합쳐졌어요"
+    }
+  ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "허용"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "다시 받기"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "팀 기억 끄기"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "회수"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "주인만"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "팀원도"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "공간 관리자의 허용이 남아 있을 때만 다시 받을 수 있어요."
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 에이전트별 팀 기억 허용을 지원하지 않아요."
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 있어요. 연결을 확인한 뒤 다시 시도해 주세요."
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요."
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "권한이 없거나 찾을 수 없는 대상이에요."
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "분류 확인 전"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "개인"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "팀"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "외부 실행 이용권"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "주인 이용권"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "팀 이용권"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "전용 서버"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "바깥 연결"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "서버 안"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "주인 컴퓨터"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "서버 밖"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "같은 서버"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "공용 서버"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "허용할 에이전트가 아직 없어요."
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "공간 관리자가 허용한 에이전트만 팀 기억을 읽어요."
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 에이전트별 팀 기억 허용을 지원하지 않아요."
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "주인은 언제든 팀 기억 읽기를 끌 수 있고, 관리자 허용이 남아 있을 때만 다시 받을 수 있어요."
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "내 에이전트 팀 기억"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "주인이 팀원 호출을 켜면 부른 팀원이 읽을 수 있는 팀 기억이 함께 전달돼요."
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "팀 기억 허용"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "허용됨"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "허용 안 됨"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "주인이 끔"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "회수됨"
     }
   ],
   "mobile.addMember.addHint": [
@@ -24791,7 +26346,7 @@ export const catalog: MessageCatalog = {
   "myTools.header.cardMeaning": [
     {
       "type": 0,
-      "value": "내 맥에 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요."
+      "value": "내 맥에 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요."
     }
   ],
   "myTools.header.desktopSubtitle": [
@@ -24920,16 +26475,16 @@ export const catalog: MessageCatalog = {
       "value": "AI 허브"
     }
   ],
-  "myTools.installOnly.geminiDetail": [
+  "myTools.installOnly.antigravityDetail": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 설치 여부만 확인해요. Gemini CLI는 API 키로 쓰는 공식 안내를 참고해 주세요."
+      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
     }
   ],
-  "myTools.installOnly.geminiGuide": [
+  "myTools.installOnly.antigravityGuide": [
     {
       "type": 0,
-      "value": "API 키 공식 안내 보기"
+      "value": "공식 안내 보기"
     }
   ],
   "myTools.installOnly.grokDetail": [
@@ -25493,19 +27048,46 @@ export const catalog: MessageCatalog = {
   "myTools.rescan.statusDone": [
     {
       "type": 0,
-      "value": "도구 네 가지를 다시 확인했어요."
+      "value": "도구 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지를 다시 확인했어요."
     }
   ],
   "myTools.rescan.statusReady": [
     {
       "type": 0,
-      "value": "이 컴퓨터에서 도구 네 가지를 확인했어요."
+      "value": "이 컴퓨터에서 도구 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지를 확인했어요."
     }
   ],
   "myTools.rescan.statusScanning": [
     {
       "type": 0,
-      "value": "이 컴퓨터의 도구 네 가지를 확인하고 있어요."
+      "value": "이 컴퓨터의 도구 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "가지를 확인하고 있어요."
     }
   ],
   "myTools.status.checking": [
@@ -25562,16 +27144,16 @@ export const catalog: MessageCatalog = {
       "value": "다시 인증"
     }
   ],
-  "myTools.tool.geminiMark": [
+  "myTools.tool.antigravityMark": [
     {
       "type": 0,
-      "value": "Ge"
+      "value": "A"
     }
   ],
-  "myTools.tool.geminiName": [
+  "myTools.tool.antigravityName": [
     {
       "type": 0,
-      "value": "Gemini CLI"
+      "value": "Antigravity"
     }
   ],
   "myTools.tool.grokMark": [
@@ -25859,7 +27441,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectCopy.loginAriaCodex": [
     {
       "type": 0,
-      "value": "Codex 로그인 명령"
+      "value": "Codex CLI 로그인 명령"
     }
   ],
   "onboarding.aiConnectCopy.loginOpenedStatus": [
@@ -25903,7 +27485,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectEntry.detail": [
     {
       "type": 0,
-      "value": "이 맥의 Claude Code·Codex 로그인으로 생각하는 개인 에이전트예요. 나만 부를 수 있어요."
+      "value": "이 맥의 Claude Code·Codex CLI 로그인으로 생각하는 개인 에이전트예요. 나만 부를 수 있어요."
     }
   ],
   "onboarding.aiConnectEntry.title": [
@@ -25951,7 +27533,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.claudePaused": [
     {
       "type": 0,
-      "value": "이 서버에서는 Claude Code로 에이전트를 만들 수 없어요. Codex나 API 키로는 이어갈 수 있어요."
+      "value": "이 서버에서는 Claude Code로 에이전트를 만들 수 없어요. Codex CLI나 API 키로는 이어갈 수 있어요."
     }
   ],
   "onboarding.aiConnectJoin.claudePausedDetail": [
@@ -25975,7 +27557,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectCodex": [
     {
       "type": 0,
-      "value": "Codex의 MCP 서버에 이 주소와 연결 값을 넣어 주세요."
+      "value": "Codex CLI의 MCP 서버에 이 주소와 연결 값을 넣어 주세요."
     }
   ],
   "onboarding.aiConnectJoin.connectDetailClaude": [
@@ -25987,7 +27569,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.connectDetailCodex": [
     {
       "type": 0,
-      "value": "Codex가 이 연결로 oort에 들어와요. 연결 값은 지금 한 번만 보여요."
+      "value": "Codex CLI가 이 연결로 oort에 들어와요. 연결 값은 지금 한 번만 보여요."
     }
   ],
   "onboarding.aiConnectJoin.creating": [
@@ -26061,7 +27643,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectJoin.waitingCodex": [
     {
       "type": 0,
-      "value": "Codex가 oort에 들어오기를 기다리고 있어요."
+      "value": "Codex CLI가 oort에 들어오기를 기다리고 있어요."
     }
   ],
   "onboarding.aiConnectJoin.waitingGrok": [
@@ -26193,7 +27775,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectRow.codexTitle": [
     {
       "type": 0,
-      "value": "Codex · 내 도구"
+      "value": "Codex CLI · 내 도구"
     }
   ],
   "onboarding.aiConnectRow.grokDetail": [
@@ -26241,7 +27823,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.desktopOnlyNote": [
     {
       "type": 0,
-      "value": "데스크탑 앱에서 이 맥의 Claude Code·Codex를 붙일 수 있어요."
+      "value": "데스크탑 앱에서 이 맥의 Claude Code·Codex CLI를 붙일 수 있어요."
     }
   ],
   "onboarding.aiConnectStage.foundClaude": [
@@ -26253,7 +27835,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.foundCodex": [
     {
       "type": 0,
-      "value": "이 맥에서 Codex를 찾았어요."
+      "value": "이 맥에서 Codex CLI를 찾았어요."
     }
   ],
   "onboarding.aiConnectStage.grokNotInstalledPill": [
@@ -26289,7 +27871,7 @@ export const catalog: MessageCatalog = {
   "onboarding.aiConnectStage.primaryCodex": [
     {
       "type": 0,
-      "value": "Codex를 개인 에이전트로"
+      "value": "Codex CLI를 개인 에이전트로"
     }
   ],
   "onboarding.aiConnectStage.primaryGrok": [
@@ -26779,7 +28361,7 @@ export const catalog: MessageCatalog = {
   "onboarding.harnessLogin.actionCodex": [
     {
       "type": 0,
-      "value": "Codex로 로그인"
+      "value": "Codex CLI로 로그인"
     }
   ],
   "onboarding.harnessLogin.checking": [
@@ -28548,7 +30130,7 @@ export const catalog: MessageCatalog = {
   "onboarding.subscriptionRegisterStart.detail": [
     {
       "type": 0,
-      "value": "이 맥에서 로그인한 Claude Code나 Codex를 채널에서 @로 부를 수 있게 해요. 나만 부를 수 있어요."
+      "value": "이 맥에서 로그인한 Claude Code나 Codex CLI를 채널에서 @로 부를 수 있게 해요. 나만 부를 수 있어요."
     }
   ],
   "onboarding.subscriptionRegisterStart.install": [
@@ -29429,6 +31011,18 @@ export const catalog: MessageCatalog = {
       "value": "방해 금지를 언제까지 켤까요?"
     }
   ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "기한"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "기한을 고르세요"
+    }
+  ],
   "presence.pauseUntil.invalid": [
     {
       "type": 0,
@@ -29505,6 +31099,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "알림을 언제까지 멈출까요?"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "저장 중…"
     }
   ],
   "presence.pauseUntil.setAction": [
@@ -35856,10 +37456,52 @@ export const catalog: MessageCatalog = {
       "value": "움직이는 그림"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "이 테마는 사이드바에 띠가 있어서 배경화면이 창 가장자리에만 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 사진이 많이 흐려져요."
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "사진을 줄이고 있어요"
+    }
+  ],
   "settings.appearance.wallpaperDescription": [
     {
       "type": 0,
       "value": "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "사진을 이 기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "이 사진은 줄여도 너무 커요. 다른 사진을 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "이 사진을 읽지 못했어요. 다른 사진을 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "배경화면"
     }
   ],
   "settings.appearance.wallpaperMediaGroup": [
@@ -35916,16 +37558,124 @@ export const catalog: MessageCatalog = {
       "value": "움직임 끄기"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "창이 좁아서 지금은 배경화면이 보이지 않아요. 넓은 창에서는 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "테마의 바닥 그대로예요."
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "시스템 설정이 대비를 높이고 있어서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "저장한 사진을 불러오지 못해서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "시스템 설정이 투명 효과를 끄고 있어서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 배경화면을 쓸 수 없어요."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "이 테마의 색을 읽지 못해서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "내 사진"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "다른 사진 · 움직이는 그림 고르기"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "다른 사진 고르기"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "사진 · 움직이는 그림 고르기"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "사진 고르기"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "기본 제공"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "안개"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "밤"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "진주"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "노을"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "새벽"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "숲"
     }
   ],
   "settings.appearance.wallpaperPreview": [
@@ -35938,6 +37688,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "고른 그림에 이 테마의 면을 얹은 모습이에요."
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "사진은 이 기기에만 저장되고 서버로는 올라가지 않아요."
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -35998,6 +37754,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "영상이나 지원하지 않는 형식은 배경으로 쓸 수 없어요. 사진이나 움직이는 GIF · WebP를 골라 주세요."
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "다른 배경을 고르면 이 기기에 저장한 사진은 지워져요."
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "기본으로"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "단색"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "호박"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "점토"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "먹"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "자두"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "장미"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "세이지"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "하늘"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "석판"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
@@ -38856,6 +40678,334 @@ export const catalog: MessageCatalog = {
       "value": "구독 잔여량"
     }
   ],
+  "settings.shortcuts.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.shortcuts.cancelAriaLabel": [
+    {
+      "type": 0,
+      "value": "취소, 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 키 지정"
+    }
+  ],
+  "settings.shortcuts.captureAriaLabel": [
+    {
+      "type": 0,
+      "value": "키를 누르세요. 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」에 지정해요. Esc로 취소해요."
+    }
+  ],
+  "settings.shortcuts.capturePrompt": [
+    {
+      "type": 0,
+      "value": "키를 누르세요"
+    }
+  ],
+  "settings.shortcuts.change": [
+    {
+      "type": 0,
+      "value": "변경"
+    }
+  ],
+  "settings.shortcuts.changeAriaLabel": [
+    {
+      "type": 0,
+      "value": "변경, 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 단축키"
+    }
+  ],
+  "settings.shortcuts.empty": [
+    {
+      "type": 0,
+      "value": "일치하는 단축키가 없어요. 이름이나 키를 다시 확인해 주세요."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminal": [
+    {
+      "type": 0,
+      "value": "작업 공간과 터미널"
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescDesktop": [
+    {
+      "type": 0,
+      "value": "터미널에 포커스가 있어도 앱이 받는 키예요. 바꿀 수 없고, 같은 키를 다른 항목에 지정할 수도 없어요."
+    }
+  ],
+  "settings.shortcuts.groupWorkspaceTerminalDescWeb": [
+    {
+      "type": 0,
+      "value": "데스크탑 앱의 작업 공간과 터미널에서 쓰는 키예요. 이 브라우저에서는 동작하지 않아요."
+    }
+  ],
+  "settings.shortcuts.introDesktop": [
+    {
+      "type": 0,
+      "value": "메신저 안에서 쓰는 단축키와 데스크탑의 작업 공간 키예요. 바꾼 키는 이 기기에만 저장돼요. 터미널에 포커스가 있으면 터미널이 키를 먼저 가져요. 아래 키를 바꿔도 터미널로 넘어가는 키가 늘지 않아요."
+    }
+  ],
+  "settings.shortcuts.introWeb": [
+    {
+      "type": 0,
+      "value": "메신저 안에서 쓰는 단축키예요. 바꾼 키는 이 브라우저에만 저장돼요. 브라우저가 먼저 받는 키(새 탭, 새로고침 등)와 입력 칸의 서식 키(굵게, 기울임)는 지정할 수 없어요. 「데스크탑 전용」 표시가 있는 키는 데스크탑 앱에서만 동작해요."
+    }
+  ],
+  "settings.shortcuts.liveAlreadyAssigned": [
+    {
+      "type": 0,
+      "value": "이미 이 항목에 지정된 키예요."
+    }
+  ],
+  "settings.shortcuts.liveBlurCancelled": [
+    {
+      "type": 0,
+      "value": "포커스를 옮겨 키 지정을 끝냈어요. 키는 그대로예요."
+    }
+  ],
+  "settings.shortcuts.liveCancelled": [
+    {
+      "type": 0,
+      "value": "키 지정을 취소했어요."
+    }
+  ],
+  "settings.shortcuts.liveChanged": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 키를 "
+    },
+    {
+      "type": 1,
+      "value": "key"
+    },
+    {
+      "type": 0,
+      "value": "(으)로 바꿨어요."
+    }
+  ],
+  "settings.shortcuts.liveConflictNoSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 서로 바꿀 수도 없으니 다른 키를 누르세요."
+    }
+  ],
+  "settings.shortcuts.liveConflictSwap": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 서로 바꾸거나 다른 키를 고르세요."
+    }
+  ],
+  "settings.shortcuts.liveModifierRequired": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " 키와 함께 누르세요. 글자만 누르면 입력과 구분되지 않아요."
+    }
+  ],
+  "settings.shortcuts.liveRejectedRetry": [
+    {
+      "type": 1,
+      "value": "message"
+    },
+    {
+      "type": 0,
+      "value": " 다른 키를 누르거나 Esc로 취소하세요."
+    }
+  ],
+  "settings.shortcuts.liveResetAll": [
+    {
+      "type": 0,
+      "value": "모든 단축키를 기본 키로 되돌렸어요."
+    }
+  ],
+  "settings.shortcuts.liveResetOne": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 키를 기본 키로 되돌렸어요."
+    }
+  ],
+  "settings.shortcuts.liveStartCapture": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」에 지정할 키를 누르세요. Esc로 취소해요."
+    }
+  ],
+  "settings.shortcuts.liveSwapped": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "」과 「"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": "」의 키를 서로 바꿨어요."
+    }
+  ],
+  "settings.shortcuts.reset": [
+    {
+      "type": 0,
+      "value": "초기화"
+    }
+  ],
+  "settings.shortcuts.resetAll": [
+    {
+      "type": 0,
+      "value": "모두 초기화"
+    }
+  ],
+  "settings.shortcuts.resetAriaLabel": [
+    {
+      "type": 0,
+      "value": "초기화, 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 단축키를 기본 키로"
+    }
+  ],
+  "settings.shortcuts.searchLabel": [
+    {
+      "type": 0,
+      "value": "단축키 검색"
+    }
+  ],
+  "settings.shortcuts.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "이름이나 키로 검색"
+    }
+  ],
+  "settings.shortcuts.sidebarTerminalNote": [
+    {
+      "type": 0,
+      "value": "macOS에서는 터미널 안에서도 ⌘B로 접혀요. 이 키를 바꿔도 터미널 안의 동작은 그대로예요. 다른 플랫폼의 Ctrl+B는 터미널이 받아요."
+    }
+  ],
+  "settings.shortcuts.statusCapturing": [
+    {
+      "type": 1,
+      "value": "modifier"
+    },
+    {
+      "type": 0,
+      "value": " 키를 누른 채 키를 누르세요. Esc로 취소해요."
+    }
+  ],
+  "settings.shortcuts.statusCustomized": [
+    {
+      "type": 0,
+      "value": "변경됨"
+    }
+  ],
+  "settings.shortcuts.statusDefault": [
+    {
+      "type": 0,
+      "value": "기본 키"
+    }
+  ],
+  "settings.shortcuts.statusDesktopOnlyFixed": [
+    {
+      "type": 0,
+      "value": "데스크탑 전용 · 고정"
+    }
+  ],
+  "settings.shortcuts.statusFixed": [
+    {
+      "type": 0,
+      "value": "고정"
+    }
+  ],
+  "settings.shortcuts.storageFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 기본 키로 돌아가요."
+    }
+  ],
+  "settings.shortcuts.swap": [
+    {
+      "type": 0,
+      "value": "서로 바꾸기"
+    }
+  ],
+  "settings.shortcuts.title": [
+    {
+      "type": 0,
+      "value": "단축키"
+    }
+  ],
   "settings.sidebarColor.hint": [
     {
       "type": 0,
@@ -38878,6 +41028,186 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "없음"
+    }
+  ],
+  "settings.terminal.bindingClose": [
+    {
+      "type": 0,
+      "value": "칸 닫기"
+    }
+  ],
+  "settings.terminal.bindingFocusCycle": [
+    {
+      "type": 0,
+      "value": "다음 또는 이전 칸"
+    }
+  ],
+  "settings.terminal.bindingFocusDirection": [
+    {
+      "type": 0,
+      "value": "방향으로 칸 이동"
+    }
+  ],
+  "settings.terminal.bindingFocusIndex": [
+    {
+      "type": 0,
+      "value": "번호로 칸 이동"
+    }
+  ],
+  "settings.terminal.bindingJumpPalette": [
+    {
+      "type": 0,
+      "value": "칸 목록 열기"
+    }
+  ],
+  "settings.terminal.bindingNewSession": [
+    {
+      "type": 0,
+      "value": "새 세션"
+    }
+  ],
+  "settings.terminal.bindingNewSessionNote": [
+    {
+      "type": 0,
+      "value": "⌘T는 도크에 포커스가 있을 때만 돼요."
+    }
+  ],
+  "settings.terminal.bindingNextWaiting": [
+    {
+      "type": 0,
+      "value": "다음 「응답 필요」로"
+    }
+  ],
+  "settings.terminal.bindingSplitDown": [
+    {
+      "type": 0,
+      "value": "아래로 분할"
+    }
+  ],
+  "settings.terminal.bindingSplitRight": [
+    {
+      "type": 0,
+      "value": "오른쪽으로 분할"
+    }
+  ],
+  "settings.terminal.bindingToggleDock": [
+    {
+      "type": 0,
+      "value": "터미널 도크 열고 닫기"
+    }
+  ],
+  "settings.terminal.bindingToggleDockNote": [
+    {
+      "type": 0,
+      "value": "한글 입력 중에도 같은 자판으로 돼요."
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreen": [
+    {
+      "type": 0,
+      "value": "전체 화면 켜고 끄기"
+    }
+  ],
+  "settings.terminal.bindingToggleFullscreenNote": [
+    {
+      "type": 0,
+      "value": "도크를 본문 판 전체로 키워요."
+    }
+  ],
+  "settings.terminal.bindingToggleMaximize": [
+    {
+      "type": 0,
+      "value": "칸 최대화 켜고 끄기"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebar": [
+    {
+      "type": 0,
+      "value": "탐색 패널(목록 열) 접고 펴기"
+    }
+  ],
+  "settings.terminal.bindingToggleSidebarNote": [
+    {
+      "type": 0,
+      "value": "macOS에서만 터미널 안에서도 돼요. 다른 플랫폼의 Ctrl+B는 터미널(tmux prefix)이 가져요."
+    }
+  ],
+  "settings.terminal.sectionTitle": [
+    {
+      "type": 0,
+      "value": "로컬 터미널"
+    }
+  ],
+  "settings.terminal.shortcutsDescDesktop": [
+    {
+      "type": 0,
+      "value": "로컬 터미널은 이 기기에서 셸과 하네스를 열어요. 출력은 이 기기에만 있고 서버에 기록하지 않아요. 터미널에 포커스가 있으면 아래 표의 키만 앱이 받고, 나머지 키는 Esc를 포함해 모두 터미널로 가요."
+    }
+  ],
+  "settings.terminal.shortcutsDescWeb": [
+    {
+      "type": 0,
+      "value": "이 브라우저에는 로컬 터미널이 없어요. 로컬 터미널과 아래 단축키는 oort 데스크탑 앱에서 써요."
+    }
+  ],
+  "settings.terminal.shortcutsTitle": [
+    {
+      "type": 0,
+      "value": "터미널에서 앱이 받는 키"
+    }
+  ],
+  "settings.terminal.themeApp": [
+    {
+      "type": 0,
+      "value": "앱 테마 따르기"
+    }
+  ],
+  "settings.terminal.themeAppDetail": [
+    {
+      "type": 0,
+      "value": "앱이 라이트면 밝게, 다크면 어둡게 그려요."
+    }
+  ],
+  "settings.terminal.themeDark": [
+    {
+      "type": 0,
+      "value": "어둡게"
+    }
+  ],
+  "settings.terminal.themeDarkDetail": [
+    {
+      "type": 0,
+      "value": "기본이에요. 앱 테마와 상관없이 어두운 바탕에 그려요. 셸 프롬프트와 TUI 대부분이 이 바탕을 전제로 색을 골라요."
+    }
+  ],
+  "settings.terminal.themeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "이 기기에만 저장돼요. 칸 테두리와 머리 줄은 앱 테마를 따라요."
+    }
+  ],
+  "settings.terminal.themeLabel": [
+    {
+      "type": 0,
+      "value": "터미널 색"
+    }
+  ],
+  "settings.terminal.themeLight": [
+    {
+      "type": 0,
+      "value": "밝게"
+    }
+  ],
+  "settings.terminal.themeLightDetail": [
+    {
+      "type": 0,
+      "value": "앱 테마와 상관없이 밝은 바탕에 그려요. 어두운 바탕을 전제로 한 프롬프트는 덜 읽힐 수 있어요."
+    }
+  ],
+  "settings.terminal.themeStorageFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 어둡게로 돌아가요."
     }
   ],
   "settings.thisMac.changed": [
@@ -41790,6 +44120,285 @@ export const catalog: MessageCatalog = {
       "value": "불러오는 중이에요"
     }
   ],
+  "sidebar.turn.activityApprovalSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 승인을 기다립니다"
+    }
+  ],
+  "sidebar.turn.activityQueuedSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 대기 중"
+    }
+  ],
+  "sidebar.turn.activityRespondingSuffix": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 답하는 중"
+    }
+  ],
+  "sidebar.turn.hubApproval": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 승인을 기다려요."
+    }
+  ],
+  "sidebar.turn.hubClaimed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 일을 가져갔어요. 아직 보고는 없어요."
+    }
+  ],
+  "sidebar.turn.hubQueued": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 일을 아직 가져가지 않았어요."
+    }
+  ],
+  "sidebar.turn.hubWorking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 작업 중이에요."
+    }
+  ],
+  "sidebar.turn.staleAccessible": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "stale"
+    }
+  ],
+  "sidebar.turn.summaryApprovalMany": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 승인을 기다립니다."
+    }
+  ],
+  "sidebar.turn.summaryApprovalOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 승인을 기다립니다."
+    }
+  ],
+  "sidebar.turn.summaryQueuedMany": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 대기 중입니다."
+    }
+  ],
+  "sidebar.turn.summaryQueuedOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 대기 중입니다."
+    }
+  ],
+  "sidebar.turn.summaryWorkingMany": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명이 작업 중입니다."
+    }
+  ],
+  "sidebar.turn.summaryWorkingOne": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 작업 중입니다."
+    }
+  ],
   "sidebar.workspace.loading": [
     {
       "type": 0,
@@ -42987,6 +45596,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "일하는 에이전트"
+    }
+  ],
+  "timeline.appearanceCard.guideEmpty": [
+    {
+      "type": 0,
+      "value": "지금은 대화에서 바꿀 수 있는 항목이 없어요."
+    }
+  ],
+  "timeline.appearanceCard.guideFooter": [
+    {
+      "type": 0,
+      "value": "내 테마의 다른 색 · 사이드바 아이콘 · 내 사진 배경 · 글꼴은 설정에서 바꿔요."
+    }
+  ],
+  "timeline.appearanceCard.guideTitle": [
+    {
+      "type": 0,
+      "value": "꾸밀 수 있는 것 보기"
+    }
+  ],
+  "timeline.appearanceCard.resetEmpty": [
+    {
+      "type": 0,
+      "value": "되돌릴 것이 없어요."
+    }
+  ],
+  "timeline.appearanceCard.resetTitle": [
+    {
+      "type": 0,
+      "value": "기본으로 되돌리기"
     }
   ],
   "timeline.appNotice.egressKnown": [
@@ -46782,6 +49421,48 @@ export const catalog: MessageCatalog = {
       "value": " 님의 승인을 기다려요"
     }
   ],
+  "timeline.requestWord.cancelled": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "timeline.requestWord.declined": [
+    {
+      "type": 0,
+      "value": "거부"
+    }
+  ],
+  "timeline.requestWord.done": [
+    {
+      "type": 0,
+      "value": "끝"
+    }
+  ],
+  "timeline.requestWord.executing": [
+    {
+      "type": 0,
+      "value": "실행 중"
+    }
+  ],
+  "timeline.requestWord.expired": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "timeline.requestWord.failed": [
+    {
+      "type": 0,
+      "value": "실패"
+    }
+  ],
+  "timeline.requestWord.thinking": [
+    {
+      "type": 0,
+      "value": "생각 중"
+    }
+  ],
   "timeline.runException.open": [
     {
       "type": 1,
@@ -46796,6 +49477,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트 설정 열기"
+    }
+  ],
+  "timeline.runPhase.cancelled": [
+    {
+      "type": 0,
+      "value": "취소됨"
+    }
+  ],
+  "timeline.runPhase.pausedCompact": [
+    {
+      "type": 0,
+      "value": "일시정지"
+    }
+  ],
+  "timeline.runPhase.signalLost": [
+    {
+      "type": 0,
+      "value": "신호 소실"
+    }
+  ],
+  "timeline.runPhase.succeeded": [
+    {
+      "type": 0,
+      "value": "완료"
+    }
+  ],
+  "timeline.runPhase.timedOut": [
+    {
+      "type": 0,
+      "value": "시간 초과"
     }
   ],
   "timeline.send.cancel": [
@@ -47019,6 +49730,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "연결되면 보낼게요"
+    }
+  ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "볼 수 없는 대화"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "보낸 곳"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 보냈어요"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "글 보기"
     }
   ],
   "timeline.spawnHost.candidateWithReason": [
@@ -47771,6 +50510,83 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "timeline.triggerChip.labelDeclined": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 요청이 거부됐어요."
+    }
+  ],
+  "timeline.triggerChip.labelExpired": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 요청이 만료됐어요."
+    }
+  ],
+  "timeline.triggerChip.labelFailed": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 실행이 실패했어요."
+    }
+  ],
+  "timeline.triggerChip.labelTimedOut": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트의 실행이 "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "로 끝났어요."
+    }
+  ],
+  "timeline.triggerChip.labelUncollected": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " 에이전트가 요청을 가져가지 않았어요."
+    }
+  ],
+  "timeline.triggerChip.whoOthers": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
   "timeline.typing.many": [
     {
       "type": 1,
@@ -48021,6 +50837,36 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.workLog.ended": [
+    {
+      "type": 0,
+      "value": "종료"
+    }
+  ],
+  "timeline.workLog.inProgress": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "timeline.workLog.paused": [
+    {
+      "type": 0,
+      "value": "멈춤"
+    }
+  ],
+  "timeline.workLog.quiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "timeline.workLog.streaming": [
+    {
+      "type": 0,
+      "value": "답을 쓰는 중"
     }
   ],
   "timeline.workPlan.button": [
@@ -48523,7 +51369,7 @@ export const catalog: MessageCatalog = {
   "timeline.workRequest.noPersonalAgent": [
     {
       "type": 0,
-      "value": "내 맥에 연결한 Claude Code·Codex가 아직 없어요. AI의 내 도구에서 먼저 연결해 주세요."
+      "value": "내 맥에 연결한 Claude Code·Codex CLI가 아직 없어요. AI의 내 도구에서 먼저 연결해 주세요."
     }
   ],
   "timeline.workRequest.openSheet": [
@@ -48809,6 +51655,1309 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "oort 도구"
+    }
+  ],
+  "workItems.activity.doing": [
+    {
+      "type": 0,
+      "value": "하는 중"
+    }
+  ],
+  "workItems.activity.earlier": [
+    {
+      "type": 0,
+      "value": "그 전"
+    }
+  ],
+  "workItems.activity.elapsedMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분"
+    }
+  ],
+  "workItems.activity.finished": [
+    {
+      "type": 0,
+      "value": "끝남"
+    }
+  ],
+  "workItems.activity.promote": [
+    {
+      "type": 0,
+      "value": "업무로 올리기"
+    }
+  ],
+  "workItems.activity.thisWeek": [
+    {
+      "type": 0,
+      "value": "이번 주"
+    }
+  ],
+  "workItems.activity.withoutWorkItem": [
+    {
+      "type": 0,
+      "value": "업무 없는 작업"
+    }
+  ],
+  "workItems.activity.yesterday": [
+    {
+      "type": 0,
+      "value": "어제"
+    }
+  ],
+  "workItems.cancelConfirm.busy": [
+    {
+      "type": 0,
+      "value": "취소 중…"
+    }
+  ],
+  "workItems.cancelConfirm.description": [
+    {
+      "type": 0,
+      "value": "취소한 업무는 다시 열 수 없어요."
+    }
+  ],
+  "workItems.cancelConfirm.keep": [
+    {
+      "type": 0,
+      "value": "그대로 두기"
+    }
+  ],
+  "workItems.cancelConfirm.title": [
+    {
+      "type": 0,
+      "value": "이 업무를 취소할까요?"
+    }
+  ],
+  "workItems.card.approvalAsk": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 승인을 요청해요"
+    }
+  ],
+  "workItems.card.approve": [
+    {
+      "type": 0,
+      "value": "승인"
+    }
+  ],
+  "workItems.card.reject": [
+    {
+      "type": 0,
+      "value": "거절"
+    }
+  ],
+  "workItems.card.until": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
+  "workItems.claim.allow": [
+    {
+      "type": 0,
+      "value": "허락"
+    }
+  ],
+  "workItems.claim.deny": [
+    {
+      "type": 0,
+      "value": "아니요"
+    }
+  ],
+  "workItems.claim.detail": [
+    {
+      "type": 0,
+      "value": "허락하시면 관련 기억 · 채널 맥락 · 코드를 읽고 작업 계획 초안부터 보여 드릴게요."
+    }
+  ],
+  "workItems.claim.question": [
+    {
+      "type": 0,
+      "value": "담당이 없는 업무예요. 제가 맡아도 될까요?"
+    }
+  ],
+  "workItems.claim.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 물어요"
+    }
+  ],
+  "workItems.create.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "workItems.create.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "설명 (안 써도 돼요)"
+    }
+  ],
+  "workItems.create.failed": [
+    {
+      "type": 0,
+      "value": "업무를 만들지 못했어요."
+    }
+  ],
+  "workItems.create.submit": [
+    {
+      "type": 0,
+      "value": "만들기"
+    }
+  ],
+  "workItems.create.title": [
+    {
+      "type": 0,
+      "value": "새 업무"
+    }
+  ],
+  "workItems.create.titleField": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
+  "workItems.create.titleLabel": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
+  "workItems.detail.crumbLabel": [
+    {
+      "type": 0,
+      "value": "업무 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "workItems.detail.notFound": [
+    {
+      "type": 0,
+      "value": "업무를 찾을 수 없어요."
+    }
+  ],
+  "workItems.detail.saveFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "workItems.dot.approvalRequested": [
+    {
+      "type": 0,
+      "value": "승인 요청"
+    }
+  ],
+  "workItems.dot.inProgress": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "workItems.empty.mine": [
+    {
+      "type": 0,
+      "value": "맡은 업무가 없어요."
+    }
+  ],
+  "workItems.empty.team": [
+    {
+      "type": 0,
+      "value": "팀 업무가 없어요."
+    }
+  ],
+  "workItems.error.load": [
+    {
+      "type": 0,
+      "value": "업무를 불러오지 못했어요."
+    }
+  ],
+  "workItems.error.loadPull": [
+    {
+      "type": 0,
+      "value": "업무를 불러오지 못했어요. 당겨서 다시 받아요."
+    }
+  ],
+  "workItems.error.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "workItems.event.action": [
+    {
+      "type": 0,
+      "value": "행동"
+    }
+  ],
+  "workItems.event.elicitation": [
+    {
+      "type": 0,
+      "value": "질문"
+    }
+  ],
+  "workItems.event.error": [
+    {
+      "type": 0,
+      "value": "오류"
+    }
+  ],
+  "workItems.event.prompt": [
+    {
+      "type": 0,
+      "value": "사람의 말"
+    }
+  ],
+  "workItems.event.response": [
+    {
+      "type": 0,
+      "value": "답"
+    }
+  ],
+  "workItems.event.thought": [
+    {
+      "type": 0,
+      "value": "생각"
+    }
+  ],
+  "workItems.field.assignee": [
+    {
+      "type": 0,
+      "value": "담당"
+    }
+  ],
+  "workItems.field.assigneeNone": [
+    {
+      "type": 0,
+      "value": "담당 없음"
+    }
+  ],
+  "workItems.field.channel": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
+  "workItems.field.createdAt": [
+    {
+      "type": 0,
+      "value": "만든 때"
+    }
+  ],
+  "workItems.field.doer": [
+    {
+      "type": 0,
+      "value": "진행"
+    }
+  ],
+  "workItems.field.doerNone": [
+    {
+      "type": 0,
+      "value": "대기 중"
+    }
+  ],
+  "workItems.field.due": [
+    {
+      "type": 0,
+      "value": "기한"
+    }
+  ],
+  "workItems.field.dueNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "workItems.field.participants": [
+    {
+      "type": 0,
+      "value": "함께"
+    }
+  ],
+  "workItems.field.participantsMore": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.field.participantsNone": [
+    {
+      "type": 0,
+      "value": "아직 없어요"
+    }
+  ],
+  "workItems.field.request": [
+    {
+      "type": 0,
+      "value": "요청"
+    }
+  ],
+  "workItems.field.status": [
+    {
+      "type": 0,
+      "value": "상태"
+    }
+  ],
+  "workItems.filter.assignee": [
+    {
+      "type": 0,
+      "value": "담당"
+    }
+  ],
+  "workItems.filter.assigneeTeamOnly": [
+    {
+      "type": 0,
+      "value": "팀 작업에서만"
+    }
+  ],
+  "workItems.filter.channel": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
+  "workItems.filter.chip": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "workItems.filter.chipChannel": [
+    {
+      "type": 0,
+      "value": "채널: #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workItems.filter.clearAll": [
+    {
+      "type": 0,
+      "value": "모두 지우기"
+    }
+  ],
+  "workItems.filter.doer": [
+    {
+      "type": 0,
+      "value": "하는 쪽"
+    }
+  ],
+  "workItems.filter.doerAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "workItems.filter.doerPerson": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
+  "workItems.filter.dot": [
+    {
+      "type": 0,
+      "value": "점"
+    }
+  ],
+  "workItems.filter.due": [
+    {
+      "type": 0,
+      "value": "기한"
+    }
+  ],
+  "workItems.filter.dueOverdue": [
+    {
+      "type": 0,
+      "value": "지남"
+    }
+  ],
+  "workItems.filter.dueThisWeek": [
+    {
+      "type": 0,
+      "value": "이번 주"
+    }
+  ],
+  "workItems.group.done": [
+    {
+      "type": 0,
+      "value": "완료"
+    }
+  ],
+  "workItems.group.inProgress": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "workItems.group.planned": [
+    {
+      "type": 0,
+      "value": "예정"
+    }
+  ],
+  "workItems.handoff.assigneeLeft": [
+    {
+      "type": 0,
+      "value": "담당자가 공간을 떠났어요."
+    }
+  ],
+  "workItems.handoff.setAssignee": [
+    {
+      "type": 0,
+      "value": "담당 정하기"
+    }
+  ],
+  "workItems.icon.activityView": [
+    {
+      "type": 0,
+      "value": "활동 보기"
+    }
+  ],
+  "workItems.icon.close": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "workItems.icon.filter": [
+    {
+      "type": 0,
+      "value": "거르기"
+    }
+  ],
+  "workItems.icon.search": [
+    {
+      "type": 0,
+      "value": "검색"
+    }
+  ],
+  "workItems.link.confirm": [
+    {
+      "type": 0,
+      "value": "확인"
+    }
+  ],
+  "workItems.link.pr": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signal": [
+    {
+      "type": 0,
+      "value": "신호 · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.link.signalMeta": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "workItems.linkStatus.ciFailed": [
+    {
+      "type": 0,
+      "value": "CI 미통과"
+    }
+  ],
+  "workItems.linkStatus.ciPassed": [
+    {
+      "type": 0,
+      "value": "CI 통과"
+    }
+  ],
+  "workItems.linkStatus.closed": [
+    {
+      "type": 0,
+      "value": "닫힘"
+    }
+  ],
+  "workItems.linkStatus.deployed": [
+    {
+      "type": 0,
+      "value": "배포됨"
+    }
+  ],
+  "workItems.linkStatus.merged": [
+    {
+      "type": 0,
+      "value": "합쳐짐"
+    }
+  ],
+  "workItems.linkStatus.open": [
+    {
+      "type": 0,
+      "value": "열림"
+    }
+  ],
+  "workItems.linkStatus.reviewWaiting": [
+    {
+      "type": 0,
+      "value": "리뷰 기다림"
+    }
+  ],
+  "workItems.list.new": [
+    {
+      "type": 0,
+      "value": "새 업무"
+    }
+  ],
+  "workItems.log.agentTook": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 맡았어요."
+    }
+  ],
+  "workItems.log.claimAllowed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "에게 맡기는 것을 허락했어요."
+    }
+  ],
+  "workItems.log.createdUnassigned": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 담당 없이 등록했어요."
+    }
+  ],
+  "workItems.log.expandIntermediate": [
+    {
+      "type": 0,
+      "value": "중간 과정 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 펼치기"
+    }
+  ],
+  "workItems.log.leaveNote": [
+    {
+      "type": 0,
+      "value": "이 업무에 남길 말"
+    }
+  ],
+  "workItems.log.planRevised": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 계획을 고쳤어요."
+    }
+  ],
+  "workItems.log.runFinished": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 작업이 끝났어요. 결과: "
+    },
+    {
+      "type": 1,
+      "value": "result"
+    }
+  ],
+  "workItems.log.showIntermediate": [
+    {
+      "type": 0,
+      "value": "중간 과정 보이기"
+    }
+  ],
+  "workItems.nav.menuHint": [
+    {
+      "type": 0,
+      "value": "예정 · 진행 중 · 완료로 업무를 봐요."
+    }
+  ],
+  "workItems.nav.title": [
+    {
+      "type": 0,
+      "value": "업무"
+    }
+  ],
+  "workItems.offline.lastList": [
+    {
+      "type": 0,
+      "value": "연결이 없어요. 마지막으로 받은 목록이에요."
+    }
+  ],
+  "workItems.offline.writeBlocked": [
+    {
+      "type": 0,
+      "value": "연결이 없어 지금은 바꿀 수 없어요."
+    }
+  ],
+  "workItems.offline.writeLater": [
+    {
+      "type": 0,
+      "value": "연결되면 할 수 있어요"
+    }
+  ],
+  "workItems.origin.agentLink": [
+    {
+      "type": 0,
+      "value": "에이전트가 붙인 링크"
+    }
+  ],
+  "workItems.origin.agentReport": [
+    {
+      "type": 0,
+      "value": "에이전트 보고"
+    }
+  ],
+  "workItems.origin.github": [
+    {
+      "type": 0,
+      "value": "GitHub 기준"
+    }
+  ],
+  "workItems.participants.addTitle": [
+    {
+      "type": 0,
+      "value": "함께할 사람 · 에이전트 더하기"
+    }
+  ],
+  "workItems.participants.callNotice": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 부르는 글이 서요."
+    }
+  ],
+  "workItems.participants.ownedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 에이전트"
+    }
+  ],
+  "workItems.participants.ownedByShort": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 것"
+    }
+  ],
+  "workItems.participants.sheetTitle": [
+    {
+      "type": 0,
+      "value": "함께할 사람 · 에이전트"
+    }
+  ],
+  "workItems.participants.teamAgent": [
+    {
+      "type": 0,
+      "value": "팀"
+    }
+  ],
+  "workItems.person.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (떠남)"
+    }
+  ],
+  "workItems.person.me": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (나)"
+    }
+  ],
+  "workItems.person.unknown": [
+    {
+      "type": 0,
+      "value": "떠난 멤버"
+    }
+  ],
+  "workItems.picker.channelAgents": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "의 에이전트"
+    }
+  ],
+  "workItems.picker.channelPeople": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "의 사람"
+    }
+  ],
+  "workItems.picker.meBadge": [
+    {
+      "type": 0,
+      "value": "나"
+    }
+  ],
+  "workItems.picker.searchPeople": [
+    {
+      "type": 0,
+      "value": "사람 찾기"
+    }
+  ],
+  "workItems.plan.deliverables": [
+    {
+      "type": 0,
+      "value": "결과물"
+    }
+  ],
+  "workItems.plan.goal": [
+    {
+      "type": 0,
+      "value": "목표"
+    }
+  ],
+  "workItems.plan.ifBlocked": [
+    {
+      "type": 0,
+      "value": "막히면"
+    }
+  ],
+  "workItems.plan.oortToolsOnly": [
+    {
+      "type": 0,
+      "value": "계획 단계의 제한은 oort 도구에만 걸려요."
+    }
+  ],
+  "workItems.plan.proceed": [
+    {
+      "type": 0,
+      "value": "진행"
+    }
+  ],
+  "workItems.plan.revise": [
+    {
+      "type": 0,
+      "value": "고치기"
+    }
+  ],
+  "workItems.plan.revision": [
+    {
+      "type": 0,
+      "value": "고친 판 "
+    },
+    {
+      "type": 2,
+      "value": "revision",
+      "style": null
+    }
+  ],
+  "workItems.plan.sourceChannel": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceMemory": [
+    {
+      "type": 0,
+      "value": "기억 · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.plan.sourceRepo": [
+    {
+      "type": 0,
+      "value": "저장소 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.plan.sources": [
+    {
+      "type": 0,
+      "value": "볼 자료"
+    }
+  ],
+  "workItems.plan.steps": [
+    {
+      "type": 0,
+      "value": "걸음"
+    }
+  ],
+  "workItems.plan.stop": [
+    {
+      "type": 0,
+      "value": "그만"
+    }
+  ],
+  "workItems.plan.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · 작업 계획 초안"
+    }
+  ],
+  "workItems.request.agentOpened": [
+    {
+      "type": 0,
+      "value": "에이전트가 연 업무"
+    }
+  ],
+  "workItems.request.cli": [
+    {
+      "type": 0,
+      "value": "명령줄에서 만듦"
+    }
+  ],
+  "workItems.request.onBehalf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님 요청으로"
+    }
+  ],
+  "workItems.request.signal": [
+    {
+      "type": 0,
+      "value": "신호에서 시작"
+    }
+  ],
+  "workItems.request.signalAssignee": [
+    {
+      "type": 0,
+      "value": "담당 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "workItems.row.awaitingApproval": [
+    {
+      "type": 0,
+      "value": "승인을 기다려요"
+    }
+  ],
+  "workItems.row.moreAgents": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "workItems.row.unassignedAsking": [
+    {
+      "type": 0,
+      "value": "담당 없음 · 에이전트가 물어봄"
+    }
+  ],
+  "workItems.run.paused": [
+    {
+      "type": 0,
+      "value": "멈춤"
+    }
+  ],
+  "workItems.run.running": [
+    {
+      "type": 0,
+      "value": "진행 중"
+    }
+  ],
+  "workItems.run.step": [
+    {
+      "type": 0,
+      "value": "단계 "
+    },
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "workItems.run.title": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "workItems.section.activity": [
+    {
+      "type": 0,
+      "value": "활동"
+    }
+  ],
+  "workItems.section.activityAll": [
+    {
+      "type": 0,
+      "value": "활동 전체 보기"
+    }
+  ],
+  "workItems.section.links": [
+    {
+      "type": 0,
+      "value": "연결"
+    }
+  ],
+  "workItems.section.relatedRuns": [
+    {
+      "type": 0,
+      "value": "관련 작업"
+    }
+  ],
+  "workItems.section.relatedRunsEmpty": [
+    {
+      "type": 0,
+      "value": "관련 작업이 없어요."
+    }
+  ],
+  "workItems.state.cancelled": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "workItems.status.cancel": [
+    {
+      "type": 0,
+      "value": "취소하기"
+    }
+  ],
+  "workItems.status.change": [
+    {
+      "type": 0,
+      "value": "상태 바꾸기"
+    }
+  ],
+  "workItems.status.closeRule": [
+    {
+      "type": 0,
+      "value": "완료 · 취소는 담당자나 홈 채널 안의 관리자만 할 수 있어요."
+    }
+  ],
+  "workItems.tab.mine": [
+    {
+      "type": 0,
+      "value": "내 작업"
+    }
+  ],
+  "workItems.tab.team": [
+    {
+      "type": 0,
+      "value": "팀 작업"
+    }
+  ],
+  "workItems.write.closed": [
+    {
+      "type": 0,
+      "value": "이미 닫힌 업무예요."
+    }
+  ],
+  "workItems.write.failed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "workItems.write.forbidden": [
+    {
+      "type": 0,
+      "value": "이 업무를 바꿀 권한이 없어요."
     }
   ],
   "workspace.add.accountBody": [
@@ -49433,6 +53582,111 @@ export const catalog: MessageCatalog = {
       "value": "바뀌었어요."
     }
   ],
+  "workspace.rail.addressCopied": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "의 서버 주소를 복사했어요"
+    }
+  ],
+  "workspace.rail.idleClearLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 없음"
+    }
+  ],
+  "workspace.rail.idleErrorLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글을 확인하지 못함"
+    }
+  ],
+  "workspace.rail.idleLoadingLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 확인 중"
+    }
+  ],
+  "workspace.rail.idleMentionsLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나를 부른 글 "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.rail.idleUnknownLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 확인 전"
+    }
+  ],
+  "workspace.rail.idleUnreadLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 있음"
+    }
+  ],
+  "workspace.rail.leaveBody": [
+    {
+      "type": 0,
+      "value": "나가면 이 워크스페이스의 멤버가 아니게 되고, 이 기기에서도 빠져요. 보낸 메시지는 남아요. 다시 들어오려면 초대가 필요해요."
+    }
+  ],
+  "workspace.rail.menuLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 메뉴"
+    }
+  ],
   "workspace.rail.reauthLabel": [
     {
       "type": 1,
@@ -49441,6 +53695,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ", 다시 로그인 필요"
+    }
+  ],
+  "workspace.rail.signingOutLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 로그아웃 중"
+    }
+  ],
+  "workspace.rail.signOutOf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 로그아웃"
     }
   ],
   "workspace.rail.switchingLabel": [
@@ -49501,6 +53775,12 @@ export const catalog: MessageCatalog = {
       "value": "닫기"
     }
   ],
+  "workspace.switch.dismissLabel": [
+    {
+      "type": 0,
+      "value": "전환 실패 안내 닫기"
+    }
+  ],
   "workspace.switch.failedReauth": [
     {
       "type": 1,
@@ -49543,6 +53823,16 @@ export const catalog: MessageCatalog = {
       "value": "다시 로그인"
     }
   ],
+  "workspace.switch.reauthLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 다시 로그인"
+    }
+  ],
   "workspace.switch.reauthReplaceBlocked": [
     {
       "type": 0,
@@ -49559,6 +53849,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 시도"
+    }
+  ],
+  "workspace.switch.retryLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 전환 다시 시도"
     }
   ],
   "workspace.switch.returnPrevious": [

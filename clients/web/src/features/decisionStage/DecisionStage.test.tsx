@@ -229,6 +229,7 @@ describe("decision stage", () => {
     expect(title.classList.contains("sr-only")).toBe(true);
     expect(title.classList.contains("glass")).toBe(false);
     expect(title.classList.contains("rounded-full")).toBe(false);
+    expect(title.classList.contains("rounded-button")).toBe(false);
     expect(screen.getByRole("dialog", { name: "결정 보기" })).toBeTruthy();
     // 유리 알약은 눌리는 단추의 문법이다: 헤더의 알약은 닫기 하나뿐이다.
     const header = stage()!.querySelector("header")!;

@@ -117,10 +117,10 @@ export function ShortcutsSection({
     (announce: boolean, rowId: string | null) => {
       setCapturingId(null);
       setNotice(null);
-      if (announce) setLive("키 지정을 취소했어요.");
+      if (announce) setLive(formatMessage("settings.shortcuts.liveCancelled"));
       if (rowId !== null) focusChange(rowId);
     },
-    [focusChange]
+    [focusChange, formatMessage]
   );
 
   // 키 입력 칸: 캡처 단계에서 모든 키를 받는다.
@@ -144,7 +144,9 @@ export function ShortcutsSection({
           : event.ctrlKey && !event.metaKey;
       const modName = platform === "mac" ? "⌘" : "Ctrl";
       if (!modOk) {
-        const message = `${modName} 키와 함께 누르세요. 글자만 누르면 입력과 구분되지 않아요.`;
+        const message = formatMessage("settings.shortcuts.liveModifierRequired", {
+          modifier: modName,
+        });
         setNotice({ rowId, message });
         setLive(message);
         return;
@@ -158,7 +160,7 @@ export function ShortcutsSection({
         current.shift === combo.shift &&
         current.alt === combo.alt
       ) {
-        const message = "이미 이 항목에 지정된 키예요.";
+        const message = formatMessage("settings.shortcuts.liveAlreadyAssigned");
         setNotice({ rowId, message });
         setLive(message);
         return;
@@ -168,7 +170,12 @@ export function ShortcutsSection({
         setBinding(rowId, combo);
         setCapturingId(null);
         setNotice(null);
-        setLive(`「${names[rowId] ?? rowId}」 키를 ${keycapLabel(platform, comboKeycap(combo))}(으)로 바꿨어요.`);
+        setLive(
+          formatMessage("settings.shortcuts.liveChanged", {
+            name: names[rowId] ?? rowId,
+            key: keycapLabel(platform, comboKeycap(combo)),
+          })
+        );
         focusChange(rowId);
         return;
       }
@@ -182,19 +189,27 @@ export function ShortcutsSection({
           formatMessage,
         });
         if (back.ok) {
-          const message = `${result.message} 서로 바꾸거나 다른 키를 고르세요.`;
+          const message = formatMessage("settings.shortcuts.liveConflictSwap", {
+            message: result.message,
+          });
           setCapturingId(null);
           setNotice({ rowId, message, swap: { combo, conflictId: result.conflictId } });
           setLive(message);
           return;
         }
-        const message = `${result.message} 서로 바꿀 수도 없으니 다른 키를 누르세요.`;
+        const message = formatMessage("settings.shortcuts.liveConflictNoSwap", {
+          message: result.message,
+        });
         setNotice({ rowId, message });
         setLive(message);
         return;
       }
       setNotice({ rowId, message: result.message });
-      setLive(`${result.message} 다른 키를 누르거나 Esc로 취소하세요.`);
+      setLive(
+        formatMessage("settings.shortcuts.liveRejectedRetry", {
+          message: result.message,
+        })
+      );
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
@@ -213,7 +228,7 @@ export function ShortcutsSection({
   const startCapture = (row: ShortcutRow) => {
     setNotice(null);
     setCapturingId(row.id);
-    setLive(`「${row.name}」에 지정할 키를 누르세요. Esc로 취소해요.`);
+    setLive(formatMessage("settings.shortcuts.liveStartCapture", { name: row.name }));
   };
 
   const confirmSwap = () => {
@@ -222,7 +237,12 @@ export function ShortcutsSection({
     const rowId = notice.rowId;
     // 내 새 키를 먼저 상대 자리에서 비우기 위해 한 번에 맞바꾼다. 새 키는 상대의 현재 키다.
     swapBindings(rowId, conflictId);
-    setLive(`「${names[rowId] ?? rowId}」과 「${names[conflictId] ?? conflictId}」의 키를 서로 바꿨어요.`);
+    setLive(
+      formatMessage("settings.shortcuts.liveSwapped", {
+        first: names[rowId] ?? rowId,
+        second: names[conflictId] ?? conflictId,
+      })
+    );
     setNotice(null);
     focusChange(rowId);
   };
@@ -231,18 +251,12 @@ export function ShortcutsSection({
     resetAllBindings();
     setCapturingId(null);
     setNotice(null);
-    setLive("모든 단축키를 기본 키로 되돌렸어요.");
+    setLive(formatMessage("settings.shortcuts.liveResetAll"));
   };
 
-  const lines = desktop
-    ? [
-        "메신저 안에서 쓰는 단축키와 데스크탑의 작업 공간 키예요. 바꾼 키는 이 기기에만 저장돼요.",
-        "터미널에 포커스가 있으면 터미널이 키를 먼저 가져요. 아래 키를 바꿔도 터미널로 넘어가는 키가 늘지 않아요.",
-      ]
-    : [
-        "메신저 안에서 쓰는 단축키예요. 바꾼 키는 이 브라우저에만 저장돼요.",
-        "브라우저가 먼저 받는 키(새 탭, 새로고침 등)와 입력 칸의 서식 키(굵게, 기울임)는 지정할 수 없어요. 「데스크탑 전용」 표시가 있는 키는 데스크탑 앱에서만 동작해요.",
-      ];
+  const intro = formatMessage(
+    desktop ? "settings.shortcuts.introDesktop" : "settings.shortcuts.introWeb"
+  );
   const modifierName = platform === "mac" ? "⌘" : "Ctrl";
   const customized = customizedCount();
   const storageFailed = shortcutStorageFailed();
@@ -250,15 +264,15 @@ export function ShortcutsSection({
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="shortcuts-page">
       <div className="flex min-w-0 flex-col gap-4">
-        <p className="break-keep text-body text-ink-muted">{lines.join(" ")}</p>
+        <p className="break-keep text-body text-ink-muted">{intro}</p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-pane-sm flex-1">
             <Input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="이름이나 키로 검색"
-              aria-label="단축키 검색"
+              placeholder={formatMessage("settings.shortcuts.searchPlaceholder")}
+              aria-label={formatMessage("settings.shortcuts.searchLabel")}
               data-testid="shortcut-search"
             />
           </div>
@@ -270,7 +284,7 @@ export function ShortcutsSection({
             onClick={onResetAll}
             data-testid="shortcut-reset-all"
           >
-            모두 초기화
+            {formatMessage("settings.shortcuts.resetAll")}
           </Button>
         </div>
 
@@ -278,7 +292,7 @@ export function ShortcutsSection({
 
         {storageFailed ? (
           <p className="text-meta text-danger" role="alert" data-testid="shortcut-storage-failed">
-            이 기기에 저장하지 못했어요. 앱을 다시 열면 기본 키로 돌아가요.
+            {formatMessage("settings.shortcuts.storageFailed")}
           </p>
         ) : null}
 
@@ -292,7 +306,7 @@ export function ShortcutsSection({
         <SettingsSection>
           <CardBody>
             <p className="break-keep text-body text-ink-muted" data-testid="shortcut-empty">
-              일치하는 단축키가 없어요. 이름이나 키를 다시 확인해 주세요.
+              {formatMessage("settings.shortcuts.empty")}
             </p>
           </CardBody>
         </SettingsSection>
@@ -302,21 +316,20 @@ export function ShortcutsSection({
             <SettingsSection
               key={group.id}
               title={group.title}
-              description={groupDescription(group.id, desktop) ?? undefined}
+              description={groupDescription(group.id, desktop, formatMessage) ?? undefined}
             >
               {group.rows.map((row) => {
                 const capturing = capturingId === row.id;
                 const rowNotice = notice?.rowId === row.id ? notice : null;
                 const status = capturing
-                  ? `${modifierName} 키를 누른 채 키를 누르세요. Esc로 취소해요.`
-                  : [
-                      // 데스크탑 앱 안에서는 모든 키가 동작하므로 표시가 소음이다. 브라우저에서만 말한다.
-                      row.desktopOnly && !desktop ? "데스크탑 전용" : null,
-                      row.rebindable ? null : "고정",
-                      row.customized ? "변경됨" : null,
-                    ]
-                      .filter((part): part is string => part !== null)
-                      .join(" · ") || "기본 키";
+                  ? formatMessage("settings.shortcuts.statusCapturing", { modifier: modifierName })
+                  : row.desktopOnly && !desktop
+                    ? formatMessage("settings.shortcuts.statusDesktopOnlyFixed")
+                    : !row.rebindable
+                      ? formatMessage("settings.shortcuts.statusFixed")
+                      : row.customized
+                        ? formatMessage("settings.shortcuts.statusCustomized")
+                        : formatMessage("settings.shortcuts.statusDefault");
                 return (
                   <div
                     key={row.id}
@@ -325,23 +338,25 @@ export function ShortcutsSection({
                     data-rebindable={row.rebindable ? "true" : "false"}
                   >
                     <SettingsRow label={row.name} description={status}>
-                      <div className="flex w-action flex-wrap items-center justify-end gap-1">
+                      <div className="flex min-w-action flex-wrap items-center justify-end gap-1">
                         {capturing ? (
                           <button
                             ref={captureRef}
                             type="button"
-                            className="w-action rounded-md border border-line-strong bg-surface px-2 py-1 text-meta text-ink press focus-visible:focus-ring"
-                            aria-label={`키를 누르세요. 「${row.name}」에 지정해요. Esc로 취소해요.`}
+                            className="min-w-action rounded-md border border-line-strong bg-surface px-2 py-1 text-meta text-ink press focus-visible:focus-ring"
+                            aria-label={formatMessage("settings.shortcuts.captureAriaLabel", {
+                              name: row.name,
+                            })}
                             onBlur={() => {
                               // 포커스가 입력 칸을 벗어나면 입력이 끝난다. 끝났다고 알리고 남은 경고를 걷는다.
                               if (capturingId !== row.id) return;
                               setCapturingId(null);
                               setNotice((current) => (current?.swap === undefined ? null : current));
-                              setLive("포커스를 옮겨 키 지정을 끝냈어요. 키는 그대로예요.");
+                              setLive(formatMessage("settings.shortcuts.liveBlurCancelled"));
                             }}
                             data-testid="shortcut-capture"
                           >
-                            키를 누르세요
+                            {formatMessage("settings.shortcuts.capturePrompt")}
                           </button>
                         ) : (
                           <Keycaps
@@ -351,7 +366,7 @@ export function ShortcutsSection({
                         )}
                       </div>
                       {row.rebindable ? (
-                        <div className="flex w-action items-center justify-end gap-1">
+                        <div className="flex min-w-action flex-wrap items-center justify-end gap-1">
                           <Button
                             id={changeButtonId(row.id)}
                             type="button"
@@ -363,12 +378,18 @@ export function ShortcutsSection({
                             onClick={() => (capturing ? cancelCapture(true, row.id) : startCapture(row))}
                             aria-label={
                               capturing
-                                ? `취소, 「${row.name}」 키 지정`
-                                : `변경, 「${row.name}」 단축키`
+                                ? formatMessage("settings.shortcuts.cancelAriaLabel", {
+                                    name: row.name,
+                                  })
+                                : formatMessage("settings.shortcuts.changeAriaLabel", {
+                                    name: row.name,
+                                  })
                             }
                             data-testid={`shortcut-change-${row.id}`}
                           >
-                            {capturing ? "취소" : "변경"}
+                            {capturing
+                              ? formatMessage("settings.shortcuts.cancel")
+                              : formatMessage("settings.shortcuts.change")}
                           </Button>
                           {row.customized ? (
                             <Button
@@ -378,12 +399,18 @@ export function ShortcutsSection({
                               onClick={() => {
                                 resetBinding(row.id);
                                 setNotice(null);
-                                setLive(`「${row.name}」 키를 기본 키로 되돌렸어요.`);
+                                setLive(
+                                  formatMessage("settings.shortcuts.liveResetOne", {
+                                    name: row.name,
+                                  })
+                                );
                               }}
-                              aria-label={`초기화, 「${row.name}」 단축키를 기본 키로`}
+                              aria-label={formatMessage("settings.shortcuts.resetAriaLabel", {
+                                name: row.name,
+                              })}
                               data-testid={`shortcut-reset-${row.id}`}
                             >
-                              초기화
+                              {formatMessage("settings.shortcuts.reset")}
                             </Button>
                           ) : null}
                         </div>
@@ -407,7 +434,7 @@ export function ShortcutsSection({
                                   onClick={confirmSwap}
                                   data-testid="shortcut-swap"
                                 >
-                                  서로 바꾸기
+                                  {formatMessage("settings.shortcuts.swap")}
                                 </Button>
                                 <Button
                                   type="button"
@@ -416,7 +443,7 @@ export function ShortcutsSection({
                                   onClick={() => cancelCapture(true, row.id)}
                                   data-testid="shortcut-swap-cancel"
                                 >
-                                  취소
+                                  {formatMessage("settings.shortcuts.cancel")}
                                 </Button>
                               </div>
                             ) : null}

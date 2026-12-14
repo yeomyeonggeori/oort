@@ -300,11 +300,9 @@ describe("영어로 켠 「모델과 키」 (#6831)", () => {
       ...[...document.querySelectorAll<HTMLElement>('[data-testid$="-uses"] > span:first-child')].map((el) => el.textContent ?? ""),
       ...[...document.querySelectorAll<HTMLElement>('[data-slot="feature"]')].map((el) => el.textContent ?? ""),
       ...[...document.querySelectorAll<HTMLElement>('section[data-testid^="ai-defaults-group-"] h3')].map((el) => el.textContent ?? ""),
-      ...[...document.querySelectorAll<HTMLElement>('[data-testid^="ai-default-"][data-testid$="-unset"]')].map((el) => {
-        const copy = el.cloneNode(true) as HTMLElement;
-        copy.querySelector("b")?.remove();
-        return copy.textContent ?? "";
-      }),
+      ...[...document.querySelectorAll<HTMLElement>('[data-testid^="ai-default-"][data-testid$="-unset"]')].map(
+        (el) => el.textContent ?? ""
+      ),
     ];
     expect(texts.filter((text) => text.trim() !== "").length).toBeGreaterThan(10);
     expect(texts).toContain("Team AI key");

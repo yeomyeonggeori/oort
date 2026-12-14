@@ -436,7 +436,7 @@ function ConsentBody({
     deny.mutate();
   }
 
-  const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs);
+  const expiry = oauthRequestExpiry(data.expiresAtMs, nowMs, formatMessage);
   const lifetime = cliConsentLifetime(data);
   const consentRoleLabel = cliConsentRoleLabel(data, formatMessage);
   const effective = effectiveCliPreset(preset, data);

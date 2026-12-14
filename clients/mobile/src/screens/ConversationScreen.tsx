@@ -23,7 +23,7 @@ import {
   memberFor,
   memberNameParts,
 } from '@momo/core/features/workspace/directory';
-import {UNKNOWN_AGENT_NAME} from '@momo/core/features/agents/turnCopy';
+import {unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {normalizeChannelTopic} from '@momo/core/features/channels/model';
@@ -2391,10 +2391,11 @@ export default function ConversationScreen({
     () =>
       activityRail(
         railTurns,
-        memberId => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
+        memberId => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
         evalNowMs,
+        {formatMessage},
       ),
-    [railTurns, directory, evalNowMs],
+    [railTurns, directory, evalNowMs, formatMessage],
   );
   const railReserved = isRailReserved({dmAgent, directory, channelId});
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 결과 목록 면(#5364)이나 스레드 판(#5544). 덮여 있는 동안 틀은 화면 낭독에서 뺀다(아래 `conversation-layout-wrap`).

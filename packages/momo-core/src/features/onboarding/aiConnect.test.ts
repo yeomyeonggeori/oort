@@ -342,7 +342,7 @@ describe("ADR-0198 정합: 에이전트가 먼저, 구독 CLI는 내 도구 (#36
 
   it("구독 줄 이름은 「내 도구」이고 에이전트 1순위를 말하지 않는다", () => {
     expect(formatMessage(AI_CONNECT_ROW_COPY.claude.titleKey)).toBe("Claude Code · 내 도구");
-    expect(formatMessage(AI_CONNECT_ROW_COPY.codex.titleKey)).toBe("Codex · 내 도구");
+    expect(formatMessage(AI_CONNECT_ROW_COPY.codex.titleKey)).toBe("Codex CLI · 내 도구");
     expect(formatMessage(AI_CONNECT_ROW_COPY.claude.titleKey)).not.toContain("구독");
   });
 });

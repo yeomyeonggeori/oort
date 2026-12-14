@@ -23,7 +23,7 @@ import {
 // cwd)와 worktree 생성 호출을 잰다.
 
 vi.mock("./LocalTerminalPane", () => ({
-  HARNESS_LABEL: { claude: "Claude Code", codex: "Codex", grok: "Grok" },
+  HARNESS_LABEL: { claude: "Claude Code", codex: "Codex CLI", grok: "Grok Build" },
   localPaneTitle: () => "로컬 · 셸",
   runningPaneNotice: () => null,
   LocalTerminalPane: ({ pane, sessions }: { pane: WorkbenchPaneInfo; sessions: LocalSessions }) => {

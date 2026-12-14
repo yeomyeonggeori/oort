@@ -209,13 +209,13 @@ afterEach(() => {
   reloadAppearanceForTest();
 });
 
-function mount(tree: ReactElement): HTMLElement {
+function mount(tree: ReactElement, locale: AppLocale | null = korean): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(tree);
+    mountedRoot?.render(locale ? <LocaleProvider locale={locale}>{tree}</LocaleProvider> : tree);
   });
   return host;
 }
@@ -329,7 +329,7 @@ describe("열린 상태의 구성 (슬롯 시험이 면제하는 자리를 이 �
       paneLockedOnMac: lock === "mac",
       paneTreatment: lock === "pane" ? { ...plan.paneTreatment!, verdict: "unavailable" } : plan.paneTreatment,
     };
-    const host = mount(createElement(WallpaperRow));
+    const host = mount(createElement(WallpaperRow), null);
     const toggle = q(host, "conversation-backdrop-toggle") as HTMLButtonElement;
     expect(toggle.disabled).toBe(true);
     expect(toggle.getAttribute("aria-checked")).toBe("false");
@@ -626,7 +626,7 @@ describe("움직이는 배경 카드 · 스위치 · 거절 · 빠져나갈 길 
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("시스템 「동작 줄이기」에서는 스위치가 흐려지고(disabled:opacity-50) 까닭 한 줄이 선다", () => {
+  it("시스템 「동작 줄이기」에서는 사용자 값(켜짐)을 유지한 채 스위치가 흐려지고(disabled:opacity-50) 까닭 한 줄이 선다", () => {
     state.plan = planOf({ reduceMotion: true });
     const host = mount(
       <LocaleProvider locale={korean}>
@@ -636,9 +636,36 @@ describe("움직이는 배경 카드 · 스위치 · 거절 · 빠져나갈 길 
     const toggle = q(host, "wallpaper-motion-toggle") as HTMLButtonElement;
     expect(toggle.disabled).toBe(true);
     expect(toggle.className).toContain("disabled:opacity-50");
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    // 사용자가 켜 둔 값(기본 true)이 흐린 채 그대로 읽힌다(#6635).
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     const reason = q(host, "wallpaper-motion-reason");
     expect(reason?.textContent).toContain("동작 줄이기");
+
+    // 반대로 사용자가 꺼 둔 상태면 꺼진 채 흐려진다.
+    act(() => {
+      updateAppearance({ animateWallpaper: false });
+    });
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("영어 화면(en-US)에서는 배경 카드의 옛 문구·단색/기본 제공 이름·낭독 이름에 한글이 0자 남는다", () => {
+    const host = mount(<WallpaperRow />, null);
+    const visibleText = host.textContent ?? "";
+    expect(visibleText).not.toMatch(/[가-힣]/);
+    expect(visibleText).toContain("Wallpaper");
+    expect(visibleText).toContain("Reset to default");
+    expect(visibleText).toContain("Solid colors");
+    expect(visibleText).toContain("Slate");
+    expect(visibleText).toContain("Built-in");
+    expect(visibleText).toContain("Dawn");
+    const ariaLabels = Array.from(host.querySelectorAll("[aria-label]")).map(
+      (el) => el.getAttribute("aria-label") ?? ""
+    );
+    expect(ariaLabels.length).toBeGreaterThan(0);
+    for (const label of ariaLabels) {
+      expect(label, `aria-label should not contain Hangul: ${label}`).not.toMatch(/[가-힣]/);
+    }
   });
 
   it("빠져나갈 길: 표시가 남은 채 시작하면 배경 줄에 까닭 1줄과 「움직임 끄기」 1개가 서고 누르면 꺼진다", () => {

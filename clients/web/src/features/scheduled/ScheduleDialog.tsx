@@ -150,7 +150,10 @@ export function ScheduleDialog({
   const range: CalendarRange = { minAtMs, maxAtMs };
 
   const parsedDay = parseCalendarDayKey(date);
-  const parsedTime = parseTimeValue(time);
+  const parsedTime = parseTimeValue(time, {
+    hourCycle: localeContext.hourCycle,
+    locale: localeContext.formatLocale,
+  });
   const canonicalTime = parsedTime?.value ?? time;
   const atMs = sendAtFromInputs(date, canonicalTime);
 
@@ -335,6 +338,7 @@ export function ScheduleDialog({
                 listTestId="schedule-dialog-time-list"
                 optionTestIdPrefix="schedule-dialog-time-option"
                 formatTime={formatClock}
+                onInvalidBlur={() => setLocalError(sendAtProblemRef("invalid"))}
                 className="min-w-0 flex-1"
               />
             </div>

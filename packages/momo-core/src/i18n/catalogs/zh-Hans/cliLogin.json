@@ -1,1 +1,5 @@
-{}
+{
+  "cliLogin.expiry.expired": "已过期",
+  "cliLogin.expiry.underMinute": "1分钟内过期",
+  "cliLogin.expiry.inMinutes": "约 {minutes, number} 分钟后过期"
+}

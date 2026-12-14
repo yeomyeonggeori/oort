@@ -266,7 +266,7 @@ describe("토큰 · 컴파일 CSS · 대비 (시안 7 D4 · D5 · D6 · D8)", ()
     expect(sendClasses).toEqual(
       expect.arrayContaining([
         "size-icon-button",
-        "rounded-full",
+        "rounded-button",
         "bg-primary",
         "text-on-primary",
         "disabled:opacity-50",
@@ -336,14 +336,14 @@ describe("D4 · D5 · D6: 보내기 원 · 시계 단추 · Tab 차례 · 오른
       expect(sendIdx).toBe(triggerIdx + 1);
 
       const send = need(`${prefix}-send`);
-      expect(send.className).toContain("rounded-full");
+      expect(send.className).toContain("rounded-button");
       expect(send.className).toContain("size-icon-button");
       expect(send.className).not.toContain("rounded-r-none");
       expect(send.querySelector("svg.lucide-arrow-up")).not.toBeNull();
       expect(send.querySelector("svg.lucide-send-horizontal")).toBeNull();
 
       const trigger = need(`${prefix}-schedule-trigger`);
-      expect(trigger.className).toContain("rounded-full");
+      expect(trigger.className).toContain("rounded-button");
       expect(trigger.className).toContain("size-icon-button");
       expect(trigger.querySelector("svg.lucide-clock")).not.toBeNull();
 

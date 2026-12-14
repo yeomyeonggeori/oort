@@ -30,5 +30,19 @@
   "workspace.add.linkTitle": "要加入這個工作區嗎？",
   "workspace.add.linkBody": "你透過收到的連結開啟了此頁面。在你按下「繼續」之前，不會新增或切換任何內容。",
   "workspace.add.linkTargetInvite": "{server} 的邀請連結。",
-  "workspace.add.linkTargetServer": "{server} 的位址。"
+  "workspace.add.linkTargetServer": "{server} 的位址。",
+  "workspace.rail.menuLabel": "{name}選單",
+  "workspace.rail.signOutOf": "從{name}登出",
+  "workspace.rail.addressCopied": "已複製{name}的伺服器位址",
+  "workspace.rail.signingOutLabel": "{name}，正在登出",
+  "workspace.rail.leaveBody": "離開後你將不再是這個工作區的成員，它也會從此裝置移除。你傳送的訊息會保留。要回來需要邀請。",
+  "workspace.switch.retryLabel": "重試切換至{name}",
+  "workspace.switch.reauthLabel": "重新登入{name}",
+  "workspace.switch.dismissLabel": "關閉切換錯誤提示",
+  "workspace.rail.idleUnknownLabel": "{name}，尚未檢查未讀",
+  "workspace.rail.idleLoadingLabel": "{name}，正在檢查未讀",
+  "workspace.rail.idleMentionsLabel": "{name}，{count, plural, other {#則提及我的訊息}}",
+  "workspace.rail.idleUnreadLabel": "{name}，有未讀訊息",
+  "workspace.rail.idleClearLabel": "{name}，沒有未讀訊息",
+  "workspace.rail.idleErrorLabel": "{name}，無法檢查未讀"
 }

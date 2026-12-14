@@ -83,9 +83,66 @@ export interface TimeSlotOptions {
   readonly range?: CalendarRange;
 }
 
+export interface ParseTimeOptions {
+  /**
+   * 12시간 · 24시간 주기 힌트(생략 가능).
+   * - `h11`: `0:MM AM/PM`(예: `오전 0:30`, `PM 0:30`)을 자정/정오로 푼다. 그 외 주기에서는 `0:MM AM/PM`을 거절한다.
+   * - `h24`: `24:00`~`24:59`(`Intl` `h24`의 자정 표기)을 `00:MM`으로 푼다. 그 외 주기에서는 `24:MM`을 거절한다.
+   */
+  readonly hourCycle?: HourCycle;
+  /** `Intl.DateTimeFormat`의 지역 오전·오후 표지(`dayPeriod`)를 함께 인식할 때 넘긴다. */
+  readonly locale?: string;
+}
+
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const TIME_VALUE_RE = /^(\d{1,2}):(\d{2})$/;
+const UNICODE_SPACE_RE = /[\s\u00a0\u202f\u2009\u3000]+/g;
+const TIME_VALUE_RE = /^(\d{1,2})(?::|\s*h\s*)(\d{2})$/i;
 const TIME_COMPACT_RE = /^(\d{2})(\d{2})$/;
+const TIME_12H_RE = /^(.*?)\s*(\d{1,2})(?::|\s*h\s*)(\d{2})\s*(.*)$/i;
+const AM_MERIDIEM_RE = /^(?:am|a\.\s*m\.|오전|午前|上午)$/i;
+const PM_MERIDIEM_RE = /^(?:pm|p\.\s*m\.|오후|午後|下午)$/i;
+const localeMeridiemCache = new Map<string, { readonly am: string; readonly pm: string } | null>();
+
+function normalizeTimeSpaces(raw: string): string {
+  return raw.replace(UNICODE_SPACE_RE, " ").trim();
+}
+
+function localeMeridiems(locale: string): { readonly am: string; readonly pm: string } | null {
+  if (localeMeridiemCache.has(locale)) {
+    return localeMeridiemCache.get(locale) ?? null;
+  }
+  const fmt = safeDateFormatter(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: "h12",
+    timeZone: "UTC",
+  });
+  const readPeriod = (hour: number): string => {
+    const sample = new Date(Date.UTC(REF_SUNDAY_YEAR, REF_SUNDAY_MONTH_INDEX, REF_SUNDAY_DAY, hour, 0, 0));
+    const part = fmt.formatToParts(sample).find((entry) => entry.type === "dayPeriod")?.value ?? "";
+    return normalizeTimeSpaces(part).toLowerCase();
+  };
+  const am = readPeriod(9);
+  const pm = readPeriod(15);
+  const resolved = am !== "" && pm !== "" && am !== pm ? { am, pm } : null;
+  if (localeMeridiemCache.size >= 32) localeMeridiemCache.clear();
+  localeMeridiemCache.set(locale, resolved);
+  return resolved;
+}
+
+function classifyMeridiem(token: string, locale?: string): "am" | "pm" | null {
+  if (AM_MERIDIEM_RE.test(token)) return "am";
+  if (PM_MERIDIEM_RE.test(token)) return "pm";
+  if (locale !== undefined) {
+    const periods = localeMeridiems(locale);
+    if (periods !== null) {
+      const lowered = token.toLowerCase();
+      if (lowered === periods.am) return "am";
+      if (lowered === periods.pm) return "pm";
+    }
+  }
+  return null;
+}
 /** UTC 기준 일요일(2026-01-04). 요일 이름 포매팅 기준점. */
 const REF_SUNDAY_YEAR = 2026;
 const REF_SUNDAY_MONTH_INDEX = 0;
@@ -363,14 +420,58 @@ export function formatTimeValue(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-/** 사용자가 친 `H:MM` · `HH:MM` 또는 4자리 숫자 `HHMM`을 검증해 정규화된 `{hour, minute, value}`로 바꾼다. */
-export function parseTimeValue(raw: string): { readonly hour: number; readonly minute: number; readonly value: string } | null {
-  const trimmed = raw.trim();
-  const match = TIME_VALUE_RE.exec(trimmed) ?? TIME_COMPACT_RE.exec(trimmed);
-  if (match === null) return null;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+/**
+ * 사용자가 친 24시간(`H:MM` · `HH:MM` · `HHMM` · `H h MM`) 또는 일곱 언어의 12시간 표기
+ * (예: `3:30 pm` · `오후 3:30` · `午後3:30` · `下午3:30` · `3:30 p.m.`)를 검증해 정규화된
+ * `{hour, minute, value}`로 바꾼다. 모호하거나 범위를 벗어난 입력은 `null`로 거절한다.
+ */
+export function parseTimeValue(
+  raw: string,
+  options?: ParseTimeOptions
+): { readonly hour: number; readonly minute: number; readonly value: string } | null {
+  const normalized = normalizeTimeSpaces(raw);
+  if (normalized === "") return null;
+
+  const plainMatch = TIME_VALUE_RE.exec(normalized);
+  if (plainMatch !== null) {
+    const rawHour = Number(plainMatch[1]);
+    const minute = Number(plainMatch[2]);
+    if (minute < 0 || minute > 59) return null;
+    if (rawHour === 24 && options?.hourCycle === "h24") {
+      return { hour: 0, minute, value: formatTimeValue(0, minute) };
+    }
+    if (rawHour < 0 || rawHour > 23) return null;
+    return { hour: rawHour, minute, value: formatTimeValue(rawHour, minute) };
+  }
+
+  const compactMatch = TIME_COMPACT_RE.exec(normalized);
+  if (compactMatch !== null) {
+    const hour = Number(compactMatch[1]);
+    const minute = Number(compactMatch[2]);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return { hour, minute, value: formatTimeValue(hour, minute) };
+  }
+
+  const twelveMatch = TIME_12H_RE.exec(normalized);
+  if (twelveMatch === null) return null;
+  const prefix = twelveMatch[1]!.trim();
+  const rawHour = Number(twelveMatch[2]);
+  const minute = Number(twelveMatch[3]);
+  const suffix = twelveMatch[4]!.trim();
+  if (minute < 0 || minute > 59) return null;
+  // 앞·뒤 둘 다 표지가 있거나 둘 다 비어 있으면 모호/잘못된 입력으로 거절한다.
+  if ((prefix === "") === (suffix === "")) return null;
+  const meridiemToken = prefix !== "" ? prefix : suffix;
+  const meridiem = classifyMeridiem(meridiemToken, options?.locale);
+  if (meridiem === null) return null;
+
+  if (rawHour === 0) {
+    if (options?.hourCycle !== "h11") return null;
+    const hour = meridiem === "am" ? 0 : 12;
+    return { hour, minute, value: formatTimeValue(hour, minute) };
+  }
+  if (rawHour < 1 || rawHour > 12) return null;
+  const hour = meridiem === "am" ? (rawHour === 12 ? 0 : rawHour) : (rawHour === 12 ? 12 : rawHour + 12);
   return { hour, minute, value: formatTimeValue(hour, minute) };
 }
 

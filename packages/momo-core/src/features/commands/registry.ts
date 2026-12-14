@@ -46,6 +46,7 @@ import {
   AI_HUB_PATH,
   AI_HUB_SECTIONS,
   glossaryEntry,
+  type AiHubSectionId,
 } from "../ai/aiHubModel";
 
 /**
@@ -371,6 +372,13 @@ function navigateTo(path: string, title: string, statusKey?: PlainMessageKey) {
   };
 }
 
+const AI_HUB_SECTION_STATUS_KEYS: Readonly<Record<AiHubSectionId, PlainMessageKey>> = {
+  accounts: "aiHub.command.accountsStatus",
+  teamKeys: "aiHub.command.teamKeysStatus",
+  agents: "aiHub.command.agentsStatus",
+  external: "aiHub.command.externalStatus",
+};
+
 /**
  * 명령 표 (동적인 에이전트 라우팅 제외).
  *
@@ -463,17 +471,19 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: navigateTo(AI_HUB_PATH, "AI"),
   },
   ...AI_HUB_SECTIONS.map((section): StaticCommand => {
-    const title = section.id === "agents" ? "AI 에이전트" : glossaryEntry(section.glossaryId).term;
+    const titleKey: PlainMessageKey =
+      section.id === "agents" ? "aiHub.command.agentsTitle" : glossaryEntry(section.glossaryId).termKey;
     return {
       id: `nav.ai.${section.id}`,
-      title,
+      title: "",
+      titleKey,
       group: "navigate",
       kind: "navigate",
       keywords: ["ai", ...section.keywords],
       icon: "ai-hub",
       testId: `switcher-ai-${section.id}`,
       available: always,
-      run: navigateTo(section.path, title),
+      run: navigateTo(section.path, "", AI_HUB_SECTION_STATUS_KEYS[section.id]),
     };
   }),
   {
@@ -495,7 +505,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     titleKey: "onboarding.localAgent.title",
     group: "settings",
     kind: "navigate",
-    keywords: ["claude", "codex", "grok", "gemini", "local", "cli"],
+    keywords: ["claude", "codex", "grok", "antigravity", "local", "cli"],
     icon: "ai-connect",
     testId: "switcher-local-agent",
     available: always,
@@ -533,7 +543,7 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
         {
           value: "codex",
           aliases: ["코덱스"],
-          hint: "Codex 구독 줄만 펼쳐 열기",
+          hint: "Codex CLI 구독 줄만 펼쳐 열기",
           icon: "ai-connect",
           args: { line: "codex" },
         },

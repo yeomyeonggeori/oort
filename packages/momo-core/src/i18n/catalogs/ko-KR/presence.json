@@ -88,5 +88,8 @@
   "presence.pauseUntil.untilTomorrow": "내일 {time}까지",
   "presence.pauseUntil.untilDate": "{date} {time}까지",
   "presence.pauseUntil.currentNone": "지금은 기한이 없어요.",
-  "presence.pauseUntil.currentUntil": "지금은 {until}예요."
+  "presence.pauseUntil.currentUntil": "지금은 {until}예요.",
+  "presence.pauseUntil.durationLabel": "기한",
+  "presence.pauseUntil.durationPlaceholder": "기한을 고르세요",
+  "presence.pauseUntil.saving": "저장 중…"
 }

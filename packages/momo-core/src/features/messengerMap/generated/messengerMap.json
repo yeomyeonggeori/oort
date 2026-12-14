@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
+  "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
+    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "45be5a357c8261ddb94621e119b23504e6c782c4642d780d2cb2dd29678c92b6",
+    "revision": "7e366ee6a42f5f8d060672c2bbb816f53171b42672506376e5dfe2ab8fa42f33",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -762,11 +762,11 @@
         "available": true,
         "keywords": [
           "/ai-connect?from=agents",
+          "antigravity",
           "claude",
           "cli",
           "codex",
           "commands",
-          "gemini",
           "grok",
           "local",
           "nav.localAgent",
@@ -929,7 +929,7 @@
         "path": "screens/ai/accounts",
         "category": "screens",
         "title": "내 AI 계정",
-        "summary": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+        "summary": "내가 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -1174,10 +1174,10 @@
         "available": true,
         "keywords": [
           "/ai-connect?from=agents",
+          "antigravity",
           "claude",
           "cli",
           "codex",
-          "gemini",
           "grok",
           "local",
           "localAgent",
@@ -2621,7 +2621,7 @@
               "aliases": [
                 "코덱스"
               ],
-              "hint": "Codex 구독 줄만 펼쳐 열기"
+              "hint": "Codex CLI 구독 줄만 펼쳐 열기"
             },
             {
               "value": "팀키",
@@ -3043,7 +3043,7 @@
           "claude",
           "codex",
           "grok",
-          "gemini",
+          "antigravity",
           "local",
           "cli"
         ],
@@ -3328,7 +3328,7 @@
       "category": "screens",
       "id": "accounts",
       "title": "내 AI 계정",
-      "summary": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+      "summary": "내가 로그인한 Claude Code·Codex CLI 구독과 내 API 키. 나만 써요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -4225,6 +4225,10 @@
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
           "symbol": "SETTINGS_SECTIONS:shortcuts"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.shortcuts.title"
         }
       ],
       "details": {
