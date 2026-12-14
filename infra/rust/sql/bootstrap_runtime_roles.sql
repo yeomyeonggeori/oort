@@ -2188,8 +2188,8 @@ BEGIN
 END $$;
 -- END agent-owner-notification-lockdown
 
--- BEGIN model-key-ledger-lockdown (#6510; ADR-0147 증보 2026-12-02 D1·D2 로18 ①). Identical in
--- the model_key_ledger migration, infra/rust/sql/bootstrap_roles.sql and
+-- BEGIN model-key-ledger-lockdown (#6510; #6592; ADR-0147 증보 2026-12-02 D1·D2 로18 ①). Identical in
+-- the latest model_key_ledger migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers.
 -- The BYPASSRLS roles (momo_worker, momo_relay, momo_notifier) skip RLS, so revoking every table
 -- privilege on model_key_limit, model_key_period_balance and model_key_attempt is what blocks
@@ -2200,7 +2200,7 @@ END $$;
 -- checked without setting `app.provider_link_admin` via `public.model_key_team_ref_exists(uuid, boolean)`,
 -- owned by the separate read-only NOBYPASSRLS role `momo_key_ref_definer` holding column-only SELECT
 -- on `provider_link(id, credential_id)` and `provider_link_chain(id, enabled)` (zero secret columns,
--- zero writes). `momo_app` holds SELECT/INSERT/UPDATE on model_key_limit, SELECT only on
+-- zero writes, zero schema CREATE). `momo_app` holds SELECT/INSERT/UPDATE on model_key_limit, SELECT only on
 -- model_key_period_balance and model_key_attempt, EXECUTE only on `model_key_team_ref_exists` and
 -- `model_key_ledger_period_bounds`, and zero EXECUTE on the worker-only SECURITY DEFINER functions.
 -- Idempotent and order-proof.
@@ -2254,6 +2254,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
     GRANT USAGE ON SCHEMA public TO momo_key_ledger_definer;
     REVOKE CREATE ON SCHEMA public FROM momo_key_ledger_definer;
+    IF has_schema_privilege('momo_key_ledger_definer', 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'momo_key_ledger_definer must not hold CREATE on schema public';
+    END IF;
     IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ledger_definer') THEN
       RAISE EXCEPTION 'momo_key_ledger_definer must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
     END IF;
@@ -2271,6 +2274,29 @@ BEGIN
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ledger_definer', t);
       EXECUTE format('GRANT SELECT ON TABLE public.%I TO momo_key_ledger_definer', t);
     END LOOP;
+    IF to_regclass('public.workspace') IS NOT NULL AND EXISTS (
+      SELECT 1 FROM pg_attribute a
+       WHERE a.attrelid = 'public.workspace'::regclass
+         AND a.attname = 'model_key_monthly_cap_micro_usd'
+         AND a.attnum > 0 AND NOT a.attisdropped
+    ) THEN
+      EXECUTE 'REVOKE ALL ON TABLE public.workspace FROM momo_key_ledger_definer';
+      EXECUTE 'GRANT SELECT (id, model_key_monthly_cap_micro_usd) ON TABLE public.workspace TO momo_key_ledger_definer';
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege('momo_key_ledger_definer', 'public.workspace', p) THEN
+          RAISE EXCEPTION 'momo_key_ledger_definer must not hold table-level % on workspace', p;
+        END IF;
+      END LOOP;
+      IF EXISTS (
+        SELECT 1 FROM pg_attribute a
+         WHERE a.attrelid = 'public.workspace'::regclass
+           AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('momo_key_ledger_definer', a.attrelid, a.attnum, 'SELECT')
+               IS DISTINCT FROM (a.attname IN ('id', 'model_key_monthly_cap_micro_usd'))
+      ) THEN
+        RAISE EXCEPTION 'momo_key_ledger_definer must hold SELECT only on workspace(id, model_key_monthly_cap_micro_usd)';
+      END IF;
+    END IF;
     FOREACH t IN ARRAY ARRAY['provider_link', 'provider_link_chain'] LOOP
       CONTINUE WHEN to_regclass('public.' || t) IS NULL;
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ledger_definer', t);
@@ -2289,10 +2315,13 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
     GRANT USAGE ON SCHEMA public TO momo_key_ref_definer;
     REVOKE CREATE ON SCHEMA public FROM momo_key_ref_definer;
+    IF has_schema_privilege('momo_key_ref_definer', 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'momo_key_ref_definer must not hold CREATE on schema public';
+    END IF;
     IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ref_definer') THEN
       RAISE EXCEPTION 'momo_key_ref_definer must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
     END IF;
-    FOREACH t IN ARRAY ARRAY['model_key_limit', 'model_key_period_balance', 'model_key_attempt', 'agent_run', 'model_pricing', 'personal_provider_link'] LOOP
+    FOREACH t IN ARRAY ARRAY['model_key_limit', 'model_key_period_balance', 'model_key_attempt', 'agent_run', 'model_pricing', 'personal_provider_link', 'workspace'] LOOP
       CONTINUE WHEN to_regclass('public.' || t) IS NULL;
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM momo_key_ref_definer', t);
       IF has_any_column_privilege('momo_key_ref_definer', 'public.' || t, 'SELECT')
@@ -2488,6 +2517,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_key_ledger_worker') THEN
     GRANT USAGE ON SCHEMA public TO momo_key_ledger_worker;
     REVOKE CREATE ON SCHEMA public FROM momo_key_ledger_worker;
+    IF has_schema_privilege('momo_key_ledger_worker', 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'momo_key_ledger_worker must not hold CREATE on schema public';
+    END IF;
     IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_key_ledger_worker') THEN
       RAISE EXCEPTION 'momo_key_ledger_worker must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
     END IF;
