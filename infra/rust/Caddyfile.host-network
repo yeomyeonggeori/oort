@@ -51,6 +51,13 @@
 	handle /__momo_stub/* {
 		reverse_proxy 127.0.0.1:{$MOMO_RUST_API_PORT}
 	}
+	# ADR-0234 D3 (#6857): GET /metrics is for the installation operator only — scraped over the
+	# private network with the operator status token, never through this edge. An explicit 403
+	# here, not the SPA fallback's 200 index.html. The same block is on every edge Caddyfile:
+	# scripts/tests/test_public_edge.sh ⑧ and the momo-server unit suite check all four.
+	handle /metrics* {
+		respond 403
+	}
 	handle /healthz {
 		reverse_proxy 127.0.0.1:{$MOMO_RUST_API_PORT}
 	}
