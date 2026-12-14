@@ -56,7 +56,7 @@ BEGIN
       ADD CONSTRAINT agent_run_model_key_task_limit_ck
       CHECK (model_key_task_limit_micro_usd IS NULL
              OR (model_key_task_limit_micro_usd >= 0
-                 AND model_key_task_limit_micro_usd <= 1000000000000));
+                 AND model_key_task_limit_micro_usd <= 1000000000000)) NOT VALID;
   END IF;
 END $$;
 
@@ -1407,3 +1407,8 @@ BEGIN
   END IF;
 END $$;
 -- END model-key-ledger-lockdown
+
+-- ── 끝. 큰 표(agent_run) CHECK 검증은 NOT VALID로 건 뒤 여기서 따로 (#6592 검수 r1) ──
+-- 잠금 메모: ADD CONSTRAINT ... NOT VALID는 짧은 잠금만 잡고, VALIDATE CONSTRAINT는 SHARE UPDATE EXCLUSIVE로
+-- 전체 훑기를 해요(읽기·쓰기 안 막음). 새 열이라 전부 NULL이어서 항상 통과해요. 다시 돌려도 안전해요.
+ALTER TABLE public.agent_run VALIDATE CONSTRAINT agent_run_model_key_task_limit_ck;
