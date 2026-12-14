@@ -275,12 +275,41 @@ describe("CohostedModelSection", () => {
     const trigger = await until("ai-cohosted-model-select");
     const toggle = q("ai-cohosted-model-toggle");
     expect(toggle).not.toBeNull();
-    expect((toggle?.className ?? "").split(/\s+/)).not.toContain("underline");
+    const restClasses = (toggle?.className ?? "").split(/\s+/);
+    expect(restClasses).not.toContain("underline");
+    expect(restClasses).not.toContain("-ml-3");
+    expect(restClasses).toContain("press");
+    expect(restClasses).not.toContain("bg-surface-muted");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+
+    // 고른 상태(aria-pressed="true")에서는 공용 단추 secondary 채움(bg-surface-muted)과 눌림(press)이 선다(#6624).
+    await act(async () => toggle?.click());
+    const activeClasses = (q("ai-cohosted-model-toggle")?.className ?? "").split(/\s+/);
+    expect(q("ai-cohosted-model-toggle")?.getAttribute("aria-pressed")).toBe("true");
+    expect(activeClasses).toContain("press");
+    expect(activeClasses).toContain("bg-surface-muted");
+    expect(activeClasses).not.toContain("underline");
+    await act(async () => q("ai-cohosted-model-toggle")?.click());
 
     openListbox(trigger);
     expect(listboxGroupHeaders().map((h) => h.textContent)).toEqual(["Anthropic", "OpenAI Codex"]);
     const rows = listboxOptions().map((o) => o.textContent);
     expect(rows).toEqual(["Claude Sonnet 5.5", "Claude Opus 5", "Claude Haiku 4.5", "GPT-5.5"]);
     expect(rows.some((text) => text?.includes("Anthropic") || text?.includes("OpenAI Codex"))).toBe(false);
+  });
+
+  it("overview variant 「전체 보기」 단추도 공용 단추 눌림 · 고른 상태 신호를 따른다 (#6624)", async () => {
+    mount({ variant: "overview" });
+    await until("ai-cohosted-model-select");
+    const toggle = q("ai-cohosted-model-toggle");
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    expect((toggle?.className ?? "").split(/\s+/)).toContain("press");
+    expect((toggle?.className ?? "").split(/\s+/)).not.toContain("bg-surface-muted");
+
+    await act(async () => toggle?.click());
+    expect(q("ai-cohosted-model-toggle")?.getAttribute("aria-pressed")).toBe("true");
+    expect((q("ai-cohosted-model-toggle")?.className ?? "").split(/\s+/)).toContain("press");
+    expect((q("ai-cohosted-model-toggle")?.className ?? "").split(/\s+/)).toContain("bg-surface-muted");
   });
 });

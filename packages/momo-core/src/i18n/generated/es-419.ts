@@ -2051,6 +2051,12 @@ export const catalog: MessageCatalog = {
       "value": "Expira en menos de 1 min"
     }
   ],
+  "common.action.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
   "common.calendar.dateLabel": [
     {
       "type": 0,
@@ -7067,6 +7073,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Solo yo"
+    }
+  ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "Duración"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "Elige una duración"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "Guardando…"
     }
   ],
   "scheduled.action.rowMenu": [

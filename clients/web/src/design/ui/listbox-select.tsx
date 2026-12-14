@@ -38,7 +38,8 @@ import { Tooltip } from "@/design/ui/tooltip";
 //   안에서 단추 폭과 항목 길이에 맞춘다(`listbox-panel-width`). 항목의 보조 글(`hint`)은 제 줄을
 //   가져 잘리지 않는다. 띄어쓰기 없는 긴 영문 ID(모델 ID 등)는 칸 안에서 줄바꿈된다.
 // - 읽기 전용(`readOnly`): 값을 바꿀 수 없는 자리에서 테두리 0 · 화살표 0 · 밑줄 단추 0으로
-//   현재 값만 보여 준다.
+//   현재 값만 보여 준다. `role="textbox"` · `aria-readonly="true"` · `tabIndex=0`으로 키보드 초점을
+//   받고(초점에서도 공용 툴팁 표시), 화면 낭독기에 이름과 「못 고침」 상태를 말한다(#6624).
 // - 글자 키(타이프어헤드): 목록에서 글자를 치면 그 글자로 시작하는 다음 활성 항목으로 간다.
 //   500ms 안에 이어 치면 접두사가 늘어난다. 항목이 많은 목록의 빠른 길이다.
 // - `aria-disabled` 를 넘기면(`disabled` 대신 포커스를 남기고 싶을 때) 열리지 않고 흐리게
@@ -565,6 +566,9 @@ export function ListboxSelect<V extends string = string>({
       >
         <span
           id={id}
+          role="textbox"
+          aria-readonly="true"
+          tabIndex={0}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-describedby={rest["aria-describedby"]}
@@ -574,8 +578,8 @@ export function ListboxSelect<V extends string = string>({
           data-readonly="true"
           className={cn(
             inline
-              ? "inline-flex h-control min-w-0 max-w-full items-center px-2 text-left text-label font-semibold"
-              : "flex h-field w-full min-w-0 items-center text-left text-label",
+              ? "inline-flex h-control min-w-0 max-w-full items-center rounded-md px-2 text-left text-label font-semibold focus-visible:focus-ring"
+              : "flex h-field w-full min-w-0 items-center rounded-lg text-left text-label focus-visible:focus-ring",
             selected ? "text-ink" : "text-ink-muted",
             className
           )}

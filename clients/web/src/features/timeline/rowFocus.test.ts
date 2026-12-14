@@ -506,4 +506,48 @@ describe("createRowDialogFocusTarget", () => {
     expect(triggerFocus).not.toHaveBeenCalled();
     expect(rowFocus).not.toHaveBeenCalled();
   });
+
+  it("원래 줄이 떨어졌지만 같은 seq의 줄이 다시 그려졌으면 그 새 줄로 초점을 돌려준다 (#6587)", () => {
+    const list = document.createElement("div");
+    list.tabIndex = -1;
+    document.body.append(list);
+
+    const oldRow = document.createElement("article");
+    oldRow.tabIndex = 0;
+    const oldTrigger = document.createElement("button");
+
+    const remountedRow = document.createElement("article");
+    remountedRow.dataset.testid = "timeline-message";
+    remountedRow.dataset.seq = "42";
+    remountedRow.tabIndex = 0;
+    list.append(remountedRow);
+
+    const target = createRowDialogFocusTarget(
+      { current: oldTrigger },
+      { current: oldRow },
+      { seq: 42, listContainer: { current: list } }
+    );
+    expect(target.isConnected).toBe(true);
+    expect(restoreDialogOpenerFocus(target)).toBe(true);
+    expect(document.activeElement).toBe(remountedRow);
+  });
+
+  it("원래 줄이 목록에서 사라져 그려지지 않으면 대화 목록 그릇으로 초점을 돌려준다 (#6587)", () => {
+    const list = document.createElement("div");
+    list.tabIndex = -1;
+    document.body.append(list);
+
+    const detachedRow = document.createElement("article");
+    detachedRow.tabIndex = 0;
+    const detachedTrigger = document.createElement("button");
+
+    const target = createRowDialogFocusTarget(
+      { current: detachedTrigger },
+      { current: detachedRow },
+      { seq: 42, listContainer: { current: list } }
+    );
+    expect(target.isConnected).toBe(true);
+    expect(restoreDialogOpenerFocus(target)).toBe(true);
+    expect(document.activeElement).toBe(list);
+  });
 });

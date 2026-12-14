@@ -150,6 +150,7 @@ export function ChannelTopicDialog({
 // 한 줄. 없으면 @핸들 뒤에 생존 낱말. 좁아질 때는 ① @핸들(바닥 유지·말줄임) → ② 단계·요청 글(말줄임) → ③ +N 접힘 →
 // ④ @핸들(과 그 뒤 가운뎃점) 통째로 접힘 → ⑤ 단계 글과 「에이전트 보고」 표지 함께 접힘 차례로 양보하고, 작업·생존 낱말과
 // 경과 시간은 어느 폭·글자 크기에서도 온전하다(접힌 핸들과 조각은 화면 낭독에 남는다).
+// 예외(#6614): 같은 패널에 이름이 같은 에이전트가 둘 이상이면 그 줄에서는 ④ 핸들 통째 접힘을 건너뛰고 핸들을 말줄임으로 남긴다.
 //
 // **줄 높이는 상태와 무관하게 같다.** 두 줄 모두 높이가 자기 글자 역할의 줄 높이 하나로 고정이고(`h-lh`), 둘째 줄은
 // 비어 있어도 선다. 글은 한 줄을 넘지 않는다(`truncate`). 그래서 run이 끝나고, 단계가 바뀌고, 상태 글이 생기거나 지워져도 아래 줄이 밀리지
@@ -207,15 +208,28 @@ function AgentNowLine({
   handle,
   line,
   stale,
+  keepHandle,
   formatMessage,
 }: {
   handle: string;
   line: ChannelAgentNow;
   /** 마지막으로 받은 때의 사실이다(끊김·다시 읽기 실패): 낱말을 확인된 것처럼 칠하지 않는다(레일의 끊긴 줄과 같은 이유). */
   stale: boolean;
+  /** 같은 패널에 이름이 같은 에이전트가 둘 이상이면 좁은 폭에서도 핸들을 접지 않고 말줄임으로 남긴다(#6614). */
+  keepHandle: boolean;
   formatMessage: Format;
 }) {
   const hasDetail = line.stage !== undefined || line.request !== undefined;
+  const collapseHandle = hasDetail && !keepHandle;
+  const stageCollapseClass = keepHandle ? "agent-now-stage-collapse-with-handle" : "agent-now-stage-collapse";
+  const requestCollapseClass = keepHandle ? "agent-now-request-collapse-with-handle" : "agent-now-request-collapse";
+  const keepHandleExpandClass = keepHandle
+    ? line.stage !== undefined
+      ? "agent-now-handle-keep-stage"
+      : line.request !== undefined
+        ? "agent-now-handle-keep-request"
+        : undefined
+    : undefined;
   return (
     <span
       className={NOW_LINE_CLASS}
@@ -224,33 +238,36 @@ function AgentNowLine({
       data-phase={line.phase}
       data-stale={stale ? "" : undefined}
     >
-      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 바닥 3em 유지 뒤 단계 글보다 먼저 통째로 접힘). */}
+      {/* 첫 층에 이름이 있으므로 작업 줄의 @핸들은 남는 자리만 받는다(상한 1/5, 바닥 3em 유지 뒤 단계 글보다 먼저 통째로 접힘).
+          같은 이름 에이전트가 둘 이상이면 핸들을 접지 않고 말줄임으로 남긴다(#6614). */}
       <span
         className={cn(
           "truncate",
           hasDetail
             ? handle.length > 3
-              ? "agent-now-handle max-w-1/5 shrink-4 agent-now-handle-collapse"
-              : "shrink-0 whitespace-nowrap agent-now-handle-collapse"
+              ? keepHandle
+                ? cn("shrink-4", keepHandleExpandClass)
+                : "agent-now-handle max-w-1/5 shrink-4 agent-now-handle-collapse"
+              : cn("shrink-0 whitespace-nowrap", collapseHandle && "agent-now-handle-collapse")
             : "min-w-0"
         )}
         data-testid="channel-member-handle"
       >
         @{handle}
       </span>
-      <span className={cn("shrink-0", hasDetail && "agent-now-handle-collapse")} aria-hidden="true">·</span>
+      <span className={cn("shrink-0", collapseHandle && "agent-now-handle-collapse")} aria-hidden="true">·</span>
       <span className={cn("shrink-0 whitespace-nowrap", stale ? undefined : line.needsHuman ? "text-warn" : "text-ink")}>
         {formatMessage(PHASE_WORD_KEYS[line.phase])}
       </span>
       {line.stage !== undefined ? (
         <>
-          <span className="shrink-0 agent-now-stage-collapse" aria-hidden="true">·</span>
-          <span className="min-w-0 shrink truncate agent-now-stage-collapse" data-testid="channel-member-stage">
+          <span className={cn("shrink-0", stageCollapseClass)} aria-hidden="true">·</span>
+          <span className={cn("min-w-0 shrink truncate", stageCollapseClass)} data-testid="channel-member-stage">
             {line.stage}
           </span>
           {/* 단계는 에이전트가 스스로 알린 글이다(ADR-0200 증보 7 ①): 보일 때는 온전하고, 접힐 때는 단계 글과 함께 접힌다. */}
           <span
-            className="shrink-0 whitespace-nowrap rounded-sm border border-line px-1 text-timestamp agent-now-stage-collapse"
+            className={cn("shrink-0 whitespace-nowrap rounded-sm border border-line px-1 text-timestamp", stageCollapseClass)}
             data-testid="channel-member-agent-report"
           >
             {formatMessage("timeline.workRecord.sourceAgent")}
@@ -258,8 +275,8 @@ function AgentNowLine({
         </>
       ) : line.request !== undefined ? (
         <>
-          <span className="shrink-0 agent-now-request-collapse" aria-hidden="true">·</span>
-          <span className="min-w-0 shrink truncate agent-now-request-collapse" data-testid="channel-member-request">
+          <span className={cn("shrink-0", requestCollapseClass)} aria-hidden="true">·</span>
+          <span className={cn("min-w-0 shrink truncate", requestCollapseClass)} data-testid="channel-member-request">
             {formatMessage("timeline.memberPanel.request", { text: line.request })}
           </span>
         </>
@@ -450,6 +467,7 @@ function AgentMemberRow({
   group,
   line,
   stale,
+  duplicateName,
   mayAct,
   nowMs,
   formatMessage,
@@ -458,6 +476,7 @@ function AgentMemberRow({
   group: MemberPanelGroup;
   line: ChannelAgentNow | undefined;
   stale: boolean;
+  duplicateName: boolean;
   mayAct: boolean;
   nowMs: number;
   formatMessage: Format;
@@ -494,7 +513,13 @@ function AgentMemberRow({
       title={<span className="min-w-0 truncate font-semibold text-agent">{member.displayName}</span>}
       subtitle={
         line !== undefined ? (
-          <AgentNowLine handle={member.handle} line={line} stale={stale} formatMessage={formatMessage} />
+          <AgentNowLine
+            handle={member.handle}
+            line={line}
+            stale={stale}
+            keepHandle={duplicateName}
+            formatMessage={formatMessage}
+          />
         ) : (
           <span className={NOW_LINE_CLASS} data-testid="channel-member-now" data-now={dot ? "liveness" : "none"}>
             <span className="min-w-0 truncate" data-testid="channel-member-handle">
@@ -563,6 +588,14 @@ function ChannelMemberList({
 
   const sections = memberPanelSections(members, groupOf, frozen.current);
   const hasWorking = sections.some((section) => section.group === "working");
+  const duplicateAgentNames = new Set<string>();
+  const seenAgentNames = new Set<string>();
+  for (const member of members) {
+    if (member.kind !== "agent") continue;
+    const key = member.displayName.trim();
+    if (seenAgentNames.has(key)) duplicateAgentNames.add(key);
+    else seenAgentNames.add(key);
+  }
   return (
     <>
       {sections.map((section) => (
@@ -582,6 +615,7 @@ function ChannelMemberList({
                 group={section.group}
                 line={now.lines.get(member.id.toLowerCase())}
                 stale={now.stale}
+                duplicateName={duplicateAgentNames.has(member.displayName.trim())}
                 mayAct={mayAct}
                 nowMs={now.nowMs}
                 formatMessage={formatMessage}

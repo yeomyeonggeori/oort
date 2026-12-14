@@ -765,4 +765,48 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     expect(retry()).toBe(button);
     expect(document.activeElement).toBe(button);
   });
+
+  // ---- #6614: 같은 패널에 이름이 같은 에이전트가 둘 이상이면 그 줄에서는 핸들을 접지 않는다 ----------------------------
+  it("이름이 같은 에이전트 줄에서만 핸들 통째 접힘을 건너뛰고, 겹치지 않는 줄은 전과 같다", async () => {
+    const DALMURI_TWIN = "00000000-0000-7000-8000-000000000209";
+    const dupMembers = [
+      ...MEMBERS,
+      member(DALMURI_TWIN, "agent", "달무리봇", "dalmuri-staging"),
+    ];
+    const dupRuns = [
+      ...defaultRuns(),
+      run({
+        id: "0199aa11-2222-7000-8000-000000000099",
+        agentMemberId: DALMURI_TWIN,
+        latestStage: "설계 문서 읽는 중",
+        startedAtMs: Date.now() - 4 * MIN - 10_000,
+      }),
+    ];
+    api.fetchRoster.mockResolvedValue(dupMembers);
+    api.fetchAllActiveAgentRuns.mockResolvedValue({ runs: dupRuns, truncated: false, pages: 1 });
+    await mount(dupMembers);
+    client.setQueryData(activeAgentRunsQueryKey(WS), { runs: dupRuns, truncated: false, pages: 1 });
+    await open();
+
+    for (const id of [DALMURI, DALMURI_TWIN]) {
+      const row = rowOf(id)!;
+      const handle = row.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+      const stage = row.querySelector<HTMLElement>('[data-testid="channel-member-stage"]')!;
+      const badge = row.querySelector<HTMLElement>('[data-testid="channel-member-agent-report"]')!;
+      expect(handle.className).not.toContain("agent-now-handle-collapse");
+      expect(handle.className).toContain("agent-now-handle-keep-stage");
+      expect(handle.nextElementSibling?.className).not.toContain("agent-now-handle-collapse");
+      expect(stage.className).toContain("agent-now-stage-collapse-with-handle");
+      expect(badge.className).toContain("agent-now-stage-collapse-with-handle");
+    }
+
+    // 같은 패널에 있어도 이름이 겹치지 않는 에이전트 줄은 전과 같이 핸들이 먼저 접힌다
+    const saebyeok = rowOf(SAEBYEOK)!;
+    const saebyeokHandle = saebyeok.querySelector<HTMLElement>('[data-testid="channel-member-handle"]')!;
+    const saebyeokReq = saebyeok.querySelector<HTMLElement>('[data-testid="channel-member-request"]')!;
+    expect(saebyeokHandle.className).toContain("agent-now-handle-collapse");
+    expect(saebyeokHandle.nextElementSibling?.className).toContain("agent-now-handle-collapse");
+    expect(saebyeokReq.className).toContain("agent-now-request-collapse");
+    expect(saebyeokReq.className).not.toContain("agent-now-request-collapse-with-handle");
+  });
 });

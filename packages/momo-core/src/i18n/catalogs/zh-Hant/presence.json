@@ -1,1 +1,5 @@
-{}
+{
+  "presence.pauseUntil.durationLabel": "時長",
+  "presence.pauseUntil.durationPlaceholder": "請選擇時長",
+  "presence.pauseUntil.saving": "正在儲存…"
+}

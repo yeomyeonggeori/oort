@@ -64,6 +64,12 @@ describe("기본 AI 표 화면", () => {
       expect(row?.querySelector('[role="combobox"]')).toBeNull();
       const ro = row?.querySelector<HTMLElement>('[data-readonly="true"]');
       expect(ro).not.toBeNull();
+      expect(ro?.getAttribute("role")).toBe("textbox");
+      expect(ro?.getAttribute("aria-readonly")).toBe("true");
+      expect(ro?.tabIndex).toBe(0);
+      const labelledBy = ro?.getAttribute("aria-labelledby") ?? "";
+      expect(labelledBy).toBe(`ai-default-${id}-title`);
+      expect(document.getElementById(labelledBy)?.textContent?.trim().length).toBeGreaterThan(0);
       expect((ro?.className ?? "").split(/\s+/).filter((t) => /^border($|-)/.test(t))).toEqual([]);
       expect(row?.textContent).not.toMatch(/Claude|ChatGPT|구독/);
       expect(row?.textContent).toContain("운영자");

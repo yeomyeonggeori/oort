@@ -55,6 +55,15 @@ export function stripFadeWidth(el: HTMLElement): number {
 }
 
 /**
+ * 가로 스크롤 줄의 갈매기 투명 구획 폭(px)을 계산된 스타일(`--strip-chevron`)에서 읽는다.
+ */
+export function stripChevronWidth(el: HTMLElement): number {
+  if (typeof getComputedStyle === "undefined") return 0;
+  const parsed = Number.parseFloat(getComputedStyle(el).getPropertyValue("--strip-chevron"));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/**
  * 가로 스크롤 줄(`strip`) 안의 항목(`target`)이 넘치는 쪽 흐림 폭까지 비켜
  * 통째로 보이도록 `scrollLeft`만 즉시 맞춘다(세로 스크롤 · 부드러운 움직임 없음).
  */
@@ -112,31 +121,40 @@ export function revealStripItem(
 /**
  * 마우스 세로 휠로 가로 스크롤 줄을 민다. 가로 휠이 없는 마우스는 스크롤바를 숨긴 줄을
  * 달리 밀 방법이 없다. 넘치지 않거나 더 밀 데가 없으면 가로채지 않는다(페이지 스크롤 그대로).
+ * `eventTargetRef`를 주면 스크롤 줄 바깥 형제(예: 넘침 갈매기) 위에서 시작한 가로 · 세로 휠도
+ * 함께 줄을 민다(#6582).
  */
 export function useStripWheel(
   ref: RefObject<HTMLElement | null>,
   bindKey?: unknown,
-  onScroll?: () => void
+  onScroll?: () => void,
+  eventTargetRef?: RefObject<HTMLElement | null>
 ): void {
   useEffect(() => {
-    const el = ref.current;
-    if (el === null) return;
+    const strip = ref.current;
+    const listenerTarget = eventTargetRef?.current ?? strip;
+    if (strip === null || listenerTarget === null) return;
     const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-      const max = el.scrollWidth - el.clientWidth;
+      if (event.ctrlKey) return;
+      const target = event.target instanceof Node ? event.target : null;
+      const insideStrip = target !== null && strip.contains(target);
+      const horizontal = Math.abs(event.deltaX) >= Math.abs(event.deltaY);
+      if (insideStrip && horizontal) return;
+      const rawDelta = horizontal ? event.deltaX : event.deltaY;
+      const max = strip.scrollWidth - strip.clientWidth;
       const next = Math.max(
         0,
-        Math.min(max, el.scrollLeft + event.deltaY * (event.deltaMode === 1 ? 16 : 1))
+        Math.min(max, strip.scrollLeft + rawDelta * (event.deltaMode === 1 ? 16 : 1))
       );
-      if (max <= 0 || next === el.scrollLeft) return;
-      el.scrollLeft = next;
+      if (max <= 0 || next === strip.scrollLeft) return;
+      strip.scrollLeft = next;
       onScroll?.();
       event.preventDefault();
     };
     // React의 onWheel은 수동(passive)이라 기본 세로 스크롤을 막지 못한다.
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [bindKey, onScroll, ref]);
+    listenerTarget.addEventListener("wheel", onWheel, { passive: false });
+    return () => listenerTarget.removeEventListener("wheel", onWheel);
+  }, [bindKey, eventTargetRef, onScroll, ref]);
 }
 
 /**
@@ -145,7 +163,8 @@ export function useStripWheel(
  */
 export function useStripFade(
   ref: RefObject<HTMLElement | null>,
-  observeKey: unknown
+  observeKey: unknown,
+  onMeasure?: (fade: StripFade) => void
 ): {
   fade: StripFade;
   fadeAttr: StripFadeAttr;
@@ -164,7 +183,8 @@ export function useStripFade(
             scrollWidth: el.scrollWidth,
           });
     setFade((prev) => (prev === next ? prev : next));
-  }, [ref]);
+    onMeasure?.(next);
+  }, [onMeasure, ref]);
 
   useLayoutEffect(() => {
     syncFade();

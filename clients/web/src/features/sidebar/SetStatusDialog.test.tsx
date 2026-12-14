@@ -809,9 +809,25 @@ describe("SetStatusDialog 시각 고르기는 공용 달력 · 30분 시각 목�
     act(() => {
       timeEl.focus();
     });
-    expect(timeEl.value).toBe("15:30");
+    expect(timeEl.value).toBe(
+      formatCalendarTimeSlot(
+        15,
+        30,
+        koLocale.service.context.formatLocale,
+        koLocale.service.context.hourCycle
+      )
+    );
+    expect(timeEl.getAttribute("data-value")).toBe("15:30");
     key("ArrowDown");
-    expect(timeEl.value).toBe("16:00");
+    expect(timeEl.value).toBe(
+      formatCalendarTimeSlot(
+        16,
+        0,
+        koLocale.service.context.formatLocale,
+        koLocale.service.context.hourCycle
+      )
+    );
+    expect(timeEl.getAttribute("data-value")).toBe("16:00");
 
     await act(async () => {
       timeEl.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -888,5 +904,57 @@ describe("SetStatusDialog 시각 고르기는 공용 달력 · 30분 시각 목�
     expect(heading).not.toMatch(/[가-힣]/);
     const timeEl = document.querySelector<HTMLInputElement>('[data-testid="set-status-custom-time"]')!;
     expect(timeEl.value).toBe("3:30 PM");
+  });
+
+  it("12시간 표기 입력(5:30 pm)을 받아들이고, 모호한 입력은 칸을 떠날 때 바로 오류를 알린다 (#6579)", async () => {
+    setPresenceStatus.mockResolvedValue({ status: "auto" });
+    mountDialog(rosterMember(), STATUS_NOW, enLocale);
+    const textEl = document.querySelector<HTMLInputElement>('[data-testid="set-status-text"]')!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(textEl, "Focus");
+      textEl.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    chooseExpiry("custom");
+    const timeEl = document.querySelector<HTMLInputElement>('[data-testid="set-status-custom-time"]')!;
+    act(() => {
+      timeEl.focus();
+    });
+    expect(timeEl.value).toBe("3:30 PM");
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(timeEl, "5:30 pm");
+      timeEl.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(timeEl.getAttribute("data-value")).toBe("17:30");
+    act(() => {
+      timeEl.blur();
+    });
+    expect(timeEl.value).toBe("5:30 PM");
+    expect(document.querySelector('[data-testid="set-status-custom-error"]')).toBeNull();
+    await act(async () => {
+      timeEl.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => expect(setPresenceStatus).toHaveBeenCalledTimes(1));
+    expect(setPresenceStatus).toHaveBeenCalledWith(WS, {
+      status: "auto",
+      statusEmoji: null,
+      statusText: "Focus",
+      statusExpiresAtMs: statusAt(22, 17, 30),
+    });
+
+    act(() => {
+      timeEl.focus();
+    });
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(timeEl, "13:30 pm");
+      timeEl.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      timeEl.blur();
+    });
+    expect(document.querySelector('[data-testid="set-status-custom-error"]')).not.toBeNull();
+    expect(timeEl.getAttribute("aria-invalid")).toBe("true");
   });
 });
