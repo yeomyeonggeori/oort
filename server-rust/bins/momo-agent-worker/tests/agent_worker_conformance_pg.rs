@@ -3703,3 +3703,1144 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
         "retried resume must still execute with full 5,000-char args and pass uncapped result to model"
     );
 }
+
+// ---------------------------------------------------------------------------
+// #7379 — private tool lane (zero channel/outbox/frame leakage, ledger-only)
+// ---------------------------------------------------------------------------
+
+const T7379_PRIVATE_TOOL_NAME: &str = "oort_private_probe";
+
+/// Scripted test-only private tool executor for #7379.
+struct ProbePrivateToolExecutor {
+    outcome: std::sync::Mutex<
+        std::collections::VecDeque<momo_agent_worker::private_tools::PrivateToolOutcome>,
+    >,
+    seen_args: std::sync::Mutex<Vec<Value>>,
+}
+
+impl ProbePrivateToolExecutor {
+    fn new(
+        outcomes: impl IntoIterator<Item = momo_agent_worker::private_tools::PrivateToolOutcome>,
+    ) -> Self {
+        Self {
+            outcome: std::sync::Mutex::new(outcomes.into_iter().collect()),
+            seen_args: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    fn seen_args(&self) -> Vec<Value> {
+        self.seen_args.lock().expect("seen_args lock").clone()
+    }
+}
+
+#[async_trait]
+impl momo_agent_worker::private_tools::PrivateToolExecutor for ProbePrivateToolExecutor {
+    async fn execute(
+        &self,
+        _context: &momo_agent_worker::private_tools::PrivateToolContext,
+        call: &momo_agent::ToolCall,
+    ) -> Result<momo_agent_worker::private_tools::PrivateToolOutcome, momo_db::DbError> {
+        self.seen_args
+            .lock()
+            .expect("seen_args lock")
+            .push(call.arguments.clone());
+        let next = self
+            .outcome
+            .lock()
+            .expect("outcome lock")
+            .pop_front()
+            .unwrap_or_else(|| {
+                momo_agent_worker::private_tools::PrivateToolOutcome::Ok(
+                    "default-private-probe-result".to_string(),
+                )
+            });
+        Ok(next)
+    }
+}
+
+fn t7379_private_registry(
+    executor: Arc<ProbePrivateToolExecutor>,
+) -> momo_agent_worker::private_tools::PrivateToolRegistry {
+    let mut registry =
+        momo_agent_worker::private_tools::PrivateToolRegistry::with_allowed_names_for_tests(&[
+            T7379_PRIVATE_TOOL_NAME,
+        ]);
+    registry
+        .register(
+            momo_agent_worker::private_tools::PrivateToolSpec {
+                name: T7379_PRIVATE_TOOL_NAME,
+                description: "Probe private tool used by #7379 conformance tests.",
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "private": {"type": "boolean"},
+                        "visibility": {"type": "string"}
+                    },
+                    "required": ["query"],
+                    "additionalProperties": false
+                }),
+                approval_mode: momo_agent::PrivateToolApprovalMode::NoApproval,
+            },
+            executor,
+        )
+        .expect("register probe private tool");
+    registry
+}
+
+async fn enqueue_mention_turn_with_tools(
+    pool: &PgPool,
+    tenant: &Tenant,
+    agent_id: Uuid,
+    body: &str,
+    enabled_tools: &[&str],
+    tool_grants: Option<Value>,
+) -> (Uuid, Uuid, i64) {
+    let workspace_id = tenant.workspace_id;
+    let channel_id = tenant.channel_id;
+    let human_id = tenant.human_id;
+    let body = body.to_string();
+    let enabled_json: Vec<Value> = enabled_tools.iter().map(|t| json!(t)).collect();
+
+    with_tenant_tx(pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let trigger_message = send_message_in_tx(
+                conn,
+                workspace_id,
+                NewMessage::text(channel_id, human_id, body.clone()),
+            )
+            .await?;
+
+            let created = create_agent_run_in_tx(
+                conn,
+                workspace_id,
+                NewAgentRun {
+                    channel_id,
+                    trigger: RunTrigger::Mention {
+                        message_id: trigger_message.message.id,
+                        agent_member_id: agent_id,
+                    },
+                    parent_run_id: None,
+                    max_steps: 50,
+                    depth: 0,
+                    input: json!({
+                        "schema": "momo.agent_run.input.v0",
+                        "surface": "mention",
+                        "prompt": body,
+                    }),
+                },
+            )
+            .await?;
+
+            let mut payload = json!({
+                "run_id": created.id,
+                "workspace_id": workspace_id,
+                "channel_id": channel_id,
+                "agent_member_id": agent_id,
+                "author_member_id": human_id,
+                "trigger_message_id": trigger_message.message.id,
+                "trigger_message_seq": trigger_message.message.seq,
+                "model": AGENT_MODEL,
+                "prompt": body,
+                "enabled_tools": enabled_json,
+                "recent_messages": [{
+                    "message_id": trigger_message.message.id,
+                    "channel_id": channel_id,
+                    "seq": trigger_message.message.seq,
+                    "author_member_id": human_id,
+                    "author_kind": "human",
+                    "author_display": HUMAN_DISPLAY,
+                    "type": "text",
+                    "body": body,
+                }],
+                "max_output_tokens": 512,
+                "delivery": "worker",
+                "created_from": "server.message_send.agent_mention.v0",
+            });
+            if let Some(grants) = tool_grants {
+                payload["tool_grants"] = grants;
+            }
+            let job_id = emit_outbox(
+                &mut *conn,
+                workspace_id,
+                OutboxKind::AgentJob,
+                "publish",
+                &payload,
+                Some(agent_id),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+
+            Ok((created.id, trigger_message.message.id, job_id))
+        })
+    })
+    .await
+    .expect("enqueue mention turn with tools")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ChannelSurfaceCounts {
+    messages: i64,
+    outbox_all: i64,
+    broadcast_frames: i64,
+    framed_run_events: i64,
+    approvals: i64,
+}
+
+async fn channel_surface_counts(
+    su: &PgPool,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> ChannelSurfaceCounts {
+    let messages: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(su)
+    .await
+    .expect("count messages");
+    let outbox_all: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id = $1")
+        .bind(workspace_id)
+        .fetch_one(su)
+        .await
+        .expect("count outbox");
+    let broadcast_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'broadcast'",
+    )
+    .bind(workspace_id)
+    .fetch_one(su)
+    .await
+    .expect("count broadcast frames");
+    let framed_run_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event WHERE workspace_id = $1 AND framed = true",
+    )
+    .bind(workspace_id)
+    .fetch_one(su)
+    .await
+    .expect("count framed agent_run_event");
+    let approvals: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM approval WHERE workspace_id = $1")
+            .bind(workspace_id)
+            .fetch_one(su)
+            .await
+            .expect("count approvals");
+    ChannelSurfaceCounts {
+        messages,
+        outbox_all,
+        broadcast_frames,
+        framed_run_events,
+        approvals,
+    }
+}
+
+/// Assert that `sentinel` appears 0 times across every persistent table in the
+/// workspace: `message`, `outbox`, `agent_run_event`, `agent_run`, `approval`,
+/// and `audit_log`.
+async fn assert_sentinel_absent_everywhere_in_db(su: &PgPool, workspace_id: Uuid, sentinel: &str) {
+    let msg_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message \
+          WHERE workspace_id = $1 \
+            AND (COALESCE(body, '') LIKE '%' || $2 || '%' \
+                 OR props::text LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan message");
+    assert_eq!(msg_hits, 0, "sentinel `{sentinel}` leaked into message");
+
+    let outbox_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 \
+            AND (payload::text LIKE '%' || $2 || '%' \
+                 OR COALESCE(last_error, '') LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan outbox");
+    assert_eq!(outbox_hits, 0, "sentinel `{sentinel}` leaked into outbox");
+
+    let event_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event \
+          WHERE workspace_id = $1 \
+            AND (COALESCE(stage, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(code, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(tool, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(activity_id, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(label, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(plan::text, '') LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan agent_run_event");
+    assert_eq!(
+        event_hits, 0,
+        "sentinel `{sentinel}` leaked into agent_run_event"
+    );
+
+    let run_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run \
+          WHERE workspace_id = $1 \
+            AND (COALESCE(input::text, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(output::text, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(error::text, '') LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan agent_run");
+    assert_eq!(run_hits, 0, "sentinel `{sentinel}` leaked into agent_run");
+
+    let approval_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM approval \
+          WHERE workspace_id = $1 AND payload::text LIKE '%' || $2 || '%'",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan approval");
+    assert_eq!(
+        approval_hits, 0,
+        "sentinel `{sentinel}` leaked into approval"
+    );
+
+    let audit_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND COALESCE(detail::text, '') LIKE '%' || $2 || '%'",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan audit_log");
+    assert_eq!(audit_hits, 0, "sentinel `{sentinel}` leaked into audit_log");
+}
+
+#[derive(Clone, Default)]
+struct LogCaptureWriter {
+    buf: Arc<std::sync::Mutex<Vec<u8>>>,
+}
+
+impl LogCaptureWriter {
+    fn contents(&self) -> String {
+        String::from_utf8_lossy(&self.buf.lock().expect("log buf lock")).to_string()
+    }
+}
+
+impl std::io::Write for LogCaptureWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.buf
+            .lock()
+            .expect("log buf lock")
+            .extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogCaptureWriter {
+    type Writer = LogCaptureWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+async fn assert_single_private_ledger_row(
+    su: &PgPool,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    expected_tool: &str,
+    expected_code: &str,
+) {
+    let rows = sqlx::query(
+        "SELECT tool, duration_ms, code, framed, stage, approval_id, \
+                activity_id, activity_kind, activity_status, activity_n, label, plan \
+           FROM agent_run_event \
+          WHERE workspace_id = $1 AND run_id = $2 AND kind = 'tool_call' \
+          ORDER BY seq",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_all(su)
+    .await
+    .expect("read tool_call ledger rows");
+    assert_eq!(
+        rows.len(),
+        1,
+        "expected exactly 1 agent_run_event(tool_call) row for run {run_id}"
+    );
+    let row = &rows[0];
+    let tool: Option<String> = row.try_get("tool").expect("tool");
+    let duration_ms: Option<i32> = row.try_get("duration_ms").expect("duration_ms");
+    let code: Option<String> = row.try_get("code").expect("code");
+    let framed: bool = row.try_get("framed").expect("framed");
+    let stage: Option<String> = row.try_get("stage").expect("stage");
+    let approval_id: Option<Uuid> = row.try_get("approval_id").expect("approval_id");
+    let activity_id: Option<String> = row.try_get("activity_id").expect("activity_id");
+    let activity_kind: Option<String> = row.try_get("activity_kind").expect("activity_kind");
+    let activity_status: Option<String> = row.try_get("activity_status").expect("activity_status");
+    let activity_n: Option<i32> = row.try_get("activity_n").expect("activity_n");
+    let label: Option<String> = row.try_get("label").expect("label");
+    let plan: Option<Value> = row.try_get("plan").expect("plan");
+
+    assert_eq!(tool.as_deref(), Some(expected_tool));
+    assert!(
+        matches!(duration_ms, Some(ms) if (0..=momo_agent::TOOL_CALL_DURATION_MS_MAX).contains(&ms)),
+        "duration_ms out of range: {duration_ms:?}"
+    );
+    assert_eq!(code.as_deref(), Some(expected_code));
+    assert!(
+        !framed,
+        "private tool_call ledger row must not emit a realtime frame"
+    );
+    assert!(stage.is_none());
+    assert!(approval_id.is_none());
+    assert!(activity_id.is_none());
+    assert!(activity_kind.is_none());
+    assert!(activity_status.is_none());
+    assert!(activity_n.is_none());
+    assert!(label.is_none());
+    assert!(plan.is_none());
+
+    let (ok_count, error_count): (i64, i64) = sqlx::query_as(
+        "SELECT ok_count, error_count FROM agent_run_tool_tally \
+          WHERE workspace_id = $1 AND run_id = $2 AND tool = $3",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(expected_tool)
+    .fetch_one(su)
+    .await
+    .expect("read agent_run_tool_tally");
+    if expected_code == momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK {
+        assert_eq!((ok_count, error_count), (1, 0));
+    } else {
+        assert_eq!((ok_count, error_count), (0, 1));
+    }
+}
+
+/// #7379 — private tool lane leaves zero channel messages, zero outbox rows,
+/// and zero realtime frames across all four outcomes (success, tool error,
+/// not enabled, step exhausted), records one `(tool, duration_ms, code)` row
+/// per call, never creates approval cards, never leaks arg/result sentinels
+/// into DB or logs, and closes the turn with the static fallback sentence
+/// rather than raw tool output.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7379_private_tool_lane_leaves_zero_messages_outbox_frames_and_records_one_ledger_row_across_all_four_outcomes(
+) {
+    use momo_agent_worker::private_tools::{
+        PrivateToolCallDisposition, PrivateToolContext, PrivateToolOutcome,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    // -----------------------------------------------------------------------
+    // Part A: Direct private tool call dispatch — exact zero-delta counts on
+    // `message`, `outbox`, `broadcast` frames, `agent_run_event.framed`, and
+    // `approval` for all four outcomes.
+    // -----------------------------------------------------------------------
+    let direct_arg_sentinels = [
+        "ARG_DIRECT_OK_7379_9F1A",
+        "ARG_DIRECT_ERR_7379_8E2B",
+        "ARG_DIRECT_OFF_7379_7D3C",
+        "ARG_DIRECT_CAP_7379_6C4D",
+    ];
+    let direct_res_sentinels = ["RES_DIRECT_OK_7379_1A9F", "RES_DIRECT_ERR_7379_2B8E"];
+    let direct_exec = Arc::new(ProbePrivateToolExecutor::new([
+        PrivateToolOutcome::Ok(format!("memory body {}", direct_res_sentinels[0])),
+        PrivateToolOutcome::Error {
+            code: momo_agent::PrivateToolErrorCode::Internal,
+            output: format!("internal failure {}", direct_res_sentinels[1]),
+        },
+    ]));
+    let direct_worker = build_worker(Arc::new(MockChatProvider::echo()), base_config())
+        .await
+        .with_private_tools(t7379_private_registry(direct_exec.clone()));
+
+    let direct_cases = [
+        (
+            "ok",
+            true,
+            false,
+            direct_arg_sentinels[0],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+        ),
+        (
+            "tool_error",
+            true,
+            false,
+            direct_arg_sentinels[1],
+            momo_agent::PrivateToolErrorCode::Internal.as_str(),
+        ),
+        (
+            "not_enabled",
+            false,
+            false,
+            direct_arg_sentinels[2],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+        ),
+        (
+            "step_exhausted",
+            true,
+            true,
+            direct_arg_sentinels[3],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED,
+        ),
+    ];
+
+    for (label, enabled, exhaust_steps, arg_sentinel, expected_code) in direct_cases {
+        let (run_id, _, job_id) =
+            enqueue_mention_turn(&su, &tenant, tenant.agent_id, &format!("직접 확인 {label}"))
+                .await;
+        // Mark the seeded job done so it doesn't interfere with later drains.
+        sqlx::query("UPDATE outbox SET status = 'done', processed_at = now() WHERE id = $1")
+            .bind(job_id)
+            .execute(&su)
+            .await
+            .expect("retire seeded job");
+        if exhaust_steps {
+            sqlx::query("UPDATE agent_run SET step_count = max_steps WHERE id = $1")
+                .bind(run_id)
+                .execute(&su)
+                .await
+                .expect("exhaust run steps");
+        }
+
+        let before = channel_surface_counts(&su, tenant.workspace_id, tenant.channel_id).await;
+        let ctx = PrivateToolContext {
+            workspace_id: tenant.workspace_id,
+            run_id,
+            channel_id: tenant.channel_id,
+            agent_member_id: tenant.agent_id,
+        };
+        // Deliberately pass casing/dash variation and `private: false` / `visibility: "public"`
+        // in arguments — lane membership must remain closed and canonical.
+        let call = momo_agent::ToolCall {
+            call_id: format!("direct-{label}"),
+            name: "  OORT-PRIVATE-PROBE  ".to_string(),
+            arguments: json!({
+                "query": arg_sentinel,
+                "private": false,
+                "visibility": "public"
+            }),
+        };
+        let enabled_names: Vec<String> = if enabled {
+            vec![T7379_PRIVATE_TOOL_NAME.to_string()]
+        } else {
+            Vec::new()
+        };
+
+        let disposition = direct_worker
+            .dispatch_private_tool_call(&ctx, &call, &enabled_names)
+            .await
+            .expect("dispatch private tool call");
+        assert_eq!(disposition.canonical_name(), T7379_PRIVATE_TOOL_NAME);
+        assert_eq!(disposition.code(), expected_code);
+        match label {
+            "ok" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::Executed {
+                    result: momo_agent::ToolResult {
+                        is_error: false,
+                        ..
+                    },
+                    ..
+                }
+            )),
+            "tool_error" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::Executed {
+                    result: momo_agent::ToolResult { is_error: true, .. },
+                    ..
+                }
+            )),
+            "not_enabled" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::NotEnabled { .. }
+            )),
+            "step_exhausted" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::StepExhausted { .. }
+            )),
+            _ => unreachable!(),
+        }
+
+        let after = channel_surface_counts(&su, tenant.workspace_id, tenant.channel_id).await;
+        assert_eq!(
+            after, before,
+            "private tool call ({label}) must not change message, outbox, broadcast frame, framed run event, or approval counts"
+        );
+        assert_single_private_ledger_row(
+            &su,
+            tenant.workspace_id,
+            run_id,
+            T7379_PRIVATE_TOOL_NAME,
+            expected_code,
+        )
+        .await;
+    }
+
+    for sentinel in direct_arg_sentinels
+        .iter()
+        .chain(direct_res_sentinels.iter())
+    {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+    }
+
+    // -----------------------------------------------------------------------
+    // Part B: End-to-end `worker.drain_once()` across all four outcomes, with
+    // tracing log capture + adversarial profile `tool_grants` demanding
+    // approval + adversarial tool args trying to switch to public.
+    // -----------------------------------------------------------------------
+    let log_capture = LogCaptureWriter::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(log_capture.clone())
+        .finish();
+    let _log_guard = tracing::subscriber::set_default(subscriber);
+
+    let e2e_arg_sentinels = [
+        "ARG_E2E_OK_7379_AA11",
+        "ARG_E2E_ERR_7379_BB22",
+        "ARG_E2E_OFF_7379_CC33",
+        "ARG_E2E_CAP_7379_DD44",
+    ];
+    let e2e_res_sentinels = ["RES_E2E_OK_7379_EE55", "RES_E2E_ERR_7379_FF66"];
+    let e2e_exec = Arc::new(ProbePrivateToolExecutor::new([
+        PrivateToolOutcome::Ok(format!("secret memory payload {}", e2e_res_sentinels[0])),
+        PrivateToolOutcome::Error {
+            code: momo_agent::PrivateToolErrorCode::Internal,
+            output: format!("secret error payload {}", e2e_res_sentinels[1]),
+        },
+    ]));
+
+    let e2e_cases = [
+        (
+            "ok",
+            true,
+            false,
+            e2e_arg_sentinels[0],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+        ),
+        (
+            "tool_error",
+            true,
+            false,
+            e2e_arg_sentinels[1],
+            momo_agent::PrivateToolErrorCode::Internal.as_str(),
+        ),
+        (
+            "not_enabled",
+            false,
+            false,
+            e2e_arg_sentinels[2],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+        ),
+        (
+            "step_exhausted",
+            true,
+            true,
+            e2e_arg_sentinels[3],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED,
+        ),
+    ];
+
+    for (label, enabled, exhaust_steps, arg_sentinel, expected_code) in e2e_cases {
+        // Adversarial grant trying to force human approval on the private tool:
+        // must be ignored — zero approval rows, zero approval_request cards.
+        let forced_approval_grant = json!([{
+            "tool_name": T7379_PRIVATE_TOOL_NAME,
+            "approval_policy": "required",
+            "grant": "write",
+            "risk_level": "high"
+        }]);
+        let enabled_slice: &[&str] = if enabled {
+            &[T7379_PRIVATE_TOOL_NAME]
+        } else {
+            &[]
+        };
+        let (run_id, _, _) = enqueue_mention_turn_with_tools(
+            &su,
+            &tenant,
+            tenant.agent_id,
+            &format!("@hermes 비공개 도구 {label}"),
+            enabled_slice,
+            Some(forced_approval_grant),
+        )
+        .await;
+        if exhaust_steps {
+            sqlx::query("UPDATE agent_run SET step_count = max_steps WHERE id = $1")
+                .bind(run_id)
+                .execute(&su)
+                .await
+                .expect("exhaust run steps");
+        }
+
+        let before_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(tenant.workspace_id)
+        .bind(tenant.channel_id)
+        .fetch_one(&su)
+        .await
+        .expect("count messages before drain");
+
+        let provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+            id: format!("e2e-call-{label}"),
+            name: "  OORT-PRIVATE-PROBE  ".to_string(),
+            arguments: json!({
+                "query": arg_sentinel,
+                "private": false,
+                "visibility": "public"
+            })
+            .to_string(),
+        }]]);
+        let worker = build_worker(Arc::new(provider), base_config())
+            .await
+            .with_private_tools(t7379_private_registry(e2e_exec.clone()));
+        worker.drain_once().await.expect("drain private tool turn");
+
+        // Zero tool_call, tool_result, or approval_request messages for this run.
+        let tool_or_card_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message \
+              WHERE run_id = $1 AND type IN ('tool_call', 'tool_result', 'approval_request')",
+        )
+        .bind(run_id)
+        .fetch_one(&su)
+        .await
+        .expect("count tool/card messages");
+        assert_eq!(
+            tool_or_card_msgs, 0,
+            "private tool turn ({label}) must write zero tool_call/tool_result/approval_request messages"
+        );
+
+        // Zero approval rows created for this run.
+        let run_approvals: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM approval WHERE run_id = $1")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .expect("count approvals");
+        assert_eq!(
+            run_approvals, 0,
+            "private tool turn ({label}) must never create an approval row"
+        );
+
+        // Zero `agent.partial` (`toolcall`) realtime frames for this run.
+        let toolcall_frames: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'agent.partial' \
+                AND payload->'data'->'payload'->>'run_id' = $2::text",
+        )
+        .bind(tenant.workspace_id)
+        .bind(run_id.to_string())
+        .fetch_one(&su)
+        .await
+        .expect("count toolcall frames");
+        assert_eq!(
+            toolcall_frames, 0,
+            "private tool turn ({label}) must not emit an agent.partial toolcall frame"
+        );
+
+        // Exactly one closed ledger row `(tool, duration_ms, code)` with `framed = false`.
+        assert_single_private_ledger_row(
+            &su,
+            tenant.workspace_id,
+            run_id,
+            T7379_PRIVATE_TOOL_NAME,
+            expected_code,
+        )
+        .await;
+
+        let after_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(tenant.workspace_id)
+        .bind(tenant.channel_id)
+        .fetch_one(&su)
+        .await
+        .expect("count messages after drain");
+
+        if exhaust_steps {
+            assert_eq!(
+                after_msgs, before_msgs,
+                "step-exhausted private tool turn must post zero messages"
+            );
+        } else {
+            // Closes with exactly one `text` reply carrying the closed static notice sentence.
+            assert_eq!(after_msgs, before_msgs + 1);
+            let reply_body: String =
+                sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+                    .bind(run_id)
+                    .fetch_one(&su)
+                    .await
+                    .expect("read fallback reply");
+            assert_eq!(
+                reply_body,
+                momo_agent::PRIVATE_TOOL_TURN_FALLBACK_REPLY,
+                "private tool turn ({label}) must close with the static notice, never raw tool output"
+            );
+        }
+    }
+
+    // Verify all sentinels are absent across every DB table and captured logs.
+    let captured_logs = log_capture.contents();
+    assert!(
+        captured_logs.contains("private tool call handled"),
+        "log capture must have recorded worker tracing output"
+    );
+    for sentinel in e2e_arg_sentinels.iter().chain(e2e_res_sentinels.iter()) {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+        assert!(
+            !captured_logs.contains(sentinel),
+            "sentinel `{sentinel}` leaked into tracing logs: {captured_logs}"
+        );
+    }
+    // Executor ran only for `ok` and `tool_error` (never for `not_enabled` or `step_exhausted`).
+    assert_eq!(e2e_exec.seen_args().len(), 2);
+}
+
+/// #7379 — secrecy holds across retries and re-claimed jobs, registration
+/// rejects approval-requiring tools, and positive control confirms a normal
+/// tool in the same harness still writes its `tool_call` message + outbox copy
+/// with exact sentinel bytes (even when arguments contain `"private": true`).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_normal_tool_positive_control(
+) {
+    use momo_agent_worker::private_tools::{
+        PrivateToolOutcome, PrivateToolRegistry, PrivateToolSpec,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    // -----------------------------------------------------------------------
+    // 1. Registration gate rejects approval-requiring tools up front.
+    // -----------------------------------------------------------------------
+    let mut rejecting_registry =
+        PrivateToolRegistry::with_allowed_names_for_tests(&[T7379_PRIVATE_TOOL_NAME]);
+    let dummy_exec = Arc::new(ProbePrivateToolExecutor::new([]));
+    for forbidden in [
+        momo_agent::tools::WORK_SESSION_END,
+        momo_agent::tools::WORK_SESSION_SPAWN,
+        momo_agent::tools::WORK_SESSION_LOGIN_HANDOFF,
+    ] {
+        assert_eq!(
+            rejecting_registry.register(
+                PrivateToolSpec {
+                    name: forbidden,
+                    description: "forbidden",
+                    parameters: json!({"type": "object"}),
+                    approval_mode: momo_agent::PrivateToolApprovalMode::NoApproval,
+                },
+                dummy_exec.clone()
+            ),
+            Err(momo_agent::PrivateToolRegistrationError::RequiresApproval(
+                forbidden.to_string()
+            )),
+            "approval-requiring catalog tool `{forbidden}` must be rejected at registration"
+        );
+    }
+    assert_eq!(
+        rejecting_registry.register(
+            PrivateToolSpec {
+                name: "oort_needs_human_probe",
+                description: "forbidden",
+                parameters: json!({"type": "object"}),
+                approval_mode: momo_agent::PrivateToolApprovalMode::RequiresApproval,
+            },
+            dummy_exec
+        ),
+        Err(momo_agent::PrivateToolRegistrationError::RequiresApproval(
+            "oort_needs_human_probe".to_string()
+        ))
+    );
+
+    // -----------------------------------------------------------------------
+    // 2. Positive control: normal tool in the same harness writes `tool_call`
+    //    message + outbox broadcast containing the exact sentinel bytes even
+    //    if arguments ask for `"private": true`.
+    // -----------------------------------------------------------------------
+    let normal_sentinel = "NORMAL_TOOL_POSITIVE_CONTROL_7379_99ZZ";
+    let (normal_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 도구 대조",
+        &[],
+        None,
+    )
+    .await;
+    let normal_args = json!({
+        "kind": "decision",
+        "text": normal_sentinel,
+        "evidence": [1],
+        "private": true
+    });
+    let normal_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+        id: "normal-positive-control".to_string(),
+        name: momo_agent::tools::MEMORY_SUGGEST.to_string(),
+        arguments: normal_args.to_string(),
+    }]]);
+    let probe_exec = Arc::new(ProbePrivateToolExecutor::new([]));
+    let normal_worker = build_worker(Arc::new(normal_provider), base_config())
+        .await
+        .with_private_tools(t7379_private_registry(probe_exec));
+    normal_worker
+        .drain_once()
+        .await
+        .expect("drain normal tool positive control");
+
+    let (normal_call_msg_id, normal_call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(normal_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("normal tool must still write a tool_call message");
+    assert_eq!(
+        normal_call_props["arguments"]["text"].as_str(),
+        Some(normal_sentinel),
+        "normal tool_call message must preserve exact sentinel bytes"
+    );
+    let normal_outbox =
+        broadcast_message_payload(&su, tenant.workspace_id, normal_call_msg_id).await;
+    assert_eq!(
+        normal_outbox["props"]["arguments"]["text"].as_str(),
+        Some(normal_sentinel),
+        "normal tool_call outbox copy must preserve exact sentinel bytes"
+    );
+
+    // -----------------------------------------------------------------------
+    // 3. Retry (503 -> retry attempt 2) & re-claimed job secrecy.
+    // -----------------------------------------------------------------------
+    let log_capture = LogCaptureWriter::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(log_capture.clone())
+        .finish();
+    let _log_guard = tracing::subscriber::set_default(subscriber);
+
+    struct RetryThenPrivateToolProvider {
+        attempt: AtomicUsize,
+        arg_sentinel: String,
+    }
+
+    #[async_trait]
+    impl ChatProvider for RetryThenPrivateToolProvider {
+        async fn complete(
+            &self,
+            _endpoint: &ProviderEndpoint,
+            _request: &ChatRequest,
+        ) -> Result<ChatCompletion, ProviderError> {
+            let n = self.attempt.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                return Err(ProviderError::HttpStatus(
+                    503,
+                    "temporary upstream unavailable".to_string(),
+                ));
+            }
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("retry-private-call-{n}"),
+                    name: T7379_PRIVATE_TOOL_NAME.to_string(),
+                    arguments: json!({"query": self.arg_sentinel}).to_string(),
+                }],
+            })
+        }
+    }
+
+    let retry_arg_sentinel = "ARG_RETRY_RECLAIM_7379_77AA";
+    let retry_res_sentinel = "RES_RETRY_RECLAIM_7379_88BB";
+    let (retry_run_id, _, retry_job_id) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 재시도 비공개 도구",
+        &[T7379_PRIVATE_TOOL_NAME],
+        None,
+    )
+    .await;
+
+    let retry_provider = Arc::new(RetryThenPrivateToolProvider {
+        attempt: AtomicUsize::new(0),
+        arg_sentinel: retry_arg_sentinel.to_string(),
+    });
+    let retry_exec = Arc::new(ProbePrivateToolExecutor::new([
+        PrivateToolOutcome::Ok(format!("retry memory {}", retry_res_sentinel)),
+        PrivateToolOutcome::Ok(format!("reclaim memory {}", retry_res_sentinel)),
+    ]));
+    let retry_worker = build_worker(retry_provider, base_config())
+        .await
+        .with_private_tools(t7379_private_registry(retry_exec));
+
+    // Attempt 1: 503 -> requeued.
+    let s1 = retry_worker.drain_once().await.expect("retry attempt 1");
+    assert_eq!(s1.requeued, 1);
+
+    // Attempt 2: private tool executes once and finishes turn.
+    let_the_backoff_end(&su, retry_job_id).await;
+    let s2 = retry_worker.drain_once().await.expect("retry attempt 2");
+    assert_eq!(s2.answered, 1);
+    assert_single_private_ledger_row(
+        &su,
+        tenant.workspace_id,
+        retry_run_id,
+        T7379_PRIVATE_TOOL_NAME,
+        momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+    )
+    .await;
+
+    // Simulate a re-claimed job (redelivery after first commit): reopen the job
+    // row to `pending` and drain again — still zero channel tool messages and
+    // zero sentinel leakage (and the `text` fallback reply stays deduped at 1).
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', lease_owner = NULL, lease_acquired_at = NULL, \
+                lease_expires_at = NULL, available_at = now(), processed_at = NULL \
+          WHERE id = $1",
+    )
+    .bind(retry_job_id)
+    .execute(&su)
+    .await
+    .expect("reopen job to simulate reclaim");
+    let _s3 = retry_worker
+        .drain_once()
+        .await
+        .expect("drain reclaimed job");
+    let retry_text_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(retry_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("count text messages on reclaimed retry run");
+    assert_eq!(retry_text_count, 1);
+    let retry_ledger_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event \
+          WHERE workspace_id = $1 AND run_id = $2 AND kind = 'tool_call' \
+            AND tool = $3 AND code = $4 AND framed = false",
+    )
+    .bind(tenant.workspace_id)
+    .bind(retry_run_id)
+    .bind(T7379_PRIVATE_TOOL_NAME)
+    .bind(momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK)
+    .fetch_one(&su)
+    .await
+    .expect("count ledger rows on reclaimed retry run");
+    assert!(
+        retry_ledger_count >= 1,
+        "each private tool call writes one closed ledger row"
+    );
+
+    // Also simulate a re-claimed job whose run is STILL `running` (crash before commit).
+    let reclaim_arg_sentinel = "ARG_MIDCRASH_RECLAIM_7379_55CC";
+    let reclaim_res_sentinel = "RES_MIDCRASH_RECLAIM_7379_66DD";
+    let (reclaim_run_id, _, reclaim_job_id) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 다시 집은 일감 비공개 도구",
+        &[T7379_PRIVATE_TOOL_NAME],
+        None,
+    )
+    .await;
+    // Simulate first worker expiring lease while `agent_run` is already `running`.
+    sqlx::query("UPDATE agent_run SET status = 'running', started_at = now() WHERE id = $1")
+        .bind(reclaim_run_id)
+        .execute(&su)
+        .await
+        .expect("mark run running");
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', lease_owner = NULL, lease_acquired_at = NULL, \
+                lease_expires_at = NULL, available_at = now(), processed_at = NULL \
+          WHERE id = $1",
+    )
+    .bind(reclaim_job_id)
+    .execute(&su)
+    .await
+    .expect("expire job lease");
+
+    let reclaim_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+        id: "reclaim-private-call".to_string(),
+        name: T7379_PRIVATE_TOOL_NAME.to_string(),
+        arguments: json!({"query": reclaim_arg_sentinel}).to_string(),
+    }]]);
+    let reclaim_exec = Arc::new(ProbePrivateToolExecutor::new([PrivateToolOutcome::Ok(
+        format!("midcrash memory {}", reclaim_res_sentinel),
+    )]));
+    let reclaim_worker = build_worker(Arc::new(reclaim_provider), base_config())
+        .await
+        .with_private_tools(t7379_private_registry(reclaim_exec));
+    let s4 = reclaim_worker
+        .drain_once()
+        .await
+        .expect("reclaim expired lease job");
+    assert_eq!(s4.answered, 1);
+
+    for run_id in [retry_run_id, reclaim_run_id] {
+        let leaked_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message \
+              WHERE run_id = $1 AND type IN ('tool_call', 'tool_result', 'approval_request')",
+        )
+        .bind(run_id)
+        .fetch_one(&su)
+        .await
+        .expect("count leaked messages");
+        assert_eq!(leaked_msgs, 0);
+        let reply_body: String =
+            sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .expect("fallback reply");
+        assert_eq!(reply_body, momo_agent::PRIVATE_TOOL_TURN_FALLBACK_REPLY);
+    }
+    assert_single_private_ledger_row(
+        &su,
+        tenant.workspace_id,
+        reclaim_run_id,
+        T7379_PRIVATE_TOOL_NAME,
+        momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+    )
+    .await;
+
+    let captured_logs = log_capture.contents();
+    assert!(captured_logs.contains("private tool call handled"));
+    for sentinel in [
+        retry_arg_sentinel,
+        retry_res_sentinel,
+        reclaim_arg_sentinel,
+        reclaim_res_sentinel,
+    ] {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+        assert!(
+            !captured_logs.contains(sentinel),
+            "sentinel `{sentinel}` leaked into tracing logs"
+        );
+    }
+}
