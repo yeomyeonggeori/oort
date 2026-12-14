@@ -13,6 +13,8 @@ import {
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { signalFromProgress } from "@momo/core/features/agents/runPhase";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // 진짜 `Composer`의 레일 배선 (#4619 A). 레일 줄 자체의 글자는 `ActivityRail.test`가 재고, 여기서는 **컴포저가**
@@ -55,6 +57,7 @@ const CH = "00000000-0000-7000-8000-000000000201";
 const AGENT = "00000000-0000-7000-8000-000000000301";
 const RUN = "0199aa11-2222-7000-8000-0000000000b1";
 const MIN = 60_000;
+const koLocale = await koreanLocale();
 
 const CHANNELS: Channel[] = [{ id: CH, workspaceId: WS, kind: "public", name: "일반", muted: false } as Channel];
 const BOT = {
@@ -152,6 +155,9 @@ async function mount(options: { members?: RosterMember[]; dmAgent?: RosterMember
   await act(async () => {
     mountedRoot?.render(
       createElement(
+        LocaleProvider,
+        { locale: koLocale },
+        createElement(
         QueryClientProvider,
         { client },
         createElement(
@@ -177,6 +183,7 @@ async function mount(options: { members?: RosterMember[]; dmAgent?: RosterMember
               })
             )
           )
+        )
         )
       )
     );
