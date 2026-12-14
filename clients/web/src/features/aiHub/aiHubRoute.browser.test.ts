@@ -1424,6 +1424,369 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
         },
         180_000
       );
+
+      it(
+        `${engineName}: 좁은 폭(390 · 320) × 한국어 · 영어 × 밝게 · 어둡게 밑줄 탭 넘침 4항목 · 갈매기 휠 실측 (#6582)`,
+        async () => {
+          const candidates = new Set<string>([
+            "bg-canvas",
+            "bg-surface",
+            "text-ink",
+            "app-pane",
+            "route-region",
+            "flex",
+            "min-h-0",
+            "min-w-0",
+            "flex-1",
+            "flex-col",
+          ]);
+          for (const rel of CSS_FILES) {
+            const src = readFileSync(join(WEB_ROOT, rel), "utf8");
+            for (const tok of quotedClassTokens(src)) candidates.add(tok);
+          }
+          const [css, harnessJs, playwright] = await Promise.all([
+            compileTokensCss(candidates),
+            buildHarnessJs(),
+            import("playwright"),
+          ]);
+
+          const browser = await playwright[engineName].launch({ headless: true });
+          try {
+            for (const scheme of ["light", "dark"] as const) {
+              for (const locale of ["ko-KR", "en-US"] as const) {
+                for (const width of [390, 320] as const) {
+                  const tag = `${engineName} ${scheme}@${width} ${locale}`;
+                  const ctx = await browser.newContext({
+                    viewport: { width, height: 844 },
+                    colorScheme: scheme,
+                    locale,
+                    reducedMotion: "reduce",
+                  });
+                  try {
+                    const page = await ctx.newPage();
+                    const pageErrors: string[] = [];
+                    page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
+                    await page.route("http://oort.test/**", (route) => {
+                      const url = new URL(route.request().url());
+                      if (url.pathname === "/harness.js") {
+                        return route.fulfill({
+                          status: 200,
+                          contentType: "application/javascript; charset=utf-8",
+                          body: harnessJs,
+                        });
+                      }
+                      return route.fulfill({
+                        status: 200,
+                        contentType: "text/html; charset=utf-8",
+                        body: shellPageHtml(css, scheme, "operator", "/ai", "summary-unset", {
+                          locale,
+                        }),
+                      });
+                    });
+                    await page.goto("http://oort.test/", { waitUntil: "load" });
+                    await page.waitForFunction(
+                      () => Boolean((window as unknown as { __aiHubMounted?: boolean }).__aiHubMounted),
+                      undefined,
+                      { timeout: 5_000 }
+                    );
+                    await page.waitForSelector('[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]', {
+                      timeout: 5_000,
+                    });
+                    await page.evaluate(
+                      () =>
+                        new Promise((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(resolve))
+                        )
+                    );
+
+                    // (1) 갈매기 뒤 글자 조각 0(16px 0% 투명 구획) · 갈매기 클릭 비이동 · 표시 점 비흐림
+                    const initial = await page.evaluate(() => {
+                      const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
+                      const strip = nav.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      const endChevron = nav.querySelector<HTMLElement>('[data-underline-tab-overflow="end"]');
+                      const cs = getComputedStyle(strip);
+                      const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                      const beforeCalc = maskImage.split("calc(")[0] ?? maskImage;
+                      const stops = [...beforeCalc.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+                      const maskClearPx = stops.length >= 2 ? stops[0]! : 0;
+                      const maskFadePx = stops.length >= 2 ? stops[1]! : (stops[0] ?? 0);
+                      const sr = strip.getBoundingClientRect();
+                      const cr = endChevron?.getBoundingClientRect() ?? null;
+                      const cx = cr ? cr.left + cr.width / 2 : 0;
+                      const cy = cr ? cr.top + cr.height / 2 : 0;
+                      const hit = cr ? document.elementFromPoint(cx, cy) : null;
+                      const dot = nav.querySelector<HTMLElement>(
+                        '[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]'
+                      );
+                      const dr = dot?.getBoundingClientRect() ?? null;
+                      return {
+                        docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+                        scrollWidth: strip.scrollWidth,
+                        clientWidth: strip.clientWidth,
+                        fade: strip.getAttribute("data-fade"),
+                        fadeTight: strip.getAttribute("data-fade-tight"),
+                        maskClearPx,
+                        maskFadePx,
+                        stripLeft: sr.left,
+                        stripRight: sr.right,
+                        chevronRect: cr ? { left: cr.left, right: cr.right, width: cr.width } : null,
+                        chevronCenter: cr ? { cx, cy } : null,
+                        hitInsideChevron: Boolean(hit?.closest('[data-underline-tab-overflow="end"]')),
+                        hitInsideTab: Boolean(hit?.closest("a[data-underline-tab]")),
+                        dotRight: dr?.right ?? null,
+                        allDots: [...nav.querySelectorAll<HTMLElement>("[data-underline-tab-dot]")].map((d) => {
+                          const q = d.getBoundingClientRect();
+                          return { left: q.left, right: q.right };
+                        }),
+                        dotSize: dr ? [Math.round(dr.width), Math.round(dr.height)] : null,
+                      };
+                    });
+
+                    expect(pageErrors, `${tag} errors`).toEqual([]);
+                    expect(initial.docOverflow, `${tag} docOverflow`).toBe(false);
+                    expect(initial.scrollWidth, `${tag} overflows`).toBeGreaterThan(initial.clientWidth);
+                    expect(initial.fade, `${tag} initial fade`).toBe("end");
+                    expect(Math.abs(initial.maskClearPx - 16), `${tag} maskClearPx=16`).toBeLessThanOrEqual(0.5);
+                    // 기대 흐림 폭은 점의 실제 위치로 시험이 정한다(제품의 data-fade-tight를 읽지 않는다, #6582 M2).
+                    const wantInitialFade = initial.allDots.some(
+                      (d) => d.right > initial.stripRight - 24 - 1 && d.left < initial.stripRight - 16
+                    )
+                      ? 16
+                      : 24;
+                    expect(
+                      Math.abs(initial.maskFadePx - wantInitialFade),
+                      `${tag} maskFadePx=${wantInitialFade}`
+                    ).toBeLessThanOrEqual(0.5);
+                    expect(initial.chevronRect, `${tag} end chevron`).not.toBeNull();
+                    expect(
+                      initial.chevronRect!.left,
+                      `${tag} end chevron inside clear zone`
+                    ).toBeGreaterThanOrEqual(initial.stripRight - initial.maskClearPx - 0.5);
+                    expect(initial.chevronRect!.right, `${tag} end chevron right`).toBeLessThanOrEqual(
+                      initial.stripRight + 0.5
+                    );
+                    expect(initial.hitInsideChevron, `${tag} chevron hit`).toBe(true);
+                    expect(initial.hitInsideTab, `${tag} chevron blocks tab`).toBe(false);
+                    expect(initial.dotSize, `${tag} dot 6x6`).toEqual([6, 6]);
+                    if (
+                      initial.dotRight !== null &&
+                      initial.dotRight <= initial.stripRight - initial.maskClearPx + 0.5
+                    ) {
+                      expect(
+                        initial.dotRight,
+                        `${tag} visible dot outside fade`
+                      ).toBeLessThanOrEqual(initial.stripRight - initial.maskFadePx + 0.5);
+                    }
+
+                    // 끝 갈매기를 눌러도 탭이 바뀌지 않고 줄도 움직이지 않는다
+                    await page.mouse.click(initial.chevronCenter!.cx, initial.chevronCenter!.cy);
+                    await page.evaluate(
+                      () =>
+                        new Promise((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(resolve))
+                        )
+                    );
+                    const afterChevronClick = await page.evaluate(() => {
+                      const strip = document.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      return {
+                        activeId:
+                          strip
+                            .querySelector<HTMLElement>('[aria-current="page"]')
+                            ?.getAttribute("data-underline-tab") ?? null,
+                        scrollLeft: strip.scrollLeft,
+                      };
+                    });
+                    expect(afterChevronClick, `${tag} chevron click no-op`).toEqual({
+                      activeId: "overview",
+                      scrollLeft: 0,
+                    });
+
+                    // 끝 갈매기 위 세로 휠이 탭 줄을 움직인다(#6582 Acceptance 2)
+                    await page.mouse.move(initial.chevronCenter!.cx, initial.chevronCenter!.cy);
+                    await page.mouse.wheel(0, 48);
+                    await page.evaluate(
+                      () =>
+                        new Promise((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(resolve))
+                        )
+                    );
+                    const afterChevronWheel = await page.evaluate(
+                      () => document.querySelector<HTMLElement>("[data-underline-tab-strip]")!.scrollLeft
+                    );
+                    expect(afterChevronWheel, `${tag} chevron wheel scrolls`).toBeGreaterThan(0);
+
+                    // (2) 표시 점이 흐림 띠(16..24px)에 걸려도 data-fade-tight가 흐림을 16px로 물려 흐려지지 않는다
+                    const tightCheck = await page.evaluate(() => {
+                      const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
+                      const strip = nav.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      const dot = [...nav.querySelectorAll<HTMLElement>("[data-underline-tab-dot]")].at(-1)!;
+                      const sr = strip.getBoundingClientRect();
+                      const dr = dot.getBoundingClientRect();
+                      const dotEndContent = strip.scrollLeft + (dr.right - sr.left);
+                      const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+                      const desired = Math.max(0, Math.min(max, Math.round(dotEndContent - (sr.width - 20))));
+                      strip.scrollLeft = desired;
+                      strip.dispatchEvent(new Event("scroll"));
+                      return { desired, max };
+                    });
+                    await page.evaluate(
+                      () =>
+                        new Promise((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(resolve))
+                        )
+                    );
+                    const dotGuardSnap = await page.evaluate(() => {
+                      const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
+                      const strip = nav.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      const dot = [...nav.querySelectorAll<HTMLElement>("[data-underline-tab-dot]")].at(-1)!;
+                      const cs = getComputedStyle(strip);
+                      const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                      const beforeCalc = maskImage.split("calc(")[0] ?? maskImage;
+                      const stops = [...beforeCalc.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+                      const calcParts = maskImage.split("calc(").slice(1);
+                      const endFadeFromCalc = Number(calcParts[0]?.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? 0);
+                      const endClearFromCalc = Number(calcParts[1]?.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? 0);
+                      const isBoth = strip.getAttribute("data-fade") === "both";
+                      const maskClearPx = isBoth ? endClearFromCalc : (stops[0] ?? 0);
+                      const maskEndFadePx = isBoth ? endFadeFromCalc : (stops[1] ?? stops[0] ?? 0);
+                      const sr = strip.getBoundingClientRect();
+                      const dr = dot.getBoundingClientRect();
+                      return {
+                        fadeTight: strip.getAttribute("data-fade-tight"),
+                        maskClearPx,
+                        maskEndFadePx,
+                        dotRight: dr.right,
+                        stripRight: sr.right,
+                      };
+                    });
+                    // 점이 끝 흐림 띠(stripRight-24..-16)에 실제로 놓였는지 먼저 단정한다. 못 놓으면 건너뛰지 않고 실패(#6582 M1).
+                    expect(
+                      dotGuardSnap.dotRight >= dotGuardSnap.stripRight - 24 &&
+                        dotGuardSnap.dotRight <= dotGuardSnap.stripRight - 16,
+                      `${tag} dot placed in end fade band ${JSON.stringify({ tightCheck, dotGuardSnap })}`
+                    ).toBe(true);
+                    {
+                      expect(
+                        dotGuardSnap.fadeTight === "end" || dotGuardSnap.fadeTight === "both",
+                        `${tag} dot triggers fade-tight`
+                      ).toBe(true);
+                      expect(
+                        Math.abs(dotGuardSnap.maskClearPx - 16),
+                        `${tag} tight maskClearPx=16`
+                      ).toBeLessThanOrEqual(0.5);
+                      expect(
+                        Math.abs(dotGuardSnap.maskEndFadePx - 16),
+                        `${tag} tight maskEndFadePx=16`
+                      ).toBeLessThanOrEqual(0.5);
+                      expect(
+                        dotGuardSnap.dotRight,
+                        `${tag} dot stays outside tight fade`
+                      ).toBeLessThanOrEqual(dotGuardSnap.stripRight - dotGuardSnap.maskEndFadePx + 0.5);
+                    }
+
+                    // (3) 흐림 밑의 이미 고른 탭(overview)을 다시 누르면 통째로 보이고, 시작 갈매기 클릭은 뚫리지 않는다
+                    const reclickSetup = await page.evaluate(() => {
+                      const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
+                      const strip = nav.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      const overview = nav.querySelector<HTMLElement>('[data-underline-tab="overview"]')!;
+                      const ow = overview.getBoundingClientRect().width;
+                      strip.scrollLeft = Math.max(10, Math.floor(ow * 0.4));
+                      strip.dispatchEvent(new Event("scroll"));
+                      return { scrollLeftBefore: strip.scrollLeft };
+                    });
+                    await page.evaluate(
+                      () =>
+                        new Promise((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(resolve))
+                        )
+                    );
+                    const startCheck = await page.evaluate(() => {
+                      const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
+                      const strip = nav.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      const startChevron = nav.querySelector<HTMLElement>('[data-underline-tab-overflow="start"]')!;
+                      const overview = nav.querySelector<HTMLElement>('[data-underline-tab="overview"]')!;
+                      const sr = strip.getBoundingClientRect();
+                      const cr = startChevron.getBoundingClientRect();
+                      const or = overview.getBoundingClientRect();
+                      const cx = cr.left + cr.width / 2;
+                      const cy = cr.top + cr.height / 2;
+                      const hit = document.elementFromPoint(cx, cy);
+                      const clickableLeft = Math.max(or.left, sr.left + 18);
+                      return {
+                        stripLeft: sr.left,
+                        chevronLeft: cr.left,
+                        chevronRight: cr.right,
+                        chevronCenter: { cx, cy },
+                        hitInsideChevron: Boolean(hit?.closest('[data-underline-tab-overflow="start"]')),
+                        hitInsideTab: Boolean(hit?.closest("a[data-underline-tab]")),
+                        overviewClick: { x: (clickableLeft + or.right) / 2, y: or.top + or.height / 2 },
+                      };
+                    });
+                    expect(startCheck.chevronLeft, `${tag} start chevron left`).toBeGreaterThanOrEqual(
+                      startCheck.stripLeft - 0.5
+                    );
+                    expect(startCheck.chevronRight, `${tag} start chevron inside clear zone`).toBeLessThanOrEqual(
+                      startCheck.stripLeft + 16.5
+                    );
+                    expect(startCheck.hitInsideChevron, `${tag} start chevron hit`).toBe(true);
+                    expect(startCheck.hitInsideTab, `${tag} start chevron blocks tab`).toBe(false);
+
+                    // 시작 갈매기 클릭 → scrollLeft 불변
+                    await page.mouse.click(startCheck.chevronCenter.cx, startCheck.chevronCenter.cy);
+                    await page.evaluate(
+                      () =>
+                        new Promise((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(resolve))
+                        )
+                    );
+                    const afterStartChevron = await page.evaluate(
+                      () => document.querySelector<HTMLElement>("[data-underline-tab-strip]")!.scrollLeft
+                    );
+                    expect(
+                      Math.abs(afterStartChevron - reclickSetup.scrollLeftBefore),
+                      `${tag} start chevron click no-op`
+                    ).toBeLessThanOrEqual(0.5);
+
+                    // 갈매기 바깥 overview 재클릭 → scrollLeft=0 · fade="end"로 통째 노출
+                    await page.mouse.click(startCheck.overviewClick.x, startCheck.overviewClick.y);
+                    await page.evaluate(
+                      () =>
+                        new Promise((resolve) =>
+                          requestAnimationFrame(() => requestAnimationFrame(resolve))
+                        )
+                    );
+                    const afterReclick = await page.evaluate(() => {
+                      const strip = document.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      const overview = strip.querySelector<HTMLElement>('[data-underline-tab="overview"]')!;
+                      return {
+                        activeId:
+                          strip
+                            .querySelector<HTMLElement>('[aria-current="page"]')
+                            ?.getAttribute("data-underline-tab") ?? null,
+                        scrollLeft: strip.scrollLeft,
+                        fade: strip.getAttribute("data-fade"),
+                        tabLeft: overview.getBoundingClientRect().left,
+                        stripLeft: strip.getBoundingClientRect().left,
+                      };
+                    });
+                    expect(afterReclick.activeId, `${tag} reclick stays overview`).toBe("overview");
+                    expect(afterReclick.scrollLeft, `${tag} reclick reveals overview`).toBeLessThanOrEqual(0.5);
+                    expect(afterReclick.fade, `${tag} reclick fade=end`).toBe("end");
+                    expect(afterReclick.tabLeft, `${tag} reclick tabLeft`).toBeGreaterThanOrEqual(
+                      afterReclick.stripLeft - 0.5
+                    );
+                  } finally {
+                    await ctx.close();
+                  }
+                }
+              }
+            }
+          } finally {
+            await browser.close();
+          }
+        },
+        180_000
+      );
     }
   }
 );

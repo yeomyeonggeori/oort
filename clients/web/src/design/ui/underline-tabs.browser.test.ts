@@ -269,6 +269,11 @@ async function buildHarnessJs(): Promise<string> {
   return js;
 }
 
+// 점을 끝 흐림 띠에 놓으려고 그릇 폭을 줄일 때 쓰는 4px 간격 폭 사다리 — 런타임에 .style 을 쓰지 않고 클래스만 바꾼다.
+const FRAME_WIDTH_LADDER_CSS = Array.from({ length: 131 }, (_, i) => 200 + i * 4)
+  .map((n) => `#frame-en-320.fw-${n} { width: ${n}px; }`)
+  .join("\n");
+
 function pageHtml(css: string, scheme: "light" | "dark", mode: "full" | "touch"): string {
   return `<!doctype html><html lang="ko" data-theme="${scheme}"><head><meta charset="utf-8"><style>${css}
 html, body { margin: 0; padding: 0; }
@@ -276,6 +281,7 @@ html, body { margin: 0; padding: 0; }
 #frame-320, #frame-en-320, #frame-ko-320-end, #frame-en-320-models, #frame-ko-320-click, #frame-en-320-click { width: 320px; max-width: 100%; }
 #frame-320.wide { width: 720px; }
 #frame-wide { width: 720px; max-width: 100%; }
+${FRAME_WIDTH_LADDER_CSS}
 </style></head><body class="bg-surface text-ink"><div id="root" data-mode="${mode}"></div></body></html>`;
 }
 
@@ -366,6 +372,13 @@ function checkChevronVisible(
       `${ctxLabel}: 갈매기(${expectedSide}) 아이콘 크기 ${chevron.svgWidth}×${chevron.svgHeight} ≠ 16×16`
     );
   }
+}
+
+// 시험이 정하는 기대 흐림 폭: 끝 흐림 띠(기본 24px, 점 여유 1px)에 점이 걸리면 16px, 아니면 24px.
+// 제품이 쓴 `data-fade-tight`를 읽지 않고 점의 실제 위치만으로 계산한다(#6582 M2).
+function expectedEndFadePx_(stripRight: number, dotLeft: number | null, dotRight: number | null): number {
+  if (dotLeft === null || dotRight === null) return 24;
+  return dotRight > stripRight - 24 - 1 && dotLeft < stripRight - 16 ? 16 : 24;
 }
 
 describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
@@ -516,6 +529,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     hasScrollX: strip.hasAttribute("data-scroll-x"),
                     hasFade: strip.hasAttribute("data-fade"),
                     fade: strip.getAttribute("data-fade"),
+                    fadeTight: strip.getAttribute("data-fade-tight"),
                     maskImage,
                     maskClearPx,
                     maskFadePx,
@@ -663,13 +677,14 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     `${at} ${label}: 초기 흐림 기대=end, 실제 fade=${stripInfo.fade} mask=${stripInfo.maskImage}`
                   );
                 }
+                const expectedEndFadePx = expectedEndFadePx_(stripInfo.stripRight, stripInfo.dotLeft, stripInfo.dotRight);
                 if (
                   Math.abs(stripInfo.maskClearPx - 16) > 0.5 ||
-                  Math.abs(stripInfo.maskFadePx - 24) > 0.5 ||
-                  Math.abs(stripInfo.maskFadePx - stripInfo.scrollPaddingLeft) > 0.5
+                  Math.abs(stripInfo.maskFadePx - expectedEndFadePx) > 0.5 ||
+                  Math.abs(stripInfo.scrollPaddingLeft - 24) > 0.5
                 ) {
                   problems.push(
-                    `${at} ${label}: 마스크 정지점(clear=${stripInfo.maskClearPx}, fade=${stripInfo.maskFadePx})과 scroll-padding-inline(${stripInfo.scrollPaddingLeft}) 기대(16/24/24) 불일치`
+                    `${at} ${label}: 마스크 정지점(clear=${stripInfo.maskClearPx}, fade=${stripInfo.maskFadePx}, tight=${stripInfo.fadeTight})과 scroll-padding-inline(${stripInfo.scrollPaddingLeft}) 기대(16/${expectedEndFadePx}/24) 불일치`
                   );
                 }
                 // H2'' (가) · #6528 Acceptance 1-가 · 3: 넘치는 쪽(end)에 갈매기 요소가 보이고
@@ -710,21 +725,160 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   );
                 }
               }
-              // #6528 Acceptance 2: 한국어 320 · 영어 580 · 영어 320 모든 좁은 폭 처음 자리에서
-              // 「챙길 것」 점은 끝 흐림 띠(24px) 밖에 서서 옅어지지 않는다.
-              for (const [label, stripInfo] of [
-                ["한국어 320", measured.strip320],
-                ["영어 580", measured.stripEn580],
-                ["영어 320", measured.stripEn320],
-              ] as const) {
-                if (
-                  stripInfo.dotRight !== null &&
-                  stripInfo.dotRight > stripInfo.stripRight - stripInfo.maskFadePx + 0.5
+              // #6528 Acceptance 2 · #6582 Acceptance 1:
+              // 글자 크기 3단계(smaller · default · larger)에서 갈매기 안쪽으로 보이지 않는 넘침 점이 아닌 한
+              // 「챙길 것」 점이 끝 흐림 띠와 겹치지 않고, 점이 흐림 띠(16..24px)에 걸리면 data-fade-tight가
+              // 흐림을 16px로 한 단계 물린다(글꼴 너비에 기대지 않는 결정적 검증 포함).
+              for (const fontSize of ["smaller", "default", "larger"] as const) {
+                await page.evaluate((step) => {
+                  if (step === "default") document.documentElement.removeAttribute("data-font-size");
+                  else document.documentElement.setAttribute("data-font-size", step);
+                }, fontSize);
+                await page.evaluate(
+                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                );
+                const scaledStrips = await page.evaluate(() => {
+                  const parseStops = (maskImage: string) => {
+                    const beforeCalc = maskImage.split("calc(")[0] ?? maskImage;
+                    const stops = [...beforeCalc.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+                    return {
+                      maskClearPx: stops.length >= 2 ? stops[0]! : 0,
+                      maskFadePx: stops.length >= 2 ? stops[1]! : (stops[0] ?? 0),
+                    };
+                  };
+                  const readOne = (frameId: string) => {
+                    const strip = document
+                      .getElementById(frameId)!
+                      .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                    const cs = getComputedStyle(strip);
+                    const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                    const { maskClearPx, maskFadePx } = parseStops(maskImage);
+                    const stripRect = strip.getBoundingClientRect();
+                    const dotRect =
+                      strip.querySelector<HTMLElement>("[data-underline-tab-dot]")?.getBoundingClientRect() ??
+                      null;
+                    return {
+                      fade: strip.getAttribute("data-fade"),
+                      fadeTight: strip.getAttribute("data-fade-tight"),
+                      maskClearPx,
+                      maskFadePx,
+                      stripRight: stripRect.right,
+                      dotLeft: dotRect?.left ?? null,
+                      dotRight: dotRect?.right ?? null,
+                    };
+                  };
+                  return [
+                    ["한국어 320", readOne("frame-320")],
+                    ["영어 580", readOne("frame-en-580")],
+                    ["영어 320", readOne("frame-en-320")],
+                  ] as const;
+                });
+                for (const [label, info] of scaledStrips) {
+                  const wantFadePx = expectedEndFadePx_(info.stripRight, info.dotLeft, info.dotRight);
+                  if (Math.abs(info.maskClearPx - 16) > 0.5 || Math.abs(info.maskFadePx - wantFadePx) > 0.5) {
+                    problems.push(
+                      `${at} font=${fontSize} ${label}: 마스크 정지점 불일치 clear=${info.maskClearPx} fade=${info.maskFadePx} tight=${info.fadeTight}`
+                    );
+                  }
+                  if (
+                    info.dotRight !== null &&
+                    info.dotRight <= info.stripRight - info.maskClearPx + 0.5 &&
+                    info.dotRight > info.stripRight - info.maskFadePx + 0.5
+                  ) {
+                    problems.push(
+                      `${at} font=${fontSize} ${label}: 챙길 것 점이 끝 흐림 띠 안에 있다 dotRight=${info.dotRight.toFixed(1)} fadeStart=${(info.stripRight - info.maskFadePx).toFixed(1)} tight=${info.fadeTight}`
+                    );
+                  }
+                }
+              }
+              await page.evaluate(() => {
+                document.documentElement.removeAttribute("data-font-size");
+              });
+              await page.evaluate(
+                () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+              );
+
+              // 결정적 구조 검증(#6582 Acceptance 1): 글꼴 너비와 무관하게 「챙길 것」 점을 끝 흐림 띠
+              // 한가운데(stripRight - 20)에 놓았을 때 data-fade-tight가 흐림을 16px로 물리고,
+              // 흐림 밖으로 빼면 다시 24px로 돌아온다.
+              {
+                const placed = await page.evaluate(() => {
+                  const strip = document
+                    .getElementById("frame-en-320")!
+                    .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  const dot = strip.querySelector<HTMLElement>("[data-underline-tab-dot]")!;
+                  const sr = strip.getBoundingClientRect();
+                  const dr = dot.getBoundingClientRect();
+                  const dotEndContent = strip.scrollLeft + (dr.right - sr.left);
+                  const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+                  // 스크롤은 점을 오른쪽으로 보낼 수 없으므로 그릇 폭을 줄여 점 오른쪽을 stripRight-20에 놓는다.
+                  const targetScroll = Math.max(0, Math.min(max, Math.round(dotEndContent - (sr.width - 20))));
+                  const frame = document.getElementById("frame-en-320")!;
+                  if (targetScroll === 0) frame.classList.add(`fw-${Math.min(720, Math.max(200, Math.round((dotEndContent + 20) / 4) * 4))}`);
+                  strip.scrollLeft = targetScroll;
+                  strip.dispatchEvent(new Event("scroll"));
+                  return { targetScroll, max };
+                });
+                await page.evaluate(
+                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                );
+                const tightSnap = await page.evaluate(() => {
+                  const strip = document
+                    .getElementById("frame-en-320")!
+                    .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  const dot = strip.querySelector<HTMLElement>("[data-underline-tab-dot]")!;
+                  const cs = getComputedStyle(strip);
+                  const maskImage = cs.maskImage || cs.webkitMaskImage || "";
+                  const beforeCalc = maskImage.split("calc(")[0] ?? maskImage;
+                  const stops = [...beforeCalc.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+                  const calcParts = maskImage.split("calc(").slice(1);
+                  const endFadeFromCalc = Number(calcParts[0]?.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? 0);
+                  const endClearFromCalc = Number(calcParts[1]?.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? 0);
+                  const isBoth = strip.getAttribute("data-fade") === "both";
+                  const maskClearPx = isBoth ? endClearFromCalc : (stops[0] ?? 0);
+                  const maskEndFadePx = isBoth ? endFadeFromCalc : (stops[1] ?? stops[0] ?? 0);
+                  const sr = strip.getBoundingClientRect();
+                  const dr = dot.getBoundingClientRect();
+                  return {
+                    fade: strip.getAttribute("data-fade"),
+                    fadeTight: strip.getAttribute("data-fade-tight"),
+                    maskClearPx,
+                    maskEndFadePx,
+                    dotRight: dr.right,
+                    stripRight: sr.right,
+                  };
+                });
+                // 먼저 점이 끝 흐림 띠(stripRight-24..stripRight-16)에 실제로 놓였는지 단정한다.
+                // 못 놓았으면 건너뛰지 않고 실패로 기록한다(#6582 M1).
+                const dotInBand =
+                  tightSnap.dotRight >= tightSnap.stripRight - 24 &&
+                  tightSnap.dotRight <= tightSnap.stripRight - 16;
+                if (!dotInBand) {
+                  problems.push(
+                    `${at} 결정적 점 놓기 실패: 점 오른쪽이 끝 흐림 띠에 놓이지 않았다 ${JSON.stringify({ placed, tightSnap })}`
+                  );
+                } else if (
+                  (tightSnap.fadeTight !== "end" && tightSnap.fadeTight !== "both") ||
+                  Math.abs(tightSnap.maskClearPx - 16) > 0.5 ||
+                  Math.abs(tightSnap.maskEndFadePx - 16) > 0.5 ||
+                  tightSnap.dotRight > tightSnap.stripRight - tightSnap.maskEndFadePx + 0.5
                 ) {
                   problems.push(
-                    `${at} ${label}: 챙길 것 점이 끝 흐림 띠 안에 있다 dotRight=${stripInfo.dotRight} fadeStart=${stripInfo.stripRight - stripInfo.maskFadePx}`
+                    `${at} 결정적 점 흐림 물림 실패: ${JSON.stringify(tightSnap)}`
                   );
                 }
+                await page.evaluate(() => {
+                  const strip = document
+                    .getElementById("frame-en-320")!
+                    .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  const frameEl = document.getElementById("frame-en-320")!;
+                  for (const c of [...frameEl.classList]) if (c.startsWith("fw-")) frameEl.classList.remove(c);
+                  strip.scrollLeft = 0;
+                  strip.dispatchEvent(new Event("scroll"));
+                });
+                await page.evaluate(
+                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                );
               }
 
               // 끝까지 밀면 data-fade="start", 끝 갈매기는 사라지고 시작 갈매기가 보인다 (한국어 320 · 영어 580 · 영어 320 모두)
@@ -946,6 +1100,69 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                 problems.push(
                   `${at}: 넘치지 않는 넓은 탭 줄이 세로 휠을 가로챘다 ${JSON.stringify(wheelCheck)}`
                 );
+              }
+
+              // (3c) #6582 Acceptance 2: 갈매기 자리 위에서 시작한 세로 · 가로 휠이 탭 줄을 움직인다.
+              {
+                await page.evaluate(() => {
+                  const frame = document.getElementById("frame-en-320-click")!;
+                  frame.scrollIntoView({ block: "center" });
+                  const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  strip.scrollLeft = 0;
+                  strip.dispatchEvent(new Event("scroll"));
+                });
+                await page.evaluate(
+                  () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                );
+                const endChevPos = await page.evaluate(() => {
+                  const el = document
+                    .getElementById("frame-en-320-click")!
+                    .querySelector<HTMLElement>('[data-underline-tab-overflow="end"]');
+                  if (!el) return null;
+                  const r = el.getBoundingClientRect();
+                  return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+                });
+                if (!endChevPos) {
+                  problems.push(`${at}: 갈매기 휠 시험에서 끝 갈매기를 찾지 못했다`);
+                } else {
+                  await page.mouse.move(endChevPos.cx, endChevPos.cy);
+                  await page.mouse.wheel(0, 60);
+                  await page.evaluate(
+                    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                  );
+                  const afterVertWheel = await page.evaluate(() => {
+                    const frame = document.getElementById("frame-en-320-click")!;
+                    const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                    const startEl = frame.querySelector<HTMLElement>('[data-underline-tab-overflow="start"]');
+                    const r = startEl?.getBoundingClientRect() ?? null;
+                    return {
+                      scrollLeft: strip.scrollLeft,
+                      startPos: r ? { cx: r.left + r.width / 2, cy: r.top + r.height / 2 } : null,
+                    };
+                  });
+                  if (afterVertWheel.scrollLeft <= 0) {
+                    problems.push(
+                      `${at}: 끝 갈매기 위 세로 휠이 탭 줄을 움직이지 않았다 scrollLeft=${afterVertWheel.scrollLeft}`
+                    );
+                  } else if (afterVertWheel.startPos) {
+                    await page.mouse.move(afterVertWheel.startPos.cx, afterVertWheel.startPos.cy);
+                    await page.mouse.wheel(-40, 0);
+                    await page.evaluate(
+                      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                    );
+                    const afterHorizWheel = await page.evaluate(() => {
+                      const strip = document
+                        .getElementById("frame-en-320-click")!
+                        .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                      return strip.scrollLeft;
+                    });
+                    if (afterHorizWheel >= afterVertWheel.scrollLeft) {
+                      problems.push(
+                        `${at}: 시작 갈매기 위 가로 휠이 탭 줄을 되돌리지 않았다 before=${afterVertWheel.scrollLeft} after=${afterHorizWheel}`
+                      );
+                    }
+                  }
+                }
               }
 
               // (4) 키보드 Tab으로 탭 6개에 차례로 닿고, 초점 고리 대비 3:1 이상
@@ -1527,6 +1744,135 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
             for (const row of touchHeights) {
               if (row.coarse && row.height < 44) {
                 problems.push(`${engine} touch ${row.id}: 손가락 높이 ${row.height} < 44`);
+              }
+            }
+
+            // (5b) #6582 Acceptance 2: 손가락 기기에서 갈매기 자리 위에서 시작한 손가락 가로 밀기가 탭 줄을 움직인다.
+            await page.evaluate(
+              () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            );
+            const touchDragResult = await page.evaluate(() => {
+              const frame = document.getElementById("frame-320")!;
+              const strip = frame.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+              strip.scrollLeft = 0;
+              strip.dispatchEvent(new Event("scroll"));
+              const endChevron = frame.querySelector<HTMLElement>('[data-underline-tab-overflow="end"]');
+              if (!endChevron) return { missingEnd: true };
+              const touchAction = getComputedStyle(endChevron).touchAction;
+              const r = endChevron.getBoundingClientRect();
+              const sx = r.left + r.width / 2;
+              const sy = r.top + r.height / 2;
+
+              const runSwipe = (target: HTMLElement, x0: number, y0: number, x1: number, y1: number) => {
+                let canTouch = false;
+                try {
+                  new Touch({ identifier: 1, target, clientX: x0, clientY: y0 });
+                  canTouch = typeof TouchEvent === "function";
+                } catch {
+                  canTouch = false;
+                }
+                if (canTouch) {
+                  const t0 = new Touch({ identifier: 1, target, clientX: x0, clientY: y0 });
+                  const t1 = new Touch({ identifier: 1, target, clientX: x1, clientY: y1 });
+                  target.dispatchEvent(
+                    new TouchEvent("touchstart", {
+                      touches: [t0],
+                      targetTouches: [t0],
+                      changedTouches: [t0],
+                      bubbles: true,
+                      cancelable: true,
+                    })
+                  );
+                  target.dispatchEvent(
+                    new TouchEvent("touchmove", {
+                      touches: [t1],
+                      targetTouches: [t1],
+                      changedTouches: [t1],
+                      bubbles: true,
+                      cancelable: true,
+                    })
+                  );
+                  window.dispatchEvent(
+                    new TouchEvent("touchend", {
+                      touches: [],
+                      targetTouches: [],
+                      changedTouches: [t1],
+                      bubbles: true,
+                      cancelable: true,
+                    })
+                  );
+                } else {
+                  target.dispatchEvent(
+                    new PointerEvent("pointerdown", {
+                      pointerType: "touch",
+                      clientX: x0,
+                      clientY: y0,
+                      bubbles: true,
+                      cancelable: true,
+                    })
+                  );
+                  window.dispatchEvent(
+                    new PointerEvent("pointermove", {
+                      pointerType: "touch",
+                      clientX: x1,
+                      clientY: y1,
+                      bubbles: true,
+                      cancelable: true,
+                    })
+                  );
+                  window.dispatchEvent(
+                    new PointerEvent("pointerup", {
+                      pointerType: "touch",
+                      clientX: x1,
+                      clientY: y1,
+                      bubbles: true,
+                      cancelable: true,
+                    })
+                  );
+                }
+              };
+
+              // 끝 갈매기에서 왼쪽으로 60px 밀기 → scrollLeft 증가
+              runSwipe(endChevron, sx, sy, sx - 60, sy);
+              const afterLeftSwipe = strip.scrollLeft;
+
+              // 세로로 60px 밀기 → scrollLeft 변화 없음
+              runSwipe(endChevron, sx, sy, sx, sy - 60);
+              const afterVerticalSwipe = strip.scrollLeft;
+
+              return {
+                missingEnd: false,
+                touchAction,
+                afterLeftSwipe,
+                afterVerticalSwipe,
+                currentId:
+                  strip
+                    .querySelector<HTMLElement>('[aria-current="page"]')
+                    ?.getAttribute("data-underline-tab") ?? null,
+              };
+            });
+            if (touchDragResult.missingEnd) {
+              problems.push(`${engine} touch: 끝 갈매기가 없다`);
+            } else {
+              if (touchDragResult.touchAction !== "pan-y") {
+                problems.push(
+                  `${engine} touch: 갈매기 touch-action=${touchDragResult.touchAction} ≠ pan-y`
+                );
+              }
+              if ((touchDragResult.afterLeftSwipe ?? 0) <= 0) {
+                problems.push(
+                  `${engine} touch: 끝 갈매기 위 손가락 가로 밀기가 탭 줄을 움직이지 않았다 ${JSON.stringify(touchDragResult)}`
+                );
+              }
+              if (touchDragResult.afterVerticalSwipe !== touchDragResult.afterLeftSwipe) {
+                problems.push(
+                  `${engine} touch: 갈매기 위 세로 손가락 밀기가 가로 스크롤을 건드렸다 ${JSON.stringify(touchDragResult)}`
+                );
+              }
+              if (touchDragResult.currentId !== "overview") {
+                problems.push(
+                  `${engine} touch: 갈매기 위 손가락 밀기 중 고른 탭이 바뀌었다 ${touchDragResult.currentId}`
+                );
               }
             }
           } finally {
