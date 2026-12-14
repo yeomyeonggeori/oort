@@ -1,4 +1,6 @@
 import {File} from 'expo-file-system';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import 'react-native-url-polyfill/auto';
 import React from 'react';
 import {
@@ -827,6 +829,16 @@ async function transportDeadlines() {
         }) as unknown as ReturnType<File['createUploadTask']>,
     );
     const file = {uri: 'file:///cache/ImagePicker/dance.png', name: 'dance.png', mime: 'image/png'};
+    new File(file.uri).write(
+      new Uint8Array(
+        readFileSync(
+          join(
+            __dirname,
+            '../../../packages/momo-core/src/features/attachments/__fixtures__/image-sanitize/clean/photo-clean.png',
+          ),
+        ),
+      ),
+    );
     const call = (extra: Partial<ExpressionRequest>) =>
       expressionTransport.request({
         method: 'POST',
