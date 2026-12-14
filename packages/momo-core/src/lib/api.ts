@@ -3963,6 +3963,31 @@ export function fetchThreadReplies(
   );
 }
 
+/** 「보낸 곳」 카드 한 장(OpenAPI `SentPlace`, ADR-0226 증보 E5 · #7207). */
+export interface SentPlace {
+  state: "ready" | "deleted" | "hidden";
+  channelId?: string;
+  messageId?: string;
+  seq?: number;
+  rootId?: string;
+  authorMemberId?: string;
+  messageType?: Message["type"];
+  excerpt?: string;
+  createdAtMs?: number;
+}
+export interface SentPlacesEntry { places: SentPlace[]; more: number; }
+export interface SentPlacesResponse { sent: Record<string, SentPlacesEntry>; }
+
+/** 요청한 글 id 목록으로 다른 자리에 올라간 글(앞 3장 + `more`)을 읽는다(앱 세션만, 폴링 없음). */
+export function fetchSentPlaces(workspaceId: string, messageIds: readonly string[]): Promise<SentPlacesResponse> {
+  const unique = Array.from(new Set(messageIds)).slice(0, 50);
+  if (unique.length === 0) return Promise.resolve({ sent: {} });
+  return request<SentPlacesResponse>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/sent-places`,
+    { method: "POST", body: JSON.stringify({ messageIds: unique }) }
+  );
+}
+
 function threadFollowPath(workspaceId: string, channelId: string, rootId: string): string {
   return `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(
     channelId

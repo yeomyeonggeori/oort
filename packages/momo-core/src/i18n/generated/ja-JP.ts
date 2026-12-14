@@ -9768,6 +9768,34 @@ export const catalog: MessageCatalog = {
       "value": "接続したら送信します"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "表示できない会話"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "送信先"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "に送信しました"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "メッセージを見る"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

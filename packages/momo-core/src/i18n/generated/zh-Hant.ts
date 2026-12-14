@@ -9872,6 +9872,34 @@ export const catalog: MessageCatalog = {
       "value": "連線後傳送"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "無法查看的對話"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "傳送位置"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 0,
+      "value": "已傳送到"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "查看訊息"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

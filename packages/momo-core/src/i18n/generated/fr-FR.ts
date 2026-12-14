@@ -10496,6 +10496,34 @@ export const catalog: MessageCatalog = {
       "value": "Sera envoyé une fois la connexion rétablie"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "Conversation indisponible"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "Lieux d'envoi"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 0,
+      "value": "Envoyé dans "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "Voir le message"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

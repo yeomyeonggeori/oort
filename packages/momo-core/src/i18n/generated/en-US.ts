@@ -53389,6 +53389,34 @@ export const catalog: MessageCatalog = {
       "value": "Will send when you're back online"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "Unavailable conversation"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "Sent places"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 0,
+      "value": "Sent to "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "View message"
+    }
+  ],
   "timeline.spawnHost.candidateWithReason": [
     {
       "type": 1,

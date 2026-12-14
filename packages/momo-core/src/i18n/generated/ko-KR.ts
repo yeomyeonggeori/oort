@@ -49510,6 +49510,34 @@ export const catalog: MessageCatalog = {
       "value": "연결되면 보낼게요"
     }
   ],
+  "timeline.sentPlaces.hidden": [
+    {
+      "type": 0,
+      "value": "볼 수 없는 대화"
+    }
+  ],
+  "timeline.sentPlaces.listLabel": [
+    {
+      "type": 0,
+      "value": "보낸 곳"
+    }
+  ],
+  "timeline.sentPlaces.sentTo": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에 보냈어요"
+    }
+  ],
+  "timeline.sentPlaces.viewMessage": [
+    {
+      "type": 0,
+      "value": "글 보기"
+    }
+  ],
   "timeline.spawnHost.candidateWithReason": [
     {
       "type": 1,
