@@ -1284,7 +1284,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
         ko: await dupPanelHtml("ko"),
         en: await dupPanelHtml("en"),
       };
-      const css = await compileTokensCss(Object.values(panels).flatMap(classesOf));
+      const css = await compileTokensCss([...Object.values(panels).flatMap(classesOf), "absolute", "invisible", "whitespace-nowrap"]);
       const playwright = await import("playwright");
       const problems: string[] = [];
       const report: string[] = [];
@@ -1323,7 +1323,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                         if (el.scrollWidth > el.clientWidth + 0.5) {
                           const probe = document.createElement("span");
                           probe.textContent = "…";
-                          probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+                          probe.className = "absolute invisible whitespace-nowrap";
                           el.append(probe);
                           reserve = probe.getBoundingClientRect().width;
                           probe.remove();
