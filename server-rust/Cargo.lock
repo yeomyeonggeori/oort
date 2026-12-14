@@ -2178,6 +2178,7 @@ dependencies = [
  "sqlx",
  "thiserror 1.0.69",
  "tokio",
+ "tracing",
  "unicode-normalization",
  "unicode-properties",
  "uuid",
