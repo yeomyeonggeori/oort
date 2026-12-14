@@ -1,11 +1,23 @@
 {
   "sidebar.destinations.agents": "代理",
-  "sidebar.now.uncollected": "尚未接取",
+  "sidebar.now.uncollected": "尚未領取",
   "sidebar.now.connectionMaybeOff": "連線可能已關閉",
   "sidebar.now.queuedPosition": "排隊第 {position, number} 位",
   "sidebar.now.queued": "排隊中",
-  "sidebar.now.claimed": "已接取",
+  "sidebar.now.claimed": "已領取",
   "sidebar.now.awaitingApproval": "需要核准",
   "sidebar.now.stale": "連線已中斷，更新已暫停。目前顯示的是最後確認的狀態。",
-  "sidebar.action.openChannelList": "開啟頻道清單"
+  "sidebar.action.openChannelList": "開啟頻道清單",
+  "sidebar.now.working": "處理中",
+  "sidebar.turn.summaryWorkingOne": "{agent}正在處理。{josa, select, final {} other {}}",
+  "sidebar.turn.summaryQueuedOne": "{agent}正在排隊。{josa, select, final {} other {}}",
+  "sidebar.turn.summaryApprovalOne": "{agent}正在等待核准。{josa, select, final {} other {}}",
+  "sidebar.turn.summaryWorkingMany": "{count, number} 個智能體正在處理。",
+  "sidebar.turn.summaryQueuedMany": "{count, number} 個智能體正在排隊。",
+  "sidebar.turn.summaryApprovalMany": "{count, number} 個智能體正在等待核准。",
+  "sidebar.turn.hubWorking": "{name} 智能體正在處理。",
+  "sidebar.turn.hubApproval": "{name} 智能體正在等待核准。",
+  "sidebar.turn.hubClaimed": "{name} 智能體已領取任務，尚無進度回報。",
+  "sidebar.turn.hubQueued": "{name} 智能體尚未領取任務。",
+  "sidebar.turn.staleAccessible": "{label} {stale}"
 }

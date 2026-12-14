@@ -222,7 +222,7 @@ export function runException(
       return {
         ...base,
         kind: progress.phase === "failed" ? "failed" : "timed_out",
-        headline: runPhaseLabel(facts),
+        headline: runPhaseLabel(facts, formatMessage),
         ...(reason !== undefined ? { reason } : {}),
         open: false,
         actions: [],

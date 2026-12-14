@@ -718,7 +718,7 @@ describe("영어 사전 전달 (#6473): 기다림 낱말·생존 짧은 문구·
   it("uncollectedWord · waitingLead · uncollectedReason · queuedWaitCopy 가 영어 사전에서 나온다", () => {
     expect(uncollectedWord(en)).toBe("Not picked up yet");
     expect(uncollectedWord(en)).not.toMatch(/[가-힣]/);
-    expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en)).toBe("Not picked up");
+    expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en)).toBe("Woken, no pickup");
     expect(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "text", en)).toBe(
       "Woken, not picked up yet"
     );
@@ -735,7 +735,8 @@ describe("영어 사전 전달 (#6473): 기다림 낱말·생존 짧은 문구·
     });
     expect(copy?.word).toBe("Not picked up yet");
     expect(copy?.word).not.toMatch(/[가-힣]/);
-    expect(copy?.detail).toContain("Not picked up");
+    expect(copy?.detail).toContain("Woken, no pickup");
+    expect(copy?.word).not.toBe(waitingLead(liveness("woken_not_collected", 3 * 60), NOW, "short", en));
     expect(copy?.reason).toBe("Connection may be off");
     expect(copy?.reason).not.toMatch(/[가-힣]/);
   });

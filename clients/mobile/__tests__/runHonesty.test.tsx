@@ -20,6 +20,8 @@ import {AgentLivenessLabel} from '../src/features/agents/AgentLivenessLabel';
 import {darkPalette, lightPalette} from '../src/design/tokens';
 import {WorkingCard} from '../src/screens/SidebarScreen';
 import {TurnsActivityRail} from '../src/features/agents/ActivityRail';
+import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {buildWorkingCard, workingStep} from '../src/features/home/workingCard';
 
 // =============================================================================
@@ -379,5 +381,62 @@ describe('생존 라벨', () => {
       client.clear();
       client = null;
     }
+  });
+
+  it('영어 화면 (#6524): 폰 홈 카드(buildWorkingCard)의 상태 낱말과 오프라인 낭독에 한글이 남지 않는다', () => {
+    const enFormat = createMessageCopy({messageLocale: 'en-US', catalog: enCatalog});
+    const enDir = makeDirectory([
+      {id: AGENT, displayName: 'Atlas', handle: 'atlas', kind: 'agent', role: 'member', status: 'active'} as never,
+    ]);
+    const nowMs = 1_700_000_000_000;
+    const channelId = '00000000-0000-7000-8000-000000000201';
+    const enChannels = [{id: channelId, name: 'general', kind: 'public' as const}];
+
+    const makeCard = (overrides: Partial<AgentWorkingSignal>, live = true) =>
+      buildWorkingCard(enFormat, {
+        signals: new Map([
+          [
+            `${channelId}:${AGENT}`,
+            {
+              memberId: AGENT,
+              channelId,
+              state: 'working',
+              source: 'run',
+              headlines: [],
+              lastActivityAtMs: nowMs,
+              ...overrides,
+            },
+          ],
+        ]),
+        nowMs,
+        directory: enDir as never,
+        channels: enChannels as never,
+        selfMemberId: 'human-1',
+        live,
+      });
+
+    const workingCard = makeCard({state: 'working'});
+    expect(workingCard?.liveText).toBe('Working');
+    expect(workingCard?.accessibilityLabel).not.toMatch(/[가-힣]/);
+
+    const approvalCard = makeCard({state: 'awaiting_approval'}, false);
+    expect(approvalCard?.liveText).toBe('Approval needed');
+    expect(approvalCard?.accessibilityLabel).toContain('Approval needed');
+    expect(approvalCard?.accessibilityLabel).toContain('Disconnected, so updates paused');
+    expect(approvalCard?.accessibilityLabel).not.toMatch(/[가-힣]/);
+
+    const claimedCard = makeCard({
+      state: 'queued',
+      server: {phase: 'claimed', leaseState: 'live', queuedAtMs: nowMs - 10_000},
+    });
+    expect(claimedCard?.liveText).toBe('Picked up');
+    expect(claimedCard?.accessibilityLabel).not.toMatch(/[가-힣]/);
+
+    const queuedCard = makeCard({
+      state: 'queued',
+      server: {phase: 'queued', leaseState: 'none', queuedAtMs: nowMs - 10_000, queuePosition: 2},
+    });
+    expect(queuedCard?.liveText).toBe('Queued #2');
+    expect(queuedCard?.liveText).not.toMatch(/[가-힣]/);
   });
 });

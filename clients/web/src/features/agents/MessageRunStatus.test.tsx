@@ -280,7 +280,7 @@ describe("예외 줄이 서는 때", () => {
     mount([run(now, { phase: "failed", status: "failed", endReason: "agent_error", finishedAtMs: now - SEC })]);
     await settle();
     expect(q("run-exception")?.getAttribute("data-kind")).toBe("failed");
-    expect(q("run-exception-text")?.textContent).toBe("달무리봇: 실패 · 에이전트가 오류로 끝냈어요");
+    expect(q("run-exception-text")?.textContent).toBe("달무리봇: Failed · 에이전트가 오류로 끝냈어요");
     expect(q("run-exception")?.querySelector("svg")?.getAttribute("class")).toContain("text-danger");
     expect(q("agent-work-panel-stop-arm")).toBeNull();
     expect(q("wake-stub")).toBeNull();
@@ -294,7 +294,7 @@ describe("예외 줄이 서는 때", () => {
     await settle();
     expect(q("run-exception")?.getAttribute("data-kind")).toBe("timed_out");
     expect(q("run-exception-text")?.textContent).toBe(
-      "달무리봇: 신호 소실 · 가져간 에이전트가 오래 응답하지 않아 서버가 끝냈어요"
+      "달무리봇: Signal lost · 가져간 에이전트가 오래 응답하지 않아 서버가 끝냈어요"
     );
     // 신호 없음은 오류가 아니다(ADR-0132): 경고색이다.
     expect(q("run-exception")?.querySelector("svg")?.getAttribute("class")).toContain("text-warn");
@@ -557,7 +557,7 @@ describe("행동 단추는 요청자와 owner/admin에게만 선다 (design-revi
       viewer: BYSTANDER,
     });
     await settle();
-    expect(q("run-exception-text")?.textContent).toBe("달무리봇: 실패 · 에이전트가 오류로 끝냈어요");
+    expect(q("run-exception-text")?.textContent).toBe("달무리봇: Failed · 에이전트가 오류로 끝냈어요");
     expect(actionsShown()).toEqual([]);
   });
 });

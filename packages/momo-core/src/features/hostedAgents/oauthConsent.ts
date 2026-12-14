@@ -346,13 +346,29 @@ export interface OauthRequestExpiry {
  */
 export function oauthRequestExpiry(
   expiresAtMs: number,
-  nowMs: number
+  nowMs: number,
+  formatMessage?: MessageService["formatMessage"]
 ): OauthRequestExpiry {
   const remaining = expiresAtMs - nowMs;
-  if (remaining <= 0) return { expired: true, label: "만료됨" };
+  if (remaining <= 0) {
+    return {
+      expired: true,
+      label: formatMessage ? formatMessage("cliLogin.expiry.expired") : "만료됨",
+    };
+  }
   const minutes = Math.floor(remaining / 60_000);
-  if (minutes < 1) return { expired: false, label: "1분 안에 만료" };
-  return { expired: false, label: `약 ${minutes}분 뒤 만료` };
+  if (minutes < 1) {
+    return {
+      expired: false,
+      label: formatMessage ? formatMessage("cliLogin.expiry.underMinute") : "1분 안에 만료",
+    };
+  }
+  return {
+    expired: false,
+    label: formatMessage
+      ? formatMessage("cliLogin.expiry.inMinutes", { minutes })
+      : `약 ${minutes}분 뒤 만료`,
+  };
 }
 
 // ---- 거절 -------------------------------------------------------------------

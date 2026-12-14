@@ -22,7 +22,7 @@
   "directory.liveness.shortResponsive": "Répondu",
   "directory.liveness.shortAliveIdle": "Actif",
   "directory.liveness.shortWorkWaiting": "En attente",
-  "directory.liveness.shortWokenNotCollected": "Non pris",
+  "directory.liveness.shortWokenNotCollected": "Réveillé, non pris",
   "directory.liveness.shortUnresponsive": "Sans réponse",
   "directory.liveness.shortQuiet": "Silencieux",
   "directory.liveness.shortError": "Refusé",
@@ -47,5 +47,14 @@
   "directory.wake.failureNotFound": "Impossible de le réveiller. Ce serveur n'utilise peut-être pas de sonnette, ou vous n'avez pas l'autorisation de le réveiller.",
   "directory.wake.failureConflict": "Impossible de le réveiller. La connexion est désactivée ou aucune sonnette n'est enregistrée.",
   "directory.wake.failureForbidden": "Vous n'avez pas l'autorisation de réveiller cet agent.",
-  "directory.wake.failureUnknown": "Impossible de le réveiller à nouveau. Réessayez dans un instant."
+  "directory.wake.failureUnknown": "Impossible de le réveiller à nouveau. Réessayez dans un instant.",
+  "directory.agentLifecycle.active": "Actif",
+  "directory.agentLifecycle.paused": "En pause",
+  "directory.agentLifecycle.disabled": "Désactivé",
+  "directory.agentLifecycle.checking": "Vérification",
+  "directory.agentLifecycle.checkFailed": "Échec vérification",
+  "directory.agentLifecycle.unreadable": "Statut indisponible",
+  "directory.hubDetail.status": "Statut",
+  "directory.hubDetail.started": "Début",
+  "directory.hubDetail.model": "Modèle"
 }
