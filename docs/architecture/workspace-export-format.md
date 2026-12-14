@@ -152,7 +152,7 @@ oort-export-<workspace_slug>-<YYYYMMDDTHHMMSSZ>.tar   (무압축 POSIX PAX tar)
 | `agent_profile` | `agent_member_id`, `workspace_id`, `instructions`, `model_pref`, `version`, `updated_by`, `updated_at` | `enabled_tools`, `triggers`, `paused`, `effort_pref`, `paused_by_admin`, `admin_paused_by`, `admin_paused_at` |
 | `channel` | `id`, `workspace_id`, `kind`, `name`, `topic`, `dm_key`, `created_by`, `archived_at`, `browse_listed`, `is_default`, `created_at`, `updated_at` | `client_request_id`, `request_fingerprint`, `icon` |
 | `membership` | `id`, `workspace_id`, `channel_id`, `member_id`, `role`, `joined_at`, `left_at`, `history_from_seq` | `muted` |
-| `message` | `id`, `workspace_id`, `channel_id`, `seq`, `hlc_ts`, `hlc_count`, `author_member_id`, `type`, `state`, `body`, `props`(§6.2 허용 키 필터 적용), `root_id`, `reply_to_id`, `also_in_channel`, `sent_via`, `edited_at`, `deleted_at`, `created_at` | `run_id`, `client_msg_id` *(단, `deleted_at IS NOT NULL`인 삭제 tombstone은 `body: null`, `props: {}`로 비워 삭제된 원문이 새지 않게 한다)* |
+| `message` | `id`, `workspace_id`, `channel_id`, `seq`, `hlc_ts`, `hlc_count`, `author_member_id`, `type`, `state`, `body`, `props`(§6.2 허용 키 필터 적용), `root_id`, `reply_to_id`, `also_in_channel`, `sent_via`, `edited_at`, `deleted_at`, `created_at` | `run_id`, `client_msg_id` *(단, `state = 'deleted'` 또는 `deleted_at IS NOT NULL`인 삭제 tombstone은 `body: null`, `props: {}`로 비우고, 그 메시지에 딸린 행·첨부 바이트는 §6.3대로 싣지 않는다)* |
 | `reaction` | `id`, `workspace_id`, `message_id`, `member_id`, `emoji`, `created_at` | — |
 | `message_pin` | `id`, `workspace_id`, `channel_id`, `message_id`, `pinned_by`, `pinned_at` | — |
 | `message_ref` | `id`, `workspace_id`, `message_id`, `ordinal`, `role`, `kind`, `target_id`, `created_at` | `run_id`, `on_behalf_of_member_id` |
@@ -178,7 +178,31 @@ JSON 열은 통째로 복사하지 않고 **허용 경로 트리**를 따라 내
 
 목록 밖 최상위 키(`requestedApps`, `appsUsed`, `approval_id`, 내부 실행 추적 키, 미등록 커스텀 키 등)는 값의 모양과 무관하게 **전부 버린다.**
 
-### 6.3 싣지 않는 것 (명시적 제외 목록)
+### 6.3 지워진 메시지에 딸린 행과 첨부 본문
+
+**지워진 메시지에 딸린 행과 첨부 본문은 내보내지 않는다.** 지워진 메시지(tombstone)는 `message` 표에 자리(`id`·`channel_id`·`seq`·`author_member_id`·`state`·`deleted_at`·`created_at` 등 순서 정본 열)만 남기고 `body: null`, `props: {}`로 싣는다. 그 `message_id`를 가진 딸린 행은 아래 표대로 처리한다. 판정 기준은 `message.state = 'deleted'` 또는 `message.deleted_at IS NOT NULL`이며, 딸린 행은 `message_id`로 이 메시지에 이어진 것을 가리킨다.
+
+**코드 확인(근거)**: 실제 삭제 경로(`server-rust/crates/momo-messaging/src/interaction.rs`의 삭제 함수, 약 1327–1356줄)는 `message`를 `state = 'deleted'`, `body = NULL`, `deleted_at = clock_timestamp()`로만 바꾸고, `reaction`과 `message_pin`의 해당 행만 `DELETE`한다. **`props`는 지우지 않고, `attachment` · `message_unfurl` · `message_ref`는 건드리지 않는다.** 따라서 DB 원본에는 지워진 메시지의 첨부 이름·바이트 길이, 링크 미리보기 제목·설명·`source_url`, 참조 행, `props`(언급 대상 등)가 그대로 남아 있고, 내보내기가 스스로 걸러야 한다. 열·FK는 `server/Migrations/017`(`attachment.message_id` → `ON DELETE SET NULL`), `079`(`message_unfurl.message_id` → `ON DELETE CASCADE`), `194`(`message_ref` → `ON DELETE CASCADE`)로 확인했다. 이 FK 동작은 메시지 행을 실제로 `DELETE`할 때의 것이고, 위 소프트 삭제 경로에서는 발동하지 않는다.
+
+| 대상 | 지워진 메시지에 딸린 경우 | 근거 |
+|---|---|---|
+| `message.body` | `null`로 비움 | 삭제 경로가 `body = NULL`로 설정 |
+| `message.props` | `{}`로 비움(§6.2 허용 키도 싣지 않음. `mention_member_ids` 포함) | 삭제 경로가 `props`를 지우지 않음 → 내보내기가 비워야 함 |
+| `reaction` | 싣지 않음 | 삭제 경로가 지움(방어적으로 내보내기도 걸러 냄) |
+| `message_pin` | 싣지 않음 | 삭제 경로가 지움(방어적으로 내보내기도 걸러 냄) |
+| `attachment` (`message_id`가 이 메시지) | **행을 싣지 않음**(`name` · `mime` · `size_bytes` · `sha256` 포함) | 삭제 경로가 건드리지 않아 `message_id`가 남음 |
+| `attachment_media` (위 첨부의 `attachment_id`) | 싣지 않음 | 첨부 행에 종속 |
+| `manifest.jsonl` 항목과 `attachments/` 바이트 | 싣지 않음(`attachments/<sha256>`는 같은 지문을 지우지 않은 메시지의 첨부가 쓰는 동안만 남기고, 그 첨부가 하나도 없으면 바이트 파일도 싣지 않는다) | 첨부 행과 같은 규칙 |
+| `message_unfurl` (`message_id`가 이 메시지) | 싣지 않음(`title` · `description` · `source_url` 포함) | 삭제 경로가 건드리지 않음 |
+| `message_ref` (`message_id`가 이 메시지) | 싣지 않음 | 삭제 경로가 건드리지 않음 |
+| `message_ref` (다른 살아 있는 메시지가 이 메시지를 `target_id`로 가리킴) | 싣는다(식별자 한 개일 뿐, 본문 없음) | 살아 있는 메시지 쪽 행 |
+| 이 메시지를 `root_id` · `reply_to_id`로 가리키는 살아 있는 답글 | 답글은 그대로 싣는다. 답글의 `root_id` · `reply_to_id`는 지워진 메시지 `id`를 가리키는 채로 둔다 | 답글은 지워지지 않았고 `thread`는 파생 표라 재계산됨 |
+
+- **확인 필요**: 첨부 바이트 자체를 보관소에서 지우는 별도 재수거 작업이 있는지, 있다면 소프트 삭제된 메시지의 첨부에도 적용되는지는 이번 확인 범위에서 코드로 확인하지 못했다(`150_attachment_reclaim.sql`은 `message_id IS NULL`인 첨부만 후보로 삼는 것까지만 확인). 이 규칙은 보관소 상태와 무관하게 내보내기가 해당 첨부를 싣지 않는 것을 요구한다.
+- **확인 필요**: `message` 외에 `message_id`를 가진 다른 표(`unfurl_job`, `thread_follow`, `message_reminder`, `inbox_item`, `mem_*` 등)는 §6.4·§6.1 허용 목록에 없으므로 어차피 싣지 않는다. 이 표들이 이후 허용 목록에 추가될 때는 같은 지워진 메시지 규칙을 적용해야 하며, 표별 삭제 경로는 이번에 코드로 확인하지 않았다.
+- 이 규칙은 구현 ADR에서 읽기 쿼리(지워진 `message_id`를 가진 행 제외)와 시험으로 고정한다.
+
+### 6.4 싣지 않는 것 (명시적 제외 목록)
 
 허용 목록에 없다는 원칙에 더해, 아래 범주와 표·열은 **절대 묶음에 싣지 않는다**고 이름으로 고정한다.
 
@@ -327,6 +351,8 @@ JSON 열은 통째로 복사하지 않고 **허용 경로 트리**를 따라 내
 {"attachment_id":"019b1c2d-0002-7000-8000-000000000102","name":"legacy-note.txt","size_bytes":54,"mime":"text/plain","sha256":null,"path":"attachments/019b1c2d-0002-7000-8000-000000000102"}
 ```
 
+이 예시 묶음에는 지워진 메시지가 없다(`state` 모두 `sent`, `deleted_at` 모두 `null`). 지워진 메시지가 있는 묶음은 §6.3대로, 그 메시지가 `message` 표에 `body: null`, `props: {}` 한 줄로만 남고 딸린 `attachment` · `attachment_media` · `message_unfurl` · `message_ref` 행, `manifest.jsonl` 항목, `attachments/` 바이트가 들어 있지 않아야 한다.
+
 첨부 바이트 원문:
 - `attachments/219272d865379f3a2213850ce55e0b0dfa7829149153d06e16f2e3b0e3d131fe`: `oort export example: verified attachment payload\n` (49 B)
 - `attachments/019b1c2d-0002-7000-8000-000000000102`: `oort export example: legacy attachment without digest\n` (54 B)
@@ -364,6 +390,15 @@ tar -xOf example-export.tar attachments/019b1c2d-0002-7000-8000-000000000102 | w
 # 출력: 54
 # -> manifest.jsonl 둘째 줄의 size_bytes(54)와 일치
 ```
+
+#### ①-2 지워진 메시지 누수 0건 점검 목록 (구현 ADR의 시험 후보 · 이번 PR에서는 실행하지 않음)
+
+묶음을 만든 뒤 다음이 모두 0건이어야 한다. 하나라도 있으면 그 묶음은 거절한다.
+
+1. `message.jsonl.zst`에서 `state = 'deleted'` 또는 `deleted_at != null`인데 `body != null`이거나 `props != {}`인 줄.
+2. 지워진 `message.id`를 `message_id`로 가진 `attachment` · `message_unfurl` · `message_ref` · `reaction` · `message_pin` 줄(`message_ref.target_id`가 지워진 메시지를 가리키는 살아 있는 메시지 쪽 줄은 제외).
+3. 위 첨부의 `attachment_id`를 가진 `attachment_media` 줄 · `manifest.jsonl` 항목 · `attachments/` 바이트 파일(다른 살아 있는 첨부와 같은 `sha256`을 공유하는 파일은 그 첨부가 쓰는 한 예외).
+4. 지워진 메시지의 원래 본문·첨부 이름·링크 제목·`source_url` 문자열이 묶음 안 어디에도(압축을 푼 모든 표 · manifest) 나타나는 경우. 시험은 지워진 메시지를 가진 전용 fixture로 만들어 위 문자열을 심은 뒤 묶음 전체에서 검색한다.
 
 #### ② DuckDB `read_json` 검증 명령 (`runtime-unverified` — 작성 환경에 `duckdb` 미설치)
 
