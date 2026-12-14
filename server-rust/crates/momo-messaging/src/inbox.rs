@@ -502,6 +502,39 @@ pub async fn inbox_unread_count_within_in_tx(
     Ok(count.min(INBOX_UNREAD_COUNT_CAP))
 }
 
+/// Whether one of the member's own items may be marked read by a **developer connection**
+/// (ADR-0216 증보 D23 · L14): the item's channel is one the member belongs to today
+/// (`left_at IS NULL`) and inside the connection's restriction. Locks the item row, so the
+/// [`mark_inbox_item_read_in_tx`] that follows in the same transaction marks what was judged.
+/// `false` answers like an item that does not exist.
+pub async fn inbox_item_reachable_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    item_id: Uuid,
+    restriction: ChannelRestriction<'_>,
+) -> Result<bool, DbError> {
+    let sql = format!(
+        "SELECT i.id FROM inbox_item i \
+           JOIN membership ms \
+             ON ms.workspace_id = i.workspace_id \
+            AND ms.channel_id = i.channel_id \
+            AND ms.member_id = i.member_id \
+            AND ms.left_at IS NULL \
+          WHERE i.id = $1 AND i.workspace_id = $2 AND i.member_id = $3{restriction_sql} \
+            FOR UPDATE OF i",
+        restriction_sql = restriction_predicate(restriction, 4),
+    );
+    let mut query = sqlx::query_scalar::<_, Uuid>(&sql)
+        .bind(item_id)
+        .bind(workspace_id)
+        .bind(member_id);
+    if let Some(channel_ids) = restriction.listed() {
+        query = query.bind(channel_ids);
+    }
+    Ok(query.fetch_optional(&mut *conn).await?.is_some())
+}
+
 /// What a single-item read did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InboxItemReadOutcome {

@@ -310,6 +310,31 @@ fn bootstrap_role_files_share_identical_agent_team_memory_grant_lockdown_block()
 }
 
 #[test]
+fn bootstrap_role_files_share_identical_agent_team_memory_notification_lockdown_block() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let extract = |relative: &str| {
+        let text = std::fs::read_to_string(root.join(relative))
+            .unwrap_or_else(|err| panic!("read {relative}: {err}"));
+        let begin = "-- BEGIN agent-team-memory-notification-lockdown";
+        let end = "-- END agent-team-memory-notification-lockdown";
+        assert_eq!(text.matches(begin).count(), 1, "{relative}: one BEGIN");
+        assert_eq!(text.matches(end).count(), 1, "{relative}: one END");
+        let from = text.find(begin).unwrap();
+        let to = text.find(end).unwrap() + end.len();
+        text[from..to].to_string()
+    };
+    let dev = extract("infra/rust/sql/bootstrap_roles.sql");
+    let prod = extract("infra/rust/sql/bootstrap_runtime_roles.sql");
+    assert_eq!(
+        dev, prod,
+        "bootstrap_roles.sql and bootstrap_runtime_roles.sql notification lockdown blocks must match byte for byte"
+    );
+    assert!(dev.contains("ARRAY['agent_team_memory_notification', 'agent_team_memory_rollout']"));
+    assert!(dev.contains("GRANT SELECT (workspace_id) ON TABLE public.%I TO %I"));
+    assert!(dev.contains("REVOKE ALL ON TABLE public.%I FROM PUBLIC"));
+}
+
+#[test]
 fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let yaml = std::fs::read_to_string(root.join("docs/api/openapi.yaml"))
@@ -324,6 +349,10 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
         "operationId: revokeAgentTeamMemory",
         "operationId: putAgentTeamMemoryOwnerOptOut",
         "AgentTeamMemoryGrant:",
+        "grantState:",
+        "modelLicenseOwner:",
+        "callableBy:",
+        "TeamMemoryAdminNotice:",
         "AgentTeamMemoryGrantListResponse:",
         "AgentTeamMemoryGrantResponse:",
         "AgentTeamMemoryGrantMutationResponse:",

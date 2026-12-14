@@ -559,6 +559,26 @@ BEGIN
   END LOOP;
 END $$;
 
+-- #7382 (바깥 연결 기억 진입 함수 ①): API-only entry gate executable by momo_app only, not PUBLIC or any
+-- other runtime/memory role. The migration can run before the runtime roles exist, so reassert here.
+DO $$
+DECLARE
+  r text;
+  f text := 'mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)';
+BEGIN
+  IF to_regprocedure('public.' || f) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+    FOREACH r IN ARRAY ARRAY['momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_memory'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+        EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM %I', f, r);
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
+    END IF;
+  END IF;
+END $$;
+
 -- #4494 (migration 172): the work-hours time-zone helper (ADR-0206 D13) is executable by momo_app only, not
 -- PUBLIC. It reads no table. Migration 172 can run before the runtime roles exist, so reassert the grant here.
 -- momo_notifier gets its own EXECUTE from the slice whose judgment tail calls it (N7), not before.
@@ -1900,6 +1920,64 @@ BEGIN
   END LOOP;
 END $$;
 -- END agent-team-memory-grant-lockdown
+
+-- BEGIN agent-team-memory-notification-lockdown (#7381; ADR-0196 증보 2026-12-02 · ADR-0229 D2 · D3).
+-- Identical in the agent_team_memory_notifications migration, infra/rust/sql/bootstrap_roles.sql
+-- and infra/rust/sql/bootstrap_runtime_roles.sql; tests compare the text between the markers.
+-- momo_app (RLS-bound API role) holds SELECT/INSERT/UPDATE on agent_team_memory_notification (no
+-- DELETE) and SELECT/INSERT on agent_team_memory_rollout (immutable). momo_notifier holds
+-- column-only SELECT (workspace_id) on agent_team_memory_rollout for the two-pool rollout sweep
+-- (zero BYPASSRLS writes). PUBLIC, every other runtime role, and every SET ROLE target hold zero
+-- privileges. Idempotent and order-proof.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  c text;
+  allowed text[];
+  want boolean;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_team_memory_notification', 'agent_team_memory_rollout'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN t = 'agent_team_memory_notification' AND r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        WHEN t = 'agent_team_memory_rollout' AND r = 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      IF t = 'agent_team_memory_rollout' AND r = 'momo_notifier' THEN
+        EXECUTE format('GRANT SELECT (workspace_id) ON TABLE public.%I TO %I', t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+      IF t = 'agent_team_memory_rollout' THEN
+        FOR c IN SELECT a.attname::text FROM pg_attribute a
+                  WHERE a.attrelid = ('public.' || t)::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
+          FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE'] LOOP
+            want := p = ANY (allowed)
+                    OR (p = 'SELECT' AND r = 'momo_notifier' AND c = 'workspace_id');
+            IF has_column_privilege(r, 'public.' || t, c, p) IS DISTINCT FROM want THEN
+              RAISE EXCEPTION 'role % must % % on %.%',
+                r, CASE WHEN want THEN 'hold' ELSE 'not hold' END, p, t, c;
+            END IF;
+          END LOOP;
+        END LOOP;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-team-memory-notification-lockdown
 
 -- BEGIN file-vault-originals-lockdown (#6702; ADR-0231 D6 · D7 · 증보 #6249). Identical in the
 -- file_vault_originals migration, infra/rust/sql/bootstrap_roles.sql and

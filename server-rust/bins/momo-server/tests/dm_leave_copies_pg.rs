@@ -1184,6 +1184,7 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ),
     ("mem_accept_proposal", "team memory"),
     ("mem_add_item", "team memory"),
+    ("mem_agent_port_gate", "team memory"),
     ("mem_answer_floor_ok", "team memory"),
     ("mem_apply_digest", "team memory"),
     ("mem_cons_accept", "team memory"),
@@ -1205,6 +1206,7 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_serve_topic_evidence", "team memory"),
     ("mem_serve_topics", "team memory"),
     ("mem_topic_item_visible", "team memory"),
+    ("mem_verify_proposal_evidence", "team memory"),
 ];
 
 #[tokio::test]
