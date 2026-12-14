@@ -312,6 +312,150 @@ pub const CATALOG: &[&str] = &[
     WORKSPACE_ACTION_PROPOSE,
 ];
 
+/// Closed static list of built-in **private tool** names (#7379, ADR-0196 증보
+/// 2026-12-02 불변식 5).
+///
+/// A tool in this list takes the private lane in `momo-agent-worker`:
+/// - never writes `tool_call`, `tool_result`, or `approval_request` channel messages,
+/// - never emits a `toolcall` realtime frame or message outbox broadcast,
+/// - never creates an `approval` row or pauses for human approval,
+/// - records only `(tool, duration_ms, code)` in `agent_run_event` (`kind = 'tool_call'`),
+/// - never forwards raw tool output directly as a channel reply.
+///
+/// The lane is determined **strictly by code** — never by agent profile fields,
+/// tool arguments, or model output. Actual memory-read tools (`oort_memory_*`)
+/// join this list in the follow-up issue; this issue builds the lane itself.
+pub const PRIVATE_TOOL_NAMES: &[&str] = &[];
+
+/// Closed static reply used when a built-in private tool finishes a turn before
+/// the multi-turn model loop (follow-up issue) exists (#7379).
+///
+/// Carries no tool name, no argument, and no tool output.
+pub const PRIVATE_TOOL_TURN_FALLBACK_REPLY: &str =
+    "비공개 도구 결과를 이어서 답할 수 없어 여기서 마쳤어요.";
+
+/// Closed `agent_run_event.code` (`kind = 'tool_call'`) for a private tool call
+/// that succeeded (migration 133 `agent_run_event_tool_call_ck`).
+pub const PRIVATE_TOOL_LEDGER_CODE_OK: &str = "ok";
+
+/// Closed `agent_run_event.code` for a private tool call refused because the
+/// agent profile did not enable the tool.
+pub const PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED: &str = "not_authorized";
+
+/// Closed `agent_run_event.code` for a private tool call refused because the
+/// run's tool step cap was exhausted.
+pub const PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED: &str = "conflict";
+
+/// Closed error codes a private tool executor may record in `agent_run_event`
+/// (`kind = 'tool_call'`, migration 133 `agent_run_event_tool_call_ck`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrivateToolErrorCode {
+    InvalidArguments,
+    NotAuthorized,
+    Unavailable,
+    Conflict,
+    Internal,
+}
+
+impl PrivateToolErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PrivateToolErrorCode::InvalidArguments => "invalid_arguments",
+            PrivateToolErrorCode::NotAuthorized => "not_authorized",
+            PrivateToolErrorCode::Unavailable => "unavailable",
+            PrivateToolErrorCode::Conflict => "conflict",
+            PrivateToolErrorCode::Internal => "internal",
+        }
+    }
+}
+
+/// Whether a tool declaration demands human approval before running (#7379).
+///
+/// Approval-requiring tools are rejected at registration time from the private
+/// lane because an approval card would expose the call in the channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrivateToolApprovalMode {
+    NoApproval,
+    RequiresApproval,
+}
+
+/// Why registering a tool into the private lane was rejected (#7379).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PrivateToolRegistrationError {
+    #[error("tool `{0}` requires approval and cannot join the private tool lane")]
+    RequiresApproval(String),
+    #[error("tool `{0}` is already in the public tool catalog")]
+    ConflictsWithPublicCatalog(String),
+    #[error("private tool name `{0}` must match ^oort_[a-z_]{{1,40}}$")]
+    InvalidLedgerName(String),
+    #[error("private tool `{0}` is already registered")]
+    DuplicateName(String),
+}
+
+/// Exact Rust check for migration 133's `agent_run_event.tool` /
+/// `agent_run_tool_tally.tool` constraint (`^oort_[a-z_]{1,40}$`).
+pub fn is_valid_private_tool_ledger_name(name: &str) -> bool {
+    let Some(suffix) = name.strip_prefix("oort_") else {
+        return false;
+    };
+    (1..=40).contains(&suffix.len())
+        && suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+}
+
+/// Look up the canonical closed private tool name matching `tool_name`
+/// (case/whitespace/dash folded via [`normalize`]).
+pub fn canonical_private_tool_name(tool_name: &str) -> Option<&'static str> {
+    let normalized = normalize(tool_name);
+    PRIVATE_TOOL_NAMES
+        .iter()
+        .copied()
+        .find(|known| normalize(known) == normalized)
+}
+
+/// Is `tool_name` in the code-defined closed private tool list?
+///
+/// Determined solely by [`PRIVATE_TOOL_NAMES`] — never by profile settings,
+/// tool arguments, or model output.
+pub fn is_private_tool(tool_name: &str) -> bool {
+    canonical_private_tool_name(tool_name).is_some()
+}
+
+/// Validate a tool entry before registering it into the private lane (#7379).
+///
+/// Rejects:
+/// 1. any tool marked [`PrivateToolApprovalMode::RequiresApproval`],
+/// 2. any tool in [`CATALOG`] that requires approval (as `RequiresApproval`) or
+///    otherwise belongs to the public catalog (`ConflictsWithPublicCatalog`),
+/// 3. any name that does not satisfy migration 133's `^oort_[a-z_]{1,40}$`.
+pub fn validate_private_tool_registration(
+    name: &str,
+    approval_mode: PrivateToolApprovalMode,
+) -> Result<(), PrivateToolRegistrationError> {
+    if approval_mode == PrivateToolApprovalMode::RequiresApproval {
+        return Err(PrivateToolRegistrationError::RequiresApproval(
+            name.to_string(),
+        ));
+    }
+    if is_executable(name) {
+        if requires_approval(name, None) {
+            return Err(PrivateToolRegistrationError::RequiresApproval(
+                name.to_string(),
+            ));
+        }
+        return Err(PrivateToolRegistrationError::ConflictsWithPublicCatalog(
+            name.to_string(),
+        ));
+    }
+    if !is_valid_private_tool_ledger_name(name) {
+        return Err(PrivateToolRegistrationError::InvalidLedgerName(
+            name.to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Capabilities the product already has that a **future** batch may expose as
 /// tools, kept as a list rather than as code.
 ///
@@ -1451,6 +1595,10 @@ pub enum ApprovalReason {
     /// ([`CARD_SUGGEST`], ADR-0186 증보 G1 · ADR-0114 D5 exception). Named by the
     /// tool, like [`Self::HumanIsTheAction`], because no grant authored it.
     SuggestionOnly,
+    /// Closed private read-only tool ([`PRIVATE_TOOL_NAMES`], #7379).
+    /// Runs without an approval card; profile enablement and runtime gates
+    /// guard execution instead.
+    PrivateReadOnly,
 }
 
 impl ApprovalReason {
@@ -1462,13 +1610,16 @@ impl ApprovalReason {
             ApprovalReason::ExemptReadOnly => "exempt_read_only",
             ApprovalReason::HumanIsTheAction => "human_is_the_action",
             ApprovalReason::SuggestionOnly => "suggestion_only",
+            ApprovalReason::PrivateReadOnly => "private_read_only",
         }
     }
 
     pub fn requires_approval(self) -> bool {
         !matches!(
             self,
-            ApprovalReason::ExemptReadOnly | ApprovalReason::SuggestionOnly
+            ApprovalReason::ExemptReadOnly
+                | ApprovalReason::SuggestionOnly
+                | ApprovalReason::PrivateReadOnly
         )
     }
 }
@@ -1509,6 +1660,9 @@ pub fn approval_reason(tool_name: &str, grants: Option<&[ToolGrant]>) -> Approva
         || normalize(tool_name) == normalize(WORKSPACE_ACTION_PROPOSE)
     {
         return ApprovalReason::SuggestionOnly;
+    }
+    if is_private_tool(tool_name) {
+        return ApprovalReason::PrivateReadOnly;
     }
     let Some(grants) = grants else {
         return ApprovalReason::GrantMissingOrAmbiguous;
@@ -1552,10 +1706,12 @@ pub fn approval_reason(tool_name: &str, grants: Option<&[ToolGrant]>) -> Approva
 /// `true` means "refuse this call": the tool is exempt by name and absent from
 /// `enabled`. Matching is [`normalize`], the executor's rule.
 pub fn exempt_tool_not_enabled(tool_name: &str, enabled: &[ToolDefinition]) -> bool {
-    approval_reason(tool_name, None) == ApprovalReason::SuggestionOnly
-        && !enabled
-            .iter()
-            .any(|definition| normalize(definition.name) == normalize(tool_name))
+    matches!(
+        approval_reason(tool_name, None),
+        ApprovalReason::SuggestionOnly | ApprovalReason::PrivateReadOnly
+    ) && !enabled
+        .iter()
+        .any(|definition| normalize(definition.name) == normalize(tool_name))
 }
 
 /// The `tool_result` for [`exempt_tool_not_enabled`].
@@ -2552,6 +2708,138 @@ mod tests {
         assert!(
             escaped_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
             "escaped_len={escaped_len}"
+        );
+    }
+
+    #[test]
+    fn t7379_private_tool_registration_rejects_approval_tools_and_invalid_names() {
+        // Every tool in the static closed list must pass registration validation and
+        // never require approval.
+        for name in PRIVATE_TOOL_NAMES {
+            assert!(
+                validate_private_tool_registration(name, PrivateToolApprovalMode::NoApproval)
+                    .is_ok(),
+                "PRIVATE_TOOL_NAMES entry {name} must be valid"
+            );
+            assert!(
+                !requires_approval(name, None),
+                "PRIVATE_TOOL_NAMES entry {name} must not require approval"
+            );
+            assert!(is_private_tool(name));
+        }
+
+        // Approval-requiring tools are always rejected at registration time.
+        for approval_tool in [
+            WORK_SESSION_END,
+            WORK_SESSION_SPAWN,
+            WORK_SESSION_LOGIN_HANDOFF,
+        ] {
+            assert_eq!(
+                validate_private_tool_registration(
+                    approval_tool,
+                    PrivateToolApprovalMode::NoApproval
+                ),
+                Err(PrivateToolRegistrationError::RequiresApproval(
+                    approval_tool.to_string()
+                )),
+                "{approval_tool} must be rejected as RequiresApproval"
+            );
+        }
+
+        // Even a syntactically valid oort_* name marked RequiresApproval is rejected.
+        assert_eq!(
+            validate_private_tool_registration(
+                "oort_private_probe",
+                PrivateToolApprovalMode::RequiresApproval
+            ),
+            Err(PrivateToolRegistrationError::RequiresApproval(
+                "oort_private_probe".to_string()
+            ))
+        );
+
+        // Public suggestion tools cannot be silently moved into the private lane either.
+        for public_exempt in [CARD_SUGGEST, MEMORY_SUGGEST, WORKSPACE_ACTION_PROPOSE] {
+            assert_eq!(
+                validate_private_tool_registration(
+                    public_exempt,
+                    PrivateToolApprovalMode::NoApproval
+                ),
+                Err(PrivateToolRegistrationError::ConflictsWithPublicCatalog(
+                    public_exempt.to_string()
+                ))
+            );
+            assert!(
+                !is_private_tool(public_exempt),
+                "{public_exempt} must stay in the public lane"
+            );
+        }
+
+        // Invalid ledger names fail the migration-133 ^oort_[a-z_]{1,40}$ check.
+        for bad in [
+            "",
+            "oort_",
+            "memory_search",
+            "oort_Memory_Search",
+            "oort_memory-search",
+            "oort_memory.search",
+            "oort_123",
+            &format!("oort_{}", "a".repeat(41)),
+        ] {
+            assert_eq!(
+                validate_private_tool_registration(bad, PrivateToolApprovalMode::NoApproval),
+                Err(PrivateToolRegistrationError::InvalidLedgerName(
+                    bad.to_string()
+                )),
+                "bad name {bad:?} must be rejected"
+            );
+        }
+
+        // Valid oort_* names with NoApproval succeed.
+        assert_eq!(
+            validate_private_tool_registration(
+                "oort_private_probe",
+                PrivateToolApprovalMode::NoApproval
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            validate_private_tool_registration(
+                &format!("oort_{}", "a".repeat(40)),
+                PrivateToolApprovalMode::NoApproval
+            ),
+            Ok(())
+        );
+
+        // Closed ledger error codes are non-empty snake_case matching migration 133.
+        let allowed = [
+            "ok",
+            "invalid_arguments",
+            "not_authorized",
+            "unavailable",
+            "conflict",
+            "already_claimed",
+            "claim_expired",
+            "internal",
+        ];
+        for code in [
+            PRIVATE_TOOL_LEDGER_CODE_OK,
+            PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+            PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED,
+            PrivateToolErrorCode::InvalidArguments.as_str(),
+            PrivateToolErrorCode::NotAuthorized.as_str(),
+            PrivateToolErrorCode::Unavailable.as_str(),
+            PrivateToolErrorCode::Conflict.as_str(),
+            PrivateToolErrorCode::Internal.as_str(),
+        ] {
+            assert!(
+                allowed.contains(&code),
+                "ledger code {code} not in migration 133 closed set"
+            );
+        }
+        assert!(!ApprovalReason::PrivateReadOnly.requires_approval());
+        assert_eq!(
+            ApprovalReason::PrivateReadOnly.as_str(),
+            "private_read_only"
         );
     }
 }

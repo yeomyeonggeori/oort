@@ -176,6 +176,23 @@ impl AgentJobPayload {
             .unwrap_or_default()
     }
 
+    /// Raw tool names listed in the profile's `enabled_tools` column.
+    ///
+    /// A non-array value reads as none — the same fail-closed direction
+    /// [`AgentJobPayload::tool_schema`] takes for a misconfigured column.
+    pub fn enabled_tool_names(&self) -> Vec<String> {
+        self.enabled_tools
+            .as_ref()
+            .and_then(serde_json::Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The tool definitions this build can offer for the names the profile
     /// turned on (goal SRV-B3f).
     ///
@@ -187,18 +204,7 @@ impl AgentJobPayload {
     /// A non-array value reads as none — the same fail-closed direction
     /// [`AgentJobPayload::tool_schema`] takes for a misconfigured column.
     pub fn enabled_tools(&self) -> Vec<momo_agent::tools::ToolDefinition> {
-        let names: Vec<String> = self
-            .enabled_tools
-            .as_ref()
-            .and_then(serde_json::Value::as_array)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter_map(|entry| entry.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        momo_agent::tools::enabled_tool_definitions(&names)
+        momo_agent::tools::enabled_tool_definitions(&self.enabled_tool_names())
     }
 
     /// The G6 grant projection, or `None` when the payload carries none.

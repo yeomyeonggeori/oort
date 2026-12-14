@@ -286,11 +286,15 @@ pub use team_memory_grant::{
     AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
 };
 pub use tools::{
-    approval_reason, is_executable, requires_approval, truncate_tool_call_arguments,
-    truncate_tool_result_output, ApprovalReason, ToolCall, ToolGrant, ToolResult,
-    ACTION_TYPE_TOOL_CALL, AUDIT_APPROVAL_REQUESTED, AUDIT_TOOL_EXECUTED, AUDIT_TOOL_FAILED,
-    CATALOG, DECLARED_NOT_EXECUTABLE, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
-    DEFAULT_TOOL_RESULT_MAX_CHARS, TOOL_AUDIT_SCHEMA, TOOL_TRUNCATION_MARKER_MAX_CHARS,
+    approval_reason, canonical_private_tool_name, is_executable, is_private_tool,
+    is_valid_private_tool_ledger_name, requires_approval, truncate_tool_call_arguments,
+    truncate_tool_result_output, validate_private_tool_registration, ApprovalReason,
+    PrivateToolApprovalMode, PrivateToolErrorCode, PrivateToolRegistrationError, ToolCall,
+    ToolGrant, ToolResult, ACTION_TYPE_TOOL_CALL, AUDIT_APPROVAL_REQUESTED, AUDIT_TOOL_EXECUTED,
+    AUDIT_TOOL_FAILED, CATALOG, DECLARED_NOT_EXECUTABLE, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+    DEFAULT_TOOL_RESULT_MAX_CHARS, PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+    PRIVATE_TOOL_LEDGER_CODE_OK, PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED, PRIVATE_TOOL_NAMES,
+    PRIVATE_TOOL_TURN_FALLBACK_REPLY, TOOL_AUDIT_SCHEMA, TOOL_TRUNCATION_MARKER_MAX_CHARS,
     WORK_SESSION_END,
 };
 
