@@ -40097,10 +40097,52 @@ export const catalog: MessageCatalog = {
       "value": "Animated picture"
     }
   ],
+  "settings.appearance.wallpaperBand": [
+    {
+      "type": 0,
+      "value": "This theme has a sidebar band, so wallpaper appears only along the window edges."
+    }
+  ],
+  "settings.appearance.wallpaperBlurry": [
+    {
+      "type": 0,
+      "value": "The photo looks faint in this theme to keep text readable."
+    }
+  ],
+  "settings.appearance.wallpaperBusyPhoto": [
+    {
+      "type": 0,
+      "value": "Resizing photo…"
+    }
+  ],
   "settings.appearance.wallpaperDescription": [
     {
       "type": 0,
       "value": "Wallpaper appears behind the sidebar and around the window. A translucent layer keeps text readable."
+    }
+  ],
+  "settings.appearance.wallpaperImportSaveFailed": [
+    {
+      "type": 0,
+      "value": "Could not save the photo on this device. Check storage space and try again."
+    }
+  ],
+  "settings.appearance.wallpaperImportTooLarge": [
+    {
+      "type": 0,
+      "value": "This photo is still too large after resizing. Please choose another one."
+    }
+  ],
+  "settings.appearance.wallpaperImportUnreadable": [
+    {
+      "type": 0,
+      "value": "Could not read this photo. Please choose another one."
+    }
+  ],
+  "settings.appearance.wallpaperLabel": [
+    {
+      "type": 0,
+      "value": "Wallpaper"
     }
   ],
   "settings.appearance.wallpaperMediaGroup": [
@@ -40157,16 +40199,124 @@ export const catalog: MessageCatalog = {
       "value": "Turn off motion"
     }
   ],
+  "settings.appearance.wallpaperNarrow": [
+    {
+      "type": 0,
+      "value": "Wallpaper is hidden in narrow windows. Widen the window to see it."
+    }
+  ],
+  "settings.appearance.wallpaperNone": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "settings.appearance.wallpaperNoneDetail": [
+    {
+      "type": 0,
+      "value": "Uses the theme’s own background."
+    }
+  ],
+  "settings.appearance.wallpaperOffIncreaseContrast": [
+    {
+      "type": 0,
+      "value": "Showing the default background because Increase Contrast is on."
+    }
+  ],
+  "settings.appearance.wallpaperOffNoPhoto": [
+    {
+      "type": 0,
+      "value": "Showing the default background because the saved photo could not be loaded."
+    }
+  ],
+  "settings.appearance.wallpaperOffReduceTransparency": [
+    {
+      "type": 0,
+      "value": "Showing the default background because Reduce Transparency is on."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnavailable": [
+    {
+      "type": 0,
+      "value": "Wallpaper is unavailable in this theme to keep text readable."
+    }
+  ],
+  "settings.appearance.wallpaperOffUnresolved": [
+    {
+      "type": 0,
+      "value": "Showing the default background because this theme’s colors could not be read."
+    }
+  ],
+  "settings.appearance.wallpaperPhoto": [
+    {
+      "type": 0,
+      "value": "My photo"
+    }
+  ],
   "settings.appearance.wallpaperPickAnotherMedia": [
     {
       "type": 0,
       "value": "Choose another photo or animated picture"
     }
   ],
+  "settings.appearance.wallpaperPickAnotherPhoto": [
+    {
+      "type": 0,
+      "value": "Choose another photo"
+    }
+  ],
   "settings.appearance.wallpaperPickMedia": [
     {
       "type": 0,
       "value": "Choose photo or animated picture"
+    }
+  ],
+  "settings.appearance.wallpaperPickPhoto": [
+    {
+      "type": 0,
+      "value": "Choose photo"
+    }
+  ],
+  "settings.appearance.wallpaperPreset": [
+    {
+      "type": 0,
+      "value": "Built-in"
+    }
+  ],
+  "settings.appearance.wallpaperPresetAngae": [
+    {
+      "type": 0,
+      "value": "Mist"
+    }
+  ],
+  "settings.appearance.wallpaperPresetBam": [
+    {
+      "type": 0,
+      "value": "Night"
+    }
+  ],
+  "settings.appearance.wallpaperPresetJinju": [
+    {
+      "type": 0,
+      "value": "Pearl"
+    }
+  ],
+  "settings.appearance.wallpaperPresetNoeul": [
+    {
+      "type": 0,
+      "value": "Sunset"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSaebyeok": [
+    {
+      "type": 0,
+      "value": "Dawn"
+    }
+  ],
+  "settings.appearance.wallpaperPresetSup": [
+    {
+      "type": 0,
+      "value": "Forest"
     }
   ],
   "settings.appearance.wallpaperPreview": [
@@ -40179,6 +40329,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "See the selected wallpaper with this theme’s surfaces."
+    }
+  ],
+  "settings.appearance.wallpaperPrivacy": [
+    {
+      "type": 0,
+      "value": "Photos are saved only on this device and never uploaded to the server."
     }
   ],
   "settings.appearance.wallpaperRejectDimensionsTooLarge": [
@@ -40239,6 +40395,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Videos and unsupported formats cannot be used as wallpaper. Choose a photo or an animated GIF or WebP."
+    }
+  ],
+  "settings.appearance.wallpaperReplaceNote": [
+    {
+      "type": 0,
+      "value": "Choosing another wallpaper deletes the saved photo on this device."
+    }
+  ],
+  "settings.appearance.wallpaperReset": [
+    {
+      "type": 0,
+      "value": "Reset to default"
+    }
+  ],
+  "settings.appearance.wallpaperSolid": [
+    {
+      "type": 0,
+      "value": "Solid colors"
+    }
+  ],
+  "settings.appearance.wallpaperSolidAmber": [
+    {
+      "type": 0,
+      "value": "Amber"
+    }
+  ],
+  "settings.appearance.wallpaperSolidClay": [
+    {
+      "type": 0,
+      "value": "Clay"
+    }
+  ],
+  "settings.appearance.wallpaperSolidInk": [
+    {
+      "type": 0,
+      "value": "Ink"
+    }
+  ],
+  "settings.appearance.wallpaperSolidPlum": [
+    {
+      "type": 0,
+      "value": "Plum"
+    }
+  ],
+  "settings.appearance.wallpaperSolidRose": [
+    {
+      "type": 0,
+      "value": "Rose"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSage": [
+    {
+      "type": 0,
+      "value": "Sage"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSky": [
+    {
+      "type": 0,
+      "value": "Sky"
+    }
+  ],
+  "settings.appearance.wallpaperSolidSlate": [
+    {
+      "type": 0,
+      "value": "Slate"
     }
   ],
   "settings.appearance.wallpaperUseAsStill": [
