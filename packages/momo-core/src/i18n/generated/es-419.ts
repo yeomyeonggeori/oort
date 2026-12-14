@@ -5244,6 +5244,12 @@ export const catalog: MessageCatalog = {
       "value": "Mientras esté desactivado, este agente no recibe ninguna memoria del equipo. Tampoco se incluyen las memorias personales de quien llama en conversaciones 1 a 1."
     }
   ],
+  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+    {
+      "type": 0,
+      "value": "Este agente no tiene propietario, así que ningún propietario puede llamarlo directamente. No se envían memorias del equipo fuera del servidor para llamadas de compañeros."
+    }
+  ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
@@ -5318,6 +5324,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Crea o conecta un agente para administrar aquí sus permisos de memoria del equipo."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo permitir la memoria del equipo para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "Intenta de nuevo en unos instantes."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo revocar el permiso de memoria del equipo de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.fact.offLead": [

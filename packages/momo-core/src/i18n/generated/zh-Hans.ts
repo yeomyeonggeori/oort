@@ -4928,6 +4928,12 @@ export const catalog: MessageCatalog = {
       "value": "关闭时，此代理不会接收任何团队记忆。在 1 对 1 对话中也不会附带调用方本人的个人记忆。"
     }
   ],
+  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+    {
+      "type": 0,
+      "value": "此代理没有所有者，因此不会有所有者直接调用。团队成员调用时不会向服务器外发送团队记忆。"
+    }
+  ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
@@ -5002,6 +5008,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "创建或连接代理后，即可在此管理团队记忆权限。"
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "无法允许 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 读取团队记忆。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "请稍后再试。"
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "无法撤销 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的团队记忆权限。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.fact.offLead": [

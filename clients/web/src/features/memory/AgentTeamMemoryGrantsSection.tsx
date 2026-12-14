@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Brain, Info, Server, UserRound } from "lucide-react";
 import {
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
+  AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS,
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
   agentTeamMemoryClassificationKey,
   agentTeamMemoryExecutionPlaceDisplayKey,
-  agentTeamMemoryGrantErrorKey,
+  agentTeamMemoryWriteErrorReasonKey,
   agentTeamMemoryOperatorNoticeKey,
 } from "@momo/core/features/memory/agentGrantsCopyKeys";
 import {
@@ -123,6 +124,7 @@ function AgentGrantRow({
   offline,
   offlineReasonId,
   busy,
+  errorText,
   onRequestGrant,
   onRevoke,
 }: {
@@ -132,8 +134,10 @@ function AgentGrantRow({
   offline: boolean;
   offlineReasonId: string;
   busy: boolean;
+  /** 이 줄의 거두기가 실패했을 때의 문장: 누른 줄 곁에서 말한다(목록 맨 위 띠에 기대지 않는다). */
+  errorText: string | null;
   onRequestGrant: (grant: AgentTeamMemoryGrant, opener: DialogFocusTarget | null) => void;
-  onRevoke: (agentId: string) => void;
+  onRevoke: (grant: AgentTeamMemoryGrant) => void;
 }) {
   const formatMessage = useFormatMessage();
   const rosterMember =
@@ -219,6 +223,15 @@ function AgentGrantRow({
         >
           {statusText}
         </p>
+        {errorText !== null && (
+          <p
+            role="alert"
+            className="break-keep text-meta text-danger"
+            data-testid="memory-agent-grants-write-error"
+          >
+            {errorText}
+          </p>
+        )}
       </div>
 
       <Switch
@@ -236,7 +249,7 @@ function AgentGrantRow({
             onRequestGrant(grant, document.getElementById(switchId));
             return;
           }
-          onRevoke(grant.agentId);
+          onRevoke(grant);
         }}
       />
     </li>
@@ -270,7 +283,12 @@ export function AgentTeamMemoryGrantsSection({
     grant: AgentTeamMemoryGrant;
     opener: DialogFocusTarget | null;
   } | null>(null);
-  const [writeError, setWriteError] = useState<unknown>(null);
+  const [writeError, setWriteError] = useState<{
+    action: "grant" | "revoke";
+    agentId: string;
+    name: string;
+    error: unknown;
+  } | null>(null);
 
   const entry = deriveAdminTeamMemoryGrantsEntry({
     teamMemoryProvided,
@@ -290,24 +308,31 @@ export function AgentTeamMemoryGrantsSection({
     setPendingConfirm({ grant, opener });
   };
 
-  const handleConfirmGrant = (agentId: string) => {
+  // 실패는 누른 자리에서 말한다: 켜기는 확인 창 안(창은 닫히지 않는다), 거두기는 그 에이전트의 줄 곁.
+  // 문장은 어느 에이전트의 무엇을 못 했는지 + 까닭이다. 스위치는 서버 값(`adminGranted`)이라 원래대로 남는다.
+  const writeErrorText = (failure: NonNullable<typeof writeError>): string =>
+    formatMessage(AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS[failure.action], {
+      name: failure.name,
+      reason: formatMessage(agentTeamMemoryWriteErrorReasonKey(failure.error)),
+    });
+
+  const handleConfirmGrant = (grant: AgentTeamMemoryGrant) => {
     setWriteError(null);
-    grantMutation.mutate(agentId, {
+    grantMutation.mutate(grant.agentId, {
       onSuccess: () => {
         setPendingConfirm(null);
       },
       onError: (error) => {
-        setWriteError(error);
-        setPendingConfirm(null);
+        setWriteError({ action: "grant", agentId: grant.agentId, name: grant.displayName, error });
       },
     });
   };
 
-  const handleRevoke = (agentId: string) => {
+  const handleRevoke = (grant: AgentTeamMemoryGrant) => {
     setWriteError(null);
-    revokeMutation.mutate(agentId, {
+    revokeMutation.mutate(grant.agentId, {
       onError: (error) => {
-        setWriteError(error);
+        setWriteError({ action: "revoke", agentId: grant.agentId, name: grant.displayName, error });
       },
     });
   };
@@ -353,15 +378,6 @@ export function AgentTeamMemoryGrantsSection({
           </div>
         )}
 
-        {writeError !== null && (
-          <InlineBanner
-            tone="error"
-            message={formatMessage(agentTeamMemoryGrantErrorKey(writeError))}
-            separator={false}
-            testId="memory-agent-grants-write-error"
-          />
-        )}
-
         {entry.kind === "loading" ? (
           <CardBody>
             <Skeleton ready={false} rows={3} />
@@ -402,6 +418,13 @@ export function AgentTeamMemoryGrantsSection({
                 offline={offline}
                 offlineReasonId={offlineReasonId}
                 busy={busy}
+                errorText={
+                  writeError !== null &&
+                  writeError.action === "revoke" &&
+                  writeError.agentId === grant.agentId
+                    ? writeErrorText(writeError)
+                    : null
+                }
                 onRequestGrant={handleRequestGrant}
                 onRevoke={handleRevoke}
               />
@@ -417,8 +440,20 @@ export function AgentTeamMemoryGrantsSection({
         offline={offline}
         operatorSwitches={operatorSwitches}
         opener={pendingConfirm?.opener ?? null}
-        onCancel={() => setPendingConfirm(null)}
-        onConfirm={handleConfirmGrant}
+        error={
+          writeError !== null &&
+          writeError.action === "grant" &&
+          writeError.agentId === pendingConfirm?.grant.agentId
+            ? writeErrorText(writeError)
+            : null
+        }
+        onCancel={() => {
+          setWriteError(null);
+          setPendingConfirm(null);
+        }}
+        onConfirm={() => {
+          if (pendingConfirm !== null) handleConfirmGrant(pendingConfirm.grant);
+        }}
       />
     </>
   );

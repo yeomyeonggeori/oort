@@ -27284,6 +27284,12 @@ export const catalog: MessageCatalog = {
       "value": "While turned off, this agent receives no team memory at all. The caller’s own personal memories in 1:1 conversations are not included either."
     }
   ],
+  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+    {
+      "type": 0,
+      "value": "This agent has no owner, so no owner can call it directly. Team memories are never sent outside the server for teammate calls."
+    }
+  ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
@@ -27358,6 +27364,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Create or connect an agent to manage team memory access here."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t allow team memory for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "Try again shortly."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t revoke team memory access for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.fact.offLead": [

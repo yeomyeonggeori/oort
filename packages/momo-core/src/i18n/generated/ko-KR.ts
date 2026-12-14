@@ -24770,6 +24770,12 @@ export const catalog: MessageCatalog = {
       "value": "꺼 두면 이 에이전트는 팀 기억을 하나도 받지 않아요. 1:1에서 부른 사람 자신의 개인 기억도 실리지 않아요."
     }
   ],
+  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 주인이 없어서 직접 부른 주인이 없어요. 팀원이 부른 일에는 서버 밖으로 팀 기억을 보내지 않아요."
+    }
+  ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
@@ -24840,6 +24846,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트를 만들거나 연결하면 여기에서 팀 기억 허용을 정할 수 있어요."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "의 팀 기억을 허용하지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "의 팀 기억 허용을 거두지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.fact.offLead": [

@@ -3293,6 +3293,7 @@ export const messageKeys = [
   "memoryGrantsAdmin.confirm.descInside",
   "memoryGrantsAdmin.confirm.descOutside",
   "memoryGrantsAdmin.confirm.offFooter",
+  "memoryGrantsAdmin.confirm.outsideNoOwner",
   "memoryGrantsAdmin.confirm.outsideOperatorOff",
   "memoryGrantsAdmin.confirm.outsideOwnerOnly",
   "memoryGrantsAdmin.confirm.personalAdminAlert",
@@ -3303,6 +3304,9 @@ export const messageKeys = [
   "memoryGrantsAdmin.confirm.submit",
   "memoryGrantsAdmin.confirm.title",
   "memoryGrantsAdmin.empty.detail",
+  "memoryGrantsAdmin.error.grantFailed",
+  "memoryGrantsAdmin.error.retryLater",
+  "memoryGrantsAdmin.error.revokeFailed",
   "memoryGrantsAdmin.fact.offLead",
   "memoryGrantsAdmin.fact.offPersonal",
   "memoryGrantsAdmin.fact.onScope",
@@ -11589,6 +11593,7 @@ export const argumentSpecs = {
   "memoryGrantsAdmin.confirm.descInside": {},
   "memoryGrantsAdmin.confirm.descOutside": {},
   "memoryGrantsAdmin.confirm.offFooter": {},
+  "memoryGrantsAdmin.confirm.outsideNoOwner": {},
   "memoryGrantsAdmin.confirm.outsideOperatorOff": {},
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": {},
   "memoryGrantsAdmin.confirm.personalAdminAlert": {},
@@ -11603,6 +11608,15 @@ export const argumentSpecs = {
     "name": "string"
   },
   "memoryGrantsAdmin.empty.detail": {},
+  "memoryGrantsAdmin.error.grantFailed": {
+    "name": "string",
+    "reason": "string"
+  },
+  "memoryGrantsAdmin.error.retryLater": {},
+  "memoryGrantsAdmin.error.revokeFailed": {
+    "name": "string",
+    "reason": "string"
+  },
   "memoryGrantsAdmin.fact.offLead": {},
   "memoryGrantsAdmin.fact.offPersonal": {},
   "memoryGrantsAdmin.fact.onScope": {},
@@ -20257,6 +20271,7 @@ export interface MessageArgs {
   "memoryGrantsAdmin.confirm.descInside": Record<string, never>;
   "memoryGrantsAdmin.confirm.descOutside": Record<string, never>;
   "memoryGrantsAdmin.confirm.offFooter": Record<string, never>;
+  "memoryGrantsAdmin.confirm.outsideNoOwner": Record<string, never>;
   "memoryGrantsAdmin.confirm.outsideOperatorOff": Record<string, never>;
   "memoryGrantsAdmin.confirm.outsideOwnerOnly": Record<string, never>;
   "memoryGrantsAdmin.confirm.personalAdminAlert": Record<string, never>;
@@ -20267,6 +20282,9 @@ export interface MessageArgs {
   "memoryGrantsAdmin.confirm.submit": Record<string, never>;
   "memoryGrantsAdmin.confirm.title": { name: string };
   "memoryGrantsAdmin.empty.detail": Record<string, never>;
+  "memoryGrantsAdmin.error.grantFailed": { name: string; reason: string };
+  "memoryGrantsAdmin.error.retryLater": Record<string, never>;
+  "memoryGrantsAdmin.error.revokeFailed": { name: string; reason: string };
   "memoryGrantsAdmin.fact.offLead": Record<string, never>;
   "memoryGrantsAdmin.fact.offPersonal": Record<string, never>;
   "memoryGrantsAdmin.fact.onScope": Record<string, never>;

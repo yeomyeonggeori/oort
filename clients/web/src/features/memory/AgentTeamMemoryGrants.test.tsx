@@ -513,7 +513,7 @@ describe("AC2 · 확인 창(G2): 개인 · 서버 밖 · 팀 갈래와 확인 �
 
     click(getSwitch(host, "doc-helper"));
     await waitUntil(
-      () => byTestId(document.body, "memory-agent-grant-confirm-submit") !== null,
+      () => byTestId(document.body, "memory-agent-grant-confirm-submit")?.getAttribute("data-armed") === "true",
       "confirm open"
     );
 
@@ -641,7 +641,7 @@ describe("AC4 · 비관리자 숨김 · 직접 주소 진입 0건(역할 셋 시
 });
 
 describe("AC5 · 실패 시 스위치 복귀와 닫힌 까닭", () => {
-  it("허용 실패 시 스위치는 꺼짐을 유지하고 닫힌 까닭이 보이며, 403과 404는 같은 문장을 쓴다", async () => {
+  it("허용 실패 시 확인 창 안에서 어느 에이전트를 못 했는지와 까닭이 보이고 스위치는 꺼짐을 유지하며, 403과 404는 같은 문장을 쓴다", async () => {
     const messages: string[] = [];
     for (const status of [403, 404]) {
       unmount();
@@ -652,41 +652,86 @@ describe("AC5 · 실패 시 스위치 복귀와 닫힌 까닭", () => {
 
       click(getSwitch(host, "doc-helper"));
       await waitUntil(
-        () => byTestId(document.body, "memory-agent-grant-confirm-submit") !== null,
+        () => byTestId(document.body, "memory-agent-grant-confirm-submit")?.getAttribute("data-armed") === "true",
         "confirm button"
       );
       click(byTestId(document.body, "memory-agent-grant-confirm-submit"));
+      const dialog = (): ParentNode =>
+        byTestId(document.body, "memory-agent-grant-confirm-dialog") ?? document.createElement("div");
       await waitUntil(
-        () => byTestId(host, "memory-agent-grants-write-error") !== null,
-        "write error shown"
+        () => byTestId(dialog(), "memory-agent-grants-write-error") !== null,
+        "write error shown in the dialog"
       );
 
-      const errText = byTestId(host, "memory-agent-grants-write-error")?.textContent ?? "";
+      const errText = byTestId(dialog(), "memory-agent-grants-write-error")?.textContent ?? "";
       expect(errText).not.toContain(`raw-${status}`);
+      expect(errText).toContain("문서 정리 도우미");
+      expect(errText).toContain("허용하지 못했어요.");
+      expect(byTestId(host, "memory-agent-grants-write-error")).toBeNull();
       expect(getSwitch(host, "doc-helper").getAttribute("aria-checked")).toBe("false");
       messages.push(errText);
     }
     expect(messages[0]).toBe(messages[1]);
   });
 
-  it("회수 실패 시 스위치는 켜짐을 유지하고 까닭을 보여 준다", async () => {
+  it("회수 실패 시 마지막 줄에서도 그 줄 곁에 까닭이 보이고(에이전트 이름 포함) 스위치는 켜짐을 유지한다", async () => {
     listAgentTeamMemoryGrants.mockResolvedValue([
-      makeGrant({ grantState: "granted", adminGranted: true, canReadTeamMemory: true }),
+      makeGrant({ agentId: AGENT_PERSONAL_ID, handle: "first-row", displayName: "첫 줄 봇" }),
+      makeGrant({ agentId: AGENT_LOCAL_ID, handle: "mid-row", displayName: "가운데 봇" }),
+      makeGrant({
+        grantState: "granted",
+        adminGranted: true,
+        canReadTeamMemory: true,
+      }),
     ]);
     revokeAgentTeamMemory.mockRejectedValueOnce(new ApiError(500, "internal-stack"));
 
     const { host } = await renderSection({ role: "admin" });
     await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "list ready");
 
+    const lastRow = byTestId(host, "memory-agent-grant-row-doc-helper")!;
     click(getSwitch(host, "doc-helper"));
     await waitUntil(
-      () => byTestId(host, "memory-agent-grants-write-error") !== null,
-      "revoke error shown"
+      () => byTestId(lastRow, "memory-agent-grants-write-error") !== null,
+      "revoke error shown beside the pressed row"
     );
-    const errText = byTestId(host, "memory-agent-grants-write-error")?.textContent ?? "";
-    expect(errText).toContain("처리하지 못했어요.");
+    const errText = byTestId(lastRow, "memory-agent-grants-write-error")?.textContent ?? "";
+    expect(errText).toContain("문서 정리 도우미");
+    expect(errText).toContain("거두지 못했어요.");
     expect(errText).not.toContain("internal-stack");
+    expect(byTestId(lastRow, "memory-agent-grants-write-error")?.getAttribute("role")).toBe("alert");
+    // 다른 줄에는 같은 문장이 없다: 목록 맨 위 띠 하나에 기대지 않는다.
+    expect(host.querySelectorAll('[data-testid="memory-agent-grants-write-error"]').length).toBe(1);
     expect(getSwitch(host, "doc-helper").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("AC5b · 켜기 확인 창은 서고 잠시 동안 확정을 받지 않는다(공용 확인 부품 계약)", () => {
+  it("선 직후의 확정 누름은 요청 0건이고, 그 뒤의 누름은 1건이다", async () => {
+    listAgentTeamMemoryGrants.mockResolvedValue([makeGrant()]);
+    grantAgentTeamMemory.mockResolvedValue({
+      grant: makeGrant({ grantState: "granted", adminGranted: true, canReadTeamMemory: true }),
+      changed: true,
+    });
+    const { host } = await renderSection({ role: "admin" });
+    await waitUntil(() => byTestId(host, "memory-agent-grants-list") !== null, "list ready");
+
+    click(getSwitch(host, "doc-helper"));
+    await waitUntil(
+      () => byTestId(document.body, "memory-agent-grant-confirm-submit") !== null,
+      "confirm mounted"
+    );
+    const submit = byTestId<HTMLButtonElement>(document.body, "memory-agent-grant-confirm-submit")!;
+    expect(submit.getAttribute("data-armed")).toBe("false");
+    click(submit);
+    click(submit);
+    expect(grantAgentTeamMemory).not.toHaveBeenCalled();
+    expect(submit.getAttribute("aria-busy")).toBeNull();
+
+    await waitUntil(() => submit.getAttribute("data-armed") === "true", "armed after delay");
+    click(submit);
+    await waitUntil(() => grantAgentTeamMemory.mock.calls.length === 1, "one grant request");
+    expect(grantAgentTeamMemory).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -748,7 +793,7 @@ describe("AC6 · 한 흐름의 화면 시험: 허용 목록 → 켜기 → 서�
     // 2. 켜기 (확인 창 거침)
     click(getSwitch(host, "personal-note"));
     await waitForRoute(
-      () => byTestId(document.body, "memory-agent-grant-confirm-submit") !== null,
+      () => byTestId(document.body, "memory-agent-grant-confirm-submit")?.getAttribute("data-armed") === "true",
       "step 2 confirm open"
     );
     click(byTestId(document.body, "memory-agent-grant-confirm-submit"));
@@ -787,7 +832,7 @@ describe("AC6 · 한 흐름의 화면 시험: 허용 목록 → 켜기 → 서�
     const callsBeforeRegrant = listAgentTeamMemoryGrants.mock.calls.length;
     click(getSwitch(host, "personal-note"));
     await waitForRoute(
-      () => byTestId(document.body, "memory-agent-grant-confirm-submit") !== null,
+      () => byTestId(document.body, "memory-agent-grant-confirm-submit")?.getAttribute("data-armed") === "true",
       "step 5 confirm reopen"
     );
     click(byTestId(document.body, "memory-agent-grant-confirm-submit"));

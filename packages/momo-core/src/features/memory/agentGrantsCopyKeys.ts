@@ -1,4 +1,5 @@
 import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageKey } from "../../i18n/generated/messages";
 import {
   agentClassificationDisplay,
   agentExecutionPlaceGroup,
@@ -146,4 +147,21 @@ export function agentTeamMemoryOperatorNoticeKey(
 
 export function agentTeamMemoryGrantErrorKey(error: unknown): PlainMessageKey {
   return AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS[classifyAgentTeamMemoryGrantError(error)];
+}
+
+/** 켜기 · 거두기 쓰기 실패의 앞 문장: 어느 에이전트의 무엇을 못 했는지(`{name}`)에 까닭(`{reason}`)을 잇는다. */
+export const AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS = {
+  grant: "memoryGrantsAdmin.error.grantFailed",
+  revoke: "memoryGrantsAdmin.error.revokeFailed",
+} as const satisfies Record<"grant" | "revoke", MessageKey>;
+
+/**
+ * 쓰기 실패의 뒤 문장(까닭). 일반 실패(`failed`)는 앞 문장이 이미 「못 했어요」를 말하므로
+ * 「다시 시도」 안내만 잇고, 나머지는 기존 닫힌 까닭 문장을 그대로 쓴다.
+ */
+export function agentTeamMemoryWriteErrorReasonKey(error: unknown): PlainMessageKey {
+  const kind = classifyAgentTeamMemoryGrantError(error);
+  return kind === "failed"
+    ? "memoryGrantsAdmin.error.retryLater"
+    : AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS[kind];
 }

@@ -5240,6 +5240,12 @@ export const catalog: MessageCatalog = {
       "value": "Tant qu’il est désactivé, cet agent ne reçoit aucune mémoire d’équipe. Les mémoires personnelles de la personne qui l’appelle en 1 à 1 ne sont pas incluses non plus."
     }
   ],
+  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+    {
+      "type": 0,
+      "value": "Cet agent n’a pas de propriétaire, donc aucun propriétaire ne peut l’appeler directement. Aucune mémoire d’équipe n’est envoyée hors du serveur pour les appels de coéquipiers."
+    }
+  ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
@@ -5314,6 +5320,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Créez ou connectez un agent pour gérer ici son accès à la mémoire d’équipe."
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’autoriser la mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "Réessayez dans un instant."
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de révoquer l’autorisation de mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.fact.offLead": [

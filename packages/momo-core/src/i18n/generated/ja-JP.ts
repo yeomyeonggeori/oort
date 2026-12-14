@@ -4872,6 +4872,12 @@ export const catalog: MessageCatalog = {
       "value": "オフの間、このエージェントはチーム記憶を一切受け取りません。1対1で呼び出した本人の個人記憶も含まれません。"
     }
   ],
+  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+    {
+      "type": 0,
+      "value": "このエージェントには所有者がいないため、所有者が直接呼び出すことはありません。チームメンバーが呼び出した依頼ではサーバー外にチーム記憶を送りません。"
+    }
+  ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
@@ -4942,6 +4948,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "エージェントを作成または接続すると、ここでチーム記憶の許可を管理できます。"
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にチーム記憶を許可できませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のチーム記憶の許可を取り消せませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.fact.offLead": [

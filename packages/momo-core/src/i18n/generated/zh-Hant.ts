@@ -4928,6 +4928,12 @@ export const catalog: MessageCatalog = {
       "value": "關閉時，此代理不會接收任何團隊記憶。在 1 對 1 對話中也不會附帶呼叫方本人的個人記憶。"
     }
   ],
+  "memoryGrantsAdmin.confirm.outsideNoOwner": [
+    {
+      "type": 0,
+      "value": "此代理沒有擁有者，因此不會有擁有者直接呼叫。團隊成員呼叫時不會向伺服器外傳送團隊記憶。"
+    }
+  ],
   "memoryGrantsAdmin.confirm.outsideOperatorOff": [
     {
       "type": 0,
@@ -5002,6 +5008,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "建立或連線代理後，即可在此管理團隊記憶權限。"
+    }
+  ],
+  "memoryGrantsAdmin.error.grantFailed": [
+    {
+      "type": 0,
+      "value": "無法允許 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 讀取團隊記憶。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.error.retryLater": [
+    {
+      "type": 0,
+      "value": "請稍後再試。"
+    }
+  ],
+  "memoryGrantsAdmin.error.revokeFailed": [
+    {
+      "type": 0,
+      "value": "無法撤銷 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的團隊記憶權限。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.fact.offLead": [

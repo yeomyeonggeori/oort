@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AGENT_TEAM_MEMORY_MODEL_LICENSE_OWNER_KEYS,
   agentTeamMemoryExecutionPlaceDisplayKey,
@@ -9,6 +9,7 @@ import {
 } from "@momo/core/features/memory/agentGrantsModel";
 import type { MemoryOperatorSwitches } from "@momo/core/features/memory/model";
 import { Button } from "@/design/ui/button";
+import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -29,9 +30,61 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //   나. 서버 밖 에이전트(주인 컴퓨터 · 외부 연결): 받을 자리 · 모델 · 주인 직접 호출 한정
 //       (+ 운영자 「서버 밖 전달」 미활성 시 대기 안내)
 //   다. 서버 안 팀 에이전트: 가운데 안내 상자 없이 상세와 꺼짐 안내만 표시
+//
+// 공용 `ConfirmDialog`(design/ui/confirm-dialog.tsx)로 옮기지 않은 까닭: 이 창은 시안 G2의 머리 선 · 키-값 넷 ·
+// 가운데 안내 상자 · 아래 한 줄이라는 몸을 가져서 `ConfirmBody`(제목 · 설명 · 경고 한 줄)에 들어가지 않는다.
+// 대신 같은 계약을 따른다: 서고 `CONFIRM_ARM_MS` 동안 확정이 눌림을 받지 않는다(상수는 공용 부품에서 가져온다).
 // =============================================================================
 
 const DIALOG_OFFLINE_REASON_ID = "memory-agent-grant-confirm-offline-reason";
+
+/**
+ * 확정 단추. 창이 서서 이 단추가 붙는 순간부터 `CONFIRM_ARM_MS` 동안 눌림 · Enter · Space를 받지 않는다
+ * (공용 `ConfirmDialog` 계약, #5781 · #5818). 좁은 폭에서는 스위치가 있던 자리에 단추가 서므로
+ * 같은 자리를 연달아 누른 둘째 누름이 읽기 전에 확정을 눌러 버린다. 모양은 그대로다.
+ */
+function ArmedSubmitButton({
+  busy,
+  offline,
+  offlineLocked,
+  onConfirm,
+  children,
+}: {
+  busy: boolean;
+  offline: boolean;
+  offlineLocked: boolean;
+  onConfirm: () => void;
+  children: ReactNode;
+}) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setArmed(true), CONFIRM_ARM_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const holdKey = (event: KeyboardEvent) => {
+    if (!armed && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+  };
+  return (
+    <Button
+      type="button"
+      variant="default"
+      busy={busy}
+      aria-disabled={offlineLocked || undefined}
+      aria-describedby={offline ? DIALOG_OFFLINE_REASON_ID : undefined}
+      className={offlineLocked ? "opacity-50 hover:opacity-50" : undefined}
+      onClick={() => {
+        if (!armed || busy || offline) return;
+        onConfirm();
+      }}
+      onKeyDown={holdKey}
+      onKeyUp={holdKey}
+      data-testid="memory-agent-grant-confirm-submit"
+      data-armed={armed ? "true" : "false"}
+    >
+      {children}
+    </Button>
+  );
+}
 
 function formatCallableBy(
   grant: AgentTeamMemoryGrant,
@@ -67,6 +120,7 @@ export function AgentTeamMemoryGrantDialog({
   offline,
   operatorSwitches,
   opener,
+  error = null,
   onCancel,
   onConfirm,
 }: {
@@ -76,6 +130,8 @@ export function AgentTeamMemoryGrantDialog({
   offline: boolean;
   operatorSwitches?: MemoryOperatorSwitches;
   opener: DialogFocusTarget | null;
+  /** 켜기 실패 문장(어느 에이전트의 무엇을 못 했는지 + 까닭). 창이 닫히지 않고 그 자리에서 말한다. */
+  error?: string | null;
   onCancel: () => void;
   onConfirm: (agentId: string) => void;
 }) {
@@ -222,7 +278,11 @@ export function AgentTeamMemoryGrantDialog({
                   className="flex min-w-0 flex-col gap-1 rounded-lg bg-surface-muted px-3 py-2 text-meta text-ink break-keep"
                   data-testid="memory-agent-grant-confirm-outside-notice"
                 >
-                  <p>{formatMessage("memoryGrantsAdmin.confirm.outsideOwnerOnly")}</p>
+                  <p>
+                    {isTeam || activeGrant.owner === undefined
+                      ? formatMessage("memoryGrantsAdmin.confirm.outsideNoOwner")
+                      : formatMessage("memoryGrantsAdmin.confirm.outsideOwnerOnly")}
+                  </p>
                   {operatorSwitches?.offServerDeliveryEnabled === false && (
                     <p>{formatMessage("memoryGrantsAdmin.confirm.outsideOperatorOff")}</p>
                   )}
@@ -246,6 +306,15 @@ export function AgentTeamMemoryGrantDialog({
                   <BlockedReason frame="changeIt" />
                 </p>
               )}
+              {error !== null && (
+                <p
+                  role="alert"
+                  className="break-keep text-meta text-danger"
+                  data-testid="memory-agent-grants-write-error"
+                >
+                  {error}
+                </p>
+              )}
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 pb-4">
@@ -263,21 +332,16 @@ export function AgentTeamMemoryGrantDialog({
               >
                 {formatMessage("common.action.cancel")}
               </Button>
-              <Button
-                type="button"
-                variant="default"
+              <ArmedSubmitButton
                 busy={busy}
-                aria-disabled={offlineLocked || undefined}
-                aria-describedby={offline ? DIALOG_OFFLINE_REASON_ID : undefined}
-                className={offlineLocked ? "opacity-50 hover:opacity-50" : undefined}
-                onClick={() => {
-                  if (busy || offline || activeGrant === null) return;
-                  onConfirm(activeGrant.agentId);
+                offline={offline}
+                offlineLocked={offlineLocked}
+                onConfirm={() => {
+                  if (activeGrant !== null) onConfirm(activeGrant.agentId);
                 }}
-                data-testid="memory-agent-grant-confirm-submit"
               >
                 {formatMessage("memoryGrantsAdmin.confirm.submit")}
-              </Button>
+              </ArmedSubmitButton>
             </div>
           </>
         )}
