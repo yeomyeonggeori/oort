@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Contract & isolated-PG tests for scripts/measure_broadcast_payload.sh and
-# the Centrifugo no-compression/no-delta config guard (#7336).
+# Contract & isolated-PG tests for scripts/measure_broadcast_payload.sh
+# (#7336 broadcast payload + #7337 remaining outbox rows) and the Centrifugo
+# no-compression/no-delta config guard (#7336).
 #
 # Modes:
 #   default        Runs offline unit/guard tests, then real isolated-PG18 tests
@@ -79,7 +80,13 @@ fi
 if "$TOOL" --today "2026-12-14'; DROP TABLE outbox;--" >/dev/null 2>&1; then
   fail "injected --today string was accepted"
 fi
-pass "bash -n, --help, and strict --today validation"
+if "$TOOL" --now "2026-12-14 12:00:00" >/dev/null 2>&1; then
+  fail "invalid --now format was accepted"
+fi
+if "$TOOL" --now "2026-12-14T12:00:00Z'; DROP TABLE outbox;--" >/dev/null 2>&1; then
+  fail "injected --now string was accepted"
+fi
+pass "bash -n, --help, and strict --today / --now validation"
 
 # -----------------------------------------------------------------------------
 # 2. Owner-connection enforcement (refuse DATABASE_URL alone, match stack.outbox)
@@ -117,7 +124,7 @@ chmod +x "$FAKE_BIN/psql"
 
 # 3a. Empty DB response via fake psql → "표본 없음" & no ratio, PGOPTIONS read-only
 cat >"$SANDBOX/empty.json" <<'EOF'
-{"sample_status":"empty","today_utc":"2026-12-14","oldest_day_utc":null,"newest_day_utc":null,"total_broadcast_rows":0,"total_broadcast_bytes":0,"complete_window":{"start_utc":null,"end_utc":null,"consecutive_complete_days":0,"complete_days_with_rows":0,"meets_7d_minimum":false},"members":{"registered_active_humans":2,"registered_active_agents":1,"window_active_humans":0,"window_active_agents":0},"complete_summary":{"total_rows":0,"total_bytes":0,"by_status":{"done":{"rows":0,"payload_bytes":0},"failed":{"rows":0,"payload_bytes":0},"pending":{"rows":0,"payload_bytes":0},"processing":{"rows":0,"payload_bytes":0}},"done_no_publish":{"rows":0,"payload_bytes":0},"done_retried":{"rows":0,"payload_bytes":0},"message_edited_total":{"rows":0,"payload_bytes":0},"streaming_edits":{"messages":0,"frames":0,"bytes":0,"max_frames_per_message":0,"avg_frames_per_message":null,"avg_bytes_per_message":null,"ratio_of_broadcast":null,"pct_of_broadcast":null,"ratio_of_message_edited":null,"pct_of_message_edited":null},"by_event_type":[]},"partial_days":[],"daily_cells":[],"workspaces":[]}
+{"sample_status":"empty","today_utc":"2026-12-14","oldest_day_utc":null,"newest_day_utc":null,"total_broadcast_rows":0,"total_broadcast_bytes":0,"complete_window":{"start_utc":null,"end_utc":null,"consecutive_complete_days":0,"complete_days_with_rows":0,"meets_7d_minimum":false},"members":{"registered_active_humans":2,"registered_active_agents":1,"window_active_humans":0,"window_active_agents":0},"complete_summary":{"total_rows":0,"total_bytes":0,"by_status":{"done":{"rows":0,"payload_bytes":0},"failed":{"rows":0,"payload_bytes":0},"pending":{"rows":0,"payload_bytes":0},"processing":{"rows":0,"payload_bytes":0}},"done_no_publish":{"rows":0,"payload_bytes":0},"done_retried":{"rows":0,"payload_bytes":0},"message_edited_total":{"rows":0,"payload_bytes":0},"streaming_edits":{"messages":0,"frames":0,"bytes":0,"max_frames_per_message":0,"avg_frames_per_message":null,"avg_bytes_per_message":null,"ratio_of_broadcast":null,"pct_of_broadcast":null,"ratio_of_message_edited":null,"pct_of_message_edited":null},"by_event_type":[]},"partial_days":[],"daily_cells":[],"workspaces":[],"remaining_rows":{"as_of_utc":"2026-12-14T12:00:00Z","age_basis":"created_at","age_bucket_rule":"within_1d: <=1d; within_7d: (1d, 7d]; within_30d: (7d, 30d]; over_30d: >30d","by_kind_status":[{"kind":"broadcast","status":"done","rows":0,"payload_bytes":0,"oldest_processed_at":null,"age_buckets":{"within_1d":0,"within_7d":0,"within_30d":0,"over_30d":0}}],"by_kind":[{"kind":"broadcast","rows":0,"payload_bytes":0,"done_rows":0,"done_bytes":0,"oldest_processed_at":null,"age_buckets":{"within_1d":0,"within_7d":0,"within_30d":0,"over_30d":0}}],"totals":{"rows":0,"payload_bytes":0,"oldest_processed_at":null,"age_buckets":{"within_1d":0,"within_7d":0,"within_30d":0,"over_30d":0}},"broadcast_done_ratio":{"done_rows":0,"total_rows":0,"row_ratio":null,"row_pct":null,"done_bytes":0,"total_bytes":0,"byte_ratio":null,"byte_pct":null},"hosted_inbox_pinned_agent_jobs":{"total_rows":0,"done_rows":0,"done_bytes":0},"relation_sizes":{"table_bytes":8192,"heap_bytes":8192,"toast_bytes":0,"indexes_bytes":16384,"total_bytes":24576}}}
 EOF
 EMPTY_OUT="$(
   PATH="$FAKE_BIN:$PATH" \
@@ -125,9 +132,11 @@ EMPTY_OUT="$(
   FAKE_PSQL_SQL="$SANDBOX/empty.sql" \
   FAKE_PSQL_RESPONSE="$SANDBOX/empty.json" \
   MIGRATE_DATABASE_URL="postgres://momo:top-secret-pw@127.0.0.1:5432/momo" \
-  "$TOOL" --today 2026-12-14
+  "$TOOL" --today 2026-12-14 --now 2026-12-14T12:00:00Z
 )"
 printf '%s\n' "$EMPTY_OUT" | grep -Fq "표본 없음" || fail "empty DB output missing 표본 없음: $EMPTY_OUT"
+printf '%s\n' "$EMPTY_OUT" | grep -Fq "남은 행" || fail "empty DB output missing 남은 행 section: $EMPTY_OUT"
+printf '%s\n' "$EMPTY_OUT" | grep -Fq "방송 done 비율: n/a" || fail "empty DB output missing broadcast done n/a: $EMPTY_OUT"
 if printf '%s\n' "$EMPTY_OUT" | grep -Fq "%"; then
   fail "empty DB output must not calculate a percentage ratio: $EMPTY_OUT"
 fi
@@ -139,11 +148,19 @@ grep -Fq "WHERE o.kind = 'broadcast'" "$SANDBOX/empty.sql" || \
   fail "SQL missing broadcast kind filter"
 grep -Fq "o.last_error = 'no audience'" "$SANDBOX/empty.sql" || \
   fail "SQL missing relay no-audience filter"
-pass "offline shim: empty DB prints 표본 없음 without ratio, read-only PGOPTIONS + SQL verified"
+grep -Fq "pg_catalog.pg_table_size('public.outbox'::regclass)" "$SANDBOX/empty.sql" || \
+  fail "SQL missing outbox table size query"
+grep -Fq "pg_catalog.pg_indexes_size('public.outbox'::regclass)" "$SANDBOX/empty.sql" || \
+  fail "SQL missing outbox index size query"
+grep -Fq "row_age > interval '1 day' AND row_age <= interval '7 days'" "$SANDBOX/empty.sql" || \
+  fail "SQL missing exact 7-day age bucket boundary"
+grep -Fq "FROM hosted_agent_inbox_event e" "$SANDBOX/empty.sql" || \
+  fail "SQL missing hosted_agent_inbox_event reference check"
+pass "offline shim: empty DB prints 표본 없음 + 남은 행 without ratio, read-only PGOPTIONS + SQL verified"
 
-# 3b. Defense-in-depth allowlist folds unregistered event_type to `other`
+# 3b. Defense-in-depth allowlist folds unregistered event_type and outbox kind to `other`
 cat >"$SANDBOX/poison.json" <<'EOF'
-{"sample_status":"ok","today_utc":"2026-12-14","oldest_day_utc":"2026-12-10","newest_day_utc":"2026-12-14","total_broadcast_rows":1,"total_broadcast_bytes":100,"complete_window":{"start_utc":"2026-12-11","end_utc":"2026-12-13","consecutive_complete_days":3,"complete_days_with_rows":1,"meets_7d_minimum":false},"members":{"registered_active_humans":1,"registered_active_agents":0,"window_active_humans":1,"window_active_agents":0},"complete_summary":{"total_rows":1,"total_bytes":100,"by_status":{"done":{"rows":1,"payload_bytes":100},"failed":{"rows":0,"payload_bytes":0},"pending":{"rows":0,"payload_bytes":0},"processing":{"rows":0,"payload_bytes":0}},"done_no_publish":{"rows":0,"payload_bytes":0},"done_retried":{"rows":0,"payload_bytes":0},"message_edited_total":{"rows":0,"payload_bytes":0},"streaming_edits":{"messages":0,"frames":0,"bytes":0,"max_frames_per_message":0,"avg_frames_per_message":null,"avg_bytes_per_message":null,"ratio_of_broadcast":0,"pct_of_broadcast":0,"ratio_of_message_edited":null,"pct_of_message_edited":null},"by_event_type":[{"event_type":"poison.unregistered_7336","rows":1,"payload_bytes":100,"done_no_publish_rows":0,"done_no_publish_bytes":0,"done_retried_rows":0,"done_retried_bytes":0}]},"partial_days":[],"daily_cells":[{"day_utc":"2026-12-12","day_kind":"complete","event_type":"poison.unregistered_7336","status":"done","rows":1,"payload_bytes":100,"done_no_publish_rows":0,"done_no_publish_bytes":0,"done_retried_rows":0,"done_retried_bytes":0}],"workspaces":[{"workspace_ordinal":1,"complete_rows":1,"complete_bytes":100,"partial_rows":0,"partial_bytes":0}]}
+{"sample_status":"ok","today_utc":"2026-12-14","oldest_day_utc":"2026-12-10","newest_day_utc":"2026-12-14","total_broadcast_rows":1,"total_broadcast_bytes":100,"complete_window":{"start_utc":"2026-12-11","end_utc":"2026-12-13","consecutive_complete_days":3,"complete_days_with_rows":1,"meets_7d_minimum":false},"members":{"registered_active_humans":1,"registered_active_agents":0,"window_active_humans":1,"window_active_agents":0},"complete_summary":{"total_rows":1,"total_bytes":100,"by_status":{"done":{"rows":1,"payload_bytes":100},"failed":{"rows":0,"payload_bytes":0},"pending":{"rows":0,"payload_bytes":0},"processing":{"rows":0,"payload_bytes":0}},"done_no_publish":{"rows":0,"payload_bytes":0},"done_retried":{"rows":0,"payload_bytes":0},"message_edited_total":{"rows":0,"payload_bytes":0},"streaming_edits":{"messages":0,"frames":0,"bytes":0,"max_frames_per_message":0,"avg_frames_per_message":null,"avg_bytes_per_message":null,"ratio_of_broadcast":0,"pct_of_broadcast":0,"ratio_of_message_edited":null,"pct_of_message_edited":null},"by_event_type":[{"event_type":"poison.unregistered_7336","rows":1,"payload_bytes":100,"done_no_publish_rows":0,"done_no_publish_bytes":0,"done_retried_rows":0,"done_retried_bytes":0}]},"partial_days":[],"daily_cells":[{"day_utc":"2026-12-12","day_kind":"complete","event_type":"poison.unregistered_7336","status":"done","rows":1,"payload_bytes":100,"done_no_publish_rows":0,"done_no_publish_bytes":0,"done_retried_rows":0,"done_retried_bytes":0}],"workspaces":[{"workspace_ordinal":1,"complete_rows":1,"complete_bytes":100,"partial_rows":0,"partial_bytes":0}],"remaining_rows":{"as_of_utc":"2026-12-14T12:00:00Z","age_basis":"created_at","age_bucket_rule":"within_1d: <=1d; within_7d: (1d, 7d]; within_30d: (7d, 30d]; over_30d: >30d","by_kind_status":[{"kind":"poison.kind_7337","status":"done","rows":1,"payload_bytes":100,"oldest_processed_at":"2026-12-12T00:00:00Z","age_buckets":{"within_1d":0,"within_7d":1,"within_30d":0,"over_30d":0}}],"by_kind":[{"kind":"poison.kind_7337","rows":1,"payload_bytes":100,"done_rows":1,"done_bytes":100,"oldest_processed_at":"2026-12-12T00:00:00Z","age_buckets":{"within_1d":0,"within_7d":1,"within_30d":0,"over_30d":0}}],"totals":{"rows":1,"payload_bytes":100,"oldest_processed_at":"2026-12-12T00:00:00Z","age_buckets":{"within_1d":0,"within_7d":1,"within_30d":0,"over_30d":0}},"broadcast_done_ratio":{"done_rows":1,"total_rows":1,"row_ratio":1,"row_pct":100,"done_bytes":100,"total_bytes":100,"byte_ratio":1,"byte_pct":100},"hosted_inbox_pinned_agent_jobs":{"total_rows":0,"done_rows":0,"done_bytes":0},"relation_sizes":{"table_bytes":8192,"heap_bytes":8192,"toast_bytes":0,"indexes_bytes":16384,"total_bytes":24576}}}
 EOF
 POISON_OUT="$(
   PATH="$FAKE_BIN:$PATH" \
@@ -156,8 +173,11 @@ POISON_OUT="$(
 if printf '%s\n' "$POISON_OUT" | grep -Fq "poison.unregistered_7336"; then
   fail "formatter leaked unregistered event_type"
 fi
-printf '%s\n' "$POISON_OUT" | grep -Fq "other" || fail "formatter did not fold unregistered type to other"
-pass "offline shim: formatter allowlist folds unregistered event types to other"
+if printf '%s\n' "$POISON_OUT" | grep -Fq "poison.kind_7337"; then
+  fail "formatter leaked unregistered outbox kind"
+fi
+printf '%s\n' "$POISON_OUT" | grep -Fq "other" || fail "formatter did not fold unregistered type/kind to other"
+pass "offline shim: formatter allowlist folds unregistered event types and outbox kinds to other"
 
 # 3c. Error stderr masks postgres password
 if PATH="$FAKE_BIN:$PATH" \
@@ -324,6 +344,30 @@ CREATE TABLE outbox (
   created_at    timestamptz NOT NULL DEFAULT now(),
   processed_at  timestamptz
 );
+
+CREATE INDEX outbox_pending_idx ON outbox (kind, available_at, id) WHERE status = 'pending';
+CREATE INDEX outbox_partition_idx ON outbox (partition_key, id) WHERE status = 'pending';
+CREATE UNIQUE INDEX outbox_workspace_id_id_partition_key_kind_uniq
+  ON outbox (workspace_id, id, partition_key, kind);
+
+-- Exact hosted_agent_inbox_event FK subset (migrations 070, 071, 073) for #7337
+CREATE TABLE hosted_agent_inbox_event (
+  id                 uuid PRIMARY KEY,
+  workspace_id       uuid NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+  agent_member_id    uuid NOT NULL REFERENCES member(id),
+  event_kind         text NOT NULL,
+  source_outbox_id   bigint,
+  source_outbox_kind outbox_kind GENERATED ALWAYS AS (
+    CASE WHEN event_kind = 'agent_job' THEN 'agent_job'::outbox_kind END
+  ) STORED,
+  CONSTRAINT hosted_agent_inbox_event_outbox_fk
+    FOREIGN KEY (workspace_id, source_outbox_id, agent_member_id, source_outbox_kind)
+    REFERENCES outbox(workspace_id, id, partition_key, kind) ON DELETE RESTRICT
+);
+
+CREATE INDEX hosted_agent_inbox_event_outbox_ref_idx
+  ON hosted_agent_inbox_event (workspace_id, source_outbox_id)
+  WHERE event_kind = 'agent_job';
 SQL
 
 # -----------------------------------------------------------------------------
@@ -602,5 +646,212 @@ ATTEMPTS_AFTER="$("$PSQL_BIN" "$PG_TARGET_URL" -At -v ON_ERROR_STOP=1 -X -q -c "
 [ "$ATTEMPTS_BEFORE" = "$ATTEMPTS_AFTER" ] || \
   fail "sabotage mutated outbox (before=$ATTEMPTS_BEFORE after=$ATTEMPTS_AFTER)"
 pass "isolated PG sabotage: injected UPDATE rejected by read-only transaction (writes=0)"
+
+# -----------------------------------------------------------------------------
+# PG-4 (#7337): Remaining rows inventory (5 kinds × 4 statuses, oldest
+# processed_at, exact 7-day boundary, broadcast done ratio, hosted-inbox pinned
+# agent_job, outbox table/index sizes, zero leakage)
+# -----------------------------------------------------------------------------
+"$PSQL_BIN" "$PG_TARGET_URL" -v ON_ERROR_STOP=1 -X -q <<'SQL'
+DELETE FROM hosted_agent_inbox_event;
+DELETE FROM outbox;
+
+-- Reference clock for PG-4: --now 2026-12-14T12:00:00Z
+-- Age bucket contract (created_at):
+--   within_1d:  <= 1 day
+--   within_7d:  > 1 day AND <= 7 days   (exact 7 days lands HERE)
+--   within_30d: > 7 days AND <= 30 days (7 days + 1 second lands HERE)
+--   over_30d:   > 30 days
+
+INSERT INTO outbox (id, workspace_id, kind, status, method, partition_key, attempts, last_error, created_at, processed_at, payload) VALUES
+  -- broadcast done: 12h (<=1d), 2d (within_7d), EXACT 7d (within_7d), 7d+1s (within_30d), 10d (within_30d), 40d (over_30d)
+  (701, '11111111-2222-3333-4444-555555555555', 'broadcast', 'done', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-14T00:00:00Z', '2026-12-14T00:00:05Z',
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.new","payload":{"id":"701","body":"CANARY_7337_BC_12H"}}}'::jsonb),
+  (702, '11111111-2222-3333-4444-555555555555', 'broadcast', 'done', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-12T12:00:00Z', '2026-12-12T12:00:05Z',
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.new","payload":{"id":"702","body":"CANARY_7337_BC_2D"}}}'::jsonb),
+  (703, '11111111-2222-3333-4444-555555555555', 'broadcast', 'done', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-07T12:00:00Z', '2026-12-07T12:00:05Z',
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.edited","payload":{"id":"703","body":"CANARY_7337_BC_EXACT_7D"}}}'::jsonb),
+  (704, '11111111-2222-3333-4444-555555555555', 'broadcast', 'done', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-07T11:59:59Z', '2026-12-07T12:00:01Z',
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.edited","payload":{"id":"704","body":"CANARY_7337_BC_7D_PLUS_1S"}}}'::jsonb),
+  (705, '11111111-2222-3333-4444-555555555555', 'broadcast', 'done', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-04T12:00:00Z', '2026-12-04T12:00:05Z',
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.new","payload":{"id":"705","body":"CANARY_7337_BC_10D 한글"}}}'::jsonb),
+  (706, '11111111-2222-3333-4444-555555555555', 'broadcast', 'done', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-11-04T12:00:00Z', '2026-11-04T12:00:05Z',
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.new","payload":{"id":"706","body":"CANARY_7337_BC_40D"}}}'::jsonb),
+  -- broadcast old failed (35d), pending (2h), processing (1h)
+  (707, '11111111-2222-3333-4444-555555555555', 'broadcast', 'failed', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 8, 'CANARY_7337_FAILED_ERR',
+   '2026-11-09T12:00:00Z', '2026-11-09T12:01:00Z',
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.new","payload":{"id":"707","body":"CANARY_7337_BC_FAILED"}}}'::jsonb),
+  (708, '11111111-2222-3333-4444-555555555555', 'broadcast', 'pending', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 0, NULL,
+   '2026-12-14T10:00:00Z', NULL,
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.new","payload":{"id":"708","body":"CANARY_7337_BC_PENDING"}}}'::jsonb),
+  (709, '11111111-2222-3333-4444-555555555555', 'broadcast', 'processing', 'publish', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-14T11:00:00Z', NULL,
+   '{"channel":"ch:ws11111111-2222-3333-4444-555555555555.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","data":{"type":"message.new","payload":{"id":"709","body":"CANARY_7337_BC_PROCESSING"}}}'::jsonb),
+  -- push_candidate done (5d) & push_system done (15d)
+  (710, '11111111-2222-3333-4444-555555555555', 'push_candidate', 'done', 'push', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-09T12:00:00Z', '2026-12-09T12:00:10Z',
+   '{"message_id":"44444444-1111-1111-1111-111111111111","note":"CANARY_7337_PUSH_CAND"}'::jsonb),
+  (711, '11111111-2222-3333-4444-555555555555', 'push_system', 'done', 'push', '22222222-1111-1111-1111-111111111111', 1, NULL,
+   '2026-11-29T12:00:00Z', '2026-11-29T12:00:10Z',
+   '{"schema":"momo.push_system.v1","reason":"test_notification","note":"CANARY_7337_PUSH_SYS"}'::jsonb),
+  -- webhook_delivery done (3d)
+  (712, '11111111-2222-3333-4444-555555555555', 'webhook_delivery', 'done', 'post', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, NULL,
+   '2026-12-11T12:00:00Z', '2026-12-11T12:00:10Z',
+   '{"schema":"momo.webhook_delivery.v1","note":"CANARY_7337_WEBHOOK"}'::jsonb),
+  -- agent_job done × 2: 713 pinned by hosted_agent_inbox_event (20d), 714 unreferenced (45d)
+  (713, '11111111-2222-3333-4444-555555555555', 'agent_job', 'done', 'gateway', '33333333-1111-1111-1111-111111111111', 1, NULL,
+   '2026-11-24T12:00:00Z', '2026-11-24T12:00:10Z',
+   '{"agent_member_id":"33333333-1111-1111-1111-111111111111","prompt":"CANARY_7337_AGENT_PINNED"}'::jsonb),
+  (714, '11111111-2222-3333-4444-555555555555', 'agent_job', 'done', 'publish', '33333333-1111-1111-1111-111111111111', 1, NULL,
+   '2026-10-30T12:00:00Z', '2026-10-30T12:00:10Z',
+   '{"agent_member_id":"33333333-1111-1111-1111-111111111111","prompt":"CANARY_7337_AGENT_UNPINNED"}'::jsonb);
+
+INSERT INTO hosted_agent_inbox_event (id, workspace_id, agent_member_id, event_kind, source_outbox_id) VALUES
+  ('eeeeeeee-1111-2222-3333-444444444444', '11111111-2222-3333-4444-555555555555', '33333333-1111-1111-1111-111111111111', 'agent_job', 713);
+SQL
+
+ROW_BYTES_7337="$("$PSQL_BIN" "$PG_TARGET_URL" -At -F $'\t' -v ON_ERROR_STOP=1 -X -q \
+  -c "SELECT id, octet_length(payload::text) FROM outbox ORDER BY id;")"
+PG4_TEXT="$(env -u DATABASE_URL MIGRATE_DATABASE_URL="$PG_TARGET_URL" "$TOOL" --today 2026-12-14 --now 2026-12-14T12:00:00Z)"
+PG4_JSON="$(env -u DATABASE_URL MIGRATE_DATABASE_URL="$PG_TARGET_URL" "$TOOL" --today 2026-12-14 --now 2026-12-14T12:00:00Z --json)"
+PG4_SHIFT_JSON="$(env -u DATABASE_URL MIGRATE_DATABASE_URL="$PG_TARGET_URL" "$TOOL" --today 2026-12-14 --now 2026-12-14T12:00:01Z --json)"
+
+python3 - "$ROW_BYTES_7337" "$PG4_TEXT" "$PG4_JSON" "$PG4_SHIFT_JSON" <<'PY'
+import json
+import sys
+from decimal import Decimal, ROUND_HALF_UP
+
+row_bytes_raw, out_text, out_json_raw, shift_json_raw = sys.argv[1:5]
+b = {}
+for line in row_bytes_raw.strip().splitlines():
+    rid, sz = line.split("\t")
+    b[int(rid)] = int(sz)
+
+def pg_round(num: int, den: int, places: int) -> float:
+    q = Decimal(10) ** (-places)
+    return float((Decimal(num) / Decimal(den)).quantize(q, rounding=ROUND_HALF_UP))
+
+doc = json.loads(out_json_raw)
+rem = doc["remaining_rows"]
+assert rem["as_of_utc"] == "2026-12-14T12:00:00Z", rem
+assert rem["age_basis"] == "created_at", rem
+
+# All 5 kinds × 4 statuses = 20 cells in fixed order
+assert len(rem["by_kind_status"]) == 20, len(rem["by_kind_status"])
+cells = {(r["kind"], r["status"]): r for r in rem["by_kind_status"]}
+
+bc_done_ids = [701, 702, 703, 704, 705, 706]
+bc_all_ids = [701, 702, 703, 704, 705, 706, 707, 708, 709]
+all_ids = list(range(701, 715))
+
+expected_nonzero = {
+    ("broadcast", "done"): (6, sum(b[i] for i in bc_done_ids), "2026-11-04T12:00:05Z", {"within_1d": 1, "within_7d": 2, "within_30d": 2, "over_30d": 1}),
+    ("broadcast", "failed"): (1, b[707], "2026-11-09T12:01:00Z", {"within_1d": 0, "within_7d": 0, "within_30d": 0, "over_30d": 1}),
+    ("broadcast", "pending"): (1, b[708], None, {"within_1d": 1, "within_7d": 0, "within_30d": 0, "over_30d": 0}),
+    ("broadcast", "processing"): (1, b[709], None, {"within_1d": 1, "within_7d": 0, "within_30d": 0, "over_30d": 0}),
+    ("push_candidate", "done"): (1, b[710], "2026-12-09T12:00:10Z", {"within_1d": 0, "within_7d": 1, "within_30d": 0, "over_30d": 0}),
+    ("push_system", "done"): (1, b[711], "2026-11-29T12:00:10Z", {"within_1d": 0, "within_7d": 0, "within_30d": 1, "over_30d": 0}),
+    ("webhook_delivery", "done"): (1, b[712], "2026-12-11T12:00:10Z", {"within_1d": 0, "within_7d": 1, "within_30d": 0, "over_30d": 0}),
+    ("agent_job", "done"): (2, b[713] + b[714], "2026-10-30T12:00:10Z", {"within_1d": 0, "within_7d": 0, "within_30d": 1, "over_30d": 1}),
+}
+
+for kind in ("broadcast", "agent_job", "push_candidate", "push_system", "webhook_delivery"):
+    for status in ("done", "failed", "pending", "processing"):
+        got = cells[(kind, status)]
+        exp = expected_nonzero.get(
+            (kind, status),
+            (0, 0, None, {"within_1d": 0, "within_7d": 0, "within_30d": 0, "over_30d": 0}),
+        )
+        assert (got["rows"], got["payload_bytes"], got["oldest_processed_at"], got["age_buckets"]) == exp, (
+            (kind, status), got, exp
+        )
+
+# Exact 7-day boundary sharpness: shifting --now by +1s moves row 703 (exact 7d) from within_7d -> within_30d
+shift_rem = json.loads(shift_json_raw)["remaining_rows"]
+shift_bc_done = {(r["kind"], r["status"]): r for r in shift_rem["by_kind_status"]}[("broadcast", "done")]
+assert shift_bc_done["age_buckets"] == {"within_1d": 1, "within_7d": 1, "within_30d": 3, "over_30d": 1}, shift_bc_done
+
+# Totals
+assert rem["totals"] == {
+    "rows": 14,
+    "payload_bytes": sum(b[i] for i in all_ids),
+    "oldest_processed_at": "2026-10-30T12:00:10Z",
+    "age_buckets": {"within_1d": 3, "within_7d": 4, "within_30d": 4, "over_30d": 3},
+}, rem["totals"]
+
+# Broadcast done ratio (rows and bytes)
+bc_done_bytes = sum(b[i] for i in bc_done_ids)
+bc_all_bytes = sum(b[i] for i in bc_all_ids)
+bdr = rem["broadcast_done_ratio"]
+assert bdr["done_rows"] == 6, bdr
+assert bdr["total_rows"] == 9, bdr
+assert float(bdr["row_ratio"]) == pg_round(6, 9, 6), bdr
+assert float(bdr["row_pct"]) == pg_round(600, 9, 2), bdr
+assert bdr["done_bytes"] == bc_done_bytes, bdr
+assert bdr["total_bytes"] == bc_all_bytes, bdr
+assert float(bdr["byte_ratio"]) == pg_round(bc_done_bytes, bc_all_bytes, 6), bdr
+assert float(bdr["byte_pct"]) == pg_round(bc_done_bytes * 100, bc_all_bytes, 2), bdr
+
+# Hosted inbox pinned agent_job (713 pinned, 714 unpinned — neither dropped nor double-counted)
+assert rem["hosted_inbox_pinned_agent_jobs"] == {
+    "total_rows": 1,
+    "done_rows": 1,
+    "done_bytes": b[713],
+}, rem["hosted_inbox_pinned_agent_jobs"]
+
+# Relation sizes (real PG sizes: total == table + indexes, both > 0)
+sz = rem["relation_sizes"]
+assert sz["table_bytes"] > 0, sz
+assert sz["heap_bytes"] > 0, sz
+assert sz["table_bytes"] >= sz["heap_bytes"], sz
+assert sz["toast_bytes"] >= 0, sz
+assert sz["indexes_bytes"] > 0, sz
+assert sz["total_bytes"] == sz["table_bytes"] + sz["indexes_bytes"], sz
+
+# Zero leakage across BOTH text and JSON outputs
+canaries_7337 = [
+    "11111111-2222-3333-4444-555555555555",
+    "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "33333333-1111-1111-1111-111111111111",
+    "eeeeeeee-1111-2222-3333-444444444444",
+    "CANARY_7337_BC_12H",
+    "CANARY_7337_BC_2D",
+    "CANARY_7337_BC_EXACT_7D",
+    "CANARY_7337_BC_7D_PLUS_1S",
+    "CANARY_7337_BC_10D",
+    "CANARY_7337_BC_40D",
+    "CANARY_7337_FAILED_ERR",
+    "CANARY_7337_BC_FAILED",
+    "CANARY_7337_BC_PENDING",
+    "CANARY_7337_BC_PROCESSING",
+    "CANARY_7337_PUSH_CAND",
+    "CANARY_7337_PUSH_SYS",
+    "CANARY_7337_WEBHOOK",
+    "CANARY_7337_AGENT_PINNED",
+    "CANARY_7337_AGENT_UNPINNED",
+]
+for label, content in (("text", out_text), ("json", out_json_raw)):
+    for c in canaries_7337:
+        assert c not in content, f"canary {c!r} leaked into {label} output"
+
+for required_text in (
+    "-- 남은 행",
+    "broadcast\tdone\trows=6",
+    "push_candidate\tdone\trows=1",
+    "push_system\tdone\trows=1",
+    "webhook_delivery\tdone\trows=1",
+    "agent_job\tdone\trows=2",
+    "hosted_inbox 참조 agent_job: total=1 done=1",
+    "outbox 크기(bytes): table=",
+):
+    assert required_text in out_text, f"missing {required_text!r} in text:\n{out_text}"
+PY
+pass "isolated PG (#7337): 5x4 remaining-rows matrix, exact 7d boundary, broadcast done ratio, hosted-inbox pinned agent_job, relation sizes, zero leakage"
 
 echo "[measure-payload-test] PASS: $CASES case(s)"

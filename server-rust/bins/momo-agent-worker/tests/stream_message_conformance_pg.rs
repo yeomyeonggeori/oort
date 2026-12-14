@@ -1180,3 +1180,125 @@ async fn worker_role_streams_and_closes_message_with_origin_ref_without_reading_
         );
     }
 }
+
+/// #7337 — measure the broadcast outbox rows and payload byte amplification left behind by one
+/// known-length (8 KiB = 8,192 B) streamed agent reply.
+///
+/// Mirrors 16 `PARTIAL_WINDOW` (750 ms) slices of 512 B each (~12 s turn) plus the closing write:
+/// 1 `message.new` + 15 streaming `message.edited` (`streaming: true`) + 1 closing `message.edited`
+/// (`streaming: false`) = 17 broadcast rows carrying cumulative body prefixes.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7337_eight_kb_streamed_reply_broadcast_outbox_amplification() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let run_id = seed_run(&app, &tenant).await;
+
+    const SLICE_BYTES: usize = 512;
+    const SLICES: usize = 16;
+    const EXPECTED_BODY_BYTES: usize = SLICE_BYTES * SLICES; // 8,192 B (8 KiB)
+
+    let mut stream = MessageStream::new(
+        worker,
+        tenant.workspace_id,
+        tenant.channel_id,
+        tenant.agent_id,
+        run_id,
+        None,
+        None,
+        serde_json::json!({ "source": "agent_worker.final_text.v0" }),
+    );
+
+    let slice = "a".repeat(SLICE_BYTES);
+    for _ in 0..SLICES {
+        stream.push(&slice, false).await.expect("push 512B slice");
+    }
+    let message_id = stream
+        .finish()
+        .await
+        .expect("finish 8KB stream")
+        .expect("stream opened a message");
+
+    let (stored_body, _, _, stored_props) = row(&su, message_id).await;
+    let stored_body = stored_body.expect("stored body");
+    assert_eq!(
+        stored_body.len(),
+        EXPECTED_BODY_BYTES,
+        "stored message body must be exactly 8,192 bytes"
+    );
+    assert_eq!(
+        stored_props[momo_messaging::STREAM_PROPS_KEY]["streaming"],
+        serde_json::json!(false),
+        "stream must be closed after finish()"
+    );
+    assert_eq!(stream_closed_candidates(&su, message_id).await, 1);
+
+    let (total_rows, new_rows, edited_streaming_rows, edited_final_rows, payload_bytes_sum): (
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+    ) = sqlx::query_as(
+        "SELECT COUNT(*)::bigint, \
+                COUNT(*) FILTER (WHERE payload->'data'->>'type' = 'message.new')::bigint, \
+                COUNT(*) FILTER ( \
+                  WHERE payload->'data'->>'type' = 'message.edited' \
+                    AND payload->'data'->'payload'->'props'->'momo.stream'->'streaming' = 'true'::jsonb \
+                )::bigint, \
+                COUNT(*) FILTER ( \
+                  WHERE payload->'data'->>'type' = 'message.edited' \
+                    AND payload->'data'->'payload'->'props'->'momo.stream'->'streaming' = 'false'::jsonb \
+                )::bigint, \
+                COALESCE(SUM(octet_length(payload::text)), 0)::bigint \
+           FROM outbox \
+          WHERE workspace_id = $1 \
+            AND kind = 'broadcast' \
+            AND payload->'data'->'payload'->>'id' = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(message_id.to_string())
+    .fetch_one(&su)
+    .await
+    .expect("measure 8KB streamed reply broadcast outbox rows");
+
+    // 1 opening message.new + (SLICES - 1) streaming edits + 1 closing edit = 17 rows.
+    assert_eq!(new_rows, 1, "expected 1 message.new broadcast row");
+    assert_eq!(
+        edited_streaming_rows,
+        (SLICES - 1) as i64,
+        "expected 15 streaming message.edited broadcast rows"
+    );
+    assert_eq!(
+        edited_final_rows, 1,
+        "expected 1 closing message.edited broadcast row"
+    );
+    assert_eq!(
+        total_rows,
+        (SLICES + 1) as i64,
+        "expected 17 message broadcast rows total"
+    );
+
+    // Cumulative body prefix bytes alone: 512 * (1 + 2 + ... + 16) + 8,192 = 77,824 B (9.50x).
+    let min_body_prefix_bytes =
+        (SLICE_BYTES * SLICES * (SLICES + 1) / 2 + EXPECTED_BODY_BYTES) as i64;
+    assert_eq!(min_body_prefix_bytes, 77_824);
+    assert!(
+        payload_bytes_sum > min_body_prefix_bytes,
+        "broadcast payload sum ({payload_bytes_sum}) must exceed raw cumulative body bytes ({min_body_prefix_bytes})"
+    );
+    let ratio = payload_bytes_sum as f64 / EXPECTED_BODY_BYTES as f64;
+    assert!(
+        ratio > 9.5,
+        "expected payload_bytes_sum / body_len > 9.5x, got {ratio:.2}x"
+    );
+    println!(
+        "[t7337-stream-8kb] body_bytes={EXPECTED_BODY_BYTES} slices={SLICES} \
+         broadcast_rows={total_rows} (message.new={new_rows}, \
+         message.edited_streaming={edited_streaming_rows}, message.edited_final={edited_final_rows}) \
+         payload_bytes_sum={payload_bytes_sum} ratio={ratio:.2}x"
+    );
+}

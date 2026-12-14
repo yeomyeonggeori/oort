@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only broadcast outbox payload measurement tool (#7336).
+# Read-only broadcast outbox payload & remaining-rows measurement tool (#7336, #7337).
 #
 # Uses the same owner/superuser Postgres connection as `scripts/oort doctor`
 # (`stack.outbox`): MIGRATE_DATABASE_URL (T2 / direct URL) or compose postgres
@@ -8,9 +8,14 @@
 # Guarantees:
 #   * Read-only transaction (`PGOPTIONS=-c default_transaction_read_only=on` AND
 #     `BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`).
-#   * Only counts `kind = 'broadcast'` rows (`agent_job` and other kinds excluded).
-#   * Output contains only numbers, UTC dates, status literals, and allowlisted
-#     broadcast event type names (everything else folded into `other`).
+#   * Broadcast payload section counts `kind = 'broadcast'` rows only (`agent_job`
+#     and other kinds excluded); remaining-rows inventory (#7337) summarizes all
+#     five outbox kinds × four statuses, oldest `processed_at`, age buckets
+#     (`<=1d`, `(1d,7d]`, `(7d,30d]`, `>30d`), broadcast `done` ratio, hosted-inbox
+#     pinned `agent_job` count, and `outbox` table/index sizes.
+#   * Output contains only numbers, UTC dates/timestamps, outbox kind & status
+#     literals, and allowlisted broadcast event type names (everything else folded
+#     into `other`).
 #   * Zero channel names, zero workspace UUIDs (ordinals 1..N only), zero message
 #     bodies, zero message IDs, zero raw error text.
 #   * Excludes the oldest day and today (incomplete UTC days) from complete-day
@@ -35,6 +40,7 @@ ENV_FILE=""
 ENV_EXPLICIT=0
 TIER_FLAG=""
 TODAY_UTC=""
+NOW_UTC=""
 JSON_MODE=0
 
 die() {
@@ -45,10 +51,11 @@ die() {
 usage() {
   cat <<'EOF'
 Usage:
-  scripts/measure_broadcast_payload.sh [--env FILE] [--tier t1|t2] [--today YYYY-MM-DD] [--json]
+  scripts/measure_broadcast_payload.sh [--env FILE] [--tier t1|t2] [--today YYYY-MM-DD] [--now YYYY-MM-DDTHH:MM:SSZ] [--json]
 
-Measures stored `outbox` (`kind = 'broadcast'`) payload byte estimates in a
-strictly read-only transaction using the same owner connection as
+Measures stored `outbox` (`kind = 'broadcast'`) payload byte estimates (#7336)
+and remaining `outbox` rows/sizes across all five kinds × four statuses (#7337)
+in a strictly read-only transaction using the same owner connection as
 `scripts/oort doctor` (`stack.outbox`).
 
 Connection resolution:
@@ -59,11 +66,12 @@ Connection resolution:
   * Otherwise, if `infra/rust/local.secrets.env` exists: loads it as `--env`.
 
 Options:
-  --env FILE           Self-host env file (default: infra/rust/local.secrets.env when present).
-  --tier t1|t2         Explicit deployment tier when env file has no platform stamp.
-  --today YYYY-MM-DD   Override UTC "today" boundary (default: Postgres UTC current date).
-  --json               Emit machine-readable JSON only.
-  -h, --help           Show this help.
+  --env FILE                   Self-host env file (default: infra/rust/local.secrets.env when present).
+  --tier t1|t2                 Explicit deployment tier when env file has no platform stamp.
+  --today YYYY-MM-DD           Override UTC "today" boundary (default: UTC date of --now or Postgres now()).
+  --now YYYY-MM-DDTHH:MM:SSZ   Override UTC reference clock for age buckets (default: Postgres now()).
+  --json                       Emit machine-readable JSON only.
+  -h, --help                   Show this help.
 EOF
 }
 
@@ -83,6 +91,11 @@ while [ "$#" -gt 0 ]; do
     --today)
       [ "$#" -ge 2 ] || die "--today 뒤에 YYYY-MM-DD 날짜가 필요해요."
       TODAY_UTC="$2"
+      shift 2
+      ;;
+    --now)
+      [ "$#" -ge 2 ] || die "--now 뒤에 YYYY-MM-DDTHH:MM:SSZ 시각이 필요해요."
+      NOW_UTC="$2"
       shift 2
       ;;
     --json)
@@ -112,6 +125,16 @@ datetime.date.fromisoformat(s)
 PY
 fi
 
+if [ -n "$NOW_UTC" ]; then
+  python3 - "$NOW_UTC" <<'PY' || die "--now 는 올바른 YYYY-MM-DDTHH:MM:SSZ 시각이어야 해요: $NOW_UTC"
+import datetime, re, sys
+s = sys.argv[1]
+if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", s):
+    raise SystemExit(1)
+datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
+PY
+fi
+
 if [ -n "$TIER_FLAG" ]; then
   oort_set_tier_override "$TIER_FLAG"
 fi
@@ -124,7 +147,27 @@ SET LOCAL statement_timeout = '30s';
 
 WITH
 params AS (
-  SELECT COALESCE(NULLIF(:'today_utc', '')::date, (now() AT TIME ZONE 'UTC')::date) AS today_utc
+  SELECT
+    COALESCE(
+      NULLIF(:'today_utc', '')::date,
+      (COALESCE(NULLIF(:'now_utc', '')::timestamptz, now()) AT TIME ZONE 'UTC')::date
+    ) AS today_utc,
+    COALESCE(NULLIF(:'now_utc', '')::timestamptz, now()) AS ref_now_utc
+),
+allowed_outbox_kinds(kind, kind_ord) AS (
+  VALUES
+    ('broadcast', 1),
+    ('agent_job', 2),
+    ('push_candidate', 3),
+    ('push_system', 4),
+    ('webhook_delivery', 5)
+),
+allowed_outbox_statuses(status, status_ord) AS (
+  VALUES
+    ('done', 1),
+    ('failed', 2),
+    ('pending', 3),
+    ('processing', 4)
 ),
 allowed_types(event_type) AS (
   VALUES
@@ -394,6 +437,107 @@ window_members AS (
    AND (m.created_at AT TIME ZONE 'UTC')::date > b.oldest_day_utc
    AND (m.created_at AT TIME ZONE 'UTC')::date < b.today_utc
   JOIN member mem ON mem.id = m.author_member_id
+),
+all_outbox_rows AS (
+  SELECT
+    COALESCE(ak.kind, 'other') AS kind,
+    o.status::text AS status,
+    octet_length(o.payload::text)::bigint AS payload_bytes,
+    o.processed_at,
+    (p.ref_now_utc - o.created_at) AS row_age,
+    (
+      o.kind = 'agent_job'
+      AND EXISTS (
+        SELECT 1
+        FROM hosted_agent_inbox_event e
+        WHERE e.workspace_id = o.workspace_id
+          AND e.source_outbox_id = o.id
+          AND e.event_kind = 'agent_job'
+      )
+    ) AS is_hosted_inbox_pinned
+  FROM outbox o
+  CROSS JOIN params p
+  LEFT JOIN allowed_outbox_kinds ak ON ak.kind = o.kind::text
+),
+remaining_by_kind_status_agg AS (
+  SELECT
+    kind,
+    status,
+    COUNT(*)::bigint AS rows,
+    COALESCE(SUM(payload_bytes), 0)::bigint AS payload_bytes,
+    MIN(processed_at) AS oldest_processed_at,
+    COUNT(*) FILTER (WHERE row_age <= interval '1 day')::bigint AS within_1d,
+    COUNT(*) FILTER (WHERE row_age > interval '1 day' AND row_age <= interval '7 days')::bigint AS within_7d,
+    COUNT(*) FILTER (WHERE row_age > interval '7 days' AND row_age <= interval '30 days')::bigint AS within_30d,
+    COUNT(*) FILTER (WHERE row_age > interval '30 days')::bigint AS over_30d
+  FROM all_outbox_rows
+  GROUP BY kind, status
+),
+remaining_by_kind_status AS (
+  SELECT
+    ak.kind_ord,
+    st.status_ord,
+    ak.kind,
+    st.status,
+    COALESCE(a.rows, 0)::bigint AS rows,
+    COALESCE(a.payload_bytes, 0)::bigint AS payload_bytes,
+    a.oldest_processed_at,
+    COALESCE(a.within_1d, 0)::bigint AS within_1d,
+    COALESCE(a.within_7d, 0)::bigint AS within_7d,
+    COALESCE(a.within_30d, 0)::bigint AS within_30d,
+    COALESCE(a.over_30d, 0)::bigint AS over_30d
+  FROM allowed_outbox_kinds ak
+  CROSS JOIN allowed_outbox_statuses st
+  LEFT JOIN remaining_by_kind_status_agg a
+    ON a.kind = ak.kind AND a.status = st.status
+),
+remaining_by_kind AS (
+  SELECT
+    ak.kind_ord,
+    ak.kind,
+    COALESCE(COUNT(r.kind), 0)::bigint AS rows,
+    COALESCE(SUM(r.payload_bytes), 0)::bigint AS payload_bytes,
+    COALESCE(COUNT(r.kind) FILTER (WHERE r.status = 'done'), 0)::bigint AS done_rows,
+    COALESCE(SUM(r.payload_bytes) FILTER (WHERE r.status = 'done'), 0)::bigint AS done_bytes,
+    MIN(r.processed_at) AS oldest_processed_at,
+    COALESCE(COUNT(r.kind) FILTER (WHERE r.row_age <= interval '1 day'), 0)::bigint AS within_1d,
+    COALESCE(COUNT(r.kind) FILTER (WHERE r.row_age > interval '1 day' AND r.row_age <= interval '7 days'), 0)::bigint AS within_7d,
+    COALESCE(COUNT(r.kind) FILTER (WHERE r.row_age > interval '7 days' AND r.row_age <= interval '30 days'), 0)::bigint AS within_30d,
+    COALESCE(COUNT(r.kind) FILTER (WHERE r.row_age > interval '30 days'), 0)::bigint AS over_30d
+  FROM allowed_outbox_kinds ak
+  LEFT JOIN all_outbox_rows r ON r.kind = ak.kind
+  GROUP BY ak.kind_ord, ak.kind
+),
+remaining_totals AS (
+  SELECT
+    COUNT(*)::bigint AS rows,
+    COALESCE(SUM(payload_bytes), 0)::bigint AS payload_bytes,
+    MIN(processed_at) AS oldest_processed_at,
+    COUNT(*) FILTER (WHERE row_age <= interval '1 day')::bigint AS within_1d,
+    COUNT(*) FILTER (WHERE row_age > interval '1 day' AND row_age <= interval '7 days')::bigint AS within_7d,
+    COUNT(*) FILTER (WHERE row_age > interval '7 days' AND row_age <= interval '30 days')::bigint AS within_30d,
+    COUNT(*) FILTER (WHERE row_age > interval '30 days')::bigint AS over_30d,
+    COUNT(*) FILTER (WHERE kind = 'broadcast')::bigint AS broadcast_total_rows,
+    COALESCE(SUM(payload_bytes) FILTER (WHERE kind = 'broadcast'), 0)::bigint AS broadcast_total_bytes,
+    COUNT(*) FILTER (WHERE kind = 'broadcast' AND status = 'done')::bigint AS broadcast_done_rows,
+    COALESCE(SUM(payload_bytes) FILTER (WHERE kind = 'broadcast' AND status = 'done'), 0)::bigint AS broadcast_done_bytes,
+    COUNT(*) FILTER (WHERE is_hosted_inbox_pinned)::bigint AS pinned_agent_job_rows,
+    COUNT(*) FILTER (WHERE is_hosted_inbox_pinned AND status = 'done')::bigint AS pinned_agent_job_done_rows,
+    COALESCE(SUM(payload_bytes) FILTER (WHERE is_hosted_inbox_pinned AND status = 'done'), 0)::bigint AS pinned_agent_job_done_bytes
+  FROM all_outbox_rows
+),
+outbox_sizes AS (
+  SELECT
+    pg_catalog.pg_table_size('public.outbox'::regclass)::bigint AS table_bytes,
+    pg_catalog.pg_relation_size('public.outbox'::regclass, 'main')::bigint AS heap_bytes,
+    COALESCE((
+      SELECT pg_catalog.pg_total_relation_size(c.reltoastrelid)::bigint
+      FROM pg_catalog.pg_class c
+      WHERE c.oid = 'public.outbox'::regclass
+        AND c.reltoastrelid <> 0
+    ), 0)::bigint AS toast_bytes,
+    pg_catalog.pg_indexes_size('public.outbox'::regclass)::bigint AS indexes_bytes,
+    pg_catalog.pg_total_relation_size('public.outbox'::regclass)::bigint AS total_bytes
 )
 SELECT jsonb_build_object(
   'sample_status',
@@ -522,14 +666,115 @@ SELECT jsonb_build_object(
       ORDER BY workspace_ordinal
     )
     FROM workspace_summary
-  ), '[]'::jsonb)
+  ), '[]'::jsonb),
+  'remaining_rows', jsonb_build_object(
+    'as_of_utc', to_char(p.ref_now_utc AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'age_basis', 'created_at',
+    'age_bucket_rule', 'within_1d: <=1d; within_7d: (1d, 7d]; within_30d: (7d, 30d]; over_30d: >30d',
+    'by_kind_status', COALESCE((
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'kind', kind,
+          'status', status,
+          'rows', rows,
+          'payload_bytes', payload_bytes,
+          'oldest_processed_at',
+            CASE WHEN oldest_processed_at IS NOT NULL
+              THEN to_char(oldest_processed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+              ELSE NULL END,
+          'age_buckets', jsonb_build_object(
+            'within_1d', within_1d,
+            'within_7d', within_7d,
+            'within_30d', within_30d,
+            'over_30d', over_30d
+          )
+        )
+        ORDER BY kind_ord, status_ord
+      )
+      FROM remaining_by_kind_status
+    ), '[]'::jsonb),
+    'by_kind', COALESCE((
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'kind', kind,
+          'rows', rows,
+          'payload_bytes', payload_bytes,
+          'done_rows', done_rows,
+          'done_bytes', done_bytes,
+          'oldest_processed_at',
+            CASE WHEN oldest_processed_at IS NOT NULL
+              THEN to_char(oldest_processed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+              ELSE NULL END,
+          'age_buckets', jsonb_build_object(
+            'within_1d', within_1d,
+            'within_7d', within_7d,
+            'within_30d', within_30d,
+            'over_30d', over_30d
+          )
+        )
+        ORDER BY kind_ord
+      )
+      FROM remaining_by_kind
+    ), '[]'::jsonb),
+    'totals', jsonb_build_object(
+      'rows', rt.rows,
+      'payload_bytes', rt.payload_bytes,
+      'oldest_processed_at',
+        CASE WHEN rt.oldest_processed_at IS NOT NULL
+          THEN to_char(rt.oldest_processed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+          ELSE NULL END,
+      'age_buckets', jsonb_build_object(
+        'within_1d', rt.within_1d,
+        'within_7d', rt.within_7d,
+        'within_30d', rt.within_30d,
+        'over_30d', rt.over_30d
+      )
+    ),
+    'broadcast_done_ratio', jsonb_build_object(
+      'done_rows', rt.broadcast_done_rows,
+      'total_rows', rt.broadcast_total_rows,
+      'row_ratio',
+        CASE WHEN rt.broadcast_total_rows > 0
+          THEN ROUND(rt.broadcast_done_rows::numeric / rt.broadcast_total_rows::numeric, 6)
+          ELSE NULL END,
+      'row_pct',
+        CASE WHEN rt.broadcast_total_rows > 0
+          THEN ROUND(rt.broadcast_done_rows::numeric * 100.0 / rt.broadcast_total_rows::numeric, 2)
+          ELSE NULL END,
+      'done_bytes', rt.broadcast_done_bytes,
+      'total_bytes', rt.broadcast_total_bytes,
+      'byte_ratio',
+        CASE WHEN rt.broadcast_total_bytes > 0
+          THEN ROUND(rt.broadcast_done_bytes::numeric / rt.broadcast_total_bytes::numeric, 6)
+          ELSE NULL END,
+      'byte_pct',
+        CASE WHEN rt.broadcast_total_bytes > 0
+          THEN ROUND(rt.broadcast_done_bytes::numeric * 100.0 / rt.broadcast_total_bytes::numeric, 2)
+          ELSE NULL END
+    ),
+    'hosted_inbox_pinned_agent_jobs', jsonb_build_object(
+      'total_rows', rt.pinned_agent_job_rows,
+      'done_rows', rt.pinned_agent_job_done_rows,
+      'done_bytes', rt.pinned_agent_job_done_bytes
+    ),
+    'relation_sizes', jsonb_build_object(
+      'table_bytes', os.table_bytes,
+      'heap_bytes', os.heap_bytes,
+      'toast_bytes', os.toast_bytes,
+      'indexes_bytes', os.indexes_bytes,
+      'total_bytes', os.total_bytes
+    )
+  )
 )::text
 FROM bounds b
+CROSS JOIN params p
 CROSS JOIN complete_window cw
 CROSS JOIN complete_totals ct
 CROSS JOIN complete_stream_agg cs
 CROSS JOIN registered_members rm
-CROSS JOIN window_members wm;
+CROSS JOIN window_members wm
+CROSS JOIN remaining_totals rt
+CROSS JOIN outbox_sizes os;
 
 COMMIT;
 SQL
@@ -549,7 +794,7 @@ run_readonly_sql_url() {
   errf="$(mktemp "${TMPDIR:-/tmp}/oort-payload-measure.XXXXXX")"
   oort_measure_broadcast_payload_sql >"$sqlf"
   set +e
-  out="$(PGOPTIONS="$pgopts" "$bin" "$url" -At -q --no-psqlrc -v ON_ERROR_STOP=1 -v "today_utc=$TODAY_UTC" -f - <"$sqlf" 2>"$errf")"
+  out="$(PGOPTIONS="$pgopts" "$bin" "$url" -At -q --no-psqlrc -v ON_ERROR_STOP=1 -v "today_utc=$TODAY_UTC" -v "now_utc=$NOW_UTC" -f - <"$sqlf" 2>"$errf")"
   rc=$?
   set -e
   rm -f "$sqlf"
@@ -573,7 +818,7 @@ run_readonly_sql_compose() {
   set +e
   out="$(docker compose -p "$project" exec -T \
     -e PGOPTIONS="-c default_transaction_read_only=on" \
-    postgres psql -U "$pg_user" -d "$pg_db" -At -q --no-psqlrc -v ON_ERROR_STOP=1 -v "today_utc=$TODAY_UTC" -f - <"$sqlf" 2>"$errf")"
+    postgres psql -U "$pg_user" -d "$pg_db" -At -q --no-psqlrc -v ON_ERROR_STOP=1 -v "today_utc=$TODAY_UTC" -v "now_utc=$NOW_UTC" -f - <"$sqlf" 2>"$errf")"
   rc=$?
   set -e
   rm -f "$sqlf"
@@ -630,6 +875,7 @@ fi
 
 python3 - "$JSON_MODE" <<'PY' "$RAW_JSON"
 import json
+import re
 import sys
 
 json_mode = sys.argv[1] == "1"
@@ -682,9 +928,22 @@ ALLOWED_EVENT_TYPES = {
     "work_item.handoff_notified",
     "other",
 }
+ALLOWED_OUTBOX_KINDS = {
+    "broadcast",
+    "agent_job",
+    "push_candidate",
+    "push_system",
+    "webhook_delivery",
+    "other",
+}
 ALLOWED_STATUSES = {"done", "failed", "pending", "processing"}
 ALLOWED_DAY_KINDS = {"complete", "oldest", "today", "oldest_and_today"}
 ALLOWED_SAMPLE_STATUSES = {"empty", "partial_only", "ok"}
+ISO_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+def check_ts(value, label):
+    if value is not None and (not isinstance(value, str) or not ISO_TS_RE.fullmatch(value)):
+        raise SystemExit(f"unexpected {label}")
 
 data = json.loads(raw_json)
 
@@ -705,6 +964,68 @@ for row in data.get("partial_days") or []:
     if row.get("day_kind") not in ALLOWED_DAY_KINDS:
         raise SystemExit("unexpected partial day_kind")
 
+rem = data.get("remaining_rows")
+if not isinstance(rem, dict):
+    raise SystemExit("missing remaining_rows")
+check_ts(rem.get("as_of_utc"), "remaining_rows.as_of_utc")
+if rem.get("age_basis") != "created_at":
+    raise SystemExit("unexpected remaining_rows.age_basis")
+for row in rem.get("by_kind_status") or []:
+    if row.get("kind") not in ALLOWED_OUTBOX_KINDS:
+        row["kind"] = "other"
+    if row.get("status") not in ALLOWED_STATUSES:
+        raise SystemExit("unexpected remaining_rows status")
+    check_ts(row.get("oldest_processed_at"), "remaining_rows.by_kind_status.oldest_processed_at")
+for row in rem.get("by_kind") or []:
+    if row.get("kind") not in ALLOWED_OUTBOX_KINDS:
+        row["kind"] = "other"
+    check_ts(row.get("oldest_processed_at"), "remaining_rows.by_kind.oldest_processed_at")
+check_ts((rem.get("totals") or {}).get("oldest_processed_at"), "remaining_rows.totals.oldest_processed_at")
+
+def print_remaining_rows_section(rem_doc):
+    tot = rem_doc["totals"]
+    bdr = rem_doc["broadcast_done_ratio"]
+    pin = rem_doc["hosted_inbox_pinned_agent_jobs"]
+    sz = rem_doc["relation_sizes"]
+    print("")
+    print("-- 남은 행 (outbox 전체 · 삭제 없음, 나이 기준=created_at: <=1d / 1d..7d / 7d..30d / >30d) --")
+    print(f"관측 시각(UTC): {rem_doc['as_of_utc']}")
+    print(
+        f"전체 합계: rows={tot['rows']} bytes={tot['payload_bytes']} "
+        f"oldest_processed_at={tot['oldest_processed_at'] or '-'} "
+        f"age(<=1d/<=7d/<=30d/>30d)={tot['age_buckets']['within_1d']}/"
+        f"{tot['age_buckets']['within_7d']}/{tot['age_buckets']['within_30d']}/"
+        f"{tot['age_buckets']['over_30d']}"
+    )
+    if bdr["total_rows"] > 0 and bdr["row_pct"] is not None:
+        byte_part = (
+            f"bytes={bdr['done_bytes']}/{bdr['total_bytes']} ({bdr['byte_pct']}%)"
+            if bdr["byte_pct"] is not None
+            else f"bytes={bdr['done_bytes']}/{bdr['total_bytes']} (n/a)"
+        )
+        print(
+            f"방송 done 비율: rows={bdr['done_rows']}/{bdr['total_rows']} ({bdr['row_pct']}%) "
+            f"{byte_part}"
+        )
+    else:
+        print("방송 done 비율: n/a (broadcast 행 0건)")
+    print(
+        f"hosted_inbox 참조 agent_job: total={pin['total_rows']} "
+        f"done={pin['done_rows']} done_bytes={pin['done_bytes']}"
+    )
+    print(
+        f"outbox 크기(bytes): table={sz['table_bytes']} (heap={sz['heap_bytes']}, toast={sz['toast_bytes']}) "
+        f"indexes={sz['indexes_bytes']} total={sz['total_bytes']}"
+    )
+    print("종류 × 상태별(rows / payload_bytes / oldest_processed_at / <=1d / 1d..7d / 7d..30d / >30d):")
+    for row in rem_doc["by_kind_status"]:
+        ab = row["age_buckets"]
+        print(
+            f"  {row['kind']}\t{row['status']}\trows={row['rows']}\tbytes={row['payload_bytes']}"
+            f"\toldest_processed_at={row['oldest_processed_at'] or '-'}"
+            f"\tage={ab['within_1d']}/{ab['within_7d']}/{ab['within_30d']}/{ab['over_30d']}"
+        )
+
 if json_mode:
     print(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True))
     raise SystemExit(0)
@@ -723,6 +1044,7 @@ if status == "empty":
         f"등록 활성 멤버: 사람={members['registered_active_humans']}명, "
         f"에이전트={members['registered_active_agents']}명"
     )
+    print_remaining_rows_section(rem)
     raise SystemExit(0)
 
 print(
@@ -805,4 +1127,6 @@ for row in data["daily_cells"]:
         f"\tdone_no_publish={row['done_no_publish_rows']}/{row['done_no_publish_bytes']}B"
         f"\tdone_retried={row['done_retried_rows']}/{row['done_retried_bytes']}B"
     )
+
+print_remaining_rows_section(rem)
 PY
