@@ -21,10 +21,10 @@ vi.mock("./ThreadComposer", () => ({ ThreadComposer: () => null }));
 const CH = "00000000-0000-7000-8000-000000000010";
 const CH_EN = "00000000-0000-7000-8000-000000000011";
 const CH_SECRET = "00000000-0000-7000-8000-000000000099";
-const channels = [
-  { id: CH, workspaceId: "ws", kind: "public", name: "배포공지", slug: "deploy" } as Channel,
-  { id: CH_EN, workspaceId: "ws", kind: "public", name: "deploy", slug: "deploy" } as Channel,
-  { id: CH_SECRET, workspaceId: "ws", kind: "private", name: "비밀임원방", slug: "secret" } as Channel,
+const channels: Channel[] = [
+  { id: CH, workspaceId: "ws", kind: "public", name: "배포공지", muted: false },
+  { id: CH_EN, workspaceId: "ws", kind: "public", name: "deploy", muted: false },
+  { id: CH_SECRET, workspaceId: "ws", kind: "private", name: "비밀임원방", muted: false },
 ];
 const dir = makeDirectory([
   { id: "human", workspaceId: "ws", kind: "human", status: "active", role: "member", displayName: "도현", handle: "dohyun", channelCount: 1, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0 },

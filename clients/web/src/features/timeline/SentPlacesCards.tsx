@@ -56,7 +56,8 @@ export function SentPlacesCards({
     <div className="mt-1.5 flex w-full max-w-sent-place-card flex-col gap-1.5 px-4 pb-2" role="region" aria-label={formatMessage("timeline.sentPlaces.listLabel")} data-testid="sent-places">
       {visible.map((place, index) => {
         const channel = place.state !== "hidden" && place.channelId ? channels.find((c) => uuidEq(c.id, place.channelId)) : undefined;
-        if (place.state === "hidden" || channel === undefined) {
+        // 내가 누군지 모르면 DM의 상대를 가릴 수 없다 — 엉뚱한 이름을 그리지 않고 가린 카드로 둔다(idKey(undefined) 던짐 방지).
+        if (place.state === "hidden" || channel === undefined || (channel.kind === "dm" && selfMemberId === undefined)) {
           return (
             <div key={`hidden-${index}`} className="flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-meta text-ink-muted select-text" data-testid="sent-place-card" data-state="hidden">
               <Lock className="size-3.5 shrink-0" aria-hidden="true" />
@@ -64,7 +65,7 @@ export function SentPlacesCards({
             </div>
           );
         }
-        const name = channelLabel(formatMessage, channel, directory, selfMemberId);
+        const name = channelLabel(formatMessage, channel, directory, selfMemberId ?? "");
         const href = sentPlaceHref(place);
         const clock = place.state === "ready" && typeof place.createdAtMs === "number" ? timeLabel(place.createdAtMs) : null;
         return (
