@@ -27038,6 +27038,228 @@ export const catalog: MessageCatalog = {
       "value": "Merged into another memory"
     }
   ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "Allow"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "Resume"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "Turn off team memory"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "Revoke"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Owner only"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "Teammates too"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "You can resume only while a workspace admin grant is active."
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t complete the request. Try again shortly."
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support per-agent team memory access yet."
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline. Check your connection and try again."
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "Too many requests. Try again shortly."
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "Your session expired. Sign in again and try again."
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "You don’t have permission or this agent couldn’t be found."
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "Pending classification"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "Team"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "External runtime license"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "Owner license"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "Team license"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "Dedicated server"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "External connection"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "Inside server"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "Owner computer"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "Outside server"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "Same server"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "Shared server"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "There are no agents to manage yet."
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "Only agents allowed by a workspace admin can read team memory."
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support per-agent team memory access yet."
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "Owners can turn off team memory reading anytime and can resume only while an admin grant is active."
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "Team memory for my agent"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "If the owner turns on teammate calling, team memories readable by the calling teammate are included too."
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "Team memory access"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "Allowed"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "Not allowed"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Turned off by owner"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "Revoked"
+    }
+  ],
   "mobile.addMember.addHint": [
     {
       "type": 0,

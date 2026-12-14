@@ -4998,6 +4998,228 @@ export const catalog: MessageCatalog = {
       "value": " · Tu solicitud"
     }
   ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "Permitir"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "Reanudar"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "Desactivar memoria del equipo"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "Revocar"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Solo propietario"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "También compañeros"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "Solo puedes reanudar mientras siga activo el permiso de un administrador del espacio."
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo completar la solicitud. Intenta de nuevo en unos instantes."
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no admite permisos de memoria del equipo por agente."
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "No tienes conexión. Revisa tu red e intenta de nuevo."
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "Demasiadas solicitudes. Intenta de nuevo en unos instantes."
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "Tu sesión venció. Inicia sesión otra vez e intenta de nuevo."
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso o no se encontró este agente."
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "Clasificación pendiente"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "Equipo"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "Licencia externa"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "Licencia del propietario"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "Licencia del equipo"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "Servidor dedicado"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "Conexión externa"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "Dentro del servidor"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "Computadora del propietario"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "Fuera del servidor"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "Mismo servidor"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "Servidor compartido"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "Todavía no hay agentes para administrar."
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "Solo los agentes permitidos por un administrador del espacio pueden leer la memoria del equipo."
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "Este servidor todavía no admite permisos de memoria del equipo por agente."
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "Los propietarios pueden desactivar la lectura de memoria del equipo en cualquier momento y reanudarla solo mientras siga activo un permiso de administrador."
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "Memoria del equipo para mi agente"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "Si el propietario activa las llamadas de compañeros, también se incluirán las memorias del equipo que pueda leer quien llama."
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "Permisos de memoria del equipo"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "Permitido"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "No permitido"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "Desactivado por el propietario"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "Revocado"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,

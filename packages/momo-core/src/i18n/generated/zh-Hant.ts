@@ -4682,6 +4682,228 @@ export const catalog: MessageCatalog = {
       "value": " · 我的請求"
     }
   ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "允許"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "重新開啟"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "關閉團隊記憶"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "撤銷"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "僅擁有者"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "團隊成員也可"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "只有在工作區管理員的授權仍然有效時才能重新開啟。"
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "無法完成要求，請稍後再試。"
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "此伺服器暫不支援依代理授予團隊記憶存取權限。"
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "目前處於離線狀態。請檢查網路連線後重試。"
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "要求過於頻繁，請稍後再試。"
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "登入已過期，請重新登入後再試。"
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "沒有權限，或找不到該代理。"
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "待確認分類"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "團隊"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "外部執行授權"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "擁有者授權"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "團隊授權"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "專用伺服器"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "外部連線"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "伺服器內"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "擁有者電腦"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "伺服器外"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "同一伺服器"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "共用伺服器"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "目前沒有可管理的代理。"
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "只有經工作區管理員允許的代理才能讀取團隊記憶。"
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "此伺服器暫不支援依代理授予團隊記憶存取權限。"
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "擁有者可隨時關閉團隊記憶讀取，且僅在管理員授權有效時才能重新開啟。"
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "我的代理團隊記憶"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "如果擁有者開啟了團隊成員呼叫，呼叫方團隊成員可讀的團隊記憶也會一併傳送。"
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "團隊記憶權限"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "已允許"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "未允許"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "擁有者已關閉"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "已撤銷"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,

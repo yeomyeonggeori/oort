@@ -4626,6 +4626,228 @@ export const catalog: MessageCatalog = {
       "value": " · 自分の依頼"
     }
   ],
+  "memoryGrants.action.grant": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "memoryGrants.action.ownerResume": [
+    {
+      "type": 0,
+      "value": "再開"
+    }
+  ],
+  "memoryGrants.action.ownerTurnOff": [
+    {
+      "type": 0,
+      "value": "チーム記憶をオフにする"
+    }
+  ],
+  "memoryGrants.action.revoke": [
+    {
+      "type": 0,
+      "value": "取り消す"
+    }
+  ],
+  "memoryGrants.callable.ownerOnly": [
+    {
+      "type": 0,
+      "value": "所有者のみ"
+    }
+  ],
+  "memoryGrants.callable.teammates": [
+    {
+      "type": 0,
+      "value": "チームメンバーも可"
+    }
+  ],
+  "memoryGrants.error.adminGrantRequired": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者の許可が有効な間だけ再開できます。"
+    }
+  ],
+  "memoryGrants.error.failed": [
+    {
+      "type": 0,
+      "value": "処理できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "memoryGrants.error.notProvided": [
+    {
+      "type": 0,
+      "value": "このサーバーはエージェントごとのチーム記憶許可にまだ対応していません。"
+    }
+  ],
+  "memoryGrants.error.offline": [
+    {
+      "type": 0,
+      "value": "オフラインです。接続を確認してからもう一度お試しください。"
+    }
+  ],
+  "memoryGrants.error.rateLimited": [
+    {
+      "type": 0,
+      "value": "リクエストが多すぎます。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "memoryGrants.error.unauthorized": [
+    {
+      "type": 0,
+      "value": "ログインの有効期限が切れました。再度ログインしてからお試しください。"
+    }
+  ],
+  "memoryGrants.error.unavailableOrForbidden": [
+    {
+      "type": 0,
+      "value": "権限がないか、対象のエージェントが見つかりません。"
+    }
+  ],
+  "memoryGrants.kind.pending": [
+    {
+      "type": 0,
+      "value": "分類確認前"
+    }
+  ],
+  "memoryGrants.kind.personal": [
+    {
+      "type": 0,
+      "value": "個人"
+    }
+  ],
+  "memoryGrants.kind.team": [
+    {
+      "type": 0,
+      "value": "チーム"
+    }
+  ],
+  "memoryGrants.license.externalRuntime": [
+    {
+      "type": 0,
+      "value": "外部実行ライセンス"
+    }
+  ],
+  "memoryGrants.license.owner": [
+    {
+      "type": 0,
+      "value": "所有者ライセンス"
+    }
+  ],
+  "memoryGrants.license.team": [
+    {
+      "type": 0,
+      "value": "チームライセンス"
+    }
+  ],
+  "memoryGrants.place.dedicatedRunner": [
+    {
+      "type": 0,
+      "value": "専用サーバー"
+    }
+  ],
+  "memoryGrants.place.externalConnection": [
+    {
+      "type": 0,
+      "value": "外部接続"
+    }
+  ],
+  "memoryGrants.place.insideServer": [
+    {
+      "type": 0,
+      "value": "サーバー内"
+    }
+  ],
+  "memoryGrants.place.localMachine": [
+    {
+      "type": 0,
+      "value": "所有者のコンピューター"
+    }
+  ],
+  "memoryGrants.place.outsideServer": [
+    {
+      "type": 0,
+      "value": "サーバー外"
+    }
+  ],
+  "memoryGrants.place.sameServer": [
+    {
+      "type": 0,
+      "value": "同じサーバー"
+    }
+  ],
+  "memoryGrants.place.sharedRunner": [
+    {
+      "type": 0,
+      "value": "共有サーバー"
+    }
+  ],
+  "memoryGrants.screen.empty": [
+    {
+      "type": 0,
+      "value": "許可するエージェントがまだありません。"
+    }
+  ],
+  "memoryGrants.screen.lead": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者が許可したエージェントだけがチーム記憶を読み取れます。"
+    }
+  ],
+  "memoryGrants.screen.notProvided": [
+    {
+      "type": 0,
+      "value": "このサーバーはエージェントごとのチーム記憶許可にまだ対応していません。"
+    }
+  ],
+  "memoryGrants.screen.ownerLead": [
+    {
+      "type": 0,
+      "value": "所有者はいつでもチーム記憶の読み取りをオフにでき、管理者の許可が有効な間だけ再開できます。"
+    }
+  ],
+  "memoryGrants.screen.ownerTitle": [
+    {
+      "type": 0,
+      "value": "自分のエージェントのチーム記憶"
+    }
+  ],
+  "memoryGrants.screen.teammateCallNotice": [
+    {
+      "type": 0,
+      "value": "所有者がチームメンバーからの呼び出しをオンにすると、呼び出したチームメンバーが読めるチーム記憶も一緒に渡されます。"
+    }
+  ],
+  "memoryGrants.screen.title": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可"
+    }
+  ],
+  "memoryGrants.state.granted": [
+    {
+      "type": 0,
+      "value": "許可済み"
+    }
+  ],
+  "memoryGrants.state.notGranted": [
+    {
+      "type": 0,
+      "value": "未許可"
+    }
+  ],
+  "memoryGrants.state.ownerOptedOut": [
+    {
+      "type": 0,
+      "value": "所有者がオフ"
+    }
+  ],
+  "memoryGrants.state.revoked": [
+    {
+      "type": 0,
+      "value": "取り消し済み"
+    }
+  ],
   "mobile.attachmentSave.savedToFiles": [
     {
       "type": 0,
