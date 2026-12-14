@@ -43,6 +43,8 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    #[error("{0} must be a positive integer")]
+    MustBePositive(&'static str),
     #[error("invalid model vault config: {0}")]
     InvalidModelVault(&'static str),
 }
@@ -216,6 +218,14 @@ pub struct WorkerConfig {
     /// off (and throughout 아16 before 아17 wires transmission switching), the worker's outbound
     /// transport path stays identical to pre-#6469 behaviour.
     pub live_key_failover_enabled: bool,
+    /// `AGENT_TOOL_CALL_ARGS_MAX_CHARS` (default 4,000, #7366) — character cap on serialized
+    /// `tool_call` message `props.arguments` stored and broadcast in the channel timeline.
+    /// Zero or negative values refuse worker boot.
+    pub tool_call_args_max_chars: usize,
+    /// `AGENT_TOOL_RESULT_MAX_CHARS` (default 8,000, #7366) — character cap on `tool_result`
+    /// message `props.output` and `body` stored and broadcast in the channel timeline.
+    /// Zero or negative values refuse worker boot.
+    pub tool_result_max_chars: usize,
 }
 
 /// Private HTTP listener settings for `momo-agent-worker`'s internal model
@@ -776,6 +786,12 @@ fn report_protocol_enabled(raw: Option<&str>) -> bool {
 /// The server's channel access layer switch (#6646, ADR-0229 D3), read by the worker too (#7023).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
 
+/// Character cap for `tool_call` channel message `props.arguments` (#7366).
+pub const AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV: &str = "AGENT_TOOL_CALL_ARGS_MAX_CHARS";
+
+/// Character cap for `tool_result` channel message `props.output` and `body` (#7366).
+pub const AGENT_TOOL_RESULT_MAX_CHARS_ENV: &str = "AGENT_TOOL_RESULT_MAX_CHARS";
+
 /// The server's rule for [`CHANNEL_ACCESS_LAYER_ENV`] (`parse_channel_access_layer_enabled`): only an
 /// exact `true` after trimming turns it on, so the worker and the server cannot read one value two
 /// ways.
@@ -864,6 +880,29 @@ fn env_number<T: std::str::FromStr>(key: &'static str, fallback: T) -> Result<T,
             .map_err(|_| ConfigError::NotANumber(key)),
         None => Ok(fallback),
     }
+}
+
+fn env_positive_usize(key: &'static str, fallback: usize) -> Result<usize, ConfigError> {
+    parse_positive_usize(key, env_raw(key).as_deref(), fallback)
+}
+
+fn parse_positive_usize(
+    key: &'static str,
+    raw: Option<&str>,
+    fallback: usize,
+) -> Result<usize, ConfigError> {
+    let Some(raw) = raw else {
+        return Ok(fallback);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(fallback);
+    }
+    let parsed: i128 = trimmed.parse().map_err(|_| ConfigError::NotANumber(key))?;
+    if parsed <= 0 {
+        return Err(ConfigError::MustBePositive(key));
+    }
+    usize::try_from(parsed).map_err(|_| ConfigError::NotANumber(key))
 }
 
 /// Build the worker's egress policy. `hermes_base_url_set` is whether the
@@ -1012,6 +1051,14 @@ impl WorkerConfig {
             live_key_failover_enabled: momo_settings::live_key_failover_switch_on(
                 env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
             ),
+            tool_call_args_max_chars: env_positive_usize(
+                AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            )?,
+            tool_result_max_chars: env_positive_usize(
+                AGENT_TOOL_RESULT_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            )?,
         })
     }
 
@@ -1061,6 +1108,8 @@ impl WorkerConfig {
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled: false,
+            tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
         }
     }
 
@@ -1155,6 +1204,18 @@ impl WorkerConfig {
     /// [`WorkerConfig::for_target`] deliberately configures none.
     pub fn with_env_bearer(mut self, bearer: impl Into<String>) -> WorkerConfig {
         self.provider.bearer = bearer.into();
+        self
+    }
+
+    /// Override the `tool_call` / `tool_result` channel message character caps (#7366) in tests
+    /// without touching process environment variables.
+    pub fn with_tool_message_caps(
+        mut self,
+        args_max_chars: usize,
+        result_max_chars: usize,
+    ) -> WorkerConfig {
+        self.tool_call_args_max_chars = args_max_chars;
+        self.tool_result_max_chars = result_max_chars;
         self
     }
 
@@ -1865,6 +1926,58 @@ mod tests {
                     && err.to_string().contains(env_key),
                 "expected error naming {env_key}, got {err}"
             );
+        }
+    }
+
+    #[test]
+    fn t7366_tool_message_cap_config_defaults_accepts_positive_and_rejects_zero_or_negative() {
+        let defaults = WorkerConfig::for_target("postgres://x/y");
+        assert_eq!(defaults.tool_call_args_max_chars, 4_000);
+        assert_eq!(defaults.tool_result_max_chars, 8_000);
+
+        for (key, default_val) in [
+            (
+                AGENT_TOOL_CALL_ARGS_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+            ),
+            (
+                AGENT_TOOL_RESULT_MAX_CHARS_ENV,
+                momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+            ),
+        ] {
+            assert_eq!(
+                parse_positive_usize(key, None, default_val).expect("unset uses default"),
+                default_val
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some("   "), default_val).expect("blank uses default"),
+                default_val
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some("1"), default_val).expect("1 is valid"),
+                1
+            );
+            assert_eq!(
+                parse_positive_usize(key, Some(" 2500 "), default_val).expect("trimmed positive"),
+                2500
+            );
+
+            for bad in ["0", "-1", "-4000"] {
+                let err = parse_positive_usize(key, Some(bad), default_val)
+                    .expect_err("zero or negative must refuse boot");
+                assert!(
+                    matches!(err, ConfigError::MustBePositive(k) if k == key),
+                    "expected MustBePositive({key}) for {bad:?}, got {err:?}"
+                );
+            }
+            for non_num in ["abc", "1.5", "10_000"] {
+                let err = parse_positive_usize(key, Some(non_num), default_val)
+                    .expect_err("non-integer must refuse boot");
+                assert!(
+                    matches!(err, ConfigError::NotANumber(k) if k == key),
+                    "expected NotANumber({key}) for {non_num:?}, got {err:?}"
+                );
+            }
         }
     }
 }

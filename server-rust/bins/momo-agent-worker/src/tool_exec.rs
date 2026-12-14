@@ -91,12 +91,31 @@ pub async fn execute(
     context: &ToolContext,
     call: &ToolCall,
 ) -> Result<ToolResult, DbError> {
+    execute_with_output_cap(
+        pool,
+        context,
+        call,
+        momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+    )
+    .await
+}
+
+/// Like [`execute`], with an explicit character cap on the `tool_result`
+/// channel message (`props.output` and `body`, #7366). The returned
+/// [`ToolResult`] always preserves the original uncapped `output` so model
+/// continuations and direct tool answers are never truncated.
+pub async fn execute_with_output_cap(
+    pool: &PgPool,
+    context: &ToolContext,
+    call: &ToolCall,
+    max_output_chars: usize,
+) -> Result<ToolResult, DbError> {
     // An unknown tool is answered, not executed. The catalog is deliberately one
     // entry (see `momo_agent::tools`), so this is the arm every *other* declared
     // tool takes — by name, so the model learns what happened rather than
     // seeing a silent success.
     if !momo_agent::is_executable(&call.name) {
-        return write_result(
+        return write_result_with_cap(
             pool,
             context,
             ToolResult::error(
@@ -106,6 +125,7 @@ pub async fn execute(
                     call.name
                 ),
             ),
+            max_output_chars,
         )
         .await;
     }
@@ -135,7 +155,7 @@ pub async fn execute(
         ),
     };
 
-    write_result(pool, context, result).await
+    write_result_with_cap(pool, context, result, max_output_chars).await
 }
 
 /// `card_suggest` — post a client-command card for the person who asked
@@ -1187,16 +1207,21 @@ fn tool_failure(call_id: &str, error: T3Error) -> ToolResult {
 /// Crate-visible because the worker also answers a call it refuses **before**
 /// any approval (ADR-0188 R0.1 A′, `ToolDisposition::Refused`), and that answer
 /// must stand beside the call exactly as an executed one does.
-pub(crate) async fn write_result(
+/// Write the `tool_result` into the channel through the message spine with
+/// `props.output` and `body` capped at `max_output_chars` (#7366), while
+/// returning the original uncapped [`ToolResult`] to the caller.
+pub(crate) async fn write_result_with_cap(
     pool: &PgPool,
     context: &ToolContext,
     result: ToolResult,
+    max_output_chars: usize,
 ) -> Result<ToolResult, DbError> {
-    let props = result.message_props();
-    let body = result.message_body();
+    let capped = result.capped_for_message(max_output_chars);
+    let props = capped.message_props();
+    let body = capped.message_body();
     let client_msg_id = result_message_id(context.run_id, &result.call_id);
     let context = context.clone();
-    let stored = result.clone();
+    let stored = result;
 
     let call_key = call_message_id(context.run_id, &stored.call_id);
     momo_db::with_tenant_tx(pool, context.workspace_id, move |conn| {
