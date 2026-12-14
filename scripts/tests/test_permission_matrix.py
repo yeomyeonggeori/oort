@@ -12,8 +12,8 @@ Proves that every invariant of ADR-0229 D2 권1 turns red when violated:
   8. Giving a `verified` row an `ownerSlot` or an `unverified` row `tests` fails.
   9. Inflating `summary.verifiedRows` to count an `unverified` row as passing fails.
  10. Dropping the `messengerMapContract` header fails.
- 11. ADR-0229 D2 side: extra row (R98 / non-R row), duplicate row ID (98 rows or 97 rows),
-     or missing row (96 rows) fails.
+ 11. ADR-0229 D2 side: extra row (R99 / non-R row), duplicate row ID (99 rows or 98 rows),
+     or missing row (97 rows) fails.
  12. Verified test function body binding: pointing to another row's real test, mentioning the
      row ID only in a comment / message substring / sibling function, or referencing a file
      that never reads the matrix fails.
@@ -184,15 +184,15 @@ def main() -> int:
 
     expect_red("missing-messenger-map-header", drop_header, "messengerMapContract 객체가 없어요")
 
-    # 12. ADR-0229 D2 extra row (R98 -> 98 rows)
-    def adr_extra_r98(text: str) -> str:
-        target = "| R97 |"
+    # 12. ADR-0229 D2 extra row (R99 -> 99 rows)
+    def adr_extra_r99(text: str) -> str:
+        target = "| R98 |"
         idx = text.index(target)
         end_of_line = text.index("\n", idx)
-        extra = "\n| R98 | 여분 행동 | ○ | × | × | × | × | × | × | 여분 근거 |"
+        extra = "\n| R99 | 여분 행동 | ○ | × | × | × | × | × | × | 여분 근거 |"
         return text[:end_of_line] + extra + text[end_of_line:]
 
-    expect_red_adr("adr-extra-row-r98", adr_extra_r98, "예상 밖의 여분 줄이 있어요: R98")
+    expect_red_adr("adr-extra-row-r99", adr_extra_r99, "예상 밖의 여분 줄이 있어요: R99")
 
     # 13. ADR-0229 D2 non-R extra table row
     def adr_extra_non_r(text: str) -> str:
@@ -204,7 +204,7 @@ def main() -> int:
 
     expect_red_adr("adr-extra-non-r-row", adr_extra_non_r, "예상 밖의 여분 줄 ID가 있어요: 'X01'")
 
-    # 14. ADR-0229 D2 duplicate row (adds a second R19 -> 98 rows)
+    # 14. ADR-0229 D2 duplicate row (adds a second R19 -> 99 rows)
     def adr_dup_r19(text: str) -> str:
         lines = text.splitlines(keepends=True)
         out = []
@@ -224,12 +224,12 @@ def main() -> int:
 
     expect_red_adr("adr-duplicate-row-same-count-95", adr_dup_keeping_95, "ADR-0229 D2에 중복된 줄 ID가 있어요: R94")
 
-    # 16. ADR-0229 D2 missing row (drop R95 -> 96 rows)
+    # 16. ADR-0229 D2 missing row (drop R95 -> 97 rows)
     def adr_drop_r95(text: str) -> str:
         lines = text.splitlines(keepends=True)
         return "".join(ln for ln in lines if not ln.startswith("| R95 |"))
 
-    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 97개가 아니에요")
+    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 98개가 아니에요")
 
     # 17. Verified row pointing to another row's real test function (name exists, wrong row ID)
     def wrong_row_test_fn(doc):

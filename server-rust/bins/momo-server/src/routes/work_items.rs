@@ -6,6 +6,7 @@
 //! GET  /v1/workspaces/{ws}/work-items/{number}                                     → 200 {workItem}
 //! POST /v1/workspaces/{ws}/work-items/{number}/close        {state: done|cancelled} → 200 {workItem}
 //! PUT  /v1/workspaces/{ws}/work-items/{number}/assignee     {memberId}             → 200 {workItem}
+//! PATCH /v1/workspaces/{ws}/work-items/{number}  {title?, description?, openStatus?, dueDate?} → 200 {workItem}
 //! ```
 //!
 //! Decisions a reader will look for:
@@ -43,8 +44,14 @@
 //!   a missing or unknown role closes it too. Reading what their channels hold is unchanged. The
 //!   per-member write budget `MemberWrite::WorkItemCreate` is spent before the handler. The database
 //!   trigger (`work_item_people_guard`) refuses an agent assignee even without this check.
-//! * **No realtime frame yet.** The progress log and its thin frame are 원장-2 (ADR-0222 D3); no
-//!   outbox row is written here.
+//! * **One thin frame per change (#7264, ADR-0222 증보 H10).** Create, edit, close and reassign each
+//!   put one `work_item.changed` frame on the home channel's room in the same transaction — the id
+//!   and the number only, never the title or the description; the screen reads the item again.
+//! * **Editing (#7264, ADR-0222 증보 H5 · H7).** `PATCH` takes title, description, open status and due
+//!   date only (`deny_unknown_fields`); it neither closes nor reassigns. Moving 예정 ↔ 진행 중 is open to
+//!   any active non-guest person who sees the item; title, description and due date to the assignee,
+//!   the creator (등록한 사람) and a workspace admin who sees it. Each changed field leaves one
+//!   `server` line in the progress log naming the field, not its new text.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
@@ -59,13 +66,14 @@ use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
-    CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, WorkItemDto,
-    WorkItemPendingHandoffDto, WorkItemResponse,
+    CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, UpdateWorkItemRequest,
+    WorkItemDto, WorkItemPendingHandoffDto, WorkItemResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
     agent_tenant_tx, epoch_ms, require_human, workspace_scope, DbRejectable,
 };
+use crate::routes::work_item_events::record_work_item_field_change_in_tx;
 use crate::routes::work_item_handoffs::{
     active_channel_role_in_tx, close_pending_handoff_on_work_item_close_in_tx,
     is_eligible_work_item_assignee_in_tx, load_pending_handoffs_for_items_in_tx,
@@ -85,6 +93,16 @@ const BAD_ASSIGNEE: &str = "assignee must be a person in the work item's channel
 pub(crate) const GUEST_NOT_ALLOWED: &str = "workspace guests cannot create work items";
 pub(crate) const NOT_A_MEMBER: &str = "only workspace members can create work items";
 const BAD_TITLE: &str = "title must be 1...200 characters without control or invisible characters";
+const BAD_DESCRIPTION: &str =
+    "description must be 1...4000 characters without control or invisible characters except line breaks";
+const BAD_UPDATE: &str =
+    "body must be {title, description, openStatus: planned|in_progress, dueDate: YYYY-MM-DD} and nothing else";
+const NOT_ALLOWED_EDIT: &str = "only the assignee, the creator or a workspace admin can do this";
+const NOT_ALLOWED_STATUS: &str = "only a workspace member in the channel can do this";
+/// Room frame type for one changed work item (`momo-relay` `ROOM_EVENTS`).
+const WORK_ITEM_CHANGED_FRAME_TYPE: &str = "work_item.changed";
+/// Description limit (ADR-0222 증보 H7 [추정] 4,000자).
+pub const DESCRIPTION_MAX_CHARS: usize = 4000;
 
 /// Title limit (ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」).
 pub const TITLE_MAX_CHARS: usize = 200;
@@ -108,7 +126,9 @@ pub(crate) const VISIBLE_ITEM: &str = "FROM work_item w \
 pub(crate) const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_id, w.state, \
     w.assignee_member_id, w.doer_member_id, w.requested_by_member_id, \
     w.on_behalf_of_member_id, w.created_by_member_id, w.created_at, w.closed_at, \
-    w.closed_by_member_id";
+    w.closed_by_member_id, \
+    CASE WHEN w.state = 'open' THEN COALESCE(w.open_status, 'planned') END, w.due_on, \
+    w.description";
 
 pub(crate) type ItemRow = (
     Uuid,
@@ -124,6 +144,9 @@ pub(crate) type ItemRow = (
     chrono::DateTime<chrono::Utc>,
     Option<chrono::DateTime<chrono::Utc>>,
     Option<Uuid>,
+    Option<String>,
+    Option<chrono::NaiveDate>,
+    Option<String>,
 );
 
 pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
@@ -141,6 +164,9 @@ pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDt
         created_at,
         closed_at,
         closed_by,
+        open_status,
+        due_on,
+        description,
     ) = row;
     WorkItemDto {
         id: id.to_string(),
@@ -156,6 +182,9 @@ pub(crate) fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDt
         created_at_ms: epoch_ms(created_at),
         closed_at_ms: closed_at.map(epoch_ms),
         closed_by_member_id: closed_by.map(|id| id.to_string()),
+        open_status,
+        due_date: due_on.map(|d| d.to_string()),
+        description,
         pending_handoff,
     }
 }
@@ -211,6 +240,76 @@ pub(crate) fn checked_text_no_cf(
 /// ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」.
 fn checked_title(raw: &str) -> Result<String, ApiError> {
     checked_text_no_cf(raw, TITLE_MAX_CHARS, BAD_TITLE)
+}
+
+/// ADR-0222 증보 H7: the title rule plus line breaks (`\n` only — no `\r`, tab or other control).
+fn checked_description(raw: &str) -> Result<String, ApiError> {
+    use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
+    let text = raw.trim();
+    let length = text.chars().count();
+    let bad = |c: char| {
+        c != '\n'
+            && (momo_wire::report_text::is_unsafe_char(c)
+                || c.general_category() == GeneralCategory::Format)
+    };
+    if !(1..=DESCRIPTION_MAX_CHARS).contains(&length) || text.chars().any(bad) {
+        return Err(ApiError::bad_request(BAD_DESCRIPTION));
+    }
+    Ok(text.to_string())
+}
+
+/// `YYYY-MM-DD` exactly; anything else is the body 400.
+fn checked_due_date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
+    let well_formed = raw.len() == 10
+        && raw.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    well_formed
+        .then(|| chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok())
+        .flatten()
+        .ok_or_else(|| ApiError::bad_request(BAD_UPDATE))
+}
+
+/// One thin `work_item.changed` room frame on the home channel, in the caller's transaction: the id
+/// and the number only (no title, no description). Listed in `momo-relay/tests/room_event_inventory.rs`.
+async fn emit_work_item_changed_frame_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    home_channel_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+) -> Result<(), sqlx::Error> {
+    let channel = momo_messaging::cent_channel(workspace_id, home_channel_id);
+    let payload = json!({
+        "channel": channel,
+        "data": {
+            "type": WORK_ITEM_CHANGED_FRAME_TYPE,
+            "v": 1,
+            "ts": epoch_ms(chrono::Utc::now()),
+            "payload": {
+                "work_item_id": work_item_id.to_string(),
+                "work_item_number": work_item_number,
+            }
+        },
+        "idempotency_key": format!(
+            "{channel}:{WORK_ITEM_CHANGED_FRAME_TYPE}:{work_item_id}:{}",
+            Uuid::new_v4()
+        ),
+    });
+    momo_outbox::emit_outbox(
+        &mut *conn,
+        workspace_id,
+        momo_outbox::OutboxKind::Broadcast,
+        "publish",
+        &payload,
+        Some(home_channel_id),
+    )
+    .await?;
+    Ok(())
 }
 
 fn body_error(message: &'static str) -> impl FnOnce(JsonRejection) -> ApiError {
@@ -372,6 +471,7 @@ async fn create_in_tx(
             ),
     )
     .await?;
+    emit_work_item_changed_frame_in_tx(conn, workspace_id, home_channel_id, row.0, row.1).await?;
     Ok(Ok(row))
 }
 
@@ -455,7 +555,7 @@ pub async fn close(
                 let sql = format!(
                     "WITH w AS ( \
                        UPDATE work_item SET state = $3, closed_at = now(), \
-                              closed_by_member_id = $4, updated_at = now() \
+                              closed_by_member_id = $4, open_status = NULL, updated_at = now() \
                         WHERE workspace_id = $1 AND id = $2 \
                        RETURNING * ) \
                      SELECT {ITEM_COLUMNS} FROM w"
@@ -484,6 +584,8 @@ pub async fn close(
                         ),
                 )
                 .await?;
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.3, item.0, item.1)
+                    .await?;
                 Ok(Ok(row))
             })
         })
@@ -599,6 +701,8 @@ pub async fn set_assignee(
                     )
                     .await?;
                 }
+                emit_work_item_changed_frame_in_tx(conn, workspace_id, item.3, item.0, item.1)
+                    .await?;
                 Ok(Ok(row))
             })
         })
@@ -607,6 +711,190 @@ pub async fn set_assignee(
     Ok(Json(WorkItemResponse {
         work_item: dto(row, None),
     }))
+}
+
+/// A `PATCH` body after its own checks, before any connection.
+struct WorkItemEdit {
+    title: Option<String>,
+    description: Option<Option<String>>,
+    open_status: Option<&'static str>,
+    due_on: Option<Option<chrono::NaiveDate>>,
+}
+
+fn checked_edit(request: UpdateWorkItemRequest) -> Result<WorkItemEdit, ApiError> {
+    let open_status = match request.open_status.as_deref() {
+        None => None,
+        Some("planned") => Some("planned"),
+        Some("in_progress") => Some("in_progress"),
+        Some(_) => return Err(ApiError::bad_request(BAD_UPDATE)),
+    };
+    let edit = WorkItemEdit {
+        title: request.title.as_deref().map(checked_title).transpose()?,
+        description: request
+            .description
+            .map(|d| d.as_deref().map(checked_description).transpose())
+            .transpose()?,
+        open_status,
+        due_on: request
+            .due_date
+            .map(|d| d.as_deref().map(checked_due_date).transpose())
+            .transpose()?,
+    };
+    if edit.title.is_none()
+        && edit.description.is_none()
+        && edit.open_status.is_none()
+        && edit.due_on.is_none()
+    {
+        return Err(ApiError::bad_request(BAD_UPDATE));
+    }
+    Ok(edit)
+}
+
+/// `PATCH /v1/workspaces/{ws}/work-items/{number}` (#7264, ADR-0222 증보 H5 · H7).
+pub async fn update(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, number)): Path<(String, String)>,
+    body: Result<Json<UpdateWorkItemRequest>, JsonRejection>,
+) -> Result<Json<WorkItemResponse>, ApiError> {
+    person_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let number = parse_number(&number)?;
+    let Json(request) = body.map_err(body_error(BAD_UPDATE))?;
+    let edit = checked_edit(request)?;
+    let caller = principal.member_id;
+    let via_token = principal.token_id;
+    let row = settle_work_item_db(
+        "work_items.update",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let row = match update_in_tx(conn, workspace_id, caller, via_token, number, edit)
+                    .await?
+                {
+                    Ok(row) => row,
+                    Err(refusal) => return Ok(Err(refusal)),
+                };
+                let mut handoffs =
+                    load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[row.0]).await?;
+                let pending = handoffs.remove(&row.0);
+                Ok(Ok((row, pending)))
+            })
+        })
+        .await,
+    )?;
+    let (row, pending) = row;
+    Ok(Json(WorkItemResponse {
+        work_item: dto(row, pending),
+    }))
+}
+
+async fn update_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    via_token: Option<Uuid>,
+    number: i64,
+    edit: WorkItemEdit,
+) -> DbRejectable<ItemRow> {
+    use momo_db::sqlx::Connection as _;
+    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    };
+    // ADR-0222 증보 H5: 예정 ↔ 진행 중 — an active non-guest person who sees the item. H7: title,
+    // description and due date — also the assignee, the creator or a workspace admin. The role is
+    // read on this request, like close and reassign.
+    let role = momo_auth::active_workspace_role(conn, workspace_id, caller).await?;
+    let Some(role) = role.filter(|r| *r != momo_auth::WorkspaceRole::Guest) else {
+        return Ok(Err(ApiError::forbidden(NOT_ALLOWED_STATUS)));
+    };
+    let edits_text = edit.title.is_some() || edit.description.is_some() || edit.due_on.is_some();
+    if edits_text && !(role.is_admin() || caller == item.5 || caller == item.9) {
+        return Ok(Err(ApiError::forbidden(NOT_ALLOWED_EDIT)));
+    }
+    if item.4 != "open" {
+        return Ok(Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "work item is already closed",
+        )));
+    }
+    let mut changed: Vec<&'static str> = Vec::new();
+    if edit.title.as_ref().is_some_and(|t| *t != item.2) {
+        changed.push("work_item_title_changed");
+    }
+    if edit.description.as_ref().is_some_and(|d| *d != item.15) {
+        changed.push("work_item_description_changed");
+    }
+    match edit.open_status {
+        Some(s) if Some(s) != item.13.as_deref() => changed.push(if s == "planned" {
+            "work_item_status_planned"
+        } else {
+            "work_item_status_in_progress"
+        }),
+        _ => {}
+    }
+    if edit.due_on.is_some_and(|d| d != item.14) {
+        changed.push("work_item_due_date_changed");
+    }
+    if changed.is_empty() {
+        return Ok(Ok(item));
+    }
+    // A savepoint, so a refusal found after the first write (the progress log's durable cap) takes
+    // the field change back with it — an `Ok(Err)` otherwise commits.
+    let mut sp = conn.begin().await?;
+    let sql = format!(
+        "WITH w AS ( \
+           UPDATE work_item SET title = COALESCE($3, title), \
+                  description = CASE WHEN $4::boolean THEN $5::text ELSE description END, \
+                  open_status = COALESCE($6::text, open_status), \
+                  due_on = CASE WHEN $7::boolean THEN $8::date ELSE due_on END, \
+                  updated_at = now() \
+            WHERE workspace_id = $1 AND id = $2 \
+           RETURNING * ) \
+         SELECT {ITEM_COLUMNS} FROM w"
+    );
+    let row = sqlx::query_as::<_, ItemRow>(&sql)
+        .bind(workspace_id)
+        .bind(item.0)
+        .bind(&edit.title)
+        .bind(edit.description.is_some())
+        .bind(edit.description.flatten())
+        .bind(edit.open_status)
+        .bind(edit.due_on.is_some())
+        .bind(edit.due_on.flatten())
+        .fetch_one(&mut *sp)
+        .await?;
+    for code in &changed {
+        let line = record_work_item_field_change_in_tx(
+            &mut sp,
+            workspace_id,
+            item.0,
+            item.1,
+            item.3,
+            caller,
+            code,
+        )
+        .await?;
+        if let Err(refusal) = line {
+            sp.rollback().await?;
+            return Ok(Err(refusal));
+        }
+    }
+    write_audit(
+        &mut sp,
+        &AuditEntry::new(workspace_id, "work_item.updated")
+            .by(caller)
+            .via_token(via_token)
+            .target("work_item", item.0)
+            .with_schema(
+                "momo.work_item.updated.v1",
+                json!({ "number": item.1, "changed": changed }),
+            ),
+    )
+    .await?;
+    emit_work_item_changed_frame_in_tx(&mut sp, workspace_id, item.3, item.0, item.1).await?;
+    sp.commit().await?;
+    Ok(Ok(row))
 }
 
 #[cfg(test)]
