@@ -2171,6 +2171,81 @@ async fn a_role_file_that_stops_midway_changes_no_privilege() {
     }
 }
 
+/// #7331: roles are cluster-wide, so two role-file applications against different databases of one
+/// cluster used to collide on the same role rows ("tuple concurrently updated"). Both files now take
+/// SHARE ROW EXCLUSIVE on pg_authid first. A holder of that same lock stands in for "another
+/// database's role file is mid-apply": each file must WAIT behind it (not run past it), then finish.
+///
+/// Sabotage: drop the `LOCK TABLE pg_catalog.pg_authid` statement from either role file and the
+/// file's first wait is on an ALTER/CREATE ROLE instead of its own lock statement, so the
+/// "waits in its own lock statement" assertion goes red.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_role_file_waits_behind_another_cluster_wide_role_change() {
+    let w = world().await;
+    let dev_password = |role: &str| format!("{role}_dev_pw");
+    for relative in [
+        "infra/rust/sql/bootstrap_roles.sql",
+        "infra/rust/sql/bootstrap_runtime_roles.sql",
+    ] {
+        let mut holder = w.su.begin().await.expect("begin the holder");
+        sqlx::query("LOCK TABLE pg_catalog.pg_authid IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *holder)
+            .await
+            .expect("the holder takes the role-file lock");
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("..")
+            .join(relative);
+        let mut child = Command::new(resolve_psql())
+            .arg(database_url())
+            .args(["-v", "ON_ERROR_STOP=1"])
+            .arg("--no-psqlrc")
+            .arg("--quiet")
+            .arg("-f")
+            .arg(&path)
+            .env(
+                "MOMO_APP_POSTGRES_PASSWORD",
+                std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| dev_password("momo_app")),
+            )
+            .env("RELAY_POSTGRES_PASSWORD", dev_password("momo_relay"))
+            .env("WORKER_POSTGRES_PASSWORD", dev_password("momo_worker"))
+            .env("NOTIFIER_POSTGRES_PASSWORD", dev_password("momo_notifier"))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn psql");
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let finished_early = child.try_wait().expect("poll psql").is_some();
+        // What the file is waiting ON matters: any ALTER ROLE would also queue behind the holder, so
+        // only a wait inside the file's own first statement proves the file takes the lock itself.
+        let waiting: Vec<String> = sqlx::query_scalar(
+            "SELECT query FROM pg_stat_activity \
+              WHERE wait_event_type = 'Lock' AND application_name = 'psql' AND pid <> pg_backend_pid()",
+        )
+        .fetch_all(&w.su)
+        .await
+        .expect("list waiting sessions");
+        holder.commit().await.expect("release the holder");
+        if finished_early {
+            panic!(
+                "{relative}: ran to the end while another role change held the cluster-wide lock"
+            );
+        }
+        assert!(
+            waiting
+                .iter()
+                .any(|query| query.contains("LOCK TABLE pg_catalog.pg_authid")),
+            "{relative}: the file did not wait in its own lock statement: {waiting:?}"
+        );
+        let status = child.wait().expect("wait for psql");
+        assert!(
+            status.success(),
+            "{relative}: failed after the lock was released"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // static guards (no database)
 // ---------------------------------------------------------------------------
