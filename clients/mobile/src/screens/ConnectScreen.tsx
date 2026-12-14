@@ -541,6 +541,15 @@ export default function ConnectScreen({
       // "이미 이 초대로 가입한 계정입니다. 로그인하세요." is an instruction, so
       // the form follows it instead of leaving the person to find the toggle.
       if (failure.suggestSignIn) setMode('signIn');
+      if (
+        !joining &&
+        'key' in failure.message &&
+        failure.message.key === 'auth.signIn.workspaceIdFormat'
+      ) {
+        // 워크스페이스 모양 400 뒤에는 접혀 있던 칸을 펼치고 초점을 옮긴다(#6555).
+        setWorkspaceOpen(true);
+        pendingFocus.current = 'workspace';
+      }
     }
   }, [displayName, email, inviteCode, joining, password, remembered, serverUrl, workspace]);
 
@@ -1183,6 +1192,16 @@ export default function ConnectScreen({
   // ---- M-b 로그인 · M-a 초대 ----------------------------------------------------
   const route = joining ? 'join' : 'signIn';
   const derivedName = email.trim() === '' ? '' : displayNameFromEmail(email.trim().toLowerCase());
+  const workspaceFormatFailed =
+    !joining &&
+    phase.failure !== null &&
+    'key' in phase.failure.message &&
+    phase.failure.message.key === 'auth.signIn.workspaceIdFormat';
+  const workspaceDefaultHint = formatMessage('auth.signIn.defaultWorkspaceHint');
+  const workspaceAccessibilityHint =
+    workspaceFormatFailed && phase.failure
+      ? `${failureMessageText(formatMessage, phase.failure.message)} ${workspaceDefaultHint}`
+      : workspaceDefaultHint;
   return (
     <OnboardingCanvas key="form">
       {scanner}
@@ -1437,13 +1456,17 @@ export default function ConnectScreen({
                       keyboardType="ascii-capable"
                       style={[styles.input, focusRow === 'workspace' && styles.inputFocus]}
                       value={workspace}
-                      onChangeText={setWorkspace}
+                      onChangeText={value => {
+                        setWorkspace(value);
+                        if (workspaceFormatFailed) setPhase(IDLE);
+                      }}
                       placeholder={formatMessage('auth.signIn.workspacePlaceholder')}
                       placeholderTextColor={palette.textMuted}
                       autoCapitalize="none"
                       autoCorrect={false}
                       autoComplete="off"
                       accessibilityLabel={formatMessage('auth.signIn.workspaceId')}
+                      accessibilityHint={workspaceAccessibilityHint}
                       returnKeyType="go"
                       onSubmitEditing={() => {
                         if (canSubmit) void onSubmit();

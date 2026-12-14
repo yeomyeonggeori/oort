@@ -7816,7 +7816,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "That isn't a valid workspace name or ID. Leave it empty to connect to the default workspace."
+      "value": "That isn't a valid workspace name or ID."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
@@ -7828,7 +7828,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceNameHint": [
     {
       "type": 0,
-      "value": "The English name set when creating it. "
+      "value": "This is the address name set when creating it (letters, numbers, and hyphens). "
     },
     {
       "type": 1,
