@@ -552,6 +552,26 @@ BEGIN
   END LOOP;
 END $$;
 
+-- #7382 (바깥 연결 기억 진입 함수 ①): API-only entry gate executable by momo_app only, not PUBLIC or any
+-- other runtime/memory role. The migration can run before the runtime roles exist, so reassert here.
+DO $$
+DECLARE
+  r text;
+  f text := 'mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)';
+BEGIN
+  IF to_regprocedure('public.' || f) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+    FOREACH r IN ARRAY ARRAY['momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_memory'] LOOP
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+        EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM %I', f, r);
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO momo_app', f);
+    END IF;
+  END IF;
+END $$;
+
 -- #4494 (migration 172): the work-hours time-zone helper (ADR-0206 D13) is executable by momo_app only, not
 -- PUBLIC. It reads no table. Migration 172 can run before the runtime roles exist, so reassert the grant here.
 -- momo_notifier gets its own EXECUTE from the slice whose judgment tail calls it (N7), not before.

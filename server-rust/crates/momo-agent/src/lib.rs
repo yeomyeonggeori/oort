@@ -140,6 +140,7 @@
 
 pub mod a2a;
 pub mod actions;
+pub mod agent_port_memory_gate;
 pub mod app_notice;
 pub mod app_tool_grants;
 pub mod approval;
@@ -210,6 +211,10 @@ pub use actions::{
     AUDIT_CHANNEL_MEMBER_ADDED_SCHEMA, DEFAULT_INVITE_EXPIRES_IN_DAYS, INVITE_RESULT_NEXT,
     LAST_ATTEMPT_PROPS_KEY, MAX_PENDING_WORKSPACE_ACTIONS, REF_TYPE_INVITE, ROLE_REQUIRED,
     SECRET_ONCE_INVITE_LINK,
+};
+pub use agent_port_memory_gate::{
+    call_mem_agent_port_gate_in_tx, AgentPortMemoryGateCode, AgentPortMemoryGateVerdict,
+    MEM_AGENT_PORT_GATE_CATALOG_SIGNATURE, MEM_AGENT_PORT_GATE_SIGNATURE,
 };
 pub use approval::{
     approval_payload, approval_request_body, approval_request_props, attach_request_message_in_tx,
@@ -367,12 +372,13 @@ pub use hosted_notice::{
 pub use korean::{attach_particle, has_final_consonant, particle_for, ParticlePair};
 pub use mention::{
     agent_display_name_in_tx, allowed_agent_models, context_window_size, effective_system_prompt,
-    load_mention_candidates_in_tx, max_output_tokens, mention_diagnostic_detail,
-    mention_job_broadcast_payload, mention_job_payload, mention_run_input, message_source,
-    paused_mention_body, paused_mention_props, resolve_mention_routing, MentionCandidate,
-    MentionRouting, MentionTrigger, AGENT_CONVERSATION_PREAMBLE, AGENT_INTERACTION_SAFETY_PREAMBLE,
-    AGENT_PROFILE_POLICY_PREAMBLE, MENTION_JOB_CREATED_FROM, MENTION_JOB_METHOD_GATEWAY,
-    MENTION_JOB_METHOD_WORKER, MENTION_RUN_INPUT_SCHEMA,
+    load_agent_resume_context_in_tx, load_mention_candidates_in_tx, max_output_tokens,
+    mention_diagnostic_detail, mention_job_broadcast_payload, mention_job_payload,
+    mention_run_input, message_source, paused_mention_body, paused_mention_props,
+    resolve_mention_routing, AgentResumeContext, MentionCandidate, MentionRouting, MentionTrigger,
+    AGENT_CONVERSATION_PREAMBLE, AGENT_INTERACTION_SAFETY_PREAMBLE, AGENT_PROFILE_POLICY_PREAMBLE,
+    MENTION_JOB_CREATED_FROM, MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER,
+    MENTION_RUN_INPUT_SCHEMA,
 };
 pub use owner_key::{agent_owner_only_brain_in_tx, mark_agent_owner_key_in_tx, OwnerOnlyBrain};
 pub use personal::{
