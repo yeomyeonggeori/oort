@@ -6,8 +6,9 @@
 //! a different catalog and a different `serverInfo` — on purpose, so a client that
 //! registered both cannot confuse "post as the agent" with "post as me".
 //!
-//! Eight tools — one per command of the `oort` CLI (D10), search (증보 D20), and two more from
-//! 증보 D17 (open a 1:1 DM, the narrowed roster — no CLI command yet, D27) — and nothing that changes
+//! Eleven tools — one per command of the `oort` CLI (D10), search (증보 D20), and from 증보 D17
+//! the 1:1 DM opener and the narrowed roster (no CLI command yet, D27), a reaction and two
+//! one-at-a-time read marks (D21 · D23) — and nothing that changes
 //! the workspace's structure, decides an approval or proposes an action (D4: those
 //! are closed to a developer token, so they are not tools):
 //!
@@ -21,6 +22,9 @@
 //! | [`TOOL_SEARCH`] | L9 `GET …/search/messages` (증보 D20) | `dev:search` |
 //! | [`TOOL_DM_OPEN`] | L12 `POST …/dms` (증보 D22) | `dev:dms:open` |
 //! | [`TOOL_MEMBERS`] | L19 `GET …/roster`, the narrowed roster (증보 D28) | `dev:members:read` |
+//! | [`TOOL_REACT`] | L10 `PUT` / L11 `DELETE …/messages/{id}/reactions/{emoji}` (증보 D21) | `dev:reactions:write` |
+//! | [`TOOL_MARK_READ`] | L13 `PUT …/channels/{ch}/read-state` (증보 D23) | `dev:read-state:write` |
+//! | [`TOOL_INBOX_MARK_READ`] | L14 `PUT …/inbox/{item}/read` (증보 D23) | `dev:read-state:write` |
 //!
 //! Search reads many channels at once, so its channel restriction narrows the searched
 //! range in the statement itself and is sealed into the cursor (증보 D20).
@@ -161,6 +165,14 @@ pub const TOOL_INBOX: &str = "oort_me_inbox";
 pub const TOOL_SEARCH: &str = "oort_me_search";
 pub const TOOL_DM_OPEN: &str = "oort_me_dm_open";
 pub const TOOL_MEMBERS: &str = "oort_me_members";
+pub const TOOL_REACT: &str = "oort_me_react";
+pub const TOOL_MARK_READ: &str = "oort_me_mark_read";
+pub const TOOL_INBOX_MARK_READ: &str = "oort_me_inbox_mark_read";
+
+/// The longest reaction a tool sends: the REST row's own bound (64 characters) in UTF-8 bytes.
+pub const MAX_REACTION_EMOJI_BYTES: u64 = 256;
+/// The two directions of [`TOOL_REACT`] (L10 `PUT`, L11 `DELETE`).
+pub const REACT_ACTIONS: [&str; 2] = ["add", "remove"];
 
 /// The longest message body a tool sends, in UTF-8 bytes — the Agent Port's own bound
 /// (`oort_message_post`), and below the wire core's per-string ceiling.
@@ -258,6 +270,45 @@ fn search_schema() -> Value {
     })
 }
 
+/// A reaction on one message (L10 · L11, 증보 D21).
+fn react_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["messageId", "emoji", "action"],
+        "properties": {
+            "messageId": uuid_property(),
+            "emoji": required_text(MAX_REACTION_EMOJI_BYTES),
+            "action": {"type": "string", "enum": REACT_ACTIONS}
+        }
+    })
+}
+
+/// One channel's read position (L13, 증보 D23) — the one key the REST body allows.
+fn mark_read_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["channelId", "lastReadSeq"],
+        "properties": {
+            "channelId": uuid_property(),
+            "lastReadSeq": integer(0, i64::MAX)
+        }
+    })
+}
+
+/// One inbox item (L14, 증보 D23).
+fn inbox_mark_read_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["itemId"],
+        "properties": {
+            "itemId": uuid_property()
+        }
+    })
+}
+
 /// L12's whole input: the one REST key (증보 D18 5).
 fn dm_open_schema() -> Value {
     json!({
@@ -284,7 +335,7 @@ fn members_schema() -> Value {
 
 /// The human MCP's catalog. Names are unique and disjoint from
 /// [`crate::TOOL_CATALOG`]; every entry's annotations come from its scope.
-pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 8] = [
+pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 11] = [
     ToolDescriptor::for_human(
         TOOL_WHOAMI,
         "Who am I",
@@ -370,6 +421,35 @@ pub const HUMAN_TOOL_CATALOG: [ToolDescriptor; 8] = [
         SCOPE_MEMBERS_READ,
         members_schema,
     ),
+    ToolDescriptor::for_human(
+        TOOL_REACT,
+        "React to a message as me",
+        "Add (action add) or take back (action remove) one reaction of the person who owns this \
+         token on one message: an emoji, or a team emoji as :name:. Adding the same reaction \
+         again changes nothing. A reaction sends no notification and wakes no agent. React only \
+         when the person asked you to.",
+        SCOPE_REACTIONS_WRITE,
+        react_schema,
+    ),
+    ToolDescriptor::for_human(
+        TOOL_MARK_READ,
+        "Mark a channel read up to here",
+        "Move the person's read position in one channel forward to lastReadSeq (a message seq \
+         from oort_me_read). It never moves back, and it cannot be undone: messages up to there \
+         stop counting as unread on every device. A mark the person set with 'mark as unread' \
+         stays. Mark read only what the person has actually seen or asked you to mark.",
+        SCOPE_READ_STATE_WRITE,
+        mark_read_schema,
+    ),
+    ToolDescriptor::for_human(
+        TOOL_INBOX_MARK_READ,
+        "Mark one inbox item read",
+        "Mark one item of the person's inbox (an id from oort_me_inbox) read and return the \
+         unread count left. It cannot be undone. There is no 'mark all read' tool: mark items \
+         one by one, and only those the person has seen or asked you to mark.",
+        SCOPE_READ_STATE_WRITE,
+        inbox_mark_read_schema,
+    ),
 ];
 
 /// The tools a developer token carrying `token_scopes` may see **and** call.
@@ -407,6 +487,8 @@ mod tests {
             SCOPE_SEARCH,
             SCOPE_DMS_OPEN,
             SCOPE_MEMBERS_READ,
+            SCOPE_REACTIONS_WRITE,
+            SCOPE_READ_STATE_WRITE,
         ])
     }
 
@@ -560,8 +642,8 @@ mod tests {
     }
 
     /// The ADR's closed list, spelled out: the five CLI commands, search (증보 D20), the DM
-    /// opener and the narrowed roster (증보 D22 · D28), and none that structures, decides or
-    /// proposes.
+    /// opener and the narrowed roster (증보 D22 · D28), the reaction and the two one-at-a-time
+    /// read marks (D21 · D23) — no read-all — and none that structures, decides or proposes.
     #[test]
     fn the_catalog_is_exactly_the_closed_list_and_no_structure_tool() {
         let names: BTreeSet<&str> = HUMAN_TOOL_CATALOG.iter().map(|tool| tool.name).collect();
@@ -576,10 +658,13 @@ mod tests {
                 "oort_me_search",
                 "oort_me_dm_open",
                 "oort_me_members",
+                "oort_me_react",
+                "oort_me_mark_read",
+                "oort_me_inbox_mark_read",
             ])
         );
         for forbidden in [
-            "propose", "decide", "approve", "invite", "create", "edit", "delete",
+            "propose", "decide", "approve", "invite", "create", "edit", "delete", "all",
         ] {
             assert!(
                 names.iter().all(|name| !name.contains(forbidden)),
@@ -588,22 +673,33 @@ mod tests {
         }
     }
 
-    /// R14 (b): every tool carries annotations; they are read-only for every tool but the
-    /// ones that need a write scope (send, open a DM); and no tool is destructive or reaches
+    /// R14 (b) · 증보 D18 table: every tool carries annotations; only the send, the DM opener, the
+    /// reaction and the two read marks write; only the read marks cannot be undone; none reaches
     /// outside.
     #[test]
-    fn every_tool_is_annotated_and_only_the_write_scope_writes() {
+    fn every_tool_is_annotated_and_only_the_write_scopes_write() {
+        let write_scopes = [
+            SCOPE_MESSAGES_WRITE,
+            SCOPE_DMS_OPEN,
+            SCOPE_REACTIONS_WRITE,
+            SCOPE_READ_STATE_WRITE,
+        ];
         for tool in HUMAN_TOOL_CATALOG.iter() {
             let annotations = tool
                 .annotations()
                 .unwrap_or_else(|| panic!("{} has no annotations", tool.name));
             assert_eq!(
                 annotations.read_only,
-                ![SCOPE_MESSAGES_WRITE, SCOPE_DMS_OPEN].contains(&tool.required_scope),
+                !write_scopes.contains(&tool.required_scope),
                 "{}",
                 tool.name
             );
-            assert!(!annotations.destructive, "{}", tool.name);
+            assert_eq!(
+                annotations.destructive,
+                tool.required_scope == SCOPE_READ_STATE_WRITE,
+                "{}",
+                tool.name
+            );
             assert!(!annotations.open_world, "{}", tool.name);
             assert!(annotations.idempotent, "{}", tool.name);
         }
@@ -612,17 +708,32 @@ mod tests {
             .filter(|tool| !tool.annotations().expect("annotated").read_only)
             .map(|tool| tool.name)
             .collect();
-        assert_eq!(writers, [TOOL_POST, TOOL_DM_OPEN]);
+        assert_eq!(
+            writers,
+            [
+                TOOL_POST,
+                TOOL_DM_OPEN,
+                TOOL_REACT,
+                TOOL_MARK_READ,
+                TOOL_INBOX_MARK_READ
+            ]
+        );
     }
 
     /// The annotation reaches the wire: `tools/list` carries the four hints on every
-    /// entry, and `oort_me_post` and `oort_me_dm_open` are the only entries with
-    /// `readOnlyHint: false`.
+    /// entry, and only the five writing tools carry `readOnlyHint: false`.
     #[test]
     fn the_listing_carries_the_annotations_on_the_wire() {
+        let writers = [
+            TOOL_POST,
+            TOOL_DM_OPEN,
+            TOOL_REACT,
+            TOOL_MARK_READ,
+            TOOL_INBOX_MARK_READ,
+        ];
         let result = modern("tools/list", &human_view(&all_scopes()));
         let tools = result["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 8);
+        assert_eq!(tools.len(), 11);
         for tool in tools {
             let name = tool["name"].as_str().expect("name");
             let hints = &tool["annotations"];
@@ -636,7 +747,7 @@ mod tests {
             }
             assert_eq!(
                 hints["readOnlyHint"],
-                json!(name != TOOL_POST && name != TOOL_DM_OPEN),
+                json!(!writers.contains(&name)),
                 "{name}: {hints}"
             );
         }
@@ -660,7 +771,7 @@ mod tests {
     #[test]
     fn a_view_lists_and_allows_only_the_tools_whose_scope_the_token_carries() {
         let full = human_view(&all_scopes());
-        assert_eq!(full.names().len(), 8);
+        assert_eq!(full.names().len(), 11);
 
         let read_only = human_view(&read_only_scopes());
         assert_eq!(
