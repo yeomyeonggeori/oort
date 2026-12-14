@@ -1,7 +1,22 @@
-import { useLayoutEffect, useRef, type FocusEvent, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+} from "react";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
-import { revealStripItem, useStripFade, useStripWheel } from "@/design/hooks/useStripFade";
+import {
+  revealStripItem,
+  stripChevronWidth,
+  stripFadeWidth,
+  useStripFade,
+  useStripWheel,
+  type StripFade,
+} from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -65,7 +80,56 @@ const TAB_BASE_CLASS =
 const TAB_ACTIVE_CLASS = "border-b-2 border-ink pb-0 font-semibold text-ink";
 const TAB_INACTIVE_CLASS = "border-b-0 pb-marker font-medium text-ink-muted hover:text-ink";
 const OVERFLOW_CHEVRON_CLASS =
-  "pointer-events-auto absolute inset-y-0 z-10 flex w-4 cursor-default select-none items-center justify-center text-ink-muted";
+  "pointer-events-auto absolute inset-y-0 z-10 flex w-4 touch-pan-y cursor-default select-none items-center justify-center text-ink-muted";
+
+export type StripFadeTight = "start" | "end" | "both" | undefined;
+
+const DOT_FADE_SLACK_PX = 1;
+
+/**
+ * 넘치는 쪽 흐림 띠(`clearWidth..fadeWidth`)에 「챙길 것」 점이 걸리면
+ * 해당 쪽 흐림만 한 단계(`--strip-chevron`)로 물려 점이 옅어지지 않게 한다(#6582).
+ */
+export function computeFadeTight(
+  strip: HTMLElement,
+  fade: StripFade,
+  fadeWidth = stripFadeWidth(strip),
+  clearWidth = stripChevronWidth(strip)
+): StripFadeTight {
+  if (fade === "none" || fadeWidth <= clearWidth) return undefined;
+  const stripRect = strip.getBoundingClientRect();
+  if (stripRect.width <= 0) return undefined;
+  const dots = strip.querySelectorAll<HTMLElement>("[data-underline-tab-dot]");
+  if (dots.length === 0) return undefined;
+
+  let tightStart = false;
+  let tightEnd = false;
+  const checkStart = fade === "start" || fade === "both";
+  const checkEnd = fade === "end" || fade === "both";
+
+  for (const dot of dots) {
+    const r = dot.getBoundingClientRect();
+    if (r.width <= 0) continue;
+    if (
+      checkStart &&
+      r.left < stripRect.left + fadeWidth + DOT_FADE_SLACK_PX &&
+      r.right > stripRect.left + clearWidth
+    ) {
+      tightStart = true;
+    }
+    if (
+      checkEnd &&
+      r.right > stripRect.right - fadeWidth - DOT_FADE_SLACK_PX &&
+      r.left < stripRect.right - clearWidth
+    ) {
+      tightEnd = true;
+    }
+  }
+  if (tightStart && tightEnd) return "both";
+  if (tightStart) return "start";
+  if (tightEnd) return "end";
+  return undefined;
+}
 
 function isKeyboardFocus(target: HTMLElement): boolean {
   try {
@@ -86,7 +150,9 @@ export function UnderlineTabs<V extends string>({
 }: UnderlineTabsProps<V>) {
   const formatMessage = useFormatMessage();
   const defaultAttentionLabel = formatMessage("common.tabs.needsAttention");
+  const navRef = useRef<HTMLElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  const [fadeTight, setFadeTight] = useState<StripFadeTight>(undefined);
   // 탭 구성·이름 키(점 상태 제외): 「챙길 것」 점이 켜지거나 꺼질 때 사용자가 밀어 둔
   // 스크롤이 고른 탭으로 끌려가지 않게 한다.
   const structureKey = `${items
@@ -96,10 +162,110 @@ export function UnderlineTabs<V extends string>({
   const fadeKey = `${items
     .map((item) => `${item.id}:${item.label}:${item.attention ? 1 : 0}`)
     .join("\x00")}\x00${trailing ? `${trailing.id}:${trailing.label}:${trailing.attention ? 1 : 0}` : ""}`;
-  const { fade, fadeAttr, syncFade } = useStripFade(stripRef, fadeKey);
+  const handleMeasureFade = useCallback((nextFade: StripFade) => {
+    const strip = stripRef.current;
+    const nextTight = strip === null ? undefined : computeFadeTight(strip, nextFade);
+    setFadeTight((prev) => (prev === nextTight ? prev : nextTight));
+  }, []);
+  const { fade, fadeAttr, syncFade } = useStripFade(stripRef, fadeKey, handleMeasureFade);
   const hasStartOverflow = fade === "start" || fade === "both";
   const hasEndOverflow = fade === "end" || fade === "both";
-  useStripWheel(stripRef, undefined, syncFade);
+  useStripWheel(stripRef, undefined, syncFade, navRef);
+
+  // 갈매기 자리 위에서 시작한 손가락 가로 밀기가 탭 줄을 움직이게 한다(#6582).
+  // 갈매기는 마스크 바깥 형제라 기본 터치 스크롤이 바깥으로 샐 수 있으므로
+  // nav에서 touch/touch-pointer 가로 끌기를 받아 strip.scrollLeft로 잇는다.
+  useEffect(() => {
+    const nav = navRef.current;
+    const strip = stripRef.current;
+    if (nav === null || strip === null) return;
+
+    let drag: {
+      startX: number;
+      startY: number;
+      startScrollLeft: number;
+      locked: "x" | "y" | null;
+    } | null = null;
+
+    const isChevronTarget = (target: EventTarget | null) =>
+      target instanceof Element && target.closest("[data-underline-tab-overflow]") !== null;
+
+    const beginDrag = (clientX: number, clientY: number) => {
+      if (drag !== null) return;
+      if (strip.scrollWidth - strip.clientWidth <= 0) return;
+      drag = {
+        startX: clientX,
+        startY: clientY,
+        startScrollLeft: strip.scrollLeft,
+        locked: null,
+      };
+    };
+
+    const moveDrag = (clientX: number, clientY: number): boolean => {
+      if (drag === null) return false;
+      const dx = clientX - drag.startX;
+      const dy = clientY - drag.startY;
+      if (drag.locked === null) {
+        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return false;
+        drag.locked = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+      }
+      if (drag.locked !== "x") return false;
+      const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      const next = Math.max(0, Math.min(max, drag.startScrollLeft - dx));
+      if (next !== strip.scrollLeft) {
+        strip.scrollLeft = next;
+        syncFade();
+      }
+      return true;
+    };
+
+    const endDrag = () => {
+      drag = null;
+    };
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || !isChevronTarget(event.target)) return;
+      const touch = event.touches[0];
+      if (touch) beginDrag(touch.clientX, touch.clientY);
+    };
+
+    const onTouchMove = (event: TouchEvent) => {
+      if (drag === null || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      if (touch && moveDrag(touch.clientX, touch.clientY) && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" || !isChevronTarget(event.target)) return;
+      beginDrag(event.clientX, event.clientY);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (drag === null || event.pointerType !== "touch") return;
+      moveDrag(event.clientX, event.clientY);
+    };
+
+    nav.addEventListener("touchstart", onTouchStart, { passive: true });
+    nav.addEventListener("touchmove", onTouchMove, { passive: false });
+    nav.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("touchend", endDrag);
+    window.addEventListener("touchcancel", endDrag);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    return () => {
+      nav.removeEventListener("touchstart", onTouchStart);
+      nav.removeEventListener("touchmove", onTouchMove);
+      nav.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("touchend", endDrag);
+      window.removeEventListener("touchcancel", endDrag);
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+    };
+  }, [syncFade]);
 
   // 고른 탭이 넘친 쪽이나 흐림 띠에 걸려 있으면 처음 그릴 때와 고른 탭이 바뀔 때
   // 즉시 흐림 폭까지 비켜 통째로 보이게 민다. `scrollIntoView` 대신 가로 `scrollLeft`만
@@ -183,6 +349,7 @@ export function UnderlineTabs<V extends string>({
 
   return (
     <nav
+      ref={navRef}
       aria-label={label}
       data-testid={testId}
       className={cn(
@@ -195,6 +362,7 @@ export function UnderlineTabs<V extends string>({
         data-underline-tab-strip=""
         data-scroll-x=""
         data-fade={fadeAttr}
+        data-fade-tight={fadeTight}
         onFocus={handleStripFocus}
         onScroll={syncFade}
         className="underline-tab-strip flex min-w-0 flex-nowrap items-stretch"

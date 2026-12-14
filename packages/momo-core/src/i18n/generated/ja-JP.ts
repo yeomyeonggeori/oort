@@ -1925,6 +1925,12 @@ export const catalog: MessageCatalog = {
       "value": "1分以内に期限切れ"
     }
   ],
+  "common.action.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
   "common.calendar.dateLabel": [
     {
       "type": 0,
@@ -6617,6 +6623,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "自分だけ"
+    }
+  ],
+  "presence.pauseUntil.durationLabel": [
+    {
+      "type": 0,
+      "value": "期間"
+    }
+  ],
+  "presence.pauseUntil.durationPlaceholder": [
+    {
+      "type": 0,
+      "value": "期間を選択してください"
+    }
+  ],
+  "presence.pauseUntil.saving": [
+    {
+      "type": 0,
+      "value": "保存中…"
     }
   ],
   "scheduled.action.rowMenu": [
