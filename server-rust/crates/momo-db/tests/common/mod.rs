@@ -199,6 +199,8 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "momo_schedule_private.expired_scheduled_messages(integer)",
     "momo_vault_private.workspace_visible_server_team_keys()",
     "public.mem_accept_proposal(uuid)",
+    // #7382 (ADR-0196 증보 불변식 1 · 3 · 4 · ADR-0162 증보 13 PX5 ②): Agent Port memory entry gate ① (verdict only).
+    "public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean)",
     "public.mem_digest_evidence_ok(uuid)",
     "public.mem_edit_item(uuid, text, text)",
     "public.mem_forget_item(uuid)",

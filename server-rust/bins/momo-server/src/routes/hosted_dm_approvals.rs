@@ -223,7 +223,7 @@ async fn write(
                 } else {
                     "hosted_agent.dm_approval.revoked"
                 };
-                write_audit(
+                let audit_id = write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, action)
                         .by(actor)
@@ -239,6 +239,30 @@ async fn write(
                         ),
                 )
                 .await?;
+                if approve {
+                    if let Some(connection) =
+                        load_hosted_dm_connection_in_tx(conn, workspace_id, connection_id, false)
+                            .await?
+                    {
+                        if let Some(notice) =
+                            momo_agent::notify_granter_on_teammate_call_enabled_in_tx(
+                                conn,
+                                workspace_id,
+                                connection.agent_member_id,
+                                actor,
+                                true,
+                                &format!("dm:{channel_id}:{audit_id}"),
+                            )
+                            .await?
+                        {
+                            crate::routes::agent_team_memory_grants::emit_team_memory_admin_notification_frame_in_tx(
+                                conn,
+                                &notice,
+                            )
+                            .await?;
+                        }
+                    }
+                }
             }
             Ok(Ok(HostedDmApprovalWriteResponse {
                 connection_id: connection_id.to_string(),
