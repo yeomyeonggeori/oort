@@ -368,6 +368,13 @@ function checkChevronVisible(
   }
 }
 
+// 시험이 정하는 기대 흐림 폭: 끝 흐림 띠(기본 24px, 점 여유 1px)에 점이 걸리면 16px, 아니면 24px.
+// 제품이 쓴 `data-fade-tight`를 읽지 않고 점의 실제 위치만으로 계산한다(#6582 M2).
+function expectedEndFadePx_(stripRight: number, dotLeft: number | null, dotRight: number | null): number {
+  if (dotLeft === null || dotRight === null) return 24;
+  return dotRight > stripRight - 24 - 1 && dotLeft < stripRight - 16 ? 16 : 24;
+}
+
 describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
   it.skipIf(ENGINES.length === 0)(
     "계산된 치수 · 고른 탭 분기 · 580/320 폭 · 가장자리 흐림 · 줄 끝 탭 노출 · Tab 초점 대비 · 손가락 높이 44+를 지킨다",
@@ -664,8 +671,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     `${at} ${label}: 초기 흐림 기대=end, 실제 fade=${stripInfo.fade} mask=${stripInfo.maskImage}`
                   );
                 }
-                const expectedEndFadePx =
-                  stripInfo.fadeTight === "end" || stripInfo.fadeTight === "both" ? 16 : 24;
+                const expectedEndFadePx = expectedEndFadePx_(stripInfo.stripRight, stripInfo.dotLeft, stripInfo.dotRight);
                 if (
                   Math.abs(stripInfo.maskClearPx - 16) > 0.5 ||
                   Math.abs(stripInfo.maskFadePx - expectedEndFadePx) > 0.5 ||
@@ -762,7 +768,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   ] as const;
                 });
                 for (const [label, info] of scaledStrips) {
-                  const wantFadePx = info.fadeTight === "end" || info.fadeTight === "both" ? 16 : 24;
+                  const wantFadePx = expectedEndFadePx_(info.stripRight, info.dotLeft, info.dotRight);
                   if (Math.abs(info.maskClearPx - 16) > 0.5 || Math.abs(info.maskFadePx - wantFadePx) > 0.5) {
                     problems.push(
                       `${at} font=${fontSize} ${label}: 마스크 정지점 불일치 clear=${info.maskClearPx} fade=${info.maskFadePx} tight=${info.fadeTight}`
@@ -799,7 +805,10 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   const dr = dot.getBoundingClientRect();
                   const dotEndContent = strip.scrollLeft + (dr.right - sr.left);
                   const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+                  // 스크롤은 점을 오른쪽으로 보낼 수 없으므로 그릇 폭을 줄여 점 오른쪽을 stripRight-20에 놓는다.
                   const targetScroll = Math.max(0, Math.min(max, Math.round(dotEndContent - (sr.width - 20))));
+                  const frame = document.getElementById("frame-en-320")!;
+                  if (targetScroll === 0) frame.style.width = `${Math.round(dotEndContent + 20)}px`;
                   strip.scrollLeft = targetScroll;
                   strip.dispatchEvent(new Event("scroll"));
                   return { targetScroll, max };
@@ -833,12 +842,20 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                     stripRight: sr.right,
                   };
                 });
-                if (
-                  placed.targetScroll < placed.max - 2 &&
-                  ((tightSnap.fadeTight !== "end" && tightSnap.fadeTight !== "both") ||
-                    Math.abs(tightSnap.maskClearPx - 16) > 0.5 ||
-                    Math.abs(tightSnap.maskEndFadePx - 16) > 0.5 ||
-                    tightSnap.dotRight > tightSnap.stripRight - tightSnap.maskEndFadePx + 0.5)
+                // 먼저 점이 끝 흐림 띠(stripRight-24..stripRight-16)에 실제로 놓였는지 단정한다.
+                // 못 놓았으면 건너뛰지 않고 실패로 기록한다(#6582 M1).
+                const dotInBand =
+                  tightSnap.dotRight >= tightSnap.stripRight - 24 &&
+                  tightSnap.dotRight <= tightSnap.stripRight - 16;
+                if (!dotInBand) {
+                  problems.push(
+                    `${at} 결정적 점 놓기 실패: 점 오른쪽이 끝 흐림 띠에 놓이지 않았다 ${JSON.stringify({ placed, tightSnap })}`
+                  );
+                } else if (
+                  (tightSnap.fadeTight !== "end" && tightSnap.fadeTight !== "both") ||
+                  Math.abs(tightSnap.maskClearPx - 16) > 0.5 ||
+                  Math.abs(tightSnap.maskEndFadePx - 16) > 0.5 ||
+                  tightSnap.dotRight > tightSnap.stripRight - tightSnap.maskEndFadePx + 0.5
                 ) {
                   problems.push(
                     `${at} 결정적 점 흐림 물림 실패: ${JSON.stringify(tightSnap)}`
@@ -848,6 +865,7 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
                   const strip = document
                     .getElementById("frame-en-320")!
                     .querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+                  document.getElementById("frame-en-320")!.style.width = "";
                   strip.scrollLeft = 0;
                   strip.dispatchEvent(new Event("scroll"));
                 });
@@ -1739,7 +1757,14 @@ describe("한 줄 밑줄 탭 실제 브라우저 계산값 (#6488)", () => {
               const sy = r.top + r.height / 2;
 
               const runSwipe = (target: HTMLElement, x0: number, y0: number, x1: number, y1: number) => {
-                if (typeof Touch === "function" && typeof TouchEvent === "function") {
+                let canTouch = false;
+                try {
+                  new Touch({ identifier: 1, target, clientX: x0, clientY: y0 });
+                  canTouch = typeof TouchEvent === "function";
+                } catch {
+                  canTouch = false;
+                }
+                if (canTouch) {
                   const t0 = new Touch({ identifier: 1, target, clientX: x0, clientY: y0 });
                   const t1 = new Touch({ identifier: 1, target, clientX: x1, clientY: y1 });
                   target.dispatchEvent(

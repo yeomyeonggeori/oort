@@ -1534,6 +1534,10 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                         hitInsideChevron: Boolean(hit?.closest('[data-underline-tab-overflow="end"]')),
                         hitInsideTab: Boolean(hit?.closest("a[data-underline-tab]")),
                         dotRight: dr?.right ?? null,
+                        allDots: [...nav.querySelectorAll<HTMLElement>("[data-underline-tab-dot]")].map((d) => {
+                          const q = d.getBoundingClientRect();
+                          return { left: q.left, right: q.right };
+                        }),
                         dotSize: dr ? [Math.round(dr.width), Math.round(dr.height)] : null,
                       };
                     });
@@ -1543,8 +1547,12 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     expect(initial.scrollWidth, `${tag} overflows`).toBeGreaterThan(initial.clientWidth);
                     expect(initial.fade, `${tag} initial fade`).toBe("end");
                     expect(Math.abs(initial.maskClearPx - 16), `${tag} maskClearPx=16`).toBeLessThanOrEqual(0.5);
-                    const wantInitialFade =
-                      initial.fadeTight === "end" || initial.fadeTight === "both" ? 16 : 24;
+                    // 기대 흐림 폭은 점의 실제 위치로 시험이 정한다(제품의 data-fade-tight를 읽지 않는다, #6582 M2).
+                    const wantInitialFade = initial.allDots.some(
+                      (d) => d.right > initial.stripRight - 24 - 1 && d.left < initial.stripRight - 16
+                    )
+                      ? 16
+                      : 24;
                     expect(
                       Math.abs(initial.maskFadePx - wantInitialFade),
                       `${tag} maskFadePx=${wantInitialFade}`
@@ -1611,9 +1619,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     const tightCheck = await page.evaluate(() => {
                       const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
                       const strip = nav.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
-                      const dot = nav.querySelector<HTMLElement>(
-                        '[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]'
-                      )!;
+                      const dot = [...nav.querySelectorAll<HTMLElement>("[data-underline-tab-dot]")].at(-1)!;
                       const sr = strip.getBoundingClientRect();
                       const dr = dot.getBoundingClientRect();
                       const dotEndContent = strip.scrollLeft + (dr.right - sr.left);
@@ -1632,9 +1638,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                     const dotGuardSnap = await page.evaluate(() => {
                       const nav = document.querySelector<HTMLElement>('[data-testid="ai-hub-tabs"]')!;
                       const strip = nav.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
-                      const dot = nav.querySelector<HTMLElement>(
-                        '[data-testid="ai-hub-tab-teamKeys"] [data-underline-tab-dot]'
-                      )!;
+                      const dot = [...nav.querySelectorAll<HTMLElement>("[data-underline-tab-dot]")].at(-1)!;
                       const cs = getComputedStyle(strip);
                       const maskImage = cs.maskImage || cs.webkitMaskImage || "";
                       const beforeCalc = maskImage.split("calc(")[0] ?? maskImage;
@@ -1655,7 +1659,13 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                         stripRight: sr.right,
                       };
                     });
-                    if (tightCheck.desired < tightCheck.max - 2) {
+                    // 점이 끝 흐림 띠(stripRight-24..-16)에 실제로 놓였는지 먼저 단정한다. 못 놓으면 건너뛰지 않고 실패(#6582 M1).
+                    expect(
+                      dotGuardSnap.dotRight >= dotGuardSnap.stripRight - 24 &&
+                        dotGuardSnap.dotRight <= dotGuardSnap.stripRight - 16,
+                      `${tag} dot placed in end fade band ${JSON.stringify({ tightCheck, dotGuardSnap })}`
+                    ).toBe(true);
+                    {
                       expect(
                         dotGuardSnap.fadeTight === "end" || dotGuardSnap.fadeTight === "both",
                         `${tag} dot triggers fade-tight`
