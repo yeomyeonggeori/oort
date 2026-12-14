@@ -50,9 +50,9 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
-    nonempty, received_size_within_ceiling, slice_body, upload_content_length_header_value,
-    valid_drive_id, ByteRange, DriveArchive, DriveContent, DriveError, DriveFile,
-    DriveRangeContent, DriveUploadSession,
+    nonempty, parse_sha256_hex, received_size_within_ceiling, sha256_bytes, slice_body,
+    upload_content_length_header_value, valid_drive_id, ByteRange, DriveArchive, DriveContent,
+    DriveError, DriveFile, DriveRangeContent, DriveUploadSession,
 };
 
 const DRIVE_API_BASE: &str = "https://www.googleapis.com/drive/v3";
@@ -553,6 +553,58 @@ impl GoogleDriveArchive {
             .map(str::to_string)
             .ok_or(DriveError::UpstreamFailure)
     }
+    fn file_metadata_url(&self, file_id: &str) -> Result<reqwest::Url, DriveError> {
+        if !valid_drive_id(file_id) {
+            return Err(DriveError::InvalidArguments(
+                "Drive file id is invalid".into(),
+            ));
+        }
+        build_url(
+            &self.api_base,
+            &format!("/files/{file_id}"),
+            &[
+                ("supportsAllDrives", "true"),
+                (
+                    "fields",
+                    "id,name,mimeType,size,driveId,trashed,sha256Checksum",
+                ),
+            ],
+        )
+    }
+
+    fn parse_file_metadata(&self, object: &Value) -> Result<DriveFile, DriveError> {
+        let on_this_drive =
+            object.get("driveId").and_then(Value::as_str) == Some(&self.shared_drive_id);
+        let trashed = object.get("trashed").and_then(Value::as_bool) == Some(true);
+        let id = object.get("id").and_then(Value::as_str);
+        let name = object.get("name").and_then(Value::as_str);
+        let mime = object.get("mimeType").and_then(Value::as_str);
+        // Drive reports `size` as a *string* (it is an int64 over JSON's safe
+        // range), so it is parsed rather than read as a number.
+        let size = object
+            .get("size")
+            .and_then(Value::as_str)
+            .and_then(|raw| raw.parse::<i64>().ok());
+        // Output-only `sha256Checksum` (ADR-0231 D1 · #7343): absent or non-64-hex
+        // values stay `None` so completion still succeeds with NULL in PostgreSQL.
+        let sha256 = object
+            .get("sha256Checksum")
+            .and_then(Value::as_str)
+            .and_then(parse_sha256_hex);
+        match (on_this_drive, trashed, id, name, mime, size) {
+            (true, false, Some(id), Some(name), Some(mime), Some(size_bytes)) => Ok(DriveFile {
+                drive_file_id: id.to_string(),
+                name: name.to_string(),
+                mime: mime.to_string(),
+                size_bytes,
+                sha256,
+            }),
+            // A file on another drive, in the trash, or missing a field is not a
+            // file this workspace may read. One answer for all of them so the
+            // route cannot leak which.
+            _ => Err(DriveError::AccessDenied),
+        }
+    }
 }
 
 #[async_trait]
@@ -617,44 +669,9 @@ impl DriveArchive for GoogleDriveArchive {
     }
 
     async fn file_metadata(&self, file_id: &str) -> Result<DriveFile, DriveError> {
-        if !valid_drive_id(file_id) {
-            return Err(DriveError::InvalidArguments(
-                "Drive file id is invalid".into(),
-            ));
-        }
-        let url = build_url(
-            &self.api_base,
-            &format!("/files/{file_id}"),
-            &[
-                ("supportsAllDrives", "true"),
-                ("fields", "id,name,mimeType,size,driveId,trashed"),
-            ],
-        )?;
+        let url = self.file_metadata_url(file_id)?;
         let object = self.get_json(url).await?;
-        let on_this_drive =
-            object.get("driveId").and_then(Value::as_str) == Some(&self.shared_drive_id);
-        let trashed = object.get("trashed").and_then(Value::as_bool) == Some(true);
-        let id = object.get("id").and_then(Value::as_str);
-        let name = object.get("name").and_then(Value::as_str);
-        let mime = object.get("mimeType").and_then(Value::as_str);
-        // Drive reports `size` as a *string* (it is an int64 over JSON's safe
-        // range), so it is parsed rather than read as a number.
-        let size = object
-            .get("size")
-            .and_then(Value::as_str)
-            .and_then(|raw| raw.parse::<i64>().ok());
-        match (on_this_drive, trashed, id, name, mime, size) {
-            (true, false, Some(id), Some(name), Some(mime), Some(size_bytes)) => Ok(DriveFile {
-                drive_file_id: id.to_string(),
-                name: name.to_string(),
-                mime: mime.to_string(),
-                size_bytes,
-            }),
-            // A file on another drive, in the trash, or missing a field is not a
-            // file this workspace may read. One answer for all of them so the
-            // route cannot leak which.
-            _ => Err(DriveError::AccessDenied),
-        }
+        self.parse_file_metadata(&object)
     }
 
     /// ADR-0151 증보 8 W7 (#5371): the server writes one object it holds. A resumable session is created
@@ -677,6 +694,7 @@ impl DriveArchive for GoogleDriveArchive {
         if !received_size_within_ceiling(size) {
             return Err(DriveError::ContentTooLarge);
         }
+        let sent_sha256 = sha256_bytes(&bytes);
         let session = self
             .create_resumable_upload(channel_id, name, mime, size)
             .await?;
@@ -686,6 +704,7 @@ impl DriveArchive for GoogleDriveArchive {
         if file.drive_file_id != session.drive_file_id
             || file.size_bytes != size
             || file.mime != mime
+            || file.sha256.is_some_and(|got| got != sent_sha256)
         {
             // The archive holds something other than what was sent: take it back, fail closed.
             let _ = self.delete_file(&session.drive_file_id).await;
@@ -1822,10 +1841,350 @@ mod tests {
     }
 
     #[test]
+    fn file_metadata_url_and_parser_handle_sha256_checksum_without_network() {
+        let archive = archive_for_put();
+        let url = archive.file_metadata_url(STAND_IN_FILE).expect("meta url");
+        let pairs: Vec<(String, String)> = url
+            .query_pairs()
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        assert!(
+            pairs.iter().any(|(k, v)| k == "fields"
+                && v == "id,name,mimeType,size,driveId,trashed,sha256Checksum"),
+            "unexpected metadata query pairs: {pairs:?}"
+        );
+        assert!(
+            !pairs.iter().any(|(k, v)| k == "alt" && v == "media"),
+            "metadata URL must never request alt=media"
+        );
+
+        let expected = crate::sha256_bytes(b"offline-google-meta-test");
+        let lower_hex = crate::encode_sha256_hex(&expected);
+        let upper_hex = lower_hex.to_ascii_uppercase();
+
+        for (label, checksum_val, want) in [
+            (
+                "valid lower",
+                Some(Value::String(lower_hex.clone())),
+                Some(expected),
+            ),
+            (
+                "valid upper",
+                Some(Value::String(upper_hex)),
+                Some(expected),
+            ),
+            ("absent", None, None),
+            ("null", Some(Value::Null), None),
+            (
+                "short",
+                Some(Value::String(lower_hex[..63].to_string())),
+                None,
+            ),
+            ("long", Some(Value::String(format!("{lower_hex}0"))), None),
+            (
+                "bad hex",
+                Some(Value::String(format!("{}g", &lower_hex[..63]))),
+                None,
+            ),
+            ("number", Some(serde_json::json!(42)), None),
+        ] {
+            let mut obj = serde_json::json!({
+                "id": STAND_IN_FILE,
+                "name": "doc.pdf",
+                "mimeType": "application/pdf",
+                "size": "42",
+                "driveId": "0StandInDrive",
+                "trashed": false,
+            });
+            if let Some(v) = checksum_val {
+                obj["sha256Checksum"] = v;
+            }
+            let parsed = archive
+                .parse_file_metadata(&obj)
+                .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            assert_eq!(parsed.sha256, want, "{label}");
+        }
+    }
+
+    #[test]
     fn upstream_statuses_keep_their_distinct_meanings() {
         assert_eq!(mapped_error(403), DriveError::AccessDenied);
         assert_eq!(mapped_error(404), DriveError::FileNotFound);
         assert_eq!(mapped_error(500), DriveError::UpstreamFailure);
         assert_eq!(mapped_error(429), DriveError::UpstreamFailure);
+    }
+
+    /// #7343 AC 4: `GoogleDriveArchive::file_metadata` requests `sha256Checksum` in
+    /// `fields` with 0 content-download (`alt=media`) requests, parses valid 64-hex
+    /// checksums, and yields `sha256: None` (without failing completion) when the
+    /// field is missing, null, or malformed.
+    #[tokio::test]
+    async fn file_metadata_reads_sha256_checksum_with_zero_content_downloads() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        async fn serve_meta(reply: Value) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let addr = listener.local_addr().expect("addr");
+            let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let log = seen.clone();
+            let body = reply.to_string();
+            tokio::spawn(async move {
+                loop {
+                    let Ok((mut socket, _)) = listener.accept().await else {
+                        return;
+                    };
+                    let log = log.clone();
+                    let body = body.clone();
+                    tokio::spawn(async move {
+                        let mut head = Vec::new();
+                        let mut byte = [0u8; 1];
+                        while !head.ends_with(b"\r\n\r\n") {
+                            match socket.read(&mut byte).await {
+                                Ok(1) => head.push(byte[0]),
+                                _ => return,
+                            }
+                        }
+                        let text = String::from_utf8_lossy(&head);
+                        let target = text
+                            .lines()
+                            .next()
+                            .and_then(|l| l.split(' ').nth(1))
+                            .unwrap_or_default()
+                            .to_string();
+                        log.lock().expect("log").push(target);
+                        let response = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = socket.write_all(response.as_bytes()).await;
+                        let _ = socket.shutdown().await;
+                    });
+                }
+            });
+            (format!("http://{addr}/drive/v3"), seen)
+        }
+
+        let expected = crate::sha256_bytes(b"google-drive-object-bytes");
+        let lower_hex = crate::encode_sha256_hex(&expected);
+        let upper_hex = lower_hex.to_ascii_uppercase();
+
+        type ChecksumCase<'a> = (&'a str, Option<Value>, Option<[u8; 32]>);
+        let cases: Vec<ChecksumCase<'_>> = vec![
+            (
+                "valid lowercase",
+                Some(Value::String(lower_hex.clone())),
+                Some(expected),
+            ),
+            (
+                "valid uppercase",
+                Some(Value::String(upper_hex)),
+                Some(expected),
+            ),
+            ("missing field", None, None),
+            ("null value", Some(Value::Null), None),
+            (
+                "63 chars",
+                Some(Value::String(lower_hex[..63].to_string())),
+                None,
+            ),
+            (
+                "65 chars",
+                Some(Value::String(format!("{lower_hex}a"))),
+                None,
+            ),
+            (
+                "non-hex char",
+                Some(Value::String(format!("{}z", &lower_hex[..63]))),
+                None,
+            ),
+            (
+                "prefixed",
+                Some(Value::String(format!("sha256:{lower_hex}"))),
+                None,
+            ),
+            ("numeric type", Some(serde_json::json!(12345)), None),
+        ];
+
+        for (label, checksum_val, want) in cases {
+            let mut reply = serde_json::json!({
+                "id": STAND_IN_FILE,
+                "name": "doc.pdf",
+                "mimeType": "application/pdf",
+                "size": "42",
+                "driveId": "0StandInDrive",
+                "trashed": false,
+            });
+            if let Some(val) = checksum_val {
+                reply["sha256Checksum"] = val;
+            }
+            let (api_base, seen) = serve_meta(reply).await;
+            let archive = GoogleDriveArchive::against_stand_in(&api_base, Duration::from_secs(5));
+            let file = archive
+                .file_metadata(STAND_IN_FILE)
+                .await
+                .unwrap_or_else(|e| panic!("{label}: expected Ok, got {e:?}"));
+            assert_eq!(file.sha256, want, "{label}");
+
+            let reqs = seen.lock().expect("log").clone();
+            assert_eq!(reqs.len(), 1, "{label}: expected exactly 1 metadata call");
+            assert!(
+                reqs[0].contains("sha256Checksum"),
+                "{label}: fields query must include sha256Checksum, got {}",
+                reqs[0]
+            );
+            assert!(
+                !reqs.iter().any(|r| r.contains("alt=media")),
+                "{label}: content download requests must be 0, got {reqs:?}"
+            );
+        }
+    }
+
+    /// #7343: `GoogleDriveArchive::put_object` rejects and deletes an object when
+    /// Drive reports a `sha256Checksum` that contradicts the bytes that were sent.
+    #[tokio::test]
+    async fn put_object_takes_back_file_when_drive_sha256_contradicts_sent_bytes() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        type MethodTargetLog = Arc<std::sync::Mutex<Vec<(String, String)>>>;
+
+        async fn stand_in_with_checksum(checksum: String) -> (String, MethodTargetLog) {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let addr = listener.local_addr().expect("addr");
+            let origin = format!("http://{addr}");
+            let location = format!("{origin}/upload/drive/v3/files?upload_id=sha");
+            let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let log = seen.clone();
+            tokio::spawn(async move {
+                loop {
+                    let Ok((mut socket, _)) = listener.accept().await else {
+                        return;
+                    };
+                    let log = log.clone();
+                    let location = location.clone();
+                    let checksum = checksum.clone();
+                    tokio::spawn(async move {
+                        let mut head = Vec::new();
+                        let mut byte = [0u8; 1];
+                        while !head.ends_with(b"\r\n\r\n") {
+                            match socket.read(&mut byte).await {
+                                Ok(1) => head.push(byte[0]),
+                                _ => return,
+                            }
+                        }
+                        let text = String::from_utf8_lossy(&head);
+                        let mut lines = text.split("\r\n");
+                        let req_line = lines.next().unwrap_or_default();
+                        let mut parts = req_line.split(' ');
+                        let method = parts.next().unwrap_or_default().to_string();
+                        let target = parts.next().unwrap_or_default().to_string();
+                        let path = target.split('?').next().unwrap_or_default().to_string();
+                        let mut body_len = 0usize;
+                        for line in lines {
+                            if let Some((k, v)) = line.split_once(':') {
+                                if k.trim().eq_ignore_ascii_case("content-length") {
+                                    body_len = v.trim().parse().unwrap_or(0);
+                                }
+                            }
+                        }
+                        let mut body = vec![0u8; body_len];
+                        if socket.read_exact(&mut body).await.is_err() {
+                            return;
+                        }
+                        let (status, headers, reply_body) = match (method.as_str(), path.as_str()) {
+                            ("GET", "/drive/v3/files") => {
+                                (200, vec![], r#"{"files":[{"id":"1Folder"}]}"#.to_string())
+                            }
+                            ("GET", "/drive/v3/files/generateIds") => {
+                                (200, vec![], format!(r#"{{"ids":["{STAND_IN_FILE}"]}}"#))
+                            }
+                            ("POST", "/upload/drive/v3/files") => {
+                                (200, vec![("Location", location)], String::new())
+                            }
+                            ("PUT", _) => (200, vec![], String::new()),
+                            ("GET", STAND_IN_FILE_PATH) => (
+                                200,
+                                vec![],
+                                serde_json::json!({
+                                    "id": STAND_IN_FILE,
+                                    "name": "p.png",
+                                    "mimeType": "image/png",
+                                    "size": "4",
+                                    "driveId": "0StandInDrive",
+                                    "trashed": false,
+                                    "sha256Checksum": checksum,
+                                })
+                                .to_string(),
+                            ),
+                            ("DELETE", STAND_IN_FILE_PATH) => (204, vec![], String::new()),
+                            _ => (404, vec![], String::new()),
+                        };
+                        log.lock().expect("log").push((method, target));
+                        let mut reply = format!("HTTP/1.1 {status} X\r\nConnection: close\r\n");
+                        if status != 204 {
+                            reply.push_str(&format!("Content-Length: {}\r\n", reply_body.len()));
+                        }
+                        if !reply_body.is_empty() {
+                            reply.push_str("Content-Type: application/json\r\n");
+                        }
+                        for (k, v) in headers {
+                            reply.push_str(&format!("{k}: {v}\r\n"));
+                        }
+                        reply.push_str("\r\n");
+                        reply.push_str(&reply_body);
+                        let _ = socket.write_all(reply.as_bytes()).await;
+                        let _ = socket.shutdown().await;
+                    });
+                }
+            });
+            (origin, seen)
+        }
+
+        let payload = b"1234".to_vec();
+        let good_hex = crate::encode_sha256_hex(&crate::sha256_bytes(&payload));
+        let bad_hex = "0".repeat(64);
+
+        let (origin_ok, seen_ok) = stand_in_with_checksum(good_hex).await;
+        let archive_ok =
+            GoogleDriveArchive::against_upload_stand_in(&origin_ok, Duration::from_secs(5));
+        let file = archive_ok
+            .put_object(Uuid::new_v4(), "p.png", "image/png", payload.clone())
+            .await
+            .expect("matching checksum succeeds");
+        assert_eq!(file.sha256, Some(crate::sha256_bytes(&payload)));
+        assert_eq!(
+            seen_ok
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(m, _)| m == "DELETE")
+                .count(),
+            0
+        );
+
+        let (origin_bad, seen_bad) = stand_in_with_checksum(bad_hex).await;
+        let archive_bad =
+            GoogleDriveArchive::against_upload_stand_in(&origin_bad, Duration::from_secs(5));
+        assert_eq!(
+            archive_bad
+                .put_object(Uuid::new_v4(), "p.png", "image/png", payload)
+                .await
+                .expect_err("mismatched checksum must fail closed"),
+            DriveError::UpstreamFailure
+        );
+        assert_eq!(
+            seen_bad
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(m, _)| m == "DELETE")
+                .count(),
+            1,
+            "mismatched checksum must delete the stored object"
+        );
     }
 }

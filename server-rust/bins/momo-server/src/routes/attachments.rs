@@ -310,6 +310,7 @@ pub async fn complete(
     let actual_mime = metadata.mime.clone();
     let expected_size = pending.size_bytes;
     let actual_size = metadata.size_bytes;
+    let sha256 = metadata.sha256;
     let locked_file_id = drive_file_id.clone();
 
     let settled: DbRejectable<Attachment> =
@@ -346,6 +347,7 @@ pub async fn complete(
                     matched,
                     (&expected_mime, expected_size),
                     (&actual_mime, actual_size),
+                    sha256,
                 )
                 .await?;
                 if matched {
