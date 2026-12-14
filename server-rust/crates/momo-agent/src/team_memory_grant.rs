@@ -34,9 +34,10 @@
 //!    requests produce zero DB mutations and zero audit rows. Neither queries
 //!    nor responses nor audit payloads ever touch `mem_*` tables or carry
 //!    memory titles, bodies, or counts.
-//! 6. **Slice 1 scope boundary.** This module stores, reads, updates, and
-//!    judges the grant only; D7 automatic memory serving in `momo-agent-worker`
-//!    is not wired to this verdict in #6668.
+//! 6. **Serving judges the same row in SQL.** This module stores, reads,
+//!    updates, and judges the grant for the admin and owner routes. D7 automatic
+//!    memory serving judges the same row in SQL (`mem_run_team_memory_ok`, #7353);
+//!    `memory_team_memory_grant_serving_pg` keeps the two verdicts equal.
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
@@ -568,7 +569,9 @@ pub async fn load_team_memory_grant_in_tx(
     row.as_ref().map(grant_from_table_row).transpose()
 }
 
-/// Single DB-backed verdict function for future memory tools and D7 serving
+/// DB-backed verdict for the admin/owner routes and future memory tools. D7
+/// serving uses its SQL twin `mem_run_team_memory_ok` (#7353), kept equal by
+/// `the_sql_verdict_matches_the_rust_verdict`.
 /// (ADR-0196 불변식 4).
 ///
 /// Must run inside a tenant-scoped transaction (`SET LOCAL app.workspace_id = $1`).
