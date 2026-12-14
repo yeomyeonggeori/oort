@@ -33,6 +33,15 @@ vi.mock("@momo/core/lib/api", () => ({
   completeAttachmentUpload: () => new Promise(() => {}),
 }));
 
+vi.mock("./imageSanitize", () => ({
+  sanitizeImageFile: async (file: File) => ({
+    ok: true as const,
+    file,
+    changed: false,
+    action: "pass-through" as const,
+  }),
+}));
+
 const createImageBitmap = vi.fn();
 const toDataURL = vi.fn(() => "data:image/png;base64,VEhVTUI=");
 const drawImage = vi.fn();
