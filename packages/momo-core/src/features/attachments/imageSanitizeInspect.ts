@@ -42,6 +42,8 @@ export type ImageMarkerKind =
   | "device-name"
   | "xmp"
   | "trailing-bytes"
+  /** GPS·기기 이름 없이도 EXIF 블록이 존재함(날짜·Software·Orientation 등 어떤 태그든). */
+  | "exif-metadata"
   | "other-metadata";
 
 export interface ImageMarkerHit {
@@ -288,6 +290,10 @@ function addUniqueHit(hits: ImageMarkerHit[], kind: ImageMarkerKind, detail: str
   hits.push({ kind, detail });
 }
 
+/**
+ * EXIF 블록이 **존재하기만 해도** 표지다(정리 계약: EXIF 블록 전체 제거, 방향은 화소에 굽고 블록은 없앰).
+ * GPS·기기 이름이 있으면 그 표지로 세고, 둘 다 없으면 `exif-metadata`로 센다.
+ */
 function recordExifHits(hits: ImageMarkerHit[], exif: TiffExifSummary, where: string): void {
   if (exif.hasGps) {
     addUniqueHit(hits, "exif-gps", `${where}:exif-gps`);
@@ -295,7 +301,26 @@ function recordExifHits(hits: ImageMarkerHit[], exif: TiffExifSummary, where: st
   if (exif.deviceNames.length > 0) {
     addUniqueHit(hits, "device-name", `${where}:exif-device`);
   }
+  if (!exif.hasGps && exif.deviceNames.length === 0) {
+    addUniqueHit(hits, "exif-metadata", `${where}:exif-block`);
+  }
 }
+
+/**
+ * 규칙상 정리 뒤에도 남겨도 되는 색 관련 조각의 허용 목록(이름 붙임).
+ * 색 프로파일(ICC) · JFIF 헤더 · Adobe 색 변환 표지 · 애니메이션 제어 조각은 개인 정보가 아니다.
+ * 이 목록에 없는 메타데이터 조각은 `other-metadata` 표지로 센다.
+ */
+export const ALLOWED_RESIDUAL_COLOR_AND_STRUCTURE = {
+  jpeg: ["APP0 JFIF/JFXX", "APP2 ICC_PROFILE", "APP14 Adobe"],
+  png: ["iCCP", "sRGB", "gAMA", "cHRM", "sBIT", "pHYs", "cICP"],
+  webp: ["ICCP", "VP8X", "VP8 ", "VP8L", "ALPH", "ANIM", "ANMF"],
+  gif: ["NETSCAPE2.0", "ANIMEXTS1.0", "ICCRGBG1012"],
+} as const;
+
+const PNG_METADATA_CHUNKS = new Set(["tIME", "tEXt", "zTXt", "iTXt"]);
+const WEBP_ALLOWED_CHUNKS = new Set<string>(ALLOWED_RESIDUAL_COLOR_AND_STRUCTURE.webp);
+const GIF_ALLOWED_APP_IDS = new Set<string>(ALLOWED_RESIDUAL_COLOR_AND_STRUCTURE.gif);
 
 const JPEG_SOF_MARKERS = new Set([
   0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf,
@@ -351,7 +376,7 @@ function parseJpeg(bytes: Uint8Array): InternalParseResult {
       rawHeight = u16be(payload, 1);
       rawWidth = u16be(payload, 3);
     } else if (marker === 0xe1) {
-      // APP1: EXIF or XMP
+      // APP1: EXIF or XMP (또는 알 수 없는 APP1)
       if (payload.length >= 6 && asciiAt(payload, 0, 6) === "Exif\0\0") {
         const exif = parseTiffExif(payload.subarray(6));
         if (exif.orientation !== null && orientation === null) {
@@ -360,20 +385,36 @@ function parseJpeg(bytes: Uint8Array): InternalParseResult {
         recordExifHits(hits, exif, "jpeg-app1");
       } else if (
         asciiAt(payload, 0, 29) === "http://ns.adobe.com/xap/1.0/\0" ||
+        asciiAt(payload, 0, 35) === "http://ns.adobe.com/xmp/extension/\0" ||
         containsAscii(payload, "<x:xmpmeta") ||
         containsAscii(payload, FIXTURE_MARKER_STRINGS.xmp)
       ) {
         addUniqueHit(hits, "xmp", "jpeg-app1:xmp");
+      } else {
+        addUniqueHit(hits, "other-metadata", "jpeg-app1-other");
       }
     } else if (marker === 0xfe) {
-      // COM (comment)
+      // COM (comment): 내용이 비어 있어도 주석 조각 존재 자체가 표지
       const matchedKnown = inspectTextPayloadForKnownMarkers(hits, payload, "jpeg-com");
-      if (!matchedKnown && payload.length > 0) {
+      if (!matchedKnown) {
         addUniqueHit(hits, "other-metadata", "jpeg-com");
       }
     } else if (marker === 0xed) {
       // APP13 (Photoshop / IPTC)
       addUniqueHit(hits, "other-metadata", "jpeg-app13-iptc");
+    } else if (marker === 0xe2) {
+      // APP2: ICC 프로파일만 허용(MPF · FlashPix 등은 표지)
+      if (asciiAt(payload, 0, 12) !== "ICC_PROFILE\0") {
+        addUniqueHit(hits, "other-metadata", "jpeg-app2-other");
+      }
+    } else if (marker === 0xee) {
+      // APP14: Adobe 색 변환 표지만 허용
+      if (asciiAt(payload, 0, 5) !== "Adobe") {
+        addUniqueHit(hits, "other-metadata", "jpeg-app14-other");
+      }
+    } else if (marker > 0xe0 && marker <= 0xef) {
+      // APP3~APP12, APP15 (APP0 JFIF는 허용)
+      addUniqueHit(hits, "other-metadata", `jpeg-app${marker - 0xe0}`);
     }
 
     pos = payloadEnd;
@@ -476,8 +517,10 @@ function parsePng(bytes: Uint8Array): InternalParseResult {
         orientation = exif.orientation;
       }
       recordExifHits(hits, exif, "png-eXIf");
-    } else if (type === "tEXt" || type === "iTXt" || type === "zTXt") {
-      const matchedKnown = inspectTextPayloadForKnownMarkers(hits, payload, `png-${type}`);
+    } else if (PNG_METADATA_CHUNKS.has(type)) {
+      // tEXt · zTXt · iTXt(XMP 포함) · tIME: 존재 자체가 표지
+      const matchedKnown =
+        type === "tIME" ? false : inspectTextPayloadForKnownMarkers(hits, payload, `png-${type}`);
       if (!matchedKnown) {
         addUniqueHit(hits, "other-metadata", `png-${type}`);
       }
@@ -569,6 +612,9 @@ function parseWebp(bytes: Uint8Array): InternalParseResult {
       recordExifHits(hits, exif, "webp-exif");
     } else if (fourcc === "XMP ") {
       addUniqueHit(hits, "xmp", "webp-xmp");
+    } else if (!WEBP_ALLOWED_CHUNKS.has(fourcc)) {
+      // 알 수 없는 조각은 메타데이터로 의심
+      addUniqueHit(hits, "other-metadata", `webp-chunk:${fourcc.trim()}`);
     }
 
     pos = dataEnd + (size & 1);
@@ -692,7 +738,7 @@ function parseGif(bytes: Uint8Array): InternalParseResult {
         }
         pos = sub.nextOffset;
         const matchedKnown = inspectTextPayloadForKnownMarkers(hits, sub.data, "gif-comment");
-        if (!matchedKnown && sub.data.length > 0) {
+        if (!matchedKnown) {
           addUniqueHit(hits, "other-metadata", "gif-comment");
         }
       } else if (label === 0xff) {
@@ -717,7 +763,7 @@ function parseGif(bytes: Uint8Array): InternalParseResult {
 
         if (appId === GIF_XMP_APP_ID) {
           addUniqueHit(hits, "xmp", "gif-xmp");
-        } else if (appId !== "NETSCAPE2.0" && appId !== "ANIMEXTS1.0") {
+        } else if (!GIF_ALLOWED_APP_IDS.has(appId)) {
           const matchedKnown = inspectTextPayloadForKnownMarkers(
             hits,
             sub.data,
@@ -911,7 +957,7 @@ function invalidParseResult(format: DetectedImageFormat): InternalParseResult {
   };
 }
 
-function parseInternal(bytes: Uint8Array): InternalParseResult {
+function parseInternal(bytes: Uint8Array, structuralOnly = false): InternalParseResult {
   let parsed: InternalParseResult;
 
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
@@ -943,6 +989,10 @@ function parseInternal(bytes: Uint8Array): InternalParseResult {
     parsed = parseHeic(bytes);
   } else {
     parsed = invalidParseResult("unknown");
+  }
+
+  if (structuralOnly) {
+    return parsed;
   }
 
   // Fallback synthetic marker string scan across raw bytes so no planted marker
@@ -977,8 +1027,12 @@ export function parseImageBinaryInfo(bytes: Uint8Array): ParsedImageBinaryInfo {
 /**
  * 표지 검사기: 이미지 바이트에서 EXIF GPS · 기기 이름 · XMP · 꼬리 바이트 · 기타 메타데이터 조각을 찾는다.
  */
-export function inspectImageMarkers(bytes: Uint8Array): ImageMarkerReport {
-  const parsed = parseInternal(bytes);
+export function inspectImageMarkers(
+  bytes: Uint8Array,
+  options: { readonly structuralOnly?: boolean } = {},
+): ImageMarkerReport {
+  // structuralOnly: 시험 전용. 자료에 심은 고정 문자열 대체 검색을 끄고 구조 파서만 쓴다.
+  const parsed = parseInternal(bytes, options.structuralOnly === true);
   return {
     format: parsed.info.format,
     hits: parsed.hits,
