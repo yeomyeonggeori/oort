@@ -10434,7 +10434,7 @@ paths:
         an opaque sealed `nextCursor` (a page may be empty or short while
         `nextCursor` is still present — keep following it until it is absent).
         A topic holding more open items than the per-request cap reports the
-        cap value as `itemCount`. Topics with zero visible current items
+        visible items confirmed within the cap as `itemCount` (a lower bound). Topics with zero visible current items
         or unverifiable name provenance are omitted. Unreadable, empty, and
         nonexistent channels answer the same empty `200 {"topics":[]}` with
         zero hidden/total counts.
@@ -10494,7 +10494,7 @@ paths:
         `nextCursor` (a page may return an empty `channels` list with
         `nextCursor` when earlier candidates in a readable channel were hidden;
         keep following it until it is absent). A topic holding more open items
-        than the per-request cap reports the cap value as `itemCount`.
+        than the per-request cap reports the visible items confirmed within the cap as `itemCount` (a lower bound).
         Channels with zero visible topics are absent and zero hidden/total
         counts appear anywhere in the payload or cursor.
       security:
@@ -28750,7 +28750,7 @@ components:
         itemCount:
           type: integer
           minimum: 1
-          description: Count of currently valid, visible items only; zero-item topics are omitted. A topic holding more open items than the per-request judgment cap reports the cap value (a ceiling, not an exact count).
+          description: Count of currently valid, visible items only; zero-item topics are omitted. A topic holding more open items than the per-request judgment cap reports the visible items confirmed within the cap (a lower bound, never the cap value or a hidden count).
         summary:
           type: string
           description: Present only when every summary source item and all its evidence pass; absent otherwise.

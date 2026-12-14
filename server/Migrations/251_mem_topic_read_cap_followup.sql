@@ -2,10 +2,11 @@
 --   근거: ADR-0196 증보(2026-12-02, 불변식 1~3 · 기1) · ADR-0219 D8
 --
 --   1) mem_read_topics_core: 쪽의 첫 주제도 판정 횟수가 상한(300) 안이다.
---      * 항목 수 세기: 상한에 닿으면 멈추고 item_count 는 상한 상수로 내보낸다(숨긴 수가 값에 섞이지 않는다).
+--      * 항목 수 세기: 이미 보인다고 판정한 후보 항목부터 채우고 상한에 닿으면 멈춘다. item_count 는 실제로 보인다고
+--        확인된 항목 수(하한값)만 내보낸다(상한 상수·숨긴 수가 값에 섞이지 않고, 보이는 주제는 절대 빠지지 않는다).
 --      * 앞쪽 노출 확인: 첫 주제는 상한 직전에 멈춘다(뒤 쪽에 같은 주제가 한 번 더 나올 수 있을 뿐 누락·누설 없음).
 --      * 쪽의 둘째 주제부터는 기존대로 경계에서 끊고 다음 쪽 워터마크로 넘긴다(굶주림 없음).
---   2) agent_run: 런타임 역할이 제한 표지 열(restricted · parent_run_id · depth · trigger_message_id)을
+--   2) agent_run: 런타임 역할이 제한 표지 열(restricted · parent_run_id · depth · trigger_message_id · channel_id · workspace_id · agent_member_id)을
 --      바꾸지 못하게 BEFORE UPDATE 트리거로 막는다. 권한(GRANT)은 건드리지 않는다. 소유자·슈퍼유저 경로는 그대로다.
 --   3) 색인(209의 mem_item_topic_open_*)은 마이그레이션이 한 트랜잭션이라 CONCURRENTLY 를 쓸 수 없다(028 선례).
 --      mem_item 이 큰 인스턴스는 배포 전에 같은 이름으로 CREATE INDEX CONCURRENTLY IF NOT EXISTS 를 손으로 먼저 만들면
@@ -95,7 +96,7 @@ DECLARE
   v_vis_ids           uuid[];
   v_item_ok           boolean;
   -- #6597: 큰 주제 하나의 항목 수 세기·앞쪽 확인에도 상한 출구를 둔다.
-  v_count_truncated   boolean := false;
+  v_cut_topics        uuid[] := ARRAY[]::uuid[];
   v_first_reserve     integer := 6;
   v_topic_latest      timestamptz;
   v_sum_body          text;
@@ -301,6 +302,7 @@ BEGIN
           IF p_topic_id IS NULL
              AND v_prev_pair_at IS NULL
              AND v_judgments >= v_judgment_cap - v_first_reserve THEN
+            v_cut_topics := pg_catalog.array_append(v_cut_topics, v_cand.cand_topic_id);
             EXIT;
           END IF;
           IF p_topic_id IS NULL
@@ -429,8 +431,9 @@ BEGIN
       EXIT;
     END IF;
 
-    -- 이미 1개 이상 반환한 상태에서 이 주제의 남은 항목 집계가 상한을 넘기면 다음 쪽으로 넘긴다.
-    IF p_topic_id IS NULL AND v_emitted > 0 AND v_prev_pair_at IS NOT NULL THEN
+    -- 쪽의 첫 주제가 아니면(앞쪽에서 판정을 썼으면) 이 주제의 남은 항목 집계가 상한을 넘길 때 다음 쪽으로 넘긴다.
+    -- 다음 쪽에서는 첫 주제로 새 예산 안에서 센다.
+    IF p_topic_id IS NULL AND v_prev_pair_at IS NOT NULL THEN
       SELECT pg_catalog.count(*)::integer
         INTO v_raw_open_cnt
         FROM public.mem_item mi
@@ -451,9 +454,10 @@ BEGIN
     END IF;
 
     -- 수: 지금 유효하고 보여 줄 수 있는 항목만 선판정해 집계한다.
-    v_vis_ids := ARRAY[]::uuid[];
-    v_topic_latest := NULL;
-    v_count_truncated := false;
+    -- 후보 항목은 위에서 이미 보인다고 확인했으므로 먼저 채운다(세기 상한에 닿아도 이 주제는 빠지지 않는다).
+    -- 후보보다 새 항목은 바깥 순회가 이미 숨김으로 판정했으므로 다시 세지 않는다(앞쪽 확인이 끊긴 주제만 예외).
+    v_vis_ids := ARRAY[v_cand.item_id];
+    v_topic_latest := v_cand.cand_recorded_at;
     FOR v_ti IN
       SELECT mi.id, mi.recorded_at
         FROM public.mem_item mi
@@ -468,30 +472,28 @@ BEGIN
        ORDER BY mi.recorded_at DESC, mi.id DESC
     LOOP
       IF v_ti.id = v_cand.item_id THEN
-        v_item_ok := true;
-      ELSE
-        -- #6597: 첫 주제처럼 미룰 수 없는 큰 주제는 상한에서 세기를 멈춘다. 멈춘 주제의 수는
-        -- 보이는 수가 아니라 상한 상수로 내보내 숨긴 항목 수가 값에 섞이지 않게 한다.
-        IF v_judgments >= v_judgment_cap THEN
-          v_count_truncated := true;
-          EXIT;
-        END IF;
-        v_judgments := v_judgments + 1;
-        v_item_ok := public.mem_topic_item_visible(
-          v_ti.id, p_viewer, p_answer_channel_id, v_restr, true);
+        CONTINUE;
       END IF;
-      IF v_item_ok THEN
+      IF (v_ti.recorded_at, v_ti.id) > (v_cand.cand_recorded_at, v_cand.item_id)
+         AND NOT (v_cand.cand_topic_id = ANY(v_cut_topics)) THEN
+        CONTINUE;
+      END IF;
+      -- #6597: 첫 주제처럼 미룰 수 없는 큰 주제는 상한에서 세기를 멈춘다. 수는 지금까지 보인다고
+      -- 확인된 항목 수(하한값)로만 내보내 숨긴 항목 수가 값에 섞이지 않게 한다.
+      IF v_judgments >= v_judgment_cap THEN
+        EXIT;
+      END IF;
+      v_judgments := v_judgments + 1;
+      IF public.mem_topic_item_visible(
+           v_ti.id, p_viewer, p_answer_channel_id, v_restr, true) THEN
         v_vis_ids := pg_catalog.array_append(v_vis_ids, v_ti.id);
-        IF v_topic_latest IS NULL OR v_ti.recorded_at > v_topic_latest THEN
+        IF v_ti.recorded_at > v_topic_latest THEN
           v_topic_latest := v_ti.recorded_at;
         END IF;
       END IF;
     END LOOP;
 
     v_seen_topics := pg_catalog.array_append(v_seen_topics, v_cand.cand_topic_id);
-    IF pg_catalog.cardinality(v_vis_ids) = 0 THEN
-      CONTINUE;
-    END IF;
 
     -- 요약: 리프 주제이고 요약 근거 항목 전부가 위 선판정 집합(v_vis_ids)에 들 때만 내놓는다.
     v_sum_body := NULL;
@@ -555,8 +557,7 @@ BEGIN
     v_out_paths := pg_catalog.array_append(v_out_paths, v_valid_paths[v_valid_idx]);
     v_out_item_counts := pg_catalog.array_append(
       v_out_item_counts,
-      CASE WHEN v_count_truncated THEN v_judgment_cap
-           ELSE pg_catalog.cardinality(v_vis_ids)::integer END);
+      pg_catalog.cardinality(v_vis_ids)::integer);
     v_out_summaries := pg_catalog.array_append(v_out_summaries, v_sum_body);
     v_out_sum_ats := pg_catalog.array_append(v_out_sum_ats, v_sum_at);
     v_out_latest_ats := pg_catalog.array_append(v_out_latest_ats, v_topic_latest);
@@ -621,7 +622,10 @@ BEGIN
      AND (NEW.restricted IS DISTINCT FROM OLD.restricted
           OR NEW.parent_run_id IS DISTINCT FROM OLD.parent_run_id
           OR NEW.depth IS DISTINCT FROM OLD.depth
-          OR NEW.trigger_message_id IS DISTINCT FROM OLD.trigger_message_id) THEN
+          OR NEW.trigger_message_id IS DISTINCT FROM OLD.trigger_message_id
+          OR NEW.channel_id IS DISTINCT FROM OLD.channel_id
+          OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id
+          OR NEW.agent_member_id IS DISTINCT FROM OLD.agent_member_id) THEN
     RAISE EXCEPTION 'agent_run: restriction columns are fixed at creation' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
@@ -630,5 +634,5 @@ $$;
 
 DROP TRIGGER IF EXISTS agent_run_restricted_guard_trg ON agent_run;
 CREATE TRIGGER agent_run_restricted_guard_trg
-  BEFORE UPDATE OF restricted, parent_run_id, depth, trigger_message_id ON agent_run
+  BEFORE UPDATE OF restricted, parent_run_id, depth, trigger_message_id, channel_id, workspace_id, agent_member_id ON agent_run
   FOR EACH ROW EXECUTE FUNCTION public.agent_run_restricted_guard();
